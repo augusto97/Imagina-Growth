@@ -52,7 +52,8 @@
             "get_policies": "Políticas",
             "get_loyalty_balance": "Puntos y saldo",
             "book_appointment": "Agendar cita",
-            "handoff_to_human": "Pasar a una persona"
+            "handoff_to_human": "Pasar a una persona",
+            "search_knowledge": "Buscar en la biblioteca"
         },
         "days": {
             "1": "Lun",
@@ -206,6 +207,7 @@
             "description": "Responde por ti en WhatsApp, Messenger e Instagram con los datos reales de tu negocio, y pasa la conversación a tu equipo cuando hace falta.",
             "tabs": {
                 "configurar": "Configurar y probar",
+                "sabe": "Lo que sabe",
                 "revision": "Lo que respondió"
             },
             "eyebrow": "Tu agente con IA",
@@ -341,6 +343,184 @@
             "review": {
                 "handoffHelp": "Porcentaje de turnos en los que el agente le pasó la conversación a una persona."
             }
+        },
+        "knowledge": {
+            "cheap": {
+                "title": "Así sale barato",
+                "body": "La ficha va en cada respuesta, pero guardada en caché (cuesta la décima parte). La biblioteca no: el agente busca ahí solo cuando le preguntan algo que no está en la ficha y lee únicamente los pedazos que sirven."
+            },
+            "summary": {
+                "title": "Lo que sabe",
+                "description": "La ficha de tu negocio, tus documentos y páginas, y lo que tus clientes preguntaron y no supo responder.",
+                "words": "palabras de {{max}} en la ficha",
+                "sources_one": "fuente en la biblioteca",
+                "sources_other": "fuentes en la biblioteca",
+                "gaps_one": "pregunta sin responder",
+                "gaps_other": "preguntas sin responder",
+                "open": "Ver y editar lo que sabe"
+            },
+            "profile": {
+                "title": "Ficha del negocio",
+                "description": "Lo esencial que el agente lee en cada respuesta. Escríbelo corto y con tus precios «desde»: lo largo va en la biblioteca.",
+                "meter": "Ocupa ~{{words}} de {{max}} palabras",
+                "meterLabel": "Palabras de la ficha",
+                "meterTone": {
+                    "warning": "Casi llena",
+                    "over": "Pasa del máximo"
+                },
+                "hint": "Si un dato no está aquí ni en la biblioteca, el agente dice que no lo sabe y ofrece pasar con tu equipo.",
+                "save": "Guardar la ficha",
+                "saved": "Ficha guardada. El agente ya la usa.",
+                "labels": {
+                    "store": {
+                        "about": "Qué hace tu negocio",
+                        "offer": "Productos o líneas principales",
+                        "shipping": "Envíos y cobertura",
+                        "hours": "Horarios de atención",
+                        "contact": "Contacto y ubicación",
+                        "payment_methods": "Medios de pago",
+                        "returns": "Cambios, devoluciones y garantías",
+                        "faq": "Preguntas frecuentes cortas",
+                        "other": "Otras políticas"
+                    },
+                    "services": {
+                        "about": "Qué hace tu negocio",
+                        "offer": "Servicios principales: desde cuánto, qué incluyen y cuánto duran",
+                        "shipping": "Dónde atiendes (sedes, a domicilio, en línea)",
+                        "hours": "Horarios de atención",
+                        "contact": "Contacto y ubicación",
+                        "payment_methods": "Medios de pago",
+                        "returns": "Cancelaciones, reprogramaciones y garantías",
+                        "faq": "Preguntas frecuentes cortas",
+                        "other": "Otras políticas"
+                    }
+                },
+                "placeholders": {
+                    "store": {
+                        "about": "Ej.: tienda de pinturas y ferretería en Manizales desde 2010; vendemos en línea a todo el país.",
+                        "offer": "Ej.: pinturas para interior y exterior (desde $45.000 el galón), impermeabilizantes, herramientas y mezcla de colores en la tienda.",
+                        "shipping": "Ej.: envío gratis desde $150.000; a Bogotá llega en 2 días hábiles y al resto del país en 3 a 5.",
+                        "hours": "Ej.: lunes a sábado de 8:00 a 18:00.",
+                        "contact": "Ej.: calle 10 # 20-30, Manizales. WhatsApp 300 123 4567. tienda.co",
+                        "payment_methods": "Ej.: PSE, Nequi, tarjeta y contraentrega en Bogotá.",
+                        "returns": "Ej.: cambios hasta 30 días después de la compra con la factura.",
+                        "faq": "Ej.: ¿Hacen mezcla de colores? Sí, en la tienda y en 15 minutos.",
+                        "other": "Ej.: precios con IVA incluido."
+                    },
+                    "services": {
+                        "about": "Ej.: clínica dental en Manizales con 10 años de experiencia y 4 odontólogos.",
+                        "offer": "Ej.: valoración $50.000 (30 minutos, se descuenta del tratamiento); limpieza desde $120.000 (45 minutos); blanqueamiento desde $600.000.",
+                        "shipping": "Ej.: sede norte (calle 10 # 20-30) y sede centro; no atendemos a domicilio.",
+                        "hours": "Ej.: lunes a viernes de 8:00 a 18:00 y sábados de 8:00 a 12:00.",
+                        "contact": "Ej.: WhatsApp 300 123 4567, citas en clinica.co/agenda.",
+                        "payment_methods": "Ej.: efectivo, tarjeta, PSE y Nequi. La valoración se paga en la cita.",
+                        "returns": "Ej.: puedes reprogramar sin costo hasta 24 horas antes.",
+                        "faq": "Ej.: ¿Atienden niños? Sí, desde los 4 años.",
+                        "other": "Ej.: parqueadero gratis para pacientes en la sede norte."
+                    }
+                }
+            },
+            "kinds": {
+                "faq": "Pregunta y respuesta",
+                "text": "Texto",
+                "file": "Archivo",
+                "web": "Página web"
+            },
+            "status": {
+                "processing": "Leyendo…",
+                "ready": "Lista",
+                "failed": "No se pudo leer"
+            },
+            "library": {
+                "title": "Biblioteca",
+                "description": "Documentos, preguntas frecuentes y páginas de tu web. El agente busca aquí solo cuando le preguntan algo que no está en la ficha.",
+                "usage": "{{sources}} de {{max}} fuentes · ~{{words}} palabras",
+                "importWeb": "Importar de mi web",
+                "full": "Llegaste al tope de fuentes de tu plan. Borra las que no uses o junta varias en un solo documento.",
+                "empty": "Todavía no hay nada. Agrega tus preguntas frecuentes, el PDF de tus servicios o las páginas de tu web.",
+                "chunks_one": "{{count}} pedazo",
+                "chunks_other": "{{count}} pedazos",
+                "synced": "leída el {{date}}",
+                "view": "Ver lo que leyó de {{title}}",
+                "edit": "Editar {{title}}",
+                "resync": "Volver a leer {{title}}",
+                "deleteLabel": "Borrar {{title}}",
+                "deleteTitle": "¿Borrar «{{title}}»?",
+                "deleteBody": "El agente deja de saber lo que decía esta fuente. Si era un archivo, también se borra.",
+                "delete": "Borrar la fuente",
+                "deleted": "Fuente borrada."
+            },
+            "dialog": {
+                "add": {
+                    "faq": "Agregar una pregunta y respuesta",
+                    "text": "Agregar un texto",
+                    "file": "Subir un archivo",
+                    "web": "Agregar una página web",
+                    "button": "Agregar"
+                },
+                "editTitle": "Editar la fuente",
+                "help": {
+                    "faq": "Escribe la pregunta como la haría un cliente y la respuesta como quieres que la dé el agente.",
+                    "text": "Pega lo que quieras que sepa: condiciones, procesos, detalles de servicios. Usa # para los títulos de sección.",
+                    "file": "PDF, Word (.docx) o texto (.txt o .md), hasta {{mb}} MB. Un PDF escaneado (solo imagen) no se puede leer.",
+                    "web": "Leemos el contenido de la página sin el menú ni el pie. Puedes volver a leerla cuando la cambies."
+                },
+                "question": "Pregunta",
+                "questionPlaceholder": "Ej.: ¿Tienen parqueadero?",
+                "answer": "Respuesta",
+                "answerPlaceholder": "Ej.: Sí, gratis para clientes en la sede norte.",
+                "title": "Nombre (opcional)",
+                "titlePlaceholder": "Ej.: Condiciones de garantía",
+                "body": "Texto",
+                "bodyPlaceholder": "# Garantía\nLa instalación tiene garantía de 12 meses…",
+                "bodyWords_one": "{{count}} palabra",
+                "bodyWords_other": "{{count}} palabras",
+                "url": "Dirección de la página",
+                "urlPlaceholder": "https://tunegocio.co/servicios",
+                "file": "Archivo",
+                "replaceFile": "Reemplazar el archivo (opcional)",
+                "currentFile": "Archivo actual: {{name}}",
+                "fileProblem": {
+                    "type": "Sube un PDF, un Word (.docx) o un texto (.txt o .md).",
+                    "size": "El archivo pesa más de {{mb}} MB. Pártelo o súbelo en PDF sin imágenes."
+                },
+                "cancel": "Cancelar",
+                "saveChanges": "Guardar y volver a leer",
+                "saved": "Listo: la estamos leyendo. En unos segundos el agente ya la usa."
+            },
+            "detail": {
+                "title": "Lo que leyó",
+                "description": "Así quedó partida la fuente: el agente lee solo los pedazos que responden la pregunta."
+            },
+            "import": {
+                "title": "Importar de mi web",
+                "description": "Las páginas de tu web según su mapa del sitio. Elige hasta {{max}} por vez; las que ya están en la biblioteca no se repiten.",
+                "noSitemap": "No encontramos el mapa del sitio de tu web. Agrega las páginas una por una con «Página web».",
+                "selected": "{{count}} de {{max}} elegidas",
+                "none": "Quitar todas",
+                "firstN_one": "Elegir la primera",
+                "firstN_other": "Elegir las primeras {{count}}",
+                "already": "Ya está",
+                "submit_one": "Importar {{count}} página",
+                "submit_other": "Importar {{count}} páginas",
+                "done_one": "Importamos {{count}} página: la estamos leyendo.",
+                "done_other": "Importamos {{count}} páginas: las estamos leyendo."
+            },
+            "gaps": {
+                "title": "Preguntas sin responder",
+                "description": "Lo que tus clientes preguntaron y el agente no encontró. Respóndelas y la próxima vez sabrá qué decir.",
+                "empty": "No hay preguntas pendientes. Cuando el agente no sepa algo, aparecerá aquí.",
+                "times_one": "{{count}} vez",
+                "times_other": "{{count}} veces",
+                "last": "última: {{date}}",
+                "answer": "Responder",
+                "dismiss": "Descartar",
+                "answerTitle": "Responder la pregunta",
+                "answerHelp": "Queda como pregunta y respuesta en la biblioteca y el agente la usa desde ya.",
+                "save": "Guardar la respuesta",
+                "answered": "Respuesta guardada. El agente ya la sabe."
+            },
+            "sandboxSources": "Según: {{list}}"
         }
     }
 }

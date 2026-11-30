@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { AgentSettings, AgentSettingsResponse, ChatMessage, ReviewFilter, ReviewResponse, SandboxResult, TurnDetail } from './types';
+import type { AgentSettings, AgentSettingsResponse, ChatMessage, ReviewFilter, ReviewResponse, SandboxResult, SettingsPayload, TurnDetail } from './types';
 
 /* Agente de ventas con IA (M11). */
 
@@ -19,7 +19,7 @@ export function useAgentSettings(ws: string) {
 export function useSaveAgentSettings(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (settings: AgentSettings) => api.put<{ settings: AgentSettings }>(`${wsPath(ws)}/agent/settings`, settings),
+        mutationFn: (settings: SettingsPayload) => api.put<{ settings: AgentSettings }>(`${wsPath(ws)}/agent/settings`, settings),
         onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.settings(ws) }),
     });
 }

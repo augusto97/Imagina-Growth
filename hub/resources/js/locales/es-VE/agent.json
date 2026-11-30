@@ -3,6 +3,27 @@
         "policyPlaceholders": {
             "shipping": "Ej.: envío gratis desde $50; a Caracas llega en 2 días hábiles y al resto del país en 3 a 5.",
             "payment_methods": "Ej.: Pago Móvil, transferencia, Zelle, efectivo en divisas y pago contra entrega en Caracas."
+        },
+        "knowledge": {
+            "profile": {
+                "placeholders": {
+                    "store": {
+                        "about": "Ej.: tienda de pinturas y ferretería en Valencia desde 2010; vendemos en línea a todo el país.",
+                        "offer": "Ej.: pinturas para interior y exterior (desde $25 el galón), impermeabilizantes, herramientas y mezcla de colores en la tienda.",
+                        "shipping": "Ej.: envío gratis desde $50; a Caracas llega en 2 días hábiles y al resto del país en 3 a 5.",
+                        "contact": "Ej.: Av. Bolívar Norte, Valencia. WhatsApp 0414 123 4567. tienda.com.ve",
+                        "payment_methods": "Ej.: Pago Móvil, transferencia, Zelle, efectivo en divisas y pago contra entrega en Caracas."
+                    },
+                    "services": {
+                        "about": "Ej.: clínica dental en Valencia con 10 años de experiencia y 4 odontólogos.",
+                        "offer": "Ej.: valoración $15 (30 minutos, se descuenta del tratamiento); limpieza desde $30 (45 minutos); blanqueamiento desde $150.",
+                        "shipping": "Ej.: sede norte (Av. Bolívar Norte) y sede centro; no atendemos a domicilio.",
+                        "contact": "Ej.: WhatsApp 0414 123 4567, citas en clinica.com.ve/agenda.",
+                        "payment_methods": "Ej.: Pago Móvil, Zelle, efectivo en divisas y tarjeta. La valoración se paga en la cita.",
+                        "other": "Ej.: estacionamiento gratis para pacientes en la sede norte."
+                    }
+                }
+            }
         }
     }
 }

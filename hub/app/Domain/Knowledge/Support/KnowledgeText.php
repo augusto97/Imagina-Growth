@@ -76,7 +76,7 @@ final class KnowledgeText
 
     public static function wordCount(string $text): int
     {
-        $n = preg_match_all('/[\p{L}\p{N}]+/u', $text);
+        $n = preg_match_all('/[\p{L}\p{N}]+(?:[.,]\p{N}+)*/u', $text);
 
         return $n === false ? 0 : $n;
     }
