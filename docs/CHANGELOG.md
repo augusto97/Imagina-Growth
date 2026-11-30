@@ -1,5 +1,23 @@
 # Historial de la especificación y de las fases
 
+## 2026-11-30 — Versión 0.5.1: el agente con IA dice por qué no responde y sigue cuando Anthropic rechaza el modo estricto
+
+Se instala con el botón de actualizar. Sin migraciones ni cambios en el contrato de eventos.
+
+- **«Pruébalo en vivo» del agente** fallaba en cada mensaje con «(Pasaría la conversación a una persona: )» y el
+  motivo vacío: el error de Anthropic no se guardaba y el chat de prueba usaba el texto del traspaso para un fallo.
+  Ahora dice por qué no respondió. El administrador de la plataforma ve lo que contestó Anthropic en palabras (la clave
+  no sirve, no hay saldo, el modelo no está para esa cuenta, no aceptó las herramientas…), el detalle técnico sin la
+  clave y un botón a Plataforma → Ajustes → IA; el equipo del cliente ve que es de la plataforma y no de su
+  configuración (inteligencia.md §6.1, modulos.md M11).
+- **Herramientas sin el modo estricto si Anthropic lo rechaza:** el agente manda 11 a 13 herramientas `strict` y la
+  API limita cuánto pueden sumar sus esquemas («Schema is too complex for compilation»). Un 400 por las herramientas,
+  por el formato o por el respaldo del servidor (una cuenta sin esa beta) se repite una vez sin `strict` y sin el
+  respaldo, y la plataforma sigue así 6 horas con esa clave y ese modelo. Las herramientas revisan su entrada igual.
+- **«Pregúntale a la IA»** dice lo mismo al administrador cuando Anthropic falla.
+- **Revisión de la instalación:** «La última llamada a la IA falló» (con el motivo y el detalle, si no hubo una buena
+  después) y «La IA funciona sin el modo estricto de las herramientas» cuando aplica.
+
 ## 2026-11-30 — Versión 0.5.0: la Base de conocimiento del agente
 
 Se instala con el botón de actualizar; las migraciones nuevas corren solas (los temas y las políticas del agente pasan a
