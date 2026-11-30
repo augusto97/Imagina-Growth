@@ -248,6 +248,19 @@ jobs:
           extensions: mysqli, sodium, zip, intl
           coverage: none
           tools: composer:v2, wp-cli
+      # setup-php a veces no logra bajar WP-CLI («Could not setup wp-cli»; pasó al publicar la 0.4.2): sin esto la tienda
+      # de prueba no se arma y la publicación se frena por algo ajeno al código. Se baja el phar oficial con reintentos.
+      - name: WP-CLI (si setup-php no pudo instalarlo)
+        run: |
+          if ! command -v wp >/dev/null 2>&1; then
+            for i in 1 2 3 4; do
+              curl -fsSL -o /tmp/wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar && break
+              sleep $((i * 5))
+            done
+            php /tmp/wp-cli.phar --info >/dev/null
+            sudo install -m 0755 /tmp/wp-cli.phar /usr/local/bin/wp
+          fi
+          wp --info --allow-root | head -3
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
