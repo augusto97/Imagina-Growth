@@ -74,6 +74,18 @@ export function appendSandboxReply(history: ChatMessage[], result: SandboxResult
     return [...history, { role: 'assistant', content: text }];
 }
 
+/**
+ * Lo que se pinta como respuesta cuando el agente no escribió nada: si falló, por qué (0.5.1; antes salía
+ * «Pasaría la conversación a una persona:» con el motivo vacío); si pasó a una persona, el motivo, o sin él.
+ */
+export function sandboxFallbackText(result: SandboxResult, t: (key: string, options?: Record<string, unknown>) => string, reasonText: string): string {
+    if (result.status === 'failed') {
+        return t('agent.sandbox.failedReply', { message: result.error?.message || t('agent.sandbox.failedGeneric') });
+    }
+    if (result.status === 'blocked' && reasonText === '') return t('agent.sandbox.blockedReply');
+    return reasonText === '' ? t('agent.sandbox.handoffNoReason') : t('agent.sandbox.handoffReply', { reason: reasonText });
+}
+
 /** Motivo de traspaso como clave de i18n (los de reglas llegan como «intent:complaint»). */
 export function reasonKey(reason: string | null): string | null {
     if (reason === null || reason === '') return null;

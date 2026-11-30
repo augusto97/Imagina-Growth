@@ -65,7 +65,16 @@ export interface TurnRow {
 export interface TurnDetail extends TurnRow {
     suggestion: string | null;
     tool_calls: ToolCall[];
-    validation: { ok?: boolean; attempts?: { ok: boolean; unknown: string[]; needs_lookup: boolean }[]; error?: string; sources?: { id: string; title: string }[] } | null;
+    validation: {
+        ok?: boolean;
+        attempts?: { ok: boolean; unknown: string[]; needs_lookup: boolean }[];
+        error?: string;
+        /** Lo que contestó Anthropic (`AiProviderError`, 0.5.1): auth, billing, model, schema… */
+        error_code?: string | null;
+        /** El detalle técnico, solo para el administrador de la plataforma. */
+        error_detail?: string | null;
+        sources?: { id: string; title: string }[];
+    } | null;
     tokens_in: number;
     tokens_out: number;
 }
@@ -109,4 +118,16 @@ export interface SandboxResult {
     validation: TurnDetail['validation'];
     /** Las fuentes de la biblioteca que leyó esta respuesta («Lo que sabe», 0.5.0). */
     sources?: { id: string; title: string }[];
+    /** Por qué no respondió (status `failed`, 0.5.1): el mensaje para quien lo ve y, al administrador, el detalle. */
+    error?: AiFailure | null;
+}
+
+/** `AiFailureMessage::for` del hub. */
+export interface AiFailure {
+    reason: string;
+    code: string | null;
+    message: string;
+    detail: string | null;
+    /** Dónde se arregla: los ajustes de la IA de la plataforma o el plan. */
+    fix: 'platform_ai' | 'plan' | null;
 }

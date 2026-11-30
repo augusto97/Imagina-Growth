@@ -60,14 +60,19 @@ final class AgentReviewController
         ]);
     }
 
-    public function show(string $turn): JsonResponse
+    public function show(Request $request, string $turn): JsonResponse
     {
         Gate::authorize('ws.useInbox');
         $t = AgentTurn::findByPublicId($turn) ?? abort(404);
         $names = $this->contactNames($t->conversation_id !== null ? [$t->conversation_id] : []);
+        $validation = $t->validation;
+        // El detalle técnico de Anthropic solo para el administrador de la plataforma (lote 0.5.1).
+        if (is_array($validation) && ! (bool) ($request->user()?->getAttributes()['is_platform_admin'] ?? false)) {
+            unset($validation['error_detail']);
+        }
 
         return response()->json(self::row($t, $names) + [
-            'suggestion' => $t->suggestion, 'tool_calls' => $t->tool_calls ?? [], 'validation' => $t->validation,
+            'suggestion' => $t->suggestion, 'tool_calls' => $t->tool_calls ?? [], 'validation' => $validation,
             'tokens_in' => $t->tokens_in, 'tokens_out' => $t->tokens_out,
         ]);
     }

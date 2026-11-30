@@ -13,6 +13,7 @@ use App\Domain\Intelligence\Ai\Features\AskData\AskYourData;
 use App\Domain\Intelligence\Ai\Features\AskData\MetricQueryTool;
 use App\Domain\Intelligence\Ai\Features\AskData\SegmentFromQuery;
 use App\Domain\Intelligence\Ai\Features\Models\AskDataQuery;
+use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -136,8 +137,15 @@ final class AiAssistant
                         .'. Responde de nuevo usando solo cifras de los hechos, de la base de conocimiento o de los resultados; si no tienes la cifra, dilo sin número.');
                 }
             } catch (AiUnavailable $e) {
-                return $this->save($record, 'failed', self::unavailableMessage($e->reason), $tool, $result,
-                    ['attempts' => $attempts, 'fallback_reason' => $e->reason], [], []);
+                // Lo que contestó Anthropic, en palabras: el administrador de la plataforma ve también el detalle técnico (0.5.1).
+                $text = self::unavailableMessage($e->reason);
+                if ($e->reason === 'provider') {
+                    $failure = AiFailureMessage::for($e->reason, $e->errorCode, $e->detail, 'assistant', (bool) ($user->getAttributes()['is_platform_admin'] ?? false));
+                    $text = $failure['message'].($failure['detail'] !== null ? "\n\n".__('Detalle técnico: :detail', ['detail' => $failure['detail']]) : '');
+                }
+
+                return $this->save($record, 'failed', $text, $tool, $result,
+                    ['attempts' => $attempts, 'fallback_reason' => $e->reason, 'error_code' => $e->errorCode], [], []);
             }
 
             // Sin una respuesta válida de la IA: con cifras consultadas, la plantilla de «Pregúntale a tus datos»; si no,

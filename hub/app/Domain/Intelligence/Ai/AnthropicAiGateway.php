@@ -9,6 +9,7 @@ use Anthropic\Beta\Messages\BetaTextBlock;
 use Anthropic\Beta\Messages\BetaToolUseBlock;
 use Anthropic\Client;
 use Anthropic\Core\Exceptions\APIException;
+use Anthropic\Core\Exceptions\APIStatusException;
 use Anthropic\Messages\Message;
 use Anthropic\Messages\TextBlock;
 use Anthropic\Messages\ToolUseBlock;
@@ -18,8 +19,10 @@ use App\Domain\Intelligence\Ai\Data\AiResult;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Data\AiUsage;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Intelligence\Ai\Support\AiHealth;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Intelligence\Ai\Support\AiModels;
+use App\Domain\Intelligence\Ai\Support\AiProviderError;
 use Illuminate\Support\Facades\Log;
 use Psr\Http\Client\ClientInterface;
 use Throwable;
@@ -162,22 +165,78 @@ final class AnthropicAiGateway implements AiGateway
         if ($outputConfig !== []) {
             $params['outputConfig'] = $outputConfig;
         }
-        if ($tools !== []) {
-            $params['tools'] = array_map(fn (AiTool $t) => $t->definition(), $tools);
-        }
+        $optional = $tools !== [] || AiModels::serverFallbacks($model);
+        // Anthropic ya rechazó lo opcional con esta clave y este modelo: se llama sin eso un rato (AiHealth).
+        $relaxed = $optional && AiHealth::relaxed($model);
         try {
-            if (AiModels::serverFallbacks($model)) {
-                // @phpstan-ignore argument.type, argument.type (mensajes y herramientas en forma de arreglo, como documenta el SDK)
-                return $this->client()->beta->messages->create(...$params, fallbacks: 'default', betas: [self::FALLBACK_BETA]);
-            }
-
-            // @phpstan-ignore argument.type, argument.type
-            return $this->client()->messages->create(...$params);
+            $response = $this->send($params, $model, $tools, $relaxed);
         } catch (APIException $e) {
-            Log::warning('igr.ai.provider_error', ['feature' => $request->feature, 'model' => $model, 'error' => class_basename($e)]);
+            $code = AiProviderError::code($e);
+            if ($optional && ! $relaxed && AiProviderError::relaxable($code)) {
+                // Un 400 por las herramientas `strict` (p. ej. «Schema is too complex for compilation») o por el respaldo
+                // del servidor (la cuenta sin esa beta): se repite una vez sin eso. Los handlers revisan su entrada igual.
+                Log::warning('igr.ai.relaxed_retry', ['feature' => $request->feature, 'model' => $model, 'code' => $code, 'detail' => AiProviderError::detail($e)]);
+                try {
+                    $response = $this->send($params, $model, $tools, true);
+                    AiHealth::relax($model, $code, AiProviderError::detail($e));
+                    AiHealth::success();
 
-            throw new AiUnavailable('provider', 'El proveedor de IA no respondió.', $e);
+                    return $response;
+                } catch (APIException $second) {
+                    [$e, $code] = [$second, AiProviderError::code($second)];
+                }
+            }
+            $detail = AiProviderError::detail($e);
+            Log::warning('igr.ai.provider_error', ['feature' => $request->feature, 'model' => $model, 'error' => class_basename($e), 'code' => $code, 'detail' => $detail]);
+            AiHealth::failure($request->feature, $model, $code, $detail);
+            $status = $e instanceof APIStatusException ? $e->status : null;
+
+            throw new AiUnavailable('provider', AiProviderError::message($code, $model, $status), $e, $code, $detail);
         }
+        AiHealth::success();
+
+        return $response;
+    }
+
+    /**
+     * Una llamada a la API. `relaxed`: sin `strict` en las herramientas y sin el respaldo del servidor (sigue por el
+     * endpoint beta si el modelo lo usa, para que los bloques de vueltas anteriores sean del mismo tipo).
+     *
+     * @param  array{model: string, maxTokens: int, system: list<array<string, mixed>>, messages: list<array<string, mixed>>, outputConfig?: array<string, mixed>}  $params
+     * @param  list<AiTool>  $tools
+     */
+    private function send(array $params, string $model, array $tools, bool $relaxed): BetaMessage|Message
+    {
+        $definitions = $tools !== [] ? array_map(fn (AiTool $t) => $t->definition(! $relaxed), $tools) : null;
+        $outputConfig = $params['outputConfig'] ?? null;
+        if (AiModels::serverFallbacks($model)) {
+            // Los argumentos nulos no se mandan (el SDK los quita): «relajada», sin `fallbacks` ni la beta.
+            return $this->client()->beta->messages->create(
+                model: $params['model'],
+                maxTokens: $params['maxTokens'],
+                // @phpstan-ignore argument.type (bloques en forma de arreglo, como documenta el SDK)
+                system: $params['system'],
+                // @phpstan-ignore argument.type
+                messages: $params['messages'],
+                outputConfig: $outputConfig,
+                // @phpstan-ignore argument.type
+                tools: $definitions,
+                fallbacks: $relaxed ? null : 'default',
+                betas: $relaxed ? null : [self::FALLBACK_BETA],
+            );
+        }
+
+        return $this->client()->messages->create(
+            model: $params['model'],
+            maxTokens: $params['maxTokens'],
+            // @phpstan-ignore argument.type
+            system: $params['system'],
+            // @phpstan-ignore argument.type
+            messages: $params['messages'],
+            outputConfig: $outputConfig,
+            // @phpstan-ignore argument.type
+            tools: $definitions,
+        );
     }
 
     private function guard(string $workspaceId): void

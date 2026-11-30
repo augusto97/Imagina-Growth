@@ -9,6 +9,7 @@ use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
+use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Services\Leads\Models\LeadQualificationSet;
@@ -118,13 +119,27 @@ final class AgentSettingsController
             'messages.*.content' => ['required', 'string', 'max:1000'],
         ]);
         $turn = $agent->sandbox($this->current->get(), array_values($data['messages']));
+        $validation = (array) ($turn->validation ?? []);
+        $admin = (bool) ($request->user()?->getAttributes()['is_platform_admin'] ?? false);
+        // Por qué no respondió, en palabras (lote 0.5.1): el administrador de la plataforma ve lo que contestó Anthropic.
+        $error = $turn->status === 'failed' && is_string($validation['error'] ?? null)
+            ? AiFailureMessage::for($validation['error'], self::stringOrNull($validation['error_code'] ?? null), self::stringOrNull($validation['error_detail'] ?? null), 'sales_agent', $admin)
+            : null;
+        if (! $admin) {
+            unset($validation['error_detail']);
+        }
 
         return response()->json([
             'id' => $turn->publicId(), 'status' => $turn->status, 'reply' => $turn->suggestion, 'handoff_reason' => $turn->handoff_reason,
-            'flagged' => $turn->flagged, 'tool_calls' => $turn->tool_calls ?? [], 'validation' => $turn->validation,
+            'flagged' => $turn->flagged, 'tool_calls' => $turn->tool_calls ?? [], 'validation' => $validation, 'error' => $error,
             // Las fuentes de la biblioteca que leyó esta respuesta («Lo que sabe»).
-            'sources' => array_values((array) (($turn->validation ?? [])['sources'] ?? [])),
+            'sources' => array_values((array) ($validation['sources'] ?? [])),
         ]);
+    }
+
+    private static function stringOrNull(mixed $value): ?string
+    {
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     /** @return array<string, mixed> */

@@ -7,6 +7,9 @@ namespace App\Domain\Billing\Platform;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Campaigns\Support\WaRateCard;
+use App\Domain\Intelligence\Ai\Support\AiHealth;
+use App\Domain\Intelligence\Ai\Support\AiModels;
+use App\Domain\Intelligence\Ai\Support\AiProviderError;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\SesClientFactory;
 use App\Domain\Messaging\Support\SesEventSetup;
@@ -18,6 +21,7 @@ use App\Support\Hmac\RequestSignature;
 use App\Support\Money\ExchangeRates;
 use App\Support\Money\UpdateExchangeRates;
 use App\Support\Monitor\SystemProbe;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -211,6 +215,34 @@ final class InstallationDoctor
         return $checks;
     }
 
+    /**
+     * Cómo le fue a la IA en las últimas llamadas (lote 0.5.1, `AiHealth`): la última que falló, si no hubo una buena
+     * después, con lo que contestó Anthropic; y si el gateway está llamando sin el modo estricto porque se rechazó.
+     *
+     * @return list<DoctorCheck>
+     */
+    private static function aiCalls(): array
+    {
+        $checks = [];
+        $main = AiModels::resolve('sales_agent')['model'];
+        $state = AiHealth::state($main);
+        $failure = $state['failure'];
+        $failedAt = $failure !== null ? CarbonImmutable::parse($failure['at']) : null;
+        $okAt = $state['success'] !== null ? CarbonImmutable::parse($state['success']) : null;
+        if ($failure !== null && $failedAt !== null && $failedAt->isAfter(now()->subDay()) && ($okAt === null || $okAt->isBefore($failedAt))) {
+            $checks[] = new DoctorCheck('ai.calls', 'integrations', DoctorCheck::WARNING,
+                __('La última llamada a la IA falló (:when)', ['when' => $failedAt->diffForHumans()]),
+                AiProviderError::message($failure['code'], $failure['model']), [__('Detalle técnico: :detail', ['detail' => $failure['detail']])], DoctorCheck::settings('ai'));
+        }
+        if ($state['relaxed'] !== null) {
+            $checks[] = new DoctorCheck('ai.relaxed', 'integrations', DoctorCheck::INFO, __('La IA funciona sin el modo estricto de las herramientas'),
+                __('Anthropic rechazó las herramientas en modo estricto o el respaldo del servidor con :model, así que la plataforma llama sin eso por unas horas. Funciona igual; si se repite, revisa el detalle.', ['model' => $state['relaxed']['model']]),
+                [__('Detalle técnico: :detail', ['detail' => $state['relaxed']['detail']])]);
+        }
+
+        return $checks;
+    }
+
     /** @return list<DoctorCheck> */
     private function integrations(): array
     {
@@ -221,6 +253,9 @@ final class InstallationDoctor
             $checks[] = (string) config('igr-ai.api_key') === ''
                 ? new DoctorCheck('ai.key', 'integrations', DoctorCheck::WARNING, __('Falta la clave de Anthropic'), __('Sin la clave de Anthropic la IA queda apagada: el analista semanal, «Pregúntale a tus datos» y el agente de ventas no funcionan, y los informes usan plantillas. Pégala en Plataforma → Ajustes → IA.'), [], DoctorCheck::settings('ai'))
                 : new DoctorCheck('ai.key', 'integrations', DoctorCheck::OK, __('Clave de Anthropic configurada'));
+            if ((string) config('igr-ai.api_key') !== '') {
+                array_push($checks, ...self::aiCalls());
+            }
         }
         $checks[] = GoogleCalendar::configured()
             ? new DoctorCheck('integrations.google_calendar', 'integrations', DoctorCheck::OK, __('Google Calendar configurado para la agenda'))

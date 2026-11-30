@@ -48,8 +48,8 @@ import { agentKeys, useAgentReview, useAgentSettings, useAgentTurn, useReviewTur
 import { KnowledgeTab } from './KnowledgeTab';
 import { sourceTitles } from './knowledge';
 import { useKnowledge } from './knowledgeApi';
-import { appendSandboxReply, hoursSummary, parseKeywords, reasonKey, settingsPayload, statusBadge } from './logic';
-import { type AgentSettings, type AgentSettingsResponse, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnRow } from './types';
+import { appendSandboxReply, hoursSummary, parseKeywords, reasonKey, sandboxFallbackText, settingsPayload, statusBadge } from './logic';
+import { type AgentSettings, type AgentSettingsResponse, type AiFailure, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnRow } from './types';
 
 const TABS = ['configurar', 'sabe', 'revision'] as const;
 type Tab = (typeof TABS)[number];
@@ -533,7 +533,7 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
                 setLast(r);
                 const titles = sourceTitles(r.sources);
                 if (titles.length > 0) setSourcesAt((prev) => ({ ...prev, [next.length]: titles }));
-                setHistory(appendSandboxReply(next, r, t('agent.sandbox.handoffReply', { reason: reasonLabel(t, r.handoff_reason ?? '') })));
+                setHistory(appendSandboxReply(next, r, sandboxFallbackText(r, t, reasonLabel(t, r.handoff_reason ?? ''))));
             },
             onError: (err) => toast.error(errorMessage(err, t)),
         });
@@ -582,12 +582,16 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
                 {last ? (
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
                         <Badge variant={statusBadge(last.status)}>{t(`agent.status.${last.status}`)}</Badge>
-                        <span className={last.validation?.ok === false || last.flagged ? 'igr:text-destructive' : 'igr:text-success'}>
-                            {last.validation?.ok === false || last.flagged ? t('agent.page.test.unverified') : t('agent.page.test.verified')}
-                        </span>
+                        {/* Sin respuesta no hay cifras que verificar. */}
+                        {last.status !== 'failed' ? (
+                            <span className={last.validation?.ok === false || last.flagged ? 'igr:text-destructive' : 'igr:text-success'}>
+                                {last.validation?.ok === false || last.flagged ? t('agent.page.test.unverified') : t('agent.page.test.verified')}
+                            </span>
+                        ) : null}
                         {last.tool_calls.length > 0 ? <span>· {t('agent.page.test.used', { list: last.tool_calls.map((c) => t(`agent.tools.${c.name}`, { defaultValue: c.name })).join(', ') })}</span> : null}
                     </div>
                 ) : null}
+                {last?.status === 'failed' && last.error ? <SandboxFailure failure={last.error} /> : null}
                 {history.length === 0 ? (
                     <div className="igr:flex igr:flex-wrap igr:gap-1.5">
                         {examples.map((k) => (
@@ -633,6 +637,25 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
                 {!data.ai_available ? <p className="igr:text-xs igr:text-muted-foreground">{t('agent.page.test.noAi')}</p> : null}
             </CardContent>
         </Card>
+    );
+}
+
+/** Por qué el agente no respondió en la prueba (0.5.1): en palabras, con el detalle para el administrador y dónde arreglarlo. */
+function SandboxFailure({ failure }: { failure: AiFailure }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const fixTo = failure.fix === 'platform_ai' ? `/w/${workspace.id}/plataforma?pestana=ajustes&seccion=ai` : failure.fix === 'plan' ? `/w/${workspace.id}/facturacion` : null;
+
+    return (
+        <Callout tone="danger" title={t('agent.sandbox.failedTitle')}>
+            <p>{failure.message}</p>
+            {failure.detail ? <p className="igr:mt-1 igr:font-mono igr:text-caption igr:break-words igr:text-muted-foreground">{t('agent.sandbox.failedDetail', { detail: failure.detail })}</p> : null}
+            {fixTo ? (
+                <Button asChild size="sm" variant="outline" className="igr:mt-2">
+                    <Link to={fixTo}>{t(failure.fix === 'plan' ? 'agent.sandbox.fixPlan' : 'agent.sandbox.fixAi')}</Link>
+                </Button>
+            ) : null}
+        </Callout>
     );
 }
 

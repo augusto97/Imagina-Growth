@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/lib/i18n';
-import { appendSandboxReply, hoursSummary, parseKeywords, reasonKey, settingsPayload, statusTone } from './logic';
+import { appendSandboxReply, hoursSummary, parseKeywords, reasonKey, sandboxFallbackText, settingsPayload, statusTone } from './logic';
 import type { AgentSettings } from './types';
 
 const base: AgentSettings = {
@@ -36,6 +36,17 @@ describe('agente de ventas', () => {
         const base = { id: 'agt_1', status: 'suggested' as const, handoff_reason: null, flagged: false, tool_calls: [], validation: null };
         expect(appendSandboxReply(history, { ...base, reply: 'Está en $141.000.' }, 'pasa')[1]).toEqual({ role: 'assistant', content: 'Está en $141.000.' });
         expect(appendSandboxReply(history, { ...base, status: 'handoff', reply: null }, 'Pasaría a una persona')[1]?.content).toBe('Pasaría a una persona');
+    });
+
+    it('si el agente falla, la prueba dice por qué y no «pasaría a una persona» con el motivo vacío (0.5.1)', () => {
+        const t = i18n.t.bind(i18n) as unknown as (key: string, options?: Record<string, unknown>) => string;
+        const base = { id: 'agt_1', reply: null, handoff_reason: null, flagged: false, tool_calls: [], validation: { error: 'provider' } };
+        const error = { reason: 'provider', code: 'billing', message: 'La cuenta de Anthropic no tiene saldo.', detail: null, fix: 'platform_ai' as const };
+        expect(sandboxFallbackText({ ...base, status: 'failed', error }, t, '')).toBe('(No pude responder: La cuenta de Anthropic no tiene saldo.)');
+        expect(sandboxFallbackText({ ...base, status: 'failed', error: null }, t, '')).toBe('(No pude responder: la IA no respondió)');
+        expect(sandboxFallbackText({ ...base, status: 'handoff' }, t, 'pidió una persona')).toBe('(Pasaría la conversación a una persona: pidió una persona)');
+        expect(sandboxFallbackText({ ...base, status: 'handoff' }, t, '')).toBe('(Pasaría la conversación a una persona)');
+        expect(sandboxFallbackText({ ...base, status: 'blocked' }, t, '')).toBe('(No respondería este mensaje)');
     });
 
     it('traduce estados y motivos', () => {

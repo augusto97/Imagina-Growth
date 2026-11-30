@@ -5,16 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Support;
 
 use Anthropic\Client;
-use Anthropic\Core\Exceptions\APIConnectionException;
 use Anthropic\Core\Exceptions\APIException;
-use Anthropic\Core\Exceptions\APIStatusException;
-use Anthropic\Core\Exceptions\AuthenticationException;
-use Anthropic\Core\Exceptions\BadRequestException;
-use Anthropic\Core\Exceptions\InternalServerException;
-use Anthropic\Core\Exceptions\NotFoundException;
-use Anthropic\Core\Exceptions\PaymentRequiredException;
-use Anthropic\Core\Exceptions\PermissionDeniedException;
-use Anthropic\Core\Exceptions\RateLimitException;
 use Anthropic\Messages\TextBlock;
 use Psr\Http\Client\ClientInterface;
 
@@ -91,27 +82,13 @@ final class AiConnectionTest
     }
 
     /**
-     * El motivo en una palabra y lo que suele arreglarlo.
+     * El motivo en una palabra y lo que suele arreglarlo (la misma lectura que usa el gateway: `AiProviderError`).
      *
      * @return array{0: string, 1: string}
      */
     public static function explain(APIException $e, string $model): array
     {
-        $body = mb_strtolower($e->getMessage());
-
-        return match (true) {
-            $e instanceof AuthenticationException => ['auth', self::text(__('Anthropic no reconoce la clave. Créala otra vez en console.anthropic.com → Settings → API keys, pégala y guarda.'))],
-            $e instanceof PaymentRequiredException,
-            $e instanceof BadRequestException && (str_contains($body, 'credit balance') || str_contains($body, 'billing')) => ['billing', self::text(__('La cuenta de Anthropic no tiene saldo. Compra créditos en console.anthropic.com → Settings → Billing y prueba otra vez.'))],
-            $e instanceof PermissionDeniedException => ['permission', self::text(__('La clave no tiene permiso para usar :model. Revisa el espacio de trabajo y los límites de la clave en console.anthropic.com.', ['model' => $model]))],
-            $e instanceof NotFoundException,
-            $e instanceof BadRequestException && str_contains($body, 'model') => ['model', self::text(__('El modelo :model no está disponible para esta cuenta. Elige otro modelo o pide acceso en console.anthropic.com.', ['model' => $model]))],
-            $e instanceof RateLimitException => ['rate_limit', self::text(__('Anthropic recibió demasiadas peticiones de esta cuenta. Espera un minuto y prueba otra vez, o sube el límite de la cuenta.'))],
-            $e instanceof InternalServerException => ['overloaded', self::text(__('Anthropic está saturado o con fallas ahora. Prueba en unos minutos; mientras tanto, todo sigue con plantillas sin IA.'))],
-            $e instanceof APIConnectionException => ['network', self::text(__('No se pudo conectar con Anthropic (api.anthropic.com). Revisa la red del servidor o el cortafuegos.'))],
-            $e instanceof APIStatusException => ['other', self::text(__('Anthropic rechazó la prueba (código :status).', ['status' => (string) $e->status]))],
-            default => ['other', self::text(__('No se pudo probar la IA.'))],
-        };
+        return AiProviderError::explain($e, $model);
     }
 
     private function client(string $key): Client

@@ -10,11 +10,25 @@ use RuntimeException;
  * La IA no está disponible para este pedido. `reason`: disabled (sin clave o
  * apagada), budget (tope mensual), provider (error o caída del proveedor),
  * refusal (el modelo se negó), invalid (la respuesta no cumplió el esquema).
+ *
+ * Con `provider`, `errorCode` dice qué contestó Anthropic (las claves de `AiProviderError::CODES`: auth, billing, model,
+ * schema…) y `detail` el detalle técnico corto, sin la clave ni datos de contactos (lote 0.5.1).
  */
 final class AiUnavailable extends RuntimeException
 {
-    public function __construct(public readonly string $reason, string $message = '', ?\Throwable $previous = null)
-    {
+    public function __construct(
+        public readonly string $reason,
+        string $message = '',
+        ?\Throwable $previous = null,
+        public readonly ?string $errorCode = null,
+        public readonly ?string $detail = null,
+    ) {
         parent::__construct($message !== '' ? $message : $reason, 0, $previous);
+    }
+
+    /** @return array{reason: string, code: string|null, detail: string|null} lo que se guarda del fallo */
+    public function toArray(): array
+    {
+        return ['reason' => $this->reason, 'code' => $this->errorCode, 'detail' => $this->detail];
     }
 }

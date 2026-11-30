@@ -203,7 +203,9 @@ final class SalesAgent implements ConversationAgent
                 return $this->finish($turn, $started, $this->handoff($run, $turn, $mode, 'unverified_numbers'));
             }
         } catch (AiUnavailable $e) {
-            $turn->forceFill(['validation' => ['error' => $e->reason], 'tool_calls' => self::summarize($calls), 'model' => $model]);
+            // Qué contestó Anthropic (clave estable y detalle sin secretos): el chat de prueba y la revisión de un turno lo muestran.
+            $turn->forceFill(['validation' => ['error' => $e->reason, 'error_code' => $e->errorCode, 'error_detail' => $e->detail],
+                'tool_calls' => self::summarize($calls), 'model' => $model]);
 
             return $this->finish($turn, $started, $mode === 'auto' ? $this->handoff($run, $turn, $mode, 'ai_unavailable') : 'failed');
         }
