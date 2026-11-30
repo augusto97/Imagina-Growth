@@ -1,5 +1,16 @@
 # Historial de la especificación y de las fases
 
+## 2026-11-30 — Versión 0.4.3: arreglo urgente de las conexiones a los sitios de los clientes
+
+Se instala con el botón de actualizar.
+
+- `SafeHttp` (todo lo que el hub manda a una dirección de un cliente) le pasaba a Guzzle la opción `CURLOPT_PROTOCOLS`,
+  que la versión instalada rechaza antes de conectar: fallaban los comandos al sitio (precio y stock en vivo del agente,
+  cupones, restaurar el carrito, estado del pedido, publicar reseñas), los webhooks salientes, el paso «webhook» de los
+  flujos, Zender y la lectura del tono de marca. Las pruebas no lo veían porque simulan el HTTP. Los protocolos van
+  ahora en la opción `protocols` de Guzzle; la IP revisada (anti DNS rebinding) sigue igual, y una prueba arma la
+  petición con el cliente real.
+
 ## 2026-11-30 — Versión 0.4.2: familiares y amigos no son leads
 
 Se instala con el botón de actualizar; las migraciones nuevas corren solas. Sin cambios en el contrato de eventos.
