@@ -96,6 +96,25 @@ $config['features'] += [
     'reactivation' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],   // nodo «Reactivar con IA»: retomar según la última conversación y las compras
 ];
 
+/*
+ * Base de conocimiento del agente (0.5.0, modulos.md M11, inteligencia.md §6.8): la ficha va siempre en el system (en
+ * caché) y la biblioteca se busca por palabras. Los planes pueden poner su propio tope con `knowledge_sources` y
+ * `knowledge_words` (Entitlements); si no, rigen estos.
+ */
+$config['knowledge'] = [
+    'profile_words' => 3000,       // tope de la ficha del negocio
+    'max_sources' => (int) env('IGR_KNOWLEDGE_MAX_SOURCES', 200),
+    'max_words' => (int) env('IGR_KNOWLEDGE_MAX_WORDS', 300000),
+    'max_file_mb' => 10,
+    'file_types' => ['pdf', 'docx', 'txt', 'md'],
+    'chunk_words' => ['target' => 300, 'max' => 380, 'min' => 40], // ~400–500 tokens en español
+    'results' => 4,                // trozos que devuelve search_knowledge
+    'max_result_words' => 900,     // tope de palabras de la respuesta de la herramienta
+    'web_import_pages' => 30,      // páginas por «Importar de mi web»
+    'web_timeout' => 10,
+    'web_max_bytes' => 3 * 1024 * 1024,
+];
+
 foreach (array_keys($config['features']) as $feature) {
     $env = strtoupper($feature);
     $config['overrides'][$feature] = ['model' => env("IGR_AI_MODEL_{$env}"), 'effort' => env("IGR_AI_EFFORT_{$env}")];

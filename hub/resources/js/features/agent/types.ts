@@ -6,6 +6,7 @@ export type PolicyKey = (typeof POLICY_KEYS)[number];
 export interface AgentSettings {
     enabled: boolean;
     default_mode: AgentMode;
+    /** Los temas y las políticas se editan en «Lo que sabe» (la ficha del negocio); aquí solo se leen. */
     scope: string | null;
     tone: string | null;
     policies: Record<PolicyKey, string>;
@@ -18,6 +19,9 @@ export interface AgentSettings {
     max_steps: number;
     updated_at?: string | null;
 }
+
+/** Lo que se guarda desde «Configurar»: sin los temas ni las políticas (son de la ficha, en «Lo que sabe»). */
+export type SettingsPayload = Omit<AgentSettings, 'scope' | 'policies' | 'updated_at'>;
 
 export interface AgentSettingsResponse {
     settings: AgentSettings;
@@ -61,7 +65,7 @@ export interface TurnRow {
 export interface TurnDetail extends TurnRow {
     suggestion: string | null;
     tool_calls: ToolCall[];
-    validation: { ok?: boolean; attempts?: { ok: boolean; unknown: string[]; needs_lookup: boolean }[]; error?: string } | null;
+    validation: { ok?: boolean; attempts?: { ok: boolean; unknown: string[]; needs_lookup: boolean }[]; error?: string; sources?: { id: string; title: string }[] } | null;
     tokens_in: number;
     tokens_out: number;
 }
@@ -103,4 +107,6 @@ export interface SandboxResult {
     flagged: boolean;
     tool_calls: ToolCall[];
     validation: TurnDetail['validation'];
+    /** Las fuentes de la biblioteca que leyó esta respuesta («Lo que sabe», 0.5.0). */
+    sources?: { id: string; title: string }[];
 }

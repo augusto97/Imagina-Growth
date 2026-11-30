@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { AgentSettings, ChatMessage, SandboxResult, TurnStatus } from './types';
+import type { AgentSettings, ChatMessage, SandboxResult, SettingsPayload, TurnStatus } from './types';
 
 /**
  * Un horario en palabras: «lunes a viernes, de 08:00 a 18:00», «lunes, miércoles, viernes, …» o «todos los días, …».
@@ -33,12 +33,14 @@ export function parseKeywords(text: string): string[] {
 }
 
 /** Lo que se manda al guardar: descuentos sin datos si están apagados y monto mínimo como número o null. */
-export function settingsPayload(s: AgentSettings): AgentSettings {
+export function settingsPayload(s: AgentSettings): SettingsPayload {
     const min = s.discount_rules.min_subtotal;
     const minNumber = min === null || min === '' ? null : Number(min);
     return {
-        ...s,
-        scope: s.scope?.trim() || null,
+        enabled: s.enabled,
+        default_mode: s.default_mode,
+        handoff_rules: s.handoff_rules,
+        max_steps: s.max_steps,
         tone: s.tone?.trim() || null,
         discount_rules: s.discount_rules.enabled
             ? { enabled: true, coupon_code: s.discount_rules.coupon_code?.trim() || null, min_subtotal: Number.isFinite(minNumber) ? minNumber : null, description: s.discount_rules.description?.trim() || null }

@@ -23,7 +23,9 @@ describe('agente de ventas', () => {
     it('al guardar, un descuento apagado no lleva datos y el mínimo es número', () => {
         const off = settingsPayload(base);
         expect(off.discount_rules).toEqual({ enabled: false, coupon_code: null, min_subtotal: null, description: null });
-        expect(off.scope).toBe('pinturas');
+        // Los temas y las políticas son de la ficha («Lo que sabe»): «Configurar» no los pisa.
+        expect(off).not.toHaveProperty('scope');
+        expect(off).not.toHaveProperty('policies');
         expect(off.tone).toBeNull();
         const on = settingsPayload({ ...base, discount_rules: { ...base.discount_rules, enabled: true } });
         expect(on.discount_rules).toEqual({ enabled: true, coupon_code: 'WA10', min_subtotal: 100000, description: '10%' });

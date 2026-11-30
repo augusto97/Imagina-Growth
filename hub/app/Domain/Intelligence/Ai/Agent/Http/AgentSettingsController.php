@@ -88,12 +88,17 @@ final class AgentSettingsController
             'discount_rules.description.required_if' => __('Describe el descuento como el agente lo va a ofrecer.'),
             'handoff_rules.hours.end.after' => __('La hora de cierre debe ser después de la de apertura.'),
         ]);
-        $policies = array_intersect_key((array) ($data['policies'] ?? []), array_flip(AgentSettings::POLICY_KEYS));
         $settings = AgentSettings::current($ws->id);
         $before = $settings->exists ? self::present($settings) : null;
+        // Las políticas viven ahora en la ficha del negocio (PUT agent/knowledge/profile); si una versión anterior
+        // de la pantalla las manda, se guardan ahí sin borrar lo demás de la ficha.
+        if (array_key_exists('policies', $data)) {
+            $policies = array_map(fn ($v) => trim((string) $v), array_intersect_key((array) $data['policies'], array_flip(AgentSettings::POLICY_KEYS)));
+            $settings->profile = array_replace(array_fill_keys(AgentSettings::PROFILE_KEYS, ''), (array) ($settings->profile ?? $settings->policies ?? []), $policies);
+        }
         $settings->fill([
             'workspace_id' => $ws->id, 'enabled' => $data['enabled'], 'default_mode' => $data['default_mode'],
-            'scope' => $data['scope'] ?? null, 'tone' => $data['tone'] ?? null, 'policies' => array_map(fn ($v) => trim((string) $v), $policies),
+            'scope' => array_key_exists('scope', $data) ? $data['scope'] : $settings->scope, 'tone' => $data['tone'] ?? null,
             'handoff_rules' => array_replace(AgentSettings::defaultHandoff(), (array) ($data['handoff_rules'] ?? [])),
             'discount_rules' => ['enabled' => (bool) ($data['discount_rules']['enabled'] ?? false), 'coupon_code' => $data['discount_rules']['coupon_code'] ?? null,
                 'min_subtotal' => $data['discount_rules']['min_subtotal'] ?? null, 'description' => $data['discount_rules']['description'] ?? null],
@@ -117,15 +122,18 @@ final class AgentSettingsController
         return response()->json([
             'id' => $turn->publicId(), 'status' => $turn->status, 'reply' => $turn->suggestion, 'handoff_reason' => $turn->handoff_reason,
             'flagged' => $turn->flagged, 'tool_calls' => $turn->tool_calls ?? [], 'validation' => $turn->validation,
+            // Las fuentes de la biblioteca que leyó esta respuesta («Lo que sabe»).
+            'sources' => array_values((array) (($turn->validation ?? [])['sources'] ?? [])),
         ]);
     }
 
     /** @return array<string, mixed> */
     public static function present(AgentSettings $s): array
     {
+        $profile = (array) ($s->profile ?? $s->policies ?? []);
         $policies = [];
         foreach (AgentSettings::POLICY_KEYS as $key) {
-            $policies[$key] = (string) (($s->policies ?? [])[$key] ?? '');
+            $policies[$key] = (string) ($profile[$key] ?? '');
         }
         $handoff = array_replace(AgentSettings::defaultHandoff(), (array) ($s->handoff_rules ?? []));
         $handoff['hours'] = array_replace(['mode' => 'always', 'days' => [1, 2, 3, 4, 5], 'start' => '08:00', 'end' => '18:00'], (array) ($handoff['hours'] ?? []));

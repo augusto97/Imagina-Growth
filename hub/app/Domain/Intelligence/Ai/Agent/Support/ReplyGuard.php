@@ -10,13 +10,15 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
  * «No inventa precios ni stock» en código, no solo en el prompt (M11):
  *
  * 1. Toda cifra de la respuesta debe estar en lo que devolvieron las herramientas
- *    en este turno, en las políticas del negocio o, si es un entero pequeño
- *    (cantidades, hasta 999), en lo que escribió la persona.
- * 2. Si la respuesta habla de precio (un monto que no es de las políticas,
- *    «cuesta», «precio») o de stock («unidades», «agotado», «quedan»), en el turno
- *    tuvo que haber una consulta en vivo exitosa (`get_product` o
- *    `create_cart_link`; para el precio de un servicio de la agenda,
- *    `list_booking_services`).
+ *    en este turno (también los trozos de la biblioteca, `search_knowledge`), en la
+ *    ficha del negocio o, si es un entero pequeño (cantidades, hasta 999), en lo que
+ *    escribió la persona.
+ * 2. Si la respuesta habla de precio (un monto que no es de la ficha, «cuesta»,
+ *    «precio») o de stock («unidades», «agotado», «quedan»), en el turno tuvo que
+ *    haber una consulta en vivo exitosa (`get_product` o `create_cart_link`; para el
+ *    precio de un servicio de la agenda, `list_booking_services`). Un precio que sale
+ *    tal cual de la ficha o de un trozo de la biblioteca que encontró el turno no la
+ *    necesita (el precio «desde» de un servicio lo fija el negocio); el stock, siempre.
  */
 final class ReplyGuard
 {
@@ -37,7 +39,7 @@ final class ReplyGuard
 
     /**
      * @param  list<array{name: string, input: array<string, mixed>, output: array<string, mixed>|null, error: string|null}>  $toolCalls
-     * @param  array<string, string>  $policies
+     * @param  array<string, string>  $policies  la ficha del negocio (`AgentSettings::profileTexts`)
      * @param  list<string>  $customerTexts
      * @return array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int}
      */
@@ -50,8 +52,12 @@ final class ReplyGuard
 
         $lookedUp = collect($toolCalls)->contains(fn (array $c) => in_array($c['name'], self::LIVE_LOOKUPS, true)
             && $c['error'] === null && ($c['output']['found'] ?? $c['output']['ok'] ?? true) !== false);
-        // Si todas las cifras son de las políticas (p. ej. «el envío cuesta $12.000»), no es un precio de producto.
-        $onlyPolicyNumbers = $this->numbers->validate($reply, [$policies])->ok();
+        // Si todas las cifras son de la ficha (p. ej. «el envío cuesta $12.000») o de lo que encontró la biblioteca en
+        // este turno («la limpieza cuesta desde $80.000»), no es un precio de producto que haya que consultar en vivo.
+        $knowledge = array_values(array_filter(array_map(fn (array $c) => $c['name'] === 'search_knowledge' && $c['error'] === null
+            && ($c['output']['found'] ?? false) === true ? $c['output'] : null, $toolCalls)));
+        $onlyPolicyNumbers = $this->numbers->validate($reply, [$policies])->ok()
+            || ($knowledge !== [] && $this->numbers->validate($reply, [$policies, ...$knowledge])->ok());
         $claimsPrice = ! $onlyPolicyNumbers && (preg_match(self::MONEY, $reply) === 1 || preg_match(self::PRICE_WORDS, $reply) === 1);
         $claimsStock = preg_match(self::STOCK_WORDS, $reply) === 1;
         $needsLookup = ($claimsPrice || $claimsStock) && ! $lookedUp;

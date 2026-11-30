@@ -25,6 +25,7 @@
         "laravel/tinker": "^3.0",
         "minishlink/web-push": "^11.0",
         "opis/json-schema": "^2.6",
+        "smalot/pdfparser": "^2.14",
         "spatie/laravel-data": "^4.23",
         "spatie/laravel-pdf": "^2.14"
     },

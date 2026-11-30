@@ -1,12 +1,12 @@
 import {
     ArrowLeft,
+    BookOpen,
     Bot,
     CalendarCheck,
     Check,
     CircleAlert,
     Clock,
     Hand,
-    MessageCircleQuestion,
     MessagesSquare,
     RotateCcw,
     Send,
@@ -28,7 +28,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { Skeleton, SkeletonCard } from '@/components/ui/skeleton';
@@ -41,18 +41,18 @@ import { useActivateStrategy } from '@/features/strategies/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { formatDateTime, formatMoney, formatPercent } from '@/lib/format';
+import { formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { agentKeys, useAgentReview, useAgentSettings, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings } from './api';
+import { KnowledgeTab } from './KnowledgeTab';
+import { sourceTitles } from './knowledge';
+import { useKnowledge } from './knowledgeApi';
 import { appendSandboxReply, hoursSummary, parseKeywords, reasonKey, settingsPayload, statusBadge } from './logic';
-import { type AgentSettings, type AgentSettingsResponse, type ChatMessage, POLICY_KEYS, type PolicyKey, type ReviewFilter, type SandboxResult, type TurnRow } from './types';
+import { type AgentSettings, type AgentSettingsResponse, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnRow } from './types';
 
-const TABS = ['configurar', 'revision'] as const;
+const TABS = ['configurar', 'sabe', 'revision'] as const;
 type Tab = (typeof TABS)[number];
-
-/** Las políticas de una tienda (envíos y devoluciones) no aplican a un negocio de servicios. */
-const STORE_POLICIES: PolicyKey[] = ['shipping', 'returns'];
 
 /**
  * Agente con IA de la bandeja (M11, inteligencia.md §6.7): qué hace y si está prendido, la configuración en palabras
@@ -67,7 +67,7 @@ export function AgentPage() {
     const canManage = settings.data?.can_manage ?? false;
     const raw = params.get('tab');
     // Las URL de antes (?tab=ajustes, ?tab=probar) abren la configuración con la prueba al lado.
-    const tab: Tab = raw === 'revision' || (!canManage && settings.data !== undefined) ? 'revision' : 'configurar';
+    const tab: Tab = raw === 'revision' || (!canManage && settings.data !== undefined) ? 'revision' : raw === 'sabe' ? 'sabe' : 'configurar';
     const setTab = (next: string) => {
         const p = new URLSearchParams(params);
         if (next === 'configurar') p.delete('tab');
@@ -107,7 +107,12 @@ export function AgentPage() {
                     </TabsList>
                     {canManage ? (
                         <TabsContent value="configurar" className="igr:mt-5">
-                            <SettingsEditor key={settings.data.settings.updated_at ?? 'nuevo'} data={settings.data} />
+                            <SettingsEditor key={settings.data.settings.updated_at ?? 'nuevo'} data={settings.data} onKnowledge={() => setTab('sabe')} />
+                        </TabsContent>
+                    ) : null}
+                    {canManage && tab === 'sabe' ? (
+                        <TabsContent value="sabe" className="igr:mt-5">
+                            <KnowledgeTabFor />
                         </TabsContent>
                     ) : null}
                     <TabsContent value="revision" className="igr:mt-5">
@@ -129,6 +134,44 @@ function StatusSummary({ data }: { data: AgentSettingsResponse }) {
         <Callout tone={on ? 'brand' : 'neutral'} icon={Bot} className="igr:mb-4" title={on ? t(`agent.page.state.${s.default_mode}`) : t('agent.page.state.off')}>
             {t('agent.page.askAdmin')}
         </Callout>
+    );
+}
+
+function KnowledgeTabFor() {
+    return <KnowledgeTab store={useSellsOnline()} />;
+}
+
+/** En «Configurar»: lo que sabe en una tarjeta (cuánto ocupa la ficha, cuántas fuentes y preguntas pendientes) con el enlace. */
+function KnowledgeSummary({ onOpen }: { onOpen: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const knowledge = useKnowledge(workspace.id);
+    const d = knowledge.data;
+    return (
+        <Section icon={BookOpen} tone="indigo" title={t('agent.knowledge.summary.title')} description={t('agent.knowledge.summary.description')}>
+            {d ? (
+                <ul className="igr:grid igr:gap-2 igr:text-support igr:sm:grid-cols-3">
+                    <li className="igr:rounded-lg igr:border igr:p-3">
+                        <span className="igr:block igr:text-figure igr:tabular-nums">{formatNumber(d.profile.words)}</span>
+                        <span className="igr:text-xs igr:text-muted-foreground">{t('agent.knowledge.summary.words', { max: formatNumber(d.profile.max_words) })}</span>
+                    </li>
+                    <li className="igr:rounded-lg igr:border igr:p-3">
+                        <span className="igr:block igr:text-figure igr:tabular-nums">{d.usage.sources}</span>
+                        <span className="igr:text-xs igr:text-muted-foreground">{t('agent.knowledge.summary.sources', { count: d.usage.sources })}</span>
+                    </li>
+                    <li className={cn('igr:rounded-lg igr:border igr:p-3', d.gaps_open > 0 && 'igr:border-warning/40 igr:bg-warning/5')}>
+                        <span className="igr:block igr:text-figure igr:tabular-nums">{d.gaps_open}</span>
+                        <span className="igr:text-xs igr:text-muted-foreground">{t('agent.knowledge.summary.gaps', { count: d.gaps_open })}</span>
+                    </li>
+                </ul>
+            ) : (
+                <Skeleton className="igr:h-20 igr:rounded-lg" />
+            )}
+            <Button type="button" variant="outline" onClick={onOpen}>
+                <BookOpen aria-hidden />
+                {t('agent.knowledge.summary.open')}
+            </Button>
+        </Section>
     );
 }
 
@@ -159,7 +202,7 @@ function Section({ icon, tone, title, description, children }: { icon: typeof Bo
     );
 }
 
-function SettingsEditor({ data }: { data: AgentSettingsResponse }) {
+function SettingsEditor({ data, onKnowledge }: { data: AgentSettingsResponse; onKnowledge: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveAgentSettings(workspace.id);
@@ -179,7 +222,6 @@ function SettingsEditor({ data }: { data: AgentSettingsResponse }) {
     const setDiscount = (patch: Partial<AgentSettings['discount_rules']>) => set({ discount_rules: { ...discount, ...patch } });
     const on = s.enabled && s.default_mode !== 'off';
     const schedule = data.business_hours ?? hours;
-    const policies = POLICY_KEYS.filter((k) => store || !STORE_POLICIES.includes(k));
 
     const submit = (e?: SyntheticEvent) => {
         e?.preventDefault();
@@ -259,30 +301,7 @@ function SettingsEditor({ data }: { data: AgentSettingsResponse }) {
 
             <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_400px]">
                 <div className="igr:min-w-0 igr:space-y-5">
-                    <Section icon={MessageCircleQuestion} tone="indigo" title={t('agent.page.knows.title')} description={t(store ? 'agent.page.knows.description' : 'agent.page.knows.descriptionServices')}>
-                        <div>
-                            <Label htmlFor="agent-scope">{t('agent.page.knows.scope')}</Label>
-                            <Textarea id="agent-scope" className="igr:mt-1.5" rows={2} maxLength={500} placeholder={t(store ? 'agent.settings.scopePlaceholder' : 'agent.page.knows.scopePlaceholderServices')} value={s.scope ?? ''} onChange={(e) => set({ scope: e.target.value })} />
-                            <FieldError message={errors.scope} />
-                        </div>
-                        <div className="igr:grid igr:gap-3 igr:md:grid-cols-2">
-                            {policies.map((key) => (
-                                <div key={key} className={key === 'other' && policies.length % 2 === 1 ? 'igr:md:col-span-2' : undefined}>
-                                    <Label htmlFor={`agent-policy-${key}`}>{t(`agent.policies.${key}`)}</Label>
-                                    <Textarea
-                                        id={`agent-policy-${key}`}
-                                        className="igr:mt-1.5"
-                                        rows={2}
-                                        maxLength={1500}
-                                        placeholder={t(store ? `agent.policyPlaceholders.${key}` : `agent.page.knows.placeholders.${key}`, { defaultValue: t(`agent.policyPlaceholders.${key}`) })}
-                                        value={s.policies[key]}
-                                        onChange={(e) => set({ policies: { ...s.policies, [key]: e.target.value } })}
-                                    />
-                                </div>
-                            ))}
-                        </div>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('agent.settings.policiesDescription')}</p>
-                    </Section>
+                    <KnowledgeSummary onOpen={onKnowledge} />
 
                     <Section icon={Sparkles} tone="violet" title={t('agent.page.tone.title')} description={t('agent.page.tone.description')}>
                         <div>
@@ -500,6 +519,8 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
     const [history, setHistory] = useState<ChatMessage[]>([]);
     const [draft, setDraft] = useState('');
     const [last, setLast] = useState<SandboxResult | null>(null);
+    // Las fuentes de la biblioteca que usó cada respuesta (por su lugar en la conversación).
+    const [sourcesAt, setSourcesAt] = useState<Record<number, string[]>>({});
     const examples: readonly string[] = store ? ['price', 'shipping', 'human'] : ['price', 'book', 'human'];
 
     const ask = (text: string) => {
@@ -510,6 +531,8 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
         sandbox.mutate(next.slice(-20), {
             onSuccess: (r) => {
                 setLast(r);
+                const titles = sourceTitles(r.sources);
+                if (titles.length > 0) setSourcesAt((prev) => ({ ...prev, [next.length]: titles }));
                 setHistory(appendSandboxReply(next, r, t('agent.sandbox.handoffReply', { reason: reasonLabel(t, r.handoff_reason ?? '') })));
             },
             onError: (err) => toast.error(errorMessage(err, t)),
@@ -546,6 +569,12 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
                             }
                         >
                             {m.content}
+                            {m.role === 'assistant' && sourcesAt[i] ? (
+                                <span className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1 igr:border-t igr:pt-1.5 igr:text-[11px] igr:text-muted-foreground">
+                                    <BookOpen className="igr:mt-px igr:size-3 igr:shrink-0" aria-hidden />
+                                    {t('agent.knowledge.sandboxSources', { list: sourcesAt[i].join(', ') })}
+                                </span>
+                            ) : null}
                         </li>
                     ))}
                     {sandbox.isPending ? <li className="igr:self-start igr:text-xs igr:text-muted-foreground">{t('agent.sandbox.thinking')}</li> : null}
@@ -593,6 +622,7 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
                         onClick={() => {
                             setHistory([]);
                             setLast(null);
+                            setSourcesAt({});
                         }}
                         disabled={history.length === 0}
                         aria-label={t('agent.sandbox.reset')}
@@ -798,6 +828,12 @@ function TurnDialog({ id, onClose }: { id: string | null; onClose: () => void })
                                             .flatMap((a) => a.unknown)
                                             .join(', ') || '—',
                                 })}
+                            </p>
+                        ) : null}
+                        {sourceTitles(turn.data.validation?.sources).length > 0 ? (
+                            <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-muted-foreground">
+                                <BookOpen className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
+                                {t('agent.knowledge.sandboxSources', { list: sourceTitles(turn.data.validation?.sources).join(', ') })}
                             </p>
                         ) : null}
                         <div>
