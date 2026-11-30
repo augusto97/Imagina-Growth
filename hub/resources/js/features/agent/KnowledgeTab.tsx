@@ -26,7 +26,7 @@ import {
     type KnowledgeGap,
     type KnowledgeResponse,
     type KnowledgeSource,
-    PROFILE_KEYS,
+    type ProfileKey,
     profileMeter,
     profileWords,
     type ProfileSections,
@@ -34,6 +34,10 @@ import {
     togglePage,
 } from './knowledge';
 import { useAnswerGap, useDeleteSource, useDismissGap, useGaps, useImportWeb, useKnowledge, useResyncSource, useSaveProfile, useSaveSource, useSourceDetail, useWebPages } from './knowledgeApi';
+
+/** Orden en pantalla: lo largo a todo el ancho y lo corto en pares (el agente lo lee en el orden de PROFILE_KEYS). */
+const FORM_ORDER: readonly ProfileKey[] = ['about', 'offer', 'shipping', 'hours', 'contact', 'payment_methods', 'returns', 'other', 'faq'];
+const WIDE: readonly ProfileKey[] = ['about', 'offer', 'faq'];
 
 const KIND_ICON: Record<SourceKind, { icon: typeof BookOpen; tone: IconTone }> = {
     faq: { icon: HelpCircle, tone: 'indigo' },
@@ -147,8 +151,8 @@ function ProfileCard({ data, store }: { data: KnowledgeResponse; store: boolean 
                         />
                     </div>
                     <div className="igr:grid igr:gap-3 igr:md:grid-cols-2">
-                        {PROFILE_KEYS.map((key) => (
-                            <div key={key} className={key === 'offer' || key === 'faq' ? 'igr:md:col-span-2' : undefined}>
+                        {FORM_ORDER.map((key) => (
+                            <div key={key} className={WIDE.includes(key) ? 'igr:md:col-span-2' : undefined}>
                                 <Label htmlFor={`kb-${key}`}>{t(`agent.knowledge.profile.labels.${variant}.${key}`)}</Label>
                                 <Textarea
                                     id={`kb-${key}`}

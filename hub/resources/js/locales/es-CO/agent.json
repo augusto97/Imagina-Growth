@@ -219,7 +219,7 @@
             "what": "Atiende a tus clientes a cualquier hora: responde lo que preguntan con tus precios y tu stock reales, arma el carrito y te pasa la conversación cuando hace falta una persona.",
             "whatServices": "Atiende a tus clientes a cualquier hora: responde lo que preguntan, hace tus preguntas para saber qué necesitan, ofrece una cita y te pasa la conversación cuando hace falta una persona.",
             "does": {
-                "answers": "Responde con lo que tú le escribes aquí: nunca inventa precios, horarios ni políticas.",
+                "answers": "Responde con lo que sabe de tu negocio (la ficha y la biblioteca): nunca inventa precios, horarios ni políticas.",
                 "sells": "Consulta precios y stock en vivo y envía el enlace del carrito listo para pagar.",
                 "books": "Califica al cliente con tus preguntas y le ofrece los horarios libres de tu agenda.",
                 "handoff": "Te pasa la conversación si el cliente pide una persona, se queja o no sabe la respuesta."

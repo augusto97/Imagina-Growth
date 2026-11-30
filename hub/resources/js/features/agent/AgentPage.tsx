@@ -41,7 +41,7 @@ import { useActivateStrategy } from '@/features/strategies/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { formatDateTime, formatMoney, formatPercent } from '@/lib/format';
+import { formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { agentKeys, useAgentReview, useAgentSettings, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings } from './api';
@@ -152,8 +152,8 @@ function KnowledgeSummary({ onOpen }: { onOpen: () => void }) {
             {d ? (
                 <ul className="igr:grid igr:gap-2 igr:text-support igr:sm:grid-cols-3">
                     <li className="igr:rounded-lg igr:border igr:p-3">
-                        <span className="igr:block igr:text-figure igr:tabular-nums">{d.profile.words}</span>
-                        <span className="igr:text-xs igr:text-muted-foreground">{t('agent.knowledge.summary.words', { max: d.profile.max_words })}</span>
+                        <span className="igr:block igr:text-figure igr:tabular-nums">{formatNumber(d.profile.words)}</span>
+                        <span className="igr:text-xs igr:text-muted-foreground">{t('agent.knowledge.summary.words', { max: formatNumber(d.profile.max_words) })}</span>
                     </li>
                     <li className="igr:rounded-lg igr:border igr:p-3">
                         <span className="igr:block igr:text-figure igr:tabular-nums">{d.usage.sources}</span>
