@@ -1,5 +1,37 @@
 # Historial de la especificación y de las fases
 
+## 2026-11-30 — Versión 0.6.0: el agente con IA conversa como una persona y gasta menos
+
+Se instala con el botón de actualizar; la migración nueva corre sola (el nombre del asesor y el costo de cada
+respuesta). Sin cambios en el contrato de eventos.
+
+**Cómo habla** (docs/inteligencia.md §6.7, modulos.md M11):
+- Instrucciones nuevas con una guía de cómo escribir en un chat: corto (1 a 3 frases), responde primero lo que le
+  preguntaron, saluda solo al empezar y según la hora, usa el nombre de la persona de vez en cuando, precios como
+  «$17.000», confirma lo ambiguo con una pregunta corta y no termina siempre con pregunta. Nunca cuenta cómo funciona
+  por dentro («catálogo en vivo», «la base de conocimiento», «mis herramientas») ni manda a la web a «confirmar» lo que
+  ya sabe. Si le preguntan si es un robot, dice que es el asistente virtual del negocio y ofrece pasar con alguien.
+- Sabe la hora del negocio, el nombre de pila de la persona y si ya es cliente (compras y hace cuánto), sin apellido,
+  teléfono ni correo, y si la conversación recién empieza (no vuelve a saludar).
+- Si una respuesta suena a bot (esas frases o más de 650 caracteres) se reescribe una vez, junto con la corrección de
+  cifras; nunca se cambia una respuesta bien de cifras por una que no lo está.
+- Formato del canal: en WhatsApp `*negrita*` (no `**`), sin títulos y con los enlaces sueltos; Messenger e Instagram,
+  texto plano.
+- «Nombre con el que se presenta» (opcional) en «Cómo habla».
+- En WhatsApp oficial, con el agente en automático, el cliente ve «escribiendo…» mientras se prepara la respuesta.
+
+**Más rápido y más barato:**
+- La búsqueda de productos trae precio, oferta y disponibilidad del catálogo sincronizado: una pregunta de precio se
+  responde con una consulta, sin ir al sitio (antes eran dos, una de ellas al sitio). Busca con todas las palabras y,
+  si no hay, con alguna («licencia elementor anual» encuentra «Elementor Pro»).
+- Lo fijo (instrucciones, ficha y herramientas) queda en la caché de Anthropic una hora (antes 5 minutos) y lo que se
+  habla dentro de cada respuesta usa la caché automática: cada vuelta lee lo anterior al 5 % del precio. Lo mismo para
+  «Pregúntale a la IA». El costo cuenta bien la caché de una hora (el doble de la entrada al escribirla).
+- «Pruébalo en vivo» muestra los puntos de «escribiendo…», la respuesta con el formato de WhatsApp, cuánto tardó y, al
+  administrador de la plataforma, cuánto costó y qué parte salió de la caché.
+- `igr:agent:eval` suma un saludo, una pregunta ambigua y «¿eres un robot?», falla si una respuesta suena a bot y
+  muestra el tiempo de cada respuesta y el costo total.
+
 ## 2026-11-30 — Versión 0.5.1: el agente con IA dice por qué no responde y sigue cuando Anthropic rechaza el modo estricto
 
 Se instala con el botón de actualizar. Sin migraciones ni cambios en el contrato de eventos.
