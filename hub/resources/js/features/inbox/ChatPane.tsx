@@ -101,7 +101,15 @@ function ChatHeader({
     const agents = useInboxAgents(workspace.id);
     // Si el perfil del contacto ya se cargó, se sabe si tiene un lead abierto (marcarlo como personal lo saca del embudo).
     const panel = useQueryClient().getQueryData<ContactPanelData>(inboxKeys.panel(workspace.id, c.id));
-    const [labels, setLabels] = useState(c.labels.join(', '));
+    const joined = c.labels.join(', ');
+    const [labels, setLabels] = useState(joined);
+    // Si las etiquetas cambian por fuera (otra persona, o «Parece una charla personal» quita `posible_personal`), el campo
+    // las toma: si no, al salir del campo volvería a guardar las de antes.
+    const [seen, setSeen] = useState(joined);
+    if (seen !== joined) {
+        setSeen(joined);
+        setLabels(joined);
+    }
     // Celular: la asignación, la IA y las etiquetas van plegadas para dejarle la pantalla a los mensajes.
     const [tools, setTools] = useState(false);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
