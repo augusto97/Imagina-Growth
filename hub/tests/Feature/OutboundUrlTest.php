@@ -9,6 +9,8 @@ use App\Support\Net\HostResolver;
 use App\Support\Net\SafeHttp;
 use App\Support\Net\SafeUrl;
 use App\Support\Net\UnsafeUrl;
+use GuzzleHttp\Handler\CurlFactory;
+use GuzzleHttp\Psr7\Request as GuzzleRequest;
 use Illuminate\Support\Facades\Http;
 
 /*
@@ -95,8 +97,12 @@ it('conecta a la IP revisada (sin volver a resolver), sin redirecciones y solo p
     $options = SafeHttp::options('https://rebind.ejemplo.com:8443/hook');
     expect($options['allow_redirects'])->toBeFalse()
         ->and($options['curl'][CURLOPT_RESOLVE])->toBe(['rebind.ejemplo.com:8443:93.184.216.34'])
-        ->and($options['curl'][CURLOPT_PROTOCOLS])->toBe(CURLPROTO_HTTP | CURLPROTO_HTTPS)
+        ->and($options['protocols'])->toBe(['http', 'https'])
+        ->and($options['curl'])->not->toHaveKey(CURLOPT_PROTOCOLS)
         ->and($dns->calls['rebind.ejemplo.com'])->toBe(1);
+    // Guzzle de verdad (no Http::fake) acepta las opciones: antes CURLOPT_PROTOCOLS en «curl» rompía todo envío real.
+    $easy = (new CurlFactory(1))->create(new GuzzleRequest('GET', 'https://rebind.ejemplo.com:8443/hook'), $options);
+    expect($easy->handle)->toBeInstanceOf(CurlHandle::class);
     // Una segunda conexión vuelve a resolver y esta vez ya no pasa.
     expect(fn () => SafeHttp::options('https://rebind.ejemplo.com:8443/hook'))->toThrow(UnsafeUrl::class);
 

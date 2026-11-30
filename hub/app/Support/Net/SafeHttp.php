@@ -39,11 +39,12 @@ final class SafeHttp
             throw new UnsafeUrl('https_required');
         }
         $pinned = SafeUrl::pin((string) $parts['host'], SafeUrl::port($parts));
-        $curl = [CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS];
+        $curl = [];
         if (($resolve = $pinned->curlResolve()) !== null) {
             $curl[CURLOPT_RESOLVE] = [$resolve];
         }
 
-        return ['allow_redirects' => false, 'curl' => $curl];
+        // Guzzle 8 rechaza CURLOPT_PROTOCOLS en «curl» (choca con su manejo): los protocolos van en su opción `protocols`.
+        return ['allow_redirects' => false, 'protocols' => ['http', 'https'], 'curl' => $curl];
     }
 }
