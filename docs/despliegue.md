@@ -17,7 +17,7 @@ Todo escucha en `127.0.0.1` salvo Caddy. El firewall (ufw) solo abre SSH, `80/tc
 | `growth-horizon` | `artisan horizon` | — |
 | `growth-reverb` | `artisan reverb:start` | 8085 |
 | `growth-scheduler` | `artisan schedule:work` | — |
-| `growth-ml` | uvicorn (`hub/ml`, entorno de `uv`), 2 workers | 8095 |
+| `growth-ml` | uvicorn (`hub/ml`, entorno de `uv`), un proceso (0.7.0: el modelo de vectores de la biblioteca, ~600 MB, vive una vez; se descarga la primera vez a `shared/models`, ~240 MB) y los ajustes de predicciones en procesos hijos (2, o 1 en el perfil pequeño) | 8095 |
 | `mariadb` | MariaDB LTS del repositorio oficial: 11.4 en Ubuntu 24.04 y 11.8 en 26.04 (el repositorio no publica 11.4 para 26.04) | 3306 |
 | `clickhouse-server` | ClickHouse 25.8 (repositorio oficial, fijado a 25.8.*) | 8123 HTTP, 9000 nativo |
 | `redis-server@queue` | Redis del repositorio oficial, fijado por sistema: `7.4.*` en Ubuntu 24.04 (si no, instala Redis 8) y `8.*` en 26.04 (no hay Redis 7 para 26.04); la app usa lo mismo en ambas: colas, streams de ingesta, candados. `noeviction` + AOF (`everysec`), sin instantáneas RDB y con `maxmemory` del 20% de la RAM (mínimo 192 MB): lleno, rechaza escrituras y el plugin reintenta, en vez de que el kernel mate procesos; `growth:monitor` avisa al 85%. El worker de ingesta recorta del stream lo ya confirmado. La plantilla `redis-server@.service` es nuestra: el paquete oficial no la trae | 6379 |
@@ -539,7 +539,7 @@ el actualizador (`GROWTH_*`) y los proxies de confianza. Tampoco se editan en el
 | Amazon SES | llave y secreto de AWS, región, tema de SNS, configuration set, correos por segundo; botón «Preparar ahora» | `AWS_*`, `IGR_SES_*` |
 | Meta | identificador y clave secreta de la app, token de verificación del webhook («Generar»), configuraciones de Embedded Signup y de Login for Business; las direcciones para registrar en la app | `IGR_META_*` |
 | Google / TikTok | cliente y secreto (y el developer token de Ads, ya opcional) / app y secreto | `IGR_GOOGLE_*`, `IGR_TIKTOK_*` |
-| IA | encendida, clave de Anthropic, tope mensual por cliente | `IGR_AI_ENABLED`, `IGR_ANTHROPIC_API_KEY`, `IGR_AI_MONTHLY_BUDGET_USD` |
+| IA | encendida, clave de Anthropic, tope mensual por cliente, búsqueda por significado de la biblioteca del agente (0.7.0) | `IGR_AI_ENABLED`, `IGR_ANTHROPIC_API_KEY`, `IGR_AI_MONTHLY_BUDGET_USD`, `IGR_AI_SEMANTIC_SEARCH` |
 | Registro y seguridad | registro abierto, 2FA obligatoria, plan de una cuenta nueva, token de `/health` («Generar»), aceptar la firma v1 del plugin (con los sitios que faltan) | `IGR_OPEN_REGISTRATION`, `IGR_REQUIRE_2FA`, `IGR_DEFAULT_PLAN`, `IGR_HEALTH_TOKEN`, `IGR_SIGNATURE_ACCEPT_V1` |
 | Avisos en el celular | llaves VAPID («Generar llaves»; la privada nunca se muestra) y contacto | `IGR_PUSH_VAPID_*` |
 | Facturación | correo de facturación, prefijo de las facturas, enlace de pago (`{number}`, `{total}`, `{currency}`) | `IGR_PLATFORM_BILLING_EMAIL`, `IGR_INVOICE_PREFIX`, `IGR_PAYMENT_MANUAL_URL` |

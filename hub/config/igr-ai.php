@@ -110,11 +110,22 @@ $config['knowledge'] = [
     'max_file_mb' => 10,
     'file_types' => ['pdf', 'docx', 'txt', 'md'],
     'chunk_words' => ['target' => 300, 'max' => 380, 'min' => 40], // ~400–500 tokens en español
-    'results' => 4,                // trozos que devuelve search_knowledge
-    'max_result_words' => 900,     // tope de palabras de la respuesta de la herramienta
+    // Con la búsqueda por significado (0.7.0) los trozos que llegan son los correctos más seguido: bastan 3 (antes 4)
+    // y el tope de palabras baja con ellos. Menos texto en cada respuesta = menos tokens.
+    'results' => 3,                // trozos que devuelve search_knowledge
+    'max_result_words' => 700,     // tope de palabras de la respuesta de la herramienta
     'web_import_pages' => 30,      // páginas por «Importar de mi web»
     'web_timeout' => 10,
     'web_max_bytes' => 3 * 1024 * 1024,
+    // Búsqueda por significado (0.7.0): vectores del servicio de ML local (hub/ml, /v1/embed), sin costo por consulta.
+    // Se apaga en Plataforma → Ajustes → IA («Búsqueda por significado»); apagada o sin el servicio, busca por palabras.
+    'semantic' => (bool) env('IGR_AI_SEMANTIC_SEARCH', true),
+    'embedding_model' => env('IGR_ML_EMBED_MODEL', 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2'),
+    'embed_window_words' => 80,    // el modelo lee ~128 tokens: cada trozo se parte en ventanas y se promedian
+    'embed_query_timeout' => 3,    // segundos; si tarda más, esa búsqueda va solo por palabras
+    'semantic_candidates' => 8,    // cuántos trae cada búsqueda (palabras y significado) antes de mezclarlas
+    'semantic_min_score' => 0.20,  // coseno mínimo de un trozo que solo encontró el significado
+    'semantic_spread' => 0.15,     // y no más lejos que esto del mejor
 ];
 
 foreach (array_keys($config['features']) as $feature) {

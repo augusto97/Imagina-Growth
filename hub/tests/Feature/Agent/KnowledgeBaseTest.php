@@ -17,7 +17,7 @@ use App\Domain\Knowledge\Extractors\TextExtractor;
 use App\Domain\Knowledge\Models\KnowledgeChunk;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Knowledge\Models\KnowledgeSource;
-use App\Domain\Knowledge\Support\KeywordRetriever;
+use App\Domain\Knowledge\Support\HybridRetriever;
 use App\Domain\Knowledge\Support\KnowledgeChunker;
 use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -249,7 +249,8 @@ it('busca con o sin tildes y en plural o singular, solo en el espacio de trabajo
     kbSource($this, ['kind' => 'faq', 'question' => '¿Tienen parqueadero?', 'body' => 'Sí, gratis para clientes.']);
     $search = fn (string $q, $ws = null) => ($this->in)(fn () => app(KnowledgeRetriever::class)->search(($ws ?? $this->ws)->id, $q));
 
-    expect(app(KnowledgeRetriever::class))->toBeInstanceOf(KeywordRetriever::class)
+    // Desde la 0.7.0 la búsqueda es híbrida; sin el servicio de ML (como aquí) es exactamente la de palabras.
+    expect(app(KnowledgeRetriever::class))->toBeInstanceOf(HybridRetriever::class)
         ->and($search('¿hacen envios a medellin?')[0]->sourceTitle)->toBe('Envíos')
         ->and($search('ENVÍO MEDELLÍN')[0]->text)->toContain('Medellín')
         ->and($search('qué colores tienen')[0]->sourceTitle)->toBe('Colores')

@@ -10,6 +10,8 @@ use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Intelligence\Ai\Support\AiHealth;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Intelligence\Ai\Support\AiProviderError;
+use App\Domain\Knowledge\Contracts\TextEmbedder;
+use App\Domain\Knowledge\Models\KnowledgeChunk;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\SesClientFactory;
 use App\Domain\Messaging\Support\SesEventSetup;
@@ -243,6 +245,37 @@ final class InstallationDoctor
         return $checks;
     }
 
+    /**
+     * La búsqueda por significado de la biblioteca del agente (0.7.0): si está encendida, si el servicio de ML responde
+     * y tiene el modelo cargado, y cuántos trozos esperan su vector. Sin ella el agente busca por palabras.
+     */
+    private static function semanticSearch(): DoctorCheck
+    {
+        $embedder = app(TextEmbedder::class);
+        if (! (bool) config('igr-ai.knowledge.semantic', true)) {
+            return new DoctorCheck('knowledge.semantic', 'integrations', DoctorCheck::INFO, __('La búsqueda por significado está apagada'),
+                __('El agente busca en la biblioteca solo por palabras. Se enciende en Plataforma → Ajustes → IA.'), [], DoctorCheck::settings('ai'));
+        }
+        if (! $embedder->enabled()) {
+            return new DoctorCheck('knowledge.semantic', 'integrations', DoctorCheck::INFO, __('La búsqueda por significado necesita el servicio de ML'),
+                __('Falta el servicio de predicciones (IGR_ML_URL e IGR_ML_TOKEN en el servidor): el agente busca por palabras.'));
+        }
+        $waiting = KnowledgeChunk::withoutWorkspaceScope()->where(fn ($q) => $q->whereNull('embedding')->orWhere('embedding_model', '!=', $embedder->model())->orWhereNull('embedding_model'))->count();
+        $items = $waiting > 0 ? [__(':n trozos de la biblioteca esperan su vector (se calculan cada 10 minutos).', ['n' => number_format($waiting, 0, ',', '.')])] : [];
+        $status = $embedder->status();
+
+        return match ($status['state']) {
+            'ready' => new DoctorCheck('knowledge.semantic', 'integrations', DoctorCheck::OK, __('Búsqueda por significado lista'), '', $items),
+            'loading' => new DoctorCheck('knowledge.semantic', 'integrations', DoctorCheck::INFO, __('La búsqueda por significado está preparando el modelo'),
+                __('La primera vez el servicio de ML descarga el modelo (unos 240 MB) y lo carga; mientras tanto el agente busca por palabras.'), $items),
+            'failed' => new DoctorCheck('knowledge.semantic', 'integrations', DoctorCheck::WARNING, __('No se pudo cargar el modelo de la búsqueda por significado'),
+                __('Revisa que el servidor tenga salida a internet (huggingface.co) y espacio en disco en /opt/growth/shared; se vuelve a intentar solo cada 5 minutos. Mientras tanto el agente busca por palabras.'),
+                array_values(array_filter([$status['error'] !== null ? __('Detalle técnico: :detail', ['detail' => $status['error']]) : null, ...$items]))),
+            default => new DoctorCheck('knowledge.semantic', 'integrations', DoctorCheck::WARNING, __('El servicio de ML no responde'),
+                __('La búsqueda por significado usa el servicio growth-ml de este servidor; mientras no responda, el agente busca por palabras.'), $items),
+        };
+    }
+
     /** @return list<DoctorCheck> */
     private function integrations(): array
     {
@@ -257,6 +290,7 @@ final class InstallationDoctor
                 array_push($checks, ...self::aiCalls());
             }
         }
+        $checks[] = self::semanticSearch();
         $checks[] = GoogleCalendar::configured()
             ? new DoctorCheck('integrations.google_calendar', 'integrations', DoctorCheck::OK, __('Google Calendar configurado para la agenda'))
             : new DoctorCheck('integrations.google_calendar', 'integrations', DoctorCheck::INFO, __('Google Calendar no está configurado'),

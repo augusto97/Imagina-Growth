@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Knowledge\Jobs;
 
 use App\Domain\Knowledge\Actions\IndexKnowledgeSource;
+use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
@@ -61,6 +62,11 @@ final class ProcessKnowledgeSource implements ShouldBeUnique, ShouldQueue, Works
         $source = KnowledgeSource::query()->where('workspace_id', $this->workspaceIdValue)->find($this->sourceId);
         if ($source !== null) {
             $index->handle($source);
+            // Los vectores de los trozos nuevos (búsqueda por significado, 0.7.0), aparte: si el servicio de ML no
+            // responde, la fuente queda lista igual y se busca por palabras hasta que lleguen.
+            if (app(TextEmbedder::class)->enabled() && $source->fresh()?->status === KnowledgeSource::STATUS_READY) {
+                EmbedKnowledgeSourceChunks::dispatch($this->workspaceIdValue);
+            }
         }
     }
 

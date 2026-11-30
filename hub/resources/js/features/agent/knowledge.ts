@@ -44,6 +44,23 @@ export interface KnowledgeResponse {
     limits: { file_mb: number; file_types: string[]; web_import_pages: number; profile_words: number };
     site_url: string | null;
     can_manage: boolean;
+    /** Búsqueda por significado (0.7.0): `off`, `ready`, `preparing` (calculando vectores) o `unavailable`. */
+    semantic?: { state: 'off' | 'ready' | 'preparing' | 'unavailable'; ready: number; total: number };
+}
+
+/** La línea de la búsqueda por significado de «Lo que sabe» (0.7.0); null si no hay nada que decir. */
+export function semanticLine(semantic: KnowledgeResponse['semantic']): { key: string; tone: 'success' | 'muted' | 'warning'; ready: number; total: number } | null {
+    if (!semantic || semantic.total === 0) return null;
+    switch (semantic.state) {
+        case 'ready':
+            return { key: 'agent.knowledge.semantic.ready', tone: 'success', ready: semantic.ready, total: semantic.total };
+        case 'preparing':
+            return { key: 'agent.knowledge.semantic.preparing', tone: 'muted', ready: semantic.ready, total: semantic.total };
+        case 'unavailable':
+            return { key: 'agent.knowledge.semantic.unavailable', tone: 'warning', ready: semantic.ready, total: semantic.total };
+        default:
+            return { key: 'agent.knowledge.semantic.off', tone: 'muted', ready: semantic.ready, total: semantic.total };
+    }
 }
 
 export interface KnowledgeGap {

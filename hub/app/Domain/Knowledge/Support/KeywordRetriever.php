@@ -30,6 +30,16 @@ final class KeywordRetriever implements KnowledgeRetriever
 
     public function search(string $workspaceId, string $query, int $limit = 4): array
     {
+        return self::cap($this->rank($workspaceId, $query, $limit), $limit);
+    }
+
+    /**
+     * Los mejores trozos sin el tope de palabras (para mezclarlos con los de la búsqueda por significado, 0.7.0).
+     *
+     * @return list<KnowledgeHit>
+     */
+    public function rank(string $workspaceId, string $query, int $limit): array
+    {
         $terms = KnowledgeText::terms($query);
         if ($terms === []) {
             return [];
@@ -85,9 +95,7 @@ final class KeywordRetriever implements KnowledgeRetriever
         $sources = KnowledgeSource::query()->where('workspace_id', $workspaceId)
             ->whereIn('id', array_values(array_unique(array_map(fn (array $s) => (string) $s['row']->source_id, $scored))))
             ->get(['id', 'title', 'kind'])->keyBy('id');
-        $maxWords = (int) config('igr-ai.knowledge.max_result_words', 900);
         $hits = [];
-        $words = 0;
         foreach ($scored as $s) {
             /** @var KnowledgeChunk $row */
             $row = $s['row'];
@@ -95,11 +103,6 @@ final class KeywordRetriever implements KnowledgeRetriever
             if (! $source instanceof KnowledgeSource) {
                 continue;
             }
-            $count = KnowledgeText::wordCount((string) $row->text);
-            if ($hits !== [] && $words + $count > $maxWords) {
-                break;
-            }
-            $words += $count;
             $hits[] = new KnowledgeHit((int) $row->id, $source->publicId(), $source->title, $source->kind, $row->heading, (string) $row->text, round($s['score'], 3));
             if (count($hits) >= $limit) {
                 break;
@@ -107,6 +110,32 @@ final class KeywordRetriever implements KnowledgeRetriever
         }
 
         return $hits;
+    }
+
+    /**
+     * Como mucho `$limit` trozos y `igr-ai.knowledge.max_result_words` palabras en total (siempre al menos uno).
+     *
+     * @param  list<KnowledgeHit>  $hits
+     * @return list<KnowledgeHit>
+     */
+    public static function cap(array $hits, int $limit): array
+    {
+        $maxWords = (int) config('igr-ai.knowledge.max_result_words', 700);
+        $out = [];
+        $words = 0;
+        foreach ($hits as $hit) {
+            $count = KnowledgeText::wordCount($hit->text);
+            if ($out !== [] && $words + $count > $maxWords) {
+                break;
+            }
+            $words += $count;
+            $out[] = $hit;
+            if (count($out) >= $limit) {
+                break;
+            }
+        }
+
+        return $out;
     }
 
     /**

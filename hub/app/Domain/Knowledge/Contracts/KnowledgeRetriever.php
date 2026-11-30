@@ -8,14 +8,10 @@ use App\Domain\Knowledge\Data\KnowledgeHit;
 
 /**
  * Busca en la biblioteca de un espacio de trabajo los trozos que mejor responden una pregunta (la herramienta
- * `search_knowledge` del agente). Hoy lo implementa `KeywordRetriever` (FULLTEXT de MariaDB sobre el texto
- * normalizado, sin costo por consulta).
- *
- * **Para agregar búsqueda por significado** (`VectorRetriever`, docs/inteligencia.md §6.8): con MariaDB 11.8 se suma
- * una columna `embedding VECTOR(n)` a `knowledge_chunks` con su índice `VECTOR INDEX`, se calcula el vector de cada
- * trozo en `ProcessKnowledgeSource` con un proveedor de embeddings (un contrato `Embeddings` aparte, con su costo en
- * `ai_usage`) y el de la pregunta al buscar; se ordena por `VEC_DISTANCE_COSINE` y se mezcla con el puntaje por
- * palabras. Se registra aquí en lugar del actual (`App\Domain\SalesAgent\ModuleServiceProvider`); el agente no cambia.
+ * `search_knowledge` del agente). Desde la 0.7.0 lo implementa `HybridRetriever`: por palabras (`KeywordRetriever`,
+ * FULLTEXT de MariaDB sobre el texto normalizado) y por significado (vectores del servicio de ML local, `TextEmbedder`),
+ * mezcladas por rangos; sin el servicio es la búsqueda por palabras. Ninguna cuesta por consulta. Se liga en
+ * `App\Domain\SalesAgent\ModuleServiceProvider`; el agente no cambia.
  */
 interface KnowledgeRetriever
 {

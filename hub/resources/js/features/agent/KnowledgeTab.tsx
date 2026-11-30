@@ -1,4 +1,4 @@
-import { BookOpen, Eye, FileText, Globe, HelpCircle, MessageCircleQuestion, NotebookPen, Pencil, PiggyBank, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Eye, FileText, Globe, HelpCircle, MessageCircleQuestion, NotebookPen, Pencil, PiggyBank, Plus, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react';
 import { type SyntheticEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -30,6 +30,7 @@ import {
     profileMeter,
     profileWords,
     type ProfileSections,
+    semanticLine,
     type SourceKind,
     togglePage,
 } from './knowledge';
@@ -194,6 +195,7 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
     const [deleting, setDeleting] = useState<KnowledgeSource | null>(null);
     const [importing, setImporting] = useState(false);
     const full = data.usage.sources >= data.usage.max_sources;
+    const semantic = semanticLine(data.semantic);
 
     return (
         <Card>
@@ -209,6 +211,17 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
                             words: formatNumber(data.usage.words),
                         })}
                     </p>
+                    {semantic ? (
+                        <p
+                            className={cn(
+                                'igr:mt-1 igr:flex igr:items-center igr:gap-1.5 igr:text-xs',
+                                semantic.tone === 'success' ? 'igr:text-success' : semantic.tone === 'warning' ? 'igr:text-warning' : 'igr:text-muted-foreground',
+                            )}
+                        >
+                            <Sparkles className="igr:size-3.5 igr:shrink-0" aria-hidden />
+                            {t(semantic.key, { ready: formatNumber(semantic.ready), total: formatNumber(semantic.total) })}
+                        </p>
+                    ) : null}
                 </div>
             </CardHeader>
             <CardContent className="igr:space-y-4 igr:pt-3">

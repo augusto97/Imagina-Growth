@@ -21,7 +21,8 @@ export function useKnowledge(ws: string, enabled = true) {
         enabled,
         queryFn: ({ signal }) => api.get<KnowledgeResponse>(`${wsPath(ws)}/agent/knowledge`, signal),
         // Mientras una fuente se lee en la cola, la lista se pone al día sola.
-        refetchInterval: (query) => (query.state.data && hasProcessing(query.state.data.sources) ? 3000 : false),
+        // Mientras se lee una fuente o se preparan sus vectores (0.7.0), se vuelve a pedir: lo calculado aparece solo.
+        refetchInterval: (query) => (query.state.data && (hasProcessing(query.state.data.sources) || query.state.data.semantic?.state === 'preparing') ? 3000 : false),
     });
 }
 

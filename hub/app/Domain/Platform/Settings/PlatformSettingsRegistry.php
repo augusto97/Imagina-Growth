@@ -128,6 +128,8 @@ final class PlatformSettingsRegistry
             new SettingDefinition('ai.enabled', 'bool', ['igr-ai.enabled'], 'IGR_AI_ENABLED'),
             new SettingDefinition('ai.api_key', 'secret', ['igr-ai.api_key'], 'IGR_ANTHROPIC_API_KEY', ['max:255']),
             new SettingDefinition('ai.monthly_budget_usd', 'number', ['igr-ai.monthly_budget_usd'], 'IGR_AI_MONTHLY_BUDGET_USD', min: 0, max: 100000),
+            // Búsqueda por significado de la biblioteca del agente (0.7.0): vectores del servicio de ML de este servidor.
+            new SettingDefinition('ai.semantic_search', 'bool', ['igr-ai.knowledge.semantic'], 'IGR_AI_SEMANTIC_SEARCH'),
             // Modelo y esfuerzo de los dos grupos de funciones (AiModels): vacíos, cada función usa lo suyo de fábrica.
             new SettingDefinition('ai.main_model', 'enum', ['igr-ai.tiers.main.model'], 'IGR_AI_MODEL_MAIN', options: AiModels::ids()),
             new SettingDefinition('ai.main_effort', 'enum', ['igr-ai.tiers.main.effort'], 'IGR_AI_EFFORT_MAIN', options: AiModels::EFFORTS),

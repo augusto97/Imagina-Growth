@@ -1,9 +1,9 @@
-# Servicio de predicciones de Imagina Growth (hub/CLAUDE.md §3, inteligencia.md §4.2–4.3).
+# Servicio de predicciones y de vectores de texto de Imagina Growth (hub/CLAUDE.md §3, inteligencia.md §4.2–4.3 y §6.8).
 # Se instala con uv: `uv sync --frozen` (en el servidor, `--no-dev`), a partir de uv.lock.
 [project]
 name = "imagina-growth-ml"
 version = "0.0.0"
-description = "Predicciones de Imagina Growth: BG/NBD, MBG/NBD y Gamma-Gamma"
+description = "Predicciones de Imagina Growth (BG/NBD, MBG/NBD y Gamma-Gamma) y vectores de texto para la biblioteca del agente"
 requires-python = ">=3.12"
 dependencies = [
     "numpy==2.3.4",
@@ -11,6 +11,8 @@ dependencies = [
     "fastapi==0.121.0",
     "uvicorn==0.38.0",
     "pydantic==2.12.4",
+    # Vectores de texto (0.7.0): modelo ONNX local, sin torch.
+    "fastembed==0.9.1",
 ]
 
 [dependency-groups]

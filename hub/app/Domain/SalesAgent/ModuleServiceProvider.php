@@ -7,29 +7,34 @@ namespace App\Domain\SalesAgent;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentEvalCommand;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
+use App\Domain\Knowledge\Console\EmbedKnowledgeCommand;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
-use App\Domain\Knowledge\Support\KeywordRetriever;
+use App\Domain\Knowledge\Contracts\TextEmbedder;
+use App\Domain\Knowledge\Support\HybridRetriever;
+use App\Domain\Knowledge\Support\MlTextEmbedder;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Agente de ventas con IA (M11, inteligencia.md §6.7). El código vive en
  * `App\Domain\Intelligence\Ai\Agent`; este proveedor lo registra como el
  * `ConversationAgent` de la bandeja (reemplaza al `NullConversationAgent`) y liga
- * la búsqueda de su base de conocimiento (`App\Domain\Knowledge`, §6.8): hoy por
- * palabras (`KeywordRetriever`); un `VectorRetriever` se registraría aquí.
+ * la búsqueda de su base de conocimiento (`App\Domain\Knowledge`, §6.8): híbrida,
+ * por palabras y por significado (`HybridRetriever` con los vectores del servicio de
+ * ML local, `MlTextEmbedder`; 0.7.0). Sin el servicio, es la búsqueda por palabras.
  */
 final class ModuleServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
         $this->app->bind(ConversationAgent::class, SalesAgent::class);
-        $this->app->bind(KnowledgeRetriever::class, KeywordRetriever::class);
+        $this->app->bind(KnowledgeRetriever::class, HybridRetriever::class);
+        $this->app->singleton(TextEmbedder::class, MlTextEmbedder::class);
     }
 
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([AgentEvalCommand::class]);
+            $this->commands([AgentEvalCommand::class, EmbedKnowledgeCommand::class]);
         }
     }
 }

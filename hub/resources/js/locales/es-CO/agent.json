@@ -533,7 +533,13 @@
                 "save": "Guardar la respuesta",
                 "answered": "Respuesta guardada. El agente ya la sabe."
             },
-            "sandboxSources": "Según: {{list}}"
+            "sandboxSources": "Según: {{list}}",
+            "semantic": {
+                "ready": "Búsqueda por significado lista: entiende lo que te preguntan con otras palabras.",
+                "preparing": "Preparando la búsqueda por significado ({{ready}} de {{total}} fragmentos); mientras tanto busca por palabras.",
+                "unavailable": "La búsqueda por significado no está disponible ahora; el agente busca por palabras.",
+                "off": "Busca por palabras (la búsqueda por significado está apagada en la plataforma)."
+            }
         }
     }
 }

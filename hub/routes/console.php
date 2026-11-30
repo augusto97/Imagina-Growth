@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Messaging\Support\SesClientFactory;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -19,3 +20,5 @@ Schedule::command('igr:fx:update')->twiceDailyAt(1, 13, 17)->withoutOverlapping(
 // F5: el configuration set de SES de la plataforma y su destino de eventos, cada noche y solo si hay credenciales de
 // SES (idempotente; así no hace falta correr igr:ses:setup a mano después de configurar SES o de una actualización).
 Schedule::command('igr:ses:setup')->dailyAt('03:47')->when(fn (): bool => app(SesClientFactory::class)->configured())->withoutOverlapping()->onOneServer();
+// Búsqueda por significado (0.7.0): los vectores que quedaron pendientes (el servicio de ML no respondía o el modelo cargaba).
+Schedule::command('igr:knowledge:embed')->everyTenMinutes()->when(fn (): bool => app(TextEmbedder::class)->enabled())->withoutOverlapping()->onOneServer();

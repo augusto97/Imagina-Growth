@@ -6,6 +6,7 @@ namespace App\Domain\Knowledge\Http;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
+use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Models\KnowledgeChunk;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Knowledge\Models\KnowledgeSource;
@@ -51,7 +52,32 @@ final class KnowledgeController
             ],
             'site_url' => self::site()?->url,
             'can_manage' => Gate::allows('ws.manageInbox'),
+            'semantic' => self::semantic($ws->id),
         ]);
+    }
+
+    /**
+     * La búsqueda por significado de este espacio de trabajo (0.7.0): `off` (apagada en la plataforma), `ready` (todos
+     * los trozos tienen vector), `preparing` (calculando) o `unavailable` (el servicio de ML no responde: busca por
+     * palabras). Sin consultar la red: se mira cada 3 s mientras se lee una fuente.
+     *
+     * @return array{state: string, ready: int, total: int}
+     */
+    private static function semantic(string $workspaceId): array
+    {
+        $embedder = app(TextEmbedder::class);
+        $total = KnowledgeChunk::query()->where('workspace_id', $workspaceId)->count();
+        if (! $embedder->enabled()) {
+            return ['state' => 'off', 'ready' => 0, 'total' => $total];
+        }
+        $ready = KnowledgeChunk::query()->where('workspace_id', $workspaceId)->where('embedding_model', $embedder->model())->whereNotNull('embedding')->count();
+        $state = match (true) {
+            $ready >= $total => 'ready',
+            $embedder->recentlyDown() => 'unavailable',
+            default => 'preparing',
+        };
+
+        return ['state' => $state, 'ready' => $ready, 'total' => $total];
     }
 
     public function updateProfile(Request $request, RecordAuditLog $audit): JsonResponse
