@@ -12,9 +12,11 @@ use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentContext;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\PromptBuilder;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
+use App\Domain\Intelligence\Ai\Agent\Support\ReplyStyle;
 use App\Domain\Intelligence\Ai\Agent\Tools\AgentToolbox;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
@@ -22,6 +24,8 @@ use App\Domain\Intelligence\Ai\Data\AiResult;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
+use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Channels\ShowsTyping;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
@@ -36,6 +40,7 @@ use App\Domain\Workspaces\Support\BusinessHours;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Agente de ventas con IA de la bandeja (M11, inteligencia.md §6.7).
@@ -153,35 +158,49 @@ final class SalesAgent implements ConversationAgent
             return $this->finish($turn, $started, $blocked);
         }
 
-        $channel = $run->conversation !== null ? ChannelAccount::query()->find($run->conversation->channel_account_id)?->channel : null;
+        $account = $run->conversation !== null ? ChannelAccount::query()->find($run->conversation->channel_account_id) : null;
+        $channel = $account?->channel instanceof Channel ? $account->channel : Channel::WhatsApp;
+        // «Escribiendo…» en WhatsApp oficial mientras se prepara la respuesta (0.6.0): solo cuando el agente contesta solo.
+        if ($mode === 'auto' && $account !== null && $inbound !== null) {
+            $this->typing($account, $inbound);
+        }
         $tools = $this->toolbox->for($run);
-        $request = new AiRequest($run->workspace->id, 'sales_agent', $this->prompts->system($run->workspace, $run->settings, $channel ?? Channel::WhatsApp,
-            array_map(fn (AiTool $t) => $t->name, $tools)), $history);
+        $alreadyTalking = collect($history)->contains(fn (array $m) => $m['role'] === 'assistant');
+        $request = new AiRequest($run->workspace->id, 'sales_agent', $this->prompts->system($run->workspace, $run->settings, $channel,
+            array_map(fn (AiTool $t) => $t->name, $tools)), self::withContext($history, AgentContext::for($run, $channel, $alreadyTalking)));
         $calls = [];
-        $usage = ['in' => 0, 'out' => 0];
+        $usage = ['in' => 0, 'out' => 0, 'cached' => 0, 'cost' => 0.0];
         $model = null;
+        $steps = max(2, min(10, (int) $run->settings->max_steps));
         try {
-            $result = $this->ai->withTools($request, $tools, max(2, min(10, (int) $run->settings->max_steps)));
+            $result = $this->ai->withTools($request, $tools, $steps);
             [$calls, $model] = [$result->toolCalls, $result->model];
             $usage = self::add($usage, $result);
-            $reply = trim($result->text);
+            $reply = ReplyStyle::format(trim($result->text), $channel);
             $facts = $run->settings->profileTexts();
             $check = $this->guard->check($reply, $calls, $facts, $customerTexts);
-            $attempts = [$check];
-            if ($run->handoffReason === null && ! $result->refused() && $reply !== '' && ! $check['ok']) {
-                $correction = $check['needs_lookup']
-                    ? 'Antes de decir un precio o si hay unidades, consulta get_product (o arma el carrito con create_cart_link). Reescribe la respuesta con esos datos.'
-                    : 'Estas cifras no salen de tus herramientas ni de la ficha del negocio: '.implode(', ', $check['unknown']).'. Reescribe la respuesta usando solo datos de la ficha o de las herramientas; si no tienes el dato, dilo.';
-                $result = $this->ai->withTools($request->followUp($reply, $correction), $tools, max(2, min(10, (int) $run->settings->max_steps)));
-                $calls = [...$calls, ...$result->toolCalls];
-                $usage = self::add($usage, $result);
-                $reply = trim($result->text);
-                $check = $this->guard->check($reply, $calls, $facts, $customerTexts);
-                $attempts[] = $check;
+            $style = ReplyStyle::issues($reply);
+            $attempts = [$check + ['style' => $style]];
+            // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa) y, de paso, cómo suena.
+            if ($run->handoffReason === null && ! $result->refused() && $reply !== '' && (! $check['ok'] || $style !== [])) {
+                $correction = ! $check['ok'] ? ($check['needs_lookup']
+                    ? 'Antes de decir un precio o si hay disponibilidad, búscalo con search_products (o get_product para una variación). Reescribe la respuesta con esos datos.'
+                    : 'Estas cifras no salen de tus herramientas ni de la ficha del negocio: '.implode(', ', $check['unknown']).'. Reescribe la respuesta usando solo datos de la ficha o de las herramientas; si no tienes el dato, dilo.') : '';
+                $correction = trim($correction.' '.($style !== [] ? ReplyStyle::correction($style) : ''));
+                $retry = $this->ai->withTools($request->followUp($reply, $correction), $tools, $steps);
+                $calls = [...$calls, ...$retry->toolCalls];
+                $usage = self::add($usage, $retry);
+                $retried = ReplyStyle::format(trim($retry->text), $channel);
+                $retriedCheck = $this->guard->check($retried, $calls, $facts, $customerTexts);
+                // Si la reescritura sale vacía o con cifras sin respaldo y la primera estaba bien de cifras, queda la primera.
+                if ($retried !== '' && ($retriedCheck['ok'] || ! $check['ok'])) {
+                    [$result, $reply, $check, $style] = [$retry, $retried, $retriedCheck, ReplyStyle::issues($retried)];
+                }
+                $attempts[] = $retriedCheck + ['style' => ReplyStyle::issues($retried)];
             }
             $sources = array_map(fn (string $id, string $title) => ['id' => $id, 'title' => $title], array_keys($run->knowledgeSources), array_values($run->knowledgeSources));
-            $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => ['attempts' => $attempts, 'ok' => $check['ok'], 'sources' => $sources], 'model' => $model,
-                'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'], 'cart_id' => $run->cartId]);
+            $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => ['attempts' => $attempts, 'ok' => $check['ok'], 'style' => $style, 'sources' => $sources], 'model' => $model,
+                'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'], 'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'], 'cart_id' => $run->cartId]);
             // Buscó en la biblioteca y no encontró: el dueño lo ve en «Preguntas sin responder» para completarla.
             if (! $run->isTest && $run->knowledgeSearches > 0 && ! $run->knowledgeFound && $last !== '') {
                 $this->gaps->handle($run->workspace->id, $last);
@@ -205,7 +224,8 @@ final class SalesAgent implements ConversationAgent
         } catch (AiUnavailable $e) {
             // Qué contestó Anthropic (clave estable y detalle sin secretos): el chat de prueba y la revisión de un turno lo muestran.
             $turn->forceFill(['validation' => ['error' => $e->reason, 'error_code' => $e->errorCode, 'error_detail' => $e->detail],
-                'tool_calls' => self::summarize($calls), 'model' => $model]);
+                'tool_calls' => self::summarize($calls), 'model' => $model, 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'],
+                'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'] > 0 ? $usage['cost'] : null]);
 
             return $this->finish($turn, $started, $mode === 'auto' ? $this->handoff($run, $turn, $mode, 'ai_unavailable') : 'failed');
         }
@@ -399,12 +419,49 @@ final class SalesAgent implements ConversationAgent
     }
 
     /**
-     * @param  array{in: int, out: int}  $usage
-     * @return array{in: int, out: int}
+     * @param  array{in: int, out: int, cached: int, cost: float}  $usage
+     * @return array{in: int, out: int, cached: int, cost: float}
      */
     private static function add(array $usage, AiResult $result): array
     {
-        return ['in' => $usage['in'] + $result->usage->inputTokens, 'out' => $usage['out'] + $result->usage->outputTokens];
+        return ['in' => $usage['in'] + $result->usage->inputTokens, 'out' => $usage['out'] + $result->usage->outputTokens,
+            'cached' => $usage['cached'] + $result->usage->cacheReadTokens, 'cost' => round($usage['cost'] + $result->usage->costUsd, 6)];
+    }
+
+    /**
+     * El contexto del turno (hora, canal, nombre de pila, si ya es cliente) como un bloque antes del último mensaje de la
+     * persona: después de lo fijo, así la caché de las instrucciones, la ficha y las herramientas no se rompe (0.6.0).
+     *
+     * @param  list<array{role: 'user'|'assistant', content: string}>  $history
+     * @return list<array{role: 'user'|'assistant', content: string|list<array<string, mixed>>}>
+     */
+    private static function withContext(array $history, string $context): array
+    {
+        $last = count($history) - 1;
+        if ($last < 0 || $history[$last]['role'] !== 'user') {
+            return $history;
+        }
+        $out = $history;
+        $out[$last] = ['role' => 'user', 'content' => [['type' => 'text', 'text' => $context], ['type' => 'text', 'text' => $history[$last]['content']]]];
+
+        return $out;
+    }
+
+    /** «Escribiendo…» si el proveedor lo tiene (WhatsApp oficial). Un gesto: si falla, se sigue igual. */
+    private function typing(ChannelAccount $account, Message $inbound): void
+    {
+        $id = (string) ($inbound->provider_message_id ?? '');
+        if ($id === '') {
+            return;
+        }
+        try {
+            $driver = app(DriverRegistry::class)->for((string) $account->provider);
+            if ($driver instanceof ShowsTyping) {
+                $driver->typing($account, $id);
+            }
+        } catch (Throwable) {
+            // Sin indicador no pasa nada: la respuesta sale igual.
+        }
     }
 
     /**

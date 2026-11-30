@@ -65,6 +65,8 @@ final class AgentSettingsController
             'default_mode' => ['required', Rule::in(AgentSettings::MODES)],
             'scope' => ['nullable', 'string', 'max:500'],
             'tone' => ['nullable', 'string', 'max:255'],
+            // El nombre con el que se presenta (0.6.0); sin él, «del equipo de …». Sin enlaces ni signos raros.
+            'persona_name' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^[\pL\pM .\'-]+$/u'],
             'policies' => ['array'],
             'policies.*' => ['nullable', 'string', 'max:1500'],
             'handoff_rules' => ['array'],
@@ -88,6 +90,7 @@ final class AgentSettingsController
             'discount_rules.coupon_code.required_if' => __('Escribe el código del cupón que el agente puede aplicar.'),
             'discount_rules.description.required_if' => __('Describe el descuento como el agente lo va a ofrecer.'),
             'handoff_rules.hours.end.after' => __('La hora de cierre debe ser después de la de apertura.'),
+            'persona_name.regex' => __('Usa solo letras y espacios para el nombre del asesor.'),
         ]);
         $settings = AgentSettings::current($ws->id);
         $before = $settings->exists ? self::present($settings) : null;
@@ -100,6 +103,7 @@ final class AgentSettingsController
         $settings->fill([
             'workspace_id' => $ws->id, 'enabled' => $data['enabled'], 'default_mode' => $data['default_mode'],
             'scope' => array_key_exists('scope', $data) ? $data['scope'] : $settings->scope, 'tone' => $data['tone'] ?? null,
+            'persona_name' => array_key_exists('persona_name', $data) ? (trim((string) $data['persona_name']) ?: null) : $settings->persona_name,
             'handoff_rules' => array_replace(AgentSettings::defaultHandoff(), (array) ($data['handoff_rules'] ?? [])),
             'discount_rules' => ['enabled' => (bool) ($data['discount_rules']['enabled'] ?? false), 'coupon_code' => $data['discount_rules']['coupon_code'] ?? null,
                 'min_subtotal' => $data['discount_rules']['min_subtotal'] ?? null, 'description' => $data['discount_rules']['description'] ?? null],
@@ -132,6 +136,10 @@ final class AgentSettingsController
         return response()->json([
             'id' => $turn->publicId(), 'status' => $turn->status, 'reply' => $turn->suggestion, 'handoff_reason' => $turn->handoff_reason,
             'flagged' => $turn->flagged, 'tool_calls' => $turn->tool_calls ?? [], 'validation' => $validation, 'error' => $error,
+            // Cuánto tardó y, para el administrador de la plataforma, cuánto costó (0.6.0).
+            'latency_ms' => $turn->latency_ms,
+            'usage' => $admin ? ['tokens_in' => $turn->tokens_in, 'tokens_out' => $turn->tokens_out, 'tokens_cached' => $turn->tokens_cached,
+                'cost_usd' => $turn->cost_usd !== null ? (float) $turn->cost_usd : null] : null,
             // Las fuentes de la biblioteca que leyó esta respuesta («Lo que sabe»).
             'sources' => array_values((array) ($validation['sources'] ?? [])),
         ]);
@@ -156,6 +164,7 @@ final class AgentSettingsController
 
         return [
             'enabled' => (bool) $s->enabled, 'default_mode' => $s->default_mode ?: 'off', 'scope' => $s->scope, 'tone' => $s->tone,
+            'persona_name' => $s->persona_name,
             'policies' => $policies, 'handoff_rules' => $handoff, 'discount_rules' => $discount, 'max_steps' => (int) ($s->max_steps ?: 6),
             'updated_at' => $s->updated_at?->toIso8601String(),
         ];

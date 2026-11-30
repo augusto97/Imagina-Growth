@@ -29,6 +29,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $model
  * @property int $tokens_in
  * @property int $tokens_out
+ * @property int $tokens_cached tokens leídos de la caché (0.6.0)
+ * @property string|null $cost_usd lo que costó la respuesta, con las correcciones (0.6.0)
  * @property int|null $latency_ms
  * @property bool $flagged
  * @property string|null $review_status ok | wrong | needs_fix
@@ -45,7 +47,7 @@ class AgentTurn extends Model
 
     protected $fillable = [
         'workspace_id', 'conversation_id', 'inbound_message_id', 'mode', 'is_test', 'status', 'handoff_reason', 'reply_message_id', 'cart_id',
-        'suggestion', 'tool_calls', 'validation', 'model', 'tokens_in', 'tokens_out', 'latency_ms', 'flagged', 'review_status', 'reviewed_by',
+        'suggestion', 'tool_calls', 'validation', 'model', 'tokens_in', 'tokens_out', 'tokens_cached', 'cost_usd', 'latency_ms', 'flagged', 'review_status', 'reviewed_by',
     ];
 
     protected $hidden = ['suggestion'];
@@ -60,6 +62,7 @@ class AgentTurn extends Model
             'flagged' => 'boolean',
             'tokens_in' => 'integer',
             'tokens_out' => 'integer',
+            'tokens_cached' => 'integer',
             'latency_ms' => 'integer',
         ];
     }

@@ -48,7 +48,7 @@ import { agentKeys, useAgentReview, useAgentSettings, useAgentTurn, useReviewTur
 import { KnowledgeTab } from './KnowledgeTab';
 import { sourceTitles } from './knowledge';
 import { useKnowledge } from './knowledgeApi';
-import { appendSandboxReply, hoursSummary, parseKeywords, reasonKey, sandboxFallbackText, settingsPayload, statusBadge } from './logic';
+import { appendSandboxReply, chatPieces, hoursSummary, parseKeywords, reasonKey, sandboxFallbackText, secondsLabel, settingsPayload, statusBadge } from './logic';
 import { type AgentSettings, type AgentSettingsResponse, type AiFailure, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnRow } from './types';
 
 const TABS = ['configurar', 'sabe', 'revision'] as const;
@@ -315,6 +315,21 @@ function SettingsEditor({ data, onKnowledge }: { data: AgentSettingsResponse; on
                                 ))}
                             </div>
                         </div>
+                        <div className="igr:mt-4">
+                            <Label htmlFor="agent-persona">{t('agent.page.tone.personaName')}</Label>
+                            <Input
+                                id="agent-persona"
+                                className="igr:mt-1.5 igr:max-w-xs"
+                                maxLength={40}
+                                placeholder={t('agent.page.tone.personaPlaceholder')}
+                                value={s.persona_name ?? ''}
+                                onChange={(e) => set({ persona_name: e.target.value })}
+                                aria-describedby="agent-persona-help"
+                            />
+                            <p id="agent-persona-help" className="igr:mt-1.5 igr:text-support igr:text-muted-foreground">
+                                {t('agent.page.tone.personaHelp')}
+                            </p>
+                        </div>
                     </Section>
 
                     <Section icon={Clock} tone="sky" title={t('agent.page.hours.title')} description={t('agent.page.hours.description')}>
@@ -568,7 +583,7 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
                                     : 'igr:max-w-[85%] igr:self-start igr:rounded-2xl igr:rounded-bl-md igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-[13px] igr:whitespace-pre-wrap'
                             }
                         >
-                            {m.content}
+                            {m.role === 'assistant' ? <ChatText text={m.content} /> : m.content}
                             {m.role === 'assistant' && sourcesAt[i] ? (
                                 <span className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1 igr:border-t igr:pt-1.5 igr:text-[11px] igr:text-muted-foreground">
                                     <BookOpen className="igr:mt-px igr:size-3 igr:shrink-0" aria-hidden />
@@ -577,7 +592,19 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
                             ) : null}
                         </li>
                     ))}
-                    {sandbox.isPending ? <li className="igr:self-start igr:text-xs igr:text-muted-foreground">{t('agent.sandbox.thinking')}</li> : null}
+                    {sandbox.isPending ? (
+                        <li className="igr:flex igr:items-center igr:gap-1 igr:self-start igr:rounded-2xl igr:rounded-bl-md igr:border igr:bg-card igr:px-3 igr:py-2.5">
+                            <span className="igr:sr-only">{t('agent.sandbox.thinking')}</span>
+                            {[0, 150, 300].map((delay) => (
+                                <span
+                                    key={delay}
+                                    aria-hidden
+                                    className="igr:size-1.5 igr:animate-bounce igr:rounded-full igr:bg-muted-foreground/60 igr:motion-reduce:animate-none"
+                                    style={{ animationDelay: `${delay}ms` }}
+                                />
+                            ))}
+                        </li>
+                    ) : null}
                 </ol>
                 {last ? (
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
@@ -589,6 +616,15 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
                             </span>
                         ) : null}
                         {last.tool_calls.length > 0 ? <span>· {t('agent.page.test.used', { list: last.tool_calls.map((c) => t(`agent.tools.${c.name}`, { defaultValue: c.name })).join(', ') })}</span> : null}
+                        {secondsLabel(last.latency_ms, workspace.locale) ? <span>· {t('agent.page.test.tookSeconds', { seconds: secondsLabel(last.latency_ms, workspace.locale) })}</span> : null}
+                        {last.usage && last.usage.cost_usd !== null ? (
+                            <span className="igr:basis-full">
+                                {t('agent.page.test.cost', {
+                                    cost: last.usage.cost_usd.toLocaleString(workspace.locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 }),
+                                    cached: cachedShare(last.usage),
+                                })}
+                            </span>
+                        ) : null}
                     </div>
                 ) : null}
                 {last?.status === 'failed' && last.error ? <SandboxFailure failure={last.error} /> : null}
@@ -638,6 +674,38 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
             </CardContent>
         </Card>
     );
+}
+
+/** Una respuesta del agente con el formato de WhatsApp (*negrita*, _cursiva_, enlaces), como la ve el cliente (0.6.0). */
+function ChatText({ text }: { text: string }) {
+    return (
+        <>
+            {chatPieces(text).map((p, i) => {
+                switch (p.kind) {
+                    case 'bold':
+                        return <strong key={i}>{p.text}</strong>;
+                    case 'italic':
+                        return <em key={i}>{p.text}</em>;
+                    case 'strike':
+                        return <s key={i}>{p.text}</s>;
+                    case 'link':
+                        return (
+                            <a key={i} href={p.text} target="_blank" rel="noreferrer noopener" className="igr:break-all igr:text-primary igr:underline">
+                                {p.text}
+                            </a>
+                        );
+                    default:
+                        return <span key={i}>{p.text}</span>;
+                }
+            })}
+        </>
+    );
+}
+
+/** Qué parte de lo que leyó el modelo salió de la caché (lo que más abarata cada respuesta). */
+function cachedShare(u: { tokens_in: number; tokens_cached: number }): number {
+    const total = u.tokens_in + u.tokens_cached;
+    return total > 0 ? Math.round((u.tokens_cached / total) * 100) : 0;
 }
 
 /** Por qué el agente no respondió en la prueba (0.5.1): en palabras, con el detalle para el administrador y dónde arreglarlo. */

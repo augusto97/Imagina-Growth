@@ -9,6 +9,8 @@ export interface AgentSettings {
     /** Los temas y las políticas se editan en «Lo que sabe» (la ficha del negocio); aquí solo se leen. */
     scope: string | null;
     tone: string | null;
+    /** Nombre con el que se presenta (0.6.0); vacío: «del equipo de …». */
+    persona_name: string | null;
     policies: Record<PolicyKey, string>;
     handoff_rules: {
         keywords: string[];
@@ -120,6 +122,10 @@ export interface SandboxResult {
     sources?: { id: string; title: string }[];
     /** Por qué no respondió (status `failed`, 0.5.1): el mensaje para quien lo ve y, al administrador, el detalle. */
     error?: AiFailure | null;
+    /** Cuánto tardó la respuesta (0.6.0). */
+    latency_ms?: number | null;
+    /** Tokens y costo de la respuesta: solo para el administrador de la plataforma (0.6.0). */
+    usage?: { tokens_in: number; tokens_out: number; tokens_cached: number; cost_usd: number | null } | null;
 }
 
 /** `AiFailureMessage::for` del hub. */

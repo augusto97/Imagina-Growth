@@ -79,9 +79,11 @@ final class AnthropicAiGateway implements AiGateway
             $this->guard($request->workspaceId);
             $response = $this->call($request, $model, $feature, $messages, $tools);
             $u = $response->usage;
+            // Lo escrito con TTL de una hora se cobra distinto (0.6.0): la API lo separa en `cache_creation`.
+            $write1h = (int) ($u->cacheCreation->ephemeral1hInputTokens ?? 0);
             $callUsage = new AiUsage((int) $u->inputTokens, (int) $u->outputTokens, (int) ($u->cacheReadInputTokens ?? 0),
                 (int) ($u->cacheCreationInputTokens ?? 0), AiMeter::cost($model, (int) $u->inputTokens, (int) $u->outputTokens,
-                    (int) ($u->cacheReadInputTokens ?? 0), (int) ($u->cacheCreationInputTokens ?? 0)), 1);
+                    (int) ($u->cacheReadInputTokens ?? 0), (int) ($u->cacheCreationInputTokens ?? 0), $write1h), 1);
             $usage = $usage->plus($callUsage);
             $this->meter->record($request->workspaceId, $request->feature, $model, $callUsage);
             if ($response->stopReason !== 'tool_use' || $byName === []) {
@@ -156,10 +158,12 @@ final class AnthropicAiGateway implements AiGateway
             'effort' => $effort,
             'format' => $request->outputSchema !== null ? ['type' => 'json_schema', 'schema' => $request->outputSchema] : null,
         ]);
+        // Lo fijo (herramientas + system) con su punto de caché; con `cache_ttl` 1h dura una hora (0.6.0).
+        $systemCache = ($feature['cache_ttl'] ?? null) === '1h' ? ['type' => 'ephemeral', 'ttl' => '1h'] : ['type' => 'ephemeral'];
         $params = [
             'model' => $model,
             'maxTokens' => $request->maxTokens ?? (int) ($feature['max_tokens'] ?? 4000),
-            'system' => [['type' => 'text', 'text' => $request->system, 'cacheControl' => ['type' => 'ephemeral']]],
+            'system' => [['type' => 'text', 'text' => $request->system, 'cacheControl' => $systemCache]],
             'messages' => $messages,
         ];
         if ($outputConfig !== []) {
@@ -199,8 +203,9 @@ final class AnthropicAiGateway implements AiGateway
     }
 
     /**
-     * Una llamada a la API. `relaxed`: sin `strict` en las herramientas y sin el respaldo del servidor (sigue por el
-     * endpoint beta si el modelo lo usa, para que los bloques de vueltas anteriores sean del mismo tipo).
+     * Una llamada a la API. `relaxed`: sin `strict` en las herramientas, sin el respaldo del servidor y sin la caché
+     * automática de la conversación (sigue por el endpoint beta si el modelo lo usa, para que los bloques de vueltas
+     * anteriores sean del mismo tipo).
      *
      * @param  array{model: string, maxTokens: int, system: list<array<string, mixed>>, messages: list<array<string, mixed>>, outputConfig?: array<string, mixed>}  $params
      * @param  list<AiTool>  $tools
@@ -209,6 +214,9 @@ final class AnthropicAiGateway implements AiGateway
     {
         $definitions = $tools !== [] ? array_map(fn (AiTool $t) => $t->definition(! $relaxed), $tools) : null;
         $outputConfig = $params['outputConfig'] ?? null;
+        // Caché automática de la conversación (0.6.0): con herramientas, cada vuelta del bucle vuelve a leer lo de las
+        // anteriores a una fracción del precio. Va después del punto del system (5 minutos detrás de una hora está permitido).
+        $tail = $definitions !== null && ! $relaxed ? ['type' => 'ephemeral'] : null;
         if (AiModels::serverFallbacks($model)) {
             // Los argumentos nulos no se mandan (el SDK los quita): «relajada», sin `fallbacks` ni la beta.
             return $this->client()->beta->messages->create(
@@ -221,6 +229,7 @@ final class AnthropicAiGateway implements AiGateway
                 outputConfig: $outputConfig,
                 // @phpstan-ignore argument.type
                 tools: $definitions,
+                cacheControl: $tail,
                 fallbacks: $relaxed ? null : 'default',
                 betas: $relaxed ? null : [self::FALLBACK_BETA],
             );
@@ -236,6 +245,7 @@ final class AnthropicAiGateway implements AiGateway
             outputConfig: $outputConfig,
             // @phpstan-ignore argument.type
             tools: $definitions,
+            cacheControl: $tail,
         );
     }
 

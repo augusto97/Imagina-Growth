@@ -54,10 +54,12 @@ $config = [
         'ask_data' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'medium', 'max_tokens' => 4000],
         // «Pregúntale a la IA» en toda la app: conversación con herramienta y salida JSON; esfuerzo bajo (es chat) y margen
         // de tokens para el pensamiento adaptativo (con 4.000 se cortaba y la respuesta quedaba vacía).
-        'assistant' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'low', 'max_tokens' => 12000],
+        // `cache_ttl` 1h (0.6.0): lo fijo (instrucciones, ficha y herramientas) queda en la caché una hora; las personas
+        // escriben con minutos de diferencia y con 5 minutos se volvía a pagar entero.
+        'assistant' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'low', 'max_tokens' => 12000, 'cache_ttl' => '1h'],
         'copilot' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'medium', 'max_tokens' => 8000],
         'content' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'low', 'max_tokens' => 4000],
-        'sales_agent' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'low', 'max_tokens' => 2000],
+        'sales_agent' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'low', 'max_tokens' => 2000, 'cache_ttl' => '1h'],
         'inbound_classifier' => ['tier' => 'fast', 'model' => 'claude-haiku-5-5', 'effort' => 'low', 'max_tokens' => 512],
         'review_moderator' => ['tier' => 'fast', 'model' => 'claude-haiku-5-5', 'effort' => 'low', 'max_tokens' => 512],
         'profile_summary' => ['tier' => 'fast', 'model' => 'claude-haiku-5-5', 'effort' => 'low', 'max_tokens' => 800],
@@ -66,12 +68,12 @@ $config = [
         'lead_qualifier' => ['tier' => 'fast', 'model' => 'claude-haiku-5-5', 'effort' => 'low', 'max_tokens' => 512], // M18, ±20 puntos con motivo
     ],
 
-    // USD por millón de tokens (cache_write = 1,25 × entrada, el TTL de 5 minutos).
+    // USD por millón de tokens: cache_write = 1,25 × entrada (TTL de 5 minutos), cache_write_1h = 2 × entrada.
     'pricing' => [
-        'claude-fable-5-2' => ['input' => 8.00, 'output' => 40.00, 'cache_read' => 0.20, 'cache_write' => 10.00],
-        'claude-opus-5-5' => ['input' => 4.00, 'output' => 20.00, 'cache_read' => 0.20, 'cache_write' => 5.00],
-        'claude-sonnet-5-5' => ['input' => 2.00, 'output' => 10.00, 'cache_read' => 0.10, 'cache_write' => 2.50],
-        'claude-haiku-5-5' => ['input' => 0.10, 'output' => 0.50, 'cache_read' => 0.01, 'cache_write' => 0.125],
+        'claude-fable-5-2' => ['input' => 8.00, 'output' => 40.00, 'cache_read' => 0.20, 'cache_write' => 10.00, 'cache_write_1h' => 16.00],
+        'claude-opus-5-5' => ['input' => 4.00, 'output' => 20.00, 'cache_read' => 0.20, 'cache_write' => 5.00, 'cache_write_1h' => 8.00],
+        'claude-sonnet-5-5' => ['input' => 2.00, 'output' => 10.00, 'cache_read' => 0.10, 'cache_write' => 2.50, 'cache_write_1h' => 4.00],
+        'claude-haiku-5-5' => ['input' => 0.10, 'output' => 0.50, 'cache_read' => 0.01, 'cache_write' => 0.125, 'cache_write_1h' => 0.20],
     ],
 
     // Tope mensual de gasto en IA por espacio de trabajo (USD). Los planes (M21) lo cambian en la Fase 5.

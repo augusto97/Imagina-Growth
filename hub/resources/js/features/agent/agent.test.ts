@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/lib/i18n';
-import { appendSandboxReply, hoursSummary, parseKeywords, reasonKey, sandboxFallbackText, settingsPayload, statusTone } from './logic';
+import { appendSandboxReply, chatPieces, hoursSummary, parseKeywords, reasonKey, sandboxFallbackText, secondsLabel, settingsPayload, statusTone } from './logic';
 import type { AgentSettings } from './types';
 
 const base: AgentSettings = {
@@ -8,6 +8,7 @@ const base: AgentSettings = {
     default_mode: 'assist',
     scope: '  pinturas ',
     tone: '',
+    persona_name: '  Sofía ',
     policies: { shipping: '', returns: '', payment_methods: '', hours: '', other: '' },
     handoff_rules: { keywords: [], intents: ['complaint'], hours: { mode: 'always', days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' } },
     discount_rules: { enabled: false, coupon_code: 'WA10', min_subtotal: '100000', description: '10%' },
@@ -47,6 +48,30 @@ describe('agente de ventas', () => {
         expect(sandboxFallbackText({ ...base, status: 'handoff' }, t, 'pidió una persona')).toBe('(Pasaría la conversación a una persona: pidió una persona)');
         expect(sandboxFallbackText({ ...base, status: 'handoff' }, t, '')).toBe('(Pasaría la conversación a una persona)');
         expect(sandboxFallbackText({ ...base, status: 'blocked' }, t, '')).toBe('(No respondería este mensaje)');
+    });
+
+    it('guarda el nombre del asesor sin espacios y vacío como null (0.6.0)', () => {
+        expect(settingsPayload(base).persona_name).toBe('Sofía');
+        expect(settingsPayload({ ...base, persona_name: '   ' }).persona_name).toBeNull();
+    });
+
+    it('pinta la respuesta con el formato de WhatsApp: negrita, cursiva, tachado y enlaces sin el punto final (0.6.0)', () => {
+        expect(chatPieces('El *Elementor Pro* vale $17.000. Págalo aquí: https://tienda.co/pagar.')).toEqual([
+            { kind: 'text', text: 'El ' },
+            { kind: 'bold', text: 'Elementor Pro' },
+            { kind: 'text', text: ' vale $17.000. Págalo aquí: ' },
+            { kind: 'link', text: 'https://tienda.co/pagar' },
+            { kind: 'text', text: '.' },
+        ]);
+        expect(chatPieces('_hoy_ y ~ayer~')).toEqual([
+            { kind: 'italic', text: 'hoy' },
+            { kind: 'text', text: ' y ' },
+            { kind: 'strike', text: 'ayer' },
+        ]);
+        // Un guion bajo dentro de una palabra (un usuario, una referencia) no es cursiva.
+        expect(chatPieces('ref_azul_500')).toEqual([{ kind: 'text', text: 'ref_azul_500' }]);
+        expect(secondsLabel(2430, 'es-CO')).toBe('2,4 s');
+        expect(secondsLabel(null, 'es-CO')).toBeNull();
     });
 
     it('traduce estados y motivos', () => {

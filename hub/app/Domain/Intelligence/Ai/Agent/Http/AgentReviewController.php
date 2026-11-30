@@ -66,14 +66,16 @@ final class AgentReviewController
         $t = AgentTurn::findByPublicId($turn) ?? abort(404);
         $names = $this->contactNames($t->conversation_id !== null ? [$t->conversation_id] : []);
         $validation = $t->validation;
-        // El detalle técnico de Anthropic solo para el administrador de la plataforma (lote 0.5.1).
-        if (is_array($validation) && ! (bool) ($request->user()?->getAttributes()['is_platform_admin'] ?? false)) {
+        $admin = (bool) ($request->user()?->getAttributes()['is_platform_admin'] ?? false);
+        // El detalle técnico de Anthropic y el costo solo para el administrador de la plataforma (0.5.1, 0.6.0).
+        if (is_array($validation) && ! $admin) {
             unset($validation['error_detail']);
         }
 
         return response()->json(self::row($t, $names) + [
             'suggestion' => $t->suggestion, 'tool_calls' => $t->tool_calls ?? [], 'validation' => $validation,
-            'tokens_in' => $t->tokens_in, 'tokens_out' => $t->tokens_out,
+            'tokens_in' => $t->tokens_in, 'tokens_out' => $t->tokens_out, 'tokens_cached' => $t->tokens_cached,
+            'cost_usd' => $admin && $t->cost_usd !== null ? (float) $t->cost_usd : null,
         ]);
     }
 

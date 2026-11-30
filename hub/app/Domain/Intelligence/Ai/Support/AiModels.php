@@ -21,7 +21,9 @@ final class AiModels
     public const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
     /**
-     * @return array{model: string, effort: string|null, max_tokens: int, tier: string, source: 'override'|'tier'|'default'}
+     * `cache_ttl` (0.6.0): `1h` si la función guarda lo fijo una hora en la caché (`igr-ai.features.<f>.cache_ttl`); null, 5 minutos.
+     *
+     * @return array{model: string, effort: string|null, max_tokens: int, tier: string, source: 'override'|'tier'|'default', cache_ttl: '1h'|null}
      */
     public static function resolve(string $feature): array
     {
@@ -51,7 +53,8 @@ final class AiModels
             default => 'default',
         };
 
-        return ['model' => $model, 'effort' => $effort, 'max_tokens' => (int) ($defaults['max_tokens'] ?? 4000), 'tier' => $tier, 'source' => $origin];
+        return ['model' => $model, 'effort' => $effort, 'max_tokens' => (int) ($defaults['max_tokens'] ?? 4000), 'tier' => $tier, 'source' => $origin,
+            'cache_ttl' => ($defaults['cache_ttl'] ?? null) === '1h' ? '1h' : null];
     }
 
     /** @return array<string, array{efforts: list<string>, default_effort: string|null, fallbacks: bool}> */

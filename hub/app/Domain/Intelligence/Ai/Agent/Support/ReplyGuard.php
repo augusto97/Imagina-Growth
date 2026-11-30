@@ -15,8 +15,10 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
  *    escribió la persona.
  * 2. Si la respuesta habla de precio (un monto que no es de la ficha, «cuesta»,
  *    «precio») o de stock («unidades», «agotado», «quedan»), en el turno tuvo que
- *    haber una consulta en vivo exitosa (`get_product` o `create_cart_link`; para el
- *    precio de un servicio de la agenda, `list_booking_services`). Un precio que sale
+ *    haber una consulta exitosa a la tienda (`search_products`, que desde la 0.6.0
+ *    trae el precio y la disponibilidad del catálogo sincronizado; `get_product` o
+ *    `create_cart_link`; para el precio de un servicio de la agenda,
+ *    `list_booking_services`). Un precio que sale
  *    tal cual de la ficha o de un trozo de la biblioteca que encontró el turno no la
  *    necesita (el precio «desde» de un servicio lo fija el negocio); el stock, siempre.
  */
@@ -27,11 +29,11 @@ final class ReplyGuard
     private const PRICE_WORDS = '/\b(precio|cuesta|cuestan|valor|vale|valen)\b/iu';
 
     /**
-     * Consultas en vivo: el producto, el carrito, los servicios de la agenda (precio que fija el
+     * Consultas a la tienda: el catálogo sincronizado, el producto en vivo, el carrito, los servicios de la agenda (precio que fija el
      * negocio) y los horarios libres (un «quedan estos horarios» habla de la agenda, no de stock).
      * Las cifras igual deben salir de lo que devolvieron.
      */
-    private const LIVE_LOOKUPS = ['get_product', 'create_cart_link', 'list_booking_services', 'offer_appointment_slots', 'reschedule_appointment'];
+    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_cart_link', 'list_booking_services', 'offer_appointment_slots', 'reschedule_appointment'];
 
     private const STOCK_WORDS = '/\b(agotad[oa]s?|existencias|sin stock|en stock|hay stock|quedan|inventario)\b|\d+\s+unidades?\b/iu';
 

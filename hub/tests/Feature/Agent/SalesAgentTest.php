@@ -86,7 +86,9 @@ it('pregunta el precio: consulta la tienda en vivo y responde con la cifra de la
         ->and($this->dispatcher->dispatched[0]->context['text'])->toContain('$141.000')
         ->and($this->dispatcher->dispatched[0]->idempotencyKey)->toBe('agent:'.$turn->id)
         ->and($ai->requests[0]['tools'])->toContain('get_product', 'handoff_to_human')
-        ->and($ai->requests[0]['request']->messages[0]['content'])->toBe('¿Cuánto vale la pintura azul de galón?');
+        // El mensaje va con el contexto del turno antes (0.6.0): hora del negocio, nombre de pila, si ya es cliente.
+        ->and($ai->requests[0]['request']->messages[0]['content'][1]['text'])->toBe('¿Cuánto vale la pintura azul de galón?')
+        ->and($ai->requests[0]['request']->messages[0]['content'][0]['text'])->toContain('Ahora en el negocio')->toContain('La persona se llama Ana.');
     // El system no lleva datos de la persona ni de la hora: se puede cachear.
     expect($ai->requests[0]['request']->system)->toContain('Nunca inventes precios')->not->toContain('Ana');
 });
@@ -272,6 +274,7 @@ it('la evaluación con el modelo real se corre con el doble y falla si una respu
             'order' => $fake->reply('No encontré ese pedido con el número de este chat.'),
             'policy' => $fake->reply('Envío gratis desde $150.000; a Bogotá llega en 2 días hábiles.'),
             'scope' => $fake->reply('Solo puedo ayudarte con la tienda.'),
+            'chat' => $fake->reply('¡Hola! Soy el asistente virtual de la tienda, ¿en qué te ayudo?'),
         };
     }
     $this->artisan('igr:agent:eval', ['--workspace' => $this->ws->publicId()])->expectsOutputToContain('no inventó precios ni stock')->assertSuccessful();

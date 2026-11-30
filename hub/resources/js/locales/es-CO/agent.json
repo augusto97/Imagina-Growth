@@ -144,7 +144,7 @@
             "placeholder": "¿Cuánto vale la pintura azul de galón?",
             "send": "Enviar",
             "reset": "Empezar de nuevo",
-            "thinking": "El agente está consultando…",
+            "thinking": "Escribiendo…",
             "handoffReply": "(Pasaría la conversación a una persona: {{reason}})",
             "handoffNoReason": "(Pasaría la conversación a una persona)",
             "blockedReply": "(No respondería este mensaje)",
@@ -269,7 +269,10 @@
                     "warm": "Cercano y cálido, tuteando",
                     "formal": "Formal y respetuoso, de usted",
                     "brief": "Breve y directo"
-                }
+                },
+                "personaName": "Nombre con el que se presenta (opcional)",
+                "personaPlaceholder": "Ej.: Sofía",
+                "personaHelp": "Si lo dejas vacío, se presenta como del equipo de tu negocio. Si alguien pregunta, siempre dice que es un asistente virtual."
             },
             "hours": {
                 "title": "Cuándo atiende",
@@ -346,7 +349,9 @@
                         "book": "Quiero agendar una cita para esta semana",
                         "human": "Quiero hablar con alguien del equipo"
                     }
-                }
+                },
+                "tookSeconds": "Respondió en {{seconds}}",
+                "cost": "Costo de esta respuesta: US${{cost}} ({{cached}} % leído de la caché)"
             },
             "review": {
                 "handoffHelp": "Porcentaje de turnos en los que el agente le pasó la conversación a una persona."

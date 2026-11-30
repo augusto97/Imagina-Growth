@@ -17,12 +17,19 @@ use Illuminate\Support\Facades\DB;
  */
 final class AiMeter
 {
-    public static function cost(string $model, int $input, int $output, int $cacheRead = 0, int $cacheWrite = 0): float
+    /**
+     * Costo en USD. `cacheWrite` es lo escrito en la caché en total; `cacheWrite1h`, la parte con TTL de una hora (se
+     * cobra al doble de la entrada en lugar de 1,25×; 0.6.0).
+     */
+    public static function cost(string $model, int $input, int $output, int $cacheRead = 0, int $cacheWrite = 0, int $cacheWrite1h = 0): float
     {
         $p = (array) config("igr-ai.pricing.{$model}", []);
+        $oneHour = min(max(0, $cacheWrite1h), $cacheWrite);
+        $rate1h = (float) ($p['cache_write_1h'] ?? (2 * (float) ($p['input'] ?? 0)));
 
         return round(($input * (float) ($p['input'] ?? 0) + $output * (float) ($p['output'] ?? 0)
-            + $cacheRead * (float) ($p['cache_read'] ?? 0) + $cacheWrite * (float) ($p['cache_write'] ?? 0)) / 1_000_000, 6);
+            + $cacheRead * (float) ($p['cache_read'] ?? 0) + ($cacheWrite - $oneHour) * (float) ($p['cache_write'] ?? 0)
+            + $oneHour * $rate1h) / 1_000_000, 6);
     }
 
     public function record(string $workspaceId, string $feature, string $model, AiUsage $usage): void

@@ -27,9 +27,11 @@ use RuntimeException;
  * Las herramientas del agente de ventas (inteligencia.md §6.7). Todas devuelven
  * hechos: el modelo solo sabe lo que ellas le dicen.
  *
- * - El precio y el stock salen **siempre en vivo** del sitio (`product.lookup`);
- *   la búsqueda en el catálogo del hub no los trae, para que el modelo tenga que
- *   consultarlos.
+ * - `search_products` (0.6.0) trae precio, oferta y disponibilidad del catálogo que el
+ *   sitio sincroniza con el hub (cada cambio de producto llega como evento): una
+ *   pregunta de precio se responde con una consulta. Las variaciones y las unidades
+ *   exactas salen en vivo del sitio con `get_product` (`product.lookup`), y el
+ *   carrito siempre con los precios en vivo.
  * - El estado del pedido y los puntos son del contacto verificado del chat (su
  *   número de WhatsApp), nunca de un dato que escriba la persona.
  * - El carrito solo lleva cupón si las reglas de descuento lo permiten.
@@ -41,6 +43,10 @@ use RuntimeException;
 final class AgentToolbox
 {
     private const LOOKUP_TIMEOUT = 8;
+
+    /** Palabras que no ayudan a buscar un producto («quiero el de», «tienen la»). */
+    private const STOPWORDS = ['de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'unos', 'unas', 'y', 'o', 'para', 'con', 'por', 'que', 'me', 'mi',
+        'quiero', 'busco', 'tienen', 'tiene', 'hay', 'venden', 'precio', 'cuanto', 'cuánto', 'vale', 'cuesta', 'necesito', 'favor', 'porfa', 'hola'];
 
     public function __construct(
         private readonly SendSiteCommand $command,
@@ -74,43 +80,91 @@ final class AgentToolbox
         return ['type' => 'object', 'properties' => (object) $properties, 'required' => array_keys($properties), 'additionalProperties' => false];
     }
 
+    /**
+     * Busca en el catálogo que el sitio mantiene sincronizado en el hub (0.6.0: con precio, oferta y disponibilidad, así
+     * una pregunta de precio se responde con una sola consulta). Primero los productos que tienen todas las palabras;
+     * si no hay, los que tienen alguna, ordenados por cuántas coinciden y por ventas. La comparación no distingue
+     * tildes ni mayúsculas (la intercalación de la base).
+     */
     private function searchProducts(AgentRun $run): AiTool
     {
         return new AiTool('search_products',
-            'Busca productos publicados del catálogo por nombre, marca o categoría. No trae precio ni stock: para eso usa get_product.',
+            'Busca productos publicados de la tienda por nombre, marca, referencia o categoría. Devuelve nombre, precio, precio antes de la oferta, si hay disponibilidad y si tiene variaciones. Para tallas, colores o unidades exactas usa get_product.',
             self::schema(['query' => ['type' => 'string', 'description' => 'Lo que busca la persona, p. ej. «pintura azul galón»'], 'limit' => ['type' => ['integer', 'null'], 'description' => 'Máximo de resultados (por defecto 5)']]),
             function (array $in) use ($run): array {
                 $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
-                $words = array_values(array_filter(preg_split('/\s+/u', trim((string) ($in['query'] ?? ''))) ?: [], fn ($w) => mb_strlen($w) >= 2));
+                // Signos fuera con una expresión unicode (trim() corta bytes y rompería «está» o «pequeñá»).
+                $words = array_values(array_unique(array_filter(array_map(fn ($w) => (string) preg_replace('/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/u', '', $w), preg_split('/\s+/u', mb_strtolower(trim((string) ($in['query'] ?? '')))) ?: []),
+                    fn ($w) => mb_strlen($w) >= 2 && ! in_array($w, self::STOPWORDS, true))));
+                $words = array_slice($words, 0, 6);
                 $limit = max(1, min(10, (int) ($in['limit'] ?? 5)));
                 $categories = ProductCategory::query()->where('site_id', $site->id)->whereNull('deleted_at')->pluck('name', 'external_id');
-                $query = Product::query()->where('site_id', $site->id)->whereNull('deleted_at')->whereNull('parent_external_id')->where('status', 'publish');
-                foreach ($words as $word) {
+                $match = function ($q, string $word) use ($categories): void {
                     $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $word).'%';
                     $catIds = $categories->filter(fn ($name) => Str::contains(Str::lower(Str::ascii((string) $name)), Str::lower(Str::ascii($word))))->keys()->all();
-                    $query->where(function ($q) use ($like, $catIds) {
-                        $q->where('name', 'like', $like)->orWhere('sku', 'like', $like)->orWhere('brand', 'like', $like);
-                        foreach ($catIds as $id) {
-                            $q->orWhereJsonContains('category_ids', (string) $id);
-                        }
-                    });
+                    $q->where('name', 'like', $like)->orWhere('sku', 'like', $like)->orWhere('brand', 'like', $like);
+                    foreach ($catIds as $id) {
+                        $q->orWhereJsonContains('category_ids', (string) $id);
+                    }
+                };
+                $base = fn () => Product::query()->where('site_id', $site->id)->whereNull('deleted_at')->whereNull('parent_external_id')->where('status', 'publish');
+                $columns = ['external_id', 'type', 'name', 'brand', 'sku', 'category_ids', 'permalink', 'price', 'regular_price', 'sale_price', 'stock_status'];
+                $query = $base();
+                foreach ($words as $word) {
+                    $query->where(fn ($q) => $match($q, $word));
                 }
-                $rows = $query->orderByDesc('purchases_30d')->limit($limit)->get(['external_id', 'name', 'brand', 'category_ids', 'permalink', 'stock_status']);
+                $rows = $words === [] ? collect() : $query->orderByDesc('purchases_30d')->limit($limit)->get($columns);
+                if ($rows->isEmpty() && count($words) > 1) {
+                    // Ninguno tiene todas las palabras («licencia elementor pro anual»): los que tienen alguna, los que más coinciden primero.
+                    $rows = $base()->where(function ($q) use ($words, $match) {
+                        foreach ($words as $word) {
+                            $q->orWhere(fn ($w) => $match($w, $word));
+                        }
+                    })->orderByDesc('purchases_30d')->limit(50)->get($columns)
+                        ->sortByDesc(fn (Product $p) => collect($words)->filter(fn ($w) => Str::contains(Str::lower(Str::ascii($p->name.' '.$p->getAttribute('brand').' '.$p->getAttribute('sku'))), Str::lower(Str::ascii($w))))->count())
+                        ->take($limit)->values();
+                }
+                $currency = $site->currency ?: $run->workspace->currency;
 
-                return ['products' => $rows->map(fn (Product $p) => [
+                return ['found' => $rows->isNotEmpty(), 'currency' => $currency, 'products' => $rows->map(fn (Product $p) => array_filter([
                     'product_id' => (string) $p->external_id,
                     'name' => (string) $p->name,
                     'brand' => $p->getAttribute('brand'),
-                    'categories' => array_values(array_filter(array_map(fn ($id) => $categories[(string) $id] ?? null, (array) $p->getAttribute('category_ids')))),
+                    'price' => self::amount($p->getAttribute('price')),
+                    'regular_price' => self::onSale($p) ? self::amount($p->getAttribute('regular_price')) : null,
+                    'availability' => match ((string) $p->getAttribute('stock_status')) {
+                        'outofstock' => 'agotado',
+                        'onbackorder' => 'por encargo',
+                        default => 'disponible',
+                    },
+                    'has_variations' => $p->getAttribute('type') === 'variable' ? true : null,
+                    'categories' => array_values(array_filter(array_map(fn ($id) => $categories[(string) $id] ?? null, (array) $p->getAttribute('category_ids')))) ?: null,
                     'url' => $p->getAttribute('permalink'),
-                ])->values()->all(), 'note' => 'Precio y disponibilidad: consulta get_product antes de decirlos.'];
+                ], fn ($v) => $v !== null && $v !== ''))->values()->all()];
             });
+    }
+
+    /** Un precio del catálogo sin ceros de más («17000», «129900.5»): el validador de cifras lo compara con «$17.000». */
+    private static function amount(mixed $value): ?string
+    {
+        if ($value === null || $value === '' || (float) $value <= 0) {
+            return null;
+        }
+
+        return rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.');
+    }
+
+    private static function onSale(Product $p): bool
+    {
+        $regular = (float) ($p->getAttribute('regular_price') ?? 0);
+
+        return $regular > 0 && $regular > (float) ($p->getAttribute('price') ?? 0);
     }
 
     private function getProduct(AgentRun $run): AiTool
     {
         return new AiTool('get_product',
-            'Precio, oferta, stock y variaciones EN VIVO de la tienda. Úsala siempre antes de decir un precio o si hay disponibilidad.',
+            'Variaciones (talla, color, tamaño), unidades exactas y precio en vivo de un producto. Úsala cuando la persona elige o pregunta por una variación, o por cuántas unidades hay.',
             self::schema(['product_id' => ['type' => ['string', 'null'], 'description' => 'ID del producto (de search_products)'], 'search' => ['type' => ['string', 'null'], 'description' => 'Texto a buscar si no tienes el ID']]),
             function (array $in) use ($run): array {
                 $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');

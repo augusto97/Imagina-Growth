@@ -340,6 +340,7 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 - `2026_11_22_200100` (hallazgos): `insight_assumptions` (nueva), los supuestos editables del impacto por espacio de trabajo (los valores por defecto viven en `config/igr-insights.php`); `insights.valid_until` (vigencia de 7 días los nocturnos y 14 los semanales) e índice por huella.
 - `2026_11_22_500100` (bandeja): `conversations.opened_at` (inicio del ciclo actual, para la primera respuesta y la resolución) y `awaiting_since` (el primer entrante sin responder), e índice por persona asignada y estado.
 - `2026_11_22_600100` (agente): `ai_agent_turns.conversation_id` opcional (los turnos de «Probar el agente»), `is_test`, `handoff_reason` y `cart_id` (el carrito que armó el agente, para medir sus ventas).
+- `2026_12_04_100100` (agente, 0.6.0): `ai_agent_settings.persona_name` (el nombre con el que se presenta, hasta 40 letras; vacío, «del equipo de …») y en `ai_agent_turns` `tokens_cached` (lo leído de la caché) y `cost_usd` (lo que costó la respuesta con su corrección).
 
 ## 15. Tablas y columnas de la Fase 5
 

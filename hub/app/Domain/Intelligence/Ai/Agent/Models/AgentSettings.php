@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $default_mode off | assist | auto
  * @property string|null $scope
  * @property string|null $tone
+ * @property string|null $persona_name nombre con el que se presenta (0.6.0); vacío: «del equipo de …»
  * @property array<string, string>|null $policies shipping, returns, payment_methods, hours, other (antes de la ficha)
  * @property array<string, string>|null $profile la ficha: PROFILE_KEYS
  * @property array<string, mixed>|null $handoff_rules keywords, intents, out_of_hours
@@ -48,7 +49,7 @@ class AgentSettings extends Model
 
     protected $keyType = 'string';
 
-    protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'policies', 'profile', 'handoff_rules', 'discount_rules', 'max_steps', 'updated_by'];
+    protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'policies', 'profile', 'handoff_rules', 'discount_rules', 'max_steps', 'updated_by'];
 
     protected function casts(): array
     {

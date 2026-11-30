@@ -12,6 +12,7 @@ use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\Data\SendResult;
 use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
+use App\Domain\Messaging\Channels\ShowsTyping;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaTemplate;
@@ -27,7 +28,7 @@ use Illuminate\Support\Facades\Http;
  * la Marketing Messages API (`/marketing_messages`, entrega optimizada) y lo
  * demás por `/messages` **[verificar]** la ruta y la versión vigentes.
  */
-final class MetaCloudDriver implements ChannelDriver
+final class MetaCloudDriver implements ChannelDriver, ShowsTyping
 {
     /**
      * `account_update` que dejan el número fuera de la plataforma: la cuenta se dejó de compartir (`PARTNER_REMOVED`,
@@ -42,6 +43,22 @@ final class MetaCloudDriver implements ChannelDriver
 
     /** Errores de Meta que se reintentan: límites de velocidad y fallas temporales. */
     private const RETRYABLE = ['4', '80007', '130429', '131000', '131016', '131056', '133004'];
+
+    /**
+     * «Escribiendo…» (0.6.0): marca leído el mensaje de la persona y muestra el indicador mientras el agente prepara
+     * la respuesta. Meta lo quita a los 25 s o al llegar la respuesta. Tiempo corto: es un gesto, no un envío.
+     */
+    public function typing(ChannelAccount $account, string $providerMessageId): void
+    {
+        $phoneId = $account->credential('phone_number_id');
+        $token = $account->credential('access_token');
+        if ($phoneId === null || $token === null || $providerMessageId === '') {
+            return;
+        }
+        Http::withToken($token)->timeout(3)->acceptJson()->post($this->url($phoneId.'/messages'), [
+            'messaging_product' => 'whatsapp', 'status' => 'read', 'message_id' => $providerMessageId, 'typing_indicator' => ['type' => 'text'],
+        ]);
+    }
 
     public function send(ChannelAccount $account, OutgoingMessage $message): SendResult
     {
