@@ -83,7 +83,7 @@ it('crea un lead de WhatsApp cuando la conversación tiene intención de compra,
     $conversation = leadsConversation($this, $contact->id, $wa);
     expect(leadsAll($this))->toHaveCount(0);
 
-    leadsRun($this, fn () => $conversation->forceFill(['intent' => 'purchase'])->save());
+    leadsRun($this, fn () => $conversation->forceFill(['intent' => 'purchase', 'intent_confidence' => 0.9])->save());
     $lead = leadsOne($this);
     expect($lead->origin)->toBe('whatsapp')->and($lead->origin_ref)->toBe($conversation->id)
         ->and($lead->source)->toBe(['channel' => 'whatsapp'])
@@ -101,11 +101,11 @@ it('no crea leads de WhatsApp si se apagó, si la intención no es de compra o s
 
     $conversation = leadsConversation($this, $contact->id, $wa);
     leadsRun($this, fn () => $conversation->forceFill(['intent' => 'support'])->save());
-    leadsRun($this, fn () => leadsConversation($this, $contact->id, $mail)->forceFill(['intent' => 'purchase'])->save());
+    leadsRun($this, fn () => leadsConversation($this, $contact->id, $mail)->forceFill(['intent' => 'purchase', 'intent_confidence' => 0.9])->save());
     expect(leadsAll($this))->toHaveCount(0);
 
     leadsSettings($this, ['whatsapp_leads' => false]);
-    leadsRun($this, fn () => $conversation->forceFill(['intent' => 'purchase'])->save());
+    leadsRun($this, fn () => $conversation->forceFill(['intent' => 'purchase', 'intent_confidence' => 0.9])->save());
     app(ChatLeadListener::class)->inbound(new InboundMessageReceived($this->ws->id, 'MSG2', $conversation->id, $contact->id, false));
     expect(leadsAll($this))->toHaveCount(0);
 });

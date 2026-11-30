@@ -3,6 +3,7 @@
 use App\Domain\Contacts\Http\ContactBulkController;
 use App\Domain\Contacts\Http\ImportController;
 use App\Domain\Contacts\Http\ProfileController;
+use App\Domain\Contacts\Http\RelationshipController;
 use Illuminate\Support\Facades\Route;
 
 // Perfil 360 (M03). La lista sigue en ContactController (routes/api.php).
@@ -14,6 +15,9 @@ Route::get('contacts/imports/{import}', [ImportController::class, 'show']);
 // Acciones masivas de la lista de personas: exportar y agregar a un grupo fijo (antes de contacts/{contact}).
 Route::get('contacts/export', [ContactBulkController::class, 'export'])->middleware('throttle:20,1');
 Route::post('contacts/group', [ContactBulkController::class, 'group'])->middleware('throttle:30,1');
+// Qué es el contacto para el negocio (lote 0.4.2): en lote antes de contacts/{contact}.
+Route::post('contacts/relationship', [RelationshipController::class, 'bulk'])->middleware('throttle:30,1');
+Route::put('contacts/{contact}/relationship', [RelationshipController::class, 'update'])->where('contact', 'ct_[0-9A-Z]{26}');
 Route::get('contacts/{contact}', [ProfileController::class, 'show']);
 Route::patch('contacts/{contact}', [ProfileController::class, 'update']);
 Route::get('contacts/{contact}/timeline', [ProfileController::class, 'timeline']);

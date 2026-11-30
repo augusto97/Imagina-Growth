@@ -12,6 +12,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
+use App\Domain\Services\Leads\Listeners\ChatLeadListener;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadSettings;
@@ -57,9 +58,11 @@ final class UpdateLeadBrief
             return [];
         }
         $lead = self::openLead($conversation->contact_id);
-        // Sin lead se crea uno desde el chat (WhatsApp, Messenger o Instagram, con la misma regla de ChatLeadListener),
-        // pero no de una conversación de soporte, queja o baja: ahí no vale la pena llamar al modelo.
-        if ($lead === null && (! $settings->whatsapp_leads || in_array($conversation->intent, ['support', 'complaint', 'optout'], true))) {
+        // Sin lead se crea uno desde el chat (WhatsApp, Messenger o Instagram, con la misma regla de ChatLeadListener:
+        // el modo de «Crear leads de los chats» y nunca de familia, amigos, equipo o proveedores), pero no de una
+        // conversación de soporte, queja, baja o personal: ahí no vale la pena llamar al modelo.
+        $chatMode = $lead === null ? app(ChatLeadListener::class)->chatLeadMode($workspace, $conversation) : null;
+        if ($lead === null && ($chatMode === null || in_array($conversation->intent, ['support', 'complaint', 'optout', 'personal'], true))) {
             return [];
         }
         $result = $this->extractor->extract($workspace->id, $transcript, $workspace->name);
@@ -69,6 +72,11 @@ final class UpdateLeadBrief
         if ($lead === null) {
             $wantsToBuy = $result['purchase'] || $conversation->intent === 'purchase';
             if (! $wantsToBuy) {
+                return [];
+            }
+            if ($chatMode === 'suggest') {
+                ChatLeadListener::suggest($conversation);
+
                 return [];
             }
             $id = $this->intake->capture(new LeadIntakeInput(

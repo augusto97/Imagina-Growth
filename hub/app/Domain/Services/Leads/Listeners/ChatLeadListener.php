@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Listeners;
 
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Services\Contracts\LeadIntake;
@@ -17,17 +19,28 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Leads desde los chats de la bandeja (M18): una conversación de WhatsApp, Messenger o Instagram con intención de
- * compra o de contratar un servicio (`purchase`) de un contacto sin lead abierto crea un lead con el canal como
- * origen (`whatsapp`, `messenger` o `instagram`; referencia = la conversación), si el plan incluye servicios y el
- * espacio de trabajo no lo apagó (Leads → Ajustes, «Crear leads desde los chats», `whatsapp_leads`).
+ * compra o de contratar un servicio (`purchase`) de un contacto sin lead abierto, si el plan incluye servicios.
  *
- * La intención la deja el clasificador de entrantes en `conversations.intent` (cola `ai`), así que se escuchan dos
- * momentos: el entrante, cuando la conversación ya traía la intención, y el guardado de la conversación cuando la
- * intención pasa a `purchase`.
+ * Desde el lote 0.4.2 (un familiar o un amigo no es un lead):
+ * - solo con `purchase` y confianza de `MIN_CONFIDENCE` o más (`conversations.intent_confidence`, que deja
+ *   `ClassifyInboundMessage` con el contexto de la conversación; la intención por palabras del webhook no trae confianza);
+ * - nunca de un contacto marcado como no comercial (`ContactRelationship`: familia o amigos, equipo, proveedor);
+ * - Leads → Ajustes, «Crear leads de los chats» (`lead_settings.chat_leads`): `auto` lo crea, `suggest` deja el chat en
+ *   «Por confirmar» (`conversations.lead_suggested_at`; «Es lead» lo crea y «No es lead» marca la relación) y `off` no
+ *   hace nada.
+ *
+ * Se escuchan dos momentos: el entrante, cuando la conversación ya traía la intención, y el guardado de la
+ * conversación cuando la intención o su confianza cambian (la clasificación con IA llega después, en la cola `ai`).
  */
 final class ChatLeadListener
 {
-    public function __construct(private readonly CurrentWorkspace $current, private readonly LeadIntake $intake, private readonly Entitlements $entitlements) {}
+    public const MIN_CONFIDENCE = 0.7;
+
+    public function __construct(
+        private readonly CurrentWorkspace $current,
+        private readonly LeadIntake $intake,
+        private readonly Entitlements $entitlements,
+    ) {}
 
     public function inbound(InboundMessageReceived $event): void
     {
@@ -40,22 +53,22 @@ final class ChatLeadListener
         }
         $this->current->run($workspace, function () use ($workspace, $event): void {
             $conversation = Conversation::query()->find($event->conversationId);
-            if ($conversation !== null && $conversation->intent === 'purchase') {
-                $this->capture($workspace, $conversation);
+            if ($conversation !== null) {
+                $this->consider($workspace, $conversation);
             }
         });
     }
 
     public function conversationSaved(Conversation $conversation): void
     {
-        if ($conversation->intent !== 'purchase' || ! $conversation->wasChanged('intent')) {
+        if ($conversation->intent !== 'purchase' || ! ($conversation->wasChanged('intent') || $conversation->wasChanged('intent_confidence'))) {
             return;
         }
         $workspace = Workspace::query()->find($conversation->workspace_id);
         if ($workspace === null) {
             return;
         }
-        $this->current->run($workspace, fn () => $this->capture($workspace, $conversation));
+        $this->current->run($workspace, fn () => $this->consider($workspace, $conversation));
     }
 
     /**
@@ -75,24 +88,64 @@ final class ChatLeadListener
         };
     }
 
-    private function capture(Workspace $workspace, Conversation $conversation): void
+    /** Crea el lead del chat (también lo usa «Es lead» de un chat por confirmar). Corre con el espacio de trabajo activo. */
+    public function create(Workspace $workspace, Conversation $conversation): ?string
     {
-        if (! $this->entitlements->allows($workspace, 'services') || ! LeadSettings::for($workspace->id)->whatsapp_leads) {
-            return;
-        }
         $channel = self::channelOf($conversation);
         if ($channel === null) {
-            return;
+            return null;
         }
-        if (Lead::query()->where('contact_id', $conversation->contact_id)->whereNull('won_at')->whereNull('lost_at')->exists()) {
-            return;
-        }
-        $this->intake->capture(new LeadIntakeInput(
+        $conversation->forceFill(['lead_suggested_at' => null])->saveQuietly();
+
+        return $this->intake->capture(new LeadIntakeInput(
             workspaceId: $workspace->id,
             contactId: $conversation->contact_id,
             origin: $channel,
             originRef: $conversation->id,
             source: ['channel' => $channel],
         ));
+    }
+
+    /**
+     * Si este chat puede dar un lead y cómo (`auto` o `suggest`), o null: sin el módulo de servicios, con la opción
+     * apagada, un canal que no conversa, un contacto que no es cliente o un lead abierto. Lo usa también la ficha que
+     * se llena desde el chat (UpdateLeadBrief). Corre con el espacio de trabajo activo.
+     *
+     * @return 'auto'|'suggest'|null
+     */
+    public function chatLeadMode(Workspace $workspace, Conversation $conversation): ?string
+    {
+        if (! $this->entitlements->allows($workspace, 'services') || self::channelOf($conversation) === null) {
+            return null;
+        }
+        $mode = LeadSettings::for($workspace->id)->chatLeads();
+        if ($mode === 'off' || ! ContactRelationship::contactIsBusiness(Contact::query()->find($conversation->contact_id))) {
+            return null;
+        }
+        if (Lead::query()->where('contact_id', $conversation->contact_id)->whereNull('won_at')->whereNull('lost_at')->exists()) {
+            return null;
+        }
+
+        return $mode;
+    }
+
+    /** Deja el chat en «Por confirmar» en Leads (modo `suggest`). */
+    public static function suggest(Conversation $conversation): void
+    {
+        if ($conversation->getAttribute('lead_suggested_at') === null) {
+            $conversation->forceFill(['lead_suggested_at' => now()])->saveQuietly();
+        }
+    }
+
+    private function consider(Workspace $workspace, Conversation $conversation): void
+    {
+        if ($conversation->intent !== 'purchase' || (float) ($conversation->getAttribute('intent_confidence') ?? 0) < self::MIN_CONFIDENCE) {
+            return;
+        }
+        match ($this->chatLeadMode($workspace, $conversation)) {
+            'suggest' => self::suggest($conversation),
+            'auto' => $this->create($workspace, $conversation),
+            default => null,
+        };
     }
 }

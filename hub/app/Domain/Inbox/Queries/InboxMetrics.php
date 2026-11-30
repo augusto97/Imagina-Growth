@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Queries;
 
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -28,7 +30,9 @@ final class InboxMetrics
     public function handle(Workspace $workspace, int $days): array
     {
         $from = now()->subDays($days)->startOfDay();
-        $events = ConversationEvent::query()->where('created_at', '>=', $from)->get();
+        // Sin las conversaciones de familia, amigos, equipo o proveedores (lote 0.4.2): no son atención a clientes.
+        $events = ConversationEvent::query()->where('created_at', '>=', $from)
+            ->whereNotIn('conversation_id', Conversation::query()->whereIn('contact_id', ContactRelationship::nonBusinessIds())->select('id'))->get();
         $byKind = $events->groupBy('kind');
         $first = self::seconds($byKind->get('first_response'), 'seconds');
         $resolution = self::seconds(($byKind->get('status') ?? collect())->filter(fn (ConversationEvent $e) => ($e->data['to'] ?? null) === 'closed'), 'resolution_seconds');

@@ -85,6 +85,8 @@ final class ProfileQuery
             'email' => ContactAccess::email($contact->email),
             'phone' => ContactAccess::phone($contact->phone),
             'pii_visible' => ContactAccess::canSeePii(),
+            // Qué es para el negocio (lote 0.4.2): cliente, familia o amigos, equipo o proveedor (null = sin definir).
+            'relationship' => $contact->getAttribute('relationship'),
             'city' => $contact->getAttribute('city'),
             'region_code' => $contact->getAttribute('region_code'),
             'country' => $contact->getAttribute('country'),

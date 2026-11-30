@@ -5,6 +5,7 @@ use App\Domain\Services\Leads\Http\LeadController;
 use App\Domain\Services\Leads\Http\LeadFunnelController;
 use App\Domain\Services\Leads\Http\LeadKpiController;
 use App\Domain\Services\Leads\Http\LeadQualificationController;
+use App\Domain\Services\Leads\Http\LeadReviewController;
 use App\Domain\Services\Leads\Http\LeadSettingsController;
 use App\Domain\Services\Leads\Http\LeadTaskController;
 use App\Domain\Services\Leads\Http\TodayController;
@@ -21,6 +22,10 @@ Route::get('leads/kpis', LeadKpiController::class);
 Route::get('leads/funnel', LeadFunnelController::class);
 Route::get('leads/team', [LeadController::class, 'team']);
 // «Hoy», el asistente del vendedor: lista del día, mensaje sugerido, enviar, hecho y posponer.
+// Revisar lo que sale de los chats (lote 0.4.2): por confirmar y leads que podrían no serlo.
+Route::get('leads/review', [LeadReviewController::class, 'index']);
+Route::post('leads/review/confirm', [LeadReviewController::class, 'confirm'])->middleware('throttle:60,1');
+Route::post('leads/review/dismiss', [LeadReviewController::class, 'dismiss'])->middleware('throttle:30,1');
 Route::get('leads/today', [TodayController::class, 'index']);
 Route::post('leads/today/suggest', [TodayController::class, 'suggest'])->middleware('throttle:60,1');
 Route::post('leads/today/send', [TodayController::class, 'send'])->middleware('throttle:60,1');
@@ -42,6 +47,7 @@ Route::delete('leads/pipelines/{pipeline}', [LeadSettingsController::class, 'des
 Route::get('leads/{lead}', [LeadController::class, 'show'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::patch('leads/{lead}', [LeadController::class, 'update'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::post('leads/{lead}/stage', [LeadController::class, 'stage'])->where('lead', 'ld_[0-9A-Z]{26}');
+Route::post('leads/{lead}/not-a-lead', [LeadReviewController::class, 'notALead'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::patch('leads/{lead}/brief', [LeadController::class, 'brief'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::post('leads/{lead}/tasks', [LeadTaskController::class, 'store'])->where('lead', 'ld_[0-9A-Z]{26}')->middleware('throttle:60,1');
 Route::post('leads/{lead}/notes', [LeadController::class, 'note'])->where('lead', 'ld_[0-9A-Z]{26}')->middleware('throttle:60,1');

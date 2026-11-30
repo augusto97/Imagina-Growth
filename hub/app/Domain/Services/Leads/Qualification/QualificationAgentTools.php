@@ -145,7 +145,7 @@ final class QualificationAgentTools
     /** Sin lead abierto: lo crea por WhatsApp con la regla de los leads de WhatsApp (si no se apagó). */
     private function createLead(AgentRun $run): ?Lead
     {
-        if ($run->conversation === null || $run->contact === null || ! LeadSettings::for($run->workspace->id)->whatsapp_leads) {
+        if ($run->conversation === null || $run->contact === null || LeadSettings::for($run->workspace->id)->chatLeads() === 'off') {
             return null;
         }
         $channel = ChannelAccount::query()->find($run->conversation->channel_account_id)?->channel;

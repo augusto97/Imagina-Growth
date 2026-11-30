@@ -43,7 +43,7 @@ final class InboxController
     {
         Gate::authorize('ws.useInbox');
         $f = $request->validate([
-            'view' => ['nullable', Rule::in(['all', 'mine', 'unassigned', 'ai'])],
+            'view' => ['nullable', Rule::in(['all', 'mine', 'unassigned', 'ai', 'personal'])],
             'status' => ['nullable', Rule::in(['open', 'pending', 'closed', 'all'])],
             'label' => ['nullable', 'string', 'max:32'],
             'intent' => ['nullable', 'string', 'max:16'],

@@ -50,6 +50,9 @@ final class PolicyDecision
 
     public const UNOFFICIAL_MARKETING = 'unofficial_marketing';
 
+    /** El contacto es familia o amigos, del equipo o un proveedor (ContactRelationship): sin marketing (lote 0.4.2). */
+    public const NOT_CUSTOMER = 'not_customer';
+
     public const OUTSIDE_24H_WINDOW = 'outside_24h_window';
 
     /** Messenger e Instagram (Fase 5): Meta no permite marketing por mensaje directo. */
