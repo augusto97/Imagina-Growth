@@ -39,7 +39,7 @@ describe('agente de ventas', () => {
     });
 
     it('si el agente falla, la prueba dice por qué y no «pasaría a una persona» con el motivo vacío (0.5.1)', () => {
-        const t = i18n.t.bind(i18n) as unknown as (key: string, options?: Record<string, unknown>) => string;
+        const t = i18n.t.bind(i18n);
         const base = { id: 'agt_1', reply: null, handoff_reason: null, flagged: false, tool_calls: [], validation: { error: 'provider' } };
         const error = { reason: 'provider', code: 'billing', message: 'La cuenta de Anthropic no tiene saldo.', detail: null, fix: 'platform_ai' as const };
         expect(sandboxFallbackText({ ...base, status: 'failed', error }, t, '')).toBe('(No pude responder: La cuenta de Anthropic no tiene saldo.)');

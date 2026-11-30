@@ -78,7 +78,7 @@ export function appendSandboxReply(history: ChatMessage[], result: SandboxResult
  * Lo que se pinta como respuesta cuando el agente no escribió nada: si falló, por qué (0.5.1; antes salía
  * «Pasaría la conversación a una persona:» con el motivo vacío); si pasó a una persona, el motivo, o sin él.
  */
-export function sandboxFallbackText(result: SandboxResult, t: (key: string, options?: Record<string, unknown>) => string, reasonText: string): string {
+export function sandboxFallbackText(result: SandboxResult, t: TFunction, reasonText: string): string {
     if (result.status === 'failed') {
         return t('agent.sandbox.failedReply', { message: result.error?.message || t('agent.sandbox.failedGeneric') });
     }
