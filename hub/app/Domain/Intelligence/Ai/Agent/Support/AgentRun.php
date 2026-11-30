@@ -34,6 +34,14 @@ final class AgentRun
     /** Lo que pidió el cliente según el agente (elige el juego de preguntas si todavía no hay lead). */
     public ?string $qualificationService = null;
 
+    /** Búsquedas en la biblioteca del turno (`search_knowledge`) y si alguna encontró algo. */
+    public int $knowledgeSearches = 0;
+
+    public bool $knowledgeFound = false;
+
+    /** @var array<string, string> fuentes de la biblioteca que leyó el turno (id público → título) */
+    public array $knowledgeSources = [];
+
     public function __construct(
         public readonly Workspace $workspace,
         public readonly AgentSettings $settings,

@@ -326,8 +326,14 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 - Nuevas: `conversation_notes` (notas internas, cifradas), `conversation_events` (asignaciones, estados, etiquetas, modo de IA, traspasos y ventas, para las métricas por agente), `quick_replies`, `message_attachments` y `push_subscriptions` (notificaciones de la PWA, cifradas).
 
 **Agente de ventas**
-- `ai_agent_settings` (una fila por espacio de trabajo): alcance del negocio, tono, políticas (envíos, cambios, medios de pago, horarios), reglas de traspaso y de descuentos (el agente nunca promete otros) y el límite de pasos.
-- `ai_agent_turns`: cada turno del agente con las herramientas que usó, la validación de sus cifras contra lo que devolvieron, el modelo, los tokens y la revisión humana.
+- `ai_agent_settings` (una fila por espacio de trabajo): alcance del negocio, tono, ficha del negocio (`profile`, 0.5.0; antes, las políticas de envíos, cambios, medios de pago y horarios), reglas de traspaso y de descuentos (el agente nunca promete otros) y el límite de pasos.
+- `ai_agent_turns`: cada turno del agente con las herramientas que usó, la validación de sus cifras contra lo que devolvieron (y en `validation.sources`, las fuentes de la biblioteca que leyó), el modelo, los tokens y la revisión humana.
+
+**Base de conocimiento del agente (0.5.0, migración `2026_12_03_100100`, inteligencia.md §6.8)**
+- `ai_agent_settings.profile` (JSON): la ficha del negocio por partes (`about`, `offer`, `shipping`, `hours`, `contact`, `payment_methods`, `returns`, `faq`, `other`). La migración copia ahí las `policies` que tenían texto; `policies` queda solo para volver atrás.
+- `knowledge_sources` (ID `kns_…`): una fuente por fila con `workspace_id`, `kind` (`faq`, `text`, `file`, `web`), `title`, `status` (`processing`, `ready`, `failed`), `error` (la clave del motivo), `url`, `file_path` (disco privado `knowledge/{espacio}/…`), `file_name`, `mime`, `bytes`, `question` y `body` (pregunta y respuesta o texto), `content_hash`, `chunks_count`, `words`, `synced_at` y `created_by`. Índices por espacio de trabajo y estado, y por tipo.
+- `knowledge_chunks`: los trozos de cada fuente (`workspace_id`, `source_id`, `position`, `heading`, `text`, `search_text` normalizado con índice **FULLTEXT** y `tokens` estimados). Se reemplazan completos al volver a leer la fuente.
+- `knowledge_gaps` (ID `kng_…`): preguntas sin responder con `question` cifrada (sin correos ni teléfonos), `question_hash` (sha1 del texto normalizado, único por espacio de trabajo), `times`, `last_asked_at`, `status` (`open`, `answered`, `dismissed`) y `source_id` (la pregunta y respuesta que la resolvió).
 
 **Migraciones de los módulos**
 - `2026_11_22_100100` (predicciones): `prediction_runs.status` de 24 caracteres (`insufficient_data` no cabía) e índice por espacio de trabajo, modelo y fecha.

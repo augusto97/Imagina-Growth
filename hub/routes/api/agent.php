@@ -2,6 +2,7 @@
 
 use App\Domain\Intelligence\Ai\Agent\Http\AgentReviewController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentSettingsController;
+use App\Domain\Knowledge\Http\KnowledgeController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -14,3 +15,17 @@ Route::post('agent/sandbox', [AgentSettingsController::class, 'sandbox'])->middl
 Route::get('agent/review', [AgentReviewController::class, 'index']);
 Route::get('agent/turns/{turn}', [AgentReviewController::class, 'show'])->where('turn', 'agt_[0-9A-Z]{26}');
 Route::put('agent/turns/{turn}/review', [AgentReviewController::class, 'review'])->where('turn', 'agt_[0-9A-Z]{26}');
+
+// «Lo que sabe» el agente (0.5.0, M11, inteligencia.md §6.8): ficha del negocio, biblioteca y preguntas sin responder.
+Route::get('agent/knowledge', [KnowledgeController::class, 'show']);
+Route::put('agent/knowledge/profile', [KnowledgeController::class, 'updateProfile']);
+Route::post('agent/knowledge/sources', [KnowledgeController::class, 'store'])->middleware('throttle:60,1');
+Route::get('agent/knowledge/sources/{source}', [KnowledgeController::class, 'sourceDetail'])->where('source', 'kns_[0-9A-Z]{26}');
+Route::post('agent/knowledge/sources/{source}', [KnowledgeController::class, 'update'])->where('source', 'kns_[0-9A-Z]{26}');
+Route::post('agent/knowledge/sources/{source}/resync', [KnowledgeController::class, 'resync'])->where('source', 'kns_[0-9A-Z]{26}')->middleware('throttle:30,1');
+Route::delete('agent/knowledge/sources/{source}', [KnowledgeController::class, 'destroy'])->where('source', 'kns_[0-9A-Z]{26}');
+Route::get('agent/knowledge/web-pages', [KnowledgeController::class, 'webPages'])->middleware('throttle:10,1');
+Route::post('agent/knowledge/web-import', [KnowledgeController::class, 'importWeb'])->middleware('throttle:10,1');
+Route::get('agent/knowledge/gaps', [KnowledgeController::class, 'gaps']);
+Route::post('agent/knowledge/gaps/{gap}/answer', [KnowledgeController::class, 'answerGap'])->where('gap', 'kng_[0-9A-Z]{26}');
+Route::post('agent/knowledge/gaps/{gap}/dismiss', [KnowledgeController::class, 'dismissGap'])->where('gap', 'kng_[0-9A-Z]{26}');

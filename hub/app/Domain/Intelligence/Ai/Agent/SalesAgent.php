@@ -21,6 +21,7 @@ use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Data\AiResult;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
@@ -53,6 +54,11 @@ use Illuminate\Support\Str;
  * Agenda en el chat (M18): si una herramienta armó horarios para tocar, la respuesta
  * sale como botones o lista de WhatsApp; los toques los atiende `ChatBookingReply`, no
  * el modelo. Calificación: si la derivación manda a la web, la respuesta lleva el enlace.
+ *
+ * Base de conocimiento (0.5.0): la ficha va en el system y las cifras de la ficha y de
+ * la biblioteca cuentan como hechos. Si el turno buscó en la biblioteca y no encontró
+ * nada, la pregunta queda en «Preguntas sin responder» (`RecordKnowledgeGap`; nunca
+ * en «Probar el agente»). Las fuentes que leyó van en `validation.sources`.
  */
 final class SalesAgent implements ConversationAgent
 {
@@ -67,6 +73,7 @@ final class SalesAgent implements ConversationAgent
         private readonly ReplyGuard $guard,
         private readonly MessageDispatcher $dispatcher,
         private readonly InboundClassifier $classifier,
+        private readonly RecordKnowledgeGap $gaps,
     ) {}
 
     public function onInbound(Conversation $conversation, Message $inbound): void
@@ -158,21 +165,27 @@ final class SalesAgent implements ConversationAgent
             [$calls, $model] = [$result->toolCalls, $result->model];
             $usage = self::add($usage, $result);
             $reply = trim($result->text);
-            $check = $this->guard->check($reply, $calls, $run->settings->policyTexts(), $customerTexts);
+            $facts = $run->settings->profileTexts();
+            $check = $this->guard->check($reply, $calls, $facts, $customerTexts);
             $attempts = [$check];
             if ($run->handoffReason === null && ! $result->refused() && $reply !== '' && ! $check['ok']) {
                 $correction = $check['needs_lookup']
                     ? 'Antes de decir un precio o si hay unidades, consulta get_product (o arma el carrito con create_cart_link). Reescribe la respuesta con esos datos.'
-                    : 'Estas cifras no salen de tus herramientas ni de las políticas: '.implode(', ', $check['unknown']).'. Reescribe la respuesta usando solo datos de las herramientas; si no tienes el dato, dilo.';
+                    : 'Estas cifras no salen de tus herramientas ni de la ficha del negocio: '.implode(', ', $check['unknown']).'. Reescribe la respuesta usando solo datos de la ficha o de las herramientas; si no tienes el dato, dilo.';
                 $result = $this->ai->withTools($request->followUp($reply, $correction), $tools, max(2, min(10, (int) $run->settings->max_steps)));
                 $calls = [...$calls, ...$result->toolCalls];
                 $usage = self::add($usage, $result);
                 $reply = trim($result->text);
-                $check = $this->guard->check($reply, $calls, $run->settings->policyTexts(), $customerTexts);
+                $check = $this->guard->check($reply, $calls, $facts, $customerTexts);
                 $attempts[] = $check;
             }
-            $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => ['attempts' => $attempts, 'ok' => $check['ok']], 'model' => $model,
+            $sources = array_map(fn (string $id, string $title) => ['id' => $id, 'title' => $title], array_keys($run->knowledgeSources), array_values($run->knowledgeSources));
+            $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => ['attempts' => $attempts, 'ok' => $check['ok'], 'sources' => $sources], 'model' => $model,
                 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'], 'cart_id' => $run->cartId]);
+            // Buscó en la biblioteca y no encontró: el dueño lo ve en «Preguntas sin responder» para completarla.
+            if (! $run->isTest && $run->knowledgeSearches > 0 && ! $run->knowledgeFound && $last !== '') {
+                $this->gaps->handle($run->workspace->id, $last);
+            }
 
             if ($run->handoffReason !== null) {
                 return $this->finish($turn, $started, $this->handoff($run, $turn, $mode, $run->handoffReason, $reply !== '' && $check['ok'] ? $reply : null));

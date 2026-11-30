@@ -11,6 +11,9 @@ use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Data\AiTool;
+use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
+use App\Domain\Knowledge\Data\KnowledgeHit;
+use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Loyalty\Contracts\LoyaltyLedger;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Services\Leads\Qualification\QualificationAgentTools;
@@ -32,6 +35,8 @@ use RuntimeException;
  * - El carrito solo lleva cupón si las reglas de descuento lo permiten.
  * - Agenda (BookingAgentTools): ofrece horarios para tocar; la cita la hace el toque.
  * - Calificación (QualificationAgentTools): las preguntas del dueño y la derivación.
+ * - Biblioteca (`search_knowledge`, 0.5.0): solo si el espacio de trabajo tiene alguna fuente lista; devuelve los
+ *   trozos con su fuente y sus cifras cuentan como hechos del turno. La ficha del negocio ya va en el system.
  */
 final class AgentToolbox
 {
@@ -41,6 +46,7 @@ final class AgentToolbox
         private readonly SendSiteCommand $command,
         private readonly BookingAgentTools $bookings,
         private readonly QualificationAgentTools $qualification,
+        private readonly KnowledgeRetriever $knowledge,
     ) {}
 
     /** @return list<AiTool> */
@@ -51,10 +57,10 @@ final class AgentToolbox
             $this->getProduct($run),
             $this->getOrderStatus($run),
             $this->createCartLink($run),
-            $this->getPolicies($run),
             $this->getLoyaltyBalance($run),
             ...$this->bookings->for($run),
             ...$this->qualification->for($run),
+            ...$this->searchKnowledge($run),
             $this->handoff($run),
         ];
     }
@@ -236,10 +242,36 @@ final class AgentToolbox
             });
     }
 
-    private function getPolicies(AgentRun $run): AiTool
+    /**
+     * La biblioteca del negocio (M11 «Lo que sabe»). Sin fuentes listas no se ofrece: así el agente de quien no la usa
+     * no paga sus instrucciones.
+     *
+     * @return list<AiTool>
+     */
+    private function searchKnowledge(AgentRun $run): array
     {
-        return new AiTool('get_policies', 'Políticas del negocio: envíos, cambios y devoluciones, medios de pago, horarios y otras.',
-            self::schema([]), fn (array $in) => ['policies' => $run->settings->policyTexts()]);
+        if (! KnowledgeSource::query()->where('workspace_id', $run->workspace->id)->where('chunks_count', '>', 0)->exists()) {
+            return [];
+        }
+
+        return [new AiTool('search_knowledge',
+            'Busca en la biblioteca del negocio (documentos, preguntas frecuentes y páginas de su web) lo que pregunta la persona y que no está en la ficha. Devuelve los fragmentos más relevantes con su fuente. Si no encuentra, prueba una vez con otras palabras (sinónimos, menos detalles).',
+            self::schema(['query' => ['type' => 'string', 'description' => 'Palabras clave de la pregunta, p. ej. «garantía instalación» o «parqueadero sede norte»']]),
+            function (array $in) use ($run): array {
+                $run->knowledgeSearches++;
+                $hits = $this->knowledge->search($run->workspace->id, mb_substr(trim((string) ($in['query'] ?? '')), 0, 200), (int) config('igr-ai.knowledge.results', 4));
+                if ($hits === []) {
+                    return ['found' => false, 'results' => [],
+                        'note' => 'No hay nada sobre esto en la biblioteca. Si no probaste otras palabras, hazlo una vez; si tampoco aparece, di que no tienes ese dato y ofrece pasar con una persona.'];
+                }
+                $run->knowledgeFound = true;
+                foreach ($hits as $hit) {
+                    $run->knowledgeSources[$hit->sourceId] = $hit->sourceTitle;
+                }
+
+                return ['found' => true, 'results' => array_map(fn (KnowledgeHit $h) => ['source' => $h->sourceTitle, 'section' => $h->heading, 'text' => $h->text], $hits),
+                    'note' => 'Responde solo con lo que dicen estos fragmentos (las cifras tal cual). Si no responden la pregunta, dilo.'];
+            })];
     }
 
     private function getLoyaltyBalance(AgentRun $run): AiTool

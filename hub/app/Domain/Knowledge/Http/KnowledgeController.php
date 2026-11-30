@@ -1,0 +1,314 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Knowledge\Http;
+
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
+use App\Domain\Knowledge\Models\KnowledgeChunk;
+use App\Domain\Knowledge\Models\KnowledgeGap;
+use App\Domain\Knowledge\Models\KnowledgeSource;
+use App\Domain\Knowledge\Support\KnowledgeFailure;
+use App\Domain\Knowledge\Support\KnowledgeLimits;
+use App\Domain\Knowledge\Support\KnowledgeText;
+use App\Domain\Knowledge\Support\SitemapReader;
+use App\Domain\Sites\Models\Site;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Support\Net\SafeUrl;
+use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * «Lo que sabe» el agente (M11, Conversaciones → Agente con IA): la ficha del negocio, la biblioteca (preguntas y
+ * respuestas, textos, archivos y páginas web, también importadas del sitemap del sitio conectado) y las preguntas
+ * sin responder. Ver lo ve quien usa la bandeja; cambiar, quien la administra. Rutas en routes/api/agent.php.
+ */
+final class KnowledgeController
+{
+    public function __construct(private readonly CurrentWorkspace $current, private readonly KnowledgeLimits $limits) {}
+
+    public function show(): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+        $ws = $this->current->get();
+        $settings = AgentSettings::current($ws->id);
+        $sources = KnowledgeSource::query()->orderByDesc('created_at')->orderByDesc('id')->get();
+
+        return response()->json([
+            'profile' => self::profile($settings),
+            'sources' => $sources->map(fn (KnowledgeSource $s) => self::source($s))->values(),
+            'usage' => $this->limits->usage($ws),
+            'gaps_open' => KnowledgeGap::query()->where('status', 'open')->count(),
+            'limits' => [
+                'file_mb' => (int) config('igr-ai.knowledge.max_file_mb', 10), 'file_types' => (array) config('igr-ai.knowledge.file_types'),
+                'web_import_pages' => (int) config('igr-ai.knowledge.web_import_pages', 30), 'profile_words' => KnowledgeLimits::profileWords(),
+            ],
+            'site_url' => self::site()?->url,
+            'can_manage' => Gate::allows('ws.manageInbox'),
+        ]);
+    }
+
+    public function updateProfile(Request $request, RecordAuditLog $audit): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $ws = $this->current->get();
+        $data = $request->validate([
+            'scope' => ['nullable', 'string', 'max:500'],
+            'profile' => ['present', 'array'],
+            'profile.*' => ['nullable', 'string', 'max:30000'],
+        ], ['profile.*.max' => __('Cada parte de la ficha puede tener hasta 30.000 caracteres.')]);
+        $profile = [];
+        foreach (AgentSettings::PROFILE_KEYS as $key) {
+            $profile[$key] = trim((string) ($data['profile'][$key] ?? ''));
+        }
+        $words = KnowledgeText::wordCount(implode("\n", $profile));
+        if ($words > KnowledgeLimits::profileWords()) {
+            throw ValidationException::withMessages(['profile' => __('La ficha tiene :n palabras y el máximo es :max. Pasa lo largo a la biblioteca: el agente lo busca solo cuando hace falta.',
+                ['n' => number_format($words, 0, ',', '.'), 'max' => number_format(KnowledgeLimits::profileWords(), 0, ',', '.')])]);
+        }
+        $settings = AgentSettings::current($ws->id);
+        $before = self::profile($settings);
+        $settings->fill(['workspace_id' => $ws->id, 'profile' => $profile, 'updated_by' => $request->user()?->getAuthIdentifier()]);
+        if (array_key_exists('scope', $data)) {
+            $settings->scope = $data['scope'];
+        }
+        $settings->save();
+        $audit->handle('agent.profile_updated', null, ['before' => ['words' => $before['words']], 'after' => ['words' => $words]], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
+
+        return response()->json(['profile' => self::profile($settings)]);
+    }
+
+    public function sourceDetail(string $source): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+        $model = self::find($source);
+        $chunks = KnowledgeChunk::query()->where('source_id', $model->id)->orderBy('position')->limit(50)->get(['position', 'heading', 'text', 'tokens']);
+
+        return response()->json([
+            'source' => self::source($model, true),
+            'chunks' => $chunks->map(fn (KnowledgeChunk $c) => ['position' => $c->position, 'heading' => $c->heading, 'text' => mb_substr($c->text, 0, 600), 'tokens' => $c->tokens])->values(),
+        ]);
+    }
+
+    public function store(Request $request, SaveKnowledgeSource $save): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $ws = $this->current->get();
+        $data = $this->validateSource($request, (string) $request->input('kind'), true);
+        if (! $this->limits->canAddSources($ws)) {
+            throw ValidationException::withMessages(['kind' => self::sourcesLimitMessage($this->limits->maxSources($ws))]);
+        }
+        $file = $request->file('file');
+        $source = $save->create($ws, (string) $data['kind'], $data, $file instanceof UploadedFile ? $file : null, (string) $request->user()?->getAuthIdentifier());
+
+        return response()->json(['source' => self::source($source->refresh())], 201);
+    }
+
+    public function update(Request $request, string $source, SaveKnowledgeSource $save): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $model = self::find($source);
+        $data = $this->validateSource($request, $model->kind, false);
+        $file = $request->file('file');
+        $save->update($model, $data, $file instanceof UploadedFile ? $file : null);
+
+        return response()->json(['source' => self::source($model->refresh())]);
+    }
+
+    public function resync(string $source, SaveKnowledgeSource $save): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $model = self::find($source);
+
+        return response()->json(['source' => self::source($save->resync($model)->refresh())]);
+    }
+
+    public function destroy(string $source, SaveKnowledgeSource $save): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $save->delete(self::find($source));
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** Las páginas del sitio conectado según su sitemap, marcando las que ya están en la biblioteca. */
+    public function webPages(SitemapReader $sitemap): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $site = self::site();
+        if ($site === null) {
+            return response()->json(['site_url' => null, 'pages' => [], 'error' => 'no_site']);
+        }
+        try {
+            $pages = $sitemap->pages($site->url);
+        } catch (KnowledgeFailure $e) {
+            return response()->json(['site_url' => $site->url, 'pages' => [], 'error' => $e->reason, 'error_message' => __('knowledge.errors.'.$e->reason)]);
+        }
+        $existing = KnowledgeSource::query()->where('kind', 'web')->pluck('url')->filter()->map(fn ($u) => rtrim((string) $u, '/'))->flip();
+
+        return response()->json([
+            'site_url' => $site->url,
+            'pages' => array_map(fn (array $p) => $p + ['imported' => $existing->has(rtrim($p['url'], '/'))], $pages),
+            'error' => $pages === [] ? 'no_sitemap' : null,
+        ]);
+    }
+
+    public function importWeb(Request $request, SaveKnowledgeSource $save): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $ws = $this->current->get();
+        $max = (int) config('igr-ai.knowledge.web_import_pages', 30);
+        $data = $request->validate([
+            'pages' => ['required', 'array', 'min:1', 'max:'.$max],
+            'pages.*.url' => ['required', 'string', 'max:1000', 'url:http,https'],
+            'pages.*.title' => ['nullable', 'string', 'max:200'],
+        ]);
+        $existing = KnowledgeSource::query()->where('kind', 'web')->pluck('url')->filter()->map(fn ($u) => rtrim((string) $u, '/'))->flip();
+        $pages = array_values(array_filter($data['pages'], fn (array $p) => ! $existing->has(rtrim($p['url'], '/'))));
+        $pages = array_values(array_intersect_key($pages, array_unique(array_map(fn (array $p) => rtrim($p['url'], '/'), $pages))));
+        if (! $this->limits->canAddSources($ws, count($pages))) {
+            throw ValidationException::withMessages(['pages' => self::sourcesLimitMessage($this->limits->maxSources($ws))]);
+        }
+        foreach ($pages as $i => $page) {
+            if (($problem = SafeUrl::problem($page['url'], false)) !== null) {
+                throw ValidationException::withMessages(["pages.{$i}.url" => $problem]);
+            }
+        }
+        $created = [];
+        foreach ($pages as $page) {
+            $created[] = self::source($save->create($ws, 'web', ['url' => $page['url'], 'title' => $page['title'] ?? null], null, (string) $request->user()?->getAuthIdentifier())->refresh());
+        }
+
+        return response()->json(['sources' => $created, 'skipped' => count($data['pages']) - count($pages)], 201);
+    }
+
+    public function gaps(Request $request): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+        $status = in_array($request->query('status'), ['open', 'answered', 'dismissed'], true) ? (string) $request->query('status') : 'open';
+        $gaps = KnowledgeGap::query()->where('status', $status)->orderByDesc('times')->orderByDesc('last_asked_at')->limit(100)->get();
+
+        return response()->json(['data' => $gaps->map(fn (KnowledgeGap $g) => self::gap($g))->values()]);
+    }
+
+    public function answerGap(Request $request, string $gap, SaveKnowledgeSource $save): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $ws = $this->current->get();
+        $model = KnowledgeGap::findByPublicId($gap) ?? abort(404);
+        $data = $request->validate(['question' => ['nullable', 'string', 'max:500'], 'answer' => ['required', 'string', 'max:5000']]);
+        if (! $this->limits->canAddSources($ws)) {
+            throw ValidationException::withMessages(['answer' => self::sourcesLimitMessage($this->limits->maxSources($ws))]);
+        }
+        $question = trim((string) ($data['question'] ?? '')) ?: $model->question;
+        $source = $save->create($ws, 'faq', ['question' => $question, 'body' => $data['answer']], null, (string) $request->user()?->getAuthIdentifier());
+        $model->forceFill(['status' => 'answered', 'source_id' => $source->id])->save();
+
+        return response()->json(['gap' => self::gap($model), 'source' => self::source($source->refresh())]);
+    }
+
+    public function dismissGap(string $gap): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $model = KnowledgeGap::findByPublicId($gap) ?? abort(404);
+        $model->forceFill(['status' => 'dismissed'])->save();
+
+        return response()->json(['gap' => self::gap($model)]);
+    }
+
+    /** @return array<string, mixed> */
+    private function validateSource(Request $request, string $kind, bool $creating): array
+    {
+        $maxKb = KnowledgeLimits::maxFileBytes() / 1024;
+        $required = $creating ? 'required' : 'sometimes';
+        $rules = ['kind' => [$creating ? 'required' : 'sometimes', Rule::in(KnowledgeSource::KINDS)], 'title' => ['nullable', 'string', 'max:200']];
+        $rules += match ($kind) {
+            'faq' => ['question' => [$required, 'string', 'max:500'], 'body' => [$required, 'string', 'max:5000']],
+            'text' => ['body' => [$required, 'string', 'max:200000']],
+            'file' => ['file' => [$required, 'file', 'max:'.$maxKb, 'extensions:'.implode(',', (array) config('igr-ai.knowledge.file_types'))]],
+            'web' => ['url' => [$required, 'string', 'max:1000', 'url:http,https']],
+            default => [],
+        };
+        $data = $request->validate($rules, [
+            'file.max' => __('El archivo pesa más de :mb MB. Pártelo o súbelo en PDF sin imágenes.', ['mb' => (int) config('igr-ai.knowledge.max_file_mb', 10)]),
+            'file.extensions' => __('Sube un PDF, un Word (.docx) o un texto (.txt o .md).'),
+        ]);
+        if ($kind === 'web' && isset($data['url']) && ($problem = SafeUrl::problem((string) $data['url'], false)) !== null) {
+            throw ValidationException::withMessages(['url' => $problem]);
+        }
+        $file = $request->file('file');
+        if ($kind === 'file' && $file instanceof UploadedFile && ! self::looksLike($file)) {
+            throw ValidationException::withMessages(['file' => __('El archivo no es lo que dice su extensión. Ábrelo y guárdalo de nuevo como PDF o Word.')]);
+        }
+
+        return $data;
+    }
+
+    /** El contenido corresponde a la extensión (un .pdf empieza con %PDF, un .docx es un zip). */
+    private static function looksLike(UploadedFile $file): bool
+    {
+        $head = (string) @file_get_contents($file->getRealPath() ?: '', false, null, 0, 8);
+
+        return match (strtolower($file->getClientOriginalExtension())) {
+            'pdf' => str_starts_with($head, '%PDF'),
+            'docx' => str_starts_with($head, "PK\x03\x04"),
+            default => ! str_contains($head, "\0"),
+        };
+    }
+
+    private static function find(string $publicId): KnowledgeSource
+    {
+        return KnowledgeSource::findByPublicId($publicId) ?? abort(404);
+    }
+
+    private static function site(): ?Site
+    {
+        return Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first();
+    }
+
+    private static function sourcesLimitMessage(int $max): string
+    {
+        return __('Llegaste al tope de :max fuentes de tu plan. Borra las que no uses o junta varias en un solo documento.', ['max' => $max]);
+    }
+
+    /** @return array<string, mixed> */
+    public static function profile(AgentSettings $settings): array
+    {
+        $raw = (array) ($settings->profile ?? $settings->policies ?? []);
+        $sections = [];
+        foreach (AgentSettings::PROFILE_KEYS as $key) {
+            $sections[$key] = (string) ($raw[$key] ?? '');
+        }
+
+        return ['scope' => $settings->scope, 'sections' => $sections, 'words' => $settings->profileWords(), 'max_words' => KnowledgeLimits::profileWords()];
+    }
+
+    /** @return array<string, mixed> */
+    public static function source(KnowledgeSource $s, bool $full = false): array
+    {
+        return [
+            'id' => $s->publicId(), 'kind' => $s->kind, 'title' => $s->title, 'status' => $s->status,
+            'error' => $s->error, 'error_message' => $s->error !== null ? __('knowledge.errors.'.$s->error) : null,
+            'url' => $s->url, 'file_name' => $s->file_name, 'bytes' => $s->bytes,
+            'question' => $s->kind === 'faq' ? $s->question : null,
+            'body' => $s->kind === 'faq' || ($full && $s->kind === 'text') ? $s->body : null,
+            'chunks' => $s->chunks_count, 'words' => $s->words, 'synced_at' => $s->synced_at?->toIso8601String(),
+            'updated_at' => $s->updated_at?->toIso8601String(), 'can_resync' => $s->canResync(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function gap(KnowledgeGap $g): array
+    {
+        return [
+            'id' => $g->publicId(), 'question' => $g->question, 'times' => $g->times, 'last_asked_at' => $g->last_asked_at->toIso8601String(),
+            'status' => $g->status, 'source_id' => $g->source_id !== null ? KnowledgeSource::ID_PREFIX.'_'.$g->source_id : null,
+        ];
+    }
+}
