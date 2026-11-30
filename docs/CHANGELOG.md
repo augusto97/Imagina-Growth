@@ -1,5 +1,29 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-01 — Versión 0.7.0: el agente busca por significado en su biblioteca
+
+Se instala con el botón de actualizar; la migración nueva corre sola. Sin cambios en el contrato de eventos. El
+servicio de ML suma la librería `fastembed` (se instala sola con `uv`) y la primera vez descarga el modelo de vectores
+(~240 MB) a `/opt/growth/shared/models`.
+
+En Conversaciones → Agente con IA → **Lo que sabe** (docs/inteligencia.md §6.8, modulos.md M11):
+- **Búsqueda por significado:** la biblioteca se busca por palabras y por significado a la vez y las dos listas se
+  mezclan. El agente encuentra lo que el cliente pregunta con otras palabras («¿hacen domicilios?» → «Hacemos envíos a
+  todo el país», «me devuelven la plata» → la garantía, «hay donde parquear» → la sede). Con el modelo real sobre una
+  biblioteca de prueba encontró la respuesta 10 de 10 veces (por palabras, 2 de 10), en unos 20 ms por búsqueda.
+- **Sin costo por consulta:** los vectores los calcula un modelo multilingüe que corre en el servidor (el servicio de
+  ML), sin mandar los textos del negocio a nadie. Como llegan los trozos correctos, el agente recibe 3 en lugar de 4
+  (menos texto en cada respuesta).
+- **Nunca deja de responder:** si la búsqueda por significado está apagada, el servicio no responde o el modelo todavía
+  carga, busca por palabras como antes. Los vectores que falten se completan solos cada 10 minutos.
+- «Lo que sabe» dice si la búsqueda por significado está lista, preparándose, no disponible o apagada.
+
+En la plataforma:
+- **Ajustes → IA → «Búsqueda por significado»** para encenderla o apagarla (encendida por defecto).
+- **Instalación** dice si el servicio de ML responde y si el modelo cargó (o por qué no, con el detalle).
+- El servicio de ML corre ahora en un solo proceso (el modelo vive una vez en memoria, ~600 MB) y cada ajuste de
+  predicciones en un proceso aparte que se cierra al terminar.
+
 ## 2026-11-30 — Versión 0.6.0: el agente con IA conversa como una persona y gasta menos
 
 Se instala con el botón de actualizar; la migración nueva corre sola (el nombre del asesor y el costo de cada
