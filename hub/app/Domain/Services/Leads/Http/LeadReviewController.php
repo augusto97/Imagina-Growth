@@ -30,7 +30,8 @@ use Illuminate\Validation\Rule;
  *   relación (familia o amigos, equipo, proveedor).
  * - **Leads que podrían no serlo**: leads abiertos de origen chat con señales débiles (la conversación no tiene una
  *   intención de compra clara, el contacto vino de la libreta de WhatsApp Business sin compras, o ya se leyó como charla
- *   personal); «No es lead» los saca del embudo sin contarlos como perdidos y marca la relación.
+ *   personal), de contactos sin marcar; «No es lead» los saca del embudo sin contarlos como perdidos y marca la relación,
+ *   y «Sí es lead» marca al contacto como cliente (`PUT contacts/{id}/relationship`) y lo quita de la revisión.
  * - `POST leads/{lead}/not-a-lead`: lo mismo desde la ficha del lead.
  */
 final class LeadReviewController
@@ -155,8 +156,10 @@ final class LeadReviewController
      */
     private function weakLeads(): Collection
     {
+        // Solo de contactos sin marcar: los marcados como no comerciales ya salieron del embudo, y «Sí es lead» (marcar
+        // como cliente) los saca de esta revisión.
         $leads = Lead::query()->whereIn('origin', self::CHAT_ORIGINS)->whereNull('won_at')->whereNull('lost_at')
-            ->where(fn ($q) => ContactRelationship::onlyBusiness($q))
+            ->whereNotIn('contact_id', Contact::query()->whereNotNull('relationship')->select('id'))
             ->orderByDesc('created_at')->limit(300)->get();
         if ($leads->isEmpty()) {
             return collect();

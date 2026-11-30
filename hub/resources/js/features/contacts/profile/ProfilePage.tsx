@@ -26,6 +26,7 @@ import { useBusiness } from '../business';
 import { errorMessage } from '../errors';
 import { timelineGroupsFor } from '../labels';
 import { AddToGroupDialog } from '../list/AddToGroupDialog';
+import { RelationshipMenu } from '../RelationshipMenu';
 import { DataTab } from './DataTab';
 import { IdentitiesTab } from './IdentitiesTab';
 import { currentLead, whatsappDigits } from './insights';
@@ -163,6 +164,7 @@ export function ProfilePage() {
                     {t('contacts.actions.createLead')}
                 </Button>
             ) : null}
+            {can.relationship ? <RelationshipMenu contactId={p.id} value={p.relationship} hasOpenLead={hasOpenLead} /> : null}
             {canGroup && !groupInMenu ? (
                 <Button variant="outline" onClick={() => setDialog('group')}>
                     <UsersRound />

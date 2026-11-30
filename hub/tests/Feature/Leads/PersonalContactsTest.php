@@ -158,6 +158,12 @@ it('la revisión lista los leads de chats con señales débiles y «No es un lea
         ->and($review[$weak->publicId()]['reasons'])->toBe(['no_purchase_intent'])
         ->and($review[$phonebook->publicId()]['reasons'])->toBe(['from_phonebook']);
 
+    // «Sí es lead»: marcarlo como cliente lo quita de la revisión y el lead sigue en el embudo.
+    $this->actingAs($this->owner)->putJson("{$this->api}/contacts/{$book->publicId()}/relationship", ['relationship' => 'customer'])->assertOk();
+    expect(collect($this->actingAs($this->owner)->getJson("{$this->api}/leads/review")->json('weak'))->pluck('lead_id')->all())->toBe([$weak->publicId()])
+        ->and(leadsAll($this)->count())->toBe(3);
+    $this->actingAs($this->owner)->putJson("{$this->api}/contacts/{$book->publicId()}/relationship", ['relationship' => null])->assertOk();
+
     // Sin relación: solo sale este lead. Con relación: se marca el contacto.
     $this->actingAs($this->owner)->postJson("{$this->api}/leads/{$weak->publicId()}/not-a-lead", [])->assertOk()->assertJsonPath('relationship', null);
     expect($aunt->fresh()->relationship)->toBeNull();

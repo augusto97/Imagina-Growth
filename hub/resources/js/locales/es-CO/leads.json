@@ -303,8 +303,20 @@
                 "rules": "Por servicio (y por turnos si nadie coincide)",
                 "none": "Sin asignar"
             },
-            "whatsappLeads": "Crear leads desde los chats",
-            "whatsappLeadsHelp": "Cuando alguien sin lead abierto escribe por WhatsApp, Messenger o Instagram con intención de comprar o contratar.",
+            "chatLeads": {
+                "title": "Crear leads de los chats",
+                "help": "Cuando alguien sin lead abierto escribe por WhatsApp, Messenger o Instagram con una intención clara de comprar o contratar. La familia, los amigos, el equipo y los proveedores nunca cuentan.",
+                "modes": {
+                    "auto": "Automáticamente",
+                    "suggest": "Sugerírmelos para confirmar",
+                    "off": "Nunca"
+                },
+                "modesHelp": {
+                    "auto": "El lead se crea solo cuando la IA está segura de que la persona quiere comprar o contratar.",
+                    "suggest": "Aparecen en Leads → «Por confirmar» y tú decides con «Es lead» o «No es lead».",
+                    "off": "Los leads llegan solo de formularios, cotizaciones, citas y anuncios."
+                }
+            },
             "sellersTitle": "Vendedores",
             "sellersHelp": "Quién atiende leads, su WhatsApp para el aviso y las palabras de los servicios que atiende (para la asignación por servicio).",
             "seller": "Vendedor",
@@ -448,6 +460,51 @@
             "nextOn": "Sigue: {{step}} · {{date}}",
             "moveTo": "Mover a",
             "moveLabel": "Mover a {{name}} de etapa"
+        },
+        "notLead": {
+            "button": "No es lead",
+            "drawer": "No es un lead",
+            "who": "¿Quién es?",
+            "onlyThis": "Solo quitar este lead",
+            "onlyThisHelp": "No marca a la persona: si vuelve a escribir para comprar, puede ser lead otra vez.",
+            "help": "Sale del embudo sin contar como perdido. La familia, el equipo y los proveedores tampoco reciben marketing.",
+            "done": "El lead salió del embudo",
+            "doneHelp": "Sale del embudo sin contar como perdido y sus chats ya no crean leads."
+        },
+        "review": {
+            "title": "Revisar lo que salió de los chats",
+            "description": "Un familiar o un amigo que te escribe no es un lead. Confirma los chats que parecen de clientes y saca del embudo lo que no lo es.",
+            "open": "Revisar",
+            "weakTitle_one": "Revisa {{count}} lead que salió de un chat y podría no serlo",
+            "weakTitle_other": "Revisa {{count}} leads que salieron de chats y podrían no serlo",
+            "weakBody": "Pueden ser familia, amigos, equipo o proveedores. Sácalos del embudo en un clic: no cuentan como perdidos.",
+            "suggestedTitle_one": "{{count}} chat parece de un cliente: confírmalo",
+            "suggestedTitle_other": "{{count}} chats parecen de clientes: confírmalos",
+            "suggestedBody": "Elegiste que te sugiramos los leads de los chats. Decide con «Es lead» o «No es lead».",
+            "bothBody_one": "Además, {{count}} chat espera que confirmes si es un lead.",
+            "bothBody_other": "Además, {{count}} chats esperan que confirmes si son leads.",
+            "allDone": "Todo revisado",
+            "allDoneBody": "No queda nada por revisar de los chats.",
+            "suggestedSection": "Por confirmar · {{count}}",
+            "suggestedHelp": "Chats de personas sin lead que parecen querer comprar o contratar.",
+            "isLead": "Es lead",
+            "confirmed": "Lead creado",
+            "weakSection": "Podrían no ser leads · {{count}}",
+            "weakHelp": "Leads que salieron de un chat con señales débiles. «Sí es lead» los deja en el embudo y no vuelven a aparecer aquí.",
+            "selectAll": "Elegir todos",
+            "selected_one": "{{count}} elegido",
+            "selected_other": "{{count}} elegidos",
+            "selectRow": "Elegir a {{name}}",
+            "bulkNotLead": "No son leads",
+            "yesLead": "Sí es lead",
+            "dismissed_one": "{{count}} lead salió del embudo",
+            "dismissed_other": "{{count}} leads salieron del embudo",
+            "reasons": {
+                "personal_chat": "La conversación parece personal (familia o amigos).",
+                "no_purchase_intent": "En el chat no hay una intención clara de comprar o contratar.",
+                "unclear_intent": "La intención de compra no es segura.",
+                "from_phonebook": "Viene de la libreta del celular (WhatsApp Business) y nunca ha comprado."
+            }
         }
     }
 }

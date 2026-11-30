@@ -271,6 +271,7 @@
             "no_consent": "Sin consentimiento de marketing",
             "no_address": "Sin correo o teléfono",
             "suppressed": "Suprimido (rebote, queja o bloqueo)",
+            "not_customer": "Es familia, amigo, del equipo o proveedor",
             "unsubscribed": "Se dio de baja",
             "excluded_registry": "En el registro de exclusión (RNE o REPEP)",
             "outside_hours": "Fuera del horario legal",

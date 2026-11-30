@@ -488,3 +488,17 @@ modulos.md M12 «Páginas de captura y QR») y `2026_11_28_500200_create_lead_ad
 
 Retención: 180 días (`igr:retention:purge`). La supresión de un contacto borra los avisos y el registro de sus leads y citas.
 
+## Relación del contacto y leads de los chats (lote 0.4.2)
+
+Un familiar, un amigo, alguien del equipo o un proveedor que escribe por WhatsApp no es un lead (`modulos.md` M03, M11 y M18).
+
+| Tabla | Columna | Para qué |
+|---|---|---|
+| `contacts` | `relationship` (string 16, null) | Qué es para el negocio: `customer`, `personal` (familia o amigos), `team`, `supplier`; null = sin marcar. Índice (`workspace_id`, `relationship`) |
+| `contacts` | `relationship_set_by` (char 26, null), `relationship_set_at` (timestamp, null) | Quién la marcó y cuándo (la auditoría guarda el cambio: `contact.relationship_changed`) |
+| `conversations` | `intent_confidence` (decimal 3,2, null) | Confianza de la intención que dejó la clasificación con contexto (`ClassifyInboundMessage`); la intención por palabras del webhook la deja en null |
+| `conversations` | `lead_suggested_at` (timestamp, null) | El chat espera «Es lead» o «No es lead» en Leads (modo `suggest`). Índice (`workspace_id`, `lead_suggested_at`) |
+| `lead_settings` | `chat_leads` (string 8, `auto`) | «Crear leads de los chats»: `auto`, `suggest` u `off`. La migración deja `off` donde `whatsapp_leads` estaba apagado; `whatsapp_leads` se conserva igual a `chat_leads != off` |
+
+Un lead que sale con «No es un lead» o al marcar la relación se **borra** (`DismissLead`, con sus actividades, tareas, marcas del asistente y avisos; las citas, cotizaciones y envíos que lo referían quedan con `lead_id` en null), así no cuenta como perdido en el embudo ni en los indicadores. La auditoría `lead.dismissed` guarda el motivo, el origen y la etapa.
+

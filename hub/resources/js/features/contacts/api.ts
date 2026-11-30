@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { wsPath } from '@/api/queries';
 import type { Paginated } from '@/api/types';
 import { ApiError, api, ensureCsrf, toApiError } from '@/lib/api';
+import type { Relationship } from './relationship';
 
 /* Perfil 360, lista e importación de contactos (modulos.md M03). Formas de hub/app/Domain/Contacts. */
 
@@ -90,6 +91,8 @@ export interface ContactProfile {
     email: string | null;
     phone: string | null;
     pii_visible: boolean;
+    /** Qué es para el negocio (lote 0.4.2); null = sin marcar. */
+    relationship?: Relationship | null;
     city: string | null;
     region_code: string | null;
     country: string | null;

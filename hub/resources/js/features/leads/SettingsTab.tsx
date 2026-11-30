@@ -9,11 +9,12 @@ import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useLeadSettings, usePipelines, useSaveLeadSettings, useSellers, useTeam } from './api';
 import { parseList, pipelineErrors, stageKey } from './logic';
-import type { AlertRules, LeadSettings, Pipeline, ScoringRules, Stage } from './types';
+import { type AlertRules, CHAT_LEADS_MODES, type ChatLeadsMode, type LeadSettings, type Pipeline, type ScoringRules, type Stage } from './types';
 
 /** Ajustes de leads (M18): puntaje, avisos, asignación, vendedores y pipelines. */
 export function SettingsTab() {
@@ -23,7 +24,7 @@ export function SettingsTab() {
     if (settings.isPending) return <Skeleton className="igr:h-96" />;
     return (
         <div className="igr:space-y-4">
-            <RulesForm key={JSON.stringify([settings.data.scoring, settings.data.alerts, settings.data.assignment, settings.data.whatsapp_leads, settings.data.ai_qualify, settings.data.ai_brief])} s={settings.data} />
+            <RulesForm key={JSON.stringify([settings.data.scoring, settings.data.alerts, settings.data.assignment, settings.data.chat_leads, settings.data.ai_qualify, settings.data.ai_brief])} s={settings.data} />
             <AssistantCard key={JSON.stringify(settings.data.assistant)} s={settings.data} />
             <SellersCard s={settings.data} />
             <PipelinesCard pipelines={settings.data.pipelines} />
@@ -38,7 +39,7 @@ function RulesForm({ s }: { s: LeadSettings }) {
     const [scoring, setScoring] = useState<ScoringRules>(s.scoring);
     const [alerts, setAlerts] = useState<AlertRules>(s.alerts);
     const [mode, setMode] = useState(s.assignment.mode);
-    const [waLeads, setWaLeads] = useState(s.whatsapp_leads);
+    const [chatLeads, setChatLeads] = useState<ChatLeadsMode>(s.chat_leads);
     const [ai, setAi] = useState(s.ai_qualify);
     const [brief, setBrief] = useState(s.ai_brief);
     const [paths, setPaths] = useState(s.scoring.pricing_paths.join(', '));
@@ -56,7 +57,7 @@ function RulesForm({ s }: { s: LeadSettings }) {
                         scoring: { ...scoring, pricing_paths: parseList(paths, 30), service_cities: parseList(cities), personal_domains: parseList(domains, 100) },
                         alerts,
                         assignment: { mode },
-                        whatsapp_leads: waLeads,
+                        chat_leads: chatLeads,
                         ai_qualify: ai,
                         ai_brief: brief,
                     },
@@ -169,13 +170,27 @@ function RulesForm({ s }: { s: LeadSettings }) {
                             </Select>
                         </div>
                     </div>
-                    <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
-                        <input type="checkbox" className="igr:mt-0.5 igr:size-4" checked={waLeads} onChange={(e) => setWaLeads(e.target.checked)} />
-                        <span>
-                            {t('leads.settings.whatsappLeads')}
-                            <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('leads.settings.whatsappLeadsHelp')}</span>
-                        </span>
-                    </label>
+                    <fieldset className="igr:space-y-2">
+                        <legend className="igr:text-[13px] igr:font-medium">{t('leads.settings.chatLeads.title')}</legend>
+                        <p className="igr:text-xs igr:text-muted-foreground">{t('leads.settings.chatLeads.help')}</p>
+                        <div className="igr:grid igr:gap-2 igr:md:grid-cols-3">
+                            {CHAT_LEADS_MODES.map((m) => (
+                                <label
+                                    key={m}
+                                    className={cn(
+                                        'igr:flex igr:cursor-pointer igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-[13px] igr:transition-colors igr:hover:bg-accent/50',
+                                        chatLeads === m && 'igr:border-primary igr:bg-brand-soft/50 igr:hover:bg-brand-soft/60',
+                                    )}
+                                >
+                                    <input type="radio" name="chat-leads" className="igr:mt-0.5 igr:size-4" checked={chatLeads === m} onChange={() => setChatLeads(m)} />
+                                    <span>
+                                        <span className="igr:font-medium">{t(`leads.settings.chatLeads.modes.${m}`)}</span>
+                                        <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(`leads.settings.chatLeads.modesHelp.${m}`)}</span>
+                                    </span>
+                                </label>
+                            ))}
+                        </div>
+                    </fieldset>
                 </CardContent>
             </Card>
             <Button type="submit" disabled={save.isPending}>

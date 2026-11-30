@@ -12,5 +12,7 @@ export function useContactAbilities() {
         remove: has('deleteContacts'),
         manage: has('manageWorkspace'),
         viewDashboards: has('viewDashboards'),
+        /** Marcar si es cliente, familia o amigo, del equipo o proveedor (RelationshipController). */
+        relationship: has('editContacts') || has('useInbox') || has('useLeads'),
     };
 }

@@ -13,12 +13,15 @@ import { useDebounced } from '@/hooks/useDebounced';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
+import { RelationshipBadge } from '@/features/contacts/RelationshipMenu';
+import { MAYBE_PERSONAL_LABEL, isNonBusiness } from '@/features/contacts/relationship';
 import type { ListFilters } from './api';
 import { ChannelIcon } from './ChannelIcon';
 import { initials } from './lib';
 import type { ConversationList, ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
 
-const VIEWS: InboxView[] = ['all', 'mine', 'unassigned', 'ai'];
+/** «Personales» va al final: familia, amigos, equipo y proveedores no están en las demás vistas ni en sus conteos. */
+const VIEWS: InboxView[] = ['all', 'mine', 'unassigned', 'ai', 'personal'];
 
 /** Lo que se ve al entrar: las abiertas de todo el equipo. */
 export const DEFAULT_FILTERS: ListFilters = { view: 'all', status: 'open', q: '', label: '', intent: '', channel: '' };
@@ -144,7 +147,7 @@ export function ConversationListPane({
                 </div>
                 <div role="tablist" aria-label={t('inbox.list.views')} className="igr:scrollbar-none igr:flex igr:gap-1 igr:overflow-x-auto">
                     {VIEWS.map((v) => {
-                        const count = v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : undefined;
+                        const count = v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : v === 'personal' ? counts?.personal : undefined;
                         return (
                             <button
                                 key={v}
@@ -163,6 +166,7 @@ export function ConversationListPane({
                         );
                     })}
                 </div>
+                {filters.view === 'personal' ? <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.list.personalView')}</p> : null}
                 <div id="inbox-filters" className={cn('igr:grid igr:grid-cols-2 igr:gap-2', !showFilters && 'igr:hidden')}>
                     <Select value={filters.status} onChange={(e) => set({ status: e.target.value as ConversationStatus | 'all' })} aria-label={t('inbox.list.status')} className="igr:h-8 igr:text-xs">
                         {(['open', 'pending', 'closed', 'all'] as const).map((s) => (
@@ -173,7 +177,7 @@ export function ConversationListPane({
                     </Select>
                     <Select value={filters.intent} onChange={(e) => set({ intent: e.target.value })} aria-label={t('inbox.list.intent')} className="igr:h-8 igr:text-xs">
                         <option value="">{t('inbox.list.anyIntent')}</option>
-                        {(['purchase', 'support', 'complaint', 'other'] as const).map((i) => (
+                        {(['purchase', 'support', 'complaint', 'personal', 'other'] as const).map((i) => (
                             <option key={i} value={i}>
                                 {t(`inbox.intent.${i}`)}
                             </option>
@@ -240,6 +244,7 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const unread = c.unread_count > 0;
+    const personal = isNonBusiness(c.contact?.relationship);
     return (
         <button
             type="button"
@@ -263,7 +268,7 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                     <span className={cn('igr:min-w-0 igr:flex-1 igr:truncate igr:text-[13px] igr:text-foreground', unread ? 'igr:font-semibold' : 'igr:font-medium')}>
                         {c.contact?.name ?? t('inbox.unknownContact')}
                     </span>
-                    {c.ai_mode !== 'off' ? (
+                    {c.ai_mode !== 'off' && !personal ? (
                         c.ai_mode === 'auto' ? (
                             <Bot className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('inbox.ai.autoLong')} />
                         ) : (
@@ -288,17 +293,21 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                         </span>
                     ) : null}
                 </span>
-                {c.intent || c.labels.length > 0 || c.handoff_reason || c.assignee ? (
+                {c.intent || c.labels.length > 0 || c.handoff_reason || c.assignee || personal ? (
                     <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1 igr:pt-1">
+                        {personal ? <RelationshipBadge value={c.contact?.relationship} /> : null}
                         {c.handoff_reason ? <Badge variant="warning">{t('inbox.handoff.badge')}</Badge> : null}
-                        {c.intent && c.intent !== 'other' ? (
+                        {c.intent && c.intent !== 'other' && !(personal && c.intent === 'personal') ? (
                             <Badge variant={c.intent === 'complaint' || c.intent === 'optout' ? 'destructive' : 'secondary'}>{t(`inbox.intent.${c.intent}`)}</Badge>
                         ) : null}
-                        {c.labels.slice(0, 2).map((l) => (
-                            <Badge key={l} variant="outline">
-                                {l}
-                            </Badge>
-                        ))}
+                        {c.labels
+                            .filter((l) => !(personal && l === MAYBE_PERSONAL_LABEL))
+                            .slice(0, 2)
+                            .map((l) => (
+                                <Badge key={l} variant="outline">
+                                    {l === MAYBE_PERSONAL_LABEL ? t('inbox.personal.maybeBadge') : l}
+                                </Badge>
+                            ))}
                         {c.assignee?.name ? (
                             <span className="igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-[11px] igr:text-muted-foreground">
                                 <UserRoundCheck className="igr:size-3 igr:shrink-0" aria-hidden />

@@ -809,6 +809,60 @@
             "hibernating": "Compraron un par de veces y hace mucho no vuelven.",
             "lost": "Compraron una vez hace mucho: casi perdidos."
         },
-        "search": "Nombre, correo o teléfono"
+        "search": "Nombre, correo o teléfono",
+        "relationship": {
+            "label": "¿Quién es para tu negocio?",
+            "trigger": "¿Quién es?",
+            "current": "Marcado",
+            "value": {
+                "customer": "Cliente",
+                "personal": "Familia o amigo",
+                "team": "Equipo",
+                "supplier": "Proveedor"
+            },
+            "mark": {
+                "customer": "Es cliente",
+                "personal": "Es personal: familia o amigo",
+                "team": "Es del equipo",
+                "supplier": "Es proveedor"
+            },
+            "clear": "Quitar la marca",
+            "menuHelp": "Familia, amigos, equipo y proveedores no cuentan como leads ni en las métricas, no reciben mensajes de marketing y la IA no les responde.",
+            "saved": {
+                "customer": "Marcado como cliente",
+                "personal": "Marcado como familia o amigo",
+                "team": "Marcado como del equipo",
+                "supplier": "Marcado como proveedor",
+                "none": "Se quitó la marca"
+            },
+            "dismissedLeads_one": "Su lead abierto salió del embudo, sin contar como perdido.",
+            "dismissedLeads_other": "{{count}} leads abiertos salieron del embudo, sin contar como perdidos.",
+            "confirm": {
+                "title": "¿Sacar su lead del embudo?",
+                "description": "Tiene un lead abierto. Al marcarlo como «{{relationship}}», el lead sale del embudo sin contar como perdido, la IA deja de responderle y no recibe marketing. Puedes quitar la marca después, pero el lead no vuelve."
+            },
+            "bulk": {
+                "title": "Marcar varios números",
+                "titleSelected_one": "Marcar a {{count}} persona",
+                "titleSelected_other": "Marcar a {{count}} personas",
+                "description": "Pega los números de tu familia, tu equipo o tus proveedores, o elige personas en la lista. Así sus chats no se vuelven leads ni reciben marketing.",
+                "as": "Marcar como",
+                "phones": "Números",
+                "phonesPlaceholder": "300 123 4567\n+57 310 987 6543",
+                "phonesHelp": "Uno por línea o separados por comas. Sin el código de país se toma el de tu negocio.",
+                "phonesCount_one": "{{count}} número",
+                "phonesCount_other": "{{count}} números",
+                "submit": "Marcar",
+                "done_one": "{{count}} contacto marcado",
+                "done_other": "{{count}} contactos marcados",
+                "notFound_one": "{{count}} número no es de ningún contacto.",
+                "notFound_other": "{{count}} números no son de ningún contacto.",
+                "invalid_one": "{{count}} número no parece un teléfono.",
+                "invalid_other": "{{count}} números no parecen teléfonos.",
+                "selected": "Marcar como…",
+                "selectedHelp": "Para marcar a todas las que cumplen los filtros, elígelas en la página.",
+                "openNumbers": "Marcar números"
+            }
+        }
     }
 }

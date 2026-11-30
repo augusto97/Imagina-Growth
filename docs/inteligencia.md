@@ -292,7 +292,11 @@ Ver `modulos.md` M10. Genera una propuesta completa (segmento, canales, textos, 
 Asuntos, textos de WhatsApp (respetando las reglas de plantillas), variantes A/B, tono de marca aprendido de la portada, la página «Nosotros» y textos aprobados del cliente.
 
 ### 6.6 Clasificación y moderación
-- **Mensajes entrantes:** intención (compra, soporte, queja, **baja**) y sentimiento. La baja revoca el consentimiento de inmediato.
+- **Mensajes entrantes:** intención (compra, soporte, queja, **baja**, **personal** y otro) y sentimiento. La baja revoca el consentimiento de inmediato.
+  - **Con contexto (lote 0.4.2):** el clasificador recibe, además del mensaje, las últimas 6 líneas de la conversación (sin correos ni teléfonos, `PiiScrubber`) y hechos del contacto sin su nombre (`ClassificationContext`: su relación con el negocio, pedidos, citas, leads, cómo llegó y si vino de la libreta de WhatsApp Business). Así «¿cómo estás, mija? ¿vienes el domingo?» se lee como charla de familia (`personal`) y «¿y el otro precio?» de quien ya preguntó por un producto, como compra. Un saludo solo es `other`. Si el contacto ya está marcado como familia, equipo o proveedor, la intención es `personal` sin llamar a la IA.
+  - **Confianza:** la IA devuelve su confianza (0 a 1) y la conversación la guarda (`conversations.intent_confidence`); debajo de 0,7 lo ambiguo no crea leads. Una charla personal con 0,8 o más de un contacto sin marcar deja la etiqueta `posible_personal`, y la bandeja pregunta «¿Es familia o un amigo?» con un clic para cada respuesta.
+  - **Sin IA** (`HeuristicInboundClassifier`): solo frases completas y claras de compra («cuánto cuesta», «quiero comprar», «me interesa», «tienen disponible», «quiero agendar»…) con confianza 0,75; nada de palabras sueltas que también usa la familia («precio», «pedido», «quiero», «envío»). Palabras de familia («mamá», «mija», «te quiero», «feliz cumpleaños») dan `personal` con 0,75 y charla social («¿qué más?», «jaja», «ya llegué»), `personal` con 0,55.
+  - Pruebas con conversaciones de ejemplo de familia, amigos, clientes nuevos, clientes que vuelven y soporte: `tests/Feature/Leads/PersonalContactsTest.php`.
 - **Reseñas:** lenguaje ofensivo, spam y datos personales en el texto; resumen por producto.
 
 ### 6.7 Agente de ventas (bandeja)

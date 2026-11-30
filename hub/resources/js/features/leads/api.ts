@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
+import { invalidateRelationship, type NonBusiness } from '@/features/contacts/relationship';
 import { filtersQuery } from './logic';
-import type { BoardResponse, BriefKey, Kpis, LeadFunnelWeek, LeadTask, LeadDetail, LeadFilters, LeadSettings, ListResponse, Pipeline, Seller, Stage, TeamMember } from './types';
+import type { BoardResponse, BriefKey, Kpis, LeadFunnelWeek, LeadTask, LeadDetail, LeadFilters, LeadReview, LeadSettings, ListResponse, Pipeline, Seller, Stage, TeamMember } from './types';
 
 /* Leads (M18). */
 
@@ -15,6 +16,7 @@ export const leadKeys = {
     funnel: (ws: string, week: string, pipeline: string) => ['ws', ws, 'leads', 'funnel', week, pipeline] as const,
     settings: (ws: string) => ['ws', ws, 'leads', 'settings'] as const,
     team: (ws: string) => ['ws', ws, 'leads', 'team'] as const,
+    review: (ws: string) => ['ws', ws, 'leads', 'review'] as const,
 };
 
 export function useBoard(ws: string, filters: LeadFilters) {
@@ -137,5 +139,40 @@ export function usePipelines(ws: string) {
             onSuccess: invalidate,
         }),
         remove: useMutation({ mutationFn: (id: string) => api.delete(`${wsPath(ws)}/leads/pipelines/${id}`), onSuccess: invalidate }),
+    };
+}
+
+/** Lo que salió de los chats y hay que revisar (lote 0.4.2): por confirmar y leads que podrían no serlo. */
+export function useLeadReview(ws: string, enabled = true) {
+    return useQuery({
+        queryKey: leadKeys.review(ws),
+        queryFn: ({ signal }) => api.get<LeadReview>(`${wsPath(ws)}/leads/review`, signal),
+        enabled,
+        staleTime: 60_000,
+    });
+}
+
+/**
+ * «Es lead» de un chat por confirmar, «No es lead» en lote (chats o leads; marca la relación del contacto) y «No es un
+ * lead» desde la ficha (con relación, la marca; sin ella, solo saca ese lead del embudo).
+ */
+export function useLeadReviewActions(ws: string) {
+    const qc = useQueryClient();
+    const done = () => invalidateRelationship(qc, ws);
+    return {
+        confirm: useMutation({
+            mutationFn: (conversationId: string) => api.post<{ lead_id: string }>(`${wsPath(ws)}/leads/review/confirm`, { conversation_id: conversationId }),
+            onSuccess: done,
+        }),
+        dismiss: useMutation({
+            mutationFn: (body: { relationship: NonBusiness; conversation_ids?: string[]; lead_ids?: string[] }) =>
+                api.post<{ contacts: number; dismissed_leads: number }>(`${wsPath(ws)}/leads/review/dismiss`, body),
+            onSuccess: done,
+        }),
+        notALead: useMutation({
+            mutationFn: ({ id, relationship }: { id: string; relationship: NonBusiness | null }) =>
+                api.post<{ dismissed_leads: number; relationship: NonBusiness | null }>(`${wsPath(ws)}/leads/${id}/not-a-lead`, { relationship }),
+            onSuccess: done,
+        }),
     };
 }

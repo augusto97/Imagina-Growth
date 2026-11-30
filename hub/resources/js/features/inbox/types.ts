@@ -1,12 +1,15 @@
 /* Bandeja de conversaciones (M11). Formas de la API de routes/api/inbox.php. */
 
+import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, Temperature } from '@/features/leads/types';
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
 export type AiMode = 'off' | 'assist' | 'auto';
-export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai';
-export type Intent = 'purchase' | 'support' | 'complaint' | 'optout' | 'other';
+/** `personal`: los chats de familia, amigos, equipo y proveedores, que no están en las demás vistas (lote 0.4.2). */
+export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai' | 'personal';
+/** `personal`: charla de familia o amigos (no crea leads ni la atiende la IA). */
+export type Intent = 'purchase' | 'support' | 'complaint' | 'optout' | 'personal' | 'other';
 /** Canal de la conversación (Messenger e Instagram desde la Fase 5). */
 export type InboxChannel = 'whatsapp' | 'messenger' | 'instagram';
 /** open: < 24 h; human_agent: Messenger, solo una persona hasta 7 días; closed: nada (o plantilla en WhatsApp). */
@@ -14,7 +17,8 @@ export type WindowState = 'open' | 'human_agent' | 'closed';
 
 export interface ConversationSummary {
     id: string;
-    contact: { id: string; name: string } | null;
+    /** `relationship`: qué es para el negocio (null = sin marcar). */
+    contact: { id: string; name: string; relationship?: Relationship | null } | null;
     channel: InboxChannel;
     window_state: WindowState;
     human_agent_until: string | null;
@@ -49,7 +53,8 @@ export interface InboxAccount {
 export interface ConversationList {
     data: ConversationSummary[];
     next_before: string | null;
-    counts: { mine: number; unassigned: number; unread: number };
+    /** `personal`: chats personales abiertos con mensajes sin leer (no cuentan en las demás). */
+    counts: { mine: number; unassigned: number; unread: number; personal?: number };
     /** Las cuentas que conversan, para avisar si alguna hay que reconectarla. */
     accounts?: InboxAccount[];
 }

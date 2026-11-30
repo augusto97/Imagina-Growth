@@ -304,7 +304,10 @@ export interface LeadSettings {
     scoring: ScoringRules;
     alerts: AlertRules;
     assignment: { mode: "round_robin" | "rules" | "none" };
+    /** @deprecated lo mismo que `chat_leads !== 'off'`; se conserva por compatibilidad. */
     whatsapp_leads: boolean;
+    /** «Crear leads de los chats» (lote 0.4.2): automáticamente, sugerírmelos para confirmar o nunca. */
+    chat_leads: ChatLeadsMode;
     ai_qualify: boolean;
     ai_brief: boolean;
     assistant: AssistantRules;
@@ -314,4 +317,29 @@ export interface LeadSettings {
     pipelines: Pipeline[];
     whatsapp_templates: { id: string; name: string; category: string }[];
     can_manage: boolean;
+}
+
+export type ChatLeadsMode = 'auto' | 'suggest' | 'off';
+export const CHAT_LEADS_MODES: readonly ChatLeadsMode[] = ['auto', 'suggest', 'off'];
+
+/** Por qué un lead de chat podría no serlo (LeadReviewController). */
+export type WeakReason = 'personal_chat' | 'no_purchase_intent' | 'unclear_intent' | 'from_phonebook';
+
+/** GET leads/review: chats por confirmar (modo «sugerir») y leads de chats con señales débiles. */
+export interface LeadReview {
+    suggested: {
+        conversation_id: string;
+        contact: { id: string; name: string } | null;
+        channel: string | null;
+        confidence: number | null;
+        preview: string | null;
+        suggested_at: string | null;
+    }[];
+    weak: {
+        lead_id: string;
+        contact: { id: string; name: string } | null;
+        origin: string;
+        reasons: WeakReason[];
+        created_at: string | null;
+    }[];
 }
