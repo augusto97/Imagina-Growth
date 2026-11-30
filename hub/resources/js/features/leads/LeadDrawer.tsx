@@ -15,8 +15,9 @@ import { formatDateTime, formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useContactServices } from '@/features/contacts/api';
 import { errorMessage } from '@/features/contacts/errors';
+import type { NonBusiness } from '@/features/contacts/relationship';
 import { APPOINTMENT_TONE } from '@/features/contacts/profile/ServicesTab';
-import { useAddNote, useLead, useMoveLead, useTeam, useUpdateLead } from './api';
+import { useAddNote, useLead, useLeadReviewActions, useMoveLead, useTeam, useUpdateLead } from './api';
 import { useLeadNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { BriefCard } from './BriefCard';
@@ -24,6 +25,7 @@ import { QualificationCard } from './QualificationCard';
 import { TasksCard } from './TasksCard';
 import { moveNeeds, temperatureTone } from './logic';
 import { MoveDialog } from './MoveDialog';
+import { NotLeadMenu } from './NotLeadMenu';
 import type { Activity, LeadDetail, ScoreReason, Stage } from './types';
 
 /**
@@ -54,7 +56,7 @@ export function LeadDrawer({ id, onClose }: { id: string | null; onClose: () => 
                         </SheetBody>
                     </>
                 ) : (
-                    <Detail lead={lead.data} />
+                    <Detail lead={lead.data} onClose={onClose} />
                 )}
             </SheetContent>
         </Sheet>
@@ -73,13 +75,14 @@ function Section({ title, children, action }: { title: string; children: ReactNo
     );
 }
 
-function Detail({ lead }: { lead: LeadDetail }) {
+function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const seeAll = useCan('viewAllContacts');
     const team = useTeam(workspace.id);
     const move = useMoveLead(workspace.id);
     const update = useUpdateLead(workspace.id);
+    const review = useLeadReviewActions(workspace.id);
     const [pending, setPending] = useState<Stage | null>(null);
     const stages = useStages(lead);
     const money = (v: string | null) => (v === null ? '—' : formatMoney(v, lead.currency, workspace.locale));
@@ -92,6 +95,18 @@ function Detail({ lead }: { lead: LeadDetail }) {
     const won = stages.find((s) => s.kind === 'won');
     const lost = stages.find((s) => s.kind === 'lost');
     const bookings = (workspace.modules ?? null) === null || (workspace.modules ?? []).includes('bookings');
+    // «No es un lead» (lote 0.4.2): sale del embudo sin contar como perdido; con una relación, también la marca.
+    const notALead = (relationship: NonBusiness | null) =>
+        review.notALead.mutate(
+            { id: lead.id, relationship },
+            {
+                onSuccess: () => {
+                    toast.success(relationship ? t(`contacts.relationship.saved.${relationship}`) : t('leads.notLead.done'), relationship ? t('leads.notLead.doneHelp') : undefined);
+                    onClose();
+                },
+                onError: fail,
+            },
+        );
     const ask = (stage: Stage | undefined) => {
         if (!stage) return;
         if (moveNeeds(stage) !== null) setPending(stage);
@@ -144,6 +159,16 @@ function Detail({ lead }: { lead: LeadDetail }) {
                             <CircleX />
                             {t('leads.drawer.markLost')}
                         </Button>
+                    ) : null}
+                    {open ? (
+                        <NotLeadMenu
+                            variant="ghost"
+                            align="start"
+                            label={t('leads.notLead.drawer')}
+                            loading={review.notALead.isPending}
+                            onPick={(relationship) => notALead(relationship)}
+                            onOnlyThis={() => notALead(null)}
+                        />
                     ) : null}
                 </div>
 

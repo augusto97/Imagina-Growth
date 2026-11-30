@@ -33,6 +33,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $handoff_reason
  * @property CarbonInterface|null $opened_at
  * @property CarbonInterface|null $awaiting_since
+ * @property float|null $intent_confidence confianza de la intención con contexto (ClassifyInboundMessage, lote 0.4.2)
+ * @property CarbonInterface|null $lead_suggested_at chat por confirmar como lead («Crear leads de los chats» en sugerir)
  */
 class Conversation extends Model
 {
@@ -41,7 +43,7 @@ class Conversation extends Model
     public const ID_PREFIX = 'cnv';
 
     protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'labels', 'ai_mode', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
-        'unread_count', 'last_message_at', 'resolved_at', 'intent', 'handoff_reason', 'opened_at', 'awaiting_since'];
+        'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'lead_suggested_at', 'handoff_reason', 'opened_at', 'awaiting_since'];
 
     protected function casts(): array
     {
@@ -54,6 +56,8 @@ class Conversation extends Model
             'resolved_at' => 'datetime',
             'opened_at' => 'datetime',
             'awaiting_since' => 'datetime',
+            'lead_suggested_at' => 'datetime',
+            'intent_confidence' => 'float',
             'unread_count' => 'integer',
             'first_response_seconds' => 'integer',
         ];

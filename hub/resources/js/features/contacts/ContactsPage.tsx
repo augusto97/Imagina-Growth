@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Download, FileUp, Globe, Search, SlidersHorizontal, UsersRound, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, FileUp, Globe, Phone, Search, SlidersHorizontal, UserRoundSearch, UsersRound, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -23,6 +23,7 @@ import { DEFAULT_FILTERS, PANEL_FILTERS, type PanelFilter, activeFilterCount, ha
 import { AddToGroupDialog } from './list/AddToGroupDialog';
 import { ContactFiltersSheet } from './list/ContactFiltersSheet';
 import { ContactRows } from './list/ContactRows';
+import { RelationshipNumbersDialog } from './RelationshipNumbersDialog';
 
 const STORE_SORTS: ContactSort[] = ['last_seen', 'last_order', 'revenue', 'orders', 'created'];
 const SERVICE_SORTS: ContactSort[] = ['last_seen', 'created', 'lead_score'];
@@ -52,6 +53,8 @@ export function ContactsPage() {
     const pages = meta ? Math.max(1, Math.ceil(meta.total / meta.per_page)) : 1;
     const [sheet, setSheet] = useState(false);
     const [groupDialog, setGroupDialog] = useState(false);
+    // Marcar familia, equipo o proveedores: las elegidas (`selected`) o una lista de números (`numbers`).
+    const [relationshipDialog, setRelationshipDialog] = useState<'selected' | 'numbers' | null>(null);
 
     // La búsqueda se escribe al instante y llega a la URL con un pequeño retraso.
     const [q, setQ] = useState(filters.q);
@@ -100,7 +103,7 @@ export function ContactsPage() {
     const sorts = business.servicesOnly ? SERVICE_SORTS : STORE_SORTS;
     const filtered = hasActiveFilters(filters);
     const panelCount = activeFilterCount(filters);
-    const bulkEnabled = canGroup || can.export;
+    const bulkEnabled = canGroup || can.export || can.relationship;
     const siteMissing = workspace.connections?.site === 'none' || workspace.connections?.site === 'pending';
 
     // Lo que está activo y no se ve en un chip rápido: un chip que se puede quitar.
@@ -140,13 +143,23 @@ export function ContactsPage() {
                     ) : undefined
                 }
                 actions={
-                    can.edit ? (
-                        <Button variant="outline" asChild>
-                            <Link to={`/w/${workspace.id}/contactos/importar`}>
-                                <FileUp />
-                                {t('contacts.list.import')}
-                            </Link>
-                        </Button>
+                    can.edit || can.relationship ? (
+                        <>
+                            {can.relationship ? (
+                                <Button variant="outline" onClick={() => setRelationshipDialog('numbers')} aria-haspopup="dialog">
+                                    <Phone />
+                                    {t('contacts.relationship.bulk.openNumbers')}
+                                </Button>
+                            ) : null}
+                            {can.edit ? (
+                                <Button variant="outline" asChild>
+                                    <Link to={`/w/${workspace.id}/contactos/importar`}>
+                                        <FileUp />
+                                        {t('contacts.list.import')}
+                                    </Link>
+                                </Button>
+                            ) : null}
+                        </>
                     ) : undefined
                 }
             />
@@ -302,6 +315,19 @@ export function ContactsPage() {
                                 </a>
                             </Button>
                         ) : null}
+                        {can.relationship ? (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={chosen.all}
+                                title={chosen.all ? t('contacts.relationship.bulk.selectedHelp') : undefined}
+                                onClick={() => setRelationshipDialog('selected')}
+                                aria-haspopup="dialog"
+                            >
+                                <UserRoundSearch />
+                                {t('contacts.relationship.bulk.selected')}
+                            </Button>
+                        ) : null}
                         {canGroup ? (
                             <Button size="sm" onClick={() => setGroupDialog(true)}>
                                 <UsersRound />
@@ -330,6 +356,14 @@ export function ContactsPage() {
             ) : null}
             {groupDialog ? (
                 <AddToGroupDialog open onOpenChange={setGroupDialog} selection={bulkSelection} count={selectedCount} groups={staticGroups} onDone={clearSelection} />
+            ) : null}
+            {relationshipDialog !== null ? (
+                <RelationshipNumbersDialog
+                    open
+                    onOpenChange={(open) => !open && setRelationshipDialog(null)}
+                    contactIds={relationshipDialog === 'selected' ? [...chosen.ids] : undefined}
+                    onDone={relationshipDialog === 'selected' ? clearSelection : undefined}
+                />
             ) : null}
         </>
     );

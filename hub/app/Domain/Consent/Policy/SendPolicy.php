@@ -6,6 +6,7 @@ namespace App\Domain\Consent\Policy;
 
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ConversationWindow;
@@ -165,6 +166,12 @@ final class SendPolicy
         }
         if ($commercial && array_intersect($suppressions, ['rne', 'repep']) !== []) {
             return PolicyDecision::deny(PolicyDecision::EXCLUDED_REGISTRY);
+        }
+
+        // 2b. Familia, amigos, equipo o proveedores (lote 0.4.2): ni campañas ni flujos de marketing; lo transaccional
+        // (la confirmación de una cita que agendaron) sí.
+        if ($commercial && ! ContactRelationship::contactIsBusiness($contact)) {
+            return PolicyDecision::deny(PolicyDecision::NOT_CUSTOMER);
         }
 
         // 3. Consentimiento de marketing del canal.

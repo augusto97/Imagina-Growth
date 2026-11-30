@@ -27,6 +27,7 @@
             "support": "Soporte",
             "complaint": "Queja",
             "optout": "Baja",
+            "personal": "Personal",
             "other": "Otro"
         },
         "list": {
@@ -37,7 +38,8 @@
                 "all": "Todas",
                 "mine": "Mías",
                 "unassigned": "Sin asignar",
-                "ai": "Con IA"
+                "ai": "Con IA",
+                "personal": "Personales"
             },
             "status": "Estado",
             "intent": "Intención",
@@ -58,7 +60,8 @@
             "filters": "Filtros",
             "filtersActive_one": "Filtros ({{count}} activo)",
             "filtersActive_other": "Filtros ({{count}} activos)",
-            "allDoneTitle": "¡Todo al día!"
+            "allDoneTitle": "¡Todo al día!",
+            "personalView": "Familia, amigos, equipo y proveedores. No cuentan en «Sin asignar», en las métricas ni como leads, y la IA no les responde."
         },
         "ai": {
             "label": "Qué hace la IA en esta conversación",
@@ -335,6 +338,15 @@
             "body": "Puedes leer las conversaciones, pero los mensajes nuevos no llegan y no puedes responder hasta que lo reconectes. Toma un minuto.",
             "bodyAskAdmin": "Puedes leer las conversaciones, pero no responder. Pídele a quien administra la cuenta que lo reconecte en Configuración › Conexiones.",
             "reconnect": "Reconectar"
+        },
+        "personal": {
+            "title": "Chat personal: {{relationship}}",
+            "body": "No se vuelve lead, la IA no le responde, no recibe marketing y no cuenta en las métricas ni en «Sin asignar». Tú sí puedes escribirle.",
+            "maybeBadge": "¿Personal?",
+            "maybeTitle": "Parece una charla personal",
+            "maybeBody": "Si es alguien de tu familia o un amigo, márcalo: sus chats no se vuelven leads y la IA no le responde.",
+            "maybeYes": "Sí, es familia o amigo",
+            "maybeNo": "No, es cliente"
         }
     }
 }

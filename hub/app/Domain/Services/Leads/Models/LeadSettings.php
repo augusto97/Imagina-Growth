@@ -16,7 +16,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $scoring
  * @property array<string, mixed>|null $alerts
  * @property array<string, mixed>|null $assignment
- * @property bool $whatsapp_leads
+ * @property bool $whatsapp_leads se mantiene en sincronía con `chat_leads` (distinto de off)
+ * @property string $chat_leads auto | suggest | off: «Crear leads de los chats» (lote 0.4.2)
  * @property bool $ai_qualify
  * @property bool $ai_brief la IA llena la ficha del lead desde la conversación
  * @property array<string, mixed>|null $assistant «Hoy» y el resumen matutino (LeadDefaults::ASSISTANT)
@@ -31,7 +32,9 @@ class LeadSettings extends Model
 
     protected $keyType = 'string';
 
-    protected $fillable = ['workspace_id', 'scoring', 'alerts', 'assignment', 'whatsapp_leads', 'ai_qualify', 'ai_brief', 'assistant'];
+    public const CHAT_LEADS = ['auto', 'suggest', 'off'];
+
+    protected $fillable = ['workspace_id', 'scoring', 'alerts', 'assignment', 'whatsapp_leads', 'chat_leads', 'ai_qualify', 'ai_brief', 'assistant'];
 
     protected function casts(): array
     {
@@ -42,7 +45,28 @@ class LeadSettings extends Model
     {
         $row = self::query()->where('workspace_id', $workspaceId)->first();
 
-        return $row ?? new self(['workspace_id' => $workspaceId, 'whatsapp_leads' => true, 'ai_qualify' => true, 'ai_brief' => true]);
+        return $row ?? new self(['workspace_id' => $workspaceId, 'whatsapp_leads' => true, 'chat_leads' => 'auto', 'ai_qualify' => true, 'ai_brief' => true]);
+    }
+
+    /**
+     * «Crear leads de los chats»: `auto` (se crean solos con una intención de compra clara), `suggest` (quedan por
+     * confirmar en Leads) u `off`. Una fila de antes del lote 0.4.2 sin `chat_leads` sale de `whatsapp_leads`.
+     *
+     * @return 'auto'|'suggest'|'off'
+     */
+    public function chatLeads(): string
+    {
+        // `whatsapp_leads` apagado manda (el controlador los mantiene en sincronía; una fila de antes solo tiene ese).
+        if (! $this->whatsapp_leads) {
+            return 'off';
+        }
+        $mode = $this->getAttribute('chat_leads');
+        if (! in_array($mode, self::CHAT_LEADS, true)) {
+            return 'auto';
+        }
+
+        /** @var 'auto'|'suggest'|'off' $mode */
+        return $mode;
     }
 
     /** @return array<string, mixed> reglas del puntaje con los valores por defecto */

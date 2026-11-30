@@ -50,6 +50,9 @@ final class PolicyDecision
 
     public const UNOFFICIAL_MARKETING = 'unofficial_marketing';
 
+    /** El contacto es familia o amigos, del equipo o un proveedor (ContactRelationship): sin marketing (lote 0.4.2). */
+    public const NOT_CUSTOMER = 'not_customer';
+
     public const OUTSIDE_24H_WINDOW = 'outside_24h_window';
 
     /** Messenger e Instagram (Fase 5): Meta no permite marketing por mensaje directo. */
@@ -101,6 +104,7 @@ final class PolicyDecision
             self::NO_CONSENT => __('Sin consentimiento de marketing para el canal'),
             self::NO_ADDRESS => __('El contacto no tiene correo o teléfono para el canal'),
             self::SUPPRESSED => __('Suprimido (rebote, queja o bloqueo)'),
+            self::NOT_CUSTOMER => __('Es familia, amigo, del equipo o proveedor: no recibe marketing'),
             self::UNSUBSCRIBED => __('Se dio de baja'),
             self::EXCLUDED_REGISTRY => __('En el registro de exclusión (RNE o REPEP)'),
             self::OUTSIDE_HOURS => __('Fuera del horario legal'),

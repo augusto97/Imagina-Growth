@@ -22,6 +22,11 @@
         },
         "filtersPanel": {
             "cityPlaceholder": "Ej.: Valencia"
+        },
+        "relationship": {
+            "bulk": {
+                "phonesPlaceholder": "0412 123 4567\n+58 414 987 6543"
+            }
         }
     }
 }

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Features\Classifiers;
 
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Contracts\InboundClassifier;
+use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -20,8 +22,9 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Clasifica cada entrante que no fue una palabra de baja (cola `ai`) y deja la
- * intención en `conversations.intent`. Si la IA lee una baja con confianza de 0,8 o
+ * Clasifica cada entrante que no fue una palabra de baja (cola `ai`), con el contexto
+ * de la conversación y del contacto (lote 0.4.2), y deja la intención y su confianza en
+ * `conversations.intent` e `intent_confidence`. Si la IA lee una baja con confianza de 0,8 o
  * más, revoca el marketing de ese canal por el mismo camino que las palabras clave
  * (`UnsubscribeService`, `via` keyword, con la evidencia `detected_by: ai`) y lo
  * confirma; con menos confianza nunca revoca: marca la conversación para que la
@@ -32,6 +35,11 @@ final class ClassifyInboundMessage implements ShouldQueue
     public const OPT_OUT_CONFIDENCE = 0.8;
 
     public const REVIEW_LABEL = 'revisar_baja';
+
+    /** Etiqueta de una conversación que parece personal (familia o amigos): la bandeja pregunta «¿Es personal?». */
+    public const PERSONAL_LABEL = 'posible_personal';
+
+    public const PERSONAL_CONFIDENCE = 0.8;
 
     public string $queue = 'ai';
 
@@ -59,9 +67,15 @@ final class ClassifyInboundMessage implements ShouldQueue
             if ($message === null || $text === '') {
                 return;
             }
-            $result = $this->classifier->classify($workspace->id, $text);
             $conversation = $event->conversationId !== null ? Conversation::query()->find($event->conversationId) : null;
-            $conversation?->forceFill(['intent' => $result->intent])->save();
+            $contact = $message->contact_id !== null ? Contact::query()->find($message->contact_id) : null;
+            $result = $this->classifier->classify($workspace->id, $text, ClassificationContext::for($conversation, $contact, $message->id));
+            $conversation?->forceFill(['intent' => $result->intent, 'intent_confidence' => round($result->confidence, 2)])->save();
+            // Parece un familiar o un amigo y nadie dijo qué es: la bandeja lo propone con «¿Es personal?» (nunca se marca solo).
+            if ($conversation !== null && $result->intent === 'personal' && $result->confidence >= self::PERSONAL_CONFIDENCE
+                && $contact !== null && $contact->getAttribute('relationship') === null && ! in_array(self::PERSONAL_LABEL, (array) $conversation->labels, true)) {
+                $conversation->forceFill(['labels' => array_values([...((array) $conversation->labels), self::PERSONAL_LABEL])])->save();
+            }
             if (! $result->optOut() || $result->source !== 'ai') {
                 return;
             }

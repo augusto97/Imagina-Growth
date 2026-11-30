@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Listeners;
 
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ConversationEvent;
@@ -57,7 +60,11 @@ final class OnInboundMessage
             $now = now();
             $wasOpen = $conversation->status === 'open' && $conversation->getAttribute('opened_at') !== null;
 
-            $intent = $event->optedOutByKeyword ? 'optout' : ($text !== '' ? $this->classifier->classify($workspace->id, $text)->intent : null);
+            $contact = Contact::query()->find($conversation->contact_id);
+            $business = ContactRelationship::contactIsBusiness($contact);
+            $classified = $event->optedOutByKeyword || $text === '' ? null
+                : $this->classifier->classify($workspace->id, $text, ClassificationContext::for($conversation, $contact, $message->id));
+            $intent = $event->optedOutByKeyword ? 'optout' : $classified?->intent;
             // Nueva para la bandeja (sin historia): toma el modo de IA por defecto del agente.
             $fresh = ! ConversationEvent::query()->where('conversation_id', $conversation->id)->exists();
             $conversation->forceFill([
@@ -65,6 +72,9 @@ final class OnInboundMessage
                 'last_message_at' => $now,
                 'status' => 'open',
                 'intent' => $intent ?? $conversation->intent,
+                // La confianza la pone la clasificación con contexto (ClassifyInboundMessage, cola `ai`): la de palabras
+                // del webhook sirve para las reglas de asignación, no para crear leads.
+                'intent_confidence' => null,
                 'awaiting_since' => $conversation->getAttribute('awaiting_since') ?? $now,
             ]);
             if (! $wasOpen) {
@@ -85,12 +95,14 @@ final class OnInboundMessage
                 ]);
             }
 
-            $assignee = $this->assign->auto($conversation);
+            // Familia, amigos, equipo y proveedores (ContactRelationship): sin asignación automática ni aviso al equipo,
+            // y el agente de ventas no les responde. Un mensaje que suena personal tampoco despierta al agente.
+            $assignee = $business ? $this->assign->auto($conversation) : null;
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'inbound', $assignee));
             if ($assignee !== null) {
                 $this->push->notify($workspace->id, $assignee, __('Nuevo mensaje en la bandeja'), '/w/'.$workspace->publicId().'/bandeja/'.$conversation->publicId());
             }
-            if (in_array($conversation->ai_mode, ['assist', 'auto'], true) && $intent !== 'optout') {
+            if ($business && in_array($conversation->ai_mode, ['assist', 'auto'], true) && ! in_array($intent, ['optout', 'personal'], true)) {
                 RunConversationAgent::dispatch($workspace->id, $conversation->id, $message->id);
             }
         });

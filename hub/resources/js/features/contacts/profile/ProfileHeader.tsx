@@ -20,6 +20,7 @@ import type { Business } from '../business';
 import { errorMessage } from '../errors';
 import { CONSENT_CHANNELS, addTag, rfmTone } from '../labels';
 import { TEMPERATURE_TONE } from '../list/ContactRows';
+import { RelationshipBadge } from '../RelationshipMenu';
 import { currentLead, nextAppointment, purchaseOutlook } from './insights';
 
 /**
@@ -79,6 +80,7 @@ export function ProfileHeader({
                             ) : null}
                         </p>
                         <div className="igr:mt-2.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
+                            <RelationshipBadge value={profile.relationship} />
                             {profile.lifecycle_stage ? <Badge variant="secondary">{t(`stages.${profile.lifecycle_stage}`, { defaultValue: profile.lifecycle_stage })}</Badge> : null}
                             {business.store && profile.rfm ? (
                                 <Tooltip content={t('contacts.profile.rfmScores', { r: profile.rfm.r ?? '—', f: profile.rfm.f ?? '—', m: profile.rfm.m ?? '—' })}>

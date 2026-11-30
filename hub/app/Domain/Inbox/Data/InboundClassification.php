@@ -6,12 +6,13 @@ namespace App\Domain\Inbox\Data;
 
 final class InboundClassification
 {
-    public const INTENTS = ['purchase', 'support', 'complaint', 'optout', 'other'];
+    /** `personal`: charla social (familia, amigos, saludos, planes): no es un cliente pidiendo algo (lote 0.4.2). */
+    public const INTENTS = ['purchase', 'support', 'complaint', 'optout', 'personal', 'other'];
 
     public const SENTIMENTS = ['positive', 'neutral', 'negative'];
 
     /**
-     * @param  'purchase'|'support'|'complaint'|'optout'|'other'  $intent
+     * @param  'purchase'|'support'|'complaint'|'optout'|'personal'|'other'  $intent
      * @param  'positive'|'neutral'|'negative'  $sentiment
      * @param  'heuristic'|'ai'  $source
      */

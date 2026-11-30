@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { useLeadSettings, useTeam } from './api';
 import { Board } from './Board';
+import { ChatLeadReviewNotice } from './ChatLeadReview';
 import { KpisTab } from './KpisTab';
 import { LeadDrawer } from './LeadDrawer';
 import { LeadList } from './LeadList';
@@ -20,7 +21,10 @@ type Tab = (typeof TABS)[number];
 
 export const CHANNELS = ['paid_google', 'paid_meta', 'paid_tiktok', 'ctwa', 'organic_search', 'organic_social', 'whatsapp', 'email', 'referral', 'direct', 'manual'];
 
-/** Leads (modulos.md M18): tablero por etapas, lista, indicadores y ajustes. `?lead=` abre el detalle. */
+/**
+ * Leads (modulos.md M18): tablero por etapas, lista, indicadores y ajustes. `?lead=` abre el detalle. Arriba del tablero
+ * y de la lista, lo que salió de los chats y conviene revisar (lote 0.4.2).
+ */
 export function LeadsPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -58,6 +62,7 @@ export function LeadsPage() {
                     </Button>
                 }
             />
+            {tab === 'tablero' || tab === 'lista' ? <ChatLeadReviewNotice /> : null}
             <Tabs value={tab} onValueChange={(v) => set('tab', v === 'tablero' ? null : v)}>
                 <TabsList>
                     {tabs.map((k) => (

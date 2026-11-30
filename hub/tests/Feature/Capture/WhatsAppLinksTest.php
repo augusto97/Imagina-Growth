@@ -27,6 +27,9 @@ require_once __DIR__.'/CaptureFixtures.php';
 uses(MessagingFixtures::class);
 
 beforeEach(function () {
+    // Ana existe desde antes de los mensajes: los datos se crean una hora antes del reloj de la prueba (con la hora
+    // real, desde el 30 de noviembre de 2026 Ana quedaba «creada» después del mensaje y contaba como contacto nuevo).
+    $this->travelTo(CarbonImmutable::parse('2026-11-30 09:00', 'America/Bogota'));
     $this->setUpMessaging(); // WhatsApp oficial +57 300 0000000 y Ana (+57 300 123 4567) con consentimiento
     $this->travelTo(CarbonImmutable::parse('2026-11-30 10:00', 'America/Bogota'));
     Queue::fake([ExtractLeadBrief::class, QualifyLeadWithAi::class, RescoreLeadHistory::class]);

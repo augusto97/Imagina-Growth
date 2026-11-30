@@ -1,4 +1,5 @@
-import { ArrowLeft, Bot, Check, CheckCheck, Clock, Hand, PanelRight, SlidersHorizontal, Smartphone, Sparkles, StickyNote, UserRound } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Bot, Check, CheckCheck, Clock, Hand, Heart, PanelRight, SlidersHorizontal, Smartphone, Sparkles, StickyNote, UserCheck, UserRound } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -13,11 +14,13 @@ import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { useConversation, useConversationActions, useInboxAgents } from './api';
+import { RELATIONSHIP_ICON, RelationshipMenu, useMarkRelationship } from '@/features/contacts/RelationshipMenu';
+import { MAYBE_PERSONAL_LABEL, type Relationship, isNonBusiness } from '@/features/contacts/relationship';
+import { inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
 import { Composer } from './Composer';
 import { ChannelIcon } from './ChannelIcon';
 import { composerMode, dayKey, formatLeft, initials, parseLabels, windowLeft } from './lib';
-import type { AiMode, ChatMessage, ConversationDetail, ConversationStatus } from './types';
+import type { AiMode, ChatMessage, ContactPanelData, ConversationDetail, ConversationStatus } from './types';
 
 /** El chat de una conversación: cabecera con la ventana en palabras, asignación, IA y etiquetas; mensajes; notas internas; y el editor. */
 export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: () => void; onTogglePanel: () => void }) {
@@ -61,7 +64,14 @@ export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: ()
     return (
         <div className="igr:flex igr:h-full igr:min-h-0 igr:flex-col">
             <ChatHeader c={c} onBack={onBack} onTogglePanel={onTogglePanel} showNotes={showNotes} onToggleNotes={() => setShowNotes((v) => !v)} />
-            <AiBanner c={c} />
+            {isNonBusiness(c.contact?.relationship) ? (
+                <PersonalBanner c={c} />
+            ) : (
+                <>
+                    <MaybePersonalBanner c={c} />
+                    <AiBanner c={c} />
+                </>
+            )}
             <div className="igr:relative igr:flex igr:min-h-0 igr:flex-1">
                 <Messages messages={c.messages} />
                 {showNotes ? <NotesPane c={c} /> : null}
@@ -89,7 +99,17 @@ function ChatHeader({
     const seesAll = useCan('viewAllContacts');
     const actions = useConversationActions(workspace.id, c.id);
     const agents = useInboxAgents(workspace.id);
-    const [labels, setLabels] = useState(c.labels.join(', '));
+    // Si el perfil del contacto ya se cargó, se sabe si tiene un lead abierto (marcarlo como personal lo saca del embudo).
+    const panel = useQueryClient().getQueryData<ContactPanelData>(inboxKeys.panel(workspace.id, c.id));
+    const joined = c.labels.join(', ');
+    const [labels, setLabels] = useState(joined);
+    // Si las etiquetas cambian por fuera (otra persona, o «Parece una charla personal» quita `posible_personal`), el campo
+    // las toma: si no, al salir del campo volvería a guardar las de antes.
+    const [seen, setSeen] = useState(joined);
+    if (seen !== joined) {
+        setSeen(joined);
+        setLabels(joined);
+    }
     // Celular: la asignación, la IA y las etiquetas van plegadas para dejarle la pantalla a los mensajes.
     const [tools, setTools] = useState(false);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
@@ -160,6 +180,7 @@ function ChatHeader({
                         ))}
                     </Select>
                 </label>
+                {c.contact ? <RelationshipMenu contactId={c.contact.id} value={c.contact.relationship} hasOpenLead={Boolean(panel?.lead)} align="start" className="igr:h-8 igr:text-xs" /> : null}
                 <AiModeSwitch value={c.ai_mode} onChange={(mode) => actions.update.mutate({ ai_mode: mode }, { onError: fail })} />
                 <Input
                     aria-label={t('inbox.chat.labels')}
@@ -205,6 +226,72 @@ function AiModeSwitch({ value, onChange }: { value: AiMode; onChange: (mode: AiM
                 ))}
             </div>
             <HelpTip content={t('inbox.ai.help')} label={t('inbox.ai.helpLabel')} />
+        </div>
+    );
+}
+
+/**
+ * Un chat de familia, amigos, equipo o proveedores (lote 0.4.2): qué deja de pasar (lead, IA, marketing, métricas) y
+ * cómo quitar la marca.
+ */
+function PersonalBanner({ c }: { c: ConversationDetail }) {
+    const { t } = useTranslation();
+    const { mark, pending } = useMarkRelationship();
+    const relationship = c.contact?.relationship;
+    if (!c.contact || !isNonBusiness(relationship)) return null;
+    const contactId = c.contact.id;
+    return (
+        <div className="igr:border-b igr:px-3 igr:py-2 igr:md:px-4">
+            <Callout
+                tone="neutral"
+                icon={RELATIONSHIP_ICON[relationship]}
+                title={t('inbox.personal.title', { relationship: t(`contacts.relationship.value.${relationship}`) })}
+                action={
+                    <Button size="sm" variant="outline" loading={pending} onClick={() => mark(contactId, null)}>
+                        {t('contacts.relationship.clear')}
+                    </Button>
+                }
+            >
+                {t('inbox.personal.body')}
+            </Callout>
+        </div>
+    );
+}
+
+/**
+ * La IA leyó el chat como charla de familia o amigos (`posible_personal`) y el contacto no está marcado: se pregunta
+ * una vez, con un clic para cada respuesta; las dos quitan la etiqueta.
+ */
+function MaybePersonalBanner({ c }: { c: ConversationDetail }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const actions = useConversationActions(workspace.id, c.id);
+    const { mark, pending } = useMarkRelationship();
+    if (!c.contact || (c.contact.relationship ?? null) !== null || !c.labels.includes(MAYBE_PERSONAL_LABEL)) return null;
+    const contactId = c.contact.id;
+    const answer = (relationship: Relationship) =>
+        mark(contactId, relationship, () => actions.update.mutate({ labels: c.labels.filter((l) => l !== MAYBE_PERSONAL_LABEL) }));
+    return (
+        <div className="igr:border-b igr:px-3 igr:py-2 igr:md:px-4">
+            <Callout
+                tone="info"
+                icon={Heart}
+                title={t('inbox.personal.maybeTitle')}
+                action={
+                    <div className="igr:flex igr:flex-wrap igr:gap-2">
+                        <Button size="sm" variant="outline" disabled={pending} onClick={() => answer('personal')}>
+                            <Heart aria-hidden />
+                            {t('inbox.personal.maybeYes')}
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={pending} onClick={() => answer('customer')}>
+                            <UserCheck aria-hidden />
+                            {t('inbox.personal.maybeNo')}
+                        </Button>
+                    </div>
+                }
+            >
+                {t('inbox.personal.maybeBody')}
+            </Callout>
         </div>
     );
 }

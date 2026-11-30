@@ -41,7 +41,7 @@ final class InboxSettingsController
         $data = $request->validate([
             'auto_assign' => ['required', 'boolean'],
             'rules' => ['present', 'array', 'max:30'],
-            'rules.*.intent' => ['nullable', Rule::in(['purchase', 'support', 'complaint', 'other'])],
+            'rules.*.intent' => ['nullable', Rule::in(['purchase', 'support', 'complaint', 'personal', 'other'])],
             'rules.*.label' => ['nullable', 'string', 'max:32'],
             'rules.*.user' => ['required', 'string', 'max:40'],
         ]);

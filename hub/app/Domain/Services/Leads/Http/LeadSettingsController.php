@@ -45,6 +45,7 @@ final class LeadSettingsController
             'alerts' => $s->alertRules(),
             'assignment' => $s->assignmentRules(),
             'whatsapp_leads' => $s->whatsapp_leads,
+            'chat_leads' => $s->chatLeads(),
             'ai_qualify' => $s->ai_qualify,
             'ai_brief' => $s->ai_brief,
             'assistant' => $s->assistantRules(),
@@ -85,6 +86,7 @@ final class LeadSettingsController
             'assignment' => ['sometimes', 'array'],
             'assignment.mode' => ['sometimes', Rule::in(['round_robin', 'rules', 'none'])],
             'whatsapp_leads' => ['sometimes', 'boolean'],
+            'chat_leads' => ['sometimes', Rule::in(LeadSettings::CHAT_LEADS)],
             'ai_qualify' => ['sometimes', 'boolean'],
             'ai_brief' => ['sometimes', 'boolean'],
             'assistant' => ['sometimes', 'array'],
@@ -135,6 +137,13 @@ final class LeadSettingsController
                 $s->{$flag} = (bool) $data[$flag];
             }
         }
+        // «Crear leads de los chats» (lote 0.4.2) manda; el booleano de antes queda en sincronía.
+        if (array_key_exists('chat_leads', $data)) {
+            $s->chat_leads = (string) $data['chat_leads'];
+        } elseif (array_key_exists('whatsapp_leads', $data)) {
+            $s->chat_leads = $data['whatsapp_leads'] ? ($s->chatLeads() === 'off' ? 'auto' : $s->chatLeads()) : 'off';
+        }
+        $s->whatsapp_leads = $s->chatLeads() !== 'off';
         $s->workspace_id = $ws->id;
         $s->save();
 

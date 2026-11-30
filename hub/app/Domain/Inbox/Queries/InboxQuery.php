@@ -10,6 +10,7 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
@@ -46,9 +47,14 @@ final class InboxQuery
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
     {
-        $base = fn (): Builder => $this->visible(Conversation::query(), $userId, $seesAll);
-        $query = $base();
-        match ($f['view'] ?? 'all') {
+        // Familia, amigos, equipo y proveedores (ContactRelationship) van aparte, en «Personales»: no cuentan en «Sin
+        // asignar», «Mías» ni «No leídas» (lote 0.4.2).
+        $all = fn (): Builder => $this->visible(Conversation::query(), $userId, $seesAll);
+        $base = fn (): Builder => $all()->where(fn (Builder $q) => $q->whereNotIn('contact_id', ContactRelationship::nonBusinessIds()));
+        $personal = fn (): Builder => $all()->whereIn('contact_id', ContactRelationship::nonBusinessIds());
+        $view = $f['view'] ?? 'all';
+        $query = $view === 'personal' ? $personal() : $base();
+        match ($view) {
             'mine' => $query->where('assignee_id', $userId),
             'unassigned' => $query->whereNull('assignee_id'),
             'ai' => $query->whereIn('ai_mode', ['assist', 'auto']),
@@ -91,6 +97,7 @@ final class InboxQuery
             'mine' => $base()->where('status', 'open')->where('assignee_id', $userId)->count(),
             'unassigned' => $base()->where('status', 'open')->whereNull('assignee_id')->count(),
             'unread' => $base()->where('status', 'open')->where('unread_count', '>', 0)->count(),
+            'personal' => $personal()->where('status', 'open')->where('unread_count', '>', 0)->count(),
         ];
 
         /** @var list<array<string, mixed>> $data */
@@ -236,7 +243,7 @@ final class InboxQuery
 
         return [
             'id' => $c->publicId(),
-            'contact' => $contact === null ? null : ['id' => $contact->publicId(), 'name' => self::name($contact, $channel)],
+            'contact' => $contact === null ? null : ['id' => $contact->publicId(), 'name' => self::name($contact, $channel), 'relationship' => $contact->getAttribute('relationship')],
             'channel' => $channel->value,
             'window_state' => $state,
             'human_agent_until' => $state === ConversationWindow::HUMAN_AGENT ? $c->last_inbound_at?->copy()->addDays(ConversationWindow::HUMAN_AGENT_DAYS)->toIso8601String() : null,
