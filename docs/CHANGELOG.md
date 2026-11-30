@@ -1,5 +1,24 @@
 # Historial de la especificación y de las fases
 
+## 2026-11-30 — Versión 0.5.0: la Base de conocimiento del agente
+
+Se instala con el botón de actualizar; las migraciones nuevas corren solas (los temas y las políticas del agente pasan a
+la ficha sin perderse). Sin cambios en el contrato de eventos. Nueva dependencia de producción: `smalot/pdfparser`.
+
+En Conversaciones → Agente con IA → **Lo que sabe** (docs/inteligencia.md §6.8, modulos.md M11):
+- **Ficha del negocio:** qué haces, lo que ofreces con precios «desde», envíos o sedes, horarios, contacto, pagos,
+  cambios y garantías, preguntas frecuentes cortas y otras políticas. El agente la tiene siempre presente, en la caché
+  de prompts (a una décima del precio), con un medidor de hasta 3.000 palabras.
+- **Biblioteca:** preguntas y respuestas, textos, archivos (PDF, Word, TXT o MD hasta 10 MB) y páginas web (por URL o
+  «Importar de mi web» desde el sitemap del sitio conectado). Se leen en la cola, se parten en trozos con su título y
+  el agente busca solo lo que necesita con `search_knowledge` (búsqueda por palabras sin tildes ni plurales, sin costo
+  por consulta); listo para sumar vectores más adelante (`KnowledgeRetriever`).
+- **Reglas:** primero la ficha, luego la biblioteca; si no lo encuentra, lo dice, ofrece pasar con una persona y la
+  pregunta queda en **Preguntas sin responder** (sin datos personales), que se responden una vez y entran a la
+  biblioteca. Las cifras siguen validadas contra la ficha y los trozos.
+- **Probar el agente** muestra de qué fuentes salió cada respuesta.
+- Topes por plan: 200 fuentes y 300.000 palabras por defecto.
+
 ## 2026-11-30 — Versión 0.4.3: arreglo urgente de las conexiones a los sitios de los clientes
 
 Se instala con el botón de actualizar.
