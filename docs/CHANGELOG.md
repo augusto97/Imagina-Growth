@@ -1,5 +1,24 @@
 # Historial de la especificación y de las fases
 
+## 2026-11-30 — Versión 0.4.2: familiares y amigos no son leads
+
+Se instala con el botón de actualizar; las migraciones nuevas corren solas. Sin cambios en el contrato de eventos.
+
+- **«¿Quién es?»:** cada contacto se marca como cliente, familia o amigo, equipo o proveedor desde la conversación de la
+  bandeja, el perfil, el lead («No es un lead») o en lote (las elegidas de la lista o pegando números). Se puede deshacer.
+- **Un contacto que no es cliente** no crea leads desde los chats, el agente con IA no le responde ni sugiere, no recibe
+  marketing (sí lo transaccional, como su cita), no cuenta en «Sin asignar» ni en las métricas, y va a la vista
+  «Personales» de la bandeja. Su lead abierto sale del embudo sin contar como perdido. Formularios, cotizaciones, citas
+  y leads de anuncios que llene esa persona sí crean lead: son pedidos explícitos.
+- **Clasificación con contexto:** intención nueva «personal» (charla social); la IA lee las últimas líneas del chat y lo
+  que se sabe del contacto, y sin IA ya no cuentan como compra palabras de todos los días («vale», «quiero», «tienen»):
+  solo frases claras («¿cuánto cuesta?», «precio», «quiero comprar»…). Si parece charla personal, la bandeja pregunta
+  «¿Es familia o amigo?» (nunca lo marca sola).
+- **Leads desde los chats:** solo con intención de compra y confianza alta, y en Leads → Ajustes «Crear leads de los
+  chats»: automáticamente, sugerírmelos para confirmar o nunca.
+- **Limpieza:** arriba del tablero de Leads, «Revisa N leads que salieron de chats y podrían no serlo», con «No son
+  leads» en lote.
+
 ## 2026-11-27 — Versión 0.4.1: «Pregúntale a la IA» funciona en producción
 
 Se instala con el botón de actualizar.
