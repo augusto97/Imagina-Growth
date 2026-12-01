@@ -1,5 +1,24 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-01 — WP-CLI 3 en la tienda de prueba
+
+Sin cambios en el plugin, el hub ni el contrato de eventos. Cierra lo pendiente de la 0.8.0.
+
+- **Qué pasaba:** WP-CLI 3.0 cambió el contexto por defecto de `cli` a `auto`, que corre `wp plugin` y `wp theme` como
+  en el admin (dispara `admin_init`). WooCommerce recién instalado guarda 30 s la marca `_wc_activation_redirect` y, en
+  `admin_init`, redirige a su asistente y hace `exit`. El `wp plugin activate imagina-growth-connector` que venía justo
+  después terminaba ahí, con 0 y sin decir nada, antes de activar el plugin: por eso luego faltaba `wp igr`. No era el
+  enlace simbólico ni la forma de registrar el comando: ya activado, `wp igr` funciona igual con la 2.12.0 y la 3.0.0.
+- **CI:** la prueba de punta a punta corre con las dos versiones (`wp-cli`: `2.12.0` y `latest`, hoy la 3.0.0) y ya
+  no hay versión fija. La tienda de prueba borra esa marca al instalar WooCommerce y comprueba con
+  `wp option get active_plugins` que el connector quedó activo: un `wp plugin` que sale así devuelve 0, y sin esa
+  revisión el error salía después y apuntaba al plugin.
+- **Desarrollo local:** `infra/wordpress/igr-setup.sh` también borra la marca; con WP-CLI 3 fallaba igual.
+- Con WP-CLI 3, al activar WooCommerce sale un `WordPress database error … wp_woocommerce_attribute_taxonomies doesn't
+  exist`: es de WooCommerce (lee sus tablas en el contexto del admin antes de crearlas) y no afecta.
+- Probado con WordPress 7.1.5 (es_CO), WooCommerce 11.3.1 y PHP 8.3, corriendo los pasos tal como están en `ci.yml`: la
+  tienda se arma y las 21 pruebas de Playwright pasan con WP-CLI 2.12.0 y con la 3.0.0.
+
 ## 2026-12-01 — Versión 0.8.0: la bandeja y el agente con IA trabajan juntos
 
 Se instala con el botón de actualizar; la migración nueva corre sola y pasa los ajustes de antes a los nuevos. Sin
@@ -35,7 +54,8 @@ En la bandeja:
   no se medía); cuando la IA pasaba un chat no lo asignaba ni avisaba a nadie.
 
 En el CI: la prueba de punta a punta de la tienda corre con WP-CLI 2.12.0 fijo. Con WP-CLI 3.0.0 el comando `wp igr`
-no quedaba registrado al activar el plugin en la tienda de prueba **[pendiente: revisar el plugin con WP-CLI 3.0]**.
+no quedaba registrado al activar el plugin en la tienda de prueba **[resuelto: no era el plugin; ver «WP-CLI 3 en la
+tienda de prueba», arriba]**.
 
 ## 2026-12-01 — Versión 0.7.0: el agente busca por significado en su biblioteca
 

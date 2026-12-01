@@ -225,9 +225,15 @@ jobs:
       - name: Los paquetes compilados del connector están al día
         run: git diff --exit-code -- ../connector/assets
 
+  # Con la última 2.x de WP-CLI y con la más reciente (3.x desde el 1 de diciembre de 2026): el connector trae comandos
+  # `wp igr` y la tienda de prueba se arma con WP-CLI, así que las dos tienen que funcionar.
   tracker-e2e:
-    name: Tracker · Playwright contra WooCommerce real y hub simulado
+    name: Tracker · Playwright contra WooCommerce real y hub simulado (WP-CLI ${{ matrix.wp-cli }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        wp-cli: ["2.12.0", "latest"]
     services:
       mariadb:
         image: mariadb:11.4
@@ -247,25 +253,31 @@ jobs:
           php-version: "8.3"
           extensions: mysqli, sodium, zip, intl
           coverage: none
-          tools: composer:v2, wp-cli:2.12.0
+          tools: composer:v2, wp-cli:${{ matrix.wp-cli }}
       # setup-php a veces no logra bajar WP-CLI («Could not setup wp-cli»; pasó al publicar la 0.4.2): sin esto la tienda
-      # de prueba no se arma y la publicación se frena por algo ajeno al código. Se baja el phar oficial con reintentos.
-      # Versión fija: con WP-CLI 3.0.0 (la que trajo el CI el 1 de diciembre de 2026) la tienda de prueba no registra `wp igr` al
-      # activar el plugin; hasta revisar esa compatibilidad, la prueba corre con la 2.12.0, con la que siempre pasó.
-      - name: WP-CLI 2.12.0 (si setup-php no pudo instalarlo o instaló otra)
+      # de prueba no se arma y la publicación se frena por algo ajeno al código. Se baja el phar oficial con reintentos y
+      # se comprueba que corre la versión de la matriz.
+      - name: WP-CLI ${{ matrix.wp-cli }} (si setup-php no pudo instalarlo o instaló otra)
         env:
-          WP_CLI_VERSION: "2.12.0"
+          WP_CLI_VERSION: ${{ matrix.wp-cli }}
         run: |
-          if ! command -v wp >/dev/null 2>&1 || ! wp --version --allow-root 2>/dev/null | grep -q "WP-CLI ${WP_CLI_VERSION}$"; then
+          if [ "$WP_CLI_VERSION" = latest ]; then
+            url=https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+            ok() { command -v wp >/dev/null 2>&1; }
+          else
+            url="https://github.com/wp-cli/wp-cli/releases/download/v${WP_CLI_VERSION}/wp-cli-${WP_CLI_VERSION}.phar"
+            ok() { wp --version --allow-root 2>/dev/null | grep -qx "WP-CLI ${WP_CLI_VERSION}"; }
+          fi
+          if ! ok; then
             for i in 1 2 3 4; do
-              curl -fsSL -o /tmp/wp-cli.phar "https://github.com/wp-cli/wp-cli/releases/download/v${WP_CLI_VERSION}/wp-cli-${WP_CLI_VERSION}.phar" && break
+              curl -fsSL -o /tmp/wp-cli.phar "$url" && break
               sleep $((i * 5))
             done
             php /tmp/wp-cli.phar --info >/dev/null
             sudo install -m 0755 /tmp/wp-cli.phar /usr/local/bin/wp
           fi
           wp --info --allow-root | head -3
-          wp --version --allow-root | grep -q "WP-CLI ${WP_CLI_VERSION}$"
+          ok
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -290,8 +302,16 @@ jobs:
           wp core install --path="$WP_DIR" --url=http://127.0.0.1:8080 --title="Tienda E2E" --admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email --allow-root
           wp rewrite structure '/%postname%/' --path="$WP_DIR" --allow-root
           wp plugin install woocommerce --activate --path="$WP_DIR" --allow-root
+          # WooCommerce recién instalado guarda 30 s la marca `_wc_activation_redirect` para llevar al dueño a su asistente.
+          # WP-CLI 3 corre `wp plugin` y `wp theme` en el contexto del admin (`--context=auto`; en la 2.x era `cli`): con la
+          # marca, `admin_init` redirige y hace `exit`, y el comando sale con 0 sin hacer nada ni decir nada (así el
+          # connector no se activaba y faltaba `wp igr`). La tienda de prueba no necesita el asistente.
+          wp transient delete _wc_activation_redirect --path="$WP_DIR" --allow-root
           ln -s "$GITHUB_WORKSPACE/connector" "$WP_DIR/wp-content/plugins/imagina-growth-connector"
           wp plugin activate imagina-growth-connector --path="$WP_DIR" --allow-root
+          # Un `exit` en el contexto del admin no cambia el código de salida: se confirma con un comando que no lo carga.
+          wp option get active_plugins --format=json --path="$WP_DIR" --allow-root | grep -q imagina-growth-connector \
+            || { echo "::error::El connector no quedó activo: «wp plugin activate» terminó sin activarlo (¿un plugin que redirige en admin_init?)"; exit 1; }
           wp igr demo-store --customers=40 --orders=80 --months=3 --path="$WP_DIR" --allow-root
       - name: Navegador
         working-directory: tracker

@@ -12,6 +12,10 @@ if ! wp core is-installed 2>/dev/null; then
   wp option update timezone_string America/Bogota
 fi
 wp plugin install woocommerce --activate
+# WooCommerce recién instalado guarda 30 s una marca para llevar a su asistente. Con WP-CLI 3, `wp plugin` corre en el
+# contexto del admin: con esa marca WooCommerce redirige y hace `exit`, y `wp plugin activate` de abajo termina sin
+# error y sin activar el connector. Se borra la marca (si ya no está, solo avisa).
+wp transient delete _wc_activation_redirect
 wp option update woocommerce_currency COP
 wp option update woocommerce_default_country CO:CAL
 wp plugin activate imagina-growth-connector
