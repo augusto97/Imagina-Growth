@@ -7,7 +7,12 @@ import type { Brief, Temperature } from '@/features/leads/types';
 export type ConversationStatus = 'open' | 'pending' | 'closed';
 export type AiMode = 'off' | 'assist' | 'auto';
 /** `personal`: los chats de familia, amigos, equipo y proveedores, que no están en las demás vistas (lote 0.4.2). */
-export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai' | 'personal';
+export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai' | 'needs_person' | 'personal';
+/**
+ * Por qué la IA no sigue los ajustes del agente en un chat (0.8.0): `person` alguien eligió el modo de este chat,
+ * `team` el equipo está escribiendo (vuelve en `ai_resume_at` o al cerrar), `handoff` la IA lo pasó a una persona.
+ */
+export type AiHold = 'person' | 'team' | 'handoff' | null;
 /** `personal`: charla de familia o amigos (no crea leads ni la atiende la IA). */
 export type Intent = 'purchase' | 'support' | 'complaint' | 'optout' | 'personal' | 'other';
 /** Canal de la conversación (Messenger e Instagram desde la Fase 5). */
@@ -27,6 +32,8 @@ export interface ConversationSummary {
     labels: string[];
     intent: Intent | null;
     ai_mode: AiMode;
+    ai_hold?: AiHold;
+    ai_resume_at?: string | null;
     handoff_reason: string | null;
     unread_count: number;
     last_message_at: string | null;
@@ -54,7 +61,7 @@ export interface ConversationList {
     data: ConversationSummary[];
     next_before: string | null;
     /** `personal`: chats personales abiertos con mensajes sin leer (no cuentan en las demás). */
-    counts: { mine: number; unassigned: number; unread: number; personal?: number };
+    counts: { mine: number; unassigned: number; unread: number; personal?: number; needs_person?: number };
     /** Las cuentas que conversan, para avisar si alguna hay que reconectarla. */
     accounts?: InboxAccount[];
 }
@@ -91,7 +98,24 @@ export interface ConversationNote {
     id: string;
     body: string;
     author: string | null;
+    /** La dejó la IA al pasar el chat a una persona (el resumen para el equipo). */
+    by_ai?: boolean;
     at: string | null;
+}
+
+/** La historia del chat entre los mensajes (0.8.0): traspasos, pausas de la IA, asignaciones, cierres. */
+export interface ChatEvent {
+    id: number;
+    kind: 'handoff' | 'ai_mode' | 'assigned' | 'unassigned' | 'status';
+    at: string;
+    actor: { kind: 'ai' | 'system' | 'user' | 'phone'; name: string | null };
+    data: { reason?: string; mode?: string; to?: string; user?: string };
+}
+
+/** Si la IA va a responder un chat que espera y a qué hora, o si ahora atiende el equipo (0.8.0). */
+export interface AiStatus {
+    reply_at: string | null;
+    team_hours: boolean;
 }
 
 /** El número de la conversación y lo que puede mandar (ChannelCapabilities del hub). */
@@ -110,6 +134,12 @@ export interface ConversationDetail extends ConversationSummary {
     messages: ChatMessage[];
     has_more: boolean;
     notes: ConversationNote[];
+    /** Lo que la IA le dejó al equipo al pasarle el chat. */
+    handoff_summary?: string | null;
+    ai_status?: AiStatus;
+    /** La respuesta que sugiere la IA para el último mensaje, si nadie lo respondió todavía. */
+    ai_suggestion?: { id: string; text: string; flagged: boolean } | null;
+    events?: ChatEvent[];
 }
 
 export interface ContactPanelData {

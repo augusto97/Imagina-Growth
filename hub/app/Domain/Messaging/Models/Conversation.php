@@ -24,13 +24,16 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonInterface|null $last_outbound_at
  * @property string|null $assignee_id
  * @property list<string>|null $labels
- * @property string $ai_mode
+ * @property string $ai_mode off | assist | auto: lo que hace la IA en este chat ahora
+ * @property string|null $ai_hold por qué no sigue los ajustes del agente (0.8.0): person | team | handoff; null: los sigue
+ * @property CarbonInterface|null $ai_resume_at con `ai_hold = team`: desde cuándo la IA puede volver (null: al cerrar el chat)
  * @property int $unread_count
  * @property CarbonInterface|null $last_message_at
  * @property CarbonInterface|null $resolved_at
  * @property int|null $first_response_seconds
  * @property string|null $intent
  * @property string|null $handoff_reason
+ * @property string|null $handoff_summary lo que la IA le dejó al equipo al pasarle el chat (cifrado, 0.8.0)
  * @property CarbonInterface|null $opened_at
  * @property CarbonInterface|null $awaiting_since
  * @property float|null $intent_confidence confianza de la intención con contexto (ClassifyInboundMessage, lote 0.4.2)
@@ -42,8 +45,10 @@ class Conversation extends Model
 
     public const ID_PREFIX = 'cnv';
 
-    protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'labels', 'ai_mode', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
-        'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'lead_suggested_at', 'handoff_reason', 'opened_at', 'awaiting_since'];
+    protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'labels', 'ai_mode', 'ai_hold', 'ai_resume_at', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
+        'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since'];
+
+    protected $hidden = ['handoff_summary'];
 
     protected function casts(): array
     {
@@ -56,6 +61,8 @@ class Conversation extends Model
             'resolved_at' => 'datetime',
             'opened_at' => 'datetime',
             'awaiting_since' => 'datetime',
+            'ai_resume_at' => 'datetime',
+            'handoff_summary' => 'encrypted',
             'lead_suggested_at' => 'datetime',
             'intent_confidence' => 'float',
             'unread_count' => 'integer',

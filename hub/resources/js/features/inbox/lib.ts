@@ -1,6 +1,6 @@
 import { itemVisible, navContext } from '@/components/layout/nav';
 import type { Workspace } from '@/api/types';
-import type { ConversationSummary, InboxAccount, QuickReply } from './types';
+import type { ChatEvent, ChatMessage, ConversationSummary, InboxAccount, QuickReply } from './types';
 
 /* Lógica pura de la bandeja (probada con Vitest). */
 
@@ -123,4 +123,106 @@ export function dayKey(iso: string | null, timeZone?: string): string {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
     return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
+/**
+ * Qué hace la IA en este chat, para la barra de arriba del chat (0.8.0):
+ * - `handoff`: la IA lo pasó a una persona; `team`: tu equipo lo atiende y la IA está en pausa.
+ * - `auto`: la IA responde; `assist`: te sugiere respuestas; `off`: no lo atiende; `agent_off`: el agente está apagado.
+ */
+export type AiChatState = 'handoff' | 'team' | 'auto' | 'assist' | 'off' | 'agent_off';
+
+export function aiChatState(c: Pick<ConversationSummary, 'ai_mode' | 'ai_hold'>, agentOn: boolean): AiChatState {
+    if (c.ai_hold === 'handoff') return 'handoff';
+    if (c.ai_hold === 'team') return 'team';
+    if (!agentOn) return 'agent_off';
+    if (c.ai_mode === 'auto') return 'auto';
+    if (c.ai_mode === 'assist') return 'assist';
+    return 'off';
+}
+
+/** Motivos del traspaso que tienen texto propio (los demás se leen como «necesita a una persona»). */
+const HANDOFF_REASONS = [
+    'asked_for_person',
+    'upset',
+    'ready_to_buy',
+    'booked',
+    'needs_person',
+    'sensitive',
+    'keyword',
+    'manual',
+    'unverified_numbers',
+    'ai_unavailable',
+    'window_closed',
+    'rate_limit',
+    'qualified_owner',
+    'qualified_seller',
+    'intent:complaint',
+] as const;
+
+/** La clave del motivo de un traspaso (`intent:complaint` → `complaint`; uno desconocido → `other`). */
+export function handoffReasonKey(reason: string | null | undefined): string {
+    if (!reason) return 'other';
+    if (!(HANDOFF_REASONS as readonly string[]).includes(reason)) return 'other';
+    return reason.replace('intent:', '');
+}
+
+/**
+ * Una línea de la historia del chat (0.8.0), como clave de traducción y sus valores: quién tomó el chat, cuándo la IA lo
+ * pasó a una persona o se pausó, cuándo se cerró. null: no se muestra.
+ */
+export function eventLine(e: ChatEvent): { key: string; values: Record<string, string> } | null {
+    const who = e.actor.kind === 'phone' ? 'phone' : (e.actor.name ?? '');
+    switch (e.kind) {
+        case 'handoff':
+            return e.actor.kind === 'ai'
+                ? { key: 'inbox.timeline.handoffAi', values: { reason: handoffReasonKey(e.data.reason) } }
+                : { key: 'inbox.timeline.handoffUser', values: { name: who } };
+        case 'ai_mode':
+            if (e.data.reason === 'team') return { key: e.actor.kind === 'phone' ? 'inbox.timeline.pausedPhone' : 'inbox.timeline.paused', values: { name: who } };
+            if (e.data.reason === 'resumed') return { key: 'inbox.timeline.resumed', values: {} };
+            if (e.actor.kind !== 'user') return null;
+            return { key: `inbox.timeline.mode_${e.data.mode === 'auto' || e.data.mode === 'assist' ? e.data.mode : 'off'}`, values: { name: who } };
+        case 'assigned':
+            if (!e.data.user) return null;
+            return e.actor.kind === 'user' && e.actor.name === e.data.user
+                ? { key: 'inbox.timeline.took', values: { name: e.data.user } }
+                : { key: 'inbox.timeline.assigned', values: { name: e.data.user } };
+        case 'unassigned':
+            return { key: 'inbox.timeline.unassigned', values: {} };
+        case 'status':
+            if (e.data.to === 'closed') return { key: 'inbox.timeline.closed', values: { name: who } };
+            if (e.data.to === 'pending') return { key: 'inbox.timeline.pending', values: { name: who } };
+            return null;
+        default:
+            return null;
+    }
+}
+
+export type TimelineItem = { type: 'message'; at: string; message: ChatMessage } | { type: 'event'; at: string; event: ChatEvent };
+
+/**
+ * Los mensajes y la historia del chat en orden. Con mensajes más viejos sin cargar, los eventos anteriores al primer
+ * mensaje cargado no se muestran (quedarían fuera de lugar).
+ */
+export function timeline(messages: readonly ChatMessage[], events: readonly ChatEvent[] | undefined, hasMore = false): TimelineItem[] {
+    const first = messages[0]?.at ?? null;
+    const items: TimelineItem[] = messages.map((m) => ({ type: 'message', at: m.at ?? '', message: m }));
+    for (const e of events ?? []) {
+        if (hasMore && first !== null && e.at < first) continue;
+        if (eventLine(e) === null) continue;
+        items.push({ type: 'event', at: e.at, event: e });
+    }
+    return items
+        .map((item, index) => ({ item, index, time: item.at ? new Date(item.at).getTime() : 0 }))
+        .sort((a, b) => a.time - b.time || a.index - b.index)
+        .map((x) => x.item);
+}
+
+/** Minutos que lleva el cliente esperando a una persona (null si no espera o si la IA lo está atendiendo). */
+export function waitingMinutes(c: Pick<ConversationSummary, 'awaiting_since' | 'status' | 'ai_mode' | 'ai_hold'>, now: Date = new Date()): number | null {
+    if (!c.awaiting_since || c.status === 'closed') return null;
+    // La IA responde sola (y nadie la pausó): el cliente no espera a una persona. Con «te sugiere», sí espera.
+    if (c.ai_mode === 'auto' && (c.ai_hold === null || c.ai_hold === undefined)) return null;
+    return Math.max(0, Math.floor((now.getTime() - new Date(c.awaiting_since).getTime()) / 60_000));
 }

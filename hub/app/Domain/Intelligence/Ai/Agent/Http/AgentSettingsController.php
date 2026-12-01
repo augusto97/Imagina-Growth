@@ -74,6 +74,15 @@ final class AgentSettingsController
             'handoff_rules.keywords.*' => ['string', 'max:40'],
             'handoff_rules.intents' => ['array'],
             'handoff_rules.intents.*' => [Rule::in(['complaint', 'support', 'purchase'])],
+            'handoff_rules.on_sale' => ['sometimes', 'boolean'],
+            'handoff_rules.on_booking' => ['sometimes', 'boolean'],
+            // Cuándo y a quién atiende (0.8.0). Las pantallas de antes mandaban el horario dentro de handoff_rules.hours.
+            'attention' => ['sometimes', 'array'],
+            'attention.when' => ['required_with:attention', Rule::in(AgentSettings::WHEN)],
+            'attention.wait_minutes' => ['sometimes', 'integer', 'between:1,120'],
+            'attention.instant_out_of_hours' => ['sometimes', 'boolean'],
+            'attention.who' => ['sometimes', Rule::in(AgentSettings::WHO)],
+            'attention.resume_hours' => ['sometimes', 'nullable', 'integer', 'between:1,168'],
             'handoff_rules.hours' => ['array'],
             'handoff_rules.hours.mode' => [Rule::in(['always', 'out_of_hours'])],
             'handoff_rules.hours.days' => ['array'],
@@ -104,7 +113,8 @@ final class AgentSettingsController
             'workspace_id' => $ws->id, 'enabled' => $data['enabled'], 'default_mode' => $data['default_mode'],
             'scope' => array_key_exists('scope', $data) ? $data['scope'] : $settings->scope, 'tone' => $data['tone'] ?? null,
             'persona_name' => array_key_exists('persona_name', $data) ? (trim((string) $data['persona_name']) ?: null) : $settings->persona_name,
-            'handoff_rules' => array_replace(AgentSettings::defaultHandoff(), (array) ($data['handoff_rules'] ?? [])),
+            'handoff_rules' => self::handoffRules($settings, (array) ($data['handoff_rules'] ?? [])),
+            'attention' => self::attentionRules($settings, $data),
             'discount_rules' => ['enabled' => (bool) ($data['discount_rules']['enabled'] ?? false), 'coupon_code' => $data['discount_rules']['coupon_code'] ?? null,
                 'min_subtotal' => $data['discount_rules']['min_subtotal'] ?? null, 'description' => $data['discount_rules']['description'] ?? null],
             'max_steps' => $data['max_steps'], 'updated_by' => $request->user()?->getAuthIdentifier(),
@@ -135,6 +145,7 @@ final class AgentSettingsController
 
         return response()->json([
             'id' => $turn->publicId(), 'status' => $turn->status, 'reply' => $turn->suggestion, 'handoff_reason' => $turn->handoff_reason,
+            'handoff_summary' => is_string($validation['handoff_summary'] ?? null) ? $validation['handoff_summary'] : null,
             'flagged' => $turn->flagged, 'tool_calls' => $turn->tool_calls ?? [], 'validation' => $validation, 'error' => $error,
             // Cuánto tardó y, para el administrador de la plataforma, cuánto costó (0.6.0).
             'latency_ms' => $turn->latency_ms,
@@ -143,6 +154,48 @@ final class AgentSettingsController
             // Las fuentes de la biblioteca que leyó esta respuesta («Lo que sabe»).
             'sources' => array_values((array) ($validation['sources'] ?? [])),
         ]);
+    }
+
+    /**
+     * Las reglas de traspaso que se guardan: palabras e intenciones opcionales, y pasar al equipo al decidir comprar o al
+     * agendar. Lo que no se manda queda como estaba.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private static function handoffRules(AgentSettings $settings, array $input): array
+    {
+        $current = $settings->handoffRules();
+        unset($current['hours'], $current['out_of_hours']);
+        $keywords = array_key_exists('keywords', $input)
+            ? array_values(array_unique(array_filter(array_map(fn ($k) => mb_substr(trim((string) $k), 0, 40), (array) $input['keywords']), fn ($k) => $k !== '')))
+            : $current['keywords'];
+
+        return [
+            'keywords' => $keywords,
+            'intents' => array_key_exists('intents', $input) ? array_values(array_unique(array_map('strval', (array) $input['intents']))) : $current['intents'],
+            'on_sale' => array_key_exists('on_sale', $input) ? (bool) $input['on_sale'] : (bool) $current['on_sale'],
+            'on_booking' => array_key_exists('on_booking', $input) ? (bool) $input['on_booking'] : (bool) $current['on_booking'],
+        ];
+    }
+
+    /**
+     * Cuándo y a quién atiende. Una pantalla de antes que solo manda el horario (`handoff_rules.hours.mode`) cambia
+     * «siempre» o «solo fuera del horario».
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{when: string, wait_minutes: int, instant_out_of_hours: bool, who: string, resume_hours: int|null}
+     */
+    private static function attentionRules(AgentSettings $settings, array $data): array
+    {
+        $current = $settings->attentionRules();
+        $input = (array) ($data['attention'] ?? []);
+        if (! isset($data['attention']) && isset($data['handoff_rules']['hours']['mode'])) {
+            $input = ['when' => $data['handoff_rules']['hours']['mode'] === 'out_of_hours' ? 'out_of_hours' : ($current['when'] === 'out_of_hours' ? 'always' : $current['when'])];
+        }
+        $merged = array_replace($current, array_intersect_key($input, $current));
+
+        return (new AgentSettings(['attention' => $merged]))->attentionRules();
     }
 
     private static function stringOrNull(mixed $value): ?string
@@ -158,14 +211,14 @@ final class AgentSettingsController
         foreach (AgentSettings::POLICY_KEYS as $key) {
             $policies[$key] = (string) ($profile[$key] ?? '');
         }
-        $handoff = array_replace(AgentSettings::defaultHandoff(), (array) ($s->handoff_rules ?? []));
-        $handoff['hours'] = array_replace(['mode' => 'always', 'days' => [1, 2, 3, 4, 5], 'start' => '08:00', 'end' => '18:00'], (array) ($handoff['hours'] ?? []));
+        $handoff = $s->handoffRules();
+        unset($handoff['hours'], $handoff['out_of_hours']);
         $discount = array_replace(['enabled' => false, 'coupon_code' => null, 'min_subtotal' => null, 'description' => null], (array) ($s->discount_rules ?? []));
 
         return [
             'enabled' => (bool) $s->enabled, 'default_mode' => $s->default_mode ?: 'off', 'scope' => $s->scope, 'tone' => $s->tone,
             'persona_name' => $s->persona_name,
-            'policies' => $policies, 'handoff_rules' => $handoff, 'discount_rules' => $discount, 'max_steps' => (int) ($s->max_steps ?: 6),
+            'policies' => $policies, 'handoff_rules' => $handoff, 'attention' => $s->attentionRules(), 'discount_rules' => $discount, 'max_steps' => (int) ($s->max_steps ?: 6),
             'updated_at' => $s->updated_at?->toIso8601String(),
         ];
     }

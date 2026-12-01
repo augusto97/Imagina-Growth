@@ -15,17 +15,22 @@ use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Cada entrante en la bandeja (M11): no leídos, reabre el ciclo si estaba
  * cerrada, intención del mensaje, adjuntos, asignación automática, aviso en
- * tiempo real y push a quien la atiende, y el agente de IA si la conversación lo
- * tiene encendido (cola `ai`).
+ * tiempo real y push a quien la atiende, y el agente de IA (cola `ai`).
+ *
+ * La IA (0.8.0, `AgentAttention`): el chat toma el modo de los ajustes del agente (a todos o solo a contactos nuevos)
+ * salvo que una persona lo haya elegido, el equipo esté escribiendo o la IA lo haya pasado a alguien; y el agente se
+ * despierta cuando le toca: en unos segundos, cuando se cumple la espera a que el equipo responda, o nunca si atiende
+ * solo fuera del horario y es horario del equipo.
  *
  * Corre dentro del webhook de Meta, así que la intención sale de las palabras
  * clave (`HeuristicInboundClassifier`, sin llamar al modelo): sirve para las reglas
@@ -58,15 +63,15 @@ final class OnInboundMessage
             $payload = (array) $message->payload;
             $text = (string) ($payload['text'] ?? '');
             $now = now();
-            $wasOpen = $conversation->status === 'open' && $conversation->getAttribute('opened_at') !== null;
+            // El ciclo sigue abierto si empezó y no se cerró. El estado no sirve para saberlo: quien guarda el mensaje
+            // (InboundHandler) ya dejó la conversación en `open`; el cierre deja `resolved_at`.
+            $wasOpen = $conversation->getAttribute('opened_at') !== null && $conversation->resolved_at === null;
 
             $contact = Contact::query()->find($conversation->contact_id);
             $business = ContactRelationship::contactIsBusiness($contact);
             $classified = $event->optedOutByKeyword || $text === '' ? null
                 : $this->classifier->classify($workspace->id, $text, ClassificationContext::for($conversation, $contact, $message->id));
             $intent = $event->optedOutByKeyword ? 'optout' : $classified?->intent;
-            // Nueva para la bandeja (sin historia): toma el modo de IA por defecto del agente.
-            $fresh = ! ConversationEvent::query()->where('conversation_id', $conversation->id)->exists();
             $conversation->forceFill([
                 'unread_count' => (int) $conversation->unread_count + 1,
                 'last_message_at' => $now,
@@ -80,12 +85,14 @@ final class OnInboundMessage
             if (! $wasOpen) {
                 $conversation->forceFill(['opened_at' => $now, 'resolved_at' => null, 'first_response_seconds' => null]);
             }
-            if ($fresh) {
-                $conversation->forceFill(['ai_mode' => self::defaultAiMode($workspace->id)]);
-            }
+            $settings = AgentSettings::current($workspace->id);
+            $resumed = AgentAttention::refresh($conversation, $contact, $settings, ! $wasOpen);
             $conversation->save();
             if (! $wasOpen) {
                 ConversationEvent::record($workspace->id, $conversation->id, 'opened', 'system');
+            }
+            if ($resumed) {
+                ConversationEvent::record($workspace->id, $conversation->id, 'ai_mode', 'system', ['mode' => $conversation->ai_mode, 'reason' => 'resumed']);
             }
             if (is_array($payload['media'] ?? null) && in_array($payload['type'] ?? '', ['image', 'audio', 'video', 'document', 'sticker'], true)) {
                 MessageAttachment::query()->create([
@@ -102,20 +109,10 @@ final class OnInboundMessage
             if ($assignee !== null) {
                 $this->push->notify($workspace->id, $assignee, __('Nuevo mensaje en la bandeja'), '/w/'.$workspace->publicId().'/bandeja/'.$conversation->publicId());
             }
-            if ($business && in_array($conversation->ai_mode, ['assist', 'auto'], true) && ! in_array($intent, ['optout', 'personal'], true)) {
-                RunConversationAgent::dispatch($workspace->id, $conversation->id, $message->id);
+            $delay = $business && ! in_array($intent, ['optout', 'personal'], true) ? AgentAttention::delay($conversation, $settings, $workspace) : null;
+            if ($delay !== null) {
+                RunConversationAgent::dispatch($workspace->id, $conversation->id, $message->id)->delay($delay);
             }
         });
-    }
-
-    /** Modo de IA de las conversaciones nuevas: el de los ajustes del agente, si está activo. */
-    public static function defaultAiMode(string $workspaceId): string
-    {
-        $row = DB::table('ai_agent_settings')->where('workspace_id', $workspaceId)->first(['enabled', 'default_mode']);
-        if ($row === null || ! (bool) $row->enabled) {
-            return 'off';
-        }
-
-        return in_array($row->default_mode, ['assist', 'auto'], true) ? (string) $row->default_mode : 'off';
     }
 }

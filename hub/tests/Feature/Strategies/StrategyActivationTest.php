@@ -210,11 +210,11 @@ it('agente de ventas y fuera de horario usan el mismo agente con distinto horari
     $this->channel('whatsapp');
     strategyActivate($this, 'ai_sales_agent');
     $settings = $this->inWs(fn () => AgentSettings::current($this->ws->id));
-    expect($settings->enabled)->toBeTrue()->and($settings->default_mode)->toBe('auto')->and($settings->handoff_rules['hours']['mode'])->toBe('always');
+    expect($settings->enabled)->toBeTrue()->and($settings->default_mode)->toBe('auto')->and($settings->attentionRules()['when'])->toBe('always');
 
     strategyActivate($this, 'after_hours');
     $settings = $this->inWs(fn () => AgentSettings::current($this->ws->id));
-    expect($settings->handoff_rules['hours'])->toMatchArray(['mode' => 'out_of_hours', 'start' => '08:00', 'end' => '18:00'])
+    expect($settings->attentionRules()['when'])->toBe('out_of_hours')->and($settings->handoff_rules)->not->toHaveKey('hours')
         ->and($this->actingAs($this->owner)->getJson($this->strategies('/ai_sales_agent'))->json('status'))->toBe('available');
     strategyPause($this, 'after_hours');
     expect($this->inWs(fn () => AgentSettings::current($this->ws->id))->enabled)->toBeFalse();

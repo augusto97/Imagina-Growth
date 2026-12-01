@@ -2,8 +2,11 @@
 
 use App\Domain\Commerce\Models\Cart;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentEvalCommand;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -164,15 +167,17 @@ it('en modo asistido deja la sugerencia cifrada y no envía nada', function () {
     expect(($this->in)(fn () => app(ConversationAgent::class)->suggest($this->conversation->fresh())))->toBe('Está en $141.000.');
 });
 
-it('no responde a una baja, a quien pide un asesor le pasa con una persona y respeta el límite por hora', function () {
+it('no responde a una baja, las palabras que el negocio eligió pasan con una persona y respeta el límite por hora', function () {
     $ai = FakeAiGateway::install();
     expect(agentRun($this, 'BAJA')->status)->toBe('blocked')->and($ai->requests)->toBe([])->and($this->dispatcher->dispatched)->toBe([]);
 
+    // Desde la 0.8.0 no hay palabras de fábrica (lo decide la IA leyendo el chat): las que guarda el negocio, siempre.
+    ($this->in)(fn () => AgentSettings::query()->whereKey($this->ws->id)->update(['handoff_rules' => json_encode(['keywords' => ['asesor'], 'intents' => []] + AgentSettings::defaultHandoff())]));
     $turn = agentRun($this, 'Quiero hablar con un asesor por favor');
     expect($turn->status)->toBe('handoff')->and($turn->handoff_reason)->toBe('keyword')->and($ai->requests)->toBe([])
         ->and($this->dispatcher->dispatched[0]->context['text'])->toContain('persona de nuestro equipo');
 
-    ($this->in)(fn () => Conversation::query()->whereKey($this->conversation->id)->update(['ai_mode' => 'auto', 'handoff_reason' => null]));
+    ($this->in)(fn () => Conversation::query()->whereKey($this->conversation->id)->update(['ai_mode' => 'auto', 'ai_hold' => null, 'handoff_reason' => null]));
     ($this->in)(function () {
         foreach (range(1, SalesAgent::MAX_TURNS_PER_HOUR) as $i) {
             AgentTurn::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $this->conversation->id, 'mode' => 'auto', 'status' => 'replied']);
@@ -183,33 +188,44 @@ it('no responde a una baja, a quien pide un asesor le pasa con una persona y res
     expect(agentRun($this, '¿Tienen brochas?')->handoff_reason)->toBe('rate_limit');
 });
 
-it('si el modelo pide pasar con un humano, la conversación queda sin IA y se avisa a la persona', function () {
-    FakeAiGateway::install()->callTool('handoff_to_human', ['reason' => 'queja por pedido'])->reply('Te comunico con una persona del equipo.');
-    $turn = agentRun($this, 'Tengo una pregunta legal sobre mi compra');
-    expect($turn->status)->toBe('handoff')->and($turn->handoff_reason)->toBe('queja por pedido')
-        ->and($this->conversation->fresh()->ai_mode)->toBe('off')->and($this->dispatcher->dispatched[0]->context['text'])->toBe('Te comunico con una persona del equipo.');
+it('si el modelo decide pasar con una persona: motivo, resumen como nota, asignación y aviso al equipo', function () {
+    $seller = $this->addMember($this->ws, WorkspaceRole::Agent);
+    app(InboxPresence::class)->heartbeat($this->ws->id, $seller->id, true);
+    FakeAiGateway::install()->callTool('handoff_to_human', ['reason' => 'upset', 'summary' => 'Su pedido 10683 llegó incompleto; quiere el galón que falta.'])
+        ->reply('Qué pena, Ana. Ya le paso tu caso a alguien del equipo para resolverlo.');
+    $turn = agentRun($this, 'Me llegó el pedido incompleto, qué mal servicio');
+    $c = $this->conversation->fresh();
+    expect($turn->status)->toBe('handoff')->and($turn->handoff_reason)->toBe('upset')
+        ->and($c->ai_mode)->toBe('off')->and($c->ai_hold)->toBe('handoff')->and($c->handoff_reason)->toBe('upset')
+        ->and($c->handoff_summary)->toBe('Su pedido 10683 llegó incompleto; quiere el galón que falta.')->and($c->awaiting_since)->not->toBeNull()
+        ->and($this->dispatcher->dispatched[0]->context['text'])->toBe('Qué pena, Ana. Ya le paso tu caso a alguien del equipo para resolverlo.');
+    // El resumen va cifrado (en la conversación y en la nota de la IA).
+    expect((string) DB::table('conversations')->where('id', $c->id)->value('handoff_summary'))->not->toContain('incompleto');
+    $note = ($this->in)(fn () => ConversationNote::query()->where('conversation_id', $c->id)->firstOrFail());
+    expect($note->user_id)->toBeNull()->and($note->body)->toContain('incompleto');
+    // Sin dueño, se asigna a quien está disponible; y le llega el aviso en la app.
+    expect($c->assignee_id)->toBe($seller->id)
+        ->and(DB::table('notices')->where('kind', 'conversation.handoff')->pluck('user_id')->all())->toBe([$seller->id]);
+    // Lo que escribió la IA queda como suyo en la bandeja (el autor de cada envío sale de estos eventos).
+    expect(($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->pluck('actor')->all()))->toBe(['ai']);
+    $detail = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/inbox/conversations/{$c->publicId()}")->assertOk();
+    expect($detail->json('handoff_summary'))->toContain('incompleto')->and($detail->json('ai_hold'))->toBe('handoff')
+        ->and(collect($detail->json('events'))->pluck('kind')->all())->toContain('handoff')
+        ->and(collect($detail->json('notes'))->first()['by_ai'])->toBeTrue();
+    $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/inbox/conversations?view=needs_person")->assertOk()
+        ->assertJsonCount(1, 'data')->assertJsonPath('counts.needs_person', 1);
 });
 
-it('con el horario del equipo, dentro de él pasa a las personas y fuera responde', function () {
-    $hours = fn (string $start, string $end) => ($this->in)(fn () => AgentSettings::query()->whereKey($this->ws->id)->update(['handoff_rules' => json_encode(
-        AgentSettings::defaultHandoff() + ['hours' => ['mode' => 'out_of_hours', 'days' => [1, 2, 3, 4, 5, 6, 7], 'start' => $start, 'end' => $end]])]));
-    $hours('00:00', '23:59');
-    expect(agentRun($this, 'Hola, ¿tienen rodillos?')->handoff_reason)->toBe('business_hours');
+it('un motivo que no está en la lista queda como «necesita a una persona»', function () {
+    FakeAiGateway::install()->callTool('handoff_to_human', ['reason' => 'otra cosa', 'summary' => ''])->reply('Ya te paso con alguien del equipo.');
+    $turn = agentRun($this, '¿Me pueden hacer una cotización especial para 300 galones?');
+    expect($turn->handoff_reason)->toBe('needs_person')->and($this->conversation->fresh()->handoff_summary)->toBeNull();
+});
 
-    ($this->in)(fn () => Conversation::query()->whereKey($this->conversation->id)->update(['ai_mode' => 'auto']));
-    $hours('00:00', '00:01');
-    FakeAiGateway::install()->reply('Sí, ¿de qué tamaño lo buscas?');
-    expect(agentRun($this, 'Hola, ¿tienen rodillos?')->status)->toBe('replied');
-})->skip(fn () => now('America/Bogota')->format('H:i') < '00:02', 'justo en el minuto del borde');
-
-it('el horario de atención de Tu negocio manda sobre el guardado en el agente', function () {
-    // El agente dice «nunca hay personas» (00:00 a 00:01); el negocio atiende todo el día, toda la semana.
-    ($this->in)(fn () => AgentSettings::query()->whereKey($this->ws->id)->update(['handoff_rules' => json_encode(
-        AgentSettings::defaultHandoff() + ['hours' => ['mode' => 'out_of_hours', 'days' => [1], 'start' => '00:00', 'end' => '00:01']])]));
+it('el horario de atención de Tu negocio se guarda y la configuración lo muestra', function () {
     $api = "/api/w/{$this->ws->publicId()}";
     $this->actingAs($this->owner)->patchJson($api, ['business_hours' => ['days' => [7, 1, 2, 3, 4, 5, 6], 'start' => '00:00', 'end' => '23:59']])->assertOk()
         ->assertJsonPath('settings.business_hours', ['days' => [1, 2, 3, 4, 5, 6, 7], 'start' => '00:00', 'end' => '23:59']);
-    expect(agentRun($this, 'Hola, ¿tienen rodillos?')->handoff_reason)->toBe('business_hours');
 
     $this->actingAs($this->owner)->patchJson($api, ['business_hours' => ['days' => [], 'start' => '18:00', 'end' => '08:00']])->assertUnprocessable()
         ->assertJsonValidationErrors(['business_hours.days', 'business_hours.end']);
@@ -241,13 +257,21 @@ it('la configuración la cambia owner o admin; la revisión la ve quien usa la b
     $api = "/api/w/{$this->ws->publicId()}";
     $agent = $this->addMember($this->ws, WorkspaceRole::Agent, true);
     $payload = ['enabled' => true, 'default_mode' => 'assist', 'scope' => 'pinturas y ferretería', 'tone' => 'cálido', 'policies' => ['shipping' => 'Gratis desde $150.000'],
-        'handoff_rules' => ['keywords' => ['asesor'], 'intents' => ['complaint'], 'hours' => ['mode' => 'out_of_hours', 'days' => [1, 2, 3, 4, 5], 'start' => '08:00', 'end' => '18:00']],
+        'handoff_rules' => ['keywords' => ['asesor'], 'intents' => ['complaint'], 'on_sale' => true],
+        'attention' => ['when' => 'no_reply', 'wait_minutes' => 10, 'instant_out_of_hours' => false, 'who' => 'new_contacts', 'resume_hours' => null],
         'discount_rules' => ['enabled' => true, 'coupon_code' => null], 'max_steps' => 5];
     $this->actingAs($agent)->putJson("{$api}/agent/settings", $payload)->assertForbidden();
     $this->actingAs($this->owner)->putJson("{$api}/agent/settings", $payload)->assertUnprocessable()->assertJsonValidationErrors(['discount_rules.coupon_code', 'discount_rules.description']);
     $payload['discount_rules'] = ['enabled' => true, 'coupon_code' => 'WA10', 'description' => '10% por WhatsApp', 'min_subtotal' => 100000];
     $this->actingAs($this->owner)->putJson("{$api}/agent/settings", $payload)->assertOk()->assertJsonPath('settings.default_mode', 'assist')
-        ->assertJsonPath('settings.handoff_rules.hours.mode', 'out_of_hours');
+        ->assertJsonPath('settings.attention', ['when' => 'no_reply', 'wait_minutes' => 10, 'instant_out_of_hours' => false, 'who' => 'new_contacts', 'resume_hours' => null])
+        ->assertJsonPath('settings.handoff_rules', ['keywords' => ['asesor'], 'intents' => ['complaint'], 'on_sale' => true, 'on_booking' => false]);
+    // Una pantalla de antes que solo manda el horario dentro de handoff_rules cambia «cuándo responde».
+    $old = ['enabled' => true, 'default_mode' => 'auto', 'handoff_rules' => ['keywords' => [], 'hours' => ['mode' => 'out_of_hours']], 'max_steps' => 5];
+    $this->actingAs($this->owner)->putJson("{$api}/agent/settings", $old)->assertOk()->assertJsonPath('settings.attention.when', 'out_of_hours')
+        ->assertJsonPath('settings.attention.wait_minutes', 10)->assertJsonPath('settings.handoff_rules.on_sale', true);
+    $this->actingAs($this->owner)->putJson("{$api}/agent/settings", ['attention' => ['when' => 'nunca']] + $old)->assertUnprocessable()->assertJsonValidationErrors(['attention.when']);
+    $this->actingAs($this->owner)->putJson("{$api}/agent/settings", $payload)->assertOk();
     expect(DB::table('audit_logs')->where('action', 'agent.settings_updated')->exists())->toBeTrue();
 
     FakeAiGateway::install()->callTool('get_product', ['product_id' => '88', 'search' => null])->reply('Está en $141.000.');

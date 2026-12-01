@@ -6,6 +6,7 @@ use App\Domain\Bookings\Jobs\SyncAppointmentCalendar;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
+use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
@@ -129,6 +130,24 @@ it('el sábado en la noche ofrece horarios del lunes en una lista, el cliente to
     chatTaps($this, $rows[1]['id'], $rows[1]['title']);
     expect(($this->in)(fn () => Appointment::query()->count()))->toBe(1)
         ->and(chatLastOut($this)['text']['body'])->toContain('Ya tienes esa cita agendada.');
+});
+
+it('con «al agendar, pásala a tu equipo», el chat queda para una persona con el resumen de la cita', function () {
+    ($this->in)(fn () => AgentSettings::query()->whereKey($this->ws->id)->update(['handoff_rules' => json_encode(['on_booking' => true] + AgentSettings::defaultHandoff())]));
+    FakeAiGateway::install()
+        ->callTool('offer_appointment_slots', ['service_id' => $this->service->publicId(), 'date' => null, 'part_of_day' => null, 'time' => null])
+        ->reply('Estos son los horarios libres. Toca el que prefieras.');
+    chatSays($this, 'Quiero una valoración');
+    $rows = collect(chatLastOut($this)['interactive']['action']['sections'])->flatMap(fn ($s) => $s['rows'])->values();
+    chatTaps($this, $rows[0]['id'], $rows[0]['title']);
+
+    $conversation = ($this->in)(fn () => Conversation::query()->firstOrFail());
+    expect(chatLastOut($this)['text']['body'])->toContain('¡Listo! Tu cita quedó agendada.')
+        ->and($conversation->ai_mode)->toBe('off')->and($conversation->ai_hold)->toBe('handoff')->and($conversation->handoff_reason)->toBe('booked')
+        ->and($conversation->handoff_summary)->toContain('Valoración inicial')->toContain('lunes 23 de noviembre');
+    // Los mensajes de la IA y la confirmación de la agenda quedan como de la IA en la bandeja.
+    $actors = ($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $conversation->id)->where('kind', 'message')->pluck('actor')->unique()->values()->all());
+    expect($actors)->toBe(['ai']);
 });
 
 it('la mueve al día que pide con botones y la cancela solo cuando el cliente lo confirma', function () {

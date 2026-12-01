@@ -42,6 +42,9 @@ use RuntimeException;
  */
 final class AgentToolbox
 {
+    /** Motivos del traspaso a una persona que elige la IA (0.8.0). */
+    public const HANDOFF_REASONS = ['asked_for_person', 'upset', 'ready_to_buy', 'booked', 'needs_person', 'sensitive'];
+
     private const LOOKUP_TIMEOUT = 8;
 
     /** Palabras que no ayudan a buscar un producto («quiero el de», «tienen la»). */
@@ -342,15 +345,25 @@ final class AgentToolbox
             });
     }
 
+    /**
+     * Pasa el chat a una persona (0.8.0): la IA lo decide leyendo la conversación y deja el motivo y un resumen para el
+     * equipo (qué quiere el cliente, qué ya se resolvió y qué falta), que queda como nota del chat.
+     */
     private function handoff(AgentRun $run): AiTool
     {
         return new AiTool('handoff_to_human',
-            'Pasa la conversación a una persona del equipo: si la piden, si hay una queja, un tema legal o médico, o algo que no puedes resolver con las herramientas.',
-            self::schema(['reason' => ['type' => 'string', 'description' => 'Motivo corto, p. ej. «pide hablar con alguien», «queja por pedido»']]),
+            'Pasa la conversación a una persona del equipo cuando de verdad hace falta (ver «Cuándo pasas la conversación a una persona»). Deja un resumen para que la persona siga sin volver a preguntar.',
+            self::schema([
+                'reason' => ['type' => 'string', 'enum' => self::HANDOFF_REASONS, 'description' => 'asked_for_person: pide hablar con alguien; upset: está molesto o reclama; ready_to_buy: ya decidió comprar o contratar y falta cerrarlo con una persona; booked: ya agendó y una persona sigue; needs_person: necesita algo que no puedes resolver (cotización especial, caso particular, negociación); sensitive: tema legal, médico o de dinero delicado'],
+                'summary' => ['type' => 'string', 'description' => 'Para el equipo, en 1 a 3 frases: qué quiere el cliente, qué ya le dijiste y qué falta. Sin datos que el cliente no haya escrito.'],
+            ]),
             function (array $in) use ($run): array {
-                $run->handoffReason = mb_substr(trim((string) ($in['reason'] ?? 'pedido del agente')), 0, 64) ?: 'pedido del agente';
+                $reason = (string) ($in['reason'] ?? '');
+                $run->handoffReason = in_array($reason, self::HANDOFF_REASONS, true) ? $reason : 'needs_person';
+                $summary = trim((string) ($in['summary'] ?? ''));
+                $run->handoffSummary = $summary !== '' ? mb_substr($summary, 0, 600) : null;
 
-                return ['ok' => true];
+                return ['ok' => true, 'next' => 'Avisa en una frase corta y natural que una persona del equipo sigue con la conversación.'];
             });
     }
 }

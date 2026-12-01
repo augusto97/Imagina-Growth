@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { AgentSettings, ChatMessage, SandboxResult, SettingsPayload, TurnStatus } from './types';
+import type { AgentAttention, AgentSettings, ChatMessage, SandboxResult, SettingsPayload, TurnStatus } from './types';
 
 /**
  * Un horario en palabras: «lunes a viernes, de 08:00 a 18:00», «lunes, miércoles, viernes, …» o «todos los días, …».
@@ -40,6 +40,7 @@ export function settingsPayload(s: AgentSettings): SettingsPayload {
         enabled: s.enabled,
         default_mode: s.default_mode,
         handoff_rules: s.handoff_rules,
+        attention: s.attention,
         max_steps: s.max_steps,
         tone: s.tone?.trim() || null,
         persona_name: s.persona_name?.trim() || null,
@@ -90,7 +91,27 @@ export function sandboxFallbackText(result: SandboxResult, t: TFunction, reasonT
 /** Motivo de traspaso como clave de i18n (los de reglas llegan como «intent:complaint»). */
 export function reasonKey(reason: string | null): string | null {
     if (reason === null || reason === '') return null;
-    const known = ['keyword', 'business_hours', 'window_closed', 'unverified_numbers', 'rate_limit', 'optout', 'no_text', 'refusal', 'empty_reply', 'ai_unavailable', 'send_denied'];
+    const known = [
+        'asked_for_person',
+        'upset',
+        'ready_to_buy',
+        'booked',
+        'needs_person',
+        'sensitive',
+        'qualified_owner',
+        'qualified_seller',
+        'keyword',
+        'business_hours',
+        'window_closed',
+        'unverified_numbers',
+        'rate_limit',
+        'optout',
+        'no_text',
+        'refusal',
+        'empty_reply',
+        'ai_unavailable',
+        'send_denied',
+    ];
     if (known.includes(reason)) return reason;
     if (reason.startsWith('intent:')) return 'intent';
     return null;
@@ -128,4 +149,19 @@ export function chatPieces(text: string): ChatPiece[] {
 export function secondsLabel(ms: number | null | undefined, locale: string): string | null {
     if (ms === null || ms === undefined || ms <= 0) return null;
     return `${(ms / 1000).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+}
+
+/**
+ * Cómo atiende, en una frase (0.8.0): «Responde al instante, a cualquier hora.», «Espera 5 min a que alguien de tu
+ * equipo responda; si nadie lo hace, responde ella. Fuera de tu horario, al instante.», y si solo atiende contactos
+ * nuevos, lo dice.
+ */
+export function attentionSummary(t: TFunction, a: AgentAttention): string {
+    const parts = [
+        a.when === 'no_reply'
+            ? t(a.instant_out_of_hours ? 'agent.attention.summary.no_replyInstant' : 'agent.attention.summary.no_reply', { minutes: a.wait_minutes })
+            : t(`agent.attention.summary.${a.when}`),
+    ];
+    if (a.who === 'new_contacts') parts.push(t('agent.attention.summary.newContacts'));
+    return parts.join(' ');
 }

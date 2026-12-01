@@ -86,7 +86,8 @@ export function InboxPage() {
             <div className={cn('igr:px-3 igr:pt-3 igr:md:p-0', chatOnly && 'igr:max-md:hidden')}>
                 <PageHeader
                     title={t('inbox.title')}
-                    description={<span className="igr:max-md:hidden">{t('inbox.description')}</span>}
+                    // En las conversaciones, el chat necesita el alto: la descripción va en las otras pestañas.
+                    description={tab === 'conversaciones' ? undefined : <span className="igr:max-md:hidden">{t('inbox.description')}</span>}
                     className="igr:max-md:mb-3"
                     actions={
                         <>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/lib/i18n';
-import { appendSandboxReply, chatPieces, hoursSummary, parseKeywords, reasonKey, sandboxFallbackText, secondsLabel, settingsPayload, statusTone } from './logic';
+import { appendSandboxReply, attentionSummary, chatPieces, hoursSummary, parseKeywords, reasonKey, sandboxFallbackText, secondsLabel, settingsPayload, statusTone } from './logic';
 import type { AgentSettings } from './types';
 
 const base: AgentSettings = {
@@ -10,7 +10,8 @@ const base: AgentSettings = {
     tone: '',
     persona_name: '  Sofía ',
     policies: { shipping: '', returns: '', payment_methods: '', hours: '', other: '' },
-    handoff_rules: { keywords: [], intents: ['complaint'], hours: { mode: 'always', days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' } },
+    handoff_rules: { keywords: [], intents: ['complaint'], on_sale: false, on_booking: true },
+    attention: { when: 'no_reply', wait_minutes: 5, instant_out_of_hours: true, who: 'everyone', resume_hours: 12 },
     discount_rules: { enabled: false, coupon_code: 'WA10', min_subtotal: '100000', description: '10%' },
     max_steps: 6,
 };
@@ -28,6 +29,9 @@ describe('agente de ventas', () => {
         expect(off).not.toHaveProperty('scope');
         expect(off).not.toHaveProperty('policies');
         expect(off.tone).toBeNull();
+        // Cuándo y a quién atiende (0.8.0) se guarda tal cual, con las reglas de traspaso.
+        expect(off.attention).toEqual(base.attention);
+        expect(off.handoff_rules).toEqual({ keywords: [], intents: ['complaint'], on_sale: false, on_booking: true });
         const on = settingsPayload({ ...base, discount_rules: { ...base.discount_rules, enabled: true } });
         expect(on.discount_rules).toEqual({ enabled: true, coupon_code: 'WA10', min_subtotal: 100000, description: '10%' });
     });
@@ -81,6 +85,9 @@ describe('agente de ventas', () => {
         expect(reasonKey('intent:complaint')).toBe('intent');
         expect(reasonKey('queja por pedido')).toBeNull();
         expect(reasonKey('window_closed')).toBe('window_closed');
+        // Los motivos que elige la IA al pasar el chat (0.8.0).
+        expect(reasonKey('ready_to_buy')).toBe('ready_to_buy');
+        expect(reasonKey('upset')).toBe('upset');
     });
 });
 
@@ -90,5 +97,16 @@ describe('horario en palabras', () => {
         expect(hoursSummary(t, { days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' })).toBe('lunes a viernes, de 08:00 a 18:00');
         expect(hoursSummary(t, { days: [5, 1, 3, 3], start: '09:00', end: '13:00' })).toBe('lunes, miércoles, viernes, de 09:00 a 13:00');
         expect(hoursSummary(t, { days: [1, 2, 3, 4, 5, 6, 7], start: '00:00', end: '23:59' })).toBe('todos los días, de 00:00 a 23:59');
+    });
+});
+
+describe('cómo atiende, en una frase (0.8.0)', () => {
+    const t = i18n.getFixedT('es-CO');
+    const a = { when: 'always' as const, wait_minutes: 5, instant_out_of_hours: true, who: 'everyone' as const, resume_hours: 12 };
+    it('dice cuándo responde y a quién', () => {
+        expect(attentionSummary(t, a)).toBe('Responde al instante, a cualquier hora.');
+        expect(attentionSummary(t, { ...a, when: 'no_reply', wait_minutes: 10 })).toBe('Espera 10 min a que alguien de tu equipo responda; si nadie lo hace, responde ella. Fuera de tu horario, al instante.');
+        expect(attentionSummary(t, { ...a, when: 'no_reply', instant_out_of_hours: false })).toBe('Espera 5 min a que alguien de tu equipo responda; si nadie lo hace, responde ella.');
+        expect(attentionSummary(t, { ...a, when: 'out_of_hours', who: 'new_contacts' })).toBe('Solo responde fuera de tu horario; en horario atiende tu equipo. Solo a contactos nuevos.');
     });
 });

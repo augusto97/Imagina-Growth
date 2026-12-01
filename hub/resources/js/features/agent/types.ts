@@ -1,5 +1,19 @@
 export type AgentMode = 'off' | 'assist' | 'auto';
 
+/**
+ * Cuándo y a quién responde el agente (0.8.0): siempre al instante, si nadie del equipo responde en `wait_minutes` (y
+ * fuera del horario al instante, con `instant_out_of_hours`) o solo fuera del horario; a todos o solo a los contactos
+ * nuevos. `resume_hours`: horas sin que el equipo escriba para que la IA vuelva a un chat que tomó una persona (null:
+ * cuando se cierra el chat).
+ */
+export interface AgentAttention {
+    when: 'always' | 'no_reply' | 'out_of_hours';
+    wait_minutes: number;
+    instant_out_of_hours: boolean;
+    who: 'everyone' | 'new_contacts';
+    resume_hours: number | null;
+}
+
 export const POLICY_KEYS = ['shipping', 'returns', 'payment_methods', 'hours', 'other'] as const;
 export type PolicyKey = (typeof POLICY_KEYS)[number];
 
@@ -12,11 +26,18 @@ export interface AgentSettings {
     /** Nombre con el que se presenta (0.6.0); vacío: «del equipo de …». */
     persona_name: string | null;
     policies: Record<PolicyKey, string>;
+    /**
+     * Cuándo pasa el chat a tu equipo (0.8.0): la IA lo decide leyendo la conversación. Las palabras y la intención son
+     * opcionales y siempre lo pasan; `on_sale` y `on_booking`, cuando el cliente decide comprar o agenda una cita.
+     */
     handoff_rules: {
         keywords: string[];
         intents: string[];
-        hours: { mode: 'always' | 'out_of_hours'; days: number[]; start: string; end: string };
+        on_sale: boolean;
+        on_booking: boolean;
     };
+    /** Cuándo y a quién responde (0.8.0). */
+    attention: AgentAttention;
     discount_rules: { enabled: boolean; coupon_code: string | null; min_subtotal: number | string | null; description: string | null };
     max_steps: number;
     updated_at?: string | null;
@@ -115,6 +136,8 @@ export interface SandboxResult {
     status: TurnStatus;
     reply: string | null;
     handoff_reason: string | null;
+    /** Lo que la IA le dejaría a tu equipo si pasara el chat (0.8.0). */
+    handoff_summary?: string | null;
     flagged: boolean;
     tool_calls: ToolCall[];
     validation: TurnDetail['validation'];

@@ -43,7 +43,7 @@ final class InboxController
     {
         Gate::authorize('ws.useInbox');
         $f = $request->validate([
-            'view' => ['nullable', Rule::in(['all', 'mine', 'unassigned', 'ai', 'personal'])],
+            'view' => ['nullable', Rule::in(['all', 'mine', 'unassigned', 'ai', 'needs_person', 'personal'])],
             'status' => ['nullable', Rule::in(['open', 'pending', 'closed', 'all'])],
             'label' => ['nullable', 'string', 'max:32'],
             'intent' => ['nullable', 'string', 'max:16'],
@@ -161,6 +161,19 @@ final class InboxController
         $c = $this->find($request, $conversation);
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:64']]);
         $update->handoff($c, (string) ($data['reason'] ?? 'manual'), $this->userId($request));
+
+        return response()->json($this->query->detail($c->refresh()));
+    }
+
+    /** POST inbox/conversations/{id}/take: «Tomar el chat» (queda asignado a quien lo toma y la IA se pausa, 0.8.0) */
+    public function take(Request $request, string $conversation, UpdateConversation $update): JsonResponse
+    {
+        $c = $this->find($request, $conversation);
+        try {
+            $update->take($c, $this->userId($request));
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->json($this->query->detail($c->refresh()));
     }

@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { Bot, ListFilter, Search, Sparkles, UserRoundCheck } from 'lucide-react';
+import { Bot, Hand, Hourglass, ListFilter, Pause, Search, Sparkles, UserRoundCheck } from 'lucide-react';
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -17,11 +17,14 @@ import { RelationshipBadge } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, isNonBusiness } from '@/features/contacts/relationship';
 import type { ListFilters } from './api';
 import { ChannelIcon } from './ChannelIcon';
-import { initials } from './lib';
+import { initials, waitingMinutes } from './lib';
 import type { ConversationList, ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
 
-/** «Personales» va al final: familia, amigos, equipo y proveedores no están en las demás vistas ni en sus conteos. */
-const VIEWS: InboxView[] = ['all', 'mine', 'unassigned', 'ai', 'personal'];
+/**
+ * «Necesitan a una persona» (0.8.0): los chats que la IA pasó al equipo y nadie tomó. «Personales» va al final: familia,
+ * amigos, equipo y proveedores no están en las demás vistas ni en sus conteos.
+ */
+const VIEWS: InboxView[] = ['all', 'needs_person', 'mine', 'unassigned', 'ai', 'personal'];
 
 /** Lo que se ve al entrar: las abiertas de todo el equipo. */
 export const DEFAULT_FILTERS: ListFilters = { view: 'all', status: 'open', q: '', label: '', intent: '', channel: '' };
@@ -147,7 +150,9 @@ export function ConversationListPane({
                 </div>
                 <div role="tablist" aria-label={t('inbox.list.views')} className="igr:scrollbar-none igr:flex igr:gap-1 igr:overflow-x-auto">
                     {VIEWS.map((v) => {
-                        const count = v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : v === 'personal' ? counts?.personal : undefined;
+                        const count =
+                            v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : v === 'personal' ? counts?.personal : v === 'needs_person' ? counts?.needs_person : undefined;
+                        const urgent = v === 'needs_person' && (count ?? 0) > 0;
                         return (
                             <button
                                 key={v}
@@ -158,10 +163,12 @@ export function ConversationListPane({
                                 className={cn(
                                     'igr:flex igr:h-7 igr:shrink-0 igr:items-center igr:gap-1.5 igr:rounded-full igr:px-2.5 igr:text-xs igr:whitespace-nowrap igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                                     filters.view === v ? 'igr:bg-foreground igr:font-medium igr:text-background' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+                                    urgent && filters.view !== v && 'igr:bg-warning/12 igr:text-foreground',
                                 )}
                             >
+                                {v === 'needs_person' ? <Hand className={cn('igr:size-3', urgent && filters.view !== v && 'igr:text-warning')} aria-hidden /> : null}
                                 {t(`inbox.list.view.${v}`)}
-                                {count ? <span className={cn('igr:tabular-nums', filters.view === v ? 'igr:opacity-80' : 'igr:text-foreground')}>{count}</span> : null}
+                                {count ? <span className={cn('igr:tabular-nums', filters.view === v ? 'igr:opacity-80' : 'igr:text-foreground', urgent && 'igr:font-semibold')}>{count}</span> : null}
                             </button>
                         );
                     })}
@@ -245,6 +252,8 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
     const { workspace } = useWorkspace();
     const unread = c.unread_count > 0;
     const personal = isNonBusiness(c.contact?.relationship);
+    const waiting = personal ? null : waitingMinutes(c);
+    const handoff = c.ai_hold === 'handoff';
     return (
         <button
             type="button"
@@ -268,6 +277,7 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                     <span className={cn('igr:min-w-0 igr:flex-1 igr:truncate igr:text-[13px] igr:text-foreground', unread ? 'igr:font-semibold' : 'igr:font-medium')}>
                         {c.contact?.name ?? t('inbox.unknownContact')}
                     </span>
+                    {!personal && c.ai_hold === 'team' ? <Pause className="igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" role="img" aria-label={t('inbox.list.aiPaused')} /> : null}
                     {c.ai_mode !== 'off' && !personal ? (
                         c.ai_mode === 'auto' ? (
                             <Bot className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('inbox.ai.autoLong')} />
@@ -293,10 +303,21 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                         </span>
                     ) : null}
                 </span>
-                {c.intent || c.labels.length > 0 || c.handoff_reason || c.assignee || personal ? (
+                {c.intent || c.labels.length > 0 || handoff || c.assignee || personal || (waiting !== null && waiting >= 1) ? (
                     <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1 igr:pt-1">
                         {personal ? <RelationshipBadge value={c.contact?.relationship} /> : null}
-                        {c.handoff_reason ? <Badge variant="warning">{t('inbox.handoff.badge')}</Badge> : null}
+                        {handoff ? (
+                            <Badge variant="warning" className="igr:gap-1">
+                                <Hand className="igr:size-3" aria-hidden />
+                                {t('inbox.handoff.badge')}
+                            </Badge>
+                        ) : null}
+                        {waiting !== null && waiting >= 1 ? (
+                            <span className={cn('igr:inline-flex igr:items-center igr:gap-0.5 igr:text-[11px] igr:tabular-nums', waiting >= 15 ? 'igr:font-medium igr:text-warning' : 'igr:text-muted-foreground')}>
+                                <Hourglass className="igr:size-3" aria-hidden />
+                                {t('inbox.list.waiting', { time: waiting < 60 ? `${waiting} min` : waiting < 2880 ? `${Math.floor(waiting / 60)} h` : `${Math.floor(waiting / 1440)} d` })}
+                            </span>
+                        ) : null}
                         {c.intent && c.intent !== 'other' && !(personal && c.intent === 'personal') ? (
                             <Badge variant={c.intent === 'complaint' || c.intent === 'optout' ? 'destructive' : 'secondary'}>{t(`inbox.intent.${c.intent}`)}</Badge>
                         ) : null}

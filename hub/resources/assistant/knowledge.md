@@ -51,6 +51,13 @@ Solo el dueño o un administrador del negocio pueden conectar cosas; las demás 
   con otras palabras). Escribe como una persona del equipo (corto, sin contar cómo funciona por dentro); en
   «Cómo habla» se elige el tono y, si quieres, el nombre con el que se presenta (si le preguntan, dice que es un
   asistente virtual). «Pruébalo en vivo» muestra la respuesta como le llega al cliente y cuánto tardó.
+  En «Cuándo responde» eliges si contesta siempre al instante, solo si tu equipo no responde en unos minutos (fuera
+  del horario, al instante) o solo fuera de tu horario; a quién atiende (todos los chats o solo contactos nuevos) y
+  cuándo vuelve a un chat en el que tu equipo escribió (después de unas horas sin mensajes del equipo o al cerrarlo).
+  Decide sola cuándo pasar el chat a una persona leyendo la conversación (pide a alguien, está molesto, necesita algo
+  que no puede resolver) y, si lo eliges, cuando el cliente decide comprar o agenda una cita: deja un resumen, asigna
+  el chat y avisa. En cada chat de la bandeja, una barra dice qué hace la IA ahí, con «Tomar el chat» y «Devolver a
+  la IA»; la vista «Necesitan a una persona» junta los chats que te pasó.
 - Mensajes: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
   [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar), calendario
   comercial [campaign_calendar], plantillas [templates] y copiloto [copilot] (propuestas hechas con IA).

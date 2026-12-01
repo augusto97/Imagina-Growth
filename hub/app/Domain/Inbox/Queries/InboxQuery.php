@@ -11,9 +11,13 @@ use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Enums\Channel;
@@ -58,6 +62,8 @@ final class InboxQuery
             'mine' => $query->where('assignee_id', $userId),
             'unassigned' => $query->whereNull('assignee_id'),
             'ai' => $query->whereIn('ai_mode', ['assist', 'auto']),
+            // La IA los pasó a una persona y nadie los ha tomado (0.8.0).
+            'needs_person' => $query->where('ai_hold', 'handoff'),
             default => null,
         };
         $status = $f['status'] ?? 'open';
@@ -97,6 +103,7 @@ final class InboxQuery
             'mine' => $base()->where('status', 'open')->where('assignee_id', $userId)->count(),
             'unassigned' => $base()->where('status', 'open')->whereNull('assignee_id')->count(),
             'unread' => $base()->where('status', 'open')->where('unread_count', '>', 0)->count(),
+            'needs_person' => $base()->where('status', '!=', 'closed')->where('ai_hold', 'handoff')->count(),
             'personal' => $personal()->where('status', 'open')->where('unread_count', '>', 0)->count(),
         ];
 
@@ -179,8 +186,85 @@ final class InboxQuery
             })->all(),
             'has_more' => $messages->count() === 50,
             'notes' => ConversationNote::query()->where('conversation_id', $c->id)->latest()->limit(50)->get()
-                ->map(fn (ConversationNote $n) => ['id' => $n->publicId(), 'body' => $n->body, 'author' => $this->userNames(array_filter([$n->user_id]))[$n->user_id] ?? null, 'at' => $n->created_at?->toIso8601String()])->all(),
+                ->map(fn (ConversationNote $n) => ['id' => $n->publicId(), 'body' => $n->body, 'author' => $n->user_id !== null ? ($this->userNames([$n->user_id])[$n->user_id] ?? null) : null,
+                    'by_ai' => $n->user_id === null, 'at' => $n->created_at?->toIso8601String()])->all(),
+            // Lo que la IA le dejó al equipo al pasarle el chat (0.8.0).
+            'handoff_summary' => $c->ai_hold === 'handoff' ? $c->handoff_summary : null,
+            // Si la IA va a responder sola y cuándo, o si ahora atiende el equipo (0.8.0).
+            'ai_status' => AgentAttention::status($c, AgentSettings::current($c->workspace_id), $this->workspaceOf($c)),
+            'ai_suggestion' => $this->suggestion($c),
+            'events' => $this->events($c),
         ];
+    }
+
+    /**
+     * La sugerencia de la IA para el último mensaje del cliente, si nadie lo respondió todavía (modo «te sugiere», o una
+     * respuesta que no pasó la revisión de cifras): la bandeja la muestra lista para usar.
+     *
+     * @return array{id: string, text: string, flagged: bool}|null
+     */
+    private function suggestion(Conversation $c): ?array
+    {
+        $last = Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->orderByDesc('id')->first();
+        if ($last === null || RunConversationAgent::answered($c, $last)) {
+            return null;
+        }
+        $turn = AgentTurn::query()->where('conversation_id', $c->id)->where('inbound_message_id', $last->id)->where('status', 'suggested')
+            ->where('is_test', false)->latest('id')->first();
+        $text = $turn?->suggestion;
+
+        return $turn !== null && is_string($text) && trim($text) !== '' ? ['id' => $turn->publicId(), 'text' => $text, 'flagged' => (bool) $turn->flagged] : null;
+    }
+
+    /**
+     * La historia del chat entre los mensajes (0.8.0): quién lo tomó, cuándo la IA lo pasó a una persona o se pausó, y
+     * cuándo se cerró o reabrió. Sin datos personales: actor, tipo y motivo.
+     *
+     * @return list<array{id: int, kind: string, at: string, actor: array{kind: string, name: string|null}, data: array<string, string>}>
+     */
+    private function events(Conversation $c): array
+    {
+        $rows = ConversationEvent::query()->where('conversation_id', $c->id)->whereIn('kind', ['handoff', 'ai_mode', 'assigned', 'unassigned', 'status'])
+            ->orderByDesc('id')->limit(60)->get()->reverse()->values();
+        $people = [];
+        foreach ($rows as $e) {
+            if (! in_array($e->actor, ['ai', 'system', BusinessAppMessages::ACTOR], true)) {
+                $people[] = $e->actor;
+            }
+            $user = PrefixedId::decode(User::ID_PREFIX, (string) ($e->data['user'] ?? ''));
+            if ($user !== null) {
+                $people[] = $user;
+            }
+        }
+        $names = $this->userNames(array_values(array_unique($people)));
+
+        return array_values($rows->map(function (ConversationEvent $e) use ($names): array {
+            $data = (array) ($e->data ?? []);
+            $user = PrefixedId::decode(User::ID_PREFIX, (string) ($data['user'] ?? ''));
+
+            return [
+                'id' => (int) $e->id,
+                'kind' => $e->kind,
+                'at' => $e->created_at->toIso8601String(),
+                'actor' => match ($e->actor) {
+                    'ai' => ['kind' => 'ai', 'name' => null],
+                    'system' => ['kind' => 'system', 'name' => null],
+                    BusinessAppMessages::ACTOR => ['kind' => 'phone', 'name' => null],
+                    default => ['kind' => 'user', 'name' => $names[$e->actor] ?? null],
+                },
+                'data' => array_filter([
+                    'reason' => isset($data['reason']) ? (string) $data['reason'] : null,
+                    'mode' => isset($data['mode']) ? (string) $data['mode'] : null,
+                    'to' => isset($data['to']) ? (string) $data['to'] : null,
+                    'user' => $user !== null ? ($names[$user] ?? null) : null,
+                ], fn ($v) => $v !== null),
+            ];
+        })->all());
+    }
+
+    private function workspaceOf(Conversation $c): Workspace
+    {
+        return Workspace::query()->findOrFail($c->workspace_id);
     }
 
     /** @return array<string, mixed> el panel del contacto al lado del chat */
@@ -252,6 +336,8 @@ final class InboxQuery
             'labels' => array_values((array) $c->labels),
             'intent' => $c->intent,
             'ai_mode' => $c->ai_mode,
+            'ai_hold' => $c->ai_hold,
+            'ai_resume_at' => self::iso($c->ai_resume_at),
             'handoff_reason' => $c->handoff_reason,
             'unread_count' => (int) $c->unread_count,
             'last_message_at' => $c->last_message_at?->toIso8601String(),

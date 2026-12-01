@@ -11,7 +11,11 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Bookings\Support\SlotTaken;
+use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\MessageKind;
@@ -19,6 +23,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -55,6 +60,7 @@ final class ChatBookingReply implements ShouldQueue
         private readonly ChatSlots $slots,
         private readonly MessageDispatcher $dispatcher,
         private readonly Entitlements $entitlements,
+        private readonly UpdateConversation $update,
     ) {}
 
     public function handle(InboundMessageReceived $event): void
@@ -86,10 +92,15 @@ final class ChatBookingReply implements ShouldQueue
                 $reply = ['text' => __('No pude completar eso. Una persona del equipo te ayuda en breve.')];
             }
             $this->reply($workspace, $event->contactId, $message, $conversation, $reply);
+            // «Cuando agenda una cita, pásala a tu equipo» (0.8.0): la IA deja el chat con un resumen y avisa.
+            if (isset($reply['booked']) && $conversation !== null && $conversation->ai_mode !== 'off'
+                && ! empty(AgentSettings::current($workspace->id)->handoffRules()['on_booking'])) {
+                $this->update->handoff($conversation, 'booked', 'ai', $reply['booked']);
+            }
         });
     }
 
-    /** @return array{text: string, interactive?: array<string, mixed>} */
+    /** @return array{text: string, interactive?: array<string, mixed>, booked?: string} */
     private function bookSlot(Workspace $workspace, string $contactId, string $serviceId, CarbonImmutable $start): array
     {
         $service = BookingService::query()->where('active', true)->find($serviceId);
@@ -108,7 +119,8 @@ final class ChatBookingReply implements ShouldQueue
             return $this->taken($workspace, $service, $start, fn (CarbonImmutable $s) => ChatBookingIds::book($service->id, $s), null);
         }
 
-        return ['text' => $this->confirmation($workspace, $service, $appointment, __('¡Listo! Tu cita quedó agendada.'))];
+        return ['text' => $this->confirmation($workspace, $service, $appointment, __('¡Listo! Tu cita quedó agendada.')),
+            'booked' => __('Agendó :service para el :when.', ['service' => $service->name, 'when' => ChatSlots::when($workspace, CarbonImmutable::instance($appointment->starts_at))])];
     }
 
     /** @return array{text: string, interactive?: array<string, mixed>} */
@@ -205,7 +217,7 @@ final class ChatBookingReply implements ShouldQueue
         return $appointment !== null && $appointment->isActive() && $appointment->starts_at->isFuture() ? $appointment : null;
     }
 
-    /** @param array{text: string, interactive?: array<string, mixed>} $reply */
+    /** @param array{text: string, interactive?: array<string, mixed>, booked?: string} $reply */
     private function reply(Workspace $workspace, string $contactId, Message $inbound, ?Conversation $conversation, array $reply): void
     {
         // Por el mismo canal de la conversación (WhatsApp, Messenger o Instagram): sin botones, el despachador numera las opciones.
@@ -217,7 +229,10 @@ final class ChatBookingReply implements ShouldQueue
         ));
         if ($conversation !== null && $result->sent() && $result->messageId !== null) {
             Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
-            $conversation->forceFill(['last_outbound_at' => now()])->save();
+            // Es la respuesta automática de la agenda del agente: en la bandeja sale como de la IA (0.8.0).
+            $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
+            ConversationEvent::record($workspace->id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text']);
+            event(new InboxUpdated($workspace->id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
         }
     }
 }

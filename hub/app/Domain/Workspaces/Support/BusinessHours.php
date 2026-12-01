@@ -9,7 +9,7 @@ use App\Domain\Workspaces\Models\Workspace;
 /**
  * Horario de atención del negocio (Configuración → Tu negocio), en `workspaces.settings.business_hours`: los días
  * (1 = lunes … 7 = domingo) y la franja en la hora local del espacio de trabajo. Es el «horario del equipo» del agente
- * con IA cuando atiende solo fuera de horario (`handoff_rules.hours.mode = out_of_hours`): con él guardado, manda sobre
+ * con IA cuando atiende solo fuera de horario o al instante fuera de él (`attention`, 0.8.0): con él guardado, manda sobre
  * los días y horas propios del agente (que quedan como respaldo de los espacios de trabajo de antes).
  */
 final class BusinessHours

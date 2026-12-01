@@ -20,6 +20,9 @@ final class AgentRun
 {
     public ?string $handoffReason = null;
 
+    /** Lo que la IA le deja al equipo al pasarle el chat (qué quiere el cliente y qué falta), 0.8.0. */
+    public ?string $handoffSummary = null;
+
     public ?string $cartId = null;
 
     /** @var list<string> lo que escribió el cliente en esta conversación (las respuestas se validan contra esto) */

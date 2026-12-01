@@ -4,16 +4,30 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Actions;
 
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\Message;
+use App\Domain\Notices\Data\TeamNotice;
+use App\Domain\Notices\Jobs\DeliverTeamNotice;
+use App\Domain\Workspaces\Models\Workspace;
 use InvalidArgumentException;
 
 /**
  * Cambios de una conversación desde la bandeja, cada uno con su evento:
  * estado (al cerrar se mide la resolución del ciclo), etiquetas, modo de IA,
  * traspaso a un humano, leído y notas internas.
+ *
+ * La IA en el chat (0.8.0, `AgentAttention`): lo que elige una persona queda fijo en ese chat (`ai_hold = person`);
+ * cuando alguien del equipo escribe o toma el chat, la IA se pausa (`team`) y vuelve sola tras las horas sin mensajes
+ * del equipo de los ajustes del agente; cuando la IA lo pasa a una persona (`handoff`), deja el motivo y un resumen,
+ * se asigna y se avisa al equipo.
  */
 final class UpdateConversation
 {
@@ -21,7 +35,7 @@ final class UpdateConversation
 
     public const AI_MODES = ['off', 'assist', 'auto'];
 
-    public function __construct(private readonly AssignConversation $assign) {}
+    public function __construct(private readonly AssignConversation $assign, private readonly PushNotifier $push) {}
 
     public function status(Conversation $c, string $status, string $actor): Conversation
     {
@@ -64,33 +78,131 @@ final class UpdateConversation
         return $c;
     }
 
+    /**
+     * Una persona elige qué hace la IA en este chat. Si coincide con lo que dicen los ajustes del agente, el chat vuelve
+     * a seguirlos; si no, queda fijo. Al dárselo a la IA con el último mensaje sin responder, la IA lo atiende ya.
+     */
     public function aiMode(Conversation $c, string $mode, string $actor): Conversation
     {
         if (! in_array($mode, self::AI_MODES, true)) {
             throw new InvalidArgumentException(__('Modo de IA no válido.'));
         }
-        if ($c->ai_mode === $mode) {
+        $settings = AgentSettings::current($c->workspace_id);
+        $follows = $mode === AgentAttention::settingsMode($settings, $c, Contact::query()->find($c->contact_id));
+        $hold = $follows ? null : 'person';
+        if ($c->ai_mode === $mode && $c->ai_hold === $hold) {
             return $c;
         }
-        $c->forceFill(['ai_mode' => $mode, 'handoff_reason' => $mode === 'off' ? $c->handoff_reason : null])->save();
+        $c->forceFill(['ai_mode' => $mode, 'ai_hold' => $hold, 'ai_resume_at' => null]);
+        if ($mode !== 'off') {
+            $c->forceFill(['handoff_reason' => null, 'handoff_summary' => null]);
+        }
+        $c->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'ai_mode', $actor, ['mode' => $mode]);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'ai_mode', $c->assignee_id));
+        if ($mode !== 'off' && $settings->enabled) {
+            $last = Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->orderByDesc('id')->first();
+            if ($last !== null && ! RunConversationAgent::answered($c, $last)) {
+                RunConversationAgent::dispatch($c->workspace_id, $c->id, $last->id)->delay(max(0, (int) config('igr-ai.agent.debounce_seconds', 5)));
+            }
+        }
 
         return $c;
     }
 
     /**
-     * Pasa la conversación a una persona: apaga la IA, guarda el motivo y, si no
-     * tiene dueño, la asigna. La llama el agente de IA (`actor = ai`) o un humano.
+     * Pasa la conversación a una persona: apaga la IA en el chat, guarda el motivo (y el resumen que deja la IA, también
+     * como nota) y, si no tiene dueño, la asigna. La llama el agente de IA (`actor = ai`) o un humano. Cuando la pasa la
+     * IA, avisa a quien la atiende o, sin dueño, a quienes atienden la bandeja.
      */
-    public function handoff(Conversation $c, string $reason, string $actor): Conversation
+    public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null): Conversation
     {
-        $c->forceFill(['ai_mode' => 'off', 'handoff_reason' => mb_substr($reason, 0, 64), 'status' => 'open'])->save();
-        ConversationEvent::record($c->workspace_id, $c->id, 'handoff', $actor, ['reason' => mb_substr($reason, 0, 64)]);
+        $reason = mb_substr($reason, 0, 64);
+        $summary = $summary !== null && trim($summary) !== '' ? mb_substr(trim($summary), 0, 600) : null;
+        $c->forceFill(['ai_mode' => 'off', 'ai_hold' => 'handoff', 'ai_resume_at' => null, 'handoff_reason' => $reason, 'handoff_summary' => $summary,
+            'status' => 'open', 'awaiting_since' => $c->awaiting_since ?? now()])->save();
+        ConversationEvent::record($c->workspace_id, $c->id, 'handoff', $actor, ['reason' => $reason]);
+        if ($summary !== null) {
+            ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $actor === 'ai' ? null : $actor, 'body' => $summary]);
+        }
+        $before = $c->assignee_id;
         $this->assign->auto($c);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'handoff', $c->assignee_id));
+        if ($actor === 'ai') {
+            $this->notifyHandoff($c, $reason, $before);
+        }
 
         return $c;
+    }
+
+    /**
+     * Alguien del equipo escribió en el chat (o lo tomó): si la IA lo atendía o lo había pasado, se pausa y vuelve sola
+     * cuando pasen las horas sin mensajes del equipo de los ajustes del agente (o al cerrar el chat). `$force` pausa
+     * aunque la IA no estuviera atendiendo («Tomar el chat»).
+     */
+    public function pauseForTeam(Conversation $c, string $actor, bool $force = false): Conversation
+    {
+        if (! $force && $c->ai_mode !== 'auto' && ! in_array($c->ai_hold, ['team', 'handoff'], true)) {
+            return $c;
+        }
+        $hours = AgentSettings::current($c->workspace_id)->attentionRules()['resume_hours'];
+        $wasOn = $c->ai_mode !== 'off';
+        $c->forceFill(['ai_mode' => 'off', 'ai_hold' => 'team', 'ai_resume_at' => $hours !== null ? now()->addHours($hours) : null])->save();
+        if ($wasOn) {
+            ConversationEvent::record($c->workspace_id, $c->id, 'ai_mode', $actor, ['mode' => 'off', 'reason' => 'team']);
+            event(new InboxUpdated($c->workspace_id, $c->publicId(), 'ai_mode', $c->assignee_id));
+        }
+
+        return $c;
+    }
+
+    /** «Tomar el chat»: queda asignado a quien lo toma y la IA se pausa mientras esa persona atiende. */
+    public function take(Conversation $c, string $userId): Conversation
+    {
+        if ($c->assignee_id !== $userId) {
+            $this->assign->assign($c, $userId, $userId);
+        }
+
+        return $this->pauseForTeam($c, $userId, true);
+    }
+
+    /** Aviso del traspaso de la IA: al dueño del chat o, sin dueño, a quienes atienden la bandeja (en la app y push). */
+    private function notifyHandoff(Conversation $c, string $reason, ?string $assigneeBefore): void
+    {
+        $workspace = Workspace::query()->find($c->workspace_id);
+        if ($workspace === null) {
+            return;
+        }
+        $targets = $c->assignee_id !== null ? [$c->assignee_id] : AssignConversation::agents($workspace->id);
+        if ($targets === []) {
+            return;
+        }
+        $title = __('La IA te pasó un chat: :reason', ['reason' => self::reasonLabel($reason)]);
+        $path = 'bandeja/'.$c->publicId();
+        DeliverTeamNotice::for($workspace, new TeamNotice(
+            kind: 'conversation.handoff', group: 'conversations', title: $title, body: null, path: $path,
+            dedupe: 'conversation:'.$c->id.':handoff:'.now()->timestamp, userIds: array_values($targets),
+        ));
+        // La asignación automática ya le avisó por push a quien quedó con el chat; si ya lo tenía, se le avisa aquí.
+        foreach ($targets as $userId) {
+            if ($userId !== $c->assignee_id || $assigneeBefore === $c->assignee_id) {
+                $this->push->notify($workspace->id, $userId, $title, '/w/'.$workspace->publicId().'/'.$path);
+            }
+        }
+    }
+
+    /** El motivo del traspaso en palabras (para el aviso al equipo). */
+    public static function reasonLabel(string $reason): string
+    {
+        return match ($reason) {
+            'asked_for_person' => __('el cliente pide hablar con alguien'),
+            'upset' => __('el cliente está molesto o tiene un reclamo'),
+            'ready_to_buy' => __('el cliente quiere comprar'),
+            'booked' => __('el cliente agendó una cita'),
+            'sensitive' => __('es un tema delicado'),
+            'qualified_owner', 'qualified_seller' => __('el cliente ya está calificado'),
+            default => __('necesita a una persona'),
+        };
     }
 
     public function markRead(Conversation $c): Conversation

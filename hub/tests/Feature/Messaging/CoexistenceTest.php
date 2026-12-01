@@ -85,7 +85,7 @@ function coexRun($test, Closure $fn): mixed
     return app(CurrentWorkspace::class)->run($test->ws, $fn);
 }
 
-it('lo escrito desde el celular queda como respuesta humana «Desde el celular» y la IA en automático pasa a una persona', function () {
+it('lo escrito desde el celular queda como respuesta humana «Desde el celular» y la IA en automático se pausa', function () {
     $dispatcher = FakeMessageDispatcher::install();
     coexInbound($this, 'Hola, ¿tienen pintura azul de galón?')->assertOk();
     $leadId = app(LeadIntake::class)->capture(new LeadIntakeInput($this->ws->id, $this->contact->id, 'manual', 'coex-1'));
@@ -112,13 +112,14 @@ it('lo escrito desde el celular queda como respuesta humana «Desde el celular»
 
     $c = coexRun($this, fn () => Conversation::query()->firstOrFail());
     expect($c->awaiting_since)->toBeNull()->and($c->unread_count)->toBe(0)->and($c->first_response_seconds)->toBe(180)
-        ->and($c->ai_mode)->toBe('off')->and($c->handoff_reason)->toBe('business_app')
+        // Escribir desde el celular pausa la IA en el chat (0.8.0); vuelve sola tras 12 h sin mensajes del equipo.
+        ->and($c->ai_mode)->toBe('off')->and($c->ai_hold)->toBe('team')->and($c->ai_resume_at?->getTimestamp())->toBe(now()->addHours(12)->getTimestamp())
         // La ventana de 24 h de la Cloud API no cambia por un mensaje de la app.
         ->and($c->window_expires_at?->getTimestamp())->toBe(now()->subMinutes(3)->addDay()->getTimestamp());
     $events = coexRun($this, fn () => ConversationEvent::query()->where('conversation_id', $c->id)->get());
     expect($events->where('kind', 'message')->first()?->actor)->toBe('business_app')
         ->and($events->where('kind', 'first_response')->first()?->data)->toBe(['seconds' => 180])
-        ->and($events->where('kind', 'handoff')->first()?->actor)->toBe('business_app');
+        ->and($events->where('kind', 'ai_mode')->first()?->actor)->toBe('business_app')->and($events->where('kind', 'ai_mode')->first()?->data)->toBe(['mode' => 'off', 'reason' => 'team']);
     expect(coexRun($this, fn () => Lead::query()->find($leadId))->first_response_at)->not->toBeNull()
         ->and($today())->not->toContain('reply');
 

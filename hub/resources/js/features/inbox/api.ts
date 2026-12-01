@@ -116,6 +116,11 @@ export function useConversationActions(ws: string, id: string) {
             mutationFn: (reason: string) => api.post<ConversationDetail>(`${base}/handoff`, { reason }),
             onSuccess: replaced,
         }),
+        /** «Tomar el chat»: queda asignado a quien lo toma y la IA se pausa mientras atiende (0.8.0). */
+        take: useMutation({
+            mutationFn: () => api.post<ConversationDetail>(`${base}/take`),
+            onSuccess: replaced,
+        }),
         note: useMutation({
             mutationFn: (body: string) => api.post<{ id: string }>(`${base}/notes`, { body }),
             onSuccess: chat,

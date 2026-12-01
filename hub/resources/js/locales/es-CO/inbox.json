@@ -39,7 +39,8 @@
                 "mine": "Mías",
                 "unassigned": "Sin asignar",
                 "ai": "Con IA",
-                "personal": "Personales"
+                "personal": "Personales",
+                "needs_person": "Necesitan a una persona"
             },
             "status": "Estado",
             "intent": "Intención",
@@ -61,27 +62,17 @@
             "filtersActive_one": "Filtros ({{count}} activo)",
             "filtersActive_other": "Filtros ({{count}} activos)",
             "allDoneTitle": "¡Todo al día!",
-            "personalView": "Familia, amigos, equipo y proveedores. No cuentan en «Sin asignar», en las métricas ni como leads, y la IA no les responde."
+            "personalView": "Familia, amigos, equipo y proveedores. No cuentan en «Sin asignar», en las métricas ni como leads, y la IA no les responde.",
+            "aiPaused": "La IA está en pausa: atiende tu equipo",
+            "waiting": "espera hace {{time}}"
         },
         "ai": {
-            "label": "Qué hace la IA en esta conversación",
-            "off": "Sin IA",
-            "assist": "Sugiere",
-            "auto": "Responde sola",
             "autoLong": "El agente con IA responde esta conversación",
             "assistLong": "La IA sugiere respuestas en esta conversación",
-            "help": "Sin IA: respondes tú. Sugiere: la IA te propone una respuesta y tú decides si la envías. Responde sola: el agente contesta con tus precios y datos reales y pasa la conversación a tu equipo cuando el cliente lo pide, se queja o no sabe la respuesta.",
-            "helpLabel": "Qué hace cada modo de la IA",
-            "autoBanner": "El agente con IA está atendiendo esta conversación",
-            "autoBannerHelp": "Responde con tus datos reales y te la pasa si el cliente pide una persona o no sabe la respuesta. Si quieres atenderla tú, tómala.",
-            "assistBanner": "La IA te sugiere respuestas",
-            "assistBannerHelp": "Toca «Sugerir con IA» en el editor: la respuesta queda para que la revises antes de enviarla.",
             "configure": "Configurar el agente"
         },
         "handoff": {
             "badge": "Necesita a una persona",
-            "reason": "Motivo: {{reason}}. Respóndele tú: la IA queda en pausa en este chat.",
-            "takeOver": "Tomar la conversación",
             "reasons": {
                 "manual": "lo tomó una persona",
                 "pide_humano": "la persona pidió hablar con alguien",
@@ -93,9 +84,19 @@
                 "other": "necesita a una persona",
                 "keyword": "el cliente pidió hablar con alguien",
                 "business_hours": "es horario de atención de tu equipo",
-                "window_closed": "pasaron más de 24 horas"
-            },
-            "title": "El agente con IA te pasó esta conversación"
+                "window_closed": "pasaron más de 24 horas",
+                "asked_for_person": "el cliente pidió hablar con alguien",
+                "upset": "el cliente está molesto o tiene un reclamo",
+                "ready_to_buy": "el cliente quiere comprar: falta cerrar la venta",
+                "booked": "el cliente agendó una cita",
+                "needs_person": "necesita algo que la IA no puede resolver",
+                "sensitive": "es un tema delicado (legal, médico o de dinero)",
+                "unverified_numbers": "la IA no pudo confirmar un precio o una cifra",
+                "ai_unavailable": "la IA no estaba disponible",
+                "rate_limit": "la conversación tuvo demasiados mensajes seguidos",
+                "qualified_owner": "el cliente ya está calificado",
+                "qualified_seller": "el cliente ya está calificado"
+            }
         },
         "chat": {
             "status": "Estado de la conversación",
@@ -103,7 +104,7 @@
             "unassigned": "Sin asignar",
             "labels": "Etiquetas",
             "labelsPlaceholder": "Agregar etiquetas",
-            "tools": "Asignación, IA, etiquetas y notas",
+            "tools": "Relación, etiquetas y notas",
             "messages": "Mensajes",
             "noMessages": "Todavía no hay mensajes.",
             "template": "Plantilla «{{name}}»",
@@ -119,7 +120,16 @@
             "edited": "Editado ·",
             "degraded_header_media": "Sin la imagen del encabezado: este número no manda archivos.",
             "degraded_button": "Un botón de la plantilla no tiene equivalente en texto y no salió.",
-            "fromAi": "Agente con IA"
+            "fromAi": "Agente con IA",
+            "you": "Tú",
+            "team": "Equipo",
+            "assignMe": "Asignármelo",
+            "unassign": "Dejar sin asignar",
+            "statusHelp": {
+                "open": "Hay algo por hacer en este chat.",
+                "pending": "Esperas algo del cliente o de alguien más.",
+                "closed": "Resuelto. Si el cliente vuelve a escribir, se reabre."
+            }
         },
         "window": {
             "open": "Puedes responder libremente {{hours}} h {{minutes}} min más",
@@ -159,7 +169,8 @@
             "title": "Notas internas",
             "empty": "Sin notas. El cliente no las ve.",
             "placeholder": "Escribe una nota para el equipo",
-            "add": "Agregar nota"
+            "add": "Agregar nota",
+            "byAi": "Asistente IA"
         },
         "composer": {
             "label": "Mensaje",
@@ -176,7 +187,12 @@
             "placeholderNone": "La ventana está cerrada: espera a que el cliente vuelva a escribir",
             "quickRepliesHint": "Respuestas rápidas: también escribe / y el atajo",
             "noQuickReplies": "Todavía no hay respuestas rápidas. Guárdalas una vez y úsalas con un clic.",
-            "manageQuickReplies": "Crear o editar respuestas rápidas"
+            "manageQuickReplies": "Crear o editar respuestas rápidas",
+            "suggestionTitle": "Sugerencia de la IA",
+            "suggestionFlagged": "revísala antes: tiene una cifra sin confirmar",
+            "suggestionSend": "Enviar",
+            "suggestionEdit": "Editar",
+            "suggestionDismiss": "Descartar"
         },
         "template": {
             "title": "Enviar plantilla",
@@ -347,6 +363,54 @@
             "maybeBody": "Si es alguien de tu familia o un amigo, márcalo: sus chats no se vuelven leads y la IA no le responde.",
             "maybeYes": "Sí, es familia o amigo",
             "maybeNo": "No, es cliente"
+        },
+        "aiBar": {
+            "handoff": "La IA te pasó este chat",
+            "team": "Tu equipo atiende este chat · la IA está en pausa",
+            "auto": "La IA atiende este chat",
+            "assist": "La IA te sugiere respuestas en este chat",
+            "off": "La IA no atiende este chat",
+            "agentOff": "El agente con IA está apagado.",
+            "turnOn": "Prenderlo",
+            "teamBack": "Vuelve sola a las {{time}} si nadie del equipo escribe antes.",
+            "teamBackOnClose": "Vuelve cuando cierres el chat.",
+            "autoWaits": "Le da tiempo a tu equipo: responde a las {{time}} si nadie lo hace antes.",
+            "autoTeamHours": "Ahora es tu horario: atiende tu equipo y la IA responde fuera de él.",
+            "autoHelp": "Responde con tus datos reales y te pasa el chat cuando haga falta una persona.",
+            "assistHelp": "Te deja la respuesta lista sobre el editor para enviarla con un toque.",
+            "offPerson": "Alguien del equipo la apagó en este chat.",
+            "offSettings": "Así lo dicen los ajustes del agente (por ejemplo, solo atiende contactos nuevos).",
+            "giveBack": "Devolver a la IA",
+            "take": "Tomar el chat",
+            "letItReply": "Que responda sola",
+            "turnOnHere": "Que la IA lo atienda",
+            "more": "Más opciones de la IA en este chat",
+            "summary": "Resumen de la IA para tu equipo",
+            "mode": {
+                "auto": "Que responda sola",
+                "assist": "Solo sugerir respuestas",
+                "off": "Apagar la IA en este chat"
+            },
+            "modeHelp": {
+                "auto": "Contesta por ti y te pasa el chat cuando haga falta.",
+                "assist": "Te propone cada respuesta; tú decides si la envías.",
+                "off": "Respondes tú. Queda así en este chat hasta que la vuelvas a prender."
+            }
+        },
+        "timeline": {
+            "handoffAi": "La IA pasó el chat a tu equipo: {{reason}}",
+            "handoffUser": "{{name}} pasó el chat a una persona",
+            "paused": "La IA se pausó: escribió {{name}}",
+            "pausedPhone": "La IA se pausó: respondieron desde el celular",
+            "resumed": "La IA volvió a atender el chat",
+            "mode_auto": "{{name}} le dio el chat a la IA",
+            "mode_assist": "{{name}} dejó a la IA solo sugiriendo",
+            "mode_off": "{{name}} apagó la IA en este chat",
+            "took": "{{name}} tomó el chat",
+            "assigned": "Asignado a {{name}}",
+            "unassigned": "El chat quedó sin asignar",
+            "closed": "{{name}} cerró el chat",
+            "pending": "{{name}} lo dejó en espera"
         }
     }
 }

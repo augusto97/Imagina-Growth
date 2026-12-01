@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { accountsNeedingAttention, applyQuickReply, composerMode, dayKey, draftFor, formatDuration, formatLeft, initials, keepDraft, matchQuickReplies, parseLabels, quickReplyQuery, sellsOnline, windowLeft } from './lib';
+import {
+    accountsNeedingAttention,
+    aiChatState,
+    applyQuickReply,
+    composerMode,
+    dayKey,
+    draftFor,
+    eventLine,
+    formatDuration,
+    formatLeft,
+    handoffReasonKey,
+    initials,
+    keepDraft,
+    matchQuickReplies,
+    parseLabels,
+    quickReplyQuery,
+    sellsOnline,
+    timeline,
+    waitingMinutes,
+    windowLeft,
+} from './lib';
+import type { ChatEvent, ChatMessage } from './types';
 
 const envio = {
     id: 'qr_1',
@@ -102,5 +123,53 @@ describe('borradores del editor (celular: volver a la lista no pierde lo escrito
         expect(sellsOnline({ ...base, business_type: 'both' })).toBe(true);
         expect(sellsOnline({ ...base, business_type: 'services' })).toBe(false);
         expect(sellsOnline({ ...base, business_type: null })).toBe(true);
+    });
+});
+
+describe('la IA en el chat (0.8.0)', () => {
+    const event = (over: Partial<ChatEvent>): ChatEvent => ({ id: 1, kind: 'handoff', at: '2026-11-18T15:00:00Z', actor: { kind: 'ai', name: null }, data: {}, ...over });
+
+    it('el estado del chat: traspaso y pausa del equipo mandan; con el agente apagado no hay IA', () => {
+        expect(aiChatState({ ai_mode: 'off', ai_hold: 'handoff' }, true)).toBe('handoff');
+        expect(aiChatState({ ai_mode: 'off', ai_hold: 'team' }, false)).toBe('team');
+        expect(aiChatState({ ai_mode: 'auto', ai_hold: null }, false)).toBe('agent_off');
+        expect(aiChatState({ ai_mode: 'auto', ai_hold: null }, true)).toBe('auto');
+        expect(aiChatState({ ai_mode: 'assist', ai_hold: 'person' }, true)).toBe('assist');
+        expect(aiChatState({ ai_mode: 'off', ai_hold: 'person' }, true)).toBe('off');
+    });
+
+    it('los motivos del traspaso: los conocidos con su clave, los demás «otro»', () => {
+        expect(handoffReasonKey('ready_to_buy')).toBe('ready_to_buy');
+        expect(handoffReasonKey('intent:complaint')).toBe('complaint');
+        expect(handoffReasonKey('queja inventada')).toBe('other');
+        expect(handoffReasonKey(null)).toBe('other');
+    });
+
+    it('la historia del chat en palabras', () => {
+        expect(eventLine(event({ data: { reason: 'upset' } }))).toEqual({ key: 'inbox.timeline.handoffAi', values: { reason: 'upset' } });
+        expect(eventLine(event({ kind: 'ai_mode', actor: { kind: 'user', name: 'Laura' }, data: { mode: 'off', reason: 'team' } }))).toEqual({ key: 'inbox.timeline.paused', values: { name: 'Laura' } });
+        expect(eventLine(event({ kind: 'ai_mode', actor: { kind: 'phone', name: null }, data: { mode: 'off', reason: 'team' } }))?.key).toBe('inbox.timeline.pausedPhone');
+        expect(eventLine(event({ kind: 'ai_mode', actor: { kind: 'system', name: null }, data: { mode: 'auto', reason: 'resumed' } }))?.key).toBe('inbox.timeline.resumed');
+        expect(eventLine(event({ kind: 'ai_mode', actor: { kind: 'user', name: 'Laura' }, data: { mode: 'auto' } }))).toEqual({ key: 'inbox.timeline.mode_auto', values: { name: 'Laura' } });
+        expect(eventLine(event({ kind: 'assigned', actor: { kind: 'user', name: 'Laura' }, data: { user: 'Laura' } }))?.key).toBe('inbox.timeline.took');
+        expect(eventLine(event({ kind: 'assigned', actor: { kind: 'system', name: null }, data: { user: 'Pedro' } }))).toEqual({ key: 'inbox.timeline.assigned', values: { name: 'Pedro' } });
+        expect(eventLine(event({ kind: 'status', actor: { kind: 'user', name: 'Laura' }, data: { to: 'closed' } }))?.key).toBe('inbox.timeline.closed');
+        expect(eventLine(event({ kind: 'status', data: { to: 'open' } }))).toBeNull();
+    });
+
+    it('mensajes y eventos en orden; los eventos de antes de lo cargado no se muestran', () => {
+        const msg = (id: string, at: string) => ({ id, at, direction: 'in', text: id }) as unknown as ChatMessage;
+        const items = timeline([msg('a', '2026-11-18T14:00:00Z'), msg('b', '2026-11-18T16:00:00Z')], [event({ at: '2026-11-18T15:00:00Z' }), event({ id: 2, at: '2026-11-18T10:00:00Z' })], true);
+        expect(items.map((i) => (i.type === 'message' ? i.message.id : `e${i.event.id}`))).toEqual(['a', 'e1', 'b']);
+        expect(timeline([msg('a', '2026-11-18T14:00:00Z')], [event({ id: 2, at: '2026-11-18T10:00:00Z' })], false).map((i) => i.type)).toEqual(['event', 'message']);
+    });
+
+    it('cuánto lleva esperando a una persona (no cuenta si la IA lo atiende)', () => {
+        const now = new Date('2026-11-18T15:30:00Z');
+        const base = { awaiting_since: '2026-11-18T15:00:00Z', status: 'open' as const };
+        expect(waitingMinutes({ ...base, ai_mode: 'off', ai_hold: 'handoff' }, now)).toBe(30);
+        expect(waitingMinutes({ ...base, ai_mode: 'auto', ai_hold: null }, now)).toBeNull();
+        expect(waitingMinutes({ ...base, ai_mode: 'assist', ai_hold: null }, now)).toBe(30);
+        expect(waitingMinutes({ ...base, status: 'closed', ai_mode: 'off', ai_hold: null }, now)).toBeNull();
     });
 });

@@ -17,6 +17,7 @@ Route::post('inbox/conversations/{conversation}/messages', [InboxController::cla
 Route::post('inbox/conversations/{conversation}/assign', [InboxController::class, 'assign'])->where('conversation', $cnv);
 Route::patch('inbox/conversations/{conversation}', [InboxController::class, 'update'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/handoff', [InboxController::class, 'handoff'])->where('conversation', $cnv);
+Route::post('inbox/conversations/{conversation}/take', [InboxController::class, 'take'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/read', [InboxController::class, 'read'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/notes', [InboxController::class, 'note'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/suggest', [InboxController::class, 'suggest'])->where('conversation', $cnv)->middleware('throttle:30,1');

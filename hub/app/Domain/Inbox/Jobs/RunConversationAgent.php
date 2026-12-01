@@ -7,23 +7,34 @@ namespace App\Domain\Inbox\Jobs;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Contracts\ConversationAgent;
+use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
-/** El agente de IA atiende un entrante (cola `ai`): responde, sugiere o pasa a un humano. */
+/**
+ * El agente de IA atiende un chat (cola `ai`): responde, sugiere o pasa a una persona.
+ *
+ * Sale con la espera que decide `AgentAttention` (0.8.0): unos segundos o los minutos que se le da al equipo para
+ * responder. Al correr atiende **el último mensaje** del chat y solo si nadie lo respondió todavía (ni una persona ni la
+ * IA) y la IA no lo atendió ya: así varios mensajes seguidos se contestan una vez y, si alguien del equipo respondió
+ * mientras tanto, la IA no se mete. Un candado por conversación evita dos respuestas a la vez.
+ */
 final class RunConversationAgent implements ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public int $tries = 1;
+    public int $tries = 3;
 
-    public int $timeout = 120;
+    public int $timeout = 150;
 
     public function __construct(public string $workspaceIdValue, public string $conversationId, public string $messageId)
     {
@@ -43,10 +54,19 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
 
     public function handle(ConversationAgent $agent): void
     {
+        try {
+            Cache::lock('igr-agent:conversation:'.$this->conversationId, 170)->block(30, fn () => $this->run($agent));
+        } catch (LockTimeoutException) {
+            // Otra respuesta de este chat está en curso: se vuelve a mirar en unos segundos.
+            $this->release(15);
+        }
+    }
+
+    private function run(ConversationAgent $agent): void
+    {
         $conversation = Conversation::query()->find($this->conversationId);
-        $message = Message::query()->find($this->messageId);
         // Si alguien apagó la IA mientras esperaba en la cola, no responde.
-        if ($conversation === null || $message === null || $conversation->ai_mode === 'off') {
+        if ($conversation === null || $conversation->ai_mode === 'off') {
             return;
         }
         // Familia, amigos, equipo o proveedor (lote 0.4.2), o el mensaje ya se leyó como charla personal: el agente de
@@ -54,6 +74,21 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         if ($conversation->intent === 'personal' || ! ContactRelationship::contactIsBusiness(Contact::query()->find($conversation->contact_id))) {
             return;
         }
-        $agent->onInbound($conversation, $message);
+        $latest = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first()
+            ?? Message::query()->find($this->messageId);
+        if ($latest === null || self::answered($conversation, $latest) || DB::table('ai_agent_turns')->where('inbound_message_id', $latest->id)->exists()) {
+            return;
+        }
+        $agent->onInbound($conversation, $latest);
+    }
+
+    /**
+     * Alguien (una persona, desde la bandeja o el celular, o la IA) ya escribió después de este mensaje. «Después» por el
+     * ULID, que ordena en el tiempo con milisegundos (la hora del registro solo tiene segundos).
+     */
+    public static function answered(Conversation $conversation, Message $inbound): bool
+    {
+        return Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')
+            ->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])->where('id', '>', $inbound->id)->exists();
     }
 }

@@ -56,6 +56,7 @@ final class SendInboxMessage
         private readonly MessageDispatcher $dispatcher,
         private readonly SendSiteCommand $site,
         private readonly CouponIssuer $coupons,
+        private readonly UpdateConversation $update,
     ) {}
 
     /**
@@ -139,6 +140,10 @@ final class SendInboxMessage
         ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', $actor, ['message' => PrefixedId::encode(Message::ID_PREFIX, $messageId), 'type' => $type]);
         if ($first) {
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'first_response', $actor, ['seconds' => $conversation->first_response_seconds]);
+        }
+        // Una persona del equipo escribió: si la IA respondía sola, se pausa en este chat (0.8.0).
+        if (! in_array($actor, ['ai', 'system'], true)) {
+            $this->update->pauseForTeam($conversation, $actor);
         }
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
     }

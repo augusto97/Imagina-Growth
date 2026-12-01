@@ -23,14 +23,13 @@ use Illuminate\Support\Facades\Log;
  * - La conversación deja de esperar respuesta (`awaiting_since`, así «Hoy» no la muestra pendiente), sus no leídos
  *   quedan en 0 y, si es la primera respuesta del ciclo, se mide. La primera respuesta del lead la marca
  *   `FirstResponseListener` (también acepta `business_app`).
- * - Si la IA estaba en modo automático, pasa a una persona (`handoff`, motivo `business_app`): no contesta encima del dueño.
+ * - Si la IA estaba respondiendo sola, se pausa en ese chat (`UpdateConversation::pauseForTeam`, 0.8.0): no contesta
+ *   encima del dueño y vuelve sola tras las horas sin mensajes del equipo de los ajustes del agente.
  * - Un mensaje editado o eliminado en la app cambia el que ya estaba guardado.
  * - Sin teléfono ni BSUID conocido del cliente no hay a quién ligarlo y se ignora.
  */
 final class RecordBusinessAppEcho
 {
-    public const HANDOFF_REASON = 'business_app';
-
     public function __construct(
         private readonly CurrentWorkspace $current,
         private readonly BusinessAppContacts $contacts,
@@ -92,11 +91,9 @@ final class RecordBusinessAppEcho
         if ($first) {
             ConversationEvent::record($c->workspace_id, $c->id, 'first_response', BusinessAppMessages::ACTOR, ['seconds' => $c->first_response_seconds]);
         }
-        if ($c->ai_mode === 'auto') {
-            $this->update->handoff($c, self::HANDOFF_REASON, BusinessAppMessages::ACTOR);  // avisa a la bandeja
-
-            return;
-        }
+        // Escribir desde el celular es atender el chat (0.8.0): la IA se pausa y vuelve sola tras las horas sin mensajes
+        // del equipo de los ajustes del agente.
+        $this->update->pauseForTeam($c, BusinessAppMessages::ACTOR);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'outbound', $c->assignee_id));
     }
 }

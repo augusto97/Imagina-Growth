@@ -1,5 +1,39 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-01 — Versión 0.8.0: la bandeja y el agente con IA trabajan juntos
+
+Se instala con el botón de actualizar; la migración nueva corre sola y pasa los ajustes de antes a los nuevos. Sin
+cambios en el contrato de eventos.
+
+En Conversaciones → Agente con IA (docs/inteligencia.md §6.7, modulos.md M11):
+- **Cuándo responde:** siempre al instante; si tu equipo no responde en 1 a 60 minutos (fuera de tu horario, al
+  instante, si quieres); o solo fuera de tu horario. Arriba, una frase dice cómo está atendiendo.
+- **A quién:** todos los chats o solo los contactos nuevos (quien escribe por primera vez y no ha comprado).
+- **Cuando tu equipo escribe:** la IA se pausa en ese chat (también si escribes desde el celular) y vuelve sola después
+  de 1 a 48 horas sin mensajes del equipo, o al cerrar el chat. Antes, al pasar un chat a una persona la IA no volvía
+  nunca, y solo atendía los chats nuevos: al prenderla, ahora también atiende los que ya estaban abiertos.
+- **Cuándo pasa el chat a tu equipo:** lo decide la IA leyendo la conversación (pide a alguien aunque no lo diga así,
+  está molesto, necesita algo que no puede resolver, tema delicado), no por palabras sueltas: antes, «persona» en
+  cualquier frase («¿es para una persona?») pasaba el chat. Opcional: cuando el cliente decide comprar o contratar, o
+  cuando agenda una cita en el chat. Al pasarlo deja un resumen para el equipo, asigna el chat y avisa (centro de
+  avisos y push). Las palabras y «quejas siempre a una persona» quedan como reglas fijas opcionales.
+- **Varios mensajes seguidos se contestan una vez** (espera unos segundos a que el cliente termine de escribir), y la
+  IA no responde lo que ya respondió alguien del equipo.
+- «Pruébalo en vivo» muestra cuándo pasaría el chat a tu equipo, con el motivo y el resumen.
+
+En la bandeja:
+- **Barra de la IA en cada chat**, en palabras: la atiende (y si espera a tu equipo, hasta qué hora), te sugiere
+  respuestas, te la pasó (con el motivo y el resumen), está en pausa (y cuándo vuelve) o no la atiende. «Tomar el
+  chat» (te lo asigna y pausa la IA) y «Devolver a la IA» a un clic; el menú cambia el modo solo en ese chat.
+- **La historia del chat** entre los mensajes: traspasos, pausas, quién lo tomó, cierres. Los mensajes de la IA salen
+  como suyos, en su propio tono (antes salían sin autor) y cuentan en las métricas de la IA.
+- **Sugerencias que se ven:** en «te sugiere», la respuesta aparece sobre el editor con «Enviar», «Editar» y
+  «Descartar» (antes se generaba y no se mostraba).
+- **Lista:** vista «Necesitan a una persona», cuánto lleva esperando cada cliente a una persona y quién atiende cada
+  chat. Cabecera del chat con menús para asignar y para el estado, y más alto para los mensajes.
+- Arreglos: un mensaje a un chat cerrado vuelve a abrir el ciclo (antes no se reabría y la primera respuesta del ciclo
+  no se medía); cuando la IA pasaba un chat no lo asignaba ni avisaba a nadie.
+
 ## 2026-12-01 — Versión 0.7.0: el agente busca por significado en su biblioteca
 
 Se instala con el botón de actualizar; la migración nueva corre sola. Sin cambios en el contrato de eventos. El

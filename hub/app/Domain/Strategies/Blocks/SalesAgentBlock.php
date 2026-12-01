@@ -59,16 +59,17 @@ final class SalesAgentBlock implements StrategyBlock
             return [];
         }
         $before = $settings->exists ? AgentSettingsController::present($settings) : null;
-        $handoff = array_replace(AgentSettings::defaultHandoff(), (array) ($settings->handoff_rules ?? []));
-        $hours = (array) ($handoff['hours'] ?? []);
-        $handoff['hours'] = $this->hours === self::OUT_OF_HOURS
-            ? ['mode' => 'out_of_hours', 'days' => $hours['days'] ?? [1, 2, 3, 4, 5], 'start' => $hours['start'] ?? '08:00', 'end' => $hours['end'] ?? '18:00']
-            : ['mode' => 'always'] + $hours;
+        // Cuándo responde (0.8.0, `attention.when`): solo fuera del horario, o todo el día (si ya esperaba a que el equipo
+        // respondiera unos minutos, se respeta).
+        $attention = $settings->attentionRules();
+        $attention['when'] = $this->hours === self::OUT_OF_HOURS ? 'out_of_hours' : ($attention['when'] === 'no_reply' ? 'no_reply' : 'always');
+        $handoff = $settings->handoffRules();
+        unset($handoff['hours'], $handoff['out_of_hours']);
         $settings->fill([
             'workspace_id' => $ctx->id(), 'enabled' => true,
             // Fuera de horario no hay quién apruebe una sugerencia: responde solo. Todo el día, se respeta un «asistir» ya elegido.
             'default_mode' => $this->hours === self::ALWAYS && $settings->default_mode === 'assist' ? 'assist' : 'auto',
-            'handoff_rules' => $handoff, 'updated_by' => $userId,
+            'handoff_rules' => $handoff, 'attention' => $attention, 'updated_by' => $userId,
         ])->save();
         app(RecordAuditLog::class)->handle('agent.settings_updated', null, ['before' => $before, 'after' => AgentSettingsController::present($settings)], $ctx->id(), null, $userId);
 
@@ -98,6 +99,6 @@ final class SalesAgentBlock implements StrategyBlock
 
     public static function hoursMode(AgentSettings $settings): string
     {
-        return (($settings->handoff_rules ?? [])['hours']['mode'] ?? self::ALWAYS) === 'out_of_hours' ? self::OUT_OF_HOURS : self::ALWAYS;
+        return $settings->attentionRules()['when'] === 'out_of_hours' ? self::OUT_OF_HOURS : self::ALWAYS;
     }
 }

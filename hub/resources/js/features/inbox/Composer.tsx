@@ -1,4 +1,4 @@
-import { FileText, Package, Send, Sparkles, TicketPercent, Zap } from 'lucide-react';
+import { FileText, Package, Pencil, Send, Sparkles, TicketPercent, X, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -35,6 +35,9 @@ export function Composer({ c }: { c: ConversationDetail }) {
     const [dialog, setDialog] = useState<Dialog>(null);
     const [templateId, setTemplateId] = useState<string | null>(null);
     const [highlight, setHighlight] = useState(0);
+    // La sugerencia de la IA que se descartó (por su id): no vuelve a aparecer para ese mensaje.
+    const [dismissed, setDismissed] = useState<string | null>(null);
+    const suggestion = c.ai_suggestion && c.ai_suggestion.id !== dismissed ? c.ai_suggestion : null;
     const mode = composerMode(c);
     const open = mode === 'free';
     const canType = mode === 'free' || mode === 'human';
@@ -123,6 +126,39 @@ export function Composer({ c }: { c: ConversationDetail }) {
                 <p className="igr:mb-2 igr:rounded-lg igr:bg-warning/10 igr:px-3 igr:py-2 igr:text-xs igr:text-warning">
                     {t(`inbox.window.${help}`, { until: c.human_agent_until ? formatDate(c.human_agent_until, workspace.locale, workspace.timezone) : '' })}
                 </p>
+            ) : null}
+            {suggestion && open ? (
+                <div className="igr:mb-2 igr:rounded-xl igr:border igr:border-primary/20 igr:bg-brand-soft/50 igr:p-3">
+                    <p className="igr:mb-1 igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-primary">
+                        <Sparkles className="igr:size-3.5" aria-hidden />
+                        {t('inbox.composer.suggestionTitle')}
+                        {suggestion.flagged ? <span className="igr:font-normal igr:text-warning">· {t('inbox.composer.suggestionFlagged')}</span> : null}
+                    </p>
+                    <p className="igr:text-[13px] igr:leading-5 igr:whitespace-pre-wrap igr:text-foreground">{suggestion.text}</p>
+                    <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-1.5">
+                        {suggestion.flagged ? null : (
+                            <Button size="sm" loading={actions.send.isPending} onClick={() => send({ type: 'text', text: suggestion.text }, () => setDismissed(suggestion.id))}>
+                                <Send aria-hidden />
+                                {t('inbox.composer.suggestionSend')}
+                            </Button>
+                        )}
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                                setText(suggestion.text);
+                                setDismissed(suggestion.id);
+                            }}
+                        >
+                            <Pencil aria-hidden />
+                            {t('inbox.composer.suggestionEdit')}
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setDismissed(suggestion.id)}>
+                            <X aria-hidden />
+                            {t('inbox.composer.suggestionDismiss')}
+                        </Button>
+                    </div>
+                </div>
             ) : null}
             <div className="igr:relative igr:rounded-xl igr:border igr:border-input igr:bg-background igr:transition-shadow igr:focus-within:ring-2 igr:focus-within:ring-ring/60">
                 {matches.length > 0 ? (

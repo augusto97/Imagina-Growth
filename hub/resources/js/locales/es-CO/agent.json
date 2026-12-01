@@ -42,7 +42,15 @@
             "refusal": "el modelo no respondió",
             "empty_reply": "respuesta vacía",
             "ai_unavailable": "IA no disponible",
-            "send_denied": "no se pudo enviar"
+            "send_denied": "no se pudo enviar",
+            "asked_for_person": "pidió una persona",
+            "upset": "molesto o con un reclamo",
+            "ready_to_buy": "quiere comprar",
+            "booked": "agendó una cita",
+            "needs_person": "necesita a una persona",
+            "sensitive": "tema delicado",
+            "qualified_owner": "cliente calificado",
+            "qualified_seller": "cliente calificado"
         },
         "tools": {
             "search_products": "Buscar productos",
@@ -155,7 +163,10 @@
             "fixAi": "Abrir los ajustes de la IA",
             "fixPlan": "Ver mi plan",
             "lastTurn": "Último turno",
-            "lastEmpty": "Aquí verás qué herramientas usó y si sus cifras se verificaron."
+            "lastEmpty": "Aquí verás qué herramientas usó y si sus cifras se verificaron.",
+            "handoffTitle": "Aquí pasaría el chat a tu equipo: {{reason}}",
+            "handoffSummary": "Le dejaría este resumen:",
+            "handoffNoSummary": "Sin resumen para el equipo."
         },
         "settings": {
             "generalTitle": "Agente",
@@ -172,8 +183,8 @@
             "policiesDescription": "El agente solo responde sobre esto con lo que escribas aquí. Lo vacío no lo menciona.",
             "handoffTitle": "Cuándo pasa a una persona",
             "handoffDescription": "Además, siempre pasa si se lo piden, ante un tema legal o médico o si no puede verificar una cifra.",
-            "keywords": "Palabras que piden a una persona",
-            "keywordsHelp": "Separadas por comas, p. ej.: asesor, humano, hablar con alguien.",
+            "keywords": "Palabras que siempre pasan el chat a una persona",
+            "keywordsHelp": "Separadas por comas. No hace falta: la IA ya entiende cuándo alguien pide a una persona.",
             "complaints": "Pasar las quejas y reclamos a una persona",
             "hoursMode": "Cuándo atiende",
             "hours": {
@@ -230,7 +241,7 @@
                 "answers": "Responde con lo que sabe de tu negocio (la ficha y la biblioteca): nunca inventa precios, horarios ni políticas.",
                 "sells": "Consulta precios y stock en vivo y envía el enlace del carrito listo para pagar.",
                 "books": "Califica al cliente con tus preguntas y le ofrece los horarios libres de tu agenda.",
-                "handoff": "Te pasa la conversación si el cliente pide una persona, se queja o no sabe la respuesta."
+                "handoff": "Te pasa el chat cuando de verdad hace falta una persona (lo decide leyendo la conversación) y te deja un resumen."
             },
             "channels": "Responde en: {{list}}.",
             "noChannels": "Todavía no tienes un canal conectado: conecta WhatsApp, Messenger o Instagram para que responda.",
@@ -240,14 +251,14 @@
                 "instagram": "Instagram"
             },
             "enable": "Prender el agente",
-            "enableHelp": "Atiende las conversaciones nuevas. En cada chat de la bandeja puedes cambiar lo que hace o tomar tú la conversación.",
+            "enableHelp": "Atiende tus chats como elijas abajo. En cada chat de la bandeja puedes tomarlo tú o devolvérselo.",
             "modeTitle": "¿Cómo quieres que trabaje?",
             "mode": {
                 "auto": "Responde solo",
                 "assist": "Te sugiere respuestas"
             },
             "modeHelp": {
-                "auto": "Contesta dentro de las 24 horas de WhatsApp sin esperar a nadie.",
+                "auto": "Contesta por ti, cuando y a quien digas abajo.",
                 "assist": "Escribe la respuesta y una persona de tu equipo decide si la envía."
             },
             "knows": {
@@ -275,26 +286,29 @@
                 "personaHelp": "Si lo dejas vacío, se presenta como del equipo de tu negocio. Si alguien pregunta, siempre dice que es un asistente virtual."
             },
             "hours": {
-                "title": "Cuándo atiende",
-                "description": "Puede atender todo el día o solo cuando tu equipo no está.",
-                "always": "Todo el día",
-                "alwaysHelp": "Responde siempre, también en horario de atención.",
-                "out_of_hours": "Solo fuera de tu horario",
-                "out_of_hoursHelp": "En horario de atención deja las conversaciones a tu equipo.",
                 "yours": "Tu horario de atención:",
                 "notSet": "el de siempre, todavía no lo has definido",
                 "change": "Cambiar en Tu negocio"
             },
             "handoff": {
-                "title": "Cuándo pasa a tu equipo",
-                "description": "Siempre deja el chat a una persona cuando…",
+                "title": "Cuándo pasa el chat a tu equipo",
+                "description": "La IA lo decide leyendo la conversación, como lo haría alguien de tu equipo. Lo pasa cuando:",
                 "always": {
-                    "asks": "el cliente pide hablar con alguien",
-                    "unknown": "no tiene el dato o no puede verificar una cifra",
-                    "legal": "es un tema legal, médico o delicado",
-                    "window": "pasaron más de 24 horas sin respuesta del cliente"
+                    "asks": "el cliente quiere que lo atienda una persona (aunque no lo diga con esas palabras)",
+                    "upset": "está molesto o tiene un reclamo",
+                    "unknown": "necesita algo que la IA no puede resolver o no tiene el dato",
+                    "legal": "es un tema legal, médico o de dinero delicado"
                 },
-                "complaintsHelp": "Las quejas y los reclamos los atiende siempre una persona."
+                "complaintsHelp": "Sin esperar a que la IA lo decida: cualquier queja o reclamo va directo a tu equipo.",
+                "how": "Al pasarlo, le deja a tu equipo un resumen de lo que quiere el cliente, lo asigna y te avisa. Por un saludo o un «gracias» no lo pasa.",
+                "onSale": "Cuando el cliente decide comprar, pasárselo a mi equipo",
+                "onSaleHelp": "La IA resume el pedido y alguien de tu equipo cierra la venta. Apagado, la IA la cierra con el enlace de compra.",
+                "onSaleServices": "Cuando el cliente quiere contratar, pasárselo a mi equipo",
+                "onSaleServicesHelp": "La IA resume lo que necesita y alguien de tu equipo cierra. Apagado, sigue ella (responder, calificar, agendar).",
+                "onBooking": "Cuando agenda una cita, pasárselo a mi equipo",
+                "onBookingHelp": "Para que alguien confirme y le dé seguimiento. La IA deja la cita y el horario en el resumen.",
+                "rulesTitle": "Reglas fijas (opcional)",
+                "keywordsPlaceholder": "Ej.: asesor, hablar con el dueño"
             },
             "services": {
                 "title": "Califica y agenda en el chat",
@@ -539,6 +553,47 @@
                 "preparing": "Preparando la búsqueda por significado ({{ready}} de {{total}} fragmentos); mientras tanto busca por palabras.",
                 "unavailable": "La búsqueda por significado no está disponible ahora; el agente busca por palabras.",
                 "off": "Busca por palabras (la búsqueda por significado está apagada en la plataforma)."
+            }
+        },
+        "attention": {
+            "title": "Cuándo responde",
+            "description": "Elige si contesta de una o si primero le da tiempo a tu equipo.",
+            "when": {
+                "always": "Siempre, al instante",
+                "no_reply": "Si tu equipo no responde",
+                "out_of_hours": "Solo fuera de tu horario"
+            },
+            "whenHelp": {
+                "always": "Contesta cada mensaje en segundos, a cualquier hora.",
+                "no_reply": "Espera unos minutos a que alguien del equipo conteste; si nadie lo hace, responde ella.",
+                "out_of_hours": "En tu horario atiende tu equipo; de noche, fines de semana y festivos, la IA."
+            },
+            "waitLabel": "Esperar a mi equipo",
+            "minutes_one": "{{count}} minuto",
+            "minutes_other": "{{count}} minutos",
+            "instantOutOfHours": "Fuera de mi horario, responder al instante",
+            "instantOutOfHoursHelp": "De noche o en fin de semana no hay a quién esperar.",
+            "whoTitle": "A quién atiende",
+            "who": {
+                "everyone": "Todos los chats",
+                "new_contacts": "Solo contactos nuevos"
+            },
+            "whoHelp": {
+                "everyone": "Los nuevos y los clientes que ya te conocen.",
+                "new_contacts": "Quien escribe por primera vez y no te ha comprado. A tus clientes los atiende tu equipo."
+            },
+            "resumeTitle": "Cuando alguien de tu equipo escribe en un chat",
+            "resumeHelp": "La IA se pausa en ese chat para no contestar encima de tu equipo, y vuelve sola:",
+            "resumeAfter_one": "después de {{count}} hora sin que el equipo escriba",
+            "resumeAfter_other": "después de {{count}} horas sin que el equipo escriba",
+            "resumeOnClose": "cuando cierres el chat",
+            "summary": {
+                "always": "Responde al instante, a cualquier hora.",
+                "no_reply": "Espera {{minutes}} min a que alguien de tu equipo responda; si nadie lo hace, responde ella.",
+                "no_replyInstant": "Espera {{minutes}} min a que alguien de tu equipo responda; si nadie lo hace, responde ella. Fuera de tu horario, al instante.",
+                "out_of_hours": "Solo responde fuera de tu horario; en horario atiende tu equipo.",
+                "newContacts": "Solo a contactos nuevos.",
+                "assist": "Te deja cada respuesta lista en la bandeja; tú decides si la envías."
             }
         }
     }

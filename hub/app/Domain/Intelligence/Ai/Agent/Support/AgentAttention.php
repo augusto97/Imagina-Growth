@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Intelligence\Ai\Agent\Support;
+
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\BusinessHours;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+
+/**
+ * Quién atiende cada chat y cuándo responde la IA (0.8.0, inteligencia.md §6.7).
+ *
+ * **Qué hace la IA en un chat** (`ai_mode`): lo que dicen los ajustes del agente (encendido, «responde por ti» o «te
+ * sugiere», a todos o solo a los contactos nuevos), salvo que el chat tenga un motivo para no seguirlos (`ai_hold`):
+ * - `person`: alguien del equipo eligió el modo de este chat; se respeta siempre.
+ * - `team`: alguien del equipo escribió; la IA vuelve en `ai_resume_at` (horas sin que el equipo escriba) o al
+ *   cerrarse el chat.
+ * - `handoff`: la IA lo pasó a una persona; vuelve cuando alguien se lo devuelve o en el siguiente ciclo del chat.
+ *
+ * **Cuándo responde** (`delay`): siempre al instante; si nadie del equipo responde en `wait_minutes` (fuera del
+ * horario, al instante); o solo fuera del horario. «Al instante» son unos segundos (`igr-ai.agent.debounce_seconds`):
+ * si la persona manda varios mensajes seguidos, la IA contesta una vez a todos. Si la IA ya está conversando en este
+ * ciclo, sigue al instante (la persona no espera de nuevo los minutos en cada mensaje).
+ */
+final class AgentAttention
+{
+    /** Lo que los ajustes le dan a este chat (sin mirar `ai_hold`). */
+    public static function settingsMode(AgentSettings $settings, Conversation $conversation, ?Contact $contact): string
+    {
+        if (! $settings->enabled || ! in_array($settings->default_mode, ['assist', 'auto'], true)) {
+            return 'off';
+        }
+        if ($settings->attentionRules()['who'] === 'new_contacts' && ! self::isNewContact($contact, $conversation)) {
+            return 'off';
+        }
+
+        return (string) $settings->default_mode;
+    }
+
+    /**
+     * Pone `ai_mode` según los ajustes y el motivo del chat (sin guardar). Con `$newCycle` (el chat estaba cerrado y
+     * vuelve a abrirse) se olvidan el traspaso y la pausa del equipo; lo que eligió una persona se queda.
+     *
+     * @return bool si la IA volvió a un chat que estaba en pausa o traspasado
+     */
+    public static function refresh(Conversation $conversation, ?Contact $contact, AgentSettings $settings, bool $newCycle, ?CarbonInterface $now = null): bool
+    {
+        $now ??= now();
+        $hold = $conversation->ai_hold;
+        $resumed = false;
+        if ($newCycle && $hold !== 'person' && $hold !== null) {
+            $hold = null;
+            $resumed = true;
+        }
+        if ($hold === 'team' && $conversation->ai_resume_at !== null && $conversation->ai_resume_at->lessThanOrEqualTo($now)) {
+            $hold = null;
+            $resumed = true;
+        }
+        if ($hold === null) {
+            $conversation->forceFill(['ai_hold' => null, 'ai_resume_at' => null, 'handoff_reason' => null, 'handoff_summary' => null,
+                'ai_mode' => self::settingsMode($settings, $conversation, $contact)]);
+        }
+
+        return $resumed && $conversation->ai_mode !== 'off';
+    }
+
+    /**
+     * Segundos que espera la IA antes de responder el último mensaje, o null si ahora no le toca (la IA está apagada en
+     * el chat, o atiende solo fuera del horario y es horario del equipo).
+     */
+    public static function delay(Conversation $conversation, AgentSettings $settings, Workspace $workspace, ?CarbonInterface $now = null): ?int
+    {
+        $now = CarbonImmutable::instance($now ?? now());
+        $debounce = max(0, (int) config('igr-ai.agent.debounce_seconds', 5));
+        if (! $settings->enabled || ! in_array($conversation->ai_mode, ['assist', 'auto'], true)) {
+            return null;
+        }
+        // Sugerir no le quita el chat a nadie; y si alguien del equipo le dio el chat a la IA a mano, responde ya.
+        if ($conversation->ai_mode === 'assist' || $conversation->ai_hold === 'person' || self::aiAttending($conversation)) {
+            return $debounce;
+        }
+        $rules = $settings->attentionRules();
+        $outOfHours = self::outOfHours($workspace, $settings, $now);
+
+        return match ($rules['when']) {
+            'no_reply' => $outOfHours && $rules['instant_out_of_hours'] ? $debounce : max($debounce, self::secondsUntil(self::deadline($conversation, $rules['wait_minutes'], $now), $now)),
+            'out_of_hours' => $outOfHours ? $debounce : null,
+            default => $debounce,
+        };
+    }
+
+    /**
+     * Para la bandeja: si la IA va a responder un chat que espera y a qué hora, o si ahora atiende el equipo.
+     *
+     * @return array{reply_at: string|null, team_hours: bool}
+     */
+    public static function status(Conversation $conversation, AgentSettings $settings, Workspace $workspace, ?CarbonInterface $now = null): array
+    {
+        $now = CarbonImmutable::instance($now ?? now());
+        if (! $settings->enabled || $conversation->ai_mode !== 'auto' || $conversation->ai_hold === 'person' || self::aiAttending($conversation)) {
+            return ['reply_at' => null, 'team_hours' => false];
+        }
+        $rules = $settings->attentionRules();
+        $outOfHours = self::outOfHours($workspace, $settings, $now);
+        if ($rules['when'] === 'out_of_hours' && ! $outOfHours) {
+            return ['reply_at' => null, 'team_hours' => true];
+        }
+        if ($rules['when'] !== 'no_reply' || ($outOfHours && $rules['instant_out_of_hours']) || $conversation->awaiting_since === null) {
+            return ['reply_at' => null, 'team_hours' => false];
+        }
+        $at = self::deadline($conversation, $rules['wait_minutes'], $now);
+
+        return ['reply_at' => $at->greaterThan($now) ? $at->toIso8601String() : null, 'team_hours' => false];
+    }
+
+    /** La IA ya está conversando en este ciclo: lo último que salió por la bandeja lo escribió ella. */
+    public static function aiAttending(Conversation $conversation): bool
+    {
+        $last = ConversationEvent::query()->where('conversation_id', $conversation->id)->where('kind', 'message')
+            ->when($conversation->opened_at !== null, fn ($q) => $q->where('created_at', '>=', $conversation->opened_at))
+            ->orderByDesc('created_at')->orderByDesc('id')->value('actor');
+
+        return $last === 'ai';
+    }
+
+    /**
+     * Un contacto nuevo: no ha comprado y no conversó antes de este ciclo (en ningún chat). Sin contacto, se trata
+     * como nuevo.
+     */
+    public static function isNewContact(?Contact $contact, Conversation $conversation): bool
+    {
+        if ($contact === null) {
+            return true;
+        }
+        if ((int) ($contact->getAttribute('orders_count') ?? 0) > 0) {
+            return false;
+        }
+        $since = $conversation->opened_at ?? now();
+
+        return ! ConversationEvent::query()->where('kind', 'opened')->where('created_at', '<', $since)
+            ->whereIn('conversation_id', Conversation::query()->where('contact_id', $contact->id)->select('id'))->exists();
+    }
+
+    /**
+     * Fuera del horario del equipo: el horario de atención de Tu negocio y, sin él, los días y horas que guardaba el
+     * agente antes de la 0.8.0 (lunes a viernes de 8:00 a 18:00 por defecto).
+     */
+    public static function outOfHours(Workspace $workspace, AgentSettings $settings, ?CarbonInterface $now = null): bool
+    {
+        $hours = BusinessHours::of($workspace) ?? array_replace(BusinessHours::DEFAULT, array_intersect_key((array) (($settings->handoff_rules ?? [])['hours'] ?? []), BusinessHours::DEFAULT));
+        $local = CarbonImmutable::instance($now ?? now())->setTimezone($workspace->timezone ?: 'America/Bogota');
+        $days = array_map('intval', (array) ($hours['days'] ?? []));
+        $time = $local->format('H:i');
+
+        return ! (in_array($local->dayOfWeekIso, $days, true) && $time >= (string) $hours['start'] && $time < (string) $hours['end']);
+    }
+
+    private static function deadline(Conversation $conversation, int $minutes, CarbonImmutable $now): CarbonImmutable
+    {
+        $since = $conversation->awaiting_since !== null ? CarbonImmutable::instance($conversation->awaiting_since) : $now;
+
+        return $since->addMinutes(min($minutes, (int) config('igr-ai.agent.max_wait_minutes', 120)));
+    }
+
+    private static function secondsUntil(CarbonImmutable $at, CarbonImmutable $now): int
+    {
+        return max(0, (int) ceil($now->diffInSeconds($at, false)));
+    }
+}

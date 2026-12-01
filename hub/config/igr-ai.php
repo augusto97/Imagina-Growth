@@ -128,6 +128,16 @@ $config['knowledge'] = [
     'semantic_spread' => 0.15,     // y no más lejos que esto del mejor
 ];
 
+/*
+ * Atención del agente de la bandeja (0.8.0, inteligencia.md §6.7): cuántos segundos espera después del último mensaje
+ * antes de responder (si la persona manda varios seguidos, contesta una vez a todos, como alguien que lee y luego
+ * escribe), y cuántos minutos puede esperar como mucho a que alguien del equipo responda.
+ */
+$config['agent'] = [
+    'debounce_seconds' => (int) env('IGR_AGENT_DEBOUNCE_SECONDS', 5),
+    'max_wait_minutes' => 120,
+];
+
 foreach (array_keys($config['features']) as $feature) {
     $env = strtoupper($feature);
     $config['overrides'][$feature] = ['model' => env("IGR_AI_MODEL_{$env}"), 'effort' => env("IGR_AI_EFFORT_{$env}")];

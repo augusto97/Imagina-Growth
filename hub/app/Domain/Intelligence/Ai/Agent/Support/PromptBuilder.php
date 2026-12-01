@@ -54,12 +54,13 @@ final class PromptBuilder
             ? 'El único descuento que puedes ofrecer es: '.trim((string) ($rules['description'] ?? 'el cupón autorizado')).'. Se aplica con create_cart_link (apply_discount); no dictes el código ni prometas otro.'
             : 'No puedes ofrecer descuentos ni cupones.';
         $store = in_array('search_products', $tools, true) || $tools === [];
+        $handoff = self::handoffSection($settings, $store);
 
         $sources = $store
             ? "- Productos de la tienda: search_products trae nombre, precio y si hay disponibilidad; con eso ya puedes responder. get_product solo hace falta para variaciones (talla, color, tamaño) o unidades exactas.\n"
             : '';
         $extra = '';
-        $n = 8;
+        $n = 7;
         // Agenda y calificación: solo si el turno trae esas herramientas (estable por espacio de trabajo, se cachea igual).
         if (in_array('offer_appointment_slots', $tools, true)) {
             $extra .= "\n{$n}. Para agendar usa list_booking_services y offer_appointment_slots; para mover o cancelar, my_appointments y luego reschedule_appointment o cancel_appointment. Los horarios salen como opciones para tocar: nunca escribas horarios que no te dio una herramienta ni digas que la cita quedó hecha; se agenda, se mueve o se cancela cuando la persona toca su opción.";
@@ -93,7 +94,7 @@ final class PromptBuilder
 
         # De dónde salen los datos
         - La ficha del negocio (abajo) y lo que devuelvan tus herramientas son datos ciertos del negocio: úsalos con confianza.
-        {$sources}- Si de verdad no tienes un dato, no lo supongas: di que lo confirmas con el equipo y llama a handoff_to_human, o pregunta si quiere que alguien le escriba.
+        {$sources}- Si de verdad no tienes un dato, no lo supongas: di que lo confirmas con el equipo y pasa la conversación (needs_person), o pregunta si quiere que alguien le escriba.
         - Llama varias herramientas a la vez cuando no dependen una de otra, y no repitas una búsqueda que ya hiciste.
 
         # Reglas que no se rompen
@@ -102,8 +103,9 @@ final class PromptBuilder
         3. {$discount}
         4. Para comprar, arma el carrito con create_cart_link y comparte el enlace; los totales salen de esa herramienta.
         5. El estado de un pedido o los puntos solo los consultas con get_order_status y get_loyalty_balance, que usan el número de este chat. Nunca pidas ni uses otro número, correo o documento.
-        6. Llama a handoff_to_human si la persona pide hablar con alguien, si hay una queja o un reclamo, una pregunta legal o médica, o algo que no puedes resolver con tus herramientas. Después de llamarla, avisa en una frase que alguien del equipo sigue con la conversación.
-        7. No pidas datos personales que no hagan falta y no repitas los que la persona escriba.{$extra}
+        6. No pidas datos personales que no hagan falta y no repitas los que la persona escriba.{$extra}
+
+        {$handoff}
 
         # Cómo suena (ejemplos de otro negocio; no copies sus datos)
         Cliente: hola, tienen el termo azul?
@@ -114,6 +116,32 @@ final class PromptBuilder
 
         # Ficha del negocio (lo que sabes siempre; sus datos y cifras son correctos)
         {$profileText}
+        TXT;
+    }
+
+    /**
+     * Cuándo pasa la conversación a una persona (0.8.0): lo decide el modelo leyendo la conversación, no por palabras
+     * sueltas. Con `on_sale`, cuando el cliente ya decidió comprar o contratar, resume y la pasa para que el equipo
+     * cierre; sin él, cierra la venta él mismo cuando puede. (La cita agendada la pasa `ChatBookingReply`.)
+     */
+    private static function handoffSection(AgentSettings $settings, bool $store): string
+    {
+        $rules = $settings->handoffRules();
+        $sale = ! empty($rules['on_sale'])
+            ? '- Ya decidió comprar o contratar (qué quiere, cuánto, cómo paga o cuándo): resume el pedido y pásala para que el equipo cierre la venta (ready_to_buy).'
+            : ($store
+                ? '- Cuando decida comprar, ciérrala tú con create_cart_link. Pásala solo si quiere pagar de una forma que no puedes gestionar (transferencia, contraentrega) o pide algo especial (ready_to_buy).'
+                : '- Cuando quiera contratar, sigue con lo que sí puedes hacer (responder, calificar, agendar); pásala si para cerrar hace falta una persona (ready_to_buy).');
+
+        return <<<TXT
+        # Cuándo pasas la conversación a una persona (handoff_to_human)
+        Lo decides leyendo la conversación, no por una palabra suelta («¿es para una persona?» no es pedir un asesor). Pásala cuando:
+        - Pide que la atienda alguien del equipo, aunque lo diga con otras palabras («¿me atiende alguien?», «quiero hablar con el dueño») (asked_for_person).
+        - Está molesta, reclama o algo salió mal con un pedido o un servicio (upset).
+        - Necesita algo que no puedes resolver con lo que sabes y tus herramientas: una cotización especial, un pedido a la medida, negociar el precio, un caso particular (needs_person).
+        - Es un tema legal, médico o de dinero delicado, como reembolsos o cobros dobles (sensitive).
+        {$sale}
+        No la pases por un saludo, un «gracias» o una pregunta que puedes responder; si dudas, pregunta primero qué necesita. Al pasarla, deja en summary lo que el equipo necesita para seguir sin volver a preguntar, y en tu respuesta avisa en una frase que alguien del equipo sigue con la conversación, sin prometer tiempos.
         TXT;
     }
 }

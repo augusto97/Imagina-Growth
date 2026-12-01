@@ -8,8 +8,11 @@ use App\Domain\Bookings\Chat\ChatBookingIds;
 use App\Domain\Bookings\Listeners\AppointmentReply;
 use App\Domain\Capture\Listeners\WhatsAppLinkInbound;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentContext;
@@ -36,9 +39,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
-use App\Domain\Workspaces\Support\BusinessHours;
-use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
+use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -46,7 +47,7 @@ use Throwable;
  * Agente de ventas con IA de la bandeja (M11, inteligencia.md §6.7).
  *
  * Por cada mensaje de la persona: revisa las guardas (baja, límite por hora,
- * reglas de traspaso, horario, ventana de 24 h), llama al modelo con sus
+ * palabras o intención que siempre pasan a una persona, ventana de 24 h), llama al modelo con sus
  * herramientas y **valida la respuesta** con `ReplyGuard` antes de usarla: una
  * cifra que no salió de las herramientas, las políticas o la persona, o un precio
  * o stock sin consulta en vivo, se corrige una vez; si persiste, en `auto` pasa a
@@ -59,6 +60,10 @@ use Throwable;
  * Agenda en el chat (M18): si una herramienta armó horarios para tocar, la respuesta
  * sale como botones o lista de WhatsApp; los toques los atiende `ChatBookingReply`, no
  * el modelo. Calificación: si la derivación manda a la web, la respuesta lleva el enlace.
+ *
+ * Cuándo responde y a quién (0.8.0) lo decide `AgentAttention` antes de despertarlo (`RunConversationAgent`). El
+ * traspaso a una persona lo decide el modelo leyendo la conversación (`handoff_to_human` con motivo y resumen para el
+ * equipo); las palabras y la intención de los ajustes son opcionales. Lo que escribe queda en la bandeja como de la IA.
  *
  * Base de conocimiento (0.5.0): la ficha va en el system y las cifras de la ficha y de
  * la biblioteca cuentan como hechos. Si el turno buscó en la biblioteca y no encontró
@@ -79,6 +84,7 @@ final class SalesAgent implements ConversationAgent
         private readonly MessageDispatcher $dispatcher,
         private readonly InboundClassifier $classifier,
         private readonly RecordKnowledgeGap $gaps,
+        private readonly UpdateConversation $update,
     ) {}
 
     public function onInbound(Conversation $conversation, Message $inbound): void
@@ -199,7 +205,11 @@ final class SalesAgent implements ConversationAgent
                 $attempts[] = $retriedCheck + ['style' => ReplyStyle::issues($retried)];
             }
             $sources = array_map(fn (string $id, string $title) => ['id' => $id, 'title' => $title], array_keys($run->knowledgeSources), array_values($run->knowledgeSources));
-            $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => ['attempts' => $attempts, 'ok' => $check['ok'], 'style' => $style, 'sources' => $sources], 'model' => $model,
+            // El resumen del traspaso de la prueba se muestra en el chat de prueba; el de un chat real va cifrado en la
+            // conversación y en su nota, no aquí.
+            $validation = ['attempts' => $attempts, 'ok' => $check['ok'], 'style' => $style, 'sources' => $sources]
+                + ($run->isTest && $run->handoffSummary !== null ? ['handoff_summary' => $run->handoffSummary] : []);
+            $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => $validation, 'model' => $model,
                 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'], 'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'], 'cart_id' => $run->cartId]);
             // Buscó en la biblioteca y no encontró: el dueño lo ve en «Preguntas sin responder» para completarla.
             if (! $run->isTest && $run->knowledgeSearches > 0 && ! $run->knowledgeFound && $last !== '') {
@@ -266,7 +276,7 @@ final class SalesAgent implements ConversationAgent
                 return $this->handoff($run, $turn, $mode, 'rate_limit');
             }
         }
-        $rules = array_replace(AgentSettings::defaultHandoff(), (array) ($run->settings->handoff_rules ?? []));
+        $rules = $run->settings->handoffRules();
         $normalized = ' '.trim((string) preg_replace('/[^a-z0-9 ]+/', ' ', strtolower(Str::ascii($text)))).' ';
         foreach ((array) ($rules['keywords'] ?? []) as $keyword) {
             $k = trim((string) preg_replace('/[^a-z0-9 ]+/', ' ', strtolower(Str::ascii((string) $keyword))));
@@ -277,10 +287,6 @@ final class SalesAgent implements ConversationAgent
         if (in_array($classification->intent, (array) ($rules['intents'] ?? []), true)) {
             return $this->handoff($run, $turn, $mode, 'intent:'.$classification->intent);
         }
-        // En «Probar el agente» no aplica el horario: se prueba a cualquier hora.
-        if (! $run->isTest && $this->humansOnDuty($run, (array) ($rules['hours'] ?? []))) {
-            return $this->handoff($run, $turn, $mode, 'business_hours');
-        }
         if ($mode === 'auto' && $run->conversation !== null && ($run->conversation->window_expires_at === null || $run->conversation->window_expires_at->isPast())) {
             return $this->handoff($run, $turn, $mode, 'window_closed');
         }
@@ -289,42 +295,26 @@ final class SalesAgent implements ConversationAgent
     }
 
     /**
-     * Con `hours.mode = out_of_hours` el agente solo atiende fuera del horario del
-     * equipo (el horario de atención de Tu negocio, `BusinessHours`): dentro de él, pasa
-     * la conversación a las personas.
-     *
-     * @param  array<string, mixed>  $hours  mode, days (1 = lunes … 7 = domingo), start, end (HH:MM)
+     * Pasa a una persona: primero la despedida de la IA (la que escribió el modelo, o una frase fija) y después el
+     * traspaso de la bandeja (`UpdateConversation::handoff`): la IA se apaga en el chat, queda el motivo y el resumen para
+     * el equipo, se asigna y se avisa.
      */
-    private function humansOnDuty(AgentRun $run, array $hours): bool
-    {
-        if (($hours['mode'] ?? 'always') !== 'out_of_hours') {
-            return false;
-        }
-        // El horario de atención de Tu negocio manda; sin él, los días y horas guardados en el agente.
-        $hours = BusinessHours::of($run->workspace) ?? $hours;
-        $now = CarbonImmutable::now($run->workspace->timezone ?: 'America/Bogota');
-        $days = array_map('intval', (array) ($hours['days'] ?? [1, 2, 3, 4, 5]));
-        $time = $now->format('H:i');
-
-        return in_array($now->dayOfWeekIso, $days, true) && $time >= (string) ($hours['start'] ?? '08:00') && $time < (string) ($hours['end'] ?? '18:00');
-    }
-
-    /** Pasa a un humano: la conversación deja de tener IA y queda el motivo. */
     private function handoff(AgentRun $run, AgentTurn $turn, string $mode, string $reason, ?string $closing = null): string
     {
         $turn->forceFill(['handoff_reason' => mb_substr($reason, 0, 64)]);
         if ($run->conversation === null) {
+            // «Probar el agente»: la despedida se ve en el chat de prueba.
+            if ($closing !== null) {
+                $turn->forceFill(['suggestion' => $closing]);
+            }
+
             return 'handoff';
         }
-        $run->conversation->forceFill(['ai_mode' => 'off', 'handoff_reason' => mb_substr($reason, 0, 64)])->save();
-        DB::table('conversation_events')->insert([
-            'workspace_id' => $run->workspace->id, 'conversation_id' => $run->conversation->id, 'kind' => 'handoff', 'actor' => 'ai',
-            'data' => json_encode(['reason' => $reason, 'turn' => $turn->publicId()]), 'created_at' => now(),
-        ]);
         $open = $run->conversation->window_expires_at !== null && $run->conversation->window_expires_at->isFuture();
         if ($mode === 'auto' && $open && ! in_array($reason, ['optout', 'rate_limit', 'window_closed'], true)) {
             $this->send($run, $turn, $closing ?? __('Te comunico con una persona de nuestro equipo; en breve te responde.'), ':handoff');
         }
+        $this->update->handoff($run->conversation, $reason, 'ai', $run->handoffSummary);
 
         return 'handoff';
     }
@@ -354,7 +344,10 @@ final class SalesAgent implements ConversationAgent
             return false;
         }
         Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
-        $conversation->forceFill(['last_outbound_at' => now()])->save();
+        // La bandeja lo muestra como de la IA (0.8.0) y el chat deja de esperar: el cliente ya tiene respuesta.
+        $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
+        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text']);
+        event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
         if ($turn->reply_message_id === null) {
             $turn->forceFill(['reply_message_id' => $result->messageId]);
         }
