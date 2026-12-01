@@ -247,20 +247,25 @@ jobs:
           php-version: "8.3"
           extensions: mysqli, sodium, zip, intl
           coverage: none
-          tools: composer:v2, wp-cli
+          tools: composer:v2, wp-cli:2.12.0
       # setup-php a veces no logra bajar WP-CLI («Could not setup wp-cli»; pasó al publicar la 0.4.2): sin esto la tienda
       # de prueba no se arma y la publicación se frena por algo ajeno al código. Se baja el phar oficial con reintentos.
-      - name: WP-CLI (si setup-php no pudo instalarlo)
+      # Versión fija: con WP-CLI 3.0.0 (la que trajo el CI el 1 de diciembre de 2026) la tienda de prueba no registra `wp igr` al
+      # activar el plugin; hasta revisar esa compatibilidad, la prueba corre con la 2.12.0, con la que siempre pasó.
+      - name: WP-CLI 2.12.0 (si setup-php no pudo instalarlo o instaló otra)
+        env:
+          WP_CLI_VERSION: "2.12.0"
         run: |
-          if ! command -v wp >/dev/null 2>&1; then
+          if ! command -v wp >/dev/null 2>&1 || ! wp --version --allow-root 2>/dev/null | grep -q "WP-CLI ${WP_CLI_VERSION}$"; then
             for i in 1 2 3 4; do
-              curl -fsSL -o /tmp/wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar && break
+              curl -fsSL -o /tmp/wp-cli.phar "https://github.com/wp-cli/wp-cli/releases/download/v${WP_CLI_VERSION}/wp-cli-${WP_CLI_VERSION}.phar" && break
               sleep $((i * 5))
             done
             php /tmp/wp-cli.phar --info >/dev/null
             sudo install -m 0755 /tmp/wp-cli.phar /usr/local/bin/wp
           fi
           wp --info --allow-root | head -3
+          wp --version --allow-root | grep -q "WP-CLI ${WP_CLI_VERSION}$"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

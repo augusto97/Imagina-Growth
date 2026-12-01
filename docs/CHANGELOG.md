@@ -34,6 +34,9 @@ En la bandeja:
 - Arreglos: un mensaje a un chat cerrado vuelve a abrir el ciclo (antes no se reabría y la primera respuesta del ciclo
   no se medía); cuando la IA pasaba un chat no lo asignaba ni avisaba a nadie.
 
+En el CI: la prueba de punta a punta de la tienda corre con WP-CLI 2.12.0 fijo. Con WP-CLI 3.0.0 el comando `wp igr`
+no quedaba registrado al activar el plugin en la tienda de prueba **[pendiente: revisar el plugin con WP-CLI 3.0]**.
+
 ## 2026-12-01 — Versión 0.7.0: el agente busca por significado en su biblioteca
 
 Se instala con el botón de actualizar; la migración nueva corre sola. Sin cambios en el contrato de eventos. El
