@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Channels\Drivers;
 
 use App\Domain\Messaging\Channels\ChannelCapabilities;
 use App\Domain\Messaging\Channels\ChannelDriver;
+use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\Data\SendResult;
@@ -15,6 +16,8 @@ use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsClient;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsError;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Message;
+use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Throwable;
@@ -31,6 +34,10 @@ use Throwable;
  *   e `Idempotency-Key` estable (un reintento no lo duplica). 202 no es «entregado»: los estados llegan por webhook.
  * - Webhook (ya verificado por `ImaginaWhatsWebhookController`): `wa.message.received` (solo de personas, no de grupos),
  *   `wa.message.sent|delivered|read|failed|canceled` y `contact.unsubscribed`.
+ * - **Lo que el equipo escribe por fuera de la plataforma (0.8.1):** el número sigue en el celular (y en WhatsApp Web),
+ *   así que un saliente que no lleva la referencia de un mensaje de la plataforma (`msg_…`) lo escribió alguien del
+ *   equipo desde la app o desde Imagina Whats: va a la bandeja como respuesta de una persona (`echoes`, como la
+ *   coexistencia de Meta). Las campañas de Imagina Whats no (son envíos masivos, no una respuesta).
  */
 final class ImaginaWhatsDriver implements ChannelDriver
 {
@@ -82,6 +89,13 @@ final class ImaginaWhatsDriver implements ChannelDriver
 
         switch ($event) {
             case 'wa.message.received':
+                if (($payload['direction'] ?? 'in') === 'out') {
+                    $echo = self::echoFrom($payload, $account?->identity !== null ? (string) $account->identity : null);
+                    if ($echo !== null) {
+                        $batch->echoes[] = ['account' => null, 'message' => $echo];
+                    }
+                    break;
+                }
                 $from = self::phone($payload['from'] ?? null);
                 if ($from === null || $id === '' || ($payload['direction'] ?? 'in') !== 'in') {
                     break; // grupos, usuarios sin número o algo que no es de una persona
@@ -94,6 +108,11 @@ final class ImaginaWhatsDriver implements ChannelDriver
                 $status = substr($event, strlen('wa.message.'));
                 if ($id !== '') {
                     $batch->statuses[] = ['account' => null, 'update' => new StatusUpdate($id, $status, $at($status.'_at', 'created_at'))];
+                }
+                // Escrito por el equipo fuera de la plataforma: también va al chat (la primera vez; después solo su estado).
+                $echo = self::echoFrom($payload, $account?->identity !== null ? (string) $account->identity : null);
+                if ($echo !== null) {
+                    $batch->echoes[] = ['account' => null, 'message' => $echo];
                 }
                 break;
             case 'wa.message.failed':
@@ -163,6 +182,50 @@ final class ImaginaWhatsDriver implements ChannelDriver
         }
 
         return CarbonImmutable::now()->addDay()->startOfDay()->addHours(8);
+    }
+
+    /**
+     * Un saliente que escribió alguien del equipo por fuera de la plataforma (desde la app de WhatsApp, WhatsApp Web o
+     * Imagina Whats), como mensaje «Desde la app de WhatsApp» para la bandeja; null si no es eso: lo mandó la
+     * plataforma (lleva la referencia `msg_…` de su mensaje), es de una campaña de Imagina Whats, falló, es a un grupo
+     * o salió de otro número del mismo espacio de Imagina Whats. Lo usan el webhook y la sincronización por API.
+     *
+     * @param  array<string, mixed>  $payload  el `Message` de Imagina Whats
+     */
+    public static function echoFrom(array $payload, ?string $accountPhone): ?BusinessAppMessage
+    {
+        $id = is_scalar($payload['id'] ?? null) ? (string) $payload['id'] : '';
+        if ($id === '' || ($payload['direction'] ?? null) !== 'out' || (($payload['channel'] ?? 'wa') !== 'wa')) {
+            return null;
+        }
+        if (! empty($payload['campaign_id']) || in_array($payload['status'] ?? null, ['failed', 'canceled'], true)) {
+            return null;
+        }
+        $reference = $payload['reference'] ?? null;
+        if (is_string($reference) && PrefixedId::decode(Message::ID_PREFIX, $reference) !== null) {
+            return null; // lo mandó la plataforma: ya está en el chat
+        }
+        $to = self::phone($payload['to'] ?? null);
+        if ($to === null) {
+            return null;
+        }
+        $from = self::phone($payload['from'] ?? null);
+        $mine = $accountPhone !== null ? self::phone($accountPhone) : null;
+        if ($from !== null && $mine !== null && $from !== $mine) {
+            return null;
+        }
+        $message = self::inbound($payload, $to, $id, self::time($payload, ['sent_at', 'created_at']) ?? CarbonImmutable::now());
+
+        return new BusinessAppMessage(
+            providerMessageId: $id,
+            outbound: true,
+            phone: ltrim($to, '+'),
+            userId: null,
+            type: $message->type,
+            at: $message->at,
+            text: $message->text,
+            mediaMime: $message->mediaMime,
+        );
     }
 
     /** Un teléfono de persona en E.164 (no un grupo `…@g.us` ni un usuario). */

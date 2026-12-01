@@ -65,6 +65,18 @@ final class ImaginaWhatsClient
         ], fn ($v) => $v !== null && $v !== ''), $idempotencyKey);
     }
 
+    /**
+     * GET /messages (`wa.read`): los mensajes de WhatsApp con esos filtros (`direction`, `to`, `since`…), del más nuevo
+     * al más viejo, hasta `limit` (máximo 100).
+     *
+     * @param  array<string, scalar>  $filters
+     * @return list<array<string, mixed>>
+     */
+    public function messages(array $filters): array
+    {
+        return array_values(array_filter($this->data('GET', '/messages?'.http_build_query(['channel' => 'wa'] + $filters)), 'is_array'));
+    }
+
     /** @return list<array<string, mixed>> */
     public function webhooks(): array
     {

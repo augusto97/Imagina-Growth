@@ -13,6 +13,7 @@ use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
@@ -24,6 +25,7 @@ use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -59,6 +61,12 @@ final class InboxController
     public function show(Request $request, string $conversation): JsonResponse
     {
         $c = $this->find($request, $conversation);
+        // Imagina Whats (0.8.1): al abrir el chat se trae lo que el equipo respondió desde la app de WhatsApp y no
+        // llegó por webhook (como mucho una vez cada 90 s por chat; llega a la bandeja en tiempo real).
+        if (ChannelAccount::query()->whereKey($c->channel_account_id)->value('provider') === ChannelAccount::IMAGINA_WHATS
+            && Cache::add('igr:iw-sync:'.$c->id, 1, 90)) {
+            SyncImaginaWhatsReplies::dispatch($c->workspace_id, $c->id);
+        }
 
         return response()->json($this->query->detail($c, $request->query('before') !== null ? (string) $request->query('before') : null));
     }

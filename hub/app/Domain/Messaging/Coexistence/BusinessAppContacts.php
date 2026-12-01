@@ -39,14 +39,7 @@ final class BusinessAppContacts
     {
         $e164 = $digits !== null ? Phone::toE164('+'.$digits, strtoupper((string) ($workspace->country ?: 'CO'))) : null;
         $bidx = $e164 !== null ? BlindIndex::phone($workspace->id, $e164) : null;
-        $contact = null;
-        if ($bidx !== null) {
-            $contact = Contact::query()->where('phone_bidx', $bidx)->whereNull('merged_into_id')->first()
-                ?? self::follow(ContactIdentity::query()->where('type', 'phone_hash')->where('value', $bidx)->value('contact_id'));
-        }
-        if ($contact === null && $userId !== null) {
-            $contact = self::follow(ContactIdentity::query()->where('type', self::BSUID)->where('value', $userId)->value('contact_id'));
-        }
+        $contact = $this->find($workspace, $digits, $userId);
         $created = false;
         if ($contact === null) {
             if ($e164 === null || $bidx === null) {
@@ -71,6 +64,23 @@ final class BusinessAppContacts
         $this->fillName($contact, $fullName, $firstName);
 
         return [$contact, $created];
+    }
+
+    /** El contacto que ya existe con ese teléfono o BSUID, sin crear nada (null si no hay). Con el espacio activo. */
+    public function find(Workspace $workspace, ?string $digits, ?string $userId): ?Contact
+    {
+        $e164 = $digits !== null ? Phone::toE164('+'.$digits, strtoupper((string) ($workspace->country ?: 'CO'))) : null;
+        $bidx = $e164 !== null ? BlindIndex::phone($workspace->id, $e164) : null;
+        $contact = null;
+        if ($bidx !== null) {
+            $contact = Contact::query()->where('phone_bidx', $bidx)->whereNull('merged_into_id')->first()
+                ?? self::follow(ContactIdentity::query()->where('type', 'phone_hash')->where('value', $bidx)->value('contact_id'));
+        }
+        if ($contact === null && $userId !== null) {
+            $contact = self::follow(ContactIdentity::query()->where('type', self::BSUID)->where('value', $userId)->value('contact_id'));
+        }
+
+        return $contact;
     }
 
     /** Llena el nombre solo si estaba vacío: el del pedido o el que escribió una persona gana sobre la libreta. */

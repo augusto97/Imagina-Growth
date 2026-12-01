@@ -169,7 +169,7 @@ final class InboxQuery
                     'template' => is_array($payload['wa'] ?? null) ? (string) ($payload['wa']['name'] ?? '') : null,
                     'status' => $m->status,
                     'author' => match (true) {
-                        $fromPhone => ['kind' => 'phone', 'name' => __('Desde el celular')],
+                        $fromPhone => ['kind' => 'phone', 'name' => __('Desde la app de WhatsApp')],
                         $author === null => null,
                         $author === 'ai' => ['kind' => 'ai', 'name' => __('Asistente IA')],
                         default => ['kind' => 'user', 'name' => $names[$author] ?? __('Equipo')],

@@ -85,7 +85,7 @@ function coexRun($test, Closure $fn): mixed
     return app(CurrentWorkspace::class)->run($test->ws, $fn);
 }
 
-it('lo escrito desde el celular queda como respuesta humana «Desde el celular» y la IA en automático se pausa', function () {
+it('lo escrito desde el celular queda como respuesta humana «Desde la app de WhatsApp» y la IA en automático se pausa', function () {
     $dispatcher = FakeMessageDispatcher::install();
     coexInbound($this, 'Hola, ¿tienen pintura azul de galón?')->assertOk();
     $leadId = app(LeadIntake::class)->capture(new LeadIntakeInput($this->ws->id, $this->contact->id, 'manual', 'coex-1'));
@@ -125,7 +125,7 @@ it('lo escrito desde el celular queda como respuesta humana «Desde el celular»
 
     $detail = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/inbox/conversations/{$c->publicId()}")->assertOk();
     $last = collect($detail->json('messages'))->last();
-    expect($last['author'])->toBe(['kind' => 'phone', 'name' => 'Desde el celular'])->and($last['source'])->toBe('business_app')
+    expect($last['author'])->toBe(['kind' => 'phone', 'name' => 'Desde la app de WhatsApp'])->and($last['source'])->toBe('business_app')
         ->and($last['text'])->toContain('141.000');
 
     // No cuenta en el uso del plan (Meta no cobra lo que sale de la app).

@@ -1,5 +1,23 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-01 — Versión 0.8.1: la bandeja muestra lo que el equipo responde desde la app de WhatsApp
+
+Se instala con el botón de actualizar; sin migraciones ni cambios en el contrato de eventos.
+
+Con un WhatsApp conectado por **Imagina Whats** (modulos.md M07 y M11):
+- Lo que alguien del equipo responde desde la app de WhatsApp del celular, WhatsApp Web o Imagina Whats aparece en el
+  chat de la bandeja como «Desde la app de WhatsApp». Antes solo se veían los mensajes del cliente y los que salían de
+  Imagina Growth, y quien tomaba el chat veía la conversación incompleta.
+- Esas respuestas cuentan como de una persona: el chat deja de estar «en espera» (antes quedaba esperando para
+  siempre), se mide la primera respuesta y la IA se pausa en ese chat para no contestar encima.
+- Si una respuesta no llega por el aviso de Imagina Whats, se trae al abrir el chat y cada 10 minutos para los chats
+  que esperan respuesta (los últimos 7 días). Al actualizar, los chats que ya habían respondido desde el celular dejan
+  de verse «en espera» en los minutos siguientes.
+- No entran las campañas de Imagina Whats ni lo de otros números, y solo a chats que ya existen en la bandeja.
+
+También con la API oficial de Meta (coexistencia), la etiqueta pasa de «Desde el celular» a «Desde la app de
+WhatsApp». Arreglo de una prueba que fallaba según la hora del día (el contexto del agente con la última compra).
+
 ## 2026-12-01 — Versión 0.8.0: la bandeja y el agente con IA trabajan juntos
 
 Se instala con el botón de actualizar; la migración nueva corre sola y pasa los ajustes de antes a los nuevos. Sin

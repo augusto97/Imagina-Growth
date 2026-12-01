@@ -68,7 +68,8 @@ final class WebhookProcessor
         foreach ($batch->echoes as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
             if ($target !== null && $target->isActive()) {
-                $this->echoes->handle($target, $item['message']);
+                // Imagina Whats (0.8.1): solo a conversaciones que ya existen (sus flujos y goteos no abren chats).
+                $this->echoes->handle($target, $item['message'], onlyExisting: $target->provider === ChannelAccount::IMAGINA_WHATS);
             }
         }
         foreach ($batch->history as $item) {

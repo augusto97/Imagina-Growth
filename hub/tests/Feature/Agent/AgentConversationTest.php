@@ -99,6 +99,8 @@ it('las instrucciones dicen cómo escribir como una persona, con el nombre del a
 it('le da al modelo el contexto del turno junto al mensaje: hora del negocio, nombre de pila y si ya es cliente', function () {
     $this->travelTo(CarbonImmutable::parse('2026-12-01 21:30:00', 'UTC')); // 4:30 p. m. en Bogotá
     $this->conversation->forceFill(['window_expires_at' => now()->addHours(20)])->save();
+    // La última compra, contada desde la hora simulada (con la hora real, después de las 21:30 UTC daba 19 días).
+    ($this->in)(fn () => $this->contact->forceFill(['last_order_at' => now()->subDays(20)])->save());
     $ai = FakeAiGateway::install()->reply('¡Buenas tardes, Ana María! Claro, ¿en qué te ayudo?');
     $turn = conversationTurn($this, 'hola');
 

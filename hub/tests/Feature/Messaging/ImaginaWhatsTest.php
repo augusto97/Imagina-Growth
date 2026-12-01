@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Consent\Models\ContactConsent;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSignature;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -49,6 +50,7 @@ beforeEach(function () {
             $path === '/api/v1/webhooks/31/rotate-secret' => Http::response(['data' => ['id' => 31, 'secret' => 'sec-rotado']]),
             str_starts_with($path, '/api/v1/webhooks/31') => Http::response($r->method() === 'DELETE' ? null : ['data' => ['id' => 31]], $r->method() === 'DELETE' ? 204 : 200),
             $path === '/api/v1/messages/whatsapp' => $iw['send'] ?? Http::response(['data' => ['id' => 501, 'status' => 'queued', 'reference' => $r['reference']]], 202),
+            $path === '/api/v1/messages' => $iw['messages_error'] ?? Http::response(['data' => $iw['messages'] ?? [], 'meta' => ['next_cursor' => null]]),
             default => Http::response(['error' => ['code' => 'not_found', 'message' => 'No existe']], 404),
         };
     }]);
@@ -215,4 +217,86 @@ it('«Comprobar» lee el estado del número y desconectar borra el webhook en Im
     $this->actingAs($this->owner)->deleteJson("{$this->api}/channels/{$account->publicId()}")->assertOk();
     expect(iwRequests('/webhooks/31', 'DELETE'))->toHaveCount(1)
         ->and($account->refresh()->status)->toBe('disconnected')->and($account->credential('api_key'))->toBeNull();
+});
+
+/** Un saliente de Imagina Whats (el `Message` de su API) que nadie mandó desde la plataforma. */
+function iwOut(int $id, string $body, string $at, array $extra = []): array
+{
+    return $extra + ['id' => $id, 'channel' => 'wa', 'direction' => 'out', 'from' => '+573105550000', 'to' => '+573001234567', 'reference' => null,
+        'body' => $body, 'type' => 'text', 'status' => 'sent', 'attachments' => [], 'campaign_id' => null, 'sent_at' => $at, 'created_at' => $at];
+}
+
+function iwCustomerSays($test, ChannelAccount $account, int $id, string $body, string $at): void
+{
+    iwPost($test, $account, ['event' => 'wa.message.received', 'payload' => ['id' => $id, 'channel' => 'wa', 'direction' => 'in', 'from' => '+573001234567',
+        'to' => '+573105550000', 'body' => $body, 'type' => 'text', 'status' => 'received', 'attachments' => [], 'created_at' => $at]])->assertOk();
+}
+
+it('lo que el equipo responde desde la app de WhatsApp entra al chat como respuesta de una persona y deja de esperar', function () {
+    $account = iwAccount($this);
+    iwCustomerSays($this, $account, 9001, 'Hola, ¿tienen cita el jueves?', '2026-11-17T10:00:00-05:00');
+    $chat = fn () => app(CurrentWorkspace::class)->run($this->ws, fn () => Conversation::query()->where('contact_id', $this->contact->id)->sole());
+    expect($chat()->awaiting_since)->not->toBeNull();
+
+    $this->travel(3)->minutes();
+    $reply = iwOut(777, 'Sí, el jueves a las 3 pm tenemos espacio.', '2026-11-17T10:03:00-05:00');
+    iwPost($this, $account, ['event' => 'wa.message.sent', 'payload' => $reply])->assertOk();
+    iwPost($this, $account, ['event' => 'wa.message.delivered', 'payload' => ['status' => 'delivered', 'delivered_at' => '2026-11-17T10:03:05-05:00'] + $reply])->assertOk();
+
+    $c = $chat();
+    $out = app(CurrentWorkspace::class)->run($this->ws, fn () => Message::query()->where('conversation_id', $c->id)->where('direction', 'out')->orderBy('created_at')->get());
+    expect($out)->toHaveCount(1)->and($out[0]->source_type)->toBe('business_app')->and($out[0]->provider_message_id)->toBe('777')
+        ->and($out[0]->payload['text'])->toBe('Sí, el jueves a las 3 pm tenemos espacio.')
+        ->and($c->awaiting_since)->toBeNull()->and($c->unread_count)->toBe(0)->and($c->first_response_seconds)->toBe(180);
+    $detail = $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$c->publicId()}")->assertOk();
+    expect(collect($detail->json('messages'))->last()['author'])->toBe(['kind' => 'phone', 'name' => 'Desde la app de WhatsApp']);
+
+    // Lo que manda la plataforma (con su referencia), una campaña de Imagina Whats, otro número del mismo Imagina Whats o
+    // un número sin chat en la bandeja no entran como respuesta del equipo (ni crean contactos).
+    iwSend($this, $account);
+    $ours = app(CurrentWorkspace::class)->run($this->ws, fn () => Message::query()->where('provider', 'imagina_whats')->where('source_type', '!=', 'business_app')->where('direction', 'out')->sole());
+    iwPost($this, $account, ['event' => 'wa.message.sent', 'payload' => iwOut(501, 'Tu cita es mañana a las 9:00.', '2026-11-17T10:04:00-05:00', ['reference' => $ours->publicId()])])->assertOk();
+    iwPost($this, $account, ['event' => 'wa.message.sent', 'payload' => iwOut(778, 'Promo de diciembre', '2026-11-17T10:05:00-05:00', ['campaign_id' => 12])])->assertOk();
+    iwPost($this, $account, ['event' => 'wa.message.sent', 'payload' => iwOut(779, 'Hola desde soporte', '2026-11-17T10:05:00-05:00', ['from' => '+573105551111'])])->assertOk();
+    iwPost($this, $account, ['event' => 'wa.message.sent', 'payload' => iwOut(780, 'Hola', '2026-11-17T10:05:00-05:00', ['to' => '+573009998877'])])->assertOk();
+    // Si Imagina Whats lo avisa como «recibido» pero saliente, también es del equipo.
+    iwPost($this, $account, ['event' => 'wa.message.received', 'payload' => iwOut(781, 'Te confirmo mañana.', '2026-11-17T10:06:00-05:00')])->assertOk();
+    app(CurrentWorkspace::class)->run($this->ws, function () {
+        expect(Message::query()->where('source_type', 'business_app')->orderBy('provider_message_id')->pluck('provider_message_id')->all())->toBe(['777', '781'])
+            ->and(Message::query()->where('direction', 'in')->count())->toBe(1)
+            ->and(Contact::query()->count())->toBe(1);
+    });
+});
+
+it('trae de Imagina Whats lo respondido desde la app que no llegó por webhook: al abrir el chat y cada 10 minutos', function () {
+    $account = iwAccount($this);
+    iwCustomerSays($this, $account, 9001, 'Hola, ¿cuánto vale la limpieza?', '2026-11-17T09:50:00-05:00');
+    $chat = fn () => app(CurrentWorkspace::class)->run($this->ws, fn () => Conversation::query()->where('contact_id', $this->contact->id)->sole());
+    // Del más nuevo al más viejo, como los devuelve la API: uno de antes del mensaje del cliente y la respuesta.
+    $this->iw['messages'] = [iwOut(802, 'La limpieza vale $120.000.', '2026-11-17T09:55:00-05:00'), iwOut(801, 'Hola, ¿en qué te ayudo?', '2026-11-16T18:00:00-05:00')];
+
+    $this->artisan('igr:imagina-whats:sync-replies')->expectsOutputToContain('Chats revisados: 1')->assertSuccessful();
+    $request = iwRequests('/messages', 'GET')[0];
+    parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+    expect($query)->toMatchArray(['channel' => 'wa', 'direction' => 'out', 'to' => '+573001234567'])
+        ->and(app(CurrentWorkspace::class)->run($this->ws, fn () => Message::query()->where('source_type', 'business_app')->orderBy('created_at')->pluck('provider_message_id')->all()))->toBe(['801', '802'])
+        ->and($chat()->awaiting_since)->toBeNull();
+
+    // Ya no espera: la vuelta siguiente no lo revisa. Abrir el chat sí (una vez cada 90 s) y no duplica nada.
+    $this->artisan('igr:imagina-whats:sync-replies')->expectsOutputToContain('Chats revisados: 0')->assertSuccessful();
+    $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$chat()->publicId()}")->assertOk();
+    $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$chat()->publicId()}")->assertOk();
+    expect(iwRequests('/messages', 'GET'))->toHaveCount(2)
+        ->and(app(CurrentWorkspace::class)->run($this->ws, fn () => Message::query()->where('source_type', 'business_app')->count()))->toBe(2);
+
+    // Un mensaje del equipo de antes del último del cliente no lo da por respondido.
+    $this->travel(2)->minutes();
+    iwCustomerSays($this, $account, 9002, '¿Y la blanqueada?', '2026-11-17T10:02:00-05:00');
+    $this->iw['messages'] = [iwOut(803, 'Ya te paso el precio.', '2026-11-17T10:01:00-05:00')];
+    $this->artisan('igr:imagina-whats:sync-replies')->assertSuccessful();
+    expect($chat()->awaiting_since)->not->toBeNull();
+
+    // Sin permiso de lectura en la clave: no rompe nada, queda para la próxima.
+    $this->iw['messages_error'] = Http::response(['error' => ['code' => 'missing_ability', 'message' => 'Falta wa.read', 'details' => ['ability' => 'wa.read']]], 403);
+    $this->artisan('igr:imagina-whats:sync-replies')->assertSuccessful();
 });

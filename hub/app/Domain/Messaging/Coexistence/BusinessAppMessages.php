@@ -16,7 +16,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Cómo se guardan los mensajes de la app de WhatsApp Business de un número en coexistencia (lote 4):
+ * Cómo se guardan los mensajes de la app de WhatsApp Business de un número en coexistencia (lote 4) y, desde la 0.8.1,
+ * lo que el equipo escribe por fuera de la plataforma en un número de Imagina Whats (`ImaginaWhatsDriver::echoFrom`):
  *
  * - `source_type = business_app`: lo que el negocio escribe desde el celular (`smb_message_echoes`), en el momento.
  * - `source_type = history`: el historial copiado al conectar (entrantes y salientes).
@@ -37,7 +38,7 @@ final class BusinessAppMessages
     /** @var list<string> */
     public const SOURCES = [self::ECHO, self::HISTORY];
 
-    /** Quién firma el envío en la historia de la conversación: «Desde el celular». */
+    /** Quién firma el envío en la historia de la conversación: «Desde la app de WhatsApp». */
     public const ACTOR = 'business_app';
 
     public static function key(string $providerMessageId): string
@@ -54,7 +55,8 @@ final class BusinessAppMessages
     /** Guarda el mensaje en la conversación, o devuelve null si ya existía. Corre con el espacio de trabajo activo. */
     public static function store(Workspace $workspace, ChannelAccount $account, Contact $contact, Conversation $conversation, BusinessAppMessage $m, string $source): ?Message
     {
-        $media = $m->mediaId !== null ? array_filter(['id' => $m->mediaId, 'mime' => $m->mediaMime]) : null;
+        // Con Imagina Whats el archivo llega por URL que caduca: queda el tipo (imagen, audio…) sin el archivo.
+        $media = $m->mediaId !== null || ($m->mediaMime !== null && $m->type !== 'text') ? array_filter(['id' => $m->mediaId, 'mime' => $m->mediaMime]) : null;
         $message = new Message([
             'workspace_id' => $workspace->id,
             'contact_id' => $contact->id,

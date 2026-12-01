@@ -17,6 +17,8 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use InvalidArgumentException;
 
 /**
@@ -140,14 +142,23 @@ final class UpdateConversation
      * cuando pasen las horas sin mensajes del equipo de los ajustes del agente (o al cerrar el chat). `$force` pausa
      * aunque la IA no estuviera atendiendo («Tomar el chat»).
      */
-    public function pauseForTeam(Conversation $c, string $actor, bool $force = false): Conversation
+    public function pauseForTeam(Conversation $c, string $actor, bool $force = false, ?CarbonInterface $at = null): Conversation
     {
         if (! $force && $c->ai_mode !== 'auto' && ! in_array($c->ai_hold, ['team', 'handoff'], true)) {
             return $c;
         }
         $hours = AgentSettings::current($c->workspace_id)->attentionRules()['resume_hours'];
+        // Un mensaje del equipo que llega tarde (sincronización): la pausa se cuenta desde que se escribió y, si ya
+        // habría terminado, no hay nada que pausar.
+        $resume = $hours !== null ? CarbonImmutable::instance($at ?? now())->addHours($hours) : null;
+        if (! $force && $resume !== null && $resume->isPast()) {
+            return $c;
+        }
+        if ($c->ai_hold === 'team' && $c->ai_resume_at !== null && $resume !== null && $c->ai_resume_at->greaterThan($resume)) {
+            $resume = CarbonImmutable::instance($c->ai_resume_at);
+        }
         $wasOn = $c->ai_mode !== 'off';
-        $c->forceFill(['ai_mode' => 'off', 'ai_hold' => 'team', 'ai_resume_at' => $hours !== null ? now()->addHours($hours) : null])->save();
+        $c->forceFill(['ai_mode' => 'off', 'ai_hold' => 'team', 'ai_resume_at' => $resume])->save();
         if ($wasOn) {
             ConversationEvent::record($c->workspace_id, $c->id, 'ai_mode', $actor, ['mode' => 'off', 'reason' => 'team']);
             event(new InboxUpdated($c->workspace_id, $c->publicId(), 'ai_mode', $c->assignee_id));
