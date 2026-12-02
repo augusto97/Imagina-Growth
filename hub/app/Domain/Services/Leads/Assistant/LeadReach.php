@@ -53,7 +53,7 @@ final class LeadReach
             if (($account->channel === Channel::WhatsApp && ! in_array('whatsapp', $allowed, true)) || ($marketing && $account->channel->isSocial())) {
                 continue;
             }
-            $state = ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, $at);
+            $state = ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, $at, $account->isUnofficial());
             if ($state === ConversationWindow::OPEN) {
                 return ['mode' => 'text', 'channel' => $account->channel->value, 'conversation' => $c, 'template_id' => null, 'reason' => null];
             }

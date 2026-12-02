@@ -25,10 +25,16 @@
   leídos y lleva a la cita (`agenda?fecha=…&cita=ap_…`, que abre sus avisos), al lead, a la conversación o a la conexión.
 - Tiempo real con Reverb por `workspace.{ws_…}.notices.{usr_…}` (`NoticeCreated`, solo el ID); sin Reverb, consulta cada minuto.
 - «Mis avisos» por persona (`notice_preferences`): citas (en la app, correo, navegador, WhatsApp; de todo el negocio o solo las mías),
-  leads (en la app, navegador; todo o solo los míos), conversaciones (en la app) y conexiones (en la app, solo dueños y administradores).
+  leads (en la app, navegador; todo o solo los míos), conversaciones (en la app, navegador, correo y WhatsApp; de todo el negocio o solo
+  las mías, 0.9.0) y conexiones (en la app, solo dueños y administradores).
   De fábrica: dueños y administradores reciben todo; los demás, solo lo suyo. WhatsApp al equipo necesita un WhatsApp oficial y la
   plantilla `team_alert` aprobada; el número es el de «Mis avisos» o el de la ficha de vendedor.
 - Una persona recibe cada aviso una sola vez (`dedupe` en la caché) y nunca el que provocó ella misma desde el panel.
+- Conversaciones (0.9.0, modulos.md M11): un mensaje nuevo avisa por push al dueño del chat o, sin dueño, a quien ve todos los chats y
+  eligió «De todo el negocio» (si nadie, a todos los que ven todos los chats), como mucho uno por chat y persona cada 2 minutos y sin el
+  texto; el chat que la IA pasa a una persona llega por el centro de avisos con los canales que eligió cada uno. Con la app abierta,
+  la bandeja avisa por su cuenta en cualquier pantalla (sonido, tarjeta, aviso del sistema y el número en la pestaña); «Sonido y
+  avisos» en la bandeja lleva directo a «Mis avisos».
 
 ## 3. Correo transaccional de respaldo
 

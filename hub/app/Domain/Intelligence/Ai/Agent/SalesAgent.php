@@ -287,7 +287,7 @@ final class SalesAgent implements ConversationAgent
         if (in_array($classification->intent, (array) ($rules['intents'] ?? []), true)) {
             return $this->handoff($run, $turn, $mode, 'intent:'.$classification->intent);
         }
-        if ($mode === 'auto' && $run->conversation !== null && ($run->conversation->window_expires_at === null || $run->conversation->window_expires_at->isPast())) {
+        if ($mode === 'auto' && $run->conversation !== null && ! self::windowOpen($run->conversation)) {
             return $this->handoff($run, $turn, $mode, 'window_closed');
         }
 
@@ -310,7 +310,7 @@ final class SalesAgent implements ConversationAgent
 
             return 'handoff';
         }
-        $open = $run->conversation->window_expires_at !== null && $run->conversation->window_expires_at->isFuture();
+        $open = self::windowOpen($run->conversation);
         if ($mode === 'auto' && $open && ! in_array($reason, ['optout', 'rate_limit', 'window_closed'], true)) {
             $this->send($run, $turn, $closing ?? __('Te comunico con una persona de nuestro equipo; en breve te responde.'), ':handoff');
         }
@@ -471,6 +471,16 @@ final class SalesAgent implements ConversationAgent
             'output' => $c['output'] !== null ? mb_substr((string) json_encode($c['output'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 1500) : null,
             'error' => $c['error'] !== null ? mb_substr($c['error'], 0, 300) : null,
         ], array_slice($calls, 0, 20));
+    }
+
+    /** Se puede escribir libre: ventana de 24 h abierta, o un WhatsApp no oficial (sin ventana, 0.9.0). */
+    private static function windowOpen(Conversation $conversation): bool
+    {
+        if (ChannelAccount::query()->find($conversation->channel_account_id)?->isUnofficial() === true) {
+            return true;
+        }
+
+        return $conversation->window_expires_at !== null && $conversation->window_expires_at->isFuture();
     }
 
     private static function site(string $workspaceId): ?Site

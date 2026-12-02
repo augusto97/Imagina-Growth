@@ -119,8 +119,11 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     if (xsrf) {
         headers['X-XSRF-TOKEN'] = xsrf;
     }
-    let body: string | undefined;
-    if (options.body !== undefined) {
+    let body: string | FormData | undefined;
+    if (options.body instanceof FormData) {
+        // Archivos (p. ej. los adjuntos de la bandeja): el navegador pone el Content-Type con su separador.
+        body = options.body;
+    } else if (options.body !== undefined) {
         headers['Content-Type'] = 'application/json';
         body = JSON.stringify(options.body);
     }

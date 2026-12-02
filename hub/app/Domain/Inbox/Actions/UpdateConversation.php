@@ -8,8 +8,8 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
-use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Messaging\Models\Conversation;
@@ -37,7 +37,7 @@ final class UpdateConversation
 
     public const AI_MODES = ['off', 'assist', 'auto'];
 
-    public function __construct(private readonly AssignConversation $assign, private readonly PushNotifier $push) {}
+    public function __construct(private readonly AssignConversation $assign) {}
 
     public function status(Conversation $c, string $status, string $actor): Conversation
     {
@@ -127,11 +127,10 @@ final class UpdateConversation
         if ($summary !== null) {
             ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $actor === 'ai' ? null : $actor, 'body' => $summary]);
         }
-        $before = $c->assignee_id;
         $this->assign->auto($c);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'handoff', $c->assignee_id));
         if ($actor === 'ai') {
-            $this->notifyHandoff($c, $reason, $before);
+            $this->notifyHandoff($c, $reason);
         }
 
         return $c;
@@ -177,29 +176,24 @@ final class UpdateConversation
         return $this->pauseForTeam($c, $userId, true);
     }
 
-    /** Aviso del traspaso de la IA: al dueño del chat o, sin dueño, a quienes atienden la bandeja (en la app y push). */
-    private function notifyHandoff(Conversation $c, string $reason, ?string $assigneeBefore): void
+    /**
+     * Aviso del traspaso de la IA: a quien tiene el chat o, sin dueño, a quienes escuchan todos los chats (InboxAlerts),
+     * por los canales que eligió cada uno en «Mis avisos» → Chats (en la app, push, correo, WhatsApp).
+     */
+    private function notifyHandoff(Conversation $c, string $reason): void
     {
         $workspace = Workspace::query()->find($c->workspace_id);
         if ($workspace === null) {
             return;
         }
-        $targets = $c->assignee_id !== null ? [$c->assignee_id] : AssignConversation::agents($workspace->id);
+        $targets = InboxAlerts::targets($workspace, $c->assignee_id);
         if ($targets === []) {
             return;
         }
-        $title = __('La IA te pasó un chat: :reason', ['reason' => self::reasonLabel($reason)]);
-        $path = 'bandeja/'.$c->publicId();
         DeliverTeamNotice::for($workspace, new TeamNotice(
-            kind: 'conversation.handoff', group: 'conversations', title: $title, body: null, path: $path,
-            dedupe: 'conversation:'.$c->id.':handoff:'.now()->timestamp, userIds: array_values($targets),
+            kind: 'conversation.handoff', group: 'conversations', title: __('La IA te pasó un chat: :reason', ['reason' => self::reasonLabel($reason)]),
+            body: null, path: 'bandeja/'.$c->publicId(), dedupe: 'conversation:'.$c->id.':handoff:'.now()->timestamp, userIds: array_values($targets),
         ));
-        // La asignación automática ya le avisó por push a quien quedó con el chat; si ya lo tenía, se le avisa aquí.
-        foreach ($targets as $userId) {
-            if ($userId !== $c->assignee_id || $assigneeBefore === $c->assignee_id) {
-                $this->push->notify($workspace->id, $userId, $title, '/w/'.$workspace->publicId().'/'.$path);
-            }
-        }
     }
 
     /** El motivo del traspaso en palabras (para el aviso al equipo). */

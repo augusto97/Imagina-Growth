@@ -83,6 +83,17 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             // Botones de respuesta o lista (WhatsAppInteractive, límites de Meta ya aplicados).
             $body['type'] = 'interactive';
             $body['interactive'] = $message->interactive;
+        } elseif ($message->media !== null) {
+            // Un archivo desde la bandeja (0.9.0): Meta lo baja de la URL pública firmada; el texto va como pie (el
+            // audio no lleva pie) y el documento con su nombre.
+            $type = $message->media['type'];
+            $caption = trim((string) $message->text);
+            $body['type'] = $type;
+            $body[$type] = array_filter([
+                'link' => $message->media['url'],
+                'caption' => $type !== 'audio' && $caption !== '' ? mb_substr($caption, 0, 1024) : null,
+                'filename' => $type === 'document' ? ($message->media['filename'] ?? null) : null,
+            ], fn ($v) => $v !== null);
         } else {
             $body['type'] = 'text';
             $body['text'] = ['body' => (string) $message->text, 'preview_url' => true];
@@ -467,7 +478,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
     {
         return new ChannelCapabilities(
             official: true, marketing: true, templates: true, freeText: true, buttons: true, lists: true,
-            templateButtons: true, templateMediaHeader: true, media: [], location: false, contactCard: false, reactions: false,
+            templateButtons: true, templateMediaHeader: true, media: ['image', 'video', 'document', 'audio'], location: false, contactCard: false, reactions: false,
             window24h: true, maxText: 4096, ratePerSecond: (int) config('igr-messaging.meta.rate_per_second', 50),
         );
     }

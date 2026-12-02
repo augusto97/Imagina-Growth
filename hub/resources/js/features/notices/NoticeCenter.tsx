@@ -34,7 +34,8 @@ export function NoticeCenter() {
     const { t } = useTranslation();
     const open = useNoticeCenter((s) => s.open);
     const setOpen = useNoticeCenter((s) => s.setOpen);
-    const [tab, setTab] = useState<'inbox' | 'preferences'>('inbox');
+    const tab = useNoticeCenter((s) => s.tab);
+    const setTab = useNoticeCenter((s) => s.setTab);
 
     return (
         <Sheet open={open} onOpenChange={setOpen}>
@@ -154,7 +155,7 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
     const [draft, setDraft] = useState<NoticePreferencesData['settings']>(data.settings);
     const [phone, setPhone] = useState(data.phone ?? '');
     const set = (group: NoticeGroup, patch: Partial<Record<NoticeChannel, boolean>> & { scope?: 'all' | 'mine' }) => setDraft({ ...draft, [group]: { ...draft[group], ...patch } });
-    const wantsWhatsapp = draft.appointments.whatsapp === true;
+    const wantsWhatsapp = GROUPS.some((g) => draft[g].whatsapp === true);
     const phoneError = isApiError(save.error) ? save.error.fieldErrors.phone : undefined;
 
     return (
@@ -168,7 +169,7 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
             <p className="igr:text-support igr:text-muted-foreground">{t('notices.prefs.intro')}</p>
             {GROUPS.map((group) => {
                 const channels = data.channels[group];
-                const scoped = data.can_choose_scope && (group === 'appointments' || group === 'leads');
+                const scoped = data.can_choose_scope && (group === 'appointments' || group === 'leads' || group === 'conversations');
                 if (group === 'connections' && !data.manager) return null;
                 return (
                     <fieldset key={group} className="igr:space-y-2 igr:rounded-lg igr:border igr:p-3">

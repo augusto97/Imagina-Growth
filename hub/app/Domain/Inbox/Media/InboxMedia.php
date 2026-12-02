@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Inbox\Media;
+
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+
+/**
+ * Los archivos de la bandeja (0.9.0) en el disco privado `local`, bajo `inbox/{espacio}/`:
+ *
+ * - Lo que manda el cliente (foto, audio, video, documento) se descarga apenas llega (`StoreInboundMedia`), porque las
+ *   URL de Imagina Whats, Messenger e Instagram caducan y Meta solo entrega el archivo con el token del número. La
+ *   bandeja lo muestra por `GET inbox/attachments/{id}`, con los permisos de quien ve el chat.
+ * - Lo que manda el equipo (imagen, PDF, video, audio) se sube antes de enviar (`upload`) y el proveedor lo toma de una
+ *   URL pública firmada que vence en un día (`publicUrl`, `GET /m/{token}/{nombre}`): el nombre lleva la extensión
+ *   porque WhatsApp solo acepta un documento si la ruta termina en `.pdf`.
+ *
+ * Al borrar los datos de un contacto o al vencer la retención de los mensajes, `purge()` borra los archivos con sus filas.
+ */
+final class InboxMedia
+{
+    public const DISK = 'local';
+
+    /** Tope de un archivo (WhatsApp acepta 16 MB en video y audio, 5 MB en imagen y 100 MB en documento). */
+    public const MAX_BYTES = 16 * 1024 * 1024;
+
+    /** @var array<string, string> tipo MIME que se puede enviar → tipo de mensaje */
+    public const SENDABLE = [
+        'image/jpeg' => 'image', 'image/png' => 'image', 'image/webp' => 'image',
+        'application/pdf' => 'document',
+        'video/mp4' => 'video',
+        'audio/mpeg' => 'audio', 'audio/ogg' => 'audio', 'audio/aac' => 'audio', 'audio/mp4' => 'audio',
+    ];
+
+    /** El tipo MIME sin parámetros (`audio/ogg; codecs=opus` → `audio/ogg`). */
+    public static function bare(?string $mime): string
+    {
+        return strtolower(trim(explode(';', (string) $mime)[0]));
+    }
+
+    /** Lo que se guarda de un entrante: imágenes, audio, video y documentos comunes (sin ejecutables ni HTML). */
+    public static function storable(?string $mime): bool
+    {
+        $mime = self::bare($mime);
+
+        return str_starts_with($mime, 'image/') && $mime !== 'image/svg+xml'
+            || str_starts_with($mime, 'audio/') || str_starts_with($mime, 'video/')
+            || in_array($mime, ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/plain'], true);
+    }
+
+    /** Guarda el contenido de un entrante y devuelve la ruta. */
+    public static function putInbound(string $workspaceId, string $bytes, ?string $mime): string
+    {
+        $path = 'inbox/'.$workspaceId.'/in/'.now()->format('Y/m').'/'.strtolower((string) Str::ulid()).self::extension($mime);
+        Storage::disk(self::DISK)->put($path, $bytes);
+
+        return $path;
+    }
+
+    /**
+     * Sube un archivo para enviarlo desde un chat. Queda una hora a la espera del envío (`upload` → `pending`).
+     *
+     * @return array{id: string, name: string, kind: string, mime: string, size: int}
+     */
+    public static function upload(string $workspaceId, string $conversationId, UploadedFile $file): array
+    {
+        $mime = strtolower((string) $file->getMimeType());
+        $kind = self::SENDABLE[$mime] ?? throw new \InvalidArgumentException(__('Ese tipo de archivo no se puede enviar. Usa una imagen (JPG, PNG o WebP), un PDF, un video MP4 o un audio.'));
+        if ((int) $file->getSize() > self::MAX_BYTES) {
+            throw new \InvalidArgumentException(__('El archivo pesa más de 16 MB.'));
+        }
+        $id = strtolower((string) Str::ulid());
+        $name = self::safeName($file->getClientOriginalName(), $mime);
+        $path = 'inbox/'.$workspaceId.'/out/'.now()->format('Y/m').'/'.$id.self::extension($mime);
+        Storage::disk(self::DISK)->putFileAs(dirname($path), $file, basename($path));
+        $upload = ['id' => $id, 'name' => $name, 'kind' => $kind, 'mime' => $mime, 'size' => (int) $file->getSize()];
+        Cache::put(self::uploadKey($workspaceId, $conversationId, $id), $upload + ['path' => $path], now()->addHour());
+
+        return $upload;
+    }
+
+    /** @return array{id: string, name: string, kind: string, mime: string, size: int, path: string}|null */
+    public static function pending(string $workspaceId, string $conversationId, string $id): ?array
+    {
+        $upload = Cache::get(self::uploadKey($workspaceId, $conversationId, $id));
+        if (! is_array($upload) || ! is_string($upload['path'] ?? null) || ! Storage::disk(self::DISK)->exists($upload['path'])) {
+            return null;
+        }
+
+        return [
+            'id' => (string) ($upload['id'] ?? $id), 'name' => (string) ($upload['name'] ?? 'archivo'), 'kind' => (string) ($upload['kind'] ?? 'document'),
+            'mime' => (string) ($upload['mime'] ?? ''), 'size' => (int) ($upload['size'] ?? 0), 'path' => $upload['path'],
+        ];
+    }
+
+    public static function forget(string $workspaceId, string $conversationId, string $id): void
+    {
+        Cache::forget(self::uploadKey($workspaceId, $conversationId, $id));
+    }
+
+    /**
+     * URL pública firmada (un día) para que el proveedor descargue un archivo que manda el equipo. La ruta va cifrada
+     * (en base64 para URL, sin `/`), así que no dice de qué espacio de trabajo es.
+     */
+    public static function publicUrl(string $path, string $name): string
+    {
+        return URL::temporarySignedRoute('inbox.media.public', now()->addDay(), ['token' => rtrim(strtr(base64_encode(Crypt::encryptString($path)), '+/', '-_'), '='), 'name' => $name]);
+    }
+
+    /** La ruta de un archivo enviado a partir del token de su URL pública (null si no es válido). */
+    public static function pathFromToken(string $token): ?string
+    {
+        try {
+            $decoded = base64_decode(strtr($token, '-_', '+/'), true);
+            $path = $decoded !== false ? Crypt::decryptString($decoded) : null;
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return is_string($path) && preg_match('#^inbox/[0-9A-Za-z]+/out/\d{4}/\d{2}/[0-9a-z]+\.[a-z0-9]{2,4}$#', $path) === 1 ? $path : null;
+    }
+
+    /**
+     * Borra los archivos y las filas de los adjuntos de esos mensajes.
+     *
+     * @param  list<string>  $messageIds
+     */
+    public static function purge(string $workspaceId, array $messageIds): int
+    {
+        if ($messageIds === []) {
+            return 0;
+        }
+        $rows = DB::table('message_attachments')->where('workspace_id', $workspaceId)->whereIn('message_id', $messageIds)->get(['id', 'disk_path']);
+        $paths = array_values(array_filter($rows->pluck('disk_path')->all(), fn ($p) => is_string($p) && $p !== ''));
+        if ($paths !== []) {
+            Storage::disk(self::DISK)->delete($paths);
+        }
+
+        return DB::table('message_attachments')->whereIn('id', $rows->pluck('id')->all())->delete();
+    }
+
+    public static function extension(?string $mime): string
+    {
+        return match (self::bare($mime)) {
+            'image/jpeg' => '.jpg', 'image/png' => '.png', 'image/webp' => '.webp', 'image/gif' => '.gif',
+            'application/pdf' => '.pdf', 'video/mp4' => '.mp4', 'video/3gpp' => '.3gp',
+            'audio/mpeg' => '.mp3', 'audio/ogg' => '.ogg', 'audio/aac' => '.aac', 'audio/mp4' => '.m4a', 'audio/amr' => '.amr',
+            'application/msword' => '.doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => '.docx',
+            'application/vnd.ms-excel' => '.xls', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => '.xlsx', 'text/plain' => '.txt',
+            default => '.bin',
+        };
+    }
+
+    /** Un nombre de archivo sin rutas ni caracteres raros, con la extensión de su tipo. */
+    private static function safeName(string $original, string $mime): string
+    {
+        $base = Str::slug(pathinfo($original, PATHINFO_FILENAME)) ?: 'archivo';
+
+        return mb_substr($base, 0, 60).self::extension($mime);
+    }
+
+    private static function uploadKey(string $workspaceId, string $conversationId, string $id): string
+    {
+        return 'ws:'.$workspaceId.':inbox-upload:'.$conversationId.':'.$id;
+    }
+}

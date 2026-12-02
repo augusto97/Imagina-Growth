@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Actions;
 
+use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Messaging\Queries\MessageCosts;
 use App\Support\Money\ExchangeRates;
 use Carbon\CarbonImmutable;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * 1. suma el lote en `message_archive_daily` (conteos por día, canal, dirección, categoría, origen, flujo y campaña, y
  *    el costo en USD; sin contacto, destino ni contenido);
  * 2. borra lo que depende de esos mensajes y lleva datos personales: `tracked_links` (URL y contacto; el enlace /c/ deja
- *    de redirigir) y `message_attachments` (descripción cifrada);
+ *    de redirigir) y `message_attachments` (descripción cifrada) con sus archivos en el disco (`InboxMedia::purge`);
  * 3. borra los mensajes (destino, asunto y texto cifrados).
  *
  * Todo en una transacción por lote. `orders.attributed_message_id` y `campaign_recipients.message_id` se quedan (solo
@@ -134,7 +135,8 @@ final class ArchiveOldMessages
 
         return [
             'tracked_links' => DB::table('tracked_links')->where('workspace_id', $wsId)->whereIn('message_id', $ids)->delete(),
-            'message_attachments' => DB::table('message_attachments')->where('workspace_id', $wsId)->whereIn('message_id', $ids)->delete(),
+            // Con sus archivos en el disco (fotos, audios y documentos de la bandeja, 0.9.0).
+            'message_attachments' => InboxMedia::purge($wsId, $ids),
             'messages' => DB::table('messages')->where('workspace_id', $wsId)->whereIn('id', $ids)->delete(),
         ];
     }

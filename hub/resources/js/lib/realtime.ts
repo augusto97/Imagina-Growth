@@ -14,6 +14,8 @@ import { reverbConfig } from '@/lib/runtime';
 
 let echo: Echo<'reverb'> | null = null;
 let connected = false;
+/** Cuántos componentes escuchan cada canal: solo se sale del canal cuando el último deja de escucharlo. */
+const subscribers = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 function setConnected(value: boolean): void {
@@ -79,7 +81,7 @@ function client(): Echo<'reverb'> | null {
 
 /**
  * Escucha un evento de un canal privado mientras el componente está montado.
- * `channel` sin el prefijo `private-` (p. ej. `workspace.ws_….inbox`).
+ * `channel` sin el prefijo `private-` (p. ej. `workspace.ws_….inbox`). Varios componentes pueden escuchar el mismo canal.
  */
 export function usePrivateChannel(channel: string | null, event: string, onEvent: (payload: unknown) => void): void {
     const handler = useRef(onEvent);
@@ -93,9 +95,18 @@ export function usePrivateChannel(channel: string | null, event: string, onEvent
         }
         const listener = (payload: unknown) => handler.current(payload);
         e.private(channel).listen(`.${event}`, listener);
+        subscribers.set(channel, (subscribers.get(channel) ?? 0) + 1);
         return () => {
             e.private(channel).stopListening(`.${event}`, listener);
-            e.leave(channel);
+            // El aviso de la bandeja (en toda la app) y la bandeja escuchan el mismo canal: salir del canal al cerrar la
+            // bandeja dejaría sin avisos al resto de la app.
+            const left = (subscribers.get(channel) ?? 1) - 1;
+            if (left <= 0) {
+                subscribers.delete(channel);
+                e.leave(channel);
+            } else {
+                subscribers.set(channel, left);
+            }
         };
     }, [channel, event]);
 }

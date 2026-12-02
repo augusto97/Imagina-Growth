@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BillingBanner } from '@/features/billing/BillingBanner';
 import { Link, Navigate, Outlet, useLocation, useMatches, useNavigate, useParams } from 'react-router';
@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
 import { useShortcuts } from '@/hooks/useShortcuts';
-import { setLocale } from '@/lib/i18n';
+import { loadTexts, setLocale } from '@/lib/i18n';
 import { useUi } from '@/stores/ui';
 import { LazyCommandPalette } from './commandPaletteLoader';
 import { LockedPage } from './LockedPage';
@@ -23,6 +23,17 @@ import { SectionNav } from './SectionNav';
 import { Sidebar } from './Sidebar';
 import { AssistantHost } from '@/features/assistant/AssistantHost';
 import { NoticeHost } from '@/features/notices/NoticeBell';
+
+/*
+ * Los avisos de la bandeja en toda la app (0.9.0): sonido, aviso del sistema, tarjeta para abrir el chat y el número de
+ * chats sin leer en la pestaña. Perezoso, con los textos de la bandeja, solo para quien atiende chats.
+ */
+const LazyInboxAlerts = lazy(() => Promise.all([import('@/features/inbox/InboxAlertsHost'), loadTexts(['inbox'])]).then(([m]) => ({ default: m.InboxAlertsHost })));
+
+/** ¿Esta persona atiende la bandeja en este espacio? (permiso y módulo; sin módulos en la respuesta, el permiso basta). */
+export function attendsInbox(workspace: Pick<Workspace, 'abilities' | 'modules'>): boolean {
+    return workspace.abilities.includes('useInbox') && (workspace.modules === undefined || workspace.modules.includes('inbox'));
+}
 
 export function FullPageSkeleton() {
     return (
@@ -195,6 +206,11 @@ export function WorkspaceLayout() {
             ) : null}
             {workspace.abilities.includes('useAi') ? <AssistantHost /> : null}
             <NoticeHost />
+            {attendsInbox(workspace) ? (
+                <Suspense fallback={null}>
+                    <LazyInboxAlerts />
+                </Suspense>
+            ) : null}
         </WorkspaceContext.Provider>
     );
 }

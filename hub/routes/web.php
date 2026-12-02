@@ -12,6 +12,7 @@ Route::get('/restablecer/{token}', fn () => view('app'))->name('password.reset')
 Route::get('/oauth/{provider}/callback', OAuthCallbackController::class)->whereIn('provider', ['meta', 'google', 'tiktok'])->middleware('throttle:30,1');
 
 // SPA: cualquier ruta que no sea de la API, la autenticación, la ingesta, Horizon
-// o los endpoints públicos de routes/public (c/ enlaces, u/ bajas, r/ reseñas, creadores, preferencias, webhooks).
+// o los endpoints públicos de routes/public (c/ enlaces, u/ bajas, r/ reseñas, m/ archivos de la bandeja, creadores,
+// preferencias, webhooks).
 Route::get('/{any?}', fn () => view('app'))
-    ->where('any', '^(?!api|auth|v1|p/|c/|u/|r/|oauth/|creadores|preferencias|webhooks|internal|health|sanctum|horizon|up|build).*$');
+    ->where('any', '^(?!api|auth|v1|p/|c/|u/|r/|m/|oauth/|creadores|preferencias|webhooks|internal|health|sanctum|horizon|up|build).*$');

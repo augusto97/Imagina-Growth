@@ -1,0 +1,309 @@
+import { Bot, Check, CheckCheck, CheckCircle2, Clock, Download, FileText, Hand, Lock, Pause, Smartphone, StickyNote, UserRoundCheck } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
+import { formatDate } from '@/lib/format';
+import { attachmentUrl } from './api';
+import { attachmentView, dayKey, eventLine, formatBytes, timeline } from './lib';
+import { BUBBLE_CLASS, TEXT_CLASS, WALLPAPER_CLASS } from './PrefsDialog';
+import { useChatPrefs } from './prefs';
+import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote } from './types';
+
+/** Quién escribió un mensaje, para no repetirlo en cada burbuja seguida del mismo autor. */
+function authorKey(m: ChatMessage): string {
+    if (m.direction === 'in') return 'in';
+    return m.author ? `${m.author.kind}:${m.author.name}` : 'out';
+}
+
+/**
+ * Los mensajes con la historia del chat (traspasos, pausas de la IA, quién lo tomó, cierres) y las notas internas del
+ * equipo en su lugar, separados por día (0.9.0). Las fotos, los audios, los videos y los documentos se ven dentro del
+ * chat. El fondo, el color de las burbujas del equipo, el tamaño del texto y qué tan juntas van las elige cada persona.
+ */
+export function ChatMessages({ c }: { c: ConversationDetail }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const prefs = useChatPrefs();
+    const bottom = useRef<HTMLDivElement>(null);
+    const scroller = useRef<HTMLDivElement>(null);
+    const content = useRef<HTMLDivElement>(null);
+    // ¿La persona está al final del chat? Si sí, el chat se queda abajo aunque una foto termine de cargar después.
+    const atBottom = useRef(true);
+    const [zoom, setZoom] = useState<{ src: string; download: string } | null>(null);
+    const items = timeline(c.messages, c.events, c.has_more, c.notes);
+    const lastKey = items.length > 0 ? `${items.length}:${items[items.length - 1]?.at ?? ''}` : '';
+    useEffect(() => {
+        atBottom.current = true;
+        bottom.current?.scrollIntoView({ block: 'end' });
+    }, [lastKey]);
+    useEffect(() => {
+        const el = content.current;
+        if (!el || typeof ResizeObserver === 'undefined') return undefined;
+        const observer = new ResizeObserver(() => {
+            if (atBottom.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+        });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
+    const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(workspace.locale, { hour: 'numeric', minute: '2-digit', timeZone: workspace.timezone }) : '');
+
+    return (
+        <div
+            ref={scroller}
+            onScroll={(e) => {
+                const el = e.currentTarget;
+                atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            }}
+            className={cn('igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:px-3 igr:py-4 igr:md:px-6', WALLPAPER_CLASS[prefs.wallpaper])}
+            role="log"
+            aria-live="polite"
+            aria-label={t('inbox.chat.messages')}
+        >
+            {c.messages.length === 0 ? <p className="igr:py-8 igr:text-center igr:text-xs igr:text-muted-foreground">{t('inbox.chat.noMessages')}</p> : null}
+            <div ref={content} className={cn('igr:mx-auto igr:flex igr:max-w-3xl igr:flex-col', prefs.compact ? 'igr:gap-0.5' : 'igr:gap-1')}>
+                {items.map((item, i) => {
+                    const day = dayKey(item.at || null, workspace.timezone);
+                    const newDay = day !== '' && day !== dayKey(items[i - 1]?.at ?? null, workspace.timezone);
+                    const dayLine = newDay ? (
+                        <div className="igr:flex igr:justify-center igr:py-2">
+                            <span className="igr:rounded-full igr:border igr:bg-card/95 igr:px-2.5 igr:py-0.5 igr:text-[11px] igr:font-medium igr:text-muted-foreground igr:shadow-xs">
+                                {formatDate(item.at, workspace.locale, workspace.timezone)}
+                            </span>
+                        </div>
+                    ) : null;
+                    if (item.type === 'event') {
+                        return (
+                            <Fragment key={`e${item.event.id}`}>
+                                {dayLine}
+                                <EventLine e={item.event} time={time(item.at)} />
+                            </Fragment>
+                        );
+                    }
+                    if (item.type === 'note') {
+                        return (
+                            <Fragment key={`n${item.note.id}`}>
+                                {dayLine}
+                                <NoteBubble n={item.note} time={time(item.at)} />
+                            </Fragment>
+                        );
+                    }
+                    const m = item.message;
+                    const prev = items[i - 1];
+                    const showAuthor = m.direction === 'out' && m.author !== null && (newDay || prev?.type !== 'message' || authorKey(prev.message) !== authorKey(m));
+                    const ai = m.author?.kind === 'ai';
+                    const media = m.attachments.length > 0;
+                    return (
+                        <Fragment key={m.id}>
+                            {dayLine}
+                            <div className={cn('igr:flex', m.direction === 'out' ? 'igr:justify-end' : 'igr:justify-start', showAuthor && !prefs.compact && 'igr:mt-2')}>
+                                <div
+                                    className={cn(
+                                        'igr:max-w-[85%] igr:rounded-2xl igr:shadow-xs igr:sm:max-w-[72%]',
+                                        media ? 'igr:p-1.5' : 'igr:px-3.5 igr:py-2',
+                                        TEXT_CLASS[prefs.size],
+                                        m.direction === 'in' && 'igr:rounded-bl-md igr:border igr:bg-card',
+                                        m.direction === 'out' && !ai && cn('igr:rounded-br-md', BUBBLE_CLASS[prefs.bubble]),
+                                        ai && 'igr:rounded-br-md igr:border igr:border-violet-200 igr:bg-violet-50 igr:text-foreground igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10',
+                                        m.status === 'failed' && 'igr:ring-1 igr:ring-destructive/50',
+                                    )}
+                                >
+                                    {showAuthor && m.author ? (
+                                        <p
+                                            className={cn(
+                                                'igr:mb-0.5 igr:flex igr:items-center igr:gap-1 igr:text-[11px] igr:font-medium',
+                                                media && 'igr:px-2 igr:pt-1',
+                                                ai ? 'igr:text-violet-700 igr:dark:text-violet-200' : 'igr:opacity-70',
+                                            )}
+                                        >
+                                            {ai ? <Bot className="igr:size-3" aria-hidden /> : null}
+                                            {m.author.kind === 'phone' ? <Smartphone className="igr:size-3" aria-hidden /> : null}
+                                            {m.author.kind === 'phone' ? t('inbox.chat.fromPhone') : ai ? t('inbox.chat.fromAi') : m.author.name}
+                                        </p>
+                                    ) : null}
+                                    {m.attachments.map((a, k) => (
+                                        <Attachment key={a.id ?? k} a={a} at={m.at} onZoom={setZoom} />
+                                    ))}
+                                    <div className={cn(media && 'igr:px-2 igr:pt-1 igr:pb-0.5')}>
+                                        {m.type === 'revoked' ? <p className="igr:text-[11px] igr:italic igr:opacity-70">{t('inbox.chat.revoked')}</p> : null}
+                                        {m.type === 'media_placeholder' ? <p className="igr:text-[11px] igr:italic igr:opacity-70">{t('inbox.chat.historyMedia')}</p> : null}
+                                        {m.template ? <p className="igr:text-[11px] igr:opacity-70">{t('inbox.chat.template', { name: m.template })}</p> : null}
+                                        {m.type === 'story_reply' || m.type === 'story_mention' || m.type === 'share' ? (
+                                            <p className="igr:text-[11px] igr:italic igr:opacity-70">{t(`inbox.attachment.${m.type}`)}</p>
+                                        ) : null}
+                                        {m.media_url && !media ? (
+                                            <a href={m.media_url} target="_blank" rel="noopener noreferrer nofollow" className="igr:text-[11px] igr:text-primary igr:underline">
+                                                {t('inbox.chat.openAttachment')}
+                                            </a>
+                                        ) : null}
+                                        {m.text ? <p className="igr:whitespace-pre-wrap igr:break-words">{m.text}</p> : null}
+                                        <p className="igr:mt-0.5 igr:flex igr:items-center igr:justify-end igr:gap-1 igr:text-[10px] igr:tabular-nums igr:opacity-60">
+                                            {m.edited ? <span>{t('inbox.chat.edited')}</span> : null}
+                                            {time(m.at)}
+                                            {m.direction === 'out' ? <DeliveryIcon m={m} /> : null}
+                                        </p>
+                                        {m.status === 'failed' && m.failed_reason ? <p className="igr:text-[11px] igr:text-destructive">{m.failed_reason}</p> : null}
+                                        {(m.degraded ?? []).map((d) => (
+                                            <p key={d} className="igr:text-[11px] igr:opacity-70">
+                                                {t(`inbox.chat.degraded_${d}`, { defaultValue: '' })}
+                                            </p>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </Fragment>
+                    );
+                })}
+            </div>
+            <div ref={bottom} />
+            <Dialog open={zoom !== null} onOpenChange={(o) => (o ? null : setZoom(null))}>
+                <DialogContent className="igr:w-auto igr:max-w-[95vw] igr:bg-black/95 igr:p-2 igr:sm:max-w-[95vw]">
+                    <DialogTitle className="igr:sr-only">{t('inbox.attachment.image')}</DialogTitle>
+                    {zoom ? (
+                        <div className="igr:flex igr:flex-col igr:items-center igr:gap-2">
+                            <img src={zoom.src} alt={t('inbox.attachment.image')} className="igr:max-h-[80dvh] igr:max-w-full igr:rounded-lg igr:object-contain" />
+                            <a href={zoom.download} className="igr:inline-flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-white/90 igr:hover:text-white">
+                                <Download className="igr:size-3.5" aria-hidden />
+                                {t('inbox.attachment.download')}
+                            </a>
+                        </div>
+                    ) : null}
+                </DialogContent>
+            </Dialog>
+        </div>
+    );
+}
+
+/** Lo que tarda en guardarse un archivo que mandó el cliente antes de darlo por perdido. */
+const PENDING_MS = 3 * 60_000;
+
+function Attachment({ a, at, onZoom }: { a: ChatAttachment; at: string | null; onZoom: (z: { src: string; download: string }) => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const view = attachmentView(a.kind, a.mime);
+    const label = t(`inbox.attachment.${view}`, { defaultValue: a.kind });
+    if (!a.id || !a.ready) {
+        return <PendingAttachment label={label} at={at} tracked={a.id !== undefined} />;
+    }
+    const src = attachmentUrl(workspace.id, a.id);
+    const download = attachmentUrl(workspace.id, a.id, true);
+    if (view === 'image' || view === 'sticker') {
+        return (
+            <button type="button" className="igr:block igr:overflow-hidden igr:rounded-xl igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring" onClick={() => onZoom({ src, download })}>
+                <img
+                    src={src}
+                    alt={label}
+                    loading="lazy"
+                    className={cn(view === 'sticker' ? 'igr:size-32 igr:object-contain' : 'igr:max-h-80 igr:w-full igr:min-w-40 igr:object-cover')}
+                />
+            </button>
+        );
+    }
+    if (view === 'audio') {
+        return <audio controls preload="metadata" src={src} className="igr:h-10 igr:w-64 igr:max-w-full" aria-label={label} />;
+    }
+    if (view === 'video') {
+        return <video controls preload="metadata" src={src} className="igr:max-h-80 igr:w-full igr:rounded-xl igr:bg-black" aria-label={label} />;
+    }
+    return (
+        <a
+            href={download}
+            className="igr:flex igr:min-w-52 igr:items-center igr:gap-3 igr:rounded-xl igr:bg-black/5 igr:px-3 igr:py-2.5 igr:outline-none igr:hover:bg-black/10 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:dark:bg-white/5 igr:dark:hover:bg-white/10"
+        >
+            <span className="igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-destructive/10 igr:text-destructive">
+                <FileText className="igr:size-4.5" aria-hidden />
+            </span>
+            <span className="igr:min-w-0 igr:flex-1">
+                <span className="igr:block igr:truncate igr:text-xs igr:font-medium">{docLabel(a.mime, t)}</span>
+                <span className="igr:block igr:text-[11px] igr:opacity-70">{formatBytes(a.size, workspace.locale)}</span>
+            </span>
+            <Download className="igr:size-4 igr:shrink-0 igr:opacity-70" aria-hidden />
+        </a>
+    );
+}
+
+/** «Documento PDF», «Documento de Word», «Hoja de cálculo»… */
+function docLabel(mime: string | null, t: (k: string) => string): string {
+    const m = (mime ?? '').toLowerCase();
+    if (m === 'application/pdf') return t('inbox.attachment.pdf');
+    if (m.includes('word')) return t('inbox.attachment.word');
+    if (m.includes('excel') || m.includes('spreadsheet')) return t('inbox.attachment.sheet');
+    return t('inbox.attachment.document');
+}
+
+/** Un archivo que todavía no está guardado: «cargando» los primeros minutos y después «no disponible». */
+function PendingAttachment({ label, at, tracked }: { label: string; at: string | null; tracked: boolean }) {
+    const { t } = useTranslation();
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+        return () => window.clearInterval(timer);
+    }, []);
+    const lost = at !== null && now - new Date(at).getTime() > PENDING_MS;
+    return (
+        <p className="igr:flex igr:items-center igr:gap-1.5 igr:rounded-xl igr:bg-black/5 igr:px-3 igr:py-2 igr:text-[11px] igr:italic igr:opacity-80 igr:dark:bg-white/5">
+            <FileText className="igr:size-3.5 igr:shrink-0" aria-hidden />
+            {label}
+            {tracked ? ` · ${t(lost ? 'inbox.attachment.unavailable' : 'inbox.attachment.loading')}` : null}
+        </p>
+    );
+}
+
+/** Una nota interna entre los mensajes: solo la ve el equipo (el cliente nunca). */
+function NoteBubble({ n, time }: { n: ConversationNote; time: string }) {
+    const { t } = useTranslation();
+    return (
+        <div className="igr:my-1 igr:flex igr:justify-center">
+            <div className="igr:w-full igr:max-w-[85%] igr:rounded-xl igr:border igr:border-amber-300/60 igr:bg-amber-50 igr:px-3.5 igr:py-2 igr:text-[13px] igr:leading-5 igr:text-amber-950 igr:shadow-xs igr:sm:max-w-[72%] igr:dark:border-amber-400/25 igr:dark:bg-amber-400/10 igr:dark:text-amber-50">
+                <p className="igr:mb-0.5 igr:flex igr:items-center igr:gap-1 igr:text-[11px] igr:font-medium igr:text-amber-800 igr:dark:text-amber-200">
+                    {n.by_ai ? <Bot className="igr:size-3" aria-hidden /> : <StickyNote className="igr:size-3" aria-hidden />}
+                    {n.by_ai ? t('inbox.notes.byAi') : (n.author ?? t('inbox.notes.team'))}
+                    <span className="igr:inline-flex igr:items-center igr:gap-0.5 igr:font-normal igr:opacity-80">
+                        · <Lock className="igr:size-2.5" aria-hidden />
+                        {t('inbox.notes.private')}
+                    </span>
+                </p>
+                <p className="igr:whitespace-pre-wrap igr:break-words">{n.body}</p>
+                <p className="igr:mt-0.5 igr:text-right igr:text-[10px] igr:tabular-nums igr:opacity-60">{time}</p>
+            </div>
+        </div>
+    );
+}
+
+function EventLine({ e, time }: { e: ChatEvent; time: string }) {
+    const { t } = useTranslation();
+    const line = eventLine(e);
+    if (!line) return null;
+    const values = { ...line.values, reason: line.values.reason ? t(`inbox.handoff.reasons.${line.values.reason}`, { defaultValue: t('inbox.handoff.reasons.other') }) : '' };
+    return (
+        <div className="igr:flex igr:justify-center igr:py-1">
+            <span
+                className={cn(
+                    'igr:inline-flex igr:max-w-[90%] igr:items-center igr:gap-1.5 igr:rounded-2xl igr:px-2.5 igr:py-1 igr:text-center igr:text-[11px] igr:text-muted-foreground igr:shadow-xs',
+                    e.kind === 'handoff' ? 'igr:bg-warning/15 igr:text-foreground' : 'igr:bg-card/90 igr:ring-1 igr:ring-border',
+                )}
+            >
+                <EventIcon e={e} />
+                <span>{t(line.key, values)}</span>
+                <span className="igr:shrink-0 igr:tabular-nums igr:opacity-70">{time}</span>
+            </span>
+        </div>
+    );
+}
+
+function EventIcon({ e }: { e: ChatEvent }) {
+    const cls = 'igr:size-3 igr:shrink-0';
+    if (e.kind === 'handoff') return <Hand className={cn(cls, 'igr:text-warning')} aria-hidden />;
+    if (e.kind === 'ai_mode') return e.data.reason === 'team' ? <Pause className={cls} aria-hidden /> : <Bot className={cn(cls, 'igr:text-primary')} aria-hidden />;
+    if (e.kind === 'status') return <CheckCircle2 className={cn(cls, 'igr:text-success')} aria-hidden />;
+    return <UserRoundCheck className={cls} aria-hidden />;
+}
+
+function DeliveryIcon({ m }: { m: ChatMessage }) {
+    const { t } = useTranslation();
+    if (m.read_at) return <CheckCheck className="igr:size-3.5 igr:text-sky-500" role="img" aria-label={t('inbox.delivery.read')} />;
+    if (m.delivered_at) return <CheckCheck className="igr:size-3.5" role="img" aria-label={t('inbox.delivery.delivered')} />;
+    if (m.status === 'sent') return <Check className="igr:size-3.5" role="img" aria-label={t('inbox.delivery.sent')} />;
+    return <Clock className="igr:size-3" role="img" aria-label={t('inbox.delivery.queued')} />;
+}

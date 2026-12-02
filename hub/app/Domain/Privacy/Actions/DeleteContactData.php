@@ -8,6 +8,7 @@ use App\Analytics\Ch;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -78,6 +79,11 @@ final class DeleteContactData
             // referidos, solicitudes, avisos y capturas se borran; lo que sirve a las cifras del
             // negocio (carritos, cupones, reseñas publicadas, afiliados) se desvincula.
             $ws = fn (string $table) => DB::table($table)->where('workspace_id', $workspace->id);
+            // Los archivos de la bandeja (fotos, audios, documentos, 0.9.0) salen del disco con sus filas.
+            $counts['message_attachments'] = 0;
+            $ws('messages')->whereIn('contact_id', $ids)->select('id')->orderBy('id')->chunk(500, function ($rows) use ($workspace, &$counts): void {
+                $counts['message_attachments'] += InboxMedia::purge($workspace->id, array_values(array_map(fn ($r) => (string) $r->id, $rows->all())));
+            });
             $counts['messages'] = $ws('messages')->whereIn('contact_id', $ids)->delete();
             $counts['conversations'] = $ws('conversations')->whereIn('contact_id', $ids)->delete();
             $runs = $ws('flow_runs')->whereIn('contact_id', $ids)->pluck('id')->all();

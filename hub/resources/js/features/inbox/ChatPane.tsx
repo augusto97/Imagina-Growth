@@ -4,7 +4,6 @@ import {
     Bot,
     BotOff,
     Check,
-    CheckCheck,
     CheckCircle2,
     ChevronDown,
     Circle,
@@ -12,20 +11,18 @@ import {
     Hand,
     Heart,
     MoreHorizontal,
+    Palette,
     PanelRight,
     Pause,
     Settings2,
     SlidersHorizontal,
-    Smartphone,
     Sparkles,
-    StickyNote,
     Tag,
     UserCheck,
     UserRound,
-    UserRoundCheck,
     UserX,
 } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useMe } from '@/api/queries';
@@ -46,19 +43,25 @@ import { errorMessage } from '@/features/contacts/errors';
 import { RELATIONSHIP_ICON, RelationshipMenu, useMarkRelationship } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, type Relationship, isNonBusiness } from '@/features/contacts/relationship';
 import { inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
+import { ChannelBadge } from './ChannelIcon';
+import { ChatMessages } from './ChatMessages';
 import { Composer } from './Composer';
-import { ChannelIcon } from './ChannelIcon';
-import { type AiChatState, aiChatState, composerMode, dayKey, eventLine, formatLeft, handoffReasonKey, parseLabels, timeline, windowLeft } from './lib';
-import type { AiMode, ChatEvent, ChatMessage, ContactPanelData, ConversationDetail, ConversationStatus } from './types';
+import { type AiChatState, aiChatState, composerMode, formatLeft, handoffReasonKey, parseLabels, windowLeft } from './lib';
+import { PrefsDialog } from './PrefsDialog';
+import { RenameContact } from './RenameContact';
+import type { AiMode, ContactPanelData, ConversationDetail, ConversationStatus } from './types';
 
-/** El chat de una conversación: cabecera con la ventana en palabras, asignación, IA y etiquetas; mensajes; notas internas; y el editor. */
+/**
+ * El chat de una conversación: cabecera (contacto con su canal y nombre editable, la ventana en palabras, asignación,
+ * estado y etiquetas), la barra de la IA, los mensajes con las notas internas en su lugar y el editor (0.9.0).
+ */
 export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: () => void; onTogglePanel: () => void }) {
     const { workspace } = useWorkspace();
     const query = useConversation(workspace.id, id);
     const actions = useConversationActions(workspace.id, id);
     const agent = useAgentSettings(workspace.id).data?.settings;
     const agentOn = Boolean(agent?.enabled && agent.default_mode !== 'off');
-    const [showNotes, setShowNotes] = useState(false);
+    const [prefsOpen, setPrefsOpen] = useState(false);
     const { mutate: markRead } = actions.read;
     const unread = query.data?.unread_count ?? 0;
 
@@ -94,7 +97,7 @@ export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: ()
 
     return (
         <div className="igr:flex igr:h-full igr:min-h-0 igr:flex-col">
-            <ChatHeader c={c} onBack={onBack} onTogglePanel={onTogglePanel} showNotes={showNotes} onToggleNotes={() => setShowNotes((v) => !v)} />
+            <ChatHeader c={c} onBack={onBack} onTogglePanel={onTogglePanel} onOpenPrefs={() => setPrefsOpen(true)} />
             {isNonBusiness(c.contact?.relationship) ? (
                 <PersonalBanner c={c} />
             ) : (
@@ -103,28 +106,16 @@ export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: ()
                     <AiBar c={c} agentOn={agentOn} />
                 </>
             )}
-            <div className="igr:relative igr:flex igr:min-h-0 igr:flex-1">
-                <Messages c={c} />
-                {showNotes ? <NotesPane c={c} /> : null}
+            <div className="igr:relative igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
+                <ChatMessages c={c} />
             </div>
             <Composer c={c} />
+            <PrefsDialog open={prefsOpen} onOpenChange={setPrefsOpen} initialTab="look" />
         </div>
     );
 }
 
-function ChatHeader({
-    c,
-    onBack,
-    onTogglePanel,
-    showNotes,
-    onToggleNotes,
-}: {
-    c: ConversationDetail;
-    onBack: () => void;
-    onTogglePanel: () => void;
-    showNotes: boolean;
-    onToggleNotes: () => void;
-}) {
+function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: ConversationDetail; onBack: () => void; onTogglePanel: () => void; onOpenPrefs: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const actions = useConversationActions(workspace.id, c.id);
@@ -149,11 +140,14 @@ function ChatHeader({
                 <Button size="icon" variant="ghost" className="igr:-ml-1 igr:md:hidden" onClick={onBack} aria-label={t('inbox.back')}>
                     <ArrowLeft aria-hidden />
                 </Button>
-                <Avatar name={c.contact?.name} seed={c.contact?.id} className="igr:max-lg:hidden" />
-                <div className="igr:min-w-0 igr:flex-1">
-                    <h2 className="igr:flex igr:items-center igr:gap-1.5 igr:truncate igr:text-[15px] igr:font-semibold igr:tracking-tight">
+                <button type="button" onClick={onTogglePanel} className="igr:relative igr:shrink-0 igr:rounded-full igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:xl:pointer-events-none" aria-label={t('inbox.panel.toggle')} tabIndex={-1}>
+                    <Avatar name={c.contact?.name} seed={c.contact?.id} />
+                    <ChannelBadge channel={c.channel} />
+                </button>
+                <div className="igr:group igr:min-w-0 igr:flex-1">
+                    <h2 className="igr:flex igr:items-center igr:gap-1 igr:truncate igr:text-[15px] igr:font-semibold igr:tracking-tight">
                         <span className="igr:truncate">{c.contact?.name ?? t('inbox.unknownContact')}</span>
-                        <ChannelIcon channel={c.channel} />
+                        {c.contact ? <RenameContact conversationId={c.id} name={c.contact.name} className="igr:size-6 igr:opacity-60 igr:group-hover:opacity-100 igr:focus-visible:opacity-100" /> : null}
                     </h2>
                     <WindowLine c={c} />
                 </div>
@@ -170,9 +164,8 @@ function ChatHeader({
                 >
                     <SlidersHorizontal aria-hidden />
                 </Button>
-                <Button size="icon" variant={showNotes ? 'secondary' : 'ghost'} className="igr:relative igr:max-md:hidden" onClick={onToggleNotes} aria-pressed={showNotes} aria-label={t('inbox.notes.toggle')}>
-                    <StickyNote aria-hidden />
-                    {c.notes.length > 0 ? <span className="igr:absolute igr:top-1.5 igr:right-1.5 igr:size-1.5 igr:rounded-full igr:bg-warning" aria-hidden /> : null}
+                <Button size="icon" variant="ghost" className="igr:max-md:hidden" onClick={onOpenPrefs} aria-label={t('inbox.prefs.lookButton')} title={t('inbox.prefs.lookButton')}>
+                    <Palette aria-hidden />
                 </Button>
                 <Button size="icon" variant="ghost" className="igr:xl:hidden" onClick={onTogglePanel} aria-label={t('inbox.panel.toggle')} aria-haspopup="dialog">
                     <PanelRight aria-hidden />
@@ -194,9 +187,9 @@ function ChatHeader({
                         }}
                     />
                 </div>
-                <Button size="sm" variant={showNotes ? 'secondary' : 'ghost'} className="igr:md:hidden" onClick={onToggleNotes} aria-pressed={showNotes}>
-                    <StickyNote aria-hidden />
-                    {t('inbox.notes.toggle')}
+                <Button size="sm" variant="ghost" className="igr:md:hidden" onClick={onOpenPrefs}>
+                    <Palette aria-hidden />
+                    {t('inbox.prefs.lookButton')}
                 </Button>
             </div>
         </div>
@@ -381,6 +374,8 @@ function AiBar({ c, agentOn }: { c: ConversationDetail; agentOn: boolean }) {
     const state = aiChatState(c, agentOn);
     const time = (iso: string) => new Date(iso).toLocaleTimeString(workspace.locale, { hour: 'numeric', minute: '2-digit', timeZone: workspace.timezone });
     const busy = actions.update.isPending || actions.take.isPending;
+    // El resumen que dejó la IA va plegado en una línea: el chat necesita el alto (0.9.0).
+    const [summaryOpen, setSummaryOpen] = useState(false);
 
     if (state === 'agent_off') {
         return (
@@ -424,8 +419,8 @@ function AiBar({ c, agentOn }: { c: ConversationDetail; agentOn: boolean }) {
     );
 
     return (
-        <div className="igr:border-b igr:px-3 igr:py-2 igr:md:px-4">
-            <div className={cn('igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2 igr:rounded-xl igr:border igr:px-3 igr:py-2', tone.box)} role="status">
+        <div className="igr:border-b igr:px-3 igr:py-1.5 igr:md:px-4">
+            <div className={cn('igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1.5 igr:rounded-xl igr:border igr:px-3 igr:py-1.5', tone.box)} role="status">
                 <span className={cn('igr:flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg', tone.icon)}>
                     <tone.Icon className="igr:size-4" aria-hidden />
                 </span>
@@ -486,13 +481,19 @@ function AiBar({ c, agentOn }: { c: ConversationDetail; agentOn: boolean }) {
                     ) : null}
                 </div>
                 {state === 'handoff' && c.handoff_summary ? (
-                    <p className="igr:w-full igr:rounded-lg igr:border igr:border-warning/20 igr:bg-card igr:px-3 igr:py-2 igr:text-xs igr:leading-relaxed igr:text-foreground">
-                        <span className="igr:mb-0.5 igr:flex igr:items-center igr:gap-1 igr:font-medium igr:text-muted-foreground">
-                            <Bot className="igr:size-3" aria-hidden />
-                            {t('inbox.aiBar.summary')}
+                    <button
+                        type="button"
+                        onClick={() => setSummaryOpen((v) => !v)}
+                        aria-expanded={summaryOpen}
+                        className="igr:flex igr:w-full igr:items-start igr:gap-1.5 igr:rounded-lg igr:border igr:border-warning/20 igr:bg-card igr:px-3 igr:py-1.5 igr:text-left igr:text-xs igr:leading-relaxed igr:text-foreground igr:outline-none igr:hover:bg-card/70 igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                    >
+                        <Bot className="igr:mt-0.5 igr:size-3 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                        <span className={cn('igr:min-w-0 igr:flex-1', !summaryOpen && 'igr:truncate')}>
+                            <span className="igr:font-medium igr:text-muted-foreground">{t('inbox.aiBar.summary')}: </span>
+                            {c.handoff_summary}
                         </span>
-                        {c.handoff_summary}
-                    </p>
+                        <ChevronDown className={cn('igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground igr:transition-transform', summaryOpen && 'igr:rotate-180')} aria-hidden />
+                    </button>
                 ) : null}
             </div>
         </div>
@@ -512,6 +513,15 @@ function WindowLine({ c }: { c: ConversationDetail }) {
         const timer = window.setInterval(() => setNow(new Date()), 30_000);
         return () => window.clearInterval(timer);
     }, []);
+    // WhatsApp no oficial (Imagina Whats, Zender): no hay ventana de 24 h; se dice por qué número se conversa (0.9.0).
+    if (c.no_window) {
+        return (
+            <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-xs igr:text-muted-foreground">
+                <span className="igr:truncate">{[t(`inbox.channel.${c.channel}`), c.account?.name].filter(Boolean).join(' · ')}</span>
+                <HelpTip content={t('inbox.window.noWindowHelp')} label={t('inbox.window.explainLabel')} />
+            </p>
+        );
+    }
     const left = windowLeft(expiresAt, now);
     const help = <HelpTip content={t(`inbox.window.explain_${c.channel}`)} label={t('inbox.window.explainLabel')} />;
     if (left <= 0) {
@@ -535,195 +545,5 @@ function WindowLine({ c }: { c: ConversationDetail }) {
             <span className="igr:truncate">{hours > 0 ? t('inbox.window.open', { hours, minutes }) : t('inbox.window.openMinutes', { minutes })}</span>
             {help}
         </p>
-    );
-}
-
-/** Quién escribió un mensaje, para no repetirlo en cada burbuja seguida del mismo autor. */
-function authorKey(m: ChatMessage): string {
-    if (m.direction === 'in') return 'in';
-    return m.author ? `${m.author.kind}:${m.author.name}` : 'out';
-}
-
-/**
- * Los mensajes con la historia del chat entre ellos (traspasos, pausas de la IA, quién lo tomó, cierres), separados
- * por día. Lo que escribió la IA va en su propio tono, con su ícono; el autor se muestra cuando cambia.
- */
-function Messages({ c }: { c: ConversationDetail }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const bottom = useRef<HTMLDivElement>(null);
-    const items = timeline(c.messages, c.events, c.has_more);
-    const lastKey = items.length > 0 ? `${items.length}:${items[items.length - 1]?.at ?? ''}` : '';
-    useEffect(() => {
-        bottom.current?.scrollIntoView({ block: 'end' });
-    }, [lastKey]);
-    const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(workspace.locale, { hour: 'numeric', minute: '2-digit', timeZone: workspace.timezone }) : '');
-
-    return (
-        <div
-            className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:bg-muted/30 igr:px-3 igr:py-4 igr:md:px-6"
-            role="log"
-            aria-live="polite"
-            aria-label={t('inbox.chat.messages')}
-        >
-            {c.messages.length === 0 ? <p className="igr:py-8 igr:text-center igr:text-xs igr:text-muted-foreground">{t('inbox.chat.noMessages')}</p> : null}
-            <div className="igr:mx-auto igr:flex igr:max-w-3xl igr:flex-col igr:gap-1">
-                {items.map((item, i) => {
-                    const day = dayKey(item.at || null, workspace.timezone);
-                    const newDay = day !== '' && day !== dayKey(items[i - 1]?.at ?? null, workspace.timezone);
-                    const dayLine = newDay ? (
-                        <div className="igr:flex igr:justify-center igr:py-2">
-                            <span className="igr:rounded-full igr:border igr:bg-card igr:px-2.5 igr:py-0.5 igr:text-[11px] igr:font-medium igr:text-muted-foreground igr:shadow-xs">
-                                {formatDate(item.at, workspace.locale, workspace.timezone)}
-                            </span>
-                        </div>
-                    ) : null;
-                    if (item.type === 'event') {
-                        const line = eventLine(item.event);
-                        if (!line) return null;
-                        const values = { ...line.values, reason: line.values.reason ? t(`inbox.handoff.reasons.${line.values.reason}`, { defaultValue: t('inbox.handoff.reasons.other') }) : '' };
-                        return (
-                            <Fragment key={`e${item.event.id}`}>
-                                {dayLine}
-                                <div className="igr:flex igr:justify-center igr:py-1">
-                                    <span
-                                        className={cn(
-                                            'igr:inline-flex igr:max-w-[90%] igr:items-center igr:gap-1.5 igr:rounded-2xl igr:px-2.5 igr:py-1 igr:text-center igr:text-[11px] igr:text-muted-foreground',
-                                            item.event.kind === 'handoff' ? 'igr:bg-warning/10 igr:text-foreground' : 'igr:bg-card/80 igr:ring-1 igr:ring-border',
-                                        )}
-                                    >
-                                        <EventIcon e={item.event} />
-                                        <span>{t(line.key, values)}</span>
-                                        <span className="igr:shrink-0 igr:tabular-nums igr:opacity-70">{time(item.at)}</span>
-                                    </span>
-                                </div>
-                            </Fragment>
-                        );
-                    }
-                    const m = item.message;
-                    const prev = items[i - 1];
-                    const showAuthor = m.direction === 'out' && m.author !== null && (newDay || prev?.type !== 'message' || authorKey(prev.message) !== authorKey(m));
-                    const ai = m.author?.kind === 'ai';
-                    return (
-                        <Fragment key={m.id}>
-                            {dayLine}
-                            <div className={cn('igr:flex', m.direction === 'out' ? 'igr:justify-end' : 'igr:justify-start', showAuthor && 'igr:mt-2')}>
-                                <div
-                                    className={cn(
-                                        'igr:max-w-[85%] igr:rounded-2xl igr:px-3.5 igr:py-2 igr:text-[13px] igr:leading-5 igr:shadow-xs igr:sm:max-w-[72%]',
-                                        m.direction === 'in' && 'igr:rounded-bl-md igr:border igr:bg-card',
-                                        m.direction === 'out' && !ai && 'igr:rounded-br-md igr:bg-brand-soft igr:text-foreground',
-                                        ai && 'igr:rounded-br-md igr:border igr:border-violet-200 igr:bg-violet-50 igr:text-foreground igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10',
-                                        m.status === 'failed' && 'igr:border igr:border-destructive/40',
-                                    )}
-                                >
-                                    {showAuthor && m.author ? (
-                                        <p className={cn('igr:mb-0.5 igr:flex igr:items-center igr:gap-1 igr:text-[11px] igr:font-medium', ai ? 'igr:text-violet-700 igr:dark:text-violet-200' : 'igr:text-muted-foreground')}>
-                                            {ai ? <Bot className="igr:size-3" aria-hidden /> : null}
-                                            {m.author.kind === 'phone' ? <Smartphone className="igr:size-3" aria-hidden /> : null}
-                                            {m.author.kind === 'phone' ? t('inbox.chat.fromPhone') : ai ? t('inbox.chat.fromAi') : m.author.name}
-                                        </p>
-                                    ) : null}
-                                    {m.type === 'revoked' ? <p className="igr:text-[11px] igr:italic igr:text-muted-foreground">{t('inbox.chat.revoked')}</p> : null}
-                                    {m.type === 'media_placeholder' ? <p className="igr:text-[11px] igr:italic igr:text-muted-foreground">{t('inbox.chat.historyMedia')}</p> : null}
-                                    {m.template ? <p className="igr:text-[11px] igr:text-muted-foreground">{t('inbox.chat.template', { name: m.template })}</p> : null}
-                                    {m.attachments.map((a, k) => (
-                                        <p key={k} className="igr:text-[11px] igr:italic igr:text-muted-foreground">
-                                            {t(`inbox.attachment.${a.kind}`, { defaultValue: a.kind })}
-                                        </p>
-                                    ))}
-                                    {m.type === 'story_reply' || m.type === 'story_mention' || m.type === 'share' ? (
-                                        <p className="igr:text-[11px] igr:italic igr:text-muted-foreground">{t(`inbox.attachment.${m.type}`)}</p>
-                                    ) : null}
-                                    {m.media_url ? (
-                                        <a href={m.media_url} target="_blank" rel="noopener noreferrer nofollow" className="igr:text-[11px] igr:text-primary igr:underline">
-                                            {t('inbox.chat.openAttachment')}
-                                        </a>
-                                    ) : null}
-                                    {m.text ? <p className="igr:whitespace-pre-wrap igr:break-words">{m.text}</p> : null}
-                                    <p className="igr:mt-0.5 igr:flex igr:items-center igr:justify-end igr:gap-1 igr:text-[10px] igr:text-muted-foreground igr:tabular-nums">
-                                        {m.edited ? <span>{t('inbox.chat.edited')}</span> : null}
-                                        {time(m.at)}
-                                        {m.direction === 'out' ? <DeliveryIcon m={m} /> : null}
-                                    </p>
-                                    {m.status === 'failed' && m.failed_reason ? <p className="igr:text-[11px] igr:text-destructive">{m.failed_reason}</p> : null}
-                                    {(m.degraded ?? []).map((d) => (
-                                        <p key={d} className="igr:text-[11px] igr:text-muted-foreground">
-                                            {t(`inbox.chat.degraded_${d}`, { defaultValue: '' })}
-                                        </p>
-                                    ))}
-                                </div>
-                            </div>
-                        </Fragment>
-                    );
-                })}
-            </div>
-            <div ref={bottom} />
-        </div>
-    );
-}
-
-function EventIcon({ e }: { e: ChatEvent }) {
-    const cls = 'igr:size-3 igr:shrink-0';
-    if (e.kind === 'handoff') return <Hand className={cn(cls, 'igr:text-warning')} aria-hidden />;
-    if (e.kind === 'ai_mode') return e.data.reason === 'team' ? <Pause className={cls} aria-hidden /> : <Bot className={cn(cls, 'igr:text-primary')} aria-hidden />;
-    if (e.kind === 'status') return <CheckCircle2 className={cn(cls, 'igr:text-success')} aria-hidden />;
-    return <UserRoundCheck className={cls} aria-hidden />;
-}
-
-function DeliveryIcon({ m }: { m: ChatMessage }) {
-    const { t } = useTranslation();
-    if (m.read_at) return <CheckCheck className="igr:size-3 igr:text-primary" role="img" aria-label={t('inbox.delivery.read')} />;
-    if (m.delivered_at) return <CheckCheck className="igr:size-3" role="img" aria-label={t('inbox.delivery.delivered')} />;
-    if (m.status === 'sent') return <Check className="igr:size-3" role="img" aria-label={t('inbox.delivery.sent')} />;
-    return <Clock className="igr:size-3" role="img" aria-label={t('inbox.delivery.queued')} />;
-}
-
-function NotesPane({ c }: { c: ConversationDetail }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const actions = useConversationActions(workspace.id, c.id);
-    const [body, setBody] = useState('');
-    return (
-        <div className="igr:flex igr:w-full igr:shrink-0 igr:flex-col igr:border-l igr:bg-warning/5 igr:max-md:absolute igr:max-md:inset-x-0 igr:max-md:bottom-0 igr:max-md:z-10 igr:max-md:h-1/2 igr:max-md:border-t igr:max-md:bg-card igr:md:w-64">
-            <p className="igr:border-b igr:px-3 igr:py-2 igr:text-xs igr:font-semibold">{t('inbox.notes.title')}</p>
-            <div className="igr:min-h-0 igr:flex-1 igr:space-y-2 igr:overflow-y-auto igr:p-3">
-                {c.notes.length === 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.notes.empty')}</p> : null}
-                {c.notes.map((n) => (
-                    <div key={n.id} className="igr:rounded-md igr:border igr:bg-background igr:p-2 igr:text-xs">
-                        <p className="igr:whitespace-pre-wrap">{n.body}</p>
-                        <p className="igr:mt-1 igr:flex igr:items-center igr:gap-1 igr:text-[10px] igr:text-muted-foreground">
-                            {n.by_ai ? <Bot className="igr:size-3 igr:text-primary" aria-hidden /> : null}
-                            {n.by_ai ? t('inbox.notes.byAi') : (n.author ?? '—')} · {formatDate(n.at, workspace.locale, workspace.timezone)}
-                        </p>
-                    </div>
-                ))}
-            </div>
-            <form
-                className="igr:space-y-1.5 igr:border-t igr:p-2"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    if (body.trim() === '') return;
-                    actions.note.mutate(body, {
-                        onSuccess: () => setBody(''),
-                        onError: (err) => toast.error(errorMessage(err, t)),
-                    });
-                }}
-            >
-                <label className="igr:sr-only" htmlFor="inbox-note">
-                    {t('inbox.notes.add')}
-                </label>
-                <textarea
-                    id="inbox-note"
-                    className="igr:h-16 igr:w-full igr:resize-none igr:rounded-md igr:border igr:border-input igr:bg-background igr:p-2 igr:text-xs"
-                    placeholder={t('inbox.notes.placeholder')}
-                    value={body}
-                    onChange={(e) => setBody(e.target.value)}
-                />
-                <Button type="submit" size="sm" className="igr:w-full" loading={actions.note.isPending}>
-                    {t('inbox.notes.add')}
-                </Button>
-            </form>
-        </div>
     );
 }

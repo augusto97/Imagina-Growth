@@ -1,25 +1,51 @@
-import { FileText, Package, Pencil, Send, Sparkles, TicketPercent, X, Zap } from 'lucide-react';
-import { useState } from 'react';
+import { FileText, Lock, MessageSquareText, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X, Zap } from 'lucide-react';
+import { type ClipboardEvent, type DragEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useConversationActions, useInboxTemplates, useQuickReplies } from './api';
-import { applyQuickReply, composerMode, draftFor, keepDraft, matchQuickReplies, newClientId, quickReplyQuery, sellsOnline } from './lib';
+import { EMOJI_GROUPS, insertAt } from './emoji';
+import {
+    acceptFor,
+    applyQuickReply,
+    composerMode,
+    draftFor,
+    formatBytes,
+    keepDraft,
+    matchQuickReplies,
+    MAX_UPLOAD_BYTES,
+    newClientId,
+    quickReplyQuery,
+    sellsOnline,
+    sendsOnKey,
+    uploadKind,
+} from './lib';
+import { useChatPrefs } from './prefs';
 import { CouponDialog, ProductDialog, TemplateDialog } from './SellDialogs';
-import type { ConversationDetail, SendBody, SendResult } from './types';
+import type { ConversationDetail, InboxUpload, SendBody, SendResult } from './types';
 
 type Dialog = 'template' | 'product' | 'coupon' | null;
 
+interface Pending {
+    upload: InboxUpload;
+    /** Vista previa local de una imagen (se libera al enviar o quitar). */
+    preview: string | null;
+}
+
 /**
- * Editor: texto libre dentro de la ventana, respuestas rápidas (botón o `/atajo`), plantilla aprobada (WhatsApp: fuera de
- * la ventana es lo único que se puede enviar, y se ofrecen a la vista), sugerencia de la IA y, si vende en línea,
- * producto, carrito o enlace de pago y cupón. En Messenger, pasadas 24 h, solo una persona escribe (HUMAN_AGENT).
+ * Editor (0.9.0): «Responder» al cliente o «Nota interna» para el equipo (el cliente nunca la ve). Responder: texto
+ * libre dentro de la ventana (en WhatsApp no oficial, siempre), archivos (imagen, PDF, video o audio: botón, pegar o
+ * arrastrar), emojis, respuestas rápidas (botón o `/atajo`), plantilla aprobada (WhatsApp oficial: fuera de la ventana
+ * es lo único que se puede enviar, y se ofrecen a la vista), sugerencia de la IA y, si vende en línea, producto, carrito
+ * o enlace de pago y cupón. En Messenger, pasadas 24 h, solo una persona escribe (HUMAN_AGENT). Enter envía o hace una
+ * línea nueva según «Avisos y apariencia».
  */
 export function Composer({ c }: { c: ConversationDetail }) {
     const { t } = useTranslation();
@@ -27,27 +53,81 @@ export function Composer({ c }: { c: ConversationDetail }) {
     const canManage = useCan('manageInbox');
     const actions = useConversationActions(workspace.id, c.id);
     const replies = useQuickReplies(workspace.id);
+    const enterSends = useChatPrefs((s) => s.enterSends);
     const [text, setTextState] = useState(() => draftFor(c.id));
     const setText = (value: string) => {
         setTextState(value);
         keepDraft(c.id, value);
     };
+    const [note, setNote] = useState(false);
     const [dialog, setDialog] = useState<Dialog>(null);
     const [templateId, setTemplateId] = useState<string | null>(null);
     const [highlight, setHighlight] = useState(0);
+    const [pending, setPending] = useState<Pending | null>(null);
+    const [dragging, setDragging] = useState(false);
+    const textRef = useRef<HTMLTextAreaElement>(null);
+    const fileRef = useRef<HTMLInputElement>(null);
     // La sugerencia de la IA que se descartó (por su id): no vuelve a aparecer para ese mensaje.
     const [dismissed, setDismissed] = useState<string | null>(null);
     const suggestion = c.ai_suggestion && c.ai_suggestion.id !== dismissed ? c.ai_suggestion : null;
     const mode = composerMode(c);
     const open = mode === 'free';
-    const canType = mode === 'free' || mode === 'human';
+    const canType = note || mode === 'free' || mode === 'human';
     const store = sellsOnline(workspace);
+    const mediaTypes = c.account?.media_types ?? [];
+    const canAttach = !note && open && mediaTypes.length > 0;
     // Fuera de la ventana de WhatsApp lo único que se puede enviar es una plantilla: se muestran sin abrir nada.
-    const templates = useInboxTemplates(workspace.id, mode === 'template');
-    const help = mode === 'human' ? 'humanAgentHelp' : mode === 'none' ? `closedHelp_${c.channel}` : null;
-    const query = quickReplyQuery(text);
+    const templates = useInboxTemplates(workspace.id, mode === 'template' && !note);
+    const help = note ? null : mode === 'human' ? 'humanAgentHelp' : mode === 'none' ? `closedHelp_${c.channel}` : null;
+    const query = note ? null : quickReplyQuery(text);
     const matches = query !== null ? matchQuickReplies(replies.data?.data ?? [], query) : [];
     const name = c.contact?.name ?? t('inbox.unknownContact');
+    const busy = actions.send.isPending || actions.note.isPending;
+
+    // La vista previa local se libera al salir del chat.
+    const previewRef = useRef<string | null>(null);
+    useEffect(() => {
+        previewRef.current = pending?.preview ?? null;
+    }, [pending]);
+    useEffect(
+        () => () => {
+            if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+        },
+        [],
+    );
+
+    const clearPending = () => {
+        if (pending?.preview) URL.revokeObjectURL(pending.preview);
+        setPending(null);
+    };
+    const attach = (file: File | null | undefined) => {
+        if (!file) return;
+        if (!canAttach) {
+            toast.error(t('inbox.composer.noFiles'));
+            return;
+        }
+        const kind = uploadKind(file.type, mediaTypes);
+        if (kind === null) {
+            toast.error(t('inbox.composer.fileType'));
+            return;
+        }
+        if (file.size > MAX_UPLOAD_BYTES) {
+            toast.error(t('inbox.composer.fileTooBig'));
+            return;
+        }
+        const preview = kind === 'image' ? URL.createObjectURL(file) : null;
+        actions.upload.mutate(file, {
+            onSuccess: (upload) => {
+                clearPending();
+                setPending({ upload, preview });
+                textRef.current?.focus();
+            },
+            onError: (e) => {
+                if (preview) URL.revokeObjectURL(preview);
+                toast.error(errorMessage(e, t));
+            },
+        });
+    };
 
     const send = (body: Omit<SendBody, 'client_id'>, onDone?: () => void) => {
         actions.send.mutate(
@@ -61,9 +141,28 @@ export function Composer({ c }: { c: ConversationDetail }) {
             },
         );
     };
-    const sendText = () => {
-        if (text.trim() === '') return;
-        send({ type: 'text', text: text.trim() }, () => setText(''));
+    const submit = () => {
+        const value = text.trim();
+        if (note) {
+            if (value === '') return;
+            actions.note.mutate(value, {
+                onSuccess: () => {
+                    setText('');
+                    toast.success(t('inbox.notes.saved'));
+                },
+                onError: (e) => toast.error(errorMessage(e, t)),
+            });
+            return;
+        }
+        if (pending) {
+            send({ type: 'media', upload_id: pending.upload.id, text: value === '' ? undefined : value }, () => {
+                setText('');
+                clearPending();
+            });
+            return;
+        }
+        if (value === '') return;
+        send({ type: 'text', text: value }, () => setText(''));
     };
     const suggest = () =>
         actions.suggest.mutate(undefined, {
@@ -74,11 +173,49 @@ export function Composer({ c }: { c: ConversationDetail }) {
         setTemplateId(id);
         setDialog('template');
     };
+    const addEmoji = (emoji: string) => {
+        const el = textRef.current;
+        const next = insertAt(text, emoji, el?.selectionStart ?? null, el?.selectionEnd ?? null);
+        setText(next.text);
+        window.requestAnimationFrame(() => {
+            el?.focus();
+            el?.setSelectionRange(next.cursor, next.cursor);
+        });
+    };
+    const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+        const file = Array.from(e.clipboardData.files)[0];
+        if (file && canAttach) {
+            e.preventDefault();
+            attach(file);
+        }
+    };
+    const onDrop = (e: DragEvent<HTMLDivElement>) => {
+        setDragging(false);
+        const file = Array.from(e.dataTransfer.files)[0];
+        if (file) {
+            e.preventDefault();
+            attach(file);
+        }
+    };
 
-    if (mode === 'template') {
+    const tabs = (
+        <div className="igr:flex igr:items-center igr:gap-1 igr:px-1.5 igr:pt-1.5" role="tablist" aria-label={t('inbox.composer.modeLabel')}>
+            <ModeTab active={!note} onClick={() => setNote(false)} icon={MessageSquareText} label={t('inbox.composer.reply')} />
+            <ModeTab active={note} onClick={() => setNote(true)} icon={StickyNote} label={t('inbox.composer.note')} tone="note" />
+            {note ? (
+                <span className="igr:ml-1 igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:truncate igr:text-[11px] igr:text-amber-700 igr:dark:text-amber-300">
+                    <Lock className="igr:size-3" aria-hidden />
+                    {t('inbox.composer.noteHelp')}
+                </span>
+            ) : null}
+        </div>
+    );
+
+    if (mode === 'template' && !note) {
         const list = templates.data?.data ?? [];
         return (
             <div className="igr:border-t igr:bg-card igr:p-3 igr:md:px-4">
+                <div className="igr:-mx-1.5 igr:-mt-1.5 igr:mb-2">{tabs}</div>
                 <div className="igr:rounded-xl igr:border igr:border-warning/30 igr:bg-warning/6 igr:p-3">
                     <p className="igr:text-support igr:font-medium igr:text-foreground">{t('inbox.window.closedTitle', { name })}</p>
                     <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('inbox.window.closedHelp')}</p>
@@ -120,14 +257,16 @@ export function Composer({ c }: { c: ConversationDetail }) {
         );
     }
 
+    const canSend = canType && !busy && !actions.upload.isPending && (text.trim() !== '' || (!note && pending !== null));
+
     return (
-        <div className="igr:border-t igr:bg-card igr:p-3 igr:md:px-4">
+        <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-2 igr:pb-3 igr:md:px-4">
             {help ? (
                 <p className="igr:mb-2 igr:rounded-lg igr:bg-warning/10 igr:px-3 igr:py-2 igr:text-xs igr:text-warning">
                     {t(`inbox.window.${help}`, { until: c.human_agent_until ? formatDate(c.human_agent_until, workspace.locale, workspace.timezone) : '' })}
                 </p>
             ) : null}
-            {suggestion && open ? (
+            {suggestion && open && !note ? (
                 <div className="igr:mb-2 igr:rounded-xl igr:border igr:border-primary/20 igr:bg-brand-soft/50 igr:p-3">
                     <p className="igr:mb-1 igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-primary">
                         <Sparkles className="igr:size-3.5" aria-hidden />
@@ -160,7 +299,26 @@ export function Composer({ c }: { c: ConversationDetail }) {
                     </div>
                 </div>
             ) : null}
-            <div className="igr:relative igr:rounded-xl igr:border igr:border-input igr:bg-background igr:transition-shadow igr:focus-within:ring-2 igr:focus-within:ring-ring/60">
+            <div
+                className={cn(
+                    'igr:relative igr:rounded-xl igr:border igr:transition-shadow igr:focus-within:ring-2',
+                    note ? 'igr:border-amber-300/70 igr:bg-amber-50/70 igr:focus-within:ring-amber-400/50 igr:dark:border-amber-400/30 igr:dark:bg-amber-400/5' : 'igr:border-input igr:bg-background igr:focus-within:ring-ring/60',
+                    dragging && 'igr:ring-2 igr:ring-primary',
+                )}
+                onDragOver={(e) => {
+                    if (canAttach && Array.from(e.dataTransfer.types).includes('Files')) {
+                        e.preventDefault();
+                        setDragging(true);
+                    }
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={onDrop}
+            >
+                {dragging ? (
+                    <div className="igr:pointer-events-none igr:absolute igr:inset-0 igr:z-10 igr:flex igr:items-center igr:justify-center igr:rounded-xl igr:bg-primary/10 igr:text-support igr:font-medium igr:text-primary">
+                        {t('inbox.composer.dropHere')}
+                    </div>
+                ) : null}
                 {matches.length > 0 ? (
                     <ul
                         role="listbox"
@@ -184,16 +342,21 @@ export function Composer({ c }: { c: ConversationDetail }) {
                         ))}
                     </ul>
                 ) : null}
-                <label htmlFor="inbox-composer" className="igr:sr-only">
-                    {t('inbox.composer.label')}
+                {tabs}
+                {pending && !note ? <PendingFile pending={pending} onRemove={clearPending} /> : null}
+                {actions.upload.isPending ? <p className="igr:px-3 igr:pt-2 igr:text-xs igr:text-muted-foreground">{t('inbox.composer.uploading')}</p> : null}
+                <label htmlFor={`inbox-composer-${c.id}`} className="igr:sr-only">
+                    {note ? t('inbox.notes.add') : t('inbox.composer.label')}
                 </label>
                 <textarea
-                    id="inbox-composer"
-                    rows={2}
+                    ref={textRef}
+                    id={`inbox-composer-${c.id}`}
+                    rows={1}
                     disabled={!canType}
-                    className="igr:block igr:w-full igr:resize-none igr:rounded-t-xl igr:bg-transparent igr:px-3 igr:pt-2.5 igr:pb-1 igr:text-[13px] igr:outline-none igr:disabled:opacity-60"
-                    placeholder={canType ? t('inbox.composer.placeholder') : t('inbox.composer.placeholderNone')}
+                    className="igr:block igr:max-h-48 igr:min-h-11 igr:w-full igr:resize-none igr:bg-transparent igr:px-3 igr:pt-2 igr:pb-1 igr:text-[13.5px] igr:outline-none igr:[field-sizing:content] igr:disabled:opacity-60"
+                    placeholder={note ? t('inbox.notes.placeholder') : canType ? (pending ? t('inbox.composer.captionPlaceholder') : t('inbox.composer.placeholder')) : t('inbox.composer.placeholderNone')}
                     value={text}
+                    onPaste={onPaste}
                     onChange={(e) => {
                         setText(e.target.value);
                         setHighlight(0);
@@ -206,71 +369,97 @@ export function Composer({ c }: { c: ConversationDetail }) {
                             e.preventDefault();
                             const pick = matches[highlight];
                             if (pick) setText(applyQuickReply(text, pick));
-                        } else if (e.key === 'Enter' && !e.shiftKey) {
+                        } else if (sendsOnKey({ ...e, isComposing: e.nativeEvent.isComposing }, enterSends)) {
                             e.preventDefault();
-                            sendText();
+                            if (canSend) submit();
                         }
                     }}
                 />
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-0.5 igr:px-1.5 igr:pb-1.5">
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button size="sm" variant="ghost" disabled={!canType}>
-                                <Zap aria-hidden />
-                                <span className="igr:max-sm:sr-only">{t('inbox.composer.quickReplies')}</span>
+                    <EmojiPicker disabled={!canType} onPick={addEmoji} />
+                    {!note ? (
+                        <>
+                            <input
+                                ref={fileRef}
+                                type="file"
+                                className="igr:hidden"
+                                accept={acceptFor(mediaTypes)}
+                                onChange={(e) => {
+                                    attach(e.target.files?.[0]);
+                                    e.target.value = '';
+                                }}
+                            />
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                className="igr:px-2"
+                                disabled={!canAttach || actions.upload.isPending}
+                                onClick={() => fileRef.current?.click()}
+                                title={mediaTypes.length === 0 ? t('inbox.composer.noFiles') : t('inbox.composer.attachHelp')}
+                            >
+                                <Paperclip aria-hidden />
+                                <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.attach')}</span>
                             </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start" className="igr:w-80 igr:max-w-[calc(100vw-2rem)]">
-                            <DropdownMenuLabel>{t('inbox.composer.quickRepliesHint')}</DropdownMenuLabel>
-                            {(replies.data?.data ?? []).length === 0 ? (
-                                <p className="igr:px-2 igr:py-1.5 igr:text-xs igr:text-muted-foreground">{t('inbox.composer.noQuickReplies')}</p>
-                            ) : (
-                                (replies.data?.data ?? []).slice(0, 12).map((r) => (
-                                    <DropdownMenuItem key={r.id} onSelect={() => setText(text.trim() === '' ? r.body : `${text.trimEnd()} ${r.body}`)} className="igr:flex-col igr:items-start igr:gap-0.5">
-                                        <span className="igr:text-xs igr:font-medium">
-                                            /{r.shortcut} · {r.title}
-                                        </span>
-                                        <span className="igr:line-clamp-2 igr:text-xs igr:text-muted-foreground">{r.body}</span>
-                                    </DropdownMenuItem>
-                                ))
-                            )}
-                            {canManage ? (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button size="sm" variant="ghost" className="igr:px-2" disabled={!canType} title={t('inbox.composer.quickReplies')}>
+                                        <Zap aria-hidden />
+                                        <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.quickReplies')}</span>
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="start" className="igr:w-80 igr:max-w-[calc(100vw-2rem)]">
+                                    <DropdownMenuLabel>{t('inbox.composer.quickRepliesHint')}</DropdownMenuLabel>
+                                    {(replies.data?.data ?? []).length === 0 ? (
+                                        <p className="igr:px-2 igr:py-1.5 igr:text-xs igr:text-muted-foreground">{t('inbox.composer.noQuickReplies')}</p>
+                                    ) : (
+                                        (replies.data?.data ?? []).slice(0, 12).map((r) => (
+                                            <DropdownMenuItem key={r.id} onSelect={() => setText(text.trim() === '' ? r.body : `${text.trimEnd()} ${r.body}`)} className="igr:flex-col igr:items-start igr:gap-0.5">
+                                                <span className="igr:text-xs igr:font-medium">
+                                                    /{r.shortcut} · {r.title}
+                                                </span>
+                                                <span className="igr:line-clamp-2 igr:text-xs igr:text-muted-foreground">{r.body}</span>
+                                            </DropdownMenuItem>
+                                        ))
+                                    )}
+                                    {canManage ? (
+                                        <>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem asChild>
+                                                <Link to={`/w/${workspace.id}/bandeja?tab=ajustes`}>{t('inbox.composer.manageQuickReplies')}</Link>
+                                            </DropdownMenuItem>
+                                        </>
+                                    ) : null}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                            {c.channel === 'whatsapp' ? (
+                                <Button size="sm" variant="ghost" className="igr:px-2" onClick={() => pickTemplate(null)} title={t('inbox.composer.template')}>
+                                    <FileText aria-hidden />
+                                    <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.template')}</span>
+                                </Button>
+                            ) : null}
+                            {store ? (
                                 <>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem asChild>
-                                        <Link to={`/w/${workspace.id}/bandeja?tab=ajustes`}>{t('inbox.composer.manageQuickReplies')}</Link>
-                                    </DropdownMenuItem>
+                                    <Button size="sm" variant="ghost" className="igr:px-2" disabled={!canType} onClick={() => setDialog('product')} title={t('inbox.composer.product')}>
+                                        <Package aria-hidden />
+                                        <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.product')}</span>
+                                    </Button>
+                                    <Button size="sm" variant="ghost" className="igr:px-2" disabled={!canType} onClick={() => setDialog('coupon')} title={t('inbox.composer.coupon')}>
+                                        <TicketPercent aria-hidden />
+                                        <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.coupon')}</span>
+                                    </Button>
                                 </>
                             ) : null}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                    {c.channel === 'whatsapp' ? (
-                        <Button size="sm" variant="ghost" onClick={() => pickTemplate(null)}>
-                            <FileText aria-hidden />
-                            <span className="igr:max-sm:sr-only">{t('inbox.composer.template')}</span>
-                        </Button>
-                    ) : null}
-                    {store ? (
-                        <>
-                            <Button size="sm" variant="ghost" disabled={!canType} onClick={() => setDialog('product')}>
-                                <Package aria-hidden />
-                                <span className="igr:max-sm:sr-only">{t('inbox.composer.product')}</span>
-                            </Button>
-                            <Button size="sm" variant="ghost" disabled={!canType} onClick={() => setDialog('coupon')}>
-                                <TicketPercent aria-hidden />
-                                <span className="igr:max-sm:sr-only">{t('inbox.composer.coupon')}</span>
+                            <Button size="sm" variant="ghost" className="igr:px-2" disabled={!open} loading={actions.suggest.isPending} onClick={suggest} title={t('inbox.composer.suggest')}>
+                                <Sparkles aria-hidden className="igr:text-primary" />
+                                <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.suggest')}</span>
                             </Button>
                         </>
                     ) : null}
-                    <Button size="sm" variant="ghost" disabled={!open} loading={actions.suggest.isPending} onClick={suggest}>
-                        <Sparkles aria-hidden className="igr:text-primary" />
-                        <span className="igr:max-sm:sr-only">{t('inbox.composer.suggest')}</span>
-                    </Button>
                     <span className="igr:flex-1" />
-                    <span className="igr:hidden igr:text-[11px] igr:text-muted-foreground igr:2xl:inline">{t('inbox.composer.hint')}</span>
-                    <Button size="sm" disabled={!canType || text.trim() === ''} loading={actions.send.isPending} onClick={sendText}>
-                        <Send aria-hidden />
-                        {t('inbox.composer.send')}
+                    <span className="igr:hidden igr:text-[11px] igr:text-muted-foreground igr:min-[1800px]:inline">{enterSends ? t('inbox.composer.hint') : t('inbox.composer.hintCtrl')}</span>
+                    <Button size="sm" variant={note ? 'outline' : 'default'} disabled={!canSend} loading={busy} onClick={submit}>
+                        {note ? <StickyNote aria-hidden /> : <Send aria-hidden />}
+                        {note ? t('inbox.notes.add') : t('inbox.composer.send')}
                     </Button>
                 </div>
             </div>
@@ -290,6 +479,82 @@ export function Composer({ c }: { c: ConversationDetail }) {
                 </>
             ) : null}
         </div>
+    );
+}
+
+function ModeTab({ active, onClick, icon: Icon, label, tone }: { active: boolean; onClick: () => void; icon: typeof Send; label: string; tone?: 'note' }) {
+    return (
+        <button
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={onClick}
+            className={cn(
+                'igr:inline-flex igr:h-7 igr:items-center igr:gap-1.5 igr:rounded-md igr:px-2.5 igr:text-xs igr:font-medium igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                active
+                    ? tone === 'note'
+                        ? 'igr:bg-amber-100 igr:text-amber-900 igr:dark:bg-amber-400/15 igr:dark:text-amber-100'
+                        : 'igr:bg-muted igr:text-foreground'
+                    : 'igr:text-muted-foreground igr:hover:bg-muted/60 igr:hover:text-foreground',
+            )}
+        >
+            <Icon className="igr:size-3.5" aria-hidden />
+            {label}
+        </button>
+    );
+}
+
+/** El archivo listo para enviar: miniatura o ícono, nombre, peso y quitar. */
+function PendingFile({ pending, onRemove }: { pending: Pending; onRemove: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const { upload, preview } = pending;
+    return (
+        <div className="igr:flex igr:items-center igr:gap-3 igr:border-b igr:px-3 igr:py-2">
+            {preview ? (
+                <img src={preview} alt="" className="igr:size-12 igr:rounded-lg igr:object-cover" />
+            ) : (
+                <span className="igr:flex igr:size-12 igr:items-center igr:justify-center igr:rounded-lg igr:bg-muted igr:text-muted-foreground">
+                    <FileText className="igr:size-5" aria-hidden />
+                </span>
+            )}
+            <div className="igr:min-w-0 igr:flex-1">
+                <p className="igr:truncate igr:text-xs igr:font-medium">{upload.name}</p>
+                <p className="igr:text-[11px] igr:text-muted-foreground">
+                    {t(`inbox.attachment.${upload.kind}`)} · {formatBytes(upload.size, workspace.locale)}
+                </p>
+            </div>
+            <Button size="icon" variant="ghost" className="igr:size-7" onClick={onRemove} aria-label={t('inbox.composer.removeFile')}>
+                <X aria-hidden />
+            </Button>
+        </div>
+    );
+}
+
+function EmojiPicker({ disabled, onPick }: { disabled: boolean; onPick: (emoji: string) => void }) {
+    const { t } = useTranslation();
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button size="icon" variant="ghost" className="igr:size-8" disabled={disabled} aria-label={t('inbox.composer.emoji')}>
+                    <Smile aria-hidden />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="igr:w-72 igr:p-2">
+                {EMOJI_GROUPS.map((group) => (
+                    <div key={group.key} className="igr:mb-1.5 igr:last:mb-0">
+                        <p className="igr:px-1 igr:pb-1 igr:text-[11px] igr:font-medium igr:text-muted-foreground">{t(`inbox.emoji.${group.key}`)}</p>
+                        <div className="igr:grid igr:grid-cols-8 igr:gap-0.5">
+                            {group.emojis.map((emoji) => (
+                                <DropdownMenuItem key={emoji} className="igr:flex igr:size-8 igr:items-center igr:justify-center igr:p-0 igr:text-lg" onSelect={() => onPick(emoji)} aria-label={emoji}>
+                                    {emoji}
+                                </DropdownMenuItem>
+                            ))}
+                        </div>
+                    </div>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 

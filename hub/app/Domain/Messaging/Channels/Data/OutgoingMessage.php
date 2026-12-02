@@ -10,8 +10,9 @@ namespace App\Domain\Messaging\Channels\Data;
  * correo (List-Unsubscribe y List-Unsubscribe-Post en el marketing).
  * `interactive` es el objeto de botones o lista de WhatsApp (WhatsAppInteractive);
  * los drivers que no lo muestran mandan `text`, que ya trae las opciones.
- * `media` es un archivo suelto ({type: image|video|document|audio, url}) que va con
- * `text` como pie: el despachador solo lo pone si el proveedor lo manda (ChannelCapabilities).
+ * `media` es un archivo suelto ({type: image|video|document|audio, url, filename?}) que va con
+ * `text` como pie: el despachador solo lo pone si el proveedor lo manda (ChannelCapabilities). Los
+ * archivos que manda el equipo desde la bandeja (0.9.0) llevan el nombre con el que los ve el cliente.
  */
 final class OutgoingMessage
 {
@@ -19,7 +20,7 @@ final class OutgoingMessage
      * @param  array<string, string>  $headers
      * @param  list<array<string, mixed>>  $waComponents
      * @param  array<string, mixed>|null  $interactive
-     * @param  array{type: string, url: string}|null  $media
+     * @param  array{type: string, url: string, filename?: string}|null  $media
      */
     public function __construct(
         public readonly string $messageId,

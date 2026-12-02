@@ -8,12 +8,19 @@ import type { NoticeLogRow } from './api';
 
 interface NoticeCenterState {
     open: boolean;
+    /** La pestaña que se ve: los avisos o «Mis avisos» (la bandeja abre directo en «Mis avisos», 0.9.0). */
+    tab: 'inbox' | 'preferences';
     setOpen: (open: boolean) => void;
+    setTab: (tab: 'inbox' | 'preferences') => void;
+    openPreferences: () => void;
 }
 
 export const useNoticeCenter = create<NoticeCenterState>((set) => ({
     open: false,
-    setOpen: (open) => set({ open }),
+    tab: 'inbox',
+    setOpen: (open) => set(open ? { open } : { open, tab: 'inbox' }),
+    setTab: (tab) => set({ tab }),
+    openPreferences: () => set({ open: true, tab: 'preferences' }),
 }));
 
 /** Lo que dice el globo de la campana: nada sin avisos, el número hasta 9 y «9+» después. */

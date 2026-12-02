@@ -150,7 +150,7 @@ final class InboxQuery
             // Meta, la plantilla sale como texto (ChannelCapabilities).
             'account' => $account === null || $caps === null ? null : [
                 'name' => (string) $account->display_name, 'provider' => (string) $account->provider, 'official' => $caps->official,
-                'templates' => $caps->templates, 'buttons' => $caps->buttons, 'media' => $caps->media !== [], 'options_as' => $caps->optionsAs(),
+                'templates' => $caps->templates, 'buttons' => $caps->buttons, 'media' => $caps->media !== [], 'media_types' => $caps->media, 'options_as' => $caps->optionsAs(),
             ],
             'messages' => $messages->map(function (Message $m) use ($authors, $names, $attachments): array {
                 $payload = (array) $m->payload;
@@ -175,7 +175,11 @@ final class InboxQuery
                         default => ['kind' => 'user', 'name' => $names[$author] ?? __('Equipo')],
                     },
                     'media_url' => is_string($payload['media']['url'] ?? null) ? (string) $payload['media']['url'] : null,
-                    'attachments' => ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => ['kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption])->values()->all(),
+                    // El archivo se ve en el chat por `GET inbox/attachments/{id}` cuando ya está guardado (`ready`, 0.9.0).
+                    'attachments' => ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
+                        'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
+                        'size' => $a->getAttribute('size') !== null ? (int) $a->getAttribute('size') : null, 'ready' => $a->getAttribute('disk_path') !== null,
+                    ])->values()->all(),
                     'failed_reason' => $m->getAttribute('failed_reason'),
                     // Lo que el proveedor no pudo mandar de una plantilla compuesta como texto (p. ej. la imagen del encabezado).
                     'degraded' => array_values(array_filter((array) ($payload['degraded'] ?? []), 'is_string')),
@@ -267,6 +271,44 @@ final class InboxQuery
         return Workspace::query()->findOrFail($c->workspace_id);
     }
 
+    /**
+     * Para los avisos con la app abierta (0.9.0): cuántos chats del negocio que la persona ve tienen mensajes sin leer y
+     * cuántos pasó la IA a una persona (el número de la pestaña y del menú).
+     *
+     * @return array{unread: int, needs_person: int}
+     */
+    public function badge(string $userId, bool $seesAll): array
+    {
+        $base = fn (): Builder => $this->visible(Conversation::query(), $userId, $seesAll)
+            ->whereNotIn('contact_id', ContactRelationship::nonBusinessIds())->where('status', '!=', 'closed');
+
+        return ['unread' => $base()->where('unread_count', '>', 0)->count(), 'needs_person' => $base()->where('ai_hold', 'handoff')->count()];
+    }
+
+    /**
+     * Lo justo para el aviso de un mensaje nuevo con la app abierta (0.9.0): nombre del contacto, canal y el comienzo del
+     * último mensaje del cliente. Se pide desde el navegador de quien ve el chat; nunca va en el push.
+     *
+     * @return array{id: string, name: string, channel: string, preview: string|null, type: string, assignee: string|null, ai_hold: string|null}
+     */
+    public function peek(Conversation $c): array
+    {
+        $contact = Contact::query()->find($c->contact_id);
+        $channel = $this->accountChannel($c->channel_account_id);
+        $last = Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->orderByDesc('id')->first();
+        $text = $last !== null && is_string(((array) $last->payload)['text'] ?? null) ? (string) ((array) $last->payload)['text'] : null;
+
+        return [
+            'id' => $c->publicId(),
+            'name' => $contact !== null ? self::name($contact, $channel) : __('Sin nombre'),
+            'channel' => $channel->value,
+            'preview' => $text !== null ? mb_substr($text, 0, 120) : null,
+            'type' => $last !== null ? (string) (((array) $last->payload)['type'] ?? 'text') : 'text',
+            'assignee' => $c->assignee_id !== null ? PrefixedId::encode(User::ID_PREFIX, $c->assignee_id) : null,
+            'ai_hold' => $c->ai_hold,
+        ];
+    }
+
     /** @return array<string, mixed> el panel del contacto al lado del chat */
     public function panel(Workspace $workspace, Conversation $c): array
     {
@@ -323,7 +365,8 @@ final class InboxQuery
     {
         $window = $c->window_expires_at;
         $channel = $this->accountChannel($c->channel_account_id);
-        $state = ConversationWindow::state($channel, $window, $c->last_inbound_at);
+        $unofficial = $this->accountUnofficial($c->channel_account_id);
+        $state = ConversationWindow::state($channel, $window, $c->last_inbound_at, null, $unofficial);
 
         return [
             'id' => $c->publicId(),
@@ -342,19 +385,22 @@ final class InboxQuery
             'unread_count' => (int) $c->unread_count,
             'last_message_at' => $c->last_message_at?->toIso8601String(),
             'awaiting_since' => self::iso($c->getAttribute('awaiting_since')),
-            'window_expires_at' => $window?->toIso8601String(),
-            'window_open' => $window !== null && $window->isFuture(),
+            'window_expires_at' => $unofficial ? null : $window?->toIso8601String(),
+            'window_open' => $unofficial || ($window !== null && $window->isFuture()),
+            // WhatsApp no oficial (Imagina Whats, Zender): sin ventana de 24 h ni plantillas; se escribe siempre (0.9.0).
+            'no_window' => $unofficial,
             'first_response_seconds' => $c->first_response_seconds,
         ];
     }
 
-    /** @return array{direction: string, text: string|null, at: string|null} */
+    /** @return array{direction: string, text: string|null, type: string, at: string|null} */
     private static function preview(Message $m): array
     {
         $payload = (array) $m->payload;
         $text = is_string($payload['text'] ?? null) ? (string) $payload['text'] : (is_array($payload['wa'] ?? null) ? '['.($payload['wa']['name'] ?? 'plantilla').']' : null);
 
-        return ['direction' => $m->direction, 'text' => $text !== null ? mb_substr($text, 0, 90) : null, 'at' => $m->created_at?->toIso8601String()];
+        // `type` (0.9.0): la lista dice «Foto», «Audio» o «Documento» cuando el mensaje es un archivo sin texto.
+        return ['direction' => $m->direction, 'text' => $text !== null ? mb_substr($text, 0, 90) : null, 'type' => (string) ($payload['type'] ?? 'text'), 'at' => $m->created_at?->toIso8601String()];
     }
 
     /**
@@ -459,14 +505,32 @@ final class InboxQuery
     /** @var array<string, Channel> */
     private array $channels = [];
 
+    /** @var array<string, bool> */
+    private array $unofficial = [];
+
     /** Canal de la cuenta de la conversación (WhatsApp, Messenger o Instagram), con caché por consulta. */
     private function accountChannel(string $accountId): Channel
     {
-        if (! isset($this->channels[$accountId])) {
-            $this->channels[$accountId] = ChannelAccount::query()->find($accountId)->channel ?? Channel::WhatsApp;
-        }
+        $this->loadAccount($accountId);
 
         return $this->channels[$accountId];
+    }
+
+    /** WhatsApp no oficial (Imagina Whats, Zender): sin ventana de 24 h (0.9.0). */
+    private function accountUnofficial(string $accountId): bool
+    {
+        $this->loadAccount($accountId);
+
+        return $this->unofficial[$accountId];
+    }
+
+    private function loadAccount(string $accountId): void
+    {
+        if (! isset($this->channels[$accountId])) {
+            $account = ChannelAccount::query()->find($accountId);
+            $this->channels[$accountId] = $account->channel ?? Channel::WhatsApp;
+            $this->unofficial[$accountId] = $account !== null && $account->isUnofficial();
+        }
     }
 
     private static function iso(mixed $value): ?string

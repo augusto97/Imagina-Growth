@@ -178,6 +178,13 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                         $payload['degraded'] = array_values(array_unique($composed['dropped']));
                     }
                 }
+                // Un archivo que manda el equipo desde la bandeja (0.9.0): va con el texto como pie si el proveedor lo
+                // manda; si no, no sale (quien envía ya lo comprobó con las capacidades del canal).
+                $file = $message->templateId === null && is_array($message->context['media'] ?? null) ? (array) $message->context['media'] : null;
+                if ($file !== null && is_string($file['type'] ?? null) && is_string($file['url'] ?? null) && $caps->sends($file['type'])
+                    && self::sendableMedia(['type' => $file['type'], 'url' => $file['url']])) {
+                    $payload['media'] = ['type' => $file['type'], 'url' => $file['url']] + (is_string($file['filename'] ?? null) ? ['filename' => mb_substr($file['filename'], 0, 120)] : []);
+                }
                 // Messenger fuera de las 24 h: SendPolicy ya comprobó que lo escribe una persona y que no pasaron 7 días.
                 if ($message->channel === Channel::Messenger && $message->humanAgent && $contact !== null
                     && ConversationWindow::forContact($workspace->id, $contact->id, $account, $now) === ConversationWindow::HUMAN_AGENT) {

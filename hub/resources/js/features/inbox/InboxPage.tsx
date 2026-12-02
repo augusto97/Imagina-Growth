@@ -1,4 +1,4 @@
-import { Bot, MessagesSquare, RefreshCw } from 'lucide-react';
+import { Bell, BellOff, Bot, MessagesSquare, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +21,8 @@ import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
 import { accountsNeedingAttention } from './lib';
 import { MetricsTab } from './MetricsTab';
 import { SettingsTab } from './SettingsTab';
+import { PrefsDialog } from './PrefsDialog';
+import { useChatPrefs } from './prefs';
 import { installPwa } from './pwa';
 import type { InboxAccount } from './types';
 
@@ -92,11 +94,12 @@ export function InboxPage() {
                     actions={
                         <>
                             <Availability />
+                            <AlertsButton />
                             <AgentLink />
                         </>
                     }
                 />
-                {attention.length > 0 ? <AccountsNotice accounts={attention} /> : null}
+                {attention.length > 0 ? <AccountsNotice accounts={attention} compact={tab === 'conversaciones'} /> : null}
             </div>
             <Tabs value={tab} onValueChange={setTab} className="igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
                 <TabsList className={cn('igr:max-md:px-3', chatOnly && 'igr:max-md:hidden')}>
@@ -184,7 +187,7 @@ function PickConversation({ empty }: { empty: boolean }) {
 }
 
 /** Una cuenta desconectada o con error: se lee el historial, pero para responder hay que reconectarla. */
-function AccountsNotice({ accounts }: { accounts: InboxAccount[] }) {
+function AccountsNotice({ accounts, compact }: { accounts: InboxAccount[]; compact: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canFix = useCan('manageWorkspace');
@@ -194,7 +197,7 @@ function AccountsNotice({ accounts }: { accounts: InboxAccount[] }) {
     return (
         <Callout
             tone="warning"
-            className="igr:mb-4"
+            className={compact ? 'igr:mb-3 igr:py-2' : 'igr:mb-4'}
             title={t(first.status === 'error' ? 'inbox.accounts.errorTitle' : 'inbox.accounts.disconnectedTitle', { name, count: accounts.length })}
             action={
                 canFix ? (
@@ -207,7 +210,8 @@ function AccountsNotice({ accounts }: { accounts: InboxAccount[] }) {
                 ) : undefined
             }
         >
-            <span className="igr:max-sm:hidden">{t(canFix ? 'inbox.accounts.body' : 'inbox.accounts.bodyAskAdmin')}</span>
+            {/* En las conversaciones, una sola línea: el chat necesita el alto. */}
+            {compact ? null : <span className="igr:max-sm:hidden">{t(canFix ? 'inbox.accounts.body' : 'inbox.accounts.bodyAskAdmin')}</span>}
         </Callout>
     );
 }
@@ -236,6 +240,25 @@ function AgentLink() {
                 ) : null}
             </Link>
         </Button>
+    );
+}
+
+/**
+ * «Avisos»: cómo te enteras de los chats (sonido, aviso del sistema, push con la app cerrada, correo o WhatsApp) y cómo
+ * se ve el chat (0.9.0). El ícono dice si el sonido está encendido.
+ */
+function AlertsButton() {
+    const { t } = useTranslation();
+    const sound = useChatPrefs((s) => s.sound);
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+                {sound ? <Bell aria-hidden /> : <BellOff aria-hidden />}
+                <span className="igr:max-sm:sr-only">{t('inbox.prefs.button')}</span>
+            </Button>
+            <PrefsDialog open={open} onOpenChange={setOpen} initialTab="alerts" />
+        </>
     );
 }
 

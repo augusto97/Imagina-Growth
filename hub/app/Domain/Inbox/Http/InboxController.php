@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Http;
 
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Actions\SendInboxMessage;
@@ -11,6 +13,7 @@ use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Inbox\Queries\InboxQuery;
+use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
@@ -20,6 +23,7 @@ use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Http\LeadController;
 use App\Domain\Services\Leads\Http\LeadPresenter;
 use App\Domain\Templates\Models\Template;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -57,6 +61,20 @@ final class InboxController
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));
     }
 
+    /** GET inbox/badge: chats con mensajes sin leer y los que esperan a una persona (la pestaña y el menú, 0.9.0) */
+    public function badge(Request $request): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+
+        return response()->json($this->query->badge($this->userId($request), $this->seesAll()));
+    }
+
+    /** GET inbox/conversations/{id}/peek: nombre y comienzo del último mensaje, para el aviso con la app abierta */
+    public function peek(Request $request, string $conversation): JsonResponse
+    {
+        return response()->json($this->query->peek($this->find($request, $conversation)));
+    }
+
     /** GET inbox/conversations/{id} */
     public function show(Request $request, string $conversation): JsonResponse
     {
@@ -90,7 +108,7 @@ final class InboxController
     {
         $c = $this->find($request, $conversation);
         $data = $request->validate([
-            'type' => ['required', Rule::in(['text', 'template', 'product', 'cart_link', 'payment_link', 'coupon'])],
+            'type' => ['required', Rule::in(['text', 'template', 'product', 'cart_link', 'payment_link', 'coupon', 'media'])],
             'client_id' => ['required', 'uuid'],
             'text' => ['required_if:type,text', 'nullable', 'string', 'max:4096'],
             'template_id' => ['required_if:type,template', 'nullable', 'string', 'max:40'],
@@ -102,6 +120,7 @@ final class InboxController
             'kind' => ['nullable', Rule::in(['percent', 'fixed_cart', 'free_shipping'])],
             'amount' => ['nullable', 'numeric', 'min:0'],
             'days' => ['nullable', 'integer', 'min:1', 'max:30'],
+            'upload_id' => ['required_if:type,media', 'nullable', 'string', 'max:40'],
         ]);
         try {
             $result = $send->handle($c, $data, $this->userId($request));
@@ -181,6 +200,30 @@ final class InboxController
             $update->take($c, $this->userId($request));
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json($this->query->detail($c->refresh()));
+    }
+
+    /**
+     * PATCH inbox/conversations/{id}/contact {first_name, last_name} (0.9.0): quien atiende el chat le pone nombre al
+     * cliente (el que vino de WhatsApp suele ser un apodo o nada). Con los permisos del chat, no los de «Personas».
+     */
+    public function rename(Request $request, string $conversation, RecordAuditLog $audit): JsonResponse
+    {
+        $c = $this->find($request, $conversation);
+        $data = $request->validate([
+            'first_name' => ['required', 'string', 'max:120'],
+            'last_name' => ['nullable', 'string', 'max:120'],
+        ]);
+        $contact = Contact::query()->find($c->contact_id);
+        abort_if($contact === null, 404);
+        $contact->fill(['first_name' => trim((string) $data['first_name']), 'last_name' => trim((string) ($data['last_name'] ?? '')) ?: null]);
+        if ($contact->isDirty('first_name') || $contact->isDirty('last_name')) {
+            $contact->setAttribute('name_prefix_bidx', IdentityResolver::namePrefixes($contact->workspace_id, ($contact->first_name ?? '').' '.($contact->last_name ?? '')));
+            $contact->save();
+            $audit->handle('contact.updated', $contact, ['fields' => ['first_name', 'last_name'], 'via' => 'inbox'], $contact->workspace_id);
+            event(new InboxUpdated($c->workspace_id, $c->publicId(), 'contact', $c->assignee_id));
         }
 
         return response()->json($this->query->detail($c->refresh()));

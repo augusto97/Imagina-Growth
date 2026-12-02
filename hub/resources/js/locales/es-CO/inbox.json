@@ -145,7 +145,8 @@
             "explainLabel": "Qué es la ventana de 24 horas",
             "explain_whatsapp": "WhatsApp deja escribir mensajes libres durante 24 horas desde el último mensaje del cliente. Después solo se pueden enviar plantillas aprobadas por Meta; cuando el cliente responde, la ventana se abre otra vez.",
             "explain_messenger": "Messenger deja escribir libremente durante 24 horas desde el último mensaje del cliente. Entre 24 horas y 7 días solo puede responder una persona de tu equipo (sin IA ni promociones). Después hay que esperar a que vuelva a escribir.",
-            "explain_instagram": "Instagram deja responder durante 24 horas desde el último mensaje del cliente. Después hay que esperar a que vuelva a escribir."
+            "explain_instagram": "Instagram deja responder durante 24 horas desde el último mensaje del cliente. Después hay que esperar a que vuelva a escribir.",
+            "noWindowHelp": "Este número es de WhatsApp no oficial: no tiene la ventana de 24 horas de Meta, así que puedes escribirle al cliente cuando quieras. Respeta su consentimiento y los horarios legales."
         },
         "attachment": {
             "image": "Imagen",
@@ -156,7 +157,13 @@
             "location": "Ubicación",
             "story_reply": "Respondió a tu historia",
             "story_mention": "Te mencionó en su historia",
-            "share": "Compartió una publicación"
+            "share": "Compartió una publicación",
+            "loading": "guardándose…",
+            "unavailable": "no disponible",
+            "download": "Descargar",
+            "pdf": "Documento PDF",
+            "word": "Documento de Word",
+            "sheet": "Hoja de cálculo"
         },
         "delivery": {
             "queued": "En cola",
@@ -168,9 +175,12 @@
             "toggle": "Notas internas",
             "title": "Notas internas",
             "empty": "Sin notas. El cliente no las ve.",
-            "placeholder": "Escribe una nota para el equipo",
+            "placeholder": "Escribe una nota para tu equipo: el cliente no la ve",
             "add": "Agregar nota",
-            "byAi": "Asistente IA"
+            "byAi": "Asistente IA",
+            "saved": "Nota guardada. Solo la ve tu equipo.",
+            "private": "solo tu equipo",
+            "team": "Equipo"
         },
         "composer": {
             "label": "Mensaje",
@@ -192,7 +202,22 @@
             "suggestionFlagged": "revísala antes: tiene una cifra sin confirmar",
             "suggestionSend": "Enviar",
             "suggestionEdit": "Editar",
-            "suggestionDismiss": "Descartar"
+            "suggestionDismiss": "Descartar",
+            "modeLabel": "Qué escribes",
+            "reply": "Responder",
+            "note": "Nota interna",
+            "noteHelp": "Solo la ve tu equipo",
+            "attach": "Adjuntar",
+            "attachHelp": "Foto (JPG, PNG o WebP), PDF, video MP4 o audio, hasta 16 MB. También puedes pegarlo o arrastrarlo aquí.",
+            "noFiles": "Este canal no permite enviar archivos desde la bandeja.",
+            "fileType": "Ese archivo no se puede enviar por este canal. Usa una foto (JPG, PNG o WebP), un PDF, un video MP4 o un audio.",
+            "fileTooBig": "El archivo pesa más de 16 MB.",
+            "uploading": "Subiendo el archivo…",
+            "removeFile": "Quitar el archivo",
+            "dropHere": "Suelta el archivo para adjuntarlo",
+            "captionPlaceholder": "Agrega un mensaje (opcional)",
+            "emoji": "Emojis",
+            "hintCtrl": "Ctrl+Enter envía · Enter nueva línea"
         },
         "template": {
             "title": "Enviar plantilla",
@@ -323,8 +348,8 @@
             "replyBody": "Texto",
             "addReply": "Agregar respuesta",
             "removeReply": "Quitar /{{shortcut}}",
-            "push": "Avisos en tu celular o computador",
-            "pushHelp": "Recibe un aviso en este navegador o en el celular (instala la bandeja como app) cuando te asignen o te escriban.",
+            "push": "Avisos con la app cerrada",
+            "pushHelp": "Recibe un aviso en este navegador o en el celular (instala la bandeja como app) cuando te escriban, te asignen un chat o la IA te lo pase. El sonido, el aviso del sistema y la apariencia del chat están en «Avisos», arriba de la bandeja.",
             "pushUnavailable": "Las notificaciones push todavía no están configuradas en esta instalación.",
             "pushEnable": "Activar notificaciones",
             "pushOn": "Notificaciones activadas",
@@ -411,6 +436,86 @@
             "unassigned": "El chat quedó sin asignar",
             "closed": "{{name}} cerró el chat",
             "pending": "{{name}} lo dejó en espera"
+        },
+        "emoji": {
+            "faces": "Caras",
+            "hands": "Manos",
+            "business": "Ventas y entregas",
+            "symbols": "Símbolos"
+        },
+        "rename": {
+            "open": "Cambiar el nombre",
+            "title": "Nombre del contacto",
+            "help": "Así lo verás en la bandeja, en su perfil y en los mensajes que usan su nombre.",
+            "first": "Nombre",
+            "last": "Apellido (opcional)",
+            "save": "Guardar",
+            "cancel": "Cancelar",
+            "saved": "Nombre guardado"
+        },
+        "alerts": {
+            "someone": "Un cliente",
+            "newMessage": "Mensaje nuevo",
+            "handoffTitle": "La IA te pasó el chat de {{name}}",
+            "openInbox": "Tienes mensajes nuevos en la bandeja",
+            "open": "Abrir el chat",
+            "dismiss": "Cerrar el aviso"
+        },
+        "prefs": {
+            "button": "Sonido y avisos",
+            "lookButton": "Apariencia del chat",
+            "title": "Avisos y apariencia",
+            "description": "Cómo te enteras de los mensajes y cómo se ve tu chat. Se guarda en este navegador.",
+            "tabs": {
+                "alerts": "Avisos",
+                "look": "Apariencia"
+            },
+            "sound": "Sonido",
+            "soundHelp": "Suena cuando te escribe un cliente o la IA te pasa un chat, en cualquier pantalla de la app.",
+            "soundTest": "Probar mensaje",
+            "soundTestHandoff": "Probar «te pasaron un chat»",
+            "desktop": "Aviso del sistema",
+            "desktopHelp": "Si estás en otra pestaña u otro programa, aparece el aviso de tu computador o celular con el nombre del cliente.",
+            "desktopAllow": "Permitir",
+            "desktopDenied": "El navegador bloqueó los avisos de esta página. Actívalos en el candado de la barra de direcciones › Notificaciones.",
+            "desktopUnsupported": "Este navegador no muestra avisos del sistema.",
+            "push": "Con la app cerrada",
+            "pushHelp": "Un aviso en este navegador o en el celular aunque no tengas la app abierta (en el celular, instala la bandeja como app).",
+            "pushActive": "Activo en este navegador",
+            "titleCount": "Número en la pestaña",
+            "titleCountHelp": "La pestaña del navegador muestra cuántos chats tienen mensajes sin leer, por ejemplo «(3) Imagina Growth».",
+            "moreChannels": "Correo y WhatsApp",
+            "moreChannelsHelp": "Elige si también te llega un correo o un WhatsApp cuando la IA te pasa un chat, y si quieres los de todo el negocio o solo los tuyos.",
+            "openMyNotices": "Abrir «Mis avisos»",
+            "wallpaper": "Fondo del chat",
+            "wallpapers": {
+                "plain": "Liso",
+                "dots": "Puntos",
+                "grid": "Cuadrícula",
+                "lines": "Líneas",
+                "warm": "Cálido"
+            },
+            "bubble": "Color de tus mensajes",
+            "bubbles": {
+                "brand": "Marca",
+                "green": "Verde",
+                "blue": "Azul",
+                "neutral": "Blanco"
+            },
+            "size": "Tamaño del texto",
+            "sizes": {
+                "sm": "Pequeño",
+                "md": "Normal",
+                "lg": "Grande"
+            },
+            "compact": "Mensajes más juntos",
+            "compactHelp": "Caben más mensajes en la pantalla.",
+            "enterSends": "Enter envía el mensaje",
+            "enterSendsOn": "Enter envía; Shift+Enter hace una línea nueva.",
+            "enterSendsOff": "Enter hace una línea nueva; Ctrl+Enter (⌘+Enter en Mac) envía.",
+            "reset": "Volver a como venía",
+            "previewIn": "Hola, ¿tienen disponible la talla M?",
+            "previewOut": "¡Sí! Te la separo. ¿A qué dirección te la enviamos?"
         }
     }
 }

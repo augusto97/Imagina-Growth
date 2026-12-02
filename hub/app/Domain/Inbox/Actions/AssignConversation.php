@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Actions;
 
 use App\Domain\Inbox\Models\ConversationEvent;
-use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
@@ -27,7 +26,7 @@ use InvalidArgumentException;
  */
 final class AssignConversation
 {
-    public function __construct(private readonly InboxPresence $presence, private readonly PushNotifier $push) {}
+    public function __construct(private readonly InboxPresence $presence) {}
 
     public function assign(Conversation $conversation, ?string $userId, string $actor): Conversation
     {
@@ -42,8 +41,7 @@ final class AssignConversation
             $userId === null ? [] : ['user' => PrefixedId::encode('usr', $userId)]);
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'assigned', $userId));
         if ($userId !== null && $userId !== $actor) {
-            $this->push->notify($conversation->workspace_id, $userId, __('Te asignaron una conversación'), '/w/'.$this->workspacePublicId($conversation).'/bandeja/'.$conversation->publicId());
-            // Y en el centro de avisos de la app (lote 0.4.0), por si no tiene activado el aviso del navegador.
+            // Centro de avisos y, según «Mis avisos» → Chats, push, correo o WhatsApp (0.9.0; antes el push iba aparte).
             $workspace = Workspace::query()->find($conversation->workspace_id);
             if ($workspace !== null) {
                 DeliverTeamNotice::for($workspace, new TeamNotice(
@@ -97,10 +95,5 @@ final class AssignConversation
         return array_values(DB::table('workspace_user')->where('workspace_id', $workspaceId)->get(['user_id', 'role'])
             ->filter(fn ($r) => WorkspaceRole::tryFrom((string) $r->role)?->can('useInbox') === true)
             ->pluck('user_id')->map(fn ($v) => (string) $v)->all());
-    }
-
-    private function workspacePublicId(Conversation $conversation): string
-    {
-        return (string) Workspace::query()->find($conversation->workspace_id)?->publicId();
     }
 }

@@ -10,11 +10,12 @@ use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
+use App\Domain\Inbox\Jobs\StoreInboundMedia;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\MessageAttachment;
-use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
+use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Messaging\Models\Conversation;
@@ -24,8 +25,9 @@ use App\Support\Tenancy\CurrentWorkspace;
 
 /**
  * Cada entrante en la bandeja (M11): no leídos, reabre el ciclo si estaba
- * cerrada, intención del mensaje, adjuntos, asignación automática, aviso en
- * tiempo real y push a quien la atiende, y el agente de IA (cola `ai`).
+ * cerrada, intención del mensaje, adjuntos (y su descarga, `StoreInboundMedia`), asignación automática, aviso en
+ * tiempo real, push a quien la atiende o, sin dueño, a quien escucha todos los chats (InboxAlerts, 0.9.0) y el
+ * agente de IA (cola `ai`).
  *
  * La IA (0.8.0, `AgentAttention`): el chat toma el modo de los ajustes del agente (a todos o solo a contactos nuevos)
  * salvo que una persona lo haya elegido, el equipo esté escribiendo o la IA lo haya pasado a alguien; y el agente se
@@ -42,7 +44,7 @@ final class OnInboundMessage
         private readonly CurrentWorkspace $current,
         private readonly HeuristicInboundClassifier $classifier,
         private readonly AssignConversation $assign,
-        private readonly PushNotifier $push,
+        private readonly InboxAlerts $alerts,
     ) {}
 
     public function handle(InboundMessageReceived $event): void
@@ -95,19 +97,21 @@ final class OnInboundMessage
                 ConversationEvent::record($workspace->id, $conversation->id, 'ai_mode', 'system', ['mode' => $conversation->ai_mode, 'reason' => 'resumed']);
             }
             if (is_array($payload['media'] ?? null) && in_array($payload['type'] ?? '', ['image', 'audio', 'video', 'document', 'sticker'], true)) {
-                MessageAttachment::query()->create([
+                $attachment = MessageAttachment::query()->create([
                     'workspace_id' => $workspace->id, 'message_id' => $message->id, 'kind' => (string) $payload['type'],
                     'mime' => $payload['media']['mime'] ?? null, 'provider_media_id' => $payload['media']['id'] ?? null,
                     'caption' => $text !== '' ? $text : null, 'created_at' => $now,
                 ]);
+                // El archivo se descarga aparte (0.9.0): las URL de los proveedores caducan.
+                StoreInboundMedia::dispatch($workspace->id, $attachment->id);
             }
 
             // Familia, amigos, equipo y proveedores (ContactRelationship): sin asignación automática ni aviso al equipo,
             // y el agente de ventas no les responde. Un mensaje que suena personal tampoco despierta al agente.
             $assignee = $business ? $this->assign->auto($conversation) : null;
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'inbound', $assignee));
-            if ($assignee !== null) {
-                $this->push->notify($workspace->id, $assignee, __('Nuevo mensaje en la bandeja'), '/w/'.$workspace->publicId().'/bandeja/'.$conversation->publicId());
+            if ($business) {
+                $this->alerts->inbound($workspace, $conversation, $assignee);
             }
             $delay = $business && ! in_array($intent, ['optout', 'personal'], true) ? AgentAttention::delay($conversation, $settings, $workspace) : null;
             if ($delay !== null) {

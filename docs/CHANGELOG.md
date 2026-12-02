@@ -1,5 +1,29 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-02 — Versión 0.9.0: una bandeja para trabajar todo el día
+
+Se instala con el botón de actualizar; sin migraciones ni cambios en el contrato de eventos.
+
+En Conversaciones → Bandeja (modulos.md M11):
+- **WhatsApp no oficial sin ventana de 24 h:** con Imagina Whats ya no sale «Ventana de 24 h cerrada» ni se piden
+  plantillas: se escribe libre siempre (esa ventana es una regla de la API oficial de Meta). La IA, los flujos y el
+  asistente de leads también.
+- **Te enteras de cada mensaje:** suena cuando te escribe un cliente o la IA te pasa un chat, en cualquier pantalla de la
+  app; aparece una tarjeta con el nombre y el mensaje para abrirlo; con la pestaña en segundo plano, el aviso del
+  sistema; y la pestaña dice cuántos chats tienen mensajes sin leer. Con la app cerrada, el push del navegador. En
+  «Sonido y avisos» se prueba el sonido, se permiten los avisos y se activa el push; en «Mis avisos» → Conversaciones,
+  correo o WhatsApp cuando la IA te pasa un chat, y si quieres los de todo el negocio o solo los tuyos.
+- **Fotos, notas de voz, videos y documentos dentro del chat**, y enviar fotos, PDF, videos y audios (botón, pegar o
+  arrastrar) por WhatsApp oficial e Imagina Whats.
+- **Notas internas entre los mensajes**, en amarillo, escritas en el mismo editor con la pestaña «Nota interna».
+- **Cambiar el nombre del contacto** con el lápiz junto al nombre, en el chat o en su perfil.
+- **Tu chat a tu gusto:** fondo, color de tus mensajes, tamaño del texto, mensajes más juntos y si Enter envía.
+- **Emojis**, el ícono de cada canal en sus colores, «Foto» o «Nota de voz» en la lista y un chat con más espacio para
+  los mensajes (el resumen de la IA plegado, el editor y el aviso de la cuenta en una línea).
+
+Los archivos se guardan en el disco privado del servidor y se borran con los datos del contacto o al vencer la retención
+de los mensajes. Pendiente: incluirlos en la copia nocturna.
+
 ## 2026-12-01 — Versión 0.8.1: la bandeja muestra lo que el equipo responde desde la app de WhatsApp
 
 Se instala con el botón de actualizar; sin migraciones ni cambios en el contrato de eventos.

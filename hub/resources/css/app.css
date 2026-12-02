@@ -334,3 +334,62 @@
     padding: 8px;
     border-radius: 8px;
 }
+
+/*
+ * Bandeja (0.9.0): fondos del chat y colores de las burbujas que elige cada persona («Avisos y apariencia»). Sutiles y
+ * con contraste en claro y oscuro; el texto de las burbujas siempre se lee (4,5:1).
+ */
+.igr-chat-bg-plain,
+.igr-chat-bg-dots,
+.igr-chat-bg-grid,
+.igr-chat-bg-lines {
+    background-color: color-mix(in oklch, var(--muted) 40%, var(--card));
+}
+.igr-chat-bg-dots {
+    background-image: radial-gradient(color-mix(in oklch, var(--foreground) 10%, transparent) 1px, transparent 1.3px);
+    background-size: 18px 18px;
+}
+.igr-chat-bg-grid {
+    background-image:
+        linear-gradient(color-mix(in oklch, var(--foreground) 5%, transparent) 1px, transparent 1px),
+        linear-gradient(90deg, color-mix(in oklch, var(--foreground) 5%, transparent) 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+.igr-chat-bg-lines {
+    background-image: repeating-linear-gradient(135deg, color-mix(in oklch, var(--primary) 6%, transparent) 0 1.5px, transparent 1.5px 14px);
+}
+.igr-chat-bg-warm {
+    background-color: oklch(0.955 0.02 80);
+    background-image: radial-gradient(oklch(0.85 0.04 80 / 0.5) 1px, transparent 1.3px);
+    background-size: 22px 22px;
+}
+.dark .igr-chat-bg-warm {
+    background-color: oklch(0.22 0.015 70);
+    background-image: radial-gradient(oklch(0.4 0.03 70 / 0.5) 1px, transparent 1.3px);
+}
+
+.igr-bubble-brand {
+    background: var(--brand-soft, color-mix(in oklch, var(--primary) 12%, var(--card)));
+    color: var(--foreground);
+}
+.igr-bubble-green {
+    background: #d9fdd3;
+    color: #111b21;
+}
+.dark .igr-bubble-green {
+    background: #005c4b;
+    color: #e9edef;
+}
+.igr-bubble-blue {
+    background: oklch(0.93 0.045 250);
+    color: oklch(0.25 0.04 260);
+}
+.dark .igr-bubble-blue {
+    background: oklch(0.36 0.09 258);
+    color: oklch(0.97 0.01 250);
+}
+.igr-bubble-neutral {
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow: inset 0 0 0 1px var(--border);
+}

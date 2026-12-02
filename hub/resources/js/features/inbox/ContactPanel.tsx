@@ -13,6 +13,7 @@ import { QualificationCard } from '@/features/leads/QualificationCard';
 import { temperatureTone } from '@/features/leads/logic';
 import { useContactPanel } from './api';
 import { initials, sellsOnline } from './lib';
+import { RenameContact } from './RenameContact';
 import type { PanelLead } from './types';
 
 /**
@@ -51,8 +52,11 @@ export function ContactPanel({ id }: { id: string }) {
                 <span aria-hidden className="igr:flex igr:size-10 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-sm igr:font-semibold igr:text-brand-soft-foreground">
                     {initials(c.name)}
                 </span>
-                <div className="igr:min-w-0">
-                    <p className="igr:truncate igr:text-sm igr:font-semibold">{c.name}</p>
+                <div className="igr:min-w-0 igr:flex-1">
+                    <p className="igr:flex igr:items-center igr:gap-1 igr:text-sm igr:font-semibold">
+                        <span className="igr:truncate">{c.name}</span>
+                        <RenameContact conversationId={id} name={c.name} className="igr:size-6 igr:shrink-0" />
+                    </p>
                     <p className="igr:truncate igr:text-muted-foreground">{[c.phone, c.city].filter(Boolean).join(' · ')}</p>
                 </div>
             </div>

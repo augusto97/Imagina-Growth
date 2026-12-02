@@ -40,10 +40,14 @@ export interface ConversationSummary {
     awaiting_since: string | null;
     window_expires_at: string | null;
     window_open: boolean;
+    /** WhatsApp no oficial (Imagina Whats, Zender): no hay ventana de 24 h, se escribe libre siempre (0.9.0). */
+    no_window?: boolean;
     first_response_seconds: number | null;
     preview?: {
         direction: 'in' | 'out';
         text: string | null;
+        /** `image`, `audio`, `document`… (0.9.0): la lista lo dice cuando el mensaje es un archivo sin texto. */
+        type?: string;
         at: string | null;
     } | null;
 }
@@ -79,11 +83,8 @@ export interface ChatMessage {
     status: string;
     /** `phone`: lo escribió el negocio desde la app de WhatsApp Business del celular (coexistencia). */
     author: { kind: 'ai' | 'user' | 'phone'; name: string } | null;
-    attachments: {
-        kind: string;
-        mime: string | null;
-        caption: string | null;
-    }[];
+    /** Lo que se mandó con el mensaje; `ready`: el archivo está guardado y se ve en `inbox/attachments/{id}` (0.9.0). */
+    attachments: ChatAttachment[];
     failed_reason: string | null;
     /** Lo que el número no pudo mandar de una plantilla compuesta como texto (`header_media`, `button`). */
     degraded?: string[];
@@ -92,6 +93,41 @@ export interface ChatMessage {
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;
+}
+
+export interface ChatAttachment {
+    id?: string;
+    kind: string;
+    mime: string | null;
+    caption: string | null;
+    size?: number | null;
+    ready?: boolean;
+}
+
+/** Un archivo subido para enviarlo desde el chat (queda una hora a la espera). */
+export interface InboxUpload {
+    id: string;
+    name: string;
+    kind: 'image' | 'document' | 'video' | 'audio';
+    mime: string;
+    size: number;
+}
+
+/** Los números de la bandeja para la pestaña del navegador y los avisos (0.9.0). */
+export interface InboxBadge {
+    unread: number;
+    needs_person: number;
+}
+
+/** Lo justo de un chat para el aviso con la app abierta (nombre y comienzo del último mensaje). */
+export interface InboxPeek {
+    id: string;
+    name: string;
+    channel: InboxChannel;
+    preview: string | null;
+    type?: string;
+    assignee: string | null;
+    ai_hold: AiHold;
 }
 
 export interface ConversationNote {
@@ -126,6 +162,8 @@ export interface ConversationAccount {
     templates: boolean;
     buttons: boolean;
     media: boolean;
+    /** Los tipos de archivo que manda el número (WhatsApp oficial e Imagina Whats: imagen, video, documento, audio). */
+    media_types?: ('image' | 'video' | 'document' | 'audio')[];
     options_as: 'buttons' | 'numbered';
 }
 
@@ -201,7 +239,7 @@ export interface PanelLead {
     can_open: boolean;
 }
 
-export type SendType = 'text' | 'template' | 'product' | 'cart_link' | 'payment_link' | 'coupon';
+export type SendType = 'text' | 'template' | 'product' | 'cart_link' | 'payment_link' | 'coupon' | 'media';
 
 export interface SendBody {
     type: SendType;
@@ -215,6 +253,8 @@ export interface SendBody {
     kind?: 'percent' | 'fixed_cart' | 'free_shipping';
     amount?: number;
     days?: number;
+    /** `media`: el archivo subido antes (`InboxUpload.id`); `text` va como pie. */
+    upload_id?: string;
 }
 
 export interface SendResult {

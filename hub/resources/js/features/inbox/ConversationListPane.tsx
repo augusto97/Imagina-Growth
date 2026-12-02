@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { Bot, Hand, Hourglass, ListFilter, Pause, Search, Sparkles, UserRoundCheck } from 'lucide-react';
+import { Bot, FileText, Hand, Hourglass, ImageIcon, ListFilter, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Video } from 'lucide-react';
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -17,7 +17,7 @@ import { RelationshipBadge } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, isNonBusiness } from '@/features/contacts/relationship';
 import type { ListFilters } from './api';
 import { ChannelIcon } from './ChannelIcon';
-import { initials, waitingMinutes } from './lib';
+import { initials, previewKind, waitingMinutes } from './lib';
 import type { ConversationList, ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
 
 /**
@@ -292,7 +292,7 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                 <span className="igr:flex igr:items-center igr:gap-1.5">
                     <span className={cn('igr:min-w-0 igr:flex-1 igr:truncate igr:text-xs', unread ? 'igr:text-foreground' : 'igr:text-muted-foreground')}>
                         {c.preview?.direction === 'out' ? `${t('inbox.list.you')}: ` : ''}
-                        {c.preview?.text ?? '—'}
+                        <PreviewText preview={c.preview} />
                     </span>
                     {unread ? (
                         <span
@@ -339,5 +339,22 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                 ) : null}
             </span>
         </button>
+    );
+}
+
+const PREVIEW_ICON = { image: ImageIcon, sticker: Smile, audio: Mic, video: Video, document: FileText } as const;
+
+/** El último mensaje en la lista; si es un archivo sin texto, su ícono y qué es («Foto», «Audio»…). */
+function PreviewText({ preview }: { preview: ConversationSummary['preview'] }) {
+    const { t } = useTranslation();
+    const kind = previewKind(preview);
+    if (kind === 'text') return <>{preview?.text}</>;
+    if (kind === 'none') return <>—</>;
+    const Icon = PREVIEW_ICON[kind];
+    return (
+        <span className="igr:inline-flex igr:items-center igr:gap-1 igr:align-bottom">
+            <Icon className="igr:size-3.5 igr:shrink-0" aria-hidden />
+            {t(`inbox.attachment.${kind}`)}
+        </span>
     );
 }

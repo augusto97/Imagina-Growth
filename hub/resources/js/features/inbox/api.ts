@@ -2,7 +2,26 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { pollInterval } from '@/lib/realtime';
-import type { AiMode, ContactPanelData, ConversationDetail, ConversationList, ConversationStatus, InboxAgent, InboxChannel, InboxMetrics, InboxProduct, InboxSettings, InboxTemplate, InboxView, QuickReply, SendBody, SendResult } from './types';
+import type {
+    AiMode,
+    ContactPanelData,
+    ConversationDetail,
+    ConversationList,
+    ConversationStatus,
+    InboxAgent,
+    InboxBadge,
+    InboxChannel,
+    InboxMetrics,
+    InboxPeek,
+    InboxProduct,
+    InboxSettings,
+    InboxTemplate,
+    InboxUpload,
+    InboxView,
+    QuickReply,
+    SendBody,
+    SendResult,
+} from './types';
 
 /*
  * Bandeja (M11). La lista y el chat abiertos se consultan cada 5 s; con Reverb conectado, cada 30 s (los cambios llegan
@@ -34,7 +53,28 @@ export const inboxKeys = {
     settings: (ws: string) => ['ws', ws, 'inbox', 'settings'] as const,
     metrics: (ws: string, days: number) => ['ws', ws, 'inbox', 'metrics', days] as const,
     products: (ws: string, q: string) => ['ws', ws, 'inbox', 'products', q] as const,
+    badge: (ws: string) => ['ws', ws, 'inbox', 'badge'] as const,
 };
+
+/** El archivo de un mensaje del chat (lo sirve el hub con los permisos del chat). */
+export function attachmentUrl(ws: string, id: string, download = false): string {
+    return `${wsPath(ws)}/inbox/attachments/${id}${download ? '?download=1' : ''}`;
+}
+
+/** Chats sin leer y los que esperan a una persona (la pestaña del navegador y los avisos, 0.9.0). */
+export function useInboxBadge(ws: string, enabled: boolean, intervalMs: number) {
+    return useQuery({
+        queryKey: inboxKeys.badge(ws),
+        queryFn: ({ signal }) => api.get<InboxBadge>(`${wsPath(ws)}/inbox/badge`, signal),
+        enabled,
+        refetchInterval: intervalMs,
+        refetchIntervalInBackground: true,
+    });
+}
+
+export function fetchPeek(ws: string, id: string): Promise<InboxPeek> {
+    return api.get<InboxPeek>(`${wsPath(ws)}/inbox/conversations/${id}/peek`);
+}
 
 export function listQuery(f: ListFilters): string {
     const p = new URLSearchParams();
@@ -124,6 +164,22 @@ export function useConversationActions(ws: string, id: string) {
         note: useMutation({
             mutationFn: (body: string) => api.post<{ id: string }>(`${base}/notes`, { body }),
             onSuccess: chat,
+        }),
+        /** Sube un archivo para enviarlo (imagen, PDF, video o audio; 0.9.0). */
+        upload: useMutation({
+            mutationFn: (file: File) => {
+                const form = new FormData();
+                form.append('file', file);
+                return api.post<InboxUpload>(`${base}/attachments`, form);
+            },
+        }),
+        /** Le pone nombre al contacto desde el chat. */
+        rename: useMutation({
+            mutationFn: (body: { first_name: string; last_name: string | null }) => api.patch<ConversationDetail>(`${base}/contact`, body),
+            onSuccess: (data) => {
+                replaced(data);
+                void qc.invalidateQueries({ queryKey: inboxKeys.panel(ws, id) });
+            },
         }),
         read: useMutation({
             mutationFn: () => api.post<{ ok: boolean }>(`${base}/read`),

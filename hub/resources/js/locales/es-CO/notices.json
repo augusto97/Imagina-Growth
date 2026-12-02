@@ -26,7 +26,7 @@
                 },
                 "conversations": {
                     "title": "Conversaciones",
-                    "help": "Cuando te asignan una conversación de la bandeja."
+                    "help": "Mensajes nuevos en tus chats, los chats que te asignan y los que la IA pasa a una persona. Con «De todo el negocio», también los chats sin dueño."
                 },
                 "connections": {
                     "title": "Conexiones",

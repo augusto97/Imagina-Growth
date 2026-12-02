@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Realtime;
 
+use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -45,6 +47,8 @@ final class InboxUpdated implements ShouldBroadcast, ShouldDispatchAfterCommit
     /** @return array<string, string|null> */
     public function broadcastWith(): array
     {
-        return ['conversation' => $this->conversationId, 'reason' => $this->reason, 'assignee' => $this->assigneeId];
+        // El dueño del chat con su id público (usr_…), para que cada navegador sepa si el aviso es suyo (0.9.0).
+        return ['conversation' => $this->conversationId, 'reason' => $this->reason,
+            'assignee' => $this->assigneeId !== null ? PrefixedId::encode(User::ID_PREFIX, $this->assigneeId) : null];
     }
 }

@@ -1,6 +1,6 @@
 import { itemVisible, navContext } from '@/components/layout/nav';
 import type { Workspace } from '@/api/types';
-import type { ChatEvent, ChatMessage, ConversationSummary, InboxAccount, QuickReply } from './types';
+import type { ChatEvent, ChatMessage, ConversationNote, ConversationSummary, InboxAccount, InboxUpload, QuickReply } from './types';
 
 /* Lógica pura de la bandeja (probada con Vitest). */
 
@@ -16,8 +16,14 @@ export function windowLeft(expiresAt: string | null, now: Date = new Date()): nu
  * - `human`: Messenger entre 24 h y 7 días: solo una persona escribe (sin la sugerencia de la IA).
  * - `template`: WhatsApp fuera de la ventana: solo plantillas aprobadas.
  * - `none`: Messenger pasados 7 días o Instagram pasadas 24 h: nada hasta que el cliente vuelva a escribir.
+ *
+ * Un WhatsApp no oficial (Imagina Whats, Zender) no tiene ventana: siempre `free` (0.9.0).
  */
-export function composerMode(c: Pick<ConversationSummary, 'channel' | 'window_state' | 'window_expires_at'>, now: Date = new Date()): 'free' | 'human' | 'template' | 'none' {
+export function composerMode(
+    c: Pick<ConversationSummary, 'channel' | 'window_state' | 'window_expires_at'> & { no_window?: boolean },
+    now: Date = new Date(),
+): 'free' | 'human' | 'template' | 'none' {
+    if (c.no_window) return 'free';
     const state = c.window_state === 'open' && windowLeft(c.window_expires_at, now) <= 0 ? (c.channel === 'messenger' ? 'human_agent' : 'closed') : c.window_state;
     if (state === 'open') return 'free';
     if (state === 'human_agent') return 'human';
@@ -199,19 +205,33 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
     }
 }
 
-export type TimelineItem = { type: 'message'; at: string; message: ChatMessage } | { type: 'event'; at: string; event: ChatEvent };
+export type TimelineItem =
+    | { type: 'message'; at: string; message: ChatMessage }
+    | { type: 'event'; at: string; event: ChatEvent }
+    | { type: 'note'; at: string; note: ConversationNote };
 
 /**
- * Los mensajes y la historia del chat en orden. Con mensajes más viejos sin cargar, los eventos anteriores al primer
- * mensaje cargado no se muestran (quedarían fuera de lugar).
+ * Los mensajes, la historia del chat y las notas internas (0.9.0: en su lugar, entre los mensajes) en orden. Con mensajes
+ * más viejos sin cargar, los eventos y las notas anteriores al primer mensaje cargado no se muestran (quedarían fuera de
+ * lugar).
  */
-export function timeline(messages: readonly ChatMessage[], events: readonly ChatEvent[] | undefined, hasMore = false): TimelineItem[] {
+export function timeline(
+    messages: readonly ChatMessage[],
+    events: readonly ChatEvent[] | undefined,
+    hasMore = false,
+    notes: readonly ConversationNote[] = [],
+): TimelineItem[] {
     const first = messages[0]?.at ?? null;
+    const before = (at: string) => hasMore && first !== null && new Date(at).getTime() < new Date(first).getTime();
     const items: TimelineItem[] = messages.map((m) => ({ type: 'message', at: m.at ?? '', message: m }));
     for (const e of events ?? []) {
-        if (hasMore && first !== null && e.at < first) continue;
+        if (before(e.at)) continue;
         if (eventLine(e) === null) continue;
         items.push({ type: 'event', at: e.at, event: e });
+    }
+    for (const n of notes) {
+        if (!n.at || before(n.at)) continue;
+        items.push({ type: 'note', at: n.at, note: n });
     }
     return items
         .map((item, index) => ({ item, index, time: item.at ? new Date(item.at).getTime() : 0 }))
@@ -225,4 +245,158 @@ export function waitingMinutes(c: Pick<ConversationSummary, 'awaiting_since' | '
     // La IA responde sola (y nadie la pausó): el cliente no espera a una persona. Con «te sugiere», sí espera.
     if (c.ai_mode === 'auto' && (c.ai_hold === null || c.ai_hold === undefined)) return null;
     return Math.max(0, Math.floor((now.getTime() - new Date(c.awaiting_since).getTime()) / 60_000));
+}
+
+/* ---- Archivos del chat (0.9.0) ---- */
+
+/** Tipos de archivo que se pueden enviar, por tipo de mensaje (los mismos que acepta el hub, `InboxMedia::SENDABLE`). */
+export const SENDABLE_MIME: Record<InboxUpload['kind'], readonly string[]> = {
+    image: ['image/jpeg', 'image/png', 'image/webp'],
+    document: ['application/pdf'],
+    video: ['video/mp4'],
+    audio: ['audio/mpeg', 'audio/ogg', 'audio/aac', 'audio/mp4'],
+};
+
+/** El `accept` del selector de archivos según lo que manda el número. */
+export function acceptFor(types: readonly InboxUpload['kind'][] | undefined): string {
+    return (types ?? []).flatMap((t) => SENDABLE_MIME[t]).join(',');
+}
+
+/** El tipo de mensaje de un archivo que se quiere enviar (null si el número no lo manda o no se puede enviar). */
+export function uploadKind(mime: string, types: readonly InboxUpload['kind'][] | undefined): InboxUpload['kind'] | null {
+    const bare = mime.split(';')[0]?.trim().toLowerCase() ?? '';
+    for (const kind of types ?? []) {
+        if (SENDABLE_MIME[kind].includes(bare)) return kind;
+    }
+    return null;
+}
+
+/** Tope de un archivo (16 MB, como el hub). */
+export const MAX_UPLOAD_BYTES = 16 * 1024 * 1024;
+
+/** «820 KB», «3,4 MB». */
+export function formatBytes(bytes: number | null | undefined, locale = 'es-CO'): string {
+    if (bytes === null || bytes === undefined || bytes < 0) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / (1024 * 1024))} MB`;
+}
+
+/** Cómo se muestra un adjunto en el chat: foto, sticker, audio, video o documento (por el tipo o el MIME). */
+export function attachmentView(kind: string, mime: string | null): 'image' | 'sticker' | 'audio' | 'video' | 'document' {
+    if (kind === 'sticker') return 'sticker';
+    const m = (mime ?? '').toLowerCase();
+    if (kind === 'image' || m.startsWith('image/')) return 'image';
+    if (kind === 'audio' || m.startsWith('audio/')) return 'audio';
+    if (kind === 'video' || m.startsWith('video/')) return 'video';
+    return 'document';
+}
+
+/* ---- Personalización del chat (0.9.0): se guarda en este navegador, sin datos de clientes ---- */
+
+export const WALLPAPERS = ['plain', 'dots', 'grid', 'lines', 'warm'] as const;
+export const BUBBLES = ['brand', 'green', 'blue', 'neutral'] as const;
+export const TEXT_SIZES = ['sm', 'md', 'lg'] as const;
+
+export interface ChatPrefs {
+    wallpaper: (typeof WALLPAPERS)[number];
+    bubble: (typeof BUBBLES)[number];
+    size: (typeof TEXT_SIZES)[number];
+    /** Enter envía (Shift+Enter, nueva línea); si no, Ctrl/⌘+Enter envía. */
+    enterSends: boolean;
+    /** Sonido al llegar un mensaje o un chat que la IA pasa a una persona. */
+    sound: boolean;
+    /** Aviso del sistema (escritorio o celular) con la pestaña en segundo plano. */
+    desktop: boolean;
+    /** El número de chats sin leer en la pestaña del navegador. */
+    titleCount: boolean;
+    /** Burbujas más juntas. */
+    compact: boolean;
+}
+
+export const DEFAULT_CHAT_PREFS: ChatPrefs = { wallpaper: 'dots', bubble: 'brand', size: 'md', enterSends: true, sound: true, desktop: true, titleCount: true, compact: false };
+
+/** Las preferencias guardadas, con lo que falte o no valga en su valor de fábrica. */
+export function parseChatPrefs(raw: string | null): ChatPrefs {
+    let data: Record<string, unknown> = {};
+    try {
+        const parsed: unknown = raw ? JSON.parse(raw) : {};
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed as Record<string, unknown>;
+    } catch {
+        data = {};
+    }
+    const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => (typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback);
+    const bool = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback);
+    const d = DEFAULT_CHAT_PREFS;
+    return {
+        wallpaper: pick(data.wallpaper, WALLPAPERS, d.wallpaper),
+        bubble: pick(data.bubble, BUBBLES, d.bubble),
+        size: pick(data.size, TEXT_SIZES, d.size),
+        enterSends: bool(data.enterSends, d.enterSends),
+        sound: bool(data.sound, d.sound),
+        desktop: bool(data.desktop, d.desktop),
+        titleCount: bool(data.titleCount, d.titleCount),
+        compact: bool(data.compact, d.compact),
+    };
+}
+
+/** ¿Esa tecla envía el mensaje? (Enter o Ctrl/⌘+Enter según la preferencia; nunca con Shift ni mientras se compone un acento). */
+export function sendsOnKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; isComposing?: boolean }, enterSends: boolean): boolean {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return false;
+    return enterSends ? true : e.ctrlKey || e.metaKey;
+}
+
+/* ---- Avisos con la app abierta (0.9.0) ---- */
+
+/** Un cambio de la bandeja en tiempo real (`inbox.updated`): solo IDs. */
+export interface InboxRealtimeEvent {
+    conversation?: string;
+    reason?: string;
+    assignee?: string | null;
+}
+
+/**
+ * ¿Hay que avisarle a esta persona? Un mensaje nuevo (`inbound`) o un chat que la IA pasó a una persona (`handoff`), si
+ * es suyo o, sin dueño, si ve todos los chats. Nada si lo está mirando (la pestaña al frente con ese chat abierto).
+ */
+export function alertFor(e: InboxRealtimeEvent, me: string, seesAll: boolean, viewing: string | null): 'message' | 'handoff' | null {
+    if (!e.conversation || (e.reason !== 'inbound' && e.reason !== 'handoff')) return null;
+    const mine = e.assignee === me || ((e.assignee === null || e.assignee === undefined) && seesAll);
+    if (!mine) return null;
+    if (viewing === e.conversation) return null;
+    return e.reason === 'handoff' ? 'handoff' : 'message';
+}
+
+/** El título de la pestaña con los chats sin leer adelante: «(3) Imagina Growth». */
+export function titleWithCount(title: string, count: number): string {
+    const base = title.replace(/^\(\d+\+?\)\s+/, '');
+    if (count <= 0) return base;
+    return `(${count > 99 ? '99+' : count}) ${base}`;
+}
+
+/** El chat abierto en la ruta (`/w/…/bandeja/cnv_…`), o null. */
+export function conversationInPath(pathname: string): string | null {
+    const match = /\/bandeja\/(cnv_[0-9A-Z]{26})/.exec(pathname);
+    return match?.[1] ?? null;
+}
+
+/**
+ * El nombre que se muestra, partido en nombre y apellido para editarlo («Ana María Restrepo» → «Ana María», «Restrepo»).
+ * Un número de teléfono o «Sin nombre» no es un nombre: vacío.
+ */
+export function splitName(name: string | null | undefined): { first: string; last: string } {
+    const clean = (name ?? '').trim();
+    if (clean === '' || /^[+\d][\d\s().-]*$/.test(clean) || /[*•]{2,}/.test(clean)) return { first: '', last: '' };
+    const words = clean.split(/\s+/);
+    if (words.length <= 1) return { first: clean, last: '' };
+    if (words.length === 2) return { first: words[0] ?? '', last: words[1] ?? '' };
+    return { first: words.slice(0, words.length - 1).join(' '), last: words[words.length - 1] ?? '' };
+}
+
+/** El texto de la última línea en la lista: el mensaje o, si es un archivo sin texto, qué tipo de archivo es. */
+export function previewKind(preview: { text: string | null; type?: string } | null | undefined): 'text' | 'image' | 'audio' | 'video' | 'document' | 'sticker' | 'none' {
+    if (!preview) return 'none';
+    if (preview.text !== null && preview.text !== '') return 'text';
+    const type = preview.type ?? 'text';
+    return type === 'image' || type === 'audio' || type === 'video' || type === 'document' || type === 'sticker' ? type : 'none';
 }

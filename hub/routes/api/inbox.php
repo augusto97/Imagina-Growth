@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Inbox\Http\InboxController;
+use App\Domain\Inbox\Http\InboxMediaController;
 use App\Domain\Inbox\Http\InboxSettingsController;
 use App\Domain\Inbox\Http\QuickReplyController;
 use Illuminate\Support\Facades\Route;
@@ -13,12 +14,17 @@ $cnv = 'cnv_[0-9A-Z]{26}';
 Route::get('inbox/conversations', [InboxController::class, 'index']);
 Route::get('inbox/conversations/{conversation}', [InboxController::class, 'show'])->where('conversation', $cnv);
 Route::get('inbox/conversations/{conversation}/panel', [InboxController::class, 'panel'])->where('conversation', $cnv);
+Route::get('inbox/conversations/{conversation}/peek', [InboxController::class, 'peek'])->where('conversation', $cnv);
+Route::get('inbox/badge', [InboxController::class, 'badge']);
 Route::post('inbox/conversations/{conversation}/messages', [InboxController::class, 'send'])->where('conversation', $cnv)->middleware('throttle:120,1');
 Route::post('inbox/conversations/{conversation}/assign', [InboxController::class, 'assign'])->where('conversation', $cnv);
 Route::patch('inbox/conversations/{conversation}', [InboxController::class, 'update'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/handoff', [InboxController::class, 'handoff'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/take', [InboxController::class, 'take'])->where('conversation', $cnv);
+Route::patch('inbox/conversations/{conversation}/contact', [InboxController::class, 'rename'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/read', [InboxController::class, 'read'])->where('conversation', $cnv);
+Route::post('inbox/conversations/{conversation}/attachments', [InboxMediaController::class, 'upload'])->where('conversation', $cnv)->middleware('throttle:60,1');
+Route::get('inbox/attachments/{attachment}', [InboxMediaController::class, 'show'])->where('attachment', 'att_[0-9A-Z]{26}');
 Route::post('inbox/conversations/{conversation}/notes', [InboxController::class, 'note'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/suggest', [InboxController::class, 'suggest'])->where('conversation', $cnv)->middleware('throttle:30,1');
 Route::get('inbox/products', [InboxController::class, 'products']);

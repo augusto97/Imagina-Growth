@@ -198,6 +198,6 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return null;
         }
 
-        return ['type' => $media['type'], 'url' => $media['url']];
+        return ['type' => $media['type'], 'url' => $media['url']] + (is_string($media['filename'] ?? null) && $media['filename'] !== '' ? ['filename' => $media['filename']] : []);
     }
 }

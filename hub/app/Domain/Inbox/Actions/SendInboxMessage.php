@@ -10,8 +10,11 @@ use App\Domain\Commerce\Exceptions\CouponIssueException;
 use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -45,6 +48,9 @@ use RuntimeException;
  * - `payment_link`: pedido pendiente en WooCommerce con su enlace de pago
  *   (`order.create_payment_link`).
  * - `coupon`: cupón único para el contacto (`CouponIssuer`, origen `inbox`).
+ * - `media` (0.9.0): un archivo subido antes (`InboxMedia::upload`, `upload_id`) con el texto como pie. Solo en los
+ *   canales que mandan ese tipo de archivo (WhatsApp oficial e Imagina Whats); el proveedor lo baja de una URL pública
+ *   firmada y queda en `message_attachments` para verlo en el chat.
  *
  * El enviado queda en la conversación (`conversation_id`), con su autor en
  * `conversation_events` (para las métricas por agente) y, si es la primera
@@ -57,6 +63,7 @@ final class SendInboxMessage
         private readonly SendSiteCommand $site,
         private readonly CouponIssuer $coupons,
         private readonly UpdateConversation $update,
+        private readonly DriverRegistry $drivers,
     ) {}
 
     /**
@@ -66,7 +73,8 @@ final class SendInboxMessage
     public function handle(Conversation $conversation, array $input, string $actor): array
     {
         $type = (string) ($input['type'] ?? 'text');
-        $channel = ChannelAccount::query()->find($conversation->channel_account_id)->channel ?? Channel::WhatsApp;
+        $account = ChannelAccount::query()->find($conversation->channel_account_id);
+        $channel = $account->channel ?? Channel::WhatsApp;
         if ($type === 'template' && $channel !== Channel::WhatsApp) {
             throw new InvalidArgumentException(__('Las plantillas solo existen en WhatsApp: en :channel solo puedes responder mientras la ventana esté abierta.', ['channel' => $channel === Channel::Instagram ? 'Instagram' : 'Messenger']));
         }
@@ -84,13 +92,18 @@ final class SendInboxMessage
             'cart_link' => [MessageKind::Service, null, [], $this->cartText($conversation, (array) ($input['items'] ?? []), $input['coupon'] ?? null)],
             'payment_link' => [MessageKind::Service, null, [], $this->paymentText($conversation, (array) ($input['items'] ?? []))],
             'coupon' => [MessageKind::Service, null, [], $this->couponText($conversation, $input)],
+            'media' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
             default => throw new InvalidArgumentException(__('Tipo de envío desconocido.')),
         };
-        if ($templateId === null && ($text === null || $text === '')) {
+        $upload = $type === 'media' ? $this->upload($conversation, $account, (string) ($input['upload_id'] ?? '')) : null;
+        if ($templateId === null && ($text === null || $text === '') && $upload === null) {
             throw new InvalidArgumentException(__('Escribe el mensaje.'));
         }
         if ($templateId === null) {
-            $context = ['text' => $text];
+            $context = ['text' => (string) $text];
+            if ($upload !== null) {
+                $context['media'] = ['type' => $upload['kind'], 'url' => InboxMedia::publicUrl($upload['path'], $upload['name']), 'filename' => $upload['name']];
+            }
         }
 
         $result = $this->dispatcher->dispatch(new OutboundMessage(
@@ -109,6 +122,14 @@ final class SendInboxMessage
         ));
 
         if ($result->sent() && $result->messageId !== null) {
+            if ($upload !== null) {
+                MessageAttachment::query()->create([
+                    'workspace_id' => $conversation->workspace_id, 'message_id' => $result->messageId, 'kind' => $upload['kind'],
+                    'mime' => $upload['mime'], 'size' => $upload['size'], 'disk_path' => $upload['path'],
+                    'caption' => $text !== null && $text !== '' ? $text : null, 'created_at' => now(),
+                ]);
+                InboxMedia::forget($conversation->workspace_id, $conversation->id, $upload['id']);
+            }
             $this->record($conversation, $result->messageId, $type, $actor);
         }
 
@@ -146,6 +167,26 @@ final class SendInboxMessage
             $this->update->pauseForTeam($conversation, $actor);
         }
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
+    }
+
+    /**
+     * El archivo subido para este chat, si el canal manda ese tipo y la plataforma lo puede servir por HTTPS (el
+     * proveedor lo baja de ahí).
+     *
+     * @return array{id: string, name: string, kind: string, mime: string, size: int, path: string}
+     */
+    private function upload(Conversation $conversation, ?ChannelAccount $account, string $uploadId): array
+    {
+        $upload = InboxMedia::pending($conversation->workspace_id, $conversation->id, $uploadId)
+            ?? throw new InvalidArgumentException(__('El archivo ya no está: vuelve a adjuntarlo.'));
+        if ($account === null || ! $this->drivers->capabilitiesOf($account)->sends($upload['kind'])) {
+            throw new InvalidArgumentException(__('Este canal no permite enviar ese tipo de archivo.'));
+        }
+        if (! str_starts_with(InboxMedia::publicUrl($upload['path'], $upload['name']), 'https://')) {
+            throw new InvalidArgumentException(__('Para enviar archivos la plataforma debe abrirse con HTTPS.'));
+        }
+
+        return $upload;
     }
 
     /**

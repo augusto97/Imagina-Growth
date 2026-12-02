@@ -160,7 +160,7 @@ describe('la IA en el chat (0.8.0)', () => {
     it('mensajes y eventos en orden; los eventos de antes de lo cargado no se muestran', () => {
         const msg = (id: string, at: string) => ({ id, at, direction: 'in', text: id }) as unknown as ChatMessage;
         const items = timeline([msg('a', '2026-11-18T14:00:00Z'), msg('b', '2026-11-18T16:00:00Z')], [event({ at: '2026-11-18T15:00:00Z' }), event({ id: 2, at: '2026-11-18T10:00:00Z' })], true);
-        expect(items.map((i) => (i.type === 'message' ? i.message.id : `e${i.event.id}`))).toEqual(['a', 'e1', 'b']);
+        expect(items.map((i) => (i.type === 'message' ? i.message.id : i.type === 'event' ? `e${i.event.id}` : `n${i.note.id}`))).toEqual(['a', 'e1', 'b']);
         expect(timeline([msg('a', '2026-11-18T14:00:00Z')], [event({ id: 2, at: '2026-11-18T10:00:00Z' })], false).map((i) => i.type)).toEqual(['event', 'message']);
     });
 

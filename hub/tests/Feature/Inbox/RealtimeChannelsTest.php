@@ -51,5 +51,5 @@ it('el evento de la bandeja va al canal con el id público y solo lleva IDs', fu
     $e = new InboxUpdated($this->ws->id, 'cnv_01JD3QG7Y2V8K6N4M5P9R0S1T2', 'inbound', 'u1');
     expect($e->broadcastOn()[0]->name)->toBe('private-workspace.'.$this->ws->publicId().'.inbox')
         ->and($e->broadcastAs())->toBe('inbox.updated')
-        ->and($e->broadcastWith())->toBe(['conversation' => 'cnv_01JD3QG7Y2V8K6N4M5P9R0S1T2', 'reason' => 'inbound', 'assignee' => 'u1']);
+        ->and($e->broadcastWith())->toBe(['conversation' => 'cnv_01JD3QG7Y2V8K6N4M5P9R0S1T2', 'reason' => 'inbound', 'assignee' => 'usr_u1']);
 });

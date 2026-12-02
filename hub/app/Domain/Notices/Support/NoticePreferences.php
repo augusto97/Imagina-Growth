@@ -28,13 +28,14 @@ final class NoticePreferences
     public const CHANNELS = [
         'appointments' => ['in_app', 'email', 'push', 'whatsapp'],
         'leads' => ['in_app', 'push'],
-        // El aviso del navegador de una conversación asignada ya lo manda la bandeja (AssignConversation).
-        'conversations' => ['in_app'],
+        // Chats (0.9.0): te asignaron uno o la IA te pasó uno; el aviso del navegador de cada mensaje nuevo lo manda
+        // la bandeja con estas mismas preferencias (InboxAlerts). WhatsApp y correo, para no perder un chat que espera.
+        'conversations' => ['in_app', 'push', 'email', 'whatsapp'],
         'connections' => ['in_app'],
     ];
 
     /** Grupos que pueden ser de todo el negocio o solo de lo asignado. */
-    public const SCOPED = ['appointments', 'leads'];
+    public const SCOPED = ['appointments', 'leads', 'conversations'];
 
     /** @return array<string, array<string, bool|string>> */
     public static function defaults(?WorkspaceRole $role): array
@@ -44,7 +45,8 @@ final class NoticePreferences
         return [
             'appointments' => ['in_app' => true, 'email' => true, 'push' => true, 'whatsapp' => false, 'scope' => $manager ? 'all' : 'mine'],
             'leads' => ['in_app' => true, 'push' => false, 'scope' => $manager ? 'all' : 'mine'],
-            'conversations' => ['in_app' => true],
+            // `all`: también los chats sin asignar (los mensajes nuevos y los que la IA pasa sin dueño).
+            'conversations' => ['in_app' => true, 'push' => true, 'email' => false, 'whatsapp' => false, 'scope' => $manager ? 'all' : 'mine'],
             'connections' => ['in_app' => $manager],
         ];
     }

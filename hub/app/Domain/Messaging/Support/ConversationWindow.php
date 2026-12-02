@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\DB;
  *   puede responder con la etiqueta `HUMAN_AGENT` (nunca la IA, nunca marketing).
  * - `closed`: fuera de todo eso. En WhatsApp queda la plantilla aprobada; en
  *   Messenger e Instagram no queda nada hasta que el cliente vuelva a escribir.
+ *
+ * Un WhatsApp no oficial (Imagina Whats, Zender: WhatsApp Web) no tiene ventana de 24 h: siempre `open` (0.9.0).
  */
 final class ConversationWindow
 {
@@ -32,8 +34,11 @@ final class ConversationWindow
     /** Etiqueta de Messenger para la respuesta de una persona fuera de las 24 h [verificar]. */
     public const HUMAN_AGENT_TAG = 'HUMAN_AGENT';
 
-    public static function state(Channel $channel, ?CarbonInterface $windowExpiresAt, ?CarbonInterface $lastInboundAt, ?CarbonInterface $at = null): string
+    public static function state(Channel $channel, ?CarbonInterface $windowExpiresAt, ?CarbonInterface $lastInboundAt, ?CarbonInterface $at = null, bool $unofficial = false): string
     {
+        if ($unofficial) {
+            return self::OPEN;
+        }
         $at = $at ?? CarbonImmutable::now();
         if ($windowExpiresAt !== null && $windowExpiresAt->greaterThan($at)) {
             return self::OPEN;
@@ -55,6 +60,6 @@ final class ConversationWindow
         }
         $parse = fn (mixed $v): ?CarbonImmutable => is_string($v) ? CarbonImmutable::parse($v, 'UTC') : null;
 
-        return self::state($account->channel, $parse($row->window_expires_at), $parse($row->last_inbound_at), $at);
+        return self::state($account->channel, $parse($row->window_expires_at), $parse($row->last_inbound_at), $at, $account->isUnofficial());
     }
 }
