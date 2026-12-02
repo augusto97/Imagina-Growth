@@ -158,6 +158,7 @@
                 "upload_failed": "La copia se hizo, pero no se pudo subir al Storage Box.",
                 "cleanup_failed": "La copia se subió, pero no se pudieron borrar las copias viejas del Storage Box.",
                 "files_failed": "La base se copió, pero no se pudieron subir los archivos de la app (fotos, documentos) al Storage Box.",
+                "files_empty": "La base se copió, pero el servidor no tiene los archivos de la app (fotos, documentos) y la copia sí: no se tocó la copia de los archivos. Si restauraste el servidor, trae primero los archivos (guía de restauración).",
                 "download_failed": "No se pudo bajar la copia del Storage Box para probarla.",
                 "restore_failed": "No se pudo restaurar la copia de prueba.",
                 "no_backups": "Todavía no hay copias para probar.",

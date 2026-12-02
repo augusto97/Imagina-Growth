@@ -39,7 +39,8 @@ setup() {
     export GROWTH_STATE_DIR=$TMPROOT/state
     # Los archivos de la app (shared/storage/app): no existen salvo que la prueba los cree.
     export GROWTH_FILES_DIR=$TMPROOT/files
-    unset FAKE_FAIL FAKE_BINLOGS FAKE_RESTORED_COUNT_contacts FAKE_CH_RESTORED_EVENTS GROWTH_BACKUP_DOW FAKE_CURL_EXIT RCLONE_CONFIG
+    unset FAKE_FAIL FAKE_BINLOGS FAKE_RESTORED_COUNT_contacts FAKE_CH_RESTORED_EVENTS GROWTH_BACKUP_DOW FAKE_CURL_EXIT RCLONE_CONFIG \
+        FAKE_KEY_TABLES FAKE_ATTACHMENTS
     make_fakes
     export PATH="$FAKEBIN:$ORIG_PATH"
     : >"$CALLS"
@@ -199,10 +200,60 @@ unset FAKE_FAIL
 teardown
 
 setup "Archivos de la app: sin la carpeta (instalación nueva), la copia sigue bien"
+OLD=$(date -u -d '-40 days' +%Y%m%dT%H%M%SZ)
+mkdir -p "$FAKE_REMOTE/growth/files/deleted/$OLD/private"
+echo "viejo" >"$FAKE_REMOTE/growth/files/deleted/$OLD/private/x.jpg"
 "$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
 code=$?
 check "termina bien y lo dice" '[ $code -eq 0 ] && grep -q "Sin archivos de la app" "$TMPROOT/out.log"'
 check "no llama a rclone sync" '! called "rclone sync"'
+check "la papelera vencida se borra igual" '[ ! -e "$FAKE_REMOTE/growth/files/deleted/$OLD" ]'
+teardown
+
+setup "Archivos de la app: si el servidor no tiene archivos y la copia sí, no la vacía"
+mkdir -p "$GROWTH_FILES_DIR/private/inbox/WS1/in/2026/12"
+echo "foto" >"$GROWTH_FILES_DIR/private/inbox/WS1/in/2026/12/foto.jpg"
+echo "logo" >"$GROWTH_FILES_DIR/logo.png"
+"$BACKUP/growth-backup-mariadb" >/dev/null 2>&1
+F=$FAKE_REMOTE/growth/files
+J=$GROWTH_STATE_DIR/backup-job-mariadb.json
+# Un servidor recién restaurado (o un disco que no montó): la carpeta existe, pero vacía.
+rm -rf "${GROWTH_FILES_DIR:?}"/*
+: >"$CALLS"
+"$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+code=$?
+check "termina con error y avisa a /fail" '[ $code -ne 0 ] && called "/MARIADB/fail"'
+check "no sincroniza: la réplica queda entera y nada va a la papelera" \
+    '! called "rclone sync" && [ "$(cat "$F/current/private/inbox/WS1/in/2026/12/foto.jpg")" = foto ] && [ -f "$F/current/logo.png" ] && [ ! -e "$F/deleted" ]'
+check "la base sí se subió" 'grep -q "^rclone copy .* remote:growth/mariadb " "$CALLS"'
+check "el panel ve por qué (files_empty), con cuántos tiene la copia" \
+    '[ "$(jq -r .code "$J")" = files_empty ] && jq -r .message "$J" | grep -q "la copia tiene 2"'
+# Sin la carpeta: lo mismo.
+rm -rf "$GROWTH_FILES_DIR"
+"$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+code=$?
+check "sin la carpeta, tampoco" '[ $code -ne 0 ] && [ "$(jq -r .code "$J")" = files_empty ] && [ -f "$F/current/logo.png" ]'
+teardown
+
+setup "Archivos de la app: lo que la app borra por privacidad sale de la copia a los días de conservación"
+mkdir -p "$GROWTH_FILES_DIR/private/inbox/WS1/in/2026/12"
+echo "foto de un contacto" >"$GROWTH_FILES_DIR/private/inbox/WS1/in/2026/12/foto.jpg"
+echo "otra" >"$GROWTH_FILES_DIR/private/inbox/WS1/in/2026/12/otra.jpg"
+"$BACKUP/growth-backup-mariadb" >/dev/null 2>&1
+F=$FAKE_REMOTE/growth/files
+# La app borra los datos del contacto (InboxMedia::purge): la copia de esa noche lo saca de la réplica.
+rm "$GROWTH_FILES_DIR/private/inbox/WS1/in/2026/12/foto.jpg"
+"$BACKUP/growth-backup-mariadb" >/dev/null 2>&1
+check "la noche siguiente sale de la réplica (queda en la papelera de esa copia)" \
+    '[ ! -e "$F/current/private/inbox/WS1/in/2026/12/foto.jpg" ] && [ "$(find "$F/deleted" -name foto.jpg | wc -l)" -eq 1 ]'
+# Pasan los días de conservación (30): la papelera de esa copia ya es vieja.
+TRASH=$(find "$F/deleted" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')
+mv "$F/deleted/$TRASH" "$F/deleted/$(date -u -d '-31 days' +%Y%m%dT%H%M%SZ)"
+"$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+code=$?
+check "a los 30 días ya no está en ninguna parte del remoto" '[ $code -eq 0 ] && [ -z "$(find "$FAKE_REMOTE" -name foto.jpg)" ]'
+check "lo que sigue en el servidor sigue en la copia" '[ -f "$F/current/private/inbox/WS1/in/2026/12/otra.jpg" ]'
+check "lo dice en el log" 'grep -q "Papelera de los archivos de la copia .* borrada" "$TMPROOT/out.log"'
 teardown
 
 setup "MariaDB: si mariadb-backup falla, avisa a /fail y no deja basura"
@@ -344,6 +395,7 @@ rm -f "$GROWTH_BACKUP_DIR"/clickhouse/*
 "$BACKUP/growth-backup-verify" >"$TMPROOT/out.log" 2>&1
 code=$?
 check "termina bien" '[ $code -eq 0 ]'
+check "eligió la copia más nueva, no la carpeta binlogs/ del remoto" 'called "rclone copyto remote:growth/mariadb/2" && ! called "remote:growth/mariadb/binlogs/.manifest.json"'
 check "levantó la instancia temporal en 127.0.0.1:3307 con su socket" 'called "--port=3307" && called "--bind-address=127.0.0.1" && called "restore-check/mariadbd.sock"'
 check "comparó los conteos dentro de la instancia temporal" 'called "mariadb[1] SELECT COUNT(*) FROM \`igr\`.\`contacts\`"'
 check "restauró ClickHouse en la base temporal desde la incremental" 'called "RESTORE DATABASE \`igr\` AS \`growth_restore_check\` FROM Disk('"'"'backups'"'"', '"'"'incr-"'
@@ -353,6 +405,7 @@ check "no queda la instancia temporal corriendo" '! pgrep -f "growth-fake-mariad
 check "no queda el datadir temporal ni lo bajado" '[ ! -e "$GROWTH_BACKUP_DIR/restore-check" ] && [ -z "$(find "$GROWTH_BACKUP_DIR/clickhouse" -type f)" ]'
 check "avisa al heartbeat" 'called "curl https://uptime.example/api/v1/heartbeat/VERIFY" && ! called "/VERIFY/fail"'
 check "deja el resultado para el panel" '[ "$(jq -r .state "$GROWTH_STATE_DIR/backup-job-verify.json")" = succeeded ] && jq -r .name "$GROWTH_STATE_DIR/backup-job-verify.json" | grep -q "incr-"'
+check "sin message_attachments en la copia de la base, no revisa los archivos" '! called "remote:growth/files/" && grep -q "no tiene message_attachments" "$TMPROOT/out.log"'
 teardown
 
 setup "Restauración: un conteo distinto falla, avisa a /fail y limpia igual"
@@ -384,6 +437,68 @@ check "termina con error" '[ $code -ne 0 ]'
 check "explica que no arrancó" 'grep -q "no arrancó" "$TMPROOT/out.log"'
 check "avisa a /fail y limpia" 'called "/VERIFY/fail" && [ ! -e "$GROWTH_BACKUP_DIR/restore-check" ]'
 check "el panel ve que la instancia no arrancó" '[ "$(jq -r .code "$GROWTH_STATE_DIR/backup-job-verify.json")" = restore_failed ]'
+teardown
+
+setup "Restauración: los adjuntos que nombra la base están en la copia de los archivos y se pueden leer"
+export GROWTH_BACKUP_DOW=3 FAKE_KEY_TABLES="workspaces users contacts orders message_attachments"
+I=$GROWTH_FILES_DIR/private/inbox/WS1
+mkdir -p "$I/in/2026/12" "$I/out/2026/12"
+printf 'foto' >"$I/in/2026/12/a.jpg"
+printf 'nota de voz' >"$I/in/2026/12/b.ogg"
+printf 'factura pdf' >"$I/out/2026/12/c.pdf"
+"$BACKUP/growth-backup-mariadb" >/dev/null 2>&1
+"$BACKUP/growth-backup-clickhouse" >/dev/null 2>&1
+COPY=$(basename "$(find "$FAKE_REMOTE/growth/mariadb" -maxdepth 1 -name '*.tar.zst')" .tar.zst)
+F=$FAKE_REMOTE/growth/files
+# c.pdf: la app lo borró entre la copia de la base y la de los archivos de esa noche: está en la papelera de esa copia.
+mkdir -p "$F/deleted/$COPY/private/inbox/WS1/out/2026/12"
+mv "$F/current/private/inbox/WS1/out/2026/12/c.pdf" "$F/deleted/$COPY/private/inbox/WS1/out/2026/12/c.pdf"
+rm "$I/out/2026/12/c.pdf"
+# d.jpg: la base lo nombra, pero tampoco está en el servidor (no es un problema de la copia).
+printf 'inbox/WS1/out/2026/12/c.pdf\t11\ninbox/WS1/in/2026/12/b.ogg\t11\ninbox/WS1/in/2026/12/a.jpg\t4\ninbox/WS1/in/2026/12/d.jpg\t9\n' \
+    >"$TMPROOT/attachments.tsv"
+export FAKE_ATTACHMENTS=$TMPROOT/attachments.tsv
+: >"$CALLS"
+"$BACKUP/growth-backup-verify" >"$TMPROOT/out.log" 2>&1
+code=$?
+check "termina bien" '[ $code -eq 0 ] && [ "$(jq -r .state "$GROWTH_STATE_DIR/backup-job-verify.json")" = succeeded ]'
+check "revisó la réplica y la papelera de esa copia" \
+    'called "rclone lsf -R --files-only remote:growth/files/current/private/inbox" && called "rclone lsf -R --files-only remote:growth/files/deleted/$COPY/private/inbox"'
+check "los que nombra la base están en la copia" 'grep -q "Archivos de la bandeja en la copia: 3 de 3 de los que nombra la base" "$TMPROOT/out.log"'
+check "el que tampoco está en el servidor se anota, pero no hace fallar la prueba" \
+    'grep -q "ni en la copia ni en el servidor (no es un problema de la copia): 1" "$TMPROOT/out.log"'
+check "bajó los tres más nuevos (también de la papelera) para probar que se leen" \
+    'called "rclone copyto remote:growth/files/deleted/$COPY/private/inbox/WS1/out/2026/12/c.pdf" && called "rclone copyto remote:growth/files/current/private/inbox/WS1/in/2026/12/a.jpg" && grep -q "para probar que se leen: 3" "$TMPROOT/out.log"'
+check "no deja nada de lo bajado ni las listas" '[ -z "$(find "$TMPROOT/tmp" -mindepth 1)" ] && [ ! -e "$GROWTH_BACKUP_DIR/restore-check" ]'
+teardown
+
+setup "Restauración: un adjunto que falta en la copia o que no se lee igual hace fallar la prueba"
+export GROWTH_BACKUP_DOW=3 FAKE_KEY_TABLES="workspaces users contacts orders message_attachments"
+I=$GROWTH_FILES_DIR/private/inbox/WS1
+mkdir -p "$I/in/2026/12"
+printf 'foto' >"$I/in/2026/12/a.jpg"
+printf 'nota de voz' >"$I/in/2026/12/b.ogg"
+"$BACKUP/growth-backup-mariadb" >/dev/null 2>&1
+"$BACKUP/growth-backup-clickhouse" >/dev/null 2>&1
+# b.ogg se perdió de la copia aunque el servidor lo tiene; a.jpg no pesa lo que anotó la app.
+rm "$FAKE_REMOTE/growth/files/current/private/inbox/WS1/in/2026/12/b.ogg"
+printf 'inbox/WS1/in/2026/12/a.jpg\t99\ninbox/WS1/in/2026/12/b.ogg\t11\n' >"$TMPROOT/attachments.tsv"
+export FAKE_ATTACHMENTS=$TMPROOT/attachments.tsv
+: >"$CALLS"
+"$BACKUP/growth-backup-verify" >"$TMPROOT/out.log" 2>&1
+code=$?
+J=$GROWTH_STATE_DIR/backup-job-verify.json
+check "termina con error y avisa a /fail" '[ $code -ne 0 ] && called "/VERIFY/fail"'
+check "dice cuál falta (en el log)" 'grep -q "Falta en la copia: inbox/WS1/in/2026/12/b.ogg" "$TMPROOT/out.log"'
+check "el panel ve que no coincide: cuántos faltan y el tamaño distinto" \
+    '[ "$(jq -r .code "$J")" = verify_mismatch ] && jq -r .message "$J" | grep -q "Archivos de la bandeja: 1 de 2 no están en la copia" && jq -r .message "$J" | grep -q "pesa 4 bytes y la base dice 99"'
+check "limpia igual" '[ ! -e "$GROWTH_BACKUP_DIR/restore-check" ] && [ -z "$(find "$TMPROOT/tmp" -mindepth 1)" ] && ! pgrep -f "growth-fake-mariadbd" >/dev/null'
+teardown
+
+setup "Restauración: sin copias en el remoto todavía, dice que no hay copias (no que no pudo bajarlas)"
+"$BACKUP/growth-backup-verify" >"$TMPROOT/out.log" 2>&1
+code=$?
+check "termina con error y el panel ve no_backups" '[ $code -ne 0 ] && [ "$(jq -r .code "$GROWTH_STATE_DIR/backup-job-verify.json")" = no_backups ]'
 teardown
 
 printf '\n%d pruebas: %d bien, %d mal\n' $((PASS + FAIL)) "$PASS" "$FAIL"

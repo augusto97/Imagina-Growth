@@ -212,11 +212,16 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 - **Acceso o exportación:** un JSON y un CSV con el perfil, los eventos, los pedidos espejo, los mensajes, los consentimientos y la fidelización.
 - **Supresión de punta a punta:**
   1. Marcar el contacto y bloquear envíos.
-  2. Borrado físico en MariaDB (contacto, identidades, mensajes, consentimientos excepto la evidencia mínima de la revocación).
+  2. Borrado físico en MariaDB (contacto, identidades, mensajes, consentimientos excepto la evidencia mínima de la revocación), con los archivos de la bandeja de sus mensajes (fotos, notas de voz, videos y documentos) del disco del servidor (`InboxMedia::purge`, 0.9.0).
   3. Borrado en ClickHouse por `contact_id` y sus `anonymous_id`.
   4. Quitarlo de las audiencias de anuncios, con los hashes que se le enviaron (las audiencias los guardan cifrados para esto).
   5. Opcionalmente, anonimizarlo en WooCommerce con las herramientas de privacidad de WordPress: el connector registra *exporters* y *erasers*, así que el flujo nativo de WordPress también llega al hub.
   6. Registro en `audit_logs`.
+- **Copias de seguridad:** una supresión no reescribe las copias ya hechas (cifradas, en el Storage Box de la plataforma): lo borrado sale de ellas cuando vencen, según los días de conservación de Plataforma → Copias de seguridad (`GROWTH_BACKUP_KEEP_DAYS`: 30 por defecto, de 1 a 365; `docs/despliegue.md` §6). Con los días de conservación = N:
+  - **Archivos de la app** (los de la bandeja, entre otros; desde la 0.10.1): salen de la réplica en la copia de la noche siguiente y quedan en la papelera de esa copia N días; en total, a más tardar **N + 1 días** después del borrado.
+  - **Base de datos (MariaDB):** las copias diarias que todavía tienen al contacto vencen a más tardar **N + 1 días** después del borrado. Los binlogs (para recuperar a un punto en el tiempo) vencen N días después de que MariaDB los cierra, y MariaDB cierra uno cuando llega a su tamaño máximo: en un servidor con poco movimiento puede tardar más que un día **[pendiente: cerrarlos en cada copia nocturna para que el plazo sea el mismo]**. En el propio servidor, MariaDB guarda sus binlogs 14 días (`binlog-expire-logs-seconds`) y las copias locales duran 2 (`GROWTH_BACKUP_LOCAL_DAYS`).
+  - **Eventos (ClickHouse):** las incrementales vencen a los N días y las completas a los **N + 7** (una incremental necesita su completa).
+  - Si una copia falla, lo vencido se borra en la siguiente que termine bien. Si alguna vez se restaura una copia, los archivos que la base restaurada no nombra se quitan y las supresiones posteriores a la copia se repiten antes de abrir la app (`infra/backup/RESTAURACION.md` §2).
 - **Revocación:** inmediata en todo el sistema (< 1 min).
 
 ---
@@ -235,6 +240,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Pasos de flujos | 6 meses |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
 | Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60 |
+| Copias de seguridad (base, eventos y archivos de la app) | días de conservación del panel (30 por defecto); lo borrado en la app sale de las copias a más tardar a los días de conservación + 1 (completas de ClickHouse: + 7; detalle en §9) |
 
 - **Incidentes:** procedimiento documentado de notificación al cliente (Responsable) para que notifique a la autoridad en los plazos de ley **[validar los plazos]**.
 

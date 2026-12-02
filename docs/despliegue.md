@@ -273,14 +273,22 @@ la última; 409 si ya hay un pedido o una actualización en curso).
   bandeja, fotos de reseñas, imágenes de las landing, documentos de «Lo que sabe», PDF de reportes y facturas,
   logos) a `files/current`, sin los temporales cifrados (`private/imports`, `private/exports`). Solo viaja lo nuevo o
   cambiado; lo que la app borró o reemplazó pasa a `files/deleted/<copia>` y se borra del todo a los
-  `GROWTH_BACKUP_KEEP_DAYS` días (por la fecha de la copia), como las copias de la base. Si falla, la copia queda
-  fallida con el código `files_failed` (la base ya se subió). Restauración: `infra/backup/RESTAURACION.md` §2.
+  `GROWTH_BACKUP_KEEP_DAYS` días (por la fecha de la copia), como las copias de la base: un archivo que la app borra
+  por privacidad (`InboxMedia::purge`) sale del remoto a más tardar `GROWTH_BACKUP_KEEP_DAYS` + 1 días después
+  (cumplimiento.md §9). Si falla, la copia queda fallida con el código `files_failed` (la base ya se subió). Si el
+  servidor no tiene archivos (la carpeta vacía o ausente) y `files/current` sí, no sincroniza: un servidor recién
+  restaurado o un disco que no montó vaciarían la réplica; falla con `files_empty` (0.10.2). Si de verdad la app
+  borró todos sus archivos, la réplica se vacía a mano una vez (`rclone purge <remoto>/files/current`). Restauración:
+  `infra/backup/RESTAURACION.md` §2.
 - `growth-backup-clickhouse.timer` (03:45 UTC): `BACKUP DATABASE … TO Disk('backups', …)` nativo, completa los
   domingos e incremental los demás días, subida con `rclone`. Su unidad va después de la de MariaDB
   (`After=growth-backup-mariadb.service`): si la de MariaDB sigue corriendo, espera; «copia ahora» las corre en orden.
 - `growth-backup-verify.timer` (domingos 05:00 UTC): restaura la última copia de MariaDB en una instancia
   temporal (otro datadir y puerto) y la de ClickHouse en una base temporal (`RESTORE … AS growth_restore_check`),
-  compara conteos y borra todo al terminar.
+  compara conteos y borra todo al terminar. Con la base restaurada, revisa además que cada adjunto de la bandeja que
+  nombra (`message_attachments.disk_path`) esté en `files/current` o en la papelera de esa misma copia, y baja los tres
+  más nuevos para comparar su tamaño (prueba que se pueden descifrar); un faltante es `verify_mismatch` (0.10.2). Su
+  unidad va después de las dos copias (`After=`): si la primera subida de los archivos sigue corriendo, espera.
 - Los scripts de copias corren como root desde `/usr/local/lib/growth/backup/` y leen `/etc/growth/backup.conf` y
   `shared/.env` con un lector dotenv propio en bash (`growth-backup-lib.sh`), no con `source` ni con código de la
   versión. Para ClickHouse usan el usuario del `.env` (o `CLICKHOUSE_BACKUP_USER/PASSWORD` si existe), con

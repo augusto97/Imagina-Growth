@@ -16,6 +16,8 @@ Con el panel, los comandos de rclone de abajo van con `RCLONE_CONFIG=/etc/growth
 <remoto>/clickhouse/full-AAAAMMDD.zip                copia completa (domingos)
 <remoto>/clickhouse/incr-AAAAMMDD.zip                incremental sobre la última completa
 <remoto>/clickhouse/*.manifest.json
+<remoto>/files/current/…                             réplica de shared/storage/app de la última copia (0.10.1)
+<remoto>/files/deleted/<AAAAMMDDTHHMMSSZ>/…          lo que la app borró o reemplazó antes de esa copia
 ```
 
 ## 1. Preparar el servidor de destino
@@ -33,11 +35,16 @@ Con el panel, los comandos de rclone de abajo van con `RCLONE_CONFIG=/etc/growth
   (`/opt/growth/shared/.env`) restaurado desde el gestor de contraseñas: **`APP_KEY` e `IGR_BLIND_INDEX_KEY`
   tienen que ser los mismos**, si no los datos cifrados y las búsquedas por correo o teléfono no funcionan.
 
-Antes de restaurar, detén la app para que nada escriba:
+Antes de restaurar, detén la app para que nada escriba, y los horarios de las copias para que ninguna corra a
+mitad de la restauración (una copia de una base a medias sería «la última»):
 
 ```bash
 systemctl stop growth.target
+systemctl stop growth-backup-mariadb.timer growth-backup-clickhouse.timer growth-backup-verify.timer
 ```
+
+Si una copia nocturna corre igual antes de traer los archivos, no vacía la copia de los archivos: con la carpeta del
+servidor vacía, falla con `files_empty` y deja `files/current` como estaba (0.10.2).
 
 ## 2. MariaDB
 
@@ -73,20 +80,60 @@ Los binlogs del día en curso que todavía no se cerraron están solo en el serv
 ### Los archivos de la app
 
 Las fotos, audios y documentos de la bandeja, las fotos de las reseñas, las imágenes de las landing, los documentos de
-«Lo que sabe», los PDF de reportes y facturas y los logos están en `<remoto>/files/current` (una réplica de
-`/opt/growth/shared/storage/app` de la última copia; desde la 0.10.1). Lo que la app borró o reemplazó en una copia
-queda en `<remoto>/files/deleted/<copia>` durante los días de conservación.
+«Lo que sabe», los PDF de reportes y facturas y los logos están en `<remoto>/files/current`: una réplica de
+`/opt/growth/shared/storage/app` hecha justo después de la base de la última copia (desde la 0.10.1). Lo que la app
+borró o reemplazó antes de una copia quedó en `<remoto>/files/deleted/<copia>` durante los días de conservación.
+
+**1. La réplica, siempre** (con la base de la última copia no hace falta nada más que el paso 3):
 
 ```bash
 rclone copy "<remoto>/files/current" /opt/growth/shared/storage/app
-chown -R growth:growth /opt/growth/shared/storage/app
-# Recuperar algo que se borró después de la copia del 22: está en la papelera de la copia siguiente.
-rclone lsf --dirs-only "<remoto>/files/deleted"
-rclone copy "<remoto>/files/deleted/20261123T031500Z" /opt/growth/shared/storage/app --include "private/inbox/**"
 ```
 
-No traen las importaciones de contactos ni las exportaciones de datos personales en curso (temporales): si había
-una a medias, se vuelve a pedir desde el panel.
+**2. Solo si restauraste una base más vieja que la última copia** (otra copia o un punto en el tiempo anterior): los
+adjuntos de la bandeja que esa base nombra y que la app borró después están en la papelera de las copias siguientes.
+Trae solo esos (la lista sale de la base restaurada), no la papelera entera: ahí también está lo que se borró por
+privacidad.
+
+```bash
+STAMP=20261122T031500Z                                     # la copia de la base que restauraste
+cd /opt/growth/shared/storage/app
+mariadb --batch --skip-column-names -e "SELECT CONCAT('private/', disk_path) FROM igr.message_attachments
+  WHERE disk_path <> ''" | LC_ALL=C sort -u >/root/adjuntos.txt
+for d in $(rclone lsf --dirs-only "<remoto>/files/deleted" | tr -d / | LC_ALL=C sort); do
+  [[ $d < $STAMP ]] || rclone copy "<remoto>/files/deleted/$d" . --files-from /root/adjuntos.txt --ignore-existing
+done
+```
+
+Los demás archivos (reseñas, landing, logos…) vuelven en su versión de la réplica. Para recuperar uno puntual que se
+reemplazó o borró, búscalo con `rclone lsf -R "<remoto>/files/deleted/<copia>"` y tráelo con `rclone copyto`.
+
+**3. Quitar los huérfanos de la bandeja y devolver los permisos.** Un archivo de la bandeja que la base restaurada no
+nombra se borró después (por ejemplo, la supresión de los datos de un contacto): si se queda, nada lo vuelve a borrar.
+
+```bash
+cd /opt/growth/shared/storage/app
+mariadb --batch --skip-column-names -e "SELECT CONCAT('private/', disk_path) FROM igr.message_attachments
+  WHERE disk_path <> ''" | LC_ALL=C sort -u >/root/adjuntos.txt
+find private/inbox -type f | LC_ALL=C sort >/root/en-disco.txt
+LC_ALL=C comm -13 /root/adjuntos.txt /root/en-disco.txt >/root/huerfanos.txt    # en el disco y sin fila en la base
+wc -l /root/huerfanos.txt                                  # revísalo antes de borrar
+xargs -r -d '\n' rm -f -- </root/huerfanos.txt
+LC_ALL=C comm -23 /root/adjuntos.txt /root/en-disco.txt | wc -l                 # los que nombra la base y faltan
+chown -R growth:growth /opt/growth/shared/storage/app
+rm -f /root/adjuntos.txt /root/en-disco.txt /root/huerfanos.txt
+```
+
+Los que nombra la base y faltan tienen que ser 0. La excepción: si aplicaste binlogs más allá de la última copia,
+los adjuntos que llegaron después de esa copia no están en ninguna (la bandeja los muestra como «no disponible»).
+Tampoco vuelven las importaciones de contactos ni las exportaciones de datos personales en curso (temporales): si
+había una a medias, se vuelve a pedir desde el panel.
+
+**Supresiones posteriores a la copia.** Con los binlogs hasta el final (punto en el tiempo), las supresiones que se
+hicieron después de la copia se vuelven a aplicar solas. Si restauraste una base más vieja sin llegar hasta el final,
+esos contactos volvieron: repite sus supresiones (las solicitudes de `data_requests` y las entradas `contact.deleted`
+de `audit_logs` posteriores a la fecha de la copia, de la base original si sigue accesible, o del registro de
+solicitudes del responsable) antes de abrir la app (`docs/cumplimiento.md` §9).
 
 ## 3. ClickHouse
 
@@ -117,7 +164,9 @@ curl -fsS http://127.0.0.1:8080/health/ready        # status ok y la versión
 - Compara con el manifiesto de la copia: `SELECT COUNT(*) FROM contacts`, `orders`, `workspaces`… y
   `SELECT count() FROM igr.events` tienen que quedar entre los valores `before` y `after`.
 - En el panel: un espacio de trabajo con datos, la conciliación de un sitio y los eventos de las últimas 24 h de
-  la copia; en la bandeja, un chat con fotos o documentos (se ven dentro del chat).
+  la copia; en la bandeja, un chat con fotos o documentos (se ven dentro del chat, no «Foto · no disponible»).
+- Vuelve a encender los horarios de las copias:
+  `systemctl start growth-backup-mariadb.timer growth-backup-clickhouse.timer growth-backup-verify.timer`.
 - Mide el tiempo total (objetivo: menos de 2 horas).
 - Cuando todo esté bien, borra `/var/lib/mysql.antes-*` y `/var/lib/growth-backups/restore`.
 

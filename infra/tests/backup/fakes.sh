@@ -42,6 +42,11 @@ case $q in
     case " ${FAKE_KEY_TABLES:-workspaces users contacts orders} " in *" $t "*) echo 1 ;; *) echo 0 ;; esac ;;
   *"information_schema.tables WHERE table_schema = 'igr'"*)
     if [ $restored = 1 ]; then echo "${FAKE_RESTORED_TABLES:-${FAKE_TABLES:-120}}"; else echo "${FAKE_TABLES:-120}"; fi ;;
+  # Adjuntos de la bandeja: FAKE_ATTACHMENTS es un archivo con «ruta<TAB>bytes» por línea, del más nuevo al más viejo.
+  "SELECT disk_path FROM \`igr\`.\`message_attachments\`"*)
+    if [ -n "${FAKE_ATTACHMENTS:-}" ]; then cut -f1 "$FAKE_ATTACHMENTS"; fi ;;
+  "SELECT disk_path, IFNULL(size, '') FROM \`igr\`.\`message_attachments\`"*)
+    if [ -n "${FAKE_ATTACHMENTS:-}" ]; then head -n 3 "$FAKE_ATTACHMENTS"; fi ;;
   "SELECT COUNT(*) FROM \`igr\`.\`"*)
     t=${q#*\`igr\`.\`}; t=${t%\`}
     var=FAKE_COUNT_$t; rvar=FAKE_RESTORED_COUNT_$t
@@ -114,7 +119,7 @@ SH
 echo "rclone $*" >>"$CALLS"
 map() { case $1 in remote:*) echo "$FAKE_REMOTE/${1#remote:}" ;; *) echo "$1" ;; esac; }
 cmd=$1; shift
-args=(); includes=(); excludes=(); minage=""; backupdir=""; dirsonly=0
+args=(); includes=(); excludes=(); minage=""; backupdir=""; dirsonly=0; filesonly=0; recursive=0
 while [ $# -gt 0 ]; do
   case $1 in
     --include) includes+=("$2"); shift ;;
@@ -122,6 +127,8 @@ while [ $# -gt 0 ]; do
     --min-age) minage=$2; shift ;;
     --backup-dir) backupdir=$2; shift ;;
     --dirs-only) dirsonly=1 ;;
+    --files-only) filesonly=1 ;;
+    -R | --recursive) recursive=1 ;;
     --*) ;;
     *) args+=("$1") ;;
   esac
@@ -142,9 +149,13 @@ case $cmd in
   copyto)
     src=$(map "${args[0]}"); dst=$(map "${args[1]}"); mkdir -p "$(dirname "$dst")"; cp -p "$src" "$dst" ;;
   lsf)
-    dir=$(map "${args[0]}"); [ -d "$dir" ] || exit 0
+    # Como el rclone de verdad: una carpeta que no existe sale con 3 («directory not found»).
+    dir=$(map "${args[0]}"); [ -d "$dir" ] || { echo "ERROR : error listing: directory not found" >&2; exit 3; }
     if [ $dirsonly = 1 ]; then (cd "$dir" && find . -mindepth 1 -maxdepth 1 -type d | sed 's|^\./||; s|$|/|'); exit 0; fi
-    (cd "$dir" && find . -maxdepth 1 -type f | sed 's|^\./||') | while IFS= read -r f; do if matches "$f"; then echo "$f"; fi; done ;;
+    depth=(-maxdepth 1); [ $recursive = 1 ] && depth=()
+    (cd "$dir" && find . "${depth[@]}" -type f | sed 's|^\./||') | while IFS= read -r f; do if matches "$f"; then echo "$f"; fi; done
+    # Sin --files-only, el rclone de verdad también lista las carpetas (aunque haya --include), con «/» al final.
+    if [ $filesonly = 0 ]; then (cd "$dir" && find . -mindepth 1 "${depth[@]}" -type d | sed 's|^\./||; s|$|/|'); fi ;;
   sync)
     # Réplica: copia lo nuevo o cambiado; lo que sobra en el destino (y lo que se reemplaza) va a --backup-dir.
     src=$(map "${args[0]}"); dst=$(map "${args[1]}"); bdir=""; [ -n "$backupdir" ] && bdir=$(map "$backupdir")

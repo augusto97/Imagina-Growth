@@ -1,5 +1,26 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-02 — Versión 0.10.2: la prueba semanal revisa los archivos de la bandeja
+
+Se instala con el botón de actualizar; sin migraciones ni cambios en el contrato de eventos. La actualización instala
+los scripts nuevos de las copias y la unidad de la prueba de restauración.
+
+- **Prueba de restauración con los archivos:** cada domingo, con la base restaurada en la instancia temporal, revisa
+  que cada foto, audio, video o documento de la bandeja que nombra esa base esté en la copia de los archivos del
+  Storage Box, y baja los tres más nuevos para comprobar que se leen (y pesan lo que anotó la app). Si falta alguno,
+  la prueba falla («La copia restaurada no coincide con lo que se copió») y avisa a Better Stack; en el registro dice
+  cuáles. Espera a que terminen las copias de esa noche si siguen corriendo.
+- **Arreglo:** la prueba semanal tomaba la carpeta de los binlogs del remoto como «la última copia» de MariaDB y
+  fallaba al bajarla («No se pudo bajar la copia del Storage Box para probarla»); ahora toma la copia más nueva. Con
+  el remoto todavía vacío dice «Todavía no hay copias para probar».
+- **La copia nunca vacía la réplica de los archivos:** si el servidor no tiene archivos y la copia sí (un servidor
+  recién restaurado al que todavía no se le trajeron, o un disco que no montó), no los sincroniza y la copia queda
+  fallida con un motivo claro; la base sí se sube.
+- **Privacidad:** lo que la app borra (supresión de los datos de un contacto, retención de los mensajes) sale de las
+  copias a más tardar a los días de conservación + 1 (cumplimiento.md §9 y §10). La guía de restauración
+  (`infra/backup/RESTAURACION.md` §2) trae solo los adjuntos que nombra la base restaurada y quita los huérfanos, para
+  no devolver al servidor archivos borrados por privacidad.
+
 ## 2026-12-02 — Versión 0.10.1: la copia nocturna incluye los archivos de la app
 
 Se instala con el botón de actualizar; sin migraciones ni cambios en el contrato de eventos. La actualización instala

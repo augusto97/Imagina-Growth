@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import texts from '@/locales/es-CO/backups.json';
 import type { BackupsPayload } from './backups-api';
-import { errorKey, finishedRequest, formatBytes, formFromPayload, generatePassphrase, jobTone, settingsInput, shouldPoll, userFromHost } from './backups-model';
+import { errorKey, finishedRequest, KNOWN_ERRORS, formatBytes, formFromPayload, generatePassphrase, jobTone, settingsInput, shouldPoll, userFromHost } from './backups-model';
 
 const payload = (over: Partial<BackupsPayload> = {}): BackupsPayload => ({
     answered: true,
@@ -54,6 +55,12 @@ describe('copias de seguridad', () => {
         expect(errorKey('auth_failed')).toBe('platform.backups.errors.auth_failed');
         expect(errorKey('algo_nuevo')).toBeNull();
         expect(errorKey(null)).toBeNull();
+    });
+
+    it('tiene un texto para cada código que mandan las copias (también los de los archivos de la app)', () => {
+        const errors = texts.platform.backups.errors as Record<string, string>;
+        expect(KNOWN_ERRORS.filter((code) => !errors[code])).toEqual([]);
+        expect(errorKey('files_empty')).toBe('platform.backups.errors.files_empty');
     });
 
     it('muestra tamaños legibles', () => {

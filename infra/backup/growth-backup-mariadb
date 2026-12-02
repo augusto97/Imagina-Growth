@@ -110,22 +110,34 @@ rclone delete "$REMOTE/mariadb" --min-age "${KEEP_DAYS}d" --include '*.tar.zst' 
 # GROWTH_BACKUP_KEEP_DAYS días, como las copias de la base. No viajan los temporales cifrados de vida corta: las
 # importaciones de contactos y las exportaciones de datos personales.
 job_step files
+FILES=0
 if [ -d "$GROWTH_FILES_DIR" ]; then
     FILES=$(find "$GROWTH_FILES_DIR" -type f ! -path '*/private/imports/*' ! -path '*/private/exports/*' | wc -l)
+fi
+if [ "$FILES" -eq 0 ]; then
+    # Sin archivos en el servidor: normal en una instalación nueva. Si la copia sí tiene, el servidor perdió los suyos
+    # (uno recién restaurado al que todavía no le trajeron los archivos, un disco que no montó) y un sync los pasaría
+    # todos a la papelera: no se toca la copia y el panel lo dice.
+    REMOTE_FILES=$(rclone lsf -R --files-only "$REMOTE/files/current" 2>/dev/null | wc -l) || REMOTE_FILES=0
+    if [ "$REMOTE_FILES" -gt 0 ]; then
+        die_code files_empty "no hay archivos de la app en $GROWTH_FILES_DIR, pero la copia tiene $REMOTE_FILES: no se tocó la copia (si restauraste el servidor, trae primero los archivos: RESTAURACION.md §2)"
+    fi
+    log "Sin archivos de la app en $GROWTH_FILES_DIR: nada que subir."
+else
     rclone sync "$GROWTH_FILES_DIR" "$REMOTE/files/current" --backup-dir "$REMOTE/files/deleted/$STAMP" \
         --exclude '/private/imports/**' --exclude '/private/exports/**'
-    CUTOFF=$(date -u -d "-$KEEP_DAYS days" +%Y%m%dT%H%M%SZ)
-    while IFS= read -r old; do
-        old=${old%/}
-        [[ $old =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || continue
-        if [[ $old < $CUTOFF ]]; then
-            rclone purge "$REMOTE/files/deleted/$old"
-        fi
-    done < <(rclone lsf --dirs-only "$REMOTE/files/deleted" 2>/dev/null || true)
     log "Archivos de la app al día en $REMOTE/files/current ($FILES archivos)."
-else
-    log "Sin archivos de la app: no existe $GROWTH_FILES_DIR."
 fi
+# La papelera vencida se borra del todo, también la noche en que no hubo nada que subir.
+CUTOFF=$(date -u -d "-$KEEP_DAYS days" +%Y%m%dT%H%M%SZ)
+while IFS= read -r old; do
+    old=${old%/}
+    [[ $old =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || continue
+    if [[ $old < $CUTOFF ]]; then
+        rclone purge "$REMOTE/files/deleted/$old"
+        log "Papelera de los archivos de la copia $old borrada (más de $KEEP_DAYS días)."
+    fi
+done < <(rclone lsf --dirs-only "$REMOTE/files/deleted" 2>/dev/null || true)
 
 job_status succeeded "" "" "$STAMP.tar.zst" "$SIZE"
 heartbeat "$HEARTBEAT"

@@ -4,6 +4,8 @@
 # - MariaDB: baja la última copia del remoto (o usa la local), la levanta en una instancia temporal de
 #   mariadbd (otro datadir, 127.0.0.1:3307, su propio socket) y compara la cantidad de tablas y los conteos
 #   de las tablas clave con el manifiesto (tienen que quedar entre el antes y el después de la copia).
+# - Archivos de la bandeja (0.10.2): cada adjunto que nombra esa base tiene que estar en la copia de los archivos
+#   (files/current o la papelera de esa copia), y los tres más nuevos se bajan y se comparan por tamaño.
 # - ClickHouse: restaura la última copia en la base temporal growth_restore_check (RESTORE … AS …) y
 #   compara la cantidad de tablas y de eventos con su manifiesto.
 #
@@ -40,6 +42,7 @@ SOCK=$RC/mariadbd.sock
 MPID=""
 CFG=""
 CH_TOUCHED=0
+SCRATCH=""
 DOWNLOADED=()
 FAILURES=()
 
@@ -60,6 +63,7 @@ finish() {
     fi
     for i in "${DOWNLOADED[@]}"; do rm -f "$i"; done
     rm -rf "$RC"
+    [ -n "$SCRATCH" ] && rm -rf "$SCRATCH"
     [ -n "$CFG" ] && rm -f "$CFG"
     if [ "$code" -ne 0 ]; then
         log "La prueba de restauración falló (código $code)."
@@ -69,6 +73,8 @@ finish() {
 }
 trap 'finish $?' EXIT
 job_begin verify
+# Listas y archivos de muestra de la prueba de los archivos: solo de root (no en restore-check, que es de mysql).
+SCRATCH=$(mktemp -d)
 
 # Valor numérico de una sección del manifiesto: manifest_value ARCHIVO before|after CLAVE
 manifest_value() {
@@ -90,6 +96,17 @@ check_count() {
         FAILURES+=("$label $key: $restored, se esperaba entre $before y $after")
     fi
 }
+# rclone lsf, pero una carpeta que no existe (rclone sale con 3) es una lista vacía: una copia sin papelera, un remoto
+# sin copias todavía. Cualquier otro error corta la prueba.
+#   remote_lsf [OPCIONES] CARPETA
+remote_lsf() {
+    local rc=0
+    rclone lsf "$@" 2>"$SCRATCH/lsf.err" || rc=$?
+    if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then
+        cat "$SCRATCH/lsf.err" >&2
+        return "$rc"
+    fi
+}
 # Nombre más nuevo de una lista «full-AAAAMMDD…» / «incr-AAAAMMDD…» (por fecha, no por el prefijo).
 newest() {
     sed -n 's/^\(full\|incr\)-\(.*\)$/\2 &/p' | sort | tail -n 1 | cut -d' ' -f2
@@ -109,7 +126,9 @@ chmod 0700 "$RC"
 # ── MariaDB ────────────────────────────────────────────────────────────────────
 job_step download
 if [ "$FROM_REMOTE" = "1" ]; then
-    ARCHIVE=$(rclone lsf "$REMOTE/mariadb" --include '*.tar.zst' | sort | tail -n 1)
+    # --files-only: sin él, rclone también lista la carpeta binlogs/ (podría tener archivos que coinciden) y, al
+    # ordenar, quedaría de última en vez de la copia más nueva.
+    ARCHIVE=$(remote_lsf --files-only "$REMOTE/mariadb" --include '*.tar.zst' | sort | tail -n 1)
     [ -n "$ARCHIVE" ] || die_code no_backups "no hay copias de MariaDB en el remoto"
     rclone copyto "$REMOTE/mariadb/$ARCHIVE" "$RC/$ARCHIVE"
     rclone copyto "$REMOTE/mariadb/${ARCHIVE%.tar.zst}.manifest.json" "$RC/${ARCHIVE%.tar.zst}.manifest.json"
@@ -162,6 +181,69 @@ for key in $(manifest_keys "$MANIFEST"); do
     fi
     check_count MariaDB "$MANIFEST" "$key" "$n"
 done
+
+# ── Archivos de la bandeja ─────────────────────────────────────────────────────
+# Cada adjunto que nombra la base restaurada (message_attachments.disk_path, relativo a storage/app/private) tiene
+# que estar en la copia de los archivos: en la réplica (files/current) o, si la app lo borró entre la copia de la base
+# y la de los archivos de esa misma noche, en la papelera de esa copia (files/deleted/<copia>). Además se bajan los
+# tres más nuevos y se compara su tamaño con el que anotó la app: así se prueba que se pueden leer (descifrar).
+if [ "$(msql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DB' AND table_name = 'message_attachments'")" != "1" ]; then
+    log "Archivos de la bandeja: la copia de la base no tiene message_attachments."
+elif [ "$FROM_REMOTE" != "1" ]; then
+    log "Archivos de la bandeja: sin revisar (GROWTH_VERIFY_FROM_REMOTE=0; la copia de los archivos solo está en el remoto)."
+else
+    COPY=${ARCHIVE%.tar.zst}
+    msql "SELECT disk_path FROM \`$DB\`.\`message_attachments\` WHERE disk_path IS NOT NULL AND disk_path <> ''" \
+        | LC_ALL=C sort -u >"$SCRATCH/attachments.txt"
+    TOTAL=$(wc -l <"$SCRATCH/attachments.txt")
+    if [ "$TOTAL" -eq 0 ]; then
+        log "Archivos de la bandeja: la copia de la base no nombra ninguno."
+    else
+        job_step download
+        remote_lsf -R --files-only "$REMOTE/files/current/private/inbox" >"$SCRATCH/current.txt"
+        remote_lsf -R --files-only "$REMOTE/files/deleted/$COPY/private/inbox" >"$SCRATCH/deleted.txt"
+        sed 's|^|inbox/|' "$SCRATCH/current.txt" "$SCRATCH/deleted.txt" | LC_ALL=C sort -u >"$SCRATCH/copied.txt"
+        MISSING=0
+        GONE=0
+        while IFS= read -r p; do
+            # Si tampoco está en el servidor, no es culpa de la copia: se anota, pero no hace fallar la prueba.
+            if [ -e "$GROWTH_FILES_DIR/private/$p" ]; then
+                MISSING=$((MISSING + 1))
+                if [ "$MISSING" -le 5 ]; then log "✗ Falta en la copia: $p" >&2; fi
+            else
+                GONE=$((GONE + 1))
+            fi
+        done < <(LC_ALL=C comm -23 "$SCRATCH/attachments.txt" "$SCRATCH/copied.txt")
+        if [ "$GONE" -gt 0 ]; then
+            log "Archivos de la bandeja que nombra la base y no están ni en la copia ni en el servidor (no es un problema de la copia): $GONE." >&2
+        fi
+        if [ "$MISSING" -gt 0 ]; then
+            FAILURES+=("Archivos de la bandeja: $MISSING de $TOTAL no están en la copia")
+        else
+            log "Archivos de la bandeja en la copia: $((TOTAL - GONE)) de $((TOTAL - GONE)) de los que nombra la base ✓"
+        fi
+        SAMPLED=0
+        while IFS=$'\t' read -r p size; do
+            if grep -qxF -- "${p#inbox/}" "$SCRATCH/current.txt"; then
+                from=$REMOTE/files/current/private/$p
+            elif grep -qxF -- "${p#inbox/}" "$SCRATCH/deleted.txt"; then
+                from=$REMOTE/files/deleted/$COPY/private/$p
+            else
+                continue
+            fi
+            rclone copyto "$from" "$SCRATCH/sample"
+            got=$(stat -c %s "$SCRATCH/sample")
+            rm -f "$SCRATCH/sample"
+            SAMPLED=$((SAMPLED + 1))
+            if [[ $size =~ ^[0-9]+$ ]] && [ "$got" != "$size" ]; then
+                FAILURES+=("Archivos de la bandeja: uno bajado de la copia pesa $got bytes y la base dice $size")
+            fi
+        done < <(msql "SELECT disk_path, IFNULL(size, '') FROM \`$DB\`.\`message_attachments\` WHERE disk_path IS NOT NULL AND disk_path <> '' ORDER BY created_at DESC LIMIT 3")
+        if [ "$SAMPLED" -gt 0 ]; then
+            log "Archivos de la bandeja bajados de la copia para probar que se leen: $SAMPLED."
+        fi
+    fi
+fi
 mariadb-admin --socket="$SOCK" shutdown >/dev/null 2>&1 || true
 for _ in $(seq 1 60); do
     kill -0 "$MPID" 2>/dev/null || break
@@ -184,7 +266,7 @@ fetch_ch() {
 }
 job_step download
 if [ "$FROM_REMOTE" = "1" ]; then
-    LATEST=$(rclone lsf "$REMOTE/clickhouse" --include '*.zip' | newest)
+    LATEST=$(remote_lsf --files-only "$REMOTE/clickhouse" --include '*.zip' | newest)
 else
     LATEST=$(find "$CDB" -maxdepth 1 -type f -name '*.zip' -printf '%f\n' | newest)
 fi
