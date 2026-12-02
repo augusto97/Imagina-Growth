@@ -53,7 +53,7 @@
                 "free": "espacio libre en el Storage Box: {{size}}"
             },
             "jobs": {
-                "mariadb": "Base de datos principal (MariaDB)",
+                "mariadb": "Base de datos principal (MariaDB) y archivos",
                 "clickhouse": "Eventos y analítica (ClickHouse)",
                 "verify": "Prueba de restauración (semanal)"
             },
@@ -157,6 +157,7 @@
                 "compress_failed": "No se pudo comprimir la copia. Puede faltar espacio en el disco del servidor.",
                 "upload_failed": "La copia se hizo, pero no se pudo subir al Storage Box.",
                 "cleanup_failed": "La copia se subió, pero no se pudieron borrar las copias viejas del Storage Box.",
+                "files_failed": "La base se copió, pero no se pudieron subir los archivos de la app (fotos, documentos) al Storage Box.",
                 "download_failed": "No se pudo bajar la copia del Storage Box para probarla.",
                 "restore_failed": "No se pudo restaurar la copia de prueba.",
                 "no_backups": "Todavía no hay copias para probar.",

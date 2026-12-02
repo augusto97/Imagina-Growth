@@ -4,7 +4,7 @@ Contrato: `docs/despliegue.md` §6. Todo corre con systemd en el servidor, sin D
 
 | Tarea | Unidad | Cuándo | Qué hace |
 |---|---|---|---|
-| Copia de MariaDB | `growth-backup-mariadb.timer` | 03:15 UTC | `mariadb-backup --backup` y `--prepare`, comprimida con zstd, más los binlogs cerrados (recuperar a un punto en el tiempo); manifiesto con conteos; sube con rclone |
+| Copia de MariaDB | `growth-backup-mariadb.timer` | 03:15 UTC | `mariadb-backup --backup` y `--prepare`, comprimida con zstd, más los binlogs cerrados (recuperar a un punto en el tiempo); manifiesto con conteos; sube con rclone. Después, los archivos de la app (`shared/storage/app`: fotos y documentos de la bandeja, reseñas, landing, «Lo que sabe», PDF, logos) a `files/current`, solo lo nuevo o cambiado; lo borrado o reemplazado queda en `files/deleted/<copia>` los días de conservación |
 | Copia de ClickHouse | `growth-backup-clickhouse.timer` | 03:45 UTC | `BACKUP DATABASE` nativo: completa los domingos (o si no hay ninguna), incremental sobre la última completa los demás días; manifiesto; sube con rclone |
 | Prueba de restauración | `growth-backup-verify.timer` | domingos 05:00 UTC | baja la última copia, la restaura en una instancia temporal de MariaDB (127.0.0.1:3307) y en la base temporal `growth_restore_check` de ClickHouse, compara con el manifiesto y borra todo |
 | Vigilancia | `growth-monitor.timer` | cada minuto | `growth:monitor --ping`: salud, atraso de los streams de Redis, Horizon y colas; avisa a Better Stack solo de lo que está bien |

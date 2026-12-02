@@ -38,6 +38,7 @@ export const KNOWN_ERRORS = [
     'compress_failed',
     'upload_failed',
     'cleanup_failed',
+    'files_failed',
     'download_failed',
     'restore_failed',
     'no_backups',

@@ -114,16 +114,22 @@ SH
 echo "rclone $*" >>"$CALLS"
 map() { case $1 in remote:*) echo "$FAKE_REMOTE/${1#remote:}" ;; *) echo "$1" ;; esac; }
 cmd=$1; shift
-args=(); includes=(); minage=""
+args=(); includes=(); excludes=(); minage=""; backupdir=""; dirsonly=0
 while [ $# -gt 0 ]; do
   case $1 in
     --include) includes+=("$2"); shift ;;
+    --exclude) excludes+=("$2"); shift ;;
     --min-age) minage=$2; shift ;;
+    --backup-dir) backupdir=$2; shift ;;
+    --dirs-only) dirsonly=1 ;;
     --*) ;;
     *) args+=("$1") ;;
   esac
   shift
 done
+[ "${FAKE_FAIL:-}" = "rclone-$cmd" ] && exit 5
+# --exclude '/carpeta/**' (anclado a la raíz del origen), como lo usa la copia de los archivos de la app.
+excluded() { local f=$1 p; for p in "${excludes[@]}"; do p=${p#/}; p=${p%/\*\*}; [[ $f == "$p"/* ]] && return 0; done; return 1; }
 matches() { local f=$1 p; [ ${#includes[@]} -eq 0 ] && return 0; for p in "${includes[@]}"; do
   if [[ $p == */\*\* ]]; then [[ $f == "${p%/\*\*}"/* ]] && return 0; else [[ $f == $p ]] && return 0; fi; done; return 1; }
 case $cmd in
@@ -137,7 +143,24 @@ case $cmd in
     src=$(map "${args[0]}"); dst=$(map "${args[1]}"); mkdir -p "$(dirname "$dst")"; cp -p "$src" "$dst" ;;
   lsf)
     dir=$(map "${args[0]}"); [ -d "$dir" ] || exit 0
+    if [ $dirsonly = 1 ]; then (cd "$dir" && find . -mindepth 1 -maxdepth 1 -type d | sed 's|^\./||; s|$|/|'); exit 0; fi
     (cd "$dir" && find . -maxdepth 1 -type f | sed 's|^\./||') | while IFS= read -r f; do if matches "$f"; then echo "$f"; fi; done ;;
+  sync)
+    # Réplica: copia lo nuevo o cambiado; lo que sobra en el destino (y lo que se reemplaza) va a --backup-dir.
+    src=$(map "${args[0]}"); dst=$(map "${args[1]}"); bdir=""; [ -n "$backupdir" ] && bdir=$(map "$backupdir")
+    mkdir -p "$dst"
+    keep() { if [ -n "$bdir" ]; then mkdir -p "$bdir/$(dirname "$1")"; mv "$dst/$1" "$bdir/$1"; else rm -f "$dst/$1"; fi; }
+    (cd "$src" && find . -type f | sed 's|^\./||') | while IFS= read -r f; do
+      excluded "$f" && continue
+      if [ -f "$dst/$f" ] && ! cmp -s "$src/$f" "$dst/$f"; then keep "$f"; fi
+      [ -f "$dst/$f" ] || { mkdir -p "$dst/$(dirname "$f")"; cp -p "$src/$f" "$dst/$f"; }
+    done
+    (cd "$dst" && find . -type f | sed 's|^\./||') | while IFS= read -r f; do
+      excluded "$f" && continue
+      [ -f "$src/$f" ] || keep "$f"
+    done ;;
+  purge)
+    dir=$(map "${args[0]}"); rm -rf "$dir" ;;
   delete)
     dir=$(map "${args[0]}"); days=${minage%d}; [ -d "$dir" ] || exit 0
     (cd "$dir" && find . -type f -mmin +$((days * 1440)) | sed 's|^\./||') | while IFS= read -r f; do

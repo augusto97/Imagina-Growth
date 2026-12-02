@@ -37,6 +37,8 @@ setup() {
     export GROWTH_MYSQL_USER=- GROWTH_CLICKHOUSE_OWNER=-
     # Donde las copias dejan su resultado para el panel (shared/state).
     export GROWTH_STATE_DIR=$TMPROOT/state
+    # Los archivos de la app (shared/storage/app): no existen salvo que la prueba los cree.
+    export GROWTH_FILES_DIR=$TMPROOT/files
     unset FAKE_FAIL FAKE_BINLOGS FAKE_RESTORED_COUNT_contacts FAKE_CH_RESTORED_EVENTS GROWTH_BACKUP_DOW FAKE_CURL_EXIT RCLONE_CONFIG
     make_fakes
     export PATH="$FAKEBIN:$ORIG_PATH"
@@ -139,6 +141,68 @@ export FAKE_FAIL=mariadb-backup
 check "la falla dice en qué paso, y conserva la última copia buena" \
     '[ "$(jq -r .state "$J")" = failed ] && [ "$(jq -r .code "$J")" = dump_failed ] && jq -r .message "$J" | grep -q "base de datos" && [ "$(jq -r .last_success.name "$J")" = "$STAMP" ]'
 unset FAKE_FAIL
+teardown
+
+setup "Archivos de la app: van después de la base, sin los temporales, y lo borrado se guarda y vence"
+mkdir -p "$GROWTH_FILES_DIR/private/inbox/WS1/in/2026/12" "$GROWTH_FILES_DIR/private/reviews/WS1" "$GROWTH_FILES_DIR/public/agency" \
+    "$GROWTH_FILES_DIR/private/imports/WS1" "$GROWTH_FILES_DIR/private/exports/WS1"
+echo "foto" >"$GROWTH_FILES_DIR/private/inbox/WS1/in/2026/12/foto.jpg"
+echo "audio" >"$GROWTH_FILES_DIR/private/inbox/WS1/in/2026/12/nota.ogg"
+echo "reseña" >"$GROWTH_FILES_DIR/private/reviews/WS1/r1.jpg"
+echo "logo" >"$GROWTH_FILES_DIR/public/agency/logo.png"
+echo "csv cifrado" >"$GROWTH_FILES_DIR/private/imports/WS1/i1.csv.enc"
+echo "export cifrado" >"$GROWTH_FILES_DIR/private/exports/WS1/e1.json.enc"
+# Una papelera vieja (más de 30 días por su nombre) y una reciente en el remoto.
+OLD=$(date -u -d '-40 days' +%Y%m%dT%H%M%SZ)
+RECENT=$(date -u -d '-3 days' +%Y%m%dT%H%M%SZ)
+mkdir -p "$FAKE_REMOTE/growth/files/deleted/$OLD/private" "$FAKE_REMOTE/growth/files/deleted/$RECENT/private"
+echo "viejo" >"$FAKE_REMOTE/growth/files/deleted/$OLD/private/x.jpg"
+echo "reciente" >"$FAKE_REMOTE/growth/files/deleted/$RECENT/private/y.jpg"
+"$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+code=$?
+F=$FAKE_REMOTE/growth/files
+check "termina bien" '[ $code -eq 0 ]'
+check "la bandeja, las reseñas y lo público llegaron al remoto" \
+    '[ "$(cat "$F/current/private/inbox/WS1/in/2026/12/foto.jpg")" = foto ] && [ -f "$F/current/private/inbox/WS1/in/2026/12/nota.ogg" ] && [ -f "$F/current/private/reviews/WS1/r1.jpg" ] && [ -f "$F/current/public/agency/logo.png" ]'
+check "los temporales cifrados (importaciones, exportaciones) no viajan" '[ ! -e "$F/current/private/imports" ] && [ ! -e "$F/current/private/exports" ]'
+check "los archivos van después de la copia de la base" \
+    '[ "$(grep -n "^rclone sync" "$CALLS" | head -n1 | cut -d: -f1)" -gt "$(grep -n "^rclone copy" "$CALLS" | head -n1 | cut -d: -f1)" ]'
+check "lo dice en el log con cuántos archivos" 'grep -q "Archivos de la app al día .*(4 archivos)" "$TMPROOT/out.log"'
+check "la papelera vencida se borra y la reciente se queda" '[ ! -e "$F/deleted/$OLD" ] && [ -f "$F/deleted/$RECENT/private/y.jpg" ]'
+# Al día siguiente: la app borró una foto (datos de un contacto) y cambió el logo.
+rm "$GROWTH_FILES_DIR/private/inbox/WS1/in/2026/12/foto.jpg"
+echo "logo nuevo" >"$GROWTH_FILES_DIR/public/agency/logo.png"
+: >"$CALLS"
+"$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+code=$?
+DELETED=$(find "$F/deleted" -mindepth 1 -maxdepth 1 -type d ! -name "$RECENT" -printf '%f\n' | head -n1)
+check "la segunda copia termina bien" '[ $code -eq 0 ]'
+check "lo borrado sale de la réplica y queda en la papelera de esa copia" \
+    '[ ! -e "$F/current/private/inbox/WS1/in/2026/12/foto.jpg" ] && [ "$(cat "$F/deleted/$DELETED/private/inbox/WS1/in/2026/12/foto.jpg")" = foto ]'
+check "lo cambiado se actualiza y la versión anterior queda en la papelera" \
+    '[ "$(cat "$F/current/public/agency/logo.png")" = "logo nuevo" ] && [ "$(cat "$F/deleted/$DELETED/public/agency/logo.png")" = logo ]'
+teardown
+
+setup "Archivos de la app: si no se pueden subir, el panel lo dice y avisa a /fail"
+mkdir -p "$GROWTH_FILES_DIR/private/inbox"
+echo "foto" >"$GROWTH_FILES_DIR/private/inbox/f.jpg"
+export FAKE_FAIL=rclone-sync
+"$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+code=$?
+J=$GROWTH_STATE_DIR/backup-job-mariadb.json
+check "termina con error" '[ $code -ne 0 ]'
+check "la base sí se subió" '[ -n "$(find "$FAKE_REMOTE/growth/mariadb" -maxdepth 1 -name "*.tar.zst")" ]'
+check "el panel ve en qué paso falló y por qué" \
+    '[ "$(jq -r .state "$J")" = failed ] && [ "$(jq -r .code "$J")" = files_failed ] && jq -r .message "$J" | grep -q "archivos de la app"'
+check "avisa a /fail" 'called "/MARIADB/fail"'
+unset FAKE_FAIL
+teardown
+
+setup "Archivos de la app: sin la carpeta (instalación nueva), la copia sigue bien"
+"$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+code=$?
+check "termina bien y lo dice" '[ $code -eq 0 ] && grep -q "Sin archivos de la app" "$TMPROOT/out.log"'
+check "no llama a rclone sync" '! called "rclone sync"'
 teardown
 
 setup "MariaDB: si mariadb-backup falla, avisa a /fail y no deja basura"

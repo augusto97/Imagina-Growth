@@ -70,6 +70,24 @@ mariadb-binlog --start-position=<posición> --stop-datetime="2026-11-23 14:32:00
 Los binlogs del día en curso que todavía no se cerraron están solo en el servidor original
 (`/var/lib/mysql/mariadb-bin.*`): si sigue accesible, cópialos también.
 
+### Los archivos de la app
+
+Las fotos, audios y documentos de la bandeja, las fotos de las reseñas, las imágenes de las landing, los documentos de
+«Lo que sabe», los PDF de reportes y facturas y los logos están en `<remoto>/files/current` (una réplica de
+`/opt/growth/shared/storage/app` de la última copia; desde la 0.10.1). Lo que la app borró o reemplazó en una copia
+queda en `<remoto>/files/deleted/<copia>` durante los días de conservación.
+
+```bash
+rclone copy "<remoto>/files/current" /opt/growth/shared/storage/app
+chown -R growth:growth /opt/growth/shared/storage/app
+# Recuperar algo que se borró después de la copia del 22: está en la papelera de la copia siguiente.
+rclone lsf --dirs-only "<remoto>/files/deleted"
+rclone copy "<remoto>/files/deleted/20261123T031500Z" /opt/growth/shared/storage/app --include "private/inbox/**"
+```
+
+No traen las importaciones de contactos ni las exportaciones de datos personales en curso (temporales): si había
+una a medias, se vuelve a pedir desde el panel.
+
 ## 3. ClickHouse
 
 El disco `backups` de ClickHouse apunta a `/var/lib/growth-backups/clickhouse/`. Una incremental necesita su
@@ -99,7 +117,7 @@ curl -fsS http://127.0.0.1:8080/health/ready        # status ok y la versión
 - Compara con el manifiesto de la copia: `SELECT COUNT(*) FROM contacts`, `orders`, `workspaces`… y
   `SELECT count() FROM igr.events` tienen que quedar entre los valores `before` y `after`.
 - En el panel: un espacio de trabajo con datos, la conciliación de un sitio y los eventos de las últimas 24 h de
-  la copia.
+  la copia; en la bandeja, un chat con fotos o documentos (se ven dentro del chat).
 - Mide el tiempo total (objetivo: menos de 2 horas).
 - Cuando todo esté bien, borra `/var/lib/mysql.antes-*` y `/var/lib/growth-backups/restore`.
 

@@ -16,6 +16,9 @@ GROWTH_ENV_FILE=${GROWTH_ENV_FILE:-/opt/growth/shared/.env}
 GROWTH_BACKUP_DIR=${GROWTH_BACKUP_DIR:-/var/lib/growth-backups}
 # Donde el panel lee el resultado de cada copia (backup-job-<tarea>.json); lo escribe root (job_status).
 GROWTH_STATE_DIR=${GROWTH_STATE_DIR:-/opt/growth/shared/state}
+# Los archivos de la app (fotos y documentos de la bandeja, fotos de reseñas, imágenes de las landing, documentos de
+# «Lo que sabe», PDF de reportes y facturas, logos): los sube growth-backup-mariadb después de la base (0.10.1).
+GROWTH_FILES_DIR=${GROWTH_FILES_DIR:-/opt/growth/shared/storage/app}
 
 # Valor de KEY en un archivo dotenv, o vacío si no está. Admite `export KEY=…`, espacios alrededor del
 # `=`, comentarios, comillas dobles (con \" \\ \n \t y varias líneas), comillas simples literales y
@@ -288,7 +291,7 @@ job_begin() {
 }
 
 # Paso en curso: si un comando falla (set -e), el panel dice en qué paso.
-#   job_step PASO        PASO: dump | compress | upload | cleanup | download | restore
+#   job_step PASO        PASO: dump | compress | upload | cleanup | files | download | restore
 job_step() {
     JOB_STEP=$1
 }
@@ -306,6 +309,7 @@ job_failed() {
             dump) message="No se pudo sacar la copia de la base de datos." ;;
             compress) message="No se pudo comprimir la copia (¿falta espacio en el disco del servidor?)." ;;
             upload) message="No se pudo subir la copia al Storage Box." ;;
+            files) message="La base se copió, pero no se pudieron subir los archivos de la app (fotos, documentos) al Storage Box." ;;
             cleanup) message="La copia se subió, pero no se pudieron borrar las copias viejas del Storage Box." ;;
             download) message="No se pudo bajar la copia del Storage Box." ;;
             restore) message="No se pudo restaurar la copia en la instancia de prueba." ;;

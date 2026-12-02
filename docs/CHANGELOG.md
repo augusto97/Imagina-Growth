@@ -1,5 +1,19 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-02 — Versión 0.10.1: la copia nocturna incluye los archivos de la app
+
+Se instala con el botón de actualizar; sin migraciones ni cambios en el contrato de eventos. La actualización instala
+también los scripts nuevos de las copias.
+
+- **Archivos en la copia:** cada noche, después de la base de datos, se suben al Storage Box (cifrados, como todo lo
+  demás) los archivos de la app: fotos, audios y documentos de la bandeja, fotos de las reseñas, imágenes de las
+  landing, documentos de «Lo que sabe», PDF de reportes y facturas y logos. Solo viaja lo nuevo o cambiado; lo que se
+  borró o se reemplazó se guarda los días de conservación configurados y después se borra también de la copia
+  (despliegue.md §6). «Hacer una copia ahora» también los incluye.
+- **Si falla:** la copia queda fallida con el motivo «La base se copió, pero no se pudieron subir los archivos de la
+  app» y avisa a Better Stack; la base ya quedó subida.
+- **Restaurar:** `infra/backup/RESTAURACION.md` §2, «Los archivos de la app».
+
 ## 2026-12-02 — Versión 0.10.0: el estudio del agente con IA
 
 Se instala con el botón de actualizar; la migración nueva corre sola (columnas opcionales: sin tocar nada, el agente
@@ -42,7 +56,7 @@ En Conversaciones → Bandeja (modulos.md M11):
   los mensajes (el resumen de la IA plegado, el editor y el aviso de la cuenta en una línea).
 
 Los archivos se guardan en el disco privado del servidor y se borran con los datos del contacto o al vencer la retención
-de los mensajes. Pendiente: incluirlos en la copia nocturna.
+de los mensajes. Pendiente: incluirlos en la copia nocturna (hecho en la 0.10.1).
 
 ## 2026-12-01 — Versión 0.8.1: la bandeja muestra lo que el equipo responde desde la app de WhatsApp
 

@@ -268,7 +268,13 @@ la última; 409 si ya hay un pedido o una actualización en curso).
 ## 6. Copias y vigilancia
 
 - `growth-backup-mariadb.timer` (03:15 UTC): `mariadb-backup --backup` + `--prepare`, comprimida, binlogs
-  cerrados, subida con `rclone` al remoto de `/etc/growth/backup.conf` (Storage Box, remoto cifrado).
+  cerrados, subida con `rclone` al remoto de `/etc/growth/backup.conf` (Storage Box, remoto cifrado). Después, los
+  **archivos de la app** (0.10.1, paso `files`): `rclone sync` de `shared/storage/app` (fotos y documentos de la
+  bandeja, fotos de reseñas, imágenes de las landing, documentos de «Lo que sabe», PDF de reportes y facturas,
+  logos) a `files/current`, sin los temporales cifrados (`private/imports`, `private/exports`). Solo viaja lo nuevo o
+  cambiado; lo que la app borró o reemplazó pasa a `files/deleted/<copia>` y se borra del todo a los
+  `GROWTH_BACKUP_KEEP_DAYS` días (por la fecha de la copia), como las copias de la base. Si falla, la copia queda
+  fallida con el código `files_failed` (la base ya se subió). Restauración: `infra/backup/RESTAURACION.md` §2.
 - `growth-backup-clickhouse.timer` (03:45 UTC): `BACKUP DATABASE … TO Disk('backups', …)` nativo, completa los
   domingos e incremental los demás días, subida con `rclone`. Su unidad va después de la de MariaDB
   (`After=growth-backup-mariadb.service`): si la de MariaDB sigue corriendo, espera; «copia ahora» las corre en orden.

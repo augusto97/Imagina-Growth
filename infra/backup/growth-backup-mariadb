@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Copia diaria de MariaDB (docs/despliegue.md §6): mariadb-backup --backup y --prepare, comprimida con
 # zstd, más los binlogs cerrados (para recuperar a un punto en el tiempo), subida con rclone al remoto
-# cifrado del Storage Box. Avisa al heartbeat de Better Stack si termina bien y a /fail si falla.
+# cifrado del Storage Box. Después, los archivos de la app (shared/storage/app, 0.10.1). Avisa al heartbeat de
+# Better Stack si termina bien y a /fail si falla.
 #
 # Corre como root desde growth-backup-mariadb.service (03:15 UTC). Se conecta a MariaDB por el socket
 # de unix como root: no hay contraseñas en archivos.
@@ -101,6 +102,30 @@ prune_local "$BASE" '*.tar.zst' $((LOCAL_DAYS * 1440))
 prune_local "$BASE" '*.manifest.json' $((LOCAL_DAYS * 1440))
 prune_local "$BASE/binlogs" '*' $((LOCAL_DAYS * 1440))
 rclone delete "$REMOTE/mariadb" --min-age "${KEEP_DAYS}d" --include '*.tar.zst' --include '*.manifest.json' --include 'binlogs/**'
+
+# Archivos de la app (0.10.1): fotos y documentos de la bandeja, fotos de reseñas, imágenes de las landing, documentos
+# de «Lo que sabe», PDF de reportes y facturas y logos. Van después de la base, la misma noche que los registros que
+# los nombran, a files/current (una réplica: solo viaja lo nuevo o cambiado). Lo que la app borró o reemplazó (los
+# datos de un contacto, la retención de los mensajes) pasa a files/deleted/<copia> y se borra del todo a los
+# GROWTH_BACKUP_KEEP_DAYS días, como las copias de la base. No viajan los temporales cifrados de vida corta: las
+# importaciones de contactos y las exportaciones de datos personales.
+job_step files
+if [ -d "$GROWTH_FILES_DIR" ]; then
+    FILES=$(find "$GROWTH_FILES_DIR" -type f ! -path '*/private/imports/*' ! -path '*/private/exports/*' | wc -l)
+    rclone sync "$GROWTH_FILES_DIR" "$REMOTE/files/current" --backup-dir "$REMOTE/files/deleted/$STAMP" \
+        --exclude '/private/imports/**' --exclude '/private/exports/**'
+    CUTOFF=$(date -u -d "-$KEEP_DAYS days" +%Y%m%dT%H%M%SZ)
+    while IFS= read -r old; do
+        old=${old%/}
+        [[ $old =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || continue
+        if [[ $old < $CUTOFF ]]; then
+            rclone purge "$REMOTE/files/deleted/$old"
+        fi
+    done < <(rclone lsf --dirs-only "$REMOTE/files/deleted" 2>/dev/null || true)
+    log "Archivos de la app al día en $REMOTE/files/current ($FILES archivos)."
+else
+    log "Sin archivos de la app: no existe $GROWTH_FILES_DIR."
+fi
 
 job_status succeeded "" "" "$STAMP.tar.zst" "$SIZE"
 heartbeat "$HEARTBEAT"
