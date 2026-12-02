@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { AgentAttention, AgentSettings, ChatMessage, SandboxResult, SettingsPayload, TurnStatus } from './types';
+import { type AgentAttention, type AgentPersonality, type AgentSettings, type AgentSkill, type ChatMessage, type SandboxResult, type SettingsPayload, SKILLS, type TurnStatus } from './types';
 
 /**
  * Un horario en palabras: «lunes a viernes, de 08:00 a 18:00», «lunes, miércoles, viernes, …» o «todos los días, …».
@@ -44,6 +44,11 @@ export function settingsPayload(s: AgentSettings): SettingsPayload {
         max_steps: s.max_steps,
         tone: s.tone?.trim() || null,
         persona_name: s.persona_name?.trim() || null,
+        personality: { ...s.personality, greeting: s.personality.greeting?.trim() || null },
+        avatar: s.avatar?.trim() || null,
+        instructions: s.instructions?.trim() || null,
+        skills: s.skills,
+        follow_up: s.follow_up,
         discount_rules: s.discount_rules.enabled
             ? { enabled: true, coupon_code: s.discount_rules.coupon_code?.trim() || null, min_subtotal: Number.isFinite(minNumber) ? minNumber : null, description: s.discount_rules.description?.trim() || null }
             : { enabled: false, coupon_code: null, min_subtotal: null, description: null },
@@ -56,6 +61,7 @@ export function statusTone(status: TurnStatus): 'success' | 'warning' | 'destruc
         case 'replied':
             return 'success';
         case 'suggested':
+        case 'skipped':
             return 'muted';
         case 'handoff':
             return 'warning';
@@ -164,4 +170,50 @@ export function attentionSummary(t: TFunction, a: AgentAttention): string {
     ];
     if (a.who === 'new_contacts') parts.push(t('agent.attention.summary.newContacts'));
     return parts.join(' ');
+}
+
+/* ---- El estudio del agente (0.10.0) ---- */
+
+export const STUDIO_SECTIONS = ['resumen', 'personalidad', 'conocimiento', 'instrucciones', 'atencion', 'seguimiento', 'probar', 'revision'] as const;
+export type StudioSection = (typeof STUDIO_SECTIONS)[number];
+
+/** Lo que ve quien no administra la bandeja: el resumen y la revisión. */
+export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'revision'];
+
+/**
+ * La sección de la URL (`?seccion=`). Las de antes siguen sirviendo: `?tab=sabe` abre «Lo que sabe», `?tab=revision` la
+ * revisión y `?tab=probar` la prueba. Sin sección, el resumen.
+ */
+export function studioSection(params: URLSearchParams, allowed: readonly StudioSection[]): StudioSection {
+    const raw = params.get('seccion');
+    const legacy: Record<string, StudioSection> = { sabe: 'conocimiento', revision: 'revision', probar: 'probar', ajustes: 'personalidad', configurar: 'personalidad' };
+    const tab = params.get('tab');
+    const wanted = (STUDIO_SECTIONS as readonly string[]).includes(raw ?? '') ? (raw as StudioSection) : tab !== null ? legacy[tab] : undefined;
+    return wanted !== undefined && allowed.includes(wanted) ? wanted : (allowed[0] ?? 'resumen');
+}
+
+/** Avatares para elegir (emojis que se ven bien en cualquier celular). */
+export const AVATARS = ['🤖', '😊', '👩‍💼', '👨‍💼', '👩‍⚕️', '🧑‍🔧', '🛍️', '💬', '⭐', '🌸', '🦷', '💄', '🏠', '🚗', '🐾', '☕'] as const;
+
+/** Las habilidades que aplican al negocio: las de tienda si vende en línea, la agenda si la tiene, calificar si da servicios. */
+export function visibleSkills(ctx: { store: boolean; services: boolean; bookings: boolean }): AgentSkill[] {
+    return SKILLS.filter((skill) => {
+        if (skill === 'products' || skill === 'cart' || skill === 'orders' || skill === 'loyalty') return ctx.store;
+        if (skill === 'booking') return ctx.bookings;
+        if (skill === 'qualification') return ctx.services;
+        return true;
+    });
+}
+
+/**
+ * Cómo sonaría con esta personalidad (la vista previa): un saludo y una respuesta de ejemplo según el estilo y el trato,
+ * con emojis si los usa. Es una muestra escrita, no una respuesta de la IA.
+ */
+export function personalityPreview(t: TFunction, p: AgentPersonality, name: string | null, business: string): string {
+    const greeting = p.greeting?.trim() ? p.greeting.trim() : t(`agent.studio.preview.greeting.${p.address}`, { business });
+    const intro = name ? t(`agent.studio.preview.intro.${p.address}`, { name, business }) : '';
+    const body = t(`agent.studio.preview.body.${p.style}.${p.address}`);
+    const extra = p.length === 'short' ? '' : ` ${t(`agent.studio.preview.extra.${p.length}.${p.address}`)}`;
+    const emoji = p.emojis === 'none' ? '' : p.emojis === 'few' ? ' 😊' : ' 😊✨';
+    return `${greeting}${emoji}${intro ? ` ${intro}` : ''}\n${body}${extra}`;
 }

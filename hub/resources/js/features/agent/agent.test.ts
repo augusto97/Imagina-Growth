@@ -14,6 +14,11 @@ const base: AgentSettings = {
     attention: { when: 'no_reply', wait_minutes: 5, instant_out_of_hours: true, who: 'everyone', resume_hours: 12 },
     discount_rules: { enabled: false, coupon_code: 'WA10', min_subtotal: '100000', description: '10%' },
     max_steps: 6,
+    personality: { style: 'warm', address: 'tu', emojis: 'few', length: 'short', greeting: '  ' },
+    avatar: null,
+    instructions: '  Nunca prometas tiempos exactos.  ',
+    skills: { products: true, cart: true, orders: true, loyalty: true, booking: true, qualification: true, knowledge: true },
+    follow_up: { enabled: true, after_hours: 4, max: 1 },
 };
 
 describe('agente de ventas', () => {

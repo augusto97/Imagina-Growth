@@ -95,11 +95,28 @@ final class AgentSettingsController
             'discount_rules.min_subtotal' => ['nullable', 'numeric', 'min:0'],
             'discount_rules.description' => ['nullable', 'string', 'max:160', 'required_if:discount_rules.enabled,true'],
             'max_steps' => ['required', 'integer', 'between:2,10'],
+            // El estudio del agente (0.10.0): personalidad, avatar, instrucciones propias, habilidades y seguimiento.
+            'personality' => ['sometimes', 'array'],
+            'personality.style' => ['sometimes', Rule::in(AgentSettings::STYLES)],
+            'personality.address' => ['sometimes', Rule::in(AgentSettings::ADDRESS)],
+            'personality.emojis' => ['sometimes', Rule::in(AgentSettings::EMOJIS)],
+            'personality.length' => ['sometimes', Rule::in(AgentSettings::LENGTHS)],
+            'personality.greeting' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'avatar' => ['sometimes', 'nullable', 'string', 'max:16', 'regex:/^[^\pL\pN\s<>"\'\/]{1,16}$/u'],
+            'instructions' => ['sometimes', 'nullable', 'string', 'max:'.AgentSettings::INSTRUCTIONS_MAX],
+            'skills' => ['sometimes', 'array'],
+            'skills.*' => ['boolean'],
+            'follow_up' => ['sometimes', 'array'],
+            'follow_up.enabled' => ['sometimes', 'boolean'],
+            'follow_up.after_hours' => ['sometimes', 'integer', Rule::in(AgentSettings::FOLLOW_UP_HOURS)],
+            'follow_up.max' => ['sometimes', 'integer', 'between:1,2'],
         ], [
             'discount_rules.coupon_code.required_if' => __('Escribe el código del cupón que el agente puede aplicar.'),
             'discount_rules.description.required_if' => __('Describe el descuento como el agente lo va a ofrecer.'),
             'handoff_rules.hours.end.after' => __('La hora de cierre debe ser después de la de apertura.'),
             'persona_name.regex' => __('Usa solo letras y espacios para el nombre del asesor.'),
+            'avatar.regex' => __('El avatar es un emoji.'),
+            'instructions.max' => __('Las instrucciones pueden tener hasta :max caracteres: deja lo esencial y lo demás pásalo a «Lo que sabe».', ['max' => AgentSettings::INSTRUCTIONS_MAX]),
         ]);
         $settings = AgentSettings::current($ws->id);
         $before = $settings->exists ? self::present($settings) : null;
@@ -118,7 +135,25 @@ final class AgentSettingsController
             'discount_rules' => ['enabled' => (bool) ($data['discount_rules']['enabled'] ?? false), 'coupon_code' => $data['discount_rules']['coupon_code'] ?? null,
                 'min_subtotal' => $data['discount_rules']['min_subtotal'] ?? null, 'description' => $data['discount_rules']['description'] ?? null],
             'max_steps' => $data['max_steps'], 'updated_by' => $request->user()?->getAuthIdentifier(),
-        ])->save();
+        ]);
+        // El estudio (0.10.0): lo que no se manda queda como estaba.
+        if (array_key_exists('personality', $data)) {
+            $settings->personality = array_replace($settings->personalityRules(), array_intersect_key((array) $data['personality'], array_flip(['style', 'address', 'emojis', 'length', 'greeting'])));
+            $settings->personality = (new AgentSettings(['personality' => $settings->personality]))->personalityRules();
+        }
+        if (array_key_exists('avatar', $data)) {
+            $settings->avatar = trim((string) $data['avatar']) ?: null;
+        }
+        if (array_key_exists('instructions', $data)) {
+            $settings->instructions = trim((string) $data['instructions']) ?: null;
+        }
+        if (array_key_exists('skills', $data)) {
+            $settings->skills = array_replace($settings->skillRules(), array_map('boolval', array_intersect_key((array) $data['skills'], AgentSettings::SKILLS)));
+        }
+        if (array_key_exists('follow_up', $data)) {
+            $settings->follow_up = (new AgentSettings(['follow_up' => array_replace($settings->followUpRules(), (array) $data['follow_up'])]))->followUpRules();
+        }
+        $settings->save();
         $audit->handle('agent.settings_updated', null, ['before' => $before, 'after' => self::present($settings)], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
 
         return response()->json(['settings' => self::present($settings)]);
@@ -218,6 +253,8 @@ final class AgentSettingsController
         return [
             'enabled' => (bool) $s->enabled, 'default_mode' => $s->default_mode ?: 'off', 'scope' => $s->scope, 'tone' => $s->tone,
             'persona_name' => $s->persona_name,
+            'personality' => $s->personalityRules(), 'avatar' => $s->avatar, 'instructions' => $s->instructions,
+            'skills' => $s->skillRules(), 'follow_up' => $s->followUpRules(),
             'policies' => $policies, 'handoff_rules' => $handoff, 'attention' => $s->attentionRules(), 'discount_rules' => $discount, 'max_steps' => (int) ($s->max_steps ?: 6),
             'updated_at' => $s->updated_at?->toIso8601String(),
         ];

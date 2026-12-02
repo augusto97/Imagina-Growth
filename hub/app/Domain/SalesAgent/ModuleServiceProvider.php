@@ -6,12 +6,14 @@ namespace App\Domain\SalesAgent;
 
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentEvalCommand;
+use App\Domain\Intelligence\Ai\Agent\Console\AgentFollowUpsCommand;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Knowledge\Console\EmbedKnowledgeCommand;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Support\HybridRetriever;
 use App\Domain\Knowledge\Support\MlTextEmbedder;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -34,7 +36,11 @@ final class ModuleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([AgentEvalCommand::class, EmbedKnowledgeCommand::class]);
+            $this->commands([AgentEvalCommand::class, AgentFollowUpsCommand::class, EmbedKnowledgeCommand::class]);
+            // Seguimiento automático del agente (0.10.0).
+            $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+                $schedule->command('igr:agent:follow-ups')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
+            });
         }
     }
 }

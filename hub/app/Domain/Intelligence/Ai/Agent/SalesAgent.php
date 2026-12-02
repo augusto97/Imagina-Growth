@@ -76,6 +76,9 @@ final class SalesAgent implements ConversationAgent
 
     private const HISTORY = 20;
 
+    /** Lo que responde el modelo cuando no hace falta el seguimiento. */
+    public const SKIP = 'OMITIR';
+
     public function __construct(
         private readonly AiGateway $ai,
         private readonly AgentToolbox $toolbox,
@@ -133,6 +136,34 @@ final class SalesAgent implements ConversationAgent
         return $this->respond($run, self::normalize($history), 'assist', null);
     }
 
+    /**
+     * Seguimiento automático (0.10.0, `AgentFollowUp`): el cliente dejó de responder y la IA retoma la conversación con un
+     * mensaje corto desde lo último que hablaron. Si la conversación ya terminó, el modelo responde OMITIR y no se envía
+     * nada (el turno queda `skipped`). Solo con la IA respondiendo sola en el chat.
+     */
+    public function followUp(Conversation $conversation, int $attempt, int $hours): AgentTurn
+    {
+        $settings = AgentSettings::current($conversation->workspace_id);
+        $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
+        $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
+        $run = new AgentRun($workspace, $settings, self::site($workspace->id), $conversation, $contact);
+        $rows = Message::query()->where('conversation_id', $conversation->id)->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
+        $history = [];
+        foreach ($rows as $m) {
+            $text = trim((string) (((array) $m->payload)['text'] ?? ''));
+            if ($text !== '') {
+                $history[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
+            }
+        }
+        $nudge = '[Nota del sistema, no la escribió el cliente] El cliente no responde desde hace '.$hours.' '.($hours === 1 ? 'hora' : 'horas')
+            .' (seguimiento '.$attempt.'). Escribe UN mensaje corto y amable para retomar la conversación desde lo último que hablaron: si quedó algo pendiente, ofrece ayuda concreta o el siguiente paso. '
+            .'No repitas lo que ya dijiste, no presiones, no vuelvas a saludar y no digas que es un mensaje automático. '
+            .'Si la conversación ya terminó (se despidió, ya compró o agendó, dijo que no o no queda nada pendiente), responde solo: '.self::SKIP;
+        $history[] = ['role' => 'user', 'content' => $nudge];
+
+        return $this->respond($run, self::normalize($history), 'auto', null, true);
+    }
+
     private function turn(Conversation $conversation, Message $inbound, string $mode, AgentSettings $settings): AgentTurn
     {
         $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
@@ -145,7 +176,7 @@ final class SalesAgent implements ConversationAgent
     /**
      * @param  list<array{role: 'user'|'assistant', content: string}>  $history
      */
-    private function respond(AgentRun $run, array $history, string $mode, ?Message $inbound): AgentTurn
+    private function respond(AgentRun $run, array $history, string $mode, ?Message $inbound, bool $followUp = false): AgentTurn
     {
         $started = microtime(true);
         $turn = AgentTurn::query()->create([
@@ -159,7 +190,10 @@ final class SalesAgent implements ConversationAgent
         $customerTexts = array_values(array_map(fn (array $m) => (string) $m['content'], array_filter($history, fn (array $m) => $m['role'] === 'user')));
         $run->customerTexts = $customerTexts;
 
-        $blocked = $this->guards($run, $turn, $mode, $last);
+        // Un seguimiento no atiende un mensaje del cliente: no pasan las reglas de bajas ni de palabras, solo la ventana.
+        $blocked = $followUp
+            ? ($run->conversation === null || ! self::windowOpen($run->conversation) ? 'blocked' : null)
+            : $this->guards($run, $turn, $mode, $last);
         if ($blocked !== null) {
             return $this->finish($turn, $started, $blocked);
         }
@@ -178,6 +212,7 @@ final class SalesAgent implements ConversationAgent
         $usage = ['in' => 0, 'out' => 0, 'cached' => 0, 'cost' => 0.0];
         $model = null;
         $steps = max(2, min(10, (int) $run->settings->max_steps));
+        $maxChars = ReplyStyle::maxChars($run->settings->personalityRules()['length']);
         try {
             $result = $this->ai->withTools($request, $tools, $steps);
             [$calls, $model] = [$result->toolCalls, $result->model];
@@ -185,7 +220,7 @@ final class SalesAgent implements ConversationAgent
             $reply = ReplyStyle::format(trim($result->text), $channel);
             $facts = $run->settings->profileTexts();
             $check = $this->guard->check($reply, $calls, $facts, $customerTexts);
-            $style = ReplyStyle::issues($reply);
+            $style = ReplyStyle::issues($reply, $maxChars);
             $attempts = [$check + ['style' => $style]];
             // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa) y, de paso, cómo suena.
             if ($run->handoffReason === null && ! $result->refused() && $reply !== '' && (! $check['ok'] || $style !== [])) {
@@ -200,9 +235,9 @@ final class SalesAgent implements ConversationAgent
                 $retriedCheck = $this->guard->check($retried, $calls, $facts, $customerTexts);
                 // Si la reescritura sale vacía o con cifras sin respaldo y la primera estaba bien de cifras, queda la primera.
                 if ($retried !== '' && ($retriedCheck['ok'] || ! $check['ok'])) {
-                    [$result, $reply, $check, $style] = [$retry, $retried, $retriedCheck, ReplyStyle::issues($retried)];
+                    [$result, $reply, $check, $style] = [$retry, $retried, $retriedCheck, ReplyStyle::issues($retried, $maxChars)];
                 }
-                $attempts[] = $retriedCheck + ['style' => ReplyStyle::issues($retried)];
+                $attempts[] = $retriedCheck + ['style' => ReplyStyle::issues($retried, $maxChars)];
             }
             $sources = array_map(fn (string $id, string $title) => ['id' => $id, 'title' => $title], array_keys($run->knowledgeSources), array_values($run->knowledgeSources));
             // El resumen del traspaso de la prueba se muestra en el chat de prueba; el de un chat real va cifrado en la
@@ -212,15 +247,26 @@ final class SalesAgent implements ConversationAgent
             $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => $validation, 'model' => $model,
                 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'], 'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'], 'cart_id' => $run->cartId]);
             // Buscó en la biblioteca y no encontró: el dueño lo ve en «Preguntas sin responder» para completarla.
-            if (! $run->isTest && $run->knowledgeSearches > 0 && ! $run->knowledgeFound && $last !== '') {
+            if (! $run->isTest && ! $followUp && $run->knowledgeSearches > 0 && ! $run->knowledgeFound && $last !== '') {
                 $this->gaps->handle($run->workspace->id, $last);
             }
 
             if ($run->handoffReason !== null) {
                 return $this->finish($turn, $started, $this->handoff($run, $turn, $mode, $run->handoffReason, $reply !== '' && $check['ok'] ? $reply : null));
             }
+            if ($followUp && ($reply === '' || $result->refused() || str_contains(mb_strtoupper($reply), self::SKIP))) {
+                $turn->forceFill(['handoff_reason' => 'follow_up_skipped']);
+
+                return $this->finish($turn, $started, 'skipped');
+            }
             if ($result->refused() || $reply === '') {
                 return $this->finish($turn, $started, $this->handoff($run, $turn, $mode, $result->refused() ? 'refusal' : 'empty_reply'));
+            }
+            if (! $check['ok'] && $followUp) {
+                // Un seguimiento con cifras sin respaldo no sale ni pasa el chat: el cliente no preguntó nada.
+                $turn->forceFill(['handoff_reason' => 'follow_up_unverified', 'flagged' => true]);
+
+                return $this->finish($turn, $started, 'skipped');
             }
             if (! $check['ok']) {
                 if ($mode === 'assist') {
@@ -248,6 +294,19 @@ final class SalesAgent implements ConversationAgent
             // La persona del equipo envía texto: las opciones para tocar van escritas.
             $suggestion = $run->interactive !== null ? WhatsAppInteractive::asText(WhatsAppInteractive::withBody($run->interactive, $reply)) : $reply;
             $turn->forceFill(['status' => 'suggested', 'suggestion' => $suggestion]);
+
+            return $this->finish($turn, $started, null);
+        }
+
+        if ($followUp) {
+            if (! $this->send($run, $turn, $reply)) {
+                $turn->forceFill(['handoff_reason' => 'follow_up_denied']);
+
+                return $this->finish($turn, $started, 'skipped');
+            }
+            if ($run->conversation !== null) {
+                ConversationEvent::record($run->conversation->workspace_id, $run->conversation->id, 'follow_up', 'ai', ['turn' => $turn->publicId()]);
+            }
 
             return $this->finish($turn, $started, null);
         }

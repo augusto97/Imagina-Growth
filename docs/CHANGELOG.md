@@ -1,5 +1,25 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-02 — Versión 0.10.0: el estudio del agente con IA
+
+Se instala con el botón de actualizar; la migración nueva corre sola (columnas opcionales: sin tocar nada, el agente
+sigue como antes). Sin cambios en el contrato de eventos.
+
+En Conversaciones → Agente con IA, ahora un estudio por secciones (inteligencia.md §6.7, modulos.md M11):
+- **Resumen:** cuántos chats atendió, cuántos resolvió sin tu equipo, por qué pasó los demás, cuánto vendió, qué tan
+  rápido responde, cuánto cuesta y qué falta enseñarle.
+- **Personalidad:** nombre, avatar, estilo (cercano, profesional, alegre o directo), tú o usted, emojis, largo de los
+  mensajes y saludo propio, con una vista previa.
+- **Instrucciones y habilidades:** tus reglas en tus palabras (mandan las reglas de seguridad) y qué puede hacer:
+  buscar productos, armar carritos, consultar pedidos y puntos, agendar, calificar y leer tus documentos. Lo que
+  apagues no lo hace; sin carritos, la venta pasa a tu equipo.
+- **Seguimiento automático:** si el cliente deja de responder, la IA retoma la conversación (1 a 20 horas después, una
+  o dos veces, de día, y solo si hace falta).
+- **Corregir y enseñar:** en la revisión, escribe lo que debió responder y queda en «Lo que sabe»; lo usa desde el
+  siguiente mensaje.
+- Lo de antes (lo que sabe, cuándo atiende y cuándo pasa el chat, la prueba en vivo y la revisión) queda en sus
+  secciones; los enlaces de antes siguen sirviendo.
+
 ## 2026-12-02 — Versión 0.9.0: una bandeja para trabajar todo el día
 
 Se instala con el botón de actualizar; sin migraciones ni cambios en el contrato de eventos.

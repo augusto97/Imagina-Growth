@@ -31,8 +31,18 @@ final class ReplyStyle
         'como modelo de lenguaje', 'como inteligencia artificial',
     ];
 
+    /** El largo máximo según la personalidad (0.10.0): mensajes cortos, normales o detallados. */
+    public static function maxChars(string $length): int
+    {
+        return match ($length) {
+            'detailed' => 1100,
+            'normal' => 850,
+            default => self::MAX_CHARS,
+        };
+    }
+
     /** @return list<string> `leak:<frase>` y `long` */
-    public static function issues(string $reply): array
+    public static function issues(string $reply, int $maxChars = self::MAX_CHARS): array
     {
         $plain = ' '.Str::lower(Str::ascii($reply)).' ';
         $issues = [];
@@ -42,7 +52,7 @@ final class ReplyStyle
             }
         }
         $withoutLinks = (string) preg_replace('~https?://\S+~u', '', $reply);
-        if (mb_strlen(trim($withoutLinks)) > self::MAX_CHARS) {
+        if (mb_strlen(trim($withoutLinks)) > $maxChars) {
             $issues[] = 'long';
         }
 

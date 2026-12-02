@@ -15,6 +15,9 @@ Route::post('agent/sandbox', [AgentSettingsController::class, 'sandbox'])->middl
 Route::get('agent/review', [AgentReviewController::class, 'index']);
 Route::get('agent/turns/{turn}', [AgentReviewController::class, 'show'])->where('turn', 'agt_[0-9A-Z]{26}');
 Route::put('agent/turns/{turn}/review', [AgentReviewController::class, 'review'])->where('turn', 'agt_[0-9A-Z]{26}');
+// El estudio del agente (0.10.0): desempeño y «Corregir y enseñar».
+Route::get('agent/performance', [AgentReviewController::class, 'performance']);
+Route::post('agent/turns/{turn}/teach', [AgentReviewController::class, 'teach'])->where('turn', 'agt_[0-9A-Z]{26}')->middleware('throttle:30,1');
 
 // «Lo que sabe» el agente (0.5.0, M11, inteligencia.md §6.8): ficha del negocio, biblioteca y preguntas sin responder.
 Route::get('agent/knowledge', [KnowledgeController::class, 'show']);

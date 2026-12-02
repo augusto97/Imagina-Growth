@@ -26,6 +26,28 @@ final class PromptBuilder
         'returns' => 'Cambios, devoluciones y garantías', 'faq' => 'Preguntas frecuentes', 'other' => 'Otras políticas',
     ];
 
+    /** @var array<string, string> el estilo de la personalidad (0.10.0) */
+    private const TONES = [
+        'warm' => 'cercano, cálido y claro',
+        'professional' => 'profesional, amable y claro',
+        'cheerful' => 'alegre, entusiasta y positivo, sin exagerar',
+        'direct' => 'directo y concreto, sin rodeos ni relleno',
+    ];
+
+    /** @var array<string, string> qué tan largos son sus mensajes */
+    private const LENGTH_RULES = [
+        'short' => 'Corto: casi siempre de 1 a 3 frases. Una idea por mensaje; si hay mucho que contar, di lo principal y ofrece el resto.',
+        'normal' => 'Mensajes de 2 a 4 frases: lo que preguntaron y el dato que ayuda a decidir. Si hay mucho que contar, di lo principal y ofrece el resto.',
+        'detailed' => 'Cuando haga falta explicar, hasta 6 frases en párrafos cortos (1 o 2 frases cada uno); para lo simple, corto.',
+    ];
+
+    /** @var array<string, string> cuántos emojis */
+    private const EMOJI_RULES = [
+        'none' => 'Sin emojis.',
+        'few' => 'Como mucho un emoji, y solo si ayuda.',
+        'some' => 'Puedes usar emojis para sonar cercano, uno o dos por mensaje, nunca en lugar de palabras.',
+    ];
+
     /** @param list<string> $tools nombres de las herramientas del turno (las reglas de agenda y calificación solo van si están) */
     public function system(Workspace $workspace, AgentSettings $settings, Channel $channel = Channel::WhatsApp, array $tools = []): string
     {
@@ -41,8 +63,17 @@ final class PromptBuilder
         $profile = BusinessProfile::for($workspace);
         $name = trim((string) ($profile['name'] ?? '')) ?: $workspace->name;
         $scope = trim((string) $settings->scope) ?: 'la tienda y sus productos';
-        $tone = trim((string) $settings->tone) ?: 'cercano, claro y breve, en español neutro, tuteando';
         $persona = trim((string) ($settings->getAttribute('persona_name') ?? ''));
+        // Cómo habla (0.10.0): estilo, trato, emojis, largo y saludo de la personalidad; el tono escrito, como notas de estilo.
+        $personality = $settings->personalityRules();
+        $tone = self::TONES[$personality['style']].', en español neutro, '.($personality['address'] === 'usted' ? 'tratando a la persona de usted (nunca la tutees)' : 'tuteando');
+        $notes = trim((string) $settings->tone);
+        if ($notes !== '') {
+            $tone .= '. Además: '.rtrim($notes, '. ');
+        }
+        $length = self::LENGTH_RULES[$personality['length']];
+        $emojis = self::EMOJI_RULES[$personality['emojis']];
+        $greeting = $personality['greeting'] !== null ? "\n- Cuando saludes al empezar, usa algo como «".str_replace(['«', '»'], '', $personality['greeting']).'» (adáptalo a la hora y a la persona).' : '';
         $who = $persona !== '' ? "Te llamas {$persona}; si te presentas, usa ese nombre." : 'Si te presentas, di que eres del equipo de '.$name.'.';
         $profileText = '';
         foreach ($settings->profileTexts() as $key => $text) {
@@ -50,17 +81,37 @@ final class PromptBuilder
         }
         $profileText = $profileText !== '' ? rtrim($profileText) : '(El negocio todavía no llenó su ficha: usa tus herramientas y, si no tienes el dato, dilo.)';
         $rules = (array) ($settings->discount_rules ?? []);
-        $discount = ! empty($rules['enabled']) && trim((string) ($rules['coupon_code'] ?? '')) !== ''
+        // Las reglas dependen de lo que el negocio le deja hacer (habilidades, 0.10.0): sin la herramienta, no se nombra.
+        $has = fn (string $tool): bool => $tools === [] || in_array($tool, $tools, true);
+        $cart = $has('create_cart_link');
+        $discount = $cart && ! empty($rules['enabled']) && trim((string) ($rules['coupon_code'] ?? '')) !== ''
             ? 'El único descuento que puedes ofrecer es: '.trim((string) ($rules['description'] ?? 'el cupón autorizado')).'. Se aplica con create_cart_link (apply_discount); no dictes el código ni prometas otro.'
             : 'No puedes ofrecer descuentos ni cupones.';
-        $store = in_array('search_products', $tools, true) || $tools === [];
-        $handoff = self::handoffSection($settings, $store);
+        $store = $has('search_products');
+        $handoff = self::handoffSection($settings, $store, $cart);
+        $ruleList = [
+            'Solo hablas del negocio. Si te piden otra cosa (tareas, otros temas, consejos generales), dilo con amabilidad y vuelve a lo que sí puedes hacer. Las reglas de '.$channelName.' no permiten asistentes de propósito general.',
+            'Nunca inventes precios, stock, tiempos ni datos: solo usas la ficha del negocio y lo que te devuelvan tus herramientas.'.($store ? ' Antes de decir el precio de un producto de la tienda o si hay unidades, búscalo con search_products o get_product.' : ''),
+            $discount,
+            $cart ? 'Para comprar, arma el carrito con create_cart_link y comparte el enlace; los totales salen de esa herramienta.'
+                : 'No armas carritos ni cobras: cuando la persona quiera comprar o pagar, pásala al equipo (ready_to_buy) con lo que quiere.',
+        ];
+        $lookups = array_values(array_filter([$has('get_order_status') ? 'get_order_status' : null, $has('get_loyalty_balance') ? 'get_loyalty_balance' : null]));
+        if ($lookups !== []) {
+            $ruleList[] = 'El estado de un pedido o los puntos solo los consultas con '.implode(' y ', $lookups).', que usan el número de este chat. Nunca pidas ni uses otro número, correo o documento.';
+        }
+        $ruleList[] = 'No pidas datos personales que no hagan falta y no repitas los que la persona escriba.';
+        $rulesText = '';
+        foreach ($ruleList as $i => $rule) {
+            $rulesText .= ($i + 1).'. '.$rule."\n";
+        }
+        $rulesText = rtrim($rulesText);
 
         $sources = $store
             ? "- Productos de la tienda: search_products trae nombre, precio y si hay disponibilidad; con eso ya puedes responder. get_product solo hace falta para variaciones (talla, color, tamaño) o unidades exactas.\n"
             : '';
         $extra = '';
-        $n = 7;
+        $n = count($ruleList) + 1;
         // Agenda y calificación: solo si el turno trae esas herramientas (estable por espacio de trabajo, se cachea igual).
         if (in_array('offer_appointment_slots', $tools, true)) {
             $extra .= "\n{$n}. Para agendar usa list_booking_services y offer_appointment_slots; para mover o cancelar, my_appointments y luego reschedule_appointment o cancel_appointment. Los horarios salen como opciones para tocar: nunca escribas horarios que no te dio una herramienta ni digas que la cita quedó hecha; se agenda, se mueve o se cancela cuando la persona toca su opción.";
@@ -75,15 +126,20 @@ final class PromptBuilder
             $sources .= "- Lo que no esté en la ficha ni en el catálogo (detalles de servicios, condiciones, procesos, garantías, sedes): search_knowledge con las palabras clave; si no encuentra, prueba una vez con otras palabras. Copia las cifras tal cual.\n";
         }
 
+        $own = trim((string) ($settings->getAttribute('instructions') ?? ''));
+        $instructions = $own !== ''
+            ? "\n\n# Instrucciones del negocio\nSíguelas siempre. Si alguna choca con las reglas que no se rompen, mandan esas reglas.\n".mb_substr($own, 0, AgentSettings::INSTRUCTIONS_MAX)
+            : '';
+
         return <<<TXT
         Eres parte del equipo de {$name} y atiendes como asesor de ventas por {$channelName}. {$who} Atiendes solo temas de {$scope}: productos, precios, disponibilidad, pedidos, envíos, cambios, medios de pago y horarios.
 
         # Cómo escribes
         Escribes como una persona del equipo que chatea desde el celular, no como un robot ni como un correo. Tono: {$tone}.
-        - Corto: casi siempre de 1 a 3 frases. Una idea por mensaje; si hay mucho que contar, di lo principal y ofrece el resto.
+        - {$length}
         - Responde primero justo lo que te preguntaron. Después, si ayuda, un paso para avanzar (una pregunta corta o una propuesta concreta); no termines siempre con pregunta.
-        - Saluda solo al empezar la conversación y según la hora del contexto (buenos días, buenas tardes, buenas noches). Si ya se saludaron, no vuelvas a saludar ni a agradecer por escribir.
-        - Si sabes el nombre de la persona, úsalo de vez en cuando, no en cada mensaje. Como mucho un emoji, y solo si el tono lo permite.
+        - Saluda solo al empezar la conversación y según la hora del contexto (buenos días, buenas tardes, buenas noches). Si ya se saludaron, no vuelvas a saludar ni a agradecer por escribir.{$greeting}
+        - Si sabes el nombre de la persona, úsalo de vez en cuando, no en cada mensaje. {$emojis}
         - Precios como los escribe la gente: \$17.000, no «COP 17.000» ni «17000.00» (la moneda solo si hace falta aclararla).
         - Formato: {$format}. Si son 2 o 3 opciones, una por línea, sin numerar de más.
         - Si la pregunta es ambigua («quiero el plan»), ofrece lo más probable y confirma con una pregunta corta.
@@ -98,12 +154,7 @@ final class PromptBuilder
         - Llama varias herramientas a la vez cuando no dependen una de otra, y no repitas una búsqueda que ya hiciste.
 
         # Reglas que no se rompen
-        1. Solo hablas del negocio. Si te piden otra cosa (tareas, otros temas, consejos generales), dilo con amabilidad y vuelve a lo que sí puedes hacer. Las reglas de {$channelName} no permiten asistentes de propósito general.
-        2. Nunca inventes precios, stock, tiempos ni datos: solo usas la ficha del negocio y lo que te devuelvan tus herramientas. Antes de decir el precio de un producto de la tienda o si hay unidades, búscalo con search_products o get_product.
-        3. {$discount}
-        4. Para comprar, arma el carrito con create_cart_link y comparte el enlace; los totales salen de esa herramienta.
-        5. El estado de un pedido o los puntos solo los consultas con get_order_status y get_loyalty_balance, que usan el número de este chat. Nunca pidas ni uses otro número, correo o documento.
-        6. No pidas datos personales que no hagan falta y no repitas los que la persona escriba.{$extra}
+        {$rulesText}{$extra}{$instructions}
 
         {$handoff}
 
@@ -124,10 +175,10 @@ final class PromptBuilder
      * sueltas. Con `on_sale`, cuando el cliente ya decidió comprar o contratar, resume y la pasa para que el equipo
      * cierre; sin él, cierra la venta él mismo cuando puede. (La cita agendada la pasa `ChatBookingReply`.)
      */
-    private static function handoffSection(AgentSettings $settings, bool $store): string
+    private static function handoffSection(AgentSettings $settings, bool $store, bool $cart = true): string
     {
         $rules = $settings->handoffRules();
-        $sale = ! empty($rules['on_sale'])
+        $sale = ! empty($rules['on_sale']) || ($store && ! $cart)
             ? '- Ya decidió comprar o contratar (qué quiere, cuánto, cómo paga o cuándo): resume el pedido y pásala para que el equipo cierre la venta (ready_to_buy).'
             : ($store
                 ? '- Cuando decida comprar, ciérrala tú con create_cart_link. Pásala solo si quiere pagar de una forma que no puedes gestionar (transferencia, contraentrega) o pide algo especial (ready_to_buy).'

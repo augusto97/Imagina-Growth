@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Intelligence\Ai\Agent\Queries;
+
+use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Knowledge\Models\KnowledgeGap;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Workspaces\Models\Workspace;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * El desempeño del agente con IA en el estudio (0.10.0, «Resumen»): cuántos chats atendió, cuántos resolvió sin pasar
+ * a una persona, por qué pasó los demás, cuánto vendió (carritos que armó y se pagaron), cuánto tardó, cuánto costó y qué
+ * falta enseñarle (respuestas marcadas y preguntas sin responder). Solo turnos reales (sin «Pruébalo»).
+ */
+final class AgentPerformance
+{
+    /** @return array<string, mixed> */
+    public function handle(Workspace $workspace, int $days): array
+    {
+        $from = now()->subDays($days)->startOfDay();
+        $live = fn () => AgentTurn::query()->where('is_test', false)->where('created_at', '>=', $from);
+        $byStatus = $live()->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status')->map(fn ($v) => (int) $v)->all();
+        $attended = $live()->whereNotNull('conversation_id')->whereIn('status', ['replied', 'handoff', 'suggested'])->distinct()->pluck('conversation_id')->all();
+        $handed = ConversationEvent::query()->where('kind', 'handoff')->where('actor', 'ai')->where('created_at', '>=', $from)->get(['conversation_id', 'data']);
+        $handedIds = array_values(array_unique(array_merge($handed->pluck('conversation_id')->map(fn ($v) => (string) $v)->all(),
+            $live()->where('status', 'handoff')->whereNotNull('conversation_id')->distinct()->pluck('conversation_id')->map(fn ($v) => (string) $v)->all())));
+        $attendedIds = array_values(array_map('strval', $attended));
+        $alone = count(array_diff($attendedIds, $handedIds));
+        $reasons = [];
+        foreach ($handed as $e) {
+            $reason = (string) ($e->data['reason'] ?? 'other');
+            $reasons[$reason] = ($reasons[$reason] ?? 0) + 1;
+        }
+        arsort($reasons);
+        $sales = DB::table('carts as c')->join('orders as o', 'o.id', '=', 'c.recovered_order_id')
+            ->where('c.workspace_id', $workspace->id)->where('c.token', 'like', 'agent\_%')->where('c.created_at', '>=', $from)
+            ->selectRaw('count(*) as orders, coalesce(sum(o.total_ws), 0) as revenue')->first();
+        $stats = $live()->toBase()->selectRaw('coalesce(sum(cost_usd), 0) as cost, avg(case when status = \'replied\' then latency_ms end) as latency, sum(flagged) as flagged')->first();
+        $reviews = $live()->whereNotNull('review_status')->selectRaw('review_status, count(*) as c')->groupBy('review_status')->pluck('c', 'review_status')->map(fn ($v) => (int) $v)->all();
+        $daily = $live()->toBase()->selectRaw("DATE(created_at) as d, sum(status = 'replied') as replied, sum(status = 'handoff') as handoffs")
+            ->groupBy('d')->orderBy('d')->get()->map(fn ($r) => ['date' => (string) $r->d, 'replied' => (int) $r->replied, 'handoffs' => (int) $r->handoffs])->values()->all();
+        $personal = ContactRelationship::nonBusinessIds();
+        $followUps = ConversationEvent::query()->where('kind', 'follow_up')->where('created_at', '>=', $from)
+            ->whereNotIn('conversation_id', Conversation::query()->whereIn('contact_id', $personal)->select('id'))->count();
+
+        return [
+            'days' => $days,
+            'conversations' => count($attendedIds),
+            'resolved_alone' => $alone,
+            'resolved_rate' => $attendedIds !== [] ? round($alone / count($attendedIds), 4) : null,
+            'handoffs' => count($handedIds),
+            'handoff_reasons' => array_map(fn (string $reason, int $count) => ['reason' => $reason, 'count' => $count], array_keys($reasons), array_values($reasons)),
+            'replies' => $byStatus['replied'] ?? 0,
+            'suggestions' => $byStatus['suggested'] ?? 0,
+            'failed' => ($byStatus['failed'] ?? 0) + ($byStatus['blocked'] ?? 0),
+            'follow_ups' => $followUps,
+            'sales' => ['orders' => (int) ($sales->orders ?? 0), 'revenue' => number_format((float) ($sales->revenue ?? 0), 2, '.', ''), 'currency' => $workspace->currency],
+            'avg_latency_ms' => $stats?->latency !== null ? (int) round((float) $stats->latency) : null,
+            'cost_usd' => round((float) ($stats->cost ?? 0), 4),
+            'flagged' => (int) ($stats->flagged ?? 0),
+            'reviews' => ['ok' => $reviews['ok'] ?? 0, 'wrong' => $reviews['wrong'] ?? 0, 'needs_fix' => $reviews['needs_fix'] ?? 0],
+            'gaps_open' => KnowledgeGap::query()->where('status', 'open')->count(),
+            'daily' => $daily,
+        ];
+    }
+}

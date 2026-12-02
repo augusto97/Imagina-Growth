@@ -28,7 +28,8 @@
             "suggested": "Sugerencia",
             "handoff": "Pasó a una persona",
             "blocked": "No respondió",
-            "failed": "Error"
+            "failed": "Error",
+            "skipped": "Seguimiento omitido"
         },
         "reasons": {
             "keyword": "pidió una persona",
@@ -50,7 +51,11 @@
             "needs_person": "necesita a una persona",
             "sensitive": "tema delicado",
             "qualified_owner": "cliente calificado",
-            "qualified_seller": "cliente calificado"
+            "qualified_seller": "cliente calificado",
+            "other": "otro motivo",
+            "follow_up_skipped": "seguimiento omitido",
+            "follow_up_unverified": "seguimiento con cifras sin respaldo",
+            "follow_up_denied": "no se pudo enviar el seguimiento"
         },
         "tools": {
             "search_products": "Buscar productos",
@@ -595,6 +600,263 @@
                 "newContacts": "Solo a contactos nuevos.",
                 "assist": "Te deja cada respuesta lista en la bandeja; tú decides si la envías."
             }
+        },
+        "studio": {
+            "navLabel": "Secciones del agente",
+            "sections": {
+                "resumen": {
+                    "title": "Resumen",
+                    "hint": "Cómo le va",
+                    "description": "Lo que hizo tu agente: cuántos chats atendió, cuántos resolvió sin tu equipo, por qué pasó los demás y cuánto vendió."
+                },
+                "personalidad": {
+                    "title": "Personalidad",
+                    "hint": "Nombre, avatar y forma de hablar",
+                    "description": "Quién es tu agente y cómo habla: su nombre, su avatar, el estilo, si tutea o trata de usted, los emojis y el largo de sus mensajes."
+                },
+                "conocimiento": {
+                    "title": "Lo que sabe",
+                    "hint": "Ficha, documentos y preguntas",
+                    "description": "La información de tu negocio que usa para responder: la ficha, tus documentos y páginas, y las preguntas que no supo responder."
+                },
+                "instrucciones": {
+                    "title": "Instrucciones y habilidades",
+                    "hint": "Reglas propias y qué puede hacer",
+                    "description": "Lo que le pides siempre (tus reglas) y lo que puede hacer en el chat: buscar productos, armar carritos, consultar pedidos, agendar y más."
+                },
+                "atencion": {
+                    "title": "Cuándo atiende",
+                    "hint": "Horarios y traspaso",
+                    "description": "Cuándo responde, a quién, cuándo vuelve después de que tu equipo escribe y cuándo pasa el chat a una persona."
+                },
+                "seguimiento": {
+                    "title": "Seguimiento",
+                    "hint": "Retomar chats sin respuesta",
+                    "description": "Si el cliente deja de responder, tu agente retoma la conversación con un mensaje corto para no perder la venta."
+                },
+                "probar": {
+                    "title": "Pruébalo",
+                    "hint": "Chatea con tu agente",
+                    "description": "Escríbele como si fueras un cliente y mira qué respondería, qué consultó y cuándo pasaría el chat a tu equipo. No se envía nada a nadie."
+                },
+                "revision": {
+                    "title": "Revisión y entrenamiento",
+                    "hint": "Corrige y enséñale",
+                    "description": "Lo que respondió en los chats. Marca lo que estuvo mal y enséñale la respuesta correcta: la usa desde el siguiente mensaje."
+                }
+            },
+            "overview": {
+                "period": "Periodo",
+                "days_one": "{{count}} día",
+                "days_other": "{{count}} días",
+                "emptyTitle": "Tu agente todavía no ha atendido chats en este periodo",
+                "emptyBody": "Prende el agente y pruébalo: aquí verás cuántos chats resuelve solo, cuánto vende y qué le falta saber.",
+                "tryIt": "Probar el agente",
+                "conversations": "Chats atendidos",
+                "replies_one": "{{count}} respuesta enviada",
+                "replies_other": "{{count}} respuestas enviadas",
+                "resolved": "Resueltos sin tu equipo",
+                "resolvedHint_one": "{{count}} chat sin pasar a una persona",
+                "resolvedHint_other": "{{count}} chats sin pasar a una persona",
+                "sales": "Ventas del agente",
+                "orders_one": "{{count}} pedido pagado con su carrito",
+                "orders_other": "{{count}} pedidos pagados con sus carritos",
+                "speed": "Tiempo de respuesta",
+                "speedHint": "Promedio desde que llega el mensaje",
+                "cost": "Costo de la IA: US$ {{amount}}",
+                "reasonsTitle": "Por qué pasó chats a tu equipo",
+                "reasonsHelp_one": "{{count}} chat pasado a una persona en el periodo.",
+                "reasonsHelp_other": "{{count}} chats pasados a una persona en el periodo.",
+                "noHandoffs": "No pasó ningún chat a tu equipo en este periodo.",
+                "improveTitle": "Para que responda mejor",
+                "improveHelp": "Lo que le falta saber y lo que conviene revisar.",
+                "gaps_one": "{{count}} pregunta que no supo responder",
+                "gaps_other": "{{count}} preguntas que no supo responder",
+                "flagged_one": "{{count}} respuesta marcada para revisar",
+                "flagged_other": "{{count}} respuestas marcadas para revisar",
+                "followUps_one": "{{count}} seguimiento enviado",
+                "followUps_other": "{{count}} seguimientos enviados",
+                "answer": "Responder",
+                "review": "Revisar",
+                "configure": "Configurar"
+            },
+            "personality": {
+                "identityTitle": "Identidad",
+                "identityHelp": "Cómo se presenta y cómo aparece en la bandeja.",
+                "avatar": "Avatar",
+                "noAvatar": "Sin avatar",
+                "styleTitle": "Forma de hablar",
+                "styleHelp": "Elige el estilo que más se parece a como atiende tu negocio.",
+                "styles": {
+                    "warm": "Cercano",
+                    "professional": "Profesional",
+                    "cheerful": "Alegre",
+                    "direct": "Directo"
+                },
+                "stylesHelp": {
+                    "warm": "Cálido y claro, como un buen vendedor de confianza.",
+                    "professional": "Amable y formal, ideal para salud, legal o servicios.",
+                    "cheerful": "Entusiasta y positivo, para marcas juveniles.",
+                    "direct": "Al grano, sin rodeos: respuestas concretas."
+                },
+                "address": "Trato",
+                "addresses": {
+                    "tu": "Tú",
+                    "usted": "Usted"
+                },
+                "emojis": "Emojis",
+                "emojiLevels": {
+                    "none": "Ninguno",
+                    "few": "Pocos",
+                    "some": "Algunos"
+                },
+                "length": "Mensajes",
+                "lengths": {
+                    "short": "Cortos",
+                    "normal": "Normales",
+                    "detailed": "Detallados"
+                },
+                "wordsTitle": "Sus palabras",
+                "wordsHelp": "Opcional: un saludo propio y notas de estilo.",
+                "greeting": "Saludo al empezar",
+                "greetingPlaceholder": "Ej.: ¡Hola! Bienvenido a {{name}} 👋",
+                "notes": "Notas de estilo",
+                "notesPlaceholder": "Ej.: usa palabras sencillas y no digas «estimado cliente»",
+                "notesHelp": "Detalles de cómo hablar que no cubren las opciones de arriba.",
+                "previewTitle": "Así suena",
+                "previewHelp": "Una muestra con lo que elegiste.",
+                "previewCustomer": "Hola, ¿qué precio tiene la limpieza dental?",
+                "previewName": "Tu agente",
+                "previewNote": "Es un ejemplo escrito: en «Pruébalo» ves las respuestas reales de tu agente."
+            },
+            "preview": {
+                "greeting": {
+                    "tu": "¡Hola! Gracias por escribir a {{business}}.",
+                    "usted": "¡Buen día! Gracias por comunicarse con {{business}}."
+                },
+                "intro": {
+                    "tu": "Soy {{name}}.",
+                    "usted": "Le saluda {{name}}."
+                },
+                "body": {
+                    "warm": {
+                        "tu": "La limpieza está en $120.000 y dura unos 40 minutos. ¿Te gustaría agendarla esta semana?",
+                        "usted": "La limpieza está en $120.000 y dura unos 40 minutos. ¿Le gustaría agendarla esta semana?"
+                    },
+                    "professional": {
+                        "tu": "La limpieza dental tiene un valor de $120.000 e incluye la revisión. ¿Quieres que te ayude a agendar?",
+                        "usted": "La limpieza dental tiene un valor de $120.000 e incluye la revisión. ¿Desea que le ayude a agendar?"
+                    },
+                    "cheerful": {
+                        "tu": "¡Claro! La limpieza vale $120.000 y sales con la sonrisa renovada. ¿Te agendo?",
+                        "usted": "¡Con gusto! La limpieza vale $120.000 y sale con la sonrisa renovada. ¿Le agendo?"
+                    },
+                    "direct": {
+                        "tu": "Limpieza: $120.000, 40 minutos. ¿Agendamos?",
+                        "usted": "Limpieza: $120.000, 40 minutos. ¿Le agendo?"
+                    }
+                },
+                "extra": {
+                    "normal": {
+                        "tu": "Tenemos espacios el jueves y el viernes.",
+                        "usted": "Tenemos espacios el jueves y el viernes."
+                    },
+                    "detailed": {
+                        "tu": "Incluye revisión, limpieza con ultrasonido y pulido. Tenemos espacios el jueves y el viernes en la tarde, y puedes pagar con tarjeta, PSE o Nequi.",
+                        "usted": "Incluye revisión, limpieza con ultrasonido y pulido. Tenemos espacios el jueves y el viernes en la tarde, y puede pagar con tarjeta, PSE o Nequi."
+                    }
+                }
+            },
+            "instructions": {
+                "title": "Tus instrucciones",
+                "help": "Lo que tu agente debe hacer o evitar siempre, en tus palabras. Una idea por línea.",
+                "placeholder": "Ej.:\nOfrece siempre la valoración gratis.\nNunca prometas entregas el mismo día.\nSi preguntan por compras al por mayor, pasa el chat al equipo.",
+                "rulesWin": "Las reglas de seguridad mandan: nunca inventará precios ni datos, aunque se lo pidas.",
+                "count": "{{count}} de {{max}} caracteres",
+                "examplesTitle": "Ideas para empezar",
+                "examples": {
+                    "valuation": "Ofrece siempre la valoración gratis.",
+                    "deliveryTimes": "Nunca prometas tiempos de entrega exactos.",
+                    "wholesale": "Si preguntan por ventas al por mayor, pasa el chat al equipo.",
+                    "competition": "No hables de la competencia.",
+                    "city": "Pide la ciudad antes de dar el costo del envío.",
+                    "transfers": "Recuerda que los pagos por transferencia se confirman en horario de oficina."
+                }
+            },
+            "skills": {
+                "title": "Habilidades",
+                "help": "Apaga lo que no quieras que haga. Lo apagado no se le ofrece y, si se lo piden, pasa el chat a tu equipo.",
+                "items": {
+                    "products": {
+                        "title": "Buscar productos, precios y stock",
+                        "help": "Consulta la tienda en vivo antes de dar un precio o decir si hay unidades."
+                    },
+                    "cart": {
+                        "title": "Armar carritos y enlaces de pago",
+                        "help": "Deja el carrito listo para que el cliente pague. Apagado, pasa la venta a tu equipo."
+                    },
+                    "orders": {
+                        "title": "Consultar pedidos",
+                        "help": "Dice el estado de un pedido del número de ese chat."
+                    },
+                    "loyalty": {
+                        "title": "Consultar puntos",
+                        "help": "Dice cuántos puntos tiene el cliente de ese chat."
+                    },
+                    "booking": {
+                        "title": "Agendar, mover y cancelar citas",
+                        "help": "Ofrece los horarios libres de tu agenda para que el cliente elija."
+                    },
+                    "qualification": {
+                        "title": "Calificar leads",
+                        "help": "Hace tus preguntas de calificación de forma natural y guarda las respuestas."
+                    },
+                    "knowledge": {
+                        "title": "Buscar en tus documentos",
+                        "help": "Lee tus documentos y páginas cuando la ficha no tiene el dato."
+                    }
+                },
+                "handoffTitle": "Pasar el chat a una persona",
+                "handoffHelp": "Cuando hace falta alguien de tu equipo: no se puede apagar.",
+                "always": "Siempre"
+            },
+            "followUp": {
+                "enable": "Retomar los chats sin respuesta",
+                "enableHelp": "Si el cliente deja de responder después de un mensaje de tu agente, este le escribe un mensaje corto para retomar.",
+                "after": "Escribir después de",
+                "hours_one": "{{count}} hora sin respuesta",
+                "hours_other": "{{count}} horas sin respuesta",
+                "max": "Cuántas veces como máximo",
+                "times_one": "{{count}} vez",
+                "times_other": "{{count}} veces",
+                "rules": {
+                    "ai": "Solo en chats que atiende la IA: si alguien de tu equipo escribió, no se mete.",
+                    "daytime": "Solo de día en tu negocio, de 8:00 a. m. a 8:00 p. m.",
+                    "window": "En WhatsApp oficial, solo dentro de las 24 horas que permite Meta.",
+                    "decides": "La IA decide si hace falta: si el cliente ya se despidió, compró o dijo que no, no escribe.",
+                    "stops": "No insiste más de lo que elijas: cuando el cliente responde, vuelve a empezar."
+                },
+                "exampleTitle": "Ejemplo",
+                "exampleBefore": "La limpieza está en $120.000. ¿Te la agendo para esta semana?",
+                "exampleGap_one": "{{count}} hora después, sin respuesta",
+                "exampleGap_other": "{{count}} horas después, sin respuesta",
+                "exampleAfter": "¡Hola de nuevo! ¿Pudiste revisarlo? Si quieres te muestro los horarios libres del jueves 😊",
+                "costNote": "Cada seguimiento es una respuesta más de la IA (consume como un mensaje normal)."
+            },
+            "on": "Prendido",
+            "off": "Apagado"
+        },
+        "teach": {
+            "open": "Corregir y enseñar",
+            "title": "Enséñale la respuesta correcta",
+            "help": "Queda en «Lo que sabe» como pregunta frecuente: la usa desde el siguiente mensaje. Escríbela como la diría tu equipo.",
+            "question": "Lo que preguntó el cliente",
+            "answer": "Lo que debió responder",
+            "answerPlaceholder": "Ej.: La limpieza vale $120.000 e incluye la revisión. Atendemos de lunes a sábado.",
+            "cancel": "Cancelar",
+            "save": "Guardar y enseñar",
+            "saved": "Listo: tu agente ya lo sabe.",
+            "done": "Ya le enseñaste la respuesta correcta: quedó en «Lo que sabe»."
         }
     }
 }

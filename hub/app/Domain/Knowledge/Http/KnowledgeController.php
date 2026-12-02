@@ -298,7 +298,7 @@ final class KnowledgeController
         return Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first();
     }
 
-    private static function sourcesLimitMessage(int $max): string
+    public static function sourcesLimitMessage(int $max): string
     {
         return __('Llegaste al tope de :max fuentes de tu plan. Borra las que no uses o junta varias en un solo documento.', ['max' => $max]);
     }

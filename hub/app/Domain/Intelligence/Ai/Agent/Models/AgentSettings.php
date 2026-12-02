@@ -30,6 +30,11 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $attention cuándo y a quién atiende (0.8.0): when, wait_minutes, instant_out_of_hours, who,
  *                                                resume_hours (`attentionRules()` con los valores por defecto)
  * @property array<string, mixed>|null $discount_rules enabled, coupon_code, min_subtotal, description
+ * @property array<string, mixed>|null $personality cómo habla (0.10.0): style, address, emojis, length, greeting (`personalityRules()`)
+ * @property string|null $avatar el emoji con el que aparece en la bandeja y el estudio (0.10.0)
+ * @property string|null $instructions instrucciones propias del negocio (0.10.0)
+ * @property array<string, bool>|null $skills qué puede hacer (0.10.0, SKILLS); null: todo
+ * @property array<string, mixed>|null $follow_up seguimiento cuando el cliente deja de responder (0.10.0): enabled, after_hours, max
  * @property int $max_steps
  * @property string|null $updated_by
  */
@@ -53,6 +58,36 @@ class AgentSettings extends Model
     /** Partes de la ficha, en el orden en que las lee el agente. */
     public const PROFILE_KEYS = ['about', 'offer', 'shipping', 'hours', 'contact', 'payment_methods', 'returns', 'faq', 'other'];
 
+    /** Cómo habla (0.10.0): estilo, trato, emojis y largo de los mensajes. */
+    public const STYLES = ['warm', 'professional', 'cheerful', 'direct'];
+
+    public const ADDRESS = ['tu', 'usted'];
+
+    public const EMOJIS = ['none', 'few', 'some'];
+
+    public const LENGTHS = ['short', 'normal', 'detailed'];
+
+    /**
+     * Habilidades que se pueden apagar (0.10.0) y las herramientas de cada una. Pasar el chat a una persona siempre está.
+     *
+     * @var array<string, list<string>>
+     */
+    public const SKILLS = [
+        'products' => ['search_products', 'get_product'],
+        'cart' => ['create_cart_link'],
+        'orders' => ['get_order_status'],
+        'loyalty' => ['get_loyalty_balance'],
+        'booking' => ['list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'cancel_appointment', 'book_appointment'],
+        'qualification' => ['get_qualification', 'save_qualification_answer'],
+        'knowledge' => ['search_knowledge'],
+    ];
+
+    /** Horas sin respuesta del cliente para el seguimiento automático (0.10.0). */
+    public const FOLLOW_UP_HOURS = [1, 2, 4, 8, 12, 20];
+
+    /** Tope de las instrucciones propias. */
+    public const INSTRUCTIONS_MAX = 2000;
+
     protected $table = 'ai_agent_settings';
 
     protected $primaryKey = 'workspace_id';
@@ -61,7 +96,8 @@ class AgentSettings extends Model
 
     protected $keyType = 'string';
 
-    protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'policies', 'profile', 'handoff_rules', 'attention', 'discount_rules', 'max_steps', 'updated_by'];
+    protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'personality', 'avatar', 'instructions', 'skills', 'policies', 'profile',
+        'handoff_rules', 'attention', 'follow_up', 'discount_rules', 'max_steps', 'updated_by'];
 
     protected function casts(): array
     {
@@ -71,6 +107,9 @@ class AgentSettings extends Model
             'profile' => 'array',
             'handoff_rules' => 'array',
             'attention' => 'array',
+            'personality' => 'array',
+            'skills' => 'array',
+            'follow_up' => 'array',
             'discount_rules' => 'array',
             'max_steps' => 'integer',
         ];
@@ -122,6 +161,63 @@ class AgentSettings extends Model
             'instant_out_of_hours' => (bool) $a['instant_out_of_hours'],
             'who' => in_array($a['who'], self::WHO, true) ? (string) $a['who'] : 'everyone',
             'resume_hours' => $resume === null ? null : max(1, min(168, (int) $resume)),
+        ];
+    }
+
+    /**
+     * Cómo habla, con los valores por defecto (cercano, tuteando, como mucho un emoji, mensajes cortos).
+     *
+     * @return array{style: string, address: string, emojis: string, length: string, greeting: string|null}
+     */
+    public function personalityRules(): array
+    {
+        $p = (array) ($this->personality ?? []);
+        $pick = fn (string $key, array $allowed, string $default): string => in_array($p[$key] ?? null, $allowed, true) ? (string) $p[$key] : $default;
+        $greeting = trim((string) ($p['greeting'] ?? ''));
+
+        return [
+            'style' => $pick('style', self::STYLES, 'warm'),
+            'address' => $pick('address', self::ADDRESS, 'tu'),
+            'emojis' => $pick('emojis', self::EMOJIS, 'few'),
+            'length' => $pick('length', self::LENGTHS, 'short'),
+            'greeting' => $greeting !== '' ? mb_substr($greeting, 0, 200) : null,
+        ];
+    }
+
+    /** @return array<string, bool> cada habilidad, prendida o apagada (sin guardar: todas prendidas) */
+    public function skillRules(): array
+    {
+        $saved = (array) ($this->skills ?? []);
+        $out = [];
+        foreach (array_keys(self::SKILLS) as $skill) {
+            $out[$skill] = ! array_key_exists($skill, $saved) || (bool) $saved[$skill];
+        }
+
+        return $out;
+    }
+
+    /** ¿Puede usar esta herramienta? (las de una habilidad apagada no se ofrecen; pasar a una persona, siempre) */
+    public function allowsTool(string $tool): bool
+    {
+        foreach (self::SKILLS as $skill => $tools) {
+            if (in_array($tool, $tools, true)) {
+                return $this->skillRules()[$skill];
+            }
+        }
+
+        return true;
+    }
+
+    /** @return array{enabled: bool, after_hours: int, max: int} el seguimiento automático, con los valores por defecto (apagado) */
+    public function followUpRules(): array
+    {
+        $f = (array) ($this->follow_up ?? []);
+        $hours = (int) ($f['after_hours'] ?? 4);
+
+        return [
+            'enabled' => (bool) ($f['enabled'] ?? false),
+            'after_hours' => in_array($hours, self::FOLLOW_UP_HOURS, true) ? $hours : 4,
+            'max' => max(1, min(2, (int) ($f['max'] ?? 1))),
         ];
     }
 

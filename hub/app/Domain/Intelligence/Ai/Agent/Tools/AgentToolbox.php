@@ -58,10 +58,15 @@ final class AgentToolbox
         private readonly KnowledgeRetriever $knowledge,
     ) {}
 
-    /** @return list<AiTool> */
+    /**
+     * Las herramientas del turno: las de las habilidades que el negocio dejó prendidas en el estudio del agente (0.10.0,
+     * `AgentSettings::allowsTool`). Pasar la conversación a una persona siempre está.
+     *
+     * @return list<AiTool>
+     */
     public function for(AgentRun $run): array
     {
-        return [
+        $tools = [
             $this->searchProducts($run),
             $this->getProduct($run),
             $this->getOrderStatus($run),
@@ -72,6 +77,8 @@ final class AgentToolbox
             ...$this->searchKnowledge($run),
             $this->handoff($run),
         ];
+
+        return array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name)));
     }
 
     /**

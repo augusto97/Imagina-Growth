@@ -1,5 +1,25 @@
 export type AgentMode = 'off' | 'assist' | 'auto';
 
+/** Cómo habla (0.10.0): estilo, trato, emojis, largo de los mensajes y un saludo opcional. */
+export interface AgentPersonality {
+    style: 'warm' | 'professional' | 'cheerful' | 'direct';
+    address: 'tu' | 'usted';
+    emojis: 'none' | 'few' | 'some';
+    length: 'short' | 'normal' | 'detailed';
+    greeting: string | null;
+}
+
+/** Qué puede hacer (0.10.0): cada habilidad prendida o apagada; pasar a una persona siempre está. */
+export const SKILLS = ['products', 'cart', 'orders', 'loyalty', 'booking', 'qualification', 'knowledge'] as const;
+export type AgentSkill = (typeof SKILLS)[number];
+
+/** Seguimiento cuando el cliente deja de responder (0.10.0). */
+export interface AgentFollowUp {
+    enabled: boolean;
+    after_hours: number;
+    max: number;
+}
+
 /**
  * Cuándo y a quién responde el agente (0.8.0): siempre al instante, si nadie del equipo responde en `wait_minutes` (y
  * fuera del horario al instante, con `instant_out_of_hours`) o solo fuera del horario; a todos o solo a los contactos
@@ -38,6 +58,12 @@ export interface AgentSettings {
     };
     /** Cuándo y a quién responde (0.8.0). */
     attention: AgentAttention;
+    /** El estudio (0.10.0). */
+    personality: AgentPersonality;
+    avatar: string | null;
+    instructions: string | null;
+    skills: Record<AgentSkill, boolean>;
+    follow_up: AgentFollowUp;
     discount_rules: { enabled: boolean; coupon_code: string | null; min_subtotal: number | string | null; description: string | null };
     max_steps: number;
     updated_at?: string | null;
@@ -59,7 +85,30 @@ export interface AgentSettingsResponse {
     services?: { qualification: { sets: number; active: number }; booking: { module: boolean; services: number } };
 }
 
-export type TurnStatus = 'replied' | 'suggested' | 'handoff' | 'blocked' | 'failed';
+/** `skipped`: un seguimiento que no hacía falta (0.10.0). */
+export type TurnStatus = 'replied' | 'suggested' | 'handoff' | 'blocked' | 'failed' | 'skipped';
+
+/** El desempeño del agente en el estudio (0.10.0, `GET agent/performance`). */
+export interface AgentPerformance {
+    days: number;
+    conversations: number;
+    resolved_alone: number;
+    resolved_rate: number | null;
+    handoffs: number;
+    handoff_reasons: { reason: string; count: number }[];
+    replies: number;
+    suggestions: number;
+    failed: number;
+    follow_ups: number;
+    sales: { orders: number; revenue: string; currency: string };
+    avg_latency_ms: number | null;
+    /** Solo para quien administra la bandeja. */
+    cost_usd: number | null;
+    flagged: number;
+    reviews: { ok: number; wrong: number; needs_fix: number };
+    gaps_open: number;
+    daily: { date: string; replied: number; handoffs: number }[];
+}
 
 export interface ToolCall {
     name: string;
@@ -100,6 +149,11 @@ export interface TurnDetail extends TurnRow {
     } | null;
     tokens_in: number;
     tokens_out: number;
+    /** Lo que preguntó el cliente y lo que respondió el agente (para «Corregir y enseñar», 0.10.0). */
+    customer_text?: string | null;
+    reply_text?: string | null;
+    /** La pregunta frecuente que se creó al corregirlo. */
+    taught_source?: string | null;
 }
 
 export interface ReviewSummary {

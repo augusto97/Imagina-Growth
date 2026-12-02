@@ -6,15 +6,26 @@ namespace App\Domain\Intelligence\Ai\Agent\Http;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
+use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
+use App\Domain\Knowledge\Http\KnowledgeController;
+use App\Domain\Knowledge\Support\KnowledgeLimits;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\Message;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
-/** Revisión del agente: turnos, marcados, traspasos y ventas (M11, inteligencia.md §6.7). */
+/**
+ * Revisión del agente: turnos, marcados, traspasos y ventas (M11, inteligencia.md §6.7). Desde 0.10.0 también el
+ * desempeño del estudio (`performance`) y «Corregir y enseñar» (`teach`): la respuesta correcta queda en la biblioteca
+ * del agente como pregunta frecuente y la usa desde el siguiente mensaje.
+ */
 final class AgentReviewController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
@@ -60,6 +71,72 @@ final class AgentReviewController
         ]);
     }
 
+    /** GET agent/performance?days=7|30|90 */
+    public function performance(Request $request, AgentPerformance $performance): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+        $days = (int) ($request->validate(['days' => ['nullable', 'integer', Rule::in([7, 30, 90])]])['days'] ?? 30);
+        $data = $performance->handle($this->current->get(), $days);
+        // El costo de la IA solo lo ve quien administra la bandeja.
+        if (! Gate::allows('ws.manageInbox')) {
+            $data['cost_usd'] = null;
+        }
+
+        return response()->json($data);
+    }
+
+    /**
+     * POST agent/turns/{turn}/teach {question?, answer}: lo que debió responder queda en «Lo que sabe» como pregunta
+     * frecuente (la pregunta, por defecto, es el mensaje del cliente) y el turno queda marcado como corregido.
+     */
+    public function teach(Request $request, string $turn, SaveKnowledgeSource $save, KnowledgeLimits $limits, RecordAuditLog $audit): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $ws = $this->current->get();
+        $t = AgentTurn::findByPublicId($turn) ?? abort(404);
+        $data = $request->validate(['question' => ['nullable', 'string', 'max:500'], 'answer' => ['required', 'string', 'max:5000']]);
+        $question = trim((string) ($data['question'] ?? '')) ?: (self::customerText($t) ?? '');
+        if ($question === '') {
+            throw ValidationException::withMessages(['question' => __('Escribe la pregunta del cliente que debe saber responder.')]);
+        }
+        if (! $limits->canAddSources($ws)) {
+            throw ValidationException::withMessages(['answer' => KnowledgeController::sourcesLimitMessage($limits->maxSources($ws))]);
+        }
+        $source = $save->create($ws, 'faq', ['question' => mb_substr($question, 0, 500), 'body' => trim((string) $data['answer'])], null, (string) $request->user()?->getAuthIdentifier());
+        $validation = (array) ($t->validation ?? []);
+        $validation['taught_source'] = $source->publicId();
+        $t->forceFill(['review_status' => 'wrong', 'flagged' => true, 'reviewed_by' => $request->user()?->getAuthIdentifier(), 'validation' => $validation])->save();
+        $audit->handle('agent.taught', null, ['turn' => $t->publicId(), 'source' => $source->publicId()], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
+
+        return response()->json(['id' => $t->publicId(), 'review_status' => $t->review_status, 'source' => ['id' => $source->publicId(), 'question' => $question]], 201);
+    }
+
+    /** La pregunta frecuente que se creó al corregir este turno, si la hay. */
+    private static function taughtSource(AgentTurn $t): ?string
+    {
+        $source = ((array) ($t->validation ?? []))['taught_source'] ?? null;
+
+        return is_string($source) ? $source : null;
+    }
+
+    /** Lo que respondió el agente: el mensaje que envió o la sugerencia. */
+    private static function replyText(AgentTurn $t): ?string
+    {
+        $message = $t->reply_message_id !== null ? Message::query()->find($t->reply_message_id) : null;
+        $text = $message !== null ? trim((string) (((array) $message->payload)['text'] ?? '')) : trim((string) ($t->suggestion ?? ''));
+
+        return $text !== '' ? $text : null;
+    }
+
+    /** El mensaje del cliente que atendió el turno (para proponerlo como pregunta al enseñar). */
+    private static function customerText(AgentTurn $t): ?string
+    {
+        $message = $t->inbound_message_id !== null ? Message::query()->find($t->inbound_message_id) : null;
+        $text = $message !== null ? trim((string) (((array) $message->payload)['text'] ?? '')) : '';
+
+        return $text !== '' ? mb_substr($text, 0, 500) : null;
+    }
+
     public function show(Request $request, string $turn): JsonResponse
     {
         Gate::authorize('ws.useInbox');
@@ -74,6 +151,9 @@ final class AgentReviewController
 
         return response()->json(self::row($t, $names) + [
             'suggestion' => $t->suggestion, 'tool_calls' => $t->tool_calls ?? [], 'validation' => $validation,
+            // Lo que preguntó el cliente y lo que respondió el agente, para «Corregir y enseñar» (0.10.0).
+            'customer_text' => self::customerText($t), 'reply_text' => self::replyText($t),
+            'taught_source' => self::taughtSource($t),
             'tokens_in' => $t->tokens_in, 'tokens_out' => $t->tokens_out, 'tokens_cached' => $t->tokens_cached,
             'cost_usd' => $admin && $t->cost_usd !== null ? (float) $t->cost_usd : null,
         ]);
