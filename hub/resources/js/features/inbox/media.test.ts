@@ -7,7 +7,9 @@ import {
     composerMode,
     conversationInPath,
     DEFAULT_CHAT_PREFS,
+    emptyBubbleLabel,
     formatBytes,
+    mapsUrl,
     parseChatPrefs,
     previewKind,
     sendsOnKey,
@@ -15,6 +17,7 @@ import {
     timeline,
     titleWithCount,
     uploadKind,
+    waMeUrl,
 } from './lib';
 import type { ChatMessage, ConversationNote } from './types';
 
@@ -56,8 +59,38 @@ describe('archivos del chat', () => {
         expect(previewKind({ text: 'Hola' })).toBe('text');
         expect(previewKind({ text: null, type: 'image' })).toBe('image');
         expect(previewKind({ text: null, type: 'audio' })).toBe('audio');
-        expect(previewKind({ text: null, type: 'location' })).toBe('none');
+        expect(previewKind({ text: null, type: 'location' })).toBe('location');
+        expect(previewKind({ text: null, type: 'contacts' })).toBe('contacts');
+        expect(previewKind({ text: null, type: 'poll' })).toBe('none');
         expect(previewKind(null)).toBe('none');
+    });
+});
+
+describe('ubicación, contactos y reacciones (0.10.2)', () => {
+    const base = { type: 'text', text: null, attachments: [], template: null, media_url: null, location: null, contacts: null };
+
+    it('abre la ubicación en el mapa y el teléfono del contacto en WhatsApp', () => {
+        expect(mapsUrl({ lat: 5.068912, lng: -75.5174 })).toBe('https://www.google.com/maps/search/?api=1&query=5.068912,-75.5174');
+        expect(waMeUrl('+57 310 555 1234')).toBe('https://wa.me/573105551234');
+        expect(waMeUrl('(604) 555-12')).toBe('https://wa.me/60455512');
+        expect(waMeUrl('123')).toBeNull();
+        expect(waMeUrl('1234567890123456')).toBeNull();
+    });
+
+    it('nunca deja una burbuja vacía: dice qué compartió o que se mira en la app', () => {
+        expect(emptyBubbleLabel({ ...base, type: 'location' })).toBe('location');
+        expect(emptyBubbleLabel({ ...base, type: 'contacts' })).toBe('contacts');
+        expect(emptyBubbleLabel({ ...base, type: 'reaction' })).toBe('reaction');
+        expect(emptyBubbleLabel({ ...base, type: 'poll' })).toBe('unsupported');
+        // Con algo que mostrar, no hace falta.
+        expect(emptyBubbleLabel({ ...base, type: 'location', location: { lat: 1, lng: 2 } })).toBeNull();
+        expect(emptyBubbleLabel({ ...base, type: 'contacts', contacts: [{ name: 'Carlos', phones: [] }] })).toBeNull();
+        expect(emptyBubbleLabel({ ...base, text: 'Hola' })).toBeNull();
+        expect(emptyBubbleLabel({ ...base, type: 'template', template: 'carrito' })).toBeNull();
+        expect(emptyBubbleLabel({ ...base, type: 'image', attachments: [{ kind: 'image', mime: 'image/jpeg', caption: null }] })).toBeNull();
+        // Los que ya tienen su propio aviso tampoco.
+        expect(emptyBubbleLabel({ ...base, type: 'revoked' })).toBeNull();
+        expect(emptyBubbleLabel({ ...base, type: 'story_mention' })).toBeNull();
     });
 });
 

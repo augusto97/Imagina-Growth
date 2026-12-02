@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { Bot, FileText, Hand, Hourglass, ImageIcon, ListFilter, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Video } from 'lucide-react';
+import { Bot, Contact, FileText, Hand, Hourglass, ImageIcon, ListFilter, MapPin, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Video } from 'lucide-react';
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -342,7 +342,7 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
     );
 }
 
-const PREVIEW_ICON = { image: ImageIcon, sticker: Smile, audio: Mic, video: Video, document: FileText } as const;
+const PREVIEW_ICON = { image: ImageIcon, sticker: Smile, audio: Mic, video: Video, document: FileText, location: MapPin, contacts: Contact } as const;
 
 /** El último mensaje en la lista; si es un archivo sin texto, su ícono y qué es («Foto», «Audio»…). */
 function PreviewText({ preview }: { preview: ConversationSummary['preview'] }) {

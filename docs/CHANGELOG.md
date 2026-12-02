@@ -1,5 +1,25 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-02 — Versión 0.10.2: ubicaciones, contactos y reacciones en la bandeja
+
+Se instala con el botón de actualizar; sin migraciones ni cambios en el contrato de eventos.
+
+En Conversaciones → Bandeja (modulos.md M11):
+- **Ubicación:** la que comparte el cliente se ve como tarjeta con el nombre y la dirección y «Abrir en el mapa».
+- **Tarjeta de contacto:** nombre, empresa, correo y cada teléfono con «Copiar el número» y «Escribirle por WhatsApp».
+- **Reacciones:** el emoji con el que el cliente reacciona a un mensaje (WhatsApp oficial, Messenger e Instagram)
+  aparece pegado a ese mensaje; si la cambia o la quita, también. No cuenta como un mensaje nuevo ni despierta a la IA.
+- **Nunca una burbuja vacía:** lo que la bandeja no muestra (una encuesta, una ubicación que llegó antes de esta versión)
+  dice qué fue y que se mira en la app.
+- **La IA entiende lo compartido:** el agente lee «Compartió una ubicación: …» o «Compartió un contacto: …».
+- **Archivos pesados:** los de más de 16 MB ya ni se descargan al servidor (antes se bajaban y se descartaban); el chat
+  dice «no se guardó aquí: míralo en la app».
+
+Para Messenger e Instagram, suscribe en la app de Meta el campo **`message_reactions`** del webhook
+(`docs/guia-apps-oauth.md` §1.7); al volver a elegir la página en el panel, la plataforma lo suscribe en la página.
+Con Imagina Whats, la ubicación y el contacto se leen si su webhook los trae con la forma de su API de envío
+**[verificar]** con un mensaje real.
+
 ## 2026-12-02 — Versión 0.10.1: la copia nocturna incluye los archivos de la app
 
 Se instala con el botón de actualizar; sin migraciones ni cambios en el contrato de eventos. La actualización instala

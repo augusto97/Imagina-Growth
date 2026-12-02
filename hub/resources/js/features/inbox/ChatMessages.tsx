@@ -1,15 +1,17 @@
-import { Bot, Check, CheckCheck, CheckCircle2, Clock, Download, FileText, Hand, Lock, Pause, Smartphone, StickyNote, UserRoundCheck } from 'lucide-react';
+import { Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Lock, MapPin, MessageCircle, Pause, Smartphone, StickyNote, UserRoundCheck } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Avatar } from '@/components/ui/avatar';
+import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { attachmentUrl } from './api';
-import { attachmentView, dayKey, eventLine, formatBytes, timeline } from './lib';
+import { attachmentView, dayKey, emptyBubbleLabel, eventLine, formatBytes, mapsUrl, timeline, waMeUrl } from './lib';
 import { BUBBLE_CLASS, TEXT_CLASS, WALLPAPER_CLASS } from './PrefsDialog';
 import { useChatPrefs } from './prefs';
-import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote } from './types';
+import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, SharedContact, SharedLocation } from './types';
 
 /** Quién escribió un mensaje, para no repetirlo en cada burbuja seguida del mismo autor. */
 function authorKey(m: ChatMessage): string {
@@ -94,13 +96,21 @@ export function ChatMessages({ c }: { c: ConversationDetail }) {
                     const showAuthor = m.direction === 'out' && m.author !== null && (newDay || prev?.type !== 'message' || authorKey(prev.message) !== authorKey(m));
                     const ai = m.author?.kind === 'ai';
                     const media = m.attachments.length > 0;
+                    const empty = emptyBubbleLabel(m);
                     return (
                         <Fragment key={m.id}>
                             {dayLine}
-                            <div className={cn('igr:flex', m.direction === 'out' ? 'igr:justify-end' : 'igr:justify-start', showAuthor && !prefs.compact && 'igr:mt-2')}>
+                            <div
+                                className={cn(
+                                    'igr:flex',
+                                    m.direction === 'out' ? 'igr:justify-end' : 'igr:justify-start',
+                                    showAuthor && !prefs.compact && 'igr:mt-2',
+                                    m.reaction && 'igr:mb-3',
+                                )}
+                            >
                                 <div
                                     className={cn(
-                                        'igr:max-w-[85%] igr:rounded-2xl igr:shadow-xs igr:sm:max-w-[72%]',
+                                        'igr:relative igr:max-w-[85%] igr:rounded-2xl igr:shadow-xs igr:sm:max-w-[72%]',
                                         media ? 'igr:p-1.5' : 'igr:px-3.5 igr:py-2',
                                         TEXT_CLASS[prefs.size],
                                         m.direction === 'in' && 'igr:rounded-bl-md igr:border igr:bg-card',
@@ -125,9 +135,14 @@ export function ChatMessages({ c }: { c: ConversationDetail }) {
                                     {m.attachments.map((a, k) => (
                                         <Attachment key={a.id ?? k} a={a} at={m.at} onZoom={setZoom} />
                                     ))}
+                                    {m.location ? <LocationCard loc={m.location} /> : null}
+                                    {(m.contacts ?? []).map((contact, k) => (
+                                        <ContactCard key={k} contact={contact} />
+                                    ))}
                                     <div className={cn(media && 'igr:px-2 igr:pt-1 igr:pb-0.5')}>
                                         {m.type === 'revoked' ? <p className="igr:text-[11px] igr:italic igr:opacity-70">{t('inbox.chat.revoked')}</p> : null}
                                         {m.type === 'media_placeholder' ? <p className="igr:text-[11px] igr:italic igr:opacity-70">{t('inbox.chat.historyMedia')}</p> : null}
+                                        {empty ? <p className="igr:text-[12px] igr:italic igr:opacity-75">{t(`inbox.shared.empty.${empty}`)}</p> : null}
                                         {m.template ? <p className="igr:text-[11px] igr:opacity-70">{t('inbox.chat.template', { name: m.template })}</p> : null}
                                         {m.type === 'story_reply' || m.type === 'story_mention' || m.type === 'share' ? (
                                             <p className="igr:text-[11px] igr:italic igr:opacity-70">{t(`inbox.attachment.${m.type}`)}</p>
@@ -150,6 +165,19 @@ export function ChatMessages({ c }: { c: ConversationDetail }) {
                                             </p>
                                         ))}
                                     </div>
+                                    {m.reaction ? (
+                                        <span
+                                            className={cn(
+                                                'igr:absolute igr:-bottom-3 igr:rounded-full igr:border igr:bg-card igr:px-1.5 igr:py-0.5 igr:text-[13px] igr:leading-none igr:shadow-xs',
+                                                m.direction === 'out' ? 'igr:left-2' : 'igr:right-2',
+                                            )}
+                                            role="img"
+                                            aria-label={t('inbox.shared.reacted', { emoji: m.reaction })}
+                                            title={t('inbox.shared.reacted', { emoji: m.reaction })}
+                                        >
+                                            {m.reaction}
+                                        </span>
+                                    ) : null}
                                 </div>
                             </div>
                         </Fragment>
@@ -171,6 +199,72 @@ export function ChatMessages({ c }: { c: ConversationDetail }) {
                     ) : null}
                 </DialogContent>
             </Dialog>
+        </div>
+    );
+}
+
+/** Ubicación que compartió el cliente (0.10.2): nombre y dirección si los trae, y el botón para abrirla en el mapa. */
+function LocationCard({ loc }: { loc: SharedLocation }) {
+    const { t } = useTranslation();
+    return (
+        <a
+            href={mapsUrl(loc)}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            className="igr:mb-1 igr:flex igr:min-w-56 igr:items-start igr:gap-2.5 igr:rounded-xl igr:bg-black/5 igr:p-2.5 igr:transition-colors igr:outline-none igr:hover:bg-black/10 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:dark:bg-white/5 igr:dark:hover:bg-white/10"
+        >
+            <span className="igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-black/10 igr:dark:bg-white/10">
+                <MapPin className="igr:size-4.5" aria-hidden />
+            </span>
+            <span className="igr:min-w-0">
+                <span className="igr:block igr:font-medium igr:break-words">{loc.name || t('inbox.shared.location')}</span>
+                {loc.address ? <span className="igr:block igr:text-[12px] igr:break-words igr:opacity-75">{loc.address}</span> : null}
+                <span className="igr:mt-1 igr:inline-flex igr:items-center igr:gap-1 igr:text-[12px] igr:font-medium igr:underline igr:underline-offset-2">
+                    {t('inbox.shared.openMap')}
+                    <ExternalLink className="igr:size-3" aria-hidden />
+                </span>
+            </span>
+        </a>
+    );
+}
+
+/** Tarjeta de contacto que compartió el cliente (0.10.2): nombre, empresa, correo y cada teléfono para copiarlo o escribirle. */
+function ContactCard({ contact }: { contact: SharedContact }) {
+    const { t } = useTranslation();
+    return (
+        <div className="igr:mb-1 igr:min-w-56 igr:rounded-xl igr:bg-black/5 igr:p-2.5 igr:dark:bg-white/5">
+            <div className="igr:flex igr:items-center igr:gap-2.5">
+                <Avatar name={contact.name} size="md" />
+                <div className="igr:min-w-0">
+                    <p className="igr:font-medium igr:break-words">{contact.name}</p>
+                    {contact.company ? <p className="igr:text-[12px] igr:opacity-75">{contact.company}</p> : null}
+                    {contact.email ? <p className="igr:text-[12px] igr:break-all igr:opacity-75">{contact.email}</p> : null}
+                </div>
+            </div>
+            {contact.phones.length > 0 ? (
+                <ul className="igr:mt-2 igr:space-y-1.5" aria-label={t('inbox.shared.phones', { name: contact.name })}>
+                    {contact.phones.map((phone) => {
+                        const wa = waMeUrl(phone);
+                        return (
+                            <li key={phone} className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
+                                <span className="igr:me-auto igr:text-[13px] igr:tabular-nums">{phone}</span>
+                                <CopyButton value={phone} label={t('inbox.shared.copyPhone')} variant="ghost" size="sm" className="igr:h-7 igr:px-2" />
+                                {wa ? (
+                                    <a
+                                        href={wa}
+                                        target="_blank"
+                                        rel="noopener noreferrer nofollow"
+                                        className="igr:inline-flex igr:h-7 igr:items-center igr:gap-1 igr:rounded-md igr:px-2 igr:text-[12px] igr:font-medium igr:underline igr:underline-offset-2 igr:outline-none igr:hover:bg-black/5 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:dark:hover:bg-white/10"
+                                    >
+                                        <MessageCircle className="igr:size-3.5" aria-hidden />
+                                        {t('inbox.shared.writeOnWhatsApp')}
+                                    </a>
+                                ) : null}
+                            </li>
+                        );
+                    })}
+                </ul>
+            ) : null}
         </div>
     );
 }

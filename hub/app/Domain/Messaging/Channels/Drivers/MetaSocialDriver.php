@@ -149,6 +149,18 @@ abstract class MetaSocialDriver implements ChannelDriver
         if ($sender === '' || $sender === $owner) {
             return;
         }
+        // Reacción a un mensaje (0.10.2, campo `message_reactions`): el emoji va pegado al mensaje en la bandeja.
+        if (is_array($event['reaction'] ?? null) && isset($event['reaction']['mid'])) {
+            $reaction = $event['reaction'];
+            $emoji = ($reaction['action'] ?? 'react') === 'unreact' ? ''
+                : (is_string($reaction['emoji'] ?? null) && $reaction['emoji'] !== '' ? $reaction['emoji'] : (self::REACTIONS[(string) ($reaction['reaction'] ?? '')] ?? '👍'));
+            $batch->inbound[] = ['account' => $owner, 'message' => new InboundMessage(
+                $sender, 'rx:'.$reaction['mid'].':'.($event['timestamp'] ?? ''), 'reaction', $at, $emoji,
+                contextMessageId: (string) $reaction['mid'], recipientId: $owner,
+            )];
+
+            return;
+        }
         $referral = is_array($event['referral'] ?? null) ? $event['referral'] : (is_array($event['postback']['referral'] ?? null) ? $event['postback']['referral'] : (is_array($event['message']['referral'] ?? null) ? $event['message']['referral'] : []));
         if (is_array($event['postback'] ?? null)) {
             $postback = $event['postback'];
@@ -266,13 +278,16 @@ abstract class MetaSocialDriver implements ChannelDriver
         return is_scalar($id) ? mb_substr((string) $id, 0, 60) : null;
     }
 
+    /** Las reacciones que Meta manda por nombre cuando no trae el emoji. */
+    private const REACTIONS = ['like' => '👍', 'love' => '❤️', 'smile' => '😆', 'wow' => '😮', 'sad' => '😢', 'angry' => '😠', 'dislike' => '👎'];
+
     /** Suscribe la app a los eventos de mensajes de la página [verificar] campos con la app real. */
     public function subscribePage(string $pageId, string $token): ?string
     {
         // La suscripción reemplaza la lista de campos: se conservan los que la app ya tenía en la página (p. ej. `leadgen`
         // de Meta Lead Ads, app/Domain/Capture/LeadAds).
         $fields = array_values(array_unique(array_merge($this->subscribedFields($pageId, $token),
-            ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals'])));
+            ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals', 'message_reactions'])));
         try {
             $response = Http::withToken($token)->timeout(15)->acceptJson()->post($this->url($pageId.'/subscribed_apps'), [
                 'subscribed_fields' => implode(',', $fields),

@@ -90,9 +90,29 @@ export interface ChatMessage {
     degraded?: string[];
     /** Messenger e Instagram: URL del adjunto en Meta (caduca). */
     media_url: string | null;
+    /** Ubicación que compartió el cliente (0.10.2). */
+    location?: SharedLocation | null;
+    /** Tarjetas de contacto que compartió el cliente (0.10.2). */
+    contacts?: SharedContact[] | null;
+    /** Emoji con el que el cliente reaccionó a este mensaje (0.10.2). */
+    reaction?: string | null;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;
+}
+
+export interface SharedLocation {
+    lat: number;
+    lng: number;
+    name?: string | null;
+    address?: string | null;
+}
+
+export interface SharedContact {
+    name: string;
+    phones: string[];
+    email?: string | null;
+    company?: string | null;
 }
 
 export interface ChatAttachment {

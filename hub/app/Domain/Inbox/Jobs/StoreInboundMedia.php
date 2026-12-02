@@ -20,13 +20,17 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Psr\Http\Message\ResponseInterface;
+use RuntimeException;
 use Throwable;
 
 /**
  * Descarga el archivo que mandó el cliente (foto, audio, video, documento) apenas llega, para verlo dentro del chat
  * (0.9.0): Imagina Whats, Messenger e Instagram dan una URL que caduca (`payload.media.url`, revisada con `SafeHttp`);
  * WhatsApp oficial da el ID del archivo, que se cambia por su URL con el token del número. Hasta 16 MB y solo tipos de
- * archivo comunes (`InboxMedia::storable`). Si no se puede, el chat sigue diciendo qué tipo de archivo llegó.
+ * archivo comunes (`InboxMedia::storable`). Si no se puede, el chat sigue diciendo qué tipo de archivo llegó. Un archivo
+ * más pesado ni se descarga (0.10.2): se mira en la app del canal; WhatsApp dice el tamaño antes (`file_size`) y en las
+ * demás descargas se corta apenas el encabezado `Content-Length` pasa del tope.
  */
 final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
 {
@@ -83,12 +87,20 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
         }
     }
 
+    /** Corta la descarga si el proveedor anuncia un archivo de más del tope (Guzzle `on_headers`). */
+    private static function sizeGuard(ResponseInterface $response): void
+    {
+        if ((int) $response->getHeaderLine('Content-Length') > InboxMedia::MAX_BYTES) {
+            throw new RuntimeException('too_large');
+        }
+    }
+
     /** @param array<string, mixed> $media */
     private function download(?ChannelAccount $account, array $media, ?string $mediaId): ?Response
     {
         try {
             if (is_string($media['url'] ?? null) && $media['url'] !== '') {
-                $response = SafeHttp::for($media['url'])->timeout(30)->get($media['url']);
+                $response = SafeHttp::for($media['url'])->withOptions(['on_headers' => self::sizeGuard(...)])->timeout(30)->get($media['url']);
 
                 return $response->successful() ? $response : null;
             }
@@ -98,10 +110,10 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
             $base = rtrim((string) config('igr-messaging.meta.graph_url'), '/').'/'.config('igr-messaging.meta.graph_version').'/';
             $info = Http::withToken($token)->timeout(15)->acceptJson()->get($base.rawurlencode($mediaId));
             $url = $info->json('url');
-            if (! $info->successful() || ! is_string($url) || ! str_starts_with($url, 'https://')) {
+            if (! $info->successful() || ! is_string($url) || ! str_starts_with($url, 'https://') || (int) $info->json('file_size', 0) > InboxMedia::MAX_BYTES) {
                 return null;
             }
-            $response = Http::withToken($token)->timeout(30)->get($url);
+            $response = Http::withToken($token)->withOptions(['on_headers' => self::sizeGuard(...)])->timeout(30)->get($url);
 
             return $response->successful() ? $response : null;
         } catch (Throwable $e) {

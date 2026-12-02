@@ -16,6 +16,7 @@ use App\Domain\Messaging\Channels\ShowsTyping;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WaRates;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
@@ -183,6 +184,8 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 'text' => $m['text']['body'] ?? null,
                 'button' => $m['button']['text'] ?? null,
                 'interactive' => $m['interactive']['button_reply']['title'] ?? $m['interactive']['list_reply']['title'] ?? null,
+                // Reacción (0.10.2): el emoji, vacío si la quitó; el mensaje al que reaccionó va como contexto.
+                'reaction' => (string) ($m['reaction']['emoji'] ?? ''),
                 default => null,
             };
             $payload = match ($type) {
@@ -200,7 +203,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 CarbonImmutable::createFromTimestamp((int) ($m['timestamp'] ?? time())),
                 is_string($text) ? $text : null,
                 is_string($payload) ? $payload : null,
-                isset($m['context']['id']) ? (string) $m['context']['id'] : null,
+                $type === 'reaction' ? (isset($m['reaction']['message_id']) ? (string) $m['reaction']['message_id'] : null) : (isset($m['context']['id']) ? (string) $m['context']['id'] : null),
                 isset($referral['ctwa_clid']) ? (string) $referral['ctwa_clid'] : null,
                 isset($referral['source_type']) ? (string) $referral['source_type'] : null,
                 isset($referral['source_id']) ? (string) $referral['source_id'] : null,
@@ -209,6 +212,8 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 isset($media['id']) ? (string) $media['id'] : null,
                 isset($media['mime_type']) ? (string) $media['mime_type'] : null,
                 isset($media['caption']) ? (string) $media['caption'] : null,
+                location: $type === 'location' ? SharedContent::location($m['location'] ?? null) : null,
+                contacts: $type === 'contacts' ? SharedContent::contacts($m['contacts'] ?? null) : null,
             )];
         }
     }

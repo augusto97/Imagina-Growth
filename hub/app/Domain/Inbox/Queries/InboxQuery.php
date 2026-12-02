@@ -175,6 +175,10 @@ final class InboxQuery
                         default => ['kind' => 'user', 'name' => $names[$author] ?? __('Equipo')],
                     },
                     'media_url' => is_string($payload['media']['url'] ?? null) ? (string) $payload['media']['url'] : null,
+                    // Lo que el cliente compartió y su reacción (0.10.2, `SharedContent`).
+                    'location' => is_array($payload['location'] ?? null) ? $payload['location'] : null,
+                    'contacts' => is_array($payload['contacts'] ?? null) ? array_values($payload['contacts']) : null,
+                    'reaction' => is_string($payload['reaction']['emoji'] ?? null) ? (string) $payload['reaction']['emoji'] : null,
                     // El archivo se ve en el chat por `GET inbox/attachments/{id}` cuando ya está guardado (`ready`, 0.9.0).
                     'attachments' => ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
                         'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,

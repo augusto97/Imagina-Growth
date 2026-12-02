@@ -8,6 +8,7 @@ use App\Analytics\Ch;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -61,6 +62,11 @@ final class InboundHandler
         $workspace = Workspace::query()->findOrFail($account->workspace_id);
 
         return $this->current->run($workspace, function () use ($workspace, $account, $in): ?Message {
+            if ($in->type === 'reaction') {
+                $this->react($account, $in);
+
+                return null; // una reacción no es un mensaje nuevo: no abre la ventana ni despierta al agente
+            }
             if (Message::query()->where('provider_message_id', $in->providerMessageId)->where('direction', 'in')->exists()) {
                 return null; // el proveedor reintentó el webhook
             }
@@ -95,6 +101,7 @@ final class InboundHandler
                 'payload' => array_filter(['type' => $in->type, 'text' => $in->text ?? $in->caption, 'button_payload' => $in->buttonPayload,
                     'option_reply' => $chosen !== null ? true : null, 'context_id' => $in->contextMessageId,
                     'media' => $in->mediaId !== null || $in->mediaUrl !== null ? array_filter(['id' => $in->mediaId, 'url' => $in->mediaUrl, 'mime' => $in->mediaMime]) : null,
+                    'location' => $in->location, 'contacts' => $in->contacts,
                     'ctwa_clid' => $in->ctwaClid, 'referral_source' => $in->referralSourceType,
                     'referral_id' => $account->channel->isSocial() ? $in->referralSourceId : null], fn ($v) => $v !== null),
                 'queued_at' => $in->at,
@@ -128,6 +135,34 @@ final class InboundHandler
 
             return $message;
         });
+    }
+
+    /**
+     * Reacción del cliente a un mensaje (0.10.2): el emoji queda en `payload.reaction` del mensaje al que reaccionó (de la
+     * misma cuenta) y la bandeja lo pinta pegado a esa burbuja; un emoji vacío la quita. No crea mensaje, no cuenta como
+     * respuesta, no toca la ventana de 24 h ni despierta al agente. Si el mensaje ya no está (retención), se ignora.
+     */
+    private function react(ChannelAccount $account, InboundMessage $in): void
+    {
+        if ($in->contextMessageId === null || $in->contextMessageId === '') {
+            return;
+        }
+        $target = Message::query()->where('channel_account_id', $account->id)->where('provider_message_id', $in->contextMessageId)->first();
+        if ($target === null) {
+            return;
+        }
+        $payload = (array) $target->payload;
+        $emoji = mb_substr(trim((string) $in->text), 0, 16);
+        if ($emoji === '') {
+            unset($payload['reaction']);
+        } else {
+            $payload['reaction'] = ['emoji' => $emoji, 'at' => $in->at->toIso8601String()];
+        }
+        $target->forceFill(['payload' => $payload])->save();
+        $conversation = $target->conversation_id !== null ? Conversation::query()->find($target->conversation_id) : null;
+        if ($conversation !== null) {
+            event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'reaction', $conversation->assignee_id));
+        }
     }
 
     private function contact(Workspace $workspace, string $e164): Contact

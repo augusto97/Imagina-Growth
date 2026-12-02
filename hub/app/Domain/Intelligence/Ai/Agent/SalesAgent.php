@@ -36,6 +36,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
@@ -150,7 +151,7 @@ final class SalesAgent implements ConversationAgent
         $rows = Message::query()->where('conversation_id', $conversation->id)->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
         $history = [];
         foreach ($rows as $m) {
-            $text = trim((string) (((array) $m->payload)['text'] ?? ''));
+            $text = SharedContent::describe((array) $m->payload);
             if ($text !== '') {
                 $history[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
             }
@@ -185,7 +186,7 @@ final class SalesAgent implements ConversationAgent
         ]);
         // Las reglas (baja, traspaso, alcance) miran solo el mensaje que se está atendiendo: el historial
         // une los entrantes seguidos y una «BAJA» de antes no debe bloquear la pregunta de ahora.
-        $current = $inbound !== null ? trim((string) (((array) $inbound->payload)['text'] ?? '')) : null;
+        $current = $inbound !== null ? SharedContent::describe((array) $inbound->payload) : null;
         $last = $current ?? ($history !== [] ? (string) end($history)['content'] : '');
         $customerTexts = array_values(array_map(fn (array $m) => (string) $m['content'], array_filter($history, fn (array $m) => $m['role'] === 'user')));
         $run->customerTexts = $customerTexts;
@@ -434,7 +435,7 @@ final class SalesAgent implements ConversationAgent
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
         $out = [];
         foreach ($rows as $m) {
-            $text = trim((string) (((array) $m->payload)['text'] ?? ''));
+            $text = SharedContent::describe((array) $m->payload);
             if ($text !== '') {
                 $out[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
             }

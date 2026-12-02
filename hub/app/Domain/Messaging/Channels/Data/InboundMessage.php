@@ -7,7 +7,8 @@ namespace App\Domain\Messaging\Channels\Data;
 use Carbon\CarbonImmutable;
 
 /**
- * Mensaje entrante de WhatsApp o SMS. `text` solo se usa en memoria (palabras de
+ * Mensaje entrante de WhatsApp o SMS. Una reacción (`type = reaction`, 0.10.2) lleva el emoji en `text` (vacío si la
+ * quitó) y el mensaje al que reaccionó en `contextMessageId`. `text` solo se usa en memoria (palabras de
  * baja, token `wa_ref`): nunca se guarda en ClickHouse.
  */
 final class InboundMessage
@@ -29,6 +30,10 @@ final class InboundMessage
         public readonly ?string $mediaMime = null,
         public readonly ?string $caption = null,       // texto que acompaña al adjunto
         public readonly ?string $mediaUrl = null,      // Fase 5: Messenger e Instagram mandan la URL del adjunto (caduca), no un id
+        /** @var array<string, mixed>|null Ubicación compartida (0.10.2, `SharedContent::location`). */
+        public readonly ?array $location = null,
+        /** @var list<array<string, mixed>>|null Tarjetas de contacto (0.10.2, `SharedContent::contacts`). */
+        public readonly ?array $contacts = null,
     ) {}
 
     /** El mismo mensaje con la opción elegida (una respuesta escrita a opciones numeradas, NumberedOptions). */
@@ -36,6 +41,6 @@ final class InboundMessage
     {
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $this->text, $payload, $this->contextMessageId,
             $this->ctwaClid, $this->referralSourceType, $this->referralSourceId, $this->profileName, $this->recipientId,
-            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl);
+            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts);
     }
 }

@@ -48,8 +48,8 @@ it('da los valores de Meta, Google y TikTok que usan las conexiones', function (
 });
 
 it('los campos de Messenger e Instagram de la guía son los mismos que muestra el canal', function () {
-    expect(SetupGuideValues::META_INSTAGRAM_FIELDS)->toBe(['messages', 'messaging_postbacks', 'messaging_seen', 'messaging_referral'])
-        ->and(array_values(array_diff(SetupGuideValues::META_PAGE_FIELDS, ['leadgen'])))->toBe(['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals']);
+    expect(SetupGuideValues::META_INSTAGRAM_FIELDS)->toBe(['messages', 'messaging_postbacks', 'messaging_seen', 'messaging_referral', 'message_reactions'])
+        ->and(array_values(array_diff(SetupGuideValues::META_PAGE_FIELDS, ['leadgen'])))->toBe(['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals', 'message_reactions']);
 });
 
 it('con el cliente viejo de la agenda también da su dirección de retorno', function () {

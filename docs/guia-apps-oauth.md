@@ -173,7 +173,9 @@ llegando como lead con su campaña; la llamada exitosa es leer ese lead.
    [`smb_message_echoes`](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/smb_message_echoes),
    [`account_update`](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_update).
 3. En **Messenger** (objeto `page`) e **Instagram** (objeto `instagram`), la misma URL y el mismo token, con los
-   campos `messages`, `messaging_postbacks`, `message_deliveries`, `message_reads` y `messaging_referrals`. En el objeto
+   campos `messages`, `messaging_postbacks`, `message_deliveries`, `message_reads`, `messaging_referrals` y
+   `message_reactions` (las reacciones del cliente a tus mensajes, 0.10.2; en Instagram, `messaging_seen` y
+   `messaging_referral` en lugar de `message_deliveries`/`message_reads`/`messaging_referrals`). En el objeto
    `page` suscribe además el campo **`leadgen`** (Meta Lead Ads): al elegir la página en el panel, la plataforma la
    suscribe a ese campo (`POST /{página}/subscribed_apps`, conservando los de Messenger), pero los avisos solo llegan si
    la app también lo tiene suscrito aquí.

@@ -393,10 +393,38 @@ export function splitName(name: string | null | undefined): { first: string; las
     return { first: words.slice(0, words.length - 1).join(' '), last: words[words.length - 1] ?? '' };
 }
 
-/** El texto de la última línea en la lista: el mensaje o, si es un archivo sin texto, qué tipo de archivo es. */
-export function previewKind(preview: { text: string | null; type?: string } | null | undefined): 'text' | 'image' | 'audio' | 'video' | 'document' | 'sticker' | 'none' {
+const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts'] as const;
+export type PreviewKind = 'text' | (typeof PREVIEW_KINDS)[number] | 'none';
+
+/** El texto de la última línea en la lista: el mensaje o, si es un archivo, una ubicación o un contacto sin texto, qué es. */
+export function previewKind(preview: { text: string | null; type?: string } | null | undefined): PreviewKind {
     if (!preview) return 'none';
     if (preview.text !== null && preview.text !== '') return 'text';
     const type = preview.type ?? 'text';
-    return type === 'image' || type === 'audio' || type === 'video' || type === 'document' || type === 'sticker' ? type : 'none';
+    return (PREVIEW_KINDS as readonly string[]).includes(type) ? (type as PreviewKind) : 'none';
+}
+
+/* ---- Lo que el cliente comparte sin ser texto ni archivo (0.10.2) ---- */
+
+/** Abre la ubicación en Google Maps (sin clave de API; en el celular abre la app de mapas). */
+export function mapsUrl(loc: { lat: number; lng: number }): string {
+    return `https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}`;
+}
+
+/** Abre un chat de WhatsApp con ese número (wa.me), o null si no parece un teléfono. */
+export function waMeUrl(phone: string): string | null {
+    const digits = phone.replace(/\D/g, '');
+    return digits.length >= 8 && digits.length <= 15 ? `https://wa.me/${digits}` : null;
+}
+
+/**
+ * Qué decir de un mensaje que no trae nada que mostrar (ni texto, ni archivo, ni tarjeta): una ubicación o un contacto
+ * guardados antes de la 0.10.2, una reacción vieja o un tipo que la bandeja no muestra (encuesta, evento…). Así nunca
+ * queda una burbuja vacía; el detalle se ve en la app del canal.
+ */
+export function emptyBubbleLabel(m: Pick<ChatMessage, 'type' | 'text' | 'attachments' | 'template' | 'media_url' | 'location' | 'contacts'>): 'location' | 'contacts' | 'reaction' | 'unsupported' | null {
+    if ((m.text ?? '') !== '' || m.attachments.length > 0 || m.template || m.media_url || m.location || (m.contacts ?? []).length > 0) return null;
+    if (['revoked', 'media_placeholder', 'story_reply', 'story_mention', 'share'].includes(m.type)) return null;
+    if (m.type === 'location' || m.type === 'contacts' || m.type === 'reaction') return m.type;
+    return 'unsupported';
 }

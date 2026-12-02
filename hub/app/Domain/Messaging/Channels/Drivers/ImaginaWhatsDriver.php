@@ -17,6 +17,7 @@ use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsError;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\SharedContent;
 use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -245,12 +246,18 @@ final class ImaginaWhatsDriver implements ChannelDriver
         $attachment = is_array($payload['attachments'][0] ?? null) ? $payload['attachments'][0] : null;
         $body = is_string($payload['body'] ?? null) && trim($payload['body']) !== '' ? $payload['body'] : null;
         $mime = is_string($attachment['mime'] ?? null) ? $attachment['mime'] : null;
-        $type = $attachment === null ? 'text' : match (true) {
+        // Ubicación y tarjeta de contacto (0.10.2): la API de envío usa `location {latitude, longitude, name, address}` y
+        // `contact {name, phones}`; el webhook de entrada no las documenta, así que se leen si llegan con esa forma
+        // [verificar] con un mensaje real.
+        $location = $attachment === null ? SharedContent::location($payload['location'] ?? null) : null;
+        $contacts = $attachment === null && $location === null && in_array($payload['type'] ?? null, ['contact', 'contacts', 'contact_card', 'vcard'], true)
+            ? SharedContent::contacts($payload['contact'] ?? $payload['contacts'] ?? null) : null;
+        $type = $location !== null ? 'location' : ($contacts !== null ? 'contacts' : ($attachment === null ? 'text' : match (true) {
             str_starts_with((string) $mime, 'image/') => ($mime === 'image/webp' ? 'sticker' : 'image'),
             str_starts_with((string) $mime, 'audio/') => 'audio',
             str_starts_with((string) $mime, 'video/') => 'video',
             default => 'document',
-        };
+        }));
         // Una nota de voz sin texto: su transcripción (si Imagina Whats la trae) es lo que leen la bandeja y el agente.
         $transcript = is_string($attachment['transcript'] ?? null) && trim($attachment['transcript']) !== '' ? $attachment['transcript'] : null;
         $sender = $payload['sender'] ?? null;
@@ -269,6 +276,8 @@ final class ImaginaWhatsDriver implements ChannelDriver
             mediaMime: $mime,
             caption: $attachment !== null ? $body : null,
             mediaUrl: is_string($attachment['url'] ?? null) ? $attachment['url'] : null,
+            location: $location,
+            contacts: $contacts,
         );
     }
 

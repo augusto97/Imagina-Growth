@@ -8,6 +8,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\SharedContent;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -35,7 +36,7 @@ final class ClassificationContext
                 ->when($exceptMessageId !== null, fn ($q) => $q->where('id', '!=', $exceptMessageId))
                 ->latest('created_at')->latest('id')->limit(self::LINES)->get(['direction', 'payload'])->reverse();
             foreach ($messages as $m) {
-                $text = is_array($m->payload) ? trim((string) ($m->payload['text'] ?? '')) : '';
+                $text = is_array($m->payload) ? SharedContent::describe($m->payload) : '';
                 if ($text !== '') {
                     $lines[] = ['from' => $m->direction === 'in' ? 'cliente' : 'negocio', 'text' => mb_substr((string) PiiScrubber::scrub($text), 0, 300)];
                 }

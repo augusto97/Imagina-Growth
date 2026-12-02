@@ -20,10 +20,10 @@ final class SetupGuideValues
     public const META_WHATSAPP_FIELDS = ['messages', 'message_template_status_update', 'phone_number_quality_update', 'account_update', 'history', 'smb_app_state_sync', 'smb_message_echoes'];
 
     /** Objeto `page`: Messenger (`MetaMessengerDriver`) y los clientes potenciales de Meta Lead Ads (`leadgen`). */
-    public const META_PAGE_FIELDS = ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals', 'leadgen'];
+    public const META_PAGE_FIELDS = ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals', 'message_reactions', 'leadgen'];
 
     /** Objeto `instagram`: Instagram Direct (`MetaInstagramDriver`). */
-    public const META_INSTAGRAM_FIELDS = ['messages', 'messaging_postbacks', 'messaging_seen', 'messaging_referral'];
+    public const META_INSTAGRAM_FIELDS = ['messages', 'messaging_postbacks', 'messaging_seen', 'messaging_referral', 'message_reactions'];
 
     /** Permisos de la configuración «WhatsApp con un clic» (Embedded Signup). */
     public const META_WHATSAPP_PERMISSIONS = ['whatsapp_business_management', 'whatsapp_business_messaging'];

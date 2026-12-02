@@ -322,7 +322,7 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 
 **Bandeja**
 - `conversations`: `unread_count`, `last_message_at`, `resolved_at`, `intent` (la del último entrante) y `handoff_reason` (por qué la IA pasó a un humano).
-- El texto de los mensajes entrantes va cifrado en `messages.payload.text`.
+- El texto de los mensajes entrantes va cifrado en `messages.payload.text`. Lo que el cliente comparte sin ser texto también va en el `payload` cifrado (0.10.2): `location` (`lat`, `lng`, `name`, `address`), `contacts` (lista de `name`, `phones`, `email`, `company`) y, en el mensaje al que reaccionó, `reaction` (`emoji`, `at`).
 - Nuevas: `conversation_notes` (notas internas, cifradas), `conversation_events` (asignaciones, estados, etiquetas, modo de IA, traspasos y ventas, para las métricas por agente), `quick_replies`, `message_attachments` y `push_subscriptions` (notificaciones de la PWA, cifradas).
 
 **Agente de ventas**

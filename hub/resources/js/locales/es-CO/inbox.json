@@ -159,11 +159,12 @@
             "story_mention": "Te mencionó en su historia",
             "share": "Compartió una publicación",
             "loading": "guardándose…",
-            "unavailable": "no disponible",
+            "unavailable": "no se guardó aquí: míralo en la app",
             "download": "Descargar",
             "pdf": "Documento PDF",
             "word": "Documento de Word",
-            "sheet": "Hoja de cálculo"
+            "sheet": "Hoja de cálculo",
+            "contacts": "Contacto"
         },
         "delivery": {
             "queued": "En cola",
@@ -516,6 +517,20 @@
             "reset": "Volver a como venía",
             "previewIn": "Hola, ¿tienen disponible la talla M?",
             "previewOut": "¡Sí! Te la separo. ¿A qué dirección te la enviamos?"
+        },
+        "shared": {
+            "location": "Ubicación",
+            "openMap": "Abrir en el mapa",
+            "phones": "Teléfonos de {{name}}",
+            "copyPhone": "Copiar el número",
+            "writeOnWhatsApp": "Escribirle por WhatsApp",
+            "reacted": "Reaccionó con {{emoji}}",
+            "empty": {
+                "location": "Compartió una ubicación. Ábrela en la app de WhatsApp.",
+                "contacts": "Compartió un contacto. Míralo en la app de WhatsApp.",
+                "reaction": "Reaccionó a un mensaje.",
+                "unsupported": "Este tipo de mensaje no se puede ver aquí. Míralo en la app."
+            }
         }
     }
 }
