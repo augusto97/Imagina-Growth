@@ -24,10 +24,10 @@ final class RequeueDeferredCommand extends Command
         $count = 0;
         Message::withoutWorkspaceScope()->where('status', 'deferred')->where('deferred_until', '<=', now())
             ->orderBy('deferred_until')->limit(max(1, (int) $this->option('limit')))
-            ->get(['id', 'workspace_id', 'channel'])
+            ->get(['id', 'workspace_id', 'channel', 'source_type'])
             ->each(function (Message $message) use (&$count): void {
                 if (Message::withoutWorkspaceScope()->whereKey($message->id)->where('status', 'deferred')->update(['status' => 'queued', 'updated_at' => now()]) === 1) {
-                    SendMessageJob::dispatch($message->workspace_id, $message->id)->onQueue('messages:'.$message->channel->value);
+                    SendMessageJob::dispatch($message->workspace_id, $message->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->source_type));
                     $count++;
                 }
             });

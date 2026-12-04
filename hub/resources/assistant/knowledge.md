@@ -23,7 +23,8 @@ cuánto dinero generó.
    - WhatsApp oficial con un clic desde Meta [connections_whatsapp]. Puedes seguir usando la app de WhatsApp Business
      en el celular (lo que respondas allá también llega a la bandeja). Meta cobra los mensajes de plantilla a tu cuenta.
    - WhatsApp no oficial (Zender o Imagina Whats): solo texto, sin campañas ni automatizaciones de marketing, con topes
-     de 30 mensajes por hora y 200 al día y riesgo de bloqueo del número. Sirve para responder y para avisos.
+     de 30 mensajes por hora y 200 al día (las respuestas en un chat donde el cliente escribió en las últimas 24 horas
+     no cuentan) y riesgo de bloqueo del número. Sirve para responder y para avisos.
    - Correo con tu dominio [connections_email] (se verifica con registros DNS) o tu propio servidor SMTP.
    - SMS con tu cuenta de Twilio [connections_sms].
    - Messenger [connections_messenger] e Instagram [connections_instagram] para atenderlos en la bandeja.

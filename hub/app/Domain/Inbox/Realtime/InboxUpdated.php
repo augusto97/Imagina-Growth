@@ -9,7 +9,8 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
 
@@ -18,12 +19,15 @@ use Illuminate\Foundation\Events\Dispatchable;
  * el canal privado `workspace.{ws_…}.inbox` (hub/CLAUDE.md §13) solo con IDs: la
  * bandeja vuelve a pedir lo que necesita. Sin Reverb configurado, la SPA consulta
  * cada 5 s (con Reverb conectado, cada 30 s).
+ *
+ * Sale en el momento, después del commit (0.10.3): antes iba por la cola `default`, la última en atenderse, y un
+ * mensaje podía tardar en aparecer lo que tardaran las proyecciones o la IA. Avisar a Reverb es una llamada local de
+ * milisegundos (con tiempos máximos cortos en `broadcasting.connections.reverb.client_options`); si falla, se
+ * reporta y sigue (`ShouldRescue`): la bandeja lo verá en su siguiente consulta.
  */
-final class InboxUpdated implements ShouldBroadcast, ShouldDispatchAfterCommit
+final class InboxUpdated implements ShouldBroadcastNow, ShouldDispatchAfterCommit, ShouldRescue
 {
     use Dispatchable, InteractsWithSockets;
-
-    public string $queue = 'default';
 
     public function __construct(
         public readonly string $workspaceId,

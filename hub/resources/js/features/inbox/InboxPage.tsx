@@ -66,9 +66,12 @@ export function InboxPage() {
             chatRef.current?.focus({ preventScroll: true });
         }
     }, [phone, conversation]);
-    // Tiempo real: un cambio de una conversación vuelve a pedir la lista y el chat abierto (el evento solo trae IDs).
+    // Tiempo real: un cambio de una conversación vuelve a pedir la lista y el chat abierto (el evento solo trae IDs); un
+    // cambio de estado de un mensaje (`delivery`), solo ese chat.
     const queryClient = useQueryClient();
-    usePrivateChannel(`workspace.${workspace.id}.inbox`, 'inbox.updated', () => invalidateConversations(queryClient, workspace.id));
+    usePrivateChannel(`workspace.${workspace.id}.inbox`, 'inbox.updated', (payload) =>
+        invalidateConversations(queryClient, workspace.id, payload ?? {}),
+    );
 
     const setTab = (next: string) => {
         const p = new URLSearchParams(params);

@@ -595,7 +595,7 @@
                     "Si el número ya está en la app de WhatsApp Business del celular, elige esa opción: lo sigues usando ahí y lo que respondas desde el celular también aparece en la bandeja."
                 ],
                 "notes": [
-                    "WhatsApp no oficial (Zender o Imagina Whats) funciona con WhatsApp Web: sin campañas ni automatizaciones de marketing, con topes de 30 mensajes por hora y 200 al día y con el riesgo de que WhatsApp bloquee el número. Solo el dueño del espacio de trabajo lo puede conectar."
+                    "WhatsApp no oficial (Zender o Imagina Whats) funciona con WhatsApp Web: sin campañas ni automatizaciones de marketing, con topes de 30 mensajes por hora y 200 al día (las respuestas a quien te escribió en las últimas 24 horas no cuentan) y con el riesgo de que WhatsApp bloquee el número. Solo el dueño del espacio de trabajo lo puede conectar."
                 ],
                 "problems": [
                     {

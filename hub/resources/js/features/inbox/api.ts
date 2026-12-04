@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { pollInterval } from '@/lib/realtime';
+import { eventTouchesList, optimisticMessage, withOptimistic } from './lib';
 import type {
     AiMode,
     ContactPanelData,
@@ -114,8 +115,15 @@ export function useContactPanel(ws: string, id: string | undefined) {
     });
 }
 
-/** Lo que cambia con un evento de la bandeja en tiempo real (solo trae IDs): las listas y los chats abiertos. */
-export function invalidateConversations(qc: ReturnType<typeof useQueryClient>, ws: string): void {
+/**
+ * Lo que cambia con un evento de la bandeja en tiempo real (solo trae IDs): las listas y los chats abiertos. Un cambio
+ * de estado de un mensaje (`delivery`, 0.10.3) solo pide de nuevo ese chat.
+ */
+export function invalidateConversations(qc: ReturnType<typeof useQueryClient>, ws: string, event?: { conversation?: string | null; reason?: string | null }): void {
+    if (event?.conversation && !eventTouchesList(event.reason)) {
+        void qc.invalidateQueries({ queryKey: inboxKeys.detail(ws, event.conversation) });
+        return;
+    }
     void qc.invalidateQueries({ queryKey: inboxKeys.lists(ws) });
     void qc.invalidateQueries({ queryKey: inboxKeys.details(ws) });
 }
@@ -134,9 +142,24 @@ export function useConversationActions(ws: string, id: string) {
         lists();
     };
     return {
+        /**
+         * Un texto se ve en el chat apenas se envía («Enviando…», 0.10.3) y se reemplaza por el del servidor al
+         * confirmarlo; si falla, se quita (el editor devuelve el texto).
+         */
         send: useMutation({
             mutationFn: (body: SendBody) => api.post<SendResult>(`${base}/messages`, body),
-            onSuccess: () => {
+            onMutate: async (body: SendBody) => {
+                if (body.type !== 'text' || !body.text) return null;
+                const key = inboxKeys.detail(ws, id);
+                await qc.cancelQueries({ queryKey: key });
+                const message = optimisticMessage(body.client_id, body.text);
+                qc.setQueryData<ConversationDetail>(key, (old) => (old ? withOptimistic(old, message) : old));
+                return { tmp: message.id };
+            },
+            onError: (_e, _body, context) => {
+                if (context?.tmp) qc.setQueryData<ConversationDetail>(inboxKeys.detail(ws, id), (old) => (old ? withOptimistic(old, null, context.tmp) : old));
+            },
+            onSettled: () => {
                 chat();
                 lists();
             },

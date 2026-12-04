@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Support;
 
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Message;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Redis;
 
@@ -13,10 +14,30 @@ use Illuminate\Support\Facades\Redis;
  * - Calentamiento de un dominio de correo nuevo: tope diario creciente
  *   (config igr-messaging.warmup) desde `warmup_started_at`.
  * - WhatsApp no oficial (Zender, Imagina Whats): topes fijos por hora y por día de la plataforma (cumplimiento.md §5.2).
+ *   Las respuestas del chat a un cliente que escribió en las últimas 24 h no cuentan (0.10.3, `exempt`).
  * `reserve` devuelve null si hay cupo (y lo toma) o cuándo se puede volver a intentar.
  */
 final class SendCaps
 {
+    /** Cuánto dura una conversación «activa» para no contar las respuestas (como la ventana de servicio de WhatsApp). */
+    public const REPLY_WINDOW_HOURS = 24;
+
+    /**
+     * ¿Este mensaje queda fuera de los topes del número no oficial? Sí, si es una respuesta del chat (la bandeja o el
+     * agente con IA, `source_type = inbox`) a un cliente que le escribió a ese mismo número en las últimas 24 h:
+     * responderle a quien escribió es lo de menor riesgo de bloqueo, y Imagina Whats mantiene su propio ritmo. Lo
+     * automático (flujos, recordatorios, avisos) sigue contando. Nunca cambia el calentamiento del correo.
+     */
+    public static function exempt(ChannelAccount $account, Message $message): bool
+    {
+        if (! $account->isUnofficial() || $message->source_type !== 'inbox' || $message->contact_id === null) {
+            return false;
+        }
+
+        return Message::query()->where('contact_id', $message->contact_id)->where('channel_account_id', $account->id)
+            ->where('direction', 'in')->where('created_at', '>=', now()->subHours(self::REPLY_WINDOW_HOURS))->exists();
+    }
+
     public static function reserve(ChannelAccount $account): ?CarbonImmutable
     {
         $now = CarbonImmutable::now();

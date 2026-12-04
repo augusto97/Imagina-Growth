@@ -159,6 +159,14 @@ export function ChatMessages({ c }: { c: ConversationDetail }) {
                                             {m.direction === 'out' ? <DeliveryIcon m={m} /> : null}
                                         </p>
                                         {m.status === 'failed' && m.failed_reason ? <p className="igr:text-[11px] igr:text-destructive">{m.failed_reason}</p> : null}
+                                        {m.status === 'deferred' && m.deferred_until ? (
+                                            <p className="igr:text-[11px] igr:opacity-80">
+                                                {t('inbox.delivery.deferred', { time: time(m.deferred_until) })}
+                                                {m.deferred_reason && t(`inbox.delivery.deferredReason.${m.deferred_reason}`, { defaultValue: '' }) !== ''
+                                                    ? ` · ${t(`inbox.delivery.deferredReason.${m.deferred_reason}`)}`
+                                                    : ''}
+                                            </p>
+                                        ) : null}
                                         {(m.degraded ?? []).map((d) => (
                                             <p key={d} className="igr:text-[11px] igr:opacity-70">
                                                 {t(`inbox.chat.degraded_${d}`, { defaultValue: '' })}
@@ -399,5 +407,6 @@ function DeliveryIcon({ m }: { m: ChatMessage }) {
     if (m.read_at) return <CheckCheck className="igr:size-3.5 igr:text-sky-500" role="img" aria-label={t('inbox.delivery.read')} />;
     if (m.delivered_at) return <CheckCheck className="igr:size-3.5" role="img" aria-label={t('inbox.delivery.delivered')} />;
     if (m.status === 'sent') return <Check className="igr:size-3.5" role="img" aria-label={t('inbox.delivery.sent')} />;
-    return <Clock className="igr:size-3" role="img" aria-label={t('inbox.delivery.queued')} />;
+    const label = m.status === 'sending' ? 'sending' : m.status === 'deferred' ? 'deferredShort' : 'queued';
+    return <Clock className="igr:size-3" role="img" aria-label={t(`inbox.delivery.${label}`)} />;
 }

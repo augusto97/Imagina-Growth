@@ -137,6 +137,26 @@ class SystemProbe
     }
 
     /**
+     * ¿Responde Reverb, el tiempo real de la bandeja (0.10.3)? null si no está configurado (`BROADCAST_CONNECTION`
+     * distinto de `reverb` o sin llave): la bandeja consulta cada 5 s. Solo abre la conexión TCP, con 1 s de espera.
+     */
+    public function reverb(): ?bool
+    {
+        if (config('broadcasting.default') !== 'reverb' || (string) config('broadcasting.connections.reverb.key') === '') {
+            return null;
+        }
+        $host = (string) (config('broadcasting.connections.reverb.options.host') ?: '127.0.0.1');
+        $port = (int) config('broadcasting.connections.reverb.options.port', 443);
+        $socket = @fsockopen($host, $port, $errno, $error, 1.0);
+        if ($socket === false) {
+            return false;
+        }
+        fclose($socket);
+
+        return true;
+    }
+
+    /**
      * Trabajos pendientes por cola, para todas las colas que supervisa Horizon. null si Redis no responde.
      *
      * @return array<string, int>|null

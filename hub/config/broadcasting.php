@@ -51,6 +51,10 @@ return [
             ],
             'client_options' => [
                 // Guzzle client options: https://docs.guzzlephp.org/en/stable/request-options.html
+                // Los avisos de la bandeja salen en el momento (0.10.3, InboxUpdated): Reverb es local y responde en
+                // milisegundos; si se cuelga, un webhook no puede quedarse esperando.
+                'connect_timeout' => 1,
+                'timeout' => 2,
             ],
         ],
 

@@ -86,6 +86,9 @@ export interface ChatMessage {
     /** Lo que se mandó con el mensaje; `ready`: el archivo está guardado y se ve en `inbox/attachments/{id}` (0.9.0). */
     attachments: ChatAttachment[];
     failed_reason: string | null;
+    /** Aplazado (0.10.3): a qué hora sale y por qué (`account_cap`, `provider_cap`, `outside_hours`, `sunday`, `holiday`). */
+    deferred_until?: string | null;
+    deferred_reason?: string | null;
     /** Lo que el número no pudo mandar de una plantilla compuesta como texto (`header_media`, `button`). */
     degraded?: string[];
     /** Messenger e Instagram: URL del adjunto en Meta (caduca). */

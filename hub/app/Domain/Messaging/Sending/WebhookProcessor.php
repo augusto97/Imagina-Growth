@@ -8,6 +8,7 @@ use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Actions\DisconnectWhatsAppFromMeta;
 use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
@@ -168,7 +169,13 @@ final class WebhookProcessor
         if ($workspace === null) {
             return;
         }
-        $this->current->run($workspace, fn () => $this->applyStatus($workspace, $message, $update));
+        $this->current->run($workspace, function () use ($workspace, $message, $update): void {
+            $this->applyStatus($workspace, $message, $update);
+            // Enviado, entregado, leído o fallido se ve en el chat en el momento (0.10.3).
+            if ($message->wasChanged(['status', 'sent_at', 'delivered_at', 'read_at'])) {
+                ChatPulse::delivery($message);
+            }
+        });
     }
 
     private function applyStatus(Workspace $workspace, Message $message, StatusUpdate $update): void

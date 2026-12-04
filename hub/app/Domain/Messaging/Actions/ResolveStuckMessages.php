@@ -55,7 +55,7 @@ final class ResolveStuckMessages
                     $payload['stuck_recoveries'] = 1;
                     $message->forceFill(['status' => 'queued', 'payload' => $payload, 'error_code' => self::CODE,
                         'failed_reason' => __('El envío no se confirmó; se reintenta una vez.')])->save();
-                    SendMessageJob::dispatch($workspace->id, $message->id)->onQueue('messages:'.$message->channel->value);
+                    SendMessageJob::dispatch($workspace->id, $message->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->source_type));
                     $out['retried']++;
                 } else {
                     $reason = $message->kind->isCommercial()

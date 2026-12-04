@@ -168,9 +168,19 @@
         },
         "delivery": {
             "queued": "En cola",
+            "sending": "Enviando",
             "sent": "Enviado",
             "delivered": "Entregado",
-            "read": "Leído"
+            "read": "Leído",
+            "deferredShort": "Aplazado",
+            "deferred": "Saldrá a las {{time}}",
+            "deferredReason": {
+                "account_cap": "Este número no oficial llegó a su tope de mensajes automáticos por hora o por día.",
+                "provider_cap": "El proveedor de WhatsApp llegó a su tope del día.",
+                "outside_hours": "Es fuera del horario permitido para mensajes comerciales.",
+                "sunday": "Los domingos no salen mensajes comerciales.",
+                "holiday": "Hoy es festivo: no salen mensajes comerciales."
+            }
         },
         "notes": {
             "toggle": "Notas internas",

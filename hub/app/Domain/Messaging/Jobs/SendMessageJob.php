@@ -8,6 +8,7 @@ use App\Domain\Billing\Usage\UsageActivity;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -57,6 +58,16 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
 
     public function __construct(public string $workspaceIdValue, public string $messageId) {}
 
+    /**
+     * La cola del envío (0.10.3): lo que se escribe en el chat (la bandeja y el agente con IA) va por `messages:live`,
+     * que los procesos atienden antes que todo lo demás, para que una respuesta no espere detrás de una campaña, de
+     * las proyecciones de la ingesta o de una llamada a la IA. El resto, por `messages:{canal}`.
+     */
+    public static function queueFor(string $channel, ?string $sourceType): string
+    {
+        return in_array($sourceType, ChatPulse::LIVE_SOURCES, true) ? 'messages:live' : 'messages:'.$channel;
+    }
+
     public function workspaceId(): string
     {
         return $this->workspaceIdValue;
@@ -92,6 +103,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $window = $policy->windowAllows($request);
         if (! $window->allowed()) {
             $message->forceFill(['status' => 'deferred', 'deferred_until' => $window->until, 'policy_reason' => $window->reason])->save();
+            ChatPulse::delivery($message);
 
             return;
         }
@@ -101,10 +113,13 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
 
-        // 2. Topes de la cuenta (calentamiento, WhatsApp no oficial).
-        $capUntil = SendCaps::reserve($account);
+        // 2. Topes de la cuenta (calentamiento, WhatsApp no oficial). Una respuesta del chat a quien escribió en las
+        // últimas 24 h no cuenta para los topes del número no oficial (0.10.3).
+        $capped = ! SendCaps::exempt($account, $message);
+        $capUntil = $capped ? SendCaps::reserve($account) : null;
         if ($capUntil !== null) {
             $message->forceFill(['status' => 'deferred', 'deferred_until' => $capUntil, 'policy_reason' => 'account_cap'])->save();
+            ChatPulse::delivery($message);
 
             return;
         }
@@ -115,7 +130,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $allowed = Redis::connection()->throttle('ws:'.$workspace->id.':send:'.$account->id)->allow($rate)->every(1)->block(0)
             ->then(fn () => true, fn () => false);
         if ($allowed !== true) {
-            SendCaps::release($account);
+            $this->releaseCap($account, $capped);
             $this->release(1);
 
             return;
@@ -123,7 +138,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
 
         // 4. Envío, una sola vez.
         if (Message::query()->whereKey($message->id)->where('status', 'queued')->update(['status' => 'sending', 'updated_at' => now()]) !== 1) {
-            SendCaps::release($account);
+            $this->releaseCap($account, $capped);
 
             return;
         }
@@ -148,7 +163,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         } catch (Throwable $e) {
             // Una excepción del driver dejaba el mensaje en `sending` para siempre (F9): queda fallido con el motivo.
             report($e);
-            SendCaps::release($account);
+            $this->releaseCap($account, $capped);
             $this->fail($message, $policy, $request, $events, __('Error inesperado al enviar (:type).', ['type' => class_basename($e)]), 'driver_error');
 
             return;
@@ -156,15 +171,17 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
 
         if ($result->ok) {
             $message->forceFill(['status' => 'sent', 'provider_message_id' => $result->providerMessageId, 'sent_at' => now()])->save();
+            ChatPulse::delivery($message);
             UsageActivity::touch($workspace->id);
             $events->emit($workspace, $message, 'message.sent');
 
             return;
         }
-        SendCaps::release($account);
+        $this->releaseCap($account, $capped);
         if ($result->retryAt !== null) {
             // El proveedor dijo hasta cuándo no recibe (tope diario de calentamiento): se aplaza sin gastar intentos.
             $message->forceFill(['status' => 'deferred', 'deferred_until' => $result->retryAt, 'policy_reason' => 'provider_cap', 'failed_reason' => $result->error, 'error_code' => $result->errorCode])->save();
+            ChatPulse::delivery($message);
 
             return;
         }
@@ -179,9 +196,18 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $this->fail($message, $policy, $request, $events, (string) $result->error, $result->errorCode);
     }
 
+    /** Devuelve el cupo del tope solo si este envío lo tomó. */
+    private function releaseCap(ChannelAccount $account, bool $capped): void
+    {
+        if ($capped) {
+            SendCaps::release($account);
+        }
+    }
+
     private function fail(Message $message, SendPolicy $policy, PolicyRequest $request, MessageEvents $events, string $reason, ?string $code): void
     {
         $message->forceFill(['status' => 'failed', 'failed_reason' => mb_substr($reason, 0, 500), 'error_code' => $code])->save();
+        ChatPulse::delivery($message);
         $policy->release($request, CarbonImmutable::instance($message->queued_at ?? now()));
         $workspace = Workspace::query()->findOrFail($message->workspace_id);
         $events->emit($workspace, $message, 'message.failed', ['reason' => mb_substr($reason, 0, 500), 'error_code' => $code]);

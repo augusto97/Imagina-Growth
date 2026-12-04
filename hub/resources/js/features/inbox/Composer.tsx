@@ -59,6 +59,11 @@ export function Composer({ c }: { c: ConversationDetail }) {
         setTextState(value);
         keepDraft(c.id, value);
     };
+    // Lo escrito ahora, para devolver un texto que el servidor rechazó sin pisar lo que se escribió después.
+    const latestText = useRef(text);
+    useEffect(() => {
+        latestText.current = text;
+    }, [text]);
     const [note, setNote] = useState(false);
     const [dialog, setDialog] = useState<Dialog>(null);
     const [templateId, setTemplateId] = useState<string | null>(null);
@@ -82,7 +87,9 @@ export function Composer({ c }: { c: ConversationDetail }) {
     const query = note ? null : quickReplyQuery(text);
     const matches = query !== null ? matchQuickReplies(replies.data?.data ?? [], query) : [];
     const name = c.contact?.name ?? t('inbox.unknownContact');
-    const busy = actions.send.isPending || actions.note.isPending;
+    // Un texto sale al instante (0.10.3): el editor queda libre para el siguiente mientras el servidor confirma; un
+    // archivo, una nota o un diálogo sí esperan.
+    const busy = actions.note.isPending || (actions.send.isPending && pending !== null);
 
     // La vista previa local se libera al salir del chat.
     const previewRef = useRef<string | null>(null);
@@ -129,7 +136,7 @@ export function Composer({ c }: { c: ConversationDetail }) {
         });
     };
 
-    const send = (body: Omit<SendBody, 'client_id'>, onDone?: () => void) => {
+    const send = (body: Omit<SendBody, 'client_id'>, onDone?: () => void, onFail?: () => void) => {
         actions.send.mutate(
             { ...body, client_id: newClientId() },
             {
@@ -137,6 +144,7 @@ export function Composer({ c }: { c: ConversationDetail }) {
                 onError: (e) => {
                     const result = isApiError(e) ? (e.body as SendResult | null) : null;
                     toast.error(result?.message ?? errorMessage(e, t));
+                    onFail?.();
                 },
             },
         );
@@ -162,7 +170,11 @@ export function Composer({ c }: { c: ConversationDetail }) {
             return;
         }
         if (value === '') return;
-        send({ type: 'text', text: value }, () => setText(''));
+        // El texto se ve en el chat apenas se envía y el editor queda vacío; si el servidor lo rechaza, vuelve al editor.
+        setText('');
+        send({ type: 'text', text: value }, undefined, () => {
+            if (latestText.current.trim() === '') setText(value);
+        });
     };
     const suggest = () =>
         actions.suggest.mutate(undefined, {

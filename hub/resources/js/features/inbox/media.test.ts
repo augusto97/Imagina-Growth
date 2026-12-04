@@ -8,8 +8,11 @@ import {
     conversationInPath,
     DEFAULT_CHAT_PREFS,
     emptyBubbleLabel,
+    eventTouchesList,
     formatBytes,
     mapsUrl,
+    OPTIMISTIC_PREFIX,
+    optimisticMessage,
     parseChatPrefs,
     previewKind,
     sendsOnKey,
@@ -18,6 +21,7 @@ import {
     titleWithCount,
     uploadKind,
     waMeUrl,
+    withOptimistic,
 } from './lib';
 import type { ChatMessage, ConversationNote } from './types';
 
@@ -169,5 +173,25 @@ describe('avisos con la app abierta', () => {
         expect(conversationInPath('/w/ws_1/bandeja/cnv_01JX0000000000000000000000')).toBe('cnv_01JX0000000000000000000000');
         expect(conversationInPath('/w/ws_1/bandeja')).toBeNull();
         expect(conversationInPath('/w/ws_1/bandeja/agente')).toBeNull();
+    });
+});
+
+describe('envío al instante (0.10.3)', () => {
+    it('el texto se ve en el chat como «Enviando» y se quita si falla', () => {
+        const m = optimisticMessage('abc', 'Hola', new Date('2026-12-04T15:00:00Z'));
+        expect(m).toMatchObject({ id: `${OPTIMISTIC_PREFIX}abc`, direction: 'out', status: 'sending', text: 'Hola', at: '2026-12-04T15:00:00.000Z', attachments: [] });
+        const chat = { messages: [{ ...m, id: 'msg_1', status: 'read' }] };
+        const added = withOptimistic(chat, m);
+        expect(added.messages.map((x) => x.id)).toEqual(['msg_1', 'tmp_abc']);
+        // Agregarlo dos veces no lo duplica; quitarlo lo saca.
+        expect(withOptimistic(added, m).messages).toHaveLength(2);
+        expect(withOptimistic(added, null, 'tmp_abc').messages.map((x) => x.id)).toEqual(['msg_1']);
+    });
+
+    it('un cambio de estado de un mensaje solo pide ese chat; lo demás, también la lista', () => {
+        expect(eventTouchesList('delivery')).toBe(false);
+        expect(eventTouchesList('inbound')).toBe(true);
+        expect(eventTouchesList('reaction')).toBe(true);
+        expect(eventTouchesList(undefined)).toBe(true);
     });
 });

@@ -179,7 +179,7 @@
         "zender": {
             "title": "Conexión no oficial de WhatsApp",
             "risk": "Esta conexión usa WhatsApp Web, que los términos de WhatsApp no autorizan para automatizar. Tu número puede ser bloqueado.",
-            "rules": "Por eso: no permite campañas ni automatizaciones de marketing, tiene topes fijos de {{hourly}} mensajes por hora y {{daily}} por día que no se pueden subir, y queda registrado quién la activó.",
+            "rules": "Por eso: no permite campañas ni automatizaciones de marketing, tiene topes fijos de {{hourly}} mensajes por hora y {{daily}} por día que no se pueden subir (tus respuestas en un chat donde el cliente escribió en las últimas 24 horas no cuentan), y queda registrado quién la activó.",
             "baseUrl": "URL de tu instalación de Zender",
             "baseUrlPlaceholder": "https://zender.tuempresa.co",
             "secret": "Clave de la API",

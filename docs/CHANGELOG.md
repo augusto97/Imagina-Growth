@@ -1,5 +1,30 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-04 — Versión 0.10.3: una bandeja rápida
+
+Se instala con el botón de actualizar; sin migraciones ni cambios en el contrato de eventos. Horizon se reinicia con la
+actualización y toma la cola nueva `messages:live`.
+
+En Conversaciones → Bandeja (modulos.md M11):
+- **Los mensajes nuevos se ven al instante:** el aviso de tiempo real salía por la cola más lenta del servidor y podía
+  esperar detrás de las importaciones o de la IA; ahora sale en el momento.
+- **Enviado, entregado y leído en vivo:** el reloj de un mensaje cambia a ✓, ✓✓ y ✓✓ azul apenas pasa, sin esperar a la
+  siguiente revisión (antes, hasta 30 segundos).
+- **Tus respuestas aparecen apenas das enviar** («Enviando…») y el editor queda libre para el siguiente mensaje; si el
+  servidor lo rechaza, el texto vuelve al editor.
+- **Las respuestas del chat van primero:** tienen su propia cola (`messages:live`), que el servidor atiende antes que
+  las campañas, los flujos y la IA.
+- **Topes del WhatsApp no oficial:** lo que tú, tu equipo o la IA responden en un chat donde el cliente escribió en las
+  últimas 24 horas ya no cuenta para el tope de 30 por hora y 200 por día (cumplimiento.md §5.2); lo automático sigue
+  contando. Antes, pasar de 30 respuestas en una hora dejaba las siguientes para la hora siguiente.
+- **Un mensaje aplazado dice por qué** y a qué hora sale (el tope del número, el del proveedor o el horario permitido).
+
+En Plataforma → Instalación:
+- **Tiempo real:** si está activo, si no responde Reverb o si la bandeja está revisando cada 5 segundos.
+- **Velocidad de los chats** de las últimas 24 horas por proveedor: cuánto tarda el proveedor en avisar de un mensaje,
+  cuánto tu servidor en mandar una respuesta y cuánto el proveedor en entregarla. Si la demora es de Imagina Whats, lo
+  dice y dónde mirar (ritmo humanizado, horas silenciosas y calentamiento del número en su panel).
+
 ## 2026-12-02 — Versión 0.10.2: ubicaciones, contactos y reacciones en la bandeja
 
 Se instala con el botón de actualizar; sin migraciones ni cambios en el contrato de eventos.

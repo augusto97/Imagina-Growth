@@ -7,6 +7,7 @@ namespace App\Domain\Billing\Platform;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Campaigns\Support\WaRateCard;
+use App\Domain\Inbox\Queries\ChatSpeed;
 use App\Domain\Intelligence\Ai\Support\AiHealth;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Intelligence\Ai\Support\AiProviderError;
@@ -114,6 +115,15 @@ final class InstallationDoctor
             : new DoctorCheck('services.scheduler', 'services', DoctorCheck::ERROR, __('Las tareas programadas no están corriendo'),
                 __('Sin el programador no se detectan carritos abandonados, no salen campañas ni informes. En el servidor: sudo systemctl status growth-scheduler.'));
 
+        $reverb = $this->probe->reverb();
+        $checks[] = match ($reverb) {
+            true => new DoctorCheck('services.realtime', 'services', DoctorCheck::OK, __('Tiempo real activo: la bandeja se actualiza al instante')),
+            false => new DoctorCheck('services.realtime', 'services', DoctorCheck::ERROR, __('El tiempo real no responde (Reverb)'),
+                __('Los mensajes nuevos y los cambios de estado tardan hasta 30 segundos en verse en la bandeja. En el servidor: sudo systemctl restart growth-reverb.')),
+            null => new DoctorCheck('services.realtime', 'services', DoctorCheck::WARNING, __('La bandeja no está en tiempo real'),
+                __('Sin Reverb la bandeja revisa cada 5 segundos si hay mensajes nuevos. El instalador lo deja listo (servicio growth-reverb y BROADCAST_CONNECTION=reverb en el .env): vuelve a correrlo en el servidor.')),
+        };
+
         $queues = $this->probe->queues();
         $queued = $queues === null ? null : array_sum($queues);
         $max = (int) config('igr-monitor.max_queue_backlog', 10000);
@@ -182,6 +192,58 @@ final class InstallationDoctor
         return $checks;
     }
 
+    /**
+     * Qué tan rápido van los chats en las últimas 24 h, por proveedor (0.10.3, `ChatSpeed`): cuánto tarda el proveedor
+     * en avisar de un mensaje, cuánto el servidor en mandarlo y cuánto el proveedor en entregarlo. Si el servidor tarda,
+     * es un aviso para revisar las colas; si tarda el proveedor, dice dónde mirar en su panel.
+     *
+     * @return list<DoctorCheck>
+     */
+    private function chatSpeed(): array
+    {
+        try {
+            $speed = app(ChatSpeed::class)->lastDay();
+        } catch (Throwable) {
+            return [];
+        }
+        $names = ['meta_cloud' => 'WhatsApp oficial', 'imagina_whats' => 'Imagina Whats', 'zender' => 'Zender', 'meta_messenger' => 'Messenger', 'meta_instagram' => 'Instagram', 'twilio' => 'SMS'];
+        $checks = [];
+        foreach ($speed as $provider => $spans) {
+            $name = $names[$provider] ?? $provider;
+            $items = [];
+            foreach (['arrival', 'queue', 'delivery'] as $span) {
+                $s = $spans[$span];
+                if ($s === null) {
+                    continue;
+                }
+                $values = ['p50' => self::seconds($s['p50']), 'p90' => self::seconds($s['p90']), 'n' => $s['n']];
+                $items[] = match ($span) {
+                    'arrival' => __('Llegada: el proveedor tarda :p50 en avisar de un mensaje nuevo (:p90 en el 90 % de los casos; :n mensajes).', $values),
+                    'queue' => __('Salida: el servidor tarda :p50 en entregarle tu respuesta al proveedor (:p90 en el 90 %; :n mensajes).', $values),
+                    default => __('Entrega: el proveedor tarda :p50 en hacerla llegar al celular del cliente (:p90 en el 90 %; :n mensajes).', $values),
+                };
+            }
+            $serverSlow = ($spans['queue']['p90'] ?? 0) > 15;
+            $providerSlow = ($spans['arrival']['p90'] ?? 0) > 30 || ($spans['delivery']['p90'] ?? 0) > 90;
+            $checks[] = match (true) {
+                $serverSlow => new DoctorCheck("whatsapp.speed.{$provider}", 'whatsapp', DoctorCheck::WARNING, __('Los chats con :name salen lento desde el servidor', ['name' => $name]),
+                    __('Las respuestas esperan en las colas antes de salir. Revisa que Horizon esté corriendo y las colas al día (arriba), y si el servidor es pequeño, que no haya importaciones pesadas en curso.'), $items),
+                $providerSlow => new DoctorCheck("whatsapp.speed.{$provider}", 'whatsapp', DoctorCheck::WARNING, __(':name tarda en avisar o en entregar los mensajes', ['name' => $name]),
+                    $provider === 'imagina_whats'
+                        ? __('El servidor va al día: la demora es de Imagina Whats. En su panel, en el número, revisa el ritmo humanizado (los segundos de espera entre mensajes), las horas silenciosas y el calentamiento, y que el celular del número tenga buena conexión.')
+                        : __('El servidor va al día: la demora es del proveedor o del celular del cliente.'), $items),
+                default => new DoctorCheck("whatsapp.speed.{$provider}", 'whatsapp', DoctorCheck::OK, __('Los chats con :name van al día (últimas 24 h)', ['name' => $name]), '', $items),
+            };
+        }
+
+        return $checks;
+    }
+
+    private static function seconds(int $seconds): string
+    {
+        return $seconds < 90 ? $seconds.' s' : (int) round($seconds / 60).' min';
+    }
+
     /** @return list<DoctorCheck> */
     private function whatsapp(): array
     {
@@ -207,6 +269,7 @@ final class InstallationDoctor
             $checks[] = new DoctorCheck('whatsapp.app_id', 'whatsapp', DoctorCheck::INFO, __('Sin app de Meta para conectar WhatsApp con un clic'),
                 __('Mientras no esté la app de Meta (Plataforma → Ajustes → Meta), los clientes conectan su número a mano (identificador de la cuenta, del número y un token permanente).'), [], DoctorCheck::settings('meta'));
         }
+        $checks = [...$checks, ...$this->chatSpeed()];
         $rates = WaRateCard::latestEffectiveFrom();
         $checks[] = $rates === null
             ? new DoctorCheck('whatsapp.rates', 'whatsapp', DoctorCheck::WARNING, __('Faltan las tarifas de WhatsApp'), __('Sin ellas las campañas no estiman su costo. Cárgalas en Plataforma → Ajustes → Tarifas de WhatsApp.'), [], DoctorCheck::settings('wa_rates'))

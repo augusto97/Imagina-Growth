@@ -185,6 +185,9 @@ final class InboxQuery
                         'size' => $a->getAttribute('size') !== null ? (int) $a->getAttribute('size') : null, 'ready' => $a->getAttribute('disk_path') !== null,
                     ])->values()->all(),
                     'failed_reason' => $m->getAttribute('failed_reason'),
+                    // Aplazado (0.10.3): a qué hora sale y por qué (el tope del número, el del proveedor, el horario).
+                    'deferred_until' => $m->status === 'deferred' ? $m->getAttribute('deferred_until')?->toIso8601String() : null,
+                    'deferred_reason' => $m->status === 'deferred' ? $m->getAttribute('policy_reason') : null,
                     // Lo que el proveedor no pudo mandar de una plantilla compuesta como texto (p. ej. la imagen del encabezado).
                     'degraded' => array_values(array_filter((array) ($payload['degraded'] ?? []), 'is_string')),
                     'at' => ($m->getAttribute('sent_at') ?? $m->queued_at ?? $m->created_at)?->toIso8601String(),

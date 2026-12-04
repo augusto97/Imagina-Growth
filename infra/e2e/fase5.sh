@@ -71,7 +71,7 @@ trap cleanup EXIT
 wait_http() { for _ in $(seq 1 240); do curl -fsS "$1" >/dev/null 2>&1 && return 0; sleep 0.5; done; fail "no responde $1"; }
 hubphp() { php "$E2E/fase5-hub.php" "$@"; }
 json() { python3 -c "import json,sys; d=json.loads(sys.stdin.read().strip().splitlines()[-1]); print($1)"; }
-QUEUES="projections,triggers,flows,ai,messages:whatsapp,messages:email,conversions:meta,conversions:google,conversions:tiktok,default,analytics"
+QUEUES="messages:live,projections,triggers,flows,ai,messages:whatsapp,messages:email,conversions:meta,conversions:google,conversions:tiktok,default,analytics"
 wait_hub() {
     until php artisan tinker --execute='
 $s = app(App\Ingest\IngestStream::class); $r = $s->connection()->client(); $p = 0; $lag = 0;

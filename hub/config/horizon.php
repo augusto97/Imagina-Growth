@@ -207,8 +207,9 @@ return [
     'defaults' => $smallProfile ? [
         'supervisor-small' => [
             'connection' => 'redis',
+            // `messages:live` primero (0.10.3): lo que se escribe en el chat no espera detrás de nada.
             'queue' => [
-                'projections', 'triggers', 'flows',
+                'messages:live', 'projections', 'triggers', 'flows',
                 'messages:whatsapp', 'messages:email', 'messages:sms', 'messages:messenger', 'messages:instagram',
                 'conversions:meta', 'conversions:google', 'conversions:tiktok', 'ai', 'default',
             ],
@@ -274,7 +275,8 @@ return [
         // Envíos por canal con límite por cuenta (messages:*, 2 a 4 workers por canal).
         'supervisor-messages' => [
             'connection' => 'redis',
-            'queue' => ['messages:whatsapp', 'messages:email', 'messages:sms', 'messages:messenger', 'messages:instagram'],
+            // `messages:live` (0.10.3): las respuestas de la bandeja y del agente con IA, con su propio proceso.
+            'queue' => ['messages:live', 'messages:whatsapp', 'messages:email', 'messages:sms', 'messages:messenger', 'messages:instagram'],
             'balance' => 'auto',
             'maxProcesses' => 3,
             'tries' => 5,

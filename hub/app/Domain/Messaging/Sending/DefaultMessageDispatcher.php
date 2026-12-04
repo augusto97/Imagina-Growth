@@ -250,7 +250,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             throw $e;
         }
 
-        SendMessageJob::dispatch($workspace->id, $model->id)->onQueue('messages:'.$message->channel->value)->afterCommit();
+        SendMessageJob::dispatch($workspace->id, $model->id)->onQueue(SendMessageJob::queueFor($message->channel->value, $message->sourceType))->afterCommit();
         $this->events->emit($workspace, $model, 'message.queued');
 
         return DispatchResult::queued($model->id);

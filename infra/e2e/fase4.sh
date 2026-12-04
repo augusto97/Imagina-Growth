@@ -81,7 +81,7 @@ wait_hub() {
 $s = app(App\Ingest\IngestStream::class); $r = $s->connection()->client(); $p = 0; $lag = 0;
 for ($i = 0; $i < $s->shards(); $i++) { $x = $r->xPending($s->key($i), config("igr.ingest.consumer_group")); $p += is_array($x) ? (int) ($x[0] ?? 0) : 0; foreach ((array) $r->xInfo("GROUPS", $s->key($i)) as $g) { $lag += (int) ($g["lag"] ?? 0); } }
 echo ($p + $lag) === 0 ? "listo" : "pendientes=".($p + $lag);' | tail -1 | grep -q listo; do sleep 2; done
-    until [ "$(php artisan tinker --execute='$q = Illuminate\Support\Facades\Queue::connection("redis"); $n = 0; foreach (["projections","triggers","flows","messages:email","messages:whatsapp","default","analytics","ai"] as $c) { $n += $q->size($c); } echo $n;' | tail -1)" = "0" ]; do sleep 2; done
+    until [ "$(php artisan tinker --execute='$q = Illuminate\Support\Facades\Queue::connection("redis"); $n = 0; foreach (["messages:live","projections","triggers","flows","messages:email","messages:whatsapp","default","analytics","ai"] as $c) { $n += $q->size($c); } echo $n;' | tail -1)" = "0" ]; do sleep 2; done
 }
 flush_store() { IGR_HUB_URL="$HUB" $WP igr flush --all >/dev/null 2>&1 || true; }
 settle() { flush_store; wait_hub; sleep 2; flush_store; wait_hub; }
@@ -126,7 +126,7 @@ php -S 127.0.0.1:"$META_PORT" "$E2E/mock-meta.php" >"$LOGS/mock-meta.log" 2>&1 &
 python3 "$E2E/smtp-sink.py" 127.0.0.1 "$SMTP_PORT" "$LOGS/buzon" >"$LOGS/smtp.log" 2>&1 &
 PHP_CLI_SERVER_WORKERS=4 php artisan serve --host=127.0.0.1 --port="$HUB_PORT" >"$LOGS/serve.log" 2>&1 &
 php artisan igr:ingest:work >"$LOGS/ingest.log" 2>&1 &
-php artisan queue:work --queue=projections,triggers,flows,ai,messages:whatsapp,messages:email,default,analytics --sleep=1 --tries=3 >"$LOGS/queue.log" 2>&1 &
+php artisan queue:work --queue=messages:live,projections,triggers,flows,ai,messages:whatsapp,messages:email,default,analytics --sleep=1 --tries=3 >"$LOGS/queue.log" 2>&1 &
 wait_http "$HUB/health"
 scenario normal
 

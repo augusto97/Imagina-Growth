@@ -428,3 +428,41 @@ export function emptyBubbleLabel(m: Pick<ChatMessage, 'type' | 'text' | 'attachm
     if (m.type === 'location' || m.type === 'contacts' || m.type === 'reaction') return m.type;
     return 'unsupported';
 }
+
+/* ---- Envío al instante (0.10.3) ---- */
+
+/** El ID de un mensaje que todavía no confirmó el servidor (se ve en el chat mientras sale). */
+export const OPTIMISTIC_PREFIX = 'tmp_';
+
+/** El mensaje que se ve en el chat apenas se envía, antes de que el servidor responda: «Enviando…». */
+export function optimisticMessage(clientId: string, text: string, now: Date = new Date()): ChatMessage {
+    return {
+        id: `${OPTIMISTIC_PREFIX}${clientId}`,
+        direction: 'out',
+        kind: 'service',
+        source: 'inbox',
+        type: 'text',
+        text,
+        edited: false,
+        template: null,
+        status: 'sending',
+        author: null,
+        attachments: [],
+        failed_reason: null,
+        media_url: null,
+        at: now.toISOString(),
+        delivered_at: null,
+        read_at: null,
+    };
+}
+
+/** El chat con el mensaje que se está enviando al final (o sin él, si falló). */
+export function withOptimistic<T extends { messages: ChatMessage[] }>(chat: T, message: ChatMessage | null, removeId?: string): T {
+    const kept = chat.messages.filter((m) => m.id !== (message?.id ?? removeId));
+    return { ...chat, messages: message ? [...kept, message] : kept };
+}
+
+/** Un cambio de estado de un mensaje (enviado, entregado, leído) solo cambia ese chat, no la lista (0.10.3). */
+export function eventTouchesList(reason: string | null | undefined): boolean {
+    return reason !== 'delivery';
+}

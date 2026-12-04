@@ -1,0 +1,9 @@
+{
+    "inbox": {
+        "delivery": {
+            "deferredReason": {
+                "holiday": "Hoy es feriado: no salen mensajes comerciales."
+            }
+        }
+    }
+}
