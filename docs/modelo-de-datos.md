@@ -504,11 +504,27 @@ Un familiar, un amigo, alguien del equipo o un proveedor que escribe por WhatsAp
 
 | Tabla | Columna | Para qué |
 |---|---|---|
-| `contacts` | `relationship` (string 16, null) | Qué es para el negocio: `customer`, `personal` (familia o amigos), `team`, `supplier`; null = sin marcar. Índice (`workspace_id`, `relationship`) |
+| `contacts` | `relationship` (string 16, null) | Qué es para el negocio: `customer`, `personal` (familia o amigos), `team`, `supplier` o la clave de un tipo propio (`c_…`, 0.11.0); null = sin marcar. Índice (`workspace_id`, `relationship`) |
 | `contacts` | `relationship_set_by` (char 26, null), `relationship_set_at` (timestamp, null) | Quién la marcó y cuándo (la auditoría guarda el cambio: `contact.relationship_changed`) |
 | `conversations` | `intent_confidence` (decimal 3,2, null) | Confianza de la intención que dejó la clasificación con contexto (`ClassifyInboundMessage`); la intención por palabras del webhook la deja en null |
 | `conversations` | `lead_suggested_at` (timestamp, null) | El chat espera «Es lead» o «No es lead» en Leads (modo `suggest`). Índice (`workspace_id`, `lead_suggested_at`) |
 | `lead_settings` | `chat_leads` (string 8, `auto`) | «Crear leads de los chats»: `auto`, `suggest` u `off`. La migración deja `off` donde `whatsapp_leads` estaba apagado; `whatsapp_leads` se conserva igual a `chat_leads != off` |
+
+### Tipos de contacto propios (0.11.0)
+
+`contact_relationship_types` (prefijo `crt`, `BelongsToWorkspace`; hasta 20 por espacio de trabajo): los tipos de «¿Quién es?» que crea cada negocio (`modulos.md` M03).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | `crt_…` |
+| `workspace_id` | char 26 | Índice único (`workspace_id`, `key`) |
+| `key` | string 16 | `c_` + 10 letras o números; lo que guarda `contacts.relationship`. No cambia |
+| `name` | string 60 | Nombre que le pone el negocio (único sin importar mayúsculas, lo revisa `SaveRelationshipType`) |
+| `icon` | string 24, `tag` | Uno de `ContactRelationshipType::ICONS` |
+| `is_business`, `marketing`, `ai_replies`, `alerts` | boolean | Las cuatro opciones: cuenta como cliente o lead, recibe marketing, la IA le responde, se asigna y avisa |
+| `position` | integer | Orden en el menú |
+| `created_by` | char 26, null | Quién lo creó |
+| `created_at`, `updated_at` | timestamp | |
 
 Un lead que sale con «No es un lead» o al marcar la relación se **borra** (`DismissLead`, con sus actividades, tareas, marcas del asistente y avisos; las citas, cotizaciones y envíos que lo referían quedan con `lead_id` en null), así no cuenta como perdido en el embudo ni en los indicadores. La auditoría `lead.dismissed` guarda el motivo, el origen y la etapa.
 

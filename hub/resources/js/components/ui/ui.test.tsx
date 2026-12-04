@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LockedPage } from '@/components/layout/LockedPage';
 import { locate, SECTIONS } from '@/components/layout/nav';
@@ -12,6 +13,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { CopyButton, CopyField } from './copy-field';
 import { DeviceFrame } from './device-frame';
 import { EmptyState } from './empty-state';
+import { HScroll } from './hscroll';
 import { ILLUSTRATION_NAMES } from './illustrations';
 import { Checkbox } from './input';
 import { PageHeader } from './page-header';
@@ -312,5 +314,101 @@ describe('Switch', () => {
         const control = screen.getByRole('switch', { name: 'Clics que valen' });
         expect(control).toHaveAttribute('aria-checked', 'true');
         expect(control).toBeDisabled();
+    });
+});
+
+describe('HScroll (filas que se desplazan de lado)', () => {
+    /** jsdom no mide: la fila dice que mide 200 px y su contenido 600, y recuerda su desplazamiento. */
+    function overflowing(row: HTMLElement) {
+        let left = 0;
+        Object.defineProperty(row, 'scrollWidth', { configurable: true, get: () => 600 });
+        Object.defineProperty(row, 'clientWidth', { configurable: true, get: () => 200 });
+        Object.defineProperty(row, 'scrollLeft', { configurable: true, get: () => left, set: (v: number) => (left = v) });
+        act(() => {
+            fireEvent.scroll(row);
+        });
+    }
+
+    function wheel(row: HTMLElement, deltaY: number) {
+        const event = new WheelEvent('wheel', { deltaY, cancelable: true, bubbles: true });
+        act(() => {
+            row.dispatchEvent(event);
+        });
+        return event;
+    }
+
+    it('con la rueda del mouse se mueve de lado y, en el borde, deja seguir a la página', () => {
+        render(
+            <ChipGroup label="Filtros" scroll>
+                <Chip pressed={false}>Uno</Chip>
+            </ChipGroup>,
+        );
+        const row = screen.getByRole('group', { name: 'Filtros' });
+        overflowing(row);
+        expect(screen.queryByTitle('Ver lo anterior')).not.toBeInTheDocument();
+        expect(screen.getByTitle('Ver más')).toBeInTheDocument();
+
+        expect(wheel(row, 120).defaultPrevented).toBe(true);
+        expect(row.scrollLeft).toBe(120);
+        act(() => {
+            fireEvent.scroll(row);
+        });
+        expect(screen.getByTitle('Ver lo anterior')).toBeInTheDocument();
+
+        expect(wheel(row, 1000).defaultPrevented).toBe(true);
+        expect(row.scrollLeft).toBe(400);
+        act(() => {
+            fireEvent.scroll(row);
+        });
+        expect(screen.queryByTitle('Ver más')).not.toBeInTheDocument();
+        // Ya al final: la rueda no se queda con el desplazamiento de la página.
+        expect(wheel(row, 120).defaultPrevented).toBe(false);
+    });
+
+    it('se arrastra con el mouse y el clic que termina el arrastre no elige nada', () => {
+        const pick = vi.fn();
+        render(
+            <HScroll aria-label="Vistas" className="igr:flex">
+                <button type="button" onClick={pick}>
+                    Todas
+                </button>
+            </HScroll>,
+        );
+        const row = screen.getByLabelText('Vistas');
+        overflowing(row);
+        const chip = screen.getByRole('button', { name: 'Todas' });
+
+        act(() => {
+            fireEvent.pointerDown(chip, { pointerType: 'mouse', button: 0, clientX: 300 });
+            fireEvent.pointerMove(window, { pointerType: 'mouse', clientX: 220 });
+            fireEvent.pointerUp(window, { pointerType: 'mouse' });
+        });
+        expect(row.scrollLeft).toBe(80);
+        fireEvent.click(chip);
+        expect(pick).not.toHaveBeenCalled();
+
+        // Un clic sin arrastre sí elige.
+        act(() => {
+            fireEvent.pointerDown(chip, { pointerType: 'mouse', button: 0, clientX: 300 });
+            fireEvent.pointerUp(window, { pointerType: 'mouse' });
+        });
+        fireEvent.click(chip);
+        expect(pick).toHaveBeenCalledTimes(1);
+    });
+
+    it('la flecha avanza casi un ancho y no entra en el orden del teclado', () => {
+        render(
+            <HScroll aria-label="Plantillas">
+                <span>Bienvenida</span>
+            </HScroll>,
+        );
+        const row = screen.getByLabelText('Plantillas');
+        overflowing(row);
+        const scrollBy = vi.fn();
+        Object.defineProperty(row, 'scrollBy', { configurable: true, value: scrollBy });
+        const next = screen.getByTitle('Ver más');
+        expect(next).toHaveAttribute('tabindex', '-1');
+        fireEvent.click(next);
+        expect(scrollBy).toHaveBeenCalledWith({ left: 160, behavior: 'smooth' });
     });
 });

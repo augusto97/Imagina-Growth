@@ -29,7 +29,7 @@ final class RelationshipController
     public function update(Request $request, string $contact): JsonResponse
     {
         self::authorize();
-        $data = $request->validate(['relationship' => ['present', 'nullable', Rule::in(ContactRelationship::VALUES)]]);
+        $data = $request->validate(['relationship' => ['present', 'nullable', Rule::in(ContactRelationship::keys())]]);
         $model = ContactAccess::find($contact);
         $result = $this->set->handle($model, $data['relationship'], (string) $request->user()?->getAuthIdentifier());
 
@@ -45,7 +45,7 @@ final class RelationshipController
     {
         self::authorize();
         $data = $request->validate([
-            'relationship' => ['present', 'nullable', Rule::in(ContactRelationship::VALUES)],
+            'relationship' => ['present', 'nullable', Rule::in(ContactRelationship::keys())],
             'contact_ids' => ['nullable', 'array', 'max:500'],
             'contact_ids.*' => ['string', 'max:40'],
             'phones' => ['nullable', 'array', 'max:500'],

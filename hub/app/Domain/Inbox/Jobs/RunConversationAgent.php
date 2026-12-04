@@ -69,9 +69,9 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         if ($conversation === null || $conversation->ai_mode === 'off') {
             return;
         }
-        // Familia, amigos, equipo o proveedor (lote 0.4.2), o el mensaje ya se leyó como charla personal: el agente de
-        // ventas no responde ni sugiere.
-        if ($conversation->intent === 'personal' || ! ContactRelationship::contactIsBusiness(Contact::query()->find($conversation->contact_id))) {
+        // Familia, amigos, equipo o proveedor (lote 0.4.2), un tipo propio sin la IA (0.11.0) o el mensaje ya se leyó como
+        // charla personal: el agente de ventas no responde ni sugiere.
+        if ($conversation->intent === 'personal' || ! ContactRelationship::contactAiReplies(Contact::query()->find($conversation->contact_id))) {
             return;
         }
         $latest = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first()

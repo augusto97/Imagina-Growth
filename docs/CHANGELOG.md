@@ -1,5 +1,35 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-04 — Versión 0.11.0: filas que se mueven con el mouse y tipos de contacto propios
+
+Se instala con el botón de actualizar; con una migración (la tabla nueva `contact_relationship_types`) y sin cambios en
+el contrato de eventos.
+
+En toda la app:
+- **Las filas que se desplazan de lado ya se mueven en el escritorio:** pestañas, filtros en forma de chip, el menú de
+  cada sección arriba del contenido, las galerías de plantillas y de automatizaciones, las sugerencias del copiloto, los
+  tableros de Resultados y el estudio del agente. Antes solo se movían con el dedo. Ahora, con el mouse: la rueda las
+  mueve de lado (en el borde, la página sigue bajando), se pueden arrastrar y aparecen flechas a los lados solo si hay
+  algo escondido de ese lado. Con una pantalla táctil todo queda igual, sin flechas.
+- La pestaña o la sección en la que estás queda siempre a la vista.
+
+En Conversaciones → Bandeja (modulos.md M11):
+- **Las vistas (Todas, Mías, Sin asignar, Con IA, No son clientes) se acomodan en varias líneas** cuando no caben, en
+  lugar de quedar escondidas en una fila.
+- La vista «Personales» ahora se llama **«No son clientes»**: guarda a familia, amigos, equipo, proveedores y los tipos
+  propios que no cuentan como cliente.
+
+En «¿Quién es?» (perfil, bandeja y leads; modulos.md M03):
+- **Tipos de contacto propios:** quien administra el negocio crea los suyos desde el mismo menú («Crear un tipo…»), por
+  ejemplo distribuidor, aliado o exalumno, con nombre e ícono, y decide qué pasa con cada uno: si cuenta como cliente
+  (leads, métricas, la bandeja normal), si recibe marketing, si la IA le responde y si se asigna y avisa al equipo. Se
+  empieza «Como un cliente» o «Como alguien personal» y se ajusta cada opción. Hasta 20 por negocio.
+- «Administrar tipos…» muestra cuántos contactos tiene cada uno, permite cambiarlos (rige desde ya) y borrarlos (sus
+  contactos quedan sin marcar). El equipo los ve y los usa para marcar contactos; solo dueño y administración los
+  crean, cambian o borran.
+- Un chat de alguien de un tipo propio dice qué deja de pasar con él (por ejemplo «la IA no le responde y no recibe
+  marketing»). Los de siempre (cliente, familia o amigo, equipo, proveedor) no cambian.
+
 ## 2026-12-04 — Versión 0.10.3: una bandeja rápida
 
 Se instala con el botón de actualizar; sin migraciones ni cambios en el contrato de eventos. Horizon se reinicia con la

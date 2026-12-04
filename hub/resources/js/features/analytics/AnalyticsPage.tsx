@@ -2,6 +2,7 @@ import { ArrowRight, BarChart3, Lock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, NavLink, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { HScroll } from '@/components/ui/hscroll';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Select } from '@/components/ui/input';
 import { useSites } from '@/api/queries';
@@ -106,7 +107,8 @@ function DashboardNav({ slug, groups, base, search }: { slug: DashboardSlug; gro
                     ))}
                 </Select>
             </div>
-            <nav aria-label={t('analytics.dashboardsLabel')} className="igr:mb-4 igr:hidden igr:max-w-full igr:overflow-x-auto igr:border-b igr:scrollbar-none igr:md:block">
+            <nav aria-label={t('analytics.dashboardsLabel')} className="igr:mb-4 igr:hidden igr:md:block">
+                <HScroll className="igr:max-w-full igr:border-b">
                 <div className="igr:flex igr:w-max igr:gap-5 igr:px-0.5">
                     {groups.map((g) => (
                         <div key={g.key} role="group" aria-labelledby={`dash-group-${g.key}`} className="igr:shrink-0">
@@ -133,6 +135,7 @@ function DashboardNav({ slug, groups, base, search }: { slug: DashboardSlug; gro
                         </div>
                     ))}
                 </div>
+            </HScroll>
             </nav>
         </>
     );

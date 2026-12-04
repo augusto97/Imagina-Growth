@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Data;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -45,8 +46,10 @@ final class ClassificationContext
         $facts = [];
         if ($contact !== null) {
             $source = (array) ($contact->getAttribute('first_source') ?? []);
+            $relationship = $contact->getAttribute('relationship');
             $facts = [
-                'relacion' => $contact->getAttribute('relationship'),
+                // Un tipo propio va con el nombre que le puso el negocio («Distribuidor»), no con su clave.
+                'relacion' => is_string($relationship) ? (ContactRelationship::custom()[$relationship]['name'] ?? $relationship) : null,
                 'pedidos' => (int) ($contact->getAttribute('orders_count') ?? 0),
                 'citas' => DB::table('appointments')->where('workspace_id', $contact->workspace_id)->where('contact_id', $contact->id)->count(),
                 'leads' => DB::table('leads')->where('workspace_id', $contact->workspace_id)->where('contact_id', $contact->id)->count(),

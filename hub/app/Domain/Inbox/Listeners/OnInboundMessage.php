@@ -70,7 +70,8 @@ final class OnInboundMessage
             $wasOpen = $conversation->getAttribute('opened_at') !== null && $conversation->resolved_at === null;
 
             $contact = Contact::query()->find($conversation->contact_id);
-            $business = ContactRelationship::contactIsBusiness($contact);
+            // Qué significa el contacto para el negocio (0.11.0: también los tipos propios): asignación y avisos, y la IA.
+            $relation = ContactRelationship::contactFlags($contact);
             $classified = $event->optedOutByKeyword || $text === '' ? null
                 : $this->classifier->classify($workspace->id, $text, ClassificationContext::for($conversation, $contact, $message->id));
             $intent = $event->optedOutByKeyword ? 'optout' : $classified?->intent;
@@ -106,14 +107,15 @@ final class OnInboundMessage
                 StoreInboundMedia::dispatch($workspace->id, $attachment->id);
             }
 
-            // Familia, amigos, equipo y proveedores (ContactRelationship): sin asignación automática ni aviso al equipo,
-            // y el agente de ventas no les responde. Un mensaje que suena personal tampoco despierta al agente.
-            $assignee = $business ? $this->assign->auto($conversation) : null;
+            // Familia, amigos, equipo y proveedores (ContactRelationship) y los tipos propios sin esas opciones: sin
+            // asignación automática ni aviso al equipo (`alerts`), y el agente de ventas no les responde (`ai`). Un mensaje
+            // que suena personal tampoco despierta al agente.
+            $assignee = $relation['alerts'] ? $this->assign->auto($conversation) : null;
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'inbound', $assignee));
-            if ($business) {
+            if ($relation['alerts']) {
                 $this->alerts->inbound($workspace, $conversation, $assignee);
             }
-            $delay = $business && ! in_array($intent, ['optout', 'personal'], true) ? AgentAttention::delay($conversation, $settings, $workspace) : null;
+            $delay = $relation['ai'] && ! in_array($intent, ['optout', 'personal'], true) ? AgentAttention::delay($conversation, $settings, $workspace) : null;
             if ($delay !== null) {
                 RunConversationAgent::dispatch($workspace->id, $conversation->id, $message->id)->delay($delay);
             }

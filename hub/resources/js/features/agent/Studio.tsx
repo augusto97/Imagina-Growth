@@ -25,12 +25,14 @@ import {
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { ScrollArrows } from '@/components/ui/hscroll';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
@@ -54,9 +56,11 @@ const SECTION_ICON: Record<StudioSection, LucideIcon> = {
 /** La navegación del estudio: columna en el escritorio, píldoras que se desplazan en el celular. */
 export function StudioNav({ sections, value, onChange }: { sections: readonly StudioSection[]; value: StudioSection; onChange: (s: StudioSection) => void }) {
     const { t } = useTranslation();
+    // Por debajo de `lg` va en una fila que se desplaza de lado: con mouse, también con la rueda y las flechas (0.11.0).
+    const { ref, start, end, scrollByPage } = useHorizontalScroll<HTMLUListElement>();
     return (
-        <nav aria-label={t('agent.studio.navLabel')} className="igr:lg:sticky igr:lg:top-4">
-            <ul className="igr:flex igr:gap-1 igr:overflow-x-auto igr:pb-1 igr:scrollbar-none igr:lg:flex-col igr:lg:overflow-visible igr:lg:pb-0">
+        <nav aria-label={t('agent.studio.navLabel')} className="igr:relative igr:lg:sticky igr:lg:top-4">
+            <ul ref={ref} className="igr:flex igr:gap-1 igr:overflow-x-auto igr:pb-1 igr:scrollbar-none igr:lg:flex-col igr:lg:overflow-visible igr:lg:pb-0">
                 {sections.map((s) => {
                     const Icon = SECTION_ICON[s];
                     const active = s === value;
@@ -82,6 +86,7 @@ export function StudioNav({ sections, value, onChange }: { sections: readonly St
                     );
                 })}
             </ul>
+            <ScrollArrows start={start} end={end} onScroll={scrollByPage} className="igr:lg:hidden" />
         </nav>
     );
 }

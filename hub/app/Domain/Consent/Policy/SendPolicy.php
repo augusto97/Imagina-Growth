@@ -168,9 +168,9 @@ final class SendPolicy
             return PolicyDecision::deny(PolicyDecision::EXCLUDED_REGISTRY);
         }
 
-        // 2b. Familia, amigos, equipo o proveedores (lote 0.4.2): ni campañas ni flujos de marketing; lo transaccional
-        // (la confirmación de una cita que agendaron) sí.
-        if ($commercial && ! ContactRelationship::contactIsBusiness($contact)) {
+        // 2b. Familia, amigos, equipo o proveedores (lote 0.4.2) y los tipos propios sin marketing (0.11.0): ni campañas
+        // ni flujos de marketing; lo transaccional (la confirmación de una cita que agendaron) sí.
+        if ($commercial && ! ContactRelationship::contactAllowsMarketing($contact)) {
             return PolicyDecision::deny(PolicyDecision::NOT_CUSTOMER);
         }
 

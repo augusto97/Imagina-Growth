@@ -14,15 +14,17 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
 import { RelationshipBadge } from '@/features/contacts/RelationshipMenu';
-import { MAYBE_PERSONAL_LABEL, isNonBusiness } from '@/features/contacts/relationship';
+import { MAYBE_PERSONAL_LABEL, hasLimits, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import type { ListFilters } from './api';
 import { ChannelIcon } from './ChannelIcon';
 import { initials, previewKind, waitingMinutes } from './lib';
 import type { ConversationList, ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
 
 /**
- * «Necesitan a una persona» (0.8.0): los chats que la IA pasó al equipo y nadie tomó. «Personales» va al final: familia,
- * amigos, equipo y proveedores no están en las demás vistas ni en sus conteos.
+ * «Necesitan a una persona» (0.8.0): los chats que la IA pasó al equipo y nadie tomó. «No son clientes» (`personal`) va
+ * al final: familia, amigos, equipo, proveedores y los tipos propios que no cuentan como cliente no están en las demás
+ * vistas ni en sus conteos. Las vistas se acomodan en varias líneas (0.11.0): en una fila, en el escritorio no se podían
+ * alcanzar las que no cabían.
  */
 const VIEWS: InboxView[] = ['all', 'needs_person', 'mine', 'unassigned', 'ai', 'personal'];
 
@@ -148,7 +150,8 @@ export function ConversationListPane({
                         ) : null}
                     </Button>
                 </div>
-                <div role="tablist" aria-label={t('inbox.list.views')} className="igr:scrollbar-none igr:flex igr:gap-1 igr:overflow-x-auto">
+                {/* Las vistas rompen línea (0.11.0): todas a la vista con sus conteos, sin desplazar de lado (en el escritorio no hay dedo). */}
+                <div role="tablist" aria-label={t('inbox.list.views')} className="igr:flex igr:flex-wrap igr:gap-1">
                     {VIEWS.map((v) => {
                         const count =
                             v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : v === 'personal' ? counts?.personal : v === 'needs_person' ? counts?.needs_person : undefined;
@@ -251,7 +254,10 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const unread = c.unread_count > 0;
-    const personal = isNonBusiness(c.contact?.relationship);
+    const types = useRelationshipTypes(workspace.id).data?.data;
+    const personal = isNonBusiness(c.contact?.relationship, types);
+    // Un tipo propio que cuenta como cliente pero apaga algo (la IA, el marketing) también se ve en la lista.
+    const marked = personal || (c.contact?.relationship !== 'customer' && hasLimits(c.contact?.relationship, types));
     const waiting = personal ? null : waitingMinutes(c);
     const handoff = c.ai_hold === 'handoff';
     return (
@@ -303,9 +309,9 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                         </span>
                     ) : null}
                 </span>
-                {c.intent || c.labels.length > 0 || handoff || c.assignee || personal || (waiting !== null && waiting >= 1) ? (
+                {c.intent || c.labels.length > 0 || handoff || c.assignee || marked || (waiting !== null && waiting >= 1) ? (
                     <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1 igr:pt-1">
-                        {personal ? <RelationshipBadge value={c.contact?.relationship} /> : null}
+                        {marked ? <RelationshipBadge value={c.contact?.relationship} /> : null}
                         {handoff ? (
                             <Badge variant="warning" className="igr:gap-1">
                                 <Hand className="igr:size-3" aria-hidden />

@@ -63,6 +63,10 @@
             "copy": "Copiar",
             "copied": "Copiado",
             "copyThing": "Copiar {{thing}}"
+        },
+        "hscroll": {
+            "left": "Ver lo anterior",
+            "right": "Ver más"
         }
     }
 }

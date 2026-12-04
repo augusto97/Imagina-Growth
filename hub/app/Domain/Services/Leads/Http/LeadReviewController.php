@@ -101,7 +101,7 @@ final class LeadReviewController
     {
         Gate::authorize('ws.useLeads');
         $data = $request->validate([
-            'relationship' => ['required', Rule::in(ContactRelationship::NON_BUSINESS)],
+            'relationship' => ['required', Rule::in(ContactRelationship::keysWithout('business'))],
             'conversation_ids' => ['nullable', 'array', 'max:200'],
             'conversation_ids.*' => ['string', 'max:40'],
             'lead_ids' => ['nullable', 'array', 'max:200'],
@@ -133,7 +133,7 @@ final class LeadReviewController
     public function notALead(Request $request, string $lead): JsonResponse
     {
         Gate::authorize('ws.useLeads');
-        $data = $request->validate(['relationship' => ['nullable', Rule::in(ContactRelationship::NON_BUSINESS)]]);
+        $data = $request->validate(['relationship' => ['nullable', Rule::in(ContactRelationship::keysWithout('business'))]]);
         $model = Lead::findByPublicId($lead) ?? abort(404);
         $userId = (string) $request->user()?->getAuthIdentifier();
         abort_unless(LeadController::canOpen($model, $userId), 404);

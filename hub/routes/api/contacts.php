@@ -4,6 +4,7 @@ use App\Domain\Contacts\Http\ContactBulkController;
 use App\Domain\Contacts\Http\ImportController;
 use App\Domain\Contacts\Http\ProfileController;
 use App\Domain\Contacts\Http\RelationshipController;
+use App\Domain\Contacts\Http\RelationshipTypeController;
 use Illuminate\Support\Facades\Route;
 
 // Perfil 360 (M03). La lista sigue en ContactController (routes/api.php).
@@ -15,6 +16,11 @@ Route::get('contacts/imports/{import}', [ImportController::class, 'show']);
 // Acciones masivas de la lista de personas: exportar y agregar a un grupo fijo (antes de contacts/{contact}).
 Route::get('contacts/export', [ContactBulkController::class, 'export'])->middleware('throttle:20,1');
 Route::post('contacts/group', [ContactBulkController::class, 'group'])->middleware('throttle:30,1');
+// Tipos de contacto de «¿Quién es?» (0.11.0): los de fábrica y los propios del negocio.
+Route::get('contacts/relationship-types', [RelationshipTypeController::class, 'index']);
+Route::post('contacts/relationship-types', [RelationshipTypeController::class, 'store'])->middleware('throttle:30,1');
+Route::patch('contacts/relationship-types/{key}', [RelationshipTypeController::class, 'update'])->where('key', 'c_[a-z0-9]{10}');
+Route::delete('contacts/relationship-types/{key}', [RelationshipTypeController::class, 'destroy'])->where('key', 'c_[a-z0-9]{10}');
 // Qué es el contacto para el negocio (lote 0.4.2): en lote antes de contacts/{contact}.
 Route::post('contacts/relationship', [RelationshipController::class, 'bulk'])->middleware('throttle:30,1');
 Route::put('contacts/{contact}/relationship', [RelationshipController::class, 'update'])->where('contact', 'ct_[0-9A-Z]{26}');

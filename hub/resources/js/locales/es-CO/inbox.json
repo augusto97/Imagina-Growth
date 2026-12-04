@@ -39,7 +39,7 @@
                 "mine": "Mías",
                 "unassigned": "Sin asignar",
                 "ai": "Con IA",
-                "personal": "Personales",
+                "personal": "No son clientes",
                 "needs_person": "Necesitan a una persona"
             },
             "status": "Estado",
@@ -62,7 +62,7 @@
             "filtersActive_one": "Filtros ({{count}} activo)",
             "filtersActive_other": "Filtros ({{count}} activos)",
             "allDoneTitle": "¡Todo al día!",
-            "personalView": "Familia, amigos, equipo y proveedores. No cuentan en «Sin asignar», en las métricas ni como leads, y la IA no les responde.",
+            "personalView": "Familia, amigos, equipo, proveedores y tus tipos que no cuentan como clientes: no se vuelven leads ni cuentan en las métricas.",
             "aiPaused": "La IA está en pausa: atiende tu equipo",
             "waiting": "espera hace {{time}}"
         },
@@ -398,7 +398,15 @@
             "maybeTitle": "Parece una charla personal",
             "maybeBody": "Si es alguien de tu familia o un amigo, márcalo: sus chats no se vuelven leads y la IA no le responde.",
             "maybeYes": "Sí, es familia o amigo",
-            "maybeNo": "No, es cliente"
+            "maybeNo": "No, es cliente",
+            "customTitle": "Chat de «{{name}}»",
+            "effects": {
+                "business": "no se vuelve lead ni cuenta en las métricas",
+                "marketing": "no recibe marketing",
+                "ai": "la IA no le responde",
+                "alerts": "no se asigna solo ni avisa al equipo"
+            },
+            "youCan": "Tú sí puedes escribirle."
         },
         "aiBar": {
             "handoff": "La IA te pasó este chat",

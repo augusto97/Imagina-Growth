@@ -40,8 +40,8 @@ import { formatDate } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useAgentSettings } from '@/features/agent/api';
 import { errorMessage } from '@/features/contacts/errors';
-import { RELATIONSHIP_ICON, RelationshipMenu, useMarkRelationship } from '@/features/contacts/RelationshipMenu';
-import { MAYBE_PERSONAL_LABEL, type Relationship, isNonBusiness } from '@/features/contacts/relationship';
+import { RelationshipMenu, relationshipIcon, relationshipLabel, useMarkRelationship } from '@/features/contacts/RelationshipMenu';
+import { MAYBE_PERSONAL_LABEL, RELATIONSHIP_FLAGS, type Relationship, flagsOf, hasLimits, isBuiltin, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import { inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
 import { ChannelBadge } from './ChannelIcon';
 import { ChatMessages } from './ChatMessages';
@@ -61,6 +61,7 @@ export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: ()
     const actions = useConversationActions(workspace.id, id);
     const agent = useAgentSettings(workspace.id).data?.settings;
     const agentOn = Boolean(agent?.enabled && agent.default_mode !== 'off');
+    const relationshipTypes = useRelationshipTypes(workspace.id).data?.data;
     const [prefsOpen, setPrefsOpen] = useState(false);
     const { mutate: markRead } = actions.read;
     const unread = query.data?.unread_count ?? 0;
@@ -98,8 +99,11 @@ export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: ()
     return (
         <div className="igr:flex igr:h-full igr:min-h-0 igr:flex-col">
             <ChatHeader c={c} onBack={onBack} onTogglePanel={onTogglePanel} onOpenPrefs={() => setPrefsOpen(true)} />
-            {isNonBusiness(c.contact?.relationship) ? (
-                <PersonalBanner c={c} />
+            {c.contact && c.contact.relationship && c.contact.relationship !== 'customer' && hasLimits(c.contact.relationship, relationshipTypes) ? (
+                <>
+                    <PersonalBanner c={c} />
+                    {flagsOf(c.contact.relationship, relationshipTypes).ai ? <AiBar c={c} agentOn={agentOn} /> : null}
+                </>
             ) : (
                 <>
                     <MaybePersonalBanner c={c} />
@@ -290,23 +294,32 @@ function StatusMenu({ value, onChange }: { value: ConversationStatus; onChange: 
  */
 function PersonalBanner({ c }: { c: ConversationDetail }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const { mark, pending } = useMarkRelationship();
+    const types = useRelationshipTypes(workspace.id).data?.data;
     const relationship = c.contact?.relationship;
-    if (!c.contact || !isNonBusiness(relationship)) return null;
+    if (!c.contact || !relationship || !hasLimits(relationship, types)) return null;
     const contactId = c.contact.id;
+    const flags = flagsOf(relationship, types);
+    const label = relationshipLabel(t, relationship, types);
+    // Familia, equipo y proveedor dicen lo de siempre; un tipo propio dice qué tiene apagado (0.11.0).
+    const off = RELATIONSHIP_FLAGS.filter((f) => !flags[f]).map((f) => t(`inbox.personal.effects.${f}`));
+    const body = isBuiltin(relationship)
+        ? t('inbox.personal.body')
+        : `${new Intl.ListFormat(workspace.locale, { type: 'conjunction' }).format(off)}. ${t('inbox.personal.youCan')}`;
     return (
         <div className="igr:border-b igr:px-3 igr:py-2 igr:md:px-4">
             <Callout
                 tone="neutral"
-                icon={RELATIONSHIP_ICON[relationship]}
-                title={t('inbox.personal.title', { relationship: t(`contacts.relationship.value.${relationship}`) })}
+                icon={relationshipIcon(relationship, types)}
+                title={isNonBusiness(relationship, types) && isBuiltin(relationship) ? t('inbox.personal.title', { relationship: label }) : t('inbox.personal.customTitle', { name: label })}
                 action={
                     <Button size="sm" variant="outline" loading={pending} onClick={() => mark(contactId, null)}>
                         {t('contacts.relationship.clear')}
                     </Button>
                 }
             >
-                {t('inbox.personal.body')}
+                {body}
             </Callout>
         </div>
     );

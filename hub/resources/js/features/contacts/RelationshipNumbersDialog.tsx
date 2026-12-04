@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { errorMessage } from './errors';
-import { type BulkRelationshipResult, type Relationship, RELATIONSHIPS, parsePhones, useBulkRelationship } from './relationship';
+import { type BulkRelationshipResult, type Relationship, RELATIONSHIPS, parsePhones, useBulkRelationship, useRelationshipTypes } from './relationship';
 
 /**
  * Marcar en lote: los contactos elegidos en una lista (`contactIds`) o, sin ellos, una lista de números pegada (la
@@ -31,6 +31,8 @@ export function RelationshipNumbersDialog({
     const { workspace } = useWorkspace();
     const bulk = useBulkRelationship(workspace.id);
     const [relationship, setRelationship] = useState<Relationship>(initial);
+    // Los tipos propios del negocio (0.11.0) también se pueden marcar en lote.
+    const customTypes = (useRelationshipTypes(workspace.id).data?.data ?? []).filter((x) => !x.builtin);
     const [text, setText] = useState('');
     const [result, setResult] = useState<BulkRelationshipResult | null>(null);
     const byIds = contactIds !== undefined && contactIds.length > 0;
@@ -71,10 +73,15 @@ export function RelationshipNumbersDialog({
                 >
                     <div className="igr:space-y-1.5">
                         <Label htmlFor="relationship-bulk-value">{t('contacts.relationship.bulk.as')}</Label>
-                        <Select id="relationship-bulk-value" value={relationship} onChange={(e) => setRelationship(e.target.value as Relationship)}>
+                        <Select id="relationship-bulk-value" value={relationship} onChange={(e) => setRelationship(e.target.value)}>
                             {RELATIONSHIPS.map((r) => (
                                 <option key={r} value={r}>
                                     {t(`contacts.relationship.mark.${r}`)}
+                                </option>
+                            ))}
+                            {customTypes.map((type) => (
+                                <option key={type.key} value={type.key}>
+                                    {t('contacts.relationship.markCustom', { name: type.name })}
                                 </option>
                             ))}
                         </Select>

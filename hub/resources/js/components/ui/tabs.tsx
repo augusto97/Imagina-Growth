@@ -1,34 +1,28 @@
 import * as TabsPrimitive from '@radix-ui/react-tabs';
-import { useLayoutEffect, useRef, type ComponentProps } from 'react';
+import { useLayoutEffect, type ComponentProps } from 'react';
+import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { cn } from '@/lib/cn';
+import { ScrollArrows } from './hscroll';
 
 export const Tabs = TabsPrimitive.Root;
 
 /**
- * Pestañas en una sola línea que se desplaza de lado cuando no caben (celular), sin barra de desplazamiento visible y
- * con la pestaña activa siempre a la vista. La línea de abajo es una sombra interior: un borde se recortaría al desplazar.
+ * Pestañas en una sola línea que se desplaza de lado cuando no caben, sin barra de desplazamiento visible y con la
+ * pestaña activa siempre a la vista. Con mouse, también con la rueda, arrastrando o con las flechas de los lados
+ * (0.11.0, `useHorizontalScroll`). La línea de abajo es una sombra interior: un borde se recortaría al desplazar.
  */
 export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrimitive.List>) {
-    const ref = useRef<HTMLDivElement>(null);
-    useLayoutEffect(() => {
-        const list = ref.current;
-        const active = list?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
-        if (!list || !active || list.scrollWidth <= list.clientWidth) {
-            return;
-        }
-        const left = active.getBoundingClientRect().left - list.getBoundingClientRect().left + list.scrollLeft;
-        if (left < list.scrollLeft) {
-            list.scrollLeft = left;
-        } else if (left + active.offsetWidth > list.scrollLeft + list.clientWidth) {
-            list.scrollLeft = left + active.offsetWidth - list.clientWidth;
-        }
-    });
+    const { ref, start, end, scrollByPage, reveal } = useHorizontalScroll<HTMLDivElement>();
+    useLayoutEffect(() => reveal('[role="tab"][data-state="active"]'));
     return (
-        <TabsPrimitive.List
-            ref={ref}
-            className={cn('igr:flex igr:w-full igr:items-center igr:gap-1 igr:overflow-x-auto igr:shadow-[inset_0_-1px_0_var(--border)] igr:scrollbar-none', className)}
-            {...props}
-        />
+        <div className="igr:relative igr:min-w-0">
+            <TabsPrimitive.List
+                ref={ref}
+                className={cn('igr:flex igr:w-full igr:items-center igr:gap-1 igr:overflow-x-auto igr:shadow-[inset_0_-1px_0_var(--border)] igr:scrollbar-none', className)}
+                {...props}
+            />
+            <ScrollArrows start={start} end={end} onScroll={scrollByPage} />
+        </div>
     );
 }
 

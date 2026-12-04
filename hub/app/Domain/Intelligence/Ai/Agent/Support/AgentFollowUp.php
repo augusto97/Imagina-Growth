@@ -47,7 +47,7 @@ final class AgentFollowUp
             ->whereNotNull('last_outbound_at')
             ->whereBetween('last_outbound_at', [$now->subHours($hours + 24), $now->subHours($hours)])
             ->where(fn ($q) => $q->whereNull('last_inbound_at')->orWhereColumn('last_inbound_at', '<', 'last_outbound_at'))
-            ->whereNotIn('contact_id', ContactRelationship::nonBusinessIds())
+            ->whereNotIn('contact_id', ContactRelationship::idsWithout('ai'))
             ->orderBy('last_outbound_at')->limit(50)->get();
         $out = [];
         foreach ($candidates as $c) {

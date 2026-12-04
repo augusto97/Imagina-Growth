@@ -3,8 +3,9 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { RELATIONSHIP_ICON } from '@/features/contacts/RelationshipMenu';
-import { NON_BUSINESS, type NonBusiness } from '@/features/contacts/relationship';
+import { RELATIONSHIP_ICON, relationshipIcon } from '@/features/contacts/RelationshipMenu';
+import { NON_BUSINESS, type NonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
+import { useWorkspace } from '@/hooks/useWorkspace';
 
 /**
  * «No es lead»: elige qué es la persona (familia o amigo, del equipo, proveedor) y, si `onOnlyThis` existe, «solo
@@ -30,6 +31,10 @@ export function NotLeadMenu({
     align?: 'start' | 'end';
 }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const types = useRelationshipTypes(workspace.id).data?.data;
+    // Los tipos propios que no son clientes (0.11.0) también sacan el lead del embudo.
+    const custom = (types ?? []).filter((x) => !x.builtin && !x.business);
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -47,6 +52,15 @@ export function NotLeadMenu({
                         <DropdownMenuItem key={r} onSelect={() => onPick(r)}>
                             <Icon aria-hidden />
                             {t(`contacts.relationship.mark.${r}`)}
+                        </DropdownMenuItem>
+                    );
+                })}
+                {custom.map((type) => {
+                    const Icon = relationshipIcon(type.key, types);
+                    return (
+                        <DropdownMenuItem key={type.key} onSelect={() => onPick(type.key)}>
+                            <Icon aria-hidden />
+                            {t('contacts.relationship.markCustom', { name: type.name })}
                         </DropdownMenuItem>
                     );
                 })}

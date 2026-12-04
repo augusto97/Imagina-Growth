@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { useRef, type KeyboardEvent } from 'react';
+import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { cn } from '@/lib/cn';
 
 export interface SegmentedOption<T extends string> {
@@ -43,6 +44,8 @@ export function SegmentedControl<T extends string>({
     className?: string;
 }) {
     const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+    // Si no cabe, se desplaza también con la rueda del mouse o arrastrando (0.11.0).
+    const { ref: scroller } = useHorizontalScroll<HTMLDivElement>();
     const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
         const next = nextSegment(options, value, e.key);
         if (next !== value) {
@@ -53,6 +56,7 @@ export function SegmentedControl<T extends string>({
     };
     return (
         <div
+            ref={scroller}
             role="radiogroup"
             aria-label={label}
             className={cn('igr:inline-flex igr:max-w-full igr:items-center igr:gap-0.5 igr:overflow-x-auto igr:rounded-lg igr:bg-muted igr:p-0.5 igr:scrollbar-none', className)}

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { HScroll } from '@/components/ui/hscroll';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
@@ -15,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useGallery, useInstallFromGallery, useWaGalleryPreview } from '@/features/gallery/api';
 import type { GalleryEntry, GalleryGoal } from '@/features/gallery/types';
 import { businessKind } from '@/features/flows/business';
+import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -118,8 +120,9 @@ export function TemplatesPage() {
 
 function ChannelChips({ value, onChange, counts }: { value: TemplateChannel | ''; onChange: (v: TemplateChannel | '') => void; counts?: Partial<Record<TemplateChannel | '', number>> }) {
     const { t } = useTranslation();
+    const { ref } = useHorizontalScroll<HTMLDivElement>();
     return (
-        <div role="group" aria-label={t('templates.filters.channel')} className="igr:inline-flex igr:max-w-full igr:overflow-x-auto igr:rounded-lg igr:border igr:bg-muted/40 igr:p-0.5 igr:scrollbar-none">
+        <div ref={ref} role="group" aria-label={t('templates.filters.channel')} className="igr:inline-flex igr:max-w-full igr:overflow-x-auto igr:rounded-lg igr:border igr:bg-muted/40 igr:p-0.5 igr:scrollbar-none">
             {(['', 'whatsapp', 'email', 'sms'] as const).map((c) => {
                 const Icon = c === '' ? null : CHANNEL_ICON[c];
                 return (
@@ -396,7 +399,7 @@ function GalleryTab() {
                     </Select>
                 </div>
             </div>
-            <div role="group" aria-label={t('templates.gallery.goalsLabel')} className="igr:-mx-1 igr:flex igr:max-w-full igr:gap-1.5 igr:overflow-x-auto igr:px-1 igr:pb-1 igr:scrollbar-none">
+            <HScroll role="group" aria-label={t('templates.gallery.goalsLabel')} className="igr:-mx-1 igr:flex igr:max-w-full igr:gap-1.5 igr:px-1 igr:pb-1">
                 {(['all', ...goals] as const).map((g) => (
                     <button
                         key={g}
@@ -411,7 +414,7 @@ function GalleryTab() {
                         {t(`templates.gallery.goals.${g}`)}
                     </button>
                 ))}
-            </div>
+            </HScroll>
             {gallery.isError ? (
                 <ErrorState error={gallery.error} onRetry={() => void gallery.refetch()} />
             ) : gallery.isPending ? (

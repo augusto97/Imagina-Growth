@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
+import { HScroll } from '@/components/ui/hscroll';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -125,7 +126,7 @@ export function LibraryGallery({ onFromScratch }: { onFromScratch?: (() => void)
                     </div>
                 ) : null}
             </div>
-            <div role="group" aria-label={t('flows.library.goalsLabel')} className="igr:-mx-1 igr:flex igr:max-w-full igr:gap-1.5 igr:overflow-x-auto igr:px-1 igr:pb-1 igr:scrollbar-none">
+            <HScroll role="group" aria-label={t('flows.library.goalsLabel')} className="igr:-mx-1 igr:flex igr:max-w-full igr:gap-1.5 igr:px-1 igr:pb-1">
                 {(['all', ...goals] as const).map((g) => {
                     const spec = g === 'all' ? null : GOAL_ICON[g];
                     const Icon = spec?.icon ?? Sparkles;
@@ -145,7 +146,7 @@ export function LibraryGallery({ onFromScratch }: { onFromScratch?: (() => void)
                         </button>
                     );
                 })}
-            </div>
+            </HScroll>
             {!library.data.whatsappConnected ? (
                 <Callout
                     tone="info"

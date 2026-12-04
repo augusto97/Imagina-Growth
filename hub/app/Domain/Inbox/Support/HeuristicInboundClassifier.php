@@ -62,7 +62,7 @@ final class HeuristicInboundClassifier implements InboundClassifier
         $relationship = is_string($context?->contact['relacion'] ?? null) ? $context->contact['relacion'] : null;
 
         [$intent, $confidence] = match (true) {
-            ! ContactRelationship::isBusiness($relationship) => ['personal', 0.9],
+            in_array($relationship, ContactRelationship::NON_BUSINESS, true) => ['personal', 0.9],
             $has(self::COMPLAINT) => ['complaint', 0.6],
             $has(self::SUPPORT) => ['support', 0.6],
             $has(self::PURCHASE) => ['purchase', self::PURCHASE_CONFIDENCE],

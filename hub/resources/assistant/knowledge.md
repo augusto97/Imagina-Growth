@@ -81,7 +81,9 @@ Solo el dueño o un administrador del negocio pueden conectar cosas; las demás 
 - Un familiar, un amigo, alguien del equipo o un proveedor que escribe por WhatsApp no es un lead: se marca con
   «¿Quién es?» en la conversación de la bandeja [inbox], en su perfil [contacts] o con «No es un lead» en Leads [leads]
   (también en lote, con una lista de números). Así no crea leads, la IA no le responde, no recibe marketing y no cuenta
-  en las métricas; sus chats quedan en la vista «Personales» de la bandeja. En Leads → Ajustes se elige si los chats
+  en las métricas; sus chats quedan en la vista «No son clientes» de la bandeja. Quien administra el negocio también
+  crea tipos propios desde «¿Quién es?» (distribuidor, aliado, exalumno…) y decide para cada uno si cuenta como cliente,
+  si recibe marketing, si la IA le responde y si se asigna y avisa al equipo. En Leads → Ajustes se elige si los chats
   crean leads automáticamente, si se sugieren para confirmar o nunca, y Leads avisa cuando hay leads de chats que
   podrían no serlo.
 - Las cifras del tablero se llenan cuando la web envía datos; sin tienda, los resultados hablan de contactos, leads,

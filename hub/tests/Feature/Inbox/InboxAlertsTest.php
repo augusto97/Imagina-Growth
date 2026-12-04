@@ -117,3 +117,18 @@ it('los números de la pestaña y el vistazo del aviso, con los permisos del cha
     $list = $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations")->assertOk();
     expect($list->json('data.0.preview.type'))->toBe('text');
 });
+
+it('un tipo de contacto propio con los avisos apagados no avisa ni se asigna; encendidos, sí (0.11.0)', function () {
+    $type = $this->actingAs($this->owner)->postJson("{$this->api}/contacts/relationship-types", ['name' => 'Proveedor de tintas', 'icon' => 'truck',
+        'business' => true, 'marketing' => false, 'ai' => false, 'alerts' => false])->assertCreated()->json('key');
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $this->contact->forceFill(['relationship' => $type])->save());
+
+    alertsInbound($this, 'Le llegó el pedido de tintas')->assertOk();
+    expect($this->push->sent)->toBe([])->and(alertsChat($this)->assignee_id)->toBeNull();
+
+    $this->actingAs($this->owner)->patchJson("{$this->api}/contacts/relationship-types/{$type}", ['name' => 'Proveedor de tintas', 'icon' => 'truck',
+        'business' => true, 'marketing' => false, 'ai' => false, 'alerts' => true])->assertOk();
+    $this->travel(3)->minutes();
+    alertsInbound($this, '¿Lo recibieron?')->assertOk();
+    expect(array_column($this->push->sent, 'user'))->toBe([$this->owner->id]);
+});

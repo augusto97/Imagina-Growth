@@ -827,7 +827,7 @@
                 "supplier": "Es proveedor"
             },
             "clear": "Quitar la marca",
-            "menuHelp": "Familia, amigos, equipo y proveedores no cuentan como leads ni en las métricas, no reciben mensajes de marketing y la IA no les responde.",
+            "menuHelp": "Familia, amigos, equipo y proveedores no cuentan como leads ni en las métricas, no reciben marketing y la IA no les responde. Los tipos que crees deciden cada cosa.",
             "saved": {
                 "customer": "Marcado como cliente",
                 "personal": "Marcado como familia o amigo",
@@ -862,6 +862,87 @@
                 "selected": "Marcar como…",
                 "selectedHelp": "Para marcar a todas las que cumplen los filtros, elígelas en la página.",
                 "openNumbers": "Marcar números"
+            },
+            "yourTypes": "Tus tipos",
+            "markCustom": "Es {{name}}",
+            "savedCustom": "Marcado como {{name}}",
+            "unknown": "Tipo borrado",
+            "createType": "Crear un tipo…",
+            "manageTypes": "Administrar tipos…",
+            "types": {
+                "title": "Tus tipos de contacto",
+                "description": "Además de cliente, familia, equipo y proveedor, crea los tuyos (distribuidor, aliado, exalumno…) y decide qué pasa con cada uno.",
+                "builtinNote": "Los de siempre (cliente, familia o amigo, equipo y proveedor) no se cambian.",
+                "empty": "Todavía no creaste tipos propios.",
+                "new": "Crear un tipo",
+                "newTitle": "Nuevo tipo de contacto",
+                "editTitle": "Editar «{{name}}»",
+                "formDescription": "Ponle un nombre y elige qué pasa con las personas de este tipo.",
+                "name": "Nombre",
+                "namePlaceholder": "Distribuidor",
+                "icon": "Ícono",
+                "whatHappens": "Qué pasa con estas personas",
+                "likeCustomer": "Como un cliente",
+                "likePersonal": "Como alguien personal",
+                "flags": {
+                    "business": {
+                        "title": "Cuenta como cliente o lead",
+                        "help": "Sus chats se pueden volver leads, cuentan en las métricas y van a la bandeja normal. Apagado, van a «No son clientes»."
+                    },
+                    "marketing": {
+                        "title": "Recibe mensajes de marketing",
+                        "help": "Campañas y automatizaciones de marketing, siempre con su consentimiento. Lo de servicio (como confirmar una cita) sale igual."
+                    },
+                    "ai": {
+                        "title": "La IA le responde",
+                        "help": "El agente con IA le contesta, te sugiere respuestas y le hace seguimiento."
+                    },
+                    "alerts": {
+                        "title": "Se asigna y avisa al equipo",
+                        "help": "Su chat se asigna solo a alguien de tu equipo y avisa cuando escribe."
+                    }
+                },
+                "summary": {
+                    "business_on": "Cuenta como cliente",
+                    "business_off": "No es cliente",
+                    "marketing_on": "Marketing",
+                    "marketing_off": "Sin marketing",
+                    "ai_on": "IA",
+                    "ai_off": "Sin IA",
+                    "alerts_on": "Avisos",
+                    "alerts_off": "Sin avisos"
+                },
+                "icons": {
+                    "tag": "Etiqueta",
+                    "star": "Estrella",
+                    "briefcase": "Maletín",
+                    "handshake": "Apretón de manos",
+                    "store": "Tienda",
+                    "graduation": "Birrete",
+                    "heart": "Corazón",
+                    "shield": "Escudo",
+                    "truck": "Camión",
+                    "building": "Edificio",
+                    "megaphone": "Megáfono",
+                    "sparkles": "Destellos"
+                },
+                "contacts_one": "{{count}} contacto",
+                "contacts_other": "{{count}} contactos",
+                "appliesNow_one": "El cambio rige desde ya para {{count}} contacto de este tipo.",
+                "appliesNow_other": "El cambio rige desde ya para los {{count}} contactos de este tipo.",
+                "editNamed": "Editar {{name}}",
+                "deleteNamed": "Borrar {{name}}",
+                "deleteTitle": "¿Borrar «{{name}}»?",
+                "deleteBody_one": "{{count}} contacto queda sin marcar, como antes de marcarlo.",
+                "deleteBody_other": "{{count}} contactos quedan sin marcar, como antes de marcarlos.",
+                "deleteBodyNone": "Ningún contacto lo tiene.",
+                "delete": "Borrar el tipo",
+                "deleted": "Tipo borrado",
+                "saved": "Tipo guardado",
+                "save": "Guardar",
+                "create": "Crear el tipo",
+                "cancel": "Cancelar",
+                "close": "Cerrar"
             }
         }
     }

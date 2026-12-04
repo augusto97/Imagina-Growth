@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { HScroll } from '@/components/ui/hscroll';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -76,13 +77,13 @@ export function CopilotPage() {
                             <History className="igr:size-4" aria-hidden="true" />
                             {t('copilot.page.history')}
                         </CardTitle>
-                        <div role="group" aria-label={t('copilot.page.filter')} className="igr:flex igr:max-w-full igr:gap-1 igr:overflow-x-auto igr:scrollbar-none">
+                        <HScroll role="group" aria-label={t('copilot.page.filter')} className="igr:flex igr:max-w-full igr:gap-1">
                             {([undefined, 'campaign', 'flow', 'content'] as const).map((k) => (
                                 <Button key={k ?? 'all'} size="sm" className="igr:shrink-0" variant={kind === k ? 'secondary' : 'ghost'} aria-pressed={kind === k} onClick={() => setKind(k)}>
                                     {t(`copilot.kind.${k ?? 'all'}`)}
                                 </Button>
                             ))}
-                        </div>
+                        </HScroll>
                     </CardHeader>
                     <CardContent>
                         {drafts.isPending ? (

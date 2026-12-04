@@ -124,7 +124,7 @@ function conversation(patch: Partial<ConversationSummary>): ConversationSummary 
 }
 
 describe('bandeja: chats personales', () => {
-    it('la vista «Personales» lleva su conteo y cada chat dice quién es o si parece personal', async () => {
+    it('la vista «No son clientes» lleva su conteo y cada chat dice quién es o si parece personal', async () => {
         const user = userEvent.setup();
         const data: ConversationList = {
             data: [
@@ -138,7 +138,7 @@ describe('bandeja: chats personales', () => {
         const change = vi.fn();
         render(wrap(<ConversationListPane selected={undefined} onSelect={() => undefined} list={list} filters={DEFAULT_FILTERS} onFiltersChange={change} />));
 
-        const personal = screen.getByRole('tab', { name: /Personales/ });
+        const personal = screen.getByRole('tab', { name: /No son clientes/ });
         expect(personal).toHaveTextContent('3');
         await user.click(personal);
         expect(change).toHaveBeenCalled();

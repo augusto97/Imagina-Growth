@@ -1,8 +1,10 @@
 import { LayoutGrid, Lock } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { useIntentPrefetch } from '@/app/prefetch';
+import { ScrollArrows } from '@/components/ui/hscroll';
+import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { cn } from '@/lib/cn';
 import { activeChild, itemLock, itemPath, sectionName, sectionPath, type NavContext, type NavItem, type NavLocation, type NavLock, type NavSection } from './nav';
 
@@ -119,19 +121,9 @@ export function SectionNav({ section, location, base, ctx, className }: { sectio
     const { t } = useTranslation();
     const entries = useEntries(section, location, base, ctx, true);
     const intent = useIntentPrefetch();
-    const scroller = useRef<HTMLDivElement>(null);
-
-    useLayoutEffect(() => {
-        const list = scroller.current;
-        const active = list?.querySelector<HTMLElement>('[aria-current="page"]');
-        if (!list || !active || list.scrollWidth <= list.clientWidth) {
-            return;
-        }
-        const left = active.getBoundingClientRect().left - list.getBoundingClientRect().left + list.scrollLeft;
-        if (left < list.scrollLeft || left + active.offsetWidth > list.scrollLeft + list.clientWidth) {
-            list.scrollLeft = Math.max(0, left - 16);
-        }
-    });
+    // Con mouse se desplaza con la rueda, arrastrando o con las flechas de los lados (0.11.0).
+    const { ref: scroller, start, end, scrollByPage, reveal } = useHorizontalScroll<HTMLDivElement>();
+    useLayoutEffect(() => reveal('[aria-current="page"]', 16));
 
     const pill = (active: boolean) =>
         cn(
@@ -141,6 +133,7 @@ export function SectionNav({ section, location, base, ctx, className }: { sectio
 
     return (
         <nav aria-label={t('ui.sectionNav.label', { section: sectionName(t, section.key, ctx.vertical) })} className={cn('igr:mb-5', className)}>
+            <div className="igr:relative">
             <div ref={scroller} className="igr:scrollbar-none igr:relative igr:-mx-4 igr:overflow-x-auto igr:px-4 igr:md:mx-0 igr:md:px-0">
                 <ul className="igr:inline-flex igr:min-w-max igr:items-center igr:gap-1 igr:rounded-xl igr:border igr:bg-muted/60 igr:p-1">
                     {entries.flatMap((entry) => {
@@ -166,6 +159,8 @@ export function SectionNav({ section, location, base, ctx, className }: { sectio
                         ];
                     })}
                 </ul>
+            </div>
+            <ScrollArrows start={start} end={end} onScroll={scrollByPage} />
             </div>
         </nav>
     );

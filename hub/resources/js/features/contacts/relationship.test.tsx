@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -11,7 +11,8 @@ import i18n from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
 import { RelationshipBadge, RelationshipMenu } from './RelationshipMenu';
 import { RelationshipNumbersDialog } from './RelationshipNumbersDialog';
-import { isBusiness, isNonBusiness, parsePhones } from './relationship';
+import { flagsOf, hasLimits, isBusiness, isNonBusiness, parsePhones, type RelationshipType, type RelationshipTypesResponse } from './relationship';
+import { NEW_TYPE, presetFlags } from './RelationshipTypeDialogs';
 
 const workspace = {
     id: 'ws_1',
@@ -34,6 +35,19 @@ const me = {
     workspaces: [workspace],
     require_two_factor: false,
 };
+
+const distributor: RelationshipType = { key: 'c_distrib001', builtin: false, name: 'Distribuidor', icon: 'truck', business: true, marketing: false, ai: false, alerts: true, contacts: 2 };
+const ally: RelationshipType = { key: 'c_aliado0001', builtin: false, name: 'Aliado', icon: 'handshake', business: false, marketing: false, ai: false, alerts: false, contacts: 0 };
+
+function typesResponse(custom: RelationshipType[]): RelationshipTypesResponse {
+    const builtin = (key: string, on: boolean): RelationshipType => ({ key, builtin: true, name: null, icon: null, business: on, marketing: on, ai: on, alerts: on, contacts: 0 });
+    return {
+        data: [builtin('customer', true), builtin('personal', false), builtin('team', false), builtin('supplier', false), ...custom],
+        can_manage: true,
+        max: 20,
+        icons: ['tag', 'star', 'graduation', 'truck', 'handshake'],
+    };
+}
 
 function wrap(node: ReactNode) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -73,7 +87,7 @@ describe('relación del contacto', () => {
 
         await user.click(screen.getByRole('button', { name: '¿Quién es?' }));
         expect(screen.getByText('Es del equipo')).toBeInTheDocument();
-        expect(screen.getByText(/no reciben mensajes de marketing y la IA no les responde/)).toBeInTheDocument();
+        expect(screen.getByText(/no reciben marketing y la IA no les responde/)).toBeInTheDocument();
         await user.click(screen.getByRole('menuitem', { name: 'Es personal: familia o amigo' }));
 
         expect(put).toHaveBeenCalledWith('/api/w/ws_1/contacts/ct_1/relationship', { relationship: 'personal' });
@@ -132,5 +146,76 @@ describe('relación del contacto', () => {
         await user.click(screen.getByRole('button', { name: 'Marcar' }));
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/contacts/relationship', { relationship: 'personal', contact_ids: ['ct_1', 'ct_2'] });
         await waitFor(() => expect(closed).toHaveBeenCalledWith(false));
+    });
+    it('los tipos propios deciden sus opciones; uno borrado cuenta como sin marcar', () => {
+        const types = [distributor, ally];
+        expect(flagsOf('c_distrib001', types)).toEqual({ business: true, marketing: false, ai: false, alerts: true });
+        expect(isBusiness('c_distrib001', types)).toBe(true);
+        expect(hasLimits('c_distrib001', types)).toBe(true);
+        expect(isNonBusiness('c_aliado0001', types)).toBe(true);
+        expect(isBusiness('c_borrado001', types)).toBe(true);
+        expect(hasLimits('customer', types)).toBe(false);
+        expect(presetFlags('personal')).toEqual({ business: false, marketing: false, ai: false, alerts: false });
+        expect(NEW_TYPE.business).toBe(false);
+    });
+
+    it('el menú ofrece los tipos propios, y uno que no es cliente con lead abierto pregunta antes', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(api, 'get').mockResolvedValue(typesResponse([distributor, ally]));
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ id: 'ct_1', relationship: 'c_distrib001', dismissed_leads: 0 });
+        render(wrap(<RelationshipMenu contactId="ct_1" value={null} hasOpenLead />));
+
+        await user.click(screen.getByRole('button', { name: '¿Quién es?' }));
+        expect(await screen.findByText('Tus tipos')).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', { name: 'Crear un tipo…' })).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', { name: 'Administrar tipos…' })).toBeInTheDocument();
+
+        // Cuenta como cliente: no saca su lead, se marca de una.
+        await user.click(screen.getByRole('menuitem', { name: 'Distribuidor' }));
+        expect(put).toHaveBeenCalledWith('/api/w/ws_1/contacts/ct_1/relationship', { relationship: 'c_distrib001' });
+        await waitFor(() => expect(useToasts.getState().toasts[0]).toMatchObject({ title: 'Marcado como Distribuidor' }));
+
+        await user.click(screen.getByRole('button', { name: '¿Quién es?' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Aliado' }));
+        expect(put).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('alertdialog', { name: '¿Sacar su lead del embudo?' })).toHaveTextContent('«Aliado»');
+        expect(screen.getByRole('button', { name: 'Es Aliado' })).toBeInTheDocument();
+    });
+
+    it('sin permiso para administrar no ofrece crear tipos', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(api, 'get').mockResolvedValue({ ...typesResponse([distributor]), can_manage: false });
+        render(wrap(<RelationshipMenu contactId="ct_1" value="c_distrib001" />));
+
+        await user.click(await screen.findByRole('button', { name: 'Distribuidor' }));
+        // El tipo actual lleva su marca.
+        expect(screen.getByRole('menuitem', { name: /Distribuidor/ })).toHaveAccessibleName(/Distribuidor\s*Marcado/);
+        expect(screen.queryByRole('menuitem', { name: 'Crear un tipo…' })).not.toBeInTheDocument();
+    });
+
+    it('crea un tipo desde el menú, con sus opciones, y marca con él al contacto', async () => {
+        const user = userEvent.setup();
+        let list = [distributor];
+        vi.spyOn(api, 'get').mockImplementation(() => Promise.resolve(typesResponse(list)));
+        const created: RelationshipType = { key: 'c_exalumno01', builtin: false, name: 'Exalumno', icon: 'graduation', business: false, marketing: true, ai: false, alerts: false, contacts: 0 };
+        const post = vi.spyOn(api, 'post').mockImplementation(() => {
+            list = [distributor, created];
+            return Promise.resolve(created);
+        });
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ id: 'ct_1', relationship: 'c_exalumno01', dismissed_leads: 0 });
+        render(wrap(<RelationshipMenu contactId="ct_1" value={null} />));
+
+        await user.click(screen.getByRole('button', { name: '¿Quién es?' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Crear un tipo…' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Nuevo tipo de contacto' });
+        expect(within(dialog).getByRole('button', { name: 'Crear el tipo' })).toBeDisabled();
+        await user.type(within(dialog).getByLabelText('Nombre'), 'Exalumno');
+        await user.click(within(dialog).getByRole('radio', { name: 'Birrete' }));
+        await user.click(within(dialog).getByRole('switch', { name: /Recibe mensajes de marketing/ }));
+        await user.click(within(dialog).getByRole('button', { name: 'Crear el tipo' }));
+
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/contacts/relationship-types', { name: 'Exalumno', icon: 'graduation', business: false, marketing: true, ai: false, alerts: false });
+        await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/contacts/ct_1/relationship', { relationship: 'c_exalumno01' }));
+        await waitFor(() => expect(useToasts.getState().toasts.map((x) => x.title)).toContain('Marcado como Exalumno'));
     });
 });

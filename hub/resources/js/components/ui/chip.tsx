@@ -1,11 +1,13 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { cn } from '@/lib/cn';
+import { HScroll } from './hscroll';
 
 /**
  * Chip de filtro (rediseño v2 §7): un botón que se prende y se apaga (`aria-pressed`), con ícono y conteo opcionales.
  * Para filtros rápidos a la vista (tipos de actividad, estados de una cita, motivos de «Hoy»). Va dentro de un
- * `ChipGroup` con su nombre accesible; con `scroll`, el grupo se desplaza de lado en el celular en lugar de romper línea.
+ * `ChipGroup` con su nombre accesible; con `scroll`, el grupo se desplaza de lado en lugar de romper línea (con el dedo,
+ * la rueda del mouse, arrastrando o con las flechas de los lados: `HScroll`).
  */
 export function Chip({
     pressed,
@@ -45,12 +47,15 @@ export function Chip({
 }
 
 export function ChipGroup({ label, scroll = false, className, children }: { label: string; scroll?: boolean; className?: string; children: ReactNode }) {
+    if (scroll) {
+        return (
+            <HScroll role="group" aria-label={label} wrapperClassName={className} className="igr:flex igr:max-w-full igr:gap-1.5 igr:pb-0.5">
+                {children}
+            </HScroll>
+        );
+    }
     return (
-        <div
-            role="group"
-            aria-label={label}
-            className={cn('igr:flex igr:max-w-full igr:gap-1.5', scroll ? 'igr:overflow-x-auto igr:pb-0.5 igr:scrollbar-none' : 'igr:flex-wrap', className)}
-        >
+        <div role="group" aria-label={label} className={cn('igr:flex igr:max-w-full igr:flex-wrap igr:gap-1.5', className)}>
             {children}
         </div>
     );
