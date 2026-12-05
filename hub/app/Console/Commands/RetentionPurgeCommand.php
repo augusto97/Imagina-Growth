@@ -25,6 +25,8 @@ use Throwable;
  * | `flow_run_steps` de recorridos terminados (cumplimiento.md §10: pasos de flujos, 6 meses) | 180 |
  * | `ai_agent_turns` (registro del agente de ventas, con textos) | 180 |
  * | `notices` (centro de avisos de la app, lote 0.4.0) y `notice_log` (qué se avisó por cada cita o lead) | 180 |
+ * | el ejemplo de cada lección del agente (`ai_agent_lessons.example`, con lo que escribió el cliente; la lección queda) | 180 |
+ * | `ai_contact_memories` que no se tocan hace tanto como dura un mensaje (lo que la IA recuerda de cada persona) | 730 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
@@ -58,6 +60,9 @@ final class RetentionPurgeCommand extends Command
             'ai_agent_turns' => $this->purge(DB::table('ai_agent_turns')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             'notices' => $this->purge(DB::table('notices')->where('created_at', '<', $now->copy()->subDays($days('notices', 180)))),
             'notice_log' => $this->purge(DB::table('notice_log')->where('created_at', '<', $now->copy()->subDays($days('notices', 180)))),
+            'ai_agent_lesson_examples' => $this->clear(DB::table('ai_agent_lessons')->whereNotNull('example')
+                ->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))), ['example' => null]),
+            'ai_contact_memories' => $this->purge(DB::table('ai_contact_memories')->where('updated_at', '<', $now->copy()->subDays($days('messages', 730)))),
         ];
         try {
             $results += $messages->handle((bool) $this->option('dry-run'));
@@ -70,6 +75,33 @@ final class RetentionPurgeCommand extends Command
         }
 
         return in_array(null, $results, true) ? self::FAILURE : self::SUCCESS;
+    }
+
+    /**
+     * Vacía columnas (o cuenta, en --dry-run) por lotes de 5.000 filas: la fila se queda, lo personal no.
+     *
+     * @param  Builder  $query
+     * @param  array<string, null>  $values
+     */
+    private function clear($query, array $values): ?int
+    {
+        try {
+            if ($this->option('dry-run')) {
+                return (int) $query->count();
+            }
+            $total = 0;
+            do {
+                $ids = (clone $query)->limit(self::BATCH)->pluck('id')->all();
+                $updated = $ids === [] ? 0 : DB::table($query->from)->whereIn('id', $ids)->update($values);
+                $total += $updated;
+            } while ($updated > 0 && count($ids) === self::BATCH);
+
+            return $total;
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     /**

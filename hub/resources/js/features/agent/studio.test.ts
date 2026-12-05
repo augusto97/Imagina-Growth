@@ -17,6 +17,9 @@ describe('estudio del agente', () => {
         // Quien no administra solo ve el resumen y la revisión.
         expect(at('seccion=personalidad', VIEWER_SECTIONS)).toBe('resumen');
         expect(at('seccion=revision', VIEWER_SECTIONS)).toBe('revision');
+        // «Lo que aprendió» (0.12.0): solo para quien administra.
+        expect(at('seccion=aprendizaje')).toBe('aprendizaje');
+        expect(at('seccion=aprendizaje', VIEWER_SECTIONS)).toBe('resumen');
     });
 
     it('las habilidades que aplican al negocio', () => {
@@ -54,6 +57,7 @@ describe('estudio del agente', () => {
             instructions: '   ',
             skills: { products: false, cart: true, orders: true, loyalty: true, booking: true, qualification: true, knowledge: true },
             follow_up: { enabled: true, after_hours: 8, max: 2 },
+            learning: { mode: 'review', memory: false },
         } satisfies AgentSettings;
         const payload = settingsPayload(s);
         expect(payload.personality.greeting).toBeNull();
@@ -61,5 +65,6 @@ describe('estudio del agente', () => {
         expect(payload.instructions).toBeNull();
         expect(payload.skills.products).toBe(false);
         expect(payload.follow_up).toEqual({ enabled: true, after_hours: 8, max: 2 });
+        expect(payload.learning).toEqual({ mode: 'review', memory: false });
     });
 });

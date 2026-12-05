@@ -45,6 +45,9 @@ final class AgentRun
     /** @var array<string, string> fuentes de la biblioteca que leyó el turno (id público → título) */
     public array $knowledgeSources = [];
 
+    /** @var array{facts: list<string>, pending: string|null}|null lo que recuerda de la persona (0.12.0, `AgentMemory`) */
+    public ?array $memory = null;
+
     public function __construct(
         public readonly Workspace $workspace,
         public readonly AgentSettings $settings,

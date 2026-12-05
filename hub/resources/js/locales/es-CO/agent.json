@@ -29,7 +29,8 @@
             "handoff": "Pasó a una persona",
             "blocked": "No respondió",
             "failed": "Error",
-            "skipped": "Seguimiento omitido"
+            "skipped": "Seguimiento omitido",
+            "superseded": "Lo respondió el siguiente"
         },
         "reasons": {
             "keyword": "pidió una persona",
@@ -55,7 +56,8 @@
             "other": "otro motivo",
             "follow_up_skipped": "seguimiento omitido",
             "follow_up_unverified": "seguimiento con cifras sin respaldo",
-            "follow_up_denied": "no se pudo enviar el seguimiento"
+            "follow_up_denied": "no se pudo enviar el seguimiento",
+            "superseded": "la persona escribió otra vez antes de enviar"
         },
         "tools": {
             "search_products": "Buscar productos",
@@ -634,6 +636,11 @@
                     "hint": "Retomar chats sin respuesta",
                     "description": "Si el cliente deja de responder, tu agente retoma la conversación con un mensaje corto para no perder la venta."
                 },
+                "aprendizaje": {
+                    "title": "Lo que aprendió",
+                    "hint": "Aprende de tu equipo",
+                    "description": "Tu agente aprende de cómo responde tu equipo y recuerda lo que le dice cada persona: así no vuelve a preguntar lo que ya le contaron y cada semana responde mejor."
+                },
                 "probar": {
                     "title": "Pruébalo",
                     "hint": "Chatea con tu agente",
@@ -678,7 +685,13 @@
                 "followUps_other": "{{count}} seguimientos enviados",
                 "answer": "Responder",
                 "review": "Revisar",
-                "configure": "Configurar"
+                "configure": "Configurar",
+                "lessonsPending_one": "{{count}} lección de tu equipo por aprobar",
+                "lessonsPending_other": "{{count}} lecciones de tu equipo por aprobar",
+                "lessonsLearned_one": "Aprendió {{count}} lección de tu equipo en el periodo",
+                "lessonsLearned_other": "Aprendió {{count}} lecciones de tu equipo en el periodo",
+                "approve": "Revisar",
+                "see": "Ver"
             },
             "personality": {
                 "identityTitle": "Identidad",
@@ -844,19 +857,98 @@
                 "costNote": "Cada seguimiento es una respuesta más de la IA (consume como un mensaje normal)."
             },
             "on": "Prendido",
-            "off": "Apagado"
+            "off": "Apagado",
+            "learning": {
+                "modeTitle": "Cómo aprende",
+                "modeHelp": "De dónde aprende: cuando corriges una respuesta, cuando tu equipo responde en lugar de la IA o cambia su sugerencia.",
+                "modes": {
+                    "auto": "Aprende solo",
+                    "review": "Te pide aprobar",
+                    "off": "No aprende"
+                },
+                "modesHelp": {
+                    "auto": "Usa de una vez lo que aprende sobre cómo responder. Los datos del negocio (precios, plazos) esperan tu aprobación.",
+                    "review": "Todo lo que aprende espera aquí hasta que lo apruebes.",
+                    "off": "No aprende de las respuestas de tu equipo. Lo que ya aprendió lo sigue usando."
+                },
+                "memoryTitle": "Memoria",
+                "memory": "Recordar lo que dice cada persona",
+                "memoryHelp": "Anota lo que cada cliente ya le contó (qué necesita, qué respondió) para no volver a preguntarlo, también si escribe otro día.",
+                "memoryWhere": "Lo ves y lo puedes borrar en el panel de cada chat, en «Lo que recuerda la IA». Solo anota lo que la persona escribió, nunca sus datos de contacto.",
+                "howTitle": "Así aprende",
+                "how": {
+                    "corrections": "Cuando usas «Corregir y enseñar» en la revisión, la lección queda en uso de una vez.",
+                    "team": "Cuando tu equipo atiende un chat que la IA pasó porque no sabía, mira qué respondieron.",
+                    "edited": "Cuando tu equipo cambia una sugerencia antes de enviarla, aprende de la diferencia.",
+                    "facts": "Un precio, un plazo o una condición nueva siempre espera tu aprobación antes de usarse.",
+                    "private": "Las lecciones son reglas generales: nunca guardan nombres, teléfonos ni correos."
+                },
+                "emptyTitle": "Todavía no aprendió nada",
+                "emptyHelp": "Cuando tu equipo responda en su lugar o corrijas una respuesta, aquí verás lo que aprendió. También puedes enseñarle algo ahora mismo.",
+                "pendingTitle_one": "Por aprobar ({{count}})",
+                "pendingTitle_other": "Por aprobar ({{count}})",
+                "pendingHelp": "Lo que aprendió y espera tu visto bueno. Apruébalo tal cual, cámbialo o descártalo.",
+                "activeTitle_one": "En uso · {{count}} de {{max}}",
+                "activeTitle_other": "En uso · {{count}} de {{max}}",
+                "activeHelp": "Lo sigue en cada respuesta, como si fueran instrucciones tuyas.",
+                "activeEmpty": "Ninguna lección en uso todavía.",
+                "lesson": "Lección",
+                "kinds": {
+                    "behavior": "Cómo responder",
+                    "fact": "Dato del negocio"
+                },
+                "sources": {
+                    "correction": "La corregiste tú",
+                    "team_reply": "Respondió tu equipo",
+                    "edited": "Tu equipo cambió la sugerencia",
+                    "manual": "La escribió tu equipo"
+                },
+                "times_one": "aprendida {{count}} vez",
+                "times_other": "aprendida {{count}} veces",
+                "example": "De dónde salió",
+                "exampleParts": {
+                    "customer": "El cliente escribió",
+                    "ai": "La IA propuso",
+                    "team": "Tu equipo respondió"
+                },
+                "approve": "Aprobar",
+                "edit": "Cambiar",
+                "dismiss": "Descartar",
+                "stop": "Dejar de usar",
+                "save": "Guardar",
+                "cancel": "Cancelar",
+                "saved": "Lección actualizada.",
+                "approved": "Listo: ya la usa.",
+                "dismissed": "Ya no la usa.",
+                "newTitle": "Enséñale algo",
+                "newHelp": "Una regla corta, como se la dirías a alguien nuevo en tu equipo. La usa desde el siguiente mensaje.",
+                "newPlaceholder": "Ej.: Si preguntan por envíos fuera del país, aclara que solo enviamos dentro de Colombia.",
+                "chars": "{{count}}/{{max}}",
+                "teach": "Enseñar",
+                "created": "Listo: ya lo sabe."
+            }
         },
         "teach": {
             "open": "Corregir y enseñar",
             "title": "Enséñale la respuesta correcta",
+            "kind": "Qué le enseñas",
+            "kinds": {
+                "faq": "Un dato",
+                "lesson": "Cómo responder"
+            },
             "help": "Queda en «Lo que sabe» como pregunta frecuente: la usa desde el siguiente mensaje. Escríbela como la diría tu equipo.",
+            "helpLesson": "Queda en «Lo que aprendió» como una regla que sigue en todos los chats. Escríbela como se la dirías a alguien nuevo en tu equipo.",
             "question": "Lo que preguntó el cliente",
             "answer": "Lo que debió responder",
             "answerPlaceholder": "Ej.: La limpieza vale $120.000 e incluye la revisión. Atendemos de lunes a sábado.",
+            "lesson": "Cómo debe responder",
+            "lessonPlaceholder": "Ej.: No vuelvas a preguntar lo que el cliente ya respondió; avanza con lo que dijo.",
             "cancel": "Cancelar",
             "save": "Guardar y enseñar",
             "saved": "Listo: tu agente ya lo sabe.",
-            "done": "Ya le enseñaste la respuesta correcta: quedó en «Lo que sabe»."
+            "savedLesson": "Listo: tu agente ya lo aprendió.",
+            "done": "Ya le enseñaste la respuesta correcta: quedó en «Lo que sabe».",
+            "doneLesson": "Ya le enseñaste cómo responder: quedó en «Lo que aprendió»."
         }
     }
 }

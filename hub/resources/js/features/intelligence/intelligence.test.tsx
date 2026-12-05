@@ -35,6 +35,8 @@ const FEATURES = [
     'lead_followup',
     'lead_funnel',
     'reactivation',
+    'agent_memory',
+    'agent_learning',
 ];
 const REASONS = ['numbers', 'disabled', 'budget', 'provider', 'refusal', 'invalid'];
 

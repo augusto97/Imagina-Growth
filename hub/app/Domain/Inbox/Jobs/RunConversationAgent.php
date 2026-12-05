@@ -27,6 +27,10 @@ use Illuminate\Support\Facades\DB;
  * responder. Al correr atiende **el último mensaje** del chat y solo si nadie lo respondió todavía (ni una persona ni la
  * IA) y la IA no lo atendió ya: así varios mensajes seguidos se contestan una vez y, si alguien del equipo respondió
  * mientras tanto, la IA no se mete. Un candado por conversación evita dos respuestas a la vez.
+ *
+ * Espera a que la persona termine de escribir (0.12.0): si el último mensaje no es el de este trabajo y llegó hace menos
+ * de `igr-ai.agent.debounce_seconds`, no hace nada; el trabajo de ese mensaje (que sale unos segundos después) responde
+ * todo junto.
  */
 final class RunConversationAgent implements ShouldQueue, WorkspaceAware
 {
@@ -79,16 +83,27 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         if ($latest === null || self::answered($conversation, $latest) || DB::table('ai_agent_turns')->where('inbound_message_id', $latest->id)->exists()) {
             return;
         }
+        // La persona sigue escribiendo: el trabajo de su último mensaje lo responde todo junto.
+        $quiet = max(0, (int) config('igr-ai.agent.debounce_seconds', 5));
+        if ($latest->id !== $this->messageId && $quiet > 0 && $latest->created_at !== null && $latest->created_at->greaterThan(now()->subSeconds($quiet))) {
+            return;
+        }
         $agent->onInbound($conversation, $latest);
     }
 
     /**
-     * Alguien (una persona, desde la bandeja o el celular, o la IA) ya escribió después de este mensaje. «Después» por el
-     * ULID, que ordena en el tiempo con milisegundos (la hora del registro solo tiene segundos).
+     * Alguien ya respondió este mensaje: una persona escribió después (desde la bandeja o el celular) o la IA respondió
+     * este mensaje o uno más nuevo. «Después» por el ULID, que ordena en el tiempo con milisegundos (la hora del registro
+     * solo tiene segundos). Lo que la IA envió para un mensaje anterior no cuenta (0.12.0): se armó antes de que este
+     * llegara y no lo contesta.
      */
     public static function answered(Conversation $conversation, Message $inbound): bool
     {
-        return Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')
-            ->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])->where('id', '>', $inbound->id)->exists();
+        $person = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')
+            ->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])->where('id', '>', $inbound->id)
+            ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere('idempotency_key', 'not like', 'agent:%'))->exists();
+
+        return $person || DB::table('ai_agent_turns')->where('conversation_id', $conversation->id)->where('inbound_message_id', '>=', $inbound->id)
+            ->whereNotNull('reply_message_id')->exists();
     }
 }

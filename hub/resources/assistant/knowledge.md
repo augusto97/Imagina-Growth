@@ -59,6 +59,12 @@ Solo el dueño o un administrador del negocio pueden conectar cosas; las demás 
   que no puede resolver) y, si lo eliges, cuando el cliente decide comprar o agenda una cita: deja un resumen, asigna
   el chat y avisa. En cada chat de la bandeja, una barra dice qué hace la IA ahí, con «Tomar el chat» y «Devolver a
   la IA»; la vista «Necesitan a una persona» junta los chats que te pasó.
+  El agente lee todo lo que el cliente escribe seguido antes de responder y no vuelve a preguntar lo que ya le
+  dijeron. Recuerda a cada persona (qué necesita, qué ya respondió, lo pendiente) también en otra conversación; en el
+  perfil del chat, «Lo que recuerda la IA» lo muestra y se puede olvidar. Aprende de tu equipo: cuando alguien cambia
+  una sugerencia, responde un chat que la IA no supo atender o usa «Corregir y enseñar», guarda una regla corta. En
+  «Lo que aprendió» se elige si aprende solo (los datos con precios siempre esperan tu aprobación), si te pide aprobar
+  todo o si no aprende, y se aprueban, cambian o descartan las lecciones.
 - Mensajes: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
   [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar), calendario
   comercial [campaign_calendar], plantillas [templates] y copiloto [copilot] (propuestas hechas con IA).

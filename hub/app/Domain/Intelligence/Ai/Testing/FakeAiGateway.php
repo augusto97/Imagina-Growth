@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Data\AiUsage;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Intelligence\Ai\Support\AiModels;
+use Closure;
 use RuntimeException;
 
 /**
@@ -31,7 +32,7 @@ final class FakeAiGateway implements AiGateway
 
     public bool $enabled = true;
 
-    /** @var list<array{kind: string, text?: string, json?: array<string, mixed>, name?: string, input?: array<string, mixed>, reason?: string}> */
+    /** @var list<array{kind: string, text?: string, json?: array<string, mixed>, name?: string, input?: array<string, mixed>, reason?: string, callback?: Closure}> */
     private array $script = [];
 
     public static function install(): self
@@ -61,6 +62,17 @@ final class FakeAiGateway implements AiGateway
     public function callTool(string $name, array $input): self
     {
         $this->script[] = ['kind' => 'tool', 'name' => $name, 'input' => $input];
+
+        return $this;
+    }
+
+    /**
+     * Corre algo mientras la IA «piensa» (al empezar la llamada siguiente del guion, sin contar como llamada): por
+     * ejemplo, que la persona escriba otro mensaje antes de que salga la respuesta.
+     */
+    public function during(Closure $callback): self
+    {
+        $this->script[] = ['kind' => 'run', 'callback' => $callback];
 
         return $this;
     }
@@ -108,6 +120,12 @@ final class FakeAiGateway implements AiGateway
         $usage = new AiUsage;
         $calls = [];
         for ($step = 0; $step < max(1, $maxSteps) + 1; $step++) {
+            while (($this->script[0]['kind'] ?? null) === 'run') {
+                $run = array_shift($this->script);
+                if (isset($run['callback'])) {
+                    ($run['callback'])();
+                }
+            }
             $call = new AiUsage(100, 50, 0, 0, AiMeter::cost($model, 100, 50), 1);
             $usage = $usage->plus($call);
             app(AiMeter::class)->record($request->workspaceId, $request->feature, $model, $call);

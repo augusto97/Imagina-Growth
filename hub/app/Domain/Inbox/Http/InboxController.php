@@ -14,6 +14,8 @@ use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
@@ -99,8 +101,49 @@ final class InboxController
             $lead = UpdateLeadBrief::openLead($c->contact_id);
             $data['lead'] = $lead !== null ? LeadPresenter::panel($lead, LeadController::canOpen($lead, $this->userId($request))) : null;
         }
+        // Lo que el agente con IA recuerda de esta persona (0.12.0): se ve y se puede olvidar desde el chat.
+        if ($data !== []) {
+            $data['ai_memory'] = self::aiMemory($c->contact_id);
+        }
 
         return response()->json($data);
+    }
+
+    /**
+     * DELETE inbox/conversations/{id}/ai-memory — la IA olvida lo que recordaba de la persona: un dato (`index`, en el
+     * orden en que se muestran) o todo. Con los permisos del chat; queda en la auditoría sin el texto.
+     */
+    public function forgetAiMemory(Request $request, string $conversation, RecordAuditLog $audit): JsonResponse
+    {
+        $c = $this->find($request, $conversation);
+        $data = $request->validate(['index' => ['nullable', 'integer', 'min:0', 'max:'.(ContactMemory::MAX_FACTS - 1)]]);
+        $owner = AgentMemory::ownerId($c->contact_id);
+        $memory = $owner !== null ? ContactMemory::query()->where('contact_id', $owner)->first() : null;
+        if ($memory !== null) {
+            if (isset($data['index'])) {
+                $facts = array_values((array) $memory->facts);
+                abort_unless(isset($facts[(int) $data['index']]), 404);
+                array_splice($facts, (int) $data['index'], 1);
+                $memory->forceFill(['facts' => $facts])->save();
+            } else {
+                $memory->delete();
+            }
+            $audit->handle('contact.ai_memory_forgotten', $memory, ['scope' => isset($data['index']) ? 'fact' : 'all', 'via' => 'inbox'], $c->workspace_id, null, $this->userId($request));
+        }
+
+        return response()->json(['ai_memory' => self::aiMemory($c->contact_id)]);
+    }
+
+    /** @return array{facts: list<string>, pending: string|null, updated_at: string|null}|null */
+    private static function aiMemory(?string $contactId): ?array
+    {
+        $owner = AgentMemory::ownerId($contactId);
+        $memory = $owner !== null ? ContactMemory::query()->where('contact_id', $owner)->first() : null;
+        if ($memory === null || ($memory->texts() === [] && trim((string) $memory->pending) === '')) {
+            return null;
+        }
+
+        return ['facts' => $memory->texts(), 'pending' => trim((string) $memory->pending) ?: null, 'updated_at' => $memory->updated_at?->toIso8601String()];
     }
 
     /** POST inbox/conversations/{id}/messages */

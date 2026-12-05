@@ -13,6 +13,7 @@ use App\Domain\Consent\Models\ConsentEvent;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Qualification\Qualification;
 use App\Domain\Workspaces\Models\Workspace;
@@ -67,6 +68,9 @@ final class ExportContactData
             'consent_evidence' => ConsentEvent::query()->whereIn('contact_id', $ids)->orderBy('occurred_at')->get(['channel', 'purpose', 'action', 'source', 'legal_text_version', 'evidence', 'occurred_at'])->toArray(),
             'surveys' => DB::table('survey_responses')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->get(['answers', 'created_at'])->map(fn ($r) => ['answers' => json_decode((string) $r->answers, true), 'created_at' => $r->created_at])->all(),
             'notes' => DB::table('contact_notes')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->pluck('created_at')->map(fn ($d) => ['created_at' => $d, 'body' => '(nota interna del negocio)'])->all(),
+            // Lo que el agente con IA recuerda de la persona por lo que ella escribió (0.12.0).
+            'ai_memory' => ContactMemory::query()->whereIn('contact_id', $ids)->get()
+                ->map(fn (ContactMemory $m) => ['facts' => $m->texts(), 'pending' => $m->pending, 'updated_at' => $m->updated_at?->toIso8601String()])->all(),
             'messages' => DB::table('messages')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
                 ->get(['channel', 'direction', 'kind', 'status', 'sent_at', 'delivered_at', 'opened_at', 'clicked_at', 'created_at'])->map(fn ($r) => (array) $r)->all(),
             'loyalty' => [

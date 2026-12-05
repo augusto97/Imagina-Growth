@@ -47,6 +47,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { agentKeys, useAgentReview, useAgentSettings, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings, useTeachTurn } from './api';
 import { KnowledgeTab } from './KnowledgeTab';
+import { LearningSection } from './Learning';
 import { sourceTitles } from './knowledge';
 import {
     appendSandboxReply,
@@ -512,6 +513,7 @@ function SettingsStudio({
                         </>
                     ) : null}
                     {section === 'seguimiento' ? <FollowUpSection s={s} set={set} /> : null}
+                    {section === 'aprendizaje' ? <LearningSection s={s} set={set} /> : null}
                     {section === 'probar' ? (
                         <>
                             <SectionHeader section="probar" />
@@ -1012,13 +1014,15 @@ function TeachForm({ id, turn }: { id: string; turn: TurnDetail }) {
     const { workspace } = useWorkspace();
     const teach = useTeachTurn(workspace.id);
     const [open, setOpen] = useState(false);
+    // Qué le enseñas (0.12.0): un dato (pregunta y respuesta en «Lo que sabe») o cómo responder (una lección).
+    const [kind, setKind] = useState<'faq' | 'lesson'>('faq');
     const [question, setQuestion] = useState(turn.customer_text ?? '');
     const [answer, setAnswer] = useState('');
-    if (turn.taught_source) {
+    if (turn.taught_source || turn.taught_lesson) {
         return (
             <p className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:border-success/30 igr:bg-success/8 igr:px-3 igr:py-2 igr:text-support">
                 <GraduationCap className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" aria-hidden />
-                {t('agent.teach.done')}
+                {t(turn.taught_lesson ? 'agent.teach.doneLesson' : 'agent.teach.done')}
             </p>
         );
     }
@@ -1030,26 +1034,36 @@ function TeachForm({ id, turn }: { id: string; turn: TurnDetail }) {
             </Button>
         );
     }
+    const lesson = kind === 'lesson';
     return (
         <div className="igr:space-y-3 igr:rounded-xl igr:border igr:border-primary/25 igr:bg-brand-soft/30 igr:p-3">
             <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-medium">
                 <GraduationCap className="igr:size-4 igr:text-primary" aria-hidden />
                 {t('agent.teach.title')}
             </p>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('agent.teach.help')}</p>
+            <SegmentedControl
+                size="sm"
+                label={t('agent.teach.kind')}
+                value={kind}
+                onChange={setKind}
+                options={(['faq', 'lesson'] as const).map((k) => ({ value: k, label: t(`agent.teach.kinds.${k}`) }))}
+            />
+            <p className="igr:text-xs igr:text-muted-foreground">{t(lesson ? 'agent.teach.helpLesson' : 'agent.teach.help')}</p>
+            {lesson ? null : (
+                <div>
+                    <Label htmlFor={`teach-q-${id}`}>{t('agent.teach.question')}</Label>
+                    <Input id={`teach-q-${id}`} className="igr:mt-1" maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)} />
+                </div>
+            )}
             <div>
-                <Label htmlFor={`teach-q-${id}`}>{t('agent.teach.question')}</Label>
-                <Input id={`teach-q-${id}`} className="igr:mt-1" maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)} />
-            </div>
-            <div>
-                <Label htmlFor={`teach-a-${id}`}>{t('agent.teach.answer')}</Label>
+                <Label htmlFor={`teach-a-${id}`}>{t(lesson ? 'agent.teach.lesson' : 'agent.teach.answer')}</Label>
                 <textarea
                     id={`teach-a-${id}`}
-                    rows={4}
-                    maxLength={5000}
+                    rows={lesson ? 3 : 4}
+                    maxLength={lesson ? 280 : 5000}
                     value={answer}
                     onChange={(e) => setAnswer(e.target.value)}
-                    placeholder={t('agent.teach.answerPlaceholder')}
+                    placeholder={t(lesson ? 'agent.teach.lessonPlaceholder' : 'agent.teach.answerPlaceholder')}
                     className="igr:mt-1 igr:block igr:w-full igr:rounded-lg igr:border igr:border-input igr:bg-background igr:px-3 igr:py-2 igr:text-support igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                 />
             </div>
@@ -1060,12 +1074,12 @@ function TeachForm({ id, turn }: { id: string; turn: TurnDetail }) {
                 <Button
                     type="button"
                     size="sm"
-                    disabled={answer.trim() === '' || question.trim() === ''}
+                    disabled={answer.trim() === '' || (!lesson && question.trim() === '')}
                     loading={teach.isPending}
                     onClick={() =>
                         teach.mutate(
-                            { id, question: question.trim() || null, answer: answer.trim() },
-                            { onSuccess: () => toast.success(t('agent.teach.saved')), onError: (e) => toast.error(errorMessage(e, t)) },
+                            { id, kind, question: lesson ? null : question.trim() || null, answer: answer.trim() },
+                            { onSuccess: () => toast.success(t(lesson ? 'agent.teach.savedLesson' : 'agent.teach.saved')), onError: (e) => toast.error(errorMessage(e, t)) },
                         )
                     }
                 >

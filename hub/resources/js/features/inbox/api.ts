@@ -5,6 +5,7 @@ import { pollInterval } from '@/lib/realtime';
 import { eventTouchesList, optimisticMessage, withOptimistic } from './lib';
 import type {
     AiMode,
+    AiMemory,
     ContactPanelData,
     ConversationDetail,
     ConversationList,
@@ -103,6 +104,15 @@ export function useConversation(ws: string, id: string | undefined) {
         queryFn: ({ signal }) => api.get<ConversationDetail>(`${wsPath(ws)}/inbox/conversations/${id ?? ''}`, signal),
         enabled: id !== undefined,
         refetchInterval: () => pollInterval(POLL_MS),
+    });
+}
+
+/** La IA olvida un dato de lo que recuerda de la persona (`index`) o todo (0.12.0). */
+export function useForgetAiMemory(ws: string, id: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (index: number | null) => api.delete<{ ai_memory: AiMemory | null }>(`${wsPath(ws)}/inbox/conversations/${id}/ai-memory${index === null ? '' : `?index=${index}`}`),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: inboxKeys.panel(ws, id) }),
     });
 }
 

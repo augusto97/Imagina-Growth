@@ -359,6 +359,22 @@
                 "feature_reactivation_effort": {
                     "label": "Esfuerzo: Reactivar con IA",
                     "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_agent_memory_model": {
+                    "label": "Modelo: Memoria del agente",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_memory_effort": {
+                    "label": "Esfuerzo: Memoria del agente",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_agent_learning_model": {
+                    "label": "Modelo: Aprendizaje del agente",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_learning_effort": {
+                    "label": "Esfuerzo: Aprendizaje del agente",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
             "security": {
@@ -791,6 +807,14 @@
                 "reactivation": {
                     "name": "Reactivar con IA",
                     "help": "El mensaje para retomar a un cliente según su última conversación."
+                },
+                "agent_memory": {
+                    "name": "Memoria del agente",
+                    "help": "Anota lo que cada cliente ya le dijo al agente para que no lo vuelva a preguntar."
+                },
+                "agent_learning": {
+                    "name": "Aprendizaje del agente",
+                    "help": "Saca una lección cuando tu equipo responde distinto a la IA."
                 }
             },
             "advanced": {

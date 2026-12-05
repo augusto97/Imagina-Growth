@@ -1,9 +1,10 @@
-import { ExternalLink, Megaphone } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Brain, ExternalLink, Megaphone, X } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -11,10 +12,12 @@ import { formatDate, formatMoney, formatNumber } from '@/lib/format';
 import { BriefCard } from '@/features/leads/BriefCard';
 import { QualificationCard } from '@/features/leads/QualificationCard';
 import { temperatureTone } from '@/features/leads/logic';
-import { useContactPanel } from './api';
+import { errorMessage } from '@/features/contacts/errors';
+import { toast } from '@/stores/toast';
+import { useContactPanel, useForgetAiMemory } from './api';
 import { initials, sellsOnline } from './lib';
 import { RenameContact } from './RenameContact';
-import type { PanelLead } from './types';
+import type { AiMemory, PanelLead } from './types';
 
 /**
  * El perfil del contacto (columna al lado del chat desde xl; hoja aparte por debajo, InboxPage): el lead con su ficha,
@@ -84,6 +87,7 @@ export function ContactPanel({ id }: { id: string }) {
                 ) : null}
             </div>
             {d.lead ? <LeadSection lead={d.lead} /> : null}
+            {d.ai_memory ? <AiMemorySection id={id} memory={d.ai_memory} /> : null}
             {store ? (
                 <>
                 <dl className="igr:grid igr:grid-cols-2 igr:gap-2">
@@ -192,6 +196,74 @@ function LeadSection({ lead }: { lead: PanelLead }) {
                 </Link>
             ) : null}
         </div>
+    );
+}
+
+/**
+ * Lo que recuerda la IA (0.12.0): lo que la persona ya le contó, para no volver a preguntarlo (también en otro chat).
+ * Se puede olvidar un dato o todo.
+ */
+function AiMemorySection({ id, memory }: { id: string; memory: AiMemory }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const forget = useForgetAiMemory(workspace.id, id);
+    const [confirm, setConfirm] = useState(false);
+    const run = (index: number | null) =>
+        forget.mutate(index, {
+            onSuccess: () => {
+                setConfirm(false);
+                toast.success(t(index === null ? 'inbox.panel.memory.forgotAll' : 'inbox.panel.memory.forgot'));
+            },
+            onError: (e) => toast.error(errorMessage(e, t)),
+        });
+    return (
+        <section className="igr:space-y-2 igr:rounded-lg igr:border igr:border-violet-200 igr:bg-violet-50/60 igr:p-3 igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10">
+            <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
+                <h3 className="igr:flex igr:items-center igr:gap-1.5 igr:text-[11px] igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">
+                    <Brain className="igr:size-3.5" aria-hidden />
+                    {t('inbox.panel.memory.title')}
+                </h3>
+                <Button type="button" variant="ghost" size="sm" className="igr:h-7 igr:px-2 igr:text-xs" onClick={() => setConfirm(true)}>
+                    {t('inbox.panel.memory.forgetAll')}
+                </Button>
+            </div>
+            {memory.facts.length > 0 ? (
+                <ul className="igr:space-y-1">
+                    {memory.facts.map((fact, i) => (
+                        <li key={`${i}-${fact}`} className="igr:group igr:flex igr:items-start igr:gap-1.5">
+                            <span className="igr:mt-2 igr:size-1.5 igr:shrink-0 igr:rounded-full igr:bg-violet-400" aria-hidden />
+                            <span className="igr:min-w-0 igr:flex-1">{fact}</span>
+                            <button
+                                type="button"
+                                className="igr:shrink-0 igr:rounded igr:p-0.5 igr:text-muted-foreground igr:opacity-60 igr:hover:bg-background igr:hover:opacity-100 igr:focus-visible:opacity-100 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                                aria-label={t('inbox.panel.memory.forget', { fact })}
+                                title={t('inbox.panel.memory.forgetShort')}
+                                disabled={forget.isPending}
+                                onClick={() => run(i)}
+                            >
+                                <X className="igr:size-3.5" aria-hidden />
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
+            {memory.pending ? (
+                <p className="igr:text-muted-foreground">
+                    <span className="igr:font-medium igr:text-foreground">{t('inbox.panel.memory.pending')}</span> {memory.pending}
+                </p>
+            ) : null}
+            <p className="igr:text-[11px] igr:text-muted-foreground">{t('inbox.panel.memory.help')}</p>
+            <ConfirmDialog
+                open={confirm}
+                onOpenChange={setConfirm}
+                title={t('inbox.panel.memory.confirmTitle')}
+                description={t('inbox.panel.memory.confirmHelp')}
+                confirmLabel={t('inbox.panel.memory.forgetAll')}
+                tone="danger"
+                loading={forget.isPending}
+                onConfirm={() => run(null)}
+            />
+        </section>
     );
 }
 

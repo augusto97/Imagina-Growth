@@ -298,7 +298,19 @@
             "profile": "Ver perfil completo",
             "lead": "Lead",
             "leadOwner": "Lo atiende {{name}}",
-            "openLead": "Abrir el lead"
+            "openLead": "Abrir el lead",
+            "memory": {
+                "title": "Lo que recuerda la IA",
+                "pending": "Quedó pendiente:",
+                "help": "Lo anotó de lo que escribió esta persona, para no volver a preguntarlo.",
+                "forget": "Olvidar «{{fact}}»",
+                "forgetShort": "Olvidar",
+                "forgetAll": "Olvidar todo",
+                "forgot": "La IA lo olvidó.",
+                "forgotAll": "La IA olvidó lo que sabía de esta persona.",
+                "confirmTitle": "¿Olvidar todo lo que recuerda de esta persona?",
+                "confirmHelp": "La IA vuelve a empezar desde cero con este cliente. Lo que escriba de aquí en adelante lo vuelve a anotar."
+            }
         },
         "metrics": {
             "period": "Periodo",

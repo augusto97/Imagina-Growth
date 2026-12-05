@@ -1,5 +1,42 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-05 — Versión 0.12.0: un agente con IA que no repite preguntas, recuerda y aprende
+
+Se instala con el botón de actualizar; con una migración (las tablas nuevas `ai_agent_lessons` y
+`ai_contact_memories` y la columna `ai_agent_settings.learning`) y sin cambios en el contrato de eventos. Las dos
+funciones nuevas de IA (memoria y aprendizaje) usan el modelo económico y se ajustan en Plataforma → Ajustes → IA.
+
+Por qué el agente volvía a preguntar lo que ya le habían respondido (inteligencia.md §6.7): cuando el cliente responde
+varias cosas en mensajes cortos y seguidos, caen en el mismo segundo y la IA no veía todas sus respuestas al armar la
+suya; además, si el cliente escribía mientras la IA preparaba la respuesta, el mensaje nuevo quedaba como respondido.
+
+En Conversaciones → Agente con IA (modulos.md M11):
+- **Lee todo lo que el cliente escribe seguido** y espera a que termine antes de responder: una sola respuesta para
+  toda la ráfaga.
+- **No responde a medias:** si el cliente escribe mientras la IA prepara la respuesta, esa no sale y la IA contesta
+  todo junto con lo nuevo (en la revisión, «Lo respondió el siguiente»).
+- **No repite preguntas:** si la respuesta vuelve a preguntar algo que el cliente ya contestó, se corrige antes de
+  enviarla. Lee más de la conversación (30 mensajes, antes 20).
+- **Recuerda a cada persona:** después de conversar, anota lo que la persona dijo (qué necesita, qué ya respondió, sus
+  preferencias) y lo que quedó pendiente, y lo usa en la siguiente respuesta y en otra conversación días después. Solo
+  anota lo que la persona escribió de verdad (cada dato con su frase), sin correos ni teléfonos.
+- **Aprende de tu equipo:** cuando alguien cambia una sugerencia de la IA antes de enviarla, responde un chat que la IA
+  pasó porque no sabía (desde la bandeja o desde el celular) o usa «Corregir y enseñar» → «Una regla para responder»,
+  la IA guarda una regla corta («Si preguntan por envíos al exterior, aclara que solo enviamos dentro del país») y la
+  sigue desde el siguiente mensaje.
+- **Nueva sección «Lo que aprendió»** en el estudio: elige si aprende solo (lo de cómo responder se usa al instante; un
+  dato con precios o cifras siempre espera tu aprobación), si te pide aprobar todo o si no aprende, y si recuerda lo
+  que dice cada persona. Las lecciones por aprobar van primero, con de dónde salieron; las que usa se pueden cambiar,
+  dejar de usar o descartar, y «Enséñale algo» agrega una a mano. El resumen avisa cuando hay lecciones por aprobar.
+
+En Conversaciones → Bandeja:
+- **«Lo que recuerda la IA»** en el perfil de cada chat: lo que la IA sabe de esa persona y lo pendiente, con «Olvidar»
+  para un dato y «Olvidar todo» (con confirmación; queda en el registro de auditoría).
+
+Privacidad (cumplimiento.md): lo que recuerda de una persona sale en la exportación de sus datos y se borra con ella;
+al fusionar dos contactos, sus memorias se juntan. Los ejemplos de las lecciones (lo que escribieron el cliente y el
+equipo) van cifrados y se borran a los 180 días; las memorias sin cambios, a los 730.
+
 ## 2026-12-04 — Versión 0.11.0: filas que se mueven con el mouse y tipos de contacto propios
 
 Se instala con el botón de actualizar; con una migración (la tabla nueva `contact_relationship_types`) y sin cambios en

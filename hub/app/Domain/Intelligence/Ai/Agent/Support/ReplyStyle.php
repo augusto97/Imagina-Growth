@@ -13,6 +13,8 @@ use Illuminate\Support\Str;
  * - `issues()` encuentra lo que delata la máquina: frases sobre cómo funciona por dentro («catálogo en vivo», «la base
  *   de conocimiento», «mis herramientas»…) y respuestas demasiado largas para un chat. `SalesAgent` pide reescribir
  *   **una** vez; si sigue igual, se usa (el estilo no es un dato: no bloquea como una cifra inventada).
+ * - `repeated:<pregunta>` (0.12.0, `RepeatedQuestions`): vuelve a preguntar algo que ya preguntó y la persona ya
+ *   contestó; va en la misma corrección.
  * - `format()` deja el texto como lo muestra el canal: en WhatsApp, `**negrita**` → `*negrita*`, sin títulos de
  *   Markdown y con los enlaces sueltos; en Messenger e Instagram, texto plano.
  */
@@ -74,8 +76,15 @@ final class ReplyStyle
         if ($leaks !== []) {
             $parts[] = 'sin mencionar cómo obtienes la información ('.implode(', ', $leaks).')';
         }
+        $repeated = array_map(fn (string $i) => '«¿'.substr($i, 9).'?»', array_values(array_filter($issues, fn (string $i) => str_starts_with($i, 'repeated:'))));
+        $again = $repeated !== []
+            ? ' Ya habías preguntado '.implode(', ', $repeated).' y la persona respondió después: relee sus mensajes (una respuesta corta como «desde cero» o «informativa» contesta tu pregunta), no lo vuelvas a preguntar y avanza con lo que dijo. Si de verdad no lo respondió, sigue con otra cosa y retómalo más adelante.'
+            : '';
+        if ($parts === []) {
+            return trim($again).' Conserva los mismos datos y enlaces.';
+        }
 
-        return 'Reescribe tu última respuesta como la escribiría una persona del equipo por chat: '.implode(' y ', $parts).'. Conserva los mismos datos y enlaces.';
+        return 'Reescribe tu última respuesta como la escribiría una persona del equipo por chat: '.implode(' y ', $parts).'.'.$again.' Conserva los mismos datos y enlaces.';
     }
 
     public static function format(string $reply, Channel $channel): string

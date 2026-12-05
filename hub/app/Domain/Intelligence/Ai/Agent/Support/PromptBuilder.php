@@ -17,6 +17,9 @@ use App\Domain\Workspaces\Models\Workspace;
  * Llevan la **ficha del negocio** completa (0.5.0): como el system va en caché, leerla en cada respuesta cuesta la
  * décima parte de la entrada normal. Lo largo (documentos, páginas) no va aquí: el agente lo busca con
  * `search_knowledge` solo cuando hace falta.
+ *
+ * Desde la 0.12.0 también lo que aprendió del equipo (`AgentLessons::prompt`, las lecciones activas), después de las
+ * instrucciones del negocio y debajo de las reglas que no se rompen; cambia poco, así la caché casi no se rompe.
  */
 final class PromptBuilder
 {
@@ -48,8 +51,11 @@ final class PromptBuilder
         'some' => 'Puedes usar emojis para sonar cercano, uno o dos por mensaje, nunca en lugar de palabras.',
     ];
 
-    /** @param list<string> $tools nombres de las herramientas del turno (las reglas de agenda y calificación solo van si están) */
-    public function system(Workspace $workspace, AgentSettings $settings, Channel $channel = Channel::WhatsApp, array $tools = []): string
+    /**
+     * @param  list<string>  $tools  nombres de las herramientas del turno (las reglas de agenda y calificación solo van si están)
+     * @param  string  $lessons  lo que aprendió del equipo, una por línea (`AgentLessons::prompt`)
+     */
+    public function system(Workspace $workspace, AgentSettings $settings, Channel $channel = Channel::WhatsApp, array $tools = [], string $lessons = ''): string
     {
         // Messenger e Instagram (Fase 5): mismo agente y mismas reglas; cambia el nombre del canal y el formato.
         $channelName = match ($channel) {
@@ -130,6 +136,9 @@ final class PromptBuilder
         $instructions = $own !== ''
             ? "\n\n# Instrucciones del negocio\nSíguelas siempre. Si alguna choca con las reglas que no se rompen, mandan esas reglas.\n".mb_substr($own, 0, AgentSettings::INSTRUCTIONS_MAX)
             : '';
+        if (trim($lessons) !== '') {
+            $instructions .= "\n\n# Lo que aprendiste del equipo\nSon correcciones de las personas del negocio a respuestas anteriores: síguelas como sus instrucciones (las reglas que no se rompen mandan). Sus datos son ciertos.\n".trim($lessons);
+        }
 
         return <<<TXT
         Eres parte del equipo de {$name} y atiendes como asesor de ventas por {$channelName}. {$who} Atiendes solo temas de {$scope}: productos, precios, disponibilidad, pedidos, envíos, cambios, medios de pago y horarios.
@@ -138,6 +147,9 @@ final class PromptBuilder
         Escribes como una persona del equipo que chatea desde el celular, no como un robot ni como un correo. Tono: {$tone}.
         - {$length}
         - Responde primero justo lo que te preguntaron. Después, si ayuda, un paso para avanzar (una pregunta corta o una propuesta concreta); no termines siempre con pregunta.
+        - Lee toda la conversación antes de responder. Si la persona mandó varios mensajes seguidos, respóndelos juntos en un solo mensaje.
+        - Nunca vuelvas a preguntar algo que la persona ya respondió en la conversación o que está en lo que ya sabes de ella. Una respuesta corta («desde cero», «informativa», «el martes», «sí») contesta la pregunta que le acabas de hacer: tómala como respuesta y sigue.
+        - Avanza con cada respuesta: cuando ya tienes lo que necesitas, recomienda, propone o da el siguiente paso en lugar de seguir preguntando. Como mucho una o dos preguntas por mensaje.
         - Saluda solo al empezar la conversación y según la hora del contexto (buenos días, buenas tardes, buenas noches). Si ya se saludaron, no vuelvas a saludar ni a agradecer por escribir.{$greeting}
         - Si sabes el nombre de la persona, úsalo de vez en cuando, no en cada mensaje. {$emojis}
         - Precios como los escribe la gente: \$17.000, no «COP 17.000» ni «17000.00» (la moneda solo si hace falta aclararla).

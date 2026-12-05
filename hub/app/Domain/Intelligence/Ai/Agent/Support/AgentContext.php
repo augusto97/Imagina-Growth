@@ -14,7 +14,8 @@ use Carbon\CarbonImmutable;
  * conversación recién empieza. Va como un bloque de texto antes del último mensaje de la persona, nunca en el
  * `system`: así lo fijo (instrucciones, ficha y herramientas) sigue en la caché.
  *
- * Solo el nombre de pila (sin apellido, teléfono ni correo) y conteos: lo mínimo para tratar bien a la persona.
+ * Solo el nombre de pila (sin apellido, teléfono ni correo) y conteos: lo mínimo para tratar bien a la persona. Desde la
+ * 0.12.0 también lo que la persona ya dijo y lo que quedó pendiente (`AgentMemory`): así no se lo vuelve a preguntar.
  */
 final class AgentContext
 {
@@ -49,8 +50,9 @@ final class AgentContext
             }
         }
         $lines[] = $alreadyTalking ? 'Ya venían conversando: no vuelvas a saludar.' : 'Es el inicio de la conversación.';
+        $memory = ! $run->isTest && $run->memory !== null ? AgentMemory::context($run->memory) : '';
 
-        return "Contexto de este mensaje (es para ti, no lo repitas):\n- ".implode("\n- ", $lines);
+        return "Contexto de este mensaje (es para ti, no lo repitas):\n- ".implode("\n- ", $lines).($memory !== '' ? "\n\n".$memory : '');
     }
 
     /** El nombre de pila, sin números ni símbolos y recortado (un apodo raro no entra al prompt). */

@@ -14,6 +14,7 @@ use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -162,9 +163,11 @@ final class SendInboxMessage
         if ($first) {
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'first_response', $actor, ['seconds' => $conversation->first_response_seconds]);
         }
-        // Una persona del equipo escribió: si la IA respondía sola, se pausa en este chat (0.8.0).
+        // Una persona del equipo escribió: si la IA respondía sola, se pausa en este chat (0.8.0). Si la IA había dejado una
+        // sugerencia o pasado el chat porque no sabía, aprende de lo que respondió la persona (0.12.0).
         if (! in_array($actor, ['ai', 'system'], true)) {
             $this->update->pauseForTeam($conversation, $actor);
+            AgentLessons::queueFromTeamReply($conversation);
         }
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
     }

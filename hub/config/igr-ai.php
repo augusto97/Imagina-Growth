@@ -99,6 +99,27 @@ $config['features'] += [
 ];
 
 /*
+ * El agente recuerda y aprende (0.12.0, inteligencia.md §6.9): lo que dijo cada persona (`agent_memory`, después de que
+ * la IA conversa) y lo que se aprende cuando el equipo responde en su lugar (`agent_learning`). Económicas: corren fuera
+ * de la respuesta, en la cola `ai`.
+ */
+$config['features'] += [
+    'agent_memory' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 900],   // lo que la persona ya dijo y lo pendiente
+    'agent_learning' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 500], // una lección cuando el equipo responde distinto
+];
+
+/*
+ * Aprendizaje del agente (0.12.0): cuántas lecciones activas van en sus instrucciones, cuántas veces al día por espacio de
+ * trabajo se le pregunta a la IA qué aprender y cuántos segundos espera la memoria a que termine la conversación.
+ */
+$config['learning'] = [
+    'max_active' => 40,
+    'daily_calls' => 60,
+    'memory_delay_seconds' => 45,
+    'lesson_delay_seconds' => 90,
+];
+
+/*
  * Base de conocimiento del agente (0.5.0, modulos.md M11, inteligencia.md §6.8): la ficha va siempre en el system (en
  * caché) y la biblioteca se busca por palabras. Los planes pueden poner su propio tope con `knowledge_sources` y
  * `knowledge_words` (Entitlements); si no, rigen estos.

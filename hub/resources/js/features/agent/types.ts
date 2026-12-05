@@ -34,6 +34,18 @@ export interface AgentAttention {
     resume_hours: number | null;
 }
 
+/**
+ * Cómo aprende (0.12.0): `auto` aprende solo cómo responder (los datos con cifras siempre esperan tu aprobación),
+ * `review` te pide aprobar todo y `off` no aprende. `memory`: si recuerda lo que cada persona le dijo.
+ */
+export const LEARNING_MODES = ['auto', 'review', 'off'] as const;
+export type LearningMode = (typeof LEARNING_MODES)[number];
+
+export interface AgentLearning {
+    mode: LearningMode;
+    memory: boolean;
+}
+
 export const POLICY_KEYS = ['shipping', 'returns', 'payment_methods', 'hours', 'other'] as const;
 export type PolicyKey = (typeof POLICY_KEYS)[number];
 
@@ -64,6 +76,8 @@ export interface AgentSettings {
     instructions: string | null;
     skills: Record<AgentSkill, boolean>;
     follow_up: AgentFollowUp;
+    /** Cómo aprende y si recuerda (0.12.0). */
+    learning: AgentLearning;
     discount_rules: { enabled: boolean; coupon_code: string | null; min_subtotal: number | string | null; description: string | null };
     max_steps: number;
     updated_at?: string | null;
@@ -85,8 +99,11 @@ export interface AgentSettingsResponse {
     services?: { qualification: { sets: number; active: number }; booking: { module: boolean; services: number } };
 }
 
-/** `skipped`: un seguimiento que no hacía falta (0.10.0). */
-export type TurnStatus = 'replied' | 'suggested' | 'handoff' | 'blocked' | 'failed' | 'skipped';
+/**
+ * `skipped`: un seguimiento que no hacía falta (0.10.0). `superseded`: la persona escribió otra vez mientras la IA
+ * preparaba la respuesta y no se envió; el turno del mensaje nuevo contestó todo junto (0.12.0).
+ */
+export type TurnStatus = 'replied' | 'suggested' | 'handoff' | 'blocked' | 'failed' | 'skipped' | 'superseded';
 
 /** El desempeño del agente en el estudio (0.10.0, `GET agent/performance`). */
 export interface AgentPerformance {
@@ -108,6 +125,35 @@ export interface AgentPerformance {
     reviews: { ok: number; wrong: number; needs_fix: number };
     gaps_open: number;
     daily: { date: string; replied: number; handoffs: number }[];
+    /** Lo que aprendió del equipo (0.12.0): lecciones en uso, por aprobar y aprendidas en el periodo. */
+    learning?: { active: number; pending: number; learned: number };
+}
+
+/** Una lección del agente (0.12.0, `GET agent/lessons`). */
+export type LessonStatus = 'active' | 'pending' | 'dismissed';
+export type LessonSource = 'correction' | 'team_reply' | 'edited' | 'manual';
+
+export interface AgentLesson {
+    id: string;
+    lesson: string;
+    /** `behavior`: cómo responder; `fact`: un dato del negocio (con cifras, siempre se aprueba). */
+    kind: 'behavior' | 'fact';
+    status: LessonStatus;
+    source: LessonSource;
+    /** Cuántas veces lo volvió a aprender. */
+    times: number;
+    /** Lo que escribió el cliente, lo que propuso la IA y lo que respondió el equipo (solo quien administra la bandeja). */
+    example: { customer?: string; ai?: string; team?: string } | null;
+    conversation_id: string | null;
+    created_at: string | null;
+    updated_at: string | null;
+}
+
+export interface LessonsResponse {
+    learning: AgentLearning;
+    max_active: number;
+    counts: Record<LessonStatus, number>;
+    data: AgentLesson[];
 }
 
 export interface ToolCall {
@@ -154,6 +200,8 @@ export interface TurnDetail extends TurnRow {
     reply_text?: string | null;
     /** La pregunta frecuente que se creó al corregirlo. */
     taught_source?: string | null;
+    /** La lección que se creó al corregirlo (0.12.0). */
+    taught_lesson?: string | null;
 }
 
 export interface ReviewSummary {

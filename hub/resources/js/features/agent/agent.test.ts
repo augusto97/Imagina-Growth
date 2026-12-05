@@ -19,6 +19,7 @@ const base: AgentSettings = {
     instructions: '  Nunca prometas tiempos exactos.  ',
     skills: { products: true, cart: true, orders: true, loyalty: true, booking: true, qualification: true, knowledge: true },
     follow_up: { enabled: true, after_hours: 4, max: 1 },
+    learning: { mode: 'auto', memory: true },
 };
 
 describe('agente de ventas', () => {

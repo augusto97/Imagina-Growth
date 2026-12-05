@@ -7,6 +7,7 @@ import {
     Coins,
     FlaskConical,
     Gift,
+    GraduationCap,
     Hand,
     ListChecks,
     MessageCircleQuestion,
@@ -49,6 +50,7 @@ const SECTION_ICON: Record<StudioSection, LucideIcon> = {
     instrucciones: ListChecks,
     atencion: Clock,
     seguimiento: Repeat,
+    aprendizaje: GraduationCap,
     probar: FlaskConical,
     revision: MessageCircleQuestion,
 };
@@ -105,7 +107,7 @@ export function SectionHeader({ section, children }: { section: StudioSection; c
     );
 }
 
-function Card({ title, description, children, className }: { title?: ReactNode; description?: ReactNode; children: ReactNode; className?: string }) {
+export function StudioCard({ title, description, children, className }: { title?: ReactNode; description?: ReactNode; children: ReactNode; className?: string }) {
     return (
         <section className={cn('igr:space-y-4 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:sm:p-5', className)}>
             {title ? (
@@ -228,7 +230,7 @@ export function Overview({ days, onDays, onGo }: { days: 7 | 30 | 90; onDays: (d
                 />
             </div>
             <div className="igr:mt-4 igr:grid igr:gap-4 igr:xl:grid-cols-2">
-                <Card
+                <StudioCard
                     title={t('agent.studio.overview.reasonsTitle')}
                     description={t('agent.studio.overview.reasonsHelp', {
                         count: p.handoffs,
@@ -261,8 +263,8 @@ export function Overview({ days, onDays, onGo }: { days: 7 | 30 | 90; onDays: (d
                             ))}
                         </ul>
                     )}
-                </Card>
-                <Card title={t('agent.studio.overview.improveTitle')} description={t('agent.studio.overview.improveHelp')}>
+                </StudioCard>
+                <StudioCard title={t('agent.studio.overview.improveTitle')} description={t('agent.studio.overview.improveHelp')}>
                     <ul className="igr:divide-y igr:text-support">
                         <ImproveRow
                             icon={MessageCircleQuestion}
@@ -282,6 +284,20 @@ export function Overview({ days, onDays, onGo }: { days: 7 | 30 | 90; onDays: (d
                             action={t('agent.studio.overview.review')}
                             onClick={() => onGo('revision', 'flagged')}
                         />
+                        {p.learning ? (
+                            <ImproveRow
+                                icon={GraduationCap}
+                                count={p.learning.pending}
+                                label={
+                                    p.learning.pending > 0
+                                        ? t('agent.studio.overview.lessonsPending', { count: p.learning.pending })
+                                        : t('agent.studio.overview.lessonsLearned', { count: p.learning.learned })
+                                }
+                                action={t(p.learning.pending > 0 ? 'agent.studio.overview.approve' : 'agent.studio.overview.see')}
+                                onClick={() => onGo('aprendizaje')}
+                                neutral={p.learning.pending === 0}
+                            />
+                        ) : null}
                         <ImproveRow
                             icon={Repeat}
                             count={p.follow_ups}
@@ -293,7 +309,7 @@ export function Overview({ days, onDays, onGo }: { days: 7 | 30 | 90; onDays: (d
                             neutral
                         />
                     </ul>
-                </Card>
+                </StudioCard>
             </div>
         </>
     );
@@ -332,7 +348,7 @@ export function PersonalitySection({ s, set }: { s: AgentSettings; set: (patch: 
             <SectionHeader section="personalidad" />
             <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="igr:min-w-0 igr:space-y-4">
-                    <Card title={t('agent.studio.personality.identityTitle')} description={t('agent.studio.personality.identityHelp')}>
+                    <StudioCard title={t('agent.studio.personality.identityTitle')} description={t('agent.studio.personality.identityHelp')}>
                         <div className="igr:grid igr:gap-4 igr:sm:grid-cols-[minmax(0,1fr)_auto]">
                             <div>
                                 <Label htmlFor="agent-persona">{t('agent.page.tone.personaName')}</Label>
@@ -368,9 +384,9 @@ export function PersonalitySection({ s, set }: { s: AgentSettings; set: (patch: 
                                 ))}
                             </div>
                         </fieldset>
-                    </Card>
+                    </StudioCard>
 
-                    <Card title={t('agent.studio.personality.styleTitle')} description={t('agent.studio.personality.styleHelp')}>
+                    <StudioCard title={t('agent.studio.personality.styleTitle')} description={t('agent.studio.personality.styleHelp')}>
                         <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2" role="radiogroup" aria-label={t('agent.studio.personality.styleTitle')}>
                             {(['warm', 'professional', 'cheerful', 'direct'] as const).map((style) => (
                                 <label
@@ -429,9 +445,9 @@ export function PersonalitySection({ s, set }: { s: AgentSettings; set: (patch: 
                                 />
                             </div>
                         </div>
-                    </Card>
+                    </StudioCard>
 
-                    <Card title={t('agent.studio.personality.wordsTitle')} description={t('agent.studio.personality.wordsHelp')}>
+                    <StudioCard title={t('agent.studio.personality.wordsTitle')} description={t('agent.studio.personality.wordsHelp')}>
                         <div>
                             <Label htmlFor="agent-greeting">{t('agent.studio.personality.greeting')}</Label>
                             <Input
@@ -455,10 +471,10 @@ export function PersonalitySection({ s, set }: { s: AgentSettings; set: (patch: 
                             />
                             <p className="igr:mt-1.5 igr:text-xs igr:text-muted-foreground">{t('agent.studio.personality.notesHelp')}</p>
                         </div>
-                    </Card>
+                    </StudioCard>
                 </div>
                 <aside className="igr:xl:sticky igr:xl:top-4" aria-label={t('agent.studio.personality.previewTitle')}>
-                    <Card title={t('agent.studio.personality.previewTitle')} description={t('agent.studio.personality.previewHelp')}>
+                    <StudioCard title={t('agent.studio.personality.previewTitle')} description={t('agent.studio.personality.previewHelp')}>
                         <div className="igr-chat-bg-dots igr:space-y-2 igr:rounded-xl igr:border igr:p-3 igr:text-[13px] igr:leading-5">
                             <div className="igr:flex">
                                 <p className="igr:max-w-[85%] igr:rounded-2xl igr:rounded-bl-md igr:border igr:bg-card igr:px-3 igr:py-2 igr:shadow-xs">{t('agent.studio.personality.previewCustomer')}</p>
@@ -474,7 +490,7 @@ export function PersonalitySection({ s, set }: { s: AgentSettings; set: (patch: 
                             </div>
                         </div>
                         <p className="igr:text-xs igr:text-muted-foreground">{t('agent.studio.personality.previewNote')}</p>
-                    </Card>
+                    </StudioCard>
                 </aside>
             </div>
         </>
@@ -525,7 +541,7 @@ export function InstructionsSection({
         <>
             <SectionHeader section="instrucciones" />
             <div className="igr:space-y-4">
-                <Card title={t('agent.studio.instructions.title')} description={t('agent.studio.instructions.help')}>
+                <StudioCard title={t('agent.studio.instructions.title')} description={t('agent.studio.instructions.help')}>
                     <div>
                         <Label htmlFor="agent-instructions" className="igr:sr-only">
                             {t('agent.studio.instructions.title')}
@@ -573,9 +589,9 @@ export function InstructionsSection({
                             </div>
                         </div>
                     ) : null}
-                </Card>
+                </StudioCard>
 
-                <Card title={t('agent.studio.skills.title')} description={t('agent.studio.skills.help')}>
+                <StudioCard title={t('agent.studio.skills.title')} description={t('agent.studio.skills.help')}>
                     <ul className="igr:divide-y">
                         {visibleSkills({ store, services, bookings }).map((skill) => {
                             const Icon = SKILL_ICON[skill];
@@ -614,7 +630,7 @@ export function InstructionsSection({
                             <span className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.studio.skills.always')}</span>
                         </li>
                     </ul>
-                </Card>
+                </StudioCard>
                 {children}
             </div>
         </>
@@ -632,7 +648,7 @@ export function FollowUpSection({ s, set }: { s: AgentSettings; set: (patch: Par
         <>
             <SectionHeader section="seguimiento" />
             <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
-                <Card>
+                <StudioCard>
                     <Switch checked={f.enabled} onCheckedChange={(enabled) => setF({ enabled })} label={t('agent.studio.followUp.enable')} description={t('agent.studio.followUp.enableHelp')} />
                     <fieldset disabled={!f.enabled} className="igr:grid igr:gap-4 igr:disabled:opacity-60 igr:sm:grid-cols-2">
                         <div>
@@ -677,8 +693,8 @@ export function FollowUpSection({ s, set }: { s: AgentSettings; set: (patch: Par
                             </li>
                         ))}
                     </ul>
-                </Card>
-                <Card title={t('agent.studio.followUp.exampleTitle')}>
+                </StudioCard>
+                <StudioCard title={t('agent.studio.followUp.exampleTitle')}>
                     <div className="igr-chat-bg-dots igr:space-y-2 igr:rounded-xl igr:border igr:p-3 igr:text-[13px] igr:leading-5">
                         <div className="igr:flex igr:justify-end">
                             <p className="igr:max-w-[85%] igr:rounded-2xl igr:rounded-br-md igr:border igr:border-violet-200 igr:bg-violet-50 igr:px-3 igr:py-2 igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10">
@@ -700,7 +716,7 @@ export function FollowUpSection({ s, set }: { s: AgentSettings; set: (patch: Par
                         <Coins className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
                         {t('agent.studio.followUp.costNote')}
                     </p>
-                </Card>
+                </StudioCard>
             </div>
         </>
     );

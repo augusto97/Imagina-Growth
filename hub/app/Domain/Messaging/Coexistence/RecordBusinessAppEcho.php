@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Coexistence;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -107,6 +108,8 @@ final class RecordBusinessAppEcho
         // del equipo de los ajustes del agente, contadas desde este mensaje.
         if ($answers) {
             $this->update->pauseForTeam($c, BusinessAppMessages::ACTOR, at: $m->at);
+            // Si la IA había dejado una sugerencia o pasado el chat porque no sabía, aprende de la respuesta (0.12.0).
+            AgentLessons::queueFromTeamReply($c);
         }
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'outbound', $c->assignee_id));
     }

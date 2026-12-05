@@ -84,6 +84,15 @@ final class DeleteContactData
             $ws('messages')->whereIn('contact_id', $ids)->select('id')->orderBy('id')->chunk(500, function ($rows) use ($workspace, &$counts): void {
                 $counts['message_attachments'] += InboxMedia::purge($workspace->id, array_values(array_map(fn ($r) => (string) $r->id, $rows->all())));
             });
+            // Agente con IA (0.12.0): lo que recordaba de la persona se borra; sus turnos (con la sugerencia escrita) también,
+            // y las lecciones que aprendió de sus chats se quedan (son reglas sin datos suyos) pero pierden el ejemplo.
+            $conversationIds = $ws('conversations')->whereIn('contact_id', $ids)->pluck('id')->all();
+            $counts['ai_memories'] = $ws('ai_contact_memories')->whereIn('contact_id', $ids)->delete();
+            $counts['ai_agent_turns'] = 0;
+            foreach (array_chunk($conversationIds, 500) as $chunk) {
+                $counts['ai_agent_turns'] += $ws('ai_agent_turns')->whereIn('conversation_id', $chunk)->delete();
+                $ws('ai_agent_lessons')->whereIn('conversation_id', $chunk)->update(['example' => null, 'conversation_id' => null, 'turn_id' => null]);
+            }
             $counts['messages'] = $ws('messages')->whereIn('contact_id', $ids)->delete();
             $counts['conversations'] = $ws('conversations')->whereIn('contact_id', $ids)->delete();
             $runs = $ws('flow_runs')->whereIn('contact_id', $ids)->pluck('id')->all();

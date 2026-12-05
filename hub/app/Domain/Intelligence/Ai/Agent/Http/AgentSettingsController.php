@@ -110,6 +110,10 @@ final class AgentSettingsController
             'follow_up.enabled' => ['sometimes', 'boolean'],
             'follow_up.after_hours' => ['sometimes', 'integer', Rule::in(AgentSettings::FOLLOW_UP_HOURS)],
             'follow_up.max' => ['sometimes', 'integer', 'between:1,2'],
+            // Cómo aprende (0.12.0): solo, pidiendo aprobación o nada; y si recuerda lo que dice cada persona.
+            'learning' => ['sometimes', 'array'],
+            'learning.mode' => ['sometimes', Rule::in(AgentSettings::LEARNING_MODES)],
+            'learning.memory' => ['sometimes', 'boolean'],
         ], [
             'discount_rules.coupon_code.required_if' => __('Escribe el código del cupón que el agente puede aplicar.'),
             'discount_rules.description.required_if' => __('Describe el descuento como el agente lo va a ofrecer.'),
@@ -152,6 +156,9 @@ final class AgentSettingsController
         }
         if (array_key_exists('follow_up', $data)) {
             $settings->follow_up = (new AgentSettings(['follow_up' => array_replace($settings->followUpRules(), (array) $data['follow_up'])]))->followUpRules();
+        }
+        if (array_key_exists('learning', $data)) {
+            $settings->learning = (new AgentSettings(['learning' => array_replace($settings->learningRules(), array_intersect_key((array) $data['learning'], array_flip(['mode', 'memory'])))]))->learningRules();
         }
         $settings->save();
         $audit->handle('agent.settings_updated', null, ['before' => $before, 'after' => self::present($settings)], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
@@ -254,7 +261,7 @@ final class AgentSettingsController
             'enabled' => (bool) $s->enabled, 'default_mode' => $s->default_mode ?: 'off', 'scope' => $s->scope, 'tone' => $s->tone,
             'persona_name' => $s->persona_name,
             'personality' => $s->personalityRules(), 'avatar' => $s->avatar, 'instructions' => $s->instructions,
-            'skills' => $s->skillRules(), 'follow_up' => $s->followUpRules(),
+            'skills' => $s->skillRules(), 'follow_up' => $s->followUpRules(), 'learning' => $s->learningRules(),
             'policies' => $policies, 'handoff_rules' => $handoff, 'attention' => $s->attentionRules(), 'discount_rules' => $discount, 'max_steps' => (int) ($s->max_steps ?: 6),
             'updated_at' => $s->updated_at?->toIso8601String(),
         ];

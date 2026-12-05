@@ -49,6 +49,7 @@ export function settingsPayload(s: AgentSettings): SettingsPayload {
         instructions: s.instructions?.trim() || null,
         skills: s.skills,
         follow_up: s.follow_up,
+        learning: s.learning,
         discount_rules: s.discount_rules.enabled
             ? { enabled: true, coupon_code: s.discount_rules.coupon_code?.trim() || null, min_subtotal: Number.isFinite(minNumber) ? minNumber : null, description: s.discount_rules.description?.trim() || null }
             : { enabled: false, coupon_code: null, min_subtotal: null, description: null },
@@ -62,6 +63,7 @@ export function statusTone(status: TurnStatus): 'success' | 'warning' | 'destruc
             return 'success';
         case 'suggested':
         case 'skipped':
+        case 'superseded':
             return 'muted';
         case 'handoff':
             return 'warning';
@@ -174,7 +176,7 @@ export function attentionSummary(t: TFunction, a: AgentAttention): string {
 
 /* ---- El estudio del agente (0.10.0) ---- */
 
-export const STUDIO_SECTIONS = ['resumen', 'personalidad', 'conocimiento', 'instrucciones', 'atencion', 'seguimiento', 'probar', 'revision'] as const;
+export const STUDIO_SECTIONS = ['resumen', 'personalidad', 'conocimiento', 'instrucciones', 'atencion', 'seguimiento', 'aprendizaje', 'probar', 'revision'] as const;
 export type StudioSection = (typeof STUDIO_SECTIONS)[number];
 
 /** Lo que ve quien no administra la bandeja: el resumen y la revisión. */

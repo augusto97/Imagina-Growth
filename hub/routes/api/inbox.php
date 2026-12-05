@@ -22,6 +22,7 @@ Route::patch('inbox/conversations/{conversation}', [InboxController::class, 'upd
 Route::post('inbox/conversations/{conversation}/handoff', [InboxController::class, 'handoff'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/take', [InboxController::class, 'take'])->where('conversation', $cnv);
 Route::patch('inbox/conversations/{conversation}/contact', [InboxController::class, 'rename'])->where('conversation', $cnv);
+Route::delete('inbox/conversations/{conversation}/ai-memory', [InboxController::class, 'forgetAiMemory'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/read', [InboxController::class, 'read'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/attachments', [InboxMediaController::class, 'upload'])->where('conversation', $cnv)->middleware('throttle:60,1');
 Route::get('inbox/attachments/{attachment}', [InboxMediaController::class, 'show'])->where('attachment', 'att_[0-9A-Z]{26}');

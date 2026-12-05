@@ -246,6 +246,14 @@ export interface ContactPanelData {
     };
     /** El lead abierto del contacto con la ficha que llena la IA (solo con permiso de leads). */
     lead?: PanelLead | null;
+    /** Lo que el agente con IA recuerda de la persona por lo que ella escribió (0.12.0); null si no recuerda nada. */
+    ai_memory?: AiMemory | null;
+}
+
+export interface AiMemory {
+    facts: string[];
+    pending: string | null;
+    updated_at: string | null;
 }
 
 export interface PanelLead {

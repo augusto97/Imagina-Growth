@@ -35,6 +35,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $instructions instrucciones propias del negocio (0.10.0)
  * @property array<string, bool>|null $skills qué puede hacer (0.10.0, SKILLS); null: todo
  * @property array<string, mixed>|null $follow_up seguimiento cuando el cliente deja de responder (0.10.0): enabled, after_hours, max
+ * @property array<string, mixed>|null $learning cómo aprende (0.12.0): mode (auto | review | off) y memory (`learningRules()`)
  * @property int $max_steps
  * @property string|null $updated_by
  */
@@ -88,6 +89,9 @@ class AgentSettings extends Model
     /** Tope de las instrucciones propias. */
     public const INSTRUCTIONS_MAX = 2000;
 
+    /** Cómo aprende del equipo (0.12.0): solo (y te muestra lo que aprendió), pidiendo aprobación o nada. */
+    public const LEARNING_MODES = ['auto', 'review', 'off'];
+
     protected $table = 'ai_agent_settings';
 
     protected $primaryKey = 'workspace_id';
@@ -97,7 +101,7 @@ class AgentSettings extends Model
     protected $keyType = 'string';
 
     protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'personality', 'avatar', 'instructions', 'skills', 'policies', 'profile',
-        'handoff_rules', 'attention', 'follow_up', 'discount_rules', 'max_steps', 'updated_by'];
+        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'updated_by'];
 
     protected function casts(): array
     {
@@ -110,6 +114,7 @@ class AgentSettings extends Model
             'personality' => 'array',
             'skills' => 'array',
             'follow_up' => 'array',
+            'learning' => 'array',
             'discount_rules' => 'array',
             'max_steps' => 'integer',
         ];
@@ -218,6 +223,22 @@ class AgentSettings extends Model
             'enabled' => (bool) ($f['enabled'] ?? false),
             'after_hours' => in_array($hours, self::FOLLOW_UP_HOURS, true) ? $hours : 4,
             'max' => max(1, min(2, (int) ($f['max'] ?? 1))),
+        ];
+    }
+
+    /**
+     * Cómo aprende (0.12.0, inteligencia.md §6.9), con los valores por defecto: aprende solo de lo que hace el equipo (las
+     * lecciones con cifras siempre esperan aprobación) y recuerda lo que dice cada persona.
+     *
+     * @return array{mode: string, memory: bool}
+     */
+    public function learningRules(): array
+    {
+        $l = (array) ($this->learning ?? []);
+
+        return [
+            'mode' => in_array($l['mode'] ?? null, self::LEARNING_MODES, true) ? (string) $l['mode'] : 'auto',
+            'memory' => (bool) ($l['memory'] ?? true),
         ];
     }
 

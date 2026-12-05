@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Http;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Intelligence\Ai\Agent\Actions\SaveAgentLesson;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
@@ -41,7 +43,7 @@ final class AgentReviewController
         ]);
         $since = now()->subDays((int) ($data['days'] ?? 30));
         $base = AgentTurn::query()->where('created_at', '>=', $since);
-        $live = (clone $base)->where('is_test', false);
+        $live = (clone $base)->where('is_test', false)->where('status', '!=', 'superseded');
         $total = (clone $live)->count();
         $byStatus = (clone $live)->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status')->map(fn ($v) => (int) $v)->all();
         $conversations = (clone $live)->whereNotNull('conversation_id')->distinct()->count('conversation_id');
@@ -54,6 +56,8 @@ final class AgentReviewController
         $list = (clone $base)->when($filter === 'test', fn ($q) => $q->where('is_test', true), fn ($q) => $q->where('is_test', false))
             ->when($filter === 'flagged', fn ($q) => $q->where(fn ($w) => $w->where('flagged', true)->orWhere('review_status', 'wrong')))
             ->when(in_array($filter, ['handoff', 'replied', 'suggested'], true), fn ($q) => $q->where('status', $filter))
+            // Un turno superado (la persona escribió otra vez y el siguiente respondió todo junto) no es una respuesta.
+            ->when($filter === 'all', fn ($q) => $q->where('status', '!=', 'superseded'))
             ->orderByDesc('created_at')->paginate(25, ['*'], 'page', (int) ($data['page'] ?? 1));
         $contactNames = $this->contactNames(array_values(array_unique(array_filter(array_map(fn (AgentTurn $t) => (string) $t->conversation_id, $list->items())))));
 
@@ -86,14 +90,29 @@ final class AgentReviewController
     }
 
     /**
-     * POST agent/turns/{turn}/teach {question?, answer}: lo que debió responder queda en «Lo que sabe» como pregunta
-     * frecuente (la pregunta, por defecto, es el mensaje del cliente) y el turno queda marcado como corregido.
+     * POST agent/turns/{turn}/teach {kind?, question?, answer}: lo que debió responder queda en «Lo que sabe» como pregunta
+     * frecuente (la pregunta, por defecto, es el mensaje del cliente) y el turno queda marcado como corregido. Con
+     * `kind = lesson` (0.12.0) es cómo debe responder: queda en «Lo que aprendió» como lección activa.
      */
-    public function teach(Request $request, string $turn, SaveKnowledgeSource $save, KnowledgeLimits $limits, RecordAuditLog $audit): JsonResponse
+    public function teach(Request $request, string $turn, SaveKnowledgeSource $save, KnowledgeLimits $limits, RecordAuditLog $audit, SaveAgentLesson $lessons): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
         $ws = $this->current->get();
         $t = AgentTurn::findByPublicId($turn) ?? abort(404);
+        $kind = $request->validate(['kind' => ['nullable', Rule::in(['faq', 'lesson'])]])['kind'] ?? 'faq';
+        if ($kind === 'lesson') {
+            $data = $request->validate(['answer' => ['required', 'string', 'max:'.AgentLesson::MAX_CHARS]]);
+            $user = (string) $request->user()?->getAuthIdentifier();
+            $example = array_filter(['customer' => self::customerText($t), 'ai' => self::replyText($t)]);
+            $lesson = $lessons->create($ws->id, (string) $data['answer'], 'active', 'correction', null, $t->id, $t->conversation_id, $example !== [] ? $example : null, $user);
+            $validation = (array) ($t->validation ?? []);
+            $validation['taught_lesson'] = $lesson->publicId();
+            $validation['lesson'] = $lesson->publicId();
+            $t->forceFill(['review_status' => 'wrong', 'flagged' => true, 'reviewed_by' => $user, 'validation' => $validation])->save();
+            $audit->handle('agent.taught', null, ['turn' => $t->publicId(), 'lesson' => $lesson->publicId()], $ws->id, null, $user);
+
+            return response()->json(['id' => $t->publicId(), 'review_status' => $t->review_status, 'lesson' => AgentLessonController::present($lesson, true)], 201);
+        }
         $data = $request->validate(['question' => ['nullable', 'string', 'max:500'], 'answer' => ['required', 'string', 'max:5000']]);
         $question = trim((string) ($data['question'] ?? '')) ?: (self::customerText($t) ?? '');
         if ($question === '') {
@@ -117,6 +136,14 @@ final class AgentReviewController
         $source = ((array) ($t->validation ?? []))['taught_source'] ?? null;
 
         return is_string($source) ? $source : null;
+    }
+
+    /** La lección que se creó al corregir este turno (0.12.0), si la hay. */
+    private static function taughtLesson(AgentTurn $t): ?string
+    {
+        $lesson = ((array) ($t->validation ?? []))['taught_lesson'] ?? null;
+
+        return is_string($lesson) ? $lesson : null;
     }
 
     /** Lo que respondió el agente: el mensaje que envió o la sugerencia. */
@@ -153,7 +180,7 @@ final class AgentReviewController
             'suggestion' => $t->suggestion, 'tool_calls' => $t->tool_calls ?? [], 'validation' => $validation,
             // Lo que preguntó el cliente y lo que respondió el agente, para «Corregir y enseñar» (0.10.0).
             'customer_text' => self::customerText($t), 'reply_text' => self::replyText($t),
-            'taught_source' => self::taughtSource($t),
+            'taught_source' => self::taughtSource($t), 'taught_lesson' => self::taughtLesson($t),
             'tokens_in' => $t->tokens_in, 'tokens_out' => $t->tokens_out, 'tokens_cached' => $t->tokens_cached,
             'cost_usd' => $admin && $t->cost_usd !== null ? (float) $t->cost_usd : null,
         ]);

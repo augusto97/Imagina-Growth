@@ -13,11 +13,15 @@ use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Intelligence\Ai\Agent\Jobs\RememberConversation;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentContext;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\PromptBuilder;
+use App\Domain\Intelligence\Ai\Agent\Support\RepeatedQuestions;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyStyle;
 use App\Domain\Intelligence\Ai\Agent\Tools\AgentToolbox;
@@ -70,12 +74,19 @@ use Throwable;
  * la biblioteca cuentan como hechos. Si el turno buscó en la biblioteca y no encontró
  * nada, la pregunta queda en «Preguntas sin responder» (`RecordKnowledgeGap`; nunca
  * en «Probar el agente»). Las fuentes que leyó van en `validation.sources`.
+ *
+ * Recuerda y aprende (0.12.0, inteligencia.md §6.9): lee todos los mensajes que la persona mandó seguidos (también los
+ * del mismo segundo) y, si llega otro mientras prepara la respuesta, no la envía (turno `superseded`): el turno del
+ * mensaje nuevo contesta todo junto. No vuelve a preguntar lo que ya preguntó y le respondieron (`RepeatedQuestions`, en
+ * la misma corrección del estilo). Lo que la persona ya dijo (`AgentMemory`, de esta y otras conversaciones) va en el
+ * contexto del turno y lo que aprendió del equipo (`AgentLessons`) en sus instrucciones; después de conversar, encola
+ * `RememberConversation` para actualizar la memoria.
  */
 final class SalesAgent implements ConversationAgent
 {
     public const MAX_TURNS_PER_HOUR = 30;
 
-    private const HISTORY = 20;
+    private const HISTORY = 30;
 
     /** Lo que responde el modelo cuando no hace falta el seguimiento. */
     public const SKIP = 'OMITIR';
@@ -114,7 +125,7 @@ final class SalesAgent implements ConversationAgent
         if (! $settings->enabled) {
             return null;
         }
-        $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('created_at')->first();
+        $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
         if ($last === null) {
             return null;
         }
@@ -148,7 +159,9 @@ final class SalesAgent implements ConversationAgent
         $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
         $run = new AgentRun($workspace, $settings, self::site($workspace->id), $conversation, $contact);
+        $run->memory = AgentMemory::for($contact, $settings);
         $rows = Message::query()->where('conversation_id', $conversation->id)->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
+        $seenUntil = $rows->max('id');
         $history = [];
         foreach ($rows as $m) {
             $text = SharedContent::describe((array) $m->payload);
@@ -162,7 +175,7 @@ final class SalesAgent implements ConversationAgent
             .'Si la conversación ya terminó (se despidió, ya compró o agendó, dijo que no o no queda nada pendiente), responde solo: '.self::SKIP;
         $history[] = ['role' => 'user', 'content' => $nudge];
 
-        return $this->respond($run, self::normalize($history), 'auto', null, true);
+        return $this->respond($run, self::normalize($history), 'auto', null, true, is_string($seenUntil) ? $seenUntil : null);
     }
 
     private function turn(Conversation $conversation, Message $inbound, string $mode, AgentSettings $settings): AgentTurn
@@ -170,14 +183,22 @@ final class SalesAgent implements ConversationAgent
         $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
         $run = new AgentRun($workspace, $settings, self::site($workspace->id), $conversation, $contact);
+        $run->memory = AgentMemory::for($contact, $settings);
+        $turn = $this->respond($run, $this->history($conversation, $inbound), $mode, $inbound, false, (string) $inbound->id);
+        // Después de conversar (si el modelo leyó el chat), la IA actualiza lo que recuerda de la persona, fuera de la
+        // respuesta y en la cola `ai`. Un traspaso por palabra clave o con la ventana cerrada no gasta una llamada más.
+        if ($contact !== null && (int) $turn->tokens_in > 0 && in_array($turn->status, ['replied', 'suggested', 'handoff', 'superseded'], true) && $settings->learningRules()['memory']) {
+            RememberConversation::dispatch($workspace->id, $conversation->id)->delay(max(0, (int) config('igr-ai.learning.memory_delay_seconds', 45)));
+        }
 
-        return $this->respond($run, $this->history($conversation, $inbound), $mode, $inbound);
+        return $turn;
     }
 
     /**
      * @param  list<array{role: 'user'|'assistant', content: string}>  $history
+     * @param  string|null  $seenUntil  el mensaje más nuevo que leyó: si después llega otro de la persona, no responde
      */
-    private function respond(AgentRun $run, array $history, string $mode, ?Message $inbound, bool $followUp = false): AgentTurn
+    private function respond(AgentRun $run, array $history, string $mode, ?Message $inbound, bool $followUp = false, ?string $seenUntil = null): AgentTurn
     {
         $started = microtime(true);
         $turn = AgentTurn::query()->create([
@@ -189,6 +210,10 @@ final class SalesAgent implements ConversationAgent
         $current = $inbound !== null ? SharedContent::describe((array) $inbound->payload) : null;
         $last = $current ?? ($history !== [] ? (string) end($history)['content'] : '');
         $customerTexts = array_values(array_map(fn (array $m) => (string) $m['content'], array_filter($history, fn (array $m) => $m['role'] === 'user')));
+        // Lo que recuerda de la persona salió de sus mensajes: sus cifras cuentan como dichas por ella.
+        if ($run->memory !== null) {
+            $customerTexts = [...$customerTexts, ...$run->memory['facts']];
+        }
         $run->customerTexts = $customerTexts;
 
         // Un seguimiento no atiende un mensaje del cliente: no pasan las reglas de bajas ni de palabras, solo la ventana.
@@ -207,8 +232,9 @@ final class SalesAgent implements ConversationAgent
         }
         $tools = $this->toolbox->for($run);
         $alreadyTalking = collect($history)->contains(fn (array $m) => $m['role'] === 'assistant');
+        $lessons = AgentLessons::active($run->workspace->id);
         $request = new AiRequest($run->workspace->id, 'sales_agent', $this->prompts->system($run->workspace, $run->settings, $channel,
-            array_map(fn (AiTool $t) => $t->name, $tools)), self::withContext($history, AgentContext::for($run, $channel, $alreadyTalking)));
+            array_map(fn (AiTool $t) => $t->name, $tools), AgentLessons::prompt($lessons)), self::withContext($history, AgentContext::for($run, $channel, $alreadyTalking)));
         $calls = [];
         $usage = ['in' => 0, 'out' => 0, 'cached' => 0, 'cost' => 0.0];
         $model = null;
@@ -219,9 +245,10 @@ final class SalesAgent implements ConversationAgent
             [$calls, $model] = [$result->toolCalls, $result->model];
             $usage = self::add($usage, $result);
             $reply = ReplyStyle::format(trim($result->text), $channel);
-            $facts = $run->settings->profileTexts();
+            // Los datos que aprendió del equipo (aprobados) valen como la ficha.
+            $facts = $run->settings->profileTexts() + ['lessons' => AgentLessons::facts($lessons)];
             $check = $this->guard->check($reply, $calls, $facts, $customerTexts);
-            $style = ReplyStyle::issues($reply, $maxChars);
+            $style = self::styleIssues($reply, $maxChars, $history);
             $attempts = [$check + ['style' => $style]];
             // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa) y, de paso, cómo suena.
             if ($run->handoffReason === null && ! $result->refused() && $reply !== '' && (! $check['ok'] || $style !== [])) {
@@ -234,11 +261,12 @@ final class SalesAgent implements ConversationAgent
                 $usage = self::add($usage, $retry);
                 $retried = ReplyStyle::format(trim($retry->text), $channel);
                 $retriedCheck = $this->guard->check($retried, $calls, $facts, $customerTexts);
+                $retriedStyle = self::styleIssues($retried, $maxChars, $history);
                 // Si la reescritura sale vacía o con cifras sin respaldo y la primera estaba bien de cifras, queda la primera.
                 if ($retried !== '' && ($retriedCheck['ok'] || ! $check['ok'])) {
-                    [$result, $reply, $check, $style] = [$retry, $retried, $retriedCheck, ReplyStyle::issues($retried, $maxChars)];
+                    [$result, $reply, $check, $style] = [$retry, $retried, $retriedCheck, $retriedStyle];
                 }
-                $attempts[] = $retriedCheck + ['style' => ReplyStyle::issues($retried, $maxChars)];
+                $attempts[] = $retriedCheck + ['style' => $retriedStyle];
             }
             $sources = array_map(fn (string $id, string $title) => ['id' => $id, 'title' => $title], array_keys($run->knowledgeSources), array_values($run->knowledgeSources));
             // El resumen del traspaso de la prueba se muestra en el chat de prueba; el de un chat real va cifrado en la
@@ -285,6 +313,14 @@ final class SalesAgent implements ConversationAgent
                 'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'] > 0 ? $usage['cost'] : null]);
 
             return $this->finish($turn, $started, $mode === 'auto' ? $this->handoff($run, $turn, $mode, 'ai_unavailable') : 'failed');
+        }
+
+        // La persona escribió otra vez mientras se preparaba la respuesta: esta ya no contesta todo lo que dijo. No sale; el
+        // turno de su mensaje nuevo (que espera el candado del chat) responde todo junto.
+        if ($run->conversation !== null && $seenUntil !== null && self::newerInbound($run->conversation, $seenUntil)) {
+            $turn->forceFill(['handoff_reason' => 'superseded']);
+
+            return $this->finish($turn, $started, 'superseded');
         }
 
         // La derivación a la web de la calificación: el enlace va siempre, aunque el modelo no lo escriba.
@@ -427,11 +463,34 @@ final class SalesAgent implements ConversationAgent
         return $turn;
     }
 
-    /** @return list<array{role: 'user'|'assistant', content: string}> */
+    /**
+     * Lo que estilo y conversación piden corregir: lo de `ReplyStyle` y las preguntas que ya hizo y le respondieron.
+     *
+     * @param  list<array{role: 'user'|'assistant', content: string}>  $history
+     * @return list<string>
+     */
+    private static function styleIssues(string $reply, int $maxChars, array $history): array
+    {
+        return [...ReplyStyle::issues($reply, $maxChars), ...array_map(fn (string $q) => 'repeated:'.$q, RepeatedQuestions::find($reply, $history))];
+    }
+
+    /** ¿La persona escribió después del último mensaje que leyó el turno? (por el ULID, que ordena con milisegundos) */
+    private static function newerInbound(Conversation $conversation, string $seenUntil): bool
+    {
+        return Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '>', $seenUntil)->exists();
+    }
+
+    /**
+     * La conversación hasta el mensaje que se atiende, con todos los que llegaron en el mismo segundo antes que él (la
+     * hora del registro solo tiene segundos: una ráfaga de mensajes cae en el mismo; el ULID los ordena).
+     *
+     * @return list<array{role: 'user'|'assistant', content: string}>
+     */
     private function history(Conversation $conversation, Message $inbound): array
     {
         $rows = Message::query()->where('conversation_id', $conversation->id)
-            ->where(fn ($q) => $q->where('created_at', '<', $inbound->created_at)->orWhere('id', $inbound->id))
+            ->where(fn ($q) => $q->where('created_at', '<', $inbound->created_at)
+                ->orWhere(fn ($w) => $w->where('created_at', $inbound->created_at)->where('id', '<=', $inbound->id)))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
         $out = [];
         foreach ($rows as $m) {
