@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Queries;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Messaging\Models\Conversation;
@@ -17,7 +18,8 @@ use Illuminate\Support\Facades\DB;
  * El desempeño del agente con IA en el estudio (0.10.0, «Resumen»): cuántos chats atendió, cuántos resolvió sin pasar
  * a una persona, por qué pasó los demás, cuánto vendió (carritos que armó y se pagaron), cuánto tardó, cuánto costó y qué
  * falta enseñarle (respuestas marcadas y preguntas sin responder). Solo turnos reales (sin «Pruébalo»). Desde la 0.12.0,
- * lo que aprendió (`learning`: lecciones activas, por aprobar y nuevas del periodo).
+ * lo que aprendió (`learning`: lecciones activas, por aprobar y nuevas del periodo); desde la 0.13.0, las preguntas que le
+ * hizo al dueño y esperan respuesta (`learning.questions`).
  */
 final class AgentPerformance
 {
@@ -71,6 +73,7 @@ final class AgentPerformance
                 'active' => AgentLesson::query()->where('status', 'active')->count(),
                 'pending' => AgentLesson::query()->where('status', 'pending')->count(),
                 'learned' => AgentLesson::query()->where('created_at', '>=', $from)->whereIn('status', ['active', 'pending'])->count(),
+                'questions' => AgentQuestion::query()->where('status', 'pending')->count(),
             ],
             'daily' => $daily,
         ];

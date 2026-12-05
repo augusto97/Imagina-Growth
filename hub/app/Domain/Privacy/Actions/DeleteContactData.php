@@ -9,6 +9,7 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Media\InboxMedia;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -89,10 +90,14 @@ final class DeleteContactData
             $conversationIds = $ws('conversations')->whereIn('contact_id', $ids)->pluck('id')->all();
             $counts['ai_memories'] = $ws('ai_contact_memories')->whereIn('contact_id', $ids)->delete();
             $counts['ai_agent_turns'] = 0;
+            $turnIds = [];
             foreach (array_chunk($conversationIds, 500) as $chunk) {
+                array_push($turnIds, ...$ws('ai_agent_turns')->whereIn('conversation_id', $chunk)->pluck('id')->map(fn ($v) => (string) $v)->all());
                 $counts['ai_agent_turns'] += $ws('ai_agent_turns')->whereIn('conversation_id', $chunk)->delete();
                 $ws('ai_agent_lessons')->whereIn('conversation_id', $chunk)->update(['example' => null, 'conversation_id' => null, 'turn_id' => null]);
             }
+            // Las preguntas del agente al dueño (0.13.0) que salieron de sus chats pierden cómo lo preguntó y lo que le respondieron.
+            $counts['ai_agent_questions'] = AgentQuestion::forgetTurns($workspace->id, $turnIds);
             $counts['messages'] = $ws('messages')->whereIn('contact_id', $ids)->delete();
             $counts['conversations'] = $ws('conversations')->whereIn('contact_id', $ids)->delete();
             $runs = $ws('flow_runs')->whereIn('contact_id', $ids)->pluck('id')->all();

@@ -44,6 +44,8 @@ export type LearningMode = (typeof LEARNING_MODES)[number];
 export interface AgentLearning {
     mode: LearningMode;
     memory: boolean;
+    /** «Te pregunta para mejorar» (0.13.0): una vez al día revisa sus chats y te pregunta lo que no sabe. */
+    ask: boolean;
 }
 
 export const POLICY_KEYS = ['shipping', 'returns', 'payment_methods', 'hours', 'other'] as const;
@@ -125,13 +127,13 @@ export interface AgentPerformance {
     reviews: { ok: number; wrong: number; needs_fix: number };
     gaps_open: number;
     daily: { date: string; replied: number; handoffs: number }[];
-    /** Lo que aprendió del equipo (0.12.0): lecciones en uso, por aprobar y aprendidas en el periodo. */
-    learning?: { active: number; pending: number; learned: number };
+    /** Lo que aprendió del equipo (0.12.0): lecciones en uso, por aprobar y aprendidas en el periodo; preguntas que te hizo y esperan respuesta (0.13.0). */
+    learning?: { active: number; pending: number; learned: number; questions?: number };
 }
 
 /** Una lección del agente (0.12.0, `GET agent/lessons`). */
 export type LessonStatus = 'active' | 'pending' | 'dismissed';
-export type LessonSource = 'correction' | 'team_reply' | 'edited' | 'manual';
+export type LessonSource = 'correction' | 'team_reply' | 'edited' | 'manual' | 'question';
 
 export interface AgentLesson {
     id: string;
@@ -154,6 +156,47 @@ export interface LessonsResponse {
     max_active: number;
     counts: Record<LessonStatus, number>;
     data: AgentLesson[];
+}
+
+/** Lo que el agente te pregunta para mejorar (0.13.0, `GET agent/questions`). */
+export type QuestionStatus = 'pending' | 'answered' | 'dismissed';
+export const QUESTION_SAVE_AS = ['faq', 'lesson', 'profile', 'handoff'] as const;
+export type QuestionSaveAs = (typeof QUESTION_SAVE_AS)[number];
+
+export interface AgentQuestion {
+    id: string;
+    question: string;
+    /** `unknown`: no lo sabe; `confirm`: quiere confirmarlo; `behavior`: cómo actuar; `profile`: falta en la ficha. */
+    kind: 'unknown' | 'confirm' | 'behavior' | 'profile';
+    /** Dónde sugiere guardar la respuesta: `faq`, `lesson` o `profile:<parte>`. */
+    target: string;
+    status: QuestionStatus;
+    /** Por qué lo pregunta (lo que vio). */
+    why: string | null;
+    /** La pregunta del cliente, como quedaría en las preguntas frecuentes. */
+    situation: string | null;
+    /** Cómo lo preguntaron los clientes (sin sus datos). */
+    examples: string[];
+    /** Lo que respondió tu equipo (si respondió). */
+    team: string | null;
+    /** La respuesta que propone con lo que respondió tu equipo. */
+    proposed_answer: string | null;
+    answer: string | null;
+    saved_as: QuestionSaveAs | null;
+    result_id: string | null;
+    /** Cuántas veces lo preguntaron. */
+    asks: number;
+    origin: 'ai' | 'rules';
+    created_at: string | null;
+    answered_at: string | null;
+}
+
+export interface QuestionsResponse {
+    ask: boolean;
+    max_pending: number;
+    last_review_at: string | null;
+    counts: Record<QuestionStatus, number>;
+    data: AgentQuestion[];
 }
 
 export interface ToolCall {

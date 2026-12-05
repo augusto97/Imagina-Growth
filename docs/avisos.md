@@ -35,6 +35,10 @@
   texto; el chat que la IA pasa a una persona llega por el centro de avisos con los canales que eligió cada uno. Con la app abierta,
   la bandeja avisa por su cuenta en cualquier pantalla (sonido, tarjeta, aviso del sistema y el número en la pestaña); «Sonido y
   avisos» en la bandeja lleva directo a «Mis avisos».
+- Preguntas del agente con IA (0.13.0, inteligencia.md §6.10): cuando el agente tiene preguntas nuevas para el negocio, avisa a
+  quienes administran la bandeja (dueños y administradores) por los canales de Conversaciones que eligió cada uno (aviso
+  `agent.questions`, «Tu agente con IA tiene N preguntas para ti», con la primera pregunta, sin datos de clientes); lleva a
+  Conversaciones → Agente con IA → «Te pregunta». Como mucho uno por hora y por espacio de trabajo.
 
 ## 3. Correo transaccional de respaldo
 

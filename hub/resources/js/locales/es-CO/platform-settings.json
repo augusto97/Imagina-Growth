@@ -375,6 +375,14 @@
                 "feature_agent_learning_effort": {
                     "label": "Esfuerzo: Aprendizaje del agente",
                     "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_agent_questions_model": {
+                    "label": "Modelo: Preguntas del agente",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_questions_effort": {
+                    "label": "Esfuerzo: Preguntas del agente",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
             "security": {
@@ -815,6 +823,10 @@
                 "agent_learning": {
                     "name": "Aprendizaje del agente",
                     "help": "Saca una lección cuando tu equipo responde distinto a la IA."
+                },
+                "agent_questions": {
+                    "name": "Preguntas del agente",
+                    "help": "Una vez al día el agente revisa sus chats y te pregunta lo que no sabe."
                 }
             },
             "advanced": {

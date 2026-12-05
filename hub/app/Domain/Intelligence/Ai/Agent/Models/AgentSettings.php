@@ -35,7 +35,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $instructions instrucciones propias del negocio (0.10.0)
  * @property array<string, bool>|null $skills qué puede hacer (0.10.0, SKILLS); null: todo
  * @property array<string, mixed>|null $follow_up seguimiento cuando el cliente deja de responder (0.10.0): enabled, after_hours, max
- * @property array<string, mixed>|null $learning cómo aprende (0.12.0): mode (auto | review | off) y memory (`learningRules()`)
+ * @property array<string, mixed>|null $learning cómo aprende (0.12.0): mode (auto | review | off), memory y ask (0.13.0: te hace preguntas) (`learningRules()`)
  * @property int $max_steps
  * @property string|null $updated_by
  */
@@ -230,7 +230,7 @@ class AgentSettings extends Model
      * Cómo aprende (0.12.0, inteligencia.md §6.9), con los valores por defecto: aprende solo de lo que hace el equipo (las
      * lecciones con cifras siempre esperan aprobación) y recuerda lo que dice cada persona.
      *
-     * @return array{mode: string, memory: bool}
+     * @return array{mode: string, memory: bool, ask: bool}
      */
     public function learningRules(): array
     {
@@ -239,6 +239,8 @@ class AgentSettings extends Model
         return [
             'mode' => in_array($l['mode'] ?? null, self::LEARNING_MODES, true) ? (string) $l['mode'] : 'auto',
             'memory' => (bool) ($l['memory'] ?? true),
+            // Te hace preguntas para mejorar (0.13.0): lo que no sabe, lo que duda y lo que falta en la ficha.
+            'ask' => (bool) ($l['ask'] ?? true),
         ];
     }
 

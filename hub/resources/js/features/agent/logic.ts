@@ -1,5 +1,17 @@
 import type { TFunction } from 'i18next';
-import { type AgentAttention, type AgentPersonality, type AgentSettings, type AgentSkill, type ChatMessage, type SandboxResult, type SettingsPayload, SKILLS, type TurnStatus } from './types';
+import { PROFILE_KEYS, type ProfileKey } from './knowledge';
+import {
+    type AgentAttention,
+    type AgentPersonality,
+    type AgentSettings,
+    type AgentSkill,
+    type ChatMessage,
+    type QuestionSaveAs,
+    type SandboxResult,
+    type SettingsPayload,
+    SKILLS,
+    type TurnStatus,
+} from './types';
 
 /**
  * Un horario en palabras: «lunes a viernes, de 08:00 a 18:00», «lunes, miércoles, viernes, …» o «todos los días, …».
@@ -176,7 +188,7 @@ export function attentionSummary(t: TFunction, a: AgentAttention): string {
 
 /* ---- El estudio del agente (0.10.0) ---- */
 
-export const STUDIO_SECTIONS = ['resumen', 'personalidad', 'conocimiento', 'instrucciones', 'atencion', 'seguimiento', 'aprendizaje', 'probar', 'revision'] as const;
+export const STUDIO_SECTIONS = ['resumen', 'preguntas', 'personalidad', 'conocimiento', 'instrucciones', 'atencion', 'seguimiento', 'aprendizaje', 'probar', 'revision'] as const;
 export type StudioSection = (typeof STUDIO_SECTIONS)[number];
 
 /** Lo que ve quien no administra la bandeja: el resumen y la revisión. */
@@ -218,4 +230,31 @@ export function personalityPreview(t: TFunction, p: AgentPersonality, name: stri
     const extra = p.length === 'short' ? '' : ` ${t(`agent.studio.preview.extra.${p.length}.${p.address}`)}`;
     const emoji = p.emojis === 'none' ? '' : p.emojis === 'few' ? ' 😊' : ' 😊✨';
     return `${greeting}${emoji}${intro ? ` ${intro}` : ''}\n${body}${extra}`;
+}
+
+/* ---- «Te pregunta» (0.13.0) ---- */
+
+/** Lo más largo que puede ser una regla (igual que una lección). */
+export const QUESTION_RULE_MAX = 280;
+
+/** Lo más largo que puede ser una respuesta (pregunta frecuente o ficha). */
+export const QUESTION_ANSWER_MAX = 5000;
+
+/** Dónde guardar la respuesta, según lo que sugiere el agente (`faq`, `lesson` o `profile:<parte>`). */
+export function defaultSaveAs(target: string): { saveAs: QuestionSaveAs; profileKey: ProfileKey } {
+    if (target === 'lesson') return { saveAs: 'lesson', profileKey: 'other' };
+    if (target.startsWith('profile:')) {
+        const key = target.slice(8);
+        if ((PROFILE_KEYS as readonly string[]).includes(key)) return { saveAs: 'profile', profileKey: key as ProfileKey };
+    }
+    return { saveAs: 'faq', profileKey: 'other' };
+}
+
+/** Por qué no se puede guardar todavía (la clave del texto), o null si está bien. «Que lo atienda mi equipo» no pide respuesta. */
+export function answerProblem(saveAs: QuestionSaveAs, answer: string): 'empty' | 'tooLongRule' | 'tooLong' | null {
+    const text = answer.trim();
+    if (saveAs === 'handoff') return text.length > QUESTION_RULE_MAX - 120 ? 'tooLongRule' : null;
+    if (text === '') return 'empty';
+    if (saveAs === 'lesson' && text.length > QUESTION_RULE_MAX) return 'tooLongRule';
+    return text.length > QUESTION_ANSWER_MAX ? 'tooLong' : null;
 }

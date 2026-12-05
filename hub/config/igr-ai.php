@@ -109,6 +109,14 @@ $config['features'] += [
 ];
 
 /*
+ * El agente te pregunta (0.13.0, inteligencia.md §6.10): una vez al día revisa sus conversaciones y le pregunta al dueño
+ * lo que no sabe (`agent_questions`). Económica, en la cola `ai`.
+ */
+$config['features'] += [
+    'agent_questions' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 1500], // hasta 3 preguntas para el dueño
+];
+
+/*
  * Aprendizaje del agente (0.12.0): cuántas lecciones activas van en sus instrucciones, cuántas veces al día por espacio de
  * trabajo se le pregunta a la IA qué aprender y cuántos segundos espera la memoria a que termine la conversación.
  */
@@ -117,6 +125,7 @@ $config['learning'] = [
     'daily_calls' => 60,
     'memory_delay_seconds' => 45,
     'lesson_delay_seconds' => 90,
+    'questions_every_hours' => 24, // cada cuánto revisa sus conversaciones para preguntarle al dueño (0.13.0)
 ];
 
 /*

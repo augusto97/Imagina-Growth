@@ -45,9 +45,10 @@ import { cn } from '@/lib/cn';
 import { formatDateTime, formatMoney, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { agentKeys, useAgentReview, useAgentSettings, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings, useTeachTurn } from './api';
+import { agentKeys, useAgentQuestions, useAgentReview, useAgentSettings, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings, useTeachTurn } from './api';
 import { KnowledgeTab } from './KnowledgeTab';
 import { LearningSection } from './Learning';
+import { QuestionsSection } from './Questions';
 import { sourceTitles } from './knowledge';
 import {
     appendSandboxReply,
@@ -190,6 +191,7 @@ function SettingsStudio({
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveAgentSettings(workspace.id);
+    const questions = useAgentQuestions(workspace.id, 'pending');
     const store = useSellsOnline();
     const services = useServesClients();
     const [s, setS] = useState<AgentSettings>(data.settings);
@@ -317,9 +319,10 @@ function SettingsStudio({
             )}
 
             <div className="igr:grid igr:items-start igr:gap-6 igr:lg:grid-cols-[230px_minmax(0,1fr)]">
-                <StudioNav sections={STUDIO_SECTIONS} value={section} onChange={(next) => onSection(next)} />
+                <StudioNav sections={STUDIO_SECTIONS} value={section} onChange={(next) => onSection(next)} badges={{ preguntas: questions.data?.counts.pending ?? 0 }} />
                 <div className="igr:min-w-0">
                     {section === 'resumen' ? <OverviewFor onGo={onSection} /> : null}
+                    {section === 'preguntas' ? <QuestionsSection s={s} set={set} /> : null}
                     {section === 'personalidad' ? <PersonalitySection s={s} set={set} /> : null}
                     {section === 'conocimiento' ? (
                         <>

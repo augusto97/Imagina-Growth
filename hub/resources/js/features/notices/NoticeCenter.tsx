@@ -1,4 +1,4 @@
-import { Bell, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus } from 'lucide-react';
+import { Bell, BotMessageSquare, CalendarClock, CheckCheck, MessagesSquare, PlugZap, UserRoundPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -26,6 +26,7 @@ function kindIcon(kind: string) {
     if (kind.startsWith('lead.')) return UserRoundPlus;
     if (kind.startsWith('conversation.')) return MessagesSquare;
     if (kind.startsWith('connection.')) return PlugZap;
+    if (kind.startsWith('agent.')) return BotMessageSquare;
     return Bell;
 }
 

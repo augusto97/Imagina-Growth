@@ -605,11 +605,18 @@
         },
         "studio": {
             "navLabel": "Secciones del agente",
+            "navBadge_one": "{{count}} por responder",
+            "navBadge_other": "{{count}} por responder",
             "sections": {
                 "resumen": {
                     "title": "Resumen",
                     "hint": "Cómo le va",
                     "description": "Lo que hizo tu agente: cuántos chats atendió, cuántos resolvió sin tu equipo, por qué pasó los demás y cuánto vendió."
+                },
+                "preguntas": {
+                    "title": "Te pregunta",
+                    "hint": "Lo que no sabe o le genera dudas",
+                    "description": "Una vez al día tu agente revisa sus chats y te pregunta lo que no supo responder o le genera dudas. Lo que respondes queda en lo que sabe: así mejora casi solo, pero nada aprende sin tu respuesta."
                 },
                 "personalidad": {
                     "title": "Personalidad",
@@ -691,7 +698,9 @@
                 "lessonsLearned_one": "Aprendió {{count}} lección de tu equipo en el periodo",
                 "lessonsLearned_other": "Aprendió {{count}} lecciones de tu equipo en el periodo",
                 "approve": "Revisar",
-                "see": "Ver"
+                "see": "Ver",
+                "questions_one": "Tu agente tiene {{count}} pregunta para ti",
+                "questions_other": "Tu agente tiene {{count}} preguntas para ti"
             },
             "personality": {
                 "identityTitle": "Identidad",
@@ -901,7 +910,8 @@
                     "correction": "La corregiste tú",
                     "team_reply": "Respondió tu equipo",
                     "edited": "Tu equipo cambió la sugerencia",
-                    "manual": "La escribió tu equipo"
+                    "manual": "La escribió tu equipo",
+                    "question": "Respondiste una pregunta del agente"
                 },
                 "times_one": "aprendida {{count}} vez",
                 "times_other": "aprendida {{count}} veces",
@@ -926,6 +936,80 @@
                 "chars": "{{count}}/{{max}}",
                 "teach": "Enseñar",
                 "created": "Listo: ya lo sabe."
+            },
+            "questions": {
+                "reviewNow": "Revisar ahora",
+                "reviewQueued": "Está revisando sus chats. Si encuentra algo, sus preguntas aparecen aquí en uno o dos minutos.",
+                "filter": "Preguntas",
+                "pendingTab_one": "Por responder ({{count}})",
+                "pendingTab_other": "Por responder ({{count}})",
+                "answeredTab_one": "Respondidas ({{count}})",
+                "answeredTab_other": "Respondidas ({{count}})",
+                "askTitle": "Preguntas para mejorar",
+                "ask": "Que me pregunte lo que no sabe",
+                "askHelp": "Una vez al día, en horario de oficina, revisa sus chats y te pregunta lo que no supo responder. Te avisa según «Mis avisos». Como mucho tiene 8 preguntas esperando: no insiste con más.",
+                "howTitle": "Así funciona",
+                "how": {
+                    "review": "Mira lo que los clientes preguntaron y no encontró, los chats que tuvo que pasar a tu equipo y las respuestas que marcaste como error.",
+                    "group": "Junta en una sola pregunta lo que varios clientes preguntan con otras palabras y te dice cuántas veces lo preguntaron.",
+                    "suggest": "Si tu equipo ya respondió algo parecido, te propone esa respuesta para que solo la revises.",
+                    "approve": "Nada aprende sin tu respuesta. Lo que respondes lo usa desde el siguiente mensaje.",
+                    "private": "Las preguntas nunca llevan nombres, teléfonos ni correos de tus clientes."
+                },
+                "emptyTitle": "No tiene preguntas por ahora",
+                "emptyHelp": "Cuando los clientes pregunten algo que no sabe o tenga dudas, te lo preguntará aquí. También puedes pedirle que revise ya mismo.",
+                "offTitle": "No te está preguntando",
+                "offHelp": "Prende «Que me pregunte lo que no sabe» y guarda los cambios para que revise sus chats y te pregunte.",
+                "answeredEmpty": "Todavía no has respondido ninguna pregunta.",
+                "lastReview": "Revisó sus chats {{when}}.",
+                "kinds": {
+                    "unknown": "No lo sabe",
+                    "confirm": "Quiere confirmarlo",
+                    "behavior": "Cómo actuar",
+                    "profile": "Falta en tu ficha"
+                },
+                "asks_one": "Lo preguntaron {{count}} vez",
+                "asks_other": "Lo preguntaron {{count}} veces",
+                "context": "Lo que vio",
+                "examples": "Así lo preguntaron",
+                "team": "Tu equipo respondió",
+                "yourAnswer": "Tu respuesta",
+                "handoffNote": "Qué dice mientras tanto (opcional)",
+                "proposedHelp": "Te propone esta respuesta con lo que respondió tu equipo. Revísala o cámbiala antes de enseñarla.",
+                "answerPlaceholder": "Escríbele como se lo explicarías a alguien nuevo en tu equipo.",
+                "handoffPlaceholder": "Ej.: Dile que en un momento lo atiende alguien del equipo.",
+                "ruleTooLong": "Una regla puede tener hasta {{max}} caracteres. Si es más larga, guárdala como pregunta frecuente.",
+                "saveAs": "Guardar como",
+                "saveAsOptions": {
+                    "faq": "Pregunta frecuente",
+                    "lesson": "Regla que sigue siempre",
+                    "profile": "En la ficha del negocio",
+                    "handoff": "Que lo atienda mi equipo"
+                },
+                "saveAsHelp": {
+                    "faq": "Queda en «Lo que sabe» y la usa cuando un cliente pregunte algo parecido.",
+                    "lesson": "Queda en «Lo que aprendió» y la sigue en cada respuesta.",
+                    "profile": "Se agrega a esa parte de la ficha, que lee en cada respuesta.",
+                    "handoff": "Cuando pregunten esto, no responde: pasa el chat a tu equipo."
+                },
+                "situation": "Pregunta del cliente",
+                "profilePart": "Parte de la ficha",
+                "teach": "Enseñar",
+                "sendHandoff": "Guardar",
+                "dismiss": "No aplica",
+                "dismissed": "Listo: no te lo vuelve a preguntar.",
+                "saved": {
+                    "faq": "Listo: ya lo sabe. Quedó en tus preguntas frecuentes.",
+                    "lesson": "Listo: ya sigue esa regla.",
+                    "profile": "Listo: quedó en tu ficha.",
+                    "handoff": "Listo: cuando pregunten eso, pasa el chat a tu equipo."
+                },
+                "savedAs": {
+                    "faq": "En tus preguntas frecuentes",
+                    "lesson": "Como regla",
+                    "profile": "En la ficha",
+                    "handoff": "Lo atiende tu equipo"
+                }
             }
         },
         "teach": {

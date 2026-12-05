@@ -114,6 +114,7 @@ final class AgentSettingsController
             'learning' => ['sometimes', 'array'],
             'learning.mode' => ['sometimes', Rule::in(AgentSettings::LEARNING_MODES)],
             'learning.memory' => ['sometimes', 'boolean'],
+            'learning.ask' => ['sometimes', 'boolean'],
         ], [
             'discount_rules.coupon_code.required_if' => __('Escribe el código del cupón que el agente puede aplicar.'),
             'discount_rules.description.required_if' => __('Describe el descuento como el agente lo va a ofrecer.'),
@@ -158,7 +159,7 @@ final class AgentSettingsController
             $settings->follow_up = (new AgentSettings(['follow_up' => array_replace($settings->followUpRules(), (array) $data['follow_up'])]))->followUpRules();
         }
         if (array_key_exists('learning', $data)) {
-            $settings->learning = (new AgentSettings(['learning' => array_replace($settings->learningRules(), array_intersect_key((array) $data['learning'], array_flip(['mode', 'memory'])))]))->learningRules();
+            $settings->learning = (new AgentSettings(['learning' => array_replace($settings->learningRules(), array_intersect_key((array) $data['learning'], array_flip(['mode', 'memory', 'ask'])))]))->learningRules();
         }
         $settings->save();
         $audit->handle('agent.settings_updated', null, ['before' => $before, 'after' => self::present($settings)], $ws->id, null, (string) $request->user()?->getAuthIdentifier());

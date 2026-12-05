@@ -4,11 +4,15 @@ import { api } from '@/lib/api';
 import type {
     AgentLesson,
     AgentPerformance,
+    AgentQuestion,
     AgentSettings,
     AgentSettingsResponse,
     ChatMessage,
     LessonStatus,
     LessonsResponse,
+    QuestionSaveAs,
+    QuestionStatus,
+    QuestionsResponse,
     ReviewFilter,
     ReviewResponse,
     SandboxResult,
@@ -25,6 +29,7 @@ export const agentKeys = {
     turn: (ws: string, id: string) => ['ws', ws, 'agent', 'turn', id] as const,
     performance: (ws: string, days: number) => ['ws', ws, 'agent', 'performance', days] as const,
     lessons: (ws: string) => ['ws', ws, 'agent', 'lessons'] as const,
+    questions: (ws: string, status: QuestionStatus) => ['ws', ws, 'agent', 'questions', status] as const,
 };
 
 /** El desempeño del agente (0.10.0). */
@@ -119,4 +124,42 @@ export function useCreateLesson(ws: string) {
         mutationFn: (lesson: string) => api.post<{ data: AgentLesson }>(`${wsPath(ws)}/agent/lessons`, { lesson }),
         onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.all(ws) }),
     });
+}
+
+/** «Te pregunta» (0.13.0): lo que el agente te pregunta para mejorar. */
+export function useAgentQuestions(ws: string, status: QuestionStatus = 'pending', enabled = true) {
+    return useQuery({
+        queryKey: agentKeys.questions(ws, status),
+        queryFn: ({ signal }) => api.get<QuestionsResponse>(`${wsPath(ws)}/agent/questions?status=${status}`, signal),
+        enabled,
+    });
+}
+
+export interface AnswerQuestionInput {
+    id: string;
+    answer: string;
+    save_as: QuestionSaveAs;
+    situation?: string | null;
+    profile_key?: string | null;
+}
+
+export function useAnswerQuestion(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, ...body }: AnswerQuestionInput) => api.post<{ data: AgentQuestion }>(`${wsPath(ws)}/agent/questions/${id}/answer`, body),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.all(ws) }),
+    });
+}
+
+export function useDismissQuestion(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (id: string) => api.post<{ data: AgentQuestion }>(`${wsPath(ws)}/agent/questions/${id}/dismiss`),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.all(ws) }),
+    });
+}
+
+/** Que revise ya sus conversaciones (las preguntas llegan en uno o dos minutos). */
+export function useReviewQuestions(ws: string) {
+    return useMutation({ mutationFn: () => api.post<{ queued: boolean }>(`${wsPath(ws)}/agent/questions/review`) });
 }

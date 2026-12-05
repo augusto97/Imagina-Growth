@@ -37,6 +37,7 @@ const FEATURES = [
     'reactivation',
     'agent_memory',
     'agent_learning',
+    'agent_questions',
 ];
 const REASONS = ['numbers', 'disabled', 'budget', 'provider', 'refusal', 'invalid'];
 

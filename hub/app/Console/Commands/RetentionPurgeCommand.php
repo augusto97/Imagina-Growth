@@ -26,6 +26,7 @@ use Throwable;
  * | `ai_agent_turns` (registro del agente de ventas, con textos) | 180 |
  * | `notices` (centro de avisos de la app, lote 0.4.0) y `notice_log` (qué se avisó por cada cita o lead) | 180 |
  * | el ejemplo de cada lección del agente (`ai_agent_lessons.example`, con lo que escribió el cliente; la lección queda) | 180 |
+ * | el contexto y la respuesta sugerida de cada pregunta del agente al dueño (`ai_agent_questions`, 0.13.0: cómo lo preguntaron los clientes y lo que respondió el equipo; la pregunta y la respuesta del dueño quedan) | 180 |
  * | `ai_contact_memories` que no se tocan hace tanto como dura un mensaje (lo que la IA recuerda de cada persona) | 730 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
@@ -62,6 +63,8 @@ final class RetentionPurgeCommand extends Command
             'notice_log' => $this->purge(DB::table('notice_log')->where('created_at', '<', $now->copy()->subDays($days('notices', 180)))),
             'ai_agent_lesson_examples' => $this->clear(DB::table('ai_agent_lessons')->whereNotNull('example')
                 ->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))), ['example' => null]),
+            'ai_agent_question_context' => $this->clear(DB::table('ai_agent_questions')->whereNotNull('context')
+                ->where('updated_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))), ['context' => null, 'proposed_answer' => null]),
             'ai_contact_memories' => $this->purge(DB::table('ai_contact_memories')->where('updated_at', '<', $now->copy()->subDays($days('messages', 730)))),
         ];
         try {

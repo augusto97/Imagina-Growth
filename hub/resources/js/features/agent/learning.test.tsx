@@ -55,14 +55,14 @@ function lesson(patch: Partial<AgentLesson>): AgentLesson {
 
 function lessons(data: AgentLesson[]): LessonsResponse {
     return {
-        learning: { mode: 'auto', memory: true },
+        learning: { mode: 'auto', memory: true, ask: true },
         max_active: 40,
         counts: { active: data.filter((l) => l.status === 'active').length, pending: data.filter((l) => l.status === 'pending').length, dismissed: 0 },
         data,
     };
 }
 
-const settings = { learning: { mode: 'auto', memory: true } } as AgentSettings;
+const settings = { learning: { mode: 'auto', memory: true, ask: true } } as AgentSettings;
 
 function wrap(node: ReactNode) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -166,9 +166,9 @@ describe('lo que aprendió el agente', () => {
         render(wrap(<Harness onChange={onChange} />));
 
         await user.click(screen.getByRole('radio', { name: /Te pide aprobar/ }));
-        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ learning: { mode: 'review', memory: true } }));
+        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ learning: { mode: 'review', memory: true, ask: true } }));
         await user.click(screen.getByRole('switch', { name: /Recordar lo que dice cada persona/ }));
-        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ learning: { mode: 'review', memory: false } }));
+        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ learning: { mode: 'review', memory: false, ask: true } }));
     });
 
     it('un turno que no se envió porque la persona escribió otra vez se ve como neutro', () => {

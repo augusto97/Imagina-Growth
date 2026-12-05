@@ -3,6 +3,7 @@ import {
     BookOpen,
     Bot,
     CalendarCheck,
+    CircleHelp,
     Clock,
     Coins,
     FlaskConical,
@@ -45,6 +46,7 @@ import { type AgentPersonality, type AgentSettings, type AgentSkill } from './ty
 
 const SECTION_ICON: Record<StudioSection, LucideIcon> = {
     resumen: BarChart3,
+    preguntas: CircleHelp,
     personalidad: Palette,
     conocimiento: BookOpen,
     instrucciones: ListChecks,
@@ -56,7 +58,18 @@ const SECTION_ICON: Record<StudioSection, LucideIcon> = {
 };
 
 /** La navegación del estudio: columna en el escritorio, píldoras que se desplazan en el celular. */
-export function StudioNav({ sections, value, onChange }: { sections: readonly StudioSection[]; value: StudioSection; onChange: (s: StudioSection) => void }) {
+export function StudioNav({
+    sections,
+    value,
+    onChange,
+    badges = {},
+}: {
+    sections: readonly StudioSection[];
+    value: StudioSection;
+    onChange: (s: StudioSection) => void;
+    /** Un número junto a la sección (las preguntas que esperan respuesta, 0.13.0). */
+    badges?: Partial<Record<StudioSection, number>>;
+}) {
     const { t } = useTranslation();
     // Por debajo de `lg` va en una fila que se desplaza de lado: con mouse, también con la rueda y las flechas (0.11.0).
     const { ref, start, end, scrollByPage } = useHorizontalScroll<HTMLUListElement>();
@@ -79,10 +92,16 @@ export function StudioNav({ sections, value, onChange }: { sections: readonly St
                                 )}
                             >
                                 <Icon className="igr:size-4 igr:shrink-0" aria-hidden />
-                                <span className="igr:min-w-0">
+                                <span className="igr:min-w-0 igr:flex-1">
                                     <span className="igr:block igr:whitespace-nowrap">{t(`agent.studio.sections.${s}.title`)}</span>
                                     <span className="igr:hidden igr:text-xs igr:font-normal igr:text-muted-foreground igr:lg:block">{t(`agent.studio.sections.${s}.hint`)}</span>
                                 </span>
+                                {(badges[s] ?? 0) > 0 ? (
+                                    <span className="igr:flex igr:h-5 igr:min-w-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-[11px] igr:font-semibold igr:text-primary-foreground igr:tabular-nums">
+                                        <span aria-hidden>{badges[s]}</span>
+                                        <span className="igr:sr-only">{t('agent.studio.navBadge', { count: badges[s] })}</span>
+                                    </span>
+                                ) : null}
                             </button>
                         </li>
                     );
@@ -266,6 +285,15 @@ export function Overview({ days, onDays, onGo }: { days: 7 | 30 | 90; onDays: (d
                 </StudioCard>
                 <StudioCard title={t('agent.studio.overview.improveTitle')} description={t('agent.studio.overview.improveHelp')}>
                     <ul className="igr:divide-y igr:text-support">
+                        {p.learning?.questions ? (
+                            <ImproveRow
+                                icon={CircleHelp}
+                                count={p.learning.questions}
+                                label={t('agent.studio.overview.questions', { count: p.learning.questions })}
+                                action={t('agent.studio.overview.answer')}
+                                onClick={() => onGo('preguntas')}
+                            />
+                        ) : null}
                         <ImproveRow
                             icon={MessageCircleQuestion}
                             count={p.gaps_open}

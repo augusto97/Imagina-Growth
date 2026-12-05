@@ -1,5 +1,38 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-05 — Versión 0.13.0: el agente con IA te pregunta para mejorar
+
+Se instala con el botón de actualizar; con una migración (la tabla nueva `ai_agent_questions`) y sin cambios en el
+contrato de eventos. La función nueva de IA («Preguntas del agente») usa el modelo económico y se ajusta en Plataforma →
+Ajustes → IA.
+
+Hasta ahora el agente aprendía cuando alguien lo corregía o respondía en su lugar. Ahora también toma la iniciativa,
+como un empleado nuevo: te pregunta lo que no sabe y tú decides qué aprende (inteligencia.md §6.10).
+
+En Conversaciones → Agente con IA (modulos.md M11):
+- **Nueva sección «Te pregunta»:** una vez al día, en horario de oficina, el agente revisa sus chats y te hace hasta 3
+  preguntas: lo que los clientes le preguntaron y no supo responder (junta lo que es lo mismo dicho de otra forma y te
+  dice cuántas veces lo preguntaron), por qué tuvo que pasar un chat a tu equipo, qué debió decir donde se equivocó y
+  lo que falta en tu ficha. Cada pregunta trae cómo lo preguntaron los clientes (sin sus datos) y lo que respondió tu
+  equipo.
+- **Respuesta sugerida:** si tu equipo ya respondió algo parecido, te propone esa respuesta para que solo la revises.
+  Nunca inventa precios ni condiciones: las cifras tienen que estar en lo que escribió tu equipo.
+- **Tú decides dónde queda:** como pregunta frecuente (en «Lo que sabe»), como regla que sigue siempre (en «Lo que
+  aprendió»), en una parte de la ficha o «Que lo atienda mi equipo» (cuando pregunten eso, pasa el chat). «No aplica»
+  la descarta y no vuelve a preguntarla. Lo que respondes lo usa desde el siguiente mensaje; nada aprende sin tu
+  respuesta.
+- **No insiste:** como mucho 8 preguntas esperando. «Revisar ahora» le pide que revise sin esperar al día siguiente y
+  el interruptor «Que me pregunte lo que no sabe» lo apaga.
+- **Te avisa:** «Tu agente con IA tiene 3 preguntas para ti» por los canales de Conversaciones que elegiste en «Mis
+  avisos» (en la app, navegador, correo o WhatsApp), a dueños y administradores. La sección muestra en la navegación
+  cuántas esperan y el resumen invita a responderlas.
+- **Sin IA también pregunta:** si la IA está apagada o sin saldo, pregunta con reglas lo que más le preguntan y no sabe
+  y lo que falta en la ficha.
+
+Privacidad (cumplimiento.md): las preguntas nunca llevan nombres, teléfonos ni correos de clientes. Cómo lo preguntaron
+los clientes y lo que respondió el equipo se borran con los datos del contacto y a los 180 días; la pregunta y tu
+respuesta quedan.
+
 ## 2026-12-05 — Versión 0.12.0: un agente con IA que no repite preguntas, recuerda y aprende
 
 Se instala con el botón de actualizar; con una migración (las tablas nuevas `ai_agent_lessons` y
