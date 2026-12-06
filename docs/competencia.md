@@ -99,8 +99,9 @@ Revisión hecha después de la 0.14.0 para decidir cómo sigue el agente (M11). 
 - **Salesforce Agentforce:** recomienda instrucciones cortas y claras, y que las reglas que deben cumplirse sin falla
   (precios, descuentos, permisos) vayan en código, no en texto.
 - **Kommo y Leadsales (LATAM):** agente de WhatsApp con fuentes de conocimiento y calificación de leads. Leadsales
-  presentó en mayo de 2026 su Lead Agent, que se entrena con el historial de chats y recibe instrucciones dentro de la
-  conversación.
+  presentó en mayo de 2026 su Lead Agent, con borrador y publicación de su configuración, pruebas con el borrador y una
+  instrucción de hasta 500 caracteres dentro del chat. Que aprenda solo del historial de chats sale en la prensa, no en
+  su documentación (competencia-experiencia.md §2.3).
 - **Rep AI:** agente en el chat de la web que abre la conversación cuando el comprador duda.
 - **Anthropic (Agent Skills e ingeniería de contexto):** el agente ve solo el nombre y el «cuándo aplica» de cada
   habilidad y lee el detalle cuando lo necesita; meter todo en un solo texto largo lo vuelve más torpe.
@@ -120,6 +121,9 @@ Revisión hecha después de la 0.14.0 para decidir cómo sigue el agente (M11). 
 | Acciones hacia sistemas del cliente | Herramientas fijas (productos, pedidos, agenda) | Fin, Gorgias, respond.io |
 | Chat en la web con el mismo agente | No | Rep AI, Intercom |
 | Conoce compras, carritos, puntos y riesgo de abandono, y mide el dinero | **Sí** | Nadie en la región |
+
+**La experiencia (interfaz, primera vez, bandeja, resultados):** el análisis detallado, con 38 recomendaciones
+priorizadas y asignadas a las versiones 0.15.0 a 0.19.0, está en [`competencia-experiencia.md`](competencia-experiencia.md).
 
 **Qué tomamos:** instrucciones más largas y por secciones, procedimientos con su «cuándo aplica», guías con
 condiciones, arranque desde el historial de chats, simulaciones, calificación automática y versiones. **Qué no:** la
