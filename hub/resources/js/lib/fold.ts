@@ -14,10 +14,15 @@ export type Folded<T> = { type: 'item'; item: T } | { type: 'fold'; id: string; 
  * Junta las corridas de eventos del sistema. `split` corta una corrida (p. ej. cuando cambia el día: la línea del día
  * no se esconde). `open`: las corridas que la persona abrió (por su id, el del primer evento).
  */
-export function foldRuns<T>(
-    items: readonly T[],
-    opts: { isSystem: (item: T) => boolean; id: (item: T) => string; split?: (prev: T, next: T) => boolean; open?: ReadonlySet<string>; min?: number },
-): Folded<T>[] {
+export interface FoldOptions<T> {
+    isSystem: (item: T) => boolean;
+    id: (item: T) => string;
+    split?: (prev: T, next: T) => boolean;
+    open?: ReadonlySet<string>;
+    min?: number;
+}
+
+export function foldRuns<T>(items: readonly T[], opts: FoldOptions<T>): Folded<T>[] {
     const min = opts.min ?? FOLD_MIN;
     const out: Folded<T>[] = [];
     let run: T[] = [];
@@ -42,4 +47,21 @@ export function foldRuns<T>(
     }
     flush();
     return out;
+}
+
+/** Lo que necesita una lista que no se arma de nuevo (el chat): por id de cada evento plegado, su corrida y si es el primero. */
+export interface FoldMark {
+    id: string;
+    count: number;
+    open: boolean;
+    first: boolean;
+}
+
+export function foldMarks<T>(items: readonly T[], opts: FoldOptions<T>): Map<string, FoldMark> {
+    const marks = new Map<string, FoldMark>();
+    for (const f of foldRuns(items, opts)) {
+        if (f.type !== 'fold') continue;
+        f.items.forEach((item, i) => marks.set(opts.id(item), { id: f.id, count: f.items.length, open: f.open, first: i === 0 }));
+    }
+    return marks;
 }

@@ -19,13 +19,15 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
+import { FoldedRow } from '@/components/ui/folded-row';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { foldRuns } from '@/lib/fold';
 import { formatDate, formatDateTime, formatMoney, parseApiDate } from '@/lib/format';
 import { type TimelineEvent, useTimeline } from '../api';
-import { TIMELINE_GROUPS, type TimelineGroup, eventGroup, eventKey, toggleGroup } from '../labels';
+import { TIMELINE_GROUPS, type TimelineGroup, eventGroup, eventKey, isSystemEvent, toggleGroup } from '../labels';
 
 const ICONS: Record<TimelineGroup, { icon: LucideIcon; tone: IconTone }> = {
     navegacion: { icon: Eye, tone: 'slate' },
@@ -89,6 +91,31 @@ export function Timeline({ contactId, available = TIMELINE_GROUPS }: { contactId
     const events = timeline.data?.pages.flatMap((p) => p.data) ?? [];
     const days = groupByDay(events, workspace.timezone);
     const time = new Intl.DateTimeFormat(workspace.locale, { hour: 'numeric', minute: '2-digit', timeZone: workspace.timezone });
+    // Tres o más eventos del sistema seguidos en un día (grupos, automatizaciones, entregas) van plegados (0.19.0).
+    const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(() => new Set());
+    const toggleFold = (id: string) =>
+        setOpenFolds((prev) => {
+            const next = new Set(prev);
+            if (!next.delete(id)) next.add(id);
+            return next;
+        });
+    const row = (e: TimelineEvent) => {
+        const group = eventGroup(e.event);
+        return (
+            <li key={e.id} className="igr:flex igr:gap-2.5">
+                <IconTile icon={ICONS[group].icon} tone={ICONS[group].tone} size="sm" />
+                <div className="igr:min-w-0 igr:flex-1">
+                    <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
+                        <p className="igr:text-[13px] igr:font-medium">{t(`contacts.events.${eventKey(e.event)}`, { defaultValue: e.event })}</p>
+                        <time dateTime={e.occurred_at} className="igr:shrink-0 igr:text-[11px] igr:tabular-nums igr:text-muted-foreground">
+                            {time.format(parseApiDate(e.occurred_at))}
+                        </time>
+                    </div>
+                    <EventDetail event={e} />
+                </div>
+            </li>
+        );
+    };
 
     return (
         <Card>
@@ -128,23 +155,17 @@ export function Timeline({ contactId, available = TIMELINE_GROUPS }: { contactId
                                     {formatDate(`${day}T12:00:00`, workspace.locale, 'UTC')}
                                 </p>
                                 <ol className="igr:space-y-3">
-                                    {dayEvents.map((e) => {
-                                        const group = eventGroup(e.event);
-                                        return (
-                                            <li key={e.id} className="igr:flex igr:gap-2.5">
-                                                <IconTile icon={ICONS[group].icon} tone={ICONS[group].tone} size="sm" />
-                                                <div className="igr:min-w-0 igr:flex-1">
-                                                    <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
-                                                        <p className="igr:text-[13px] igr:font-medium">{t(`contacts.events.${eventKey(e.event)}`, { defaultValue: e.event })}</p>
-                                                        <time dateTime={e.occurred_at} className="igr:shrink-0 igr:text-[11px] igr:tabular-nums igr:text-muted-foreground">
-                                                            {time.format(parseApiDate(e.occurred_at))}
-                                                        </time>
-                                                    </div>
-                                                    <EventDetail event={e} />
-                                                </div>
+                                    {foldRuns(dayEvents, { isSystem: (e) => isSystemEvent(e.event), id: (e) => e.id, open: openFolds }).map((f) =>
+                                        f.type === 'item' ? (
+                                            row(f.item)
+                                        ) : (
+                                            <li key={`fold-${f.id}`}>
+                                                <FoldedRow count={f.items.length} open={f.open} onToggle={() => toggleFold(f.id)}>
+                                                    <ol className="igr:mt-2 igr:space-y-3">{f.items.map(row)}</ol>
+                                                </FoldedRow>
                                             </li>
-                                        );
-                                    })}
+                                        ),
+                                    )}
                                 </ol>
                             </li>
                         ))}

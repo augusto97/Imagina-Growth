@@ -2,6 +2,7 @@ import { Bot, FileText, Lock, MessageSquareText, Package, Paperclip, Pencil, Sen
 import { type ClipboardEvent, type DragEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { useMe } from '@/api/queries';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -12,6 +13,8 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { SuggestionSources } from './AiChatExtras';
 import { useConversationActions, useInboxTemplates, useQuickReplies } from './api';
+import { startSendPerf, useComposerPremium } from './ChatPremium';
+import { signalTyping } from './chatPresence';
 import { EMOJI_GROUPS, insertAt } from './emoji';
 import {
     acceptFor,
@@ -29,6 +32,7 @@ import {
     uploadKind,
 } from './lib';
 import { useChatPrefs } from './prefs';
+import { ImproveMenu, TypingNotice } from './Premium';
 import { CouponDialog, ProductDialog, TemplateDialog } from './SellDialogs';
 import type { AiSuggestion, ConversationDetail, InboxUpload, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
@@ -67,6 +71,7 @@ export function Composer({
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageInbox');
+    const me = useMe().data?.user.id;
     const actions = useConversationActions(workspace.id, c.id);
     const replies = useQuickReplies(workspace.id);
     const enterSends = useChatPrefs((s) => s.enterSends);
@@ -161,8 +166,10 @@ export function Composer({
     };
 
     const send = (body: Omit<SendBody, 'client_id'>, onDone?: () => void, onFail?: () => void) => {
+        const clientId = newClientId();
+        if (body.type === 'text') startSendPerf(clientId);
         actions.send.mutate(
-            { ...body, client_id: newClientId(), ...(offerKeepAi && keepAi ? { keep_ai: true } : {}) },
+            { ...body, client_id: clientId, ...(offerKeepAi && keepAi ? { keep_ai: true } : {}) },
             {
                 onSuccess: () => onDone?.(),
                 onError: (e) => {
@@ -205,6 +212,21 @@ export function Composer({
             onSuccess: (r) => (r.suggestion ? setText(r.suggestion) : toast.info(t('inbox.composer.noSuggestion'))),
             onError: (e) => toast.error(errorMessage(e, t)),
         });
+    // R, N y ⌘J (también desde ⌘K y los avisos del celular), 0.19.0.
+    const focusEditor = () => window.requestAnimationFrame(() => textRef.current?.focus());
+    useComposerPremium(c, {
+        reply: () => {
+            setNote(false);
+            focusEditor();
+        },
+        note: () => {
+            setNote(true);
+            focusEditor();
+        },
+        suggest: () => {
+            if (open && !actions.suggest.isPending) suggest();
+        },
+    });
     const pickTemplate = (id: string | null) => {
         setTemplateId(id);
         setDialog('template');
@@ -319,6 +341,7 @@ export function Composer({
 
     return (
         <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-2 igr:pb-3 igr:md:px-4">
+            <TypingNotice conversationId={c.id} me={me} />
             {help ? (
                 <p className="igr:mb-2 igr:rounded-lg igr:bg-warning/10 igr:px-3 igr:py-2 igr:text-xs igr:text-warning">
                     {t(`inbox.window.${help}`, { until: c.human_agent_until ? formatDate(c.human_agent_until, workspace.locale, workspace.timezone) : '' })}
@@ -424,6 +447,7 @@ export function Composer({
                     onChange={(e) => {
                         setText(e.target.value);
                         setHighlight(0);
+                        if (!note) signalTyping(c.id);
                     }}
                     onKeyDown={(e) => {
                         if (matches.length > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -517,6 +541,7 @@ export function Composer({
                                 <Sparkles aria-hidden className="igr:text-primary" />
                                 <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.suggest')}</span>
                             </Button>
+                            <ImproveMenu conversationId={c.id} text={text} onChange={setText} disabled={!canType} />
                         </>
                     ) : null}
                     <span className="igr:flex-1" />

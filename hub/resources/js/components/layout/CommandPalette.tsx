@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Command } from 'cmdk';
 import { Loader2, Lock, Moon, PanelLeftClose, PanelLeftOpen, Plug, Plus, Sparkles, Sun, SunMoon, User, UserPlus } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
@@ -82,6 +82,8 @@ export function CommandPalette() {
     // Las acciones de la pantalla (el chat abierto, 0.19.0) van primero, con su atajo.
     const screen = useCommandContext((s) => s.group);
     const mac = isMacPlatform();
+    // Una acción del chat (responder, nota) deja el foco en el editor: al cerrar, la paleta no lo devuelve a donde estaba.
+    const keepFocus = useRef(false);
 
     return (
         <DialogPrimitive.Root open={commandOpen} onOpenChange={close}>
@@ -89,6 +91,11 @@ export function CommandPalette() {
                 <DialogPrimitive.Overlay className="igr:fixed igr:inset-0 igr:z-50 igr:bg-slate-950/40 igr:backdrop-blur-[2px]" />
                 <DialogPrimitive.Content
                     aria-describedby={undefined}
+                    onCloseAutoFocus={(e) => {
+                        if (!keepFocus.current) return;
+                        keepFocus.current = false;
+                        e.preventDefault();
+                    }}
                     className="igr-enter igr:fixed igr:left-1/2 igr:top-[15vh] igr:z-50 igr:w-[calc(100%-2rem)] igr:max-w-xl igr:-translate-x-1/2 igr:overflow-hidden igr:rounded-2xl igr:border igr:bg-popover igr:text-popover-foreground igr:shadow-lg"
                 >
                     <DialogPrimitive.Title className="igr:sr-only">{t('command.title')}</DialogPrimitive.Title>
@@ -110,6 +117,7 @@ export function CommandPalette() {
                                             key={cmd.id}
                                             value={`${screen.owner} ${cmd.id} ${cmd.label} ${cmd.keywords ?? ''}`}
                                             onSelect={() => {
+                                                keepFocus.current = true;
                                                 close(false);
                                                 cmd.run();
                                             }}

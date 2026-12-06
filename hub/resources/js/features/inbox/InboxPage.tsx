@@ -16,6 +16,7 @@ import { cn } from '@/lib/cn';
 import { usePrivateChannel } from '@/lib/realtime';
 import { invalidateConversations, type ListFilters, useConversations, usePresence } from './api';
 import { ChatPane } from './ChatPane';
+import { useInboxPremium } from './ChatPremium';
 import { ContactPanel } from './ContactPanel';
 import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
 import { accountsNeedingAttention } from './lib';
@@ -79,7 +80,9 @@ export function InboxPage() {
         else p.set('tab', next);
         setParams(p, { replace: true });
     };
-    const open = (id: string | null) => void navigate(id ? `/w/${workspace.id}/bandeja/${id}` : `/w/${workspace.id}/bandeja`);
+    // 0.19.0: J/K y «?», presencia, precarga y gestos de la lista; `open` mide cuánto tarda en verse el chat.
+    const premium = useInboxPremium(conversation, list.data?.data, (id) => void navigate(id ? `/w/${workspace.id}/bandeja/${id}` : `/w/${workspace.id}/bandeja`), tab === 'conversaciones');
+    const open = premium.open;
     const attention = accountsNeedingAttention(list.data?.accounts);
 
     return (
@@ -122,7 +125,7 @@ export function InboxPage() {
                     >
                         {/* En el celular el chat se pinta encima de la lista, que sigue montada e invisible: al volver conserva filtros y posición. */}
                         <div className={cn('igr:col-start-1 igr:row-start-1 igr:min-h-0 igr:md:border-r', conversation !== undefined && 'igr:max-md:invisible')}>
-                            <ConversationListPane selected={conversation} onSelect={open} list={list} filters={filters} onFiltersChange={setFilters} />
+                            <ConversationListPane selected={conversation} onSelect={open} list={list} filters={filters} onFiltersChange={setFilters} extras={premium.extras} />
                         </div>
                         <div
                             ref={chatRef}
@@ -161,6 +164,7 @@ export function InboxPage() {
                             <div className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto">{conversation !== undefined ? <ContactPanel id={conversation} /> : null}</div>
                         </DialogContent>
                     </Dialog>
+                    {premium.sheet}
                 </TabsContent>
                 <TabsContent value="metricas" className="igr:pb-6 igr:max-md:px-3 igr:md:pt-4">
                     <MetricsTab />

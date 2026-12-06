@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foldRuns } from './fold';
+import { foldMarks, foldRuns } from './fold';
 
 type Row = { id: string; system: boolean; day: string };
 const row = (id: string, system: boolean, day = 'd1'): Row => ({ id, system, day });
@@ -25,5 +25,12 @@ describe('eventos del sistema plegados', () => {
     it('lo que escribe la gente nunca se pliega', () => {
         const out = foldRuns([row('m1', false), row('m2', false), row('m3', false)], opts);
         expect(out.every((f) => f.type === 'item')).toBe(true);
+    });
+
+    it('marca cada evento plegado con su corrida para una lista que no se arma de nuevo', () => {
+        const marks = foldMarks([row('m1', false), row('e1', true), row('e2', true), row('e3', true)], opts);
+        expect(marks.get('m1')).toBeUndefined();
+        expect(marks.get('e1')).toEqual({ id: 'e1', count: 3, open: false, first: true });
+        expect(marks.get('e3')).toEqual({ id: 'e1', count: 3, open: false, first: false });
     });
 });

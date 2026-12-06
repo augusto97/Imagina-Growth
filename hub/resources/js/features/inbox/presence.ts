@@ -58,11 +58,11 @@ export function presenceReducer(state: PresenceState, action: PresenceAction): P
             return { ...state, members: { ...state.members, [action.member.id]: action.member } };
         case 'leaving': {
             if (!state.members[action.member.id] && !state.signals[action.member.id]) return state;
-            const members = { ...state.members };
-            const signals = { ...state.signals };
-            delete members[action.member.id];
-            delete signals[action.member.id];
-            return { members, signals };
+            const gone = action.member.id;
+            return {
+                members: Object.fromEntries(Object.entries(state.members).filter(([id]) => id !== gone)),
+                signals: Object.fromEntries(Object.entries(state.signals).filter(([id]) => id !== gone)),
+            };
         }
         case 'signal': {
             // Solo se cree a quien está en el canal (Reverb lo autorizó): un aviso de alguien que no está, se ignora.

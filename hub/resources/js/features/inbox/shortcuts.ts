@@ -84,6 +84,13 @@ export function shortcutOf(action: InboxShortcut): readonly string[] {
     return INBOX_SHORTCUTS.find((s) => s.action === action)?.keys ?? [];
 }
 
+/** El chat de al lado en la lista (J el siguiente, K el anterior); sin chat abierto, el primero. null en las puntas. */
+export function neighborOf(ids: readonly string[], current: string | null | undefined, delta: 1 | -1): string | null {
+    const index = current ? ids.indexOf(current) : -1;
+    if (index === -1) return ids[0] ?? null;
+    return ids[index + delta] ?? null;
+}
+
 export type ShortcutHandlers = Partial<Record<InboxShortcut, () => void>>;
 
 /**

@@ -112,9 +112,9 @@ export function useUndoInbox(ws: string) {
 
 /** Deja en la caché el chat de al lado para que abrirlo sea instantáneo (al pasar el puntero o con J/K). */
 export function prefetchConversation(qc: ReturnType<typeof useQueryClient>, ws: string, id: string): void {
-    void qc.prefetchQuery({
+    qc.query({
         queryKey: inboxKeys.detail(ws, id),
-        queryFn: ({ signal }) => api.get<ConversationDetail>(`${base(ws, id)}`, signal),
+        queryFn: ({ signal }) => api.get<ConversationDetail>(base(ws, id), signal),
         staleTime: 15_000,
-    });
+    }).catch(() => undefined);
 }

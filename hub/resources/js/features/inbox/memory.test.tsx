@@ -85,6 +85,20 @@ beforeEach(async () => {
     useToasts.setState({ toasts: [] });
 });
 
+// El perfil del chat también pide los destacados y los datos propuestos (0.19.0): cada ruta responde lo suyo.
+function answer(data: unknown) {
+    return (path: string) =>
+        Promise.resolve(
+            path.endsWith('/panel')
+                ? data
+                : path.endsWith('/contact-suggestions')
+                  ? { data: [] }
+                  : path.endsWith('/highlights')
+                    ? { kind: 'store', items: [] }
+                    : { lines: [], source: 'fallback', generated_at: null, kind: 'store' },
+        );
+}
+
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -92,7 +106,7 @@ afterEach(() => {
 
 describe('lo que recuerda la IA en el perfil del chat', () => {
     it('muestra lo que anotó y lo que quedó pendiente, y olvida un dato', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(panel(memory));
+        vi.spyOn(api, 'get').mockImplementation(answer(panel(memory)));
         const del = vi.spyOn(api, 'delete').mockResolvedValue({ ai_memory: { ...memory, facts: memory.facts.slice(1) } });
         const user = userEvent.setup();
         render(wrap(<ContactPanel id="cnv_1" />));
@@ -108,7 +122,7 @@ describe('lo que recuerda la IA en el perfil del chat', () => {
     });
 
     it('olvidar todo pide confirmación antes', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(panel(memory));
+        vi.spyOn(api, 'get').mockImplementation(answer(panel(memory)));
         const del = vi.spyOn(api, 'delete').mockResolvedValue({ ai_memory: null });
         const user = userEvent.setup();
         render(wrap(<ContactPanel id="cnv_1" />));
@@ -122,7 +136,7 @@ describe('lo que recuerda la IA en el perfil del chat', () => {
     });
 
     it('sin nada que recordar, no aparece', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(panel(null));
+        vi.spyOn(api, 'get').mockImplementation(answer(panel(null)));
         render(wrap(<ContactPanel id="cnv_1" />));
 
         expect(await screen.findByText('Laura Gómez')).toBeTruthy();

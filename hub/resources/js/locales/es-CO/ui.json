@@ -67,6 +67,11 @@
         "hscroll": {
             "left": "Ver lo anterior",
             "right": "Ver más"
+        },
+        "fold": {
+            "systemEvents_one": "{{count}} evento del sistema",
+            "systemEvents_other": "{{count}} eventos del sistema",
+            "hide": "Ocultar"
         }
     }
 }

@@ -655,6 +655,114 @@
         "cart": {
             "active": "Carrito",
             "abandoned": "Carrito abandonado"
+        },
+        "undo": {
+            "action": "Deshacer",
+            "done": "Listo, quedó como estaba.",
+            "conflict": "No se deshizo: alguien más ya cambió este chat.",
+            "status_open": "Chat abierto de nuevo",
+            "status_pending": "Chat en espera",
+            "status_closed": "Chat cerrado",
+            "giveBack": "La IA vuelve a responder este chat",
+            "unassigned": "El chat quedó sin asignar",
+            "assignedMe": "Te asignaste este chat",
+            "assigned": "Chat asignado a {{name}}"
+        },
+        "improve": {
+            "button": "Mejorar",
+            "title": "Mejorar lo que escribiste",
+            "help": "La IA ajusta tu texto sin cambiar lo que dices",
+            "empty": "Escribe algo primero para mejorarlo",
+            "keeps": "Conserva los precios, las fechas y los enlaces tal cual.",
+            "modes": {
+                "closer": "Más cercano",
+                "shorter": "Más corto",
+                "fix": "Corregir ortografía"
+            },
+            "modesHelp": {
+                "closer": "Más cálido y natural, como hablas tú",
+                "shorter": "Lo mismo en menos palabras",
+                "fix": "Tildes, comas y errores, sin cambiar el tono"
+            },
+            "done_closer": "Texto más cercano",
+            "done_shorter": "Texto más corto",
+            "done_fix": "Ortografía corregida"
+        },
+        "recap": {
+            "title": "En resumen",
+            "resumed_one": "retoma después de {{count}} hora",
+            "resumed_other": "retoma después de {{count}} horas",
+            "long_one": "{{count}} mensaje",
+            "long_other": "{{count}} mensajes",
+            "wants": "Quiere",
+            "status": "Va en",
+            "close": "Cerrar el resumen"
+        },
+        "presence": {
+            "viewing_one": "{{names}} está viendo este chat",
+            "viewing_other": "{{names}} están viendo este chat",
+            "more": "{{count}} más",
+            "typing_one": "{{names}} está escribiendo en este chat: espera para no responder dos veces.",
+            "typing_other": "{{names}} están escribiendo en este chat: espera para no responder dos veces.",
+            "alsoViewing_one": "{{names}} también tiene abierto este chat.",
+            "alsoViewing_other": "{{names}} también tienen abierto este chat."
+        },
+        "suggestions": {
+            "title": "Datos que contó en el chat",
+            "help": "Revísalos antes de guardarlos en su ficha.",
+            "voice": "En una nota de voz",
+            "save": "Guardar",
+            "dismiss": "Descartar",
+            "saved": "{{field}} guardado en la ficha",
+            "fields": {
+                "name": "Nombre",
+                "email": "Correo",
+                "city": "Ciudad",
+                "birthday": "Cumpleaños",
+                "company": "Empresa"
+            }
+        },
+        "shortcuts": {
+            "title": "Atajos de la bandeja",
+            "help": "Funcionan cuando no estás escribiendo. ⌘J sugiere una respuesta también mientras escribes.",
+            "gestures": "En el celular: desliza un chat a la derecha para cerrarlo y a la izquierda para asignártelo; mantén presionado un mensaje del cliente para que la IA sugiera la respuesta.",
+            "chatCommands": "Chat con {{name}}",
+            "actions": {
+                "next": "Siguiente conversación",
+                "previous": "Conversación anterior",
+                "reply": "Responder",
+                "note": "Escribir una nota interna",
+                "assignMe": "Asignármelo",
+                "take": "Tomar el chat",
+                "giveBack": "Devolver a la IA",
+                "pending": "Dejar en espera",
+                "close": "Cerrar el chat",
+                "suggest": "Sugerir respuesta con IA",
+                "help": "Ver los atajos"
+            }
+        },
+        "gestures": {
+            "close": "Cerrar",
+            "assignMe": "Asignármelo"
+        },
+        "perf": {
+            "title": "Qué tan rápida se siente la bandeja",
+            "help": "Medido en este dispositivo y esta pestaña. La meta es verlo en menos de {{budget}} ms.",
+            "refresh": "Actualizar",
+            "none": "Todavía sin mediciones",
+            "ms": "{{value}} ms",
+            "p50": "Normal",
+            "p95": "Lo más lento",
+            "samples_one": "{{count}} medición",
+            "samples_other": "{{count}} mediciones",
+            "ok": "Dentro de la meta",
+            "over_one": "{{count}} vez pasó la meta",
+            "over_other": "{{count}} veces pasó la meta",
+            "kinds": {
+                "open": "Abrir un chat",
+                "switch": "Cambiar de chat",
+                "send": "Ver tu mensaje enviado"
+            }
         }
     }
 }

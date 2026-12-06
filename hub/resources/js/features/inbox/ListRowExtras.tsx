@@ -59,7 +59,7 @@ export function SwipeRow({ c, extras, children }: { c: ConversationSummary; extr
                     </span>
                 </div>
             ) : null}
-            <div className="igr:relative igr:bg-card" style={swipe.offset !== 0 ? { transform: `translateX(${swipe.offset}px)` } : undefined}>
+            <div className={cn('igr:relative', swipe.offset !== 0 && 'igr:bg-card')} style={swipe.offset !== 0 ? { transform: `translateX(${swipe.offset}px)` } : undefined}>
                 {children}
             </div>
         </div>

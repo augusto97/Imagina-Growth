@@ -10,6 +10,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { useInboxMetrics } from './api';
 import { formatDuration, sellsOnline } from './lib';
+import { PerfPanel } from './PerfPanel';
 
 /**
  * Métricas de la bandeja: qué tan rápido responde el equipo, cuánto resuelve, qué hace el agente con IA y, si vende en
@@ -154,6 +155,7 @@ export function MetricsTab() {
                     ) : null}
                 </>
             )}
+            <PerfPanel />
         </div>
     );
 }
