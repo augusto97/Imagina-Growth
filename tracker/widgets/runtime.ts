@@ -9,7 +9,7 @@ import { MODAL, OVERLAY, device, freqAllows, needsVisitor, pickVariant, staticMa
 import type { ConsentText, Ctx, Live, Renderer, Res, Visitor, WidgetCfg } from './lib/types';
 
 interface RW {
-    igrConfig?: { widgetsUrl?: string; widgetsJs?: string; currency?: string; waRef?: { enabled?: boolean; format?: string; widgets?: boolean } };
+    igrConfig?: { widgetsUrl?: string; widgetsJs?: string; currency?: string; siteId?: string; waRef?: { enabled?: boolean; format?: string; widgets?: boolean } };
     igrPage?: { type?: string };
     igrUser?: { token?: string };
     igr?: { push: (...c: unknown[]) => number; consent?: () => { analytics?: boolean }; flush?: () => void };
@@ -39,6 +39,7 @@ export const CHUNKS: Record<string, string> = {
     loyalty: 'loyalty',
     thankyou: 'survey',
     quote: 'quote',
+    web_chat: 'chat',
 };
 
 function cookie(name: string): string | null {
@@ -364,9 +365,10 @@ export function start(): void {
     x = r.x = makeCtx(cfg.widgetsUrl.replace(/widgets\.json(\?.*)?$/, ''));
     slots();
     const e = env();
-    for (const w of W.__igrWidgets?.widgets ?? []) {
-        if (w && typeof w.id === 'string' && !w.slot && OVERLAY.indexOf(w.kind) >= 0) consider(w, e);
-    }
+    const floating = (W.__igrWidgets?.widgets ?? []).filter((w) => w && typeof w.id === 'string' && !w.slot && OVERLAY.indexOf(w.kind) >= 0);
+    // Una sola burbuja: con el chat de la web y WhatsApp dentro, el botón de WhatsApp aparte no se muestra.
+    const chatWa = floating.some((w) => w.kind === 'web_chat' && w.content?.whatsapp && w.chat?.whatsapp_number && staticMatch(w, e));
+    for (const w of floating) if (!(chatWa && w.kind === 'wa_widget')) consider(w, e);
     document.addEventListener('click', (ev) => {
         const t = ev.target instanceof Element ? ev.target.closest('[data-igr-open]') : null;
         const w = t ? x.widget(t.getAttribute('data-igr-open') ?? '') : undefined;

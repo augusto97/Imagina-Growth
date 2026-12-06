@@ -42,6 +42,13 @@ export interface Content {
     image?: string;
     /** Letra pequeña debajo del formulario (p. ej. el aviso de privacidad). */
     footer?: string;
+    /** Chat de la web (docs/diseno/chat-web.md §3.5): estado de la cabecera, saludo, caja de texto y apertura cuando duda. */
+    subtitle?: string;
+    greeting?: string;
+    placeholder?: string;
+    /** Botón «Seguir por WhatsApp» en la cabecera (con el número del canal de WhatsApp del negocio). */
+    whatsapp?: boolean;
+    proactive?: { enabled?: boolean; delay?: number; page_types?: string[]; text?: string };
 }
 
 export interface Design {
@@ -55,6 +62,8 @@ export interface Design {
     image_layout?: 'text_only' | 'image_top' | 'image_left';
     /** Solo el quiz: popup o incrustado. */
     display?: 'popup' | 'embedded' | null;
+    /** Chat de la web: el color de la marca. */
+    color?: string;
 }
 
 export interface Variant {
@@ -95,7 +104,17 @@ export interface WidgetCfg {
     design?: Design;
     quiz?: { questions: Question[] };
     wa?: { number: string; text?: string; position?: 'left' | 'right' };
+    chat?: ChatCfg;
     [k: string]: unknown;
+}
+
+/** Lo que `widgets.json` agrega a un `web_chat` (docs/diseno/chat-web.md §3.5). */
+export interface ChatCfg {
+    agent_name?: string;
+    whatsapp_number?: string | null;
+    privacy_url?: string | null;
+    /** Texto legal vigente de cada canal: `{email: {label, version}, whatsapp: {…}}` (o la lista de siempre). */
+    consent?: Record<string, { label?: string; version?: string } | null> | ConsentText[];
 }
 
 /** Widget ya resuelto: variante elegida y contenido combinado. */
