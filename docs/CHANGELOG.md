@@ -1,6 +1,6 @@
 # Historial de la especificación y de las fases
 
-## 2026-12-xx — Versión 0.20.0: lo pendiente del enfoque
+## 2026-12-06 — Versión 0.20.0: lo pendiente del enfoque
 
 Se instala con el botón de actualizar. Trae una migración (`users.menu_notice_seen_at`, para el aviso del menú nuevo),
 no cambia el contrato de eventos y no pide ajustes nuevos.
