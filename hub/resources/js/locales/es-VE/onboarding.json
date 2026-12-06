@@ -1,0 +1,15 @@
+{
+    "onboarding": {
+        "wizard": {
+            "agent": {
+                "placeholders": {
+                    "about": "Ej.: Tienda de ropa deportiva en Valencia. Vendemos en línea y en nuestro local.",
+                    "offer": "Ej.: Zapatos deportivos, licras y chaquetas. Los zapatos, desde $45.",
+                    "shipping": "Ej.: Enviamos a todo el país. En Valencia llega en 1 día; al resto, de 2 a 4 días.",
+                    "contact": "Ej.: Av. Bolívar Norte, Valencia. También atendemos a domicilio.",
+                    "payment_methods": "Ej.: Pago Móvil, Zelle, efectivo en divisas y pago contra entrega."
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,15 @@
+{
+    "onboarding": {
+        "wizard": {
+            "agent": {
+                "placeholders": {
+                    "about": "Ej.: Tienda de ropa deportiva en Guadalajara. Vendemos en línea y en nuestra sucursal.",
+                    "offer": "Ej.: Tenis, leggings y chamarras. Los tenis, desde $1,299.",
+                    "shipping": "Ej.: Enviamos a todo el país. En Guadalajara llega en 1 día; al resto, de 2 a 4 días hábiles.",
+                    "contact": "Ej.: Av. Juárez 120, col. Centro, Guadalajara. También entregamos a domicilio.",
+                    "payment_methods": "Ej.: Tarjeta, transferencia SPEI, pago en OXXO y pago contra entrega."
+                }
+            }
+        }
+    }
+}
