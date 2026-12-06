@@ -2,7 +2,32 @@
 
 ## 2026-12-xx — Versión 0.20.0: lo pendiente del enfoque
 
-<!-- FORKS -->
+Se instala con el botón de actualizar. Trae una migración (`users.menu_notice_seen_at`, para el aviso del menú nuevo),
+no cambia el contrato de eventos y no pide ajustes nuevos.
+
+Cierra lo que quedaba del enfoque (estrategia.md §8; competencia-experiencia.md #6, #13 y #15; enfoque-v3.md §2.2,
+§2.3, §3.1 y §5): probar el agente desde el celular en la bienvenida, contar el menú nuevo a quien ya usaba la app y
+llevar las estrategias a las pantallas donde se trabaja.
+
+En la bienvenida, el último paso («Pruébalo y elige cómo atiende»):
+- **Pruébalo desde tu celular:** con WhatsApp conectado sale un código QR con el saludo ya escrito (en el celular, un
+  botón). Escaneas, envías y ahí mismo ves el chat en vivo: «Esperando tu mensaje…», «escribiendo…» y la respuesta del
+  agente, con «Abrir en la bandeja». Sin WhatsApp, el paso queda como antes.
+
+Para quien usaba la app antes de la 0.15.0:
+- **«El menú cambió»:** una tarjeta discreta, una sola vez por persona, con «Ver qué cambió» (dónde quedó cada cosa y
+  que ⌘K lo encuentra todo), «Entendido» y una X. Terminar la bienvenida también la da por vista.
+
+Estrategias donde se trabaja:
+- **Sugeridas en Conversaciones y Clientes:** en Conversaciones, la que ayuda a cobrar lo pendiente (tienda) o a hacer
+  seguimiento a cada contacto (servicios); en Clientes, la recompra y recuperar a quien se va. Con lo que hay en juego,
+  sin las que ya están prendidas ni las que ya salen en «Para hoy». «Activar» abre la estrategia ahí mismo; «Ahora no»
+  la oculta 30 días solo para ti, con «Deshacer».
+- **El paso pendiente dentro de cada herramienta:** con una estrategia prendida, Automatizaciones, Popups y
+  formularios, Puntos, Referidos, Reseñas, Avisos, Cotizador, el estudio del agente, Anuncios y conversiones, Leads y
+  Agenda muestran arriba lo que le falta (un canal caído, plantillas que Meta todavía no aprueba, un flujo de apoyo que
+  no se pudo prender…) con el botón que lo resuelve. No repite lo que la pantalla ya avisa por su cuenta, como la IA no
+  disponible en el estudio del agente.
 
 Arreglos:
 - **Barras del celular del color de la app:** la barra de arriba (hora, batería) y la de navegación del celular ya no
