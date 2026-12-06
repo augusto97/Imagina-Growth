@@ -137,7 +137,8 @@ export function AgentPage() {
             ) : null}
             {settings.data && canManage ? (
                 <SettingsStudio
-                    key={settings.data.settings.updated_at ?? 'nuevo'}
+                    // Publicar o descartar cambia lo que se edita: se vuelve a montar con lo que manda el hub.
+                    key={`${settings.data.settings.updated_at ?? 'nuevo'}|${settings.data.draft?.version ?? 0}`}
                     data={settings.data}
                     section={section}
                     params={params}
