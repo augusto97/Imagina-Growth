@@ -14,6 +14,7 @@ use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsClient;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsError;
+use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsMedia;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
@@ -243,9 +244,11 @@ final class ImaginaWhatsDriver implements ChannelDriver
     /** @param array<string, mixed> $payload */
     private static function inbound(array $payload, string $from, string $id, CarbonImmutable $at): InboundMessage
     {
-        $attachment = is_array($payload['attachments'][0] ?? null) ? $payload['attachments'][0] : null;
+        // El adjunto (0.22.1, `ImaginaWhatsMedia::attachment`): con los nombres de campo que se han visto y, si todavía no
+        // trae URL ni MIME, por el tipo del mensaje; `StoreInboundMedia` pide la URL por la API si hace falta.
+        $attachment = ImaginaWhatsMedia::attachment($payload);
         $body = is_string($payload['body'] ?? null) && trim($payload['body']) !== '' ? $payload['body'] : null;
-        $mime = is_string($attachment['mime'] ?? null) ? $attachment['mime'] : null;
+        $mime = $attachment['mime'] ?? null;
         // Ubicación y tarjeta de contacto (0.10.2): la API de envío usa `location {latitude, longitude, name, address}` y
         // `contact {name, phones}`; el webhook de entrada no las documenta, así que se leen si llegan con esa forma
         // [verificar] con un mensaje real.
@@ -253,14 +256,14 @@ final class ImaginaWhatsDriver implements ChannelDriver
         $contacts = $attachment === null && $location === null && in_array($payload['type'] ?? null, ['contact', 'contacts', 'contact_card', 'vcard'], true)
             ? SharedContent::contacts($payload['contact'] ?? $payload['contacts'] ?? null) : null;
         $type = $location !== null ? 'location' : ($contacts !== null ? 'contacts' : ($attachment === null ? 'text' : match (true) {
-            str_starts_with((string) $mime, 'image/') => ($mime === 'image/webp' ? 'sticker' : 'image'),
+            str_starts_with((string) $mime, 'image/') => ($mime === 'image/webp' || $attachment['kind'] === 'sticker' ? 'sticker' : 'image'),
             str_starts_with((string) $mime, 'audio/') => 'audio',
             str_starts_with((string) $mime, 'video/') => 'video',
-            default => 'document',
+            default => $attachment['kind'] ?? 'document',
         }));
         // La transcripción de una nota de voz que trae Imagina Whats queda aparte del texto (0.16.0): la bandeja la muestra
         // plegada bajo el reproductor y el agente la lee como nota de voz, sin volver a transcribirla.
-        $transcript = is_string($attachment['transcript'] ?? null) && trim($attachment['transcript']) !== '' ? $attachment['transcript'] : null;
+        $transcript = $attachment['transcript'] ?? null;
         $sender = $payload['sender'] ?? null;
         $name = is_string($sender) ? $sender : (is_array($sender) && is_string($sender['name'] ?? null) ? $sender['name'] : null);
         $replyTo = $payload['reply_to'] ?? null;
@@ -274,9 +277,11 @@ final class ImaginaWhatsDriver implements ChannelDriver
             text: $body,
             contextMessageId: is_scalar($replyTo) ? (string) $replyTo : null,
             profileName: $name !== null && trim($name) !== '' && ! str_starts_with(trim($name), '+') ? mb_substr(trim($name), 0, 120) : null,
+            // Sin URL todavía: el ID del mensaje, para pedirla por la API (`GET /messages/{id}`).
+            mediaId: $attachment !== null && ($attachment['url'] ?? null) === null ? $id : null,
             mediaMime: $mime,
             caption: $attachment !== null ? $body : null,
-            mediaUrl: is_string($attachment['url'] ?? null) ? $attachment['url'] : null,
+            mediaUrl: $attachment['url'] ?? null,
             location: $location,
             contacts: $contacts,
             transcript: $type === 'audio' ? $transcript : null,

@@ -8,6 +8,7 @@ use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
+use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsMedia;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -28,7 +29,10 @@ use Throwable;
 /**
  * Descarga el archivo que mandó el cliente (foto, audio, video, documento) apenas llega, para verlo dentro del chat
  * (0.9.0): Imagina Whats, Messenger e Instagram dan una URL que caduca (`payload.media.url`, revisada con `SafeHttp`);
- * WhatsApp oficial da el ID del archivo, que se cambia por su URL con el token del número. Hasta 16 MB y solo tipos de
+ * WhatsApp oficial da el ID del archivo, que se cambia por su URL con el token del número. Imagina Whats (0.22.1) va por
+ * `ImaginaWhatsMedia`: sigue redirecciones revisadas, pide una URL nueva por la API si la del webhook no sirve o no vino
+ * y, si el archivo aún no está, el job se reintenta (`backoff`). El tipo del archivo lo dice `InboxMedia::detect`
+ * (el encabezado, el contenido o lo que avisó el proveedor si el servidor responde un tipo genérico). Hasta 16 MB y solo tipos de
  * archivo comunes (`InboxMedia::storable`). Si no se puede, el chat sigue diciendo qué tipo de archivo llegó. Un archivo
  * más pesado ni se descarga (0.10.2): se mira en la app del canal; WhatsApp dice el tamaño antes (`file_size`) y en las
  * demás descargas se corta apenas el encabezado `Content-Length` pasa del tope.
@@ -37,12 +41,15 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public int $tries = 3;
+    public int $tries = 4;
 
     public int $timeout = 90;
 
     /** La última descarga se cortó por pesada (para decir el motivo). */
     private bool $tooLarge = false;
+
+    /** La última descarga falló por algo pasajero (el archivo aún no está, sin conexión, error del servidor). */
+    private bool $retry = false;
 
     public function __construct(public string $workspaceIdValue, public string $attachmentId)
     {
@@ -63,7 +70,7 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
     /** @return list<int> */
     public function backoff(): array
     {
-        return [10, 60];
+        return [15, 60, 180];
     }
 
     public function handle(): void
@@ -75,14 +82,20 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
         }
         $account = $message->channel_account_id !== null ? ChannelAccount::query()->find($message->channel_account_id) : null;
         $media = (array) (((array) $message->payload)['media'] ?? []);
-        $response = $this->download($account, $media, $attachment->provider_media_id);
+        $response = $this->download($account, $media, $attachment->provider_media_id, $message);
         if ($response === null) {
+            // Imagina Whats avisa a veces antes de tener el archivo, o su servidor no respondió: se intenta otra vez.
+            if ($this->retry && ! $this->tooLarge && $this->attempts() < $this->tries) {
+                $this->release($this->backoff()[$this->attempts() - 1] ?? 180);
+
+                return;
+            }
             $this->notUnderstood($message, $this->tooLarge ? 'too_large' : 'download');
 
             return;
         }
-        $mime = InboxMedia::bare($response->header('Content-Type') ?: (string) ($attachment->mime ?? ''));
         $bytes = $response->body();
+        $mime = InboxMedia::detect($response->header('Content-Type'), $attachment->mime, $bytes);
         if (! InboxMedia::storable($mime) || strlen($bytes) === 0 || strlen($bytes) > InboxMedia::MAX_BYTES) {
             $this->notUnderstood($message, strlen($bytes) > InboxMedia::MAX_BYTES ? 'too_large' : (strlen($bytes) === 0 ? 'download' : 'unsupported'));
 
@@ -116,10 +129,19 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
     }
 
     /** @param array<string, mixed> $media */
-    private function download(?ChannelAccount $account, array $media, ?string $mediaId): ?Response
+    private function download(?ChannelAccount $account, array $media, ?string $mediaId, Message $message): ?Response
     {
         $this->tooLarge = false;
+        $this->retry = false;
         try {
+            // Imagina Whats (0.22.1): la URL del webhook o, si no sirve, una nueva por la API (`ImaginaWhatsMedia`).
+            if ($account !== null && $account->provider === 'imagina_whats') {
+                $download = ImaginaWhatsMedia::fetch($account, is_string($media['url'] ?? null) ? $media['url'] : null,
+                    $message->provider_message_id !== null ? (string) $message->provider_message_id : null, self::sizeGuard(...));
+                $this->retry = $download->retry;
+
+                return $download->response;
+            }
             if (is_string($media['url'] ?? null) && $media['url'] !== '') {
                 $response = SafeHttp::for($media['url'])->withOptions(['on_headers' => self::sizeGuard(...)])->timeout(30)->get($media['url']);
 

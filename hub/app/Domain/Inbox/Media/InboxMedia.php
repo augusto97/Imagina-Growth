@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Media;
 
+use finfo;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -43,6 +44,32 @@ final class InboxMedia
     public static function bare(?string $mime): string
     {
         return strtolower(trim(explode(';', (string) $mime)[0]));
+    }
+
+    /** Tipos que no dicen nada del archivo (almacenamientos que no guardan el tipo). */
+    public const GENERIC_MIMES = ['', 'application/octet-stream', 'binary/octet-stream', 'application/binary', 'application/x-download', 'application/force-download', 'application/unknown'];
+
+    /**
+     * El tipo de un archivo descargado (0.22.1): el del encabezado si dice algo; si es genérico, el que se reconoce en
+     * el contenido y, si tampoco, el que avisó el proveedor en el mensaje. Un HTML sigue siendo HTML (no se guarda).
+     */
+    public static function detect(?string $header, ?string $declared, string $bytes): string
+    {
+        $header = self::bare($header);
+        if (! in_array($header, self::GENERIC_MIMES, true)) {
+            return $header;
+        }
+        $sniffed = self::bare((string) (new finfo(FILEINFO_MIME_TYPE))->buffer(substr($bytes, 0, 8192)));
+        if (self::storable($sniffed) && $sniffed !== 'text/plain') {
+            return $sniffed;
+        }
+        // Lo que no se reconoce (genérico o texto suelto) toma el tipo que avisó el proveedor; un HTML o un ejecutable no.
+        $declared = self::bare($declared);
+        if ((in_array($sniffed, self::GENERIC_MIMES, true) || $sniffed === 'text/plain') && self::storable($declared)) {
+            return $declared;
+        }
+
+        return $sniffed !== '' ? $sniffed : $declared;
     }
 
     /** Lo que se guarda de un entrante: imágenes, audio, video y documentos comunes (sin ejecutables ni HTML). */
@@ -153,6 +180,7 @@ final class InboxMedia
             'image/jpeg' => '.jpg', 'image/png' => '.png', 'image/webp' => '.webp', 'image/gif' => '.gif',
             'application/pdf' => '.pdf', 'video/mp4' => '.mp4', 'video/3gpp' => '.3gp',
             'audio/mpeg' => '.mp3', 'audio/ogg' => '.ogg', 'audio/aac' => '.aac', 'audio/mp4' => '.m4a', 'audio/amr' => '.amr',
+            'audio/opus' => '.opus', 'audio/x-m4a' => '.m4a', 'audio/webm' => '.weba', 'video/quicktime' => '.mov', 'video/webm' => '.webm',
             'application/msword' => '.doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => '.docx',
             'application/vnd.ms-excel' => '.xls', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => '.xlsx', 'text/plain' => '.txt',
             default => '.bin',

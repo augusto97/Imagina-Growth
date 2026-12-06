@@ -37,6 +37,17 @@ final class ImaginaWhatsClient
         return array_values(array_filter($this->data('GET', '/whatsapp/accounts?limit=100'), 'is_array'));
     }
 
+    /**
+     * GET /messages/{id} (`wa.read`): el mensaje con sus adjuntos y una URL nueva (las del webhook caducan a los 30 min y
+     * pueden llegar vacías si Imagina Whats aún está bajando el archivo de WhatsApp).
+     *
+     * @return array<string, mixed>
+     */
+    public function message(string $id): array
+    {
+        return $this->data('GET', '/messages/'.rawurlencode($id));
+    }
+
     /** @return array<string, mixed> */
     public function waAccount(int $id): array
     {

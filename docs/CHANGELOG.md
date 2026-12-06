@@ -1,5 +1,21 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-06 — Versión 0.22.1: fotos y notas de voz de Imagina Whats
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide
+ajustes nuevos.
+
+- **Las fotos, notas de voz, videos y documentos que llegan por Imagina Whats se ven y se entienden.** Antes el hub
+  solo bajaba el archivo si la URL del aviso era `https`, no redirigía y el servidor decía su tipo; si no, quedaba «no
+  se guardó aquí» y la IA no podía transcribir ni ver. Ahora:
+  - arregla la URL (relativa o con `http` del servidor de Imagina Whats) y sigue hasta 3 redirecciones, revisando cada
+    una; la clave de Imagina Whats solo se envía a su servidor, nunca a otro dominio;
+  - si la URL venció o no venía, pide el mensaje otra vez por la API (`GET /messages/{id}`) para tener una nueva;
+  - si Imagina Whats avisa antes de tener el archivo, lo vuelve a intentar a los 15 s, 1 min y 3 min;
+  - reconoce el tipo por el contenido cuando el almacenamiento responde un tipo genérico.
+- **La voz del agente se retira de la hoja de ruta.** El agente no responderá con notas de voz sintetizadas; la
+  transcripción de las notas de voz que llegan sigue igual.
+
 ## 2026-12-06 — Versión 0.22.0: acciones propias y revisión de una persona
 
 Se instala con el botón de actualizar. Trae una migración (`ai_agent_actions`, `ai_agent_action_runs`, el revisor en
