@@ -16,6 +16,7 @@ import { CalendarTab } from './CalendarTab';
 import { PageTab } from './PageTab';
 import { ServicesTab } from './ServicesTab';
 import { StaffTab } from './StaffTab';
+import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const TABS = ['calendario', 'servicios', 'personas', 'pagina'] as const;
 type Tab = (typeof TABS)[number];
@@ -51,20 +52,23 @@ export function AgendaPage() {
     }, [google, params, setParams, t]);
 
     const header = (
-        <PageHeader
-            title={t('agenda.title')}
-            description={t('agenda.description')}
-            actions={
-                bookings.data ? (
-                    <Button variant="outline" asChild>
-                        <a href={bookings.data.page_url} target="_blank" rel="noreferrer">
-                            <ExternalLink />
-                            {t('agenda.openPage')}
-                        </a>
-                    </Button>
-                ) : null
-            }
-        />
+        <>
+            <PageHeader
+                title={t('agenda.title')}
+                description={t('agenda.description')}
+                actions={
+                    bookings.data ? (
+                        <Button variant="outline" asChild>
+                            <a href={bookings.data.page_url} target="_blank" rel="noreferrer">
+                                <ExternalLink />
+                                {t('agenda.openPage')}
+                            </a>
+                        </Button>
+                    ) : null
+                }
+            />
+            <StrategyPendingSteps screen="agenda" />
+        </>
     );
     if (bookings.isError) {
         return (

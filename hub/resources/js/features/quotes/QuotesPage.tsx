@@ -14,6 +14,7 @@ import { formatNumber } from '@/lib/format';
 import { useCalculators, useQuoteRequests } from './api';
 import { formatRange } from './model';
 import type { Calculator, CalculatorStatus } from './types';
+import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 export const statusVariant = (s: CalculatorStatus) => (s === 'active' ? 'success' : s === 'paused' ? 'warning' : 'outline');
 
@@ -42,6 +43,7 @@ export function QuotesPage() {
                     ) : null
                 }
             />
+            <StrategyPendingSteps screen="quotes" />
             {list.isError ? (
                 <ErrorState error={list.error} onRetry={() => void list.refetch()} />
             ) : list.isPending ? (

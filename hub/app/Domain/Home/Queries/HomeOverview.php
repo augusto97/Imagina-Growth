@@ -101,6 +101,23 @@ final class HomeOverview
     }
 
     /**
+     * Las estrategias que hoy salen en «Para hoy» de la persona, con la misma lista que arma el Inicio (0.20.0: las
+     * estrategias sugeridas en cada sección no repiten lo que ya está ahí, SectionStrategies).
+     *
+     * @return list<string>
+     */
+    public function todayStrategies(Workspace $workspace, ?User $user): array
+    {
+        $ctx = StrategyContext::for($workspace);
+        $money = $this->moneyBlock($workspace, $ctx, $this->catalog->results($ctx));
+        $dismissed = DismissTodayItem::active($workspace, $user !== null ? (string) $user->getKey() : null);
+        // `today()` no usa el resumen del asistente: no hace falta armarlo aquí.
+        $items = $this->today($workspace, $ctx, [], $this->potential->forWorkspace($workspace), (string) ($workspace->currency ?: 'COP'), $money['low'], $dismissed);
+
+        return array_values(array_unique(array_filter(array_map(fn (array $item) => is_string($item['strategy'] ?? null) ? $item['strategy'] : null, $items))));
+    }
+
+    /**
      * @param  array{month: array{from: string, to: string}, strategies: array<string, array<string, mixed>>, breakdown: list<array<string, mixed>>}  $results
      * @return array<string, mixed>
      */

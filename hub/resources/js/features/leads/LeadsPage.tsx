@@ -15,6 +15,7 @@ import { LeadList } from './LeadList';
 import { QualificationTab } from './QualificationTab';
 import { SettingsTab } from './SettingsTab';
 import type { LeadFilters, Temperature } from './types';
+import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const TABS = ['tablero', 'lista', 'indicadores', 'calificacion', 'ajustes'] as const;
 type Tab = (typeof TABS)[number];
@@ -62,6 +63,7 @@ export function LeadsPage() {
                     </Button>
                 }
             />
+            <StrategyPendingSteps screen="leads" />
             {tab === 'tablero' || tab === 'lista' ? <ChatLeadReviewNotice /> : null}
             <Tabs value={tab} onValueChange={(v) => set('tab', v === 'tablero' ? null : v)}>
                 <TabsList>

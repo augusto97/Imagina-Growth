@@ -67,6 +67,11 @@ saber dónde quedó cada cosa.
 - Estrategias [strategies]: resultados listos para prender (recuperar carritos, recordar citas, pedir reseñas, etc.) y,
   en la pestaña «Herramientas» [strategies_tools], todas las herramientas agrupadas por para qué sirven: mensajes
   automáticos y campañas, captar contactos, vender más en tu web y fidelizar y reputación.
+  Las páginas de entrada de Conversaciones y Clientes sugieren 1 o 2 estrategias que ayudan ahí (seguimiento y cobrar
+  lo pendiente; recompra y recuperar a quien se va) con lo que hay en juego, sin repetir las prendidas ni las de «Para
+  hoy»; «Activar» las abre ahí mismo y «Ahora no» las oculta 30 días solo para esa persona. Dentro de cada herramienta
+  (automatizaciones, puntos, reseñas, el agente…), arriba sale lo que le falta a cada estrategia prendida que la usa,
+  con el botón que lo resuelve.
 - Clientes: personas [contacts] (perfil de cada una con todo lo que ha hecho), grupos de clientes [segments] (se
   actualizan solos), y en negocios de servicios: Hoy [today] (a quién escribirle y qué decirle), Leads [leads] (cada
   persona que pidió algo, su etapa y quién la atiende) y Agenda [agenda] (citas, horarios, recordatorios y la página

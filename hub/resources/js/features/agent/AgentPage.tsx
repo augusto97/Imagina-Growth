@@ -88,6 +88,7 @@ import { PublishBar } from './Publish';
 import { SectionsEditor } from './Sections';
 import { FollowUpSection, Overview, PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioNav } from './Studio';
 import { type AgentSettings, type AgentSettingsResponse, type AiFailure, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
+import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 /**
  * El estudio del agente con IA (0.10.0, ordenado en 0.14.0; inteligencia.md §6.7 a §6.11, modulos.md M11): arriba su
@@ -132,6 +133,7 @@ export function AgentPage() {
                     </Button>
                 }
             />
+            <StrategyPendingSteps screen="agent" />
             {settings.isError ? <ErrorState error={settings.error} onRetry={() => void settings.refetch()} /> : null}
             {settings.isPending ? (
                 <div className="igr:space-y-4">

@@ -25,6 +25,7 @@ import { businessKind } from './business';
 import { triggerText } from './catalog';
 import { LibraryGallery } from './LibraryGallery';
 import type { FlowListMeta, FlowStatus, FlowSummary } from './types';
+import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const STATUS_ICON = { active: CirclePlay, paused: CirclePause, draft: FileEdit, archived: FileEdit } as const;
 const STATUS_VARIANT = { active: 'success', paused: 'warning', draft: 'secondary', archived: 'outline' } as const;
@@ -81,6 +82,7 @@ export function FlowsPage() {
                     ) : null
                 }
             />
+            <StrategyPendingSteps screen="flows" />
             <Tabs value={tab} onValueChange={(v) => setParams(v === 'library' ? { tab: 'biblioteca' } : {}, { replace: true })}>
                 <TabsList>
                     <TabsTrigger value="mine" className="igr:inline-flex igr:items-center igr:gap-1.5">

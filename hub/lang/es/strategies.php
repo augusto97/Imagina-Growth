@@ -512,6 +512,19 @@ return [
         'destination_error' => 'La última entrega a la plataforma de anuncios falló.',
     ],
 
+    // Lo que le falta a una estrategia prendida, dentro de su herramienta (0.20.0, PendingSteps).
+    'pending' => [
+        'fix' => [
+            'channel_down' => 'Revisar la conexión',
+            'no_channel' => 'Conectar un canal',
+            'template_rejected' => 'Ver plantillas',
+            'site_down' => 'Revisar tu web',
+            'ai_unavailable' => 'Ver la IA',
+            'destination_error' => 'Ver el error',
+        ],
+        'part' => '«:name» todavía no está prendida.',
+    ],
+
     'potential' => [
         'estimate' => 'Con una recuperación conservadora del :rate, serían unos :estimated.',
         'abandoned_carts' => '{1} En los últimos :days días hubo 1 carrito abandonado por :value.|[2,*] En los últimos :days días hubo :count carritos abandonados por :value.',

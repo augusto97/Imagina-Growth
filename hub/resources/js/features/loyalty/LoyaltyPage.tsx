@@ -21,6 +21,7 @@ import { RulesTab } from './RulesTab';
 import { SetupWizard } from './SetupWizard';
 import { TiersTab } from './TiersTab';
 import type { LoyaltyOverview, ProgramStatus } from './types';
+import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const TABS = ['resumen', 'reglas', 'niveles', 'recompensas', 'miembros', 'pagina'] as const;
 type Tab = (typeof TABS)[number];
@@ -111,6 +112,7 @@ function Program({ data }: { data: LoyaltyOverview }) {
                     ) : null
                 }
             />
+            <StrategyPendingSteps screen="loyalty" />
             {status !== 'active' ? (
                 <Callout tone={status === 'paused' ? 'warning' : 'brand'} className="igr:mb-5">
                     {t(`loyalty.status.${status}Help`)}

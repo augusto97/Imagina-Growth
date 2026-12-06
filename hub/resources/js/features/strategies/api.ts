@@ -7,7 +7,12 @@ import type {
     ActivateResponse,
     NeedsSetupError,
     PauseResponse,
+    PendingScreen,
+    PendingStepsResponse,
     PlanRequiredError,
+    SectionStrategiesResponse,
+    SectionStrategy,
+    StrategySection,
     StrategyCatalog,
     StrategyDetail,
     StrategyGoal,
@@ -23,6 +28,10 @@ import type {
 export const strategyKeys = {
     all: (ws: string) => ['ws', ws, 'strategies'] as const,
     detail: (ws: string, key: string) => ['ws', ws, 'strategies', key] as const,
+    /** Las sugeridas de una sección (0.20.0); fuera de `all` para no refrescarlas con cada catálogo. */
+    section: (ws: string, section: StrategySection) => ['ws', ws, 'section-strategies', section] as const,
+    /** Lo que le falta a cada estrategia prendida en una pantalla (0.20.0). */
+    steps: (ws: string, screen: PendingScreen) => ['ws', ws, 'strategy-steps', screen] as const,
 };
 
 const base = (ws: string) => `${wsPath(ws)}/strategies`;
@@ -62,6 +71,8 @@ function useInvalidate(ws: string) {
         void qc.invalidateQueries({ queryKey: ['ws', ws, 'home'] });
         void qc.invalidateQueries({ queryKey: ['ws', ws, 'onboarding'] });
         void qc.invalidateQueries({ queryKey: ['ws', ws, 'section-summary'] });
+        void qc.invalidateQueries({ queryKey: ['ws', ws, 'section-strategies'] });
+        void qc.invalidateQueries({ queryKey: ['ws', ws, 'strategy-steps'] });
         void qc.invalidateQueries({ queryKey: ['me'] });
     };
 }
@@ -80,6 +91,46 @@ export function usePauseStrategy(ws: string) {
     return useMutation({
         mutationFn: (key: StrategyKey) => api.post<PauseResponse>(`${base(ws)}/${encodeURIComponent(key)}/pause`),
         onSuccess: refresh,
+    });
+}
+
+/** Las estrategias que más ayudan en Conversaciones o Clientes (0.20.0, docs/diseno/enfoque-v3.md §2.2). */
+export function useSectionStrategies(ws: string, section: StrategySection, enabled = true) {
+    return useQuery({
+        queryKey: strategyKeys.section(ws, section),
+        queryFn: ({ signal }) => api.get<SectionStrategiesResponse>(`${wsPath(ws)}/sections/${section}/strategies`, signal),
+        staleTime: 30_000,
+        enabled,
+    });
+}
+
+/**
+ * «Ahora no» (por persona, 30 días; la guarda el servidor) y su «Deshacer». La tarjeta sale de la lista en el momento y
+ * la sección vuelve a pedir la suya: la siguiente del mismo puesto puede ocupar el lugar.
+ */
+export function useDismissSectionStrategy(ws: string, section: StrategySection) {
+    const qc = useQueryClient();
+    const key = strategyKeys.section(ws, section);
+    const path = (strategy: StrategyKey) => `${wsPath(ws)}/sections/${section}/strategies/${encodeURIComponent(strategy)}/dismiss`;
+    const refresh = () => void qc.invalidateQueries({ queryKey: key });
+    const dismiss = useMutation({
+        mutationFn: (strategy: StrategyKey) => api.post<{ until: string }>(path(strategy)),
+        onMutate: (strategy) => {
+            qc.setQueryData<SectionStrategiesResponse>(key, (old) => (old ? { ...old, data: old.data.filter((s) => s.key !== strategy) } : old));
+        },
+        onSettled: refresh,
+    });
+    const undo = useMutation({ mutationFn: (strategy: StrategyKey) => api.delete<unknown>(path(strategy)), onSettled: refresh });
+    return { dismiss, undo };
+}
+
+/** Lo que le falta a cada estrategia prendida que usa esta pantalla (0.20.0, docs/diseno/enfoque-v3.md §2.3). */
+export function usePendingSteps(ws: string, screen: PendingScreen, enabled = true) {
+    return useQuery({
+        queryKey: strategyKeys.steps(ws, screen),
+        queryFn: ({ signal }) => api.get<PendingStepsResponse>(`${wsPath(ws)}/strategies/pending-steps?screen=${screen}`, signal),
+        staleTime: 30_000,
+        enabled,
     });
 }
 
@@ -134,4 +185,12 @@ export function activationProblem(error: unknown): { kind: 'needs_setup'; body: 
         return { kind: 'plan_required', body: error.body as PlanRequiredError };
     }
     return null;
+}
+
+/**
+ * Las sugeridas que se muestran en la sección (hasta 2): solo las que la persona puede activar y nunca la misma que ya
+ * propone «Empieza por aquí» (`nextTo`, p. ej. `estrategias/payment_pending`).
+ */
+export function sectionSuggestions(data: readonly SectionStrategy[], abilities: readonly Ability[], nextTo: string | null): SectionStrategy[] {
+    return data.filter((s) => canManage(s, abilities) && nextTo !== `estrategias/${s.key}`).slice(0, 2);
 }

@@ -202,6 +202,48 @@ export interface StrategyDetail extends StrategySummary {
     currency: string;
 }
 
+/* Las estrategias dentro de las pantallas (0.20.0, docs/diseno/enfoque-v3.md §2.2 y §2.3). */
+
+/** Las secciones con estrategias sugeridas (`GET sections/{section}/strategies`). */
+export type StrategySection = 'conversations' | 'customers';
+
+/** El puesto de una sugerencia: seguimiento y cobro en Conversaciones; recompra y recuperar en Clientes. */
+export type SectionSlot = 'follow_up' | 'collect' | 'buy_again' | 'win_back';
+
+export interface SectionStrategy extends StrategySummary {
+    slot: SectionSlot;
+}
+
+/** Una por puesto, en orden, sin las prendidas, las de «Para hoy» ni las que la persona dejó para después. */
+export interface SectionStrategiesResponse {
+    section: StrategySection;
+    currency: string;
+    data: SectionStrategy[];
+}
+
+/** Las pantallas que muestran el paso pendiente (claves de `NavItem`; `App\Domain\Strategies\Queries\PendingSteps`). */
+export type PendingScreen = 'flows' | 'onsite' | 'loyalty' | 'referrals' | 'reviews' | 'watches' | 'quotes' | 'agent' | 'inbox' | 'measurement' | 'agenda' | 'leads';
+
+/**
+ * Lo que le falta a una estrategia prendida, ya en palabras: un problema (`problem`), un requisito (`requirement`) o
+ * un flujo de apoyo que no se pudo prender (`part`). `to` es la ruta relativa a /w/:ws donde se resuelve.
+ */
+export interface PendingStep {
+    strategy: StrategyKey;
+    name: string;
+    kind: 'problem' | 'requirement' | 'part';
+    code: string;
+    title: string;
+    action: string | null;
+    to: string | null;
+    tone: 'warning' | 'info';
+}
+
+export interface PendingStepsResponse {
+    screen: PendingScreen;
+    data: PendingStep[];
+}
+
 export interface StrategyGoalInfo {
     key: StrategyGoal;
     name: string;

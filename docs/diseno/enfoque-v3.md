@@ -66,6 +66,58 @@ usa (`StrategyCatalog` responde `tools` por estrategia) y «Fijar en el menú».
 (`/mensajes` y `/en-tu-web`) llevan a esa pestaña con su grupo. La lista de herramientas es una sola para el hub y la
 SPA (`Workspaces\Support\NavTools::KEYS` y `tests/fixtures/nav/tools.json`; las dos pruebas la revisan).
 
+### 2.2 Estrategias sugeridas en cada sección (0.20.0, competencia #13)
+
+En las páginas de entrada de Conversaciones y Clientes, debajo de las cifras, una franja discreta con 1 o 2 tarjetas
+compactas: la estrategia que más ayuda ahí, lo que hay en juego con los datos del negocio (la frase de su potencial o,
+si no hay, su promesa), «Activar» y «Ahora no». No es un banner: el título de la franja va en letra pequeña y las
+tarjetas no llevan color de marca.
+
+**Qué se sugiere** (`App\Domain\Strategies\Queries\SectionStrategies`, `GET sections/{section}/strategies`): cada
+sección tiene puestos y cada puesto, sus candidatas del catálogo en orden. Gana la primera que le sirve al negocio
+(tipo y vertical), está disponible o le falta configurar algo (`available`, `needs_setup`), no está en «Para hoy», la
+persona no la dejó para después y no ocupa ya otro puesto. Un puesto sin candidata no se muestra; sin ninguna, no hay
+franja.
+
+| Sección | Puesto | Candidatas, en orden |
+|---|---|---|
+| Conversaciones | Seguimiento (de quien no respondió) | `service_lead` · `quote_followup` · `ai_reactivate` |
+| Conversaciones | Cobrar lo pendiente | `payment_pending` · `abandoned_checkout` |
+| Clientes | Que vuelvan a comprar | `replenishment` · `second_purchase` · `periodic_service` · `services_reactivation` |
+| Clientes | Recuperar a quien se va | `winback` · `services_reactivation` · `lost_lead_revival` |
+
+- **Sin repetir «Para hoy»:** la misma lista que arma el Inicio (`HomeOverview::todayStrategies`, con los descartes de
+  esa persona), no una copia de sus reglas.
+- **«Ahora no»:** por persona y 30 días, guardado en el hub con el mismo mecanismo que «Para hoy» (`home_dismissals`,
+  clave `section:<sección>:<estrategia>`, `DismissTodayItem`): no hace falta una tabla nueva y funciona igual en el
+  celular y en la computadora. Descartarla en una sección no la quita de «Para hoy» ni de otra persona del equipo. Sale
+  con «Deshacer» (`toast.undo`), que la devuelve (`DELETE …/dismiss`).
+- **«Activar»** abre la hoja de la estrategia (`StrategySheet`) sin salir de la página.
+- **En la SPA** (`features/strategies/SectionStrategies.tsx`, montada en `SectionHomePage`): solo con el permiso de
+  estrategias (`manageMarketing`) y las que la persona puede activar (`canManage`); nunca la misma que ya propone
+  «Empieza por aquí»; espera las cifras de la sección para no saltar el diseño; con la sección bloqueada (sin web, sin
+  canal, fuera del plan) no sale.
+
+### 2.3 El paso pendiente dentro de cada herramienta (0.20.0, competencia #15)
+
+Con una estrategia prendida, la herramienta que usa (Automatizaciones, Popups y formularios, Puntos, Referidos,
+Reseñas, Avisos, Cotizador, el estudio del agente, Anuncios y conversiones, Leads, Agenda) muestra arriba lo que le
+falta: una línea («Recupera carritos abandonados: mientras Meta aprueba las plantillas, los mensajes salen por correo»)
+y el botón que lo resuelve («Ver plantillas»). Se ven dos; el resto, con «Ver N más».
+
+- **Sin reglas nuevas** (`App\Domain\Strategies\Queries\PendingSteps`, `GET strategies/pending-steps?screen=`): sale de
+  lo que ya calcula el catálogo (`StrategyCatalog::evaluate`), uno por estrategia y en este orden: un problema del
+  bloque prendido (canal caído, plantilla rechazada, web desconectada, IA apagada, el envío a los anuncios con error,
+  con su arreglo), un requisito que falta (los obligatorios primero) o un flujo de apoyo que no se pudo prender, con lo
+  que le falta. Lo que frena va antes que lo que conviene.
+- **Qué pantalla:** las herramientas de cada bloque (`NavTools::BLOCK_TOOLS`) más las de otras secciones (el agente,
+  anuncios, la agenda, los leads). La bandeja es un lienzo y no monta el aviso: lo de la asignación sale también en el
+  estudio del agente. La lista de pantallas es la misma en `PendingSteps::screens()` y en el tipo `PendingScreen` de la
+  SPA (una prueba la revisa).
+- **En la SPA:** `StrategyPendingSteps` (`features/strategies/PendingSteps.tsx`), que cada herramienta monta debajo de
+  su `PageHeader` con su clave: `<StrategyPendingSteps screen="flows" />`. Sin pasos o sin permiso de ver estrategias
+  (`viewDashboards`), no pinta nada.
+
 ---
 
 ## 3. Lo que no se usa no aparece
@@ -312,16 +364,15 @@ de esa tabla):
 | 10 | Plantilla del agente por oficio | Vendedor, recepcionista, asesor comercial y atención al cliente, con la recomendada por vertical (§5) |
 | 11 | «Probar el agente» visible | En el asistente (paso propio); el estudio ya tenía «Pruébalo» y no se tocó (lo cambian las versiones del estudio) |
 | 12 | Descartar «Para hoy» con motivo, 30 días | De un toque, con «Deshacer» (§4.2) |
+| 13 | Estrategias sugeridas según la sección | 0.20.0: franja en Conversaciones y Clientes, sin repetir «Para hoy», con «Ahora no» por persona (§2.2) |
 | 14 | Estrategias con flecha frente al mes anterior | En «Tus estrategias» del Inicio |
+| 15 | Paso pendiente dentro de la herramienta | 0.20.0: arriba de cada herramienta, lo que le falta a cada estrategia prendida con su botón (§2.3) |
 | 16 | Lo que frena ventas, arriba del Inicio | `alerts`: WhatsApp caído, plantillas rechazadas, tope de IA (§4.2) |
 | Transversal | «Deshacer» en lugar de confirmar; esqueletos con retraso; atajo a la vista | `toast.undo` (descartar en «Para hoy»; la bandeja desde la 0.19.0); `Delayed` (`components/ui/skeleton.tsx`: el esqueleto sale solo si la carga pasa de 200 ms) en el Inicio; el atajo junto a la acción (G B en «Abrir la bandeja») |
 
 **Para después:**
-- **#13 Estrategias sugeridas según la sección** (chats en Conversaciones, recompra en Clientes): necesita decidir qué
-  estrategia va en cada página de entrada sin repetir «Para hoy»; queda para la 0.16.0.
-- **#15 Paso pendiente resaltado dentro de la herramienta de una estrategia activada:** hoy lo pendiente se ve en la
-  hoja de la estrategia y en «Para hoy»; resaltarlo dentro de cada herramienta toca pantallas de otros módulos.
 - ~~**#6 completo** (QR y el chat de prueba entrando en vivo)~~: hecho en la 0.20.0 (§5), con consultas cada pocos
   segundos en lugar del tiempo real, que el asistente no abre.
 - ~~**El aviso en la app del menú nuevo**~~: hecho en la 0.20.0 (§3.1).
-- De #17 en adelante son de la 0.16.0 a la 0.18.0 (bandeja, estudio y calidad).
+- De #17 en adelante son de la 0.16.0 a la 0.19.0 (bandeja, estudio y calidad), ya hechas.
+- Queda por decidir con clientes reales si la primera vez recomienda 2 o 3 estrategias ([`validacion-clientes.md`](../validacion-clientes.md)).

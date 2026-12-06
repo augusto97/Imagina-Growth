@@ -10,6 +10,7 @@ import { ConversionsTab } from './ConversionsTab';
 import { ProgramTab } from './ProgramTab';
 import { ReferralsTab } from './ReferralsTab';
 import { ReportTab } from './ReportTab';
+import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const TABS = ['resumen', 'referidos', 'afiliados', 'comisiones', 'programa'] as const;
 type Tab = (typeof TABS)[number];
@@ -30,6 +31,7 @@ export function ReferralsPage() {
     return (
         <>
             <PageHeader title={t('referrals.title')} description={t('referrals.description')} />
+            <StrategyPendingSteps screen="referrals" />
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList>
                     {TABS.map((key) => (
