@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * «Correr todos», «Correr este caso» y «Probar antes de publicar» (0.18.0, inteligencia.md §6.14): arma la corrida y
+ * «Correr todos», «Correr este caso» y «Probar antes de publicar» (0.18.0, inteligencia.md §6.15): arma la corrida y
  * encola un trabajo por caso en la cola `ai` (`RunAgentTestCaseJob`). Topes: `igr-ai.tests.max_cases` casos por corrida
  * y `igr-ai.tests.daily_runs` corridas al día por espacio de trabajo; el gasto va a `ai_usage` y respeta el tope mensual.
  */

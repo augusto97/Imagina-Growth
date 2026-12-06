@@ -63,7 +63,7 @@ Route::get('agent/config', [AgentConfigController::class, 'show']);
 Route::post('agent/config/publish', [AgentConfigController::class, 'publish'])->middleware('throttle:30,1');
 Route::post('agent/config/discard', [AgentConfigController::class, 'discard'])->middleware('throttle:30,1');
 Route::post('agent/instructions/review', [AgentConfigController::class, 'reviewInstructions'])->middleware('throttle:10,1');
-// Historial (0.18.0, inteligencia.md §6.14): las versiones, lo que trae cada una, «Volver a esta versión» y «Deshacer».
+// Historial (0.18.0, inteligencia.md §6.15): las versiones, lo que trae cada una, «Volver a esta versión» y «Deshacer».
 $agv = 'agv_[0-9A-Z]{26}';
 Route::get('agent/config/versions', [AgentConfigController::class, 'versions']);
 Route::get('agent/config/versions/{version}', [AgentConfigController::class, 'version'])->where('version', $agv);

@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
- * La calidad de los chats (0.18.0, inteligencia.md §6.14): «Desempeño» (nota con su tendencia, lo que resolvió la IA, la
+ * La calidad de los chats (0.18.0, inteligencia.md §6.15): «Desempeño» (nota con su tendencia, lo que resolvió la IA, la
  * distribución, los peores chats y los temas), «Qué cambió esta semana» y «Por revisar» → «Experiencia» (los chats con
  * nota baja y el mensaje donde se torció, para enseñar una regla, convertir en procedimiento, guardar como caso de
  * prueba o descartar). Ver: `ws.useInbox`; «Experiencia» y unir temas: `ws.manageInbox`. Rutas en routes/api/agent.php.

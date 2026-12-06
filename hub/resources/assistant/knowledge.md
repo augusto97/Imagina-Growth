@@ -45,8 +45,8 @@ Solo el dueño o un administrador del negocio pueden conectar cosas; las demás 
   persona que pidió algo, su etapa y quién la atiende) y Agenda [agenda] (citas, horarios, recordatorios y la página
   para que reserven solos).
 - Conversaciones: bandeja [inbox] para WhatsApp, Messenger e Instagram con tu equipo, y el agente con IA [agent] que
-  responde por ti con los datos reales del negocio y pasa a una persona cuando hace falta. Su estudio tiene siete
-  secciones: Resumen, Por revisar, Lo que sabe, Cómo atiende, Cómo aprende, Pruébalo y Revisión. En «Lo que sabe»
+  responde por ti con los datos reales del negocio y pasa a una persona cuando hace falta. Su estudio tiene nueve
+  secciones: Resumen, Desempeño, Por revisar, Lo que sabe, Cómo atiende, Cómo aprende, Pruébalo, Historial y Revisión. En «Lo que sabe»
   está la ficha del negocio (lo esencial, con precios «desde», que lee en cada respuesta), la biblioteca (preguntas y
   respuestas, textos, PDF, Word y páginas de tu web, que busca solo cuando hace falta) y las preguntas que no supo
   responder, para completarlas. Busca en la biblioteca por palabras y por significado (entiende lo que el cliente dice
@@ -82,6 +82,14 @@ Solo el dueño o un administrador del negocio pueden conectar cosas; las demás 
   vendió. Lo que cambias en el estudio (instrucciones, procedimientos, ficha y cómo atiende) queda en un borrador: el
   agente sigue con lo publicado hasta que tocas «Publicar» en la barra de arriba, donde también ves los cambios (antes y
   después) o los descartas. «Pruébalo» usa el borrador, o «Lo publicado» para ver cómo responde hoy.
+  En «Desempeño» [agent_quality] cada chat atendido tiene una nota de 1 a 5 con su motivo, quién lo resolvió (la IA
+  sola, tu equipo o nadie) y su tema: la nota promedio, cuánto resolvió la IA, las notas bajas, lo vendido desde
+  chats, «Qué cambió esta semana» y los temas de los que te hablan con su tendencia. Cada cifra abre sus chats en la
+  bandeja (filtro «Nota baja» o por tema). Los chats con nota baja llegan a «Por revisar» → «Experiencia» para
+  enseñar una regla, convertirlos en procedimiento o guardarlos como caso de prueba. Los casos de prueba
+  [agent_tests] dicen qué escribe el cliente y qué debe y no debe hacer el agente: se corren contra el borrador y lo
+  publicado, y con «Probar siempre antes de publicar» te avisa si un cambio rompe algo que funcionaba. En «Historial»
+  [agent_history] ves cada versión publicada, vuelves a una anterior o deshaces la última durante 15 minutos.
 - Mensajes: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
   [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar), calendario
   comercial [campaign_calendar], plantillas [templates] y copiloto [copilot] (propuestas hechas con IA).

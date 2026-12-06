@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /**
- * Un tema de las conversaciones (0.18.0, inteligencia.md §6.14): «Costo del envío», «Cambio de talla». Lo pone la IA al
+ * Un tema de las conversaciones (0.18.0, inteligencia.md §6.15): «Costo del envío», «Cambio de talla». Lo pone la IA al
  * calificar cada chat, reutilizando los que ya existen; los que se escriben parecido se unen solos (`slug`) y el dueño
  * puede unir dos (`merged_into_id`). Sin datos de clientes: es una etiqueta del negocio.
  *

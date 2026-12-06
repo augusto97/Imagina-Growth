@@ -15,7 +15,7 @@ import type { ConversationDetail } from './types';
 const TestCaseDialog = lazy(() => import('@/features/agent/TestCases').then((m) => ({ default: m.TestCaseDialog })));
 
 /**
- * La nota del chat (0.18.0, inteligencia.md §6.14) con su motivo y su tema, y «Guardar como caso de prueba» (quien
+ * La nota del chat (0.18.0, inteligencia.md §6.15) con su motivo y su tema, y «Guardar como caso de prueba» (quien
  * administra la bandeja): la IA arma el caso con lo que escribió el cliente, sin sus datos, y se revisa antes de guardar.
  */
 export function ChatQuality({ c }: { c: ConversationDetail }) {

@@ -33,7 +33,7 @@ import { SectionHeader, StudioCard } from './Studio';
 import { TestCaseDialog } from './TestCases';
 
 /*
- * «Desempeño» (0.18.0, #37, inteligencia.md §6.14): la nota de 1 a 5 de cada chat terminado, quién lo resolvió, cómo
+ * «Desempeño» (0.18.0, #37, inteligencia.md §6.15): la nota de 1 a 5 de cada chat terminado, quién lo resolvió, cómo
  * quedó el cliente y de qué se habló. Cada cifra lleva a sus chats en la bandeja; «Experiencia» (en «Por revisar») junta
  * los que salieron mal para enseñar una regla, hacer un procedimiento o guardar un caso de prueba.
  */

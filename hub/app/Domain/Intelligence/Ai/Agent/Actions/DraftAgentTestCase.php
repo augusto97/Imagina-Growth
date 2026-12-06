@@ -26,7 +26,7 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * De dónde salen los casos de prueba además de escribirlos a mano (0.18.0, inteligencia.md §6.14):
+ * De dónde salen los casos de prueba además de escribirlos a mano (0.18.0, inteligencia.md §6.15):
  *
  * - `fromChat`: «Guardar como caso de prueba» en la bandeja, en la revisión de un turno y en «Por revisar» →
  *   «Experiencia». Toma los últimos mensajes del cliente (hasta el que se marcó, si hay) sin correos, teléfonos ni su

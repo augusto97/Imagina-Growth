@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * La calificación de un tramo de un chat (0.18.0, inteligencia.md §6.14): nota de 1 a 5 con su motivo en una línea
+ * La calificación de un tramo de un chat (0.18.0, inteligencia.md §6.15): nota de 1 a 5 con su motivo en una línea
  * (cifrado), si se resolvió (la IA sola, con el equipo, sin resolver), el sentimiento, el tema y el mensaje donde se
  * torció. El resultado de negocio (`outcome`: venta, cita o lead) sale de los datos, no de la IA. `latest` es la más nueva
  * del chat (la que muestra la bandeja). Una nota baja queda `review_status = pending` en «Por revisar» → «Experiencia».

@@ -7,7 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Lote 0.18.0 «Calidad medible» (inteligencia.md §6.14, modulos.md M11).
+ * Lote 0.18.0 «Calidad medible» (inteligencia.md §6.15, modulos.md M11).
  *
  * - `ai_agent_settings.quality`: calificar cada chat (prendido de fábrica), probar siempre antes de publicar y el tope
  *   mensual de chats calificados (vacío: el del plan o `igr-ai.quality.monthly_scores`).

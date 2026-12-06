@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * Califica un tramo de un chat (0.18.0, función `conversation_quality`, económica; inteligencia.md §6.14). Se llama
+ * Califica un tramo de un chat (0.18.0, función `conversation_quality`, económica; inteligencia.md §6.15). Se llama
  * cuando el chat se cerró o lleva `igr-ai.quality.quiet_hours` en calma (`igr:agent:score`). La IA lee el tramo sin datos
  * personales (sin correos, teléfonos ni el nombre del cliente) y devuelve una nota de 1 a 5 con su motivo en una línea,
  * si se resolvió (la IA sola, con el equipo o sin resolver), el sentimiento del cliente, el tema (reutiliza los que ya

@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Borrador y publicar (0.17.0, inteligencia.md §6.13): lo que falta publicar («Antes / Después»), «Publicar», «Descartar
- * cambios», las últimas versiones y «Revisar» las instrucciones del borrador. El historial (0.18.0, §6.14): todas las
+ * cambios», las últimas versiones y «Revisar» las instrucciones del borrador. El historial (0.18.0, §6.15): todas las
  * versiones con lo que cambió en cada una, lo que trae una frente a lo publicado, «Volver a esta versión» y «Deshacer».
  * Rutas en routes/api/agent.php.
  */

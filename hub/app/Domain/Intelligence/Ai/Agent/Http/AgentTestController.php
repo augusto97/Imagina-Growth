@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
- * Casos de prueba y simulaciones del agente (0.18.0, inteligencia.md §6.14, modulos.md M11 «Calidad»): la lista con su
+ * Casos de prueba y simulaciones del agente (0.18.0, inteligencia.md §6.15, modulos.md M11 «Calidad»): la lista con su
  * último resultado, crear a mano o desde un chat real o «Pruébalo», los que sugiere la IA, correr uno, todos o «Probar
  * antes de publicar» (lo publicado contra el borrador, con las regresiones) y la opción «Probar siempre antes de
  * publicar». Ver: `ws.useInbox`; cambiar y correr: `ws.manageInbox`. Rutas en routes/api/agent.php.

@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  * borrador: encender o apagar el agente, su modo, cómo aprende, la biblioteca, las reglas aprendidas y lo que se aprueba
  * en «Por revisar» (preguntas y propuestas).
  *
- * Historial (0.18.0, inteligencia.md §6.14): `restore()` carga una versión en el borrador («Volver a esta versión»), `undo()`
+ * Historial (0.18.0, inteligencia.md §6.15): `restore()` carga una versión en el borrador («Volver a esta versión»), `undo()`
  * vuelve a la anterior como una publicación nueva («Deshacer», solo justo después de publicar) y `diff()` compara dos
  * fotos con la forma de `changes()`. Cada versión guarda de dónde salió (`source`: publish, restore o undo).
  */

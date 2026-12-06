@@ -12,7 +12,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * «Qué cambió esta semana» en los chats (0.18.0, función `conversation_trends`, económica; inteligencia.md §6.14): dos o
+ * «Qué cambió esta semana» en los chats (0.18.0, función `conversation_trends`, económica; inteligencia.md §6.15): dos o
  * tres frases con lo que más cambió (temas que subieron o aparecieron, la nota, lo que resolvió la IA) y qué revisar.
  * **Solo con cifras de los hechos** (`NarrativeWriter`: se corrige una vez y si no, el texto sin IA con los mismos
  * hechos). Va en «Desempeño» (una vez al día por negocio, en caché) y en el correo del lunes.

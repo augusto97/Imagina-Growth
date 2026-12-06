@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * Un caso de prueba del agente (0.18.0, inteligencia.md §6.14): lo que escribe el cliente (uno o varios mensajes), la
+ * Un caso de prueba del agente (0.18.0, inteligencia.md §6.15): lo que escribe el cliente (uno o varios mensajes), la
  * situación en la que se prueba, las frases de éxito en palabras («Debe…» / «No debe…») que juzga la IA y lo que se
  * verifica sin IA (si pasa el chat a una persona, qué procedimiento abre, qué herramientas usa). Los sugeridos por la IA
  * llegan `suggested` y no corren hasta que el dueño los acepta. Mensajes y frases van cifrados.

@@ -12,7 +12,7 @@ use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use Throwable;
 
 /**
- * El juez de los casos de prueba (0.18.0, función `agent_test_judge`, grupo `main`; inteligencia.md §6.14): lee la
+ * El juez de los casos de prueba (0.18.0, función `agent_test_judge`, grupo `main`; inteligencia.md §6.15): lee la
  * conversación simulada y decide, frase por frase («Debe…» / «No debe…»), si el agente cumplió, con un motivo corto.
  * Salida estructurada. Lo que se revisa sin IA (traspaso, procedimiento, herramientas, cifras) lo hace `RunAgentTestCase`.
  * El motivo solo puede citar cifras de la conversación o de las frases (`NumberValidator`); si no, queda sin motivo.

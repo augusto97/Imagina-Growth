@@ -16,7 +16,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * La calidad de la atención (0.18.0, «Desempeño» del estudio y el correo del lunes; inteligencia.md §6.14), con las
+ * La calidad de la atención (0.18.0, «Desempeño» del estudio y el correo del lunes; inteligencia.md §6.15), con las
  * calificaciones de `ScoreConversation`: la nota promedio con su tendencia, cuánto resolvió la IA sola, la distribución,
  * los peores chats (solo los que la persona puede abrir) y los temas con su cambio frente a la semana anterior. Todo en
  * consultas agrupadas, nunca una por fila.

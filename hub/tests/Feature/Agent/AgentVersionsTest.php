@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /*
- * 0.18.0 «Calidad medible» (inteligencia.md §6.14): el historial de versiones del agente. Cada publicación con quién,
+ * 0.18.0 «Calidad medible» (inteligencia.md §6.15): el historial de versiones del agente. Cada publicación con quién,
  * cuándo y lo que cambió en palabras; lo que trae una versión frente a lo publicado; «Volver a esta versión» la carga en
  * el borrador; «Deshacer» justo después de publicar vuelve a la anterior como una publicación nueva. Todo por AgentConfig.
  */

@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
 /*
- * 0.18.0 «Calidad medible» (inteligencia.md §6.14): casos de prueba del agente. Se crean a mano, desde un chat real o
+ * 0.18.0 «Calidad medible» (inteligencia.md §6.15): casos de prueba del agente. Se crean a mano, desde un chat real o
  * desde «Pruébalo», o los sugiere la IA; corren en cola contra el borrador o lo publicado con SalesAgent::sandbox, los
  * revisa un juez con IA frase por frase más lo exacto (traspaso, procedimiento, herramientas, cifras), y «Probar antes de
  * publicar» compara lo publicado con el borrador y marca las regresiones. Con topes por corrida y por día.

@@ -30,7 +30,7 @@ use Illuminate\Support\Str;
 require_once __DIR__.'/../Bookings/BookingFixtures.php';
 
 /*
- * 0.18.0 «Calidad medible» (inteligencia.md §6.14): la IA califica cada chat que se cerró o quedó en calma (nota de 1 a 5,
+ * 0.18.0 «Calidad medible» (inteligencia.md §6.15): la IA califica cada chat que se cerró o quedó en calma (nota de 1 a 5,
  * motivo, si se resolvió y quién, sentimiento, tema y el mensaje donde se torció) sin datos personales; el resultado de
  * negocio sale de los datos. «Desempeño», los temas, «Qué cambió esta semana», el filtro «Nota baja» de la bandeja,
  * «Experiencia» en «Por revisar», el correo del lunes y la privacidad.

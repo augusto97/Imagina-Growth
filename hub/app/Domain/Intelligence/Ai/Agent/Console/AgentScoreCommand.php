@@ -16,7 +16,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 
 /**
- * Cada 15 minutos (0.18.0, inteligencia.md §6.14): en los espacios con «Calificar mis chats» encendido, busca los chats
+ * Cada 15 minutos (0.18.0, inteligencia.md §6.15): en los espacios con «Calificar mis chats» encendido, busca los chats
  * de clientes que se cerraron o llevan `igr-ai.quality.quiet_hours` en calma con mensajes nuevos desde su última
  * calificación (con al menos un mensaje del cliente y una respuesta, de los últimos `lookback_days`), y encola
  * `ScoreConversationJob` por cada uno, hasta `batch` por vuelta y sin pasar el tope del mes.

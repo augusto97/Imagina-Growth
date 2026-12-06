@@ -1,5 +1,5 @@
 /*
- * Calidad medible (0.18.0, inteligencia.md §6.14): tipos y lógica pura del historial de versiones, los casos de prueba,
+ * Calidad medible (0.18.0, inteligencia.md §6.15): tipos y lógica pura del historial de versiones, los casos de prueba,
  * la nota de cada chat, los temas y «Experiencia». Sin React: se prueba en quality.test.ts.
  */
 import type { ConfigChange, DraftSummary } from './procedures';

@@ -14,7 +14,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Crear, cambiar y borrar casos de prueba del agente (0.18.0, inteligencia.md §6.14). Un caso necesita al menos una frase
+ * Crear, cambiar y borrar casos de prueba del agente (0.18.0, inteligencia.md §6.15). Un caso necesita al menos una frase
  * de éxito («Debe…» / «No debe…») o algo que se revise exacto (traspaso, procedimiento o herramientas): si no, siempre
  * pasaría. Tope de casos guardados: `igr-ai.tests.max_saved`. Los sugeridos por la IA se aceptan (`active`) o se
  * descartan (se borran).

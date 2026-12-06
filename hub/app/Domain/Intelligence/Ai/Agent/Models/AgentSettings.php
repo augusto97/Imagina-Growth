@@ -252,7 +252,7 @@ class AgentSettings extends Model
     }
 
     /**
-     * Calidad medible (0.18.0, inteligencia.md §6.14), con los valores por defecto: calificar los chats (encendido) y
+     * Calidad medible (0.18.0, inteligencia.md §6.15), con los valores por defecto: calificar los chats (encendido) y
      * correr los casos de prueba antes de cada publicación (apagado). Se guarda al instante, fuera del borrador.
      *
      * @return array{score_chats: bool, test_before_publish: bool}

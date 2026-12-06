@@ -11,7 +11,7 @@ use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Workspaces\Models\Workspace;
 
 /**
- * Corre un caso de prueba contra el borrador o lo publicado (0.18.0, inteligencia.md §6.14): simula la conversación con
+ * Corre un caso de prueba contra el borrador o lo publicado (0.18.0, inteligencia.md §6.15): simula la conversación con
  * `SalesAgent::sandbox` (cada mensaje del cliente, la respuesta del agente y el siguiente; se detiene si pasa el chat a
  * una persona), revisa sin IA lo que se puede revisar exacto (traspaso, procedimiento abierto, herramientas usadas y que
  * `ReplyGuard` no marcara cifras sin respaldo) y le pide al juez (`JudgeAgentTest`) las frases «Debe…» / «No debe…».

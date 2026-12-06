@@ -151,7 +151,7 @@ $config['procedures'] = [
 ];
 
 /*
- * Calidad medible (0.18.0, inteligencia.md §6.14):
+ * Calidad medible (0.18.0, inteligencia.md §6.15):
  * - `agent_test_judge` juzga cada frase de éxito de un caso de prueba («Debe…» / «No debe…») con su motivo, y
  *   `agent_test_suggest` propone casos desde la ficha, los procedimientos y los temas frecuentes (sin datos de clientes).
  *   Grupo principal: razonan sobre la conversación entera.

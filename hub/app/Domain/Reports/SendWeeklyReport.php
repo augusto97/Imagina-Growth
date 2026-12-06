@@ -82,7 +82,7 @@ final class SendWeeklyReport
     }
 
     /**
-     * Los chats calificados de la semana (0.18.0, inteligencia.md §6.14): la nota, lo que resolvió la IA, los temas y lo
+     * Los chats calificados de la semana (0.18.0, inteligencia.md §6.15): la nota, lo que resolvió la IA, los temas y lo
      * que cambió, escrito solo con cifras de los hechos. Null si no hubo chats calificados.
      *
      * @return array<string, mixed>|null

@@ -10,7 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Los temas de las conversaciones (0.18.0, inteligencia.md §6.14). La IA nombra el tema de cada chat al calificarlo y
+ * Los temas de las conversaciones (0.18.0, inteligencia.md §6.15). La IA nombra el tema de cada chat al calificarlo y
  * ve los que ya existen para reutilizarlos; aquí se reconoce el mismo tema escrito parecido («Costos de envío» =
  * «costo del envío», por `ConversationTopic::slugOf`, o uno muy parecido) y, con el tope de temas lleno, el nuevo cae
  * en el más parecido. El dueño puede unir dos (`merge`): los chats del tema unido pasan al otro.
