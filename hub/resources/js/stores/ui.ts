@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { syncSystemBars } from '@/lib/systemBars';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -46,8 +47,9 @@ export const useUi = create<UiState>()(
     ),
 );
 
-/** Aplica la clase .dark a <html> según la preferencia y el sistema. */
+/** Aplica la clase .dark a <html> según la preferencia y el sistema, y el mismo fondo a las barras del celular. */
 export function applyTheme(theme: ThemePreference): void {
     const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.classList.toggle('dark', dark);
+    syncSystemBars(dark);
 }

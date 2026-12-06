@@ -1,4 +1,7 @@
-/* PWA de la bandeja: manifiesto y service worker (notificaciones push). Sin tocar el HTML compartido: se agregan al abrir la bandeja. */
+/*
+ * PWA de la bandeja: manifiesto y service worker (notificaciones push), que se agregan al abrir la bandeja. El color de
+ * las barras del celular (`theme-color`) es el del fondo de la app y lo pone `lib/systemBars.ts` con el tema.
+ */
 
 export function installPwa(): void {
     if (typeof document === 'undefined') return;
@@ -7,12 +10,6 @@ export function installPwa(): void {
         link.rel = 'manifest';
         link.href = '/inbox.webmanifest';
         document.head.appendChild(link);
-    }
-    if (!document.querySelector('meta[name="theme-color"]')) {
-        const meta = document.createElement('meta');
-        meta.name = 'theme-color';
-        meta.content = '#4f46e5';
-        document.head.appendChild(meta);
     }
     if ('serviceWorker' in navigator && window.isSecureContext) {
         void navigator.serviceWorker.register('/inbox-sw.js', { scope: '/' }).catch(() => undefined);
