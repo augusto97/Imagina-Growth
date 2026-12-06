@@ -77,12 +77,6 @@ export interface AskAnswer {
     created_at: string | null;
 }
 
-export interface ProfileSummary {
-    text: string;
-    source: AiSource;
-    generated_at: string;
-}
-
 export interface ReviewSummary {
     available: boolean;
     summary: string | null;
@@ -100,7 +94,6 @@ const keys = {
     history: (ws: string) => ['ws', ws, 'ai', 'ask'] as const,
     saved: (ws: string) => ['ws', ws, 'ai', 'saved'] as const,
     run: (ws: string, id: string) => ['ws', ws, 'ai', 'run', id] as const,
-    profile: (ws: string, contact: string) => ['ws', ws, 'ai', 'profile', contact] as const,
     reviews: (ws: string, product: string) => ['ws', ws, 'ai', 'reviews', product] as const,
 };
 
@@ -183,15 +176,6 @@ export function useRunSaved(ws: string, id: string) {
     return useQuery({
         queryKey: keys.run(ws, id),
         queryFn: async ({ signal }) => (await api.get<{ id: string; result: AskResult }>(`${wsPath(ws)}/ai/ask/${encodeURIComponent(id)}/run`, signal)).result,
-    });
-}
-
-export function useProfileSummary(ws: string, contactId: string, enabled: boolean) {
-    return useQuery({
-        queryKey: keys.profile(ws, contactId),
-        enabled,
-        staleTime: 5 * 60_000,
-        queryFn: ({ signal }) => api.get<ProfileSummary>(`${wsPath(ws)}/contacts/${encodeURIComponent(contactId)}/ai-summary`, signal),
     });
 }
 

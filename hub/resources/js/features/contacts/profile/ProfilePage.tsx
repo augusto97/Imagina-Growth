@@ -15,7 +15,6 @@ import { toast } from '@/stores/toast';
 import { ConfirmDeleteDialog } from '@/features/privacy/ConfirmDeleteDialog';
 import { ExportDialog } from '@/features/privacy/ExportDialog';
 import { useRunDataRequest } from '@/features/privacy/api';
-import { ProfileSummaryCard } from '@/features/intelligence/ProfileSummaryCard';
 import { ContactLeadCard, useCreateContactLead } from '@/features/leads/ContactLeadCard';
 import { ContactLoyaltyTab } from '@/features/loyalty/ContactLoyaltyTab';
 import { useQuery } from '@tanstack/react-query';
@@ -23,6 +22,7 @@ import { segmentsQuery } from '@/features/segments/api';
 import { useContactAbilities } from '../abilities';
 import { useContactProfile, useContactServices } from '../api';
 import { useBusiness } from '../business';
+import { HighlightsCard } from '../HighlightsCard';
 import { errorMessage } from '../errors';
 import { timelineGroupsFor } from '../labels';
 import { AddToGroupDialog } from '../list/AddToGroupDialog';
@@ -240,7 +240,7 @@ export function ProfilePage() {
                         ))}
                     </TabsList>
                     <TabsContent value="resumen" className="igr:space-y-4">
-                        {!desktop && !business.servicesOnly ? <ProfileSummaryCard contactId={p.id} /> : null}
+                        {!desktop ? <HighlightsCard source={{ kind: 'contact', id: p.id }} /> : null}
                         {!desktop ? leadCard : null}
                         <SummaryTab profile={p} servicesOnly={business.servicesOnly} services={services.data} />
                     </TabsContent>
@@ -289,8 +289,8 @@ export function ProfilePage() {
                 </Tabs>
                 {desktop ? (
                     <aside className="igr:space-y-4" aria-label={t('contacts.profile.aside')}>
-                        {/* El resumen con IA habla de compras: sin tienda lo reemplaza el proceso (lead) de la persona. */}
-                        {business.servicesOnly ? null : <ProfileSummaryCard contactId={p.id} />}
+                        {/* Destacados (0.19.0): los mismos seis datos y el resumen de 3 líneas que en el chat; sin tienda, los de servicios. */}
+                        <HighlightsCard source={{ kind: 'contact', id: p.id }} />
                         {leadCard}
                         <NotesPanel contactId={p.id} />
                         <Timeline contactId={p.id} available={timelineGroups} />

@@ -61,7 +61,10 @@
             "agent_test_judge": "Juez de los casos de prueba",
             "agent_test_suggest": "Casos de prueba sugeridos",
             "conversation_quality": "Calificación de los chats",
-            "conversation_trends": "Qué cambió esta semana en los chats"
+            "conversation_trends": "Qué cambió esta semana en los chats",
+            "inbox_rewrite": "«Mejorar» en el chat",
+            "inbox_recap": "Resumen de chats largos",
+            "contact_fields": "Datos del contacto desde el chat"
         },
         "usage": {
             "title": "Uso de IA este mes",

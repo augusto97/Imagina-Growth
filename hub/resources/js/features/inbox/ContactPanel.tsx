@@ -14,7 +14,9 @@ import { QualificationCard } from '@/features/leads/QualificationCard';
 import { temperatureTone } from '@/features/leads/logic';
 import { errorMessage } from '@/features/contacts/errors';
 import { toast } from '@/stores/toast';
+import { HighlightsCard } from '@/features/contacts/HighlightsCard';
 import { useContactPanel, useConversationActions, useForgetAiMemory } from './api';
+import { ContactSuggestions } from './Premium';
 import { initials, newClientId, sellsOnline } from './lib';
 import { RenameContact } from './RenameContact';
 import type { AiMemory, PanelLead } from './types';
@@ -96,6 +98,9 @@ export function ContactPanel({ id }: { id: string }) {
                     </Badge>
                 ) : null}
             </div>
+            {/* 0.19.0: lo que la persona contó en el chat para guardar en su ficha, y los destacados del perfil. */}
+            <ContactSuggestions conversationId={id} />
+            <HighlightsCard source={{ kind: 'chat', id }} compact />
             {d.lead ? <LeadSection lead={d.lead} /> : null}
             {d.ai_memory ? <AiMemorySection id={id} memory={d.ai_memory} /> : null}
             {store ? (

@@ -85,7 +85,7 @@ export function ForToday({ home, base, className }: { home: Pick<Home, 'today' |
         dismiss.mutate(
             { item, reason },
             {
-                onSuccess: () => toast.undoable(t('home.today.dismiss.done', { context: reason }), t('home.today.dismiss.undo'), () => undo.mutate(item)),
+                onSuccess: () => toast.undo(t('home.today.dismiss.done', { context: reason }), t('home.today.dismiss.undo'), () => undo.mutate(item)),
                 onError: () => toast.error(t('home.today.dismiss.failed')),
             },
         );

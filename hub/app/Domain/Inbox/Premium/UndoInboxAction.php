@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Inbox\Premium;
+
+use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Actions\UpdateConversation;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Workspaces\Models\User;
+use App\Support\Ids\PrefixedId;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+/**
+ * «Deshacer» en lugar de confirmar (0.19.0, competencia-experiencia.md §3 #29): cerrar, asignar y devolver a la IA se
+ * hacen en el momento y el aviso ofrece deshacer durante 5 segundos. Deshacer vuelve al valor de antes **solo si el chat
+ * sigue como lo dejó esa acción** (`expect`): si otra persona ya lo cambió, no pisa su cambio (`UndoConflict`, 409).
+ *
+ * La revisión y el cambio van en una transacción con el chat bloqueado (`lockForUpdate`), así dos «Deshacer» o un
+ * «Deshacer» y otro cambio al mismo tiempo no se cruzan.
+ */
+final class UndoInboxAction
+{
+    public const KINDS = ['status', 'assignee', 'ai_mode'];
+
+    public function __construct(private readonly UpdateConversation $update, private readonly AssignConversation $assign) {}
+
+    /**
+     * @param  string  $kind  `status`, `assignee` o `ai_mode` (`KINDS`)
+     * @param  string|null  $expect  el valor que dejó la acción (para `assignee`, el id público de la persona o null)
+     * @param  string|null  $restore  el valor de antes
+     *
+     * @throws UndoConflict si el chat ya no está como lo dejó la acción
+     * @throws InvalidArgumentException si el valor de antes no es válido
+     */
+    public function handle(Conversation $conversation, string $kind, ?string $expect, ?string $restore, string $actor): Conversation
+    {
+        return DB::transaction(function () use ($conversation, $kind, $expect, $restore, $actor): Conversation {
+            /** @var Conversation $c */
+            $c = Conversation::query()->whereKey($conversation->id)->lockForUpdate()->firstOrFail();
+            match ($kind) {
+                'status' => $this->status($c, $expect, $restore, $actor),
+                'assignee' => $this->assignee($c, $expect, $restore, $actor),
+                'ai_mode' => $this->aiMode($c, $expect, $restore, $actor),
+                default => throw new InvalidArgumentException(__('No se puede deshacer esa acción.')),
+            };
+
+            return $c;
+        });
+    }
+
+    private function status(Conversation $c, ?string $expect, ?string $restore, string $actor): void
+    {
+        if ($c->status !== $expect) {
+            throw new UndoConflict;
+        }
+        if ($restore === null || ! in_array($restore, UpdateConversation::STATUSES, true)) {
+            throw new InvalidArgumentException(__('Estado no válido.'));
+        }
+        $this->update->status($c, $restore, $actor);
+    }
+
+    private function assignee(Conversation $c, ?string $expect, ?string $restore, string $actor): void
+    {
+        $expected = $expect !== null ? PrefixedId::decode(User::ID_PREFIX, $expect) : null;
+        if ($c->assignee_id !== $expected) {
+            throw new UndoConflict;
+        }
+        $previous = $restore !== null ? PrefixedId::decode(User::ID_PREFIX, $restore) : null;
+        if ($restore !== null && $previous === null) {
+            throw new InvalidArgumentException(__('Esa persona no atiende la bandeja de este espacio de trabajo.'));
+        }
+        // Un agente solo puede soltar el chat o quedárselo; devolverlo a otra persona es de quien ve todo.
+        if ($previous !== null && $previous !== $actor && ! InboxAccess::seesAll()) {
+            abort(403);
+        }
+        $this->assign->assign($c, $previous, $actor);
+    }
+
+    private function aiMode(Conversation $c, ?string $expect, ?string $restore, string $actor): void
+    {
+        if ($c->ai_mode !== $expect) {
+            throw new UndoConflict;
+        }
+        if ($restore === null || ! in_array($restore, UpdateConversation::AI_MODES, true)) {
+            throw new InvalidArgumentException(__('Modo de IA no válido.'));
+        }
+        $this->update->aiMode($c, $restore, $actor);
+    }
+}

@@ -12,6 +12,10 @@ namespace App\Domain\Inbox\Push;
  */
 interface PushNotifier
 {
-    /** @return int suscripciones a las que se envió */
-    public function notify(string $workspaceId, string $userId, string $title, string $url): int;
+    /**
+     * @param  list<array{action: string, title: string}>  $actions  botones del aviso (0.19.0: «Tomar» y «Responder»
+     *                                                               en un chat); cada uno abre `url` con `?accion=<action>`
+     * @return int suscripciones a las que se envió
+     */
+    public function notify(string $workspaceId, string $userId, string $title, string $url, array $actions = []): int;
 }

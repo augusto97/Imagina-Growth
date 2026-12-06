@@ -46,6 +46,9 @@ const FEATURES = [
     'agent_test_suggest',
     'conversation_quality',
     'conversation_trends',
+    'inbox_rewrite',
+    'inbox_recap',
+    'contact_fields',
 ];
 const REASONS = ['numbers', 'disabled', 'budget', 'provider', 'refusal', 'invalid'];
 

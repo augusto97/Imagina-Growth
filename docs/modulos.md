@@ -101,6 +101,13 @@
 - **Quién es para el negocio (lote 0.4.2):** cada contacto puede marcarse como cliente, familia o amigo (`personal`), del equipo (`team`) o proveedor (`supplier`) (`contacts.relationship`, quién y cuándo; auditoría `contact.relationship_changed`). La regla vive en un solo lugar, `ContactRelationship::isBusiness()`: sin marcar o cliente es negocio. Lo que no es negocio **no crea leads desde los chats**, el agente con IA no le responde ni sugiere, **no recibe marketing** (`SendPolicy` lo niega con `not_customer`; los mensajes transaccionales y de servicio sí salen) y no cuenta en las métricas de la bandeja ni como lead. Marcarlo saca del embudo sus leads abiertos sin contarlos como perdidos (`DismissLead`, auditoría `lead.dismissed`). Se marca con un clic en el perfil («¿Quién es?», con la insignia en el encabezado), desde la bandeja y desde el lead (M11, M18), y en lote: las personas elegidas en la lista («Marcar como…») o una lista de números pegada («Marcar números»; se normalizan con el país del negocio, nunca se crea un contacto y se cuentan aparte los que no son contactos o no parecen teléfonos). API: `PUT contacts/{id}/relationship {relationship|null}` y `POST contacts/relationship {relationship, contact_ids?|phones?}`; lo puede hacer quien edita contactos, atiende la bandeja o trabaja los leads (el rol agente, solo sobre los contactos que ve). Un formulario, una cotización, una cita o un lead de anuncio de alguien marcado sí crean lead: son pedidos explícitos.
 - **Tipos de contacto propios (0.11.0):** además de los cuatro de siempre, quien administra el espacio de trabajo (`manageWorkspace`) crea hasta 20 tipos propios desde el mismo «¿Quién es?» («Crear un tipo…», «Administrar tipos…»): distribuidor, aliado, exalumno… Cada uno tiene nombre, ícono (de una lista fija) y **cuatro opciones**: *cuenta como cliente o lead* (sus chats se pueden volver leads, cuentan en las métricas y van a la bandeja normal; apagado, se tratan como los personales: su lead abierto sale del embudo al marcarlo y sus chats van a «No son clientes»), *recibe marketing* (apagado, `SendPolicy` lo niega con `not_customer`), *la IA le responde* (respuestas, sugerencias y seguimientos) y *se asigna y avisa al equipo*. Se crea con «Como un cliente» o «Como alguien personal» y cada interruptor se ajusta. Las de fábrica no cambian: cliente con todo encendido; familia, equipo y proveedor con todo apagado. La clave (`c_` + 10 letras) se guarda en `contacts.relationship` y no cambia; cambiar las opciones rige desde ya para todos sus contactos (sin sacar del embudo leads que ya tenían) y borrar el tipo los deja sin marcar. `ContactRelationship` sigue siendo la única regla (`flags()`, `keysWithout($opción)`, caché de 10 minutos por espacio de trabajo que se renueva al guardar). El clasificador lee el nombre del tipo, no su clave. Ver los tipos: quien marca contactos. API: `GET contacts/relationship-types` (de fábrica y propios, con sus opciones, cuántos contactos tienen, `can_manage`, `max` e `icons`), `POST contacts/relationship-types`, `PATCH|DELETE contacts/relationship-types/{c_…}` (auditoría `contact.relationship_type_created|updated|deleted`).
 
+- **Destacados (0.19.0, inteligencia.md §6.16):** arriba del perfil (al lado en el escritorio), seis datos que dicen
+  quién es sin abrir pestañas. En una tienda: cuánto ha comprado, la última compra, la próxima compra esperada, el riesgo
+  de irse, los puntos y cómo llegó. Con servicios: en qué va, el valor del negocio, la próxima cita, el interés, cómo
+  llegó y el último contacto. Debajo, el resumen de 3 líneas con «Regenerar» (reemplaza al resumen con IA de la Fase 4).
+  Es la misma tarjeta del perfil del chat. La línea de tiempo pliega tres o más eventos del sistema seguidos del mismo
+  día (grupos, automatizaciones, entregas y lecturas).
+
 **Estado (rediseño v2, Clientes → Personas):** la lista (`ContactList`) filtra también por grupo de clientes (`segment`) y por la temperatura del lead abierto (`temperature`), trae los canales con consentimiento de marketing de cada fila y, con `services=1`, su lead abierto (etapa en palabras, temperatura, valor) y su próxima cita. Acciones masivas con los mismos filtros: `GET contacts/export` (CSV, `exportContacts`, auditoría `contacts.exported`) y `POST contacts/group` (agrega a un grupo fijo existente o crea uno; `manageMarketing`, auditoría `segment.members_added`), para las elegidas (hasta 500) o para todas las que cumplen los filtros (hasta 50.000). El perfil suma su conversación más reciente de la bandeja (el botón «Escribir»), el grupo `servicios` en la línea de tiempo y, en negocios de servicios, `GET services/contacts/{id}` con sus leads, citas y cotizaciones.
 
 ---
@@ -561,6 +568,36 @@
   - **Por revisar → Experiencia:** los chats con nota baja, con el motivo y el mensaje donde se torció, para «Enseñar una regla», «Convertir en procedimiento», «Guardar como caso de prueba» o «Descartar».
   - **En la bandeja:** la lista marca los chats con nota baja y filtra por «Nota baja (1–2)» y por tema (un chip que se quita); el chat muestra su nota, su tema y el motivo, con «Guardar como caso de prueba».
   - Quien no administra la bandeja ve «Desempeño» sin los ajustes; los casos, el historial y «Experiencia» son de quien la administra.
+
+- **Bandeja premium (0.19.0, inteligencia.md §6.16, competencia-experiencia.md §3 #17 a #30):**
+  - **Atajos:** J y K (siguiente y anterior), R responder, N nota interna, A asignármelo, T tomar el chat, I devolver a la
+    IA, S en espera, E cerrar, ⌘J (Ctrl+J) sugerir la respuesta con IA y «?» la hoja de atajos. No actúan mientras se
+    escribe (salvo ⌘J) ni con un diálogo o un menú abiertos. La tecla se ve en los menús de estado y de asignación y en
+    el título de «Tomar el chat» y «Devolver a la IA».
+  - **⌘K en un chat:** las acciones de ese chat van primero («Chat con Laura»: responder, nota, sugerir, asignármelo,
+    tomar, devolver a la IA, en espera y cerrar), cada una con su tecla.
+  - **Deshacer en lugar de confirmar:** cerrar o poner en espera, asignar (también quitar la asignación) y devolver a la
+    IA se hacen en el momento y el aviso ofrece «Deshacer» durante 5 s, con una barra que se vacía. Deshacer solo vuelve
+    atrás si nadie más cambió el chat; si alguien lo cambió, dice «No se deshizo: alguien más ya cambió este chat».
+  - **Quién más está:** en la lista, quién tiene abierto cada chat; en el chat, sus iniciales arriba y, sobre el editor,
+    «Ana también tiene abierto este chat» o «Ana está escribiendo en este chat: espera para no responder dos veces». Es
+    un aviso, no un bloqueo.
+  - **Celular:** deslizar un chat a la derecha lo cierra y a la izquierda te lo asigna (con «Deshacer»); mantener
+    presionado un mensaje del cliente pide la sugerencia de la IA para ese mensaje; el aviso del celular trae «Tomar» y
+    «Responder», que abren el chat y lo hacen.
+  - **«Mejorar»** junto a «Sugerir»: más cercano, más corto o con la ortografía corregida, sin cambiar precios, fechas ni
+    enlaces. El texto nuevo queda en el editor y «Deshacer» devuelve el tuyo.
+  - **«En resumen»** arriba de un chat largo (30 mensajes o más) o que se retoma después de 6 horas en calma: qué quiere
+    el cliente y en qué va. Se cierra con la X.
+  - **Datos que contó en el chat** (perfil del chat): nombre, correo, ciudad, cumpleaños (con año) y empresa que faltan
+    en su ficha, cada uno con la frase que lo dice y si vino de una nota de voz, con «Guardar» o «Descartar». Nunca
+    cédula, NIT, teléfonos ni direcciones.
+  - **Destacados:** los mismos seis datos y el resumen de 3 líneas con «Regenerar» en el perfil del chat y en el del
+    contacto (M03).
+  - **Eventos del sistema plegados:** tres o más seguidos el mismo día (asignaciones, estados, cambios de la IA) se ven
+    como «3 eventos del sistema»; un toque los abre y «Ocultar» los vuelve a plegar.
+  - **Rápida:** los chats de al lado (J/K) y el que tiene el puntero encima se precargan. En «Métricas», «Qué tan rápida
+    se siente la bandeja» mide en ese dispositivo abrir un chat, cambiar de chat y ver tu mensaje enviado contra 100 ms.
 
 **Escucha, ve y cobra (0.16.0, inteligencia.md §6.13):**
 - **Notas de voz:** la transcripción va dentro de la burbuja, plegada con la duración («Transcripción · 0:42»); mientras

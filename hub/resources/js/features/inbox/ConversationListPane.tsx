@@ -18,6 +18,7 @@ import { RelationshipBadge } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, hasLimits, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import type { ListFilters } from './api';
 import { ChannelIcon } from './ChannelIcon';
+import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { initials, previewKind, waitingMinutes } from './lib';
 import type { ConversationList, ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
 
@@ -96,12 +97,15 @@ export function ConversationListPane({
     list,
     filters,
     onFiltersChange,
+    extras = {},
 }: {
     selected: string | undefined;
     onSelect: (id: string) => void;
     list: UseQueryResult<ConversationList>;
     filters: ListFilters;
     onFiltersChange: Dispatch<SetStateAction<ListFilters>>;
+    /** 0.19.0: deslizar con el dedo y precargar al pasar el puntero. */
+    extras?: RowExtras;
 }) {
     const { t } = useTranslation();
     const [search, setSearch] = useState(filters.q);
@@ -254,7 +258,9 @@ export function ConversationListPane({
                     <ul aria-label={t('inbox.list.title')} className="igr:divide-y">
                         {list.data.data.map((c) => (
                             <li key={c.id}>
-                                <Row c={c} selected={selected === c.id} onSelect={onSelect} />
+                                <SwipeRow c={c} extras={extras}>
+                                    <Row c={c} selected={selected === c.id} onSelect={onSelect} />
+                                </SwipeRow>
                             </li>
                         ))}
                     </ul>
@@ -308,6 +314,7 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                             <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('inbox.ai.assistLong')} />
                         )
                     ) : null}
+                    <RowViewers id={c.id} />
                     <span className={cn('igr:shrink-0 igr:text-[11px] igr:tabular-nums', unread ? 'igr:font-medium igr:text-primary' : 'igr:text-muted-foreground')}>
                         {formatRelative(c.last_message_at, workspace.locale)}
                     </span>

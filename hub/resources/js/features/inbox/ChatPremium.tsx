@@ -1,0 +1,146 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { type LucideIcon, Bot, CheckCircle2, Clock, Hand, MessageSquareText, Sparkles, StickyNote, UserCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
+import { useMe } from '@/api/queries';
+import { type ContextCommand, useScreenCommands } from '@/components/layout/commandContext';
+import { useWorkspace } from '@/hooks/useWorkspace';
+import { toast } from '@/stores/toast';
+import { errorMessage } from '@/features/contacts/errors';
+import { inboxKeys, useConversationActions } from './api';
+import { type ComposerCommand, sendToComposer, useComposerCommands } from './chatBus';
+import { useChatPresenceChannel } from './chatPresence';
+import type { SwipeAction } from './gestures';
+import { aiChatState, OPTIMISTIC_PREFIX } from './lib';
+import type { RowExtras } from './ListRowExtras';
+import { perfEnd, perfStart } from './perf';
+import { ShortcutSheet } from './Premium';
+import { prefetchConversation } from './premiumApi';
+import { type InboxShortcut, type ShortcutHandlers, neighborOf, shortcutOf, useInboxShortcuts } from './shortcuts';
+import type { ChatMessage, ConversationDetail, ConversationSummary } from './types';
+import { useListActions, useUndoableActions } from './undo';
+
+/*
+ * Lo que la 0.19.0 conecta en la bandeja sin agrandar `InboxPage`, `ChatPane` ni `Composer` (competencia-experiencia.md
+ * §3 #17, #18, #24, #29 y #30): los atajos, ⌘K del chat, las acciones de los avisos del celular, la presencia, la
+ * precarga y la medición contra los 100 ms.
+ */
+
+/** La página: J/K, «?», presencia, precarga de los vecinos, medir abrir y cambiar de chat, y los gestos de la lista. */
+export function useInboxPremium(conversation: string | undefined, rows: readonly ConversationSummary[] | undefined, navigateTo: (id: string | null) => void, active: boolean) {
+    const { workspace } = useWorkspace();
+    const qc = useQueryClient();
+    const me = useMe().data?.user.id;
+    const [help, setHelp] = useState(false);
+    const listActions = useListActions(me);
+    useChatPresenceChannel(workspace.id, conversation ?? null, active);
+
+    const open = (id: string | null) => {
+        if (id && id !== conversation) perfStart(qc.getQueryData(inboxKeys.detail(workspace.id, id)) ? 'switch' : 'open', id);
+        navigateTo(id);
+    };
+    const ids = rows?.map((r) => r.id) ?? [];
+    const step = (delta: 1 | -1) => {
+        const next = neighborOf(ids, conversation, delta);
+        if (next) open(next);
+    };
+    useInboxShortcuts({ next: () => step(1), previous: () => step(-1), help: () => setHelp(true) }, active);
+
+    // Los chats de al lado quedan en la caché: J/K y el siguiente toque abren sin esperar.
+    const index = conversation ? ids.indexOf(conversation) : -1;
+    const before = index > 0 ? ids[index - 1] : undefined;
+    const after = index >= 0 ? ids[index + 1] : undefined;
+    useEffect(() => {
+        if (!active) return;
+        for (const id of [after, before]) if (id) prefetchConversation(qc, workspace.id, id);
+    }, [qc, workspace.id, after, before, active]);
+
+    const extras: RowExtras = {
+        onSwipe: (c: ConversationSummary, action: SwipeAction) => (action === 'close' ? listActions.close(c) : listActions.assignMe(c)),
+        onPrefetch: (id: string) => prefetchConversation(qc, workspace.id, id),
+    };
+    return { open, extras, sheet: <ShortcutSheet open={help} onOpenChange={setHelp} /> };
+}
+
+const COMMAND_ICONS: Partial<Record<InboxShortcut, LucideIcon>> = {
+    reply: MessageSquareText,
+    note: StickyNote,
+    suggest: Sparkles,
+    assignMe: UserCheck,
+    take: Hand,
+    giveBack: Bot,
+    pending: Clock,
+    close: CheckCircle2,
+};
+
+/**
+ * El chat abierto: sus atajos, sus acciones primero en ⌘K, lo que pide un aviso del celular (`?accion=tomar|responder`)
+ * y el fin de la medición al abrirlo. No pinta nada; va después del editor para que el editor ya escuche sus órdenes.
+ */
+export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationDetail; agentOn: boolean; canSuggest: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const me = useMe().data?.user.id;
+    const undoable = useUndoableActions(c, me);
+    const actions = useConversationActions(workspace.id, c.id);
+    const [params, setParams] = useSearchParams();
+    const state = aiChatState(c, agentOn);
+    const fail = (e: unknown) => toast.error(errorMessage(e, t));
+
+    const run: ShortcutHandlers = {
+        reply: () => void sendToComposer(c.id, 'reply'),
+        note: () => void sendToComposer(c.id, 'note'),
+        suggest: canSuggest ? () => void sendToComposer(c.id, 'suggest') : undefined,
+        assignMe: me && c.assignee?.id !== me ? () => undoable.assign(me) : undefined,
+        take: state === 'auto' || (state === 'handoff' && c.assignee?.id !== me) ? () => actions.take.mutate(undefined, { onError: fail }) : undefined,
+        giveBack: agentOn && state !== 'auto' && state !== 'agent_off' ? () => undoable.setAiMode('auto') : undefined,
+        pending: c.status !== 'pending' ? () => undoable.setStatus('pending') : undefined,
+        close: c.status !== 'closed' ? () => undoable.setStatus('closed') : undefined,
+    };
+    useInboxShortcuts(run);
+
+    const commands: ContextCommand[] = [];
+    for (const [action, icon] of Object.entries(COMMAND_ICONS) as [InboxShortcut, LucideIcon][]) {
+        const fn = run[action];
+        if (fn) commands.push({ id: action, label: t(`inbox.shortcuts.actions.${action}`), icon, keys: shortcutOf(action), run: fn });
+    }
+    useScreenCommands({ owner: `chat:${c.id}`, title: t('inbox.shortcuts.chatCommands', { name: c.contact?.name ?? t('inbox.unknownContact') }), commands });
+
+    // El aviso del celular abre el chat con lo que se tocó: «Tomar» o «Responder».
+    const accion = params.get('accion');
+    const latest = useRef({ run, params, setParams });
+    useEffect(() => {
+        latest.current = { run, params, setParams };
+    });
+    useEffect(() => {
+        if (accion === null) return;
+        const { run: now, params: current, setParams: set } = latest.current;
+        if (accion === 'tomar') (now.take ?? now.assignMe)?.();
+        if (accion === 'responder') now.reply?.();
+        const next = new URLSearchParams(current);
+        next.delete('accion');
+        set(next, { replace: true });
+    }, [accion]);
+
+    const ready = c.id;
+    useEffect(() => perfEnd(ready), [ready]);
+    return null;
+}
+
+/**
+ * El editor: escucha R, N y ⌘J (también desde ⌘K y los avisos) y termina la medición de un envío cuando el mensaje ya
+ * se ve en el chat.
+ */
+export function useComposerPremium(c: ConversationDetail, on: Record<ComposerCommand, () => void>) {
+    useComposerCommands(c.id, (command) => on[command]());
+    const messages: readonly ChatMessage[] = c.messages;
+    useEffect(() => {
+        for (const m of messages) if (m.id.startsWith(OPTIMISTIC_PREFIX)) perfEnd(m.id.slice(OPTIMISTIC_PREFIX.length));
+    }, [messages]);
+}
+
+/** Empieza a medir un envío de texto (el mensaje se ve en el chat antes de que el servidor lo confirme). */
+export function startSendPerf(clientId: string): void {
+    perfStart('send', clientId);
+}

@@ -62,6 +62,16 @@ export function eventGroup(event: string): TimelineGroup {
     return GROUP_BY_PREFIX.find(([prefix]) => event.startsWith(prefix))?.[1] ?? 'navegacion';
 }
 
+/**
+ * Eventos del sistema (0.19.0): los que pone la plataforma y no la persona (entró a un grupo o a una automatización, se
+ * identificó, se entregó o leyó un mensaje). Tres o más seguidos se pliegan en la actividad (`lib/fold.ts`).
+ */
+const SYSTEM_EVENTS = ['segment.', 'flow.', 'identify', 'message.delivered', 'message.read'];
+
+export function isSystemEvent(event: string): boolean {
+    return SYSTEM_EVENTS.some((prefix) => event.startsWith(prefix));
+}
+
 /** Clave plana del evento para i18n: `order.status_changed` → `order_status_changed`. */
 export function eventKey(event: string): string {
     return event.replace(/[^a-z0-9]+/gi, '_');

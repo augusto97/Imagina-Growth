@@ -944,6 +944,59 @@
                 "cancel": "Cancelar",
                 "close": "Cerrar"
             }
+        },
+        "highlights": {
+            "title": "Destacados",
+            "noRecap": "Todavía no hay suficiente para un resumen.",
+            "byAi": "Resumen con IA",
+            "withoutAi": "Resumen sin IA",
+            "regenerate": "Regenerar",
+            "error": "No se pudo cargar el resumen. Intenta de nuevo en un momento.",
+            "none": "—",
+            "emptyHelp": "Aparecen a medida que la persona compra, conversa o agenda.",
+            "labels": {
+                "value": "Ha comprado",
+                "last_order": "Última compra",
+                "next_order": "Próxima compra",
+                "churn": "Riesgo de irse",
+                "loyalty": "Puntos",
+                "origin": "Cómo llegó",
+                "lead_stage": "En qué va",
+                "lead_value": "Valor del negocio",
+                "next_appointment": "Próxima cita",
+                "temperature": "Interés",
+                "last_contact": "Último contacto"
+            },
+            "values": {
+                "value_one": "{{amount}} en {{count}} pedido",
+                "value_other": "{{amount}} en {{count}} pedidos",
+                "today": "Hoy",
+                "daysAgo_one": "Hace {{count}} día",
+                "daysAgo_other": "Hace {{count}} días",
+                "overdue": "Debió volver el {{date}}",
+                "expected": "Cerca del {{date}}",
+                "churn_low": "Bajo",
+                "churn_medium": "Medio",
+                "churn_high": "Alto",
+                "points_one": "{{count}} punto",
+                "points_other": "{{count}} puntos",
+                "pointsTier_one": "{{count}} punto · {{tier}}",
+                "pointsTier_other": "{{count}} puntos · {{tier}}",
+                "said": "Dijo: {{channel}}",
+                "campaign": "{{channel}} · {{campaign}}",
+                "channel": "{{channel}}",
+                "stage": "{{stage}}",
+                "stageService": "{{stage}} · {{service}}",
+                "amount": "{{amount}}",
+                "appointment": "{{date}}",
+                "appointmentService": "{{date}} · {{service}}",
+                "temp_hot": "Caliente",
+                "temp_warm": "Tibio",
+                "temp_cold": "Frío",
+                "tempScore_hot": "Caliente · {{score}}",
+                "tempScore_warm": "Tibio · {{score}}",
+                "tempScore_cold": "Frío · {{score}}"
+            }
         }
     }
 }

@@ -280,7 +280,7 @@ de esa tabla):
 | 12 | Descartar «Para hoy» con motivo, 30 días | De un toque, con «Deshacer» (§4.2) |
 | 14 | Estrategias con flecha frente al mes anterior | En «Tus estrategias» del Inicio |
 | 16 | Lo que frena ventas, arriba del Inicio | `alerts`: WhatsApp caído, plantillas rechazadas, tope de IA (§4.2) |
-| Transversal | «Deshacer» en lugar de confirmar; esqueletos con retraso; atajo a la vista | `toast.undoable` (descartar en «Para hoy»); `Delayed` (`components/ui/skeleton.tsx`: el esqueleto sale solo si la carga pasa de 200 ms) en el Inicio; el atajo junto a la acción (G B en «Abrir la bandeja») |
+| Transversal | «Deshacer» en lugar de confirmar; esqueletos con retraso; atajo a la vista | `toast.undo` (descartar en «Para hoy»; la bandeja desde la 0.19.0); `Delayed` (`components/ui/skeleton.tsx`: el esqueleto sale solo si la carga pasa de 200 ms) en el Inicio; el atajo junto a la acción (G B en «Abrir la bandeja») |
 
 **Para después:**
 - **#13 Estrategias sugeridas según la sección** (chats en Conversaciones, recompra en Clientes): necesita decidir qué

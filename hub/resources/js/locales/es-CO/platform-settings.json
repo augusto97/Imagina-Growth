@@ -489,6 +489,30 @@
                 "feature_conversation_trends_effort": {
                     "label": "Esfuerzo: Qué cambió esta semana",
                     "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_inbox_rewrite_model": {
+                    "label": "Modelo: «Mejorar» en el chat",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_inbox_rewrite_effort": {
+                    "label": "Esfuerzo: «Mejorar» en el chat",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_inbox_recap_model": {
+                    "label": "Modelo: Resumen de chats largos",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_inbox_recap_effort": {
+                    "label": "Esfuerzo: Resumen de chats largos",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_contact_fields_model": {
+                    "label": "Modelo: Datos del contacto desde el chat",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_contact_fields_effort": {
+                    "label": "Esfuerzo: Datos del contacto desde el chat",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
             "security": {
@@ -980,6 +1004,18 @@
                 "conversation_trends": {
                     "name": "Qué cambió esta semana",
                     "help": "Resume en palabras cómo se movieron las notas y los temas de tus chats, solo con las cifras ya calculadas."
+                },
+                "inbox_rewrite": {
+                    "name": "«Mejorar» en el chat",
+                    "help": "Reescribe lo que vas a enviar más cercano, más corto o corregido, sin cambiar precios, fechas ni enlaces. Solo cuando alguien lo pide."
+                },
+                "inbox_recap": {
+                    "name": "Resumen de chats largos",
+                    "help": "Al abrir un chat de 30 mensajes o más, o uno que se retoma después de horas, dice en dos líneas qué quiere el cliente y en qué quedó."
+                },
+                "contact_fields": {
+                    "name": "Datos del contacto desde el chat",
+                    "help": "Propone el nombre, la ciudad, el cumpleaños y la empresa que el cliente dijo en el chat o en una nota de voz. Nada se guarda sin «Guardar»."
                 }
             },
             "advanced": {

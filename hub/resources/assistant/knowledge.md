@@ -122,6 +122,16 @@ siempre.
   [agent_tests] dicen qué escribe el cliente y qué debe y no debe hacer el agente: se corren contra el borrador y lo
   publicado, y con «Probar siempre antes de publicar» te avisa si un cambio rompe algo que funcionaba. En «Historial»
   [agent_history] ves cada versión publicada, vuelves a una anterior o deshaces la última durante 15 minutos.
+  La bandeja tiene atajos (J y K para moverte, R responder, N nota, A asignármelo, T tomar, I devolver a la IA, S en
+  espera, E cerrar, ⌘J sugerir con IA; «?» los muestra) y ⌘K muestra primero las acciones del chat abierto. Cerrar,
+  asignar y devolver a la IA no piden confirmación: el aviso trae «Deshacer» por 5 segundos. Ves quién más tiene abierto
+  un chat o está escribiendo en él. En el celular, desliza un chat a la derecha para cerrarlo o a la izquierda para
+  asignártelo y mantén presionado un mensaje para que la IA sugiera la respuesta; los avisos traen «Tomar» y
+  «Responder». «Mejorar», junto a «Sugerir», deja tu texto más cercano, más corto o corregido sin cambiar precios ni
+  enlaces. Un chat largo o retomado muestra «En resumen» (qué quiere y en qué va). En el perfil del chat, «Datos que
+  contó en el chat» propone nombre, correo, ciudad, cumpleaños y empresa con «Guardar» o «Descartar» (nunca cédula ni
+  NIT), y «Destacados» muestra seis datos y un resumen de 3 líneas con «Regenerar», igual que en el perfil del contacto
+  [contacts]. En «Métricas» [inbox] ves qué tan rápida se siente la bandeja en tu dispositivo.
 - Dentro de Estrategias, mensajes automáticos y campañas: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
   [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar), calendario
   comercial [campaign_calendar], plantillas [templates] y copiloto [copilot] (propuestas hechas con IA).

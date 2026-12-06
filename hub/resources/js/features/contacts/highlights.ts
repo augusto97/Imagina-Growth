@@ -1,0 +1,133 @@
+/*
+ * «Destacados» del contacto (0.19.0, competencia-experiencia.md §3 #27): seis datos y un resumen de 3 líneas, iguales en
+ * el perfil del contacto y en el chat. Las cifras salen del hub (`ContactHighlights`, `ContactRecap`); aquí solo se
+ * decide cómo se dicen.
+ */
+
+export type HighlightKey =
+    | 'value'
+    | 'last_order'
+    | 'next_order'
+    | 'churn'
+    | 'loyalty'
+    | 'origin'
+    | 'lead_stage'
+    | 'lead_value'
+    | 'next_appointment'
+    | 'temperature'
+    | 'last_contact';
+
+export interface HighlightItem {
+    key: HighlightKey;
+    value: Record<string, unknown> | null;
+}
+
+export interface ContactHighlightsData {
+    kind: 'store' | 'services';
+    items: HighlightItem[];
+}
+
+export interface ContactRecapData {
+    lines: string[];
+    source: 'ai' | 'fallback';
+    generated_at: string | null;
+    kind: 'store' | 'services';
+}
+
+export type HighlightTone = 'default' | 'success' | 'warning' | 'danger';
+
+/** Cómo se dice un dato: la llave del texto (bajo `contacts.highlights.values`) con sus valores, y el tono. */
+export interface HighlightView {
+    key: HighlightKey;
+    text: string | null;
+    values: Record<string, string | number>;
+    tone: HighlightTone;
+}
+
+export interface HighlightFormat {
+    money: (amount: string) => string;
+    date: (iso: string) => string;
+    dateTime: (iso: string) => string;
+    /** El nombre de un canal de origen (o null si no lo conoce). */
+    channel: (channel: string) => string;
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+
+export function highlightView(item: HighlightItem, f: HighlightFormat): HighlightView {
+    const v = item.value;
+    const none: HighlightView = { key: item.key, text: null, values: {}, tone: 'default' };
+    if (v === null) return none;
+    switch (item.key) {
+        case 'value': {
+            const amount = str(v.amount) ?? '0';
+            const orders = num(v.orders) ?? 0;
+            return { key: item.key, text: 'value', values: { amount: f.money(amount), count: orders }, tone: 'default' };
+        }
+        case 'last_order':
+        case 'last_contact': {
+            const days = num(v.days);
+            const date = str(v.date);
+            if (days === null || date === null) return none;
+            return { key: item.key, text: days === 0 ? 'today' : 'daysAgo', values: { count: days, date: f.date(date) }, tone: 'default' };
+        }
+        case 'next_order': {
+            const date = str(v.date);
+            if (date === null) return none;
+            return v.overdue === true
+                ? { key: item.key, text: 'overdue', values: { date: f.date(date) }, tone: 'warning' }
+                : { key: item.key, text: 'expected', values: { date: f.date(date) }, tone: 'default' };
+        }
+        case 'churn': {
+            const band = str(v.band);
+            if (band === null) return none;
+            return { key: item.key, text: `churn_${band}`, values: {}, tone: band === 'high' ? 'danger' : band === 'medium' ? 'warning' : 'success' };
+        }
+        case 'loyalty': {
+            const points = num(v.points) ?? 0;
+            const tier = str(v.tier);
+            return { key: item.key, text: tier ? 'pointsTier' : 'points', values: { count: points, tier: tier ?? '' }, tone: 'default' };
+        }
+        case 'origin': {
+            const channel = str(v.channel);
+            if (channel === null) return none;
+            const campaign = str(v.campaign);
+            const said = channel.startsWith('hdyhau:') ? channel.slice('hdyhau:'.length) : null;
+            const name = said ?? f.channel(channel);
+            return { key: item.key, text: said ? 'said' : campaign ? 'campaign' : 'channel', values: { channel: name, campaign: campaign ?? '' }, tone: 'default' };
+        }
+        case 'lead_stage': {
+            const label = str(v.label) ?? str(v.stage);
+            if (label === null) return none;
+            const service = str(v.service);
+            return { key: item.key, text: service ? 'stageService' : 'stage', values: { stage: label, service: service ?? '' }, tone: v.open === false ? 'default' : 'success' };
+        }
+        case 'lead_value': {
+            const amount = str(v.amount);
+            return amount === null ? none : { key: item.key, text: 'amount', values: { amount: f.money(amount) }, tone: 'default' };
+        }
+        case 'next_appointment': {
+            const at = str(v.starts_at);
+            if (at === null) return none;
+            const service = str(v.service);
+            return { key: item.key, text: service ? 'appointmentService' : 'appointment', values: { date: f.dateTime(at), service: service ?? '' }, tone: 'default' };
+        }
+        case 'temperature': {
+            const temperature = str(v.temperature);
+            if (temperature === null) return none;
+            const score = num(v.score);
+            return {
+                key: item.key,
+                text: score === null ? `temp_${temperature}` : `tempScore_${temperature}`,
+                values: { score: score ?? 0 },
+                tone: temperature === 'hot' ? 'danger' : temperature === 'warm' ? 'warning' : 'default',
+            };
+        }
+    }
+}
+
+/** ¿Hay algo que mostrar? (con todo vacío, la tarjeta dice que aún no hay datos). */
+export function hasHighlights(data: ContactHighlightsData | undefined): boolean {
+    return (data?.items ?? []).some((i) => i.value !== null);
+}

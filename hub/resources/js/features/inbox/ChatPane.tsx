@@ -27,6 +27,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useMe } from '@/api/queries';
+import { isMacPlatform } from '@/components/layout/Sidebar';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -49,9 +50,13 @@ import { inboxKeys, useConversation, useConversationActions, useInboxAgents } fr
 import { ChannelBadge } from './ChannelIcon';
 import { ChatMessages } from './ChatMessages';
 import { ChatQuality } from './ChatQuality';
+import { ChatPremiumBridge } from './ChatPremium';
 import { Composer } from './Composer';
 import { type AiChatState, aiChatState, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
 import { PrefsDialog } from './PrefsDialog';
+import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
+import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
+import { useUndoableActions } from './undo';
 import { RenameContact } from './RenameContact';
 import type { AiMode, AiSuggestion, ContactPanelData, ConversationDetail, ConversationStatus } from './types';
 
@@ -126,10 +131,12 @@ export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: ()
                     <AiBar c={c} agentOn={agentOn} />
                 </>
             )}
+            <ChatRecapCard conversationId={c.id} />
             <div className="igr:relative igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
                 <ChatMessages c={c} onSuggest={canSuggest ? suggestFor : undefined} suggestingId={actions.suggest.isPending ? (actions.suggest.variables ?? null) : null} />
             </div>
             <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />
+            <ChatPremiumBridge c={c} agentOn={agentOn} canSuggest={canSuggest} />
             <PrefsDialog open={prefsOpen} onOpenChange={setPrefsOpen} initialTab="look" />
         </div>
     );
@@ -139,6 +146,8 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const actions = useConversationActions(workspace.id, c.id);
+    const me = useMe().data?.user.id;
+    const undoable = useUndoableActions(c, me);
     // Si el perfil del contacto ya se cargó, se sabe si tiene un lead abierto (marcarlo como personal lo saca del embudo).
     const panel = useQueryClient().getQueryData<ContactPanelData>(inboxKeys.panel(workspace.id, c.id));
     const joined = c.labels.join(', ');
@@ -178,8 +187,9 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
                         {sellsOnline(workspace) ? <HeaderCart conversationId={c.id} /> : null}
                     </div>
                 </div>
+                <ChatViewers conversationId={c.id} me={me} />
                 <AssigneeMenu c={c} />
-                <StatusMenu value={c.status} onChange={(status) => actions.update.mutate({ status }, { onError: fail })} />
+                <StatusMenu value={c.status} onChange={undoable.setStatus} />
                 <Button
                     size="icon"
                     variant={tools ? 'secondary' : 'ghost'}
@@ -248,9 +258,9 @@ function AssigneeMenu({ c }: { c: ConversationDetail }) {
     const seesAll = useCan('viewAllContacts');
     const me = useMe().data?.user.id;
     const agents = useInboxAgents(workspace.id);
-    const actions = useConversationActions(workspace.id, c.id);
-    const fail = (e: unknown) => toast.error(errorMessage(e, t));
-    const assign = (id: string | null) => actions.assign.mutate(id, { onError: fail });
+    // Asignar se hace en el momento y el aviso ofrece «Deshacer» (0.19.0).
+    const undoable = useUndoableActions(c, me);
+    const assign = (id: string | null, name?: string | null) => undoable.assign(id, name);
     const list = agents.data?.data ?? [];
     return (
         <DropdownMenu>
@@ -267,13 +277,14 @@ function AssigneeMenu({ c }: { c: ConversationDetail }) {
                     <DropdownMenuItem onSelect={() => assign(me)}>
                         <UserCheck aria-hidden />
                         {t('inbox.chat.assignMe')}
+                        <MenuKbd keys={shortcutOf('assignMe')} />
                     </DropdownMenuItem>
                 ) : null}
                 {seesAll
                     ? list
                           .filter((a) => a.id !== me)
                           .map((a) => (
-                              <DropdownMenuItem key={a.id} onSelect={() => assign(a.id)}>
+                              <DropdownMenuItem key={a.id} onSelect={() => assign(a.id, a.name)}>
                                   <Avatar name={a.name} seed={a.id} size="sm" className="igr:size-5 igr:text-[9px]" />
                                   <span className="igr:flex-1 igr:truncate">{a.name}</span>
                                   {a.online ? <span className="igr:size-2 igr:rounded-full igr:bg-success" title={t('inbox.available')} aria-label={t('inbox.available')} /> : null}
@@ -320,7 +331,7 @@ function StatusMenu({ value, onChange }: { value: ConversationStatus; onChange: 
                                 <span className="igr:block igr:font-medium">{t(`inbox.chat.statusValue.${s}`)}</span>
                                 <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(`inbox.chat.statusHelp.${s}`)}</span>
                             </span>
-                            {value === s ? <Check className="igr:mt-0.5 igr:text-primary" aria-hidden /> : null}
+                            {value === s ? <Check className="igr:mt-0.5 igr:text-primary" aria-hidden /> : s === 'open' ? null : <MenuKbd keys={shortcutOf(s === 'closed' ? 'close' : 'pending')} />}
                         </DropdownMenuItem>
                     );
                 })}
@@ -423,11 +434,15 @@ function AiBar({ c, agentOn }: { c: ConversationDetail; agentOn: boolean }) {
     const me = useMe().data?.user.id;
     const actions = useConversationActions(workspace.id, c.id);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
-    const setMode = (mode: AiMode) => actions.update.mutate({ ai_mode: mode }, { onError: fail });
+    // Devolver a la IA lleva «Deshacer» (0.19.0).
+    const undoable = useUndoableActions(c, me);
+    const setMode = (mode: AiMode) => undoable.setAiMode(mode);
     const take = () => actions.take.mutate(undefined, { onError: fail });
+    const mac = isMacPlatform();
+    const keyHint = (action: 'take' | 'giveBack') => ({ title: shortcutText(shortcutOf(action), mac), 'aria-keyshortcuts': ariaShortcut(shortcutOf(action), mac) });
     const state = aiChatState(c, agentOn);
     const time = (iso: string) => new Date(iso).toLocaleTimeString(workspace.locale, { hour: 'numeric', minute: '2-digit', timeZone: workspace.timezone });
-    const busy = actions.update.isPending || actions.take.isPending;
+    const busy = undoable.busy || actions.take.isPending;
     // El resumen que dejó la IA va plegado en una línea: el chat necesita el alto (0.9.0).
     const [summaryOpen, setSummaryOpen] = useState(false);
 
@@ -460,13 +475,13 @@ function AiBar({ c, agentOn }: { c: ConversationDetail; agentOn: boolean }) {
         }
     })();
     const giveBack = agentOn ? (
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => setMode('auto')}>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => setMode('auto')} {...keyHint('giveBack')}>
             <Bot aria-hidden />
             {t('inbox.aiBar.giveBack')}
         </Button>
     ) : null;
     const takeButton = (
-        <Button size="sm" variant={state === 'handoff' ? 'default' : 'outline'} disabled={busy} onClick={take}>
+        <Button size="sm" variant={state === 'handoff' ? 'default' : 'outline'} disabled={busy} onClick={take} {...keyHint('take')}>
             <Hand aria-hidden />
             {t('inbox.aiBar.take')}
         </Button>

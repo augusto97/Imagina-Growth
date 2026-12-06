@@ -1,0 +1,132 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { type ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Workspace } from '@/api/types';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { api } from '@/lib/api';
+import { HighlightsCard } from './HighlightsCard';
+import { type ContactHighlightsData, type ContactRecapData, type HighlightFormat, hasHighlights, highlightView } from './highlights';
+import { isSystemEvent } from './labels';
+
+/* Destacados del perfil y del chat (0.19.0, competencia-experiencia.md §3 #27): seis datos y un resumen de 3 líneas. */
+
+const f: HighlightFormat = {
+    money: (amount) => `$ ${amount}`,
+    date: (iso) => `día ${iso.slice(0, 10)}`,
+    dateTime: (iso) => `cita ${iso.slice(0, 16)}`,
+    channel: (channel) => (channel === 'paid_social' ? 'Redes pagadas' : channel),
+};
+
+describe('cómo se dice cada destacado', () => {
+    it('dice lo que compró, cuándo y si se le pasó la próxima compra', () => {
+        expect(highlightView({ key: 'value', value: { amount: '850000', orders: 4 } }, f)).toMatchObject({ text: 'value', values: { amount: '$ 850000', count: 4 } });
+        expect(highlightView({ key: 'last_order', value: { days: 0, date: '2026-12-06' } }, f).text).toBe('today');
+        expect(highlightView({ key: 'last_order', value: { days: 12, date: '2026-11-24' } }, f)).toMatchObject({ text: 'daysAgo', values: { count: 12 } });
+        expect(highlightView({ key: 'next_order', value: { date: '2026-11-30', overdue: true } }, f)).toMatchObject({ text: 'overdue', tone: 'warning' });
+        expect(highlightView({ key: 'next_order', value: { date: '2026-12-20', overdue: false } }, f)).toMatchObject({ text: 'expected', tone: 'default' });
+    });
+
+    it('pinta el riesgo y el interés con su tono', () => {
+        expect(highlightView({ key: 'churn', value: { band: 'high' } }, f)).toMatchObject({ text: 'churn_high', tone: 'danger' });
+        expect(highlightView({ key: 'churn', value: { band: 'low' } }, f).tone).toBe('success');
+        expect(highlightView({ key: 'temperature', value: { temperature: 'warm', score: 64 } }, f)).toMatchObject({ text: 'tempScore_warm', values: { score: 64 }, tone: 'warning' });
+        expect(highlightView({ key: 'temperature', value: { temperature: 'cold', score: null } }, f).text).toBe('temp_cold');
+    });
+
+    it('cómo llegó: lo que dijo la persona gana sobre el canal medido', () => {
+        expect(highlightView({ key: 'origin', value: { channel: 'hdyhau:Una amiga', campaign: null } }, f)).toMatchObject({ text: 'said', values: { channel: 'Una amiga' } });
+        expect(highlightView({ key: 'origin', value: { channel: 'paid_social', campaign: 'navidad' } }, f)).toMatchObject({ text: 'campaign', values: { channel: 'Redes pagadas', campaign: 'navidad' } });
+    });
+
+    it('servicios: en qué va, cuánto vale y la próxima cita', () => {
+        expect(highlightView({ key: 'lead_stage', value: { label: 'Propuesta', service: 'Diseño web', open: true } }, f)).toMatchObject({ text: 'stageService', tone: 'success' });
+        expect(highlightView({ key: 'lead_value', value: { amount: '3200000' } }, f)).toMatchObject({ text: 'amount', values: { amount: '$ 3200000' } });
+        expect(highlightView({ key: 'next_appointment', value: { starts_at: '2026-12-09T15:00:00Z', service: null } }, f)).toMatchObject({ text: 'appointment' });
+    });
+
+    it('un dato vacío no inventa nada', () => {
+        expect(highlightView({ key: 'churn', value: null }, f).text).toBeNull();
+        expect(highlightView({ key: 'last_contact', value: { days: null } }, f).text).toBeNull();
+        expect(hasHighlights({ kind: 'store', items: [{ key: 'churn', value: null }] })).toBe(false);
+        expect(hasHighlights(undefined)).toBe(false);
+    });
+});
+
+describe('eventos del sistema en la actividad', () => {
+    it('pliega lo que pone la plataforma, no lo que hace la persona', () => {
+        expect(isSystemEvent('segment.entered')).toBe(true);
+        expect(isSystemEvent('flow.exited')).toBe(true);
+        expect(isSystemEvent('message.delivered')).toBe(true);
+        expect(isSystemEvent('order.paid')).toBe(false);
+        expect(isSystemEvent('message.clicked')).toBe(false);
+        expect(isSystemEvent('consent.granted')).toBe(false);
+    });
+});
+
+const workspace = {
+    id: 'ws_1',
+    name: 'Pinturas La 14',
+    slug: 'pinturas',
+    account_id: 'acc_1',
+    country: 'CO',
+    timezone: 'America/Bogota',
+    currency: 'COP',
+    locale: 'es-CO',
+    settings: {},
+    status: 'active',
+    role: 'owner',
+    abilities: ['viewWorkspace', 'useInbox', 'viewContacts'],
+    capabilities: { store: true, services: false },
+    requires_two_factor: false,
+} as unknown as Workspace;
+const me = { user: { id: 'usr_1', name: 'Dueño', email: 'dueno@imagina.co', locale: 'es-CO', is_platform_admin: false }, workspaces: [workspace], require_two_factor: false };
+
+function wrap(node: ReactNode) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+        <QueryClientProvider client={client}>
+            <MemoryRouter>
+                <WorkspaceContext.Provider value={{ workspace, me } as never}>{node}</WorkspaceContext.Provider>
+            </MemoryRouter>
+        </QueryClientProvider>,
+    );
+}
+
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
+
+describe('la tarjeta de destacados', () => {
+    it('es la misma en el chat: seis datos, el resumen y «Regenerar»', async () => {
+        const highlights: ContactHighlightsData = {
+            kind: 'store',
+            items: [
+                { key: 'value', value: { amount: '850000', orders: 4 } },
+                { key: 'last_order', value: { days: 12, date: '2026-11-24' } },
+                { key: 'next_order', value: null },
+                { key: 'churn', value: { band: 'medium' } },
+                { key: 'loyalty', value: { points: 120, tier: null } },
+                { key: 'origin', value: { channel: 'hdyhau:Una amiga' } },
+            ],
+        };
+        const recap: ContactRecapData = { lines: ['Compra pintura cada mes.', 'Pregunta por envíos.', 'Le gusta el blanco hueso.'], source: 'ai', generated_at: '2026-12-06T12:00:00Z', kind: 'store' };
+        const regenerated: ContactRecapData = { ...recap, lines: ['Línea nueva.', 'Otra.', 'Y otra.'] };
+        const get = vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.endsWith('/highlights') ? highlights : recap));
+        const post = vi.spyOn(api, 'post').mockResolvedValue(regenerated);
+
+        wrap(<HighlightsCard source={{ kind: 'chat', id: 'cnv_1' }} compact />);
+
+        expect(await screen.findByText('Compra pintura cada mes.')).toBeTruthy();
+        expect(screen.getByText('Hace 12 días')).toBeTruthy();
+        expect(screen.getByText('Dijo: Una amiga')).toBeTruthy();
+        expect(get).toHaveBeenCalledWith(expect.stringContaining('/inbox/conversations/cnv_1/highlights'), expect.anything());
+
+        await userEvent.click(screen.getByRole('button', { name: /Regenerar/ }));
+        await waitFor(() => expect(screen.getByText('Línea nueva.')).toBeTruthy());
+        expect(post).toHaveBeenCalledWith(expect.stringContaining('/inbox/conversations/cnv_1/contact-recap'));
+    });
+});

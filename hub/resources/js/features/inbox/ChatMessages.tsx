@@ -4,10 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { FoldedRow } from '@/components/ui/folded-row';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { foldMarks } from '@/lib/fold';
 import { formatDate } from '@/lib/format';
 import { attachmentUrl } from './api';
+import { LONG_PRESS_ATTR, useLongPress } from './gestures';
 import { attachmentView, dayKey, emptyBubbleLabel, eventLine, formatBytes, mapsUrl, timeline, waMeUrl } from './lib';
 import { BUBBLE_CLASS, TEXT_CLASS, WALLPAPER_CLASS } from './PrefsDialog';
 import { useChatPrefs } from './prefs';
@@ -38,6 +41,22 @@ export function ChatMessages({ c, onSuggest, suggestingId }: { c: ConversationDe
     const atBottom = useRef(true);
     const [zoom, setZoom] = useState<{ src: string; download: string } | null>(null);
     const items = timeline(c.messages, c.events, c.has_more, c.notes);
+    // Tres o más eventos del sistema seguidos (asignaciones, estados, IA) van plegados en una línea (0.19.0).
+    const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(() => new Set());
+    const folds = foldMarks(items, {
+        isSystem: (item) => item.type === 'event',
+        id: (item) => (item.type === 'event' ? `e${item.event.id}` : item.type === 'note' ? `n${item.note.id}` : item.message.id),
+        split: (a, b) => dayKey(a.at || null, workspace.timezone) !== dayKey(b.at || null, workspace.timezone),
+        open: openFolds,
+    });
+    const toggleFold = (id: string) =>
+        setOpenFolds((prev) => {
+            const next = new Set(prev);
+            if (!next.delete(id)) next.add(id);
+            return next;
+        });
+    // En el celular, mantener presionado un mensaje del cliente pide la sugerencia de la IA para él.
+    const longPress = useLongPress((id) => onSuggest?.(id), Boolean(onSuggest));
     const lastKey = items.length > 0 ? `${items.length}:${items[items.length - 1]?.at ?? ''}` : '';
     useEffect(() => {
         atBottom.current = true;
@@ -65,6 +84,7 @@ export function ChatMessages({ c, onSuggest, suggestingId }: { c: ConversationDe
             role="log"
             aria-live="polite"
             aria-label={t('inbox.chat.messages')}
+            {...longPress}
         >
             {c.messages.length === 0 ? <p className="igr:py-8 igr:text-center igr:text-xs igr:text-muted-foreground">{t('inbox.chat.noMessages')}</p> : null}
             <div ref={content} className={cn('igr:mx-auto igr:flex igr:max-w-3xl igr:flex-col', prefs.compact ? 'igr:gap-0.5' : 'igr:gap-1')}>
@@ -79,10 +99,13 @@ export function ChatMessages({ c, onSuggest, suggestingId }: { c: ConversationDe
                         </div>
                     ) : null;
                     if (item.type === 'event') {
+                        const fold = folds.get(`e${item.event.id}`);
+                        if (fold && !fold.first && !fold.open) return null;
                         return (
                             <Fragment key={`e${item.event.id}`}>
                                 {dayLine}
-                                <EventLine e={item.event} time={time(item.at)} />
+                                {fold?.first ? <FoldedRow count={fold.count} open={fold.open} onToggle={() => toggleFold(fold.id)} /> : null}
+                                {fold && !fold.open ? null : <EventLine e={item.event} time={time(item.at)} />}
                             </Fragment>
                         );
                     }
@@ -112,6 +135,7 @@ export function ChatMessages({ c, onSuggest, suggestingId }: { c: ConversationDe
                                 )}
                             >
                                 <div
+                                    {...(onSuggest && m.direction === 'in' ? { [LONG_PRESS_ATTR]: m.id } : {})}
                                     className={cn(
                                         'igr:relative igr:max-w-[85%] igr:rounded-2xl igr:shadow-xs igr:sm:max-w-[72%]',
                                         media ? 'igr:p-1.5' : 'igr:px-3.5 igr:py-2',
