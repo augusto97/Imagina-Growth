@@ -132,6 +132,40 @@ it('/api/me resuelve roles, facturación y marca de todos los espacios con las m
         ->and($viaAgency->pluck('abilities')->every(fn (array $a) => in_array('viewAgency', $a, true)))->toBeTrue();
 });
 
+it('/api/me dice las herramientas en uso y las fijadas de todos los espacios con las mismas consultas para 3 o 12', function () {
+    $person = $this->userWith2fa()->refresh();
+    $own = $this->workspaceFor($person, 'Mi tienda');
+    $agency = Account::query()->create(['type' => AccountType::Agency, 'name' => 'Imagina La Web', 'country' => 'CO', 'status' => 'active']);
+    $agency->users()->attach($person->id, ['role' => 'agency_member']);
+    // 0.15.0: cada cliente usa algo (una automatización, una estrategia) y la persona fijó herramientas en algunos.
+    $useTools = function (Workspace $ws) use ($person): void {
+        DB::table('flows')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'name' => 'Carrito', 'status' => 'active', 'trigger' => '{}', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('workspace_strategies')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws->id, 'strategy_key' => 'abandoned_cart', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('onboarding_user_states')->insert(['workspace_id' => $ws->id, 'user_id' => $person->id, 'nav_pins' => json_encode(['loyalty']), 'created_at' => now(), 'updated_at' => now()]);
+    };
+    $useTools($own);
+
+    addAgencyClients($this, $agency, 2);
+    Workspace::query()->where('account_id', $agency->id)->get()->each($useTools);
+    $this->actingAs($person)->getJson('/api/me')->assertOk();
+    $few = queryCount(fn () => $this->actingAs($person)->getJson('/api/me')->assertOk()->assertJsonCount(3, 'workspaces'));
+
+    $before = Workspace::query()->where('account_id', $agency->id)->pluck('id')->all();
+    addAgencyClients($this, $agency, 9);
+    Workspace::query()->where('account_id', $agency->id)->whereNotIn('id', $before)->get()->each($useTools);
+    $this->actingAs($person)->getJson('/api/me')->assertOk();
+    $res = null;
+    $many = queryCount(function () use ($person, &$res) {
+        $res = $this->actingAs($person)->getJson('/api/me')->assertOk()->assertJsonCount(12, 'workspaces');
+    });
+
+    expect($many)->toBe($few);
+    foreach ($res->json('workspaces') as $ws) {
+        expect($ws['in_use'])->toContain('flows')
+            ->and($ws['nav_pins'])->toBe(['loyalty']);
+    }
+});
+
 it('el panel de la plataforma lee el uso de todos los espacios con las mismas consultas para 2 o 8', function () {
     $admin = $this->userWith2fa(['is_platform_admin' => true])->refresh();
     $agency = Account::query()->create(['type' => AccountType::Agency, 'name' => 'Imagina La Web', 'country' => 'CO', 'status' => 'active']);

@@ -11,6 +11,7 @@ use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
+use App\Domain\Workspaces\Support\NavTools;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -18,13 +19,16 @@ use Illuminate\Support\Facades\DB;
 final class Presenters
 {
     /**
-     * @param  array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>}, upgrade_plans: array<string, string>, business_type: string|null}|null  $features  ya calculados en lote (WorkspaceFeatures::forMany)
+     * @param  array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>}, upgrade_plans: array<string, string>, business_type: string|null, in_use: list<string>}|null  $features  ya calculados en lote (WorkspaceFeatures::forMany)
      * @param  array{status: string, grace_ends_at: string|null, trial_ends_at: string|null}|null  $billing  ya leído en lote (billingFor)
+     * @param  list<string>|null  $pins  lo que la persona fijó en el menú, ya leído en lote (NavTools::pins)
      * @return array<string, mixed>
      */
-    public static function workspace(Workspace $ws, ?WorkspaceRole $role = null, ?array $features = null, ?array $billing = null): array
+    public static function workspace(Workspace $ws, ?WorkspaceRole $role = null, ?array $features = null, ?array $billing = null, ?array $pins = null): array
     {
         $features ??= app(WorkspaceFeatures::class)->for($ws);
+        $user = self::user();
+        $pins ??= $user !== null ? (NavTools::pins((string) $user->getKey(), [$ws->id])[$ws->id] ?? []) : [];
 
         return [
             'id' => $ws->publicId(),
@@ -60,6 +64,9 @@ final class Presenters
             'upgrade_plans' => (object) $features['upgrade_plans'],
             // Rediseño v2 §11.1: store, services o both (null sin señales) para ocultar lo que no aplica al negocio.
             'business_type' => $features['business_type'],
+            // 0.15.0 (enfoque-v3.md §3): las herramientas de Estrategias en uso y las que la persona fijó en el menú.
+            'in_use' => $features['in_use'],
+            'nav_pins' => $pins,
         ];
     }
 

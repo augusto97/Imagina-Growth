@@ -16,6 +16,7 @@ use App\Domain\Strategies\Support\StrategyDefinition;
 use App\Domain\Strategies\Support\StrategyPotential;
 use App\Domain\Strategies\Support\StrategyResults;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\NavTools;
 use Carbon\CarbonImmutable;
 
 /**
@@ -287,6 +288,8 @@ final class StrategyCatalog
             'status' => $eval['status'],
             'problems' => array_map(fn (string $p) => ['code' => $p, 'message' => __('strategies.problems.'.$p)], $eval['state']->problems),
             'modules' => $definition->modules,
+            // Las herramientas que usa (0.15.0: pestaña «Herramientas» del catálogo, docs/diseno/enfoque-v3.md §2.1).
+            'tools' => NavTools::forStrategy($definition),
             'plans' => $eval['missing_modules'] !== [] ? $this->plansWith($ctx, $eval['missing_modules']) : [],
             'requirements' => array_map(fn (Requirement $r) => $r->toArray(), $eval['requirements']),
             'abilities' => ['manageMarketing', ...$definition->abilities],

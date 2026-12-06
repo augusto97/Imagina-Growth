@@ -8,6 +8,7 @@ use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
+use App\Domain\Workspaces\Support\NavTools;
 use App\Http\Controllers\Spa\Concerns\Presenters;
 use App\Http\Middleware\ResolveWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -30,12 +31,14 @@ final class MeController
         $all = $direct->concat($viaAgency)->values();
         $computed = $features->forMany($all);
         $billing = Presenters::billingFor(array_values(array_unique($all->map(fn (Workspace $ws) => (string) $ws->account_id)->all())));
+        // «Fijar en el menú» (0.15.0): lo de la persona en todos sus espacios, en una consulta.
+        $pins = NavTools::pins((string) $user->getKey(), array_values($all->map(fn (Workspace $ws) => (string) $ws->id)->all()));
         $workspaces = $all
-            ->map(function (Workspace $ws) use ($accountRoles, $computed, $billing): array {
+            ->map(function (Workspace $ws) use ($accountRoles, $computed, $billing, $pins): array {
                 $directRole = $ws->relationLoaded('pivot') ? $ws->getRelationValue('pivot')?->getAttribute('role') : null;
                 $role = ResolveWorkspace::roleFrom($directRole, $accountRoles->get((string) $ws->account_id)) ?? WorkspaceRole::Viewer;
 
-                return Presenters::workspace($ws, $role, $computed[$ws->id] ?? null, $billing[(string) $ws->account_id] ?? null);
+                return Presenters::workspace($ws, $role, $computed[$ws->id] ?? null, $billing[(string) $ws->account_id] ?? null, $pins[$ws->id] ?? []);
             })
             ->sortBy('name')
             ->values();

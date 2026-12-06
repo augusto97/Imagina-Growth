@@ -12,6 +12,7 @@ use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\NavTools;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Laravel\Pennant\Drivers\DatabaseDriver;
@@ -39,10 +40,12 @@ use Throwable;
  * - `business_type`: `store`, `services` o `both` para que el menú oculte lo que no aplica (rediseño v2 §11.1): lo
  *   elegido en el asistente; si no, lo que implica la vertical guardada; si no, lo que dicen los sitios y el uso
  *   (`capabilities`); null si todavía no hay ninguna señal (el menú muestra todo).
+ * - `in_use` (0.15.0, docs/diseno/enfoque-v3.md §3): las herramientas de Estrategias que se usan (`NavTools`), para que
+ *   el menú solo muestre esas (más las que la persona fijó).
  *
  * Calcula todo en pocas consultas para cualquier cantidad de espacios de trabajo (una agencia ve decenas en /api/me).
  *
- * @phpstan-type Features array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>}, upgrade_plans: array<string, string>, business_type: string|null}
+ * @phpstan-type Features array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>}, upgrade_plans: array<string, string>, business_type: string|null, in_use: list<string>}
  */
 final class WorkspaceFeatures
 {
@@ -98,6 +101,7 @@ final class WorkspaceFeatures
         }
         $catalog = null;
         $declared = $this->declaredBusinessTypes($ids);
+        $inUse = NavTools::inUse($workspaces);
 
         $out = [];
         foreach ($workspaces as $ws) {
@@ -137,6 +141,7 @@ final class WorkspaceFeatures
                     'channels' => $channels[$ws->id] ?? [],
                 ],
                 'upgrade_plans' => $missing === [] ? [] : $this->upgradePlans($missing, $catalog ?? [], $planMetric[(string) $ws->account_id] ?? null),
+                'in_use' => $inUse[$ws->id] ?? [],
             ];
         }
 
