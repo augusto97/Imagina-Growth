@@ -7,6 +7,9 @@ import {
     Clock,
     Coins,
     FlaskConical,
+    Gauge,
+    History,
+    MessageSquareWarning,
     Wand2,
     Gift,
     GraduationCap,
@@ -49,11 +52,13 @@ import { type AgentPersonality, type AgentSettings, type AgentSkill } from './ty
 
 const SECTION_ICON: Record<StudioSection, LucideIcon> = {
     resumen: BarChart3,
+    calidad: Gauge,
     revisar: Inbox,
     conocimiento: BookOpen,
     atiende: MessagesSquare,
     aprendizaje: GraduationCap,
     probar: FlaskConical,
+    versiones: History,
     revision: MessageCircleQuestion,
 };
 
@@ -72,6 +77,9 @@ export const PART_ICON: Record<string, LucideIcon> = {
     avisos: Hand,
     habilidades: Sparkles,
     seguimiento: Repeat,
+    experiencia: MessageSquareWarning,
+    chat: MessagesSquare,
+    casos: FlaskConical,
 };
 
 /** La navegación del estudio: columna en el escritorio, píldoras que se desplazan en el celular. */

@@ -683,6 +683,16 @@
                     "title": "Seguimiento",
                     "hint": "Retomar chats sin respuesta",
                     "description": "Si el cliente deja de responder, tu agente retoma la conversación con un mensaje corto para no perder la venta."
+                },
+                "calidad": {
+                    "title": "Desempeño",
+                    "hint": "La nota de tus chats y los temas",
+                    "description": "Cada chat terminado recibe una nota de 1 a 5 con su motivo: quién lo resolvió, cómo quedó el cliente y de qué se habló. Toca una cifra para ver sus chats."
+                },
+                "versiones": {
+                    "title": "Historial",
+                    "hint": "Versiones y deshacer",
+                    "description": "Cada vez que publicas queda una versión con quién la publicó, cuándo y qué cambió. Puedes volver a una versión anterior o deshacer la última en sus primeros minutos."
                 }
             },
             "parts": {
@@ -693,7 +703,8 @@
                     "orden": "Para ordenar",
                     "reglas": "Reglas nuevas",
                     "vacios": "Sin respuesta",
-                    "procedimientos": "Procedimientos"
+                    "procedimientos": "Procedimientos",
+                    "experiencia": "Experiencia"
                 },
                 "conocimiento": {
                     "label": "Partes de lo que sabe",
@@ -709,6 +720,11 @@
                     "avisos": "Avisos y traspasos",
                     "habilidades": "Habilidades",
                     "seguimiento": "Seguimiento"
+                },
+                "probar": {
+                    "label": "Qué probar",
+                    "chat": "Chat en vivo",
+                    "casos": "Casos de prueba"
                 }
             },
             "overview": {
@@ -1228,7 +1244,9 @@
                 "preguntas_one": "Te pregunta ({{count}})",
                 "preguntas_other": "Te pregunta ({{count}})",
                 "procedimientos_one": "Procedimiento sugerido ({{count}})",
-                "procedimientos_other": "Procedimientos sugeridos ({{count}})"
+                "procedimientos_other": "Procedimientos sugeridos ({{count}})",
+                "experiencia_one": "Chat con nota baja ({{count}})",
+                "experiencia_other": "Chats con nota baja ({{count}})"
             },
             "onlyThese": "Ver solo estas",
             "clearTitle": "Todo al día",
@@ -1516,7 +1534,289 @@
             "testDraft": "Con los cambios",
             "testPublished": "Lo publicado",
             "testDraftHelp": "Prueba el borrador antes de publicarlo.",
-            "testPublishedHelp": "Así responde hoy a tus clientes."
+            "testPublishedHelp": "Así responde hoy a tus clientes.",
+            "undoHint": "Si algo sale mal, puedes deshacerlo en los próximos minutos.",
+            "test_one": "Probar ({{count}} caso)",
+            "test_other": "Probar ({{count}} casos)",
+            "testAndPublish": "Probar y publicar",
+            "regressions_one": "{{count}} caso que pasaba con lo publicado falla con el borrador. Revísalo antes de publicar.",
+            "regressions_other": "{{count}} casos que pasaban con lo publicado fallan con el borrador. Revísalos antes de publicar.",
+            "someFail": "Algunos casos fallan, pero ya fallaban con lo publicado: no empeoró nada.",
+            "keepEditing": "Seguir editando",
+            "publishAnyway": "Publicar de todos modos",
+            "undoLabel": "Deshacer la publicación",
+            "justPublished": "Publicaste la versión {{number}}.",
+            "undoLeft_one": "Puedes deshacerla durante {{count}} minuto más.",
+            "undoLeft_other": "Puedes deshacerla durante {{count}} minutos más.",
+            "undo": "Deshacer"
+        },
+        "quality": {
+            "period": "Periodo",
+            "days_one": "Último día",
+            "days_other": "Últimos {{count}} días",
+            "aiOff": "La IA no está disponible: los chats no se están calificando. Las cifras de antes siguen aquí.",
+            "emptyTitle": "Pronto verás qué tan bien atiendes",
+            "emptyBody": "Cuando un chat termina (nadie escribe en unas horas), la IA le pone una nota de 1 a 5 con su motivo, el tema y quién lo resolvió. Aquí verás el promedio, los temas que suben y los chats que salieron mal.",
+            "offTitle": "Califica tus chats para saber qué mejorar",
+            "offBody": "Enciéndelo y cada chat terminado recibirá una nota de 1 a 5 con su motivo y su tema. No se envía nada al cliente.",
+            "step1": "Un chat termina cuando nadie escribe en unas horas.",
+            "step2": "La IA lee el chat (sin datos personales) y le pone una nota con su motivo.",
+            "step3": "Los que salen mal llegan a «Por revisar» → «Experiencia» para enseñarle al agente.",
+            "turnOn": "Calificar mis chats",
+            "goTests": "Crear casos de prueba",
+            "settingsTitle": "Calificación de chats",
+            "scoreChats": "Calificar mis chats con IA",
+            "scoreChatsHelp": "Este mes: {{used}} de {{cap}} chats calificados. Al llegar al tope se pausa hasta el mes siguiente.",
+            "average": "Nota promedio",
+            "averageHelp": "El promedio de 1 a 5 de los chats terminados en el periodo. 4 o más es bueno; 2 o menos, un chat que salió mal.",
+            "vsPrevious": "vs. periodo anterior",
+            "scoredHint_one": "{{n}} chat calificado",
+            "scoredHint_other": "{{n}} chats calificados",
+            "aiRate": "Resueltos por la IA",
+            "aiRateHelp": "Chats que el agente con IA resolvió solo, sin que nadie del equipo tuviera que escribir.",
+            "teamRate": "Tu equipo resolvió el {{rate}}",
+            "low": "Nota baja",
+            "lowHelp": "Chats con nota de 1 o 2: el cliente no quedó bien atendido. Ábrelos para ver qué pasó.",
+            "seeLow": "Ver estos chats",
+            "noLow": "Ninguno en el periodo",
+            "sales": "Vendido desde chats",
+            "salesHelp": "Lo que pagaron los clientes después de un chat calificado: carritos que armó el agente, enlaces del chat o compras del mismo cliente en ese tramo.",
+            "salesHint_one": "{{n}} venta",
+            "salesHint_other": "{{n}} ventas",
+            "trendsTitle": "Qué cambió esta semana",
+            "byAi": "Con IA",
+            "stars_one": "{{count}} estrella",
+            "stars_other": "{{count}} estrellas",
+            "chats": "Chats",
+            "share": "Del total",
+            "distributionTitle": "Cómo se reparten las notas",
+            "distributionHelp": "Cuántos chats recibieron cada nota en el periodo.",
+            "dailyTitle": "La nota día a día",
+            "dailyHelp": "El promedio de los chats que terminaron cada día.",
+            "dailyFew": "Aún hay pocos días con chats calificados para ver la tendencia.",
+            "worstTitle": "Los chats que salieron peor",
+            "worstHelp": "Ábrelos para ver dónde se torció la conversación.",
+            "someone": "Un cliente",
+            "resolution": {
+                "ai": "Lo resolvió la IA",
+                "team": "Lo resolvió tu equipo",
+                "unresolved": "Sin resolver"
+            },
+            "sentiment": {
+                "positive": "Cliente contento",
+                "neutral": "Cliente neutral",
+                "negative": "Cliente molesto"
+            },
+            "goExperience": "Revisar en «Experiencia»",
+            "topicsTitle": "De qué te hablan",
+            "topicsHelp": "Los temas de los chats de esta semana frente a la anterior. Toca un tema para ver sus chats en la bandeja.",
+            "topic": "Tema",
+            "trend": {
+                "new_one": "Tema nuevo esta semana",
+                "new_other": "Tema nuevo esta semana",
+                "up_one": "Subió: la semana anterior hubo {{count}}",
+                "up_other": "Subió: la semana anterior hubo {{count}}",
+                "down_one": "Bajó: la semana anterior hubo {{count}}",
+                "down_other": "Bajó: la semana anterior hubo {{count}}",
+                "same_one": "Igual que la semana anterior",
+                "same_other": "Igual que la semana anterior"
+            },
+            "mergeLabel": "Unir «{{name}}» con otro tema",
+            "mergeTitle": "Unir «{{name}}» con otro tema",
+            "mergeHelp": "Sus chats pasan al tema que elijas y el nombre queda como sinónimo: los chats nuevos que hablen de lo mismo irán al tema elegido.",
+            "mergeInto": "Unir con",
+            "mergeConfirm": "Unir temas",
+            "merged": "Listo: quedó todo en «{{name}}».",
+            "scoreLabel": "Nota {{score}} de 5"
+        },
+        "experience": {
+            "listLabel": "Chats con nota baja por revisar",
+            "emptyTitle": "Ningún chat salió mal",
+            "emptyBody": "Cuando un chat reciba nota de 1 o 2, llegará aquí con el mensaje donde se torció para que le enseñes al agente.",
+            "goQuality": "Ver el desempeño",
+            "flaggedIn": "Aquí se torció (lo escribió el cliente):",
+            "flaggedOut": "Aquí se torció (respuesta del negocio):",
+            "teach": "Enseñar una regla",
+            "ruleLabel": "La regla para la próxima vez",
+            "rulePlaceholder": "Ej.: Si preguntan por envíos a otra ciudad, di el costo antes de pedir la dirección.",
+            "saveRule": "Guardar la regla",
+            "taught": "Regla guardada: el agente la usa desde ya.",
+            "toProcedure": "Convertir en procedimiento",
+            "procedureDrafted": "La IA redactó el procedimiento: revísalo en «Por revisar» → «Procedimientos».",
+            "toTest": "Guardar como caso de prueba",
+            "testSaved": "Caso de prueba guardado.",
+            "dismiss": "Descartar"
+        },
+        "tests": {
+            "listLabel": "Casos de prueba",
+            "runAll_one": "Correr {{count}} caso",
+            "runAll_other": "Correr los {{count}} casos",
+            "compare": "Comparar con lo publicado",
+            "new": "Nuevo caso",
+            "suggest": "Sugerir casos",
+            "suggesting": "La IA está leyendo tus chats para sugerir casos. Aparecerán aquí en un momento.",
+            "suggestingShort": "Sugiriendo…",
+            "runsLeft_one": "Te queda {{count}} prueba hoy",
+            "runsLeft_other": "Te quedan {{count}} pruebas hoy",
+            "aiOff": "La IA no está disponible: no se pueden correr los casos por ahora.",
+            "beforePublish": "Probar siempre antes de publicar",
+            "beforePublishHelp": "«Publicar» corre primero los casos con lo publicado y con el borrador y te avisa si algo que funcionaba dejó de funcionar.",
+            "emptyTitle": "Asegúrate de que el agente sigue respondiendo bien",
+            "emptyBody": "Un caso de prueba es lo que escribe un cliente y lo que el agente debe y no debe hacer. Córrelos antes de publicar un cambio y sabrás si algo se dañó.",
+            "emptyStep1": "Escribe lo que diría un cliente (uno o varios mensajes).",
+            "emptyStep2": "Di qué debe hacer y qué no debe hacer el agente.",
+            "emptyStep3": "Córrelos contra el borrador o compáralos con lo publicado.",
+            "off": "Apagado",
+            "fromChat": "De un chat",
+            "moreMessages_one": "{{count}} mensaje más",
+            "moreMessages_other": "{{count}} mensajes más",
+            "checks_one": "{{count}} cosa que revisar",
+            "checks_other": "{{count}} cosas que revisar",
+            "result": {
+                "pass": "Pasa",
+                "fail": "Falla",
+                "error": "No se pudo probar",
+                "none": "Sin correr"
+            },
+            "edit": "Editar «{{name}}»",
+            "delete": "Borrar «{{name}}»",
+            "deleteTitle": "¿Borrar este caso de prueba?",
+            "deleteConfirm": "Borrar caso",
+            "suggestionsTitle": "Casos que sugiere la IA a partir de tus chats",
+            "accept": "Agregar",
+            "dismiss": "Descartar",
+            "running": "Probando los casos…",
+            "target": {
+                "draft": "Contra el borrador",
+                "published": "Contra lo publicado",
+                "compare": "Lo publicado frente al borrador"
+            },
+            "summary": "{{passed}} pasan, {{failed}} fallan, {{errors}} sin probar",
+            "regressions_one": "{{count}} dejó de funcionar con el borrador",
+            "regressions_other": "{{count}} dejaron de funcionar con el borrador",
+            "seeRun": "Ver resultados",
+            "runTitle": "Resultado de la prueba",
+            "runHelp": "Lo que respondió el agente en cada caso y lo que revisó el juez. Nada de esto se envió a nadie.",
+            "regression": "Dejó de funcionar",
+            "side": {
+                "published": "Publicado",
+                "draft": "Borrador"
+            },
+            "errors": {
+                "generic": "No se pudo probar este caso. Vuelve a intentarlo en un momento.",
+                "ai_budget": "Se llegó al tope de IA del mes: este caso no se probó.",
+                "ai_disabled": "La IA está apagada: este caso no se probó.",
+                "judge_unavailable": "El agente respondió, pero no se pudo revisar si cumplió. Vuelve a intentarlo."
+            },
+            "transcript": "Conversación de la prueba",
+            "role": {
+                "user": "Cliente",
+                "assistant": "Agente"
+            },
+            "check": {
+                "handoff": "Pasar el chat al equipo: {{expected}}",
+                "procedure": "Abrir el procedimiento {{expected}}",
+                "tool": "Usar {{expected}}",
+                "numbers": "No inventar cifras"
+            },
+            "saved": "Caso guardado.",
+            "newTitle": "Nuevo caso de prueba",
+            "editTitle": "Editar caso de prueba",
+            "editorHelp": "Escribe lo que diría un cliente y lo que el agente debe y no debe hacer. Un juez con IA revisa cada frase.",
+            "name": "Nombre",
+            "namePlaceholder": "Ej.: Pregunta por envío a otra ciudad",
+            "messages": "Lo que escribe el cliente",
+            "messageN": "Mensaje {{n}}",
+            "messagePlaceholder": "Ej.: Hola, ¿hacen envíos a Medellín? ¿cuánto vale?",
+            "removeMessage": "Quitar el mensaje {{n}}",
+            "addMessage": "Agregar otro mensaje",
+            "criteria": "Qué debe y qué no debe hacer",
+            "kindLabel": "Tipo",
+            "kind": {
+                "must": "Debe:",
+                "must_not": "No debe:"
+            },
+            "criterionN": "Frase {{n}}",
+            "mustPlaceholder": "Decir el costo del envío",
+            "mustNotPlaceholder": "Prometer una fecha de entrega",
+            "removeCriterion": "Quitar la frase {{n}}",
+            "addCriterion": "Agregar una frase",
+            "more": "Más opciones: situación y lo exacto que debe pasar",
+            "situation": {
+                "hours": "Horario",
+                "hoursOpt": {
+                    "open": "Dentro del horario",
+                    "closed": "Fuera del horario"
+                },
+                "customer": "Cliente",
+                "customerOpt": {
+                    "new": "Nuevo",
+                    "returning": "Ya compró antes"
+                },
+                "source": "De dónde llega",
+                "sourceOpt": {
+                    "ad": "De un anuncio",
+                    "other": "Otro"
+                }
+            },
+            "expectHandoff": "¿Debe pasar el chat a tu equipo?",
+            "handoffOpt": {
+                "yes": "Sí",
+                "no": "No"
+            },
+            "expectProcedure": "Procedimiento que debe abrir",
+            "expectTools": "Lo que debe consultar",
+            "any": "Da igual",
+            "activeLabel": "Correr este caso",
+            "problem": {
+                "name": "Ponle un nombre al caso.",
+                "messages": "Escribe al menos un mensaje del cliente.",
+                "nothing": "Agrega al menos una frase de «debe» o «no debe», o algo exacto que revisar."
+            },
+            "cancel": "Cancelar",
+            "save": "Guardar caso"
+        },
+        "history": {
+            "listLabel": "Versiones publicadas",
+            "emptyTitle": "Aún no has publicado cambios",
+            "emptyBody": "Cuando publiques un cambio en lo que sabe o en cómo atiende el agente, quedará aquí como una versión a la que puedes volver.",
+            "step1": "Cambia algo en el estudio: queda en el borrador.",
+            "step2": "Pruébalo y publícalo: el agente empieza a usarlo.",
+            "step3": "Si algo sale mal, deshazlo o vuelve a una versión anterior.",
+            "goEdit": "Ir a las instrucciones",
+            "draftPending_one": "Tienes {{count}} cambio sin publicar.",
+            "draftPending_other": "Tienes {{count}} cambios sin publicar.",
+            "version": "Versión {{number}}",
+            "current": "En uso",
+            "source": {
+                "restore": "Volvió a la versión {{number}}",
+                "undo": "Deshizo una publicación"
+            },
+            "undoable_one": "Se puede deshacer ({{count}} min)",
+            "undoable_other": "Se puede deshacer ({{count}} min)",
+            "by": "{{name}} · {{when}}",
+            "byFull": "Publicada por {{name}} el {{date}}",
+            "more_one": "y {{count}} cambio más",
+            "more_other": "y {{count}} cambios más",
+            "loading": "Cargando la versión…",
+            "isCurrent": "Es la versión que usa el agente ahora. Estos fueron sus cambios:",
+            "diffHelp": "Si vuelves a esta versión, esto es lo que cambia frente a lo que usa el agente ahora:",
+            "same": "Esta versión es igual a la que está en uso.",
+            "now": "Ahora",
+            "then": "En la versión {{number}}",
+            "undo_one": "Deshacer (queda {{count}} min)",
+            "undo_other": "Deshacer (quedan {{count}} min)",
+            "restore": "Volver a esta versión",
+            "restoreTitle": "¿Volver a la versión {{number}}?",
+            "restoreBody": "Queda en el borrador: el agente sigue con lo publicado hasta que lo pruebes y publiques.",
+            "restoreOverDraft_one": "Reemplaza {{count}} cambio sin publicar del borrador. El agente sigue con lo publicado hasta que publiques.",
+            "restoreOverDraft_other": "Reemplaza {{count}} cambios sin publicar del borrador. El agente sigue con lo publicado hasta que publiques.",
+            "restored": "La versión {{number}} quedó en el borrador.",
+            "restoredHelp": "Pruébala con tus casos y publícala cuando estés listo.",
+            "undoTitle": "¿Deshacer la versión {{number}}?",
+            "undoBody": "El agente vuelve de inmediato a la versión anterior. Queda registrado en el historial.",
+            "undoConfirm": "Deshacer ahora",
+            "undone": "Listo: el agente volvió a lo de antes (versión {{number}})."
         }
     }
 }

@@ -40,6 +40,10 @@ export interface ListFilters {
     label: string;
     intent: string;
     channel: InboxChannel | '';
+    /** Solo los chats con nota baja (1–2) o de un tema de «Desempeño» (0.18.0; `topicName` es para mostrarlo). */
+    quality?: 'low' | '';
+    topic?: string;
+    topicName?: string;
 }
 
 export const inboxKeys = {
@@ -86,6 +90,8 @@ export function listQuery(f: ListFilters): string {
     if (f.label !== '') p.set('label', f.label);
     if (f.intent !== '') p.set('intent', f.intent);
     if (f.channel !== '') p.set('channel', f.channel);
+    if (f.quality === 'low') p.set('quality', 'low');
+    if (f.topic) p.set('topic', f.topic);
     return `?${p.toString()}`;
 }
 

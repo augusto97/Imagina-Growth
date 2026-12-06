@@ -8,7 +8,7 @@
 export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     agency: ['agency', 'platform'],
     agenda: ['agenda', 'contacts', 'notices'],
-    agent: ['agent', 'contacts'],
+    agent: ['agent', 'analytics', 'contacts'],
     analytics: ['agency', 'analytics', 'contacts', 'home', 'insights', 'regions'],
     assistant: ['analytics', 'assistant', 'contacts', 'copilot', 'intelligence'],
     audit: ['activity'],

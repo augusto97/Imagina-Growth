@@ -50,7 +50,10 @@ import { errorMessage } from '@/features/contacts/errors';
 import { agentKeys, useAgentReview, useAgentSettings, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings, useTeachTurn } from './api';
 import { KnowledgeTab } from './KnowledgeTab';
 import { LearningSection, RulesPanel } from './Learning';
+import { HistorySection } from './History';
+import { QualitySection } from './Quality';
 import { KnowledgeHealth, ReviewKnowledgeButton, ReviewSection, useReviewCounts } from './Review';
+import { TestCasesPart } from './TestCases';
 import { sourceTitles } from './knowledge';
 import {
     appendSandboxReply,
@@ -76,6 +79,7 @@ import {
     studioParams,
     studioPart,
     studioSection,
+    TEST_PARTS,
     VIEWER_SECTIONS,
 } from './logic';
 import { ProceduresPart } from './Procedures';
@@ -152,7 +156,11 @@ export function AgentPage() {
                     <StatusSummary data={settings.data} />
                     <div className="igr:grid igr:items-start igr:gap-6 igr:lg:grid-cols-[230px_minmax(0,1fr)]">
                         <StudioNav sections={allowed} value={section} onChange={(next) => go(next)} />
-                        <div className="igr:min-w-0">{section === 'resumen' ? <OverviewFor onGo={go} /> : <ReviewTab key={reviewFilter} initialFilter={reviewFilter} />}</div>
+                        <div className="igr:min-w-0">
+                            {section === 'resumen' ? <OverviewFor onGo={go} /> : null}
+                            {section === 'calidad' ? <QualitySection onGo={go} /> : null}
+                            {section === 'revision' ? <ReviewTab key={reviewFilter} initialFilter={reviewFilter} /> : null}
+                        </div>
                     </div>
                 </>
             ) : null}
@@ -231,6 +239,7 @@ function SettingsStudio({
     const review = useReviewCounts(true);
     const knowPart = studioPart(params, KNOW_PARTS);
     const attendPart = studioPart(params, ATTEND_PARTS);
+    const testPart = studioPart(params, TEST_PARTS);
     const store = useSellsOnline();
     const services = useServesClients();
     const [s, setS] = useState<AgentSettings>(data.settings);
@@ -362,6 +371,7 @@ function SettingsStudio({
                 <StudioNav sections={STUDIO_SECTIONS} value={section} onChange={(next) => onSection(next)} badges={{ revisar: review ? reviewTotal(review) : 0 }} />
                 <div className="igr:min-w-0">
                     {section === 'resumen' ? <OverviewFor onGo={onSection} review={review} /> : null}
+                    {section === 'calidad' ? <QualitySection onGo={onSection} /> : null}
                     {section === 'revisar' ? <ReviewSection s={s} part={studioPart(params, REVIEW_PARTS)} onPart={(p) => onSection('revisar', p === 'todo' ? undefined : p)} onGo={onSection} /> : null}
                     {section === 'conocimiento' ? (
                         <>
@@ -566,11 +576,17 @@ function SettingsStudio({
                     {section === 'probar' ? (
                         <>
                             <SectionHeader section="probar" />
-                            <div className="igr:max-w-3xl">
-                                <SandboxCard data={data} dirty={dirty} procedure={params.get('procedimiento')} onClearProcedure={() => onSection('probar')} />
-                            </div>
+                            <PartNav section="probar" parts={TEST_PARTS} value={testPart} onChange={(p) => onSection('probar', p === 'chat' ? undefined : p)} />
+                            {testPart === 'chat' ? (
+                                <div className="igr:max-w-3xl">
+                                    <SandboxCard data={data} dirty={dirty} procedure={params.get('procedimiento')} onClearProcedure={() => onSection('probar')} />
+                                </div>
+                            ) : (
+                                <TestCasesPart />
+                            )}
                         </>
                     ) : null}
+                    {section === 'versiones' ? <HistorySection onGo={onSection} /> : null}
                     {section === 'revision' ? (
                         <>
                             <SectionHeader section="revision" />
