@@ -151,12 +151,14 @@ lo que salga ajusta las versiones siguientes.
 |---|---|---|
 | **0.15.0 — Enfoque** | Navegación en seis entradas con Conversaciones primero, lo que no se usa no aparece, Inicio centrado en conversaciones y dinero, primera experiencia de 10 minutos con «aprende de tus chats y de tu web» ([`diseno/enfoque-v3.md`](diseno/enfoque-v3.md)) | Activación, claridad |
 | **0.16.0 — Escucha, ve y cobra** | Notas de voz transcritas en todos los canales, imágenes (foto de producto y comprobante de pago: avisa al equipo, nunca confirma un pago solo), «instrucción para la IA» dentro de un chat y enlace de pago del pedido en el chat | Chats resueltos, ventas desde conversaciones |
-| **0.17.0 — Procedimientos** | Instrucciones generales más largas y por secciones, procedimientos por situación («cuando pidan una devolución…») que el agente abre solo cuando aplican, guías con condiciones (horario, canal, cliente nuevo o recurrente) y procedimientos redactados por la IA desde chats reales | Chats resueltos |
-| **0.18.0 — Calidad medible** | Simulaciones antes de guardar cambios, calificación automática de cada conversación con su motivo, temas agrupados y versiones de la configuración del agente (borrador, publicar, deshacer) | Confianza, chats resueltos |
+| **0.17.0 — Procedimientos** | Instrucciones generales más largas y por secciones, procedimientos por situación («cuando pidan una devolución…») que el agente abre solo cuando aplican, guías con condiciones (horario, canal, cliente nuevo o recurrente, llega de un anuncio), procedimientos redactados por la IA desde chats reales y **borrador y publicar** la configuración del agente con la lista de cambios (adelantado de la 0.18.0: Leadsales ya lo tiene) | Chats resueltos |
+| **0.18.0 — Calidad medible** | Casos de prueba y simulaciones antes de publicar, historial de versiones con «volver a esta versión», calificación automática de cada conversación con su motivo y temas agrupados con su tendencia | Confianza, chats resueltos |
+| **0.19.0 — Bandeja y perfil premium** | Atajos de teclado y ⌘K con las acciones del chat, quién está viendo o escribiendo, gestos y acciones rápidas en el celular, «Mejorar» en el editor y resumen al abrir chats largos, perfil con destacados y resumen, datos propuestos desde el chat, deshacer en lugar de confirmar y el chat siguiente precargado | Velocidad del equipo, chats resueltos |
 | **Después** | Acciones propias hacia los sistemas del cliente con confirmación, revisor antes de enviar en temas delicados, chat en la web con el mismo agente, varios agentes por función y voz | — |
 
 El análisis del agente frente a la competencia que respalda las versiones 0.16.0 a 0.18.0 está en competencia.md §2
-(«Agentes con IA para atención y ventas»).
+(«Agentes con IA para atención y ventas»), y el de la experiencia (interfaz, primera vez, bandeja y resultados), con
+la versión de cada recomendación, en [`competencia-experiencia.md`](competencia-experiencia.md).
 
 ---
 

@@ -42,6 +42,7 @@ imagina-growth/
 │   ├── inteligencia.md       ← métricas, RFM, predicciones, hallazgos, IA
 │   ├── cumplimiento.md       ← Ley 1581, Ley 2300, México, políticas de WhatsApp
 │   ├── competencia.md        ← análisis de competencia y decisiones de producto
+│   ├── competencia-experiencia.md ← la experiencia de la competencia (interfaz, bandeja, primera vez) con recomendaciones por versión
 │   ├── estrategia.md         ← orientación del producto, empaque y hoja de ruta después de la Fase 5
 │   ├── validacion-clientes.md ← guion de entrevistas y pruebas de uso con clientes reales
 │   └── CHANGELOG.md          ← historial de la especificación y cierre de fases
@@ -143,8 +144,9 @@ Puntuación de leads, agenda de citas, conversiones offline de leads ganados, co
 La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con clientes reales en paralelo (`docs/validacion-clientes.md`):
 - **0.15.0 Enfoque:** menú de seis entradas con Conversaciones primero, lo que no se usa no aparece, Inicio centrado en conversaciones y dinero, y una primera vez de 10 minutos que deja al agente atendiendo (`docs/diseno/enfoque-v3.md`).
 - **0.16.0 Escucha, ve y cobra:** notas de voz, imágenes, instrucción para la IA dentro del chat y enlace de pago.
-- **0.17.0 Procedimientos:** instrucciones por secciones y procedimientos por situación.
-- **0.18.0 Calidad medible:** simulaciones, calificación de cada conversación y versiones de la configuración del agente.
+- **0.17.0 Procedimientos:** instrucciones por secciones, procedimientos por situación y borrador y publicar la configuración del agente.
+- **0.18.0 Calidad medible:** casos de prueba y simulaciones, historial de versiones, calificación de cada conversación y temas.
+- **0.19.0 Bandeja y perfil premium:** atajos, presencia, gestos en el celular, ayuda para redactar y perfil con destacados.
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---

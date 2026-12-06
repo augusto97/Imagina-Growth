@@ -24,6 +24,9 @@ en junio de 2026 su Business Agent gratis dentro de WhatsApp.
   respond.io, Decagon, Sierra, Zendesk, Ada, Salesforce, Kommo, Leadsales, Rep AI), cómo quedamos frente a ellos, el
   riesgo del agente de Meta y sus fuentes.
 - **`CLAUDE.md`:** la orientación en §1, los documentos nuevos en §2 y «Después de la Fase 5 — Enfoque» en §5.
+- **`competencia-experiencia.md` (nuevo):** cómo resuelven la experiencia los mejores (Inicio, bandeja, estudio del
+  agente, perfil, resultados, estrategias, primera vez y pulido), con 38 recomendaciones priorizadas por versión y sus
+  fuentes. Por eso «borrador y publicar» pasa a la 0.17.0 y se suma la 0.19.0 «Bandeja y perfil premium».
 
 ## 2026-12-06 — Versión 0.14.0: el agente ordena lo que sabe, te avisa al concretar y un estudio más claro
 
