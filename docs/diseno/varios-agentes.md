@@ -200,22 +200,40 @@ Ventas con carrito ni Cobranza de pedidos (usa `useBusiness`/`business_type`).
 
 ### 3.7 API de la SPA
 
-Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, borrar, pausar y las reglas con
-`ws.manageInbox`, como el resto del estudio):
+Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, borrar, pausar, ordenar y las reglas con
+`ws.manageInbox`, como el resto del estudio). La clave del principal es `main` en todas partes.
 
-- `GET agent/agents?view=draft|published` → `{agents: [{key, name, role, avatar, description, status, is_new,
-  pending_delete, overrides: {personality: bool, …}, settings (lo propio), transfer, handoff_assignees, stats_30d}],
-  routing, limits: {max, used}, templates: [{role, name, avatar, description, available}]}`.
-- `POST agent/agents {template, name?}` (en borrador), `PUT agent/agents/{key}` (lo propio; un campo `null` vuelve a
-  «usa lo del principal»), `DELETE agent/agents/{key}` (en borrador), `POST agent/agents/{key}/pause|resume` (al
-  instante), `PUT agent/agents/order {keys}`.
-- `PUT agent/settings {routing, draft: true}`; `POST agent/routing/simulate {channel, account_id?, source, customer,
-  hours, text}` → `{agent, rule, topic, confidence, why}` (cuenta contra el límite de la IA).
-- Las rutas del estudio que guardan algo propio de un agente aceptan `agent` (instrucciones, personalidad, habilidades,
-  procedimientos con `agents`); `POST agent/sandbox {agent?: clave | 'route', situation}` responde además `agent`,
-  `routed` y `transfers`.
-- `PUT inbox/conversations/{id}/ai-agent {agent}` (permisos del chat, `InboxAccess`).
-- `GET agent/performance?agent=`, `GET agent/quality?agent=`.
+- `GET agent/agents?view=draft|published` → `{agents: [AgentRow], routing: [Rule], limits: {max, used, upgrade_plan},
+  templates: [{role, name, avatar, description, available, reason}], topics: [{key, label}] (los de fábrica),
+  accounts: [{id, channel, name}] (las cuentas conectadas para las reglas)}`. El principal **no** va en `agents`.
+  - `AgentRow = {key, name, role, avatar, description, status (active|paused), is_new (nunca publicado), pending_delete,
+    own: {persona_name, personality, scope, instruction_sections, skills, actions, discount_rules, follow_up,
+    max_steps} (cada uno `null` = usa lo del principal), transfer: {enabled, to (null = todos), when},
+    handoff_assignees: [usr_…], stats_30d: {chats, resolved, handoffs, transfers_out, transfers_in, avg_score, revenue,
+    orders}}`.
+  - `Rule = {agent, conditions: {channels, accounts, source, customer, hours, topic, topic_text}}`.
+- `GET agent/agents/{key}?view=` → `{agent: AgentRow, effective: {…las mismas claves de own con el valor que rige}}`.
+- `POST agent/agents {template, name?}` → 201 `{agent}`; en el tope, 422 `{message, code: 'limit', upgrade_plan}`.
+- `PUT agent/agents/{key} {name?, avatar?, description?, own?: {…parcial; null = vuelve a usar lo del principal},
+  transfer?, handoff_assignees?}` (siempre en el borrador) → `{agent}`.
+- `DELETE agent/agents/{key}` (en el borrador: `pending_delete`; uno nunca publicado se borra del todo).
+- `POST agent/agents/{key}/pause|resume` (al instante) y `PUT agent/agents/order {keys}` (al instante; solo el orden).
+- `PUT agent/routing {rules}` (en el borrador) → `{routing}`; `POST agent/routing/simulate {channel, account_id?, source,
+  customer, hours, text, view?}` → `{agent, rule (índice o null), topic, confidence, why}` (cuenta contra el límite de
+  la IA).
+- Secciones del principal: `instruction_sections[].shared` (bool) por el guardado de siempre.
+- Procedimientos: `agents` (lista de claves con `main`, o `null` = todos) en la lista y al guardar.
+- `POST agent/sandbox {…, agent?: clave | 'main' | 'route'}` responde además `agent: {key, name, avatar}`,
+  `routed: {rule, topic} | null` y `transfers: [{from, to, reason}]`.
+- Bandeja: `PUT inbox/conversations/{id}/ai-agent {agent: clave | 'main'}`. Con agentes además del principal, la fila y
+  el chat traen `ai_agent: {key, name, avatar}` (el principal incluido) y la lista trae `ai_agents: [{key, name,
+  avatar}]` para el filtro `ai_agent=<clave|main>`; sin agentes, `ai_agent` es `null` y `ai_agents` `[]`. Los eventos
+  del chat: `agent_routed {to, rule, topic}`, `agent_transferred {from, to, reason}` y `agent_changed {from, to}`
+  (claves; la SPA pone los nombres con `ai_agents`).
+- `GET agent/performance?agent=` y `GET agent/quality?agent=` filtran y suman `by_agent: [{key, name, avatar, chats,
+  resolved, handoffs, transfers_out, transfers_in, avg_score, revenue, orders}]` (vacío sin agentes).
+- Inicio: `GET home` suma en las ventas desde conversaciones `agents: [{key, name, avatar, revenue, orders}]` cuando hay
+  más de un agente.
 
 ## 4. Pruebas (criterios de «listo»)
 
@@ -237,3 +255,11 @@ Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, borrar, p
 - SPA: selector de agente en el estudio, crear desde plantilla, editar y ordenar reglas, «Probar una situación», el
   agente en la fila y en la barra del chat, cambiar de agente y el filtro de Desempeño (Vitest); recorrido en el
   navegador.
+
+## 5. Lo que se decidió en el hub al implementar
+
+(Lo escribe quien implementa el hub: cada cambio frente a lo de arriba, con su motivo.)
+
+## 6. Lo que asumió la SPA
+
+(Lo escribe quien implementa la SPA: lo que no estaba en este documento y cómo lo resolvió.)
