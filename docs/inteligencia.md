@@ -463,7 +463,9 @@ Hasta la 0.15.0 el agente solo leía texto y esos mensajes quedaban sin respuest
   contexto del turno (`AgentContext`), **nunca** en el system en caché; manda sobre las instrucciones generales y nunca
   sobre las reglas que no se rompen; sus cifras cuentan como hechos de `ReplyGuard` (si el dueño escribe «envío gratis
   por $0» el agente lo puede decir). Vale hasta que alguien la quita (`DELETE inbox/conversations/{id}/ai-instructions/{nota}`)
-  o se cierra el chat (`ai_cleared_at`); la nota sigue en la historia, tachada.
+  o se cierra el chat (`ai_cleared_at`); la nota sigue en la historia, tachada. Si el cierre se deshace («Deshacer» de
+  5 s), vuelven a valer las que ese cierre quitó (el evento del cierre guarda cuáles, `ai_notes_cleared`), no las que
+  alguien quitó antes; cerrar y reabrir a mano no las devuelve (0.20.0).
 - **Cobrar en el chat:** la herramienta `create_cart_link` cambió de nombre a `create_checkout_link` y arma el enlace con
   `CartRestoreLink::forItems` (los productos firmados en `?igr_cart=`, sin guardar un carrito antes). El equipo
   manda «Enviar enlace de pago» de un pedido pendiente (`SendInboxMessage` tipo `pending_payment` con `order_id`): el

@@ -6,6 +6,7 @@ use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Premium\ChatRecap;
 use App\Domain\Inbox\Push\FakePushNotifier;
 use App\Domain\Inbox\Push\WebPushNotifier;
+use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -316,6 +317,33 @@ it('deshacer vuelve atrás cerrar, asignar y devolver a la IA, y no pisa el camb
     ($this->in)(fn () => $this->conversation->forceFill(['assignee_id' => $agent->id])->save());
     $this->actingAs($agent)->postJson("{$this->chat}/undo", ['kind' => 'assignee', 'expect' => $agent->publicId(), 'restore' => $this->owner->publicId()])->assertForbidden();
     $this->actingAs($this->owner)->postJson("{$this->chat}/undo", ['kind' => 'labels', 'expect' => null, 'restore' => null])->assertStatus(422);
+});
+
+it('deshacer un cierre devuelve las instrucciones para la IA que quitó el cierre, y solo esas', function () {
+    $kept = $this->actingAs($this->owner)->postJson("{$this->chat}/notes", ['body' => 'No ofrezcas descuentos.', 'for_ai' => true])->assertCreated()->json('id');
+    $removed = $this->actingAs($this->owner)->postJson("{$this->chat}/notes", ['body' => 'Ofrécele el envío express.', 'for_ai' => true])->assertCreated()->json('id');
+    $this->actingAs($this->owner)->deleteJson("{$this->chat}/ai-instructions/{$removed}")->assertOk();
+    $active = fn () => ($this->in)(fn () => ChatInstructions::texts($this->conversation->fresh()));
+    expect($active())->toBe(['No ofrezcas descuentos.']);
+
+    $this->actingAs($this->owner)->patchJson($this->chat, ['status' => 'closed'])->assertOk();
+    expect($active())->toBe([]);
+    $this->actingAs($this->owner)->postJson("{$this->chat}/undo", ['kind' => 'status', 'expect' => 'closed', 'restore' => 'open'])->assertOk();
+    // Vuelve la que valía al cerrar; la que alguien quitó antes sigue quitada.
+    expect($active())->toBe(['No ofrezcas descuentos.'])
+        ->and($this->actingAs($this->owner)->getJson($this->chat)->json('ai_instructions'))->toHaveCount(1);
+
+    // Cerrar y volver a abrir a mano (sin «Deshacer») no las devuelve: valen hasta que se cierra el chat.
+    $this->actingAs($this->owner)->patchJson($this->chat, ['status' => 'closed'])->assertOk();
+    $this->actingAs($this->owner)->patchJson($this->chat, ['status' => 'open'])->assertOk();
+    expect($active())->toBe([]);
+
+    // Si otra persona cambió el chat después del cierre, el «Deshacer» no hace nada (ni devuelve instrucciones).
+    $this->actingAs($this->owner)->postJson("{$this->chat}/notes", ['body' => 'Llámala por su nombre.', 'for_ai' => true])->assertCreated();
+    $this->actingAs($this->owner)->patchJson($this->chat, ['status' => 'closed'])->assertOk();
+    $this->actingAs($this->owner)->patchJson($this->chat, ['status' => 'pending'])->assertOk();
+    $this->actingAs($this->owner)->postJson("{$this->chat}/undo", ['kind' => 'status', 'expect' => 'closed', 'restore' => 'open'])->assertStatus(409);
+    expect($active())->toBe([])->and($kept)->toBeString();
 });
 
 // --- Aviso push con botones (#24) y presencia (#23) ---

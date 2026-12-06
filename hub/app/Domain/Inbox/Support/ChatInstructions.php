@@ -42,4 +42,37 @@ final class ChatInstructions
             ->when($noteId !== null, fn ($q) => $q->whereKey($noteId))
             ->update(['ai_cleared_at' => now()]);
     }
+
+    /**
+     * Al cerrar el chat dejan de valer todas; devuelve los ids de las que quitó para que «Deshacer» las devuelva
+     * (`restore`) y el chat quede como estaba (0.20.0).
+     *
+     * @return list<string>
+     */
+    public static function clearOnClose(Conversation $conversation): array
+    {
+        $ids = array_values(ConversationNote::query()->where('conversation_id', $conversation->id)->where('for_ai', true)->whereNull('ai_cleared_at')
+            ->pluck('id')->map(fn ($id) => (string) $id)->all());
+        if ($ids !== []) {
+            ConversationNote::query()->whereIn('id', $ids)->update(['ai_cleared_at' => now()]);
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Vuelven a valer las que quitó el cierre que se deshizo, solo de este chat y solo las que siguen quitadas.
+     *
+     * @param  array<int|string, mixed>  $ids
+     */
+    public static function restore(Conversation $conversation, array $ids): int
+    {
+        $ids = array_values(array_filter($ids, fn ($id) => is_string($id) && $id !== ''));
+        if ($ids === []) {
+            return 0;
+        }
+
+        return ConversationNote::query()->where('conversation_id', $conversation->id)->where('for_ai', true)->whereNotNull('ai_cleared_at')
+            ->whereIn('id', $ids)->update(['ai_cleared_at' => null]);
+    }
 }

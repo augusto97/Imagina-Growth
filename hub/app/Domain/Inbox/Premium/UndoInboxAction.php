@@ -6,6 +6,8 @@ namespace App\Domain\Inbox\Premium;
 
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\UpdateConversation;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
@@ -16,6 +18,7 @@ use InvalidArgumentException;
  * «Deshacer» en lugar de confirmar (0.19.0, competencia-experiencia.md §3 #29): cerrar, asignar y devolver a la IA se
  * hacen en el momento y el aviso ofrece deshacer durante 5 segundos. Deshacer vuelve al valor de antes **solo si el chat
  * sigue como lo dejó esa acción** (`expect`): si otra persona ya lo cambió, no pisa su cambio (`UndoConflict`, 409).
+ * Deshacer un cierre también devuelve las instrucciones para la IA que el cierre quitó (0.20.0).
  *
  * La revisión y el cambio van en una transacción con el chat bloqueado (`lockForUpdate`), así dos «Deshacer» o un
  * «Deshacer» y otro cambio al mismo tiempo no se cruzan.
@@ -58,7 +61,15 @@ final class UndoInboxAction
         if ($restore === null || ! in_array($restore, UpdateConversation::STATUSES, true)) {
             throw new InvalidArgumentException(__('Estado no válido.'));
         }
+        // Deshacer un cierre devuelve las instrucciones para la IA que ese cierre quitó (el último cambio de estado es él).
+        $cleared = [];
+        if ($expect === 'closed' && $restore !== 'closed') {
+            $close = ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'status')->orderByDesc('id')->first();
+            $ids = $close !== null && ($close->data['to'] ?? null) === 'closed' ? ($close->data['ai_notes_cleared'] ?? []) : [];
+            $cleared = is_array($ids) ? $ids : [];
+        }
         $this->update->status($c, $restore, $actor);
+        ChatInstructions::restore($c, $cleared);
     }
 
     private function assignee(Conversation $c, ?string $expect, ?string $restore, string $actor): void

@@ -50,8 +50,11 @@ final class UpdateConversation
         }
         $data = ['from' => $c->status, 'to' => $status];
         if ($status === 'closed') {
-            // Las instrucciones para la IA valen hasta que se cierra el chat (0.16.0).
-            ChatInstructions::clear($c);
+            // Las instrucciones para la IA valen hasta que se cierra el chat (0.16.0); «Deshacer» las devuelve (0.20.0).
+            $cleared = ChatInstructions::clearOnClose($c);
+            if ($cleared !== []) {
+                $data['ai_notes_cleared'] = $cleared;
+            }
             $opened = $c->opened_at;
             $c->forceFill(['resolved_at' => now(), 'unread_count' => 0, 'awaiting_since' => null]);
             if ($opened !== null) {

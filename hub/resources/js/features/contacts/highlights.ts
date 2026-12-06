@@ -131,3 +131,8 @@ export function highlightView(item: HighlightItem, f: HighlightFormat): Highligh
 export function hasHighlights(data: ContactHighlightsData | undefined): boolean {
     return (data?.items ?? []).some((i) => i.value !== null);
 }
+
+/** Las claves que los destacados ya muestran (con valor): así otra tarjeta del mismo perfil no las repite (0.20.0). */
+export function shownHighlightKeys(data: ContactHighlightsData | undefined): ReadonlySet<string> {
+    return new Set((data?.items ?? []).filter((i) => i.value !== null).map((i) => i.key));
+}

@@ -15,6 +15,8 @@ import { temperatureTone } from '@/features/leads/logic';
 import { errorMessage } from '@/features/contacts/errors';
 import { toast } from '@/stores/toast';
 import { HighlightsCard } from '@/features/contacts/HighlightsCard';
+import { shownHighlightKeys } from '@/features/contacts/highlights';
+import { useHighlights } from '@/features/contacts/highlightsApi';
 import { useContactPanel, useConversationActions, useForgetAiMemory } from './api';
 import { ContactSuggestions } from './Premium';
 import { initials, newClientId, sellsOnline } from './lib';
@@ -101,7 +103,7 @@ export function ContactPanel({ id }: { id: string }) {
             {/* 0.19.0: lo que la persona contó en el chat para guardar en su ficha, y los destacados del perfil. */}
             <ContactSuggestions conversationId={id} />
             <HighlightsCard source={{ kind: 'chat', id }} compact />
-            {d.lead ? <LeadSection lead={d.lead} /> : null}
+            {d.lead ? <LeadSection lead={d.lead} conversationId={id} /> : null}
             {d.ai_memory ? <AiMemorySection id={id} memory={d.ai_memory} /> : null}
             {store ? (
                 <>
@@ -203,18 +205,24 @@ export function ContactPanel({ id }: { id: string }) {
     );
 }
 
-/** El lead del contacto: etapa, temperatura y la ficha que la IA llena con este chat. */
-function LeadSection({ lead }: { lead: PanelLead }) {
+/**
+ * El lead del contacto: etapa, temperatura y la ficha que la IA llena con este chat. La etapa y la temperatura solo van
+ * aquí si los destacados de arriba no las muestran ya (misma consulta en caché, 0.20.0): nada se dice dos veces.
+ */
+export function LeadSection({ lead, conversationId }: { lead: PanelLead; conversationId: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const shown = shownHighlightKeys(useHighlights(workspace.id, { kind: 'chat', id: conversationId }).data);
     return (
         <div className="igr:space-y-2 igr:rounded-md igr:border igr:p-2">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                 <span className="igr:text-[11px] igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{t('inbox.panel.lead')}</span>
-                <Badge variant="secondary">{lead.stage_label}</Badge>
-                <Badge variant={temperatureTone(lead.temperature)}>
-                    {lead.score} · {t(`leads.temperature.${lead.temperature}`)}
-                </Badge>
+                {shown.has('lead_stage') ? null : <Badge variant="secondary">{lead.stage_label}</Badge>}
+                {shown.has('temperature') ? null : (
+                    <Badge variant={temperatureTone(lead.temperature)}>
+                        {lead.score} · {t(`leads.temperature.${lead.temperature}`)}
+                    </Badge>
+                )}
             </div>
             {lead.owner ? <p className="igr:text-muted-foreground">{t('inbox.panel.leadOwner', { name: lead.owner.name })}</p> : null}
             <BriefCard key={lead.brief_updated_at ?? 'empty'} leadId={lead.id} brief={lead.brief} editable={lead.can_open} compact />
