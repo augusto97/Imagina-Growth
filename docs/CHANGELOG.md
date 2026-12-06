@@ -1,6 +1,6 @@
 # Historial de la especificación y de las fases
 
-## 2026-12-xx — Versión 0.15.0: Enfoque — Conversaciones primero, el Inicio que dice quién espera y cuánto vendieron los chats, y el agente atendiendo en 10 minutos
+## 2026-12-06 — Versión 0.15.0: Enfoque — Conversaciones primero, el Inicio que dice quién espera y cuánto vendieron los chats, y el agente atendiendo en 10 minutos
 
 Primera versión de la orientación de `estrategia.md`: la conversación que vende queda al centro de la interfaz
 (`docs/diseno/enfoque-v3.md`, ahora implementado). Ninguna URL cambia. La versión del producto (`VERSION`) se sube al
