@@ -438,8 +438,11 @@ export function TryStep({
                             {on ? (
                                 <p className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-medium igr:text-foreground" role="status">
                                     <StatusDot tone="success" />
-                                    {t('onboarding.wizard.try.on')}
-                                    <span className="igr:font-normal igr:text-muted-foreground">· {t('onboarding.wizard.try.onWhen', { context: current.when })}</span>
+                                    {/* Un solo texto: en el celular baja de línea entero en lugar de partirse en dos columnas. */}
+                                    <span>
+                                        {t('onboarding.wizard.try.on')}{' '}
+                                        <span className="igr:font-normal igr:text-muted-foreground">· {t('onboarding.wizard.try.onWhen', { context: current.when })}</span>
+                                    </span>
                                 </p>
                             ) : null}
                             {changed ? (
