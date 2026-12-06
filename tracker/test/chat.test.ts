@@ -161,6 +161,8 @@ describe('chat de la web', () => {
         expect(gets(calls)).toHaveLength(1);
         expect(gets(calls)[0]?.url.searchParams.get('after')).toBeNull();
         expect(gets(calls)[0]?.url.searchParams.get('seen')).toBeNull();
+        // La página en la que sigue el visitante (de otro origen, el Referer solo trae el dominio).
+        expect(gets(calls)[0]?.url.searchParams.get('page_url')).toBe(location.origin + location.pathname);
 
         setHidden(true);
         await vi.advanceTimersByTimeAsync(30_000);

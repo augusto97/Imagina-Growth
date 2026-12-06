@@ -244,7 +244,7 @@ register({
             if (!S.token || !visible() || inflight || !host.isConnected) return;
             inflight = true;
             const first = !loaded;
-            void x.get<Poll>('chat/messages', { t: S.token, after: first ? null : S.cursor, seen: open ? 1 : null }).then((r) => {
+            void x.get<Poll>('chat/messages', { t: S.token, after: first ? null : S.cursor, seen: open ? 1 : null, page_url: x.pageUrl().slice(0, 2048), page_title: document.title.slice(0, 200) }).then((r) => {
                 inflight = false;
                 if (r.status === 401) return reset();
                 if (r.status === 200) apply(r.data, first);
