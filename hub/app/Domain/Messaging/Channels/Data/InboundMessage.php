@@ -34,6 +34,8 @@ final class InboundMessage
         public readonly ?array $location = null,
         /** @var list<array<string, mixed>>|null Tarjetas de contacto (0.10.2, `SharedContent::contacts`). */
         public readonly ?array $contacts = null,
+        /** La transcripción de una nota de voz que ya trae el proveedor (Imagina Whats; 0.16.0, `MediaUnderstanding`). */
+        public readonly ?string $transcript = null,
     ) {}
 
     /** El mismo mensaje con la opción elegida (una respuesta escrita a opciones numeradas, NumberedOptions). */
@@ -41,6 +43,6 @@ final class InboundMessage
     {
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $this->text, $payload, $this->contextMessageId,
             $this->ctwaClid, $this->referralSourceType, $this->referralSourceId, $this->profileName, $this->recipientId,
-            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts);
+            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript);
     }
 }

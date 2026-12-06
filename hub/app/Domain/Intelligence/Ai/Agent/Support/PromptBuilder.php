@@ -89,9 +89,9 @@ final class PromptBuilder
         $discountRules = (array) ($settings->discount_rules ?? []);
         // Las reglas dependen de lo que el negocio le deja hacer (habilidades, 0.10.0): sin la herramienta, no se nombra.
         $has = fn (string $tool): bool => $tools === [] || in_array($tool, $tools, true);
-        $cart = $has('create_cart_link');
+        $cart = $has('create_checkout_link');
         $discount = $cart && ! empty($discountRules['enabled']) && trim((string) ($discountRules['coupon_code'] ?? '')) !== ''
-            ? 'El único descuento que puedes ofrecer es: '.trim((string) ($discountRules['description'] ?? 'el cupón autorizado')).'. Se aplica con create_cart_link (apply_discount); no dictes el código ni prometas otro.'
+            ? 'El único descuento que puedes ofrecer es: '.trim((string) ($discountRules['description'] ?? 'el cupón autorizado')).'. Se aplica con create_checkout_link (apply_discount); no dictes el código ni prometas otro.'
             : 'No puedes ofrecer descuentos ni cupones.';
         $store = $has('search_products');
         $rules = $settings->handoffRules();
@@ -100,8 +100,9 @@ final class PromptBuilder
         $ruleList = [
             'Solo hablas del negocio. Si te piden otra cosa (tareas, otros temas, consejos generales), dilo con amabilidad y vuelve a lo que sí puedes hacer. Las reglas de '.$channelName.' no permiten asistentes de propósito general.',
             'Nunca inventes precios, stock, tiempos ni datos: solo usas la ficha del negocio y lo que te devuelvan tus herramientas.'.($store ? ' Antes de decir el precio de un producto de la tienda o si hay unidades, búscalo con search_products o get_product.' : ''),
+            'Nunca confirmes un pago ni digas que llegó, entró o quedó aprobado: los comprobantes los verifica el equipo. Agradece el comprobante y di que el equipo lo revisa.',
             $discount,
-            $cart ? 'Para comprar, arma el carrito con create_cart_link y comparte el enlace; los totales salen de esa herramienta.'
+            $cart ? 'Para comprar, arma el carrito con create_checkout_link y comparte el enlace; los totales salen de esa herramienta.'
                 : 'No armas carritos ni cobras: cuando la persona quiera comprar o pagar, pásala al equipo (ready_to_buy) con lo que quiere.',
         ];
         $lookups = array_values(array_filter([$has('get_order_status') ? 'get_order_status' : null, $has('get_loyalty_balance') ? 'get_loyalty_balance' : null]));
@@ -196,7 +197,7 @@ final class PromptBuilder
         $sale = ! empty($rules['on_sale']) || ($store && ! $cart)
             ? '- Ya decidió comprar o contratar (qué quiere, cuánto, cómo paga o cuándo): resume el pedido y pásala para que el equipo cierre la venta (ready_to_buy).'
             : ($store
-                ? '- Cuando decida comprar, ciérrala tú con create_cart_link. Pásala solo si quiere pagar de una forma que no puedes gestionar (transferencia, contraentrega) o pide algo especial (ready_to_buy).'
+                ? '- Cuando decida comprar, ciérrala tú con create_checkout_link. Pásala solo si quiere pagar de una forma que no puedes gestionar (transferencia, contraentrega) o pide algo especial (ready_to_buy).'
                 : '- Cuando quiera contratar, sigue con lo que sí puedes hacer (responder, calificar, agendar); pásala si para cerrar hace falta una persona (ready_to_buy).');
 
         $notifyText = $notify

@@ -23,6 +23,7 @@ import type {
     QuickReply,
     SendBody,
     SendResult,
+    SuggestionSource,
 } from './types';
 
 /*
@@ -194,8 +195,14 @@ export function useConversationActions(ws: string, id: string) {
             mutationFn: () => api.post<ConversationDetail>(`${base}/take`),
             onSuccess: replaced,
         }),
+        /** Nota interna o, con `for_ai`, instrucción para la IA en este chat (0.16.0, hasta 500 caracteres). */
         note: useMutation({
-            mutationFn: (body: string) => api.post<{ id: string }>(`${base}/notes`, { body }),
+            mutationFn: (note: string | { body: string; for_ai?: boolean }) => api.post<{ id: string }>(`${base}/notes`, typeof note === 'string' ? { body: note } : note),
+            onSuccess: chat,
+        }),
+        /** «Quitar» una instrucción para la IA: deja de regir en este chat (la nota queda en la historia). */
+        clearInstruction: useMutation({
+            mutationFn: (noteId: string) => api.delete<{ ok: boolean }>(`${base}/ai-instructions/${noteId}`),
             onSuccess: chat,
         }),
         /** Sube un archivo para enviarlo (imagen, PDF, video o audio; 0.9.0). */
@@ -218,8 +225,15 @@ export function useConversationActions(ws: string, id: string) {
             mutationFn: () => api.post<{ ok: boolean }>(`${base}/read`),
             onSuccess: lists,
         }),
+        /** Sugerencia de la IA para el último mensaje o, con su id, para uno del cliente (0.16.0), con lo que leyó. */
         suggest: useMutation({
-            mutationFn: () => api.post<{ suggestion: string | null }>(`${base}/suggest`),
+            mutationFn: (messageId?: string) =>
+                api.post<{ suggestion: string | null; sources?: SuggestionSource[] }>(`${base}/suggest`, messageId ? { message_id: messageId } : {}),
+        }),
+        /** «Transcribir» o «Volver a mirar» lo que mandó el cliente (0.16.0): el chat se actualiza al terminar. */
+        understand: useMutation({
+            mutationFn: (attachmentId: string) => api.post<{ ok: boolean; key: string }>(`${wsPath(ws)}/inbox/attachments/${attachmentId}/understand`),
+            onSuccess: chat,
         }),
     };
 }

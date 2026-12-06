@@ -98,6 +98,14 @@ final class DeleteContactData
             }
             // Las preguntas del agente al dueño (0.13.0) que salieron de sus chats pierden cómo lo preguntó y lo que le respondieron.
             $counts['ai_agent_questions'] = AgentQuestion::forgetTurns($workspace->id, $turnIds);
+            // Las notas de sus chats (también la del comprobante y las instrucciones para la IA, 0.16.0), su historia y los
+            // avisos al equipo sobre esos chats se van con ellos.
+            $counts['conversation_notes'] = 0;
+            foreach (array_chunk($conversationIds, 500) as $chunk) {
+                $counts['conversation_notes'] += $ws('conversation_notes')->whereIn('conversation_id', $chunk)->delete();
+                $ws('conversation_events')->whereIn('conversation_id', $chunk)->delete();
+                $ws('notices')->where('subject_type', 'conversation')->whereIn('subject_id', $chunk)->delete();
+            }
             $counts['messages'] = $ws('messages')->whereIn('contact_id', $ids)->delete();
             $counts['conversations'] = $ws('conversations')->whereIn('contact_id', $ids)->delete();
             $runs = $ws('flow_runs')->whereIn('contact_id', $ids)->pluck('id')->all();

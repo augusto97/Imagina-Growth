@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Http;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Queries\InboxQuery;
+use App\Domain\Inbox\Understanding\Actions\RetryMediaUnderstanding;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Support\Ids\PrefixedId;
@@ -61,6 +62,28 @@ final class InboxMediaController
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'",
         ], $inline);
+    }
+
+    /**
+     * POST inbox/attachments/{id}/understand: «Transcribir» o «Volver a mirar» lo que mandó el cliente (0.16.0), con los
+     * permisos del chat.
+     */
+    public function understand(Request $request, string $attachment, RetryMediaUnderstanding $retry): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+        $id = PrefixedId::decode(MessageAttachment::ID_PREFIX, $attachment);
+        $row = $id !== null ? MessageAttachment::query()->find($id) : null;
+        $conversationId = $row !== null ? Message::query()->whereKey($row->message_id)->value('conversation_id') : null;
+        $visible = $conversationId !== null && $this->query->visible(Conversation::query(), $this->userId($request), Gate::allows('ws.viewAllContacts'))
+            ->whereKey($conversationId)->exists();
+        abort_if(! $visible || $row === null, 404);
+        try {
+            $key = $retry->handle($row);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['ok' => true, 'key' => $key], 202);
     }
 
     private function conversation(Request $request, string $publicId): Conversation

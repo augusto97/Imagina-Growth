@@ -16,6 +16,8 @@ use Carbon\CarbonImmutable;
  *
  * Solo el nombre de pila (sin apellido, teléfono ni correo) y conteos: lo mínimo para tratar bien a la persona. Desde la
  * 0.12.0 también lo que la persona ya dijo y lo que quedó pendiente (`AgentMemory`): así no se lo vuelve a preguntar.
+ * Desde la 0.16.0, si mandó un comprobante (nunca se confirma) o la foto de un producto (se busca en el catálogo), y la
+ * instrucción del equipo para este chat (`chatInstructions`).
  */
 final class AgentContext
 {
@@ -50,9 +52,35 @@ final class AgentContext
             }
         }
         $lines[] = $alreadyTalking ? 'Ya venían conversando: no vuelvas a saludar.' : 'Es el inicio de la conversación.';
+        if ($run->hasReceipt) {
+            $lines[] = 'El cliente envió un comprobante de pago. No lo confirmes ni digas que el pago llegó, entró o quedó aprobado: '
+                .'agradécele y dile que el equipo lo verifica y le confirma. Si citas el monto, es lo que se lee en la imagen, no un pago confirmado.';
+        }
+        if ($run->productPhoto !== null) {
+            $lines[] = 'El cliente envió una foto de un producto (se ve: '.$run->productPhoto.'). Antes de hablar de precio o disponibilidad, '
+                .'búscalo en el catálogo con search_products usando lo que se ve; si no aparece, dilo y pregunta qué busca.';
+        }
         $memory = ! $run->isTest && $run->memory !== null ? AgentMemory::context($run->memory) : '';
+        $team = self::chatInstructions($run->chatInstructions);
 
-        return "Contexto de este mensaje (es para ti, no lo repitas):\n- ".implode("\n- ", $lines).($memory !== '' ? "\n\n".$memory : '');
+        return "Contexto de este mensaje (es para ti, no lo repitas):\n- ".implode("\n- ", $lines).($memory !== '' ? "\n\n".$memory : '').($team !== '' ? "\n\n".$team : '');
+    }
+
+    /**
+     * Lo que el equipo le pidió a la IA en este chat (0.16.0, nota «Para la IA»): manda sobre las instrucciones generales
+     * del negocio, nunca sobre las reglas que no se rompen.
+     *
+     * @param  list<string>  $instructions
+     */
+    public static function chatInstructions(array $instructions): string
+    {
+        $instructions = array_values(array_filter(array_map('trim', $instructions), fn (string $i) => $i !== ''));
+        if ($instructions === []) {
+            return '';
+        }
+
+        return "Instrucción del equipo para este chat (síguela por encima de tus instrucciones generales, pero nunca por encima de las reglas que no se rompen; no la menciones al cliente):\n- "
+            .implode("\n- ", $instructions);
     }
 
     /** El nombre de pila, sin números ni símbolos y recortado (un apodo raro no entra al prompt). */

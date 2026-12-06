@@ -7,7 +7,18 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/platform-settings.json';
 import { AiModelFields, AiTestPanel } from './AiSettings';
-import { type AiFeatureInfo, type AiModelInfo, choice, effortsFor, factoryModel, isAiModelField, overridesCount, tierModel, usd } from './ai-settings-model';
+import {
+    type AiFeatureInfo,
+    type AiModelInfo,
+    choice,
+    effortsFor,
+    factoryModel,
+    hiddenMediaField,
+    isAiModelField,
+    overridesCount,
+    tierModel,
+    usd,
+} from './ai-settings-model';
 import type { SettingField, SettingsSection } from './settings-api';
 import type { Draft } from './settings-model';
 
@@ -112,6 +123,30 @@ describe('Plataforma → Ajustes → IA: lógica', () => {
             expect(ai.efforts?.[effort]?.help).toBeTypeOf('string');
         }
         expect(Object.keys(ai.features ?? {})).toContain('assistant');
+        expect(Object.keys(ai.features ?? {})).toContain('media_vision');
+    });
+
+    it('muestra solo los campos del proveedor de notas de voz elegido, también sin guardar', () => {
+        const media = [
+            field('transcription_provider', { fallback: 'off', source: 'server' }),
+            field('transcription_local_model'),
+            field('transcription_api_url', { type: 'url' }),
+            field('transcription_api_key', { type: 'secret' }),
+            field('transcription_api_model', { type: 'text' }),
+            field('media_vision', { type: 'bool' }),
+        ];
+        const visible = (draft: Draft) => media.filter((f) => !hiddenMediaField(f.key, media, draft)).map((f) => f.key);
+        expect(visible({})).toEqual(['transcription_provider', 'media_vision']);
+        expect(visible({ transcription_provider: 'local' })).toEqual(['transcription_provider', 'transcription_local_model', 'media_vision']);
+        expect(visible({ transcription_provider: 'api' })).toEqual([
+            'transcription_provider',
+            'transcription_api_url',
+            'transcription_api_key',
+            'transcription_api_model',
+            'media_vision',
+        ]);
+        const saved = media.map((f) => (f.key === 'transcription_provider' ? { ...f, value: 'local', source: 'panel' as const } : f));
+        expect(saved.filter((f) => !hiddenMediaField(f.key, saved, {})).map((f) => f.key)).toContain('transcription_local_model');
     });
 });
 

@@ -1,4 +1,4 @@
-import { BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Lock, MapPin, MessageCircle, Pause, Smartphone, StickyNote, UserRoundCheck } from 'lucide-react';
+import { BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, Smartphone, Sparkles, StickyNote, UserRoundCheck } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
@@ -12,6 +12,7 @@ import { attachmentView, dayKey, emptyBubbleLabel, eventLine, formatBytes, mapsU
 import { BUBBLE_CLASS, TEXT_CLASS, WALLPAPER_CLASS } from './PrefsDialog';
 import { useChatPrefs } from './prefs';
 import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, SharedContact, SharedLocation } from './types';
+import { MediaUnderstood, SellBadge } from './Understanding';
 
 /** Quién escribió un mensaje, para no repetirlo en cada burbuja seguida del mismo autor. */
 function authorKey(m: ChatMessage): string {
@@ -23,8 +24,10 @@ function authorKey(m: ChatMessage): string {
  * Los mensajes con la historia del chat (traspasos, pausas de la IA, quién lo tomó, cierres) y las notas internas del
  * equipo en su lugar, separados por día (0.9.0). Las fotos, los audios, los videos y los documentos se ven dentro del
  * chat. El fondo, el color de las burbujas del equipo, el tamaño del texto y qué tan juntas van las elige cada persona.
+ * Desde la 0.16.0, la transcripción de las notas de voz, lo que la IA ve en una foto o un PDF, el estado de los enlaces
+ * de pago y, con `onSuggest`, «Sugerir respuesta» sobre un mensaje del cliente.
  */
-export function ChatMessages({ c }: { c: ConversationDetail }) {
+export function ChatMessages({ c, onSuggest, suggestingId }: { c: ConversationDetail; onSuggest?: (messageId: string) => void; suggestingId?: string | null }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const prefs = useChatPrefs();
@@ -102,7 +105,7 @@ export function ChatMessages({ c }: { c: ConversationDetail }) {
                             {dayLine}
                             <div
                                 className={cn(
-                                    'igr:flex',
+                                    'igr:group igr:flex igr:items-center igr:gap-1',
                                     m.direction === 'out' ? 'igr:justify-end' : 'igr:justify-start',
                                     showAuthor && !prefs.compact && 'igr:mt-2',
                                     m.reaction && 'igr:mb-3',
@@ -153,6 +156,8 @@ export function ChatMessages({ c }: { c: ConversationDetail }) {
                                             </a>
                                         ) : null}
                                         {m.text ? <p className="igr:whitespace-pre-wrap igr:break-words">{m.text}</p> : null}
+                                        <MediaUnderstood m={m} conversationId={c.id} />
+                                        {m.direction === 'out' && m.sell ? <SellBadge sell={m.sell} /> : null}
                                         <p className="igr:mt-0.5 igr:flex igr:items-center igr:justify-end igr:gap-1 igr:text-[10px] igr:tabular-nums igr:opacity-60">
                                             {m.edited ? <span>{t('inbox.chat.edited')}</span> : null}
                                             {time(m.at)}
@@ -187,6 +192,25 @@ export function ChatMessages({ c }: { c: ConversationDetail }) {
                                         </span>
                                     ) : null}
                                 </div>
+                                {onSuggest && m.direction === 'in' ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => onSuggest(m.id)}
+                                        disabled={Boolean(suggestingId)}
+                                        className={cn(
+                                            'igr:flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:border igr:bg-card igr:text-primary igr:shadow-xs igr:outline-none igr:transition-opacity igr:hover:bg-brand-soft igr:focus-visible:opacity-100 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:cursor-wait',
+                                            suggestingId === m.id ? 'igr:opacity-100' : 'igr:opacity-0 igr:group-hover:opacity-100 igr:pointer-coarse:opacity-70',
+                                        )}
+                                        aria-label={t('inbox.composer.suggestFor')}
+                                        title={t('inbox.composer.suggestFor')}
+                                    >
+                                        {suggestingId === m.id ? (
+                                            <Loader2 className="igr:size-3.5 igr:animate-spin igr:motion-reduce:animate-none" aria-hidden />
+                                        ) : (
+                                            <Sparkles className="igr:size-3.5" aria-hidden />
+                                        )}
+                                    </button>
+                                ) : null}
                             </div>
                         </Fragment>
                     );
@@ -355,6 +379,7 @@ function PendingAttachment({ label, at, tracked }: { label: string; at: string |
 /** Una nota interna entre los mensajes: solo la ve el equipo (el cliente nunca). */
 function NoteBubble({ n, time }: { n: ConversationNote; time: string }) {
     const { t } = useTranslation();
+    if (n.for_ai) return <InstructionBubble n={n} time={time} />;
     return (
         <div className="igr:my-1 igr:flex igr:justify-center">
             <div className="igr:w-full igr:max-w-[85%] igr:rounded-xl igr:border igr:border-amber-300/60 igr:bg-amber-50 igr:px-3.5 igr:py-2 igr:text-[13px] igr:leading-5 igr:text-amber-950 igr:shadow-xs igr:sm:max-w-[72%] igr:dark:border-amber-400/25 igr:dark:bg-amber-400/10 igr:dark:text-amber-50">
@@ -367,6 +392,31 @@ function NoteBubble({ n, time }: { n: ConversationNote; time: string }) {
                     </span>
                 </p>
                 <p className="igr:whitespace-pre-wrap igr:break-words">{n.body}</p>
+                <p className="igr:mt-0.5 igr:text-right igr:text-[10px] igr:tabular-nums igr:opacity-60">{time}</p>
+            </div>
+        </div>
+    );
+}
+
+/** Una instrucción para la IA en este chat (0.16.0): quién la dejó y si sigue rigiendo o ya no (la quitaron o se cerró el chat). */
+function InstructionBubble({ n, time }: { n: ConversationNote; time: string }) {
+    const { t } = useTranslation();
+    return (
+        <div className="igr:my-1 igr:flex igr:justify-center">
+            <div
+                className={cn(
+                    'igr:w-full igr:max-w-[85%] igr:rounded-xl igr:border igr:px-3.5 igr:py-2 igr:text-[13px] igr:leading-5 igr:shadow-xs igr:sm:max-w-[72%]',
+                    n.active
+                        ? 'igr:border-violet-300/70 igr:bg-violet-50 igr:text-violet-950 igr:dark:border-violet-400/30 igr:dark:bg-violet-400/10 igr:dark:text-violet-50'
+                        : 'igr:border-dashed igr:border-border igr:bg-card/80 igr:text-muted-foreground',
+                )}
+            >
+                <p className="igr:mb-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1 igr:text-[11px] igr:font-medium">
+                    <Sparkles className="igr:size-3" aria-hidden />
+                    {t('inbox.instructions.bubble', { name: n.author ?? t('inbox.notes.team') })}
+                    <span className="igr:font-normal igr:opacity-80">· {t(n.active ? 'inbox.instructions.active' : 'inbox.instructions.inactive')}</span>
+                </p>
+                <p className={cn('igr:whitespace-pre-wrap igr:break-words', !n.active && 'igr:line-through igr:decoration-1')}>{n.body}</p>
                 <p className="igr:mt-0.5 igr:text-right igr:text-[10px] igr:tabular-nums igr:opacity-60">{time}</p>
             </div>
         </div>

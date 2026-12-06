@@ -491,6 +491,14 @@ Desde ahí, todo lo demás se hace en el panel (§9), sin consola ni archivos:
   al día; la fuente se cambia en Ajustes → Tasas de cambio, por defecto el acceso libre de ExchangeRate-API, sin llave).
   Antes: `igr:fx:update`, que sigue existiendo.
 
+**Notas de voz en el servidor (0.16.0, inteligencia.md §6.13):** con «En este servidor» en Plataforma → Ajustes → IA
+→ Notas de voz, `growth-ml` transcribe con faster-whisper en CPU (int8). El modelo se baja la primera vez a
+`shared/models/whisper` (`IGR_ML_MODELS_DIR`): `base` ~150 MB en disco y ~400 MB de RAM (de fábrica, `IGR_ML_WHISPER_MODEL`),
+`small` ~480 MB y ~900 MB (entiende mejor el español con ruido; con 4 GB o más). Transcribe de a una nota a la vez con
+`IGR_ML_WHISPER_THREADS` hilos (2 por defecto) para no competir con el panel; mientras carga, el hub reintenta.
+Plataforma → Instalación dice si está listo (`media.transcription`). Con poca RAM conviene «Con un servicio externo» o
+dejarlo apagado.
+
 **Python del ML:** `uv sync --frozen` usa el Python 3.12 de Ubuntu si cumple `requires-python`; si una versión
 necesitara otro, `uv` lo baja de GitHub (el servidor necesita salida a GitHub).
 

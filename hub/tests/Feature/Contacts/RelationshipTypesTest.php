@@ -185,7 +185,7 @@ it('el marketing y la IA siguen las opciones del tipo, aunque cuente como client
             $this->calls[] = $conversation->id;
         }
 
-        public function suggest(Conversation $conversation): ?string
+        public function suggest(Conversation $conversation, ?Message $message = null): ?string
         {
             return null;
         }

@@ -13,6 +13,8 @@ use App\Domain\Inbox\Push\LogPushNotifier;
 use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Push\WebPushNotifier;
 use App\Domain\Inbox\Support\NullConversationAgent;
+use App\Domain\Inbox\Understanding\Transcription\ConfiguredTranscriber;
+use App\Domain\Inbox\Understanding\Transcription\VoiceTranscriber;
 use App\Domain\Intelligence\Ai\Features\Classifiers\AiInboundClassifier;
 use App\Domain\Intelligence\Ai\Features\Classifiers\ClassifyInboundMessage;
 use Illuminate\Support\Facades\Event;
@@ -28,6 +30,8 @@ final class ModuleServiceProvider extends ServiceProvider
         $this->app->bindIf(InboundClassifier::class, AiInboundClassifier::class);
         // Web Push real con llaves VAPID; sin llaves, solo se registra en el log.
         $this->app->bindIf(PushNotifier::class, fn () => WebPushNotifier::configured() ? new WebPushNotifier : new LogPushNotifier);
+        // Escucha (0.16.0): el proveedor de transcripción se lee en cada llamada (Plataforma → Ajustes → IA, en caliente).
+        $this->app->bindIf(VoiceTranscriber::class, ConfiguredTranscriber::class);
     }
 
     public function boot(): void

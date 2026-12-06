@@ -8,6 +8,8 @@ use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Inbox\Queries\ChatSpeed;
+use App\Domain\Inbox\Understanding\Transcription\ApiTranscriber;
+use App\Domain\Inbox\Understanding\Transcription\LocalTranscriber;
 use App\Domain\Intelligence\Ai\Support\AiHealth;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Intelligence\Ai\Support\AiProviderError;
@@ -339,6 +341,57 @@ final class InstallationDoctor
         };
     }
 
+    /**
+     * Notas de voz (0.16.0, inteligencia.md §6.13): qué servicio las pasa a texto y si responde. Sin transcripción el
+     * agente le pide al cliente que escriba (o pasa el chat al equipo, según sus ajustes).
+     */
+    private static function transcription(): DoctorCheck
+    {
+        $provider = (string) config('igr-ai.media.transcription.provider', 'off');
+        if ($provider === 'api') {
+            return ApiTranscriber::configured()
+                ? new DoctorCheck('media.transcription', 'integrations', DoctorCheck::OK, __('Notas de voz: se transcriben con un servicio externo'),
+                    __('El audio sale hacia el servicio de transcripción que elegiste; nómbralo como encargado en tu aviso de privacidad.'), [], DoctorCheck::settings('ai'))
+                : new DoctorCheck('media.transcription', 'integrations', DoctorCheck::WARNING, __('Faltan la URL o la clave del servicio de transcripción'),
+                    __('Elegiste transcribir con un servicio externo, pero sin su URL y su clave las notas de voz quedan sin texto. Complétalas en Plataforma → Ajustes → IA o cambia a «En este servidor».'), [], DoctorCheck::settings('ai'));
+        }
+        if ($provider !== 'local') {
+            return new DoctorCheck('media.transcription', 'integrations', DoctorCheck::INFO, __('Las notas de voz no se transcriben'),
+                __('El agente no entiende los audios: le pide al cliente que escriba o pasa el chat a tu equipo. Se enciende en Plataforma → Ajustes → IA (en este servidor, sin costo, o con un servicio externo).'), [], DoctorCheck::settings('ai'));
+        }
+        $status = LocalTranscriber::status();
+        $model = LocalTranscriber::model();
+
+        return match ($status['state']) {
+            'ready' => new DoctorCheck('media.transcription', 'integrations', DoctorCheck::OK, __('Notas de voz: se transcriben en este servidor (modelo :model)', ['model' => $model])),
+            'loading' => new DoctorCheck('media.transcription', 'integrations', DoctorCheck::INFO, __('El modelo de voz se está preparando'),
+                __('La primera vez el servicio de ML descarga el modelo :model (base, unos 150 MB; small, unos 480 MB) y lo carga; mientras tanto las notas esperan y se transcriben al terminar.', ['model' => $model]), [], DoctorCheck::settings('ai')),
+            'failed' => new DoctorCheck('media.transcription', 'integrations', DoctorCheck::WARNING, __('No se pudo cargar el modelo de voz'),
+                __('Revisa que el servidor tenga salida a internet (huggingface.co), espacio en disco en /opt/growth/shared y memoria libre (small pide cerca de 1 GB); se vuelve a intentar cada 5 minutos.'),
+                $status['error'] !== null ? [__('Detalle técnico: :detail', ['detail' => $status['error']])] : [], DoctorCheck::settings('ai')),
+            'off' => new DoctorCheck('media.transcription', 'integrations', DoctorCheck::WARNING, __('Las notas de voz necesitan el servicio de ML'),
+                __('Elegiste transcribir en este servidor, pero falta el servicio de ML (IGR_ML_URL e IGR_ML_TOKEN; los crea el instalador). Mientras tanto las notas quedan sin texto.'), [], DoctorCheck::settings('ai')),
+            default => new DoctorCheck('media.transcription', 'integrations', DoctorCheck::WARNING, __('El servicio de ML no responde'),
+                __('Las notas de voz se transcriben en el servicio growth-ml de este servidor; mientras no responda, quedan sin texto y el agente pide que escriban.'),
+                $status['error'] !== null ? [__('Detalle técnico: :detail', ['detail' => $status['error']])] : [], DoctorCheck::settings('ai')),
+        };
+    }
+
+    /** Fotos y PDF (0.16.0): la IA los mira con Claude si está encendida. */
+    private static function vision(): DoctorCheck
+    {
+        if (! (bool) config('igr-ai.media.vision', true)) {
+            return new DoctorCheck('media.vision', 'integrations', DoctorCheck::INFO, __('La IA no mira las fotos ni los PDF'),
+                __('El agente no sabe qué hay en una foto o un comprobante: pide que lo escriban o pasa el chat a tu equipo. Se enciende en Plataforma → Ajustes → IA.'), [], DoctorCheck::settings('ai'));
+        }
+        if (! (bool) config('igr-ai.enabled') || (string) config('igr-ai.api_key') === '') {
+            return new DoctorCheck('media.vision', 'integrations', DoctorCheck::INFO, __('Mirar fotos y PDF necesita la IA encendida'),
+                __('Con la clave de Anthropic la IA describe las fotos y lee lo visible de los comprobantes de pago.'), [], DoctorCheck::settings('ai'));
+        }
+
+        return new DoctorCheck('media.vision', 'integrations', DoctorCheck::OK, __('La IA mira las fotos y los PDF que llegan al chat'));
+    }
+
     /** @return list<DoctorCheck> */
     private function integrations(): array
     {
@@ -354,6 +407,8 @@ final class InstallationDoctor
             }
         }
         $checks[] = self::semanticSearch();
+        $checks[] = self::transcription();
+        $checks[] = self::vision();
         $checks[] = GoogleCalendar::configured()
             ? new DoctorCheck('integrations.google_calendar', 'integrations', DoctorCheck::OK, __('Google Calendar configurado para la agenda'))
             : new DoctorCheck('integrations.google_calendar', 'integrations', DoctorCheck::INFO, __('Google Calendar no está configurado'),

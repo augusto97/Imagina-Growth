@@ -15,9 +15,11 @@ use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
+use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Enums\Channel;
@@ -141,6 +143,8 @@ final class InboxQuery
         }
         $names = $this->userNames(array_values(array_filter(array_unique(array_values($authors)), fn ($a) => ! in_array($a, ['ai', 'system', BusinessAppMessages::ACTOR], true))));
         $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->get()->groupBy('message_id');
+        // Enlaces para comprar o pagar que salieron por el chat (0.16.0): enviado, abierto o pagado.
+        $sells = SellStatus::forMessages($messages);
 
         $account = ChannelAccount::query()->find($c->channel_account_id);
         $caps = $account !== null ? app(DriverRegistry::class)->capabilitiesOf($account) : null;
@@ -152,7 +156,7 @@ final class InboxQuery
                 'name' => (string) $account->display_name, 'provider' => (string) $account->provider, 'official' => $caps->official,
                 'templates' => $caps->templates, 'buttons' => $caps->buttons, 'media' => $caps->media !== [], 'media_types' => $caps->media, 'options_as' => $caps->optionsAs(),
             ],
-            'messages' => $messages->map(function (Message $m) use ($authors, $names, $attachments): array {
+            'messages' => $messages->map(function (Message $m) use ($authors, $names, $attachments, $sells): array {
                 $payload = (array) $m->payload;
                 $author = $authors[$m->publicId()] ?? null;
                 // Coexistencia: lo que el negocio escribió en la app del celular (en el momento o en el historial copiado).
@@ -179,6 +183,10 @@ final class InboxQuery
                     'location' => is_array($payload['location'] ?? null) ? $payload['location'] : null,
                     'contacts' => is_array($payload['contacts'] ?? null) ? array_values($payload['contacts']) : null,
                     'reaction' => is_string($payload['reaction']['emoji'] ?? null) ? (string) $payload['reaction']['emoji'] : null,
+                    // Escucha y ve (0.16.0): la transcripción de la nota de voz y lo que la IA ve en la foto o el PDF.
+                    'transcript' => self::understood($payload['transcript'] ?? null, ['text', 'language', 'duration', 'provider']),
+                    'vision' => self::understood($payload['vision'] ?? null, ['kind', 'description', 'receipt']),
+                    'sell' => $sells[$m->id] ?? null,
                     // El archivo se ve en el chat por `GET inbox/attachments/{id}` cuando ya está guardado (`ready`, 0.9.0).
                     'attachments' => ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
                         'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
@@ -198,11 +206,17 @@ final class InboxQuery
             'has_more' => $messages->count() === 50,
             'notes' => ConversationNote::query()->where('conversation_id', $c->id)->latest()->limit(50)->get()
                 ->map(fn (ConversationNote $n) => ['id' => $n->publicId(), 'body' => $n->body, 'author' => $n->user_id !== null ? ($this->userNames([$n->user_id])[$n->user_id] ?? null) : null,
-                    'by_ai' => $n->user_id === null, 'at' => $n->created_at?->toIso8601String()])->all(),
+                    'by_ai' => $n->user_id === null, 'at' => $n->created_at?->toIso8601String(),
+                    // Instrucción para la IA (0.16.0): vale mientras no la quiten ni se cierre el chat.
+                    'for_ai' => (bool) $n->for_ai, 'active' => (bool) $n->for_ai && $n->ai_cleared_at === null])->all(),
+            'ai_instructions' => ChatInstructions::active($c)->map(fn (ConversationNote $n) => ['id' => $n->publicId(), 'body' => $n->body,
+                'author' => $n->user_id !== null ? ($this->userNames([$n->user_id])[$n->user_id] ?? null) : null, 'at' => $n->created_at?->toIso8601String()])->all(),
             // Lo que la IA le dejó al equipo al pasarle el chat (0.8.0).
             'handoff_summary' => $c->ai_hold === 'handoff' ? $c->handoff_summary : null,
             // Si la IA va a responder sola y cuándo, o si ahora atiende el equipo (0.8.0).
-            'ai_status' => AgentAttention::status($c, AgentSettings::current($c->workspace_id), $this->workspaceOf($c)),
+            'ai_status' => AgentAttention::status($c, AgentSettings::current($c->workspace_id), $this->workspaceOf($c))
+                // «La IA no respondió» (0.16.0): el motivo y desde cuándo espera el cliente.
+                + ['no_reply' => AiNoReply::for($c, AgentSettings::current($c->workspace_id), $this->workspaceOf($c))],
             'ai_suggestion' => $this->suggestion($c),
             'events' => $this->events($c),
         ];
@@ -212,7 +226,7 @@ final class InboxQuery
      * La sugerencia de la IA para el último mensaje del cliente, si nadie lo respondió todavía (modo «te sugiere», o una
      * respuesta que no pasó la revisión de cifras): la bandeja la muestra lista para usar.
      *
-     * @return array{id: string, text: string, flagged: bool}|null
+     * @return array{id: string, text: string, flagged: bool, sources: list<array{id: string, title: string}>, message_id: string}|null
      */
     private function suggestion(Conversation $c): ?array
     {
@@ -224,7 +238,41 @@ final class InboxQuery
             ->where('is_test', false)->latest('id')->first();
         $text = $turn?->suggestion;
 
-        return $turn !== null && is_string($text) && trim($text) !== '' ? ['id' => $turn->publicId(), 'text' => $text, 'flagged' => (bool) $turn->flagged] : null;
+        if ($turn === null || ! is_string($text) || trim($text) === '') {
+            return null;
+        }
+
+        return ['id' => $turn->publicId(), 'text' => $text, 'flagged' => (bool) $turn->flagged,
+            // «Según: …» (0.16.0): lo que leyó de la biblioteca para sugerir.
+            'sources' => self::sources($turn->validation), 'message_id' => $last->publicId()];
+    }
+
+    /**
+     * Las fuentes de la biblioteca que leyó un turno (`validation.sources`).
+     *
+     * @return list<array{id: string, title: string}>
+     */
+    public static function sources(mixed $validation): array
+    {
+        $rows = is_array($validation) && is_array($validation['sources'] ?? null) ? $validation['sources'] : [];
+
+        return array_values(array_filter(array_map(fn ($r) => is_array($r) && is_string($r['id'] ?? null) && is_string($r['title'] ?? null)
+            ? ['id' => $r['id'], 'title' => $r['title']] : null, array_slice($rows, 0, 5))));
+    }
+
+    /**
+     * Lo que se entendió de un audio, una foto o un PDF (`payload.transcript`/`vision`), solo con lo que muestra la bandeja.
+     *
+     * @param  list<string>  $keys
+     * @return array<string, mixed>|null
+     */
+    private static function understood(mixed $state, array $keys): ?array
+    {
+        if (! is_array($state) || ! is_string($state['status'] ?? null)) {
+            return null;
+        }
+
+        return array_filter(['status' => $state['status'], 'reason' => $state['reason'] ?? null] + array_intersect_key($state, array_flip($keys)), fn ($v) => $v !== null);
     }
 
     /**
@@ -348,7 +396,9 @@ final class InboxQuery
                 'wallet' => (string) ($contact->getAttribute('wallet_balance_ws') ?? '0'),
             ],
             'orders' => $orders->map(fn (Order $o) => ['id' => $o->publicId(), 'number' => $o->getAttribute('number'), 'status' => $o->status, 'total' => (string) $o->total,
-                'currency' => $o->getAttribute('currency'), 'created_at' => $o->created_at?->toIso8601String()])->all(),
+                'currency' => $o->getAttribute('currency'), 'created_at' => $o->created_at?->toIso8601String(),
+                // Pendiente de pago con su enlace de WooCommerce (0.16.0): el chat ofrece «Enviar enlace de pago».
+                'can_pay' => ! $o->is_paid && $o->pay_url !== null])->all(),
             'cart' => $cart === null ? null : [
                 'status' => $cart->status, 'items_count' => (int) $cart->getAttribute('items_count'), 'subtotal' => (string) $cart->getAttribute('subtotal'),
                 'currency' => $cart->getAttribute('currency'), 'items' => array_values(array_map(fn ($i) => ['name' => is_array($i) ? ($i['name'] ?? null) : null, 'qty' => is_array($i) ? ($i['qty'] ?? 1) : 1], array_slice((array) $cart->items, 0, 5))),

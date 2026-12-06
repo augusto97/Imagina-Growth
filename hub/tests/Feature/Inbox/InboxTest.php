@@ -35,7 +35,7 @@ final class InboxAgentDouble implements ConversationAgent
         $this->inbound[] = $inbound->id;
     }
 
-    public function suggest(Conversation $conversation): ?string
+    public function suggest(Conversation $conversation, ?Message $message = null): ?string
     {
         return 'Claro, ya te comparto el precio.';
     }

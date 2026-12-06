@@ -1,0 +1,130 @@
+import { formatMoney } from '@/lib/format';
+import type { ChatMessage, ContactPanelData, MediaReason, MediaTranscript, MediaVision, NoReplyReason, SellInfo, SuggestionSource } from './types';
+
+/*
+ * Escucha, ve y cobra en la bandeja (0.16.0, modulos.md M11). Lógica pura con pruebas, sin React: qué se muestra de una
+ * nota de voz y de una foto o un PDF (transcripción, lo que ve la IA, el comprobante sin verificar), cuándo se ofrece
+ * volver a intentarlo, el estado de un enlace de pago, por qué la IA no respondió y qué se puede hacer, las fuentes de
+ * una sugerencia y el carrito del encabezado. Los textos van en `inbox.understanding`, `inbox.sell` e `inbox.noReply`.
+ */
+
+/** Lo que el hub nunca volverá a intentar con el mismo archivo (`MediaUnderstanding::FINAL_REASONS`). */
+export const FINAL_REASONS: readonly MediaReason[] = ['too_long', 'too_large', 'unsupported'];
+
+/** Lo más que se escribe en una instrucción para la IA (lo mismo que valida el hub). */
+export const INSTRUCTION_MAX = 500;
+
+export type UnderstandingView =
+    | { state: 'pending' }
+    | { state: 'done'; text: string }
+    | { state: 'failed'; reason: MediaReason; retry: boolean }
+    | null;
+
+/** Un motivo que se puede volver a intentar desde el chat: no los definitivos ni «apagado en la plataforma». */
+export function canRetry(reason: MediaReason | undefined): boolean {
+    return reason !== undefined && reason !== 'off' && !FINAL_REASONS.includes(reason);
+}
+
+/** La nota de voz: transcribiéndose, con su texto o sin transcribir con el motivo (y si se ofrece «Transcribir»). */
+export function transcriptView(t: MediaTranscript | null | undefined): UnderstandingView {
+    if (!t) return null;
+    if (t.status === 'pending') return { state: 'pending' };
+    if (t.status === 'done' && (t.text ?? '').trim() !== '') return { state: 'done', text: (t.text ?? '').trim() };
+    const reason = t.reason ?? 'provider';
+    return { state: 'failed', reason, retry: canRetry(reason) };
+}
+
+/** La foto o el PDF: mirándolo, lo que ve la IA o el motivo por el que no pudo. */
+export function visionView(v: MediaVision | null | undefined): UnderstandingView {
+    if (!v) return null;
+    if (v.status === 'pending') return { state: 'pending' };
+    if (v.status === 'done' && (v.description ?? '').trim() !== '') return { state: 'done', text: (v.description ?? '').trim() };
+    const reason = v.reason ?? 'provider';
+    return { state: 'failed', reason, retry: canRetry(reason) };
+}
+
+/** El archivo del mensaje que se vuelve a transcribir o a mirar (el primero que ya tiene id). */
+export function retryTarget(m: Pick<ChatMessage, 'attachments'>): string | null {
+    return m.attachments.find((a) => a.id !== undefined)?.id ?? null;
+}
+
+/** La duración de una nota de voz como «0:42». */
+export function durationLabel(seconds: number | undefined): string | null {
+    if (seconds === undefined || !Number.isFinite(seconds) || seconds <= 0) return null;
+    const total = Math.round(seconds);
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** Las primeras palabras de la transcripción para la línea plegada (hasta `max` caracteres, sin cortar una palabra). */
+export function transcriptPreview(text: string, max = 90): string {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    if (clean.length <= max) return clean;
+    const cut = clean.slice(0, max);
+    const space = cut.lastIndexOf(' ');
+    return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+export interface ReceiptChip {
+    /** El monto en la moneda del comprobante (o del espacio de trabajo), o null si no se leyó. */
+    amount: string | null;
+    reference: string | null;
+    bank: string | null;
+}
+
+/**
+ * El chip de un comprobante: «Comprobante · $85.000 · sin verificar». El monto llega normalizado del hub («85000.00»); se
+ * muestra con la moneda que se leyó o la del espacio de trabajo. Nunca dice que el pago está confirmado.
+ */
+export function receiptChip(v: MediaVision | null | undefined, fallbackCurrency: string, locale: string): ReceiptChip | null {
+    if (!v || v.status !== 'done' || v.kind !== 'payment_receipt') return null;
+    const r = v.receipt ?? {};
+    const value = r.amount !== undefined ? Number(r.amount) : Number.NaN;
+    const amount = Number.isFinite(value) && value > 0 ? formatMoney(value, (r.currency ?? fallbackCurrency).toUpperCase(), locale) : null;
+    return { amount, reference: r.reference ?? null, bank: r.bank ?? null };
+}
+
+/** El paso del enlace (enviado → abierto → pagado) como índice, para la barrita de la burbuja. */
+export function sellStep(sell: SellInfo): number {
+    return ['sent', 'opened', 'paid'].indexOf(sell.status);
+}
+
+const NO_REPLY_FIX: Partial<Record<NoReplyReason, 'agent' | 'billing'>> = { no_balance: 'billing', ai_disabled: 'agent', blocked: 'agent' };
+
+/**
+ * Además de «Tomar el chat» (siempre), dónde se arregla que la IA no respondiera: el plan si se acabó el saldo de IA del
+ * mes, el estudio del agente si está apagada o sus reglas la frenaron; null si no hay nada que cambiar.
+ */
+export function noReplyFix(reason: NoReplyReason): 'agent' | 'billing' | null {
+    return NO_REPLY_FIX[reason] ?? null;
+}
+
+/** Cuántos minutos lleva esperando el cliente (para «hace 4 min»); 0 si la hora no se entiende. */
+export function waitingMinutes(since: string, now: Date = new Date()): number {
+    const at = new Date(since).getTime();
+    if (!Number.isFinite(at)) return 0;
+    return Math.max(0, Math.floor((now.getTime() - at) / 60_000));
+}
+
+/** «Según: Envíos, Garantía y 2 más»: hasta `max` títulos sin repetir. */
+export function sourcesLine(sources: SuggestionSource[] | undefined, max = 2): { titles: string[]; more: number } | null {
+    const titles = [...new Set((sources ?? []).map((s) => s.title.trim()).filter((s) => s !== ''))];
+    if (titles.length === 0) return null;
+    return { titles: titles.slice(0, max), more: Math.max(0, titles.length - max) };
+}
+
+/** Lo que queda para escribir en una instrucción para la IA; negativo si se pasó. */
+export function instructionLeft(text: string): number {
+    return INSTRUCTION_MAX - text.trim().length;
+}
+
+/** El carrito del encabezado del chat: solo si está activo o abandonado y tiene productos. */
+export function headerCart(panel: ContactPanelData | undefined): ContactPanelData['cart'] {
+    const cart = panel?.cart ?? null;
+    if (!cart || cart.items_count <= 0 || !['active', 'abandoned'].includes(cart.status)) return null;
+    return cart;
+}
+
+/** Los pedidos pendientes de pago a los que se les puede mandar el enlace de pago de la tienda. */
+export function payableOrders(panel: ContactPanelData | undefined): ContactPanelData['orders'] {
+    return (panel?.orders ?? []).filter((o) => o.can_pay === true);
+}

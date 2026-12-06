@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Jobs;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Contracts\ConversationAgent;
+use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -31,6 +32,9 @@ use Illuminate\Support\Facades\DB;
  * Espera a que la persona termine de escribir (0.12.0): si el último mensaje no es el de este trabajo y llegó hace menos
  * de `igr-ai.agent.debounce_seconds`, no hace nada; el trabajo de ese mensaje (que sale unos segundos después) responde
  * todo junto.
+ *
+ * Espera lo que se está entendiendo (0.16.0): mientras una nota de voz se transcribe o una foto se describe, se vuelve a
+ * encolar cada `igr-ai.media.poll_seconds` (`waited` cuenta las vueltas) hasta `wait_seconds`.
  */
 final class RunConversationAgent implements ShouldQueue, WorkspaceAware
 {
@@ -40,7 +44,7 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
 
     public int $timeout = 150;
 
-    public function __construct(public string $workspaceIdValue, public string $conversationId, public string $messageId)
+    public function __construct(public string $workspaceIdValue, public string $conversationId, public string $messageId, public int $waited = 0)
     {
         $this->onQueue('ai');
     }
@@ -86,6 +90,15 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         // La persona sigue escribiendo: el trabajo de su último mensaje lo responde todo junto.
         $quiet = max(0, (int) config('igr-ai.agent.debounce_seconds', 5));
         if ($latest->id !== $this->messageId && $quiet > 0 && $latest->created_at !== null && $latest->created_at->greaterThan(now()->subSeconds($quiet))) {
+            return;
+        }
+        // Escucha y ve (0.16.0): una nota de voz, una foto o un PDF del cliente se sigue entendiendo: vuelve a mirar en unos
+        // segundos, hasta `igr-ai.media.wait_seconds`; después responde con lo que haya (y, si no entendió nada, aplica
+        // `handoff_rules.unreadable_media`).
+        $poll = max(1, (int) config('igr-ai.media.poll_seconds', 5));
+        if ($this->waited < (int) ceil(max(0, (int) config('igr-ai.media.wait_seconds', 60)) / $poll) && MediaUnderstanding::waitingIn($conversation, $latest)) {
+            self::dispatch($this->workspaceIdValue, $conversation->id, $latest->id, $this->waited + 1)->delay($poll);
+
             return;
         }
         $agent->onInbound($conversation, $latest);
