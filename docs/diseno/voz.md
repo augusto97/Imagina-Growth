@@ -121,16 +121,36 @@ Decisiones de producto:
 
 - `hub/ml/app/speak.py`: `POST /v1/speak` y `GET /v1/voices`, con el mismo token, semáforo y carga en segundo plano que
   `transcribe.py` (mientras carga una voz, 503 y el hub manda texto).
-- Motor: **Piper** (ONNX en CPU, rápido y liviano) con las voces del catálogo `hub/ml/app/voices.json` (clave, nombre
-  para mostrar, acento, género, archivo, sha256, **licencia**). Solo entran voces con licencia que permite uso
-  comercial; una prueba revisa que cada voz del catálogo tenga una licencia de la lista permitida. Se descargan una vez a
-  `IGR_ML_MODELS_DIR/piper` y se verifican con su sha256. **[verificar]** la licencia del paquete de Piper que se fije
-  (el repositorio original es MIT; la rama nueva `piper1-gpl` es GPL-3.0 y corre como proceso aparte) y de cada voz en
-  español. Alternativa detrás del mismo contrato si la calidad no alcanza: Kokoro-82M (pesos Apache-2.0)
-  ([modelo](https://huggingface.co/hexgrad/Kokoro-82M)).
+- Motor: **Piper** (`piper-tts` 1.9.0, ONNX en CPU, ~1 s por respuesta con la carga del modelo incluida). Esa versión
+  sale de la rama `piper1-gpl` (GPL-3.0): corre como **programa aparte** (`python -m piper`, texto por la entrada
+  estándar y WAV por la salida, sin el token del servicio en su entorno) y el código del servicio nunca lo importa; se
+  instala con `uv` en el servidor y no va dentro del paquete de versión.
+- Catálogo `hub/ml/app/voices.json` (clave, nombre para mostrar, acento, género, modelo, hablante, tamaño, sha256 de los
+  dos archivos y licencias del modelo, de los datos y del modelo base, con su atribución). Solo entran voces cuyas tres
+  licencias permiten uso comercial (MIT, Apache-2.0, CC0, Unlicense, dominio público, CC BY 3.0 o 4.0);
+  `tests/test_speak.py` lo revisa. Se bajan de `rhasspy/piper-voices` en una revisión fijada (o de
+  `IGR_ML_PIPER_SOURCE`, para un espejo) a `IGR_ML_MODELS_DIR/piper`, se verifican con su sha256 antes de quedar en su
+  lugar y una marca evita volver a leer el modelo entero. Voces de la 0.24.0:
+
+| Clave | Nombre | Acento | Género | Modelo | Licencias (modelo · datos · base) |
+|---|---|---|---|---|---|
+| `aldo` (por defecto) | Aldo | México | masculina | `es_MX-ald-medium` | MIT · Unlicense · CC0 |
+| `david` | David | España | masculina | `es_ES-davefx-medium` | MIT · CC0 · CC0 |
+| `elena` | Elena | España | femenina | `es_ES-sharvard-medium` (hablante F) | MIT · CC BY 3.0 · CC BY 4.0 |
+| `hugo` | Hugo | España | masculina | `es_ES-sharvard-medium` (hablante M) | MIT · CC BY 3.0 · CC BY 4.0 |
+
+  Quedaron fuera `es_AR-daniela-high` (afinada sobre la voz `lessac`, cuyos datos no permiten uso comercial) y
+  `es_MX-claude-high` (no dice sobre qué modelo base se entrenó) **[verificar]**: hoy no hay una voz femenina
+  latinoamericana con licencias claras. Si aparece una, entra al catálogo con su ficha; si la calidad no alcanza, la
+  alternativa detrás del mismo contrato es Kokoro-82M (pesos Apache-2.0, [modelo](https://huggingface.co/hexgrad/Kokoro-82M))
+  o el proveedor externo.
 - Codificación con PyAV (ya instalado para la transcripción): `libopus` para `ogg_opus` y el codificador `aac` para
   `m4a`. El audio nunca se guarda en disco.
-- Límites: texto ≤ 1.500 caracteres, audio ≤ 90 s, una síntesis a la vez por proceso.
+- Límites: texto ≤ 1.500 caracteres (en una línea: Piper dice cada línea aparte), velocidad de 0,8 a 1,25, audio ≤ 90 s,
+  una síntesis a la vez por proceso y 20 s como máximo. `POST /v1/speak` responde el audio con la duración en
+  `X-Igr-Seconds`; 503 sin Piper (`missing`) o mientras baja la voz; 422 (`unknown_voice`, `empty`, `too_long`,
+  `bad_speed`, `bad_format`), 504 (`timeout`) y 500 (`error`). `GET /v1/voices` da el catálogo con su estado y
+  `POST /v1/voices/{voz}/install` empieza la descarga.
 - Pruebas: `hub/ml/tests/test_speak.py` (formatos válidos que se pueden volver a leer con PyAV, voces del catálogo con
   licencia, 503 mientras carga, límites).
 
