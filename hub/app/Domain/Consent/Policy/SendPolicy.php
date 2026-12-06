@@ -141,6 +141,18 @@ final class SendPolicy
             }
         }
 
+        // 1b. Chat de la web (0.21.0, docs/diseno/chat-web.md §3.3): solo servicio desde la bandeja o el agente, a una
+        // conversación que el visitante abrió. Ni campañas, ni flujos, ni avisos; sin ventana ni lista de supresión propia.
+        if ($request->channel === Channel::Web) {
+            if ($commercial || $request->sourceType !== 'inbox' || $request->contact === null) {
+                return PolicyDecision::deny(PolicyDecision::WEB_CHAT_SERVICE_ONLY);
+            }
+            $open = DB::table('conversations')->where('workspace_id', $request->workspace->id)
+                ->where('contact_id', $request->contact->id)->where('channel_account_id', $account->id)->exists();
+
+            return $open ? PolicyDecision::allow() : PolicyDecision::deny(PolicyDecision::NO_ADDRESS);
+        }
+
         // Avisos al equipo y destinos explícitos: sin contacto que revisar.
         if ($request->hasExplicitRecipient) {
             return $commercial ? $this->windowAllows($request) : PolicyDecision::allow();
