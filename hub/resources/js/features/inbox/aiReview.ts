@@ -98,3 +98,16 @@ export function topicLabel(review: Pick<AiReview, 'topic' | 'topic_title'>): { k
     const key = topicKey(review.topic);
     return { key: `inbox.review.topics.${key}`, name: key === 'custom' ? customTopicName(review) : '' };
 }
+
+/** El aviso del celular «Revisar» (`?accion=revisar`) trae esta tarjeta a la vista y le da el foco (ChatPremiumBridge). */
+export const AI_REVIEW_ID = 'igr-ai-review';
+
+/** Trae a la vista la tarjeta de la respuesta que espera aprobación y le da el foco (después de pintar el chat). */
+export function focusReview(): void {
+    requestAnimationFrame(() => {
+        const card = document.getElementById(AI_REVIEW_ID);
+        if (!card) return;
+        card.scrollIntoView({ block: 'nearest' });
+        card.focus({ preventScroll: true });
+    });
+}

@@ -12,6 +12,7 @@ import { inboxKeys, useConversationActions } from './api';
 import { type ComposerCommand, sendToComposer, useComposerCommands } from './chatBus';
 import { useChatPresenceChannel } from './chatPresence';
 import type { SwipeAction } from './gestures';
+import { focusReview } from './aiReview';
 import { aiChatState, OPTIMISTIC_PREFIX } from './lib';
 import type { RowExtras } from './ListRowExtras';
 import { perfEnd, perfStart } from './perf';
@@ -75,7 +76,7 @@ const COMMAND_ICONS: Partial<Record<InboxShortcut, LucideIcon>> = {
 };
 
 /**
- * El chat abierto: sus atajos, sus acciones primero en ⌘K, lo que pide un aviso del celular (`?accion=tomar|responder`)
+ * El chat abierto: sus atajos, sus acciones primero en ⌘K, lo que pide un aviso del celular (`?accion=tomar|responder|revisar`)
  * y el fin de la medición al abrirlo. No pinta nada; va después del editor para que el editor ya escuche sus órdenes.
  */
 export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationDetail; agentOn: boolean; canSuggest: boolean }) {
@@ -107,7 +108,7 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
     }
     useScreenCommands({ owner: `chat:${c.id}`, title: t('inbox.shortcuts.chatCommands', { name: c.contact?.name ?? t('inbox.unknownContact') }), commands });
 
-    // El aviso del celular abre el chat con lo que se tocó: «Tomar» o «Responder».
+    // El aviso del celular abre el chat con lo que se tocó: «Tomar», «Responder» o «Revisar» (la respuesta que espera aprobación).
     const accion = params.get('accion');
     const latest = useRef({ run, params, setParams });
     useEffect(() => {
@@ -118,6 +119,7 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         const { run: now, params: current, setParams: set } = latest.current;
         if (accion === 'tomar') (now.take ?? now.assignMe)?.();
         if (accion === 'responder') now.reply?.();
+        if (accion === 'revisar') focusReview();
         const next = new URLSearchParams(current);
         next.delete('accion');
         set(next, { replace: true });

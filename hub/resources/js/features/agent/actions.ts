@@ -532,7 +532,10 @@ export function actionProblems(draft: ActionDraft, variables: readonly string[] 
     };
     if (!('request.url' in out)) check('request.url', draft.url, 'request');
     if (write && !('request.test_url' in out)) check('request.test_url', draft.test_url, 'request');
-    draft.headers.forEach((h, i) => check(`request.headers.${String(i)}.value`, h.value, 'request'));
+    // Los encabezados no llevan datos del chat (el hub los rechaza): van en la dirección o en el cuerpo.
+    draft.headers.forEach((h, i) => {
+        if (h.value.includes('{{')) add(`request.headers.${String(i)}.value`, 'headerPlaceholder');
+    });
     if (hasBody(draft.method) && !('request.body' in out)) check('request.body', draft.body, 'request');
     if (write) {
         check('confirm_template', draft.confirm_template, 'confirm');

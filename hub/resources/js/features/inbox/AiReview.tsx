@@ -7,7 +7,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { dueLabel, reviewText, topicLabel } from './aiReview';
+import { AI_REVIEW_ID, dueLabel, reviewText, topicLabel } from './aiReview';
 import { useAiReviewActions } from './aiReviewApi';
 import { sendTextToComposer, useComposerText } from './chatBus';
 import type { AiReview, ConversationDetail, ConversationSummary } from './types';
@@ -61,7 +61,7 @@ export function AiReviewCard({ c }: { c: ConversationDetail }) {
     };
 
     return (
-        <section aria-label={t('inbox.review.regionLabel')} className="igr:border-t igr:bg-card igr:px-3 igr:pt-3 igr:md:px-4">
+        <section id={AI_REVIEW_ID} tabIndex={-1} aria-label={t('inbox.review.regionLabel')} className="igr:border-t igr:bg-card igr:px-3 igr:pt-3 igr:outline-none igr:md:px-4">
             <div className="igr:rounded-xl igr:border igr:border-warning/35 igr:bg-warning/8 igr:p-3">
                 <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:gap-y-0.5 igr:text-xs igr:font-medium igr:text-foreground">
                     <ShieldCheck className="igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />

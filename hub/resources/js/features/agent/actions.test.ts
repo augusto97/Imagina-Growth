@@ -159,6 +159,8 @@ describe('acciones: lo que impide guardar', () => {
         );
         expect(p['request.headers.0.name']?.key).toBe('headerSecret');
         expect(p['request.headers.2.name']?.key).toBe('headerRepeated');
+        // Los encabezados no llevan datos del chat: el hub los rechaza igual.
+        expect(actionProblems(draft({ headers: [{ name: 'X-Pedido', value: '{{pedido}}' }] }))['request.headers.0.value']?.key).toBe('headerPlaceholder');
         const eleven = Array.from({ length: 11 }, (_, i) => ({ name: `X-H${String(i)}`, value: '1' }));
         expect(actionProblems(draft({ headers: eleven }))['request.headers']).toEqual({ key: 'tooMany', values: { max: 10 } });
         expect(actionProblems(draft({ auth_type: 'header', auth_header: '' })).auth_header?.key).toBe('required');

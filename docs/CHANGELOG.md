@@ -1,5 +1,43 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-06 — Versión 0.22.0: acciones propias y revisión de una persona
+
+Se instala con el botón de actualizar. Trae una migración (`ai_agent_actions`, `ai_agent_action_runs`, el revisor en
+`ai_agent_settings.review` y las columnas de la aprobación en los turnos y las conversaciones), no cambia el contrato de
+eventos ni el plugin y no pide ajustes nuevos.
+
+Contrato: `docs/diseno/acciones-revisor.md`. Hoja de ruta: estrategia.md §8 (0.22.0).
+
+Acciones propias (Agente con IA → Cómo atiende → Acciones):
+- **Conecta el agente con tus sistemas sin programar:** tu transportadora, tu software de reservas, tu ERP o cualquier
+  servicio web con HTTPS. Defines qué hace, cuándo usarla, los datos que necesita (hasta 8), la llamada, lo que lee de
+  la respuesta y la pruebas antes de activarla. La clave se guarda cifrada y nunca se vuelve a mostrar.
+- **Consultar** (dónde va un envío, un saldo, si hay cupo): el agente la usa solo y lo que responde tu sistema cuenta
+  como dato verificado, así puede dar cifras sin inventarlas.
+- **Cambiar algo** (crear una reserva, una garantía, un pedido especial): el agente **nunca** la ejecuta sin que el
+  cliente confirme en el chat con un botón o un «sí»; se llama una sola vez a tu sistema y queda registrada. Si tu
+  sistema falla, el chat pasa a una persona.
+- **Datos que debe decir el cliente:** un número de guía o de pedido que el cliente no escribió no se envía.
+- **Historial** de cada acción (resultado, tiempo y chat) y cada ejecución en la línea de tiempo del chat. Los
+  procedimientos pueden decir qué acción usar.
+- Topes: 20 acciones por negocio, 10 ejecuciones por chat y hora y 2.000 al día.
+
+Revisión de una persona (Agente con IA → Cómo atiende → Avisos y traspasos):
+- **En temas delicados la IA no responde sola:** reclamos, devoluciones y reembolsos, amenazas legales, salud y hasta
+  10 temas tuyos. La respuesta queda como borrador para que alguien la apruebe, la edite o la descarte.
+- **El cliente no queda esperando en silencio:** opcional, un «Déjame revisarlo con el equipo y ya te respondo».
+- **Tiempo máximo** (de 5 a 60 minutos) con lo que pasa al vencer: pasar el chat al equipo o enviar la respuesta tal
+  cual.
+- **En la bandeja:** la tarjeta «La IA preparó esta respuesta» arriba del editor con «Aprobar y enviar», «Editar» y
+  «Descartar»; el filtro «Esperan tu aprobación»; esos chats primero en «Necesitan a una persona»; y el aviso al
+  celular con «Revisar», que abre el chat en la tarjeta. Si el cliente escribió después, la tarjeta lo dice y ofrece
+  preparar otra respuesta.
+- **Desempeño** suma cuántas respuestas pidieron revisión, cuántas se aprobaron sin cambios y cuánto tarda la
+  aprobación.
+
+Privacidad: las ejecuciones guardan su entrada y su salida cifradas, van con el contacto al exportar o borrar sus datos y
+se borran a los 180 días.
+
 ## 2026-12-06 — Versión 0.21.0: chat en la web con el mismo agente
 
 Trae el plugin 0.1.6. Se instala con el botón de actualizar, sin migraciones ni ajustes nuevos y sin cambios en el

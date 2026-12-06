@@ -11,6 +11,7 @@ import i18n from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
 import type { ListFilters } from './api';
 import { AiReviewCard } from './AiReview';
+import { focusReview } from './aiReview';
 import { Composer } from './Composer';
 import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
 import type { AiReview, ConversationDetail, ConversationList, ConversationSummary } from './types';
@@ -116,6 +117,17 @@ afterEach(() => {
 });
 
 describe('la tarjeta de la respuesta que espera aprobación', () => {
+    it('el aviso «Revisar» del celular la trae a la vista y le da el foco', async () => {
+        answerGets();
+        const scroll = vi.fn();
+        Element.prototype.scrollIntoView = scroll;
+        render(wrap(<AiReviewCard c={detail()} />));
+        const card = screen.getByRole('region', { name: 'Respuesta de la IA que espera tu aprobación' });
+        focusReview();
+        await waitFor(() => expect(document.activeElement).toBe(card));
+        expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    });
+
     it('muestra el tema, cuándo vence y el texto, y aprobar la envía', async () => {
         answerGets();
         const post = vi.spyOn(api, 'post').mockResolvedValue({ ok: true });

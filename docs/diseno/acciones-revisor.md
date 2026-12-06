@@ -247,7 +247,8 @@ Precisiones del hub frente a lo de arriba (las secciones 1 a 4 son las que acord
 - **Confirmaciones que ya no valen:** además de vencer a los 30 minutos, las que esperaban pasan a `expired` cuando la
   acción cambia su llamada, se pausa o se borra.
 - **La llamada:** los encabezados se guardan como objeto (llegan como objeto o como lista); su valor no lleva `{{…}}`
-  (422 en `request.headers.<n>.value`: los datos del chat van en la dirección o en el cuerpo). El cuerpo acepta además
+  (422 en `request.headers.<n>.value`: los datos del chat van en la dirección o en el cuerpo; el editor de la SPA lo
+  avisa antes de guardar con `headerPlaceholder`). El cuerpo acepta además
   un `{{campo}}` sin comillas (como valor) y dentro de un texto (escapado como parte del texto). Con `basic`, un secreto
   sin «:» responde 422 en `auth_secret`. El secreto entra en `version_hash`: cambiar la clave también pide volver a
   probar.
@@ -278,3 +279,5 @@ Precisiones del hub frente a lo de arriba (las secciones 1 a 4 son las que acord
   `action_<key>` (en «Pruébalo», la de una que cambia algo lleva también `simulated: true`).
 - **Web (0.21.0):** en el chat de la web, como en cualquier canal sin botones, «Sí, confirmar» / «No» salen como
   opciones numeradas (las degrada el despachador); las acciones no tienen nada propio de la web.
+- **Aviso del celular «Revisar»:** abre el chat con `?accion=revisar`; la SPA trae la tarjeta de aprobación a la vista y
+  le da el foco (`focusReview` en `features/inbox/aiReview.ts`).
