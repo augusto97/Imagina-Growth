@@ -115,8 +115,7 @@ function VersionItem({ v, undoWindow, canManage, onOpen }: { v: AgentVersionRow;
 
 /** El nombre corto de un cambio guardado en la versión («Procedimiento: Devoluciones · cambió»). */
 function changeLabel(t: ReturnType<typeof useTranslation>['t'], c: VersionChange): string {
-    const name = c.name ?? (c.kind === 'setting' ? t(`agent.publish.fields.${c.key}`, { defaultValue: c.key }) : c.key);
-    return `${name} · ${t(`agent.publish.change.${c.change}`, { defaultValue: c.change })}`;
+    return `${changeName(t, c)} · ${t(`agent.publish.change.${c.change}`, { defaultValue: c.change })}`;
 }
 
 /** El detalle de una versión: lo que cambiaría si vuelves a ella, «Volver a esta versión» y «Deshacer». */

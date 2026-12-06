@@ -208,7 +208,7 @@ function Suggestions({ cases }: { cases: TestCase[] }) {
             <ul className="igr:space-y-2">
                 {cases.map((c) => (
                     <li key={c.id} className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-lg igr:bg-card igr:p-3">
-                        <div className="igr:min-w-0 igr:flex-1">
+                        <div className="igr:min-w-0 igr:flex-1 igr:basis-64">
                             <p className="igr:text-support igr:font-medium">{c.name}</p>
                             <p className="igr:text-caption igr:text-muted-foreground">«{c.messages.join(' · ')}»</p>
                             <ul className="igr:mt-1 igr:text-caption igr:text-muted-foreground">

@@ -126,7 +126,7 @@ function Figures({ q }: { q: NonNullable<ReturnType<typeof useQuality>['data']> 
     const delta = scoreDelta(o.average, o.previous_average);
     const low = `/w/${workspace.id}/${inboxFilterUrl({ quality: 'low' })}`;
     return (
-        <StatGrid>
+        <StatGrid className="igr:lg:grid-cols-2 igr:2xl:grid-cols-4">
             <StatCard
                 icon={Star}
                 tone="amber"
@@ -136,9 +136,8 @@ function Figures({ q }: { q: NonNullable<ReturnType<typeof useQuality>['data']> 
                 flat={0.05}
                 changeLabel={delta !== null ? `${delta > 0 ? '+' : ''}${formatScore(delta, workspace.locale)}` : undefined}
                 compareLabel={delta !== null ? t('agent.quality.vsPrevious') : undefined}
-                hint={t('agent.quality.scoredHint', { count: o.scored, n: formatNumber(o.scored, workspace.locale) })}
+                hint={delta === null ? t('agent.quality.scoredHint', { count: o.scored, n: formatNumber(o.scored, workspace.locale) }) : undefined}
                 help={t('agent.quality.averageHelp')}
-                trend={o.daily.map((d) => d.average)}
             />
             <StatCard
                 icon={Bot}
@@ -336,7 +335,7 @@ function Topics({ topics, canManage }: { topics: QualityTopic[]; canManage: bool
                                         />
                                     </span>
                                 </TD>
-                                <TD className="igr:text-right">{topic.average !== null ? <ScoreBadge score={Math.round(topic.average)} reason={formatScore(topic.average, workspace.locale)} /> : '—'}</TD>
+                                <TD className="igr:text-right">{topic.average !== null ? <ScoreBadge score={Math.round(topic.average)} label={formatScore(topic.average, workspace.locale)} /> : '—'}</TD>
                                 <TD className="igr:text-right igr:tabular-nums igr:max-sm:hidden">{formatPercent(topic.ai_rate, workspace.locale)}</TD>
                                 <TD className="igr:text-right igr:tabular-nums igr:max-md:hidden">{topic.sales > 0 ? formatMoney(topic.revenue, workspace.currency, workspace.locale) : '—'}</TD>
                                 {canManage ? (

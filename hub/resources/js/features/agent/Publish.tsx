@@ -12,7 +12,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { changeText, type ConfigChange, type DraftSummary } from './procedures';
+import { changeText, type DraftSummary } from './procedures';
 import { useAgentConfig, useDiscardConfig, usePublishConfig } from './proceduresApi';
 import { runActive, undoMinutesLeft } from './quality';
 import { useRunTests, useTests, useUndoVersion, useVersions } from './qualityApi';
@@ -185,7 +185,7 @@ function UndoStrip({ draft }: { draft: DraftSummary }) {
 }
 
 /** El nombre de un cambio: el de la sección o el procedimiento, o el de la parte de «Cómo atiende» o la ficha. */
-export function changeName(t: ReturnType<typeof useTranslation>['t'], c: ConfigChange): string {
+export function changeName(t: ReturnType<typeof useTranslation>['t'], c: { kind: string; key: string; name?: string | null }): string {
     if (c.name) return c.name;
     if (c.kind === 'setting') return t(`agent.publish.fields.${c.key}`, { defaultValue: c.key });
     if (c.kind === 'profile') return t(`agent.knowledge.profile.labels.store.${c.key}`, { defaultValue: c.key });
