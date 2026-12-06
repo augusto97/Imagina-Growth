@@ -17,7 +17,7 @@ use Carbon\CarbonImmutable;
  * El system lleva todo, cada cosa con su condición en palabras (`describe`): así sigue estable por espacio de trabajo y en
  * la caché. Lo que aplica ahora lo dice el contexto del turno (`AgentContext`, con `situation` y `matches`).
  *
- * Forma guardada: `{hours: any|open|closed, channels: list<whatsapp|messenger|instagram>, customer: any|new|returning,
+ * Forma guardada: `{hours: any|open|closed, channels: list<whatsapp|messenger|instagram|web>, customer: any|new|returning,
  * source: any|ad}`; `channels` vacío = todos.
  */
 final class AgentConditions
@@ -27,7 +27,7 @@ final class AgentConditions
     public const CUSTOMER = ['any', 'new', 'returning'];
 
     /** Canales donde atiende el agente. */
-    public const CHANNELS = ['whatsapp', 'messenger', 'instagram'];
+    public const CHANNELS = ['whatsapp', 'messenger', 'instagram', 'web'];
 
     /** De dónde llegó: de cualquier lado o de un anuncio (0.17.0, #31). */
     public const SOURCE = ['any', 'ad'];

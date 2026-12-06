@@ -7,6 +7,8 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
@@ -84,4 +86,17 @@ final class AgentRun
         public readonly ?Contact $contact,
         public readonly bool $isTest = false,
     ) {}
+
+    private ?Channel $channel = null;
+
+    /** El canal de la conversación; sin conversación (la prueba del panel), WhatsApp. */
+    public function channel(): Channel
+    {
+        if ($this->channel === null) {
+            $account = $this->conversation !== null ? ChannelAccount::query()->find($this->conversation->channel_account_id) : null;
+            $this->channel = $account !== null && $account->channel instanceof Channel ? $account->channel : Channel::WhatsApp;
+        }
+
+        return $this->channel;
+    }
 }

@@ -19,9 +19,11 @@ use App\Domain\Knowledge\Data\KnowledgeHit;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Loyalty\Contracts\LoyaltyLedger;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
+use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Services\Leads\Qualification\QualificationAgentTools;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Support\Money\Decimal;
+use App\Support\Phone\Phone;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
@@ -264,6 +266,34 @@ final class AgentToolbox
 
     private function getOrderStatus(AgentRun $run): AiTool
     {
+        // Chat de la web (0.21.0): el visitante no tiene un número verificado; el pedido se busca con el número del pedido
+        // y el correo o el teléfono con que se hizo, y la tienda compara como siempre (api-connector.md §6).
+        if ($run->channel() === Channel::Web) {
+            return new AiTool('get_order_status',
+                'Estado de un pedido, por su número y el correo o el teléfono con que se hizo (pídeselos a la persona). Si no coinciden, responde como si el pedido no existiera.',
+                self::schema([
+                    'order_number' => ['type' => 'string', 'description' => 'Número del pedido, p. ej. 10683'],
+                    'email' => ['type' => ['string', 'null'], 'description' => 'Correo con que se hizo el pedido'],
+                    'phone' => ['type' => ['string', 'null'], 'description' => 'Teléfono con que se hizo el pedido'],
+                ]),
+                function (array $in) use ($run): array {
+                    $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
+                    $number = preg_replace('/[^0-9A-Za-z\-]/', '', (string) ($in['order_number'] ?? '')) ?? '';
+                    $email = is_string($in['email'] ?? null) && filter_var(trim($in['email']), FILTER_VALIDATE_EMAIL) !== false ? mb_strtolower(trim($in['email'])) : null;
+                    $phone = is_string($in['phone'] ?? null) ? Phone::toE164($in['phone'], strtoupper((string) ($run->workspace->country ?: 'CO'))) : null;
+                    if ($number === '' || ($email === null && $phone === null)) {
+                        throw new InvalidArgumentException('Pide el número del pedido y el correo o el teléfono con que se hizo.');
+                    }
+                    try {
+                        $data = $this->command->handle($site, 'order.status', array_filter(['number' => $number, 'email' => $email, 'phone' => $phone]), timeout: self::LOOKUP_TIMEOUT);
+                    } catch (RuntimeException) {
+                        return ['found' => false, 'order_number' => $number, 'message' => 'No encontré ese pedido con esos datos.'];
+                    }
+
+                    return ['found' => true, 'order_number' => $number] + array_intersect_key($data, array_flip(['status', 'status_label', 'total', 'currency', 'created_at', 'tracking']));
+                });
+        }
+
         return new AiTool('get_order_status',
             'Estado de un pedido de la persona del chat, por su número. Solo funciona con los pedidos hechos con el número de WhatsApp de este chat.',
             self::schema(['order_number' => ['type' => 'string', 'description' => 'Número del pedido, p. ej. 10683']]),

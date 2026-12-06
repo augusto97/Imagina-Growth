@@ -55,7 +55,7 @@ final class AiNoReply
             error: is_array($turn?->validation) ? ($turn->validation['error'] ?? null) : null,
             teamHours: $status['team_hours'],
             understanding: MediaUnderstanding::pending($last),
-            windowOpen: $account?->isUnofficial() === true || ($c->window_expires_at !== null && $c->window_expires_at->isFuture()),
+            windowOpen: $account?->isUnofficial() === true || $account?->channel->hasNoWindow() === true || ($c->window_expires_at !== null && $c->window_expires_at->isFuture()),
             customer: ContactRelationship::contactAiReplies(Contact::query()->find($c->contact_id)) && $c->intent !== 'personal',
         );
 
