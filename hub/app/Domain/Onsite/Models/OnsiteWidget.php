@@ -43,7 +43,7 @@ class OnsiteWidget extends Model
 
     public const ID_PREFIX = 'wg';
 
-    public const KINDS = ['popup', 'embedded_form', 'bar', 'spin_wheel', 'teaser', 'two_step', 'quiz', 'wa_widget', 'referral_welcome'];
+    public const KINDS = ['popup', 'embedded_form', 'bar', 'spin_wheel', 'teaser', 'two_step', 'quiz', 'wa_widget', 'referral_welcome', 'web_chat'];
 
     public const STATUSES = ['draft', 'active', 'paused', 'archived'];
 
@@ -93,9 +93,9 @@ class OnsiteWidget extends Model
         };
     }
 
-    /** ¿Captura datos? (el widget de WhatsApp solo abre el chat). */
+    /** ¿Captura datos con el envío de widgets? (el de WhatsApp solo abre el chat; el chat de la web tiene sus endpoints, 0.21.0). */
     public function captures(): bool
     {
-        return $this->kind !== 'wa_widget';
+        return ! in_array($this->kind, ['wa_widget', 'web_chat'], true);
     }
 }

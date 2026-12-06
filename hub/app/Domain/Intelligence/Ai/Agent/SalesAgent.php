@@ -92,6 +92,9 @@ final class SalesAgent implements ConversationAgent
 {
     public const MAX_TURNS_PER_HOUR = 30;
 
+    /** Chat de la web (0.21.0): tope adicional de respuestas de la IA por conversación y hora; lo demás espera a una persona. */
+    public const MAX_WEB_REPLIES_PER_HOUR = 60;
+
     private const HISTORY = 30;
 
     /** Lo que responde el modelo cuando no hace falta el seguimiento. */
@@ -178,7 +181,7 @@ final class SalesAgent implements ConversationAgent
         $settings = AgentSettings::current($conversation->workspace_id);
         $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
-        $run = new AgentRun($workspace, $settings, self::site($workspace->id), $conversation, $contact);
+        $run = new AgentRun($workspace, $settings, self::site($workspace->id, $conversation), $conversation, $contact);
         $run->memory = AgentMemory::for($contact, $settings);
         $run->chatInstructions = ChatInstructions::texts($conversation);
         $rows = Message::query()->where('conversation_id', $conversation->id)->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
@@ -204,7 +207,7 @@ final class SalesAgent implements ConversationAgent
     {
         $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
-        $run = new AgentRun($workspace, $settings, self::site($workspace->id), $conversation, $contact);
+        $run = new AgentRun($workspace, $settings, self::site($workspace->id, $conversation), $conversation, $contact);
         $run->memory = AgentMemory::for($contact, $settings);
         $run->chatInstructions = ChatInstructions::texts($conversation);
         self::readMedia($run, $conversation, $inbound);
@@ -416,7 +419,7 @@ final class SalesAgent implements ConversationAgent
         if ($run->conversation !== null) {
             $recent = AgentTurn::query()->where('conversation_id', $run->conversation->id)->where('id', '!=', $turn->id)
                 ->where('created_at', '>=', now()->subHour())->count();
-            if ($recent >= self::MAX_TURNS_PER_HOUR) {
+            if ($recent >= self::MAX_TURNS_PER_HOUR || self::webRepliesExhausted($run->conversation)) {
                 return $this->handoff($run, $turn, $mode, 'rate_limit');
             }
         }
@@ -699,18 +702,39 @@ final class SalesAgent implements ConversationAgent
         ], array_slice($calls, 0, 20));
     }
 
-    /** Se puede escribir libre: ventana de 24 h abierta, o un WhatsApp no oficial (sin ventana, 0.9.0). */
+    /** En el chat de la web, la IA ya respondió 60 veces en la última hora en esta conversación (docs/diseno/chat-web.md §3.4). */
+    private static function webRepliesExhausted(Conversation $conversation): bool
+    {
+        if (ChannelAccount::query()->find($conversation->channel_account_id)?->channel !== Channel::Web) {
+            return false;
+        }
+
+        return ConversationEvent::query()->where('conversation_id', $conversation->id)->where('kind', 'message')->where('actor', 'ai')
+            ->where('created_at', '>=', now()->subHour())->count() >= self::MAX_WEB_REPLIES_PER_HOUR;
+    }
+
+    /** Se puede escribir libre: ventana de 24 h abierta, o un canal sin ventana (WhatsApp no oficial, 0.9.0; chat de la web, 0.21.0). */
     private static function windowOpen(Conversation $conversation): bool
     {
-        if (ChannelAccount::query()->find($conversation->channel_account_id)?->isUnofficial() === true) {
+        $account = ChannelAccount::query()->find($conversation->channel_account_id);
+        if ($account?->isUnofficial() === true || $account?->channel->hasNoWindow() === true) {
             return true;
         }
 
         return $conversation->window_expires_at !== null && $conversation->window_expires_at->isFuture();
     }
 
-    private static function site(string $workspaceId): ?Site
+    /** El sitio del chat: el de la cuenta en el chat de la web (0.21.0); si no, el primero conectado. */
+    private static function site(string $workspaceId, ?Conversation $conversation = null): ?Site
     {
+        $account = $conversation !== null ? ChannelAccount::query()->find($conversation->channel_account_id) : null;
+        if ($account?->channel === Channel::Web) {
+            $site = Site::query()->where('workspace_id', $workspaceId)->whereKey((string) $account->external_id)->first();
+            if ($site !== null) {
+                return $site;
+            }
+        }
+
         return Site::query()->where('workspace_id', $workspaceId)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first();
     }
 }

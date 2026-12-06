@@ -64,7 +64,8 @@ final class AgentFollowUp
     public static function attempt(Conversation $c, int $max, ?CarbonInterface $now = null): ?int
     {
         $account = ChannelAccount::query()->find($c->channel_account_id);
-        if ($account === null || ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, $now, $account->isUnofficial()) !== ConversationWindow::OPEN) {
+        // El chat de la web no tiene seguimiento (0.21.0): el visitante ya no está en la página para leerlo.
+        if ($account === null || $account->channel->hasNoWindow() || ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, $now, $account->isUnofficial()) !== ConversationWindow::OPEN) {
             return null;
         }
         $last = Message::query()->where('conversation_id', $c->id)->orderByDesc('created_at')->orderByDesc('id')->first();

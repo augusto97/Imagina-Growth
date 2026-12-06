@@ -38,7 +38,11 @@ final class WidgetSchema
         'bar' => ['top', 'bottom'],
         'teaser' => ['left', 'right'],
         'wa_widget' => ['right', 'left'],
+        'web_chat' => ['right', 'left'],
     ];
+
+    /** Chat de la web (0.21.0, docs/diseno/chat-web.md §3.5): largos de sus textos. */
+    public const WEB_CHAT_TEXTS = ['title' => 60, 'subtitle' => 80, 'greeting' => 300, 'placeholder' => 60];
 
     /** @return array<string, mixed> */
     public static function defaults(string $kind, string $brand = ''): array
@@ -124,6 +128,17 @@ final class WidgetSchema
                 'design' => ['position' => 'right', 'theme' => ['background' => '#25D366', 'text' => '#FFFFFF', 'accent' => '#25D366', 'accent_text' => '#FFFFFF']],
                 'content' => ['title' => __('¿Te ayudamos? Escríbenos'), 'body' => '', 'fields' => [], 'cta' => __('Abrir WhatsApp'), 'success' => '', 'footer' => '',
                     'wa' => ['number' => '', 'text' => __('Hola, quiero información')]],
+                'consent' => ['channels' => [], 'double_opt_in' => false, 'template_id' => null],
+                'coupon' => ['enabled' => false] + $gift,
+                'targeting' => ['trigger' => ['type' => 'immediate', 'value' => null], 'hide_for_subscribers' => false, 'frequency' => ['max_views' => 0, 'cooldown_days' => 0]],
+            ],
+            // Chat con el agente (0.21.0): flotante, siempre visible (sin disparador) y sin formulario: el contacto lo deja
+            // en el chat (`/p/{clave}/chat/contact`) con las casillas de consentimiento vigentes.
+            'web_chat' => [
+                'design' => ['position' => 'right', 'color' => '#4F46E5'],
+                'content' => ['title' => __('Chatea con nosotros'), 'subtitle' => __('Respondemos al instante'), 'greeting' => __('¡Hola! ¿En qué te ayudo?'),
+                    'placeholder' => __('Escribe tu mensaje…'), 'whatsapp' => true,
+                    'proactive' => ['enabled' => true, 'delay' => 30, 'page_types' => ['product', 'cart'], 'text' => __('¿Te ayudo a elegir?')]],
                 'consent' => ['channels' => [], 'double_opt_in' => false, 'template_id' => null],
                 'coupon' => ['enabled' => false] + $gift,
                 'targeting' => ['trigger' => ['type' => 'immediate', 'value' => null], 'hide_for_subscribers' => false, 'frequency' => ['max_views' => 0, 'cooldown_days' => 0]],

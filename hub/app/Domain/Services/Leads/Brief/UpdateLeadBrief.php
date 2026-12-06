@@ -50,7 +50,8 @@ final class UpdateLeadBrief
             return [];
         }
         $channel = ChannelAccount::query()->find($conversation->channel_account_id)->channel ?? null;
-        if (! $channel instanceof Channel || ! $channel->isConversational()) {
+        // El chat de la web (0.21.0) todavía no crea leads: el contrato de `lead.created` no tiene ese origen.
+        if (! $channel instanceof Channel || ! $channel->isConversational() || $channel === Channel::Web) {
             return [];
         }
         [$transcript, $lastInbound] = $this->transcript($conversation);

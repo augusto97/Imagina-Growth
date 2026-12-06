@@ -34,7 +34,8 @@ use libphonenumber\PhoneNumberUtil;
 use Throwable;
 
 /**
- * Mensaje entrante de WhatsApp, SMS, Messenger o Instagram (hub/CLAUDE.md §8):
+ * Mensaje entrante de WhatsApp, SMS, Messenger o Instagram (hub/CLAUDE.md §8); el del chat de la web entra por
+ * `handleWeb` (0.21.0):
  *
  * - Busca al contacto por el teléfono (índice ciego) o, en Messenger e Instagram,
  *   por su PSID/IGSID en la página (SocialIdentity), o lo crea.
@@ -144,6 +145,49 @@ final class InboundHandler
      * misma cuenta) y la bandeja lo pinta pegado a esa burbuja; un emoji vacío la quita. No crea mensaje, no cuenta como
      * respuesta, no toca la ventana de 24 h ni despierta al agente. Si el mensaje ya no está (retención), se ignora.
      */
+    /**
+     * Mensaje del chat de la web (0.21.0, docs/diseno/chat-web.md §3.2). El contacto ya lo resolvió quien llama
+     * (`WebChatInbound`: sesión del sitio, la conversación del token, el visitante conocido o uno nuevo). La conversación
+     * no tiene ventana (`ConversationWindow`), no hay palabras de baja (por aquí no sale marketing) y no marca como
+     * respondido un mensaje de otro canal. Despierta a la bandeja y al agente como cualquier entrante.
+     *
+     * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
+     */
+    public function handleWeb(ChannelAccount $account, Contact $contact, InboundMessage $in, ?string $anonymousId, ?array $page, ?string $widgetId = null): Message
+    {
+        $workspace = Workspace::query()->findOrFail($account->workspace_id);
+
+        return $this->current->run($workspace, function () use ($workspace, $account, $contact, $in, $anonymousId, $page, $widgetId): Message {
+            // Respuesta escrita a opciones numeradas (agenda, calificación): vuelve como si hubiera tocado la opción.
+            $chosen = $this->numberedChoice($account, $contact, $in);
+            if ($chosen !== null) {
+                $in = $in->withButtonPayload($chosen);
+            }
+            $message = Message::query()->create([
+                'workspace_id' => $workspace->id,
+                'contact_id' => $contact->id,
+                'channel_account_id' => $account->id,
+                'channel' => Channel::Web,
+                'provider' => $account->provider,
+                'provider_message_id' => $in->providerMessageId,
+                'direction' => 'in',
+                'kind' => MessageKind::Service,
+                'source_type' => 'inbox',
+                'status' => 'received',
+                'payload' => array_filter(['type' => 'text', 'text' => $in->text, 'button_payload' => $in->buttonPayload,
+                    'option_reply' => $chosen !== null ? true : null, 'aid' => $anonymousId, 'widget' => $widgetId,
+                    'page' => $page !== null ? array_filter($page, fn ($v) => $v !== null) : null], fn ($v) => $v !== null),
+                'queued_at' => $in->at,
+            ]);
+            $conversation = Conversation::query()->firstOrNew(['channel_account_id' => $account->id, 'contact_id' => $contact->id]);
+            $conversation->fill(['workspace_id' => $workspace->id, 'status' => 'open', 'last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
+            $message->forceFill(['conversation_id' => $conversation->id])->save();
+            event(new InboundMessageReceived($workspace->id, $message->id, $message->conversation_id, $contact->id, false));
+
+            return $message;
+        });
+    }
+
     private function react(ChannelAccount $account, InboundMessage $in): void
     {
         if ($in->contextMessageId === null || $in->contextMessageId === '') {

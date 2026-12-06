@@ -1,0 +1,470 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Messaging\WebChat;
+
+use App\Domain\Contacts\Actions\CaptureContact;
+use App\Domain\Contacts\Data\CaptureInput;
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Messaging\Channels\Data\InboundMessage;
+use App\Domain\Messaging\Inbound\InboundHandler;
+use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\Message;
+use App\Domain\Onsite\Models\OnsiteWidget;
+use App\Domain\Recommendations\Support\VisitorResolver;
+use App\Domain\Sites\Models\Site;
+use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
+use App\Support\Phone\Phone;
+use App\Support\Pii\BlindIndex;
+use App\Support\Tenancy\RedisKey;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+
+/**
+ * El chat de la web visto desde el navegador (docs/diseno/chat-web.md §3.2 y §4): enviar un mensaje, consultar los
+ * nuevos y dejar el WhatsApp o el correo. Corre dentro del espacio de trabajo del sitio. Lo que sale hacia el navegador
+ * son solo los mensajes del visitante y los que se le enviaron: nunca notas, eventos del sistema, instrucciones para la
+ * IA ni borradores (esos no son mensajes de la conversación).
+ */
+final class WebChat
+{
+    public const TEXT_MAX = 1000;
+
+    public const PAGE_SIZE = 50;
+
+    /** Mensajes del visitante por conversación en 24 h. */
+    public const DAILY_MAX = 300;
+
+    public const POLL_WAITING = 2000;
+
+    public const POLL_OPEN = 8000;
+
+    public const POLL_CLOSED = 30000;
+
+    public function __construct(
+        private readonly InboundHandler $inbound,
+        private readonly VisitorResolver $visitors,
+        private readonly CaptureContact $capture,
+    ) {}
+
+    /**
+     * POST /p/{clave}/chat/messages (§4.2).
+     *
+     * @param  array<string, mixed>  $body
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    public function send(Workspace $workspace, Site $site, array $body, ?string $country): array
+    {
+        $aid = VisitorResolver::cleanAnonymousId($body['aid'] ?? null);
+        $clientId = is_string($body['client_id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{8,64}$/', $body['client_id']) === 1 ? $body['client_id'] : null;
+        $text = is_string($body['text'] ?? null) ? trim($body['text']) : '';
+        if ($clientId === null || $text === '' || mb_strlen($text) > self::TEXT_MAX) {
+            return [422, ['error' => 'invalid_request', 'message' => $text === '' || $clientId === null
+                ? __('Escribe un mensaje.') : __('El mensaje es muy largo: máximo :max caracteres.', ['max' => self::TEXT_MAX])]];
+        }
+        $widget = self::widget($site, $body['widget_id'] ?? null);
+        if ($widget === null) {
+            return [404, ['error' => 'unknown_widget']];
+        }
+        $account = WebChatAccounts::forSite($site);
+
+        // El mismo client_id devuelve el mismo mensaje (reintento del navegador), solo a quien lo escribió.
+        $existing = Message::query()->where('channel_account_id', $account->id)->where('provider_message_id', 'web:'.$clientId)->where('direction', 'in')->first();
+        $token = null;
+        if (($body['chat_token'] ?? null) !== null) {
+            $token = ChatToken::verify($site, $body['chat_token']);
+            $tokenConversation = $token !== null ? self::conversation($account, $token['cnv']) : null;
+            if ($tokenConversation === null) {
+                return [401, ['error' => 'chat_expired']];
+            }
+        } else {
+            $tokenConversation = null;
+        }
+        if ($existing !== null) {
+            $mine = $tokenConversation !== null ? $existing->conversation_id === $tokenConversation->id
+                : ($aid !== null && (($existing->payload ?? [])['aid'] ?? null) === $aid);
+            $conversation = $mine ? Conversation::query()->find($existing->conversation_id) : null;
+            if ($conversation === null) {
+                return [409, ['error' => 'client_id_conflict']];
+            }
+
+            return [201, $this->sent($site, $conversation, $existing, $clientId, $aid)];
+        }
+
+        $contact = $this->contact($workspace, $site, $body['user_token'] ?? null, $tokenConversation, $aid, $country);
+        $conversation = Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->first();
+        if ($conversation !== null && Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')
+            ->where('created_at', '>=', now()->subDay())->count() >= self::DAILY_MAX) {
+            return [429, ['error' => 'rate_limited']];
+        }
+        $page = self::page($body['page'] ?? null);
+        $message = $this->inbound->handleWeb($account, $contact, new InboundMessage(
+            from: $aid ?? $contact->id,
+            providerMessageId: 'web:'.$clientId,
+            type: 'text',
+            at: CarbonImmutable::now(),
+            text: $text,
+        ), $aid, $page, $widget->publicId());
+        $conversation = Conversation::query()->findOrFail($message->conversation_id);
+        WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null);
+        if ($aid !== null && ! WebChatPresence::sourceKnown($workspace->id, $conversation->id)) {
+            ResolveWebChatSource::dispatch($workspace->id, $conversation->id, $aid);
+        }
+
+        return [201, $this->sent($site, $conversation, $message, $clientId, $aid)];
+    }
+
+    /**
+     * GET /p/{clave}/chat/messages (§4.3). `null` si el token no sirve (401).
+     *
+     * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
+     * @return array<string, mixed>|null
+     */
+    public function poll(Workspace $workspace, Site $site, ?Conversation $conversation, ?string $after, bool $seen, ?array $page): ?array
+    {
+        if ($conversation === null) {
+            return null;
+        }
+        $afterId = is_string($after) ? PrefixedId::decode(Message::ID_PREFIX, $after) : null;
+        $visible = fn ($q) => $q->where('direction', 'in')->orWhere(fn ($o) => $o->where('direction', 'out')->whereIn('status', ['sent', 'delivered', 'read']));
+        $base = Message::query()->where('conversation_id', $conversation->id)->where($visible);
+        $messages = $afterId === null
+            ? (clone $base)->orderByDesc('id')->limit(self::PAGE_SIZE)->get()->reverse()->values()
+            // Lo posterior al cursor y lo que salió antes pero todavía no llegó (se envió después de que el navegador consultó).
+            : (clone $base)->where(fn ($q) => $q->where('id', '>', $afterId)->orWhere(fn ($o) => $o->where('direction', 'out')->where('status', 'sent')))
+                ->orderBy('id')->limit(self::PAGE_SIZE)->get();
+
+        $this->markDelivered($conversation, $messages, $seen);
+        WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null);
+
+        $agent = self::agent($workspace, $conversation);
+        $typing = WebChatPresence::isTyping($workspace->id, $conversation->id);
+        $last = Message::query()->where('conversation_id', $conversation->id)->where($visible)->orderByDesc('id')->first(['id', 'direction']);
+        $waiting = $typing || ($last !== null && $last->direction === 'in' && $conversation->status !== 'closed');
+        $maxId = $messages->max('id');
+
+        return [
+            'messages' => $this->present($conversation, $messages, $agent),
+            'cursor' => is_string($maxId) && ($afterId === null || strcmp($maxId, $afterId) > 0) ? PrefixedId::encode(Message::ID_PREFIX, $maxId) : $after,
+            'typing' => $typing,
+            'status' => $conversation->status === 'closed' ? 'closed' : 'open',
+            'agent' => $agent,
+            'poll_ms' => $waiting ? self::POLL_WAITING : ($seen ? self::POLL_OPEN : self::POLL_CLOSED),
+        ];
+    }
+
+    /**
+     * POST /p/{clave}/chat/contact (§4.4): el dato se une al contacto de la conversación si nadie más lo tiene; si ya es
+     * de otro contacto, el dato y los consentimientos quedan en ese contacto y la conversación no se fusiona (el agente
+     * vería datos de otra persona con solo escribir su correo). La fusión la hace el equipo desde el perfil.
+     *
+     * @param  array<string, mixed>  $body
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    public function contactDetails(Workspace $workspace, Site $site, Conversation $conversation, array $body, ?string $ip, ?string $userAgent): array
+    {
+        $name = is_string($body['name'] ?? null) ? mb_substr(trim(strip_tags($body['name'])), 0, 80) : '';
+        $emailRaw = is_string($body['email'] ?? null) ? trim($body['email']) : '';
+        $phoneRaw = is_string($body['phone'] ?? null) ? trim($body['phone']) : '';
+        if ($name === '' && $emailRaw === '' && $phoneRaw === '') {
+            return [422, ['ok' => false, 'error' => 'invalid_request', 'message' => __('Escribe tu WhatsApp o tu correo.')]];
+        }
+        $email = $emailRaw !== '' && filter_var($emailRaw, FILTER_VALIDATE_EMAIL) !== false && mb_strlen($emailRaw) <= 190 ? mb_strtolower($emailRaw) : null;
+        if ($emailRaw !== '' && $email === null) {
+            return [422, ['ok' => false, 'error' => 'invalid_request', 'message' => __('Escribe un correo válido.')]];
+        }
+        $country = strtoupper((string) $workspace->setting('default_phone_country', $workspace->country ?: 'CO'));
+        $phone = $phoneRaw !== '' ? Phone::toE164($phoneRaw, $country) : null;
+        if ($phoneRaw !== '' && $phone === null) {
+            return [422, ['ok' => false, 'error' => 'invalid_request', 'message' => __('Escribe un número de WhatsApp válido, con el indicativo si no es de :country.', ['country' => $country])]];
+        }
+        $contact = Contact::query()->findOrFail($conversation->contact_id);
+        [$first, $last] = self::splitName($name);
+        if ($first !== null && trim((string) $contact->first_name) === '') {
+            $contact->forceFill(['first_name' => $first, 'last_name' => $last])->save();
+        }
+        if ($email !== null || $phone !== null) {
+            $joins = $this->claimIdentities($workspace, $site, $contact, $email, $phone);
+            $consents = [];
+            foreach ((array) ($body['consents'] ?? []) as $channel => $checked) {
+                if (in_array($channel, ['email', 'whatsapp'], true)) {
+                    $consents[(string) $channel] = $checked === true;
+                }
+            }
+            $widget = self::widgetOf($conversation);
+            try {
+                $this->capture->handle($workspace, $site, new CaptureInput(
+                    source: 'web_chat:'.($widget ?? $conversation->publicId()),
+                    email: $email,
+                    phone: $phone,
+                    firstName: $first,
+                    lastName: $last,
+                    // Solo con el dato unido a este contacto: si no, el navegador seguiría siendo de este visitante.
+                    anonymousId: $joins ? VisitorResolver::cleanAnonymousId($body['aid'] ?? null) : null,
+                    consents: $consents,
+                    pageUrl: WebChatPresence::lastSeen($workspace->id, $conversation->id)['page']['url'] ?? null,
+                    ip: $ip,
+                    userAgent: $userAgent,
+                ));
+            } catch (InvalidArgumentException $e) {
+                return [422, ['ok' => false, 'error' => 'invalid_request', 'message' => $e->getMessage()]];
+            }
+        }
+        ConversationEvent::record($workspace->id, $conversation->id, 'contact_details', 'system', array_filter(['email' => $email !== null, 'phone' => $phone !== null, 'name' => $first !== null]));
+        event(new InboxUpdated($workspace->id, $conversation->publicId(), 'contact', $conversation->assignee_id));
+
+        return [200, ['ok' => true]];
+    }
+
+    /** La conversación del token en la cuenta del sitio (null: borrada o de otro sitio). */
+    public static function conversation(ChannelAccount $account, string $publicId): ?Conversation
+    {
+        $id = PrefixedId::decode(Conversation::ID_PREFIX, $publicId);
+
+        return $id === null ? null : Conversation::query()->whereKey($id)->where('channel_account_id', $account->id)->first();
+    }
+
+    /**
+     * La página que manda el navegador: URL http(s) sin consulta ni fragmento (pueden llevar datos personales).
+     *
+     * @return array{url: string, title: string|null, type: string|null, product_id: string|null}|null
+     */
+    public static function page(mixed $page): ?array
+    {
+        if (! is_array($page) || ! is_string($page['url'] ?? null)) {
+            return null;
+        }
+        $parts = parse_url(trim($page['url']));
+        if (! is_array($parts) || ! in_array($parts['scheme'] ?? '', ['http', 'https'], true) || ! is_string($parts['host'] ?? null)) {
+            return null;
+        }
+        $url = $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '').($parts['path'] ?? '/');
+        $clean = fn (mixed $v, int $max): ?string => is_string($v) && trim($v) !== '' ? mb_substr(trim((string) preg_replace('/\s+/u', ' ', strip_tags($v))), 0, $max) : null;
+        $type = $clean($page['type'] ?? null, 24);
+        $product = is_scalar($page['product_id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,32}$/', (string) $page['product_id']) === 1 ? (string) $page['product_id'] : null;
+
+        return ['url' => mb_substr($url, 0, 500), 'title' => $clean($page['title'] ?? null, 200), 'type' => $type !== null && preg_match('/^[a-z_]+$/', $type) === 1 ? $type : null, 'product_id' => $product];
+    }
+
+    /**
+     * Quién atiende ahora: la IA con el nombre del agente, o la persona que tomó el chat (su nombre de pila). Sin la IA
+     * y sin nadie asignado, el negocio.
+     *
+     * @return array{name: string, kind: string}
+     */
+    public static function agent(Workspace $workspace, Conversation $conversation): array
+    {
+        $settings = AgentSettings::current($workspace->id);
+        $aiActive = $settings->enabled && $conversation->ai_mode === 'auto' && $conversation->ai_hold === null;
+        if (! $aiActive && $conversation->assignee_id !== null) {
+            $name = self::firstName((string) User::query()->whereKey($conversation->assignee_id)->value('name'));
+            if ($name !== '') {
+                return ['name' => $name, 'kind' => 'person'];
+            }
+        }
+
+        return ['name' => self::agentName($workspace), 'kind' => $aiActive ? 'ai' : 'person'];
+    }
+
+    /** El nombre con el que se presenta el agente, o el del negocio. */
+    public static function agentName(Workspace $workspace): string
+    {
+        $persona = trim((string) AgentSettings::current($workspace->id)->getAttribute('persona_name'));
+
+        return mb_substr($persona !== '' ? $persona : (string) $workspace->name, 0, 60);
+    }
+
+    /** @param  mixed  $publicId  `wg_…`: un `web_chat` activo del sitio, o null */
+    private static function widget(Site $site, mixed $publicId): ?OnsiteWidget
+    {
+        $id = is_string($publicId) ? PrefixedId::decode(OnsiteWidget::ID_PREFIX, $publicId) : null;
+        $widget = $id === null ? null : OnsiteWidget::query()->find($id);
+
+        return $widget !== null && $widget->kind === 'web_chat' && $widget->isLive() && ($widget->site_id === null || $widget->site_id === $site->id) ? $widget : null;
+    }
+
+    /** El widget del último mensaje del visitante (origen del consentimiento). */
+    private static function widgetOf(Conversation $conversation): ?string
+    {
+        $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
+        $widget = $last !== null ? (($last->payload ?? [])['widget'] ?? null) : null;
+
+        return is_string($widget) ? $widget : null;
+    }
+
+    /**
+     * El contacto del mensaje (§3.2), en orden: la sesión del sitio (`user_token`), la conversación del `chat_token`, el
+     * navegador conocido o un visitante nuevo con la identidad de su navegador.
+     */
+    private function contact(Workspace $workspace, Site $site, mixed $userToken, ?Conversation $tokenConversation, ?string $aid, ?string $country): Contact
+    {
+        $id = is_string($userToken) ? $this->visitors->fromToken($site, $userToken) : null;
+        $id ??= $tokenConversation?->contact_id;
+        $id ??= $this->visitors->fromAnonymous($aid);
+        $contact = is_string($id) ? Contact::query()->find($id) : null;
+        if ($contact !== null) {
+            return $contact;
+        }
+
+        return Cache::lock('igr-webchat:visitor:'.$site->id.':'.($aid ?? Str::ulid()), 10)->block(5, function () use ($workspace, $site, $aid, $country): Contact {
+            $again = $this->visitors->fromAnonymous($aid);
+            $known = is_string($again) ? Contact::query()->find($again) : null;
+            if ($known !== null) {
+                return $known;
+            }
+            $now = CarbonImmutable::now();
+
+            return DB::transaction(function () use ($workspace, $site, $aid, $country, $now): Contact {
+                $contact = new Contact(['workspace_id' => $workspace->id, 'lifecycle_stage' => 'lead', 'first_seen_at' => $now, 'last_seen_at' => $now]);
+                $contact->forceFill(['country' => $country])->save();
+                if ($aid !== null) {
+                    ContactIdentity::query()->create([
+                        'workspace_id' => $workspace->id, 'contact_id' => $contact->id, 'type' => 'anonymous_id', 'value' => $aid,
+                        'site_id' => $site->id, 'first_seen_at' => $now, 'last_seen_at' => $now,
+                    ]);
+                    Cache::put(RedisKey::for($workspace->id, 'anon:'.$aid), $contact->id, now()->addDay());
+                }
+
+                return $contact;
+            });
+        });
+    }
+
+    /**
+     * Une el correo y el teléfono al contacto de la conversación cuando nadie más los tiene (así `CaptureContact` los
+     * resuelve a este contacto). Devuelve si quedaron unidos.
+     */
+    private function claimIdentities(Workspace $workspace, Site $site, Contact $contact, ?string $email, ?string $phone): bool
+    {
+        $emailBidx = $email !== null ? BlindIndex::email($workspace->id, $email) : null;
+        $phoneBidx = $phone !== null ? BlindIndex::phone($workspace->id, $phone) : null;
+        $wanted = array_filter(['email_hash' => $emailBidx, 'phone_hash' => $phoneBidx]);
+        $owners = ContactIdentity::query()->whereIn('type', array_keys($wanted))->whereIn('value', array_values($wanted))->pluck('contact_id')->unique()->all();
+        if (array_diff($owners, [$contact->id]) !== []) {
+            return false;
+        }
+        // Si el contacto ya tiene otro correo u otro teléfono, el nuevo dato es de otra persona: no se mezcla.
+        if (($emailBidx !== null && $contact->email_bidx !== null && $contact->email_bidx !== $emailBidx)
+            || ($phoneBidx !== null && $contact->phone_bidx !== null && $contact->phone_bidx !== $phoneBidx)) {
+            return false;
+        }
+        $now = CarbonImmutable::now();
+        foreach ($wanted as $type => $value) {
+            ContactIdentity::query()->firstOrCreate(['workspace_id' => $workspace->id, 'type' => $type, 'value' => $value],
+                ['contact_id' => $contact->id, 'site_id' => $site->id, 'first_seen_at' => $now, 'last_seen_at' => $now]);
+        }
+
+        return true;
+    }
+
+    /**
+     * `delivered` al llegar al navegador; `read` si lo recibió con el chat abierto y visible (`seen=1`): ahí también lo
+     * anterior que seguía sin leer.
+     *
+     * @param  Collection<int, Message>  $messages
+     */
+    private function markDelivered(Conversation $conversation, Collection $messages, bool $seen): void
+    {
+        $now = now();
+        $outIds = $messages->filter(fn (Message $m) => $m->direction === 'out' && $m->status === 'sent')->pluck('id')->all();
+        $changed = 0;
+        if ($seen) {
+            $unread = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')->whereIn('status', ['sent', 'delivered'])
+                ->where(fn ($q) => $q->whereIn('id', $outIds)->orWhere('status', 'delivered'));
+            (clone $unread)->whereNull('delivered_at')->update(['delivered_at' => $now]);
+            $changed = $unread->update(['status' => 'read', 'read_at' => $now]);
+        } elseif ($outIds !== []) {
+            $changed = Message::query()->whereIn('id', $outIds)->where('status', 'sent')->update(['status' => 'delivered', 'delivered_at' => $now]);
+        }
+        foreach ($messages as $m) {
+            if (in_array($m->id, $outIds, true)) {
+                $m->status = $seen ? 'read' : 'delivered';
+            }
+        }
+        if ($changed > 0) {
+            event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'delivery', $conversation->assignee_id));
+        }
+    }
+
+    /**
+     * @param  Collection<int, Message>  $messages
+     * @param  array{name: string, kind: string}  $agent
+     * @return list<array{id: string, from: string, name: string|null, text: string, at: string|null}>
+     */
+    private function present(Conversation $conversation, Collection $messages, array $agent): array
+    {
+        $publicIds = $messages->filter(fn (Message $m) => $m->direction === 'out')->map(fn (Message $m) => $m->publicId())->values()->all();
+        $authors = [];
+        if ($publicIds !== []) {
+            foreach (ConversationEvent::query()->where('conversation_id', $conversation->id)->where('kind', 'message')->orderBy('id')->get() as $e) {
+                $authors[(string) ($e->data['message'] ?? '')] = $e->actor;
+            }
+        }
+        $userIds = array_values(array_unique(array_filter($authors, fn ($a) => ! in_array($a, ['ai', 'system'], true) && strlen((string) $a) === 26)));
+        $names = $userIds === [] ? [] : User::query()->whereIn('id', $userIds)->pluck('name', 'id')->map(fn ($n) => self::firstName((string) $n))->all();
+        $agentName = $agent['kind'] === 'ai' ? $agent['name'] : null;
+        $out = [];
+        foreach ($messages as $m) {
+            $payload = (array) ($m->payload ?? []);
+            $text = is_string($payload['text'] ?? null) ? $payload['text'] : '';
+            if ($text === '') {
+                continue;
+            }
+            $author = $authors[$m->publicId()] ?? null;
+            $person = $m->direction === 'out' && is_string($author) && isset($names[$author]) && $names[$author] !== '';
+            $out[] = [
+                'id' => $m->publicId(),
+                'from' => $m->direction === 'in' ? 'visitor' : ($person ? 'person' : 'agent'),
+                'name' => $m->direction === 'in' ? null : ($person ? $names[(string) $author] : ($agentName ?? self::agentName(Workspace::query()->findOrFail($conversation->workspace_id)))),
+                'text' => $text,
+                'at' => ($m->sent_at ?? $m->created_at)?->toIso8601String(),
+            ];
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, mixed> la respuesta del envío (§4.2) */
+    private function sent(Site $site, Conversation $conversation, Message $message, string $clientId, ?string $aid): array
+    {
+        return [
+            'chat_token' => ChatToken::issue($site, $conversation->publicId(), $aid),
+            'message' => [
+                'id' => $message->publicId(),
+                'from' => 'visitor',
+                'text' => (string) (($message->payload ?? [])['text'] ?? ''),
+                'at' => $message->created_at?->toIso8601String(),
+                'client_id' => $clientId,
+            ],
+            'cursor' => $message->publicId(),
+        ];
+    }
+
+    /** @return array{0: string|null, 1: string|null} */
+    private static function splitName(string $name): array
+    {
+        if ($name === '') {
+            return [null, null];
+        }
+        $parts = preg_split('/\s+/u', $name, 2) ?: [$name];
+
+        return [$parts[0], isset($parts[1]) && $parts[1] !== '' ? $parts[1] : null];
+    }
+
+    private static function firstName(string $name): string
+    {
+        return mb_substr(trim((string) (preg_split('/\s+/u', trim($name))[0] ?? '')), 0, 40);
+    }
+}

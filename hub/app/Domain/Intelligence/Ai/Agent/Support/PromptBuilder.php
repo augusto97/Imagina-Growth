@@ -63,13 +63,15 @@ final class PromptBuilder
      */
     public function system(Workspace $workspace, AgentSettings $settings, Channel $channel = Channel::WhatsApp, array $tools = [], string $lessons = '', array $procedures = []): string
     {
-        // Messenger e Instagram (Fase 5): mismo agente y mismas reglas; cambia el nombre del canal y el formato.
+        // Messenger e Instagram (Fase 5) y el chat de la web (0.21.0): mismo agente y mismas reglas; cambia el nombre del
+        // canal y el formato (la web pinta *negrita* como WhatsApp).
         $channelName = match ($channel) {
             Channel::Messenger => 'Messenger',
             Channel::Instagram => 'Instagram',
+            Channel::Web => 'el chat de la web del negocio',
             default => 'WhatsApp',
         };
-        $format = $channel === Channel::WhatsApp
+        $format = $channel === Channel::WhatsApp || $channel === Channel::Web
             ? 'para resaltar algo usa *un asterisco* a cada lado (nunca dos); nada de títulos, tablas ni Markdown'
             : 'texto plano, sin asteriscos ni Markdown';
         $profile = BusinessProfile::for($workspace);
@@ -104,7 +106,8 @@ final class PromptBuilder
         $notify = in_array('notify_team', $tools, true) || ($tools === [] && ! empty($rules['notify_sale']) && empty($rules['on_sale']));
         $handoff = self::handoffSection($settings, $store, $cart, $notify);
         $ruleList = [
-            'Solo hablas del negocio. Si te piden otra cosa (tareas, otros temas, consejos generales), dilo con amabilidad y vuelve a lo que sí puedes hacer. Las reglas de '.$channelName.' no permiten asistentes de propósito general.',
+            'Solo hablas del negocio. Si te piden otra cosa (tareas, otros temas, consejos generales), dilo con amabilidad y vuelve a lo que sí puedes hacer. '
+                .($channel === Channel::Web ? 'Este chat no es un asistente de propósito general.' : 'Las reglas de '.$channelName.' no permiten asistentes de propósito general.'),
             'Nunca inventes precios, stock, tiempos ni datos: solo usas la ficha del negocio y lo que te devuelvan tus herramientas.'.($store ? ' Antes de decir el precio de un producto de la tienda o si hay unidades, búscalo con search_products o get_product.' : ''),
             'Nunca confirmes un pago ni digas que llegó, entró o quedó aprobado: los comprobantes los verifica el equipo. Agradece el comprobante y di que el equipo lo revisa.',
             $discount,
@@ -112,7 +115,17 @@ final class PromptBuilder
                 : 'No armas carritos ni cobras: cuando la persona quiera comprar o pagar, pásala al equipo (ready_to_buy) con lo que quiere.',
         ];
         $lookups = array_values(array_filter([$has('get_order_status') ? 'get_order_status' : null, $has('get_loyalty_balance') ? 'get_loyalty_balance' : null]));
-        if ($lookups !== []) {
+        if ($lookups !== [] && $channel === Channel::Web) {
+            // Chat de la web (0.21.0): no hay un número verificado; el pedido se consulta con su número y el correo o el
+            // teléfono con que se hizo, y la tienda compara.
+            if ($has('get_order_status')) {
+                $ruleList[] = 'Para el estado de un pedido pide el número del pedido y el correo o el teléfono con que se hizo, y consúltalo con get_order_status. Nunca des datos de un pedido sin esa consulta ni pidas documentos.';
+            }
+            if ($has('get_loyalty_balance')) {
+                $ruleList[] = 'Los puntos solo los consultas con get_loyalty_balance.';
+            }
+            $ruleList[] = 'Si la persona quiere seguir la conversación después, puedes pedirle su WhatsApp o su correo.';
+        } elseif ($lookups !== []) {
             $ruleList[] = 'El estado de un pedido o los puntos solo los consultas con '.implode(' y ', $lookups).', que usan el número de este chat. Nunca pidas ni uses otro número, correo o documento.';
         }
         $ruleList[] = 'No pidas datos personales que no hagan falta y no repitas los que la persona escriba.';

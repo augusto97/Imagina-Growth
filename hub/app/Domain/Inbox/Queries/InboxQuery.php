@@ -30,6 +30,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\ConversationWindow;
+use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -107,10 +108,11 @@ final class InboxQuery
         $users = $this->userNames(array_values(array_map('strval', $rows->pluck('assignee_id')->filter()->unique()->all())));
         $last = $this->lastMessages(array_values(array_map('strval', $rows->modelKeys())));
         $scores = ConversationScore::query()->whereIn('conversation_id', $rows->modelKeys())->where('latest', true)->pluck('score', 'conversation_id')->all();
-        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $scores): array {
+        $whatsapp = $this->whatsappConversations($workspace->id, $rows);
+        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $scores, $whatsapp): array {
             $message = $last[$c->id] ?? null;
 
-            return $this->summary($c, $contacts->get($c->contact_id), $users) + ['preview' => $message !== null ? self::preview($message) : null,
+            return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp) + ['preview' => $message !== null ? self::preview($message) : null,
                 'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null];
         })->values()->all();
 
@@ -128,14 +130,14 @@ final class InboxQuery
     }
 
     /**
-     * Las cuentas que conversan en la bandeja (WhatsApp, Messenger, Instagram) con su estado, para que la bandeja diga
+     * Las cuentas que conversan en la bandeja (WhatsApp, Messenger, Instagram y el chat de la web) con su estado, para que la bandeja diga
      * en palabras si alguna está desconectada o con error y hay que reconectarla para responder.
      *
      * @return list<array{id: string, channel: string, name: string, identity: string|null, status: string}>
      */
     private function accounts(): array
     {
-        return array_values(ChannelAccount::query()->whereIn('channel', [Channel::WhatsApp->value, Channel::Messenger->value, Channel::Instagram->value])
+        return array_values(ChannelAccount::query()->whereIn('channel', [Channel::WhatsApp->value, Channel::Messenger->value, Channel::Instagram->value, Channel::Web->value])
             ->whereIn('status', ['active', 'paused', 'error', 'disconnected'])->orderBy('created_at')->limit(20)->get()
             ->map(fn (ChannelAccount $a): array => [
                 'id' => $a->publicId(), 'channel' => $a->channel->value, 'name' => (string) $a->display_name,
@@ -162,7 +164,7 @@ final class InboxQuery
         $account = ChannelAccount::query()->find($c->channel_account_id);
         $caps = $account !== null ? app(DriverRegistry::class)->capabilitiesOf($account) : null;
 
-        return $this->summary($c, $contact, $this->userNames(array_filter([$c->assignee_id]))) + [
+        return $this->summary($c, $contact, $this->userNames(array_filter([$c->assignee_id])), $this->whatsappConversations($c->workspace_id, [$c])) + [
             // Qué puede mandar el número de esta conversación: sin botones las opciones salen numeradas; sin plantillas de
             // Meta, la plantilla sale como texto (ChannelCapabilities).
             'account' => $account === null || $caps === null ? null : [
@@ -444,14 +446,17 @@ final class InboxQuery
 
     /**
      * @param  array<string, string>  $users
+     * @param  array<string, string>  $whatsapp  contacto → su conversación de WhatsApp (solo los de conversaciones web)
      * @return array<string, mixed>
      */
-    private function summary(Conversation $c, ?Contact $contact, array $users): array
+    private function summary(Conversation $c, ?Contact $contact, array $users, array $whatsapp = []): array
     {
         $window = $c->window_expires_at;
         $channel = $this->accountChannel($c->channel_account_id);
         $unofficial = $this->accountUnofficial($c->channel_account_id);
         $state = ConversationWindow::state($channel, $window, $c->last_inbound_at, null, $unofficial);
+        // Sin ventana de 24 h: WhatsApp no oficial (0.9.0) y el chat de la web (0.21.0).
+        $noWindow = $unofficial || $channel->hasNoWindow();
 
         return [
             'id' => $c->publicId(),
@@ -470,11 +475,15 @@ final class InboxQuery
             'unread_count' => (int) $c->unread_count,
             'last_message_at' => $c->last_message_at?->toIso8601String(),
             'awaiting_since' => self::iso($c->getAttribute('awaiting_since')),
-            'window_expires_at' => $unofficial ? null : $window?->toIso8601String(),
-            'window_open' => $unofficial || ($window !== null && $window->isFuture()),
-            // WhatsApp no oficial (Imagina Whats, Zender): sin ventana de 24 h ni plantillas; se escribe siempre (0.9.0).
-            'no_window' => $unofficial,
+            'window_expires_at' => $noWindow ? null : $window?->toIso8601String(),
+            'window_open' => $noWindow || ($window !== null && $window->isFuture()),
+            // WhatsApp no oficial (Imagina Whats, Zender) y chat de la web: sin ventana de 24 h ni plantillas; se escribe siempre.
+            'no_window' => $noWindow,
             'first_response_seconds' => $c->first_response_seconds,
+            // Chat de la web (0.21.0, docs/diseno/chat-web.md §3.6): si el visitante sigue en la página, cuál, de dónde llegó
+            // y su conversación de WhatsApp, si tiene una («Seguir por WhatsApp» en el perfil).
+            'visitor' => $channel === Channel::Web ? WebChatPresence::visitor($c->workspace_id, $c->id)
+                + ['whatsapp_conversation_id' => $whatsapp[(string) $c->contact_id] ?? null] : null,
         ];
     }
 
@@ -525,6 +534,35 @@ final class InboxQuery
     private function userNames(array $ids): array
     {
         return $ids === [] ? [] : User::query()->whereIn('id', $ids)->get(['id', 'name'])->mapWithKeys(fn (User $u) => [$u->id => (string) $u->name])->all();
+    }
+
+    /**
+     * La conversación de WhatsApp de cada contacto de las conversaciones web de la página (0.21.0, chat-web.md §3.6), la
+     * más reciente si tiene varias, con una sola consulta para toda la página y filtrada por el espacio de trabajo.
+     *
+     * @param  iterable<Conversation>  $conversations
+     * @return array<string, string> contact_id → id público de su conversación de WhatsApp
+     */
+    private function whatsappConversations(string $workspaceId, iterable $conversations): array
+    {
+        $contactIds = [];
+        foreach ($conversations as $c) {
+            if ($this->accountChannel($c->channel_account_id) === Channel::Web) {
+                $contactIds[(string) $c->contact_id] = true;
+            }
+        }
+        if ($contactIds === []) {
+            return [];
+        }
+        $out = [];
+        $rows = Conversation::query()->where('workspace_id', $workspaceId)->whereIn('contact_id', array_keys($contactIds))
+            ->whereIn('channel_account_id', ChannelAccount::query()->where('workspace_id', $workspaceId)->where('channel', Channel::WhatsApp->value)->select('id'))
+            ->orderByDesc('last_message_at')->orderByDesc('id')->get(['id', 'contact_id']);
+        foreach ($rows as $row) {
+            $out[(string) $row->contact_id] ??= $row->publicId();
+        }
+
+        return $out;
     }
 
     /**
@@ -583,8 +621,21 @@ final class InboxQuery
         if ($name === '' && ! is_string($contact->phone) && $channel !== null && $channel->isSocial()) {
             return $channel === Channel::Instagram ? __('Cliente de Instagram') : __('Cliente de Messenger');
         }
+        if ($name === '' && ! is_string($contact->phone) && $channel === Channel::Web) {
+            return self::webVisitorName($contact);
+        }
 
         return $name !== '' ? $name : (is_string($contact->phone) ? Pii::maskPhone($contact->phone) : __('Sin nombre'));
+    }
+
+    /** «Visitante de la web», con la ciudad o el país si se conocen (0.21.0). */
+    public static function webVisitorName(Contact $contact): string
+    {
+        $city = trim((string) $contact->getAttribute('city'));
+        $country = strtoupper(trim((string) $contact->getAttribute('country')));
+        $place = $city !== '' ? $city : (preg_match('/^[A-Z]{2}$/', $country) === 1 ? \Locale::getDisplayRegion('-'.$country, 'es') : '');
+
+        return $place !== '' ? __('Visitante de la web · :place', ['place' => $place]) : __('Visitante de la web');
     }
 
     /** @var array<string, Channel> */

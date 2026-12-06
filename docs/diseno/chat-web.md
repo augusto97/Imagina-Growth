@@ -60,8 +60,10 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
 ### 3.1 Canal y cuenta
 - `Messaging\Enums\Channel::Web` (`'web'`, «Chat de la web»). `isConversational()` lo incluye; `isSocial()` no.
 - Una `ChannelAccount` por sitio: `channel = web`, `provider = web`, `external_id = <site id>`, `identity` = dominio
-  del sitio, `status = active`. Se crea al activar el primer widget `web_chat` del sitio (o al primer mensaje, si no
-  existe). Sin migraciones: `messages.channel` es texto y `channel_accounts` ya admite el proveedor.
+  del sitio, `status = active`, `is_default = false` (`Messaging\WebChat\WebChatAccounts`). Se crea al activar un widget
+  `web_chat` (para su sitio o, sin sitio, para cada sitio conectado) o al primer mensaje, si no existe. Sin migraciones:
+  `messages.channel` es texto y `channel_accounts` ya admite el proveedor. No aparece en Ajustes → Canales (no se
+  conecta ni se desconecta a mano); la bandeja sí la lista en `accounts`.
 - `Messaging\Channels\WebChatDriver` (registrado en `DriverRegistry`): `send()` no llama a nadie (el mensaje ya está en
   la base y el navegador lo lee al consultar) y devuelve éxito con el id del mensaje; `handleWebhook()` no aplica;
   `syncTemplates()` 0; `estimateCost()` 0; `capabilities()`: sin plantillas, sin ventana de 24 horas, texto hasta 2.000
@@ -70,13 +72,18 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   lo recibe con el chat abierto y visible (`seen=1`).
 
 ### 3.2 Entrada y contacto
-- Cada mensaje del visitante entra por `Messaging\Inbound\InboundHandler::handle()` con un `InboundMessage`
-  (`providerMessageId = web:<client_id>`, idempotente). Rama web para el contacto, en este orden:
+- Cada mensaje del visitante entra por `Messaging\Inbound\InboundHandler::handleWeb()` con un `InboundMessage`
+  (`providerMessageId = web:<client_id>`, idempotente): una entrada propia porque el contacto ya lo resolvió
+  `Messaging\WebChat\WebChat` (no hay teléfono); el resto es lo de siempre (`numberedChoice`, conversación única por
+  cuenta y contacto, `InboundMessageReceived`). El `payload` guarda `aid`, `widget` y `page`. Rama web para el contacto,
+  en este orden:
   1. `user_token` válido (`Identity\SiteToken`, el `igrUser.token` del plugin) → el contacto de ese `customer_ref`.
   2. La conversación del `chat_token` → su contacto.
   3. `anonymous_id` conocido (`VisitorResolver::fromAnonymous`) → ese contacto.
-  4. Si no, un contacto nuevo con la identidad `anonymous_id` del visitante (`IdentityResolver`), sin nombre ni
-     teléfono: aparece en la bandeja como «Visitante de la web» con la ciudad o el país si se conocen.
+  4. Si no, un contacto nuevo (`lifecycle_stage = lead`, el país del encabezado de Cloudflare) con la identidad
+     `anonymous_id` del visitante, sin nombre ni teléfono: aparece en la bandeja como «Visitante de la web · Manizales»
+     (la ciudad o, si no, el país). Se crea directo y no con `IdentityResolver`, que no crea contactos con solo el
+     navegador.
 - La conversación es la de esa cuenta y ese contacto (la clave única de siempre). Ventana siempre abierta
   (`ConversationWindow::state()` → `open`, como WhatsApp no oficial).
 - El navegador nunca elige el contacto: `aid` no es de confianza y no abre datos personales; lo que se puede leer depende
@@ -87,8 +94,13 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   `SendPolicy` deja pasar solo mensajes de servicio (`source_type = inbox` y los del agente); marketing, flujos y
   campañas **no** salen por el chat de la web (motivo `web_chat_service_only`). Sin lista de supresión propia: si el
   contacto se dio de baja de un canal, eso no afecta responderle en el chat que él abrió.
-- **Presencia del visitante:** cada consulta guarda en la caché `webchat:seen:<cnv>` la hora y la página (URL sin
-  consulta y título). La bandeja lo muestra (§2) sin escribir en la base en cada consulta.
+- **Presencia del visitante** (`Messaging\WebChat\WebChatPresence`): cada mensaje y cada consulta guardan en la caché
+  `ws:{id}:webchat:seen:<cnv>` (con el prefijo del espacio de trabajo, hub/CLAUDE.md §4) la hora y la página (URL sin
+  consulta y título). «Escribiendo…» va en `ws:{id}:webchat:typing:<cnv>` y el canal de llegada en
+  `ws:{id}:webchat:source:<cnv>` (`ResolveWebChatSource`, en cola, una vez por conversación: el canal del último evento
+  del navegador en 24 h). La bandeja lo muestra (§2) sin escribir en la base en cada consulta.
+- El autor de cada saliente queda como siempre en `conversation_events` (`message`, actor `ai` o la persona). Los
+  eventos `message.*` no se emiten para la web (su esquema solo admite correo, WhatsApp y SMS).
 
 ### 3.4 El agente
 - El mismo `SalesAgent`, disparado por `InboundMessageReceived` como en los demás canales.
@@ -100,7 +112,11 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
 - Paso a una persona: igual que en la bandeja (aviso al equipo, «Te paso con una persona del equipo»). El widget
   muestra el nombre de pila de quien tomó el chat.
 - Costo: cuenta en los mismos límites de IA del espacio de trabajo. Tope adicional por conversación: 60 respuestas de
-  la IA por hora (lo demás espera a una persona).
+  la IA por hora (lo demás espera a una persona: traspaso con el motivo `rate_limit`).
+- La página va en el contexto del turno (`AgentContext`, nunca en el system): la más reciente entre la de la última
+  consulta y la que llegó con el mensaje, como dato del navegador y no como instrucción.
+- Sin seguimientos automáticos (`AgentFollowUp`) y sin ficha de lead desde el chat de la web (`UpdateLeadBrief`): el
+  origen de `lead.created` no tiene todavía un valor para la web.
 
 ### 3.5 Widget, estrategia y versión del plugin
 - `Onsite\Models\OnsiteWidget::KINDS` suma `web_chat` (flotante, sin `slot`). Esquema (`WidgetSchema`,
@@ -120,8 +136,11 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   Los disparadores de siempre no aplican (`trigger = immediate`); las páginas, dispositivos y visitantes sí.
 - `PublicWidgetConfig::entry()` agrega para `web_chat`:
   `"chat": { "agent_name": "Sofía", "whatsapp_number": "573001234567" | null, "privacy_url": "https://…" | null,
-  "consent": { "email": {texto, versión}, "whatsapp": {…} } }`.
-  `agent_name` es el nombre con el que se presenta el agente, o el del negocio.
+  "consent": { "email": { "label": "…", "version": "v2" } | null, "whatsapp": { "label": "…", "version": "v3" } | null } }`
+  (la misma forma `{label, version}` de las demás casillas). `agent_name` es el nombre con el que se presenta el agente,
+  o el del negocio; `whatsapp_number`, el del canal de WhatsApp del negocio (o el de su perfil) si el widget lo ofrece.
+- `design` en `widgets.json`: las llaves de siempre (`layout`, `position`, `display`, `bg`, `text`, `accent`,
+  `accent_text`, `image`, `image_layout`) más `color`; `accent` es el mismo `color`. Se guarda solo `{color, position}`.
 - **Versión del plugin:** el paquete `igr-w-chat.js` llega con el plugin **0.1.6**. `widgets.json` no incluye
   `web_chat` para un sitio con un plugin anterior (la versión que informa el sitio), y el editor y la estrategia avisan
   «Actualiza el plugin del sitio a la 0.1.6». Para el editor, `GET onsite/options` trae
@@ -131,6 +150,10 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   conectado y la bandeja; recomendado con el agente prendido (sin agente, responde el equipo). Activar crea el widget
   desde la plantilla y lo prende; pausar lo pausa. Bloque nuevo en `PendingSteps` con la pantalla `onsite` (el plugin
   desactualizado es su paso pendiente).
+- Lo que fijó el hub: el mínimo es `PluginRelease::WEB_CHAT_MIN`; un sitio que no ha informado su versión cuenta como
+  anterior; la caché de `widgets.json` lleva la versión en la clave; `outdated_sites` incluye los sitios conectados o
+  degradados (`id` es el id público del sitio) y la estrategia queda en `attention` con el problema `plugin_outdated`
+  (su arreglo lleva a `sitios`).
 
 ### 3.6 Bandeja (API de la SPA)
 - `InboxQuery::accounts()` y los filtros incluyen `web`.
@@ -140,6 +163,9 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   «Seguir por WhatsApp» en el perfil del chat; sin ella, el perfil solo dice que tiene WhatsApp en su ficha). La SPA
   solo enlaza la página si es http(s).
 - `composer`: como Messenger e Instagram (texto libre, sin plantillas, sin ventana).
+- En los demás canales, `visitor: null`. Una conversación web trae además `no_window: true`, `window_open: true` y
+  `window_expires_at: null`. `whatsapp_conversation_id` sale con una sola consulta por lista (del mismo espacio de
+  trabajo; si el contacto tiene varias, la más reciente).
 
 ## 4. Endpoints públicos (navegador → hub)
 
@@ -153,8 +179,9 @@ desconectado, `429` con `{"error":"rate_limited"}`. La forma exacta la fija
   firmado por el hub (HMAC con una clave derivada de la del hub y el sitio) con `{cnv, site, aid, exp}`; vence a los 30
   días sin uso y se renueva con cada mensaje.
 - **Solo el `chat_token` deja leer los mensajes de una conversación**, y solo los de esa conversación. Con un token
-  vencido, de otro sitio o de una conversación borrada: `401 {"error":"chat_expired"}` y el navegador empieza un chat
-  nuevo.
+  vencido, alterado, de otro sitio o de una conversación borrada: `401 {"error":"chat_expired"}` (también al enviar con
+  ese token) y el navegador empieza un chat nuevo. Forma: `base64url(JSON)` "." `hex(HMAC-SHA256)`; la clave es
+  `HMAC(APP_KEY, "igr-webchat:" + id del sitio)` (`Messaging\WebChat\ChatToken`).
 - Las notas internas, los eventos del sistema, las instrucciones para la IA y lo que escribió el equipo como borrador
   **nunca** salen por estos endpoints: solo los mensajes enviados al visitante y los suyos.
 
@@ -169,9 +196,12 @@ desconectado, `429` con `{"error":"rate_limited"}`. La forma exacta la fija
 { "chat_token": "…", "message": { "id": "msg_…", "from": "visitor", "text": "…", "at": "2026-12-06T15:00:00Z", "client_id": "…" },
   "cursor": "msg_…" }
 ```
-- `text` de 1 a 1.000 caracteres (se recorta el espacio). El mismo `client_id` devuelve el mismo mensaje.
-- Límites: 20 por minuto por IP (con hash) y 8 por minuto por navegador; 300 mensajes del visitante por conversación al
-  día. `widget_id` debe ser un `web_chat` activo del sitio (`404` si no).
+- `text` de 1 a 1.000 caracteres (se recorta el espacio); `client_id` de 8 a 64 caracteres `[A-Za-z0-9_-]` (un UUID
+  sirve). Si no, `422 {"error":"invalid_request","message":"…"}`.
+- El mismo `client_id` devuelve el mismo mensaje (`201`) a quien lo escribió (su `chat_token` o, sin token, el mismo
+  `aid`). Usado por otro visitante: `409 {"error":"client_id_conflict"}`.
+- Límites: 20 por minuto por IP (con hash) y 8 por minuto por navegador; 300 mensajes del visitante por conversación en
+  24 horas (`429`). `widget_id` debe ser un `web_chat` activo del sitio (`404 {"error":"unknown_widget"}` si no).
 
 ### 4.3 `GET /p/{public_key}/chat/messages?t=<chat_token>&after=<cursor>&seen=1` — consultar
 
@@ -183,10 +213,17 @@ desconectado, `429` con `{"error":"rate_limited"}`. La forma exacta la fija
   "agent": { "name": "Sofía", "kind": "ai|person" },
   "poll_ms": 3000 }            // cada cuánto volver a consultar
 ```
-- Sin `after`: los últimos 50. Con `after`: los posteriores (hasta 50).
+- Sin `after`: los últimos 50. Con `after`: los posteriores (hasta 50) y lo que el equipo envió antes y todavía no
+  había llegado al navegador (estado `sent`). Solo los mensajes del visitante y los salientes `sent`, `delivered` o
+  `read`; un mensaje sin texto no sale. `from: person` lleva el nombre de pila de quien lo escribió, `agent` el nombre
+  del agente y los del visitante `name: null`.
 - `poll_ms`: 2.000 mientras se espera una respuesta (último mensaje del visitante sin responder, o `typing`), 8.000 con
-  el chat abierto, 30.000 cerrado con una conversación de la última hora (para el número de no leídos). El navegador
-  no consulta con la pestaña oculta ni con el chat cerrado y sin conversación.
+  el chat a la vista (`seen=1`) y 30.000 si no (para el número de no leídos). El navegador no consulta con la pestaña
+  oculta ni con el chat cerrado y sin conversación.
+- `agent`: `{name: <nombre de pila>, kind: "person"}` si la IA no atiende y alguien tomó el chat; si no, el nombre del
+  agente con `kind: "ai"` si la IA atiende (prendida, `ai_mode = auto` y sin pausa) o `"person"` si no.
+- Opcionales `page_url` y `page_title`: la página en la que sigue el visitante (en una petición de otro origen el
+  `Referer` solo trae el dominio). El hub guarda la URL sin consulta ni fragmento.
 - Límites: 120 por minuto por IP y 40 por minuto por navegador. Responde `Cache-Control: no-store`.
 
 ### 4.4 `POST /p/{public_key}/chat/contact` — dejar WhatsApp o correo
@@ -196,9 +233,16 @@ desconectado, `429` con `{"error":"rate_limited"}`. La forma exacta la fija
   "consents": { "email": true, "whatsapp": false } }
 // responde 200 { "ok": true }
 ```
-- `CaptureContact` (origen `web_chat:wg_…`) une el dato al contacto de la conversación y registra cada casilla marcada
-  con su prueba, como un formulario. Al menos un dato; teléfono en E.164 del país del sitio. Límites como el envío de
-  widgets (30/min por IP y 8 por navegador).
+- `CaptureContact` (origen `web_chat:wg_…`, el widget del último mensaje del visitante) une el dato al contacto de la
+  conversación y registra cada casilla marcada con su prueba, como un formulario. Al menos un dato (el nombre solo
+  también vale); teléfono en E.164 del país del negocio. Límites como el envío de widgets (30/min por IP y 8 por
+  navegador). `widget_id` no hace falta.
+- **Sin fusión automática:** el correo o el teléfono se unen al contacto de la conversación solo si ningún otro
+  contacto los tiene y el contacto no tiene otro correo u otro teléfono. Si son de otro contacto, el dato y sus casillas
+  quedan en ese contacto, la conversación sigue con el visitante y nada se fusiona: si no, con solo escribir un correo
+  ajeno el agente vería los pedidos y la memoria de otra persona. La fusión la decide el equipo desde el perfil.
+- Errores: `422 {"ok":false,"error":"invalid_request","message":"…"}` y `401 {"ok":false,"error":"chat_expired"}`.
+  Deja el evento `contact_details` en la conversación y avisa a la bandeja (`InboxUpdated`, motivo `contact`).
 
 ### 4.5 Seguir por WhatsApp
 - El botón usa el mismo formato del widget de WhatsApp (`texto (ref: TOKEN)`, `cta.clicked` con `wa_ref`): el hub ya une

@@ -17,6 +17,7 @@ use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\SendMessageJob;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\ContactLinkToken;
@@ -270,9 +271,17 @@ final class DefaultMessageDispatcher implements MessageDispatcher
         return (bool) Template::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->whereKey($id)->value('sms_allow_multipart');
     }
 
-    /** Destino: el explícito (avisos y modo prueba), el correo o teléfono del contacto, o su PSID/IGSID en la página. */
+    /**
+     * Destino: el explícito (avisos y modo prueba), el correo o teléfono del contacto, o su PSID/IGSID en la página. En
+     * el chat de la web (0.21.0) es la conversación del contacto con el sitio: el navegador la recoge al consultar.
+     */
     private function recipient(OutboundMessage $message, ?Contact $contact, Workspace $workspace, ChannelAccount $account): ?string
     {
+        if ($message->channel === Channel::Web) {
+            $id = $contact !== null ? Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->value('id') : null;
+
+            return is_string($id) ? $id : null;
+        }
         if ($message->channel->isSocial()) {
             $to = $message->to ?? ($contact !== null ? SocialIdentity::recipientFor($account, $contact->id) : null);
 

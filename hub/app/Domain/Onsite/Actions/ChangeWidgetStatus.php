@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Onsite\Actions;
 
+use App\Domain\Messaging\WebChat\WebChatAccounts;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Support\WidgetValidator;
+use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Illuminate\Validation\ValidationException;
 
@@ -27,6 +29,14 @@ final class ChangeWidgetStatus
         }
         $from = $widget->status;
         $widget->forceFill(['status' => $status])->save();
+        if ($status === 'active' && $widget->kind === 'web_chat') {
+            // La cuenta del chat de la web de cada sitio donde se muestra (0.21.0): la bandeja la lista desde ya.
+            $sites = Site::query()->where('workspace_id', $widget->workspace_id)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])
+                ->when($widget->site_id !== null, fn ($q) => $q->whereKey($widget->site_id))->get();
+            foreach ($sites as $site) {
+                WebChatAccounts::forSite($site);
+            }
+        }
         $this->audit->handle(self::ACTIONS[$status] ?? 'onsite_widget.updated', $widget, ['from' => $from, 'to' => $status], $widget->workspace_id);
 
         return $widget;

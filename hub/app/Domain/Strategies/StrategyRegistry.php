@@ -18,6 +18,7 @@ use App\Domain\Strategies\Blocks\QuoteCalculatorBlock;
 use App\Domain\Strategies\Blocks\ReferralProgramBlock;
 use App\Domain\Strategies\Blocks\ReviewRequestBlock;
 use App\Domain\Strategies\Blocks\SalesAgentBlock;
+use App\Domain\Strategies\Blocks\WebChatBlock;
 use App\Domain\Strategies\Blocks\WidgetBlock;
 use App\Domain\Strategies\Support\StrategyDefinition;
 
@@ -107,6 +108,8 @@ final class StrategyRegistry
             new StrategyDefinition('inbox_assignment', 'attention', 'both', ['inbox'], ['inbox_channel'], [new InboxAssignmentBlock], 'unassigned', ['manageInbox'], money: ['inbox']),
             new StrategyDefinition('after_hours', 'attention', 'both', ['inbox', 'ai_agent'], ['whatsapp', 'ai'], [new SalesAgentBlock(SalesAgentBlock::OUT_OF_HOURS)], 'after_hours_inbound',
                 ['manageInbox'], ['ai_sales_agent'], ['ai_agent'], recommendedFor: ['hospitality' => 2]),
+            // Chat en la web con el mismo agente (0.21.0, docs/diseno/chat-web.md §3.5).
+            new StrategyDefinition('web_chat', 'attention', 'both', ['onsite', 'inbox'], ['site'], [new WebChatBlock], 'visitors', money: ['inbox']),
             // ── Anuncios ─────────────────────────────────────────────────────
             new StrategyDefinition('ads_conversions', 'ads', 'both', [], ['ad_destination'], [new AdConversionsBlock], 'paid_orders', ['manageWorkspace'], recommendedFor: ['b2b' => 6]),
             new StrategyDefinition('ads_audiences', 'ads', 'store', [], ['ad_destination', 'history'], [new AudiencesBlock], 'customers'),

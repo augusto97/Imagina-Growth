@@ -9,7 +9,8 @@ use App\Domain\Workspaces\Models\Workspace;
 
 /**
  * Galería de plantillas de «Popups y formularios» (modulos.md M12, rediseño v2): un widget listo para un objetivo
- * —capturar WhatsApp con cupón, retener a quien se va, quiz, encuesta, formulario de contacto, botón de WhatsApp— que
+ * —capturar WhatsApp con cupón, retener a quien se va, quiz, encuesta, formulario de contacto, botón de WhatsApp, chat
+ * con el agente— que
  * se crea con un clic. Cada plantilla es el tipo de widget con sus valores por defecto (`WidgetSchema::defaults`) más
  * los textos, el disparador y el cupón de su objetivo; `CreateWidget` la deja en borrador para revisarla y prenderla.
  *
@@ -32,6 +33,8 @@ final class WidgetTemplates
         'wa_button' => ['kind' => 'wa_widget', 'objective' => 'contact', 'audience' => 'both'],
         'callback' => ['kind' => 'popup', 'objective' => 'capture', 'audience' => 'services'],
         'exit_info' => ['kind' => 'popup', 'objective' => 'exit', 'audience' => 'services'],
+        // Chat con tu agente (0.21.0): el mismo agente de WhatsApp atiende en la web.
+        'web_chat' => ['kind' => 'web_chat', 'objective' => 'contact', 'audience' => 'both'],
     ];
 
     /** @return list<array{key: string, kind: string, objective: string, audience: string, gives_coupon: bool}> */

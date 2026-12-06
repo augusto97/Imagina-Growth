@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
  *   Messenger e Instagram no queda nada hasta que el cliente vuelva a escribir.
  *
  * Un WhatsApp no oficial (Imagina Whats, Zender: WhatsApp Web) no tiene ventana de 24 h: siempre `open` (0.9.0).
+ * El chat de la web tampoco (0.21.0): se le responde siempre a quien escribió en la página.
  */
 final class ConversationWindow
 {
@@ -36,7 +37,7 @@ final class ConversationWindow
 
     public static function state(Channel $channel, ?CarbonInterface $windowExpiresAt, ?CarbonInterface $lastInboundAt, ?CarbonInterface $at = null, bool $unofficial = false): string
     {
-        if ($unofficial) {
+        if ($unofficial || $channel->hasNoWindow()) {
             return self::OPEN;
         }
         $at = $at ?? CarbonImmutable::now();

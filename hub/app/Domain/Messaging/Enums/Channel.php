@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Enums;
 
-/** Canales de mensajería (M07). Messenger e Instagram (Fase 5) solo conversan desde la bandeja: nunca marketing. */
+/**
+ * Canales de mensajería (M07). Messenger e Instagram (Fase 5) solo conversan desde la bandeja: nunca marketing.
+ * El chat de la web (0.21.0, docs/diseno/chat-web.md) es el agente atendiendo en el sitio: solo servicio, sin ventana.
+ */
 enum Channel: string
 {
     case Email = 'email';
@@ -12,6 +15,7 @@ enum Channel: string
     case Sms = 'sms';
     case Messenger = 'messenger';
     case Instagram = 'instagram';
+    case Web = 'web';
 
     /** Canales de Meta por mensaje directo: identidad por página (PSID/IGSID), ventana de 24 h y sin marketing (M11). */
     public function isSocial(): bool
@@ -28,12 +32,19 @@ enum Channel: string
             self::Sms => 'SMS',
             self::Messenger => 'Messenger',
             self::Instagram => 'Instagram',
+            self::Web => __('chat de la web'),
         };
     }
 
-    /** Canales con conversación en la bandeja y ventana de atención de 24 h. */
+    /** Canales con conversación en la bandeja (todos con ventana de 24 h menos el chat de la web). */
     public function isConversational(): bool
     {
-        return $this === self::WhatsApp || $this->isSocial();
+        return $this === self::WhatsApp || $this->isSocial() || $this === self::Web;
+    }
+
+    /** Canal sin ventana de atención: el visitante está en la página y se le responde siempre (0.21.0). */
+    public function hasNoWindow(): bool
+    {
+        return $this === self::Web;
     }
 }

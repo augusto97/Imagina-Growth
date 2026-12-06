@@ -40,7 +40,9 @@ final class WidgetsCache
      */
     public static function remember(Site $site, ?string $pageType, ?string $path, Closure $build): array
     {
-        $key = fn (): string => 'ws:'.$site->workspace_id.':widgets:'.self::version($site->workspace_id).':'.$site->id.':'.sha1(($pageType ?? '').'|'.($path ?? ''));
+        // La versión del plugin del sitio va en la clave: al actualizarlo, el chat de la web (0.1.6) aparece en el momento.
+        $key = fn (): string => 'ws:'.$site->workspace_id.':widgets:'.self::version($site->workspace_id).':'.$site->id.':'
+            .sha1(($pageType ?? '').'|'.($path ?? '').'|'.((string) $site->getAttribute('plugin_version')));
         try {
             $hit = Cache::get($key());
         } catch (Throwable) {

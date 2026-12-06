@@ -6,6 +6,7 @@ namespace App\Domain\Strategies\Support;
 
 use App\Domain\Strategies\Blocks\FlowBlock;
 use App\Domain\Strategies\Blocks\StrategyBlock;
+use App\Domain\Strategies\Blocks\WebChatBlock;
 use App\Domain\Strategies\Blocks\WidgetBlock;
 
 /**
@@ -84,6 +85,8 @@ final class StrategyDefinition
         foreach ($this->blocks as $block) {
             if ($block instanceof WidgetBlock) {
                 $kinds = [...$kinds, ...$block->kinds];
+            } elseif ($block instanceof WebChatBlock) {
+                $kinds = [...$kinds, ...WebChatBlock::KINDS];
             }
         }
 

@@ -97,7 +97,8 @@ final class ReplyStyle
         $text = (string) preg_replace('/^\s{0,3}#{1,6}\s+/mu', '', $text);
         // Viñetas con asterisco → guion (en WhatsApp el asterisco al inicio parece negrita rota).
         $text = (string) preg_replace('/^(\s*)[*•]\s+/mu', '$1- ', $text);
-        if ($channel === Channel::WhatsApp) {
+        // El chat de la web pinta *negrita* y _cursiva_ como WhatsApp (0.21.0).
+        if ($channel === Channel::WhatsApp || $channel === Channel::Web) {
             $text = (string) preg_replace('/\*\*(.+?)\*\*/us', '*$1*', $text);
             $text = (string) preg_replace('/__(.+?)__/us', '_$1_', $text);
         } else {

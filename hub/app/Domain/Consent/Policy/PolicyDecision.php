@@ -61,6 +61,9 @@ final class PolicyDecision
     /** Messenger: pasaron más de 7 días desde el último mensaje del cliente (ni `HUMAN_AGENT` alcanza). */
     public const OUTSIDE_HUMAN_AGENT_WINDOW = 'outside_human_agent_window';
 
+    /** Chat de la web (0.21.0): solo responde la bandeja o el agente a quien escribió en la página; nada más sale por ahí. */
+    public const WEB_CHAT_SERVICE_ONLY = 'web_chat_service_only';
+
     private function __construct(
         public readonly string $decision,
         public readonly ?string $reason = null,

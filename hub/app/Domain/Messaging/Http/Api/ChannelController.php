@@ -54,7 +54,8 @@ final class ChannelController
     public function index(ProviderRegistry $providers): JsonResponse
     {
         Gate::authorize('ws.viewWorkspace');
-        $accounts = ChannelAccount::query()->where('status', '!=', 'disconnected')->orderBy('channel')->orderByDesc('is_default')->orderBy('created_at')->get();
+        // El chat de la web (una cuenta por sitio) se maneja desde su widget, no desde Canales.
+        $accounts = ChannelAccount::query()->where('status', '!=', 'disconnected')->where('channel', '!=', Channel::Web->value)->orderBy('channel')->orderByDesc('is_default')->orderBy('created_at')->get();
 
         return response()->json([
             'data' => $accounts->map(fn (ChannelAccount $a) => ChannelAccountPresenter::present($a))->values(),

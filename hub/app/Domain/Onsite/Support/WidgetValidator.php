@@ -48,6 +48,10 @@ final class WidgetValidator
         }
         if (array_key_exists('targeting', $input)) {
             $out['targeting'] = $this->targeting(is_array($input['targeting']) ? $input['targeting'] : []);
+            if ($kind === 'web_chat') {
+                // El chat siempre está: los disparadores no aplican (las páginas, dispositivos y visitantes sí).
+                $out['targeting']['trigger'] = ['type' => 'immediate', 'value' => null];
+            }
         }
         if (array_key_exists('variants', $input)) {
             $variants = $this->variants($kind, is_array($input['variants']) ? $input['variants'] : []);
@@ -89,6 +93,15 @@ final class WidgetValidator
         foreach (WidgetSchema::variants($widget) as $variant) {
             $content = $variant['content'];
             $keys = array_column((array) ($content['fields'] ?? []), 'key');
+            if ($widget->kind === 'web_chat') {
+                foreach (['title', 'greeting', 'placeholder'] as $key) {
+                    if (trim((string) ($content[$key] ?? '')) === '') {
+                        $this->error('content.'.$key, __('El chat necesita su título, el saludo y el texto de la caja.'));
+                    }
+                }
+
+                continue;
+            }
             if ($widget->kind === 'wa_widget') {
                 if (Phone::toE164('+'.ltrim((string) ($content['wa']['number'] ?? ''), '+'), 'CO') === null) {
                     $this->error('wa.number', __('Escribe el número de WhatsApp con el indicativo del país (por ejemplo, 573001234567).'));
@@ -248,6 +261,14 @@ final class WidgetValidator
      */
     private function design(string $kind, array $d): array
     {
+        if ($kind === 'web_chat') {
+            $color = $d['color'] ?? null;
+
+            return [
+                'position' => in_array($d['position'] ?? null, WidgetSchema::POSITIONS['web_chat'], true) ? $d['position'] : 'right',
+                'color' => is_string($color) && preg_match('/^#[0-9A-Fa-f]{6}$/', $color) === 1 ? strtoupper($color) : '#4F46E5',
+            ];
+        }
         $positions = WidgetSchema::POSITIONS[$kind] ?? WidgetSchema::POSITIONS['popup'];
         $theme = is_array($d['theme'] ?? null) ? $d['theme'] : [];
         $defaults = ['background' => '#FFFFFF', 'text' => '#111827', 'accent' => '#4F46E5', 'accent_text' => '#FFFFFF'];
@@ -274,6 +295,9 @@ final class WidgetValidator
      */
     private function content(string $kind, array $c, string $variant): array
     {
+        if ($kind === 'web_chat') {
+            return $this->chatContent($c);
+        }
         $out = [
             'title' => $this->text($c['title'] ?? '', 200),
             'body' => $this->text($c['body'] ?? '', 600),
@@ -318,6 +342,31 @@ final class WidgetValidator
         return $out;
     }
 
+    /**
+     * Textos del chat de la web (docs/diseno/chat-web.md §3.5) y la apertura cuando el comprador duda.
+     *
+     * @param  array<string, mixed>  $c
+     * @return array<string, mixed>
+     */
+    private function chatContent(array $c): array
+    {
+        $out = [];
+        foreach (WidgetSchema::WEB_CHAT_TEXTS as $key => $max) {
+            $out[$key] = $this->text($c[$key] ?? '', $max);
+        }
+        $p = is_array($c['proactive'] ?? null) ? $c['proactive'] : [];
+        $out['whatsapp'] = (bool) ($c['whatsapp'] ?? false);
+        $out['proactive'] = [
+            'enabled' => (bool) ($p['enabled'] ?? false),
+            'delay' => max(5, min(600, (int) ($p['delay'] ?? 30))),
+            // Nunca en el checkout (PublicWidgetConfig::matchesPage ya no muestra widgets allí).
+            'page_types' => array_values(array_intersect(WidgetSchema::PAGE_TYPES, (array) ($p['page_types'] ?? ['product', 'cart']))),
+            'text' => $this->text($p['text'] ?? '', 120),
+        ];
+
+        return $out;
+    }
+
     /** @return list<array{key: string, type: string, required: bool, label: string}> */
     private function fields(mixed $fields, string $path): array
     {
@@ -349,7 +398,8 @@ final class WidgetValidator
      */
     private function consent(string $kind, array $c): array
     {
-        $channels = $kind === 'wa_widget' ? [] : array_values(array_intersect(WidgetSchema::CONSENT_CHANNELS, (array) ($c['channels'] ?? [])));
+        // El botón de WhatsApp no captura; el chat de la web muestra las casillas vigentes al dejar el contacto (`chat.consent`).
+        $channels = in_array($kind, ['wa_widget', 'web_chat'], true) ? [] : array_values(array_intersect(WidgetSchema::CONSENT_CHANNELS, (array) ($c['channels'] ?? [])));
         $template = $c['template_id'] ?? null;
         if (is_string($template) && $template !== '') {
             $model = Template::findByPublicId($template);

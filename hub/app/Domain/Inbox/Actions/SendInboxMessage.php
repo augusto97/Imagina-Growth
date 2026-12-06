@@ -78,7 +78,9 @@ final class SendInboxMessage
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         $channel = $account->channel ?? Channel::WhatsApp;
         if ($type === 'template' && $channel !== Channel::WhatsApp) {
-            throw new InvalidArgumentException(__('Las plantillas solo existen en WhatsApp: en :channel solo puedes responder mientras la ventana esté abierta.', ['channel' => $channel === Channel::Instagram ? 'Instagram' : 'Messenger']));
+            throw new InvalidArgumentException($channel === Channel::Web
+                ? __('Las plantillas solo existen en WhatsApp: en el chat de la web respondes con texto libre.')
+                : __('Las plantillas solo existen en WhatsApp: en :channel solo puedes responder mientras la ventana esté abierta.', ['channel' => $channel === Channel::Instagram ? 'Instagram' : 'Messenger']));
         }
         $clientId = (string) ($input['client_id'] ?? Str::uuid());
         $key = 'inbox:'.$conversation->id.':'.$clientId;
@@ -387,6 +389,15 @@ final class SendInboxMessage
 
     public function siteFor(Conversation $conversation): Site
     {
+        // Chat de la web (0.21.0): el sitio donde escribe el visitante.
+        $account = ChannelAccount::query()->find($conversation->channel_account_id);
+        if ($account?->channel === Channel::Web) {
+            $site = Site::query()->whereKey((string) $account->external_id)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->first();
+            if ($site !== null) {
+                return $site;
+            }
+        }
+
         return Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first()
             ?? throw new InvalidArgumentException(__('No hay una tienda conectada.'));
     }

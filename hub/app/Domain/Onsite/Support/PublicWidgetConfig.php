@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Onsite\Support;
 
+use App\Domain\Capture\Support\WhatsAppNumber;
 use App\Domain\Consent\Actions\ConsentTexts;
+use App\Domain\Messaging\WebChat\WebChat;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Collection;
 
@@ -29,14 +32,25 @@ final class PublicWidgetConfig
     {
         $now = now();
 
-        return OnsiteWidget::query()->with('quiz')
+        $widgets = OnsiteWidget::query()->with('quiz')
             ->where('status', 'active')
             ->where(fn ($q) => $q->whereNull('site_id')->orWhere('site_id', $site->id))
             ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
             ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', $now))
             ->orderBy('priority')->orderBy('created_at')->limit(50)->get()
-            ->filter(fn (OnsiteWidget $w) => self::matchesPage($w, $pageType, $path))
-            ->values();
+            ->filter(fn (OnsiteWidget $w) => self::matchesPage($w, $pageType, $path));
+
+        // Chat de la web (0.21.0, docs/diseno/chat-web.md §3.5): su paquete llega con el plugin 0.1.6; con uno anterior
+        // no se publica. Con WhatsApp dentro del chat, el botón de WhatsApp aparte no sale (una sola burbuja).
+        if (PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::WEB_CHAT_MIN)) {
+            $widgets = $widgets->reject(fn (OnsiteWidget $w) => $w->kind === 'web_chat');
+        }
+        $chat = $widgets->first(fn (OnsiteWidget $w) => $w->kind === 'web_chat');
+        if ($chat !== null && $widgets->contains('kind', 'wa_widget') && $this->chatWhatsApp($chat) !== null) {
+            $widgets = $widgets->reject(fn (OnsiteWidget $w) => $w->kind === 'wa_widget');
+        }
+
+        return $widgets->values();
     }
 
     /** El checkout nunca muestra widgets; los tipos de página y las rutas se filtran aquí y otra vez en el navegador. */
@@ -116,6 +130,9 @@ final class PublicWidgetConfig
                 ], fn ($v) => $v !== null), (array) ($q['options'] ?? [])),
             ], (array) ($widget->quiz->questions ?? []))];
         }
+        if ($widget->kind === 'web_chat') {
+            $entry['chat'] = $this->chat($workspace, $widget);
+        }
         if ($widget->kind === 'wa_widget') {
             $wa = (array) (WidgetSchema::variants($widget)[0]['content']['wa'] ?? []);
             $entry['wa'] = ['number' => (string) ($wa['number'] ?? ''), 'text' => (string) ($wa['text'] ?? ''), 'position' => (string) ($variants[0]['design']['position'] ?? 'right')];
@@ -135,6 +152,16 @@ final class PublicWidgetConfig
      */
     public static function design(OnsiteWidget $widget, array $design): array
     {
+        if ($widget->kind === 'web_chat') {
+            // Chat de la web: un color de marca (`color`, también como `accent`) y el lado de la burbuja.
+            $color = (string) ($design['color'] ?? '#4F46E5');
+
+            return [
+                'layout' => null, 'position' => (string) ($design['position'] ?? 'right'), 'display' => null,
+                'bg' => '#FFFFFF', 'text' => '#111827', 'accent' => $color, 'accent_text' => '#FFFFFF',
+                'image' => null, 'image_layout' => 'text_only', 'color' => $color,
+            ];
+        }
         $theme = (array) ($design['theme'] ?? []);
         $position = (string) ($design['position'] ?? '');
         $overlay = in_array($position, ['center', 'corner', 'fullscreen'], true);
@@ -150,6 +177,42 @@ final class PublicWidgetConfig
             'image' => $design['image_url'] ?? null,
             'image_layout' => (string) ($design['layout'] ?? 'text_only'),
         ];
+    }
+
+    /**
+     * Lo que el chat de la web necesita además del widget (§3.5): el nombre del agente, el WhatsApp para «Seguir por
+     * WhatsApp» (si el widget lo ofrece y hay número), la política de privacidad y las casillas vigentes de correo y
+     * WhatsApp (`{label, version}`, como las demás casillas) para «Déjanos tu WhatsApp o correo».
+     *
+     * @return array{agent_name: string, whatsapp_number: string|null, privacy_url: string|null, consent: array{email: array{label: string, version: string}|null, whatsapp: array{label: string, version: string}|null}}
+     */
+    public function chat(Workspace $workspace, OnsiteWidget $widget): array
+    {
+        $current = collect($this->texts->current($workspace))->keyBy('channel');
+        $consent = [];
+        foreach (['email', 'whatsapp'] as $channel) {
+            $text = $current[$channel] ?? null;
+            $consent[$channel] = is_array($text) ? ['label' => (string) $text['label'], 'version' => (string) $text['version']] : null;
+        }
+        $privacy = $workspace->getAttribute('privacy_policy_url');
+
+        return [
+            'agent_name' => WebChat::agentName($workspace),
+            'whatsapp_number' => $this->chatWhatsApp($widget, $workspace),
+            'privacy_url' => is_string($privacy) && preg_match('#^https?://#i', $privacy) === 1 ? $privacy : null,
+            'consent' => $consent,
+        ];
+    }
+
+    /** El WhatsApp del negocio para el botón del chat, si el widget lo ofrece y hay número (WhatsAppNumber). */
+    private function chatWhatsApp(OnsiteWidget $widget, ?Workspace $workspace = null): ?string
+    {
+        if (! (bool) (WidgetSchema::variants($widget)[0]['content']['whatsapp'] ?? false)) {
+            return null;
+        }
+        $workspace ??= Workspace::query()->find($widget->workspace_id);
+
+        return $workspace !== null ? WhatsAppNumber::digits($workspace, WhatsAppNumber::account(null)) : null;
     }
 
     /**

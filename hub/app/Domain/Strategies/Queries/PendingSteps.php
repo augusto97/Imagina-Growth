@@ -61,6 +61,7 @@ final class PendingSteps
         'site_down' => 'sitios',
         'ai_unavailable' => 'inteligencia',
         'destination_error' => 'medicion',
+        'plugin_outdated' => 'sitios',
     ];
 
     public function __construct(private readonly StrategyCatalog $catalog) {}
