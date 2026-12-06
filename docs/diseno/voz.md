@@ -179,6 +179,10 @@ Decisiones de producto:
   negocio si no se manda; ≤ 200 caracteres; 30 por hora por persona).
 - `POST agent/sandbox` acepta `situation.voice_note: true` y responde `voice {url, seconds, spoken, written_too}` (la
   URL firmada de una hora).
+- `GET inbox/conversations/{id}` da en cada saliente `voice {spoken, voice, seconds}` (lo que dijo la nota de voz de
+  la IA, nunca el texto que no se dijo) o `voice_failed` (el motivo de que saliera por escrito). La SPA lo pinta con
+  `VoiceReplyNote` (`features/inbox/Understanding.tsx`) y `voiceReplyView` (`understanding.ts`) debajo del reproductor,
+  que es el adjunto de audio de la burbuja.
 
 ## 4. Pruebas (criterios de «listo»)
 

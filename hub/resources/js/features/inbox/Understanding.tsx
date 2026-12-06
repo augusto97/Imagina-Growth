@@ -1,4 +1,4 @@
-import { AlertCircle, AudioLines, CheckCircle2, ChevronDown, Eye, Link2, Loader2, ReceiptText, RotateCw } from 'lucide-react';
+import { AlertCircle, AudioLines, CheckCircle2, ChevronDown, Eye, Link2, Loader2, MicOff, ReceiptText, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -7,12 +7,13 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useConversationActions } from './api';
 import type { ChatMessage, SellInfo } from './types';
-import { type UnderstandingView, durationLabel, receiptChip, retryTarget, sellStep, transcriptPreview, transcriptView, visionView } from './understanding';
+import { type UnderstandingView, durationLabel, receiptChip, retryTarget, sellStep, transcriptPreview, transcriptView, visionView, voiceReplyView } from './understanding';
 
 /*
  * Escucha y ve dentro de la burbuja (0.16.0): la transcripción plegable de una nota de voz, «La IA ve: …» de una foto o
  * un PDF con el chip del comprobante (siempre «sin verificar») y, si no se pudo, el motivo con «Transcribir» o «Volver
- * a mirar». La lógica está en `understanding.ts`.
+ * a mirar». Desde la 0.24.0, la respuesta de la IA en nota de voz («La IA respondió con voz» y lo que dijo, plegable) o
+ * la línea de que salió por escrito. La lógica está en `understanding.ts`.
  */
 export function MediaUnderstood({ m, conversationId }: { m: ChatMessage; conversationId: string }) {
     const transcript = transcriptView(m.transcript);
@@ -147,6 +148,53 @@ export function SellBadge({ sell }: { sell: SellInfo }) {
                     </li>
                 ))}
             </ol>
+        </div>
+    );
+}
+
+/**
+ * La respuesta de la IA en nota de voz (0.24.0, docs/diseno/voz.md §2): el reproductor es el adjunto de la burbuja; aquí
+ * va «La IA respondió con voz» con su duración y lo que dijo, plegable. Si la voz falló, una línea dice que se envió por
+ * escrito y por qué.
+ */
+export function VoiceReplyNote({ m }: { m: ChatMessage }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const view = voiceReplyView(m);
+    if (!view) return null;
+    if (view.kind === 'failed') {
+        return (
+            <p className="igr:mt-1 igr:flex igr:items-start igr:gap-1 igr:text-[11.5px] igr:opacity-75" data-testid="voice-failed">
+                <MicOff className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
+                <span>
+                    {t('inbox.understanding.voice.failed')}
+                    <span className="igr:opacity-80"> · {t(`inbox.understanding.voice.reasons.${view.reason}`)}</span>
+                </span>
+            </p>
+        );
+    }
+    return (
+        <div className="igr:mt-1.5 igr:rounded-lg igr:bg-white/60 igr:px-2.5 igr:py-1.5 igr:text-[12.5px] igr:leading-5 igr:dark:bg-white/5" data-testid="voice-reply">
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                aria-expanded={open}
+                disabled={!view.long}
+                className="igr:flex igr:w-full igr:items-center igr:gap-1.5 igr:rounded-sm igr:text-left igr:text-[11px] igr:font-medium igr:text-violet-700 igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:dark:text-violet-200"
+            >
+                <AudioLines className="igr:size-3.5 igr:shrink-0" aria-hidden />
+                <span className="igr:min-w-0 igr:flex-1">
+                    {t('inbox.understanding.voice.replied')}
+                    {view.duration ? <span className="igr:font-normal igr:tabular-nums"> · {view.duration}</span> : null}
+                </span>
+                {view.long ? <ChevronDown className={cn('igr:size-3.5 igr:transition-transform', open && 'igr:rotate-180')} aria-hidden /> : null}
+            </button>
+            {view.spoken !== '' ? (
+                <p className="igr:mt-0.5 igr:whitespace-pre-wrap igr:break-words igr:text-foreground">
+                    <span className="igr:sr-only">{t('inbox.understanding.voice.said')} </span>
+                    {open || !view.long ? view.spoken : view.preview}
+                </p>
+            ) : null}
         </div>
     );
 }
