@@ -71,7 +71,9 @@ Decisiones de producto:
   - `ConfiguredSynthesizer` elige por `ai.voice_engine`. `Testing\FakeVoiceSynthesizer::install()` en las pruebas.
 - Formatos: `ogg_opus` (mono, 48 kHz, ~24 kbps) para WhatsApp; `m4a` (AAC, mono, ~32 kbps) para la web y los canales
   que no muestran Opus.
-- `Support\SpeechText::for(string $reply, Workspace $ws): SpeechPlan` es **la** regla de qué se dice y qué se escribe:
+- `Inbox\Understanding\Voice\SpeechText::for(string $reply, Workspace $ws, alsoText, maxChars, hasButtons): SpeechPlan`
+  (`spoken`, `writtenToo`, `textOnly`, `reasons`; `plan()` sin el espacio de trabajo, para las pruebas) es **la** regla de
+  qué se dice y qué se escribe:
   - quita el formato de WhatsApp (`*negrita*`, `_cursiva_`, viñetas), los emojis y las opciones numeradas;
   - cambia los enlaces por «te dejo el enlace por escrito»;
   - dice las cifras de dinero en palabras en la moneda del espacio de trabajo (`NumberFormatter` con `SPELLOUT` de
@@ -80,7 +82,12 @@ Decisiones de producto:
   - un teléfono, una guía o un código de cupón no se dicen: «te lo dejo por escrito»;
   - `writtenToo`: `true` con `also_text = always`, o con `auto` si hay enlaces, botones, listas, códigos, más de dos
     cifras de dinero o una cifra con decimales; `voiceOnly` si nada de eso;
-  - `textOnly`: la respuesta pasa de `ai.voice_max_chars`, es casi toda enlaces o listas o queda vacía al quitarlos.
+  - `textOnly`: la respuesta pasa de `ai.voice_max_chars`, lleva botones que hay que tocar, es más de la mitad enlaces o
+    códigos, es una lista de más de seis renglones o queda vacía al quitarlos; con `also_text = never`, también si trae
+    algo que solo se puede leer (un enlace o un código no se dicen ni se escriben: mejor solo el texto).
+  - lo escrito se dice según lo que viene antes: «Tu cupón es X» → «Tu cupón te lo dejo por escrito»; «el cupón X» →
+    «el cupón que te dejo por escrito»; «Entra a X» → «Entra al enlace que te dejo por escrito»; «aquí: X» → «aquí: te
+    dejo el enlace por escrito». Un separador seguido de exactamente tres dígitos es de miles en cualquier moneda.
   Las cifras dichas salen de la misma respuesta que ya pasó por `ReplyGuard` (no se validan de nuevo: la voz no agrega
   hechos).
 - Cupo: `ai.voice_daily_limit` por espacio de trabajo y día (Redis `ws:{id}:voice:{día}`); al pasarse, texto.
