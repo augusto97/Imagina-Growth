@@ -1,0 +1,153 @@
+import { ArrowRight, Hand } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import { Badge } from '@/components/ui/badge';
+import { ErrorState } from '@/components/ui/misc';
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useWorkspace } from '@/hooks/useWorkspace';
+import { formatDateTime, formatMoney, formatNumber, formatRelative } from '@/lib/format';
+import { useHomeDetail } from './api';
+import type { DetailChatRow, DetailMetric, DetailPeriod, DetailSaleRow, HomeCan } from './types';
+
+/*
+ * «Abrir cada número» (0.15.0, investigación de competencia #2): la hoja lateral con los chats o las ventas que forman
+ * una cifra del Inicio (`GET home/detail`, hasta 100 filas, las más recientes primero). Cada chat se abre en la bandeja;
+ * cada venta, en el chat que la explica o en el perfil de la persona.
+ */
+
+function ChatRow({ row, base, canOpen }: { row: DetailChatRow; base: string; canOpen: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const body = (
+        <>
+            <span className="igr:min-w-0 igr:flex-1">
+                <span className="igr:flex igr:items-center igr:gap-2">
+                    <span className="igr:truncate igr:text-support igr:font-medium igr:text-foreground">{row.name}</span>
+                    {row.handoff ? (
+                        <Badge variant="warning" className="igr:shrink-0">
+                            <Hand className="igr:size-3" aria-hidden />
+                            {t('home.conv.handoff')}
+                        </Badge>
+                    ) : null}
+                </span>
+                <span className="igr:block igr:text-caption igr:text-muted-foreground">
+                    {row.channel ? `${t(`home.channels.${row.channel}`, { defaultValue: row.channel })} · ` : null}
+                    {row.waiting_since ? t('home.conv.since', { when: formatRelative(row.waiting_since, workspace.locale) }) : formatRelative(row.at, workspace.locale)}
+                </span>
+            </span>
+            {canOpen ? <ArrowRight className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden /> : null}
+        </>
+    );
+    return (
+        <li>
+            {canOpen ? (
+                <Link
+                    to={`${base}/bandeja/${row.id}`}
+                    className="igr:flex igr:items-center igr:gap-3 igr:px-4 igr:py-3 igr:transition-colors igr:hover:bg-accent/60 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                >
+                    {body}
+                </Link>
+            ) : (
+                <div className="igr:flex igr:items-center igr:gap-3 igr:px-4 igr:py-3">{body}</div>
+            )}
+        </li>
+    );
+}
+
+function SaleRow({ row, base, currency, can }: { row: DetailSaleRow; base: string; currency: string; can: HomeCan }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const to = row.conversation_id && can.open_chats ? `${base}/bandeja/${row.conversation_id}` : row.contact && can.see_names ? `${base}/contactos/${row.contact.id}` : null;
+    const body = (
+        <>
+            <span className="igr:min-w-0 igr:flex-1">
+                <span className="igr:flex igr:items-center igr:gap-2">
+                    <span className="igr:truncate igr:text-support igr:font-medium igr:text-foreground">
+                        {row.contact?.name ?? (row.kind === 'lead' ? t('home.detail.lead') : t('home.detail.order', { number: row.number ?? '' }))}
+                    </span>
+                    <Badge variant={row.by === 'ai' ? 'brand' : 'secondary'} className="igr:shrink-0">
+                        {t(`home.detail.by.${row.by}`, { defaultValue: t('home.detail.by.other') })}
+                    </Badge>
+                </span>
+                <span className="igr:block igr:text-caption igr:text-muted-foreground">
+                    {row.kind === 'order' && row.number ? `${t('home.detail.order', { number: row.number })} · ` : null}
+                    {formatDateTime(row.at, workspace.locale)}
+                </span>
+            </span>
+            <span className="igr:shrink-0 igr:text-support igr:font-semibold igr:text-foreground igr:tabular-nums">{formatMoney(row.amount, currency, workspace.locale)}</span>
+        </>
+    );
+    return (
+        <li>
+            {to ? (
+                <Link
+                    to={to}
+                    className="igr:flex igr:items-center igr:gap-3 igr:px-4 igr:py-3 igr:transition-colors igr:hover:bg-accent/60 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                >
+                    {body}
+                </Link>
+            ) : (
+                <div className="igr:flex igr:items-center igr:gap-3 igr:px-4 igr:py-3">{body}</div>
+            )}
+        </li>
+    );
+}
+
+export function DetailSheet({
+    ws,
+    base,
+    metric,
+    period,
+    can,
+    onClose,
+}: {
+    ws: string;
+    base: string;
+    metric: DetailMetric | null;
+    period: DetailPeriod;
+    can: HomeCan;
+    onClose: () => void;
+}) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const detail = useHomeDetail(ws, metric, period);
+    const data = detail.data;
+    return (
+        <Sheet open={metric !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
+            <SheetContent side="right" className="igr:w-full igr:sm:max-w-md">
+                <SheetHeader>
+                    <SheetTitle>{metric ? t(`home.detail.title.${metric}`) : ''}</SheetTitle>
+                    <SheetDescription>
+                        {t(`home.detail.period.${period}`, { from: data ? formatRelative(data.from, workspace.locale) : '' })}
+                        {data ? ` · ${t('home.detail.count', { count: data.total, total: formatNumber(data.total, workspace.locale) })}` : null}
+                    </SheetDescription>
+                </SheetHeader>
+                <SheetBody className="igr:p-0">
+                    {detail.isError ? (
+                        <div className="igr:p-4">
+                            <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
+                        </div>
+                    ) : !data ? (
+                        <div aria-busy className="igr:space-y-3 igr:p-4">
+                            {Array.from({ length: 5 }, (_, i) => (
+                                <Skeleton key={i} className="igr:h-11" />
+                            ))}
+                        </div>
+                    ) : data.rows.length === 0 ? (
+                        <p className="igr:p-6 igr:text-center igr:text-support igr:text-muted-foreground">{t('home.detail.empty')}</p>
+                    ) : (
+                        <ul className="igr:divide-y">
+                            {data.kind === 'conversations'
+                                ? data.rows.map((row) => <ChatRow key={row.id} row={row} base={base} canOpen={can.open_chats} />)
+                                : data.rows.map((row) => <SaleRow key={row.id} row={row} base={base} currency={data.currency} can={can} />)}
+                        </ul>
+                    )}
+                    {data && data.total > data.rows.length ? (
+                        <p className="igr:px-4 igr:py-3 igr:text-caption igr:text-muted-foreground">{t('home.detail.limited', { count: data.rows.length })}</p>
+                    ) : null}
+                </SheetBody>
+            </SheetContent>
+        </Sheet>
+    );
+}

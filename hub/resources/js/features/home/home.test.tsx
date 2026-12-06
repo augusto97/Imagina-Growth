@@ -1,0 +1,299 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Workspace } from '@/api/types';
+import { Toaster } from '@/components/ui/toaster';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { agentNeedRows, awayHasNews, conversationsMode, firstWeekOpen, funnelSteps, salesSplit, savedTime } from './api';
+import { HomePage } from './HomePage';
+import type { Home, HomeConversations } from './types';
+
+/* El Inicio de la 0.15.0 «Enfoque» (docs/diseno/enfoque-v3.md §4): conversaciones primero y cada cifra se abre. */
+
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+});
+
+const workspace = {
+    id: 'ws_1',
+    name: 'Tienda Café',
+    slug: 'cafe',
+    account_id: 'acc_1',
+    country: 'CO',
+    timezone: 'America/Bogota',
+    currency: 'COP',
+    locale: 'es-CO',
+    settings: {},
+    status: 'active',
+    role: 'owner',
+    abilities: ['viewWorkspace', 'viewDashboards', 'useInbox', 'manageInbox', 'viewAllContacts', 'manageMarketing'],
+    requires_two_factor: false,
+    business_type: 'store',
+} as unknown as Workspace;
+
+const me = {
+    user: { id: 'usr_1', name: 'Ana Gómez', email: 'ana@cafe.co', locale: 'es-CO', two_factor_enabled: true, two_factor_pending: false, is_platform_admin: false },
+    workspaces: [workspace],
+    require_two_factor: false,
+};
+
+const conversations = (patch: Partial<HomeConversations> = {}): HomeConversations => ({
+    available: true,
+    channel: { connected: true, whatsapp: 'active' },
+    agent: { enabled: true, mode: 'auto', on: true, when: 'always' },
+    waiting: {
+        count: 4,
+        oldest_since: '2026-12-06T13:00:00Z',
+        top: [
+            { id: 'cnv_1', name: 'Laura Pérez', channel: 'whatsapp', since: '2026-12-06T13:00:00Z', handoff: true },
+            { id: 'cnv_2', name: 'Carlos Ruiz', channel: 'whatsapp', since: '2026-12-06T14:00:00Z', handoff: false },
+            { id: 'cnv_3', name: 'Marta Díaz', channel: 'instagram', since: '2026-12-06T14:30:00Z', handoff: false },
+        ],
+    },
+    today: { attended: 18, resolved_alone: 12, replies: 40 },
+    sales: {
+        currency: 'COP',
+        from: '2026-12-01',
+        to: '2026-12-31',
+        total: '1500000.00',
+        orders: 6,
+        ai: { revenue: '900000.00', orders: 4 },
+        team: { revenue: '450000.00', orders: 1 },
+        leads: { revenue: '150000.00', orders: 1 },
+        store_total: '6000000.00',
+        share_pct: 25,
+        window_days: 5,
+        previous: { total: '1000000.00', orders: 4, from: '2026-11-01', to: '2026-11-30' },
+        change_pct: 50,
+    },
+    funnel: { chats: 120, attended: 90, resolved_alone: 60, bought: 6, revenue: '1500000.00' },
+    time_saved: { minutes: 270, replies: 135, minutes_per_reply: 2 },
+    services: null,
+    ...patch,
+});
+
+const home = (patch: Partial<Home> = {}): Home =>
+    ({
+        workspace: { name: 'Tienda Café', currency: 'COP', timezone: 'America/Bogota' },
+        greeting: { name: 'Ana' },
+        period: { key: 'month', from: '2026-12-01', to: '2026-12-31' },
+        business_type: 'store',
+        setup: { status: 'completed', visible: false, current_step: 'done', completed: 6, total: 6, welcome_seen: true },
+        alerts: [{ key: 'templates_rejected', to: 'plantillas', count: 2 }],
+        conversations: conversations(),
+        away: { from: '2026-12-05T22:00:00Z', attended: 7, resolved_alone: 5, sales: { total: '300000.00', orders: 2 }, waiting: 1, new_chats: 9 },
+        agent_needs: { questions: 2, proposals: 1, lessons: 0, gaps: 3, total: 6 },
+        first_week: {
+            steps: [
+                { key: 'channel', done: true, to: 'configurar' },
+                { key: 'profile', done: false, count: 3, target: 5, to: 'bandeja/agente?tab=sabe' },
+                { key: 'reviews', done: false, count: 4, target: 10, to: 'bandeja/agente?seccion=revisar' },
+            ],
+            completed: 1,
+            total: 3,
+        },
+        money: {
+            total: '2000000.00',
+            orders: 9,
+            store_total: '6000000.00',
+            share_pct: 33,
+            previous: { total: '0.00', orders: 0, share_pct: 0, from: '2026-11-01', to: '2026-11-30' },
+            change_pct: null,
+            breakdown: [],
+            low: false,
+        },
+        potential: null,
+        today: [
+            {
+                kind: 'insight',
+                key: 'insight:ins_1',
+                group: 'insight',
+                title: 'Tus clientes de Medellín compran menos',
+                why: 'Bajaron un 30 % este mes.',
+                action: 'Ver la recomendación',
+                to: 'hallazgos/ins_1',
+                priority: 55,
+                strategy: null,
+                dismissible: true,
+            },
+        ],
+        strategies: { active: [], suggested: [] },
+        kpis: {
+            kind: 'store',
+            available: true,
+            period: { from: '2026-12-01', to: '2026-12-06', timezone: 'America/Bogota', granularity: 'day', compare: null },
+            applicable: [],
+            definitions: {},
+            metrics: {},
+            series_keys: [],
+            series: [],
+            lead_sources: [],
+        },
+        health: [],
+        can: { open_chats: true, open_sales: true, see_names: true, manage_agent: true },
+        ...patch,
+    });
+
+function json(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+/** Un `fetch` que responde por URL y anota cada llamada. */
+function server(data: Home) {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? 'GET';
+        calls.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+        if (url.includes('csrf-cookie')) return Promise.resolve(new Response(null, { status: 204 }));
+        if (url.includes('/home/detail')) {
+            return Promise.resolve(
+                json({
+                    kind: 'conversations',
+                    metric: 'attended',
+                    period: 'today',
+                    from: '2026-12-06T05:00:00Z',
+                    currency: 'COP',
+                    total: 1,
+                    rows: [{ id: 'cnv_9', name: 'Pedro Lara', channel: 'whatsapp', status: 'open', handoff: false, at: '2026-12-06T14:00:00Z', waiting_since: null }],
+                }),
+            );
+        }
+        if (url.includes('/home/today/dismiss')) return Promise.resolve(json({ key: 'insight:ins_1', until: '2027-01-05T00:00:00Z' }));
+        if (url.includes('/home')) return Promise.resolve(json(data));
+        if (url.includes('connections/alerts')) return Promise.resolve(json({ data: [] }));
+        return Promise.resolve(json({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return calls;
+}
+
+function wrap(node: ReactNode) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    return (
+        <QueryClientProvider client={client}>
+            <TooltipProvider>
+                <MemoryRouter initialEntries={['/w/ws_1']}>
+                    <WorkspaceContext.Provider value={{ workspace, me }}>
+                        {node}
+                        <Toaster />
+                    </WorkspaceContext.Provider>
+                </MemoryRouter>
+            </TooltipProvider>
+        </QueryClientProvider>
+    );
+}
+
+describe('lógica del Inicio de conversaciones', () => {
+    it('decide qué va primero, qué se muestra y cómo se reparten las cifras', () => {
+        expect(conversationsMode(null)).toBe('hidden');
+        expect(conversationsMode({ available: false })).toBe('connect');
+        expect(conversationsMode({ available: true })).toBe('live');
+
+        expect(awayHasNews(null)).toBe(false);
+        expect(awayHasNews({ from: 'x', attended: 0, resolved_alone: 0, sales: { total: '0', orders: 0 }, waiting: 0, new_chats: 0 })).toBe(false);
+        expect(awayHasNews({ from: 'x', attended: 0, resolved_alone: 0, sales: { total: '0', orders: 0 }, waiting: 1, new_chats: 0 })).toBe(true);
+
+        expect(agentNeedRows({ questions: 2, proposals: 0, lessons: 1, gaps: 0, total: 3 })).toEqual([
+            { key: 'questions', count: 2, to: 'bandeja/agente?seccion=revisar&parte=preguntas' },
+            { key: 'lessons', count: 1, to: 'bandeja/agente?seccion=revisar&parte=reglas' },
+        ]);
+        expect(agentNeedRows({ questions: 0, proposals: 0, lessons: 0, gaps: 0, total: 0 })).toEqual([]);
+
+        expect(firstWeekOpen({ steps: [], completed: 3, total: 3 })).toBe(false);
+        expect(firstWeekOpen({ steps: [], completed: 1, total: 3 })).toBe(true);
+
+        expect(funnelSteps({ chats: 100, attended: 50, resolved_alone: 0, bought: 1, revenue: '0' }).map((s) => s.pct)).toEqual([100, 50, 0, 4]);
+        expect(savedTime(135)).toEqual({ hours: 2, minutes: 15 });
+        expect(salesSplit({ ai: { revenue: '600', orders: 1 }, team: { revenue: '300', orders: 1 }, leads: { revenue: '100', orders: 1 } })).toEqual({
+            ai: 60,
+            team: 30,
+            leads: 10,
+        });
+        expect(salesSplit({ ai: { revenue: '0', orders: 0 }, team: { revenue: '0', orders: 0 }, leads: { revenue: '0', orders: 0 } })).toBeNull();
+    });
+});
+
+describe('el Inicio (enfoque v3 §4)', () => {
+    it('pone primero lo que frena ventas y las conversaciones, con «Atender» y las ventas desde conversaciones', async () => {
+        server(home());
+        render(wrap(<HomePage />));
+
+        await screen.findByRole('heading', { name: 'Tus conversaciones hoy' });
+        expect(screen.getByRole('alert')).toHaveTextContent('Meta rechazó 2 plantillas de WhatsApp');
+        expect(screen.getByRole('heading', { name: /^Mientras no estabas/ })).toBeInTheDocument();
+
+        // El orden: conversaciones, lo que necesita el agente, las ventas desde chats y después el dinero generado.
+        const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+        const at = (name: string) => headings.indexOf(name);
+        expect(at('Tus conversaciones hoy')).toBeGreaterThan(-1);
+        expect(at('Tus conversaciones hoy')).toBeLessThan(at('Ventas desde conversaciones este mes'));
+        expect(at('Ventas desde conversaciones este mes')).toBeLessThan(at('Para hoy'));
+        expect(headings).toContain('Tu agente necesita');
+        expect(headings).toContain('La primera semana de tu agente');
+
+        // Quién espera, con «Atender» al chat (la que pasó la IA va marcada).
+        expect(screen.getByRole('link', { name: 'Atender: Laura Pérez' })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_1');
+        expect(screen.getByText('Te la pasó la IA')).toBeInTheDocument();
+
+        // Ventas desde conversaciones con la IA frente al equipo y el tiempo ahorrado con su supuesto.
+        expect(screen.getByRole('heading', { name: 'Ventas desde conversaciones este mes' })).toBeInTheDocument();
+        expect(screen.getByText(/La cerró la IA · 60 %/)).toBeInTheDocument();
+        expect(screen.getByText('4 h 30 min')).toBeInTheDocument();
+        expect(screen.getByText(/135 respuestas de la IA este mes, a 2 minutos cada una/)).toBeInTheDocument();
+
+        // «Tu agente necesita» lleva a cada parte de «Por revisar».
+        expect(screen.getByRole('link', { name: '2 preguntas para ti' })).toHaveAttribute('href', '/w/ws_1/bandeja/agente?seccion=revisar&parte=preguntas');
+    });
+
+    it('cada cifra abre sus chats en una hoja lateral', async () => {
+        const user = userEvent.setup();
+        const calls = server(home());
+        render(wrap(<HomePage />));
+
+        await user.click(await screen.findByRole('button', { name: /Ver los chats que atendió la IA hoy/ }));
+        const sheet = await screen.findByRole('dialog', { name: 'Chats que atendió la IA' });
+        expect(calls.some((c) => c.url.includes('/home/detail?metric=attended&period=today'))).toBe(true);
+        expect(await within(sheet).findByRole('link', { name: /Pedro Lara/ })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_9');
+    });
+
+    it('sin la bandeja la cifra de chats no se abre, pero la de ventas sí', async () => {
+        server(home({ can: { open_chats: false, open_sales: true, see_names: false, manage_agent: false } }));
+        render(wrap(<HomePage />));
+
+        await screen.findByRole('heading', { name: 'Tus conversaciones hoy' });
+        expect(screen.queryByRole('button', { name: /Ver los chats que atendió la IA hoy/ })).toBeNull();
+        expect(screen.getByRole('button', { name: /Ver las ventas que cerró la IA/ })).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Atender/ })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Tu agente necesita' })).toBeNull();
+    });
+
+    it('sin un canal de conversación invita a conectar WhatsApp primero', async () => {
+        server(home({ conversations: conversations({ available: false }), alerts: [], away: null }));
+        render(wrap(<HomePage />));
+
+        expect(await screen.findByRole('heading', { name: 'Conecta tu WhatsApp para que tu agente empiece a atender' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Conectar WhatsApp/ })).toHaveAttribute('href', '/w/ws_1/conexiones?tarjeta=whatsapp');
+        expect(screen.queryByRole('heading', { name: 'Tus conversaciones hoy' })).toBeNull();
+    });
+
+    it('descarta una sugerencia de «Para hoy» con su motivo y la devuelve con «Deshacer»', async () => {
+        const user = userEvent.setup();
+        const calls = server(home());
+        render(wrap(<HomePage />));
+
+        await user.click(await screen.findByRole('button', { name: 'Descartar «Tus clientes de Medellín compran menos»' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'No aplica a mi negocio' }));
+        await waitFor(() => expect(screen.queryByText('Tus clientes de Medellín compran menos')).toBeNull());
+        const post = calls.find((c) => c.url.includes('/home/today/dismiss') && c.method === 'POST');
+        expect(post?.body).toEqual({ key: 'insight:ins_1', reason: 'not_relevant' });
+
+        await user.click(await screen.findByRole('button', { name: 'Deshacer' }));
+        await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('/home/today/dismiss?key=insight%3Ains_1'))).toBe(true));
+    });
+});

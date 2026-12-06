@@ -1,7 +1,10 @@
 import type { OnboardingStatus, OnboardingStepKey } from '@/features/onboarding/types';
 import type { BusinessType, MonthRange, StrategyKey, StrategyPotential, StrategySummary } from '@/features/strategies/types';
 
-/* El Inicio (docs/diseno/rediseno-v2.md §5): GET /api/w/{ws}/home (App\Domain\Home\Queries\HomeOverview). */
+/*
+ * El Inicio (docs/diseno/rediseno-v2.md §5 y docs/diseno/enfoque-v3.md §4): GET /api/w/{ws}/home
+ * (App\Domain\Home\Queries\HomeOverview y, desde la 0.15.0, HomeConversations).
+ */
 
 /** Lo que generó cada estrategia (o lo que no es una estrategia: campañas, afiliados, otras automatizaciones). */
 export interface MoneyBreakdownRow {
@@ -60,7 +63,150 @@ export interface TodayItem {
     amount?: string | null;
     insight_id?: string;
     severity?: 'critical' | 'warning' | 'opportunity' | 'info';
+    /** Se puede descartar por 30 días con un motivo (recomendaciones y estrategias sugeridas). */
+    dismissible?: boolean;
 }
+
+/** Por qué se descarta una sugerencia de «Para hoy» (App\Domain\Home\Actions\DismissTodayItem::REASONS). */
+export const DISMISS_REASONS = ['done', 'not_relevant', 'later'] as const;
+export type DismissReason = (typeof DISMISS_REASONS)[number];
+
+// ── Conversaciones (0.15.0, enfoque v3 §4) ─────────────────────────────────
+
+/** Un chat que espera a una persona: la IA lo pasó al equipo (`handoff`) o sigue sin respuesta. */
+export interface WaitingChat {
+    id: string;
+    name: string;
+    channel: string | null;
+    since: string | null;
+    handoff: boolean;
+}
+
+export interface SalesPart {
+    revenue: string;
+    orders: number;
+}
+
+/** Ventas desde conversaciones (MoneyGenerated::fromConversations, inteligencia.md §5.6): la métrica que guía. */
+export interface ConversationSales {
+    currency: string;
+    from: string;
+    to: string;
+    total: string;
+    orders: number;
+    /** Lo que cerró el agente con IA, lo que cerró el equipo desde la bandeja y los clientes ganados que llegaron por un chat. */
+    ai: SalesPart;
+    team: SalesPart;
+    leads: SalesPart;
+    /** Todas las ventas del negocio en el periodo, para el porcentaje. */
+    store_total: string;
+    share_pct: number;
+    /** «Cómo lo contamos»: la ventana de atribución en días. */
+    window_days: number;
+    previous: { total: string; orders: number; from: string; to: string };
+    change_pct: number | null;
+}
+
+export interface HomeConversations {
+    /** Hay un canal de conversación conectado o chats del mes; si no, el Inicio invita a conectar WhatsApp. */
+    available: boolean;
+    channel: { connected: boolean; whatsapp: 'active' | 'down' | null };
+    agent: { enabled: boolean; mode: string; on: boolean; when: string };
+    waiting: { count: number; oldest_since: string | null; top: WaitingChat[] };
+    today: { attended: number; resolved_alone: number; replies: number };
+    sales: ConversationSales;
+    /** El embudo corto del mes: chats → los atendió la IA → los resolvió sola → compraron. */
+    funnel: { chats: number; attended: number; resolved_alone: number; bought: number; revenue: string };
+    /** El tiempo que ahorró la IA, con el supuesto de minutos por respuesta a la vista. */
+    time_saved: { minutes: number; replies: number; minutes_per_reply: number };
+    services: { leads_today: number; appointments_today: number } | null;
+}
+
+/** «Mientras no estabas»: desde la visita anterior de la persona al Inicio. */
+export interface HomeAway {
+    from: string;
+    attended: number;
+    resolved_alone: number;
+    sales: { total: string; orders: number };
+    waiting: number;
+    new_chats: number;
+}
+
+/** «Tu agente necesita»: lo que espera en «Por revisar». */
+export interface AgentNeeds {
+    questions: number;
+    proposals: number;
+    lessons: number;
+    gaps: number;
+    total: number;
+}
+
+export interface FirstWeekStep {
+    key: 'channel' | 'profile' | 'reviews';
+    done: boolean;
+    count?: number;
+    target?: number;
+    /** Ruta relativa a /w/:ws. */
+    to: string;
+}
+
+/** «La primera semana de tu agente». */
+export interface FirstWeek {
+    steps: FirstWeekStep[];
+    completed: number;
+    total: number;
+}
+
+/** Lo que frena ventas ahora (WhatsApp caído, plantillas rechazadas, tope de IA). */
+export interface HomeAlert {
+    key: 'whatsapp_down' | 'templates_rejected' | 'ai_budget';
+    to: string;
+    count?: number;
+}
+
+/** Qué puede abrir la persona desde las cifras (los nombres de los clientes solo si ve todos los contactos). */
+export interface HomeCan {
+    open_chats: boolean;
+    open_sales: boolean;
+    see_names: boolean;
+    manage_agent: boolean;
+}
+
+/** Las cifras del Inicio que se abren (GET home/detail, App\Domain\Home\Queries\HomeDetail). */
+export type DetailMetric = 'waiting' | 'chats' | 'attended' | 'resolved_alone' | 'conversation_sales' | 'ai_sales' | 'team_sales' | 'lead_sales' | 'generated';
+export type DetailPeriod = 'month' | 'today' | 'away';
+
+export interface DetailChatRow {
+    id: string;
+    name: string;
+    channel: string | null;
+    status: string;
+    handoff: boolean;
+    at: string | null;
+    waiting_since: string | null;
+}
+
+export interface DetailSaleRow {
+    kind: 'order' | 'lead';
+    id: string;
+    number: string | null;
+    amount: string;
+    at: string | null;
+    /** Qué la explica: ai | team | leads, o el módulo (flows, campaigns…). */
+    by: string;
+    contact: { id: string; name: string | null } | null;
+    conversation_id: string | null;
+}
+
+interface DetailBase {
+    metric: DetailMetric;
+    period: DetailPeriod;
+    from: string;
+    currency: string;
+    total: number;
+}
+
+export type HomeDetail = (DetailBase & { kind: 'conversations'; rows: DetailChatRow[] }) | (DetailBase & { kind: 'sales'; rows: DetailSaleRow[] });
 
 export interface KpiValue {
     /** null cuando no hay con qué calcularlo (p. ej. tiempo de primera respuesta sin contactos respondidos). */
@@ -133,12 +279,21 @@ export interface Home {
     period: { key: 'month' } & MonthRange;
     business_type: BusinessType;
     setup: HomeSetup;
+    alerts: HomeAlert[];
+    /** null sin la bandeja en el plan. */
+    conversations: HomeConversations | null;
+    away: HomeAway | null;
+    /** null sin el agente con IA en el plan. */
+    agent_needs: AgentNeeds | null;
+    first_week: FirstWeek | null;
     money: HomeMoney;
     /** Solo con el dinero en cero o bajo. */
     potential: HomePotential | null;
     /** Máximo 5, en orden de prioridad. */
     today: TodayItem[];
-    strategies: { active: StrategySummary[]; suggested: StrategySummary[] };
+    /** Las activas, de la que más generó a la que menos, con el cambio frente al mes anterior. */
+    strategies: { active: (StrategySummary & { previous_revenue?: string; change_pct?: number | null })[]; suggested: StrategySummary[] };
     kpis: HomeKpis;
     health: HealthNotice[];
+    can: HomeCan;
 }

@@ -16,10 +16,20 @@ import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { type NoticeChannel, type NoticeGroup, type NoticeItem, type NoticePreferencesData, useMarkNoticesRead, useNoticePreferences, useNotices, useSaveNoticePreferences } from './api';
+import {
+    type NoticeChannel,
+    type NoticeGroup,
+    type NoticeItem,
+    type NoticePreferencesData,
+    useMarkNoticesRead,
+    useNoticePreferences,
+    useNotices,
+    useSaveNoticePreferences,
+} from './api';
 import { useNoticeCenter } from './model';
 
-const GROUPS: NoticeGroup[] = ['appointments', 'leads', 'conversations', 'connections'];
+// «Resumen de cada mañana» (0.15.0): lo de tus conversaciones mientras no estabas, por correo o WhatsApp (solo dueños y administradores).
+const GROUPS: NoticeGroup[] = ['appointments', 'leads', 'conversations', 'connections', 'daily_summary'];
 
 function kindIcon(kind: string) {
     if (kind.startsWith('appointment.')) return CalendarClock;
@@ -114,13 +124,18 @@ function NoticeInbox({ onNavigate }: { onNavigate: () => void }) {
                             <button
                                 type="button"
                                 onClick={() => openItem(item)}
-                                className={cn('igr:flex igr:w-full igr:items-start igr:gap-3 igr:px-3 igr:py-3 igr:text-left igr:hover:bg-accent', !item.read && 'igr:bg-brand-soft/40')}
+                                className={cn(
+                                    'igr:flex igr:w-full igr:items-start igr:gap-3 igr:px-3 igr:py-3 igr:text-left igr:hover:bg-accent',
+                                    !item.read && 'igr:bg-brand-soft/40',
+                                )}
                             >
                                 <Icon className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                                 <span className="igr:min-w-0 igr:flex-1">
                                     <span className={cn('igr:block igr:text-support', !item.read && 'igr:font-semibold')}>{item.title}</span>
                                     {item.body ? <span className="igr:mt-0.5 igr:line-clamp-2 igr:block igr:text-caption igr:text-muted-foreground">{item.body}</span> : null}
-                                    {item.created_at ? <span className="igr:mt-0.5 igr:block igr:text-caption igr:text-muted-foreground">{formatRelative(item.created_at, i18n.language)}</span> : null}
+                                    {item.created_at ? (
+                                        <span className="igr:mt-0.5 igr:block igr:text-caption igr:text-muted-foreground">{formatRelative(item.created_at, i18n.language)}</span>
+                                    ) : null}
                                 </span>
                                 {!item.read ? (
                                     <span className="igr:mt-1.5 igr:size-2 igr:shrink-0 igr:rounded-full igr:bg-primary" role="img" aria-label={t('notices.unread')} />
@@ -171,7 +186,7 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
             {GROUPS.map((group) => {
                 const channels = data.channels[group];
                 const scoped = data.can_choose_scope && (group === 'appointments' || group === 'leads' || group === 'conversations');
-                if (group === 'connections' && !data.manager) return null;
+                if ((group === 'connections' || group === 'daily_summary') && !data.manager) return null;
                 return (
                     <fieldset key={group} className="igr:space-y-2 igr:rounded-lg igr:border igr:p-3">
                         <legend className="igr:px-1 igr:text-support igr:font-semibold">{t(`notices.prefs.groups.${group}.title`)}</legend>
@@ -192,7 +207,13 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                                 <span className="igr:text-caption igr:text-muted-foreground">{t('notices.prefs.scope.label')}</span>
                                 {(['all', 'mine'] as const).map((scope) => (
                                     <label key={scope} className="igr:flex igr:items-center igr:gap-1.5 igr:text-support">
-                                        <input type="radio" name={`scope-${group}`} className="igr:size-4" checked={draft[group].scope === scope} onChange={() => set(group, { scope })} />
+                                        <input
+                                            type="radio"
+                                            name={`scope-${group}`}
+                                            className="igr:size-4"
+                                            checked={draft[group].scope === scope}
+                                            onChange={() => set(group, { scope })}
+                                        />
                                         {t(`notices.prefs.scope.${scope}`)}
                                     </label>
                                 ))}

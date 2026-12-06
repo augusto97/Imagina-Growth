@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -113,9 +113,22 @@ describe('Avisos: lógica', () => {
     });
 
     it('tiene texto para cada motivo que manda el hub', () => {
-        const reasons = (texts.notices.log.reason as Record<string, string>);
-        for (const key of ['in_chat', 'no_phone', 'no_whatsapp_channel', 'no_whatsapp_template', 'whatsapp_not_sent', 'no_email', 'not_sent', 'channel_unavailable',
-            'plan_no_platform_email', 'platform_mail_off', 'platform_mail', 'no_channel', 'default']) {
+        const reasons = texts.notices.log.reason as Record<string, string>;
+        for (const key of [
+            'in_chat',
+            'no_phone',
+            'no_whatsapp_channel',
+            'no_whatsapp_template',
+            'whatsapp_not_sent',
+            'no_email',
+            'not_sent',
+            'channel_unavailable',
+            'plan_no_platform_email',
+            'platform_mail_off',
+            'platform_mail',
+            'no_channel',
+            'default',
+        ]) {
             expect(reasons[key]).toBeTypeOf('string');
         }
     });
@@ -160,8 +173,15 @@ describe('Avisos: pantallas', () => {
                 leads: { in_app: true, push: false, scope: 'mine' },
                 conversations: { in_app: true },
                 connections: { in_app: false },
+                daily_summary: { email: false, whatsapp: false },
             },
-            channels: { appointments: ['in_app', 'email', 'push', 'whatsapp'], leads: ['in_app', 'push'], conversations: ['in_app'], connections: ['in_app'] },
+            channels: {
+                appointments: ['in_app', 'email', 'push', 'whatsapp'],
+                leads: ['in_app', 'push'],
+                conversations: ['in_app'],
+                connections: ['in_app'],
+                daily_summary: ['email', 'whatsapp'],
+            },
             can_choose_scope: false,
             phone: null,
             phone_hint: '+57*****233',
@@ -174,6 +194,8 @@ describe('Avisos: pantallas', () => {
         await screen.findByText('Citas');
         expect(screen.queryByText('De todo el negocio')).toBeNull();
         expect(screen.queryByText('Conexiones')).toBeNull();
+        // El resumen de cada mañana es de dueños y administradores (0.15.0).
+        expect(screen.queryByText('Resumen de cada mañana')).toBeNull();
         fireEvent.click(screen.getAllByRole('switch', { name: 'WhatsApp' })[0] as HTMLElement);
         expect(screen.getByText(/Si lo dejas vacío usamos el de tu ficha de vendedor/)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Guardar mis avisos' }));
@@ -183,9 +205,47 @@ describe('Avisos: pantallas', () => {
         expect(body.phone).toBeNull();
     });
 
+    it('«Mis avisos»: dueños y administradores eligen el resumen de cada mañana por correo o WhatsApp (0.15.0)', async () => {
+        const prefs: NoticePreferencesData = {
+            settings: {
+                appointments: { in_app: true, scope: 'all' },
+                leads: { in_app: true, scope: 'all' },
+                conversations: { in_app: true, scope: 'all' },
+                connections: { in_app: true },
+                daily_summary: { email: true, whatsapp: false },
+            },
+            channels: { appointments: ['in_app'], leads: ['in_app'], conversations: ['in_app'], connections: ['in_app'], daily_summary: ['email', 'whatsapp'] },
+            can_choose_scope: true,
+            phone: null,
+            phone_hint: null,
+            manager: true,
+        };
+        const fetchMock = vi.fn().mockResolvedValueOnce(json(prefs)).mockResolvedValueOnce(json(prefs));
+        vi.stubGlobal('fetch', fetchMock);
+        render(wrap(<NoticePreferencesForm />));
+
+        const legend = await screen.findByText('Resumen de cada mañana');
+        const group = legend.closest('fieldset') as HTMLElement;
+        expect(within(group).getByRole('switch', { name: 'Correo' })).toBeChecked();
+        fireEvent.click(within(group).getByRole('switch', { name: 'WhatsApp' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar mis avisos' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+        const body = JSON.parse((fetchMock.mock.calls[1]?.[1] as RequestInit).body as string) as { settings: NoticePreferencesData['settings'] };
+        expect(body.settings.daily_summary).toEqual({ email: true, whatsapp: true });
+    });
+
     it('«Así avisamos» avisa si al cliente no le llega nada y ofrece arreglarlo', async () => {
         const setup: BookingNoticeSetup = {
-            customer: { whatsapp: 'none', whatsapp_number: null, email: 'platform', email_from: 'Clínica <no-responder@imagina.test>', reply_to: 'duena@clinica.co', ask_email: true, require_email: false, reminders: [24, 2] },
+            customer: {
+                whatsapp: 'none',
+                whatsapp_number: null,
+                email: 'platform',
+                email_from: 'Clínica <no-responder@imagina.test>',
+                reply_to: 'duena@clinica.co',
+                ask_email: true,
+                require_email: false,
+                reminders: [24, 2],
+            },
             team: { platform_mail: true, push: false, people: [{ name: 'Dueña', scope: 'all', channels: ['in_app', 'email'] }] },
             fixes: ['connect_whatsapp', 'require_email'],
         };

@@ -51,7 +51,22 @@
             "count_one": "{{count}} cosa",
             "count_other": "{{count}} cosas",
             "emptyTitle": "Todo al día",
-            "emptyBody": "No hay nada urgente. Tus estrategias siguen trabajando."
+            "emptyBody": "No hay nada urgente. Tus estrategias siguen trabajando.",
+            "dismiss": {
+                "label": "Descartar «{{title}}»",
+                "title": "Descartar por 30 días",
+                "reasons": {
+                    "done": "Ya lo hice",
+                    "not_relevant": "No aplica a mi negocio",
+                    "later": "Más tarde"
+                },
+                "done": "Lo quitamos de «Para hoy» por 30 días.",
+                "done_done": "Listo: lo quitamos de «Para hoy» por 30 días.",
+                "done_not_relevant": "Entendido: no te lo volvemos a sugerir en 30 días.",
+                "done_later": "Te lo recordamos más adelante, en 30 días como mucho.",
+                "undo": "Deshacer",
+                "failed": "No pudimos descartarlo. Vuelve a intentarlo."
+            }
         },
         "strategies": {
             "title": "Tus estrategias",
@@ -63,7 +78,9 @@
             "moreActive_other": "Y {{count}} más prendidas.",
             "suggested": "Te conviene prender",
             "activate": "Ver y prender",
-            "fix": "Ver qué necesita"
+            "fix": "Ver qué necesita",
+            "changeUp": "Sube {{pct}} frente al mes anterior",
+            "changeDown": "Baja {{pct}} frente al mes anterior"
         },
         "kpis": {
             "title": "Tu negocio este mes",
@@ -107,6 +124,204 @@
         "attributedSummary_one": "{{count}} venta · {{share}} de tus ventas del periodo",
         "attributedSummary_other": "{{count}} ventas · {{share}} de tus ventas del periodo",
         "attributedEmpty": "Todavía no hay ventas atribuidas en este periodo. Activa la automatización de carrito abandonado: es la que primero recupera ventas.",
-        "attributedStart": "Ver automatizaciones"
+        "attributedStart": "Ver automatizaciones",
+        "conv": {
+            "title": "Tus conversaciones hoy",
+            "agentOff": "Tu agente con IA está apagado: tu equipo responde todo.",
+            "agentTurnOn": "Prenderlo",
+            "agentOn": "Tu agente con IA está atendiendo",
+            "agentOn_always": "Tu agente con IA atiende al instante, a cualquier hora",
+            "agentOn_no_reply": "Tu agente con IA atiende si tu equipo no responde",
+            "agentOn_out_of_hours": "Tu agente con IA atiende fuera de tu horario",
+            "agentOn_assist": "Tu agente con IA sugiere respuestas a tu equipo",
+            "openInbox": "Abrir la bandeja",
+            "nobodyWaiting": "Nadie está esperando",
+            "nobodyWaitingAi": "Tu agente está al día. Si te pasa un chat, aparece aquí.",
+            "nobodyWaitingTeam": "Tu equipo está al día. Los chats sin responder aparecen aquí.",
+            "waiting_one": "chat espera a una persona",
+            "waiting_other": "chats esperan a una persona",
+            "handoff": "Te la pasó la IA",
+            "since": "espera {{when}}",
+            "attend": "Atender",
+            "moreWaiting_one": "Ver {{count}} más",
+            "moreWaiting_other": "Ver {{count}} más",
+            "attendedToday_one": "chat atendido por la IA hoy",
+            "attendedToday_other": "chats atendidos por la IA hoy",
+            "resolvedToday_one": "resuelto por la IA sin tu equipo",
+            "resolvedToday_other": "resueltos por la IA sin tu equipo",
+            "leadsToday_one": "contacto nuevo hoy",
+            "leadsToday_other": "contactos nuevos hoy",
+            "appointmentsToday_one": "cita hoy",
+            "appointmentsToday_other": "citas hoy"
+        },
+        "channels": {
+            "whatsapp": "WhatsApp",
+            "messenger": "Messenger",
+            "instagram": "Instagram",
+            "email": "Correo",
+            "sms": "SMS"
+        },
+        "connect": {
+            "eyebrow": "El primer paso",
+            "title": "Conecta tu WhatsApp para que tu agente empiece a atender",
+            "body": "Tu agente con IA responde al instante con lo que sabe de tu negocio, vende y te pasa el chat cuando hace falta. Aquí verás cada conversación y cada venta.",
+            "cta": "Conectar WhatsApp",
+            "askOwner": "Pídele a quien administra la cuenta que conecte el WhatsApp del negocio.",
+            "points": {
+                "answers": "Responde en segundos, a cualquier hora",
+                "sells": "Vende con tus precios y tu stock reales",
+                "hands": "Te pasa el chat cuando hace falta"
+            }
+        },
+        "sales": {
+            "title": "Ventas desde conversaciones este mes",
+            "howLabel": "Cómo contamos las ventas desde conversaciones",
+            "how": "Cómo lo contamos: una venta cuenta si la persona escribió por WhatsApp, Messenger o Instagram y compró en los {{days}} días siguientes, o si cerró como cliente ganado un contacto que llegó por un chat. Si la cerró la IA, es de la IA; si respondió tu equipo, de tu equipo. Cada venta cuenta una sola vez.",
+            "summary_one": "{{count}} venta · el {{pct}} de tus {{total}} en ventas del mes.",
+            "summary_other": "{{count}} ventas · el {{pct}} de tus {{total}} en ventas del mes.",
+            "summaryServices_one": "{{count}} cierre · el {{pct}} de los {{total}} que ganaste este mes.",
+            "summaryServices_other": "{{count}} cierres · el {{pct}} de los {{total}} que ganaste este mes.",
+            "none": "Todavía no hay ventas desde conversaciones este mes. Aquí verás cada una, con quién la cerró.",
+            "by": {
+                "ai": "La cerró la IA",
+                "team": "La cerró tu equipo",
+                "leads": "Clientes ganados por chat"
+            }
+        },
+        "funnel": {
+            "title": "Del chat a la venta, este mes",
+            "chats": "Te escribieron",
+            "attended": "Los atendió la IA",
+            "resolved_alone": "Los resolvió sola",
+            "bought": "Compraron"
+        },
+        "saved": {
+            "title": "Tiempo que te ahorró la IA",
+            "hours": "{{hours}} h {{minutes}} min",
+            "minutes_one": "{{count}} min",
+            "minutes_other": "{{count}} min",
+            "assumption_one": "{{replies}} respuesta de la IA este mes, a {{minutes}} minutos cada una (lo que tarda una persona en leer y responder).",
+            "assumption_other": "{{replies}} respuestas de la IA este mes, a {{minutes}} minutos cada una (lo que tarda una persona en leer y responder)."
+        },
+        "away": {
+            "title": "Mientras no estabas",
+            "attended_one": "chat atendido por la IA",
+            "attended_other": "chats atendidos por la IA",
+            "resolved_one": "resuelto sin tu equipo",
+            "resolved_other": "resueltos sin tu equipo",
+            "sales_one": "en {{count}} venta desde chats",
+            "sales_other": "en {{count}} ventas desde chats",
+            "waiting_one": "espera a una persona",
+            "waiting_other": "esperan a una persona",
+            "newChats_one": "{{count}} chat nuevo",
+            "newChats_other": "{{count}} chats nuevos"
+        },
+        "needs": {
+            "title": "Tu agente necesita",
+            "questions_one": "{{count}} pregunta para ti",
+            "questions_other": "{{count}} preguntas para ti",
+            "proposals_one": "{{count}} propuesta para ordenar lo que sabe",
+            "proposals_other": "{{count}} propuestas para ordenar lo que sabe",
+            "lessons_one": "{{count}} regla nueva por aprobar",
+            "lessons_other": "{{count}} reglas nuevas por aprobar",
+            "gaps_one": "{{count}} pregunta de clientes que no supo responder",
+            "gaps_other": "{{count}} preguntas de clientes que no supo responder",
+            "cta": "Revisar ahora"
+        },
+        "firstWeek": {
+            "title": "La primera semana de tu agente",
+            "progress": "{{done}} de {{total}} listos",
+            "done": "listo",
+            "steps": {
+                "channel": {
+                    "title": "Conecta tu WhatsApp",
+                    "body": "Para que tu agente empiece a atender a tus clientes."
+                },
+                "profile": {
+                    "title": "Completa lo que sabe de tu negocio",
+                    "body": "Tu ficha cubre {{count}} de {{target}} temas clave: qué ofreces, horario, pagos y más."
+                },
+                "reviews": {
+                    "title": "Revisa sus primeras respuestas",
+                    "body": "Llevas {{count}} de {{target}}. Marca las que están bien y corrige las demás: así aprende tu forma de responder."
+                }
+            }
+        },
+        "alerts": {
+            "label": "Lo que frena tus ventas",
+            "whatsapp_down": {
+                "title": "Tu WhatsApp está desconectado",
+                "body": "Tus clientes escriben y nadie les responde. Reconéctalo para que tu agente y tu equipo vuelvan a atender.",
+                "cta": "Reconectar"
+            },
+            "templates_rejected": {
+                "title_one": "Meta rechazó {{count}} plantilla de WhatsApp",
+                "title_other": "Meta rechazó {{count}} plantillas de WhatsApp",
+                "body": "Los mensajes que las usan no están saliendo. Ajústalas y envíalas otra vez a revisión.",
+                "cta": "Ver plantillas"
+            },
+            "ai_budget": {
+                "title": "Tu agente con IA llegó al tope del mes",
+                "body": "Tu equipo responde todo hasta que subas el tope o empiece el mes siguiente.",
+                "cta": "Ver tu plan"
+            }
+        },
+        "detail": {
+            "open": {
+                "waiting": "Ver los chats que esperan a una persona",
+                "attended_today": "Ver los chats que atendió la IA hoy",
+                "resolved_today": "Ver los chats que la IA resolvió sola hoy",
+                "attended_away": "Ver los chats que atendió la IA mientras no estabas",
+                "resolved_away": "Ver los chats que la IA resolvió sola mientras no estabas",
+                "sales_away": "Ver las ventas desde conversaciones mientras no estabas",
+                "conversation_sales": "Ver las ventas desde conversaciones",
+                "ai_sales": "Ver las ventas que cerró la IA",
+                "team_sales": "Ver las ventas que cerró tu equipo",
+                "lead_sales": "Ver los clientes ganados por chat",
+                "funnel_chats": "Ver los chats del mes",
+                "funnel_attended": "Ver los chats que atendió la IA este mes",
+                "funnel_resolved_alone": "Ver los chats que la IA resolvió sola este mes",
+                "funnel_bought": "Ver las ventas desde conversaciones"
+            },
+            "title": {
+                "waiting": "Chats que esperan a una persona",
+                "chats": "Chats del mes",
+                "attended": "Chats que atendió la IA",
+                "resolved_alone": "Chats que la IA resolvió sola",
+                "conversation_sales": "Ventas desde conversaciones",
+                "ai_sales": "Ventas que cerró la IA",
+                "team_sales": "Ventas que cerró tu equipo",
+                "lead_sales": "Clientes ganados por chat",
+                "generated": "Dinero generado"
+            },
+            "period": {
+                "month": "Este mes",
+                "today": "Hoy",
+                "away": "Desde tu visita anterior, {{from}}"
+            },
+            "count_one": "{{total}} en total",
+            "count_other": "{{total}} en total",
+            "empty": "No hay nada aquí todavía.",
+            "limited": "Se muestran las {{count}} más recientes.",
+            "lead": "Cliente ganado",
+            "order": "Pedido {{number}}",
+            "by": {
+                "ai": "IA",
+                "team": "Tu equipo",
+                "leads": "Por chat",
+                "other": "Plataforma",
+                "affiliates": "Afiliados",
+                "referrals": "Referidos",
+                "flows": "Automatización",
+                "campaigns": "Campaña",
+                "ai_agent": "IA",
+                "inbox": "Tu equipo",
+                "widgets": "En tu web",
+                "recovered_carts": "Carrito recuperado",
+                "messages": "Mensaje",
+                "bookings": "Cita",
+                "quotes": "Cotización"
+            }
+        }
     }
 }

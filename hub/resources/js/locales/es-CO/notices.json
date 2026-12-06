@@ -31,6 +31,10 @@
                 "connections": {
                     "title": "Conexiones",
                     "help": "Cuando una conexión vence o se desconecta (WhatsApp, Meta, Google…)."
+                },
+                "daily_summary": {
+                    "title": "Resumen de cada mañana",
+                    "help": "Lo que pasó en tus conversaciones mientras no estabas: los chats que atendió la IA, los que resolvió sola, las ventas desde chats y quién espera a una persona. Llega a las 7 de la mañana, en la hora de tu negocio."
                 }
             },
             "channels": {

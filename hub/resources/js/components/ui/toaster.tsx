@@ -28,6 +28,18 @@ export function Toaster() {
                             <p className="igr:text-[13px] igr:font-medium">{item.title}</p>
                             {item.description ? <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground igr:break-words">{item.description}</p> : null}
                         </div>
+                        {item.action ? (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    item.action?.onClick();
+                                    dismiss(item.id);
+                                }}
+                                className="igr:shrink-0 igr:rounded igr:px-1.5 igr:py-0.5 igr:text-[13px] igr:font-medium igr:text-primary igr:hover:bg-primary/10 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                            >
+                                {item.action.label}
+                            </button>
+                        ) : null}
                         <button
                             type="button"
                             onClick={() => dismiss(item.id)}

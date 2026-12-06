@@ -1,47 +1,106 @@
 import { ArrowRight, Sparkles } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/misc';
 import { PageHeader } from '@/components/ui/page-header';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Delayed, Skeleton } from '@/components/ui/skeleton';
 import { StatCardSkeleton } from '@/components/ui/stat-card';
 import { preloadAssistant } from '@/features/assistant/AssistantHost';
 import { useAssistant } from '@/features/assistant/model';
 import { useConnectionAlerts } from '@/features/connections/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { useHome } from './api';
+import { AgentNeedsCard, AwayCard, FirstWeekCard, HomeAlerts } from './AgentCards';
+import { awayHasNews, conversationsMode, firstWeekOpen, useHome } from './api';
 import { BusinessKpis } from './BusinessKpis';
+import { ConversationSales } from './ConversationSales';
+import { ConnectWhatsAppHero, ConversationsHero } from './ConversationsHero';
+import { DetailSheet } from './DetailSheet';
+import { DetailOpenerProvider } from './Figure';
 import { ForToday } from './ForToday';
 import { greetingKey, hourIn, monthName } from './greeting';
 import { HealthNotices } from './HealthNotices';
 import { HomeStrategies } from './HomeStrategies';
 import { MoneyHero } from './MoneyHero';
 import { SetupCard } from './SetupCard';
+import type { DetailMetric, DetailPeriod, Home, HomeConversations } from './types';
 
 /*
  * El Inicio, el tablero del dueño (docs/diseno/rediseno-v2.md §5), con una sola llamada (`GET home`): saludo, la
  * tarjeta de progreso mientras la configuración no termine, el dinero que generó la plataforma este mes (o lo que puede
  * recuperar), «Para hoy», tus estrategias, tu negocio (los KPI que aplican a tienda o servicios) y los avisos de salud.
  * La primera vez que una persona entra a un espacio de trabajo la lleva a la bienvenida.
+ *
+ * Desde la 0.15.0 «Enfoque» (docs/diseno/enfoque-v3.md §4) va primero lo que frena ventas, «Mientras no estabas» y tus
+ * conversaciones (o conectar WhatsApp); después «Tu agente necesita», las ventas desde conversaciones, el dinero que
+ * generó la plataforma, «Para hoy» y tus estrategias. Cada cifra abre sus chats o sus ventas en una hoja lateral.
  */
 
 /** El Inicio mientras llegan sus datos: cada bloque en su lugar y con su alto, para que nada salte. */
 function HomeSkeleton() {
     return (
-        <div aria-busy>
-            <Skeleton className="igr:h-8 igr:w-64" />
-            <Skeleton className="igr:mt-2 igr:mb-6 igr:h-5 igr:w-80 igr:max-w-full" />
-            <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-                <Skeleton className="igr:h-72 igr:rounded-2xl" />
-                <Skeleton className="igr:h-72 igr:rounded-xl igr:lg:row-span-2" />
-                <Skeleton className="igr:h-56 igr:rounded-xl" />
+        <Delayed className="igr:min-h-96">
+            <div aria-busy>
+                <Skeleton className="igr:h-8 igr:w-64" />
+                <Skeleton className="igr:mt-2 igr:mb-6 igr:h-5 igr:w-80 igr:max-w-full" />
+                <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+                    <Skeleton className="igr:h-72 igr:rounded-2xl" />
+                    <Skeleton className="igr:h-72 igr:rounded-xl igr:lg:row-span-2" />
+                    <Skeleton className="igr:h-56 igr:rounded-xl" />
+                </div>
+                <Skeleton className="igr:mt-8 igr:h-6 igr:w-40" />
+                <div className="igr:mt-3 igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:lg:grid-cols-4">
+                    {Array.from({ length: 4 }, (_, i) => (
+                        <StatCardSkeleton key={i} />
+                    ))}
+                </div>
             </div>
-            <Skeleton className="igr:mt-8 igr:h-6 igr:w-40" />
-            <div className="igr:mt-3 igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:lg:grid-cols-4">
-                {Array.from({ length: 4 }, (_, i) => (
-                    <StatCardSkeleton key={i} />
-                ))}
+        </Delayed>
+    );
+}
+
+/**
+ * Los bloques en dos columnas en el escritorio y, en el celular, en el orden de enfoque v3 §4 (las columnas pasan a
+ * `display: contents` y cada bloque lleva su `order`).
+ */
+function Blocks({ data, base }: { data: Home; base: string }) {
+    const mode = conversationsMode(data.conversations);
+    const conv = data.conversations;
+    const live = mode === 'live' && conv !== null;
+    const needs = data.agent_needs !== null && data.can.manage_agent ? <AgentNeedsCard needs={data.agent_needs} base={base} /> : null;
+    const week = firstWeekOpen(data.first_week) && data.can.manage_agent ? <FirstWeekCard week={data.first_week} base={base} /> : null;
+    return (
+        <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+            <div className="igr:flex igr:min-w-0 igr:flex-col igr:gap-4 igr:max-lg:contents">
+                {mode === 'connect' ? (
+                    <div className="igr:max-lg:order-1">
+                        <ConnectWhatsAppHero base={base} setupOpen={data.setup.visible} canManage={data.can.manage_agent} />
+                    </div>
+                ) : null}
+                {live ? (
+                    <div className="igr:max-lg:order-1">
+                        <ConversationsHero home={data as Home & { conversations: HomeConversations }} base={base} />
+                    </div>
+                ) : null}
+                {live ? (
+                    <div className="igr:max-lg:order-3">
+                        <ConversationSales conversations={conv} currency={data.workspace.currency} services={data.business_type === 'services'} />
+                    </div>
+                ) : null}
+                <div className="igr:max-lg:order-4">
+                    <MoneyHero home={data} base={base} />
+                </div>
+                <div className="igr:max-lg:order-6">
+                    <HomeStrategies home={data} base={base} />
+                </div>
+            </div>
+            <div className="igr:flex igr:min-w-0 igr:flex-col igr:gap-4 igr:max-lg:contents">
+                {needs ? <div className="igr:max-lg:order-2">{needs}</div> : null}
+                {week ? <div className="igr:max-lg:order-2">{week}</div> : null}
+                <div className="igr:max-lg:order-5">
+                    <ForToday home={data} base={base} />
+                </div>
             </div>
         </div>
     );
@@ -53,6 +112,9 @@ export function HomePage() {
     const canAsk = useCan('useAi');
     const askAi = useAssistant((st) => st.ask);
     const home = useHome(workspace.id);
+    const [detail, setDetail] = useState<{ metric: DetailMetric; period: DetailPeriod } | null>(null);
+    const canChats = home.data?.can.open_chats ?? false;
+    const opener = useMemo(() => ({ open: (metric: DetailMetric, period: DetailPeriod) => setDetail({ metric, period }), canChats }), [canChats]);
     // Los avisos de conexiones salen abajo, con los de salud; se piden a la vez que el Inicio.
     const alerts = useConnectionAlerts(workspace.id);
     const base = `/w/${workspace.id}`;
@@ -96,23 +158,18 @@ export function HomePage() {
                 }
             />
 
+            <HomeAlerts alerts={data.alerts} base={base} />
+
             <SetupCard setup={data.setup} base={base} />
 
-            {/*
-             * Escritorio: a la izquierda el dinero y tus estrategias, a la derecha «Para hoy» a lo alto de las dos (no
-             * deja huecos aunque la lista sea larga). En el celular, en el orden del plan: dinero, para hoy, estrategias.
-             */}
-            <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-                <div className="igr:lg:col-start-1 igr:lg:row-start-1">
-                    <MoneyHero home={data} base={base} />
-                </div>
-                <div className="igr:lg:col-start-2 igr:lg:row-span-2 igr:lg:row-start-1">
-                    <ForToday home={data} base={base} />
-                </div>
-                <div className="igr:lg:col-start-1 igr:lg:row-start-2">
-                    <HomeStrategies home={data} base={base} />
-                </div>
-            </div>
+            <DetailOpenerProvider value={opener}>
+                {awayHasNews(data.away) ? (
+                    <div className="igr:mb-4">
+                        <AwayCard away={data.away} currency={data.workspace.currency} />
+                    </div>
+                ) : null}
+                <Blocks data={data} base={base} />
+            </DetailOpenerProvider>
 
             <div className="igr:mt-8">
                 <BusinessKpis home={data} base={base} />
@@ -123,6 +180,8 @@ export function HomePage() {
                     <HealthNotices health={data.health} base={base} />
                 </section>
             ) : null}
+
+            <DetailSheet ws={workspace.id} base={base} metric={detail?.metric ?? null} period={detail?.period ?? 'month'} can={data.can} onClose={() => setDetail(null)} />
         </>
     );
 }

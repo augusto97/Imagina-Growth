@@ -1,4 +1,4 @@
-import type { HTMLAttributes } from 'react';
+import { useEffect, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 /**
@@ -31,4 +31,20 @@ export function SkeletonCard({ className, lines = 2 }: { className?: string; lin
             <SkeletonText lines={lines} className="igr:mt-4" />
         </div>
     );
+}
+
+/**
+ * El esqueleto con retraso (0.15.0): lo que llega en menos de `ms` (200 por defecto) no parpadea con un esqueleto; si
+ * tarda más, aparece. Mientras tanto ocupa el mismo lugar (vacío), así nada salta.
+ */
+export function Delayed({ ms = 200, children, className }: { ms?: number; children: ReactNode; className?: string }) {
+    const [show, setShow] = useState(ms <= 0);
+    useEffect(() => {
+        if (ms <= 0) {
+            return undefined;
+        }
+        const id = window.setTimeout(() => setShow(true), ms);
+        return () => window.clearTimeout(id);
+    }, [ms]);
+    return show ? <>{children}</> : <div aria-busy className={className} />;
 }

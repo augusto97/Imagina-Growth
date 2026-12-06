@@ -15,7 +15,7 @@ export interface NoticeItem {
     created_at: string | null;
 }
 
-export type NoticeGroup = 'appointments' | 'leads' | 'conversations' | 'connections';
+export type NoticeGroup = 'appointments' | 'leads' | 'conversations' | 'connections' | 'daily_summary';
 export type NoticeChannel = 'in_app' | 'email' | 'push' | 'whatsapp';
 
 export interface NoticePreferencesData {
