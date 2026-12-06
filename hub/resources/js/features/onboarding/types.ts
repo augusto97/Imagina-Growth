@@ -63,6 +63,36 @@ export interface TryStepDetails {
     channel_connected?: boolean;
     /** El WhatsApp del negocio, solo dígitos, para escribirle desde el celular. */
     whatsapp_number?: string | null;
+    /** El enlace de wa.me con el saludo ya escrito (0.20.0); null sin WhatsApp. */
+    whatsapp_link?: string | null;
+    /** El QR de ese enlace como data URI de SVG, para escanearlo desde otro celular (0.20.0). */
+    whatsapp_qr?: string | null;
+}
+
+/** Un mensaje del chat de prueba desde el celular (`GET onboarding/agent/live`, 0.20.0). */
+export interface TryChatMessage {
+    id: string;
+    direction: 'in' | 'out';
+    /** Quién lo escribió: el cliente (tú, desde el celular), el agente, alguien del equipo o la app de WhatsApp. */
+    author: 'customer' | 'ai' | 'team' | 'phone';
+    type: string;
+    text: string | null;
+    at: string | null;
+}
+
+/** El chat de prueba que llegó desde el celular después de abrir el paso. */
+export interface TryChat {
+    id: string;
+    name: string;
+    messages: TryChatMessage[];
+    /** El último mensaje es del cliente: falta la respuesta. */
+    waiting_reply: boolean;
+}
+
+export interface TryLive {
+    /** La hora del servidor desde la que se mira (se reenvía en cada pregunta). */
+    since: string;
+    chat: TryChat | null;
 }
 
 export type AgentWhen = 'always' | 'no_reply' | 'out_of_hours';

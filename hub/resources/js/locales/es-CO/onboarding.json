@@ -380,8 +380,26 @@
                 "phone": {
                     "title": "Pruébalo desde tu celular",
                     "body": "Escríbele a tu WhatsApp desde otro número y mira cómo responde de verdad.",
+                    "bodyQr": "Escanea el código con la cámara de otro celular (no el del negocio) y envía el mensaje: aquí ves llegar tu chat y lo que responde tu agente.",
+                    "qrAlt": "Código QR para escribirle a tu WhatsApp",
+                    "qrHint": "Apunta la cámara al código y toca el enlace que aparece.",
                     "cta": "Abrir WhatsApp",
+                    "ctaQr": "O ábrelo en este equipo",
                     "text": "Hola, ¿me das información?"
+                },
+                "live": {
+                    "title": "Tu chat de prueba",
+                    "waiting": "Esperando tu mensaje…",
+                    "waitingHint": "En cuanto le escribas a tu WhatsApp, el chat aparece aquí en segundos.",
+                    "arrived": "Llegó tu mensaje",
+                    "done": "¡Listo! Así responde tu agente",
+                    "typing": "Tu agente está escribiendo…",
+                    "agentOff": "Tu agente todavía no está atendiendo: elige arriba cuándo responde y toca «Dejarlo atendiendo» para que te conteste.",
+                    "you": "Tú",
+                    "agent": "Tu agente",
+                    "team": "Tu equipo",
+                    "media": "Archivo o nota de voz",
+                    "open": "Abrir en la bandeja"
                 },
                 "noAi": "La IA no está encendida en tu cuenta todavía: por ahora tu equipo responde desde la bandeja. En cuanto se encienda, tu agente atiende con lo que le enseñaste.",
                 "notInPlanTitle": "El agente con IA no está en tu plan",

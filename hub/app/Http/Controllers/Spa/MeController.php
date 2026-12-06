@@ -8,6 +8,7 @@ use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
+use App\Domain\Workspaces\Support\MenuNotice;
 use App\Domain\Workspaces\Support\NavTools;
 use App\Http\Controllers\Spa\Concerns\Presenters;
 use App\Http\Middleware\ResolveWorkspace;
@@ -52,6 +53,8 @@ final class MeController
                 'two_factor_enabled' => $user->hasTwoFactorEnabled(),
                 'two_factor_pending' => ($user->getAttributes()['two_factor_secret'] ?? null) !== null && ! $user->hasTwoFactorEnabled(),
                 'is_platform_admin' => $user->is_platform_admin,
+                // 0.20.0: el aviso de que el menú cambió, solo para quien usó el menú de antes (MenuNotice).
+                'menu_notice' => MenuNotice::pending($user),
             ],
             'workspaces' => $workspaces,
             'require_two_factor' => (bool) config('igr.require_two_factor'),

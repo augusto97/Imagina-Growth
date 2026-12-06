@@ -10,6 +10,7 @@ use App\Domain\Strategies\Support\StrategyCache;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Actions\UpdateWorkspaceSettings;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\MenuNotice;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -66,7 +67,10 @@ final class UpdateOnboarding
         return $row;
     }
 
-    /** La persona ya vio la bienvenida en este espacio de trabajo (o la quiere ver otra vez, con `false`). */
+    /**
+     * La persona ya vio la bienvenida en este espacio de trabajo (o la quiere ver otra vez, con `false`). Quien la ve
+     * conoce el menú como es hoy: el aviso de que el menú cambió (0.20.0, `MenuNotice`) ya no le sale.
+     */
     public function welcome(Workspace $workspace, string $userId, bool $seen): void
     {
         DB::table('onboarding_user_states')->upsert(
@@ -74,5 +78,8 @@ final class UpdateOnboarding
             ['workspace_id', 'user_id'],
             ['welcome_seen_at', 'updated_at'],
         );
+        if ($seen) {
+            MenuNotice::markSeen($userId);
+        }
     }
 }

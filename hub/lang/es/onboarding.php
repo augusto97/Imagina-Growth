@@ -67,4 +67,6 @@ return [
         'store' => ['¿Hacen envíos a mi ciudad y cuánto se demora?', '¿Qué medios de pago reciben?', 'Busco un regalo, ¿qué me recomiendas?'],
         'services' => ['¿Cuánto cuesta y qué incluye?', '¿Qué horarios tienen esta semana?', '¿Dónde quedan?'],
     ],
+    // «Pruébalo desde tu celular» (0.20.0): el saludo que ya va escrito en el enlace y el QR de wa.me.
+    'try_greeting' => 'Hola, ¿me das información?',
 ];

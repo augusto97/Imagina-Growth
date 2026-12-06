@@ -7,6 +7,7 @@ use App\Http\Controllers\Spa\GettingStartedController;
 use App\Http\Controllers\Spa\InvitationController;
 use App\Http\Controllers\Spa\MeController;
 use App\Http\Controllers\Spa\MemberController;
+use App\Http\Controllers\Spa\MenuNoticeController;
 use App\Http\Controllers\Spa\OverviewController;
 use App\Http\Controllers\Spa\SiteController;
 use App\Http\Controllers\Spa\WorkspaceController;
@@ -24,6 +25,8 @@ Route::get('invitations/{token}', [InvitationController::class, 'show'])->middle
 
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('me', MeController::class);
+    // 0.20.0: la persona cerró el aviso de que el menú cambió (una sola vez, en todos sus espacios).
+    Route::post('me/menu-notice', MenuNoticeController::class)->middleware('throttle:30,1');
     Route::post('workspaces', [WorkspaceController::class, 'store']);
     Route::post('invitations/{token}/accept', [InvitationController::class, 'accept']);
 

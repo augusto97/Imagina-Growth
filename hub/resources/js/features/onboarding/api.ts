@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { wsPath } from '@/api/queries';
 import type { StrategyKey } from '@/features/strategies/types';
 import { api } from '@/lib/api';
@@ -14,6 +15,7 @@ import type {
     OnboardingStep,
     OnboardingStepKey,
     OnboardingUpdate,
+    TryLive,
 } from './types';
 
 /* El asistente de configuración: el estado vive en el servidor, así se pausa y se retoma desde cualquier equipo. */
@@ -21,6 +23,7 @@ import type {
 export const onboardingKeys = {
     state: (ws: string) => ['ws', ws, 'onboarding'] as const,
     learn: (ws: string) => ['ws', ws, 'onboarding', 'agent-learn'] as const,
+    live: (ws: string) => ['ws', ws, 'onboarding', 'agent-live'] as const,
 };
 
 const base = (ws: string) => `${wsPath(ws)}/onboarding`;
@@ -106,7 +109,37 @@ export function useStartAgent(ws: string) {
     });
 }
 
+/** Cada cuánto se pregunta por el chat de prueba: más seguido mientras se espera el mensaje o la respuesta. */
+export const LIVE_POLL_MS = { waiting: 3_000, answered: 6_000 } as const;
+
+/**
+ * «Pruébalo desde tu celular» (0.20.0): el chat que llega desde el celular, en vivo. La primera pregunta va sin `since`
+ * y el servidor responde su hora; las siguientes la reenvían (el reloj del navegador puede estar corrido). Solo pregunta
+ * con la pestaña a la vista (TanStack Query no repite en segundo plano).
+ */
+export function useTryLive(ws: string, enabled: boolean) {
+    const since = useRef<string | null>(null);
+    return useQuery({
+        queryKey: onboardingKeys.live(ws),
+        queryFn: async ({ signal }) => {
+            const query = since.current !== null ? `?since=${encodeURIComponent(since.current)}` : '';
+            const res = await api.get<TryLive>(`${base(ws)}/agent/live${query}`, signal);
+            since.current ??= res.since;
+            return res;
+        },
+        refetchInterval: (query) => livePollMs(query.state.data),
+        enabled,
+        staleTime: 0,
+        gcTime: 0,
+    });
+}
+
 // ── Lógica pura ─────────────────────────────────────────────────────────────
+
+/** Cada cuánto preguntar según lo que ya llegó: esperando el mensaje o la respuesta, cada 3 s; respondido, cada 6 s. */
+export function livePollMs(live: TryLive | undefined): number {
+    return live?.chat && !live.chat.waiting_reply ? LIVE_POLL_MS.answered : LIVE_POLL_MS.waiting;
+}
 
 /** El orden de los pasos lo da el servidor: una tienda conecta su web primero; un negocio de servicios, su WhatsApp. */
 export function stepOrder(state: Pick<Onboarding, 'steps'>): OnboardingStepKey[] {
