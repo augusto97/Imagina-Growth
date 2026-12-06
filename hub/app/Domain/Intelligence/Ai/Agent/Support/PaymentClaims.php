@@ -14,7 +14,8 @@ use Illuminate\Support\Str;
 final class PaymentClaims
 {
     private const PATTERNS = [
-        '/\b(pago|transferencia|consignacion|abono|deposito)s?\s+(ya\s+)?(fue\s+|esta\s+|quedo\s+|ha\s+sido\s+|aparece\s+)?(confirmad|aprobad|recibid|verificad|registrad|acreditad|validad|exitos)[oa]s?\b/',
+        // «pago confirmado», «tu pago de $85.000 quedó aprobado», «la transferencia que hiciste ya fue recibida».
+        '/\b(pago|transferencia|consignacion|abono|deposito)s?\b(?:\s+(?:de|por|del|que|hiciste|realizaste|enviaste|cop|pesos|\$?[\d.,]+))*\s+(ya\s+)?(fue\s+|esta\s+|quedo\s+|queda\s+|ha\s+sido\s+|aparece\s+)?(confirmad|aprobad|recibid|verificad|registrad|acreditad|validad|exitos)[oa]s?\b/',
         '/\b(confirm|verific|valid|acredit)(o|amos|e|ado|ada)\s+(tu|el|su|la)\s+(pago|transferencia|consignacion|abono|deposito)\b/',
         '/\b(ya\s+)?(recibimos|recibi|nos\s+llego|me\s+llego|llego|entro|vimos|vi|tenemos|esta)\s+(tu|el|su|la)\s+(pago|dinero|plata|transferencia|consignacion|abono|deposito)\b/',
         '/\b(tu|el|su)\s+(pago|dinero|plata|transferencia)\s+(ya\s+)?(llego|entro|esta\s+listo|quedo\s+listo|se\s+reflejo|esta\s+reflejado)\b/',

@@ -136,7 +136,8 @@ final class SalesAgent implements ConversationAgent
         if ($last === null) {
             return null;
         }
-        $turn = $this->turn($conversation, $last, 'assist', $settings);
+        // Sobre un mensaje elegido, los que llegaron después no la cancelan (la persona pidió sugerir sobre ese).
+        $turn = $this->turn($conversation, $last, 'assist', $settings, $message === null);
 
         return $turn->status === 'suggested' ? $turn->suggestion : null;
     }
@@ -186,7 +187,8 @@ final class SalesAgent implements ConversationAgent
         return $this->respond($run, self::normalize($history), 'auto', null, true, is_string($seenUntil) ? $seenUntil : null);
     }
 
-    private function turn(Conversation $conversation, Message $inbound, string $mode, AgentSettings $settings): AgentTurn
+    /** @param  bool  $watchNewer  si llega otro mensaje mientras prepara, no responde (`superseded`) */
+    private function turn(Conversation $conversation, Message $inbound, string $mode, AgentSettings $settings, bool $watchNewer = true): AgentTurn
     {
         $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
@@ -194,7 +196,7 @@ final class SalesAgent implements ConversationAgent
         $run->memory = AgentMemory::for($contact, $settings);
         $run->chatInstructions = ChatInstructions::texts($conversation);
         self::readMedia($run, $conversation, $inbound);
-        $turn = $this->respond($run, $this->history($conversation, $inbound), $mode, $inbound, false, (string) $inbound->id);
+        $turn = $this->respond($run, $this->history($conversation, $inbound), $mode, $inbound, false, $watchNewer ? (string) $inbound->id : null);
         // Después de conversar (si el modelo leyó el chat), la IA actualiza lo que recuerda de la persona, fuera de la
         // respuesta y en la cola `ai`. Un traspaso por palabra clave o con la ventana cerrada no gasta una llamada más.
         if ($contact !== null && (int) $turn->tokens_in > 0 && in_array($turn->status, ['replied', 'suggested', 'handoff', 'superseded'], true) && $settings->learningRules()['memory']) {
