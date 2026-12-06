@@ -5,7 +5,8 @@ import type { InboxChannel } from './types';
 
 /*
  * Íconos de los canales con sus colores de marca (0.9.0): la burbuja con el teléfono en verde de WhatsApp, la burbuja
- * con el rayo en azul de Messenger y la cámara con el degradado de Instagram. Dibujados aquí (SVG en línea, sin archivos).
+ * con el rayo en azul de Messenger y la cámara con el degradado de Instagram; el globo del chat de la web (0.21.0).
+ * Dibujados aquí (SVG en línea, sin archivos).
  */
 
 function WhatsAppGlyph({ className }: { className?: string }) {
@@ -56,9 +57,22 @@ function InstagramGlyph({ className }: { className?: string }) {
     );
 }
 
-const GLYPHS = { whatsapp: WhatsAppGlyph, messenger: MessengerGlyph, instagram: InstagramGlyph } as const;
+/** El chat de la web (0.21.0): un globo terráqueo en el índigo de la marca. */
+function WebGlyph({ className }: { className?: string }) {
+    return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden>
+            <circle cx="12" cy="12" r="10" fill="#4F46E5" />
+            <g fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round">
+                <circle cx="12" cy="12" r="6.3" />
+                <path d="M5.7 12h12.6M12 5.7c-1.9 1.8-2.8 3.9-2.8 6.3s.9 4.5 2.8 6.3M12 5.7c1.9 1.8 2.8 3.9 2.8 6.3s-.9 4.5-2.8 6.3" />
+            </g>
+        </svg>
+    );
+}
 
-/** Ícono del canal de la conversación (WhatsApp, Messenger o Instagram) en sus colores, con su nombre para lectores de pantalla. */
+const GLYPHS = { whatsapp: WhatsAppGlyph, messenger: MessengerGlyph, instagram: InstagramGlyph, web: WebGlyph } as const;
+
+/** Ícono del canal de la conversación (WhatsApp, Messenger, Instagram o la web) en sus colores, con su nombre para lectores de pantalla. */
 export function ChannelIcon({ channel, className }: { channel: InboxChannel; className?: string }) {
     const { t } = useTranslation();
     const Glyph = GLYPHS[channel];

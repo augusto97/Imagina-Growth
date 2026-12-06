@@ -271,7 +271,8 @@
             "channel": {
                 "whatsapp": "WhatsApp",
                 "messenger": "Messenger",
-                "instagram": "Instagram"
+                "instagram": "Instagram",
+                "web": "Chat de la web"
             },
             "enable": "Prender el agente",
             "enableHelp": "Atiende tus chats como elijas abajo. En cada chat de la bandeja puedes tomarlo tú o devolvérselo.",

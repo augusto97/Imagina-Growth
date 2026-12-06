@@ -114,6 +114,18 @@ export function useConversation(ws: string, id: string | undefined) {
     });
 }
 
+/**
+ * La conversación que ya tiene abierta el chat, para el perfil de al lado (0.21.0: el visitante de la web): lee la misma
+ * caché sin pedirla otra vez al montar; el chat la sigue consultando.
+ */
+export function useConversationSnapshot(ws: string, id: string) {
+    return useQuery({
+        queryKey: inboxKeys.detail(ws, id),
+        queryFn: ({ signal }) => api.get<ConversationDetail>(`${wsPath(ws)}/inbox/conversations/${id}`, signal),
+        staleTime: Number.POSITIVE_INFINITY,
+    });
+}
+
 /** La IA olvida un dato de lo que recuerda de la persona (`index`) o todo (0.12.0). */
 export function useForgetAiMemory(ws: string, id: string) {
     const qc = useQueryClient();

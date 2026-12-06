@@ -133,7 +133,10 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
 ### 3.6 Bandeja (API de la SPA)
 - `InboxQuery::accounts()` y los filtros incluyen `web`.
 - Cada conversación web trae `visitor`: `{ "online": true, "last_seen_at": "…", "page": { "url": "…", "title": "…" },
-  "source": "Google orgánico" | null }` (`online` = consultó hace menos de 30 s).
+  "source": "Google orgánico" | null, "whatsapp_conversation_id": "cnv_…" | null }` (`online` = consultó hace menos de
+  30 s; `whatsapp_conversation_id`, opcional: la conversación de WhatsApp del mismo contacto si existe, la que abre
+  «Seguir por WhatsApp» en el perfil del chat; sin ella, el perfil solo dice que tiene WhatsApp en su ficha). La SPA
+  solo enlaza la página si es http(s).
 - `composer`: como Messenger e Instagram (texto libre, sin plantillas, sin ventana).
 
 ## 4. Endpoints públicos (navegador → hub)
