@@ -239,6 +239,23 @@ return [
                 'Ves cuánto tardan en responder y cuánto vende cada persona.',
             ],
         ],
+        'web_chat' => [
+            'name' => 'Atiende en tu web con tu agente',
+            'promise' => 'Un chat en tu web donde tu agente con IA responde al instante, con lo que sabe de tu negocio y de quien visita.',
+            'steps' => [
+                'Un visitante abre el chat en tu web y pregunta.',
+                'Tu agente responde con los datos reales de tu tienda; si no está prendido, responde tu equipo desde la bandeja.',
+                'La conversación queda en la bandeja como el canal «Web», y el visitante puede seguir por WhatsApp.',
+            ],
+            'services' => [
+                'promise' => 'Un chat en tu web donde tu agente con IA responde al instante sobre tus servicios y convierte la visita en conversación.',
+                'steps' => [
+                    'Un visitante abre el chat en tu web y pregunta.',
+                    'Tu agente responde con la información de tu negocio; si no está prendido, responde tu equipo desde la bandeja.',
+                    'La conversación queda en la bandeja como el canal «Web», y el visitante puede dejar su WhatsApp para seguir.',
+                ],
+            ],
+        ],
         'after_hours' => [
             'name' => 'Responde fuera de horario',
             'promise' => 'De noche y los fines de semana, la IA atiende a tus clientes y deja todo listo para tu equipo.',
@@ -498,7 +515,8 @@ return [
         'booking_service' => ['label' => 'Un servicio en tu agenda', 'missing' => 'Crea en la agenda el primer servicio que tus clientes pueden reservar.', 'action' => 'Crear un servicio'],
         'quote_calculator' => ['label' => 'Un cotizador listo', 'missing' => 'Arma tu primer cotizador con tus precios.', 'action' => 'Crear el cotizador'],
         'qualification_set' => ['label' => 'Tus preguntas de calificación', 'missing' => 'Escribe las preguntas que la IA hace en el chat.', 'action' => 'Escribir preguntas'],
-        'agent_on' => ['label' => 'El agente de ventas con IA encendido', 'missing' => 'Prende primero el agente de ventas con IA: es quien hace las preguntas.', 'action' => 'Ver el agente'],
+        'agent_on' => ['label' => 'El agente de ventas con IA encendido', 'missing' => 'Prende primero el agente de ventas con IA: es quien hace las preguntas.',
+            'optional' => 'Prende el agente de ventas con IA para responder al instante; sin él, responde tu equipo desde la bandeja.', 'action' => 'Ver el agente'],
         'google_url' => ['label' => 'El enlace de tus reseñas en Google', 'missing' => 'Pega el enlace de tu perfil de Google para pedir reseñas.', 'action' => 'Agregar el enlace'],
         'wa_number' => ['label' => 'Tu número de WhatsApp', 'missing' => 'Conecta tu WhatsApp o escribe el número que abrirá el botón.', 'action' => 'Conectar WhatsApp'],
     ],
@@ -510,6 +528,7 @@ return [
         'site_down' => 'Tu web está desconectada: lo que esta estrategia muestra en el sitio no se está viendo.',
         'ai_unavailable' => 'La IA no está disponible: el agente no está respondiendo.',
         'destination_error' => 'La última entrega a la plataforma de anuncios falló.',
+        'plugin_outdated' => 'Actualiza el plugin del sitio a la 0.1.6: con una versión anterior el chat no aparece en tu web.',
     ],
 
     // Lo que le falta a una estrategia prendida, dentro de su herramienta (0.20.0, PendingSteps).
@@ -521,6 +540,7 @@ return [
             'site_down' => 'Revisar tu web',
             'ai_unavailable' => 'Ver la IA',
             'destination_error' => 'Ver el error',
+            'plugin_outdated' => 'Actualizar el plugin',
         ],
         'part' => '«:name» todavía no está prendida.',
     ],
@@ -602,11 +622,13 @@ return [
         'qualification' => 'Las preguntas de calificación en el chat',
         'booking_reminders' => 'Los recordatorios de tus citas',
         'quote_calculators' => 'Tu cotizador en la web',
+        'web_chat' => 'El chat con tu agente en tu web',
     ],
 
     'widgets' => [
         'popup' => 'Bienvenida con regalo',
         'wa_widget' => 'Botón de WhatsApp',
+        'web_chat' => 'Chat con tu agente',
         'quiz' => 'Quiz de productos',
         'popup_services_title' => '¿Te ayudamos?',
         'popup_services_body' => 'Déjanos tu WhatsApp y te contamos cómo podemos ayudarte.',

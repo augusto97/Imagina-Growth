@@ -42,6 +42,7 @@ final class NavTools
     public const BLOCK_TOOLS = [
         'flow' => ['flows'],
         'widget' => ['onsite'],
+        'web_chat' => ['onsite'],
         'loyalty_program' => ['loyalty'],
         'referral_program' => ['referrals'],
         'review_request' => ['reviews'],
