@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Home\Http\HomeController;
+use App\Domain\Home\Http\HomeDetailController;
 use App\Domain\Home\Http\NavPinsController;
 use App\Domain\Home\Http\SectionController;
 use App\Domain\Onboarding\Http\OnboardingController;
@@ -13,6 +14,10 @@ use Illuminate\Support\Facades\Route;
  */
 
 Route::get('home', HomeController::class);
+// 0.15.0: abrir cada cifra del Inicio y «No me sirve» en «Para hoy» (con «Deshacer»).
+Route::get('home/detail', [HomeDetailController::class, 'show'])->middleware('throttle:60,1');
+Route::post('home/today/dismiss', [HomeDetailController::class, 'dismiss'])->middleware('throttle:60,1');
+Route::delete('home/today/dismiss', [HomeDetailController::class, 'undo'])->middleware('throttle:60,1');
 // Las cifras y lo primero que conviene hacer en la página de entrada de cada sección (§3).
 Route::get('sections/{section}', SectionController::class)->where('section', 'customers|conversations|messages|onsite|results|settings');
 

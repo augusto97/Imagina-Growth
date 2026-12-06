@@ -31,6 +31,13 @@ use Illuminate\Support\Facades\DB;
  *
  * La usan el panel de agencia, el reporte mensual y cualquier pantalla que
  * quiera el dinero generado.
+ *
+ * **Ventas desde conversaciones** (0.15.0, la métrica que guía, docs/estrategia.md §5 e inteligencia.md §2.6):
+ * `fromConversations` suma, con la misma regla de una sola vez por venta, las que explica un chat: el agente de IA
+ * (`ai_agent`: armó el carrito en el chat y se pagó), el equipo desde la bandeja (`inbox`: el cliente tocó un enlace
+ * de un mensaje de la bandeja dentro de la ventana de atribución, `attribution.click_days`) y, en servicios, los leads
+ * ganados que llegaron por WhatsApp, Messenger o Instagram. Una venta que ya explica una automatización o una campaña
+ * (que va antes en el orden) no cuenta aquí: sale en su estrategia. `listSales` da las ventas que forman la cifra.
  */
 final class MoneyGenerated
 {
@@ -46,6 +53,12 @@ final class MoneyGenerated
     /** Origen del lead → canal por el que llegó (`byChannel`). */
     private const LEAD_CHANNELS = ['form' => 'web', 'landing' => 'web', 'booking' => 'web', 'quote' => 'web', 'whatsapp' => 'whatsapp',
         'messenger' => 'social', 'instagram' => 'social', 'meta_lead_ads' => 'ads', 'google_lead_form' => 'ads'];
+
+    /** Leads que llegaron por un chat (cuentan en las ventas desde conversaciones). */
+    private const CHAT_ORIGINS = ['whatsapp', 'messenger', 'instagram'];
+
+    /** Ventana de atribución por clic cuando el espacio de trabajo no la cambió (MessageAttributor). */
+    public const DEFAULT_CLICK_DAYS = 5;
 
     /** Canal del mensaje (messages.channel) → canal del dinero generado. */
     private const MESSAGE_CHANNELS = ['whatsapp' => 'whatsapp', 'email' => 'email', 'sms' => 'sms', 'messenger' => 'social', 'instagram' => 'social'];
@@ -154,10 +167,85 @@ final class MoneyGenerated
     }
 
     /**
-     * Cada venta del periodo (pedidos pagados y leads ganados) con el módulo que la explica (null si ninguno), el canal
-     * por el que llegó (`byChannel`) y, en flujos, campañas y widgets, el ID interno de esa fuente.
+     * Las ventas desde conversaciones del periodo (0.15.0): total y cuántas, partidas en lo que cerró la IA, lo que
+     * cerró el equipo desde la bandeja y los clientes ganados que llegaron por un chat; con las ventas totales del
+     * negocio para el porcentaje y la ventana de atribución en días («Cómo lo contamos»).
      *
-     * @return \Generator<int, array{amount: string, module: string|null, source: string|null, channel: string}>
+     * @return array{currency: string, from: string, to: string, total: string, orders: int, ai: array{revenue: string, orders: int},
+     *     team: array{revenue: string, orders: int}, leads: array{revenue: string, orders: int}, store_total: string, share_pct: float, window_days: int}
+     */
+    public function fromConversations(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $parts = ['ai' => ['revenue' => '0.00', 'orders' => 0], 'team' => ['revenue' => '0.00', 'orders' => 0], 'leads' => ['revenue' => '0.00', 'orders' => 0]];
+        $total = '0.00';
+        $count = 0;
+        $store = '0.00';
+        foreach ($this->sales($workspace, $from, $to) as $sale) {
+            $store = Decimal::add($store, $sale['amount']);
+            $by = $sale['conversation'];
+            if ($by === null) {
+                continue;
+            }
+            $parts[$by] = self::plus($parts[$by]['orders'] > 0 ? $parts[$by] : null, $sale['amount']);
+            $total = Decimal::add($total, $sale['amount']);
+            $count++;
+        }
+
+        return [
+            'currency' => (string) ($workspace->currency ?: 'COP'),
+            'from' => $from->toDateString(),
+            'to' => $to->subDay()->toDateString(),
+            'total' => $total,
+            'orders' => $count,
+            'ai' => $parts['ai'],
+            'team' => $parts['team'],
+            'leads' => $parts['leads'],
+            'store_total' => $store,
+            'share_pct' => (float) $store > 0 ? round((float) $total / (float) $store * 100, 1) : 0.0,
+            'window_days' => self::clickDays($workspace),
+        ];
+    }
+
+    /**
+     * Las ventas que forman una cifra del Inicio (0.15.0, «abrir cada número»): las de conversaciones (`conversations`,
+     * o solo las de la IA `ai` o del equipo `team`) o todo el dinero generado (`generated`), de la más reciente a la más
+     * vieja, hasta `limit`. Cada una dice qué la explica (`by`: ai | team | leads, o el módulo) y de quién es.
+     *
+     * @return array{rows: list<array{kind: string, id: string, number: string|null, amount: string, at: string|null, by: string, contact_id: string|null}>, total: int}
+     */
+    public function listSales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, string $scope, int $limit = 100): array
+    {
+        $rows = [];
+        foreach ($this->sales($workspace, $from, $to) as $sale) {
+            $by = match ($scope) {
+                'generated' => $sale['module'],
+                'conversations' => $sale['conversation'],
+                default => $sale['conversation'] === $scope ? $scope : null,
+            };
+            if ($by === null) {
+                continue;
+            }
+            $rows[] = ['kind' => $sale['kind'], 'id' => $sale['id'], 'number' => $sale['number'], 'amount' => $sale['amount'], 'at' => $sale['at'], 'by' => $by, 'contact_id' => $sale['contact_id']];
+        }
+        usort($rows, fn (array $a, array $b) => strcmp((string) $b['at'], (string) $a['at']));
+
+        return ['rows' => array_slice($rows, 0, max(1, $limit)), 'total' => count($rows)];
+    }
+
+    /** La ventana de atribución por clic del espacio de trabajo, en días (la misma de MessageAttributor). */
+    public static function clickDays(Workspace $workspace): int
+    {
+        $settings = (array) $workspace->setting('attribution', []);
+
+        return max(1, (int) ($settings['click_days'] ?? self::DEFAULT_CLICK_DAYS));
+    }
+
+    /**
+     * Cada venta del periodo (pedidos pagados y leads ganados) con el módulo que la explica (null si ninguno), el canal
+     * por el que llegó (`byChannel`), en flujos, campañas y widgets el ID interno de esa fuente, y si salió de una
+     * conversación (`conversation`: ai | team | leads, o null).
+     *
+     * @return \Generator<int, array{kind: string, id: string, number: string|null, contact_id: string|null, at: string|null, amount: string, module: string|null, source: string|null, channel: string, conversation: string|null}>
      */
     private function sales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): \Generator
     {
@@ -173,7 +261,7 @@ final class MoneyGenerated
             ->where('o.workspace_id', $ws)->where('o.is_paid', true)
             ->whereNotIn('o.status', ['cancelled', 'failed', 'refunded'])
             ->where('o.paid_at', '>=', $from->utc())->where('o.paid_at', '<', $to->utc())
-            ->get(['o.id', 'o.total_ws', 'o.attributed_affiliate_id', 'o.attributed_referral_id', 'o.attributed_flow_id', 'o.attributed_campaign_id',
+            ->get(['o.id', 'o.number', 'o.contact_id', 'o.paid_at', 'o.total_ws', 'o.attributed_affiliate_id', 'o.attributed_referral_id', 'o.attributed_flow_id', 'o.attributed_campaign_id',
                 'o.attributed_widget_id', 'o.attributed_message_id', 'm.source_type as msg_source', 'm.channel as msg_channel']);
         foreach ($rows as $r) {
             $key = match (true) {
@@ -200,16 +288,29 @@ final class MoneyGenerated
                 'widgets', 'recovered_carts' => 'web',
                 default => self::MESSAGE_CHANNELS[(string) ($r->msg_channel ?? '')] ?? 'other',
             };
-            yield ['amount' => Decimal::of((string) ($r->total_ws ?? '0')), 'module' => $key, 'source' => $source, 'channel' => $channel];
+            yield ['kind' => 'order', 'id' => (string) $r->id, 'number' => $r->number !== null ? (string) $r->number : null,
+                'contact_id' => $r->contact_id !== null ? (string) $r->contact_id : null, 'at' => self::iso($r->paid_at),
+                'amount' => Decimal::of((string) ($r->total_ws ?? '0')), 'module' => $key, 'source' => $source, 'channel' => $channel,
+                'conversation' => match ($key) {
+                    'ai_agent' => 'ai', 'inbox' => 'team', default => null,
+                }];
         }
 
         $won = DB::table('leads')->where('workspace_id', $ws)->where('stage', 'won')->whereNotNull('won_at')
             ->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc())
-            ->get(['origin', 'value_ws']);
+            ->get(['id', 'contact_id', 'won_at', 'origin', 'value_ws']);
         foreach ($won as $lead) {
-            yield ['amount' => Decimal::of((string) ($lead->value_ws ?? '0')), 'module' => self::LEAD_ORIGINS[(string) $lead->origin] ?? null, 'source' => null,
-                'channel' => self::LEAD_CHANNELS[(string) $lead->origin] ?? 'other'];
+            yield ['kind' => 'lead', 'id' => (string) $lead->id, 'number' => null, 'contact_id' => $lead->contact_id !== null ? (string) $lead->contact_id : null,
+                'at' => self::iso($lead->won_at), 'amount' => Decimal::of((string) ($lead->value_ws ?? '0')),
+                'module' => self::LEAD_ORIGINS[(string) $lead->origin] ?? null, 'source' => null,
+                'channel' => self::LEAD_CHANNELS[(string) $lead->origin] ?? 'other',
+                'conversation' => in_array((string) $lead->origin, self::CHAT_ORIGINS, true) ? 'leads' : null];
         }
+    }
+
+    private static function iso(mixed $value): ?string
+    {
+        return $value !== null ? CarbonImmutable::parse((string) $value, 'UTC')->toIso8601String() : null;
     }
 
     /**

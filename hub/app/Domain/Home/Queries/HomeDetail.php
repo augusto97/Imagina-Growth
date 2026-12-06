@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Home\Queries;
+
+use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Commerce\Models\Order;
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * «Abrir cada número» del Inicio (0.15.0, investigación de competencia #2): los chats o las ventas que forman una cifra,
+ * hasta 100, de lo más reciente a lo más viejo, con el total real. Las cifras de chats se abren con la bandeja y las de
+ * dinero con el perfil del cliente (y su último chat, si tiene).
+ *
+ * - Chats: `waiting` (esperan a una persona), `chats` (escribieron este mes), `attended` y `resolved_alone` (de la IA).
+ * - Ventas: `conversation_sales`, `ai_sales`, `team_sales` y `lead_sales` (desde conversaciones) y `generated` (todo el
+ *   dinero que generó la plataforma).
+ * - Periodo: `month` (el mes en curso), `today` o `away` («Mientras no estabas», desde la visita anterior).
+ */
+final class HomeDetail
+{
+    public const LIMIT = 100;
+
+    public const CHAT_METRICS = ['waiting', 'chats', 'attended', 'resolved_alone'];
+
+    public const SALES_METRICS = ['conversation_sales', 'ai_sales', 'team_sales', 'lead_sales', 'generated'];
+
+    public const PERIODS = ['month', 'today', 'away'];
+
+    private const SALES_SCOPE = ['conversation_sales' => 'conversations', 'ai_sales' => 'ai', 'team_sales' => 'team', 'lead_sales' => 'leads', 'generated' => 'generated'];
+
+    public function __construct(private readonly MoneyGenerated $money, private readonly AgentPerformance $performance) {}
+
+    /** @return array<string, mixed> */
+    public function handle(Workspace $workspace, User $user, string $metric, string $period, bool $showNames): array
+    {
+        $tz = (string) ($workspace->timezone ?: 'America/Bogota');
+        [$from, $to] = $this->period($workspace, $user, $period, $tz);
+        $base = ['metric' => $metric, 'period' => $period, 'from' => $from->toIso8601String(), 'currency' => (string) ($workspace->currency ?: 'COP')];
+
+        if (in_array($metric, self::CHAT_METRICS, true)) {
+            return $base + ['kind' => 'conversations'] + $this->conversations($workspace, $metric, $from, $to);
+        }
+        $list = $this->money->listSales($workspace, $from, $to, self::SALES_SCOPE[$metric] ?? 'conversations', self::LIMIT);
+        $contactIds = array_values(array_unique(array_filter(array_map(fn (array $r) => $r['contact_id'], $list['rows']))));
+        $names = $showNames ? HomeConversations::contactNames($contactIds) : [];
+        $chats = $this->lastConversations($workspace->id, $contactIds);
+        $rows = [];
+        foreach ($list['rows'] as $row) {
+            $contact = $row['contact_id'];
+            $rows[] = [
+                'kind' => $row['kind'],
+                'id' => ($row['kind'] === 'lead' ? Lead::ID_PREFIX : Order::ID_PREFIX).'_'.$row['id'],
+                'number' => $row['number'],
+                'amount' => $row['amount'],
+                'at' => $row['at'],
+                'by' => $row['by'],
+                'contact' => $contact !== null ? ['id' => Contact::ID_PREFIX.'_'.$contact, 'name' => $showNames ? ($names[$contact] ?? __('Sin nombre')) : null] : null,
+                'conversation_id' => $contact !== null && isset($chats[$contact]) ? Conversation::ID_PREFIX.'_'.$chats[$contact] : null,
+            ];
+        }
+
+        return $base + ['kind' => 'sales', 'total' => $list['total'], 'rows' => $rows];
+    }
+
+    /** @return array{0: CarbonImmutable, 1: CarbonImmutable} */
+    private function period(Workspace $workspace, User $user, string $period, string $tz): array
+    {
+        $now = CarbonImmutable::now($tz);
+        if ($period === 'today') {
+            return [$now->startOfDay(), $now->addSecond()];
+        }
+        if ($period === 'away') {
+            $away = DB::table('onboarding_user_states')->where('workspace_id', $workspace->id)->where('user_id', $user->getKey())->value('away_from');
+
+            return [$away !== null ? CarbonImmutable::parse((string) $away, 'UTC')->setTimezone($tz) : $now->startOfDay(), $now->addSecond()];
+        }
+
+        return MoneyGenerated::month($workspace);
+    }
+
+    /** @return array{total: int, rows: list<array<string, mixed>>} */
+    private function conversations(Workspace $workspace, string $metric, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $query = match ($metric) {
+            'waiting' => HomeConversations::waitingQuery($workspace->id, self::agentOn($workspace)),
+            'chats' => DB::table('conversations')->where('workspace_id', $workspace->id)->where('last_inbound_at', '>=', $from->utc()),
+            default => DB::table('conversations')->where('workspace_id', $workspace->id)
+                ->whereIn('id', $this->performance->conversations($from, $to)[$metric === 'attended' ? 'attended' : 'alone']),
+        };
+        $total = (clone $query)->count();
+        $rows = $query->leftJoin('channel_accounts as a', 'a.id', '=', 'conversations.channel_account_id')
+            ->orderByDesc('conversations.last_message_at')->limit(self::LIMIT)
+            ->get(['conversations.id', 'conversations.contact_id', 'conversations.status', 'conversations.ai_hold', 'conversations.last_message_at', 'conversations.awaiting_since', 'a.channel']);
+        $names = HomeConversations::contactNames($rows->pluck('contact_id')->filter()->map(fn ($v) => (string) $v)->values()->all());
+        $out = [];
+        foreach ($rows as $row) {
+            $out[] = [
+                'id' => Conversation::ID_PREFIX.'_'.$row->id,
+                'name' => $names[(string) $row->contact_id] ?? __('Sin nombre'),
+                'channel' => $row->channel !== null ? (string) $row->channel : null,
+                'status' => (string) $row->status,
+                'handoff' => $row->ai_hold === 'handoff',
+                'at' => HomeConversations::iso($row->last_message_at),
+                'waiting_since' => HomeConversations::iso($row->awaiting_since),
+            ];
+        }
+
+        return ['total' => $total, 'rows' => $out];
+    }
+
+    /**
+     * El chat más reciente de cada contacto (para abrir la conversación desde una venta).
+     *
+     * @param  list<string>  $contactIds
+     * @return array<string, string>
+     */
+    private function lastConversations(string $workspaceId, array $contactIds): array
+    {
+        if ($contactIds === []) {
+            return [];
+        }
+        $out = [];
+        foreach (DB::table('conversations')->where('workspace_id', $workspaceId)->whereIn('contact_id', $contactIds)->orderBy('last_message_at')->get(['id', 'contact_id']) as $row) {
+            $out[(string) $row->contact_id] = (string) $row->id;
+        }
+
+        return $out;
+    }
+
+    private static function agentOn(Workspace $workspace): bool
+    {
+        $settings = AgentSettings::current($workspace->id);
+
+        return $settings->enabled && $settings->default_mode !== 'off';
+    }
+}

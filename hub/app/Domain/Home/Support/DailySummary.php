@@ -1,0 +1,158 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Home\Support;
+
+use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Flows\Support\TemplateRef;
+use App\Domain\Home\Queries\HomeConversations;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
+use App\Domain\Intelligence\Insights\Money;
+use App\Domain\Messaging\Contracts\MessageDispatcher;
+use App\Domain\Messaging\Data\OutboundMessage;
+use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Notices\Models\NoticePreference;
+use App\Domain\Notices\Support\NoticePreferences;
+use App\Domain\Templates\Library\TemplateLibrary;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\RedisKey;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
+
+/**
+ * El resumen de cada mañana de las conversaciones (0.15.0, investigación de competencia #1, como el «morning briefing»
+ * del agente de Meta): desde las 7:00 en la zona del negocio, una vez al día, a cada dueño o administrador que lo tenga
+ * en «Mis avisos» (`daily_summary`: correo encendido de fábrica, WhatsApp si lo elige y tiene su número). Dice lo de
+ * las últimas 24 horas: chats que atendió la IA, cuántos resolvió sola, ventas desde conversaciones y quién espera a una
+ * persona, con el enlace al Inicio. Solo hechos calculados (principio 6) y sin datos de clientes: es un aviso interno
+ * con la plantilla de utilidad `team_alert`. Si no pasó nada, no sale.
+ */
+final class DailySummary
+{
+    public const HOUR = 7;
+
+    public function __construct(
+        private readonly AgentPerformance $performance,
+        private readonly MoneyGenerated $money,
+        private readonly MessageDispatcher $dispatcher,
+        private readonly CurrentWorkspace $current,
+    ) {}
+
+    /** @return int cuántos resúmenes salieron */
+    public function handle(Workspace $workspace, ?CarbonImmutable $now = null): int
+    {
+        $now ??= CarbonImmutable::now();
+        $tz = (string) ($workspace->timezone ?: 'America/Bogota');
+        $local = $now->setTimezone($tz);
+        if ($local->hour < self::HOUR) {
+            return 0;
+        }
+
+        return $this->current->run($workspace, function () use ($workspace, $local): int {
+            $facts = $this->facts($workspace, $local);
+            if ($facts === null) {
+                return 0;
+            }
+            $sent = 0;
+            $owners = $workspace->users()->wherePivotIn('role', [WorkspaceRole::Owner->value, WorkspaceRole::Admin->value])->get();
+            $saved = NoticePreference::query()->whereIn('user_id', $owners->pluck('id')->all())->get()->keyBy('user_id');
+            foreach ($owners as $user) {
+                $role = WorkspaceRole::tryFrom((string) $user->getRelationValue('pivot')?->getAttribute('role'));
+                $row = $saved->get($user->id);
+                $prefs = NoticePreferences::for((string) $user->id, $role, $row instanceof NoticePreference ? $row : null)['daily_summary'];
+                if (! $prefs['email'] && ! $prefs['whatsapp']) {
+                    continue;
+                }
+                if (! Cache::add(RedisKey::for($workspace->id, 'home:daily:'.$local->toDateString().':'.$user->id), 1, now()->addHours(30))) {
+                    continue;
+                }
+                $text = self::text($user, $facts, (string) ($workspace->currency ?: 'COP'));
+                $phone = $prefs['whatsapp'] ? NoticePreferences::phone((string) $user->id, $row instanceof NoticePreference ? $row : null) : null;
+                $sent += $this->send($workspace, $user, $prefs['email'] ? $user->email : null, $phone, $text, $local->toDateString()) ? 1 : 0;
+            }
+
+            return $sent;
+        });
+    }
+
+    /**
+     * Lo de las últimas 24 horas; null si no pasó nada que contar.
+     *
+     * @return array{attended: int, resolved_alone: int, sales_total: string, sales_orders: int, waiting: int}|null
+     */
+    public function facts(Workspace $workspace, CarbonImmutable $now): ?array
+    {
+        $from = $now->subDay();
+        $ai = $this->performance->conversations($from, $now);
+        $sales = $this->money->fromConversations($workspace, $from, $now);
+        $settings = AgentSettings::current($workspace->id);
+        $facts = [
+            'attended' => count($ai['attended']),
+            'resolved_alone' => count($ai['alone']),
+            'sales_total' => $sales['total'],
+            'sales_orders' => $sales['orders'],
+            'waiting' => HomeConversations::waitingQuery($workspace->id, $settings->enabled && $settings->default_mode !== 'off')->count(),
+        ];
+
+        return $facts['attended'] + $facts['sales_orders'] + $facts['waiting'] > 0 ? $facts : null;
+    }
+
+    /** @param array{attended: int, resolved_alone: int, sales_total: string, sales_orders: int, waiting: int} $facts */
+    public static function text(User $user, array $facts, string $currency): string
+    {
+        $parts = array_filter([
+            $facts['attended'] > 0 ? trans_choice('home.daily.attended', $facts['attended'], ['n' => $facts['attended'], 'alone' => $facts['resolved_alone']]) : null,
+            $facts['sales_orders'] > 0 ? trans_choice('home.daily.sales', $facts['sales_orders'], ['n' => $facts['sales_orders'], 'amount' => Money::format((float) $facts['sales_total'], $currency)]) : null,
+            $facts['waiting'] > 0 ? trans_choice('home.daily.waiting', $facts['waiting'], ['n' => $facts['waiting']]) : __('home.daily.nobody_waiting'),
+        ]);
+        $first = trim(explode(' ', trim((string) $user->name))[0]);
+
+        return __('home.daily.text', ['name' => $first !== '' ? ', '.$first : '', 'list' => implode('; ', $parts)]);
+    }
+
+    private function send(Workspace $workspace, User $user, ?string $email, ?string $phone, string $text, string $date): bool
+    {
+        $context = ['aviso' => [
+            'titulo' => __('home.daily.title'), 'resumen' => $text, 'detalle' => $text, 'texto' => $text,
+            'url' => rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId(),
+        ]];
+        if (is_string($phone) && $phone !== '') {
+            $template = TemplateRef::resolve($workspace->id, 'whatsapp', null, TemplateRef::TEAM_ALERT);
+            if ($template !== null && $this->dispatch($workspace, Channel::WhatsApp, $template, $context, $phone, "home_daily:{$user->id}:{$date}:wa")) {
+                return true;
+            }
+        }
+        if (! is_string($email) || $email === '') {
+            return false;
+        }
+        $template = TemplateRef::resolve($workspace->id, 'email', null, TemplateRef::TEAM_ALERT);
+        if ($template === null) {
+            TemplateLibrary::install($workspace, TemplateRef::TEAM_ALERT, copy: true);
+            $template = TemplateRef::resolve($workspace->id, 'email', null, TemplateRef::TEAM_ALERT);
+        }
+
+        return $template !== null && $this->dispatch($workspace, Channel::Email, $template, $context, $email, "home_daily:{$user->id}:{$date}:mail");
+    }
+
+    /** @param array<string, mixed> $context */
+    private function dispatch(Workspace $workspace, Channel $channel, string $template, array $context, string $to, string $key): bool
+    {
+        try {
+            return $this->dispatcher->dispatch(new OutboundMessage(
+                workspaceId: $workspace->id, contactId: null, channel: $channel, kind: MessageKind::Utility, sourceType: 'system',
+                templateId: $template, context: $context, idempotencyKey: $key, to: $to,
+            ))->sent();
+        } catch (Throwable $e) {
+            report($e);
+
+            return false;
+        }
+    }
+}

@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Home;
+
+use App\Domain\Home\Console\DailySummaryCommand;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * Inicio (docs/diseno/enfoque-v3.md §4): programa el resumen de cada mañana de las conversaciones (0.15.0).
+ */
+final class ModuleServiceProvider extends ServiceProvider
+{
+    public function boot(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->commands([DailySummaryCommand::class]);
+        }
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            // Cada hora; a cada negocio le sale desde las 7:00 de su zona, una vez al día por persona.
+            $schedule->command('igr:home:daily-summary')->hourlyAt(9)->withoutOverlapping()->onOneServer();
+        });
+    }
+}

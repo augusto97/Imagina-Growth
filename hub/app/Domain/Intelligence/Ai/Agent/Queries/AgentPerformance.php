@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,18 +24,48 @@ use Illuminate\Support\Facades\DB;
  */
 final class AgentPerformance
 {
+    /**
+     * Los chats que atendió la IA en el periodo (respondió, sugirió o pasó a una persona; sin «Pruébalo»), los que pasó
+     * a una persona y los que resolvió sola (atendidos y nunca pasados). Lo usan el «Resumen» del estudio y el Inicio
+     * (0.15.0: hoy, «Mientras no estabas» y el embudo del mes). Dentro del espacio de trabajo actual.
+     *
+     * @return array{attended: list<string>, handed: list<string>, alone: list<string>, replies: int}
+     */
+    public function conversations(CarbonImmutable $from, ?CarbonImmutable $to = null): array
+    {
+        $live = function () use ($from, $to) {
+            $q = AgentTurn::query()->where('is_test', false)->where('created_at', '>=', $from->utc());
+
+            return $to !== null ? $q->where('created_at', '<', $to->utc()) : $q;
+        };
+        $events = ConversationEvent::query()->where('kind', 'handoff')->where('actor', 'ai')->where('created_at', '>=', $from->utc());
+        if ($to !== null) {
+            $events->where('created_at', '<', $to->utc());
+        }
+        $attended = array_values(array_map('strval', $live()->whereNotNull('conversation_id')->whereIn('status', ['replied', 'handoff', 'suggested'])
+            ->distinct()->pluck('conversation_id')->all()));
+        $handed = array_values(array_unique(array_merge($events->pluck('conversation_id')->map(fn ($v) => (string) $v)->all(),
+            $live()->where('status', 'handoff')->whereNotNull('conversation_id')->distinct()->pluck('conversation_id')->map(fn ($v) => (string) $v)->all())));
+
+        return [
+            'attended' => $attended,
+            'handed' => $handed,
+            'alone' => array_values(array_diff($attended, $handed)),
+            'replies' => $live()->where('status', 'replied')->count(),
+        ];
+    }
+
     /** @return array<string, mixed> */
     public function handle(Workspace $workspace, int $days): array
     {
         $from = now()->subDays($days)->startOfDay();
         $live = fn () => AgentTurn::query()->where('is_test', false)->where('created_at', '>=', $from);
         $byStatus = $live()->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status')->map(fn ($v) => (int) $v)->all();
-        $attended = $live()->whereNotNull('conversation_id')->whereIn('status', ['replied', 'handoff', 'suggested'])->distinct()->pluck('conversation_id')->all();
-        $handed = ConversationEvent::query()->where('kind', 'handoff')->where('actor', 'ai')->where('created_at', '>=', $from)->get(['conversation_id', 'data']);
-        $handedIds = array_values(array_unique(array_merge($handed->pluck('conversation_id')->map(fn ($v) => (string) $v)->all(),
-            $live()->where('status', 'handoff')->whereNotNull('conversation_id')->distinct()->pluck('conversation_id')->map(fn ($v) => (string) $v)->all())));
-        $attendedIds = array_values(array_map('strval', $attended));
-        $alone = count(array_diff($attendedIds, $handedIds));
+        $chats = $this->conversations(CarbonImmutable::instance($from));
+        $attendedIds = $chats['attended'];
+        $handedIds = $chats['handed'];
+        $alone = count($chats['alone']);
+        $handed = ConversationEvent::query()->where('kind', 'handoff')->where('actor', 'ai')->where('created_at', '>=', $from)->get(['data']);
         $reasons = [];
         foreach ($handed as $e) {
             $reason = (string) ($e->data['reason'] ?? 'other');

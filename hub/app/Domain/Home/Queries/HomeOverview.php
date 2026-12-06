@@ -8,6 +8,7 @@ use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Home\Actions\DismissTodayItem;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Onboarding\Queries\OnboardingState;
@@ -37,6 +38,12 @@ use Throwable;
  *    una serie de 30 días para la minigráfica.
  * 6. `health`: los sitios que no están al día (solo si hay alguno).
  *
+ * Desde la 0.15.0 «Enfoque» (docs/diseno/enfoque-v3.md §4), la conversación que vende va primero (HomeConversations):
+ * `alerts` (lo que frena ventas), `conversations` (quién espera, lo que hizo la IA hoy, ventas desde conversaciones,
+ * el embudo del mes y el tiempo ahorrado), `away` («Mientras no estabas»), `agent_needs` («Tu agente necesita») y
+ * `first_week` («La primera semana de tu agente»). «Para hoy» deja descartar sugerencias por persona (`dismissible`) y
+ * las estrategias activas traen el cambio frente al mes anterior. Sin la bandeja en el plan, sin bloques de chats.
+ *
  * Lo caro (dinero, KPI, potencial, resultados) va en caché por espacio de trabajo con la versión de la ingesta y la
  * de las estrategias; lo que cambia a cada rato (conversaciones, contactos, recomendaciones, estados) se lee en vivo.
  */
@@ -56,6 +63,7 @@ final class HomeOverview
         private readonly MetricQueryRunner $metrics,
         private readonly OnboardingState $onboarding,
         private readonly SiteHealth $health,
+        private readonly HomeConversations $conversations,
     ) {}
 
     /** @return array<string, mixed> */
@@ -69,6 +77,8 @@ final class HomeOverview
         $potentials = $this->potential->forWorkspace($workspace);
         $setup = $this->onboarding->summary($workspace, $ctx, $user);
         $first = trim(explode(' ', trim((string) $user?->name))[0] ?? '');
+        $chats = $ctx->module('inbox');
+        $dismissed = DismissTodayItem::active($workspace, $user !== null ? (string) $user->getKey() : null);
 
         return [
             'workspace' => ['name' => $workspace->name, 'currency' => $currency, 'timezone' => $tz],
@@ -76,10 +86,15 @@ final class HomeOverview
             'period' => ['key' => 'month', 'from' => $results['month']['from'], 'to' => $results['month']['to']],
             'business_type' => $ctx->businessType(),
             'setup' => $setup,
+            'alerts' => $this->conversations->alerts($workspace, $ctx),
+            'conversations' => $chats ? $this->conversations->conversations($workspace, $ctx, $tz) : null,
+            'away' => $chats ? $this->conversations->away($workspace, $user, $tz) : null,
+            'agent_needs' => $chats && $ctx->module('ai_agent') ? $this->conversations->agentNeeds() : null,
+            'first_week' => $chats && $ctx->module('ai_agent') ? $this->conversations->firstWeek($workspace, $ctx) : null,
             'money' => $money,
             'potential' => $money['low'] ? $this->topPotential($ctx, $potentials) : null,
-            'today' => $this->today($workspace, $ctx, $setup, $potentials, $currency, $money['low']),
-            'strategies' => $this->strategies($ctx, $potentials, $results['strategies']),
+            'today' => $this->today($workspace, $ctx, $setup, $potentials, $currency, $money['low'], $dismissed),
+            'strategies' => $this->strategies($ctx, $potentials, $results['strategies'], $this->catalog->previousResults($ctx)['strategies']),
             'kpis' => $this->kpis($workspace, $ctx, $tz),
             'health' => $this->healthNotices($workspace),
         ];
@@ -150,9 +165,10 @@ final class HomeOverview
     /**
      * @param  array<string, mixed>  $setup
      * @param  array<string, array<string, mixed>|null>  $potentials
+     * @param  array<string, true>  $dismissed  lo que la persona descartó (DismissTodayItem)
      * @return list<array<string, mixed>>
      */
-    private function today(Workspace $workspace, StrategyContext $ctx, array $setup, array $potentials, string $currency, bool $lowMoney): array
+    private function today(Workspace $workspace, StrategyContext $ctx, array $setup, array $potentials, string $currency, bool $lowMoney, array $dismissed = []): array
     {
         $items = [];
         // Configuración pendiente: lo que bloquea todo lo demás va primero.
@@ -229,9 +245,10 @@ final class HomeOverview
         $out = [];
         foreach ($items as $item) {
             $strategy = $item['strategy'] ?? null;
-            if ($strategy !== null && isset($seen[$strategy])) {
+            if (($strategy !== null && isset($seen[$strategy])) || isset($dismissed[$item['key']])) {
                 continue;
             }
+            $item['dismissible'] = DismissTodayItem::dismissible((string) $item['key']);
             if ($strategy !== null) {
                 $seen[$strategy] = true;
             }
@@ -267,16 +284,25 @@ final class HomeOverview
     }
 
     /**
+     * Las activas, de la que más generó este mes a la que menos, con lo del mes anterior y el cambio (0.15.0,
+     * investigación de competencia #14).
+     *
      * @param  array<string, array<string, mixed>|null>  $potentials
      * @param  array<string, array<string, mixed>>  $results
+     * @param  array<string, array<string, mixed>>  $previous  los resultados del mes anterior
      * @return array{active: list<array<string, mixed>>, suggested: list<array<string, mixed>>}
      */
-    private function strategies(StrategyContext $ctx, array $potentials, array $results): array
+    private function strategies(StrategyContext $ctx, array $potentials, array $results, array $previous = []): array
     {
         $active = [];
         foreach (StrategyRegistry::all() as $definition) {
             if (in_array($this->catalog->evaluate($definition, $ctx)['status'], ['active', 'attention'], true)) {
-                $active[] = $this->catalog->present($definition, $ctx, $potentials, $results);
+                $now = (float) ($results[$definition->key]['revenue'] ?? 0);
+                $before = (float) ($previous[$definition->key]['revenue'] ?? 0);
+                $active[] = $this->catalog->present($definition, $ctx, $potentials, $results) + [
+                    'previous_revenue' => number_format($before, 2, '.', ''),
+                    'change_pct' => $before > 0 ? round(($now - $before) / $before * 100, 1) : null,
+                ];
             }
         }
         usort($active, fn (array $a, array $b) => (float) ($b['result']['revenue'] ?? 0) <=> (float) ($a['result']['revenue'] ?? 0));

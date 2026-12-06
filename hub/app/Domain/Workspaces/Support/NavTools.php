@@ -86,7 +86,7 @@ final class NavTools
         if ($workspaces->isEmpty()) {
             return [];
         }
-        $ids = $workspaces->map(fn (Workspace $w) => $w->id)->values()->all();
+        $ids = array_values($workspaces->map(fn (Workspace $w) => (string) $w->id)->all());
         $used = [];
 
         $parts = [

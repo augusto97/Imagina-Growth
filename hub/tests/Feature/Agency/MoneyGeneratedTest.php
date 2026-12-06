@@ -147,3 +147,37 @@ it('el panel muestra dinero, cambio, salud, hallazgos críticos y facturación p
         ->and($res->json('totals.critical_insights'))->toBe(1)
         ->and((float) $res->json('totals.money_by_currency.COP'))->toBe(570000.0 + 777777.0);
 });
+
+/*
+ * 0.15.0: ventas desde conversaciones (la métrica que guía, inteligencia.md §2.6): lo que cerró la IA, lo que cerró el
+ * equipo desde la bandeja y los clientes ganados que llegaron por un chat; cada venta una vez y con la misma regla.
+ */
+it('las ventas desde conversaciones: la IA, el equipo y los leads ganados por chat, sin contar dos veces', function () {
+    $lead = fn (string $origin, int $value) => DB::table('leads')->insert(['id' => agencyUlid(), 'workspace_id' => $this->w->a->id, 'contact_id' => agencyUlid(),
+        'origin' => $origin, 'stage' => 'won', 'won_at' => now(), 'value_ws' => $value, 'created_at' => now(), 'updated_at' => now()]);
+    $lead('whatsapp', 90000);
+    $lead('form', 15000);                                                                  // ganado por la web: no es de un chat
+    [$from, $to] = MoneyGenerated::month($this->w->a);
+    $money = app(MoneyGenerated::class);
+    $c = $money->fromConversations($this->w->a, $from, $to);
+
+    expect($c['total'])->toBe('190000.00')
+        ->and($c['orders'])->toBe(3)
+        ->and($c['ai'])->toBe(['revenue' => '70000.00', 'orders' => 1])
+        ->and($c['team'])->toBe(['revenue' => '30000.00', 'orders' => 1])
+        ->and($c['leads'])->toBe(['revenue' => '90000.00', 'orders' => 1])
+        ->and((float) $c['store_total'])->toBe(1175000.0)
+        ->and($c['share_pct'])->toBe(16.2)
+        ->and($c['window_days'])->toBe(5);
+
+    // El pedido con afiliado y flujo, el de campaña y el del otro cliente no cuentan aquí.
+    $list = $money->listSales($this->w->a, $from, $to, 'conversations');
+    expect($list['total'])->toBe(3)
+        ->and(collect($list['rows'])->pluck('by')->sort()->values()->all())->toBe(['ai', 'leads', 'team'])
+        ->and($money->listSales($this->w->a, $from, $to, 'ai')['total'])->toBe(1)
+        ->and($money->listSales($this->w->a, $from, $to, 'generated')['total'])->toBe(10);
+
+    // La ventana de atribución propia del espacio de trabajo se dice tal cual («Cómo lo contamos»).
+    $this->w->a->forceFill(['settings' => ['attribution' => ['click_days' => 3]]])->save();
+    expect($money->fromConversations($this->w->a->fresh(), $from, $to)['window_days'])->toBe(3);
+});

@@ -96,4 +96,14 @@ return [
             'action' => 'Ver la recomendación',
         ],
     ],
+
+    // 0.15.0: el resumen de cada mañana de tus conversaciones (Home\Support\DailySummary), por correo o WhatsApp.
+    'daily' => [
+        'title' => 'Tus conversaciones de ayer a hoy',
+        'text' => 'Buenos días:name. En las últimas 24 horas: :list. Míralo en tu Inicio.',
+        'attended' => '{1} la IA atendió 1 chat (resolvió sola :alone)|[2,*] la IA atendió :n chats y resolvió sola :alone',
+        'sales' => '{1} 1 venta desde conversaciones por :amount|[2,*] :n ventas desde conversaciones por :amount',
+        'waiting' => '{1} 1 chat espera a una persona|[2,*] :n chats esperan a una persona',
+        'nobody_waiting' => 'nadie espera respuesta',
+    ],
 ];

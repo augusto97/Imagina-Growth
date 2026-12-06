@@ -19,10 +19,13 @@ use App\Domain\Workspaces\Models\Workspace;
  *   navegador, si la plataforma tiene las llaves) y `whatsapp` (plantilla `team_alert` aprobada).
  * - `scope` (solo citas y leads): `all` = de todo el negocio (dueños y administradores), `mine` = solo lo asignado a
  *   la persona. Un rol que no es dueño ni administrador siempre recibe solo lo suyo.
+ * - `daily_summary` (0.15.0): el resumen de cada mañana de tus conversaciones («Mientras no estabas»: lo que atendió
+ *   la IA, lo que resolvió sola, las ventas y quién espera), por correo o WhatsApp (Home\Support\DailySummary). Llega
+ *   a dueños y administradores; por correo, encendido de fábrica.
  */
 final class NoticePreferences
 {
-    public const GROUPS = ['appointments', 'leads', 'conversations', 'connections'];
+    public const GROUPS = ['appointments', 'leads', 'conversations', 'connections', 'daily_summary'];
 
     /** @var array<string, list<string>> canales que tiene cada grupo */
     public const CHANNELS = [
@@ -32,6 +35,7 @@ final class NoticePreferences
         // la bandeja con estas mismas preferencias (InboxAlerts). WhatsApp y correo, para no perder un chat que espera.
         'conversations' => ['in_app', 'push', 'email', 'whatsapp'],
         'connections' => ['in_app'],
+        'daily_summary' => ['email', 'whatsapp'],
     ];
 
     /** Grupos que pueden ser de todo el negocio o solo de lo asignado. */
@@ -48,6 +52,7 @@ final class NoticePreferences
             // `all`: también los chats sin asignar (los mensajes nuevos y los que la IA pasa sin dueño).
             'conversations' => ['in_app' => true, 'push' => true, 'email' => false, 'whatsapp' => false, 'scope' => $manager ? 'all' : 'mine'],
             'connections' => ['in_app' => $manager],
+            'daily_summary' => ['email' => $manager, 'whatsapp' => false],
         ];
     }
 
