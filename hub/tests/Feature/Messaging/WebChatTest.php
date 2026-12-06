@@ -22,6 +22,7 @@ use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Sites\Models\Site;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -269,6 +270,48 @@ it('aislamiento: el token y la conversación de un espacio de trabajo no se ven 
     expect(collect($this->actingAs($otherOwner)->getJson("/api/w/{$otherWs->publicId()}/inbox/conversations")->json('data'))->pluck('id')->all())->not->toContain($conversation->publicId())
         ->and(app(CurrentWorkspace::class)->run($otherWs, fn () => ChannelAccount::query()->where('provider', 'web')->count()))->toBe(0)
         ->and(WebChatPresence::lastSeen($otherWs->id, $conversation->id))->toBeNull();
+});
+
+it('la bandeja da la conversación de WhatsApp del visitante («Seguir por WhatsApp») en una consulta y solo de su espacio de trabajo', function () {
+    $ana = webChatConversation($this, webChatSend($this, 'Hola, soy Ana')->assertCreated()->json('chat_token'));
+    $luis = webChatConversation($this, webChatSend($this, 'Hola, soy Luis', ['aid' => 'aid-visita-0002'])->assertCreated()->json('chat_token'));
+    $pedro = webChatConversation($this, webChatSend($this, 'Hola, soy Pedro', ['aid' => 'aid-visita-0003'])->assertCreated()->json('chat_token'));
+    $wa = fn (string $wsId, string $external) => ChannelAccount::query()->create(['workspace_id' => $wsId, 'channel' => 'whatsapp', 'provider' => 'imagina_whats',
+        'display_name' => 'Ventas', 'status' => 'active', 'external_id' => $external, 'identity' => '+57310555000'.$external]);
+    $chat = function (string $wsId, ChannelAccount $account, string $contactId, CarbonInterface $at): Conversation {
+        $c = Conversation::query()->create(['workspace_id' => $wsId, 'channel_account_id' => $account->id, 'contact_id' => $contactId, 'status' => 'open']);
+        $c->forceFill(['last_message_at' => $at])->save();
+
+        return $c;
+    };
+    [$anaWa, $luisWa] = ($this->in)(function () use ($wa, $chat, $ana, $luis) {
+        $ventas = $wa($this->ws->id, '7');
+        // Ana escribió por dos números: gana la conversación más reciente.
+        $chat($this->ws->id, $wa($this->ws->id, '8'), $ana->contact_id, now()->subDays(20));
+
+        return [$chat($this->ws->id, $ventas, $ana->contact_id, now()->subDay()), $chat($this->ws->id, $ventas, $luis->contact_id, now()->subHours(2))];
+    });
+    // Otro espacio de trabajo con una conversación de WhatsApp que apunta (a la fuerza) al contacto de Pedro: no se ve.
+    $otherWs = $this->workspaceFor($this->userWith2fa(), 'Ferretería Dos');
+    app(CurrentWorkspace::class)->run($otherWs, fn () => $chat($otherWs->id, $wa($otherWs->id, '9'), $pedro->contact_id, now()));
+
+    $lookups = 0;
+    DB::listen(function ($q) use (&$lookups) {
+        if (str_starts_with($q->sql, 'select `id`, `contact_id` from `conversations`') && in_array('whatsapp', $q->bindings, true)) {
+            $lookups++;
+        }
+    });
+    $rows = collect($this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations?channel=web")->assertOk()->json('data'))->keyBy('id');
+    expect($rows)->toHaveCount(3)
+        ->and($rows[$ana->publicId()]['visitor']['whatsapp_conversation_id'])->toBe($anaWa->publicId())
+        ->and($rows[$luis->publicId()]['visitor']['whatsapp_conversation_id'])->toBe($luisWa->publicId())
+        ->and($rows[$pedro->publicId()]['visitor']['whatsapp_conversation_id'])->toBeNull()
+        ->and($lookups)->toBe(1);
+
+    $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$ana->publicId()}")->assertOk()->assertJsonPath('visitor.whatsapp_conversation_id', $anaWa->publicId());
+    $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$pedro->publicId()}")->assertOk()->assertJsonPath('visitor.whatsapp_conversation_id', null);
+    // Una conversación de WhatsApp no trae `visitor`.
+    $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$anaWa->publicId()}")->assertOk()->assertJsonPath('visitor', null);
 });
 
 it('límites: 8 mensajes por navegador al minuto, 40 consultas y 8 envíos de datos; 300 mensajes al día por chat', function () {

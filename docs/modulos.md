@@ -679,7 +679,8 @@
   el del navegador conocido o un **«Visitante de la web · ciudad»** nuevo, que pasa a tener nombre, correo o WhatsApp
   cuando los deja en el chat (se unen solo si no son de otro contacto; si lo son, quedan en ese contacto y la fusión la
   decide el equipo). Cada conversación trae `visitor`: si está en la página ahora (consultó hace menos de 30 s), cuándo
-  se le vio, la página que mira (título y URL sin consulta) y de dónde llegó (el canal de su última visita). Lo enviado
+  se le vio, la página que mira (título y URL sin consulta), de dónde llegó (el canal de su última visita) y su
+  conversación de WhatsApp si ya tiene una (`whatsapp_conversation_id`, para «Seguir por WhatsApp» en el perfil). Lo enviado
   pasa a entregado cuando el navegador lo recoge y a leído cuando lo ve con el chat abierto. El visitante ve el nombre
   del agente o el nombre de pila de quien tomó el chat. El agente sabe que está en la web y qué página mira, pide el
   número del pedido con el correo o el teléfono para consultarlo y responde como máximo 60 veces por hora en cada

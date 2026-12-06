@@ -141,23 +141,31 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   o el del negocio; `whatsapp_number`, el del canal de WhatsApp del negocio (o el de su perfil) si el widget lo ofrece.
 - `design` en `widgets.json`: las llaves de siempre (`layout`, `position`, `display`, `bg`, `text`, `accent`,
   `accent_text`, `image`, `image_layout`) más `color`; `accent` es el mismo `color`. Se guarda solo `{color, position}`.
-- **Versión del plugin:** el paquete `igr-w-chat.js` llega con el plugin **0.1.6** (`PluginRelease::WEB_CHAT_MIN`).
-  `widgets.json` no incluye `web_chat` para un sitio con un plugin anterior o sin versión informada (la caché de
-  `widgets.json` lleva la versión en la clave), y el editor y la estrategia avisan «Actualiza el plugin del sitio a la
-  0.1.6». El editor lo lee de `GET onsite/options` → `web_chat: { "min_plugin": "0.1.6", "outdated_sites": [{ "id":
-  "site_…", "name": "tienda.co", "plugin_version": "0.1.5" | null }] }` (sitios conectados o degradados); la estrategia
-  queda en `attention` con el problema `plugin_outdated` (su arreglo lleva a `sitios`).
+- **Versión del plugin:** el paquete `igr-w-chat.js` llega con el plugin **0.1.6**. `widgets.json` no incluye
+  `web_chat` para un sitio con un plugin anterior (la versión que informa el sitio), y el editor y la estrategia avisan
+  «Actualiza el plugin del sitio a la 0.1.6». Para el editor, `GET onsite/options` trae
+  `"web_chat": { "min_plugin": "0.1.6", "outdated_sites": [{ "id", "name", "plugin_version" | null }] }` (los sitios
+  conectados con un plugin anterior; el editor solo cuenta el sitio del widget si tiene uno).
 - `StrategyRegistry`: `web_chat` («Atiende en tu web con tu agente»), grupo `attention`, `both`, requisitos: un sitio
   conectado y la bandeja; recomendado con el agente prendido (sin agente, responde el equipo). Activar crea el widget
   desde la plantilla y lo prende; pausar lo pausa. Bloque nuevo en `PendingSteps` con la pantalla `onsite` (el plugin
   desactualizado es su paso pendiente).
+- Lo que fijó el hub: el mínimo es `PluginRelease::WEB_CHAT_MIN`; un sitio que no ha informado su versión cuenta como
+  anterior; la caché de `widgets.json` lleva la versión en la clave; `outdated_sites` incluye los sitios conectados o
+  degradados (`id` es el id público del sitio) y la estrategia queda en `attention` con el problema `plugin_outdated`
+  (su arreglo lleva a `sitios`).
 
 ### 3.6 Bandeja (API de la SPA)
 - `InboxQuery::accounts()` y los filtros incluyen `web`.
 - Cada conversación web trae `visitor`: `{ "online": true, "last_seen_at": "…", "page": { "url": "…", "title": "…" },
-  "source": "Google orgánico" | null }` (`online` = consultó hace menos de 30 s); en los demás canales, `visitor: null`.
-  Además `no_window: true`, `window_open: true` y `window_expires_at: null`.
+  "source": "Google orgánico" | null, "whatsapp_conversation_id": "cnv_…" | null }` (`online` = consultó hace menos de
+  30 s; `whatsapp_conversation_id`, opcional: la conversación de WhatsApp del mismo contacto si existe, la que abre
+  «Seguir por WhatsApp» en el perfil del chat; sin ella, el perfil solo dice que tiene WhatsApp en su ficha). La SPA
+  solo enlaza la página si es http(s).
 - `composer`: como Messenger e Instagram (texto libre, sin plantillas, sin ventana).
+- En los demás canales, `visitor: null`. Una conversación web trae además `no_window: true`, `window_open: true` y
+  `window_expires_at: null`. `whatsapp_conversation_id` sale con una sola consulta por lista (del mismo espacio de
+  trabajo; si el contacto tiene varias, la más reciente).
 
 ## 4. Endpoints públicos (navegador → hub)
 
