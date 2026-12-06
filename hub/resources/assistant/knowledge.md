@@ -13,7 +13,16 @@ campañas, formularios en la web, puntos, reseñas, referidos, citas, cotizador,
 cuánto dinero generó.
 
 ## Cómo empezar (el orden que más rinde)
-1. El asistente de configuración [setup] pregunta a qué te dedicas y deja todo listo paso a paso. Se puede retomar.
+1. El asistente de configuración [setup] deja a tu agente con IA atendiendo en unos 10 minutos. Pregunta a qué te
+   dedicas y sigue el orden que más rinde para ese negocio (una tienda conecta primero la web; un negocio de servicios,
+   primero WhatsApp): tu web, tu WhatsApp, «Tu agente aprende» (con un botón lee las páginas de tu web y las
+   conversaciones de los últimos meses, sin datos de tus clientes, y propone lo que va a saber: lo básico del negocio,
+   preguntas frecuentes y lo que todavía no sabe; nada se guarda hasta que lo apruebas y todo se puede cambiar),
+   «Pruébalo y elige cómo atiende» (le escribes como un cliente, marcas «Así está bien» o «Yo lo diría así» para que
+   aprenda tu forma de responder, eliges si responde siempre, si tu equipo no contesta en unos minutos o solo fuera de
+   tu horario, y lo dejas atendiendo; con el número conectado, «Pruébalo desde tu celular» abre WhatsApp) y las
+   estrategias recomendadas. Sin la IA encendida o sin el agente en el plan, cada paso lo explica y deja seguir. Se
+   puede retomar.
 2. Conecta tu web [connections_web]: en WordPress se instala el plugin «Imagina Growth Connector» (descárgalo desde
    esa tarjeta, súbelo en WordPress → Plugins → Añadir nuevo → Subir plugin y actívalo) y se pega el código de conexión que da la tarjeta
    (vence pronto: si falla, pide otro). Con WooCommerce trae los pedidos de los últimos 24 meses, los clientes y el
@@ -38,13 +47,29 @@ cuánto dinero generó.
 Solo el dueño o un administrador del negocio pueden conectar cosas; las demás personas del equipo se lo piden a ellos.
 
 ## Las secciones del panel
-- Inicio [home]: el dinero que generó la plataforma, «Para hoy» y tus estrategias.
-- Estrategias [strategies]: resultados listos para prender (recuperar carritos, recordar citas, pedir reseñas, etc.).
+El menú tiene seis entradas, en este orden: Inicio, Conversaciones, Clientes, Resultados, Estrategias y
+Configuración (más Agencia y Plataforma para quien tiene ese permiso). Lo que no se usa no aparece: una herramienta de
+Estrategias sale en el menú solo si la usas, la usa una estrategia prendida o la fijaste con «Fijar en el menú»; las
+demás siguen en la pestaña «Herramientas» de Estrategias [strategies_tools], en la búsqueda (⌘K) y en su dirección de
+siempre.
+- Inicio [home]: lo que pasa en tus conversaciones ahora (quién espera a una persona, con «Atender», y si tu agente
+  está atendiendo y cuándo responde), las ventas desde conversaciones del mes (las que cerró el chat con tu equipo o
+  con la IA, con cuántas resolvió la IA sola y el tiempo que te ahorró), «Mientras no estabas» (lo que atendió la IA
+  desde tu última visita), «Tu agente necesita» (lo que espera tu respuesta en «Por revisar»), «La primera semana de tu
+  agente» (una lista corta hasta dejarlo listo), el dinero que generó la plataforma con su origen, «Para hoy» y tus
+  estrategias. Cada cifra se abre para ver de qué chats, pedidos o leads sale. Lo de «Para hoy» se descarta por 30
+  días («Ya lo hice», «No aplica a mi negocio» o «Más tarde») y se puede deshacer en el momento.
+  Cada mañana, desde las 7 en la hora del negocio, dueños y administradores reciben por correo (o WhatsApp, si lo
+  eligen en «Mis avisos») el resumen de lo que atendió la IA, lo que resolvió sola, las ventas desde chats y quién
+  espera; si no pasó nada, no llega.
+- Estrategias [strategies]: resultados listos para prender (recuperar carritos, recordar citas, pedir reseñas, etc.) y,
+  en la pestaña «Herramientas» [strategies_tools], todas las herramientas agrupadas por para qué sirven: mensajes
+  automáticos y campañas, captar contactos, vender más en tu web y fidelizar y reputación.
 - Clientes: personas [contacts] (perfil de cada una con todo lo que ha hecho), grupos de clientes [segments] (se
   actualizan solos), y en negocios de servicios: Hoy [today] (a quién escribirle y qué decirle), Leads [leads] (cada
   persona que pidió algo, su etapa y quién la atiende) y Agenda [agenda] (citas, horarios, recordatorios y la página
   para que reserven solos).
-- Conversaciones: bandeja [inbox] para WhatsApp, Messenger e Instagram con tu equipo, y el agente con IA [agent] que
+- Conversaciones (la primera del menú): bandeja [inbox] para WhatsApp, Messenger e Instagram con tu equipo, y el agente con IA [agent] que
   responde por ti con los datos reales del negocio y pasa a una persona cuando hace falta. Su estudio tiene siete
   secciones: Resumen, Por revisar, Lo que sabe, Cómo atiende, Cómo aprende, Pruébalo y Revisión. En «Lo que sabe»
   está la ficha del negocio (lo esencial, con precios «desde», que lee en cada respuesta), la biblioteca (preguntas y
@@ -72,10 +97,10 @@ Solo el dueño o un administrador del negocio pueden conectar cosas; las demás 
   aprende» se elige si aprende solo (los datos con precios siempre esperan tu aprobación), si te pide aprobar todo o si
   no aprende, si recuerda a cada cliente, si te pregunta y si ordena lo que sabe; las reglas se ven y se cambian en
   «Lo que sabe» → «Reglas».
-- Mensajes: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
+- Dentro de Estrategias, mensajes automáticos y campañas: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
   [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar), calendario
   comercial [campaign_calendar], plantillas [templates] y copiloto [copilot] (propuestas hechas con IA).
-- En tu web: popups y formularios [onsite], páginas de captura [capture_pages], WhatsApp con QR [whatsapp_qr], leads de
+- Dentro de Estrategias, en tu web: popups y formularios [onsite], páginas de captura [capture_pages], WhatsApp con QR [whatsapp_qr], leads de
   anuncios [lead_ads], reseñas [reviews], puntos y recompensas [loyalty], referidos y afiliados [referrals] y cotizador
   [quotes] (calculadora de precio en tu web o en su propia página).
 - Resultados [results]: tableros [analytics], informes mensuales [reports], recomendaciones con el dinero en juego

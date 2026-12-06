@@ -3,6 +3,7 @@
     "setup": "configurar",
     "strategies": "estrategias",
     "strategy": "estrategias/{ref}",
+    "strategies_tools": "estrategias?vista=herramientas",
     "connections": "conexiones",
     "connections_web": "conexiones?tarjeta=web",
     "connections_capture": "conexiones?tarjeta=capture",
