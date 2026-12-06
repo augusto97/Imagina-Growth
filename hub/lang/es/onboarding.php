@@ -27,4 +27,44 @@ return [
         'week_services' => 'Esta semana: verás los primeros contactos respondidos al instante y las primeras citas.',
         'month' => 'Este mes: el Inicio te muestra cuánto dinero generó la plataforma, estrategia por estrategia.',
     ],
+
+    /*
+     * 0.15.0 «Tu agente aprende» y «Pruébalo»: plantillas del agente por oficio (lo que cambia son el tono, las
+     * habilidades y las instrucciones), lo que pregunta cuando no encontró un tema y las preguntas de práctica.
+     */
+    'agent_templates' => [
+        'seller' => [
+            'name' => 'Vendedor',
+            'description' => 'Ayuda a elegir, dice precio y disponibilidad y deja el pedido listo para pagar.',
+            'instructions' => 'Ayuda a elegir con preguntas cortas. Da precios y disponibilidad solo con lo que consultes en la tienda. Cuando la persona esté lista, arma el carrito o el enlace para pagar. Si pide algo que no vendemos, dilo con amabilidad y ofrece lo más parecido.',
+        ],
+        'receptionist' => [
+            'name' => 'Recepcionista',
+            'description' => 'Resuelve dudas de servicios y horarios y agenda la cita en el chat.',
+            'instructions' => 'Responde dudas de servicios, horarios y precios con lo que sabes y ofrece agendar la cita. Confirma el día y la hora antes de despedirte. Si es una urgencia o una queja, pasa el chat al equipo.',
+        ],
+        'advisor' => [
+            'name' => 'Asesor comercial',
+            'description' => 'Entiende qué necesita la persona, explica cómo trabajas y pasa al equipo a quien quiere avanzar.',
+            'instructions' => 'Entiende qué necesita la persona con pocas preguntas, una a la vez. Explica cómo trabajamos con lo que sabes, sin prometer plazos ni precios que no estén escritos. Cuando haya interés real, toma sus datos o pasa el chat al equipo para cerrar.',
+        ],
+        'support' => [
+            'name' => 'Atención al cliente',
+            'description' => 'Atiende dudas de pedidos, envíos, cambios y pagos con calma.',
+            'instructions' => 'Responde con calma dudas de pedidos, envíos, cambios y pagos con lo que sabes. Si no lo sabes o la persona está molesta, discúlpate y pasa el chat al equipo.',
+        ],
+    ],
+    'agent_ask' => [
+        'about' => '¿Cómo le explicarías a un cliente nuevo qué es tu negocio en dos frases?',
+        'offer' => '¿Qué vendes o qué servicios das, y desde qué precio?',
+        'shipping' => '¿A dónde envías, cuánto cuesta el envío y cuánto tarda?',
+        'hours' => '¿Cuál es tu horario de atención?',
+        'contact' => '¿Dónde te encuentran (dirección, ciudad o si es solo en línea)?',
+        'payment_methods' => '¿Qué medios de pago recibes?',
+        'returns' => '¿Cómo funcionan los cambios y las devoluciones?',
+    ],
+    'agent_practice' => [
+        'store' => ['¿Hacen envíos a mi ciudad y cuánto se demora?', '¿Qué medios de pago reciben?', 'Busco un regalo, ¿qué me recomiendas?'],
+        'services' => ['¿Cuánto cuesta y qué incluye?', '¿Qué horarios tienen esta semana?', '¿Dónde quedan?'],
+    ],
 ];

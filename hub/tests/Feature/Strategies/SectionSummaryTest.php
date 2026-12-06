@@ -153,7 +153,7 @@ it('el asistente sin tienda aprende contactos, citas y de dónde llegan; sin web
             'origin' => $origin, 'created_at' => now(), 'updated_at' => now()]);
     }
     $res = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/onboarding")->assertOk()->json();
-    $learned = collect($res['steps'])->firstWhere('key', 'history')['learned'];
+    $learned = collect($res['steps'])->firstWhere('key', 'connect')['learned'];
     expect($learned)->toMatchArray(['contacts' => 1, 'leads' => 3, 'orders' => 0, 'top_products' => []])
         ->and($learned['sources'][0])->toBe(['origin' => 'form', 'label' => 'Formularios de tu web', 'count' => 2]);
 

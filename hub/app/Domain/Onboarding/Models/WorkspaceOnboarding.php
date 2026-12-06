@@ -26,7 +26,11 @@ class WorkspaceOnboarding extends Model
 
     public const BUSINESS_TYPES = ['store', 'services', 'both'];
 
-    public const STEPS = ['business', 'connect', 'history', 'channels', 'strategies', 'done'];
+    /**
+     * Pasos del asistente (0.15.0: el agente aprende y se prueba antes de las estrategias). `history` es de antes: el
+     * historial ahora va dentro de `connect` y un `current_step = history` guardado se lee como `connect`.
+     */
+    public const STEPS = ['business', 'connect', 'history', 'channels', 'agent', 'try', 'strategies', 'done'];
 
     protected $table = 'workspace_onboarding';
 

@@ -7,6 +7,7 @@ namespace App\Domain\Knowledge\Http;
 use App\Domain\Intelligence\Ai\Agent\Actions\RetireKnowledge;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Knowledge\Actions\SaveAgentProfile;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Models\KnowledgeChunk;
@@ -14,10 +15,8 @@ use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Knowledge\Support\KnowledgeFailure;
 use App\Domain\Knowledge\Support\KnowledgeLimits;
-use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Domain\Knowledge\Support\SitemapReader;
 use App\Domain\Sites\Models\Site;
-use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Net\SafeUrl;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -82,32 +81,16 @@ final class KnowledgeController
         return ['state' => $state, 'ready' => $ready, 'total' => $total];
     }
 
-    public function updateProfile(Request $request, RecordAuditLog $audit): JsonResponse
+    public function updateProfile(Request $request, SaveAgentProfile $save): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
-        $ws = $this->current->get();
         $data = $request->validate([
             'scope' => ['nullable', 'string', 'max:500'],
             'profile' => ['present', 'array'],
             'profile.*' => ['nullable', 'string', 'max:30000'],
         ], ['profile.*.max' => __('Cada parte de la ficha puede tener hasta 30.000 caracteres.')]);
-        $profile = [];
-        foreach (AgentSettings::PROFILE_KEYS as $key) {
-            $profile[$key] = trim((string) ($data['profile'][$key] ?? ''));
-        }
-        $words = KnowledgeText::wordCount(implode("\n", $profile));
-        if ($words > KnowledgeLimits::profileWords()) {
-            throw ValidationException::withMessages(['profile' => __('La ficha tiene :n palabras y el máximo es :max. Pasa lo largo a la biblioteca: el agente lo busca solo cuando hace falta.',
-                ['n' => number_format($words, 0, ',', '.'), 'max' => number_format(KnowledgeLimits::profileWords(), 0, ',', '.')])]);
-        }
-        $settings = AgentSettings::current($ws->id);
-        $before = self::profile($settings);
-        $settings->fill(['workspace_id' => $ws->id, 'profile' => $profile, 'updated_by' => $request->user()?->getAuthIdentifier()]);
-        if (array_key_exists('scope', $data)) {
-            $settings->scope = $data['scope'];
-        }
-        $settings->save();
-        $audit->handle('agent.profile_updated', null, ['before' => ['words' => $before['words']], 'after' => ['words' => $words]], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
+        $settings = $save->handle($this->current->get(), (array) $data['profile'], (string) $request->user()?->getAuthIdentifier(),
+            scope: isset($data['scope']) ? (string) $data['scope'] : null, scopeGiven: array_key_exists('scope', $data));
 
         return response()->json(['profile' => self::profile($settings)]);
     }

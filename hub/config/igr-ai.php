@@ -129,6 +129,14 @@ $config['features'] += [
 ];
 
 /*
+ * «Tu agente aprende» (0.15.0, docs/diseno/enfoque-v3.md §5): en la primera vez lee la web conectada y los chats de
+ * WhatsApp y propone la ficha y las preguntas frecuentes (`agent_setup`, del grupo principal: mucho texto, una vez).
+ */
+$config['features'] += [
+    'agent_setup' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'medium', 'max_tokens' => 5000],
+];
+
+/*
  * Aprendizaje del agente (0.12.0): cuántas lecciones activas van en sus instrucciones, cuántas veces al día por espacio de
  * trabajo se le pregunta a la IA qué aprender y cuántos segundos espera la memoria a que termine la conversación.
  */

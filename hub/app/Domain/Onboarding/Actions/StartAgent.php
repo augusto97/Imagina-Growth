@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Onboarding\Actions;
+
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
+
+/**
+ * «Elige cómo atiende» (0.15.0, último paso de «Pruébalo»): el agente queda prendido en automático y responde siempre,
+ * si nadie del equipo responde a tiempo o solo fuera del horario (`AgentSettings::WHEN`). Lo demás de «Cuándo atiende»
+ * (espera, a quién) queda como estaba. Auditoría `agent.started`.
+ */
+final class StartAgent
+{
+    public function __construct(private readonly RecordAuditLog $audit) {}
+
+    public function handle(Workspace $workspace, string $when, ?string $userId): AgentSettings
+    {
+        $settings = AgentSettings::current($workspace->id);
+        $before = ['enabled' => (bool) $settings->enabled, 'mode' => $settings->default_mode, 'when' => $settings->attentionRules()['when']];
+        $attention = array_replace($settings->attentionRules(), ['when' => in_array($when, AgentSettings::WHEN, true) ? $when : 'always']);
+        $settings->fill([
+            'workspace_id' => $workspace->id, 'enabled' => true, 'default_mode' => 'auto',
+            'attention' => (new AgentSettings(['attention' => $attention]))->attentionRules(), 'updated_by' => $userId,
+        ]);
+        $settings->save();
+        $this->audit->handle('agent.started', null, ['before' => $before, 'after' => ['enabled' => true, 'mode' => 'auto', 'when' => $attention['when']]], $workspace->id, null, $userId);
+
+        return $settings;
+    }
+}

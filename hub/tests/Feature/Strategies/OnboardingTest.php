@@ -35,9 +35,10 @@ it('un espacio de trabajo nuevo empieza por el negocio, con lo demás pendiente'
         'current_step' => 'business', 'welcome_seen' => false])
         ->and(array_column($res['verticals'], 'key'))->toBe(['store', 'professional', 'health', 'education', 'real_estate', 'hospitality', 'automotive', 'b2b', 'other'])
         ->and($res['verticals'][2])->toMatchArray(['key' => 'health', 'name' => 'Salud y bienestar', 'business_type' => 'services'])
-        ->and(array_column($res['steps'], 'key'))->toBe(['business', 'connect', 'history', 'channels', 'strategies', 'done'])
-        ->and(array_column($res['steps'], 'done'))->toBe([false, false, false, false, false, false])
-        ->and($res['progress'])->toBe(['completed' => 0, 'total' => 5])
+        // 0.15.0: el agente aprende y se prueba antes de las estrategias; el historial va dentro de «Conecta tu web».
+        ->and(array_column($res['steps'], 'key'))->toBe(['business', 'connect', 'channels', 'agent', 'try', 'strategies', 'done'])
+        ->and(array_column($res['steps'], 'done'))->toBe([false, false, false, false, false, false, false])
+        ->and($res['progress'])->toBe(['completed' => 0, 'total' => 6])
         ->and($res['workspace'])->toMatchArray(['country' => 'CO', 'currency' => 'COP', 'timezone' => 'America/Bogota'])
         ->and(array_column($res['recommended'], 'key'))->toBe(['abandoned_cart', 'payment_pending', 'second_purchase'])
         ->and($res['recommended'][0]['steps'])->toHaveCount(3)
@@ -53,12 +54,12 @@ it('los pasos se marcan con los datos reales y muestra lo aprendido del historia
         'external_product_id' => '88', 'name' => 'Pintura Azul 1 galón', 'qty' => 2, 'unit_price' => 141000, 'line_total' => 282000]);
     $res = strategyOnboarding($this);
     $steps = collect($res['steps'])->keyBy('key');
-    expect($steps['connect']['done'])->toBeTrue()->and($steps['history']['done'])->toBeTrue()
-        ->and($steps['history']['learned'])->toMatchArray(['orders' => 1, 'revenue' => '282000.00', 'top_products' => ['Pintura Azul 1 galón']])
+    expect($steps['connect']['done'])->toBeTrue()->and($steps['connect']['history']['done'])->toBeTrue()
+        ->and($steps['connect']['learned'])->toMatchArray(['orders' => 1, 'revenue' => '282000.00', 'top_products' => ['Pintura Azul 1 galón']])
         ->and($steps['channels'])->toMatchArray(['done' => true, 'channels' => ['whatsapp' => null, 'email' => 'active']])
         ->and($steps['strategies']['done'])->toBeFalse()
         ->and($res['current_step'])->toBe('business')
-        ->and($res['progress']['completed'])->toBe(3);
+        ->and($res['progress']['completed'])->toBe(2);
 });
 
 it('guarda el tipo de negocio, el paso, saltar, retomar y terminar; la bienvenida es de cada persona', function () {

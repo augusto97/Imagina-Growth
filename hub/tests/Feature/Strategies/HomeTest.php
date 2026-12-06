@@ -36,7 +36,7 @@ function strategyPaidOrder($test, string $amount, ?string $flowId = null, ?Carbo
 it('un negocio nuevo: la tarjeta de progreso, conectar la web primero y nada de dinero todavía', function () {
     $this->strategyWorld(site: false, channels: []);
     $res = strategyHome($this);
-    expect($res['setup'])->toMatchArray(['status' => 'not_started', 'visible' => true, 'current_step' => 'business', 'completed' => 0, 'total' => 5])
+    expect($res['setup'])->toMatchArray(['status' => 'not_started', 'visible' => true, 'current_step' => 'business', 'completed' => 0, 'total' => 6])
         ->and($res['money']['total'])->toBe('0.00')->and($res['money']['low'])->toBeTrue()
         ->and($res['today'][0])->toMatchArray(['kind' => 'connect_site', 'to' => 'sitios?conectar=1', 'title' => 'Conecta tu web'])
         ->and($res['strategies']['active'])->toBe([])

@@ -392,6 +392,14 @@
                     "label": "Esfuerzo: Orden de lo que sabe el agente",
                     "help": "Solo para esta función. Vacío: el de su grupo."
                 },
+                "feature_agent_setup_model": {
+                    "label": "Modelo: Primera vez del agente",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_setup_effort": {
+                    "label": "Esfuerzo: Primera vez del agente",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
                 "feature_agent_knowledge_check_model": {
                     "label": "Modelo: Revisión de choques del agente",
                     "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
@@ -847,6 +855,10 @@
                 "agent_knowledge_review": {
                     "name": "Orden de lo que sabe el agente",
                     "help": "Una vez al día revisa todo lo que sabe el agente y te propone ordenar lo que choca, se repite o está en el lugar equivocado."
+                },
+                "agent_setup": {
+                    "name": "Primera vez del agente",
+                    "help": "En el asistente lee la web y los chats de WhatsApp y propone la ficha y las preguntas frecuentes del agente para que las apruebes."
                 },
                 "agent_knowledge_check": {
                     "name": "Revisión de choques del agente",

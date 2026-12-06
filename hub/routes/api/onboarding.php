@@ -4,6 +4,7 @@ use App\Domain\Home\Http\HomeController;
 use App\Domain\Home\Http\HomeDetailController;
 use App\Domain\Home\Http\NavPinsController;
 use App\Domain\Home\Http\SectionController;
+use App\Domain\Onboarding\Http\OnboardingAgentController;
 use App\Domain\Onboarding\Http\OnboardingController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,3 +28,8 @@ Route::put('nav-pins', NavPinsController::class)->middleware('throttle:60,1');
 Route::get('onboarding', [OnboardingController::class, 'show']);
 Route::put('onboarding', [OnboardingController::class, 'update']);
 Route::post('onboarding/strategies', [OnboardingController::class, 'strategies'])->middleware('throttle:20,1');
+// 0.15.0: «Tu agente aprende» y «Pruébalo y elige cómo atiende».
+Route::get('onboarding/agent/learn', [OnboardingAgentController::class, 'status']);
+Route::post('onboarding/agent/learn', [OnboardingAgentController::class, 'learn'])->middleware('throttle:6,1');
+Route::post('onboarding/agent/apply', [OnboardingAgentController::class, 'apply'])->middleware('throttle:20,1');
+Route::post('onboarding/agent/start', [OnboardingAgentController::class, 'start'])->middleware('throttle:20,1');
