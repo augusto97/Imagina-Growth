@@ -1,5 +1,36 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-06 — Versión 0.21.0: chat en la web con el mismo agente
+
+Trae el plugin 0.1.6. Se instala con el botón de actualizar, sin migraciones ni ajustes nuevos y sin cambios en el
+contrato de eventos. Para que el chat salga en un sitio, ese sitio necesita el plugin 0.1.6 (Plugins → Añadir nuevo →
+Subir plugin, con el zip de «Descargar plugin»); con uno anterior, el chat no se muestra y el editor lo avisa.
+
+Contrato: `docs/diseno/chat-web.md`. Hoja de ruta: estrategia.md §8 (0.21.0).
+
+En el sitio:
+- **Una burbuja de chat con tu agente** (Estrategias → Popups y formularios → «Chat con tu agente», o la estrategia
+  «Atiende en tu web con tu agente»): el mismo agente con IA que responde WhatsApp, con lo que sabe del negocio y de la
+  página que la persona está mirando. El visitante escribe sin dar su número; con mensajes sin leer, la burbuja lo
+  cuenta; en el celular, el chat ocupa la pantalla.
+- **Seguir por WhatsApp** dentro del chat (una sola burbuja: el botón de WhatsApp aparte no sale) y **«Déjanos tu
+  WhatsApp o correo»** con las casillas de consentimiento sin marcar.
+- **Ayuda cuando duda:** opcional, un globo con un texto en la ficha o el carrito a los segundos que elijas, una vez por
+  visita y nunca en el pago.
+- **Liviano y seguro:** el paquete pesa menos de 6 KB, solo se descarga donde hay chat, no usa cookies nuevas y la
+  conversación solo la lee quien la empezó (un token firmado por sitio).
+
+En la bandeja:
+- **El canal «Chat de la web»:** las conversaciones entran como cualquier otra; una persona la toma, la devuelve a la IA
+  o la cierra. Se escribe libre (sin plantillas ni ventana de 24 horas).
+- **El visitante en vivo:** «En la web ahora» o «Salió hace 12 min», la página que está mirando y de dónde llegó; y
+  «Seguir por WhatsApp» si ya hay un chat de WhatsApp con esa persona.
+- **El agente con el contexto de la página** (nunca en sus instrucciones fijas) y con su propio límite de respuestas por
+  hora; para el estado de un pedido pide el número y el correo o el teléfono.
+
+Arreglos:
+- El resumen sin IA del contacto dice «El último contacto fue hoy» o «ayer», no «hace 0 días».
+
 ## 2026-12-06 — Versión 0.20.1: el plugin en sitios sin tienda
 
 Trae el plugin 0.1.5. Se instala con el botón de actualizar, sin migraciones. En cada sitio se actualiza el plugin
