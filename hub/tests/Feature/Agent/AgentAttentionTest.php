@@ -44,7 +44,7 @@ final class AttentionAgentDouble implements ConversationAgent
         ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => $out->publicId()]);
     }
 
-    public function suggest(Conversation $conversation): ?string
+    public function suggest(Conversation $conversation, ?Message $message = null): ?string
     {
         return null;
     }

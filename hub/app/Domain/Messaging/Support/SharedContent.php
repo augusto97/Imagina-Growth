@@ -101,15 +101,23 @@ final class SharedContent
     }
 
     /**
-     * El texto del mensaje para el agente y el clasificador: el texto si lo hay; si no, qué compartió.
+     * El texto del mensaje para el agente, el clasificador y la memoria: el texto si lo hay (con lo que la IA vio en la
+     * foto que acompaña); si no, lo que se entendió de la nota de voz, la foto o el PDF (0.16.0, `MediaUnderstanding`);
+     * si no, qué compartió.
      *
      * @param  array<string, mixed>  $payload
      */
     public static function describe(array $payload): string
     {
         $text = trim((string) (is_string($payload['text'] ?? null) ? $payload['text'] : ''));
+        $understood = self::understood($payload);
         if ($text !== '') {
-            return $text;
+            $heard = self::heard($payload);
+
+            return $understood === null || ($heard !== null && $heard === $text) ? $text : $text."\n".$understood;
+        }
+        if ($understood !== null) {
+            return $understood;
         }
         if (is_array($payload['location'] ?? null)) {
             $where = implode(', ', array_filter([$payload['location']['name'] ?? null, $payload['location']['address'] ?? null], fn ($v) => is_string($v) && $v !== ''));
@@ -123,6 +131,59 @@ final class SharedContent
         }
 
         return '';
+    }
+
+    /**
+     * Lo que se entendió de una nota de voz, una foto o un PDF, como una línea que el agente lee igual que el texto
+     * («[Nota de voz] …», «[Envió una foto de un producto: …]»). Un comprobante va marcado «sin verificar» con solo lo
+     * que se lee. null si no hay nada entendido (pendiente, falló o no aplica).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function understood(array $payload): ?string
+    {
+        $heard = self::heard($payload);
+        if ($heard !== null) {
+            return '[Nota de voz] '.$heard;
+        }
+        $vision = $payload['vision'] ?? null;
+        if (! is_array($vision) || ($vision['status'] ?? null) !== 'done' || ! is_string($vision['description'] ?? null) || trim($vision['description']) === '') {
+            return null;
+        }
+        $isDocument = ($payload['type'] ?? null) === 'document';
+        $what = match ($vision['kind'] ?? null) {
+            'payment_receipt' => 'un comprobante de pago (sin verificar)',
+            'product_photo' => 'una foto de un producto',
+            'screenshot' => 'una captura de pantalla',
+            'document' => 'un documento',
+            default => $isDocument ? 'un documento' : 'una foto',
+        };
+        $line = '[Envió '.$what.': '.trim($vision['description']);
+        $receipt = is_array($vision['receipt'] ?? null) ? $vision['receipt'] : [];
+        $seen = array_filter([
+            is_string($receipt['amount'] ?? null) ? 'monto '.$receipt['amount'].(is_string($receipt['currency'] ?? null) ? ' '.$receipt['currency'] : '') : null,
+            is_string($receipt['bank'] ?? null) ? 'banco '.$receipt['bank'] : null,
+            is_string($receipt['reference'] ?? null) ? 'referencia '.$receipt['reference'] : null,
+            is_string($receipt['date'] ?? null) ? 'fecha '.$receipt['date'] : null,
+        ]);
+
+        return $line.($seen !== [] ? '. Se lee: '.implode(', ', $seen) : '').']';
+    }
+
+    /**
+     * El texto de la nota de voz ya transcrita (null si no hay).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function heard(array $payload): ?string
+    {
+        $transcript = $payload['transcript'] ?? null;
+        if (! is_array($transcript) || ($transcript['status'] ?? null) !== 'done' || ! is_string($transcript['text'] ?? null)) {
+            return null;
+        }
+        $text = trim($transcript['text']);
+
+        return $text === '' ? null : $text;
     }
 
     private static function line(mixed $value, int $max): ?string

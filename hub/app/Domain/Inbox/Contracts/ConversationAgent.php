@@ -22,6 +22,9 @@ interface ConversationAgent
 {
     public function onInbound(Conversation $conversation, Message $inbound): void;
 
-    /** Una respuesta sugerida para el último mensaje de la persona, o null si no hay qué sugerir. */
-    public function suggest(Conversation $conversation): ?string;
+    /**
+     * Una respuesta sugerida para el último mensaje de la persona (o para `$message`, uno suyo en particular, 0.16.0), o
+     * null si no hay qué sugerir.
+     */
+    public function suggest(Conversation $conversation, ?Message $message = null): ?string;
 }

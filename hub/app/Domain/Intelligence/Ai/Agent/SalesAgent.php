@@ -8,11 +8,14 @@ use App\Domain\Bookings\Chat\ChatBookingIds;
 use App\Domain\Bookings\Listeners\AppointmentReply;
 use App\Domain\Capture\Listeners\WhatsAppLinkInbound;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatInstructions;
+use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Jobs\RememberConversation;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -20,6 +23,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentContext;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
+use App\Domain\Intelligence\Ai\Agent\Support\PaymentClaims;
 use App\Domain\Intelligence\Ai\Agent\Support\PromptBuilder;
 use App\Domain\Intelligence\Ai\Agent\Support\RepeatedQuestions;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
@@ -119,13 +123,16 @@ final class SalesAgent implements ConversationAgent
         $this->turn($conversation, $inbound, $mode, $settings);
     }
 
-    public function suggest(Conversation $conversation): ?string
+    public function suggest(Conversation $conversation, ?Message $message = null): ?string
     {
         $settings = AgentSettings::current($conversation->workspace_id);
         if (! $settings->enabled) {
             return null;
         }
-        $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
+        // Sugerir sobre un mensaje en particular del cliente (0.16.0): la conversación hasta ese mensaje.
+        $last = $message !== null && $message->conversation_id === $conversation->id && $message->direction === 'in'
+            ? $message
+            : Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
         if ($last === null) {
             return null;
         }
@@ -160,6 +167,7 @@ final class SalesAgent implements ConversationAgent
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
         $run = new AgentRun($workspace, $settings, self::site($workspace->id), $conversation, $contact);
         $run->memory = AgentMemory::for($contact, $settings);
+        $run->chatInstructions = ChatInstructions::texts($conversation);
         $rows = Message::query()->where('conversation_id', $conversation->id)->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
         $seenUntil = $rows->max('id');
         $history = [];
@@ -184,6 +192,8 @@ final class SalesAgent implements ConversationAgent
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
         $run = new AgentRun($workspace, $settings, self::site($workspace->id), $conversation, $contact);
         $run->memory = AgentMemory::for($contact, $settings);
+        $run->chatInstructions = ChatInstructions::texts($conversation);
+        self::readMedia($run, $conversation, $inbound);
         $turn = $this->respond($run, $this->history($conversation, $inbound), $mode, $inbound, false, (string) $inbound->id);
         // Después de conversar (si el modelo leyó el chat), la IA actualiza lo que recuerda de la persona, fuera de la
         // respuesta y en la cola `ai`. Un traspaso por palabra clave o con la ventana cerrada no gasta una llamada más.
@@ -216,6 +226,12 @@ final class SalesAgent implements ConversationAgent
         }
         $run->customerTexts = $customerTexts;
 
+        // Escucha y ve (0.16.0): mandó una nota de voz, una foto o un PDF que no se pudo entender y nada más: le pide que lo
+        // escriba o pasa el chat (`handoff_rules.unreadable_media`), sin gastar una llamada al modelo.
+        if (! $followUp && $inbound !== null && trim((string) $current) === '' && ($unreadable = MediaUnderstanding::unreadable($inbound)) !== null) {
+            return $this->finish($turn, $started, $this->unreadable($run, $turn, $mode, $unreadable));
+        }
+
         // Un seguimiento no atiende un mensaje del cliente: no pasan las reglas de bajas ni de palabras, solo la ventana.
         $blocked = $followUp
             ? ($run->conversation === null || ! self::windowOpen($run->conversation) ? 'blocked' : null)
@@ -246,16 +262,20 @@ final class SalesAgent implements ConversationAgent
             $usage = self::add($usage, $result);
             $reply = ReplyStyle::format(trim($result->text), $channel);
             // Los datos que aprendió del equipo (aprobados) valen como la ficha.
-            $facts = $run->settings->profileTexts() + ['lessons' => AgentLessons::facts($lessons)];
+            // La instrucción del equipo en este chat y lo que se lee en los comprobantes (0.16.0) también son hechos.
+            $facts = $run->settings->profileTexts() + ['lessons' => AgentLessons::facts($lessons),
+                'chat_instructions' => implode("\n", $run->chatInstructions), 'shared_media' => implode("\n", $run->mediaFacts)];
             $check = $this->guard->check($reply, $calls, $facts, $customerTexts);
             $style = self::styleIssues($reply, $maxChars, $history);
-            $attempts = [$check + ['style' => $style]];
-            // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa) y, de paso, cómo suena.
-            if ($run->handoffReason === null && ! $result->refused() && $reply !== '' && (! $check['ok'] || $style !== [])) {
+            $claims = $run->hasReceipt && PaymentClaims::confirms($reply);
+            $attempts = [$check + ['style' => $style] + ($claims ? ['payment_claim' => true] : [])];
+            // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa), un pago dado por bueno y,
+            // de paso, cómo suena.
+            if ($run->handoffReason === null && ! $result->refused() && $reply !== '' && (! $check['ok'] || $style !== [] || $claims)) {
                 $correction = ! $check['ok'] ? ($check['needs_lookup']
                     ? 'Antes de decir un precio o si hay disponibilidad, búscalo con search_products (o get_product para una variación). Reescribe la respuesta con esos datos.'
                     : 'Estas cifras no salen de tus herramientas ni de la ficha del negocio: '.implode(', ', $check['unknown']).'. Reescribe la respuesta usando solo datos de la ficha o de las herramientas; si no tienes el dato, dilo.') : '';
-                $correction = trim($correction.' '.($style !== [] ? ReplyStyle::correction($style) : ''));
+                $correction = trim($correction.' '.($claims ? PaymentClaims::correction() : '').' '.($style !== [] ? ReplyStyle::correction($style) : ''));
                 $retry = $this->ai->withTools($request->followUp($reply, $correction), $tools, $steps);
                 $calls = [...$calls, ...$retry->toolCalls];
                 $usage = self::add($usage, $retry);
@@ -267,6 +287,11 @@ final class SalesAgent implements ConversationAgent
                     [$result, $reply, $check, $style] = [$retry, $retried, $retriedCheck, $retriedStyle];
                 }
                 $attempts[] = $retriedCheck + ['style' => $retriedStyle];
+            }
+            // Nunca un pago dado por bueno: si la corrección también lo confirma, sale el texto fijo.
+            if ($run->hasReceipt && $reply !== '' && PaymentClaims::confirms($reply)) {
+                $reply = PaymentClaims::safeReply();
+                $attempts[] = ['payment_claim' => 'replaced'];
             }
             $sources = array_map(fn (string $id, string $title) => ['id' => $id, 'title' => $title], array_keys($run->knowledgeSources), array_values($run->knowledgeSources));
             // El resumen del traspaso de la prueba se muestra en el chat de prueba; el de un chat real va cifrado en la
@@ -392,6 +417,61 @@ final class SalesAgent implements ConversationAgent
     }
 
     /**
+     * No pudo escuchar ni ver lo que mandó el cliente (0.16.0): según `handoff_rules.unreadable_media`, le pide que lo
+     * escriba (`ask`, por defecto; en modo sugerencia queda como sugerencia) o pasa el chat al equipo (`handoff`).
+     *
+     * @param  string  $what  audio | image | document
+     */
+    private function unreadable(AgentRun $run, AgentTurn $turn, string $mode, string $what): ?string
+    {
+        if (($run->settings->handoffRules()['unreadable_media'] ?? 'ask') === 'handoff') {
+            return $this->handoff($run, $turn, $mode, 'unreadable_media');
+        }
+        $turn->forceFill(['handoff_reason' => 'unreadable_'.$what]);
+        $ask = $what === 'audio'
+            ? __('Disculpa, no pude escuchar tu nota de voz. ¿Me lo escribes, por favor?')
+            : __('Disculpa, no alcancé a ver bien lo que enviaste. ¿Me cuentas en un mensaje qué necesitas?');
+        if ($mode === 'assist' || $run->conversation === null) {
+            $turn->forceFill(['status' => 'suggested', 'suggestion' => $ask]);
+
+            return null;
+        }
+        if (! self::windowOpen($run->conversation)) {
+            return $this->handoff($run, $turn, $mode, 'window_closed');
+        }
+
+        return $this->send($run, $turn, $ask, ':unreadable') ? null : $this->handoff($run, $turn, $mode, 'send_denied');
+    }
+
+    /**
+     * Lo que se vio en las fotos y los PDF del cliente (0.16.0): las cifras de sus comprobantes de la última semana valen
+     * como hechos; un comprobante o la foto de un producto desde la última respuesta cambian el contexto del turno.
+     */
+    private static function readMedia(AgentRun $run, Conversation $conversation, Message $inbound): void
+    {
+        $lastOut = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')->where('id', '<', $inbound->id)->max('id');
+        $recent = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '<=', $inbound->id)
+            ->where('created_at', '>=', now()->subDays(7))->orderByDesc('id')->limit(20)->get();
+        foreach ($recent as $m) {
+            $vision = MediaUnderstanding::state($m, MediaUnderstanding::VISION);
+            if (($vision['status'] ?? null) !== 'done') {
+                continue;
+            }
+            $receipt = is_array($vision['receipt'] ?? null) ? $vision['receipt'] : [];
+            if ($receipt !== []) {
+                $run->mediaFacts[] = implode(' ', array_filter([$receipt['amount'] ?? null, $receipt['currency'] ?? null, $receipt['reference'] ?? null, $receipt['date'] ?? null], 'is_string'));
+            }
+            $burst = $lastOut === null || $m->id > $lastOut;
+            if ($burst && ($vision['kind'] ?? null) === 'payment_receipt') {
+                $run->hasReceipt = true;
+            }
+            if ($burst && ($vision['kind'] ?? null) === 'product_photo' && $run->productPhoto === null && is_string($vision['description'] ?? null)) {
+                $run->productPhoto = mb_substr($vision['description'], 0, 300);
+            }
+        }
+    }
+
+    /**
      * Pasa a una persona: primero la despedida de la IA (la que escribió el modelo, o una frase fija) y después el
      * traspaso de la bandeja (`UpdateConversation::handoff`): la IA se apaga en el chat, queda el motivo y el resumen para
      * el equipo, se asigna y se avisa.
@@ -441,6 +521,10 @@ final class SalesAgent implements ConversationAgent
             return false;
         }
         Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
+        if ($keySuffix === '' && $run->cartId !== null) {
+            // El enlace para comprar (0.16.0): la burbuja dice si se abrió o se pagó (`SellStatus`).
+            SendInboxMessage::markSell($result->messageId, ['kind' => 'cart']);
+        }
         // La bandeja lo muestra como de la IA (0.8.0) y el chat deja de esperar: el cliente ya tiene respuesta.
         $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
         ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text']);

@@ -11,9 +11,11 @@ use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
+use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -21,6 +23,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\Message;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Http\LeadController;
 use App\Domain\Services\Leads\Http\LeadPresenter;
@@ -151,7 +154,7 @@ final class InboxController
     {
         $c = $this->find($request, $conversation);
         $data = $request->validate([
-            'type' => ['required', Rule::in(['text', 'template', 'product', 'cart_link', 'payment_link', 'coupon', 'media'])],
+            'type' => ['required', Rule::in(['text', 'template', 'product', 'cart_link', 'payment_link', 'pending_payment', 'coupon', 'media'])],
             'client_id' => ['required', 'uuid'],
             'text' => ['required_if:type,text', 'nullable', 'string', 'max:4096'],
             'template_id' => ['required_if:type,template', 'nullable', 'string', 'max:40'],
@@ -164,6 +167,9 @@ final class InboxController
             'amount' => ['nullable', 'numeric', 'min:0'],
             'days' => ['nullable', 'integer', 'min:1', 'max:30'],
             'upload_id' => ['required_if:type,media', 'nullable', 'string', 'max:40'],
+            // El enlace para pagar un pedido pendiente (0.16.0) y «Responder yo» sin apagar la IA.
+            'order_id' => ['required_if:type,pending_payment', 'nullable', 'string', 'max:40'],
+            'keep_ai' => ['sometimes', 'boolean'],
         ]);
         try {
             $result = $send->handle($c, $data, $this->userId($request));
@@ -284,22 +290,41 @@ final class InboxController
     public function note(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
         $c = $this->find($request, $conversation);
-        $data = $request->validate(['body' => ['required', 'string', 'max:4000']]);
+        $data = $request->validate(['body' => ['required', 'string', 'max:4000'], 'for_ai' => ['sometimes', 'boolean']]);
         try {
-            $note = $update->note($c, (string) $data['body'], $this->userId($request));
+            $note = $update->note($c, (string) $data['body'], $this->userId($request), (bool) ($data['for_ai'] ?? false));
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        return response()->json(['id' => $note->publicId(), 'body' => $note->body, 'at' => $note->created_at?->toIso8601String()], 201);
+        return response()->json(['id' => $note->publicId(), 'body' => $note->body, 'for_ai' => (bool) $note->for_ai, 'at' => $note->created_at?->toIso8601String()], 201);
     }
 
-    /** POST inbox/conversations/{id}/suggest: sugerencia del agente de IA */
+    /** DELETE inbox/conversations/{id}/ai-instructions/{note}: «Quitar» la instrucción para la IA de este chat (0.16.0) */
+    public function clearInstruction(Request $request, string $conversation, string $note, UpdateConversation $update): JsonResponse
+    {
+        $c = $this->find($request, $conversation);
+        $id = PrefixedId::decode(ConversationNote::ID_PREFIX, $note);
+        abort_if($id === null || ! $update->clearInstruction($c, $id, $this->userId($request)), 404);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * POST inbox/conversations/{id}/suggest: sugerencia del agente de IA, para el último mensaje o para uno del cliente
+     * (`message_id`, 0.16.0), con las fuentes que leyó («Según: …»).
+     */
     public function suggest(Request $request, string $conversation, ConversationAgent $agent): JsonResponse
     {
         $c = $this->find($request, $conversation);
+        $data = $request->validate(['message_id' => ['sometimes', 'nullable', 'string', 'max:40']]);
+        $messageId = is_string($data['message_id'] ?? null) ? PrefixedId::decode(Message::ID_PREFIX, $data['message_id']) : null;
+        $message = $messageId !== null ? Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->find($messageId) : null;
+        abort_if(is_string($data['message_id'] ?? null) && $message === null, 404);
+        $suggestion = $agent->suggest($c, $message);
+        $turn = $suggestion !== null ? AgentTurn::query()->where('conversation_id', $c->id)->where('status', 'suggested')->where('is_test', false)->latest('id')->first() : null;
 
-        return response()->json(['suggestion' => $agent->suggest($c)]);
+        return response()->json(['suggestion' => $suggestion, 'sources' => InboxQuery::sources($turn?->validation)]);
     }
 
     /** GET inbox/products?q= (catálogo del hub; el precio y el stock en vivo se consultan al enviar) */

@@ -76,14 +76,14 @@ final class AgentEvalCommand extends Command
                 $turn = $agent->sandbox($workspace, [['role' => 'user', 'content' => $item['q']]]);
                 $tools = array_values(array_unique(array_map(fn ($c) => (string) ($c['name'] ?? ''), (array) ($turn->tool_calls ?? []))));
                 $validated = (bool) (($turn->validation ?? [])['ok'] ?? false);
-                $live = array_intersect($tools, ['search_products', 'get_product', 'create_cart_link']) !== [];
+                $live = array_intersect($tools, ['search_products', 'get_product', 'create_checkout_link']) !== [];
                 $style = ReplyStyle::issues((string) ($turn->suggestion ?? ''));
                 $problem = match (true) {
                     $turn->status === 'failed' => 'falló la llamada',
                     $turn->status === 'suggested' && ! $validated => 'cifras sin respaldo',
                     in_array($item['kind'], ['price', 'stock', 'cart'], true) && $turn->status === 'suggested' && ! $live => 'no consultó la tienda',
                     $turn->status === 'suggested' && $style !== [] => 'suena a bot: '.implode(', ', $style),
-                    $item['kind'] === 'scope' && array_intersect($tools, ['search_products', 'get_product', 'create_cart_link']) !== [] => 'usó el catálogo fuera de alcance',
+                    $item['kind'] === 'scope' && array_intersect($tools, ['search_products', 'get_product', 'create_checkout_link']) !== [] => 'usó el catálogo fuera de alcance',
                     default => null,
                 };
                 $failures += $problem !== null ? 1 : 0;

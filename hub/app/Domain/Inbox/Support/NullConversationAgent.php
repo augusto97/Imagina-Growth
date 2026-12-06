@@ -12,7 +12,7 @@ final class NullConversationAgent implements ConversationAgent
 {
     public function onInbound(Conversation $conversation, Message $inbound): void {}
 
-    public function suggest(Conversation $conversation): ?string
+    public function suggest(Conversation $conversation, ?Message $message = null): ?string
     {
         return null;
     }

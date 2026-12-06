@@ -11,7 +11,7 @@
  *   - Agente de ventas (herramientas get_product/search_products): busca el producto, consulta
  *     get_product y escribe el precio y el stock COPIANDO lo que devolvió la herramienta. Con el
  *     escenario «invent» escribe un precio inventado. Preguntas fuera del negocio: se niega sin
- *     herramientas. «lo quiero comprar»: busca y arma el carrito con create_cart_link.
+ *     herramientas. «lo quiero comprar»: busca y arma el carrito con create_checkout_link.
  *   - «Pregúntale a tus datos» (herramienta run_metric_query): pide los ingresos de los últimos 30
  *     días y responde con el total que devolvió la consulta.
  *   - Analista semanal (salida estructurada con «resumen»): cita cifras de los hechos del pedido;
@@ -160,10 +160,10 @@ if (isset($tools['get_product'])) {
         $wantsToBuy = preg_match('/comprar|lo quiero|me lo llevo/u', $ask) === 1;
         if ($pid === '') {
             $answer = $text('No encontré ese producto en el catálogo. ¿Me das más detalles?');
-        } elseif ($wantsToBuy && ! isset($done['create_cart_link'])) {
-            $answer = $toolUse('create_cart_link', ['items' => [['product_id' => $pid, 'variation_id' => null, 'qty' => 1]], 'apply_discount' => false]);
+        } elseif ($wantsToBuy && ! isset($done['create_checkout_link'])) {
+            $answer = $toolUse('create_checkout_link', ['items' => [['product_id' => $pid, 'variation_id' => null, 'qty' => 1]], 'apply_discount' => false]);
         } elseif ($wantsToBuy) {
-            $cart = (array) $done['create_cart_link'][0];
+            $cart = (array) $done['create_checkout_link'][0];
             $answer = $text('¡Listo! Te armé el carrito con '.(string) ($cart['items'][0]['name'] ?? 'el producto').' por '.$money($cart['subtotal'] ?? 0).'. Págalo aquí: '.(string) ($cart['url'] ?? ''));
         } elseif (! isset($done['get_product'])) {
             $answer = $toolUse('get_product', ['product_id' => $pid, 'search' => null]);

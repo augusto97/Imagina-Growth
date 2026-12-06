@@ -14,6 +14,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Sending\UnsubscribeService;
+use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -28,7 +29,9 @@ use Throwable;
  * más, revoca el marketing de ese canal por el mismo camino que las palabras clave
  * (`UnsubscribeService`, `via` keyword, con la evidencia `detected_by: ai`) y lo
  * confirma; con menos confianza nunca revoca: marca la conversación para que la
- * revise una persona (etiqueta `revisar_baja`).
+ * revise una persona (etiqueta `revisar_baja`). Una nota de voz se clasifica por su
+ * transcripción (0.16.0, `TranscribeVoiceNote` la vuelve a pasar por aquí) y una baja
+ * leída de una transcripción tampoco revoca: también queda para revisar.
  */
 final class ClassifyInboundMessage implements ShouldQueue
 {
@@ -64,6 +67,9 @@ final class ClassifyInboundMessage implements ShouldQueue
         $this->current->run($workspace, function () use ($workspace, $event): void {
             $message = Message::query()->find($event->messageId);
             $text = is_array($message?->payload) ? trim((string) ($message->payload['text'] ?? '')) : '';
+            // Una nota de voz se clasifica por su transcripción (0.16.0); una baja que se leyó ahí nunca revoca sola.
+            $heard = $text === '' && is_array($message?->payload) ? SharedContent::heard($message->payload) : null;
+            $text = $heard ?? $text;
             if ($message === null || $text === '') {
                 return;
             }
@@ -79,7 +85,7 @@ final class ClassifyInboundMessage implements ShouldQueue
             if (! $result->optOut() || $result->source !== 'ai') {
                 return;
             }
-            if ($result->confidence >= self::OPT_OUT_CONFIDENCE) {
+            if ($result->confidence >= self::OPT_OUT_CONFIDENCE && $heard === null) {
                 $this->optOut($workspace, $message, $conversation, $result->confidence);
 
                 return;

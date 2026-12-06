@@ -19,24 +19,37 @@ final class CartRestoreLink
     public static function for(Cart $cart, ?string $coupon = null, int $ttlDays = 7, string $mode = 'replace'): ?string
     {
         $site = Site::query()->find($cart->site_id);
-        $items = [];
-        foreach ((array) $cart->items as $item) {
+
+        return $site === null ? null : self::forItems($site, (array) $cart->items, $coupon, $ttlDays, $mode, $cart->publicId());
+    }
+
+    /**
+     * El mismo enlace con los productos elegidos, sin un carrito guardado detrás (0.16.0): el enlace para comprar que
+     * arma el equipo en el chat y el agente con `create_checkout_link`. `cartRef` es el carrito del hub que el plugin
+     * recuerda en la sesión para unir el pedido con él (opcional).
+     *
+     * @param  iterable<mixed>  $items  [{product_id, variation_id?, qty?}]
+     */
+    public static function forItems(Site $site, iterable $items, ?string $coupon = null, int $ttlDays = 7, string $mode = 'replace', ?string $cartRef = null): ?string
+    {
+        $clean = [];
+        foreach ($items as $item) {
             if (! is_array($item) || ! isset($item['product_id'])) {
                 continue;
             }
-            $items[] = [
+            $clean[] = [
                 'product_id' => (string) $item['product_id'],
                 'variation_id' => isset($item['variation_id']) && $item['variation_id'] !== '' ? (string) $item['variation_id'] : null,
                 'qty' => (float) ($item['qty'] ?? 1),
             ];
         }
-        if ($site === null || $items === [] || $site->url === null) {
+        if ($clean === [] || $site->url === null) {
             return null;
         }
         $token = SiteToken::sign($site->secret, array_filter([
             'site' => $site->publicId(),
-            'cart' => $cart->publicId(),
-            'items' => $items,
+            'cart' => $cartRef,
+            'items' => $clean,
             'coupon' => $coupon,
             'mode' => $mode,
             'exp' => now()->addDays(max(1, $ttlDays))->getTimestamp(),

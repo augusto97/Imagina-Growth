@@ -63,7 +63,7 @@
             "search_products": "Buscar productos",
             "get_product": "Precio y stock en vivo",
             "get_order_status": "Estado del pedido",
-            "create_cart_link": "Enlace de carrito",
+            "create_checkout_link": "Enlace para comprar",
             "get_policies": "Políticas",
             "get_loyalty_balance": "Puntos y saldo",
             "book_appointment": "Agendar cita",

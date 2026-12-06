@@ -26,7 +26,10 @@ Route::delete('inbox/conversations/{conversation}/ai-memory', [InboxController::
 Route::post('inbox/conversations/{conversation}/read', [InboxController::class, 'read'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/attachments', [InboxMediaController::class, 'upload'])->where('conversation', $cnv)->middleware('throttle:60,1');
 Route::get('inbox/attachments/{attachment}', [InboxMediaController::class, 'show'])->where('attachment', 'att_[0-9A-Z]{26}');
+// Escucha y ve (0.16.0): volver a transcribir o a mirar lo que mandó el cliente.
+Route::post('inbox/attachments/{attachment}/understand', [InboxMediaController::class, 'understand'])->where('attachment', 'att_[0-9A-Z]{26}')->middleware('throttle:30,1');
 Route::post('inbox/conversations/{conversation}/notes', [InboxController::class, 'note'])->where('conversation', $cnv);
+Route::delete('inbox/conversations/{conversation}/ai-instructions/{note}', [InboxController::class, 'clearInstruction'])->where(['conversation' => $cnv, 'note' => 'cnn_[0-9A-Z]{26}']);
 Route::post('inbox/conversations/{conversation}/suggest', [InboxController::class, 'suggest'])->where('conversation', $cnv)->middleware('throttle:30,1');
 Route::get('inbox/products', [InboxController::class, 'products']);
 Route::get('inbox/templates', [InboxController::class, 'templates']);

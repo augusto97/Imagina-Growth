@@ -72,7 +72,7 @@ final class AgentToolbox
             $this->searchProducts($run),
             $this->getProduct($run),
             $this->getOrderStatus($run),
-            $this->createCartLink($run),
+            $this->createCheckoutLink($run),
             $this->getLoyaltyBalance($run),
             ...$this->bookings->for($run),
             ...$this->qualification->for($run),
@@ -239,15 +239,20 @@ final class AgentToolbox
             });
     }
 
-    private function createCartLink(AgentRun $run): AiTool
+    /**
+     * El enlace para comprar (0.16.0; antes `create_cart_link`): arma el carrito con precios en vivo y devuelve el enlace
+     * que lo reconstruye en la tienda, listo para pagar (`CartRestoreLink::forItems`). El despachador lo envuelve en un
+     * enlace rastreado y el mensaje queda marcado (`payload.sell`) para seguir si se abrió o se pagó.
+     */
+    private function createCheckoutLink(AgentRun $run): AiTool
     {
         $rules = (array) ($run->settings->discount_rules ?? []);
         $discount = ! empty($rules['enabled']) && trim((string) ($rules['coupon_code'] ?? '')) !== ''
             ? ' Puede llevar el descuento autorizado: '.trim((string) ($rules['description'] ?? $rules['coupon_code'])).'.'
             : ' No hay descuentos autorizados.';
 
-        return new AiTool('create_cart_link',
-            'Arma el carrito con los productos y cantidades y devuelve el enlace para pagar, con los precios en vivo y el subtotal.'.$discount,
+        return new AiTool('create_checkout_link',
+            'Arma el carrito con los productos y cantidades y devuelve el enlace para comprar y pagar en la tienda, con los precios en vivo y el subtotal.'.$discount,
             self::schema([
                 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => (object) [
                     'product_id' => ['type' => 'string'], 'variation_id' => ['type' => ['string', 'null']], 'qty' => ['type' => 'integer'],
@@ -300,7 +305,7 @@ final class AgentToolbox
                     'currency' => $site->currency ?: $run->workspace->currency, 'coupons' => $coupon !== null ? [$coupon] : [],
                     'status' => 'agent', 'last_activity_at' => now(),
                 ]);
-                $url = CartRestoreLink::for($cart, $coupon) ?? throw new RuntimeException('No se pudo crear el enlace del carrito.');
+                $url = CartRestoreLink::forItems($site, $cart->items, $coupon, cartRef: $cart->publicId()) ?? throw new RuntimeException('No se pudo crear el enlace del carrito.');
                 $run->cartId = $cart->id;
 
                 return array_filter(['ok' => true, 'url' => $url, 'items' => $lines, 'subtotal' => $subtotal, 'currency' => $cart->currency,

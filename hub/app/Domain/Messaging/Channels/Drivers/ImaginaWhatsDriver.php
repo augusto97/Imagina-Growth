@@ -258,7 +258,8 @@ final class ImaginaWhatsDriver implements ChannelDriver
             str_starts_with((string) $mime, 'video/') => 'video',
             default => 'document',
         }));
-        // Una nota de voz sin texto: su transcripción (si Imagina Whats la trae) es lo que leen la bandeja y el agente.
+        // La transcripción de una nota de voz que trae Imagina Whats queda aparte del texto (0.16.0): la bandeja la muestra
+        // plegada bajo el reproductor y el agente la lee como nota de voz, sin volver a transcribirla.
         $transcript = is_string($attachment['transcript'] ?? null) && trim($attachment['transcript']) !== '' ? $attachment['transcript'] : null;
         $sender = $payload['sender'] ?? null;
         $name = is_string($sender) ? $sender : (is_array($sender) && is_string($sender['name'] ?? null) ? $sender['name'] : null);
@@ -270,7 +271,7 @@ final class ImaginaWhatsDriver implements ChannelDriver
             providerMessageId: $id,
             type: $type,
             at: $at,
-            text: $attachment === null ? $body : ($body ?? $transcript),
+            text: $body,
             contextMessageId: is_scalar($replyTo) ? (string) $replyTo : null,
             profileName: $name !== null && trim($name) !== '' && ! str_starts_with(trim($name), '+') ? mb_substr(trim($name), 0, 120) : null,
             mediaMime: $mime,
@@ -278,6 +279,7 @@ final class ImaginaWhatsDriver implements ChannelDriver
             mediaUrl: is_string($attachment['url'] ?? null) ? $attachment['url'] : null,
             location: $location,
             contacts: $contacts,
+            transcript: $type === 'audio' ? $transcript : null,
         );
     }
 

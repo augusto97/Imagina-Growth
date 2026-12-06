@@ -11,11 +11,13 @@ use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Jobs\StoreInboundMedia;
+use App\Domain\Inbox\Jobs\WatchUnansweredChat;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Inbox\Support\InboxAlerts;
+use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Messaging\Models\Conversation;
@@ -103,6 +105,9 @@ final class OnInboundMessage
                     'mime' => $payload['media']['mime'] ?? null, 'provider_media_id' => $payload['media']['id'] ?? null,
                     'caption' => $text !== '' ? $text : null, 'created_at' => $now,
                 ]);
+                // Escucha y ve (0.16.0): la nota de voz se transcribe y la foto o el PDF se describe después de bajarlos; el
+                // estado queda `pending` desde ya, así la bandeja dice «Transcribiendo…» y el agente espera.
+                MediaUnderstanding::expect($message, $attachment);
                 // El archivo se descarga aparte (0.9.0): las URL de los proveedores caducan.
                 StoreInboundMedia::dispatch($workspace->id, $attachment->id);
             }
@@ -118,6 +123,10 @@ final class OnInboundMessage
             $delay = $relation['ai'] && ! in_array($intent, ['optout', 'personal'], true) ? AgentAttention::delay($conversation, $settings, $workspace) : null;
             if ($delay !== null) {
                 RunConversationAgent::dispatch($workspace->id, $conversation->id, $message->id)->delay($delay);
+                // «La IA no respondió» (0.16.0): si en un rato el cliente sigue sin respuesta, avisa al equipo.
+                if ($relation['alerts']) {
+                    WatchUnansweredChat::schedule($conversation, $message);
+                }
             }
         });
     }

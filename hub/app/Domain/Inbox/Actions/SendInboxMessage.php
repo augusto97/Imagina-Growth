@@ -7,7 +7,7 @@ namespace App\Domain\Inbox\Actions;
 use App\Domain\Commerce\Contracts\CouponIssuer;
 use App\Domain\Commerce\Data\CouponSpec;
 use App\Domain\Commerce\Exceptions\CouponIssueException;
-use App\Domain\Commerce\Models\Cart;
+use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Media\InboxMedia;
@@ -24,6 +24,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Models\Template;
@@ -92,6 +93,7 @@ final class SendInboxMessage
             'product' => [MessageKind::Service, null, [], $this->productText($conversation, (string) ($input['product_id'] ?? ''), $input['note'] ?? null)],
             'cart_link' => [MessageKind::Service, null, [], $this->cartText($conversation, (array) ($input['items'] ?? []), $input['coupon'] ?? null)],
             'payment_link' => [MessageKind::Service, null, [], $this->paymentText($conversation, (array) ($input['items'] ?? []))],
+            'pending_payment' => [MessageKind::Service, null, [], $this->pendingPaymentText($conversation, (string) ($input['order_id'] ?? ''))],
             'coupon' => [MessageKind::Service, null, [], $this->couponText($conversation, $input)],
             'media' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
             default => throw new InvalidArgumentException(__('Tipo de envío desconocido.')),
@@ -131,7 +133,17 @@ final class SendInboxMessage
                 ]);
                 InboxMedia::forget($conversation->workspace_id, $conversation->id, $upload['id']);
             }
-            $this->record($conversation, $result->messageId, $type, $actor);
+            // Un enlace para comprar o pagar (0.16.0): la burbuja dice si se abrió o se pagó (`SellStatus`).
+            $sell = match ($type) {
+                'cart_link' => ['kind' => 'cart'],
+                'payment_link' => ['kind' => 'payment'],
+                'pending_payment' => ['kind' => 'pending_payment', 'order' => $this->pendingOrderId],
+                default => null,
+            };
+            if ($sell !== null) {
+                self::markSell($result->messageId, $sell);
+            }
+            $this->record($conversation, $result->messageId, $type, $actor, ! empty($input['keep_ai']));
         }
 
         return [
@@ -143,7 +155,23 @@ final class SendInboxMessage
         ];
     }
 
-    private function record(Conversation $conversation, string $messageId, string $type, string $actor): void
+    /**
+     * Marca un mensaje como enlace para comprar o pagar (`payload.sell`, 0.16.0).
+     *
+     * @param  array<string, string|null>  $sell
+     */
+    public static function markSell(string $messageId, array $sell): void
+    {
+        $message = Message::query()->find($messageId);
+        if ($message !== null) {
+            $message->forceFill(['payload' => [...(array) $message->payload, 'sell' => array_filter($sell, fn ($v) => $v !== null)]])->save();
+        }
+    }
+
+    /**
+     * @param  bool  $keepAi  «Responder yo» (0.16.0): la persona responde sin apagar la IA en el chat
+     */
+    private function record(Conversation $conversation, string $messageId, string $type, string $actor, bool $keepAi = false): void
     {
         $now = now();
         Message::query()->whereKey($messageId)->update(['conversation_id' => $conversation->id]);
@@ -166,7 +194,9 @@ final class SendInboxMessage
         // Una persona del equipo escribió: si la IA respondía sola, se pausa en este chat (0.8.0). Si la IA había dejado una
         // sugerencia o pasado el chat porque no sabía, aprende de lo que respondió la persona (0.12.0).
         if (! in_array($actor, ['ai', 'system'], true)) {
-            $this->update->pauseForTeam($conversation, $actor);
+            if (! $keepAi) {
+                $this->update->pauseForTeam($conversation, $actor);
+            }
             AgentLessons::queueFromTeamReply($conversation);
         }
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
@@ -259,14 +289,33 @@ final class SendInboxMessage
     private function cartText(Conversation $conversation, array $items, mixed $coupon): string
     {
         $site = $this->siteFor($conversation);
-        $cart = new Cart;
-        $cart->forceFill(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $conversation->workspace_id, 'site_id' => $site->id, 'items' => self::items($items)]);
-        $url = CartRestoreLink::for($cart, is_string($coupon) && $coupon !== '' ? mb_substr($coupon, 0, 40) : null, 3);
+        $url = CartRestoreLink::forItems($site, self::items($items), is_string($coupon) && $coupon !== '' ? mb_substr($coupon, 0, 40) : null, 3);
         if ($url === null) {
             throw new InvalidArgumentException(__('No se pudo armar el carrito: revisa los productos.'));
         }
 
         return __('Te dejé el carrito listo, solo falta pagar:')."\n".$url;
+    }
+
+    /** El pedido pendiente cuyo enlace de pago se mandó (para seguir si se pagó). */
+    private ?string $pendingOrderId = null;
+
+    /**
+     * El enlace «pagar este pedido» de WooCommerce de un pedido del cliente pendiente de pago (0.16.0; llega con
+     * `order.payment_pending`).
+     */
+    private function pendingPaymentText(Conversation $conversation, string $orderId): string
+    {
+        $id = PrefixedId::decode(Order::ID_PREFIX, $orderId);
+        $contact = Contact::query()->find($conversation->contact_id);
+        $order = $id !== null && $contact !== null ? Order::query()->whereKey($id)->whereIn('contact_id', ExportContactData::contactIds($contact))->first() : null;
+        if ($order === null || $order->is_paid || $order->pay_url === null) {
+            throw new InvalidArgumentException(__('Ese pedido ya no tiene un enlace de pago pendiente.'));
+        }
+        $this->pendingOrderId = $order->id;
+
+        return __('Aquí puedes pagar tu pedido #:number (:total):', ['number' => (string) ($order->getAttribute('number') ?? $order->external_id), 'total' => self::money((string) $order->total, (string) $order->getAttribute('currency'))])
+            ."\n".$order->pay_url;
     }
 
     /** @param array<mixed> $items */
