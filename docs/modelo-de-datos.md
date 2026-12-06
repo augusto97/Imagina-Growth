@@ -57,7 +57,7 @@ Convenciones para MariaDB:
 
 | Tabla | Columnas clave |
 |---|---|
-| `orders` | id, workspace_id, site_id, external_id, number, contact_id?, status, is_paid, is_cod (contraentrega: «venta por confirmar» hasta cobrarse), paid_at, currency, subtotal, discount, shipping, tax, total, refunded, total_ws, net_ws, cost_ws?, payment_method_id, payment_method_title, is_offline_payment, shipping_city, shipping_region_code, shipping_country, coupon_codes (json), items_count, is_first_order, order_index (n.º de compra del contacto), created_via, channel_first, channel_last, utm_last (json), wc_attribution (json), attributed_message_id?, attributed_flow_id?, attributed_campaign_id?, attributed_referral_id?, attributed_affiliate_id?, customer_ref?, created_at y updated_at (**fechas de la tienda**: creación y última modificación del pedido), projected_at (cuándo lo escribió el hub), snapshot_hash (hash de la última foto aplicada: la misma foto no se reescribe) |
+| `orders` | id, workspace_id, site_id, external_id, number, contact_id?, status, is_paid, is_cod (contraentrega: «venta por confirmar» hasta cobrarse), paid_at, currency, subtotal, discount, shipping, tax, total, refunded, total_ws, net_ws, cost_ws?, payment_method_id, payment_method_title, is_offline_payment, shipping_city, shipping_region_code, shipping_country, coupon_codes (json), items_count, is_first_order, order_index (n.º de compra del contacto), created_via, channel_first, channel_last, utm_last (json), wc_attribution (json), attributed_message_id?, attributed_flow_id?, attributed_campaign_id?, attributed_referral_id?, attributed_affiliate_id?, customer_ref?, created_at y updated_at (**fechas de la tienda**: creación y última modificación del pedido), projected_at (cuándo lo escribió el hub), snapshot_hash (hash de la última foto aplicada: la misma foto no se reescribe), pay_url? (0.16.0: el enlace «pagar este pedido» de WooCommerce de `order.payment_pending`, cifrado, solo HTTPS; se borra al pagarse) |
 | `order_items` | id, workspace_id, order_id, product_id (interno), external_product_id, external_variation_id?, sku, name, category_ids (json), qty, unit_price, line_total, cost? |
 | `products` | id, workspace_id, site_id, external_id, parent_external_id?, type, sku, name, slug, permalink, image_url, brand?, price, regular_price, sale_price?, stock_status, stock_qty?, rating_avg, rating_count, cost?, status, content_hash, views_30d, purchases_30d, view_to_purchase_30d, updated_at |
 | `product_categories` | id, workspace_id, site_id, external_id, parent_external_id?, name, slug |
@@ -323,7 +323,7 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 **Bandeja**
 - `conversations`: `unread_count`, `last_message_at`, `resolved_at`, `intent` (la del último entrante) y `handoff_reason` (por qué la IA pasó a un humano).
 - El texto de los mensajes entrantes va cifrado en `messages.payload.text`. Lo que el cliente comparte sin ser texto también va en el `payload` cifrado (0.10.2): `location` (`lat`, `lng`, `name`, `address`), `contacts` (lista de `name`, `phones`, `email`, `company`) y, en el mensaje al que reaccionó, `reaction` (`emoji`, `at`).
-- Nuevas: `conversation_notes` (notas internas, cifradas), `conversation_events` (asignaciones, estados, etiquetas, modo de IA, traspasos y ventas, para las métricas por agente), `quick_replies`, `message_attachments` y `push_subscriptions` (notificaciones de la PWA, cifradas).
+- Nuevas: `conversation_notes` (notas internas, cifradas; desde la 0.16.0 `for_ai` —instrucción para la IA en ese chat— y `ai_cleared_at` —cuándo dejó de regir: la quitaron o se cerró el chat—), `conversation_events` (asignaciones, estados, etiquetas, modo de IA, traspasos y ventas, para las métricas por agente), `quick_replies`, `message_attachments` y `push_subscriptions` (notificaciones de la PWA, cifradas).
 
 **Agente de ventas**
 - `ai_agent_settings` (una fila por espacio de trabajo): alcance del negocio, tono, ficha del negocio (`profile`, 0.5.0; antes, las políticas de envíos, cambios, medios de pago y horarios), reglas de traspaso y de descuentos (el agente nunca promete otros) y el límite de pasos.
@@ -532,3 +532,12 @@ Un familiar, un amigo, alguien del equipo o un proveedor que escribe por WhatsAp
 
 Un lead que sale con «No es un lead» o al marcar la relación se **borra** (`DismissLead`, con sus actividades, tareas, marcas del asistente y avisos; las citas, cotizaciones y envíos que lo referían quedan con `lead_id` en null), así no cuenta como perdido en el embudo ni en los indicadores. La auditoría `lead.dismissed` guarda el motivo, el origen y la etapa.
 
+### Escucha, ve y cobra (0.16.0, migración `2026_12_14_200100`)
+
+- `conversation_notes.for_ai` (bool) y `ai_cleared_at` (fecha), con índice `(conversation_id, for_ai)`: una nota «Para la
+  IA» es una instrucción que el agente sigue en ese chat hasta que la quitan o se cierra (inteligencia.md §6.12).
+- `orders.pay_url` (texto, cifrado): el enlace «pagar este pedido» de WooCommerce (`order.payment_pending`).
+- Sin columnas nuevas en `messages`: van en `payload` (cifrado) `transcript` (`status`, `text`, `language`, `duration`,
+  `provider`, `model`, `reason`, `at`), `vision` (`status`, `kind`, `description`, `receipt {amount, currency, reference,
+  date, bank}`, `reason`, `at`) y, en los salientes, `sell` (`kind`: `cart`, `payment` o `pending_payment`; `order` con
+  el pedido pendiente).

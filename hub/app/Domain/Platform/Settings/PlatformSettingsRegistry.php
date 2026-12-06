@@ -135,6 +135,15 @@ final class PlatformSettingsRegistry
             new SettingDefinition('ai.main_effort', 'enum', ['igr-ai.tiers.main.effort'], 'IGR_AI_EFFORT_MAIN', options: AiModels::EFFORTS),
             new SettingDefinition('ai.fast_model', 'enum', ['igr-ai.tiers.fast.model'], 'IGR_AI_MODEL_FAST', options: AiModels::ids()),
             new SettingDefinition('ai.fast_effort', 'enum', ['igr-ai.tiers.fast.effort'], 'IGR_AI_EFFORT_FAST', options: AiModels::EFFORTS),
+            // Escucha y ve (0.16.0): quién transcribe las notas de voz y si las fotos y los PDF se describen con la IA.
+            new SettingDefinition('ai.transcription_provider', 'enum', ['igr-ai.media.transcription.provider'], 'IGR_AI_TRANSCRIPTION', options: ['off', 'local', 'api']),
+            new SettingDefinition('ai.transcription_local_model', 'enum', ['igr-ai.media.transcription.local_model'], 'IGR_ML_WHISPER_MODEL', options: ['base', 'small']),
+            new SettingDefinition('ai.transcription_api_url', 'url', ['igr-ai.media.transcription.api_url'], 'IGR_AI_TRANSCRIPTION_URL', ['max:500', self::publicUrl()]),
+            new SettingDefinition('ai.transcription_api_key', 'secret', ['igr-ai.media.transcription.api_key'], 'IGR_AI_TRANSCRIPTION_KEY', ['max:255']),
+            new SettingDefinition('ai.transcription_api_model', 'text', ['igr-ai.media.transcription.api_model'], 'IGR_AI_TRANSCRIPTION_MODEL', ['max:80', 'regex:/^[A-Za-z0-9._:\/-]+$/']),
+            new SettingDefinition('ai.media_vision', 'bool', ['igr-ai.media.vision'], 'IGR_AI_MEDIA_VISION'),
+            new SettingDefinition('ai.voice_max_seconds', 'number', ['igr-ai.media.max_audio_seconds'], 'IGR_AI_VOICE_MAX_SECONDS', min: 10, max: 900),
+            new SettingDefinition('ai.media_daily_limit', 'number', ['igr-ai.media.daily_limit'], 'IGR_AI_MEDIA_DAILY_LIMIT', min: 0, max: 100000),
             // Avanzado: una función concreta con otro modelo o esfuerzo (manda sobre su grupo).
             ...self::aiOverrides(),
 

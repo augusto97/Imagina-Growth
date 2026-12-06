@@ -157,6 +157,7 @@ export const PLATFORM_GUIDES: Record<GuideSection, PlatformGuide> = {
             { id: 'key', links: ['anthropicKeys'], fields: ['api_key'] },
             { id: 'limit', links: ['anthropicWorkspaces'], fields: ['monthly_budget_usd'] },
             { id: 'enable', check: sectionOn },
+            { id: 'media' },
         ],
     },
     monitor: {

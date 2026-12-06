@@ -102,6 +102,8 @@ final class InboundHandler
                     'option_reply' => $chosen !== null ? true : null, 'context_id' => $in->contextMessageId,
                     'media' => $in->mediaId !== null || $in->mediaUrl !== null ? array_filter(['id' => $in->mediaId, 'url' => $in->mediaUrl, 'mime' => $in->mediaMime]) : null,
                     'location' => $in->location, 'contacts' => $in->contacts,
+                    'transcript' => $in->transcript !== null && trim($in->transcript) !== ''
+                        ? ['status' => 'done', 'text' => mb_substr(trim($in->transcript), 0, 4000), 'provider' => $account->provider, 'at' => now()->toIso8601String()] : null,
                     'ctwa_clid' => $in->ctwaClid, 'referral_source' => $in->referralSourceType,
                     'referral_id' => $account->channel->isSocial() ? $in->referralSourceId : null], fn ($v) => $v !== null),
                 'queued_at' => $in->at,

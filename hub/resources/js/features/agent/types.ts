@@ -75,6 +75,8 @@ export interface AgentSettings {
         on_booking: boolean;
         /** Te avisa cuando el cliente concreta algo (decide comprar, deja los datos, pide que lo llamen) y sigue atendiendo (0.14.0). */
         notify_sale: boolean;
+        /** Si no pudo escuchar una nota de voz ni ver una foto o un PDF (0.16.0): le pide al cliente que lo escriba o te pasa el chat. */
+        unreadable_media?: 'ask' | 'handoff';
     };
     /** Cuándo y a quién responde (0.8.0). */
     attention: AgentAttention;

@@ -64,6 +64,18 @@ final class AgentRun
     /** @var array<string, mixed>|null en la prueba del panel: la situación que se quiere probar (hours, customer, channel) */
     public ?array $situation = null;
 
+    /** @var list<string> Lo que el equipo le pidió a la IA en este chat (0.16.0, notas «Para la IA» activas). */
+    public array $chatInstructions = [];
+
+    /** @var list<string> Lo que se lee en los comprobantes del cliente (0.16.0): sus cifras valen como hechos de `ReplyGuard`. */
+    public array $mediaFacts = [];
+
+    /** En lo que atiende hay un comprobante de pago (0.16.0): nunca se da por confirmado. */
+    public bool $hasReceipt = false;
+
+    /** Lo que se ve en la foto de un producto que mandó el cliente (0.16.0): se busca en el catálogo. */
+    public ?string $productPhoto = null;
+
     public function __construct(
         public readonly Workspace $workspace,
         public readonly AgentSettings $settings,

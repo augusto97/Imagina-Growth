@@ -554,6 +554,32 @@
   - **Desde la bandeja:** «Convertir en procedimiento» en un chat (con `manageInbox`) le pide a la IA que redacte, sin datos del cliente, cómo se resolvió; queda en «Por revisar» → «Procedimientos», donde se cambia y se aprueba activo o apagado, o se descarta.
   - **Borrador y publicar:** lo que cambias en el estudio no llega a tus clientes hasta «Publicar». Mientras hay cambios, una barra arriba dice cuántos, desde cuándo y la última versión, con «Ver cambios» (Antes / Después y las publicaciones anteriores con quién y cuándo), «Descartar cambios» (con confirmación) y «Publicar» (no se puede con cambios sin guardar). «Pruébalo» usa los cambios y tiene «Lo publicado» para ver cómo responde hoy; muestra qué procedimiento siguió en cada respuesta.
   - **«Resumen» → «Desempeño»:** los procedimientos más usados con sus chats, traspasos y ventas, y el enlace a la lista.
+
+**Escucha, ve y cobra (0.16.0, inteligencia.md §6.12):**
+- **Notas de voz:** la transcripción va dentro de la burbuja, plegada con la duración («Transcripción · 0:42»); mientras
+  se hace dice «Transcribiendo la nota de voz…» y, si no se pudo, el motivo en palabras con «Transcribir». El agente y el
+  clasificador la leen como si el cliente lo hubiera escrito. Se transcribe en el servidor (sin costo de IA) o con un
+  servicio externo; se elige en Plataforma → Ajustes → IA, con su guía.
+- **Fotos y PDF:** «La IA ve: …» debajo de la foto o el documento. Un comprobante de pago lleva el chip «Comprobante ·
+  $85.000 · sin verificar» (banco y referencia al pasar el puntero), una nota en el chat y el aviso «Llegó un
+  comprobante de pago». **El agente nunca confirma un pago:** dice que el equipo lo verifica.
+- **Si no puede escuchar o ver** («Cómo atiende» → «Avisos y traspasos»): le pide al cliente que lo escriba (de
+  fábrica) o te pasa el chat.
+- **Instrucción para la IA en este chat:** en «Nota interna», «Para la IA» deja una instrucción (hasta 500 caracteres,
+  con contador) que la IA sigue solo en ese chat: «Ofrécele el envío gratis, ya lo autoricé». Va en violeta entre los
+  mensajes y en la barra de la IA con «Quitar»; deja de regir al quitarla o al cerrar el chat (queda tachada en la
+  historia). Manda sobre las instrucciones generales, nunca sobre las reglas que no se rompen.
+- **Cobrar sin salir del chat:** el carrito del cliente (activo o abandonado, con productos y total) a la vista en el
+  encabezado; «Enviar enlace de pago» en cada pedido pendiente del perfil (el enlace «pagar este pedido» de la tienda);
+  el estado de cada enlace en su burbuja: enviado → lo abrió → pagado. Los productos agotados se marcan y no se pueden
+  agregar al carrito.
+- **«La IA no respondió»:** si el cliente espera y la IA no va a contestar, la barra de la IA lo dice con el motivo
+  (sin saldo, apagada, horario del equipo, no pudo leer el archivo…), cuánto lleva esperando, «Tomar el chat» y el
+  enlace para arreglarlo; al minuto y medio avisa al equipo.
+- **«La IA sigue»:** con la IA atendiendo, respondes tú sin pausarla.
+- **Sugerir sobre un mensaje:** al pasar el puntero por un mensaje del cliente, «Sugerir respuesta a este mensaje»; la
+  sugerencia dice en qué se basó («Según: Envíos y Garantía»).
+
 **El agente no repite preguntas y recuerda (0.12.0, inteligencia.md §6.7 y §6.9):**
 - **Lee todo lo que la persona escribió seguido:** si responde varias cosas en mensajes cortos, la IA espera a que termine y contesta todo junto; si escribe mientras la IA prepara la respuesta, esa respuesta no sale y la IA contesta todo con lo nuevo. No vuelve a preguntar lo que ya preguntó y le respondieron (si lo hace, se corrige antes de enviar).
 - **«Lo que recuerda la IA»** en el perfil del chat (al lado de la conversación): los datos que la persona dio (qué necesita, qué ya respondió, sus preferencias) y lo que quedó pendiente, sacados solo de lo que ella escribió. La IA los usa también en otra conversación días después. Quien atiende el chat puede olvidar un dato o todo (con confirmación).

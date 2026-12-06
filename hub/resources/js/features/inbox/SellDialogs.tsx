@@ -8,6 +8,7 @@ import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
 import { useInboxProducts, useInboxTemplates } from './api';
 import { TemplateAsTextNote } from '@/features/channels/CapabilityNotes';
@@ -130,7 +131,7 @@ export function ProductDialog({ open, onOpenChange, onSend, busy }: DialogProps)
                 </div>
                 <ul className="igr:max-h-64 igr:space-y-1 igr:overflow-y-auto" aria-label={t('inbox.product.results')}>
                     {(products.data?.data ?? []).map((p) => (
-                        <li key={p.id} className="igr:flex igr:items-center igr:gap-2 igr:rounded-md igr:border igr:p-2">
+                        <li key={p.id} className={cn('igr:flex igr:items-center igr:gap-2 igr:rounded-md igr:border igr:p-2', !p.in_stock && 'igr:bg-muted/40')}>
                             {p.image ? (
                                 <img src={p.image} alt="" className="igr:size-10 igr:rounded igr:object-cover" loading="lazy" />
                             ) : (
@@ -180,6 +181,8 @@ export function ProductDialog({ open, onOpenChange, onSend, busy }: DialogProps)
                                         name: p.name,
                                     })}
                                     onClick={() => add(p, 1)}
+                                    disabled={!p.in_stock}
+                                    title={!p.in_stock ? t('inbox.product.outOfStockHelp') : undefined}
                                 >
                                     <Plus aria-hidden />
                                 </Button>

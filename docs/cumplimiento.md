@@ -10,6 +10,13 @@
 - **El cliente (la tienda o empresa) es el Responsable del tratamiento.** Decide para qué usa los datos de sus clientes.
 - **Imagina La Web S.A.S. es Encargada del tratamiento:** trata los datos por cuenta del cliente. Se necesita un **contrato de transmisión y encargo** firmado en el alta de cada espacio de trabajo (aceptación electrónica con registro).
 - Los servidores del hub están en Hetzner (UE o EE. UU.), así que hay **transferencia o transmisión internacional**. Hay que revisar que el país de alojamiento tenga nivel adecuado según la SIC o cubrirlo en el contrato **[validar]**.
+- **Subencargados** (terceros que tratan datos de los contactos por cuenta de Imagina La Web, a declarar en el contrato
+  de transmisión y en la política de privacidad del cliente **[validar con el abogado]**): Hetzner (alojamiento y
+  copias), Anthropic (la IA: el agente, la clasificación, los resúmenes y, desde la 0.16.0, lo que se ve en las fotos y
+  los PDF que manda el cliente; sin entrenamiento con los datos según sus términos comerciales **[validar]**), Meta
+  (WhatsApp, Messenger e Instagram), Amazon SES (correo), Twilio (SMS), Imagina Whats y Zender si el cliente los usa, y
+  el servicio de transcripción por API que elija el administrador de la plataforma, si no se transcribe en el propio
+  servidor (0.16.0, §10.1).
 - Principios aplicados en el software: finalidad (cada consentimiento tiene una finalidad), minimización (no se piden cédulas ni datos sensibles), seguridad (cifrado, accesos por rol, auditoría), temporalidad (retención configurable) y prueba (evidencia de cada autorización).
 
 ---
@@ -217,6 +224,10 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   4. Quitarlo de las audiencias de anuncios, con los hashes que se le enviaron (las audiencias los guardan cifrados para esto).
   5. Opcionalmente, anonimizarlo en WooCommerce con las herramientas de privacidad de WordPress: el connector registra *exporters* y *erasers*, así que el flujo nativo de WordPress también llega al hub.
   6. Registro en `audit_logs`.
+- **Notas de voz, fotos y PDF (0.16.0):** la exportación incluye `media_understood` (la transcripción de sus notas de voz
+  y lo que la IA vio en sus fotos y PDF, con la fecha del mensaje); la supresión los borra con sus mensajes y archivos,
+  junto con las notas de sus chats (también la del comprobante y las instrucciones para la IA), la historia de esos
+  chats y los avisos al equipo sobre ellos.
 - **Revocación:** inmediata en todo el sistema (< 1 min).
 
 ---
@@ -237,6 +248,20 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60 |
 
 - **Incidentes:** procedimiento documentado de notificación al cliente (Responsable) para que notifique a la autoridad en los plazos de ley **[validar los plazos]**.
+
+### 10.1 Notas de voz, fotos y PDF (0.16.0)
+
+- **Para qué:** que el agente y el equipo entiendan lo que el cliente mandó como audio, foto o documento, igual que si
+  lo hubiera escrito. No se usa para otra cosa (ni para entrenar modelos ni para perfilar).
+- **Transcripción:** de fábrica apagada. En el propio servidor (servicio de ML, faster-whisper): el audio no sale del
+  hub ni se guarda en el disco del servicio de ML. Por API: el audio va al servicio que configuró el administrador de
+  la plataforma (un subencargado más, §1), por HTTPS y solo a direcciones públicas (`SafeHttp`).
+- **Fotos y PDF:** van a Anthropic con la descripción pedida sin nombres, correos, teléfonos ni números de cuenta; la
+  descripción pasa además por `PiiScrubber`. De un comprobante solo se guarda lo visible (monto, moneda, referencia,
+  fecha y banco) y nunca se dice que el pago es válido.
+- **Dónde queda y cuánto:** la transcripción y lo visto van dentro del mensaje (cifrado) y siguen su retención (24 meses
+  y después el archivo agregado sin datos personales); el archivo original, en el disco privado con la misma retención.
+- **Topes:** duración y peso por archivo y un cupo diario por espacio de trabajo (Plataforma → Ajustes → IA).
 
 ---
 

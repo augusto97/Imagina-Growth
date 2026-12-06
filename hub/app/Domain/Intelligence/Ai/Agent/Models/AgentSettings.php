@@ -78,7 +78,7 @@ class AgentSettings extends Model
      */
     public const SKILLS = [
         'products' => ['search_products', 'get_product'],
-        'cart' => ['create_cart_link'],
+        'cart' => ['create_checkout_link'],
         'orders' => ['get_order_status'],
         'loyalty' => ['get_loyalty_balance'],
         'booking' => ['list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'cancel_appointment', 'book_appointment'],
@@ -156,12 +156,14 @@ class AgentSettings extends Model
      * `on_sale` y `on_booking`: pasarlo al equipo cuando el cliente decide comprar o cuando agenda una cita.
      * `notify_sale` (0.14.0): sin `on_sale`, la IA sigue atendiendo y te avisa cuando el cliente concreta algo (decide
      * comprar, deja los datos del pedido, pide que lo contacten) con la herramienta `notify_team`.
+     * `unreadable_media` (0.16.0): si no pudo escuchar una nota de voz ni ver una foto o un PDF, `ask` le pide al cliente
+     * que lo escriba y `handoff` pasa el chat al equipo.
      *
      * @return array<string, mixed>
      */
     public static function defaultHandoff(): array
     {
-        return ['keywords' => [], 'intents' => [], 'on_sale' => false, 'on_booking' => false, 'notify_sale' => true];
+        return ['keywords' => [], 'intents' => [], 'on_sale' => false, 'on_booking' => false, 'notify_sale' => true, 'unreadable_media' => 'ask'];
     }
 
     /** @return array{when: string, wait_minutes: int, instant_out_of_hours: bool, who: string, resume_hours: int|null} */

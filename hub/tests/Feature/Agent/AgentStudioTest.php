@@ -107,7 +107,7 @@ it('guarda la personalidad, el avatar, las instrucciones, las habilidades y el s
 it('las instrucciones del agente siguen la personalidad, las instrucciones propias y las habilidades prendidas', function () {
     $prompt = fn (array $tools = []) => ($this->in)(fn () => app(PromptBuilder::class)->system($this->ws, AgentSettings::current($this->ws->id), Channel::WhatsApp, $tools));
     $default = $prompt();
-    expect($default)->toContain('tuteando')->toContain('Como mucho un emoji')->toContain('de 1 a 3 frases')->toContain('create_cart_link')
+    expect($default)->toContain('tuteando')->toContain('Como mucho un emoji')->toContain('de 1 a 3 frases')->toContain('create_checkout_link')
         ->not->toContain('# Instrucciones del negocio');
 
     ($this->in)(fn () => AgentSettings::query()->whereKey($this->ws->id)->update([
@@ -120,7 +120,7 @@ it('las instrucciones del agente siguen la personalidad, las instrucciones propi
         ->toContain('«Bienvenido a Clínica Sonrisa»')
         ->toContain("# Instrucciones del negocio\nSíguelas siempre")->toContain('Nunca prometas resultados médicos.')
         // Sin la habilidad de carritos: no se nombra la herramienta y la venta pasa al equipo.
-        ->not->toContain('create_cart_link')->toContain('No armas carritos ni cobras')
+        ->not->toContain('create_checkout_link')->toContain('No armas carritos ni cobras')
         ->toContain('consultas con get_order_status,')->not->toContain('get_loyalty_balance')
         // Las instrucciones propias van después de las reglas que no se rompen (mandan las reglas).
         ->and(strpos($custom, '# Instrucciones del negocio'))->toBeGreaterThan(strpos($custom, '# Reglas que no se rompen'));
@@ -134,7 +134,7 @@ it('las habilidades apagadas no se ofrecen al modelo; pasar a una persona siempr
     $this->actingAs($this->owner)->postJson("{$this->api}/agent/sandbox", ['messages' => [['role' => 'user', 'content' => 'Hola']]])->assertOk();
     $offered = $ai->requests[0]['tools'];
     expect($offered)->toContain('get_order_status')->toContain('handoff_to_human')
-        ->not->toContain('search_products')->not->toContain('get_product')->not->toContain('create_cart_link')->not->toContain('get_loyalty_balance');
+        ->not->toContain('search_products')->not->toContain('get_product')->not->toContain('create_checkout_link')->not->toContain('get_loyalty_balance');
 });
 
 it('el desempeño: chats atendidos, resueltos sin persona, motivos del traspaso, costo y lo que falta enseñarle', function () {

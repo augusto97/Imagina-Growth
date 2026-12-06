@@ -93,6 +93,7 @@ final class AgentSettingsController
             'handoff_rules.on_sale' => ['sometimes', 'boolean'],
             'handoff_rules.on_booking' => ['sometimes', 'boolean'],
             'handoff_rules.notify_sale' => ['sometimes', 'boolean'],
+            'handoff_rules.unreadable_media' => ['sometimes', Rule::in(['ask', 'handoff'])],
             // Cuándo y a quién atiende (0.8.0). Las pantallas de antes mandaban el horario dentro de handoff_rules.hours.
             'attention' => ['sometimes', 'array'],
             'attention.when' => ['required_with:attention', Rule::in(AgentSettings::WHEN)],
@@ -310,6 +311,7 @@ final class AgentSettingsController
             'on_sale' => array_key_exists('on_sale', $input) ? (bool) $input['on_sale'] : (bool) $current['on_sale'],
             'on_booking' => array_key_exists('on_booking', $input) ? (bool) $input['on_booking'] : (bool) $current['on_booking'],
             'notify_sale' => array_key_exists('notify_sale', $input) ? (bool) $input['notify_sale'] : (bool) $current['notify_sale'],
+            'unreadable_media' => in_array($input['unreadable_media'] ?? null, ['ask', 'handoff'], true) ? (string) $input['unreadable_media'] : (string) $current['unreadable_media'],
         ];
     }
 

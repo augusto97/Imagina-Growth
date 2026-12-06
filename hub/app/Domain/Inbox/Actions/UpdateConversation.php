@@ -9,6 +9,7 @@ use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
@@ -49,6 +50,8 @@ final class UpdateConversation
         }
         $data = ['from' => $c->status, 'to' => $status];
         if ($status === 'closed') {
+            // Las instrucciones para la IA valen hasta que se cierra el chat (0.16.0).
+            ChatInstructions::clear($c);
             $opened = $c->opened_at;
             $c->forceFill(['resolved_at' => now(), 'unread_count' => 0, 'awaiting_since' => null]);
             if ($opened !== null) {
@@ -220,16 +223,35 @@ final class UpdateConversation
         return $c;
     }
 
-    public function note(Conversation $c, string $body, string $userId): ConversationNote
+    /**
+     * Nota interna del chat. Con `forAi` (0.16.0) es una instrucción para la IA en este chat (`ChatInstructions`): hasta
+     * 500 caracteres, vale hasta que la quiten o se cierre el chat.
+     */
+    public function note(Conversation $c, string $body, string $userId, bool $forAi = false): ConversationNote
     {
         $body = trim($body);
+        if ($forAi && ($body === '' || mb_strlen($body) > ChatInstructions::MAX_CHARS)) {
+            throw new InvalidArgumentException(__('La instrucción para la IA debe tener entre 1 y 500 caracteres.'));
+        }
         if ($body === '' || mb_strlen($body) > 4000) {
             throw new InvalidArgumentException(__('La nota debe tener entre 1 y 4.000 caracteres.'));
         }
-        $note = ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $userId, 'body' => $body]);
-        ConversationEvent::record($c->workspace_id, $c->id, 'note', $userId);
+        $note = ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $userId, 'body' => $body, 'for_ai' => $forAi]);
+        ConversationEvent::record($c->workspace_id, $c->id, $forAi ? 'ai_instruction' : 'note', $userId);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'note', $c->assignee_id));
 
         return $note;
+    }
+
+    /** Quita una instrucción para la IA de este chat (0.16.0): la nota queda en la historia. */
+    public function clearInstruction(Conversation $c, string $noteId, string $userId): bool
+    {
+        $cleared = ChatInstructions::clear($c, $noteId) > 0;
+        if ($cleared) {
+            ConversationEvent::record($c->workspace_id, $c->id, 'ai_instruction', $userId, ['cleared' => true]);
+            event(new InboxUpdated($c->workspace_id, $c->publicId(), 'note', $c->assignee_id));
+        }
+
+        return $cleared;
     }
 }

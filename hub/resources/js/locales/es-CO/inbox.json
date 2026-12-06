@@ -231,7 +231,13 @@
             "dropHere": "Suelta el archivo para adjuntarlo",
             "captionPlaceholder": "Agrega un mensaje (opcional)",
             "emoji": "Emojis",
-            "hintCtrl": "Ctrl+Enter envía · Enter nueva línea"
+            "hintCtrl": "Ctrl+Enter envía · Enter nueva línea",
+            "suggestFor": "Sugerir respuesta a este mensaje",
+            "sources": "Según:",
+            "sourcesMore_one": "{{count}} más",
+            "sourcesMore_other": "{{count}} más",
+            "keepAi": "La IA sigue",
+            "keepAiHelp": "Respondes tú y la IA sigue atendiendo este chat. Apágalo para pausarla mientras escribes."
         },
         "template": {
             "title": "Enviar plantilla",
@@ -262,7 +268,8 @@
             "cartCount_one": "{{count}} producto en el carrito",
             "cartCount_other": "{{count}} productos en el carrito",
             "sendCart": "Enviar carrito listo",
-            "sendPayment": "Enviar enlace de pago"
+            "sendPayment": "Enviar enlace de pago",
+            "outOfStockHelp": "Agotado: no se puede agregar al carrito."
         },
         "coupon": {
             "title": "Enviar un cupón",
@@ -313,7 +320,9 @@
                 "forgotAll": "La IA olvidó lo que sabía de esta persona.",
                 "confirmTitle": "¿Olvidar todo lo que recuerda de esta persona?",
                 "confirmHelp": "La IA vuelve a empezar desde cero con este cliente. Lo que escriba de aquí en adelante lo vuelve a anotar."
-            }
+            },
+            "sendPayLink": "Enviar enlace de pago",
+            "payLinkSent": "Enviamos el enlace para pagar el pedido."
         },
         "metrics": {
             "period": "Periodo",
@@ -568,6 +577,84 @@
                 "reaction": "Reaccionó a un mensaje.",
                 "unsupported": "Este tipo de mensaje no se puede ver aquí. Míralo en la app."
             }
+        },
+        "understanding": {
+            "transcribing": "Transcribiendo la nota de voz…",
+            "notTranscribed": "No se pudo transcribir: {{reason}}",
+            "transcribe": "Transcribir",
+            "transcript": "Transcripción",
+            "looking": "La IA está mirando el archivo…",
+            "notSeen": "La IA no pudo verlo: {{reason}}",
+            "lookAgain": "Volver a mirar",
+            "receipt": "Comprobante",
+            "unverified": "sin verificar",
+            "aiSees": "La IA ve:",
+            "reasons": {
+                "download": "el archivo no se pudo descargar",
+                "too_long": "la nota de voz es más larga de lo permitido",
+                "too_large": "el archivo pesa más de lo permitido",
+                "limit": "se alcanzó el tope de hoy",
+                "unavailable": "el servicio no respondió",
+                "provider": "el proveedor devolvió un error",
+                "empty": "no se entendió nada",
+                "unsupported": "ese tipo de archivo no se puede leer",
+                "off": "está apagado en la plataforma"
+            }
+        },
+        "sell": {
+            "kind": {
+                "cart": "Carrito listo",
+                "payment": "Enlace de pago",
+                "pending_payment": "Pago del pedido"
+            },
+            "status": {
+                "sent": "Enviado",
+                "opened": "Lo abrió",
+                "paid": "Pagado"
+            },
+            "progress": "Estado del enlace: {{status}}"
+        },
+        "noReply": {
+            "title": "La IA no respondió",
+            "waiting_one": "el cliente espera hace {{count}} minuto",
+            "waiting_other": "el cliente espera hace {{count}} minutos",
+            "reasons": {
+                "no_balance": "Se acabó el saldo de IA de este mes.",
+                "ai_disabled": "El agente con IA está apagado.",
+                "provider": "El proveedor de IA falló. Lo intentará con el próximo mensaje.",
+                "unreadable": "No pudo leer lo que mandó el cliente.",
+                "blocked": "Su respuesta no pasó la revisión y no la envió.",
+                "not_customer": "Este contacto está marcado como familia, amigo, equipo o proveedor.",
+                "team_hours": "Es horario de tu equipo: la IA no responde ahora.",
+                "understanding": "Sigue esperando la transcripción o lo que ve en el archivo.",
+                "window_closed": "Pasaron más de 24 horas: solo se puede escribir con una plantilla.",
+                "unknown": "No sabemos por qué. Revisa el chat."
+            },
+            "fix": {
+                "agent": "Revisar el agente",
+                "billing": "Ver el plan"
+            }
+        },
+        "instructions": {
+            "listLabel": "Instrucciones para la IA en este chat",
+            "label": "Instrucción para la IA:",
+            "remove": "Quitar",
+            "removed": "La IA ya no sigue esa instrucción.",
+            "saved": "La IA seguirá esa instrucción en este chat.",
+            "save": "Dar a la IA",
+            "bubble": "{{name}} le dijo a la IA",
+            "active": "vigente",
+            "inactive": "ya no rige",
+            "toggle": "Para la IA",
+            "toggleHelp": "Una instrucción que la IA sigue solo en este chat, hasta que la quites o se cierre. El cliente no la ve.",
+            "placeholder": "Ej.: Ofrécele el envío gratis, ya lo autoricé. No le hables del plan anual.",
+            "help": "Solo la IA y tu equipo la ven. Rige hasta que la quites o se cierre el chat.",
+            "left_one": "Queda {{count}} carácter",
+            "left_other": "Quedan {{count}} caracteres"
+        },
+        "cart": {
+            "active": "Carrito",
+            "abandoned": "Carrito abandonado"
         }
     }
 }

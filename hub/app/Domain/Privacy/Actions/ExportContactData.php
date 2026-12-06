@@ -13,7 +13,10 @@ use App\Domain\Consent\Models\ConsentEvent;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
+use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Qualification\Qualification;
 use App\Domain\Workspaces\Models\Workspace;
@@ -73,6 +76,8 @@ final class ExportContactData
                 ->map(fn (ContactMemory $m) => ['facts' => $m->texts(), 'pending' => $m->pending, 'updated_at' => $m->updated_at?->toIso8601String()])->all(),
             'messages' => DB::table('messages')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
                 ->get(['channel', 'direction', 'kind', 'status', 'sent_at', 'delivered_at', 'opened_at', 'clicked_at', 'created_at'])->map(fn ($r) => (array) $r)->all(),
+            // Escucha y ve (0.16.0): lo que se entendió de sus notas de voz, fotos y PDF.
+            'media_understood' => self::mediaUnderstood($ids),
             'loyalty' => [
                 'points_balance' => (int) $contact->getAttribute('points_balance'),
                 'wallet_balance' => (string) $contact->getAttribute('wallet_balance_ws'),
@@ -193,6 +198,36 @@ final class ExportContactData
         }
 
         return LeadBrief::facts(is_array($decoded) ? $decoded : null);
+    }
+
+    /**
+     * La transcripción de sus notas de voz y lo que la IA vio en sus fotos y PDF (0.16.0), con la fecha del mensaje.
+     *
+     * @param  list<string>  $ids
+     * @return list<array<string, mixed>>
+     */
+    private static function mediaUnderstood(array $ids): array
+    {
+        $rows = [];
+        Message::query()->whereIn('contact_id', $ids)->where('direction', 'in')
+            ->whereIn('id', MessageAttachment::query()->select('message_id'))
+            ->orderBy('id')->chunk(500, function ($messages) use (&$rows): void {
+                foreach ($messages as $message) {
+                    $payload = (array) $message->payload;
+                    $vision = is_array($payload['vision'] ?? null) && ($payload['vision']['status'] ?? null) === 'done' ? $payload['vision'] : null;
+                    $heard = SharedContent::heard($payload);
+                    if ($heard === null && $vision === null) {
+                        continue;
+                    }
+                    $rows[] = array_filter([
+                        'created_at' => $message->created_at?->toIso8601String(),
+                        'transcript' => $heard,
+                        'seen' => $vision !== null ? array_intersect_key($vision, array_flip(['kind', 'description', 'receipt'])) : null,
+                    ], fn ($v) => $v !== null);
+                }
+            });
+
+        return $rows;
     }
 
     /**

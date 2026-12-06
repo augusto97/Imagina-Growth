@@ -1,4 +1,4 @@
-import { Brain, ExternalLink, Megaphone, X } from 'lucide-react';
+import { Brain, CreditCard, ExternalLink, Megaphone, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -14,8 +14,8 @@ import { QualificationCard } from '@/features/leads/QualificationCard';
 import { temperatureTone } from '@/features/leads/logic';
 import { errorMessage } from '@/features/contacts/errors';
 import { toast } from '@/stores/toast';
-import { useContactPanel, useForgetAiMemory } from './api';
-import { initials, sellsOnline } from './lib';
+import { useContactPanel, useConversationActions, useForgetAiMemory } from './api';
+import { initials, newClientId, sellsOnline } from './lib';
 import { RenameContact } from './RenameContact';
 import type { AiMemory, PanelLead } from './types';
 
@@ -27,7 +27,17 @@ export function ContactPanel({ id }: { id: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const panel = useContactPanel(workspace.id, id);
+    const actions = useConversationActions(workspace.id, id);
     const money = (v: string, currency?: string | null) => formatMoney(v, currency ?? workspace.currency, workspace.locale);
+    // «Enviar enlace de pago» (0.16.0): el enlace «pagar este pedido» de WooCommerce de un pedido pendiente, por el chat.
+    const sendPayLink = (orderId: string) =>
+        actions.send.mutate(
+            { type: 'pending_payment', order_id: orderId, client_id: newClientId() },
+            {
+                onSuccess: () => toast.success(t('inbox.panel.payLinkSent')),
+                onError: (e) => toast.error(errorMessage(e, t)),
+            },
+        );
 
     if (panel.isError) {
         return (
@@ -128,14 +138,29 @@ export function ContactPanel({ id }: { id: string }) {
                     ) : (
                         <ul className="igr:space-y-1">
                             {d.orders.map((o) => (
-                                <li key={o.id} className="igr:flex igr:justify-between igr:gap-2">
-                                    <span>
-                                        #{o.number ?? '—'} ·{' '}
-                                        {t(`orderStatus.${o.status}`, {
-                                            defaultValue: o.status,
-                                        })}
-                                    </span>
-                                    <span className="igr:tabular-nums">{money(o.total, o.currency)}</span>
+                                <li key={o.id} className="igr:space-y-1">
+                                    <div className="igr:flex igr:justify-between igr:gap-2">
+                                        <span>
+                                            #{o.number ?? '—'} ·{' '}
+                                            {t(`orderStatus.${o.status}`, {
+                                                defaultValue: o.status,
+                                            })}
+                                        </span>
+                                        <span className="igr:tabular-nums">{money(o.total, o.currency)}</span>
+                                    </div>
+                                    {o.can_pay ? (
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="igr:h-7 igr:w-full"
+                                            loading={actions.send.isPending && actions.send.variables.order_id === o.id}
+                                            disabled={actions.send.isPending}
+                                            onClick={() => sendPayLink(o.id)}
+                                        >
+                                            <CreditCard aria-hidden />
+                                            {t('inbox.panel.sendPayLink')}
+                                        </Button>
+                                    ) : null}
                                 </li>
                             ))}
                         </ul>

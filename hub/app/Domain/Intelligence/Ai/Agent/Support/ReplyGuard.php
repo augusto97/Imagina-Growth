@@ -17,7 +17,7 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
  *    «precio») o de stock («unidades», «agotado», «quedan»), en el turno tuvo que
  *    haber una consulta exitosa a la tienda (`search_products`, que desde la 0.6.0
  *    trae el precio y la disponibilidad del catálogo sincronizado; `get_product` o
- *    `create_cart_link`; para el precio de un servicio de la agenda,
+ *    `create_checkout_link`; para el precio de un servicio de la agenda,
  *    `list_booking_services`). Un precio que sale
  *    tal cual de la ficha o de un trozo de la biblioteca que encontró el turno no la
  *    necesita (el precio «desde» de un servicio lo fija el negocio); el stock, siempre. Desde la 0.17.0 vale lo mismo
@@ -34,7 +34,7 @@ final class ReplyGuard
      * negocio) y los horarios libres (un «quedan estos horarios» habla de la agenda, no de stock).
      * Las cifras igual deben salir de lo que devolvieron.
      */
-    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_cart_link', 'list_booking_services', 'offer_appointment_slots', 'reschedule_appointment'];
+    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'reschedule_appointment'];
 
     private const STOCK_WORDS = '/\b(agotad[oa]s?|existencias|sin stock|en stock|hay stock|quedan|inventario)\b|\d+\s+unidades?\b/iu';
 

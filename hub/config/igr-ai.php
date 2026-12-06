@@ -201,6 +201,44 @@ $config['knowledge'] = [
 $config['agent'] = [
     'debounce_seconds' => (int) env('IGR_AGENT_DEBOUNCE_SECONDS', 5),
     'max_wait_minutes' => 120,
+    // «La IA no respondió» (0.16.0): pasado este tiempo sin respuesta en modo automático, la bandeja dice por qué.
+    'no_reply_seconds' => 45,
+    // Y pasado este, un aviso al equipo (`conversation.no_reply`, una vez por mensaje); 0 lo apaga.
+    'no_reply_notice_seconds' => (int) env('IGR_AGENT_NO_REPLY_NOTICE_SECONDS', 90),
+];
+
+/*
+ * Escucha y ve (0.16.0, inteligencia.md §6.12): las notas de voz se transcriben y las fotos y los PDF se describen con la
+ * visión de Claude (`media_vision`, económica) para que el agente, el clasificador y la memoria los lean como texto.
+ *
+ * - `transcription.provider`: `local` (servicio de ML de este servidor, faster-whisper en CPU), `api` (un servicio
+ *   compatible con `/audio/transcriptions`: URL base, clave y modelo) u `off`. Se elige en Plataforma → Ajustes → IA.
+ * - `vision`: describir fotos y PDF con la IA del hub (gasta del tope mensual de cada espacio de trabajo).
+ * - Límites: duración y peso de un audio, peso de una imagen o un PDF y un tope diario por espacio de trabajo de cada cosa.
+ * - `wait_seconds`: cuánto espera el agente a que llegue la transcripción o la descripción antes de responder sin ella.
+ */
+$config['features'] += [
+    'media_vision' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],  // qué hay en una foto o un PDF (y lo visible de un comprobante)
+];
+$config['media'] = [
+    'transcription' => [
+        'provider' => env('IGR_AI_TRANSCRIPTION', 'off'),
+        'local_model' => env('IGR_ML_WHISPER_MODEL', 'base'),
+        'api_url' => env('IGR_AI_TRANSCRIPTION_URL'),
+        'api_key' => env('IGR_AI_TRANSCRIPTION_KEY'),
+        'api_model' => env('IGR_AI_TRANSCRIPTION_MODEL', 'whisper-1'),
+        'language' => 'es',
+        'timeout' => 120,
+    ],
+    'vision' => (bool) env('IGR_AI_MEDIA_VISION', true),
+    'max_audio_seconds' => (int) env('IGR_AI_VOICE_MAX_SECONDS', 300),
+    'max_audio_bytes' => 16 * 1024 * 1024,
+    'max_image_bytes' => 5 * 1024 * 1024,   // tope de Anthropic por imagen
+    'max_pdf_bytes' => 10 * 1024 * 1024,
+    'max_pdf_pages' => 10,
+    'daily_limit' => (int) env('IGR_AI_MEDIA_DAILY_LIMIT', 300), // por espacio de trabajo y día, de cada cosa
+    'wait_seconds' => 60,
+    'poll_seconds' => 5,
 ];
 
 foreach (array_keys($config['features']) as $feature) {

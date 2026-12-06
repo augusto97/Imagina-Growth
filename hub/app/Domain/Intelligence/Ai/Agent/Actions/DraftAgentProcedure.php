@@ -220,7 +220,7 @@ Cada procedimiento tiene:
 - cuidado_con: lo que el agente no debe hacer ni prometer en esa situación.
 - pasar_a_persona: cuándo pasar el chat a una persona del equipo (o vacío).
 - ejemplo: un mensaje típico de un cliente para probarlo, sin datos de nadie.
-- herramientas: las que usa, de esta lista: search_products, get_product, create_cart_link, get_order_status, get_loyalty_balance, list_booking_services, offer_appointment_slots, my_appointments, reschedule_appointment, cancel_appointment, book_appointment, get_qualification, save_qualification_answer, search_knowledge.
+- herramientas: las que usa, de esta lista: search_products, get_product, create_checkout_link, get_order_status, get_loyalty_balance, list_booking_services, offer_appointment_slots, my_appointments, reschedule_appointment, cancel_appointment, book_appointment, get_qualification, save_qualification_answer, search_knowledge.
 
 Reglas:
 - Nunca escribas nombres, teléfonos, correos, direcciones, números de pedido ni otros datos de un cliente.

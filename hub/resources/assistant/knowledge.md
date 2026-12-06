@@ -82,6 +82,13 @@ Solo el dueño o un administrador del negocio pueden conectar cosas; las demás 
   vendió. Lo que cambias en el estudio (instrucciones, procedimientos, ficha y cómo atiende) queda en un borrador: el
   agente sigue con lo publicado hasta que tocas «Publicar» en la barra de arriba, donde también ves los cambios (antes y
   después) o los descartas. «Pruébalo» usa el borrador, o «Lo publicado» para ver cómo responde hoy.
+  Escucha notas de voz y ve fotos y PDF (si el administrador de la plataforma lo encendió en Ajustes → IA): la bandeja
+  muestra la transcripción y «La IA ve: …»; un comprobante de pago llega con el aviso «Llegó un comprobante de pago» y
+  siempre «sin verificar» (la IA nunca confirma un pago: lo verifica tu equipo). Si no puede escuchar o ver, le pide al
+  cliente que lo escriba o te pasa el chat (en «Avisos y traspasos»). En «Nota interna», «Para la IA» deja una
+  instrucción solo para ese chat (hasta 500 caracteres) que se quita con «Quitar» o al cerrar el chat. Desde el chat
+  se manda el enlace de pago de un pedido pendiente y cada enlace muestra si lo abrió o pagó. Si la IA no respondió,
+  la barra dice por qué con «Tomar el chat»; «La IA sigue» te deja responder sin pausarla.
 - Mensajes: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
   [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar), calendario
   comercial [campaign_calendar], plantillas [templates] y copiloto [copilot] (propuestas hechas con IA).

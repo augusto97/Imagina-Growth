@@ -63,7 +63,7 @@
             "search_products": "Buscar productos",
             "get_product": "Precio y stock en vivo",
             "get_order_status": "Estado del pedido",
-            "create_cart_link": "Enlace de carrito",
+            "create_checkout_link": "Enlace para comprar",
             "get_policies": "Políticas",
             "get_loyalty_balance": "Puntos y saldo",
             "book_appointment": "Agendar cita",
@@ -1219,7 +1219,16 @@
             "bookingAloneHelp": "La cita queda en tu agenda y te llega su aviso como siempre. La IA sigue en el chat.",
             "bookingHandoff": "Te pasa el chat",
             "bookingHandoffHelp": "Después de agendar, alguien de tu equipo sigue la conversación.",
-            "where": "Los avisos te llegan a la campana y, si lo eliges en la campana → «Mis avisos», también al celular, por WhatsApp o por correo. Te avisa una sola vez por chat y por motivo cada día."
+            "where": "Los avisos te llegan a la campana y, si lo eliges en la campana → «Mis avisos», también al celular, por WhatsApp o por correo. Te avisa una sola vez por chat y por motivo cada día.",
+            "media": "Cuando no puede escuchar una nota de voz ni ver una foto o un PDF",
+            "mediaChoices": {
+                "ask": "Le pide que lo escriba",
+                "handoff": "Te pasa el chat"
+            },
+            "mediaHelp": {
+                "ask": "Le dice al cliente, con amabilidad, que por ahora no puede escucharlo o verlo y le pide que lo escriba.",
+                "handoff": "Te pasa la conversación con un aviso para que lo atienda alguien de tu equipo."
+            }
         },
         "queue": {
             "groups": {

@@ -14,7 +14,7 @@ import { isApiError } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { SettingsGuide } from '@/features/guides/SettingsGuide';
-import { isAiModelField } from './ai-settings-model';
+import { hiddenMediaField, isAiModelField } from './ai-settings-model';
 import { AiModelFields, AiTestPanel } from './AiSettings';
 import { type MailTestResult, useMailTest } from './api';
 import { type SettingField, type SettingsSection, useGenerateVapid, useSaveSettings, useSesSetup } from './settings-api';
@@ -70,7 +70,7 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
                     <SettingsGuide section={section} />
                     <SectionExtras section={section} />
                     {section.fields
-                        .filter((field) => section.key !== 'ai' || !isAiModelField(field.key))
+                        .filter((field) => section.key !== 'ai' || (!isAiModelField(field.key) && !hiddenMediaField(field.key, section.fields, draft)))
                         .map((field) => (
                             <FieldRow key={field.key} section={section} field={field} draft={draft} error={errors[field.key]} onChange={set} />
                         ))}

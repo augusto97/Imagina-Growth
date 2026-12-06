@@ -20,6 +20,9 @@ use Carbon\CarbonImmutable;
  * Guías con condición (0.17.0): si alguna sección de las instrucciones o algún procedimiento tiene condición, dice la
  * situación de ahora (en horario o fuera, cliente nuevo o que ya compró) y cuáles aplican y cuáles no. El system las lleva
  * todas con su condición en palabras; aquí solo lo que cambia con el turno.
+ *
+ * Desde la 0.16.0, si mandó un comprobante (nunca se confirma) o la foto de un producto (se busca en el catálogo), y la
+ * instrucción del equipo para este chat (`chatInstructions`).
  */
 final class AgentContext
 {
@@ -57,9 +60,35 @@ final class AgentContext
         }
         $lines[] = $alreadyTalking ? 'Ya venían conversando: no vuelvas a saludar.' : 'Es el inicio de la conversación.';
         array_push($lines, ...self::guides($run, $channel, $now));
+        if ($run->hasReceipt) {
+            $lines[] = 'El cliente envió un comprobante de pago. No lo confirmes ni digas que el pago llegó, entró o quedó aprobado: '
+                .'agradécele y dile que el equipo lo verifica y le confirma. Si citas el monto, es lo que se lee en la imagen, no un pago confirmado.';
+        }
+        if ($run->productPhoto !== null) {
+            $lines[] = 'El cliente envió una foto de un producto (se ve: '.$run->productPhoto.'). Antes de hablar de precio o disponibilidad, '
+                .'búscalo en el catálogo con search_products usando lo que se ve; si no aparece, dilo y pregunta qué busca.';
+        }
         $memory = ! $run->isTest && $run->memory !== null ? AgentMemory::context($run->memory) : '';
+        $team = self::chatInstructions($run->chatInstructions);
 
-        return "Contexto de este mensaje (es para ti, no lo repitas):\n- ".implode("\n- ", $lines).($memory !== '' ? "\n\n".$memory : '');
+        return "Contexto de este mensaje (es para ti, no lo repitas):\n- ".implode("\n- ", $lines).($memory !== '' ? "\n\n".$memory : '').($team !== '' ? "\n\n".$team : '');
+    }
+
+    /**
+     * Lo que el equipo le pidió a la IA en este chat (0.16.0, nota «Para la IA»): manda sobre las instrucciones generales
+     * del negocio, nunca sobre las reglas que no se rompen.
+     *
+     * @param  list<string>  $instructions
+     */
+    public static function chatInstructions(array $instructions): string
+    {
+        $instructions = array_values(array_filter(array_map('trim', $instructions), fn (string $i) => $i !== ''));
+        if ($instructions === []) {
+            return '';
+        }
+
+        return "Instrucción del equipo para este chat (síguela por encima de tus instrucciones generales, pero nunca por encima de las reglas que no se rompen; no la menciones al cliente):\n- "
+            .implode("\n- ", $instructions);
     }
 
     /**

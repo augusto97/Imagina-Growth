@@ -32,6 +32,18 @@ export function isAiModelField(key: string): boolean {
     return /^(main|fast)_(model|effort)$/.test(key) || /^feature_[a-z_]+_(model|effort)$/.test(key);
 }
 
+/**
+ * Notas de voz (0.16.0): los campos de un proveedor de transcripción que no es el elegido (también sin guardar) no se
+ * muestran: el modelo de voz solo con «En este servidor» y la URL, la clave y el modelo solo con «Servicio externo».
+ */
+export function hiddenMediaField(key: string, fields: SettingField[], draft: Draft): boolean {
+    if (!key.startsWith('transcription_') || key === 'transcription_provider') return false;
+    const field = fields.find((f) => f.key === 'transcription_provider');
+    const picked = choice(field, draft);
+    const provider = picked !== '' ? picked : typeof field?.fallback === 'string' && field.fallback !== '' ? field.fallback : 'off';
+    return key === 'transcription_local_model' ? provider !== 'local' : provider !== 'api';
+}
+
 /** Lo que muestra un selector: lo que la persona eligió sin guardar, si no lo guardado; '' = vacío (de fábrica o del grupo). */
 export function choice(field: SettingField | undefined, draft: Draft): string {
     if (!field) return '';

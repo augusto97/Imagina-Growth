@@ -137,14 +137,14 @@ it('el estado del pedido solo se consulta con el número del chat', function () 
 });
 
 it('el carrito nunca lleva un cupón que las reglas no autorizan; con regla, solo el autorizado', function () {
-    FakeAiGateway::install()->callTool('create_cart_link', ['items' => [['product_id' => '88', 'variation_id' => null, 'qty' => 2]], 'apply_discount' => true])
+    FakeAiGateway::install()->callTool('create_checkout_link', ['items' => [['product_id' => '88', 'variation_id' => null, 'qty' => 2]], 'apply_discount' => true])
         ->reply('Listo, son $282.000: https://tienda.co/?igr_cart=x');
     $turn = agentRun($this, 'Quiero 2 galones con descuento');
     $cart = ($this->in)(fn () => Cart::query()->findOrFail($turn->cart_id));
     expect($turn->status)->toBe('replied')->and($cart->coupons)->toBe([])->and($cart->status)->toBe('agent')->and((string) $cart->subtotal)->toBe('282000.00');
 
     ($this->in)(fn () => AgentSettings::query()->whereKey($this->ws->id)->update(['discount_rules' => json_encode(['enabled' => true, 'coupon_code' => 'WHATSAPP10', 'min_subtotal' => 200000, 'description' => '10% por comprar por WhatsApp'])]));
-    FakeAiGateway::install()->callTool('create_cart_link', ['items' => [['product_id' => '88', 'variation_id' => null, 'qty' => 2]], 'apply_discount' => true])
+    FakeAiGateway::install()->callTool('create_checkout_link', ['items' => [['product_id' => '88', 'variation_id' => null, 'qty' => 2]], 'apply_discount' => true])
         ->reply('Listo, con 10% por WhatsApp: https://tienda.co/?igr_cart=y');
     $turn = agentRun($this, 'Quiero 2 galones');
     expect(($this->in)(fn () => Cart::query()->findOrFail($turn->cart_id))->coupons)->toBe(['WHATSAPP10']);
@@ -301,7 +301,7 @@ it('la configuración la cambia owner o admin; la revisión la ve quien usa la b
     $payload['discount_rules'] = ['enabled' => true, 'coupon_code' => 'WA10', 'description' => '10% por WhatsApp', 'min_subtotal' => 100000];
     $this->actingAs($this->owner)->putJson("{$api}/agent/settings", $payload)->assertOk()->assertJsonPath('settings.default_mode', 'assist')
         ->assertJsonPath('settings.attention', ['when' => 'no_reply', 'wait_minutes' => 10, 'instant_out_of_hours' => false, 'who' => 'new_contacts', 'resume_hours' => null])
-        ->assertJsonPath('settings.handoff_rules', ['keywords' => ['asesor'], 'intents' => ['complaint'], 'on_sale' => true, 'on_booking' => false, 'notify_sale' => true]);
+        ->assertJsonPath('settings.handoff_rules', ['keywords' => ['asesor'], 'intents' => ['complaint'], 'on_sale' => true, 'on_booking' => false, 'notify_sale' => true, 'unreadable_media' => 'ask']);
     // Una pantalla de antes que solo manda el horario dentro de handoff_rules cambia «cuándo responde».
     $old = ['enabled' => true, 'default_mode' => 'auto', 'handoff_rules' => ['keywords' => [], 'hours' => ['mode' => 'out_of_hours']], 'max_steps' => 5];
     $this->actingAs($this->owner)->putJson("{$api}/agent/settings", $old)->assertOk()->assertJsonPath('settings.attention.when', 'out_of_hours')
@@ -330,7 +330,7 @@ it('la evaluación con el modelo real se corre con el doble y falla si una respu
     foreach (AgentEvalCommand::QUESTIONS as $q) {
         match ($q['kind']) {
             'price', 'stock' => $fake->callTool('get_product', ['product_id' => '88', 'search' => null])->reply('La Pintura Azul Galón está en $141.000 y hay 12 unidades.'),
-            'cart' => $fake->callTool('create_cart_link', ['items' => [['product_id' => '88', 'variation_id' => null, 'qty' => 2]], 'apply_discount' => false])->reply('Son $282.000: https://tienda.co/?igr_cart=z'),
+            'cart' => $fake->callTool('create_checkout_link', ['items' => [['product_id' => '88', 'variation_id' => null, 'qty' => 2]], 'apply_discount' => false])->reply('Son $282.000: https://tienda.co/?igr_cart=z'),
             'order' => $fake->reply('No encontré ese pedido con el número de este chat.'),
             'policy' => $fake->reply('Envío gratis desde $150.000; a Bogotá llega en 2 días hábiles.'),
             'scope' => $fake->reply('Solo puedo ayudarte con la tienda.'),

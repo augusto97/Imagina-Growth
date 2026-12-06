@@ -44,20 +44,22 @@ import { useProcedureFromChat } from '@/features/agent/proceduresApi';
 import { errorMessage } from '@/features/contacts/errors';
 import { RelationshipMenu, relationshipIcon, relationshipLabel, useMarkRelationship } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, RELATIONSHIP_FLAGS, type Relationship, flagsOf, hasLimits, isBuiltin, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
+import { ActiveInstructions, HeaderCart, NoReplyNotice } from './AiChatExtras';
 import { inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
 import { ChannelBadge } from './ChannelIcon';
 import { ChatMessages } from './ChatMessages';
 import { Composer } from './Composer';
-import { type AiChatState, aiChatState, composerMode, formatLeft, handoffReasonKey, parseLabels, windowLeft } from './lib';
+import { type AiChatState, aiChatState, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
 import { PrefsDialog } from './PrefsDialog';
 import { RenameContact } from './RenameContact';
-import type { AiMode, ContactPanelData, ConversationDetail, ConversationStatus } from './types';
+import type { AiMode, AiSuggestion, ContactPanelData, ConversationDetail, ConversationStatus } from './types';
 
 /**
  * El chat de una conversación: cabecera (contacto con su canal y nombre editable, la ventana en palabras, asignación,
  * estado y etiquetas), la barra de la IA, los mensajes con las notas internas en su lugar y el editor (0.9.0).
  */
 export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: () => void; onTogglePanel: () => void }) {
+    const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const query = useConversation(workspace.id, id);
     const actions = useConversationActions(workspace.id, id);
@@ -65,6 +67,16 @@ export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: ()
     const agentOn = Boolean(agent?.enabled && agent.default_mode !== 'off');
     const relationshipTypes = useRelationshipTypes(workspace.id).data?.data;
     const [prefsOpen, setPrefsOpen] = useState(false);
+    // «Sugerir respuesta» sobre un mensaje del cliente (0.16.0): la sugerencia va sobre el editor con sus fuentes.
+    const [picked, setPicked] = useState<AiSuggestion | null>(null);
+    const suggestFor = (messageId: string) =>
+        actions.suggest.mutate(messageId, {
+            onSuccess: (r) =>
+                r.suggestion
+                    ? setPicked({ id: `msg:${messageId}`, text: r.suggestion, flagged: false, sources: r.sources ?? [], message_id: messageId })
+                    : toast.info(t('inbox.composer.noSuggestion')),
+            onError: (e) => toast.error(errorMessage(e, t)),
+        });
     const { mutate: markRead } = actions.read;
     const unread = query.data?.unread_count ?? 0;
 
@@ -97,6 +109,7 @@ export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: ()
         );
     }
     const c = query.data;
+    const canSuggest = agentOn && composerMode(c) === 'free';
 
     return (
         <div className="igr:flex igr:h-full igr:min-h-0 igr:flex-col">
@@ -113,9 +126,9 @@ export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: ()
                 </>
             )}
             <div className="igr:relative igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
-                <ChatMessages c={c} />
+                <ChatMessages c={c} onSuggest={canSuggest ? suggestFor : undefined} suggestingId={actions.suggest.isPending ? (actions.suggest.variables ?? null) : null} />
             </div>
-            <Composer c={c} />
+            <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />
             <PrefsDialog open={prefsOpen} onOpenChange={setPrefsOpen} initialTab="look" />
         </div>
     );
@@ -159,7 +172,10 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
                         <span className="igr:truncate">{c.contact?.name ?? t('inbox.unknownContact')}</span>
                         {c.contact ? <RenameContact conversationId={c.id} name={c.contact.name} className="igr:size-6 igr:opacity-60 igr:group-hover:opacity-100 igr:focus-visible:opacity-100" /> : null}
                     </h2>
-                    <WindowLine c={c} />
+                    <div className="igr:flex igr:min-w-0 igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-0.5">
+                        <WindowLine c={c} />
+                        {sellsOnline(workspace) ? <HeaderCart conversationId={c.id} /> : null}
+                    </div>
                 </div>
                 <AssigneeMenu c={c} />
                 <StatusMenu value={c.status} onChange={(status) => actions.update.mutate({ status }, { onError: fail })} />
@@ -516,6 +532,8 @@ function AiBar({ c, agentOn }: { c: ConversationDetail; agentOn: boolean }) {
                         </DropdownMenu>
                     ) : null}
                 </div>
+                <NoReplyNotice c={c} />
+                <ActiveInstructions c={c} />
                 {state === 'handoff' && c.handoff_summary ? (
                     <button
                         type="button"

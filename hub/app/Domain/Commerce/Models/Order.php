@@ -31,6 +31,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonInterface|null $updated_at
  * @property CarbonInterface|null $projected_at
  * @property string|null $snapshot_hash
+ * @property string|null $pay_url enlace «pagar este pedido» de WooCommerce (cifrado, 0.16.0)
  */
 class Order extends Model
 {
@@ -56,6 +57,7 @@ class Order extends Model
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
             'projected_at' => 'datetime',
+            'pay_url' => 'encrypted',
         ];
     }
 

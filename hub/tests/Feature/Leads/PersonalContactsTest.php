@@ -182,7 +182,7 @@ it('el agente de ventas no atiende a familia ni amigos, ni una charla personal',
             $this->calls[] = $conversation->id;
         }
 
-        public function suggest(Conversation $conversation): ?string
+        public function suggest(Conversation $conversation, ?Message $message = null): ?string
         {
             return null;
         }

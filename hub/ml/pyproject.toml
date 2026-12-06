@@ -13,6 +13,8 @@ dependencies = [
     "pydantic==2.12.4",
     # Vectores de texto (0.7.0): modelo ONNX local, sin torch.
     "fastembed==0.9.1",
+    # Notas de voz (0.16.0): Whisper con CTranslate2 en CPU (int8), sin torch.
+    "faster-whisper==1.2.1",
 ]
 
 [dependency-groups]

@@ -33,6 +33,41 @@ final class OrderProjector
      */
     public function project(Workspace $workspace, Site $site, array $envelope, ?string $contactId): ?Order
     {
+        $order = $this->projectOrder($workspace, $site, $envelope, $contactId);
+        if ($order !== null) {
+            self::rememberPayUrl($order, (string) $envelope['event'], is_array($envelope['properties'] ?? null) ? $envelope['properties'] : []);
+        }
+
+        return $order;
+    }
+
+    /**
+     * El enlace «pagar este pedido» de WooCommerce (0.16.0): llega con `order.payment_pending` (`pay_url`, solo HTTPS) y
+     * se guarda cifrado para que el agente y el equipo lo ofrezcan en el chat; se borra cuando el pedido se paga, se
+     * cancela, falla o se reembolsa.
+     *
+     * @param  array<string, mixed>  $props
+     */
+    public static function rememberPayUrl(Order $order, string $event, array $props): void
+    {
+        $url = $order->pay_url;
+        if ($event === 'order.payment_pending' && is_string($props['pay_url'] ?? null)) {
+            $candidate = trim($props['pay_url']);
+            $url = str_starts_with($candidate, 'https://') && filter_var($candidate, FILTER_VALIDATE_URL) !== false && strlen($candidate) <= 2048 ? $candidate : $url;
+        }
+        if ($order->is_paid || in_array($order->status, ['cancelled', 'failed', 'refunded', 'trash'], true)) {
+            $url = null;
+        }
+        if ($url !== $order->pay_url) {
+            $order->forceFill(['pay_url' => $url])->save();
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $envelope
+     */
+    private function projectOrder(Workspace $workspace, Site $site, array $envelope, ?string $contactId): ?Order
+    {
         $event = (string) $envelope['event'];
         $props = $envelope['properties'] ?? [];
         $occurredAt = CarbonImmutable::parse((string) $envelope['occurred_at'])->utc();
