@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Knowledge\Http;
 
 use App\Domain\Intelligence\Ai\Agent\Actions\RetireKnowledge;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentConfigController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Models\KnowledgeChunk;
@@ -36,11 +38,12 @@ final class KnowledgeController
 {
     public function __construct(private readonly CurrentWorkspace $current, private readonly KnowledgeLimits $limits) {}
 
-    public function show(): JsonResponse
+    public function show(Request $request): JsonResponse
     {
         Gate::authorize('ws.useInbox');
         $ws = $this->current->get();
-        $settings = AgentSettings::current($ws->id);
+        // El estudio lee la ficha del borrador (0.17.0, `?view=draft`); sin eso, la publicada.
+        $settings = $request->query('view') === 'draft' ? AgentConfig::draft($ws->id)->settings : AgentSettings::current($ws->id);
         $sources = KnowledgeSource::query()->orderByDesc('created_at')->orderByDesc('id')->get();
 
         return response()->json([
@@ -87,6 +90,8 @@ final class KnowledgeController
         Gate::authorize('ws.manageInbox');
         $ws = $this->current->get();
         $data = $request->validate([
+            // Borrador (0.17.0): la ficha queda sin publicar hasta «Publicar».
+            'draft' => ['sometimes', 'boolean'],
             'scope' => ['nullable', 'string', 'max:500'],
             'profile' => ['present', 'array'],
             'profile.*' => ['nullable', 'string', 'max:30000'],
@@ -100,16 +105,26 @@ final class KnowledgeController
             throw ValidationException::withMessages(['profile' => __('La ficha tiene :n palabras y el máximo es :max. Pasa lo largo a la biblioteca: el agente lo busca solo cuando hace falta.',
                 ['n' => number_format($words, 0, ',', '.'), 'max' => number_format(KnowledgeLimits::profileWords(), 0, ',', '.')])]);
         }
-        $settings = AgentSettings::current($ws->id);
+        $draft = (bool) ($data['draft'] ?? false);
+        $user = $request->user()?->getAuthIdentifier();
+        $published = AgentSettings::current($ws->id);
+        $settings = $draft ? AgentConfig::overlay($published) : $published;
         $before = self::profile($settings);
-        $settings->fill(['workspace_id' => $ws->id, 'profile' => $profile, 'updated_by' => $request->user()?->getAuthIdentifier()]);
+        $settings->fill(['workspace_id' => $ws->id, 'profile' => $profile, 'updated_by' => $user]);
         if (array_key_exists('scope', $data)) {
             $settings->scope = $data['scope'];
         }
-        $settings->save();
-        $audit->handle('agent.profile_updated', null, ['before' => ['words' => $before['words']], 'after' => ['words' => $words]], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
+        if ($draft) {
+            $published->fill(['workspace_id' => $ws->id, 'updated_by' => $user]);
+            AgentConfig::storeDraft($published, $settings, is_string($user) ? $user : null);
+            $published->save();
+        } else {
+            AgentConfig::prune($settings);
+            $settings->save();
+        }
+        $audit->handle($draft ? 'agent.profile_drafted' : 'agent.profile_updated', null, ['before' => ['words' => $before['words']], 'after' => ['words' => $words]], $ws->id, null, (string) $user);
 
-        return response()->json(['profile' => self::profile($settings)]);
+        return response()->json(['profile' => self::profile($settings), 'draft' => AgentConfigController::summary($ws->id, $published)]);
     }
 
     public function sourceDetail(string $source): JsonResponse

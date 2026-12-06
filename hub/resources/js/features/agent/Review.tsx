@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CircleHelp, CopyCheck, MoveRight, PartyPopper, Search, Split, ThumbsUp, Wand2, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, CircleHelp, CopyCheck, ListChecks, MoveRight, PartyPopper, Search, Split, ThumbsUp, Wand2, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -16,6 +16,8 @@ import { useAgentLessons, useAgentProposals, useAgentQuestions, useApplyProposal
 import { GapsCard } from './KnowledgeTab';
 import { useKnowledge } from './knowledgeApi';
 import { PendingLessons } from './Learning';
+import { ProcedureSuggestionsPart } from './Procedures';
+import { useProcedures } from './proceduresApi';
 import { changeShape, REVIEW_PARTS, type ReviewCounts, type ReviewPart, reviewTotal, type StudioSection } from './logic';
 import { QuestionsFilter, QuestionsList, ReviewQuestionsButton } from './Questions';
 import { PartNav, SectionHeader, StudioCard } from './Studio';
@@ -35,12 +37,14 @@ export function useReviewCounts(enabled: boolean): ReviewCounts | null {
     const proposals = useAgentProposals(workspace.id, 'pending', enabled);
     const lessons = useAgentLessons(workspace.id, enabled);
     const knowledge = useKnowledge(workspace.id, enabled);
-    if (!questions.data && !proposals.data && !lessons.data && !knowledge.data) return null;
+    const procedures = useProcedures(workspace.id, enabled);
+    if (!questions.data && !proposals.data && !lessons.data && !knowledge.data && !procedures.data) return null;
     return {
         preguntas: questions.data?.counts.pending ?? 0,
         orden: proposals.data?.counts.pending ?? 0,
         reglas: lessons.data?.counts.pending ?? 0,
         vacios: knowledge.data?.gaps_open ?? 0,
+        procedimientos: procedures.data?.suggestions ?? 0,
     };
 }
 
@@ -70,7 +74,7 @@ export function ReviewSection({
                 parts={REVIEW_PARTS}
                 value={part}
                 onChange={onPart}
-                counts={counts ? { todo: total, preguntas: counts.preguntas, orden: counts.orden, reglas: counts.reglas, vacios: counts.vacios } : {}}
+                counts={counts ? { todo: total, preguntas: counts.preguntas, orden: counts.orden, reglas: counts.reglas, procedimientos: counts.procedimientos ?? 0, vacios: counts.vacios } : {}}
             />
             <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="igr:min-w-0 igr:space-y-6">
@@ -78,6 +82,7 @@ export function ReviewSection({
                     {part === 'preguntas' ? <QuestionsPart ask={s.learning.ask} /> : null}
                     {part === 'orden' ? <ProposalsPart /> : null}
                     {part === 'reglas' ? <LessonsPart /> : null}
+                    {part === 'procedimientos' ? <ProcedureSuggestionsPart /> : null}
                     {part === 'vacios' ? <GapsCard open={counts?.vacios ?? 0} canManage /> : null}
                 </div>
                 <HowItWorks s={s} onGo={onGo} />
@@ -111,6 +116,11 @@ function Everything({ counts, s, onPart }: { counts: ReviewCounts | null; s: Age
                 </Group>
             ) : null}
             {counts.reglas > 0 ? <LessonsPart /> : null}
+            {(counts.procedimientos ?? 0) > 0 ? (
+                <Group icon={ListChecks} title={t('agent.queue.groups.procedimientos', { count: counts.procedimientos ?? 0 })} onMore={() => onPart('procedimientos')}>
+                    <ProcedureSuggestionsPart />
+                </Group>
+            ) : null}
             {counts.vacios > 0 ? <GapsCard open={counts.vacios} canManage /> : null}
         </>
     );

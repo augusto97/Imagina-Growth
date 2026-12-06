@@ -65,7 +65,8 @@ export const PART_ICON: Record<string, LucideIcon> = {
     reglas: GraduationCap,
     vacios: MessageCircleQuestion,
     biblioteca: BookOpen,
-    instrucciones: ListChecks,
+    instrucciones: PenLine,
+    procedimientos: ListChecks,
     personalidad: Palette,
     horario: Clock,
     avisos: Hand,
@@ -414,6 +415,40 @@ export function Overview({
                     </ul>
                 </StudioCard>
             </div>
+            {p.procedures && p.procedures.length > 0 ? (
+                <StudioCard className="igr:mt-4" title={t('agent.studio.overview.proceduresTitle')} description={t('agent.studio.overview.proceduresHelp', { days })}>
+                    <div className="igr:-mx-1 igr:overflow-x-auto">
+                        <table className="igr:w-full igr:min-w-[28rem] igr:text-support">
+                            <thead>
+                                <tr className="igr:text-left igr:text-xs igr:text-muted-foreground">
+                                    <th className="igr:px-1 igr:pb-2 igr:font-medium">{t('agent.studio.overview.procedure')}</th>
+                                    <th className="igr:px-1 igr:pb-2 igr:text-right igr:font-medium">{t('agent.procedures.stats.chats')}</th>
+                                    <th className="igr:px-1 igr:pb-2 igr:text-right igr:font-medium">{t('agent.procedures.stats.handoffs')}</th>
+                                    <th className="igr:px-1 igr:pb-2 igr:text-right igr:font-medium">{t('agent.studio.overview.procedureSales')}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {p.procedures.map((row) => (
+                                    <tr key={row.key} className="igr:border-t">
+                                        <td className="igr:px-1 igr:py-2 igr:font-medium">{row.name}</td>
+                                        <td className="igr:px-1 igr:py-2 igr:text-right igr:tabular-nums">{formatNumber(row.chats, workspace.locale)}</td>
+                                        <td className="igr:px-1 igr:py-2 igr:text-right igr:tabular-nums">{formatNumber(row.handoffs, workspace.locale)}</td>
+                                        <td className="igr:px-1 igr:py-2 igr:text-right igr:tabular-nums">
+                                            {row.orders > 0 ? formatMoney(row.revenue, p.sales.currency || workspace.currency, workspace.locale) : '—'}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div>
+                        <Button type="button" size="sm" variant="outline" onClick={() => onGo('conocimiento', 'procedimientos')}>
+                            <ListChecks aria-hidden />
+                            {t('agent.studio.overview.seeProcedures')}
+                        </Button>
+                    </div>
+                </StudioCard>
+            ) : null}
         </>
     );
 }
@@ -610,71 +645,6 @@ const SKILL_ICON: Record<AgentSkill, LucideIcon> = {
     qualification: ListChecks,
     knowledge: BookOpen,
 };
-
-/** Ideas de instrucciones para empezar (un clic las agrega). */
-const INSTRUCTION_EXAMPLES = ['valuation', 'deliveryTimes', 'wholesale', 'competition', 'city', 'transfers'] as const;
-
-/** «Instrucciones» (en «Lo que sabe», 0.14.0): lo que el negocio le pide siempre, con ideas para empezar. */
-export function InstructionsCard({ s, set, error }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void; error?: string }) {
-    const { t } = useTranslation();
-    const text = s.instructions ?? '';
-    const add = (line: string) =>
-        set({
-            instructions: text.trim() === '' ? line : `${text.trimEnd()}\n${line}`,
-        });
-    const exampleList = INSTRUCTION_EXAMPLES.map((k) => t(`agent.studio.instructions.examples.${k}`));
-    return (
-        <StudioCard title={t('agent.studio.instructions.title')} description={t('agent.studio.instructions.help')}>
-            <div>
-                <Label htmlFor="agent-instructions" className="igr:sr-only">
-                    {t('agent.studio.instructions.title')}
-                </Label>
-                <textarea
-                    id="agent-instructions"
-                    rows={7}
-                    maxLength={2000}
-                    value={text}
-                    onChange={(e) => set({ instructions: e.target.value })}
-                    placeholder={t('agent.studio.instructions.placeholder')}
-                    className="igr:block igr:w-full igr:rounded-lg igr:border igr:border-input igr:bg-background igr:px-3 igr:py-2 igr:text-support igr:leading-6 igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-                    aria-describedby="agent-instructions-count"
-                    aria-invalid={error !== undefined}
-                />
-                <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-2">
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('agent.studio.instructions.rulesWin')}</p>
-                    <p id="agent-instructions-count" className={cn('igr:text-xs igr:tabular-nums', text.length > 1800 ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
-                        {t('agent.studio.instructions.count', {
-                            count: text.length,
-                            max: 2000,
-                        })}
-                    </p>
-                </div>
-                {error ? <p className="igr:mt-1 igr:text-xs igr:text-destructive">{error}</p> : null}
-            </div>
-            {exampleList.length > 0 ? (
-                <div>
-                    <p className="igr:mb-1.5 igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.studio.instructions.examplesTitle')}</p>
-                    <div className="igr:flex igr:flex-wrap igr:gap-1.5">
-                        {exampleList.map((e) => (
-                            <Button
-                                key={e}
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="igr:h-auto igr:min-h-7 igr:rounded-full igr:py-1 igr:text-left igr:whitespace-normal"
-                                disabled={text.includes(e)}
-                                onClick={() => add(e)}
-                            >
-                                <Sparkles aria-hidden />
-                                {e}
-                            </Button>
-                        ))}
-                    </div>
-                </div>
-            ) : null}
-        </StudioCard>
-    );
-}
 
 /** «Habilidades» (en «Cómo atiende», 0.14.0): lo que puede hacer en el chat; pasar a una persona siempre está. */
 export function SkillsCard({ s, set, store, services, bookings }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void; store: boolean; services: boolean; bookings: boolean }) {

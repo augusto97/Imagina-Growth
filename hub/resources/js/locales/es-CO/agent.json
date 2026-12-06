@@ -68,7 +68,15 @@
             "get_loyalty_balance": "Puntos y saldo",
             "book_appointment": "Agendar cita",
             "handoff_to_human": "Pasar a una persona",
-            "search_knowledge": "Buscar en la biblioteca"
+            "search_knowledge": "Buscar en la biblioteca",
+            "open_procedure": "Abrir un procedimiento",
+            "list_booking_services": "Servicios de la agenda",
+            "offer_appointment_slots": "Ofrecer horarios",
+            "my_appointments": "Citas del cliente",
+            "reschedule_appointment": "Cambiar una cita",
+            "cancel_appointment": "Cancelar una cita",
+            "get_qualification": "Preguntas para calificar",
+            "save_qualification_answer": "Guardar respuestas"
         },
         "days": {
             "1": "Lun",
@@ -412,7 +420,7 @@
                 },
                 "hint": "Si un dato no está aquí ni en la biblioteca, el agente dice que no lo sabe y ofrece pasar con tu equipo.",
                 "save": "Guardar la ficha",
-                "saved": "Ficha guardada. El agente ya la usa.",
+                "saved": "Ficha guardada en el borrador. Publica los cambios para que el agente la use.",
                 "labels": {
                     "store": {
                         "about": "Qué hace tu negocio",
@@ -684,13 +692,15 @@
                     "preguntas": "Te pregunta",
                     "orden": "Para ordenar",
                     "reglas": "Reglas nuevas",
-                    "vacios": "Sin respuesta"
+                    "vacios": "Sin respuesta",
+                    "procedimientos": "Procedimientos"
                 },
                 "conocimiento": {
                     "label": "Partes de lo que sabe",
                     "biblioteca": "Ficha y biblioteca",
                     "reglas": "Reglas",
-                    "instrucciones": "Instrucciones"
+                    "instrucciones": "Instrucciones",
+                    "procedimientos": "Procedimientos"
                 },
                 "atiende": {
                     "label": "Partes de cómo atiende",
@@ -745,7 +755,12 @@
                 "questions_other": "Tu agente tiene {{count}} preguntas para ti",
                 "allClear": "Todo al día: no hay nada esperando tu respuesta.",
                 "organize_one": "{{count}} cosa para ordenar en lo que sabe",
-                "organize_other": "{{count}} cosas para ordenar en lo que sabe"
+                "organize_other": "{{count}} cosas para ordenar en lo que sabe",
+                "proceduresTitle": "Procedimientos",
+                "proceduresHelp": "Los chats en los que el agente abrió cada procedimiento en los últimos {{days}} días, cuántos pasó a tu equipo y lo que se vendió.",
+                "procedure": "Procedimiento",
+                "procedureSales": "Ventas",
+                "seeProcedures": "Ver procedimientos"
             },
             "personality": {
                 "identityTitle": "Identidad",
@@ -1101,6 +1116,7 @@
             "doc": "Documento",
             "rule": "Regla",
             "instructions": "Instrucciones",
+            "procedure": "Procedimiento",
             "other": "Lo que sabe"
         },
         "conflicts": {
@@ -1112,7 +1128,7 @@
                 "conflict": "Choca",
                 "duplicate": "Repite"
             },
-            "manual": "La ficha y las instrucciones no se reemplazan desde aquí: si lo de antes ya no aplica, cámbialo en su lugar.",
+            "manual": "La ficha, las instrucciones y los procedimientos no se reemplazan desde aquí: si lo de antes ya no aplica, cámbialo en su lugar.",
             "change": "Cambiar lo que escribí",
             "keepBoth": "Guardar los dos",
             "saveAnyway": "Guardar igual",
@@ -1210,7 +1226,9 @@
                 "orden_one": "Para ordenar ({{count}})",
                 "orden_other": "Para ordenar ({{count}})",
                 "preguntas_one": "Te pregunta ({{count}})",
-                "preguntas_other": "Te pregunta ({{count}})"
+                "preguntas_other": "Te pregunta ({{count}})",
+                "procedimientos_one": "Procedimiento sugerido ({{count}})",
+                "procedimientos_other": "Procedimientos sugeridos ({{count}})"
             },
             "onlyThese": "Ver solo estas",
             "clearTitle": "Todo al día",
@@ -1239,6 +1257,266 @@
                 "off": "Apagado."
             },
             "changeHow": "Cambiar cómo aprende"
+        },
+        "procedures": {
+            "title": "Procedimientos",
+            "help": "Lo que el agente hace en una situación concreta: una devolución, un pedido que no llegó, un cliente molesto. Solo lee los pasos cuando la situación aparece, así responde mejor y gasta menos.",
+            "new": "Nuevo",
+            "fromTemplate": "Desde una plantilla",
+            "suggest": "Sugerir con IA",
+            "suggesting": "Leyendo tus chats…",
+            "suggestQueued": "La IA está leyendo tus chats. Lo que proponga llega a «Por revisar».",
+            "suggestFailed": "No se pudieron sugerir procedimientos esta vez. Inténtalo más tarde.",
+            "suggestNone": "La IA no encontró situaciones repetidas para proponer en tus chats recientes.",
+            "suggestionsWaiting_one": "La IA propone {{count}} procedimiento",
+            "suggestionsWaiting_other": "La IA propone {{count}} procedimientos",
+            "suggestionsWhere": "Están en «Por revisar» → «Procedimientos». Nada se usa hasta que lo apruebes.",
+            "usage": "{{active}} de {{maxActive}} activos · {{count}} de {{max}} en total",
+            "emptyTitle": "Enséñale qué hacer en cada situación",
+            "emptyBody": "Empieza con una plantilla para tu tipo de negocio, escribe uno tuyo o deja que la IA lo proponga a partir de tus chats.",
+            "search": "Buscar procedimientos",
+            "filterLabel": "Filtrar procedimientos",
+            "filters": {
+                "all": "Todos",
+                "active": "Activos",
+                "off": "Apagados",
+                "pending": "Sin publicar"
+            },
+            "noMatch": "Ningún procedimiento coincide con la búsqueda.",
+            "pending": {
+                "added": "Nuevo sin publicar",
+                "changed": "Cambios sin publicar",
+                "removed": "Se borra al publicar"
+            },
+            "toComplete": "Por completar",
+            "when": "Cuando",
+            "active": "Activo",
+            "off": "Apagado",
+            "always": "Siempre",
+            "origin": {
+                "own": "Tuyo",
+                "template": "De una plantilla",
+                "ai": "Propuesto por la IA"
+            },
+            "live": "En uso",
+            "statsLabel": "Uso en los últimos {{days}} días",
+            "stats": {
+                "chats": "Chats",
+                "handoffs": "Pasados",
+                "sales_one": "Venta",
+                "sales_other": "Ventas"
+            },
+            "edit": "Editar",
+            "view": "Ver",
+            "test": "Probar",
+            "count": "{{count}} de {{max}}",
+            "fields": {
+                "name": "Nombre",
+                "trigger": "Cuando…",
+                "steps": "Haz…",
+                "cautions": "Cuidado con…",
+                "handoff": "Pásalo a una persona si…",
+                "example": "Un mensaje de ejemplo del cliente",
+                "tools": "Herramientas que puede usar",
+                "conditions": "Solo en estos casos"
+            },
+            "placeholders": {
+                "name": "Ej.: Devoluciones",
+                "trigger": "Ej.: el cliente quiere devolver o cambiar un producto.",
+                "steps": "Ej.:\n1. Pide el número de pedido.\n2. Revisa el estado del pedido.\n3. Si tiene menos de [30] días, explica cómo devolverlo.",
+                "cautions": "Ej.: no prometas el reembolso; eso lo confirma el equipo.",
+                "handoff": "Ej.: el producto llegó dañado o el cliente está molesto.",
+                "example": "Ej.: Hola, quiero devolver la blusa que compré."
+            },
+            "fieldHelp": {
+                "trigger": "La situación en una frase. El agente la ve siempre y decide si abre el procedimiento.",
+                "steps": "Lo que hace, paso a paso. Solo lo lee cuando la situación aparece.",
+                "cautions": "Lo que nunca debe hacer o prometer en esta situación.",
+                "handoff": "Cuándo deja de atender y pasa el chat a tu equipo.",
+                "example": "Sirve para probarlo con un clic.",
+                "tools": "Las que necesita para seguir los pasos. Las demás siguen disponibles según sus habilidades."
+            },
+            "more": "Ejemplo, herramientas y cuándo aplica",
+            "saved": "Procedimiento guardado en el borrador.",
+            "newTitle": "Nuevo procedimiento",
+            "sheetHelp": "Los cambios quedan en el borrador: el agente los usa cuando publiques.",
+            "removedTitle": "Se borra al publicar",
+            "removedBody": "El agente lo sigue usando hasta que publiques. Si fue un error, recupéralo.",
+            "placeholdersTitle": "Falta completar",
+            "placeholdersBody": "Cambia lo que está entre corchetes por tus datos: {{list}}. Hasta entonces no se puede activar.",
+            "delete": "Borrar",
+            "restore": "Recuperar",
+            "saveAndTest": "Guardar y probar",
+            "save": "Guardar",
+            "errors": {
+                "name": "Ponle un nombre.",
+                "trigger": "Escribe cuándo aplica.",
+                "steps": "Escribe qué debe hacer.",
+                "tooLong": "Algún campo pasa el máximo de caracteres."
+            },
+            "deleteTitle": "¿Borrar «{{name}}»?",
+            "deletePublished": "El agente lo deja de usar cuando publiques los cambios. Hasta entonces lo puedes recuperar.",
+            "deleteDraft": "Todavía no estaba publicado: se borra ahora.",
+            "templatesTitle": "Plantillas de procedimientos",
+            "templatesHelp": "Las recomendadas son las de tu tipo de negocio. Llegan apagadas para que completes lo que está entre corchetes.",
+            "recommended": "Recomendada",
+            "added": "Agregada",
+            "add": "Agregar",
+            "noSuggestions": "No hay procedimientos sugeridos. Pídelos con «Sugerir con IA» o desde un chat de la bandeja.",
+            "suggestionTitle": "La IA propone este procedimiento",
+            "acceptOn": "Aprobar y activar",
+            "acceptOff": "Aprobar apagado",
+            "acceptedOn": "Aprobado: el agente ya lo usa.",
+            "acceptedOff": "Aprobado y apagado. Actívalo cuando esté listo.",
+            "dismiss": "Descartar",
+            "dismissed": "Propuesta descartada.",
+            "acceptHelp": "Se redactó sin datos de tus clientes. Revísalo y cámbialo a tu gusto: al aprobarlo se publica.",
+            "testingTitle": "Probando «{{name}}»",
+            "testingBody": "Escribe como un cliente en esta situación: {{trigger}}",
+            "used": "Siguió: {{list}}"
+        },
+        "conditions": {
+            "hours": {
+                "open": "dentro del horario de atención",
+                "closed": "fuera del horario de atención"
+            },
+            "channels": "por {{list}}",
+            "customer": {
+                "new": "con clientes nuevos",
+                "returning": "con clientes que ya compraron o escribieron antes"
+            },
+            "source": {
+                "ad": "con quienes llegan de un anuncio"
+            },
+            "only": "Solo {{list}}",
+            "and": " y ",
+            "hoursLabel": "Horario",
+            "hoursOptions": {
+                "any": "A cualquier hora",
+                "open": "Dentro del horario",
+                "closed": "Fuera del horario"
+            },
+            "customerLabel": "Cliente",
+            "customerOptions": {
+                "any": "Cualquiera",
+                "new": "Nuevo",
+                "returning": "De antes"
+            },
+            "sourceLabel": "De dónde llega",
+            "sourceOptions": {
+                "any": "De cualquier lado",
+                "ad": "Solo de un anuncio"
+            },
+            "channelsLabel": "Canales",
+            "channelsHelp": "Sin marcar ninguno, aplica en todos."
+        },
+        "sections": {
+            "help": "Lo que tu agente debe hacer o evitar, ordenado por temas. Cada sección puede aplicar siempre o solo en algunos casos (fuera del horario, con clientes nuevos, con quienes llegan de un anuncio).",
+            "total": "Entre todas las secciones",
+            "count": "{{count}} de {{max}} caracteres",
+            "defaultTitle": "Sección {{n}}",
+            "generalTitle": "Instrucciones generales",
+            "titleLabel": "Título de la sección",
+            "titlePlaceholder": "Ej.: Tono, Ventas, Lo que no hace",
+            "bodyLabel": "Instrucciones de «{{title}}»",
+            "up": "Subir la sección",
+            "down": "Bajar la sección",
+            "remove": "Quitar la sección «{{title}}»",
+            "always": "Siempre",
+            "whenLabel": "Cuándo aplica",
+            "empty": "Todavía no hay instrucciones. Agrega una sección o empieza con una de las sugeridas.",
+            "add": "Agregar sección",
+            "review": "Revisar",
+            "reviewSaveFirst": "Guarda los cambios para revisarlos.",
+            "reviewClear": "Todo en orden: no hay nada que choque ni que falte completar.",
+            "reviewFound_one": "Encontramos {{count}} cosa por mejorar",
+            "reviewFound_other": "Encontramos {{count}} cosas por mejorar",
+            "reviewFoundHelp": "Míralas debajo de cada sección, con cómo arreglarlas.",
+            "issuesLabel": "Lo que conviene arreglar",
+            "issue": {
+                "placeholder": "Por completar.",
+                "too_short": "Muy corta.",
+                "duplicate": "Repetida.",
+                "procedure": "Mejor como procedimiento.",
+                "conflict": "Choca con lo que sabe.",
+                "duplicate_knowledge": "Ya está en lo que sabe."
+            },
+            "suggested": {
+                "tono": {
+                    "title": "Tono",
+                    "placeholder": "Ej.:\nTutea al cliente y usa un lenguaje cercano.\nRespuestas cortas, de dos o tres líneas."
+                },
+                "ventas": {
+                    "title": "Ventas",
+                    "placeholder": "Ej.:\nOfrece el combo cuando pregunten por un solo producto.\nRecuerda el envío gratis desde [monto]."
+                },
+                "limites": {
+                    "title": "Lo que no hace",
+                    "placeholder": "Ej.:\nNo das descuentos que no estén en la ficha.\nNo hablas de la competencia."
+                },
+                "casos": {
+                    "title": "Casos especiales",
+                    "placeholder": "Ej.:\nSi preguntan por ventas al por mayor, pasa el chat al equipo."
+                }
+            }
+        },
+        "publish": {
+            "label": "Cambios sin publicar",
+            "pending_one": "Tienes {{count}} cambio sin publicar",
+            "pending_other": "Tienes {{count}} cambios sin publicar",
+            "help": "El agente sigue atendiendo con lo publicado. Pruébalo y publica cuando esté listo.",
+            "saveFirst": "Guarda lo que estás editando antes de publicar.",
+            "lastVersion": "Última publicación: versión {{number}}, {{date}}.",
+            "see": "Ver cambios",
+            "discard": "Descartar cambios",
+            "publish": "Publicar",
+            "published": "Publicado: el agente ya atiende con la versión {{number}}.",
+            "discardTitle": "¿Descartar los cambios sin publicar?",
+            "discardBody_one": "Se pierde {{count}} cambio y todo vuelve a como lo tiene el agente ahora.",
+            "discardBody_other": "Se pierden {{count}} cambios y todo vuelve a como lo tiene el agente ahora.",
+            "discarded": "Cambios descartados.",
+            "changesTitle": "Lo que cambia al publicar",
+            "changesHelp": "A la izquierda, lo que usa el agente hoy; a la derecha, cómo queda.",
+            "none": "No hay cambios por publicar.",
+            "kind": {
+                "setting": "Cómo atiende",
+                "section": "Instrucciones",
+                "profile": "Ficha",
+                "procedure": "Procedimiento"
+            },
+            "change": {
+                "added": "Nuevo",
+                "changed": "Cambia",
+                "removed": "Se quita"
+            },
+            "before": "Antes",
+            "after": "Después",
+            "empty": "Nada",
+            "versions": "Publicaciones anteriores",
+            "versionBy_one": "Versión {{number}} · {{date}} · {{name}} · {{count}} cambio",
+            "versionBy_other": "Versión {{number}} · {{date}} · {{name}} · {{count}} cambios",
+            "versionLine_one": "Versión {{number}} · {{date}} · {{count}} cambio",
+            "versionLine_other": "Versión {{number}} · {{date}} · {{count}} cambios",
+            "fields": {
+                "persona_name": "Nombre",
+                "avatar": "Imagen",
+                "personality": "Personalidad",
+                "tone": "Tono",
+                "scope": "De qué habla",
+                "attention": "Horario de atención",
+                "handoff_rules": "Cuándo pasa el chat",
+                "skills": "Habilidades",
+                "follow_up": "Seguimiento",
+                "discount_rules": "Descuentos",
+                "max_steps": "Pasos por respuesta"
+            },
+            "unsaved": "Tienes cambios sin guardar.",
+            "saveDraft": "Guardar",
+            "testLabel": "Qué probar",
+            "testDraft": "Con los cambios",
+            "testPublished": "Lo publicado",
+            "testDraftHelp": "Prueba el borrador antes de publicarlo.",
+            "testPublishedHelp": "Así responde hoy a tus clientes."
         }
     }
 }

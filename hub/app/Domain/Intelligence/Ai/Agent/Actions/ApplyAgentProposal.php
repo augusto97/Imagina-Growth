@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Actions;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProposal;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\KnowledgeInventory;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Http\KnowledgeController;
@@ -56,11 +57,15 @@ final class ApplyAgentProposal
 
         DB::transaction(function () use ($workspace, $changes, $userId) {
             $settings = AgentSettings::current($workspace->id);
+            // Lo aprobado aquí se publica directo y también queda en el borrador del estudio (0.17.0).
+            $profileBefore = $settings->profileTexts();
+            $sectionsBefore = $settings->instructionSections();
             $profile = $settings->profile ?? [];
             foreach (AgentSettings::PROFILE_KEYS as $k) {
                 $profile[$k] = trim((string) ($profile[$k] ?? ''));
             }
-            $instructions = (string) ($settings->getAttribute('instructions') ?? '');
+            $sections = $settings->instructionSections();
+            $sectionsChanged = false;
             $settingsChanged = false;
             $deletedSources = count(array_filter($changes, fn (array $c) => $c['op'] === 'delete' && str_starts_with((string) ($c['ref'] ?? ''), KnowledgeSource::ID_PREFIX.'_')));
             $newSources = count(array_filter($changes, fn (array $c) => $c['op'] === 'create' && ($c['target'] ?? '') === 'faq'));
@@ -71,9 +76,19 @@ final class ApplyAgentProposal
                 $ref = (string) ($c['ref'] ?? '');
                 $text = trim((string) ($c['text'] ?? ''));
                 switch (true) {
-                    case $ref === 'instructions':
-                        $instructions = $c['op'] === 'delete' ? '' : mb_substr($text, 0, AgentSettings::INSTRUCTIONS_MAX);
-                        $settingsChanged = true;
+                    case $ref === 'instructions' || str_starts_with($ref, 'instructions:'):
+                        // Una sección de las instrucciones (0.17.0); `instructions` es la de antes (la sección «general»).
+                        $key = KnowledgeInventory::sectionFor($settings, $ref)['key'] ?? null;
+                        foreach ($sections as $i => $section) {
+                            if ($section['key'] === $key) {
+                                if ($c['op'] === 'delete') {
+                                    unset($sections[$i]);
+                                } else {
+                                    $sections[$i]['body'] = mb_substr($text, 0, AgentSettings::SECTION_MAX);
+                                }
+                                $sectionsChanged = $settingsChanged = true;
+                            }
+                        }
                         break;
                     case str_starts_with($ref, 'profile:'):
                         $profile[substr($ref, 8)] = $c['op'] === 'delete' ? '' : $text;
@@ -108,7 +123,13 @@ final class ApplyAgentProposal
                     throw ValidationException::withMessages(['proposal' => __('La ficha quedaría con :n palabras y el máximo es :max.',
                         ['n' => number_format($words, 0, ',', '.'), 'max' => number_format(KnowledgeLimits::profileWords(), 0, ',', '.')])]);
                 }
-                $settings->fill(['workspace_id' => $workspace->id, 'profile' => $profile, 'instructions' => $instructions !== '' ? $instructions : null, 'updated_by' => $userId])->save();
+                $settings->fill(['workspace_id' => $workspace->id, 'profile' => $profile, 'updated_by' => $userId]);
+                if ($sectionsChanged) {
+                    $sections = AgentSettings::normalizeSections(array_values($sections));
+                    $settings->fill(['instruction_sections' => $sections, 'instructions' => $sections !== [] ? $settings->instructionsText($sections) : null]);
+                }
+                AgentConfig::carryToDraft($settings, $profileBefore, $sectionsBefore);
+                $settings->save();
             }
         });
 

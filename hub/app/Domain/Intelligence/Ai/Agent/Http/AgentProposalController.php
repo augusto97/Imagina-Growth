@@ -111,7 +111,7 @@ final class AgentProposalController
         $data = $request->validate([
             'text' => ['required', 'string', 'max:5000'],
             'question' => ['nullable', 'string', 'max:500'],
-            'ref' => ['nullable', 'string', 'max:40'],
+            'ref' => ['nullable', 'string', 'max:60'],
         ]);
 
         return response()->json(['conflicts' => $check->handle($ws, (string) $data['text'], $data['question'] ?? null, $data['ref'] ?? null)]);
@@ -181,7 +181,8 @@ final class AgentProposalController
     private static function refType(string $ref): string
     {
         return match (true) {
-            $ref === 'instructions' => 'instructions',
+            $ref === 'instructions', str_starts_with($ref, 'instructions:') => 'instructions',
+            str_starts_with($ref, 'apr_') => 'procedure',
             str_starts_with($ref, 'profile:') => 'profile',
             str_starts_with($ref, 'agl_') => 'rule',
             str_starts_with($ref, 'chk_') => 'doc',

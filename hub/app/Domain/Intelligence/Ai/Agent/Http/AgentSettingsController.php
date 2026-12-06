@@ -6,8 +6,11 @@ namespace App\Domain\Intelligence\Ai\Agent\Http;
 
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Messaging\Enums\Channel;
@@ -21,19 +24,26 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
-/** Ajustes del agente de ventas y «Probar el agente» (M11). */
+/**
+ * Ajustes del agente de ventas y «Probar el agente» (M11). Desde la 0.17.0 el estudio edita un borrador
+ * (`?view=draft` al leer y `draft: true` al guardar, `AgentConfig`); sin eso, se lee y se guarda lo publicado, como antes.
+ */
 final class AgentSettingsController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    public function show(AiGateway $ai, Entitlements $entitlements): JsonResponse
+    public function show(Request $request, AiGateway $ai, Entitlements $entitlements): JsonResponse
     {
         Gate::authorize('ws.useInbox');
         $ws = $this->current->get();
+        $published = AgentSettings::current($ws->id);
 
         return response()->json([
-            'settings' => self::present(AgentSettings::current($ws->id)),
+            'settings' => self::present($request->query('view') === 'draft' ? AgentConfig::overlay($published) : $published),
+            // Lo que falta publicar (0.17.0): cuántos cambios y desde cuándo.
+            'draft' => AgentConfigController::summary($ws->id, $published),
             'ai_available' => $ai->available($ws->id),
             'store_connected' => Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->exists(),
             'can_manage' => Gate::allows('ws.manageInbox'),
@@ -42,6 +52,9 @@ final class AgentSettingsController
                 ->whereIn('channel', [Channel::WhatsApp->value, Channel::Messenger->value, Channel::Instagram->value])
                 ->distinct()->orderBy('channel')->pluck('channel')->map(fn ($c) => $c instanceof Channel ? $c->value : (string) $c)->all())),
             'business_hours' => BusinessHours::of($ws),
+            // Los topes de las instrucciones por secciones (0.17.0): el medidor de cada sección y el del total.
+            'instruction_limits' => ['total' => AgentSettings::INSTRUCTIONS_MAX, 'section' => AgentSettings::SECTION_MAX,
+                'sections' => AgentSettings::SECTIONS_MAX, 'title' => AgentSettings::SECTION_TITLE_MAX],
             // Servicios: el agente califica con las preguntas de Leads → Calificación y agenda con los servicios de la agenda.
             'services' => [
                 'qualification' => [
@@ -61,6 +74,9 @@ final class AgentSettingsController
         Gate::authorize('ws.manageInbox');
         $ws = $this->current->get();
         $data = $request->validate([
+            // Borrador (0.17.0): lo de «Cómo atiende», las instrucciones y la ficha quedan sin publicar; encender, el modo y
+            // cómo aprende se guardan al instante.
+            'draft' => ['sometimes', 'boolean'],
             'enabled' => ['required', 'boolean'],
             'default_mode' => ['required', Rule::in(AgentSettings::MODES)],
             'scope' => ['nullable', 'string', 'max:500'],
@@ -105,6 +121,17 @@ final class AgentSettingsController
             'personality.greeting' => ['sometimes', 'nullable', 'string', 'max:200'],
             'avatar' => ['sometimes', 'nullable', 'string', 'max:16', 'regex:/^[^\pL\pN\s<>"\'\/]{1,16}$/u'],
             'instructions' => ['sometimes', 'nullable', 'string', 'max:'.AgentSettings::INSTRUCTIONS_MAX],
+            // Las instrucciones por secciones (0.17.0), cada una con su condición opcional.
+            'instruction_sections' => ['sometimes', 'nullable', 'array', 'max:'.AgentSettings::SECTIONS_MAX],
+            'instruction_sections.*.key' => ['required', 'string', 'regex:'.AgentSettings::SECTION_KEY, 'distinct'],
+            'instruction_sections.*.title' => ['required', 'string', 'max:'.AgentSettings::SECTION_TITLE_MAX],
+            'instruction_sections.*.body' => ['present', 'nullable', 'string', 'max:'.AgentSettings::SECTION_MAX],
+            'instruction_sections.*.conditions' => ['sometimes', 'nullable', 'array'],
+            'instruction_sections.*.conditions.hours' => ['sometimes', Rule::in(AgentConditions::HOURS)],
+            'instruction_sections.*.conditions.channels' => ['sometimes', 'array'],
+            'instruction_sections.*.conditions.channels.*' => [Rule::in(AgentConditions::CHANNELS)],
+            'instruction_sections.*.conditions.customer' => ['sometimes', Rule::in(AgentConditions::CUSTOMER)],
+            'instruction_sections.*.conditions.source' => ['sometimes', Rule::in(AgentConditions::SOURCE)],
             'skills' => ['sometimes', 'array'],
             'skills.*' => ['boolean'],
             'follow_up' => ['sometimes', 'array'],
@@ -124,8 +151,23 @@ final class AgentSettingsController
             'persona_name.regex' => __('Usa solo letras y espacios para el nombre del asesor.'),
             'avatar.regex' => __('El avatar es un emoji.'),
             'instructions.max' => __('Las instrucciones pueden tener hasta :max caracteres: deja lo esencial y lo demás pásalo a «Lo que sabe».', ['max' => AgentSettings::INSTRUCTIONS_MAX]),
+            'instruction_sections.max' => __('Las instrucciones pueden tener hasta :max secciones.', ['max' => AgentSettings::SECTIONS_MAX]),
+            'instruction_sections.*.body.max' => __('Una sección puede tener hasta :max caracteres: pártela en dos o pasa lo largo a «Lo que sabe».', ['max' => AgentSettings::SECTION_MAX]),
+            'instruction_sections.*.key.distinct' => __('Hay dos secciones con el mismo nombre corto.'),
         ]);
-        $settings = AgentSettings::current($ws->id);
+        $sections = null;
+        if (is_array($data['instruction_sections'] ?? null)) {
+            $total = array_sum(array_map(fn (array $s) => mb_strlen(trim((string) ($s['body'] ?? ''))), $data['instruction_sections']));
+            if ($total > AgentSettings::INSTRUCTIONS_MAX) {
+                throw ValidationException::withMessages(['instruction_sections' => __('Las instrucciones pueden tener hasta :max caracteres entre todas las secciones: deja lo esencial y lo demás pásalo a «Lo que sabe» o a un procedimiento.',
+                    ['max' => number_format(AgentSettings::INSTRUCTIONS_MAX, 0, ',', '.')])]);
+            }
+            $sections = AgentSettings::normalizeSections($data['instruction_sections']);
+        }
+        $draft = (bool) ($data['draft'] ?? false);
+        $published = AgentSettings::current($ws->id);
+        // En borrador se edita una copia (lo publicado con el borrador encima); lo demás, directo sobre lo publicado.
+        $settings = $draft ? AgentConfig::overlay($published) : $published;
         $before = $settings->exists ? self::present($settings) : null;
         // Las políticas viven ahora en la ficha del negocio (PUT agent/knowledge/profile); si una versión anterior
         // de la pantalla las manda, se guardan ahí sin borrar lo demás de la ficha.
@@ -151,8 +193,21 @@ final class AgentSettingsController
         if (array_key_exists('avatar', $data)) {
             $settings->avatar = trim((string) $data['avatar']) ?: null;
         }
-        if (array_key_exists('instructions', $data)) {
-            $settings->instructions = trim((string) $data['instructions']) ?: null;
+        // Una pantalla que devuelve lo que leyó con las secciones sin tocar y un texto nuevo en `instructions` cambió el texto.
+        $sectionsUntouched = $sections !== null && $sections === $settings->instructionSections() && array_key_exists('instructions', $data);
+        if (($sections !== null || array_key_exists('instruction_sections', $data)) && ! $sectionsUntouched) {
+            // Por secciones (0.17.0): `instructions` queda con el texto unido (para volver atrás).
+            $sections ??= [];
+            $settings->instruction_sections = $sections;
+            $settings->instructions = $sections !== [] ? $settings->instructionsText($sections) : null;
+        } elseif (array_key_exists('instructions', $data)) {
+            // Una pantalla de antes manda el texto de siempre: si no lo cambió, las secciones quedan como estaban; si lo
+            // cambió, ese texto pasa a ser la única sección.
+            $text = trim((string) $data['instructions']);
+            if ($text !== trim((string) ($settings->instructions ?? ''))) {
+                $settings->instruction_sections = null;
+                $settings->instructions = $text !== '' ? $text : null;
+            }
         }
         if (array_key_exists('skills', $data)) {
             $settings->skills = array_replace($settings->skillRules(), array_map('boolval', array_intersect_key((array) $data['skills'], AgentSettings::SKILLS)));
@@ -163,10 +218,19 @@ final class AgentSettingsController
         if (array_key_exists('learning', $data)) {
             $settings->learning = (new AgentSettings(['learning' => array_replace($settings->learningRules(), array_intersect_key((array) $data['learning'], array_flip(['mode', 'memory', 'ask', 'organize'])))]))->learningRules();
         }
-        $settings->save();
-        $audit->handle('agent.settings_updated', null, ['before' => $before, 'after' => self::present($settings)], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
+        $user = $request->user()?->getAuthIdentifier();
+        if ($draft) {
+            $published->fill(['workspace_id' => $ws->id, 'enabled' => $settings->enabled, 'default_mode' => $settings->default_mode,
+                'learning' => $settings->learning, 'updated_by' => $user]);
+            AgentConfig::storeDraft($published, $settings, is_string($user) ? $user : null);
+            $published->save();
+        } else {
+            AgentConfig::prune($settings);
+            $settings->save();
+        }
+        $audit->handle($draft ? 'agent.settings_drafted' : 'agent.settings_updated', null, ['before' => $before, 'after' => self::present($settings)], $ws->id, null, (string) $user);
 
-        return response()->json(['settings' => self::present($settings)]);
+        return response()->json(['settings' => self::present($draft ? AgentConfig::overlay($published) : $settings), 'draft' => AgentConfigController::summary($ws->id, $published)]);
     }
 
     public function sandbox(Request $request, SalesAgent $agent): JsonResponse
@@ -176,8 +240,29 @@ final class AgentSettingsController
             'messages' => ['required', 'array', 'min:1', 'max:20'],
             'messages.*.role' => ['required', Rule::in(['user', 'assistant'])],
             'messages.*.content' => ['required', 'string', 'max:1000'],
+            // «Probar este procedimiento» (0.17.0): uno guardado (aunque esté apagado) y la situación que se quiere probar.
+            'procedure' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'situation' => ['sometimes', 'nullable', 'array'],
+            'situation.hours' => ['sometimes', 'nullable', Rule::in(['open', 'closed'])],
+            'situation.customer' => ['sometimes', 'nullable', Rule::in(['new', 'returning'])],
+            'situation.channel' => ['sometimes', 'nullable', Rule::in(AgentConditions::CHANNELS)],
+            'situation.source' => ['sometimes', 'nullable', Rule::in(['ad', 'other'])],
+            // «Pruébalo» usa el borrador; con «Probar lo publicado», lo que usa el agente en los chats.
+            'config' => ['sometimes', Rule::in(['draft', 'published'])],
         ]);
-        $turn = $agent->sandbox($this->current->get(), array_values($data['messages']));
+        $ws = $this->current->get();
+        $procedure = null;
+        if (is_string($data['procedure'] ?? null) && $data['procedure'] !== '') {
+            $procedure = AgentProcedure::findByPublicId($data['procedure']);
+            if ($procedure === null || $procedure->workspace_id !== $ws->id) {
+                abort(404);
+            }
+            if (($data['config'] ?? 'draft') === 'published') {
+                $procedure = $procedure->asPublished() ?? $procedure;
+            }
+        }
+        $situation = is_array($data['situation'] ?? null) ? array_filter($data['situation'], fn ($v) => is_string($v) && $v !== '') : null;
+        $turn = $agent->sandbox($ws, array_values($data['messages']), $procedure, $situation ?: null, (string) ($data['config'] ?? 'draft'));
         $validation = (array) ($turn->validation ?? []);
         $admin = (bool) ($request->user()?->getAttributes()['is_platform_admin'] ?? false);
         // Por qué no respondió, en palabras (lote 0.5.1): el administrador de la plataforma ve lo que contestó Anthropic.
@@ -199,6 +284,8 @@ final class AgentSettingsController
                 'cost_usd' => $turn->cost_usd !== null ? (float) $turn->cost_usd : null] : null,
             // Las fuentes de la biblioteca que leyó esta respuesta («Lo que sabe»).
             'sources' => array_values((array) ($validation['sources'] ?? [])),
+            // Los procedimientos que abrió (0.17.0).
+            'procedures' => array_values((array) ($validation['procedures'] ?? [])),
         ]);
     }
 
@@ -266,6 +353,7 @@ final class AgentSettingsController
             'enabled' => (bool) $s->enabled, 'default_mode' => $s->default_mode ?: 'off', 'scope' => $s->scope, 'tone' => $s->tone,
             'persona_name' => $s->persona_name,
             'personality' => $s->personalityRules(), 'avatar' => $s->avatar, 'instructions' => $s->instructions,
+            'instruction_sections' => $s->instructionSections(),
             'skills' => $s->skillRules(), 'follow_up' => $s->followUpRules(), 'learning' => $s->learningRules(),
             'policies' => $policies, 'handoff_rules' => $handoff, 'attention' => $s->attentionRules(), 'discount_rules' => $discount, 'max_steps' => (int) ($s->max_steps ?: 6),
             'updated_at' => $s->updated_at?->toIso8601String(),

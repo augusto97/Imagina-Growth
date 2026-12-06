@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Intelligence\Ai\Agent\Http\AgentConfigController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentProcedureController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProposalController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentQuestionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentReviewController;
@@ -37,6 +39,28 @@ Route::post('agent/proposals/review', [AgentProposalController::class, 'review']
 Route::post('agent/proposals/{proposal}/apply', [AgentProposalController::class, 'apply'])->where('proposal', 'akp_[0-9A-Z]{26}')->middleware('throttle:60,1');
 Route::post('agent/proposals/{proposal}/dismiss', [AgentProposalController::class, 'dismiss'])->where('proposal', 'akp_[0-9A-Z]{26}');
 Route::post('agent/knowledge/check', [AgentProposalController::class, 'check'])->middleware('throttle:30,1');
+
+// Procedimientos (0.17.0, inteligencia.md §6.13): se editan en el borrador; las propuestas de la IA esperan en «Por revisar».
+$apr = 'apr_[0-9A-Z]{26}';
+Route::get('agent/procedures', [AgentProcedureController::class, 'index']);
+Route::get('agent/procedures/templates', [AgentProcedureController::class, 'templates']);
+Route::get('agent/procedures/suggestions', [AgentProcedureController::class, 'suggestions']);
+Route::post('agent/procedures', [AgentProcedureController::class, 'store'])->middleware('throttle:60,1');
+Route::post('agent/procedures/from-template', [AgentProcedureController::class, 'fromTemplate'])->middleware('throttle:60,1');
+Route::post('agent/procedures/suggest', [AgentProcedureController::class, 'suggest'])->middleware('throttle:5,1');
+Route::post('agent/procedures/from-chat', [AgentProcedureController::class, 'fromChat'])->middleware('throttle:10,1');
+Route::put('agent/procedures/{procedure}', [AgentProcedureController::class, 'update'])->where('procedure', $apr);
+Route::post('agent/procedures/{procedure}/status', [AgentProcedureController::class, 'status'])->where('procedure', $apr);
+Route::delete('agent/procedures/{procedure}', [AgentProcedureController::class, 'destroy'])->where('procedure', $apr);
+Route::post('agent/procedures/{procedure}/restore', [AgentProcedureController::class, 'restore'])->where('procedure', $apr);
+Route::post('agent/procedures/{procedure}/accept', [AgentProcedureController::class, 'accept'])->where('procedure', $apr);
+Route::post('agent/procedures/{procedure}/dismiss', [AgentProcedureController::class, 'dismiss'])->where('procedure', $apr);
+
+// Borrador y publicar (0.17.0): lo que falta publicar, «Publicar», «Descartar cambios» y «Revisar» las instrucciones.
+Route::get('agent/config', [AgentConfigController::class, 'show']);
+Route::post('agent/config/publish', [AgentConfigController::class, 'publish'])->middleware('throttle:30,1');
+Route::post('agent/config/discard', [AgentConfigController::class, 'discard'])->middleware('throttle:30,1');
+Route::post('agent/instructions/review', [AgentConfigController::class, 'reviewInstructions'])->middleware('throttle:10,1');
 
 // «Lo que sabe» el agente (0.5.0, M11, inteligencia.md §6.8): ficha del negocio, biblioteca y preguntas sin responder.
 Route::get('agent/knowledge', [KnowledgeController::class, 'show']);
