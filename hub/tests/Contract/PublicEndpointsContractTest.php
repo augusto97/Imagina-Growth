@@ -246,6 +246,60 @@ it('watch: 200 con o sin disponibilidad y 422 con message y errors', function ()
     expect(contractKeys($bad->json()))->toBe(['error', 'errors', 'message'])->and($bad->json('message'))->toBe('Escribe un correo o un WhatsApp válido.');
 });
 
+it('chat de la web (docs/diseno/chat-web.md §4): widgets.json, envío, consulta y contacto con la forma que lee el navegador', function () {
+    $this->site->forceFill(['plugin_version' => '0.1.6'])->save();
+    $chat = $this->actingAs($this->owner)->postJson("{$this->api}/onsite/widgets", ['name' => 'Chat', 'kind' => 'web_chat'])->assertCreated()->json('id');
+    $this->actingAs($this->owner)->postJson("{$this->api}/onsite/widgets/{$chat}/activate")->assertOk();
+
+    // widgets.json: el chat con su bloque `chat` (§3.5) y el color de la marca en `design`.
+    $entry = collect($this->getJson("/p/{$this->key}/widgets.json?page_type=home&path=/")->json('widgets'))->firstWhere('kind', 'web_chat');
+    expect($entry['id'])->toBe($chat)->and($entry['slot'])->toBeNull()
+        ->and(contractKeys($entry['design']))->toBe(['accent', 'accent_text', 'bg', 'color', 'display', 'image', 'image_layout', 'layout', 'position', 'text'])
+        ->and($entry['content'])->toHaveKeys(['title', 'subtitle', 'greeting', 'placeholder', 'whatsapp', 'proactive'])
+        ->and(contractKeys($entry['content']['proactive']))->toBe(['delay', 'enabled', 'page_types', 'text'])
+        ->and(contractKeys($entry['chat']))->toBe(['agent_name', 'consent', 'privacy_url', 'whatsapp_number'])
+        ->and(contractKeys($entry['chat']['consent']))->toBe(['email', 'whatsapp']);
+    foreach ($entry['chat']['consent'] as $consent) {
+        expect($consent === null || contractKeys($consent) === ['label', 'version'])->toBeTrue();
+    }
+
+    // §4.2 enviar.
+    $sent = contractPost($this, 'chat/messages', ['aid' => 'aid-chat-000001', 'widget_id' => $chat, 'chat_token' => null, 'user_token' => null, 'client_id' => 'c0a8-0001-chat',
+        'text' => 'Hola, ¿tienen envío a Cali?', 'page' => ['url' => 'https://tienda.co/producto/x', 'title' => 'Producto X', 'type' => 'product', 'product_id' => '88']])->assertCreated();
+    expect(contractKeys($sent->json()))->toBe(['chat_token', 'cursor', 'message'])
+        ->and(contractKeys($sent->json('message')))->toBe(['at', 'client_id', 'from', 'id', 'text'])
+        ->and($sent->json('message.id'))->toMatch('/^msg_[0-9A-Z]{26}$/')
+        ->and($sent->json('message.from'))->toBe('visitor')->and($sent->json('message.client_id'))->toBe('c0a8-0001-chat')
+        ->and($sent->headers->get('Cache-Control'))->toContain('no-store')
+        ->and($sent->headers->get('Access-Control-Allow-Origin'))->toBe('https://tienda.co');
+    $token = $sent->json('chat_token');
+
+    // §4.3 consultar.
+    $poll = $this->call('GET', "/p/{$this->key}/chat/messages?t={$token}&seen=1", [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co'])->assertOk();
+    expect(contractKeys($poll->json()))->toBe(['agent', 'cursor', 'messages', 'poll_ms', 'status', 'typing'])
+        ->and(contractKeys($poll->json('messages.0')))->toBe(['at', 'from', 'id', 'name', 'text'])
+        ->and(contractKeys($poll->json('agent')))->toBe(['kind', 'name'])
+        ->and($poll->json('cursor'))->toBe($sent->json('cursor'))
+        ->and($poll->json('status'))->toBe('open')->and($poll->json('typing'))->toBeFalse()->and($poll->json('poll_ms'))->toBeInt()
+        ->and($poll->headers->get('Cache-Control'))->toContain('no-store');
+    $this->getJson("/p/{$this->key}/chat/messages?t=basura")->assertStatus(401)->assertExactJson(['error' => 'chat_expired']);
+
+    // §4.4 dejar WhatsApp o correo.
+    $ok = contractPost($this, 'chat/contact', ['chat_token' => $token, 'aid' => 'aid-chat-000001', 'name' => 'Paola', 'email' => 'paola.chat@correo.co', 'phone' => '+573001112233',
+        'consents' => ['email' => true, 'whatsapp' => false]], '181.50.1.9')->assertOk();
+    expect($ok->json())->toBe(['ok' => true]);
+    $bad = contractPost($this, 'chat/contact', ['chat_token' => $token], '181.50.1.10')->assertStatus(422);
+    expect(contractKeys($bad->json()))->toBe(['error', 'message', 'ok']);
+
+    // Errores: widget desconocido, cuerpo inválido y token vencido.
+    contractPost($this, 'chat/messages', ['aid' => 'aid-chat-000001', 'widget_id' => 'wg_01JD3QG7Y2V8K6N4M5P9R0S1T2', 'client_id' => 'c0a8-0002-chat', 'text' => 'Hola'], '181.50.1.11')
+        ->assertNotFound()->assertExactJson(['error' => 'unknown_widget']);
+    expect(contractKeys(contractPost($this, 'chat/messages', ['widget_id' => $chat, 'client_id' => 'c0a8-0003-chat', 'text' => ''], '181.50.1.12')->assertStatus(422)->json()))
+        ->toBe(['error', 'message']);
+    contractPost($this, 'chat/messages', ['widget_id' => $chat, 'chat_token' => $token.'0', 'client_id' => 'c0a8-0004-chat', 'text' => 'Hola'], '181.50.1.13')
+        ->assertStatus(401)->assertExactJson(['error' => 'chat_expired']);
+});
+
 it('banner: sin token, el texto público; con token, el personal', function () {
     $anon = $this->getJson("/p/{$this->key}/banner?placement=account")->assertOk();
     expect(contractKeys($anon->json()))->toBe(['banner']);

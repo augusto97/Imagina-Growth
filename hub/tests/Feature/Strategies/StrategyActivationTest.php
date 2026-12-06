@@ -12,6 +12,7 @@ use App\Domain\Measurement\Audiences\Models\AudienceSync;
 use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Recommendations\Models\CommerceSettings;
@@ -218,6 +219,25 @@ it('agente de ventas y fuera de horario usan el mismo agente con distinto horari
         ->and($this->actingAs($this->owner)->getJson($this->strategies('/ai_sales_agent'))->json('status'))->toBe('available');
     strategyPause($this, 'after_hours');
     expect($this->inWs(fn () => AgentSettings::current($this->ws->id))->enabled)->toBeFalse();
+});
+
+it('chat en la web: crea el chat desde su plantilla con la cuenta del canal y avisa si el plugin no lo muestra', function () {
+    $res = strategyActivate($this, 'web_chat');
+    $widget = $this->inWs(fn () => OnsiteWidget::query()->where('kind', 'web_chat')->sole());
+    expect($res['status'])->toBe('attention')->and($widget->status)->toBe('active')->and($widget->site_id)->toBe($this->site->id)
+        ->and($widget->content['greeting'])->not->toBe('')
+        ->and($this->inWs(fn () => ChannelAccount::query()->where('provider', 'web')->where('external_id', $this->site->id)->exists()))->toBeTrue();
+    // El sitio de prueba no informa versión del plugin: el chat no aparece hasta la 0.1.6.
+    $detail = $this->actingAs($this->owner)->getJson($this->strategies('/web_chat'))->assertOk()->json();
+    expect($detail['status'])->toBe('attention')->and(collect($detail['problems'])->pluck('code')->all())->toBe(['plugin_outdated'])
+        ->and($detail['problems'][0]['message'])->toContain('0.1.6');
+    $this->site->forceFill(['plugin_version' => '0.1.6'])->save();
+    expect($this->actingAs($this->owner)->getJson($this->strategies('/web_chat'))->json('status'))->toBe('active');
+
+    strategyPause($this, 'web_chat');
+    expect($widget->refresh()->status)->toBe('paused');
+    strategyActivate($this, 'web_chat');
+    expect($this->inWs(fn () => OnsiteWidget::query()->where('kind', 'web_chat')->count()))->toBe(1)->and($widget->refresh()->status)->toBe('active');
 });
 
 it('sin IA disponible, las estrategias de IA piden activarla', function () {

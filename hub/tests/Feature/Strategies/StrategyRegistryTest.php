@@ -24,7 +24,7 @@ it('tiene todas las estrategias de la tabla del §6 y las 21 a 35 del §11.4, po
         'loyalty' => ['loyalty_points', 'birthday', 'referrals', 'first_purchase_anniversary', 'new_client_welcome'],
         'capture' => ['welcome_popup', 'whatsapp_button', 'product_quiz'],
         'reputation' => ['review_request', 'nps', 'google_reviews', 'post_service', 'delivery_check'],
-        'attention' => ['ai_sales_agent', 'inbox_assignment', 'after_hours'],
+        'attention' => ['ai_sales_agent', 'inbox_assignment', 'after_hours', 'web_chat'],
         'ads' => ['ads_conversions', 'ads_audiences'],
         'services' => ['service_lead', 'lead_nurture', 'quote_followup', 'chat_qualification', 'appointment_reminders', 'appointment_confirmation', 'no_show_recovery',
             'event_registration', 'enrollment_followup', 'property_interest', 'lost_lead_revival', 'renewal', 'quote_calculator'],
