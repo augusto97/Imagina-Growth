@@ -129,7 +129,10 @@
                 "open": "Hay algo por hacer en este chat.",
                 "pending": "Esperas algo del cliente o de alguien más.",
                 "closed": "Resuelto. Si el cliente vuelve a escribir, se reabre."
-            }
+            },
+            "toProcedure": "Convertir en procedimiento",
+            "procedureDrafted": "La IA redactó un procedimiento con este chat",
+            "procedureDraftedHelp": "Está en Agente → Por revisar → Procedimientos. No se usa hasta que lo apruebes."
         },
         "window": {
             "open": "Puedes responder libremente {{hours}} h {{minutes}} min más",

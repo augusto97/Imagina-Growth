@@ -70,8 +70,11 @@ export function useAgentSettings(ws: string) {
 export function useSaveAgentSettings(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (settings: SettingsPayload) => api.put<{ settings: AgentSettings }>(`${wsPath(ws)}/agent/settings`, settings),
-        onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.settings(ws) }),
+        mutationFn: (settings: SettingsPayload) => api.put<{ settings: AgentSettings }>(`${wsPath(ws)}/agent/settings`, { ...settings, draft: true }),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: agentKeys.settings(ws) });
+            void qc.invalidateQueries({ queryKey: [...agentKeys.all(ws), 'config'] });
+        },
     });
 }
 
@@ -101,7 +104,9 @@ export function useReviewTurn(ws: string) {
 export function useSandbox(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (messages: ChatMessage[]) => api.post<SandboxResult>(`${wsPath(ws)}/agent/sandbox`, { messages }),
+        // Con el borrador por defecto; «Probar lo publicado» (`config: published`) y «Probar este procedimiento» (0.17.0).
+        mutationFn: ({ messages, config = 'draft', procedure = null }: { messages: ChatMessage[]; config?: 'draft' | 'published'; procedure?: string | null }) =>
+            api.post<SandboxResult>(`${wsPath(ws)}/agent/sandbox`, procedure ? { messages, config, procedure } : { messages, config }),
         onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.all(ws) }),
     });
 }

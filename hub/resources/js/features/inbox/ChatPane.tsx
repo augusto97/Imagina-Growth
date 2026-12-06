@@ -10,6 +10,7 @@ import {
     Clock,
     Hand,
     Heart,
+    ListChecks,
     MoreHorizontal,
     Palette,
     PanelRight,
@@ -39,6 +40,7 @@ import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useAgentSettings } from '@/features/agent/api';
+import { useProcedureFromChat } from '@/features/agent/proceduresApi';
 import { errorMessage } from '@/features/contacts/errors';
 import { RelationshipMenu, relationshipIcon, relationshipLabel, useMarkRelationship } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, RELATIONSHIP_FLAGS, type Relationship, flagsOf, hasLimits, isBuiltin, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
@@ -150,6 +152,10 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
     // Celular: la relación, las etiquetas y las notas van plegadas para dejarle la pantalla a los mensajes.
     const [tools, setTools] = useState(false);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
+    // «Convertir en procedimiento» (0.17.0): la IA redacta, sin datos del cliente, cómo se resolvió este chat; queda en
+    // «Por revisar» del agente y no se usa hasta que lo apruebes.
+    const canManage = useCan('manageInbox');
+    const toProcedure = useProcedureFromChat(workspace.id);
 
     return (
         <div className="igr:border-b igr:bg-card">
@@ -207,6 +213,23 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
                         }}
                     />
                 </div>
+                {canManage ? (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        className="igr:h-7 igr:text-xs"
+                        loading={toProcedure.isPending}
+                        onClick={() =>
+                            toProcedure.mutate(c.id, {
+                                onSuccess: () => toast.success(t('inbox.chat.procedureDrafted'), t('inbox.chat.procedureDraftedHelp')),
+                                onError: fail,
+                            })
+                        }
+                    >
+                        <ListChecks aria-hidden />
+                        {t('inbox.chat.toProcedure')}
+                    </Button>
+                ) : null}
                 <Button size="sm" variant="ghost" className="igr:md:hidden" onClick={onOpenPrefs}>
                     <Palette aria-hidden />
                     {t('inbox.prefs.lookButton')}

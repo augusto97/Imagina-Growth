@@ -97,6 +97,16 @@ siempre.
   aprende» se elige si aprende solo (los datos con precios siempre esperan tu aprobación), si te pide aprobar todo o si
   no aprende, si recuerda a cada cliente, si te pregunta y si ordena lo que sabe; las reglas se ven y se cambian en
   «Lo que sabe» → «Reglas».
+  Las instrucciones van por secciones (Tono, Ventas, Lo que no hace…), cada una con su medidor y con cuándo aplica:
+  siempre, solo dentro o fuera del horario, solo en un canal, solo con clientes nuevos o de antes, o solo con quienes
+  llegan de un anuncio; «Revisar» dice qué arreglar en cada una. Los procedimientos [agent_procedures] dicen qué hacer
+  en una situación concreta («Cuando… / Haz… / Cuidado con… / Pásalo a una persona si…»): el agente solo los lee cuando
+  la conversación encaja. Se crean desde cero, desde una plantilla de tu tipo de negocio, con «Sugerir con IA» (lee tus
+  chats) o con «Convertir en procedimiento» en un chat de la bandeja; lo que propone la IA llega a «Por revisar» y no se
+  usa hasta que lo apruebes. Cada procedimiento muestra en cuántos chats se usó, cuántos pasó a tu equipo y lo que se
+  vendió. Lo que cambias en el estudio (instrucciones, procedimientos, ficha y cómo atiende) queda en un borrador: el
+  agente sigue con lo publicado hasta que tocas «Publicar» en la barra de arriba, donde también ves los cambios (antes y
+  después) o los descartas. «Pruébalo» usa el borrador, o «Lo publicado» para ver cómo responde hoy.
   Escucha notas de voz y ve fotos y PDF (si el administrador de la plataforma lo encendió en Ajustes → IA): la bandeja
   muestra la transcripción y «La IA ve: …»; un comprobante de pago llega con el aviso «Llegó un comprobante de pago» y
   siempre «sin verificar» (la IA nunca confirma un pago: lo verifica tu equipo). Si no puede escuchar o ver, le pide al

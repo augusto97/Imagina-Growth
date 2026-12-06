@@ -422,7 +422,7 @@ final class ReviewAgentKnowledge
             'rule' => mb_strlen($text) <= AgentLesson::MAX_CHARS,
             'faq' => mb_strlen($text) <= 5000 && mb_strlen($question) <= 500,
             'profile' => KnowledgeText::wordCount($text) <= KnowledgeLimits::profileWords(),
-            'instructions' => mb_strlen($text) <= AgentSettings::INSTRUCTIONS_MAX,
+            'instructions' => mb_strlen($text) <= AgentSettings::SECTION_MAX,
             'text' => mb_strlen($text) <= KnowledgeInventory::EDITABLE_TEXT_CHARS * 2,
             default => false,
         };
@@ -493,7 +493,8 @@ final class ReviewAgentKnowledge
                 'faq' => $code.' Pregunta frecuente: '.$item['question']."\nRespuesta: ".$item['text'],
                 'text' => $code.' Texto de la biblioteca «'.$item['label'].'»'.$can."\n".$item['text'],
                 'rule' => $code.' Regla: '.$item['text'],
-                'instructions' => $code.' Instrucciones del negocio'."\n".$item['text'],
+                'instructions' => $code.' '.$item['label']."\n".$item['text'],
+                'procedure' => $code.' '.$item['label'].$can."\nCuándo aplica: ".$item['question']."\n".$item['text'],
                 default => $code.' Trozo del documento o página «'.$item['label'].'»'.$can."\n".$item['text'],
             };
         }
@@ -525,7 +526,7 @@ final class ReviewAgentKnowledge
             .'4) aclarar: una regla o una respuesta que se puede entender de dos formas o que es tan general que confunde. Propón el texto claro. '
             .'No propongas cambios de estilo ni de redacción si el sentido ya es claro, ni cosas que solo cambian el orden. No toques lo que está bien. '
             .'Nunca inventes datos: los textos nuevos solo llevan lo que ya está escrito en las partes que tocas, con las mismas cifras. '
-            .'Los documentos y las páginas no se pueden cambiar desde aquí: si el problema está en uno, cambia lo demás o deja una nota con qué actualizar. '
+            .'Los documentos, las páginas y los procedimientos no se pueden cambiar desde aquí: si el problema está en uno, cambia lo demás o deja una nota con qué actualizar. '
             .'Si no hay nada que arreglar, devuelve la lista vacía. '
             .'titulo: una línea para el dueño, en primera persona («Tengo dos precios distintos para el envío a Medellín»), hasta 140 caracteres. '
             .'por_que: una o dos frases con lo que pasa si no se arregla. '
@@ -537,7 +538,7 @@ final class ReviewAgentKnowledge
             .'cambios: accion «editar» (item y el texto nuevo completo de esa parte; en una pregunta frecuente, texto es la respuesta y pregunta la pregunta nueva '
             .'o vacía para dejarla), «borrar» (item) o «crear» (destino faq con pregunta y texto, regla con texto de hasta 280 caracteres, o ficha con campo_ficha '
             .'y texto, que se agrega a esa parte). Deja vacío lo que no aplica. '
-            .'nota: qué actualizar fuera de aquí (un documento o una página), o vacía.';
+            .'nota: qué actualizar fuera de aquí (un documento, una página o un procedimiento), o vacía.';
     }
 
     /** @return array<string, mixed> */

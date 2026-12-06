@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Onboarding\Actions;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 
@@ -26,6 +27,7 @@ final class StartAgent
             'workspace_id' => $workspace->id, 'enabled' => true, 'default_mode' => 'auto',
             'attention' => (new AgentSettings(['attention' => $attention]))->attentionRules(), 'updated_by' => $userId,
         ]);
+        AgentConfig::prune($settings); // «Cómo atiende» también va al borrador (0.17.0): lo que se elige aquí queda publicado
         $settings->save();
         $this->audit->handle('agent.started', null, ['before' => $before, 'after' => ['enabled' => true, 'mode' => 'auto', 'when' => $attention['when']]], $workspace->id, null, $userId);
 

@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { PROFILE_KEYS, type ProfileKey } from './knowledge';
+import { sectionsPayload } from './procedures';
 import {
     type AgentAttention,
     type AgentPersonality,
@@ -59,6 +60,8 @@ export function settingsPayload(s: AgentSettings): SettingsPayload {
         personality: { ...s.personality, greeting: s.personality.greeting?.trim() || null },
         avatar: s.avatar?.trim() || null,
         instructions: s.instructions?.trim() || null,
+        // Por secciones (0.17.0): solo si llegaron (una pantalla sin secciones no las borra).
+        ...(s.instruction_sections ? { instruction_sections: sectionsPayload(s.instruction_sections) } : {}),
         skills: s.skills,
         follow_up: s.follow_up,
         learning: s.learning,
@@ -200,9 +203,9 @@ export type StudioSection = (typeof STUDIO_SECTIONS)[number];
 export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'revision'];
 
 /** Las partes de cada sección (`?parte=`). La primera es la que abre. */
-export const REVIEW_PARTS = ['todo', 'preguntas', 'orden', 'reglas', 'vacios'] as const;
+export const REVIEW_PARTS = ['todo', 'preguntas', 'orden', 'reglas', 'procedimientos', 'vacios'] as const;
 export type ReviewPart = (typeof REVIEW_PARTS)[number];
-export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones'] as const;
+export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones', 'procedimientos'] as const;
 export type KnowPart = (typeof KNOW_PARTS)[number];
 export const ATTEND_PARTS = ['personalidad', 'horario', 'avisos', 'habilidades', 'seguimiento'] as const;
 export type AttendPart = (typeof ATTEND_PARTS)[number];
@@ -214,6 +217,7 @@ const LEGACY_SECTIONS: Record<string, { section: StudioSection; part?: string }>
     atencion: { section: 'atiende', part: 'horario' },
     seguimiento: { section: 'atiende', part: 'seguimiento' },
     instrucciones: { section: 'conocimiento', part: 'instrucciones' },
+    procedimientos: { section: 'conocimiento', part: 'procedimientos' },
     sabe: { section: 'conocimiento' },
     ajustes: { section: 'atiende' },
     configurar: { section: 'atiende' },
@@ -267,10 +271,12 @@ export interface ReviewCounts {
     orden: number;
     reglas: number;
     vacios: number;
+    /** Procedimientos que redactó la IA y esperan tu aprobación (0.17.0). */
+    procedimientos?: number;
 }
 
 export function reviewTotal(c: ReviewCounts): number {
-    return c.preguntas + c.orden + c.reglas + c.vacios;
+    return c.preguntas + c.orden + c.reglas + c.vacios + (c.procedimientos ?? 0);
 }
 
 /** Cómo se dice cada cambio de una propuesta y si se ve como antes y después. */

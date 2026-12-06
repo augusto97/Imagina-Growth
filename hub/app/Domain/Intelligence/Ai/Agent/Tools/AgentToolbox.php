@@ -10,6 +10,8 @@ use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
@@ -80,8 +82,55 @@ final class AgentToolbox
             ...$this->notifyTeam($run),
             $this->handoff($run),
         ];
+        $tools = array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name)));
+        // Al final: dice qué herramientas usa cada procedimiento, solo las que el turno tiene.
+        if ($run->procedures !== []) {
+            $tools[] = $this->openProcedure($run, array_map(fn (AiTool $t) => $t->name, $tools));
+        }
 
-        return array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name)));
+        return $tools;
+    }
+
+    /**
+     * Abre un procedimiento del negocio (0.17.0, inteligencia.md §6.14): el system lleva solo el índice y el detalle se lee
+     * cuando la conversación encaja (divulgación progresiva). Queda en `AgentRun::openedProcedures` (y en
+     * `validation.procedures` del turno) y sus cifras cuentan como hechos (`ReplyGuard`). Un chat real suma un uso al
+     * procedimiento una vez por turno; la prueba del panel, no.
+     *
+     * @param  list<string>  $available  las herramientas del turno
+     */
+    private function openProcedure(AgentRun $run, array $available): AiTool
+    {
+        $keys = array_values(array_map(fn (AgentProcedure $p) => $p->key, $run->procedures));
+
+        return new AiTool('open_procedure',
+            'Abre un procedimiento del negocio (de la lista «Procedimientos del negocio») para ver qué hacer, con qué tener cuidado, cuándo pasar el chat a una persona y las herramientas que usa. Ábrelo antes de responder cuando la conversación encaje en él.',
+            self::schema(['key' => ['type' => 'string', 'enum' => $keys, 'description' => 'El nombre corto del procedimiento, p. ej. «devoluciones»']]),
+            function (array $in) use ($run, $available): array {
+                $key = (string) ($in['key'] ?? '');
+                $procedure = collect($run->procedures)->first(fn (AgentProcedure $p) => $p->key === $key);
+                if ($procedure === null) {
+                    return ['found' => false, 'note' => 'No hay un procedimiento con ese nombre. Responde con lo que sabes.'];
+                }
+                if (! isset($run->openedProcedures[$key])) {
+                    $run->openedProcedures[$key] = ['id' => $procedure->publicId(), 'key' => $key, 'name' => $procedure->name];
+                    if (! $run->isTest && $procedure->exists && $procedure->status === 'active') {
+                        AgentProcedure::query()->whereKey($procedure->id)->toBase()->increment('uses_count', 1, ['last_used_at' => now()]);
+                    }
+                }
+                $condition = AgentConditions::describe($procedure->conditions);
+                $tools = array_values(array_intersect(array_map('strval', (array) ($procedure->tools ?? [])), $available));
+
+                return array_filter([
+                    'found' => true, 'name' => $procedure->name, 'when' => $procedure->trigger, 'steps' => $procedure->steps,
+                    'cautions' => $procedure->cautions !== null && trim($procedure->cautions) !== '' ? $procedure->cautions : null,
+                    'handoff' => $procedure->handoff !== null && trim($procedure->handoff) !== '' ? $procedure->handoff : null,
+                    'tools' => $tools !== [] ? $tools : null,
+                    'condition' => $condition !== '' ? $condition : null,
+                    'note' => 'Sigue estos pasos (steps) con tus palabras, de a un paso por mensaje si hace falta, y respeta lo de cautions. Sus datos y cifras son ciertos: úsalos tal cual. '
+                        .'Si un paso pide algo que no puedes hacer, o el caso se sale del procedimiento, sigue lo que dice handoff o pásalo a una persona.',
+                ], fn ($v) => $v !== null);
+            });
     }
 
     /**

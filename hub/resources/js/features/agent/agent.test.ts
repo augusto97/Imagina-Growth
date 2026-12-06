@@ -62,6 +62,14 @@ describe('agente de ventas', () => {
 
     it('guarda el nombre del asesor sin espacios y vacío como null (0.6.0)', () => {
         expect(settingsPayload(base).persona_name).toBe('Sofía');
+        // Las instrucciones por secciones (0.17.0) van solo si llegaron, sin las vacías.
+        expect('instruction_sections' in settingsPayload(base)).toBe(false);
+        const always = { hours: 'any' as const, channels: [], customer: 'any' as const, source: 'any' as const };
+        const sections = [
+            { key: 'tono', title: 'Tono', body: ' Tutea. ', conditions: always },
+            { key: 's2', title: 'Vacía', body: ' ', conditions: always },
+        ];
+        expect(settingsPayload({ ...base, instruction_sections: sections }).instruction_sections).toEqual([{ key: 'tono', title: 'Tono', body: 'Tutea.', conditions: always }]);
         expect(settingsPayload({ ...base, persona_name: '   ' }).persona_name).toBeNull();
     });
 

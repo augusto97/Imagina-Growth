@@ -146,7 +146,8 @@ function Practice({ practice }: { practice: string[] }) {
         setLines((l) => [...l, { role: 'user', content: question }]);
         setDraft('');
         sandbox.mutate(
-            history.map(({ role, content }) => ({ role, content })),
+            // Lo publicado (0.17.0): lo que aprobó en «Tu agente aprende» ya está publicado y es lo que atenderá.
+            { messages: history.map(({ role, content }) => ({ role, content })), config: 'published' },
             {
                 onSuccess: (result) => {
                     const reply = replyText(result, t);

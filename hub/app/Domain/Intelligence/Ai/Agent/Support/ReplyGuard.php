@@ -20,7 +20,8 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
  *    `create_checkout_link`; para el precio de un servicio de la agenda,
  *    `list_booking_services`). Un precio que sale
  *    tal cual de la ficha o de un trozo de la biblioteca que encontró el turno no la
- *    necesita (el precio «desde» de un servicio lo fija el negocio); el stock, siempre.
+ *    necesita (el precio «desde» de un servicio lo fija el negocio); el stock, siempre. Desde la 0.17.0 vale lo mismo
+ *    para un procedimiento que abrió el turno (`open_procedure`) y para las instrucciones del negocio (van en la ficha).
  */
 final class ReplyGuard
 {
@@ -56,7 +57,8 @@ final class ReplyGuard
             && $c['error'] === null && ($c['output']['found'] ?? $c['output']['ok'] ?? true) !== false);
         // Si todas las cifras son de la ficha (p. ej. «el envío cuesta $12.000») o de lo que encontró la biblioteca en
         // este turno («la limpieza cuesta desde $80.000»), no es un precio de producto que haya que consultar en vivo.
-        $knowledge = array_values(array_filter(array_map(fn (array $c) => $c['name'] === 'search_knowledge' && $c['error'] === null
+        // Lo mismo con un procedimiento que abrió (0.17.0): sus cifras las fijó el negocio.
+        $knowledge = array_values(array_filter(array_map(fn (array $c) => in_array($c['name'], ['search_knowledge', 'open_procedure'], true) && $c['error'] === null
             && ($c['output']['found'] ?? false) === true ? $c['output'] : null, $toolCalls)));
         $onlyPolicyNumbers = $this->numbers->validate($reply, [$policies])->ok()
             || ($knowledge !== [] && $this->numbers->validate($reply, [$policies, ...$knowledge])->ok());

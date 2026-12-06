@@ -1,5 +1,44 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-xx — Versión 0.17.0: procedimientos, instrucciones por secciones y cambios que se publican
+
+Se instala con el botón de actualizar; con una migración (`2026_12_15_100100`: las columnas `instruction_sections` y
+`draft` en `ai_agent_settings` y las tablas nuevas `ai_agent_procedures` y `ai_agent_versions`) y sin cambios en el
+contrato de eventos. Una función nueva de IA se ajusta en Plataforma → Ajustes → IA: «Procedimientos del agente»
+(modelo principal, solo cuando el dueño lo pide). Lo de antes sigue igual: las instrucciones que ya tenías son la
+primera sección y, mientras no cambies nada, el agente responde como siempre.
+
+Un agente atiende mejor si sabe qué hacer en cada situación sin leerlo todo en cada mensaje. Ahora le enseñas por
+temas y por situaciones, y lo que cambias no llega a tus clientes hasta que lo publicas (inteligencia.md §6.14).
+
+En Conversaciones → Agente con IA (modulos.md M11):
+- **Procedimientos:** lo que hace en una situación concreta (una devolución, un pedido que no llegó, un cliente molesto,
+  agendar una cita), escrito como «Cuando… / Haz… / Cuidado con… / Pásalo a una persona si…». El agente ve la lista
+  corta y solo abre los pasos cuando la conversación encaja, así responde mejor y gasta menos. Se crean desde cero,
+  desde una **plantilla de tu tipo de negocio** (tienda o servicios, con lo propio de México y Venezuela) o con la IA.
+  Cada uno muestra en cuántos chats se usó, cuántos pasó a tu equipo y lo que se vendió, y se prueba con un clic.
+- **La IA los redacta desde tus chats:** «Sugerir con IA» lee los chats del último mes y «Convertir en procedimiento»
+  lo hace desde un chat de la bandeja. Nunca lleva datos de tus clientes (se quitan correos, teléfonos y nombres antes
+  de enviarlos), solo usa cifras que estaban en los chats o en tu ficha y deja entre [corchetes] lo que debes completar.
+  Llega a «Por revisar» y no se usa hasta que lo apruebes.
+- **Instrucciones por secciones:** Tono, Ventas, Lo que no hace, Casos especiales o las que quieras, con un medidor por
+  sección y en total (hasta 8.000 caracteres, antes 2.000). **Cada sección o procedimiento puede aplicar solo en
+  algunos casos:** dentro o fuera del horario, en un canal, con clientes nuevos o de antes, o **solo con quienes llegan
+  de un anuncio**. «Revisar» te dice qué arreglar en cada sección: lo que falta completar, lo repetido, lo que choca con
+  lo que sabe y lo que funcionaría mejor como procedimiento.
+- **Cambios que se publican:** lo que cambias en el estudio (instrucciones, procedimientos, ficha y cómo atiende) queda
+  en un borrador y el agente sigue con lo publicado. Una barra arriba dice cuántos cambios esperan, con «Ver cambios»
+  (antes y después), «Descartar cambios» y «Publicar». Cada publicación se guarda como una versión con quién y cuándo.
+  «Pruébalo» usa los cambios, y «Lo publicado» muestra cómo responde hoy; en cada respuesta dice qué procedimiento
+  siguió. Lo que apruebas en «Por revisar» se publica al momento. Sin cambios pendientes, todo se ve como antes.
+- **Desempeño:** los procedimientos más usados con sus chats, traspasos y ventas.
+
+Lo que ordena lo que sabe (0.14.0) también mira los procedimientos y cada sección de las instrucciones, y al enseñarle
+algo nuevo te avisa si choca con un procedimiento.
+
+Privacidad (cumplimiento.md): los procedimientos son del negocio, no de clientes; lo que redacta la IA se arma con los
+chats sin correos, teléfonos ni nombres, y las versiones publicadas se guardan cifradas.
+
 ## 2026-12-06 — Versión 0.16.0: escucha, ve y cobra
 
 En WhatsApp mucha gente no escribe: manda una nota de voz, la foto de lo que busca o el pantallazo de la

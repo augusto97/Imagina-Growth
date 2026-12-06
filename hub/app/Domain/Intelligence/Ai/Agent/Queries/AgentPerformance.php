@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Queries;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Knowledge\Models\KnowledgeGap;
@@ -20,7 +21,8 @@ use Illuminate\Support\Facades\DB;
  * a una persona, por qué pasó los demás, cuánto vendió (carritos que armó y se pagaron), cuánto tardó, cuánto costó y qué
  * falta enseñarle (respuestas marcadas y preguntas sin responder). Solo turnos reales (sin «Pruébalo»). Desde la 0.12.0,
  * lo que aprendió (`learning`: lecciones activas, por aprobar y nuevas del periodo); desde la 0.13.0, las preguntas que le
- * hizo al dueño y esperan respuesta (`learning.questions`).
+ * hizo al dueño y esperan respuesta (`learning.questions`). Desde la 0.17.0, los procedimientos que más usó en el periodo
+ * (`procedures`: chats, traspasos y ventas de cada uno, con `ProcedureStats`).
  */
 final class AgentPerformance
 {
@@ -106,7 +108,29 @@ final class AgentPerformance
                 'learned' => AgentLesson::query()->where('created_at', '>=', $from)->whereIn('status', ['active', 'pending'])->count(),
                 'questions' => AgentQuestion::query()->where('status', 'pending')->count(),
             ],
+            'procedures' => self::procedures($workspace->id, $days),
             'daily' => $daily,
         ];
+    }
+
+    /**
+     * Los procedimientos que abrió en los chats del periodo, de más a menos usado (hasta 8), con su nombre de hoy.
+     *
+     * @return list<array{key: string, name: string, chats: int, handoffs: int, orders: int, revenue: string}>
+     */
+    private static function procedures(string $workspaceId, int $days): array
+    {
+        $stats = ProcedureStats::for($workspaceId, $days);
+        if ($stats === []) {
+            return [];
+        }
+        $names = AgentProcedure::query()->whereIn('key', array_map('strval', array_keys($stats)))->pluck('name', 'key')->all();
+        $out = [];
+        foreach ($stats as $key => $row) {
+            $out[] = ['key' => (string) $key, 'name' => (string) ($names[$key] ?? $key)] + $row;
+        }
+        usort($out, fn (array $a, array $b) => $b['chats'] <=> $a['chats'] ?: strcmp($a['name'], $b['name']));
+
+        return array_slice($out, 0, 8);
     }
 }

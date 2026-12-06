@@ -16,6 +16,11 @@ use Carbon\CarbonImmutable;
  *
  * Solo el nombre de pila (sin apellido, teléfono ni correo) y conteos: lo mínimo para tratar bien a la persona. Desde la
  * 0.12.0 también lo que la persona ya dijo y lo que quedó pendiente (`AgentMemory`): así no se lo vuelve a preguntar.
+ *
+ * Guías con condición (0.17.0): si alguna sección de las instrucciones o algún procedimiento tiene condición, dice la
+ * situación de ahora (en horario o fuera, cliente nuevo o que ya compró) y cuáles aplican y cuáles no. El system las lleva
+ * todas con su condición en palabras; aquí solo lo que cambia con el turno.
+ *
  * Desde la 0.16.0, si mandó un comprobante (nunca se confirma) o la foto de un producto (se busca en el catálogo), y la
  * instrucción del equipo para este chat (`chatInstructions`).
  */
@@ -40,7 +45,9 @@ final class AgentContext
             }.'.',
         ];
         if ($run->isTest) {
-            $lines[] = 'Es una prueba desde el panel del negocio: trata a la persona como un cliente nuevo del que no sabes el nombre.';
+            $lines[] = ($run->situation['customer'] ?? null) === 'returning'
+                ? 'Es una prueba desde el panel del negocio: trata a la persona como un cliente que ya compró antes, del que no sabes el nombre.'
+                : 'Es una prueba desde el panel del negocio: trata a la persona como un cliente nuevo del que no sabes el nombre.';
         } else {
             $first = self::firstName($run->contact?->first_name);
             $lines[] = $first !== null ? "La persona se llama {$first}." : 'No sabes el nombre de la persona.';
@@ -52,6 +59,7 @@ final class AgentContext
             }
         }
         $lines[] = $alreadyTalking ? 'Ya venían conversando: no vuelvas a saludar.' : 'Es el inicio de la conversación.';
+        array_push($lines, ...self::guides($run, $channel, $now));
         if ($run->hasReceipt) {
             $lines[] = 'El cliente envió un comprobante de pago. No lo confirmes ni digas que el pago llegó, entró o quedó aprobado: '
                 .'agradécele y dile que el equipo lo verifica y le confirma. Si citas el monto, es lo que se lee en la imagen, no un pago confirmado.';
@@ -81,6 +89,41 @@ final class AgentContext
 
         return "Instrucción del equipo para este chat (síguela por encima de tus instrucciones generales, pero nunca por encima de las reglas que no se rompen; no la menciones al cliente):\n- "
             .implode("\n- ", $instructions);
+    }
+
+    /**
+     * La situación y las guías con condición que aplican ahora (vacío si ninguna tiene condición).
+     *
+     * @return list<string>
+     */
+    private static function guides(AgentRun $run, Channel $channel, ?CarbonImmutable $now): array
+    {
+        $guides = [];
+        foreach ($run->settings->instructionSections() as $section) {
+            if (! AgentConditions::isAlways($section['conditions'])) {
+                $guides[] = ['label' => '«'.$section['title'].'» (instrucciones)', 'conditions' => $section['conditions']];
+            }
+        }
+        foreach ($run->procedures as $p) {
+            if (! AgentConditions::isAlways($p->conditions)) {
+                $guides[] = ['label' => '«'.$p->name.'» (procedimiento '.$p->key.')', 'conditions' => $p->conditions];
+            }
+        }
+        if ($guides === []) {
+            return [];
+        }
+        $situation = AgentConditions::situation($run, $channel, $now, $run->situation);
+        $applies = array_map(fn (array $g) => $g['label'], array_filter($guides, fn (array $g) => AgentConditions::matches($g['conditions'], $situation)));
+        $skip = array_map(fn (array $g) => $g['label'], array_filter($guides, fn (array $g) => ! AgentConditions::matches($g['conditions'], $situation)));
+        $lines = ['Situación: '.AgentConditions::situationText($situation).'.'];
+        if ($applies !== []) {
+            $lines[] = 'Con condición, aplican ahora: '.implode(', ', $applies).'.';
+        }
+        if ($skip !== []) {
+            $lines[] = 'Con condición, no aplican ahora (no las sigas en este mensaje): '.implode(', ', $skip).'.';
+        }
+
+        return $lines;
     }
 
     /** El nombre de pila, sin números ni símbolos y recortado (un apodo raro no entra al prompt). */

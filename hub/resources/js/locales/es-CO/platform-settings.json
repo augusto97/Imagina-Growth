@@ -408,6 +408,14 @@
                     "label": "Esfuerzo: Revisión de choques del agente",
                     "help": "Solo para esta función. Vacío: el de su grupo."
                 },
+                "feature_agent_procedure_draft_model": {
+                    "label": "Modelo: Procedimientos del agente",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_procedure_draft_effort": {
+                    "label": "Esfuerzo: Procedimientos del agente",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
                 "transcription_provider": {
                     "label": "Notas de voz a texto",
                     "help": "Para que el agente entienda los audios que mandan los clientes. «En este servidor»: sin costo por nota y el audio no sale del servidor (usa el servicio de ML; pide de 400 MB a 1 GB de memoria según el modelo). «Servicio externo»: cualquier servicio compatible con /audio/transcriptions. «Apagado»: el agente pide que escriban o pasa el chat a tu equipo."
@@ -916,6 +924,10 @@
                 "agent_knowledge_check": {
                     "name": "Revisión de choques del agente",
                     "help": "Antes de guardar algo que le enseñas, revisa si choca o repite algo que ya sabe."
+                },
+                "agent_procedure_draft": {
+                    "name": "Procedimientos del agente",
+                    "help": "Redacta un procedimiento desde un chat o propone varios desde los chats de tu equipo. Llegan en borrador para que los revises."
                 },
                 "media_vision": {
                     "name": "Fotos y PDF del chat",

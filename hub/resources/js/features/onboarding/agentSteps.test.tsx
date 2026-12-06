@@ -242,7 +242,7 @@ describe('Pruébalo y elige cómo atiende', () => {
 
         await userEvent.click(screen.getByRole('button', { name: '¿Qué medios de pago reciben?' }));
         expect(await screen.findByText('Recibimos tarjeta, PSE y Nequi.')).toBeTruthy();
-        expect(calls.find((c) => c.url.includes('/agent/sandbox'))?.body).toEqual({ messages: [{ role: 'user', content: '¿Qué medios de pago reciben?' }] });
+        expect(calls.find((c) => c.url.includes('/agent/sandbox'))?.body).toEqual({ messages: [{ role: 'user', content: '¿Qué medios de pago reciben?' }], config: 'published' });
 
         await userEvent.click(screen.getByRole('button', { name: /Así está bien/ }));
         expect(await screen.findByText('Anotado: así responde.')).toBeTruthy();

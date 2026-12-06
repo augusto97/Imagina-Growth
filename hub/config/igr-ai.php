@@ -137,6 +137,28 @@ $config['features'] += [
 ];
 
 /*
+ * Procedimientos del agente (0.17.0, inteligencia.md §6.14): la IA redacta un procedimiento desde un chat («Convertir en
+ * procedimiento») o propone varios desde los chats de las últimas semanas («Sugerir procedimientos desde mis chats»).
+ * Razona sobre conversaciones largas: grupo principal. Lo que propone llega en borrador y nunca se activa solo.
+ */
+$config['features'] += [
+    'agent_procedure_draft' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'medium', 'max_tokens' => 4000],
+];
+
+/*
+ * Topes de los procedimientos: el plan manda si define `agent_procedures` (Entitlements); si no, rigen estos. Los activos
+ * van en el índice del system (nombre, cuándo aplica y la condición): `max_active` lo mantiene corto.
+ */
+$config['procedures'] = [
+    'max' => (int) env('IGR_AGENT_PROCEDURES_MAX', 60),
+    'max_active' => 30,
+    'suggest_days' => 30,     // de qué tan atrás lee chats «Sugerir procedimientos desde mis chats»
+    'suggest_chats' => 25,    // cuántos chats como mucho (los de más mensajes del equipo y la IA)
+    'suggest_max' => 5,       // cuántas propuestas como mucho por vez
+    'chat_messages' => 40,    // mensajes de un chat que lee «Convertir en procedimiento»
+];
+
+/*
  * Aprendizaje del agente (0.12.0): cuántas lecciones activas van en sus instrucciones, cuántas veces al día por espacio de
  * trabajo se le pregunta a la IA qué aprender y cuántos segundos espera la memoria a que termine la conversación.
  */

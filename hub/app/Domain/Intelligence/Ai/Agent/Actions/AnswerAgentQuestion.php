@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Actions;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Http\KnowledgeController;
 use App\Domain\Knowledge\Models\KnowledgeGap;
@@ -122,7 +123,12 @@ final class AnswerAgentQuestion
             throw ValidationException::withMessages(['answer' => __('La ficha quedaría con :n palabras y el máximo es :max. Guárdala como pregunta frecuente.',
                 ['n' => number_format($words, 0, ',', '.'), 'max' => number_format(KnowledgeLimits::profileWords(), 0, ',', '.')])]);
         }
-        $settings->fill(['workspace_id' => $workspace->id, 'profile' => $profile, 'updated_by' => $userId])->save();
+        $profileBefore = $settings->profileTexts();
+        $sectionsBefore = $settings->instructionSections();
+        $settings->fill(['workspace_id' => $workspace->id, 'profile' => $profile, 'updated_by' => $userId]);
+        // Se publica directo y también queda en el borrador del estudio (0.17.0).
+        AgentConfig::carryToDraft($settings, $profileBefore, $sectionsBefore);
+        $settings->save();
         $this->audit->handle('agent.profile_updated', null, ['before' => ['words' => $before], 'after' => ['words' => $words], 'from' => 'question'], $workspace->id, null, $userId);
 
         return 'profile:'.$key;

@@ -6,6 +6,7 @@ namespace App\Domain\Onboarding\Actions;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Knowledge\Actions\SaveAgentProfile;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
@@ -100,10 +101,13 @@ final class ApplyAgentSetup
         $template = AgentTemplates::settings($key);
         $settings->personality = (new AgentSettings(['personality' => array_replace($settings->personalityRules(), $template['personality'])]))->personalityRules();
         $settings->skills = array_replace($settings->skillRules(), $template['skills']);
-        if (trim((string) $settings->instructions) === '') {
+        // Solo si no hay instrucciones (0.17.0: ni en el texto de antes ni en las secciones); queda como la sección general.
+        if (trim($settings->instructionsText()) === '') {
             $settings->instructions = $template['instructions'];
+            $settings->instruction_sections = null;
         }
         $settings->updated_by = $userId;
+        AgentConfig::prune($settings);
         $settings->save();
     }
 }

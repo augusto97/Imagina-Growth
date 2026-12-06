@@ -24,6 +24,7 @@
     "agenda": "agenda",
     "inbox": "bandeja",
     "agent": "bandeja/agente",
+    "agent_procedures": "bandeja/agente?seccion=conocimiento&parte=procedimientos",
     "flows": "flujos",
     "flow_library": "flujos?tab=biblioteca",
     "campaigns": "campanas",

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Knowledge\Http;
 
 use App\Domain\Intelligence\Ai\Agent\Actions\RetireKnowledge;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentConfigController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Knowledge\Actions\SaveAgentProfile;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
@@ -35,11 +37,12 @@ final class KnowledgeController
 {
     public function __construct(private readonly CurrentWorkspace $current, private readonly KnowledgeLimits $limits) {}
 
-    public function show(): JsonResponse
+    public function show(Request $request): JsonResponse
     {
         Gate::authorize('ws.useInbox');
         $ws = $this->current->get();
-        $settings = AgentSettings::current($ws->id);
+        // El estudio lee la ficha del borrador (0.17.0, `?view=draft`); sin eso, la publicada.
+        $settings = $request->query('view') === 'draft' ? AgentConfig::draft($ws->id)->settings : AgentSettings::current($ws->id);
         $sources = KnowledgeSource::query()->orderByDesc('created_at')->orderByDesc('id')->get();
 
         return response()->json([
@@ -84,15 +87,20 @@ final class KnowledgeController
     public function updateProfile(Request $request, SaveAgentProfile $save): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
+        $ws = $this->current->get();
         $data = $request->validate([
+            // Borrador (0.17.0): la ficha queda sin publicar hasta «Publicar».
+            'draft' => ['sometimes', 'boolean'],
             'scope' => ['nullable', 'string', 'max:500'],
             'profile' => ['present', 'array'],
             'profile.*' => ['nullable', 'string', 'max:30000'],
         ], ['profile.*.max' => __('Cada parte de la ficha puede tener hasta 30.000 caracteres.')]);
-        $settings = $save->handle($this->current->get(), (array) $data['profile'], (string) $request->user()?->getAuthIdentifier(),
-            scope: isset($data['scope']) ? (string) $data['scope'] : null, scopeGiven: array_key_exists('scope', $data));
+        $draft = (bool) ($data['draft'] ?? false);
+        $settings = $save->handle($ws, (array) $data['profile'], (string) $request->user()?->getAuthIdentifier(),
+            scope: isset($data['scope']) ? (string) $data['scope'] : null, scopeGiven: array_key_exists('scope', $data), draft: $draft);
+        $published = $draft ? AgentSettings::current($ws->id) : $settings;
 
-        return response()->json(['profile' => self::profile($settings)]);
+        return response()->json(['profile' => self::profile($settings), 'draft' => AgentConfigController::summary($ws->id, $published)]);
     }
 
     public function sourceDetail(string $source): JsonResponse

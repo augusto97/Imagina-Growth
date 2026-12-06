@@ -158,6 +158,7 @@
             "today": "Ir a Hoy",
             "agenda": "Ir a la Agenda",
             "agent": "Ir al agente con IA",
+            "agent_procedures": "Ir a los procedimientos del agente",
             "flow_library": "Ver la biblioteca de automatizaciones",
             "campaign_calendar": "Ver el calendario comercial",
             "copilot": "Ir al copiloto",
