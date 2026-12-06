@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Data\InboundClassification;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Models\Conversation;
@@ -75,6 +76,15 @@ final class AgentRun
 
     /** Lo que se ve en la foto de un producto que mandó el cliente (0.16.0): se busca en el catálogo. */
     public ?string $productPhoto = null;
+
+    /** El turno que se está preparando (0.22.0): las ejecuciones de las acciones propias quedan ligadas a él. */
+    public ?string $turnId = null;
+
+    /** @var array{topic: string, why: string}|null el tema delicado que el modelo pidió revisar (0.22.0, `request_review`) */
+    public ?array $reviewRequest = null;
+
+    /** Lo que dijo el clasificador del mensaje que se atiende (0.22.0: el revisor usa la queja con confianza alta). */
+    public ?InboundClassification $classification = null;
 
     public function __construct(
         public readonly Workspace $workspace,

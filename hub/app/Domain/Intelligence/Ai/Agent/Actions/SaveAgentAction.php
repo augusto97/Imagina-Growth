@@ -1,0 +1,349 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Intelligence\Ai\Agent\Actions;
+
+use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
+use App\Domain\Intelligence\Ai\Agent\Support\ActionTemplate;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Net\SafeUrl;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Crea, cambia y borra las acciones propias del agente (0.22.0, docs/diseno/acciones-revisor.md §3.1). Valida todo:
+ * la URL con `SafeUrl::problem()` (HTTPS pública; las `{{campo}}` solo en la ruta y la consulta, nunca en el host), los
+ * encabezados (ninguno de autenticación suelto: el secreto va en `auth_secret`, cifrado), el cuerpo (JSON con los valores
+ * de ejemplo) y que cada `{{…}}` nombre algo que existe. Cambiar la llamada recalcula `version_hash` y una acción activa
+ * vuelve a borrador hasta probarla otra vez. Auditoría `agent.action_saved` / `agent.action_deleted` sin el secreto.
+ */
+final class SaveAgentAction
+{
+    /** Nombres de encabezados que nunca se escriben a mano (los pone el hub o son de autenticación). */
+    private const RESERVED_HEADERS = ['authorization', 'cookie', 'set-cookie', 'host', 'content-length', 'content-type', 'accept', 'user-agent',
+        'idempotency-key', 'x-igr-action', 'proxy-authorization', 'transfer-encoding', 'connection'];
+
+    /** Palabras que delatan un secreto en el nombre de un encabezado. */
+    private const SECRET_WORDS = ['key', 'token', 'secret', 'auth', 'password', 'pass'];
+
+    private const HEADER_NAME = '/^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/';
+
+    private const FIELD_KEY = '/^[a-z0-9_]{1,32}$/';
+
+    private const RESERVED_FIELD_KEYS = ['contacto', 'conversacion', 'respuesta'];
+
+    public function __construct(private readonly RecordAuditLog $audit, private readonly Entitlements $entitlements) {}
+
+    public function max(Workspace $workspace): int
+    {
+        return $this->entitlements->limit($workspace, 'agent_actions') ?? (int) config('igr-ai.actions.max_per_workspace', 20);
+    }
+
+    public function used(Workspace $workspace): int
+    {
+        return AgentAction::query()->where('workspace_id', $workspace->id)->count();
+    }
+
+    /**
+     * @param  array<string, mixed>  $input  lo que manda el estudio
+     */
+    public function handle(Workspace $workspace, ?AgentAction $action, array $input, ?string $userId): AgentAction
+    {
+        $data = $this->validate($input, $action);
+
+        return Cache::lock('igr-agent:actions:'.$workspace->id, 10)->block(5, function () use ($workspace, $action, $input, $data, $userId): AgentAction {
+            if ($action === null && $this->used($workspace) >= $this->max($workspace)) {
+                throw ValidationException::withMessages(['key' => __('Llegaste al tope de :max acciones. Borra las que no uses.', ['max' => $this->max($workspace)])]);
+            }
+            $taken = AgentAction::query()->where('workspace_id', $workspace->id)->where('key', $data['key'])
+                ->when($action !== null, fn ($q) => $q->where('id', '!=', $action?->id))->exists();
+            if ($taken) {
+                throw ValidationException::withMessages(['key' => __('Ya tienes otra acción con ese nombre corto.')]);
+            }
+            $before = $action !== null ? self::auditView($action) : null;
+            $model = $action ?? new AgentAction(['workspace_id' => $workspace->id, 'status' => 'draft', 'created_by' => $userId, 'uses_count' => 0]);
+            $secret = $model->auth_secret;
+            if (array_key_exists('auth_secret', $input)) {
+                $secret = is_string($input['auth_secret']) && trim($input['auth_secret']) !== '' ? trim($input['auth_secret']) : null;
+            }
+            if ($data['auth_type'] === 'none') {
+                $secret = null;
+            } elseif ($secret === null) {
+                throw ValidationException::withMessages(['auth_secret' => __('Escribe la clave o el token para conectarte a tu sistema.')]);
+            } elseif ($data['auth_type'] === 'basic' && (! str_contains($secret, ':') || str_starts_with($secret, ':'))) {
+                // Con `basic`, el secreto es `usuario:contraseña` (el usuario no lleva «:»).
+                throw ValidationException::withMessages(['auth_secret' => __('Escribe el usuario y la contraseña como usuario:contraseña.')]);
+            }
+            $hash = AgentAction::hashFor($data['kind'], $data['request'], $data['fields'], $data['auth_type'], $data['auth_header'], $secret, $data['response_fields']);
+            $model->fill([
+                'key' => $data['key'], 'name' => $data['name'], 'kind' => $data['kind'], 'when' => $data['when'], 'fields' => $data['fields'],
+                'request' => $data['request'], 'auth_type' => $data['auth_type'], 'auth_header' => $data['auth_header'], 'auth_secret' => $secret,
+                'response_fields' => $data['response_fields'], 'confirm_template' => $data['confirm_template'], 'done_template' => $data['done_template'],
+                'updated_by' => $userId,
+            ]);
+            if ($model->version_hash !== $hash) {
+                $model->version_hash = $hash;
+                // La llamada cambió: lo probado ya no vale y, si estaba activa, vuelve a borrador hasta probarla.
+                if ($model->status === 'active') {
+                    $model->status = 'draft';
+                }
+            }
+            DB::transaction(function () use ($model): void {
+                $model->save();
+                // Cambió lo que hace: las confirmaciones que esperaban con la versión de antes ya no valen.
+                if ($model->wasChanged('version_hash')) {
+                    self::expirePending($model);
+                }
+            });
+            $this->audit->handle('agent.action_saved', $model, ['before' => $before, 'after' => self::auditView($model)], $workspace->id, null, $userId);
+
+            return $model;
+        });
+    }
+
+    public function delete(Workspace $workspace, AgentAction $action, ?string $userId): void
+    {
+        DB::transaction(function () use ($action): void {
+            self::expirePending($action);
+            $action->forceFill(['status' => 'paused'])->save();
+            $action->delete();
+        });
+        $this->audit->handle('agent.action_deleted', $action, ['before' => self::auditView($action)], $workspace->id, null, $userId);
+    }
+
+    /** Las confirmaciones pendientes de esta acción vencen (cambió o se borró). */
+    public static function expirePending(AgentAction $action): void
+    {
+        AgentActionRun::query()->where('workspace_id', $action->workspace_id)->where('action_id', $action->id)
+            ->where('status', 'awaiting_confirmation')->update(['status' => 'expired', 'updated_at' => now()]);
+    }
+
+    /**
+     * Lo que va a la auditoría: todo menos el secreto (solo si hay uno).
+     *
+     * @return array<string, mixed>
+     */
+    public static function auditView(AgentAction $action): array
+    {
+        return [
+            'key' => $action->key, 'name' => $action->name, 'kind' => $action->kind, 'status' => $action->status, 'when' => $action->when,
+            'fields' => $action->fieldList(), 'request' => $action->requestSpec(), 'auth_type' => $action->auth_type, 'auth_header' => $action->auth_header,
+            'auth_configured' => ($action->auth_secret ?? '') !== '', 'response_fields' => $action->responseFieldList(),
+            'confirm_template' => $action->confirm_template, 'done_template' => $action->done_template, 'version_hash' => $action->version_hash,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{key: string, name: string, kind: string, when: string, fields: list<array<string, mixed>>, request: array<string, mixed>, auth_type: string,
+     *               auth_header: string|null, response_fields: list<array{path: string, label: string}>, confirm_template: string|null, done_template: string|null}
+     */
+    private function validate(array $input, ?AgentAction $action): array
+    {
+        $input['request'] = is_array($input['request'] ?? null) ? $input['request'] : [];
+        $input['request']['headers'] = self::headerList($input['request']['headers'] ?? []);
+        $data = Validator::make($input, [
+            'key' => ['required', 'string', 'regex:'.AgentAction::KEY],
+            'name' => ['required', 'string', 'max:'.AgentAction::NAME_MAX],
+            'kind' => ['required', Rule::in(AgentAction::KINDS)],
+            'when' => ['required', 'string', 'max:'.AgentAction::WHEN_MAX],
+            'fields' => ['present', 'array', 'max:'.AgentAction::FIELDS_MAX],
+            'fields.*.key' => ['required', 'string', 'regex:'.self::FIELD_KEY, 'distinct', Rule::notIn(self::RESERVED_FIELD_KEYS)],
+            'fields.*.label' => ['required', 'string', 'max:60'],
+            'fields.*.type' => ['required', Rule::in(AgentAction::FIELD_TYPES)],
+            'fields.*.required' => ['sometimes', 'boolean'],
+            'fields.*.description' => ['sometimes', 'nullable', 'string', 'max:'.AgentAction::FIELD_DESCRIPTION_MAX],
+            'fields.*.options' => ['sometimes', 'nullable', 'array', 'max:'.AgentAction::OPTIONS_MAX],
+            'fields.*.options.*' => ['string', 'max:60'],
+            'fields.*.from_customer' => ['sometimes', 'boolean'],
+            'request.method' => ['required', Rule::in(AgentAction::METHODS)],
+            'request.url' => ['required', 'string', 'max:2000'],
+            'request.headers' => ['array', 'max:'.AgentAction::HEADERS_MAX],
+            'request.headers.*.name' => ['required', 'string', 'regex:'.self::HEADER_NAME],
+            'request.headers.*.value' => ['present', 'nullable', 'string', 'max:500'],
+            'request.body' => ['sometimes', 'nullable', 'string', 'max:'.AgentAction::BODY_MAX],
+            'request.test_url' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'auth_type' => ['sometimes', Rule::in(AgentAction::AUTH_TYPES)],
+            'auth_header' => ['sometimes', 'nullable', 'string', 'regex:'.self::HEADER_NAME],
+            'auth_secret' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'response_fields' => ['sometimes', 'nullable', 'array', 'max:'.AgentAction::RESPONSE_FIELDS_MAX],
+            'response_fields.*.path' => ['required', 'string', 'max:120', 'regex:/^[\pL\pN_\-]+(\.[\pL\pN_\-]+)*$/u'],
+            'response_fields.*.label' => ['required', 'string', 'max:40', 'regex:/^[\pL\pN_ ]+$/u', 'distinct'],
+            'confirm_template' => ['sometimes', 'nullable', 'string', 'max:'.AgentAction::TEMPLATE_MAX],
+            'done_template' => ['sometimes', 'nullable', 'string', 'max:'.AgentAction::TEMPLATE_MAX],
+        ], [
+            'key.regex' => __('El nombre corto va en minúsculas, sin tildes ni espacios (letras, números y _), de 2 a 32 caracteres.'),
+            'fields.*.key.regex' => __('El nombre corto de un dato va en minúsculas, sin tildes ni espacios (letras, números y _).'),
+            'fields.*.key.not_in' => __('Ese nombre corto está reservado: usa otro.'),
+            'request.headers.*.name.regex' => __('El nombre de un encabezado solo lleva letras, números y guiones.'),
+            'response_fields.*.label.regex' => __('El nombre de un dato de la respuesta solo lleva letras, números, espacios y _.'),
+        ], [
+            'key' => __('el nombre corto'), 'name' => __('el nombre'), 'kind' => __('el tipo'), 'when' => __('cuándo usarla'),
+            'fields' => __('los datos'), 'fields.*.key' => __('el nombre corto del dato'), 'fields.*.label' => __('el nombre del dato'),
+            'fields.*.type' => __('el tipo del dato'), 'request.method' => __('el método'), 'request.url' => __('la dirección'),
+            'request.body' => __('el cuerpo'), 'request.test_url' => __('la dirección de prueba'), 'request.headers.*.name' => __('el encabezado'),
+            'auth_type' => __('la autenticación'), 'auth_header' => __('el encabezado de la clave'), 'auth_secret' => __('la clave'),
+            'response_fields.*.path' => __('la ruta del dato'), 'response_fields.*.label' => __('el nombre del dato de la respuesta'),
+            'confirm_template' => __('el resumen para confirmar'), 'done_template' => __('el mensaje al terminar'),
+        ])->validate();
+
+        $kind = (string) $data['kind'];
+        $fields = [];
+        foreach ((array) $data['fields'] as $i => $f) {
+            $type = (string) $f['type'];
+            $options = array_values(array_unique(array_filter(array_map(fn ($o) => trim((string) $o), (array) ($f['options'] ?? [])), fn (string $o) => $o !== '')));
+            if ($type === 'enum' && $options === []) {
+                throw ValidationException::withMessages(["fields.$i.options" => __('Escribe las opciones de la lista.')]);
+            }
+            $fields[] = [
+                'key' => (string) $f['key'], 'label' => trim((string) $f['label']), 'type' => $type, 'required' => (bool) ($f['required'] ?? false),
+                'description' => is_string($f['description'] ?? null) && trim($f['description']) !== '' ? trim($f['description']) : null,
+                'options' => $type === 'enum' ? $options : [], 'from_customer' => (bool) ($f['from_customer'] ?? false),
+            ];
+        }
+        $responseFields = array_values(array_map(fn (array $r) => ['path' => (string) $r['path'], 'label' => trim((string) $r['label'])], (array) ($data['response_fields'] ?? [])));
+        $fieldKeys = array_column($fields, 'key');
+        $allowed = [...$fieldKeys, ...ActionTemplate::CONTEXT_VARIABLES];
+
+        // La dirección: pública, HTTPS y sin variables en el host.
+        $url = trim((string) $data['request']['url']);
+        $testUrl = is_string($data['request']['test_url'] ?? null) && trim($data['request']['test_url']) !== '' ? trim($data['request']['test_url']) : null;
+        foreach (['request.url' => $url, 'request.test_url' => $testUrl] as $key => $value) {
+            if ($value === null) {
+                continue;
+            }
+            if (ActionTemplate::hostHasPlaceholder($value)) {
+                throw ValidationException::withMessages([$key => __('Los datos van en la ruta o en la consulta de la dirección, nunca en el dominio.')]);
+            }
+            $problem = SafeUrl::problem(ActionTemplate::url($value, array_fill_keys(ActionTemplate::placeholders($value), 'x')));
+            if ($problem !== null) {
+                throw ValidationException::withMessages([$key => $problem]);
+            }
+            self::onlyKnown($key, $value, $allowed);
+        }
+
+        // Los encabezados: nada de autenticación suelta (va en «Autenticación», cifrada) ni de lo que pone el hub.
+        $headers = [];
+        foreach ((array) ($data['request']['headers'] ?? []) as $i => $h) {
+            $name = (string) $h['name'];
+            $lower = strtolower($name);
+            if (in_array($lower, self::RESERVED_HEADERS, true) || collect(self::SECRET_WORDS)->contains(fn (string $w) => str_contains($lower, $w))) {
+                throw ValidationException::withMessages(["request.headers.$i.name" => __('Ese encabezado no va aquí: la clave o el token se escriben en «Autenticación», que se guarda cifrada.')]);
+            }
+            $value = (string) ($h['value'] ?? '');
+            if (str_contains($value, '{{')) {
+                throw ValidationException::withMessages(["request.headers.$i.value" => __('Los encabezados no llevan datos del chat: ponlos en la dirección o en el cuerpo.')]);
+            }
+            $headers[$name] = $value;
+        }
+        if (count(array_unique(array_map('strtolower', array_keys($headers)))) !== count($headers)) {
+            throw ValidationException::withMessages(['request.headers' => __('Hay dos encabezados con el mismo nombre.')]);
+        }
+
+        // El cuerpo: JSON válido con los valores de ejemplo. Un GET no lleva cuerpo.
+        $method = (string) $data['request']['method'];
+        $body = is_string($data['request']['body'] ?? null) && trim($data['request']['body']) !== '' ? trim($data['request']['body']) : null;
+        if ($method === 'GET') {
+            $body = null;
+        }
+        if ($body !== null) {
+            self::onlyKnown('request.body', $body, $allowed);
+            $sample = ActionTemplate::body($body, self::sampleValues($fields));
+            json_decode($sample);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                throw ValidationException::withMessages(['request.body' => __('El cuerpo debe ser JSON válido. Escribe cada dato entre comillas, como "guia": "{{guia}}".')]);
+            }
+        }
+
+        $authType = (string) ($data['auth_type'] ?? 'none');
+        $authHeader = $authType === 'header' && is_string($data['auth_header'] ?? null) && $data['auth_header'] !== '' ? (string) $data['auth_header'] : null;
+        if ($authType === 'header' && $authHeader === null) {
+            throw ValidationException::withMessages(['auth_header' => __('Escribe el nombre del encabezado que lleva la clave (p. ej. X-Api-Key).')]);
+        }
+        if ($authHeader !== null && in_array(strtolower($authHeader), ['cookie', 'host', 'content-length', 'content-type', 'idempotency-key', 'x-igr-action'], true)) {
+            throw ValidationException::withMessages(['auth_header' => __('Ese encabezado no puede llevar la clave.')]);
+        }
+
+        $confirm = is_string($data['confirm_template'] ?? null) && trim($data['confirm_template']) !== '' ? trim($data['confirm_template']) : null;
+        $done = is_string($data['done_template'] ?? null) && trim($data['done_template']) !== '' ? trim($data['done_template']) : null;
+        if ($kind === 'write' && $confirm === null) {
+            throw ValidationException::withMessages(['confirm_template' => __('Escribe el resumen que el cliente confirma antes del cambio.')]);
+        }
+        if ($confirm !== null) {
+            self::onlyKnown('confirm_template', $confirm, $allowed);
+        }
+        if ($done !== null) {
+            $labels = array_column($responseFields, 'label');
+            foreach (ActionTemplate::placeholders($done) as $name) {
+                $isAnswer = str_starts_with($name, 'respuesta.') && ($labels === [] || in_array(substr($name, 10), $labels, true));
+                if (! $isAnswer && ! in_array($name, $allowed, true)) {
+                    throw ValidationException::withMessages(['done_template' => __('«:name» no es un dato de esta acción.', ['name' => '{{'.$name.'}}'])]);
+                }
+            }
+        }
+
+        return [
+            'key' => (string) $data['key'], 'name' => trim((string) $data['name']), 'kind' => $kind, 'when' => trim((string) $data['when']), 'fields' => $fields,
+            'request' => ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body, 'test_url' => $testUrl],
+            'auth_type' => $authType, 'auth_header' => $authHeader, 'response_fields' => $responseFields, 'confirm_template' => $confirm,
+            'done_template' => $kind === 'write' || $done !== null ? $done : null,
+        ];
+    }
+
+    /** @param  list<string>  $allowed */
+    private static function onlyKnown(string $key, string $text, array $allowed): void
+    {
+        foreach (ActionTemplate::placeholders($text) as $name) {
+            if (! in_array($name, $allowed, true)) {
+                throw ValidationException::withMessages([$key => __('«:name» no es un dato de esta acción.', ['name' => '{{'.$name.'}}'])]);
+            }
+        }
+    }
+
+    /**
+     * Valores de ejemplo de cada tipo (para revisar que el cuerpo queda en JSON válido).
+     *
+     * @param  list<array<string, mixed>>  $fields
+     * @return array<string, mixed>
+     */
+    private static function sampleValues(array $fields): array
+    {
+        $values = array_fill_keys(ActionTemplate::CONTEXT_VARIABLES, 'x');
+        foreach ($fields as $f) {
+            $values[(string) $f['key']] = match ($f['type']) {
+                'number' => 1.5, 'integer' => 1, 'boolean' => true, 'date' => '2026-01-01',
+                'enum' => (string) ($f['options'][0] ?? 'x'), default => 'x',
+            };
+        }
+
+        return $values;
+    }
+
+    /**
+     * Los encabezados como lista `[{name, value}]`: el estudio puede mandarlos así o como objeto `{nombre: valor}`.
+     *
+     * @return list<array{name: mixed, value: mixed}>
+     */
+    private static function headerList(mixed $headers): array
+    {
+        if (! is_array($headers)) {
+            return [];
+        }
+        if (array_is_list($headers)) {
+            return array_values(array_map(fn ($h) => is_array($h) ? ['name' => $h['name'] ?? null, 'value' => $h['value'] ?? null] : ['name' => null, 'value' => null], $headers));
+        }
+        $out = [];
+        foreach ($headers as $name => $value) {
+            $out[] = ['name' => (string) $name, 'value' => $value];
+        }
+
+        return $out;
+    }
+}

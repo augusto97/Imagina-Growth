@@ -99,7 +99,7 @@ final class AgentLessons
             ->delay(max(0, (int) config('igr-ai.learning.lesson_delay_seconds', 90)));
     }
 
-    /** Un turno del que se puede aprender: sugerencia o traspaso por no saber, y que no se haya mirado ya. */
+    /** Un turno del que se puede aprender: sugerencia, revisión aprobada con cambios o traspaso por no saber, y que no se haya mirado ya. */
     public static function learnable(AgentTurn $turn): bool
     {
         if (array_key_exists('lesson', (array) ($turn->validation ?? []))) {
@@ -107,6 +107,8 @@ final class AgentLessons
         }
 
         return $turn->status === 'suggested'
+            // Una respuesta del revisor que la persona aprobó con cambios (0.22.0) cuenta como respuesta del equipo.
+            || ($turn->status === 'awaiting_approval' && $turn->approval_status === 'edited')
             || ($turn->status === 'handoff' && in_array((string) $turn->handoff_reason, self::LEARN_FROM_HANDOFFS, true));
     }
 }

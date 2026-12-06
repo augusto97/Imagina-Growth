@@ -12,12 +12,14 @@ use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use InvalidArgumentException;
@@ -163,7 +165,12 @@ final class UpdateConversation
             $resume = CarbonImmutable::instance($c->ai_resume_at);
         }
         $wasOn = $c->ai_mode !== 'off';
-        $c->forceFill(['ai_mode' => 'off', 'ai_hold' => 'team', 'ai_resume_at' => $resume])->save();
+        // Una respuesta que esperaba revisión (0.22.0) queda descartada: el equipo ya respondió por su cuenta.
+        if ($c->ai_review_turn_id !== null) {
+            AgentTurn::query()->whereKey($c->ai_review_turn_id)->where('approval_status', 'pending')
+                ->update(['approval_status' => 'discarded', 'approved_by' => PrefixedId::isUlid($actor) ? $actor : null, 'approved_at' => now()]);
+        }
+        $c->forceFill(['ai_mode' => 'off', 'ai_hold' => 'team', 'ai_resume_at' => $resume, 'ai_review_turn_id' => null])->save();
         if ($wasOn) {
             ConversationEvent::record($c->workspace_id, $c->id, 'ai_mode', $actor, ['mode' => 'off', 'reason' => 'team']);
             event(new InboxUpdated($c->workspace_id, $c->publicId(), 'ai_mode', $c->assignee_id));
@@ -212,6 +219,8 @@ final class UpdateConversation
             'booked' => __('el cliente agendó una cita'),
             'sensitive' => __('es un tema delicado'),
             'qualified_owner', 'qualified_seller' => __('el cliente ya está calificado'),
+            'action_failed' => __('no se pudo completar un cambio que el cliente confirmó'),
+            'review_timeout' => __('nadie revisó a tiempo una respuesta delicada'),
             default => __('necesita a una persona'),
         };
     }

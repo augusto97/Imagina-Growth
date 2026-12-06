@@ -315,6 +315,22 @@ $config['inbox_recap'] = [
     'resume_min_messages' => 10,
 ];
 
+/*
+ * Acciones propias del agente (0.22.0, docs/diseno/acciones-revisor.md, inteligencia.md §6.17): llamadas HTTP a los
+ * sistemas del negocio. Tope de acciones por espacio de trabajo (el plan manda con `agent_actions`), tiempo máximo de cada
+ * llamada, tamaño máximo de la respuesta, ejecuciones por día y espacio de trabajo y por conversación y hora, cuánto
+ * espera una confirmación del cliente y cuántas pruebas por hora se pueden hacer desde el estudio.
+ */
+$config['actions'] = [
+    'max_per_workspace' => (int) env('IGR_AGENT_ACTIONS_MAX', 20),
+    'timeout_seconds' => 8,
+    'max_response_bytes' => 256 * 1024,
+    'daily_limit' => (int) env('IGR_AGENT_ACTIONS_DAILY_LIMIT', 2000),
+    'per_conversation_hour' => 10,
+    'confirm_minutes' => 30,
+    'tests_per_hour' => 20,
+];
+
 foreach (array_keys($config['features']) as $feature) {
     $env = strtoupper($feature);
     $config['overrides'][$feature] = ['model' => env("IGR_AI_MODEL_{$env}"), 'effort' => env("IGR_AI_EFFORT_{$env}")];

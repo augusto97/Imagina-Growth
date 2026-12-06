@@ -11,13 +11,14 @@ namespace App\Domain\Notices\Data;
 final class TeamNotice
 {
     /**
-     * @param  string  $kind  appointment.booked | appointment.rescheduled | appointment.cancelled | appointment.confirmed | lead.new | lead.hot | lead.qualified | conversation.assigned | conversation.handoff | connection.alert | agent.questions | agent.knowledge | agent.notify | inbox.payment_receipt | conversation.no_reply
+     * @param  string  $kind  appointment.booked | appointment.rescheduled | appointment.cancelled | appointment.confirmed | lead.new | lead.hot | lead.qualified | conversation.assigned | conversation.handoff | connection.alert | agent.questions | agent.knowledge | agent.notify | inbox.payment_receipt | conversation.no_reply | agent.review | agent.review_expired (0.22.0)
      * @param  string  $group  appointments | leads | conversations | connections (NoticePreferences::GROUPS)
      * @param  string|null  $path  ruta dentro del espacio de trabajo (sin `/w/ws_…/`), p. ej. `agenda?fecha=2026-11-27&cita=ap_…`
      * @param  string  $dedupe  clave única del aviso: una persona lo recibe una sola vez aunque el trabajo se repita
      * @param  string|null  $logEvent  evento de `notice_log` (null: no se registra en la sección «Avisos»)
      * @param  list<string>  $userIds  personas a las que les toca por asignación (siempre se consideran)
      * @param  list<array{name: string, email: string}>  $emails  personas sin usuario del panel (solo correo)
+     * @param  list<array{action: string, title: string}>  $pushActions  botones del aviso del navegador (0.22.0: «Revisar»)
      */
     public function __construct(
         public readonly string $kind,
@@ -33,6 +34,7 @@ final class TeamNotice
         public readonly array $emails = [],
         public readonly ?string $excludeUserId = null,
         public readonly ?string $contactId = null,
+        public readonly array $pushActions = [],
     ) {}
 
     /** @return array<string, mixed> */
@@ -56,6 +58,10 @@ final class TeamNotice
             ))),
             excludeUserId: isset($a['excludeUserId']) ? (string) $a['excludeUserId'] : null,
             contactId: isset($a['contactId']) ? (string) $a['contactId'] : null,
+            pushActions: array_values(array_filter(array_map(
+                fn ($b) => is_array($b) && isset($b['action'], $b['title']) ? ['action' => (string) $b['action'], 'title' => (string) $b['title']] : null,
+                (array) ($a['pushActions'] ?? []),
+            ))),
         );
     }
 }

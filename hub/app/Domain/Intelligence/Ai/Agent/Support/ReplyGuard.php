@@ -22,6 +22,8 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
  *    tal cual de la ficha o de un trozo de la biblioteca que encontró el turno no la
  *    necesita (el precio «desde» de un servicio lo fija el negocio); el stock, siempre. Desde la 0.17.0 vale lo mismo
  *    para un procedimiento que abrió el turno (`open_procedure`) y para las instrucciones del negocio (van en la ficha).
+ *    Desde la 0.22.0, una acción propia que consultó el sistema del negocio con éxito también cuenta como consulta, y lo
+ *    que devolvieron las acciones de este chat en las últimas 24 h son hechos (`AgentContext::actionFacts`).
  */
 final class ReplyGuard
 {
@@ -53,7 +55,8 @@ final class ReplyGuard
         $facts[] = ['customer' => $this->customerNumbers($customerTexts)];
         $validation = $this->numbers->validate($reply, $facts);
 
-        $lookedUp = collect($toolCalls)->contains(fn (array $c) => in_array($c['name'], self::LIVE_LOOKUPS, true)
+        // Una acción propia que consultó el sistema del negocio (0.22.0, `action_<key>`) también es una consulta en vivo.
+        $lookedUp = collect($toolCalls)->contains(fn (array $c) => (in_array($c['name'], self::LIVE_LOOKUPS, true) || str_starts_with($c['name'], 'action_'))
             && $c['error'] === null && ($c['output']['found'] ?? $c['output']['ok'] ?? true) !== false);
         // Si todas las cifras son de la ficha (p. ej. «el envío cuesta $12.000») o de lo que encontró la biblioteca en
         // este turno («la limpieza cuesta desde $80.000»), no es un precio de producto que haya que consultar en vivo.

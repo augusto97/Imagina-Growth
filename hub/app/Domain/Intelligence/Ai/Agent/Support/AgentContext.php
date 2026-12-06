@@ -22,7 +22,8 @@ use Carbon\CarbonImmutable;
  * todas con su condición en palabras; aquí solo lo que cambia con el turno.
  *
  * Desde la 0.16.0, si mandó un comprobante (nunca se confirma) o la foto de un producto (se busca en el catálogo), y la
- * instrucción del equipo para este chat (`chatInstructions`).
+ * instrucción del equipo para este chat (`chatInstructions`). Desde la 0.22.0, las acciones propias del chat en las
+ * últimas 24 h (`RecentActions`).
  */
 final class AgentContext
 {
@@ -60,6 +61,8 @@ final class AgentContext
         }
         $lines[] = $alreadyTalking ? 'Ya venían conversando: no vuelvas a saludar.' : 'Es el inicio de la conversación.';
         array_push($lines, ...self::guides($run, $channel, $now));
+        // Las acciones propias de este chat en las últimas 24 h (0.22.0): que no repita ni diga lo contrario.
+        array_push($lines, ...RecentActions::lines($run));
         if ($run->hasReceipt) {
             $lines[] = 'El cliente envió un comprobante de pago. No lo confirmes ni digas que el pago llegó, entró o quedó aprobado: '
                 .'agradécele y dile que el equipo lo verifica y le confirma. Si citas el monto, es lo que se lee en la imagen, no un pago confirmado.';

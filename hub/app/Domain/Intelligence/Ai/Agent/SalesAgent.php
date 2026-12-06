@@ -16,7 +16,9 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
+use App\Domain\Intelligence\Ai\Agent\Actions\HoldAgentReply;
 use App\Domain\Intelligence\Ai\Agent\Jobs\RememberConversation;
+use App\Domain\Intelligence\Ai\Agent\Listeners\ActionConfirmationReply;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -27,9 +29,11 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\PaymentClaims;
 use App\Domain\Intelligence\Ai\Agent\Support\PromptBuilder;
+use App\Domain\Intelligence\Ai\Agent\Support\RecentActions;
 use App\Domain\Intelligence\Ai\Agent\Support\RepeatedQuestions;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyStyle;
+use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Intelligence\Ai\Agent\Tools\AgentToolbox;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
@@ -87,6 +91,10 @@ use Throwable;
  * la misma corrección del estilo). Lo que la persona ya dijo (`AgentMemory`, de esta y otras conversaciones) va en el
  * contexto del turno y lo que aprendió del equipo (`AgentLessons`) en sus instrucciones; después de conversar, encola
  * `RememberConversation` para actualizar la memoria.
+ *
+ * Acciones y revisor (0.22.0, inteligencia.md §6.17): las acciones propias son herramientas (`ActionTools`) y lo que
+ * devolvieron en el chat son hechos; la confirmación de una que cambia algo la atiende `ActionConfirmationReply`. Con el
+ * revisor encendido y un tema delicado, en automático la respuesta espera la aprobación de una persona (`HoldAgentReply`).
  */
 final class SalesAgent implements ConversationAgent
 {
@@ -120,6 +128,11 @@ final class SalesAgent implements ConversationAgent
         // escritos como número en un canal sin botones): el agente no les contesta encima.
         $button = ((array) $inbound->payload)['button_payload'] ?? null;
         if (ChatBookingIds::is($button) || WhatsAppLinkInbound::isOptInButton($button) || in_array($button, AppointmentReply::BUTTONS, true)) {
+            return;
+        }
+        // Acciones y revisor (0.22.0): la confirmación de una acción la atiende ActionConfirmationReply, y con una respuesta
+        // esperando la aprobación de una persona la IA no vuelve a responder en el chat.
+        if (ActionConfirmationReply::handles($conversation, $inbound) || $conversation->ai_review_turn_id !== null) {
             return;
         }
         $this->turn($conversation, $inbound, $mode, $settings);
@@ -166,6 +179,21 @@ final class SalesAgent implements ConversationAgent
         $run->proceduresLoaded = true;
 
         return $this->respond($run, self::normalize($history), 'assist', null);
+    }
+
+    /**
+     * «Preparar otra respuesta» del revisor (0.22.0, `ResolveAgentReview::regenerate`): un turno `assist` nuevo sobre el
+     * último mensaje del cliente, que después queda como la revisión pendiente.
+     */
+    public function draftForReview(Conversation $conversation): ?AgentTurn
+    {
+        $settings = AgentSettings::current($conversation->workspace_id);
+        $last = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first();
+        if (! $settings->enabled || $last === null) {
+            return null;
+        }
+
+        return $this->turn($conversation, $last, 'assist', $settings, false);
     }
 
     /**
@@ -229,6 +257,7 @@ final class SalesAgent implements ConversationAgent
             'workspace_id' => $run->workspace->id, 'conversation_id' => $run->conversation?->id, 'inbound_message_id' => $inbound?->id,
             'mode' => $mode, 'is_test' => $run->isTest, 'status' => 'failed',
         ]);
+        $run->turnId = $turn->id;
         // Las reglas (baja, traspaso, alcance) miran solo el mensaje que se está atendiendo: el historial
         // une los entrantes seguidos y una «BAJA» de antes no debe bloquear la pregunta de ahora.
         $current = $inbound !== null ? SharedContent::describe((array) $inbound->payload) : null;
@@ -284,7 +313,9 @@ final class SalesAgent implements ConversationAgent
             // (0.17.0: las escribe el dueño, sus cifras son del negocio). La instrucción del equipo en este chat y lo
             // que se lee en los comprobantes (0.16.0) también son hechos.
             $facts = $run->settings->profileTexts() + ['lessons' => AgentLessons::facts($lessons), 'instructions' => $run->settings->instructionsText(),
-                'chat_instructions' => implode("\n", $run->chatInstructions), 'shared_media' => implode("\n", $run->mediaFacts)];
+                'chat_instructions' => implode("\n", $run->chatInstructions), 'shared_media' => implode("\n", $run->mediaFacts),
+                // Lo que devolvieron las acciones propias de este chat en las últimas 24 h (0.22.0).
+                'actions' => RecentActions::facts($run)];
             $check = $this->guard->check($reply, $calls, $facts, $customerTexts);
             $style = self::styleIssues($reply, $maxChars, $history);
             $claims = $run->hasReceipt && PaymentClaims::confirms($reply);
@@ -375,6 +406,19 @@ final class SalesAgent implements ConversationAgent
         if ($run->requiredLink !== null && ! str_contains($reply, $run->requiredLink)) {
             $reply = rtrim($reply)."\n".$run->requiredLink;
         }
+        // El revisor (0.22.0): con un tema delicado, en automático la respuesta espera la aprobación de una persona; en
+        // sugerencia (y en «Pruébalo») solo se marca. Un seguimiento no pide revisión.
+        $topic = $followUp ? null : ReviewTopics::detect($run->settings, $run->reviewRequest['topic'] ?? null, $last, $run->classification);
+        if ($topic !== null) {
+            $validation = (array) ($turn->validation ?? []);
+            $validation['review'] = ReviewTopics::describe($run->settings, $topic);
+            $turn->forceFill(['approval_topic' => $topic, 'validation' => $validation]);
+            if ($mode === 'auto' && $run->conversation !== null) {
+                app(HoldAgentReply::class)->handle($run, $turn, $run->conversation, $reply, $topic);
+
+                return $this->finish($turn, $started, 'awaiting_approval');
+            }
+        }
         if ($mode === 'assist') {
             // La persona del equipo envía texto: las opciones para tocar van escritas.
             $suggestion = $run->interactive !== null ? WhatsAppInteractive::asText(WhatsAppInteractive::withBody($run->interactive, $reply)) : $reply;
@@ -408,6 +452,7 @@ final class SalesAgent implements ConversationAgent
             return 'blocked';
         }
         $classification = $this->classifier->classify($run->workspace->id, $text);
+        $run->classification = $classification;
         if ($classification->optOut()) {
             $turn->forceFill(['handoff_reason' => 'optout']);
 

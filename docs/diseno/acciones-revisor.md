@@ -177,6 +177,21 @@ las acciones no se encadenan solas (una acción por paso del modelo, con el tope
 - `InboxQuery`: filtro `ai_review=1`, `ai_review {turn, topic, due_at, stale}` en la fila y el chat, y los pendientes
   primero en «Por atender». `AgentPerformance` suma `reviews {requested, approved, edited, discarded, expired,
   median_minutes}`.
+- «Pruébalo»: `POST agent/sandbox` responde `validation.review {topic, title?}` (`title` solo en los temas propios)
+  cuando el turno esperaría aprobación, y la SPA lo dice debajo de la respuesta. El turno queda `awaiting_approval` en
+  las listas de turnos. `AgentPerformance.reviews` suma las claves nuevas a las de antes (`ok`, `wrong`, `needs_fix`) y
+  «Desempeño» solo las muestra si llegan con `requested` mayor que cero.
+- Forma de `review` en `PUT agent/settings` (y en `GET`): `{enabled, topics: {complaint, refund, legal, health: bool},
+  custom: [{key, title, description}], timeout_minutes, on_timeout, hold_message, hold_text}`. La SPA arma la `key` de un
+  tema propio desde su título (`[a-z0-9_]`, sin repetir ni usar las de fábrica) y no manda filas vacías; al leer acepta
+  también `topics` como lista de las claves encendidas.
+- Lo que la bandeja da por hecho: en el chat, `ai_review` lleva también `text` (la respuesta preparada; si no llega, la
+  SPA usa `ai_suggestion` del mismo turno y no la repite como sugerencia) y `topic_title` en los temas propios; la lista
+  trae `counts.ai_review` (el conteo del filtro «Esperan tu aprobación») y `ai_hold` puede ser `review`. `approve`,
+  `discard` y `regenerate` responden `{ok: true}` o `{stale: true}` (no se envió: el cliente escribió después). El
+  evento `action` lleva también `kind` y, si falló, `error` (la clave del motivo); `review_requested` lleva `{topic,
+  title?}`; las ejecuciones `simulated` no salen en el chat. Los traspasos `review_timeout` y `action_failed` tienen su
+  motivo en palabras.
 
 ### 3.4 API de la SPA
 
@@ -193,6 +208,16 @@ Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, probar, a
   is_test}], next_cursor}`; `GET agent/actions/runs/{run}` (`ws.manageInbox`) con la entrada y la salida.
 - Revisor: `PUT agent/settings` acepta `review` (con `draft: true` como el resto); `POST inbox/conversations/{id}/ai-review/approve
   {text?}`, `POST …/ai-review/discard`, `POST …/ai-review/regenerate` (permisos del chat: `InboxAccess`).
+- Lo que la SPA da por hecho de estas rutas: `request.headers` va como objeto `{nombre: valor}` (al leer acepta también
+  `[{name, value}]`); `request.body` es un JSON válido con cada `{{campo}}` como valor completo entre comillas
+  (`"guia": "{{guia}}"`), que `ActionTemplate` cambia por el valor con su tipo; con `basic`, `auth_secret` es
+  `usuario:contraseña`, y con `auth_type: none` y un secreto guardado se manda `auth_secret: null`. Crear, editar,
+  activar y pausar responden `{action}` con la forma de la lista (la SPA acepta también la acción sola); activar sin una
+  prueba vigente responde 422 con `code: untested`. `GET agent/actions/runs/{run}` → `{run: {…, input, output}}`. La
+  habilidad «Acciones» es `skills.actions` de `PUT agent/settings`.
+- En «Pruébalo» (`tool_calls[].output`, JSON), una herramienta `action_<key>` devuelve `{ok: true, values}`,
+  `{ok: false, error}` (la clave del motivo), `{ok: false, note}` (no se llamó: faltó un dato del cliente o el tope) o
+  `{needs_confirmation: true, summary}` (una que cambia algo: en la prueba no se ejecuta).
 
 ## 4. Pruebas (criterios de «listo»)
 
@@ -210,3 +235,46 @@ Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, probar, a
   vencer con `handoff` traspasa y con `send` envía; con el revisor apagado nada cambia; en `assist` solo se marca.
 - SPA: el editor arma y valida una acción, la prueba muestra el resultado y el error en palabras, activar está bloqueado
   sin prueba, la tarjeta de aprobación en el chat y el filtro de la lista (Vitest); recorrido en el navegador.
+
+## 5. Lo que se decidió al implementar
+
+Precisiones del hub frente a lo de arriba (las secciones 1 a 4 son las que acordó la SPA):
+
+- **Ejecuciones:** `ai_agent_action_runs.confirmation_message_id` guarda el mensaje del cliente que resolvió la
+  confirmación: un segundo toque o un reintento del oyente no vuelve a responder, y el agente sabe que ese mensaje ya se
+  atendió. Un dato `from_customer` rechazado queda como ejecución `rejected` (no cuenta para el tope por hora ni como
+  uso) y cada «Probar» del estudio deja una ejecución `is_test`.
+- **Confirmaciones que ya no valen:** además de vencer a los 30 minutos, las que esperaban pasan a `expired` cuando la
+  acción cambia su llamada, se pausa o se borra.
+- **La llamada:** los encabezados se guardan como objeto (llegan como objeto o como lista); su valor no lleva `{{…}}`
+  (422 en `request.headers.<n>.value`: los datos del chat van en la dirección o en el cuerpo). El cuerpo acepta además
+  un `{{campo}}` sin comillas (como valor) y dentro de un texto (escapado como parte del texto). Con `basic`, un secreto
+  sin «:» responde 422 en `auth_secret`. El secreto entra en `version_hash`: cambiar la clave también pide volver a
+  probar.
+- **Claves de los mensajes de la IA:** todo lo que envía en nombre de la IA lleva el prefijo `agent:` (la espera del
+  revisor `agent:{turno}:hold`, las respuestas a una confirmación `agent:act:{mensaje}`, el envío al vencer
+  `agent:{turno}`), así no cuenta como respuesta de una persona (`RunConversationAgent::answered`, lecciones).
+- **Revisor:** el chat espera con `ai_hold = review` (el motivo anterior queda en `validation.review.prior_hold` y vuelve
+  al resolverse); una revisión nueva en el mismo chat reemplaza a la pendiente (`approval_status = replaced`); el equipo
+  que escribe por su cuenta (`UpdateConversation::pauseForTeam`) la descarta. Al vencer, `send` envía solo si la ventana
+  sigue abierta **y** el cliente no escribió después (si no, traspasa), con el aviso `agent.review_expired`; `handoff`
+  usa el aviso del traspaso y no uno aparte. Los chats que esperan van primero en «Necesitan a una persona»
+  (`view = needs_person`, que incluye `ai_hold = review`): la bandeja no tiene una vista «Por atender».
+- **Aprobar con el cliente que escribió después:** sin cambios no se envía (`{stale: true}` y sigue pendiente); con el
+  texto cambiado sí se envía (`{ok: true}`, `edited`), porque la persona ya vio el chat. Los errores: 409 `{message,
+  error: 'resolved'}` si ya se resolvió (otra persona o el vencimiento), 409 `{message, until}` si la hora legal del
+  contacto lo aplaza (sigue pendiente) y 422 `{message}` si el canal lo niega o no hay texto.
+- **Títulos de los temas:** `ai_review.topic_title` llega en todos los temas (los de fábrica, con su nombre en el idioma
+  del espacio de trabajo); `validation.review` (en «Pruébalo» y en el detalle de un turno) y el evento
+  `review_requested` llevan `title` solo en los propios. En los turnos que esperaron de verdad, `validation.review`
+  guarda también `why` y `prior_hold`.
+- **Procedimientos:** `GET agent/procedures` suma a `tools` el `action_<clave>` de **toda** acción no borrada (no solo
+  las activas) y guardar un procedimiento lo valida contra esa lista (`SaveAgentProcedure::toolChoicesFor`): así pausar
+  una acción no deja sin guardar los procedimientos que la nombran. En el chat, el agente solo recibe las activas.
+- **Campos que se suman sin romper la forma:** `ai_review.why` en el chat; `action` (con su `test_result` nuevo) en la
+  respuesta de `POST agent/actions/{id}/test`; `error: 'untested'` junto a `code` al activar; en el detalle de una
+  ejecución, `action {id, key, name, deleted}`, `kind`, `is_test`, `error_text` y las fechas (`expires_at`,
+  `confirmed_at`, `executed_at`); y `note` (la indicación para el modelo) en cualquier salida de una herramienta
+  `action_<key>` (en «Pruébalo», la de una que cambia algo lleva también `simulated: true`).
+- **Web (0.21.0):** en el chat de la web, como en cualquier canal sin botones, «Sí, confirmar» / «No» salen como
+  opciones numeradas (las degrada el despachador); las acciones no tienen nada propio de la web.

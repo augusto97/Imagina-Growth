@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $inbound_message_id
  * @property string $mode assist | auto
  * @property bool $is_test
- * @property string $status replied | suggested | handoff | blocked | failed
+ * @property string $status replied | suggested | handoff | blocked | failed | awaiting_approval (0.22.0: espera la revisión de una persona)
  * @property string|null $handoff_reason
  * @property string|null $reply_message_id
  * @property string|null $cart_id
@@ -35,6 +35,11 @@ use Illuminate\Support\Carbon;
  * @property bool $flagged
  * @property string|null $review_status ok | wrong | needs_fix
  * @property string|null $reviewed_by
+ * @property string|null $approval_status revisor (0.22.0): pending | approved | edited | discarded | expired | replaced
+ * @property string|null $approval_topic el tema delicado que pidió la revisión (complaint, refund, legal, health o uno propio)
+ * @property Carbon|null $approval_due_at cuándo vence la revisión
+ * @property string|null $approved_by
+ * @property Carbon|null $approved_at
  * @property Carbon|null $created_at
  */
 class AgentTurn extends Model
@@ -48,6 +53,7 @@ class AgentTurn extends Model
     protected $fillable = [
         'workspace_id', 'conversation_id', 'inbound_message_id', 'mode', 'is_test', 'status', 'handoff_reason', 'reply_message_id', 'cart_id',
         'suggestion', 'tool_calls', 'validation', 'model', 'tokens_in', 'tokens_out', 'tokens_cached', 'cost_usd', 'latency_ms', 'flagged', 'review_status', 'reviewed_by',
+        'approval_status', 'approval_topic', 'approval_due_at', 'approved_by', 'approved_at',
     ];
 
     protected $hidden = ['suggestion'];
@@ -64,6 +70,8 @@ class AgentTurn extends Model
             'tokens_out' => 'integer',
             'tokens_cached' => 'integer',
             'latency_ms' => 'integer',
+            'approval_due_at' => 'datetime',
+            'approved_at' => 'datetime',
         ];
     }
 }

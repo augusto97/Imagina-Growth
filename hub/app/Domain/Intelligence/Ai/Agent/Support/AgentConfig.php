@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\DB;
  *   la foto en `ai_agent_versions` (con la 0 de antes de la primera publicación); `discard()` lo descarta.
  *
  * Entra al borrador lo de `DRAFT_FIELDS` (instrucciones por secciones, la ficha y «Cómo atiende»: personalidad, atención,
- * avisos y traspasos, habilidades, seguimiento, descuento y pasos) y los procedimientos. Se guarda al instante, fuera del
+ * avisos y traspasos, habilidades, seguimiento, descuento, pasos y, desde la 0.22.0, el revisor) y los procedimientos. Se guarda al instante, fuera del
  * borrador: encender o apagar el agente, su modo, cómo aprende, la biblioteca, las reglas aprendidas y lo que se aprueba
  * en «Por revisar» (preguntas y propuestas).
  *
@@ -35,11 +35,11 @@ final class AgentConfig
 {
     /** Los campos de `ai_agent_settings` que se editan en borrador. `instructions` sigue a `instruction_sections`. */
     public const DRAFT_FIELDS = ['persona_name', 'avatar', 'personality', 'tone', 'scope', 'attention', 'handoff_rules', 'skills', 'follow_up',
-        'discount_rules', 'max_steps', 'instruction_sections', 'instructions', 'profile'];
+        'discount_rules', 'max_steps', 'review', 'instruction_sections', 'instructions', 'profile'];
 
     /** Los grupos de «Cómo atiende» que se comparan uno por uno (las secciones, la ficha y los procedimientos van aparte). */
     private const SETTING_GROUPS = ['persona_name', 'avatar', 'personality', 'tone', 'scope', 'attention', 'handoff_rules', 'skills', 'follow_up',
-        'discount_rules', 'max_steps'];
+        'discount_rules', 'max_steps', 'review'];
 
     /** Versión de la forma de `snapshot()`: súbela si cambia lo que guarda. */
     public const SNAPSHOT_SCHEMA = 1;
@@ -533,6 +533,7 @@ final class AgentConfig
             'follow_up' => $s->followUpRules(),
             'discount_rules' => array_replace(['enabled' => false, 'coupon_code' => null, 'min_subtotal' => null, 'description' => null], (array) ($s->discount_rules ?? [])),
             'max_steps' => (int) ($s->max_steps ?: 6),
+            'review' => $s->reviewRules(),
             'instruction_sections' => $s->instructionSections(),
             'instructions' => trim((string) ($s->instructions ?? '')),
             'profile' => $s->profileTexts(),

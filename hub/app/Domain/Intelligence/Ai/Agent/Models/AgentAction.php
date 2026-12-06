@@ -1,0 +1,191 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Intelligence\Ai\Agent\Models;
+
+use App\Support\Ids\HasPrefixedUlid;
+use App\Support\Tenancy\BelongsToWorkspace;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+
+/**
+ * Una acción propia del agente (0.22.0, docs/diseno/acciones-revisor.md §3.1): una llamada HTTP a un sistema del negocio
+ * que el agente usa como herramienta `action_<key>`. `read` consulta y responde con el dato; `write` cambia algo y
+ * siempre espera la confirmación del cliente. El secreto (`auth_secret`) va cifrado y nunca sale por la API. Borrar es
+ * suave: sus ejecuciones conservan el nombre.
+ *
+ * @property string $id
+ * @property string $workspace_id
+ * @property string $key
+ * @property string $name
+ * @property string $kind read | write
+ * @property string $when
+ * @property list<array{key: string, label: string, type: string, required: bool, description: string|null, options: list<string>, from_customer: bool}> $fields
+ * @property array{method: string, url: string, headers: array<string, string>, body: string|null, test_url: string|null} $request
+ * @property string $auth_type none | bearer | header | basic
+ * @property string|null $auth_header
+ * @property string|null $auth_secret
+ * @property list<array{path: string, label: string}>|null $response_fields
+ * @property string|null $confirm_template
+ * @property string|null $done_template
+ * @property string $status draft | active | paused
+ * @property string $version_hash
+ * @property string|null $tested_hash
+ * @property Carbon|null $tested_at
+ * @property array<string, mixed>|null $test_result
+ * @property int $uses_count
+ * @property Carbon|null $last_used_at
+ * @property string|null $created_by
+ * @property string|null $updated_by
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
+ */
+class AgentAction extends Model
+{
+    use BelongsToWorkspace, HasPrefixedUlid, SoftDeletes;
+
+    public const ID_PREFIX = 'aga';
+
+    public const TOOL_PREFIX = 'action_';
+
+    public const KEY = '/^[a-z0-9_]{2,32}$/';
+
+    public const KINDS = ['read', 'write'];
+
+    public const STATUSES = ['draft', 'active', 'paused'];
+
+    public const FIELD_TYPES = ['string', 'number', 'integer', 'boolean', 'date', 'enum'];
+
+    public const METHODS = ['GET', 'POST', 'PUT', 'PATCH'];
+
+    public const AUTH_TYPES = ['none', 'bearer', 'header', 'basic'];
+
+    public const NAME_MAX = 60;
+
+    public const WHEN_MAX = 600;
+
+    public const TEMPLATE_MAX = 300;
+
+    public const FIELDS_MAX = 8;
+
+    public const FIELD_DESCRIPTION_MAX = 200;
+
+    public const OPTIONS_MAX = 20;
+
+    public const HEADERS_MAX = 10;
+
+    public const BODY_MAX = 4096;
+
+    public const RESPONSE_FIELDS_MAX = 20;
+
+    protected $table = 'ai_agent_actions';
+
+    protected $fillable = ['workspace_id', 'key', 'name', 'kind', 'when', 'fields', 'request', 'auth_type', 'auth_header', 'auth_secret', 'response_fields',
+        'confirm_template', 'done_template', 'status', 'version_hash', 'tested_hash', 'tested_at', 'test_result', 'uses_count', 'last_used_at', 'created_by', 'updated_by'];
+
+    protected $hidden = ['auth_secret'];
+
+    protected function casts(): array
+    {
+        return [
+            'fields' => 'array',
+            'request' => 'array',
+            'auth_secret' => 'encrypted',
+            'response_fields' => 'array',
+            'test_result' => 'array',
+            'tested_at' => 'datetime',
+            'last_used_at' => 'datetime',
+            'uses_count' => 'integer',
+        ];
+    }
+
+    public function toolName(): string
+    {
+        return self::TOOL_PREFIX.$this->key;
+    }
+
+    /** ¿La última prueba pasó con la llamada de ahora? (sin eso no se activa) */
+    public function testedCurrent(): bool
+    {
+        return $this->tested_hash !== null && hash_equals($this->tested_hash, $this->version_hash) && (bool) (($this->test_result ?? [])['ok'] ?? false);
+    }
+
+    /**
+     * Los campos con sus valores por defecto.
+     *
+     * @return list<array{key: string, label: string, type: string, required: bool, description: string|null, options: list<string>, from_customer: bool}>
+     */
+    public function fieldList(): array
+    {
+        $out = [];
+        foreach ((array) ($this->fields ?? []) as $f) {
+            if (! is_array($f) || ! is_string($f['key'] ?? null)) {
+                continue;
+            }
+            $out[] = [
+                'key' => $f['key'],
+                'label' => (string) ($f['label'] ?? $f['key']),
+                'type' => in_array($f['type'] ?? null, self::FIELD_TYPES, true) ? (string) $f['type'] : 'string',
+                'required' => (bool) ($f['required'] ?? false),
+                'description' => is_string($f['description'] ?? null) && $f['description'] !== '' ? $f['description'] : null,
+                'options' => array_values(array_map('strval', (array) ($f['options'] ?? []))),
+                'from_customer' => (bool) ($f['from_customer'] ?? false),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * La llamada con sus valores por defecto.
+     *
+     * @return array{method: string, url: string, headers: array<string, string>, body: string|null, test_url: string|null}
+     */
+    public function requestSpec(): array
+    {
+        $r = (array) ($this->request ?? []);
+        $headers = [];
+        foreach ((array) ($r['headers'] ?? []) as $name => $value) {
+            $headers[(string) $name] = (string) $value;
+        }
+
+        return [
+            'method' => in_array($r['method'] ?? null, self::METHODS, true) ? (string) $r['method'] : 'GET',
+            'url' => (string) ($r['url'] ?? ''),
+            'headers' => $headers,
+            'body' => is_string($r['body'] ?? null) && $r['body'] !== '' ? $r['body'] : null,
+            'test_url' => is_string($r['test_url'] ?? null) && $r['test_url'] !== '' ? $r['test_url'] : null,
+        ];
+    }
+
+    /** @return list<array{path: string, label: string}> */
+    public function responseFieldList(): array
+    {
+        $out = [];
+        foreach ((array) ($this->response_fields ?? []) as $f) {
+            if (is_array($f) && is_string($f['path'] ?? null) && $f['path'] !== '') {
+                $out[] = ['path' => $f['path'], 'label' => is_string($f['label'] ?? null) && $f['label'] !== '' ? $f['label'] : $f['path']];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * La huella de todo lo que cambia la llamada (y lo que se lee de la respuesta): si cambia, hay que volver a probarla.
+     *
+     * @param  array<string, mixed>  $request
+     * @param  list<array<string, mixed>>  $fields
+     * @param  list<array<string, mixed>>  $responseFields
+     */
+    public static function hashFor(string $kind, array $request, array $fields, string $authType, ?string $authHeader, ?string $secret, array $responseFields): string
+    {
+        $fieldShape = array_map(fn (array $f) => [$f['key'] ?? null, $f['type'] ?? null, $f['options'] ?? []], $fields);
+
+        return sha1((string) json_encode([$kind, $request, $fieldShape, $authType, $authHeader, $secret !== null ? hash('sha256', $secret) : null, $responseFields],
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+}

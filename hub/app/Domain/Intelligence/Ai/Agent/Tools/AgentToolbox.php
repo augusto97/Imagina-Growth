@@ -42,6 +42,8 @@ use RuntimeException;
  * - Calificación (QualificationAgentTools): las preguntas del dueño y la derivación.
  * - Biblioteca (`search_knowledge`, 0.5.0): solo si el espacio de trabajo tiene alguna fuente lista; devuelve los
  *   trozos con su fuente y sus cifras cuentan como hechos del turno. La ficha del negocio ya va en el system.
+ * - Acciones propias (`ActionTools`, 0.22.0): `action_<key>` por cada acción activa; las que cambian algo esperan la
+ *   confirmación del cliente. Revisor (`ReviewTools`): `request_review` con los temas delicados encendidos.
  */
 final class AgentToolbox
 {
@@ -60,6 +62,8 @@ final class AgentToolbox
         private readonly QualificationAgentTools $qualification,
         private readonly KnowledgeRetriever $knowledge,
         private readonly NotifyTeamFromChat $notify,
+        private readonly ActionTools $actions,
+        private readonly ReviewTools $reviews,
     ) {}
 
     /**
@@ -80,6 +84,9 @@ final class AgentToolbox
             ...$this->qualification->for($run),
             ...$this->searchKnowledge($run),
             ...$this->notifyTeam($run),
+            // Acciones propias y revisor (0.22.0): una herramienta por acción activa y `request_review` con el revisor encendido.
+            ...$this->actions->for($run),
+            ...$this->reviews->for($run),
             $this->handoff($run),
         ];
         $tools = array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name)));

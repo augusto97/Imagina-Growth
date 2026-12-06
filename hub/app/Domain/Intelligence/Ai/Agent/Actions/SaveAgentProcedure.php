@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
+use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
@@ -35,6 +36,20 @@ final class SaveAgentProcedure
     public static function toolChoices(): array
     {
         return array_values(array_unique(array_merge(...array_values(AgentSettings::SKILLS))));
+    }
+
+    /**
+     * Las de las habilidades más las acciones propias del espacio de trabajo (0.22.0, `action_<key>`; las no borradas, así
+     * pausar una no impide guardar el procedimiento que la nombra).
+     *
+     * @return list<string>
+     */
+    public static function toolChoicesFor(string $workspaceId): array
+    {
+        $actions = AgentAction::query()->where('workspace_id', $workspaceId)->orderBy('created_at')->pluck('key')
+            ->map(fn ($key) => AgentAction::TOOL_PREFIX.$key)->all();
+
+        return array_values(array_unique([...self::toolChoices(), ...$actions]));
     }
 
     /**
@@ -171,7 +186,7 @@ final class SaveAgentProcedure
             $procedure->example = mb_substr(trim((string) $data['example']), 0, AgentProcedure::EXAMPLE_MAX) ?: null;
         }
         if (array_key_exists('tools', $data)) {
-            $procedure->tools = array_values(array_intersect(self::toolChoices(), array_map('strval', (array) $data['tools'])));
+            $procedure->tools = array_values(array_intersect(self::toolChoicesFor($procedure->workspace_id), array_map('strval', (array) $data['tools'])));
         }
         if (array_key_exists('conditions', $data)) {
             $conditions = AgentConditions::normalize($data['conditions']);
