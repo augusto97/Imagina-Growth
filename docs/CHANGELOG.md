@@ -1,6 +1,6 @@
 # Historial de la especificación y de las fases
 
-## 2026-12-xx — Versión 0.19.0: bandeja y perfil premium
+## 2026-12-06 — Versión 0.19.0: bandeja y perfil premium
 
 Se instala con el botón de actualizar, sin migraciones y sin cambios en el contrato de eventos. Tres funciones nuevas de
 IA, las tres económicas, se ajustan en Plataforma → Ajustes → IA: «“Mejorar” en el chat» (`inbox_rewrite`), «Resumen
