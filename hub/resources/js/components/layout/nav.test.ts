@@ -3,7 +3,25 @@ import type { Ability } from '@/api/types';
 import esCO from '@/locales/es-CO.json';
 import sections from '@/locales/es-CO/sections.json';
 import i18n from '@/lib/i18n';
-import { activeChild, flattenNav, itemLock, locate, SECTIONS, sectionLock, sectionName, visibleSections, type NavContext, type NavItem } from './nav';
+import tools from '../../../../tests/fixtures/nav/tools.json';
+import {
+    activeChild,
+    flattenNav,
+    freshTools,
+    groupedItems,
+    itemInUse,
+    itemLock,
+    locate,
+    menuItems,
+    NAV_GROUPS,
+    SECTIONS,
+    sectionLock,
+    sectionName,
+    toolItems,
+    visibleSections,
+    type NavContext,
+    type NavItem,
+} from './nav';
 
 const ALL: Ability[] = [
     'viewWorkspace',
@@ -32,10 +50,13 @@ const item = (key: string): NavItem => {
     return found;
 };
 
-describe('secciones del menú (rediseño v2 §3)', () => {
-    it('ocho secciones con nombre de resultado, cada entrada con su nombre, su «para qué sirve» y un atajo único', () => {
-        expect(SECTIONS.filter((s) => !s.admin).map((s) => s.key)).toEqual(['home', 'strategies', 'customers', 'conversations', 'messages', 'onsite', 'results', 'settings']);
-        const nav = esCO.nav as Record<string, unknown> & { sections: Record<string, string> };
+describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
+    it('seis secciones con Conversaciones arriba, cada entrada con su nombre, su «para qué sirve» y un atajo único', () => {
+        expect(SECTIONS.filter((s) => !s.admin).map((s) => s.key)).toEqual(['home', 'conversations', 'customers', 'results', 'strategies', 'settings']);
+        const nav = esCO.nav as Record<string, unknown> & { sections: Record<string, string>; groups: Record<string, string> };
+        for (const group of NAV_GROUPS) {
+            expect(nav.groups[group], group).toBeTypeOf('string');
+        }
         const purposes = sections.sections as unknown as Record<string, { purpose?: string }> & { items: Record<string, string> };
         for (const section of SECTIONS) {
             expect(nav.sections[section.key], section.key).toBeTypeOf('string');
@@ -68,11 +89,14 @@ describe('secciones del menú (rediseño v2 §3)', () => {
         expect(where('/bandeja')).toBe('conversations/inbox');
         expect(where('/bandeja/cv_1')).toBe('conversations/inbox+');
         expect(where('/bandeja/agente')).toBe('conversations/agent');
-        expect(where('/flujos/fl_1')).toBe('messages/flows+');
-        expect(where('/canales/plantillas-whatsapp')).toBe('messages/templates');
-        expect(where('/en-el-sitio/w_1')).toBe('onsite/onsite+');
-        expect(where('/en-el-sitio/cotizador/qc_1')).toBe('onsite/quotes+');
-        expect(where('/en-el-sitio/avisos')).toBe('onsite/watches');
+        // Las herramientas de Mensajes y En tu web viven en Estrategias, con sus URL de siempre.
+        expect(where('/flujos/fl_1')).toBe('strategies/flows+');
+        expect(where('/campanas/calendario')).toBe('strategies/calendar');
+        expect(where('/canales/plantillas-whatsapp')).toBe('strategies/templates');
+        expect(where('/en-el-sitio/w_1')).toBe('strategies/onsite+');
+        expect(where('/en-el-sitio/cotizador/qc_1')).toBe('strategies/quotes+');
+        expect(where('/en-el-sitio/avisos')).toBe('strategies/watches');
+        expect(where('/resenas')).toBe('strategies/reviews');
         expect(where('/analitica/embudo')).toBe('results/analytics+');
         expect(where('/inteligencia/predicciones')).toBe('results/predictions');
         expect(where('/inteligencia/preguntale')).toBe('results/intelligence+');
@@ -132,8 +156,8 @@ describe('secciones del menú (rediseño v2 §3)', () => {
             }
             return sectionLock(section, ctx);
         };
-        // En tu web tiene captación que no necesita la web (páginas de captura, QR de WhatsApp, leads de anuncios).
-        expect(lockOf('onsite')).toBeNull();
+        // Estrategias tiene captación que no necesita la web (páginas de captura, QR de WhatsApp, leads de anuncios).
+        expect(lockOf('strategies')).toBeNull();
         expect(itemLock(item('capturePages'), ctx)).toBeNull();
         expect(itemLock(item('onsite'), ctx)).toEqual({ kind: 'site', state: 'none' });
         expect(lockOf('results')).toEqual({ kind: 'site', state: 'none' });
@@ -159,7 +183,7 @@ describe('secciones del menú (rediseño v2 §3)', () => {
     it('quita las secciones que quedan vacías para el rol', () => {
         const agent: Ability[] = ['viewWorkspace', 'viewAssignedContacts', 'useInbox', 'useLeads'];
         const list = visibleSections({ abilities: agent, modules: ['inbox'], capabilities: { store: true, services: false } });
-        expect(list.map((s) => s.key)).toEqual(['customers', 'conversations', 'settings']);
+        expect(list.map((s) => s.key)).toEqual(['conversations', 'customers', 'settings']);
     });
 
     it('la guía de estilo solo para quien administra la plataforma', () => {
@@ -193,6 +217,61 @@ describe('secciones del menú (rediseño v2 §3)', () => {
         expect(sectionName(i18n.t, 'customers', 'education')).toBe('Estudiantes');
         expect(sectionName(i18n.t, 'customers', 'store')).toBe('Clientes');
         expect(sectionName(i18n.t, 'customers', null)).toBe('Clientes');
-        expect(sectionName(i18n.t, 'messages', 'health')).toBe('Mensajes');
+        expect(sectionName(i18n.t, 'strategies', 'health')).toBe('Estrategias');
+    });
+});
+
+describe('lo que no se usa no aparece (enfoque v3 §3)', () => {
+    const ctx = (inUse: string[] | null, pins: string[] = []): NavContext => ({ abilities: ALL, inUse, pins });
+    const strategies = SECTIONS.find((s) => s.key === 'strategies');
+    if (!strategies) {
+        throw new Error('strategies');
+    }
+
+    it('las herramientas de Estrategias son las mismas del hub (NavTools::KEYS), en el mismo orden y grupos', () => {
+        expect(toolItems().map((i) => i.key)).toEqual(tools.tools);
+        for (const group of NAV_GROUPS) {
+            expect(
+                toolItems()
+                    .filter((i) => i.group === group)
+                    .map((i) => i.key),
+                group,
+            ).toEqual(tools.groups[group]);
+        }
+        // Solo Estrategias tiene herramientas; las demás secciones no se esconden.
+        expect(SECTIONS.filter((s) => s.key !== 'strategies').flatMap((s) => s.items.filter((i) => i.group !== undefined))).toEqual([]);
+    });
+
+    it('una herramienta sale si se usa o la persona la fijó; sin el dato, salen todas', () => {
+        expect(itemInUse(item('flows'), ctx(['flows']))).toBe(true);
+        expect(itemInUse(item('campaigns'), ctx(['flows']))).toBe(false);
+        expect(itemInUse(item('campaigns'), ctx(['flows'], ['campaigns']))).toBe(true);
+        expect(itemInUse(item('campaigns'), ctx(null))).toBe(true);
+        // Lo que no es herramienta nunca se esconde por esto.
+        expect(itemInUse(item('contacts'), ctx([]))).toBe(true);
+        expect(itemInUse(item('inbox'), ctx([]))).toBe(true);
+    });
+
+    it('el menú muestra lo que se usa, lo fijado y la herramienta abierta, por grupo', () => {
+        const shown = menuItems(strategies, ctx(['flows', 'reviews'], ['whatsappLinks']), 'banners').map((i) => i.key);
+        expect(shown).toEqual(['flows', 'whatsappLinks', 'banners', 'reviews']);
+        expect(groupedItems(menuItems(strategies, ctx(['flows', 'reviews'], ['whatsappLinks']))).map((g) => [g.group, g.items.map((i) => i.key)])).toEqual([
+            ['messages', ['flows']],
+            ['capture', ['whatsappLinks']],
+            ['loyalty', ['reviews']],
+        ]);
+        expect(menuItems(strategies, ctx([]))).toEqual([]);
+        // Todas siguen en ⌘K y en los atajos «g x» (visibleSections no las esconde).
+        expect(keys(ctx([]))).toContain('flows');
+        expect(keys(ctx([]))).toContain('reviews');
+    });
+
+    it('el punto de «nuevo»: la primera vez nada es nuevo; lo que aparece después sí, hasta abrirlo', () => {
+        expect(freshTools(['flows'], null)).toEqual({ fresh: [], seen: ['flows'] });
+        expect(freshTools(['flows', 'reviews'], ['flows'])).toEqual({ fresh: ['reviews'], seen: ['flows'] });
+        expect(freshTools(['flows', 'reviews'], ['flows'], 'reviews')).toEqual({ fresh: [], seen: ['flows', 'reviews'] });
+        // Lo que deja de salir se olvida: si vuelve, es nuevo otra vez.
+        expect(freshTools(['reviews'], ['flows', 'reviews'])).toEqual({ fresh: [], seen: ['reviews'] });
+        expect(freshTools(['flows', 'reviews'], ['reviews'])).toEqual({ fresh: ['flows'], seen: ['reviews'] });
     });
 });

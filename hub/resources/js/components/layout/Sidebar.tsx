@@ -19,7 +19,7 @@ import { NoticeBell } from '@/features/notices/NoticeBell';
 import { preloadCommandPalette } from './commandPaletteLoader';
 import { Logo } from './Logo';
 import { locate, navContext, sectionLock, sectionName, sectionPath, visibleSections, type NavLock, type NavSection } from './nav';
-import { lockLabelKey, SectionNavTree } from './SectionNav';
+import { lockLabelKey, SectionNavTree, useSectionFresh } from './SectionNav';
 
 export function workspaceInitials(name: string): string {
     return name
@@ -102,6 +102,7 @@ function NavEntry({
     collapsed,
     lock,
     vertical,
+    fresh = false,
 }: {
     section: NavSection;
     base: string;
@@ -109,6 +110,8 @@ function NavEntry({
     collapsed: boolean;
     lock: NavLock | null;
     vertical: string | null;
+    /** Una de sus herramientas acaba de aparecer y no se ha abierto (punto de «nuevo»). */
+    fresh?: boolean;
 }) {
     const { t } = useTranslation();
     const Icon = section.icon;
@@ -135,6 +138,12 @@ function NavEntry({
             >
                 <Icon className={cn('igr:size-[18px] igr:shrink-0', state ? 'igr:text-primary' : 'igr:text-muted-foreground igr:group-hover:text-foreground')} aria-hidden />
                 <span className={collapsed ? 'igr:sr-only' : 'igr:min-w-0 igr:flex-1 igr:truncate'}>{label}</span>
+                {fresh ? (
+                    <>
+                        <span aria-hidden className={cn('igr:size-1.5 igr:shrink-0 igr:rounded-full igr:bg-primary', collapsed && 'igr:absolute igr:top-1.5 igr:right-1.5')} />
+                        <span className="igr:sr-only">{` (${t('ui.sectionNav.freshInside')})`}</span>
+                    </>
+                ) : null}
                 {lock ? (
                     collapsed ? (
                         <span aria-hidden className="igr:absolute igr:top-1.5 igr:right-1.5 igr:size-1.5 igr:rounded-full igr:bg-muted-foreground/60" />
@@ -163,12 +172,23 @@ function NavSections({ base, iconsOnly }: { base: string; iconsOnly: boolean }) 
     const main = sections.filter((s) => !s.admin);
     const admin = sections.filter((s) => s.admin);
     const stateOf = (section: NavSection) => (location?.section.key !== section.key ? null : location.isEntry ? 'page' : 'inside');
+    // El punto de «nuevo» de las herramientas de Estrategias (enfoque-v3.md §3): en la sección y en la herramienta.
+    const strategies = sections.find((s) => s.items.some((i) => i.group !== undefined));
+    const fresh = useSectionFresh(strategies, location, ctx);
 
     const render = (section: NavSection, lock: NavLock | null) => (
         <li key={section.key}>
-            <NavEntry section={section} base={base} state={stateOf(section)} collapsed={iconsOnly} lock={lock} vertical={ctx.vertical ?? null} />
+            <NavEntry
+                section={section}
+                base={base}
+                state={stateOf(section)}
+                collapsed={iconsOnly}
+                lock={lock}
+                vertical={ctx.vertical ?? null}
+                fresh={section.key === strategies?.key && fresh.size > 0 && (iconsOnly || location?.section.key !== section.key)}
+            />
             {!iconsOnly && location && location.section.key === section.key && section.items.length > 0 ? (
-                <SectionNavTree section={section} location={location} base={base} ctx={ctx} />
+                <SectionNavTree section={section} location={location} base={base} ctx={ctx} fresh={fresh} />
             ) : null}
         </li>
     );

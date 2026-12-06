@@ -1,16 +1,44 @@
-import { LayoutGrid, Lock } from 'lucide-react';
+import { LayoutGrid, Lock, Pin, PinOff, Wrench } from 'lucide-react';
 import { useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { useIntentPrefetch } from '@/app/prefetch';
 import { ScrollArrows } from '@/components/ui/hscroll';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
+import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { activeChild, itemLock, itemPath, sectionName, sectionPath, type NavContext, type NavItem, type NavLocation, type NavLock, type NavSection } from './nav';
+import {
+    activeChild,
+    groupedItems,
+    itemInUse,
+    itemLock,
+    itemPath,
+    itemPinned,
+    menuItems,
+    sectionName,
+    sectionPath,
+    type NavContext,
+    type NavGroup,
+    type NavItem,
+    type NavLocation,
+    type NavLock,
+    type NavSection,
+} from './nav';
+import { useFreshTools, useNavPin } from './navPins';
 
 /** Texto corto del candado de una entrada (para el lector de pantalla y el tooltip nativo). */
 export function lockLabelKey(lock: NavLock): string {
     return lock.kind === 'plan' ? 'ui.locked.short.plan' : lock.kind === 'site' ? 'ui.locked.short.site' : 'ui.locked.short.channel';
+}
+
+/** La pestaña «Herramientas» del catálogo de Estrategias (todas, en uso o no), con el grupo abierto si se pide. */
+export function toolsCatalogPath(base: string, group?: NavGroup): string {
+    return `${base}/estrategias?vista=herramientas${group ? `&grupo=${group}` : ''}`;
+}
+
+/** ¿Está abierta la pestaña «Herramientas» del catálogo? (la entrada de Estrategias con `?vista=herramientas`). */
+function onToolsTab(section: NavSection, search: string): boolean {
+    return section.items.some((i) => i.group !== undefined) && new URLSearchParams(search).get('vista') === 'herramientas';
 }
 
 interface Entry {
@@ -23,13 +51,31 @@ interface Entry {
     lock: NavLock | null;
     /** Pantallas hermanas de la entrada activa (Conexiones: WhatsApp y anuncios, tu web, canales). */
     children: { key: string; label: string; to: string; active: boolean }[];
+    /** Herramienta de Estrategias: su grupo, si la persona la fijó, si sale solo por estar abierta y si es nueva. */
+    group: NavGroup | null;
+    pinned: boolean;
+    onlyOpen: boolean;
+    fresh: boolean;
 }
 
-function useEntries(section: NavSection, location: NavLocation, base: string, ctx: NavContext, withOverview: boolean): Entry[] {
+/**
+ * Las herramientas de una sección que acaban de aparecer en el menú (el punto de «nuevo»). Abrir una la da por vista.
+ * La barra lateral lo calcula una vez y lo pasa a la sección y a su subnavegación.
+ */
+export function useSectionFresh(section: NavSection | null | undefined, location: NavLocation | null, ctx: NavContext): ReadonlySet<string> {
+    const { workspace } = useWorkspace();
+    const activeKey = section && location?.section.key === section.key ? (location.item?.key ?? null) : null;
+    const tools = (section?.items ?? []).filter((i) => i.group !== undefined && itemInUse(i, ctx)).map((i) => i.key);
+    return useFreshTools(workspace.id, tools, activeKey);
+}
+
+function useEntries(section: NavSection, location: NavLocation, base: string, ctx: NavContext, withOverview: boolean, fresh: ReadonlySet<string>): Entry[] {
     const { t } = useTranslation();
-    const { pathname } = useLocation();
-    const items = section.items.map((item): Entry => {
-        const active = location.item?.key === item.key;
+    const { pathname, search } = useLocation();
+    const activeKey = location.section.key === section.key ? (location.item?.key ?? null) : null;
+    const items = menuItems(section, ctx, activeKey);
+    const entries = items.map((item): Entry => {
+        const active = activeKey === item.key;
         const child = active ? activeChild(item, pathname, base) : null;
         return {
             key: item.key,
@@ -38,12 +84,34 @@ function useEntries(section: NavSection, location: NavLocation, base: string, ct
             icon: item.icon,
             active,
             lock: itemLock(item, ctx),
-            children: active ? (item.children ?? []).map((c) => ({ key: c.key, label: t(`nav.${c.key}`), to: `${base}/${c.to}`, active: child === c.key })) : [],
+            children: active
+                ? (item.children ?? []).map((c) => ({
+                      key: c.key,
+                      label: t(`nav.${c.key}`),
+                      to: `${base}/${c.to}`,
+                      active: child === c.key,
+                  }))
+                : [],
+            group: item.group ?? null,
+            pinned: itemPinned(item, ctx),
+            onlyOpen: !itemInUse(item, ctx),
+            fresh: fresh.has(item.key),
         };
     });
-    return withOverview
-        ? [{ key: 'overview', label: t('ui.sectionNav.overview'), to: sectionPath(base, section), icon: LayoutGrid, active: location.isEntry, lock: null, children: [] }, ...items]
-        : items;
+    const overview: Entry = {
+        key: 'overview',
+        label: t('ui.sectionNav.overview', { context: section.key }),
+        to: sectionPath(base, section),
+        icon: LayoutGrid,
+        active: location.isEntry && !onToolsTab(section, search),
+        lock: null,
+        children: [],
+        group: null,
+        pinned: false,
+        onlyOpen: false,
+        fresh: false,
+    };
+    return withOverview ? [overview, ...entries] : entries;
 }
 
 function LockMark({ lock }: { lock: NavLock }) {
@@ -56,58 +124,162 @@ function LockMark({ lock }: { lock: NavLock }) {
     );
 }
 
+/** El punto de «nuevo»: la herramienta acaba de aparecer en el menú (al activar una estrategia) y no se ha abierto. */
+function FreshDot() {
+    const { t } = useTranslation();
+    return (
+        <>
+            <span aria-hidden className="igr:size-1.5 igr:shrink-0 igr:rounded-full igr:bg-primary" />
+            <span className="igr:sr-only">{` (${t('ui.sectionNav.fresh')})`}</span>
+        </>
+    );
+}
+
+/** Fijar en el menú o quitarla (por persona). Con mouse aparece al pasar por la entrada; en pantallas táctiles, siempre. */
+function PinButton({ entry, pins }: { entry: Entry; pins: readonly string[] }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const pin = useNavPin(workspace.id, pins);
+    const label = t(entry.pinned ? 'ui.sectionNav.unpin' : 'ui.sectionNav.pin', { name: entry.label });
+    const Icon = entry.pinned ? PinOff : Pin;
+    return (
+        <button
+            type="button"
+            onClick={() => pin.mutate(entry.key)}
+            disabled={pin.isPending}
+            aria-label={label}
+            title={label}
+            className={cn(
+                'igr:absolute igr:top-1/2 igr:right-1 igr:flex igr:size-6 igr:-translate-y-1/2 igr:items-center igr:justify-center igr:rounded igr:text-muted-foreground igr:transition-opacity igr:hover:bg-accent igr:hover:text-foreground igr:focus-visible:opacity-100',
+                entry.onlyOpen ? 'igr:opacity-100' : 'igr:opacity-0 igr:group-hover/entry:opacity-100 igr:pointer-coarse:opacity-100',
+            )}
+        >
+            <Icon className="igr:size-3.5" aria-hidden />
+        </button>
+    );
+}
+
+function TreeEntry({ entry, pins }: { entry: Entry; pins: readonly string[] }) {
+    const { t } = useTranslation();
+    const intent = useIntentPrefetch();
+    const tool = entry.group !== null;
+    return (
+        <li className="igr:group/entry igr:relative">
+            <Link
+                to={entry.to}
+                {...intent(entry.to)}
+                aria-current={entry.active && entry.children.length === 0 ? 'page' : undefined}
+                title={entry.lock ? t(lockLabelKey(entry.lock)) : undefined}
+                className={cn(
+                    'igr:relative igr:flex igr:min-h-8 igr:items-center igr:gap-2 igr:rounded-md igr:px-2.5 igr:py-1.5 igr:text-[13px] igr:leading-tight igr:transition-colors',
+                    tool && 'igr:pr-8',
+                    entry.active
+                        ? 'igr:bg-card igr:font-medium igr:text-foreground igr:shadow-xs igr:ring-1 igr:ring-border'
+                        : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+                )}
+            >
+                <span className="igr:min-w-0 igr:flex-1">{entry.label}</span>
+                {entry.fresh ? <FreshDot /> : null}
+                {entry.lock ? <LockMark lock={entry.lock} /> : null}
+            </Link>
+            {tool ? <PinButton entry={entry} pins={pins} /> : null}
+            {entry.children.length > 0 ? (
+                <ul className="igr:mt-0.5 igr:mb-1 igr:ml-3 igr:space-y-0.5 igr:border-l igr:pl-2">
+                    {entry.children.map((child) => (
+                        <li key={child.key}>
+                            <Link
+                                to={child.to}
+                                aria-current={child.active ? 'page' : undefined}
+                                className={cn(
+                                    'igr:block igr:rounded-md igr:px-2 igr:py-1.5 igr:text-[12.5px] igr:leading-tight igr:transition-colors',
+                                    child.active ? 'igr:font-medium igr:text-primary' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+                                )}
+                            >
+                                {child.label}
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
+        </li>
+    );
+}
+
 /**
  * Subnavegación de la sección dentro de la barra lateral (rediseño v2 §3, a la izquierda del contenido en el escritorio,
  * como Polaris o Stripe): las entradas de la sección actual, debajo de ella y con sangría. Sin íconos para no competir
  * con las secciones; las que no pueden servir todavía llevan un candado. La entrada actual es `aria-current="page"`.
+ *
+ * Estrategias (enfoque-v3.md §2.1 y §3): sus herramientas van por grupo y solo las que se usan, las fijadas y la abierta;
+ * cada una se puede fijar o quitar del menú, la que acaba de aparecer lleva un punto, y al final «Todas las herramientas»
+ * lleva a la pestaña del catálogo.
  */
-export function SectionNavTree({ section, location, base, ctx }: { section: NavSection; location: NavLocation; base: string; ctx: NavContext }) {
+export function SectionNavTree({
+    section,
+    location,
+    base,
+    ctx,
+    fresh = new Set<string>(),
+}: {
+    section: NavSection;
+    location: NavLocation;
+    base: string;
+    ctx: NavContext;
+    fresh?: ReadonlySet<string>;
+}) {
     const { t } = useTranslation();
-    const entries = useEntries(section, location, base, ctx, false);
-    const intent = useIntentPrefetch();
+    const { search } = useLocation();
+    const entries = useEntries(section, location, base, ctx, false, fresh);
+    const pins = ctx.pins ?? [];
+    const hasTools = section.items.some((i) => i.group !== undefined);
+    const label = t('ui.sectionNav.label', {
+        section: sectionName(t, section.key, ctx.vertical),
+    });
+    if (!hasTools) {
+        return (
+            <ul aria-label={label} className="igr:mt-0.5 igr:mb-2 igr:ml-[19px] igr:space-y-0.5 igr:border-l igr:pl-2.5">
+                {entries.map((entry) => (
+                    <TreeEntry key={entry.key} entry={entry} pins={pins} />
+                ))}
+            </ul>
+        );
+    }
+    const byKey = new Map(entries.map((e) => [e.key, e]));
+    const groups = groupedItems(section.items.filter((i) => byKey.has(i.key)));
+    const catalogActive = location.isEntry && onToolsTab(section, search);
     return (
-        <ul
-            aria-label={t('ui.sectionNav.label', { section: sectionName(t, section.key, ctx.vertical) })}
-            className="igr:mt-0.5 igr:mb-2 igr:ml-[19px] igr:space-y-0.5 igr:border-l igr:pl-2.5"
-        >
-            {entries.map((entry) => (
-                <li key={entry.key}>
-                    <Link
-                        to={entry.to}
-                        {...intent(entry.to)}
-                        aria-current={entry.active && entry.children.length === 0 ? 'page' : undefined}
-                        title={entry.lock ? t(lockLabelKey(entry.lock)) : undefined}
-                        className={cn(
-                            'igr:relative igr:flex igr:min-h-8 igr:items-center igr:gap-2 igr:rounded-md igr:px-2.5 igr:py-1.5 igr:text-[13px] igr:leading-tight igr:transition-colors',
-                            entry.active
-                                ? 'igr:bg-card igr:font-medium igr:text-foreground igr:shadow-xs igr:ring-1 igr:ring-border'
-                                : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
-                        )}
-                    >
-                        <span className="igr:min-w-0 igr:flex-1">{entry.label}</span>
-                        {entry.lock ? <LockMark lock={entry.lock} /> : null}
-                    </Link>
-                    {entry.children.length > 0 ? (
-                        <ul className="igr:mt-0.5 igr:mb-1 igr:ml-3 igr:space-y-0.5 igr:border-l igr:pl-2">
-                            {entry.children.map((child) => (
-                                <li key={child.key}>
-                                    <Link
-                                        to={child.to}
-                                        aria-current={child.active ? 'page' : undefined}
-                                        className={cn(
-                                            'igr:block igr:rounded-md igr:px-2 igr:py-1.5 igr:text-[12.5px] igr:leading-tight igr:transition-colors',
-                                            child.active ? 'igr:font-medium igr:text-primary' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
-                                        )}
-                                    >
-                                        {child.label}
-                                    </Link>
-                                </li>
-                            ))}
+        <div aria-label={label} role="group" className="igr:mt-0.5 igr:mb-2 igr:ml-[19px] igr:border-l igr:pl-2.5">
+            {groups.length === 0 ? <p className="igr:px-2.5 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t('ui.sectionNav.noTools')}</p> : null}
+            {groups.map(({ group, items }) => {
+                const id = `igr-nav-group-${section.key}-${group ?? 'main'}`;
+                return (
+                    <div key={group ?? 'main'} className="igr:mb-1.5">
+                        {group ? (
+                            <p id={id} className="igr:px-2.5 igr:pt-1.5 igr:pb-0.5 igr:text-[11px] igr:font-medium igr:tracking-wide igr:text-muted-foreground/80 igr:uppercase">
+                                {t(`nav.groups.${group}`)}
+                            </p>
+                        ) : null}
+                        <ul aria-labelledby={group ? id : undefined} className="igr:space-y-0.5">
+                            {items.map((item) => {
+                                const entry = byKey.get(item.key);
+                                return entry ? <TreeEntry key={entry.key} entry={entry} pins={pins} /> : null;
+                            })}
                         </ul>
-                    ) : null}
-                </li>
-            ))}
-        </ul>
+                    </div>
+                );
+            })}
+            <Link
+                to={toolsCatalogPath(base)}
+                aria-current={catalogActive ? 'page' : undefined}
+                className={cn(
+                    'igr:flex igr:min-h-8 igr:items-center igr:gap-2 igr:rounded-md igr:px-2.5 igr:py-1.5 igr:text-[12.5px] igr:transition-colors',
+                    catalogActive ? 'igr:font-medium igr:text-foreground' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+                )}
+            >
+                <Wrench className="igr:size-3.5 igr:shrink-0" aria-hidden />
+                {t('ui.sectionNav.allTools')}
+            </Link>
+        </div>
     );
 }
 
@@ -115,12 +287,17 @@ export function SectionNavTree({ section, location, base, ctx }: { section: NavS
  * Subnavegación de la sección como control segmentado arriba del contenido (rediseño v2 §8): en el celular y la tableta,
  * y en el escritorio cuando la barra lateral está contraída. Se desplaza de lado sin barra visible y con la entrada
  * activa a la vista. Empieza por «Resumen» (la página de entrada de la sección). Una entrada activa con pantallas
- * hermanas se abre en ellas (Conexiones → WhatsApp y anuncios, tu web, canales).
+ * hermanas se abre en ellas (Conexiones → WhatsApp y anuncios, tu web, canales). En Estrategias, solo las herramientas
+ * en uso (como en la barra lateral) y al final «Todas las herramientas».
  */
 export function SectionNav({ section, location, base, ctx, className }: { section: NavSection; location: NavLocation; base: string; ctx: NavContext; className?: string }) {
     const { t } = useTranslation();
-    const entries = useEntries(section, location, base, ctx, true);
+    const { search } = useLocation();
+    const fresh = useSectionFresh(section, location, ctx);
+    const entries = useEntries(section, location, base, ctx, true, fresh);
     const intent = useIntentPrefetch();
+    const hasTools = section.items.some((i) => i.group !== undefined);
+    const catalogActive = location.isEntry && onToolsTab(section, search);
     // Con mouse se desplaza con la rueda, arrastrando o con las flechas de los lados (0.11.0).
     const { ref: scroller, start, end, scrollByPage, reveal } = useHorizontalScroll<HTMLDivElement>();
     useLayoutEffect(() => reveal('[aria-current="page"]', 16));
@@ -132,35 +309,49 @@ export function SectionNav({ section, location, base, ctx, className }: { sectio
         );
 
     return (
-        <nav aria-label={t('ui.sectionNav.label', { section: sectionName(t, section.key, ctx.vertical) })} className={cn('igr:mb-5', className)}>
+        <nav
+            aria-label={t('ui.sectionNav.label', {
+                section: sectionName(t, section.key, ctx.vertical),
+            })}
+            className={cn('igr:mb-5', className)}
+        >
             <div className="igr:relative">
-            <div ref={scroller} className="igr:scrollbar-none igr:relative igr:-mx-4 igr:overflow-x-auto igr:px-4 igr:md:mx-0 igr:md:px-0">
-                <ul className="igr:inline-flex igr:min-w-max igr:items-center igr:gap-1 igr:rounded-xl igr:border igr:bg-muted/60 igr:p-1">
-                    {entries.flatMap((entry) => {
-                        const Icon = entry.icon;
-                        if (entry.children.length > 0) {
-                            return entry.children.map((child) => (
-                                <li key={`${entry.key}-${child.key}`} className="igr:shrink-0">
-                                    <Link to={child.to} aria-current={child.active ? 'page' : undefined} className={pill(child.active)}>
-                                        <Icon className={cn('igr:size-3.5 igr:shrink-0', child.active && 'igr:text-primary')} aria-hidden />
-                                        {child.label}
+                <div ref={scroller} className="igr:scrollbar-none igr:relative igr:-mx-4 igr:overflow-x-auto igr:px-4 igr:md:mx-0 igr:md:px-0">
+                    <ul className="igr:inline-flex igr:min-w-max igr:items-center igr:gap-1 igr:rounded-xl igr:border igr:bg-muted/60 igr:p-1">
+                        {entries.flatMap((entry) => {
+                            const Icon = entry.icon;
+                            if (entry.children.length > 0) {
+                                return entry.children.map((child) => (
+                                    <li key={`${entry.key}-${child.key}`} className="igr:shrink-0">
+                                        <Link to={child.to} aria-current={child.active ? 'page' : undefined} className={pill(child.active)}>
+                                            <Icon className={cn('igr:size-3.5 igr:shrink-0', child.active && 'igr:text-primary')} aria-hidden />
+                                            {child.label}
+                                        </Link>
+                                    </li>
+                                ));
+                            }
+                            return [
+                                <li key={entry.key} className="igr:shrink-0">
+                                    <Link to={entry.to} {...intent(entry.to)} aria-current={entry.active ? 'page' : undefined} className={pill(entry.active)}>
+                                        <Icon className={cn('igr:size-3.5 igr:shrink-0', entry.active && 'igr:text-primary')} aria-hidden />
+                                        {entry.label}
+                                        {entry.fresh ? <FreshDot /> : null}
+                                        {entry.lock ? <LockMark lock={entry.lock} /> : null}
                                     </Link>
-                                </li>
-                            ));
-                        }
-                        return [
-                            <li key={entry.key} className="igr:shrink-0">
-                                <Link to={entry.to} {...intent(entry.to)} aria-current={entry.active ? 'page' : undefined} className={pill(entry.active)}>
-                                    <Icon className={cn('igr:size-3.5 igr:shrink-0', entry.active && 'igr:text-primary')} aria-hidden />
-                                    {entry.label}
-                                    {entry.lock ? <LockMark lock={entry.lock} /> : null}
+                                </li>,
+                            ];
+                        })}
+                        {hasTools ? (
+                            <li className="igr:shrink-0">
+                                <Link to={toolsCatalogPath(base)} aria-current={catalogActive ? 'page' : undefined} className={pill(catalogActive)}>
+                                    <Wrench className="igr:size-3.5 igr:shrink-0" aria-hidden />
+                                    {t('ui.sectionNav.allTools')}
                                 </Link>
-                            </li>,
-                        ];
-                    })}
-                </ul>
-            </div>
-            <ScrollArrows start={start} end={end} onScroll={scrollByPage} />
+                            </li>
+                        ) : null}
+                    </ul>
+                </div>
+                <ScrollArrows start={start} end={end} onScroll={scrollByPage} />
             </div>
         </nav>
     );

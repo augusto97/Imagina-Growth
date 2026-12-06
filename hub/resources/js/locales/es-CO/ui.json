@@ -7,7 +7,14 @@
         "soon": "Muy pronto",
         "sectionNav": {
             "label": "Secciones de {{section}}",
-            "overview": "Resumen"
+            "overview": "Resumen",
+            "overview_strategies": "Catálogo",
+            "allTools": "Todas las herramientas",
+            "noTools": "Todavía no usas ninguna herramienta: prende una estrategia o fija una desde el catálogo.",
+            "pin": "Fijar en el menú: {{name}}",
+            "unpin": "Quitar del menú: {{name}}",
+            "fresh": "nueva en el menú",
+            "freshInside": "tiene herramientas nuevas en el menú"
         },
         "checklist": {
             "progress": "{{done}} de {{total}} listos",

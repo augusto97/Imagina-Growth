@@ -13,16 +13,16 @@ type Prefetcher = (qc: QueryClient, ws: string) => Promise<unknown>;
  * Primera consulta de cada pantalla principal, por su ruta relativa a /w/:workspaceId. Resultados no va: su entrada es el
  * Resumen, cuya consulta depende del periodo elegido (se precarga solo el chunk).
  */
-const section = (key: 'customers' | 'conversations' | 'messages' | 'onsite' | 'settings'): Prefetcher => async (qc, ws) =>
-    qc.query((await import('@/features/sections/api')).sectionSummaryQuery(ws, key));
+const section =
+    (key: 'customers' | 'conversations' | 'settings'): Prefetcher =>
+    async (qc, ws) =>
+        qc.query((await import('@/features/sections/api')).sectionSummaryQuery(ws, key));
 
 const DATA: Record<string, Prefetcher> = {
     '': async (qc, ws) => qc.query((await import('@/features/home/api')).homeQuery(ws)),
     estrategias: async (qc, ws) => qc.query((await import('@/features/strategies/api')).strategiesQuery(ws)),
     clientes: section('customers'),
     conversaciones: section('conversations'),
-    mensajes: section('messages'),
-    'en-tu-web': section('onsite'),
     configuracion: section('settings'),
     segmentos: async (qc, ws) => qc.query((await import('@/features/segments/api')).segmentsQuery(ws)),
     flujos: async (qc, ws) => qc.query((await import('@/features/flows/api')).flowsQuery(ws)),

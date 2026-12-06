@@ -74,7 +74,7 @@ describe('menú por secciones (rediseño v2 §3)', () => {
         renderSidebar();
         const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
         const names = [...nav.querySelectorAll(':scope > ul > li > a')].map((a) => a.textContent);
-        expect(names).toEqual(['Inicio', 'Estrategias', 'Clientes', 'Conversaciones', 'Mensajes', 'En tu web', 'Resultados', 'Configuración']);
+        expect(names).toEqual(['Inicio', 'Conversaciones', 'Clientes', 'Resultados', 'Estrategias', 'Configuración']);
         // /contactos es parte de Clientes: la sección lleva a su página de entrada y se despliega con sus pantallas.
         expect(within(nav).getByRole('link', { name: 'Clientes' })).toHaveAttribute('href', '/w/ws_1/clientes');
         const sub = within(nav).getByRole('list', { name: 'Secciones de Clientes' });
@@ -82,6 +82,24 @@ describe('menú por secciones (rediseño v2 §3)', () => {
         expect(within(sub).getByRole('link', { name: 'Grupos de clientes' })).toHaveAttribute('href', '/w/ws_1/segmentos');
         expect(within(nav).queryByRole('link', { name: 'Automatizaciones' })).not.toBeInTheDocument();
         expect(within(nav).getByRole('link', { name: 'Inicio' })).toHaveAttribute('href', '/w/ws_1');
+    });
+
+    it('Estrategias muestra solo las herramientas en uso, fijadas o abierta, por grupo, y lleva a todas', () => {
+        const ws: Workspace = { ...workspace, in_use: ['flows', 'reviews'], nav_pins: ['campaigns'] };
+        renderSidebar('fixed', ws, '/w/ws_1/en-el-sitio/banners');
+        const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
+        const tree = within(nav).getByRole('group', { name: 'Secciones de Estrategias' });
+        const links = within(tree)
+            .getAllByRole('link')
+            .map((a) => a.textContent);
+        expect(links).toEqual(['Automatizaciones', 'Campañas', 'Banners personalizados', 'Reseñas', 'Todas las herramientas']);
+        expect(within(tree).getByRole('list', { name: 'Mensajes automáticos y campañas' })).toBeInTheDocument();
+        expect(within(tree).getByRole('link', { name: 'Banners personalizados' })).toHaveAttribute('aria-current', 'page');
+        expect(within(tree).getByRole('link', { name: 'Todas las herramientas' })).toHaveAttribute('href', '/w/ws_1/estrategias?vista=herramientas');
+        // La fijada se puede quitar; la abierta (sin uso) se puede fijar.
+        expect(within(tree).getByRole('button', { name: 'Quitar del menú: Campañas' })).toBeInTheDocument();
+        expect(within(tree).getByRole('button', { name: 'Fijar en el menú: Banners personalizados' })).toBeInTheDocument();
+        expect(within(tree).queryByRole('link', { name: 'Referidos y afiliados' })).not.toBeInTheDocument();
     });
 
     it('en la página de entrada, la sección es la página actual', () => {
@@ -166,10 +184,30 @@ describe('⌘K con las secciones', () => {
                 </MemoryRouter>
             </QueryClientProvider>,
         );
-        expect(screen.getByRole('option', { name: /Mensajes · resumen/ })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: /Estrategias · resumen/ })).toBeInTheDocument();
         await user.type(screen.getByRole('combobox'), 'flujos');
         expect(screen.getByRole('option', { name: /Automatizaciones/ })).toBeInTheDocument();
         expect(screen.queryByRole('option', { name: /Personas/ })).not.toBeInTheDocument();
+        useUi.setState({ commandOpen: false });
+    });
+
+    it('las herramientas que no salen en el menú siguen en ⌘K, también por el nombre de la sección de antes', async () => {
+        Element.prototype.scrollIntoView = vi.fn();
+        useUi.setState({ commandOpen: true });
+        const user = userEvent.setup();
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const ws: Workspace = { ...workspace, in_use: [], nav_pins: [] };
+        render(
+            <QueryClientProvider client={client}>
+                <MemoryRouter initialEntries={['/w/ws_1']}>
+                    <WorkspaceContext.Provider value={{ workspace: ws, me: { ...me, workspaces: [ws] } }}>
+                        <CommandPalette />
+                    </WorkspaceContext.Provider>
+                </MemoryRouter>
+            </QueryClientProvider>,
+        );
+        await user.type(screen.getByRole('combobox'), 'en tu web');
+        expect(screen.getByRole('option', { name: /Popups y formularios|Formularios/ })).toBeInTheDocument();
         useUi.setState({ commandOpen: false });
     });
 });

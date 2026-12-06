@@ -26,7 +26,6 @@ import {
     PanelTop,
     RadioTower,
     Rocket,
-    Send,
     ServerCog,
     Settings2,
     Settings,
@@ -42,7 +41,6 @@ import {
     Wand2,
     Webhook,
     Workflow,
-    Globe,
     LineChart,
     LayoutTemplate,
     Magnet,
@@ -53,12 +51,20 @@ import type { Ability, PlanModule, Workspace, WorkspaceCapabilities, WorkspaceCo
 import type { IconTone } from '@/components/ui/icon-tile';
 
 /*
- * Navegación del panel por secciones con nombre de resultado (docs/diseno/rediseno-v2.md §3). La usan la barra
- * lateral, el menú del celular (que monta la misma barra), la subnavegación de cada sección (`SectionNav`), las
- * páginas de entrada de cada sección, la miga del `PageHeader`, la paleta ⌘K y los atajos «g x».
+ * Navegación del panel: seis secciones con nombre de resultado (0.15.0 «Enfoque», docs/diseno/enfoque-v3.md §2):
+ * Inicio, Conversaciones, Clientes, Resultados, Estrategias y Configuración. La usan la barra lateral, el menú del
+ * celular (que monta la misma barra), la subnavegación de cada sección (`SectionNav`), las páginas de entrada de cada
+ * sección, la miga del `PageHeader`, la paleta ⌘K y los atajos «g x».
  *
  * Las URL de siempre no cambian: una sección agrupa rutas existentes y tiene su página de entrada (`to`), que
- * explica en tarjetas lo que hay dentro. Inicio y Estrategias son una sola página (sin `items`).
+ * explica en tarjetas lo que hay dentro. El Inicio es una sola página (sin `items`); Estrategias y Resultados tienen
+ * su propia página de entrada (el catálogo y el Resumen). Mensajes y En tu web dejaron de ser secciones: sus
+ * herramientas viven en Estrategias, agrupadas por para qué sirven (`group`), y sus URL de entrada llevan a la pestaña
+ * «Herramientas» del catálogo.
+ *
+ * Lo que no se usa no aparece (enfoque-v3.md §3): una herramienta de Estrategias sale en el menú solo si se usa, la
+ * usa una estrategia o la persona la fijó (`itemInUse`, con `workspace.in_use` y `workspace.nav_pins` de /api/me). Las
+ * demás siguen en el catálogo, en ⌘K, en los atajos y en su URL.
  *
  * Para agregar una pantalla:
  *   1. Agrega un NavItem en la sección que corresponda (en el orden en que debe salir en la subnavegación).
@@ -69,6 +75,8 @@ import type { IconTone } from '@/components/ui/icon-tile';
  *      Solo se ocultan lo que el rol no puede ver y lo que no aplica al tipo de negocio.
  *   4. Si la pantalla vive en otra URL que debe contar como suya (Conexiones absorbe Sitios y Canales), `also`.
  *   `shortcut` es la tecla después de «g» (sin repetir).
+ *   5. Una herramienta de Estrategias lleva `group` y su clave también en `NavTools::KEYS` del hub y en
+ *      `tests/fixtures/nav/tools.json` (lo revisan las dos pruebas).
  */
 
 /** Tiendas WooCommerce o negocios de servicios (leads, agenda, cotizador). */
@@ -76,6 +84,10 @@ export type NavAudience = 'store' | 'services';
 
 /** Lo que una pantalla necesita para servir: la web conectada o un canal de conversación (WhatsApp, Messenger, Instagram). */
 export type NavRequirement = 'site' | 'channel';
+
+/** Los grupos de las herramientas de Estrategias, en su orden (enfoque-v3.md §2.1); su nombre va en nav.groups.<grupo>. */
+export const NAV_GROUPS = ['messages', 'capture', 'sell', 'loyalty'] as const;
+export type NavGroup = (typeof NAV_GROUPS)[number];
 
 export interface NavItem {
     /** Nombre en nav.<key> y «para qué sirve» en sections.items.<key>. */
@@ -101,6 +113,8 @@ export interface NavItem {
     children?: { key: string; to: string }[];
     /** Tecla después de «g». */
     shortcut?: string;
+    /** Herramienta de Estrategias: el grupo de la subnavegación. Sale en el menú solo si se usa (`itemInUse`). */
+    group?: NavGroup;
 }
 
 export interface NavSection {
@@ -119,23 +133,19 @@ export interface NavSection {
     admin?: boolean;
     /** Solo para quien administra la plataforma (superadmin). */
     platformOnly?: boolean;
+    /** La página de entrada tiene detalles propios en su URL (`/estrategias/:clave` abre la hoja de una estrategia). */
+    entryInside?: boolean;
 }
 
 export const SECTIONS: NavSection[] = [
-    { key: 'home', to: '', icon: Home, tone: 'indigo', ability: 'viewDashboards', items: [], shortcut: 'h' },
-    { key: 'strategies', to: 'estrategias', icon: Rocket, tone: 'violet', ability: 'viewDashboards', items: [], shortcut: 'x' },
     {
-        key: 'customers',
-        to: 'clientes',
-        icon: Users,
-        tone: 'sky',
-        items: [
-            { key: 'contacts', to: 'contactos', icon: Users, tone: 'sky', ability: 'viewAssignedContacts', shortcut: 'c' },
-            { key: 'segments', to: 'segmentos', icon: Shapes, tone: 'violet', ability: 'viewAllContacts', shortcut: 'n' },
-            { key: 'today', to: 'hoy', icon: ListChecks, tone: 'amber', ability: 'useLeads', module: 'services', audience: 'services', shortcut: 'y' },
-            { key: 'leads', to: 'leads', icon: Target, tone: 'rose', ability: 'useLeads', module: 'services', audience: 'services', shortcut: 'd' },
-            { key: 'agenda', to: 'agenda', icon: CalendarDays, tone: 'teal', ability: 'useLeads', module: 'bookings', audience: 'services', shortcut: 'g' },
-        ],
+        key: 'home',
+        to: '',
+        icon: Home,
+        tone: 'indigo',
+        ability: 'viewDashboards',
+        items: [],
+        shortcut: 'h',
     },
     {
         key: 'conversations',
@@ -143,60 +153,78 @@ export const SECTIONS: NavSection[] = [
         icon: MessagesSquare,
         tone: 'emerald',
         items: [
-            { key: 'inbox', to: 'bandeja', icon: Inbox, tone: 'emerald', ability: 'useInbox', module: 'inbox', requires: ['channel'], shortcut: 'b' },
-            { key: 'agent', to: 'bandeja/agente', icon: Bot, tone: 'violet', ability: 'useInbox', module: 'ai_agent', requires: ['channel'] },
-        ],
-    },
-    {
-        key: 'messages',
-        to: 'mensajes',
-        icon: Send,
-        tone: 'indigo',
-        items: [
-            { key: 'flows', to: 'flujos', icon: Workflow, tone: 'indigo', ability: 'viewDashboards', shortcut: 'f' },
-            { key: 'campaigns', to: 'campanas', icon: Megaphone, tone: 'orange', ability: 'viewDashboards', shortcut: 'p' },
-            { key: 'calendar', to: 'campanas/calendario', icon: CalendarHeart, tone: 'rose', ability: 'viewDashboards' },
-            { key: 'templates', to: 'plantillas', icon: FileText, tone: 'sky', ability: 'viewDashboards', also: ['canales/plantillas-whatsapp'], shortcut: 't' },
-            { key: 'copilot', to: 'copiloto', icon: Wand2, tone: 'violet', ability: 'viewDashboards', module: 'ai' },
-        ],
-    },
-    {
-        key: 'onsite',
-        to: 'en-tu-web',
-        icon: Globe,
-        tone: 'teal',
-        items: [
-            { key: 'onsite', to: 'en-el-sitio', icon: MousePointerClick, tone: 'teal', ability: 'viewDashboards', module: 'onsite', requires: ['site'], shortcut: 'w' },
-            // Captación sin web (rediseño v2 §11.3): páginas de captura, QR de WhatsApp y leads de anuncios no necesitan la web conectada.
-            { key: 'capturePages', to: 'paginas-de-captura', icon: LayoutTemplate, tone: 'violet', ability: 'viewDashboards', module: 'onsite' },
-            { key: 'whatsappLinks', to: 'whatsapp-qr', icon: QrCode, tone: 'emerald', ability: 'viewDashboards', module: 'onsite' },
-            { key: 'leadAds', to: 'leads-de-anuncios', icon: Magnet, tone: 'sky', ability: 'viewDashboards', module: 'services', audience: 'services' },
-            { key: 'reviews', to: 'resenas', icon: MessageSquareQuote, tone: 'amber', ability: 'viewDashboards', module: 'reviews', requires: ['site'], shortcut: 'v' },
-            { key: 'loyalty', to: 'fidelizacion', icon: Gift, tone: 'rose', ability: 'viewDashboards', module: 'loyalty', audience: 'store', requires: ['site'], shortcut: 'l' },
             {
-                key: 'referrals',
-                to: 'referidos',
-                icon: Share2,
-                tone: 'violet',
-                ability: 'viewDashboards',
-                module: 'referrals',
-                audience: 'store',
-                requires: ['site'],
-                shortcut: 'r',
-            },
-            { key: 'recommendations', to: 'en-el-sitio/recomendaciones', icon: Store, tone: 'indigo', ability: 'viewDashboards', audience: 'store', requires: ['site'] },
-            { key: 'watches', to: 'en-el-sitio/avisos', icon: Bell, tone: 'orange', ability: 'viewDashboards', audience: 'store', requires: ['site'] },
-            { key: 'banners', to: 'en-el-sitio/banners', icon: PanelTop, tone: 'sky', ability: 'viewDashboards', audience: 'store', requires: ['site'] },
-            {
-                key: 'quotes',
-                to: 'en-el-sitio/cotizador',
-                icon: Calculator,
+                key: 'inbox',
+                to: 'bandeja',
+                icon: Inbox,
                 tone: 'emerald',
-                ability: 'viewDashboards',
-                module: 'quotes',
+                ability: 'useInbox',
+                module: 'inbox',
+                requires: ['channel'],
+                shortcut: 'b',
+            },
+            {
+                key: 'agent',
+                to: 'bandeja/agente',
+                icon: Bot,
+                tone: 'violet',
+                ability: 'useInbox',
+                module: 'ai_agent',
+                requires: ['channel'],
+            },
+        ],
+    },
+    {
+        key: 'customers',
+        to: 'clientes',
+        icon: Users,
+        tone: 'sky',
+        items: [
+            {
+                key: 'contacts',
+                to: 'contactos',
+                icon: Users,
+                tone: 'sky',
+                ability: 'viewAssignedContacts',
+                shortcut: 'c',
+            },
+            {
+                key: 'segments',
+                to: 'segmentos',
+                icon: Shapes,
+                tone: 'violet',
+                ability: 'viewAllContacts',
+                shortcut: 'n',
+            },
+            {
+                key: 'today',
+                to: 'hoy',
+                icon: ListChecks,
+                tone: 'amber',
+                ability: 'useLeads',
+                module: 'services',
                 audience: 'services',
-                requires: ['site'],
-                shortcut: 'q',
+                shortcut: 'y',
+            },
+            {
+                key: 'leads',
+                to: 'leads',
+                icon: Target,
+                tone: 'rose',
+                ability: 'useLeads',
+                module: 'services',
+                audience: 'services',
+                shortcut: 'd',
+            },
+            {
+                key: 'agenda',
+                to: 'agenda',
+                icon: CalendarDays,
+                tone: 'teal',
+                ability: 'useLeads',
+                module: 'bookings',
+                audience: 'services',
+                shortcut: 'g',
             },
         ],
     },
@@ -206,14 +234,248 @@ export const SECTIONS: NavSection[] = [
         icon: TrendingUp,
         tone: 'emerald',
         items: [
-            { key: 'analytics', to: 'analitica', icon: BarChart3, tone: 'indigo', ability: 'viewDashboards', requires: ['site'], shortcut: 'a' },
-            { key: 'reports', to: 'reportes', icon: FileChartColumn, tone: 'emerald', ability: 'viewDashboards', requires: ['site'], also: ['inteligencia/informes'], shortcut: 'o' },
-            { key: 'insights', to: 'hallazgos', icon: Lightbulb, tone: 'amber', ability: 'viewDashboards', requires: ['site'], shortcut: 'i' },
+            {
+                key: 'analytics',
+                to: 'analitica',
+                icon: BarChart3,
+                tone: 'indigo',
+                ability: 'viewDashboards',
+                requires: ['site'],
+                shortcut: 'a',
+            },
+            {
+                key: 'reports',
+                to: 'reportes',
+                icon: FileChartColumn,
+                tone: 'emerald',
+                ability: 'viewDashboards',
+                requires: ['site'],
+                also: ['inteligencia/informes'],
+                shortcut: 'o',
+            },
+            {
+                key: 'insights',
+                to: 'hallazgos',
+                icon: Lightbulb,
+                tone: 'amber',
+                ability: 'viewDashboards',
+                requires: ['site'],
+                shortcut: 'i',
+            },
             // Predicciones de compra (próxima compra, abandono, valor futuro) y la encuesta de la página de gracias: solo tiendas.
-            { key: 'predictions', to: 'inteligencia/predicciones', icon: LineChart, tone: 'violet', ability: 'viewDashboards', audience: 'store', requires: ['site'] },
-            { key: 'intelligence', to: 'inteligencia', icon: Sparkles, tone: 'indigo', ability: 'viewDashboards', requires: ['site'], shortcut: 'k' },
-            { key: 'measurement', to: 'medicion', icon: RadioTower, tone: 'sky', ability: 'viewDashboards', requires: ['site'], shortcut: 'm' },
-            { key: 'survey', to: 'encuesta', icon: MessageCircleQuestion, tone: 'rose', ability: 'viewDashboards', audience: 'store', requires: ['site'] },
+            {
+                key: 'predictions',
+                to: 'inteligencia/predicciones',
+                icon: LineChart,
+                tone: 'violet',
+                ability: 'viewDashboards',
+                audience: 'store',
+                requires: ['site'],
+            },
+            {
+                key: 'intelligence',
+                to: 'inteligencia',
+                icon: Sparkles,
+                tone: 'indigo',
+                ability: 'viewDashboards',
+                requires: ['site'],
+                shortcut: 'k',
+            },
+            {
+                key: 'measurement',
+                to: 'medicion',
+                icon: RadioTower,
+                tone: 'sky',
+                ability: 'viewDashboards',
+                requires: ['site'],
+                shortcut: 'm',
+            },
+            {
+                key: 'survey',
+                to: 'encuesta',
+                icon: MessageCircleQuestion,
+                tone: 'rose',
+                ability: 'viewDashboards',
+                audience: 'store',
+                requires: ['site'],
+            },
+        ],
+    },
+    {
+        // El catálogo es la entrada (`/estrategias`, y `/estrategias/:clave` con la hoja abierta); debajo, las herramientas en uso.
+        key: 'strategies',
+        to: 'estrategias',
+        icon: Rocket,
+        tone: 'violet',
+        ability: 'viewDashboards',
+        shortcut: 'x',
+        entryInside: true,
+        items: [
+            // Mensajes automáticos y campañas.
+            {
+                key: 'flows',
+                to: 'flujos',
+                icon: Workflow,
+                tone: 'indigo',
+                ability: 'viewDashboards',
+                group: 'messages',
+                shortcut: 'f',
+            },
+            {
+                key: 'campaigns',
+                to: 'campanas',
+                icon: Megaphone,
+                tone: 'orange',
+                ability: 'viewDashboards',
+                group: 'messages',
+                shortcut: 'p',
+            },
+            {
+                key: 'calendar',
+                to: 'campanas/calendario',
+                icon: CalendarHeart,
+                tone: 'rose',
+                ability: 'viewDashboards',
+                group: 'messages',
+            },
+            {
+                key: 'templates',
+                to: 'plantillas',
+                icon: FileText,
+                tone: 'sky',
+                ability: 'viewDashboards',
+                also: ['canales/plantillas-whatsapp'],
+                group: 'messages',
+                shortcut: 't',
+            },
+            {
+                key: 'copilot',
+                to: 'copiloto',
+                icon: Wand2,
+                tone: 'violet',
+                ability: 'viewDashboards',
+                module: 'ai',
+                group: 'messages',
+            },
+            // Captar contactos. Sin web (rediseño v2 §11.3): páginas de captura, QR de WhatsApp y leads de anuncios no la necesitan.
+            {
+                key: 'onsite',
+                to: 'en-el-sitio',
+                icon: MousePointerClick,
+                tone: 'teal',
+                ability: 'viewDashboards',
+                module: 'onsite',
+                requires: ['site'],
+                group: 'capture',
+                shortcut: 'w',
+            },
+            {
+                key: 'capturePages',
+                to: 'paginas-de-captura',
+                icon: LayoutTemplate,
+                tone: 'violet',
+                ability: 'viewDashboards',
+                module: 'onsite',
+                group: 'capture',
+            },
+            {
+                key: 'whatsappLinks',
+                to: 'whatsapp-qr',
+                icon: QrCode,
+                tone: 'emerald',
+                ability: 'viewDashboards',
+                module: 'onsite',
+                group: 'capture',
+            },
+            {
+                key: 'leadAds',
+                to: 'leads-de-anuncios',
+                icon: Magnet,
+                tone: 'sky',
+                ability: 'viewDashboards',
+                module: 'services',
+                audience: 'services',
+                group: 'capture',
+            },
+            {
+                key: 'quotes',
+                to: 'en-el-sitio/cotizador',
+                icon: Calculator,
+                tone: 'emerald',
+                ability: 'viewDashboards',
+                module: 'quotes',
+                audience: 'services',
+                requires: ['site'],
+                group: 'capture',
+                shortcut: 'q',
+            },
+            // Vender más en tu web.
+            {
+                key: 'recommendations',
+                to: 'en-el-sitio/recomendaciones',
+                icon: Store,
+                tone: 'indigo',
+                ability: 'viewDashboards',
+                audience: 'store',
+                requires: ['site'],
+                group: 'sell',
+            },
+            {
+                key: 'watches',
+                to: 'en-el-sitio/avisos',
+                icon: Bell,
+                tone: 'orange',
+                ability: 'viewDashboards',
+                audience: 'store',
+                requires: ['site'],
+                group: 'sell',
+            },
+            {
+                key: 'banners',
+                to: 'en-el-sitio/banners',
+                icon: PanelTop,
+                tone: 'sky',
+                ability: 'viewDashboards',
+                audience: 'store',
+                requires: ['site'],
+                group: 'sell',
+            },
+            // Fidelizar y reputación.
+            {
+                key: 'loyalty',
+                to: 'fidelizacion',
+                icon: Gift,
+                tone: 'rose',
+                ability: 'viewDashboards',
+                module: 'loyalty',
+                audience: 'store',
+                requires: ['site'],
+                group: 'loyalty',
+                shortcut: 'l',
+            },
+            {
+                key: 'referrals',
+                to: 'referidos',
+                icon: Share2,
+                tone: 'violet',
+                ability: 'viewDashboards',
+                module: 'referrals',
+                audience: 'store',
+                requires: ['site'],
+                group: 'loyalty',
+                shortcut: 'r',
+            },
+            {
+                key: 'reviews',
+                to: 'resenas',
+                icon: MessageSquareQuote,
+                tone: 'amber',
+                ability: 'viewDashboards',
+                module: 'reviews',
+                requires: ['site'],
+                group: 'loyalty',
+                shortcut: 'v',
+            },
         ],
     },
     {
@@ -232,17 +494,79 @@ export const SECTIONS: NavSection[] = [
                 also: ['sitios', 'canales'],
                 shortcut: 's',
             },
-            { key: 'team', to: 'equipo', icon: UsersRound, tone: 'sky', ability: 'viewWorkspace', shortcut: 'e' },
-            { key: 'workspace', to: 'ajustes', icon: Settings2, tone: 'slate', ability: 'viewWorkspace' },
-            { key: 'consent', to: 'consentimiento', icon: ShieldCheck, tone: 'emerald', ability: 'viewWorkspace' },
-            { key: 'billing', to: 'facturacion', icon: CreditCard, tone: 'violet', ability: 'manageBilling' },
-            { key: 'integrations', to: 'integraciones', icon: Webhook, tone: 'orange', ability: 'manageApi' },
-            { key: 'audit', to: 'auditoria', icon: ClipboardList, tone: 'slate', ability: 'viewAuditLog' },
+            {
+                key: 'team',
+                to: 'equipo',
+                icon: UsersRound,
+                tone: 'sky',
+                ability: 'viewWorkspace',
+                shortcut: 'e',
+            },
+            {
+                key: 'workspace',
+                to: 'ajustes',
+                icon: Settings2,
+                tone: 'slate',
+                ability: 'viewWorkspace',
+            },
+            {
+                key: 'consent',
+                to: 'consentimiento',
+                icon: ShieldCheck,
+                tone: 'emerald',
+                ability: 'viewWorkspace',
+            },
+            {
+                key: 'billing',
+                to: 'facturacion',
+                icon: CreditCard,
+                tone: 'violet',
+                ability: 'manageBilling',
+            },
+            {
+                key: 'integrations',
+                to: 'integraciones',
+                icon: Webhook,
+                tone: 'orange',
+                ability: 'manageApi',
+            },
+            {
+                key: 'audit',
+                to: 'auditoria',
+                icon: ClipboardList,
+                tone: 'slate',
+                ability: 'viewAuditLog',
+            },
         ],
     },
-    { key: 'agency', to: 'agencia', icon: Building2, tone: 'slate', ability: 'viewAgency', items: [], admin: true },
-    { key: 'platform', to: 'plataforma', icon: ServerCog, tone: 'slate', ability: 'platformAdmin', items: [], admin: true },
-    { key: 'styleguide', to: 'guia-de-estilo', icon: Palette, tone: 'violet', ability: 'platformAdmin', items: [], admin: true, platformOnly: true },
+    {
+        key: 'agency',
+        to: 'agencia',
+        icon: Building2,
+        tone: 'slate',
+        ability: 'viewAgency',
+        items: [],
+        admin: true,
+    },
+    {
+        key: 'platform',
+        to: 'plataforma',
+        icon: ServerCog,
+        tone: 'slate',
+        ability: 'platformAdmin',
+        items: [],
+        admin: true,
+    },
+    {
+        key: 'styleguide',
+        to: 'guia-de-estilo',
+        icon: Palette,
+        tone: 'violet',
+        ability: 'platformAdmin',
+        items: [],
+        admin: true,
+        platformOnly: true,
+    },
 ];
 
 /** Lo que decide qué se ve y qué lleva candado: permisos del rol, plan, tipo de negocio y conexiones. */
@@ -258,9 +582,15 @@ export interface NavContext {
     businessType?: Workspace['business_type'];
     /** A qué se dedica (`store`, `health`…): cambia algunas palabras («Pacientes» en salud). */
     vertical?: string | null;
+    /** Las herramientas de Estrategias que se usan (`workspace.in_use`). undefined o null: no se sabe, todas salen. */
+    inUse?: readonly string[] | null;
+    /** Las que la persona fijó en el menú (`workspace.nav_pins`). */
+    pins?: readonly string[] | null;
 }
 
-export function navContext(workspace: Pick<Workspace, 'abilities' | 'modules' | 'capabilities' | 'connections' | 'upgrade_plans' | 'business_type' | 'vertical'>): NavContext {
+export function navContext(
+    workspace: Pick<Workspace, 'abilities' | 'modules' | 'capabilities' | 'connections' | 'upgrade_plans' | 'business_type' | 'vertical' | 'in_use' | 'nav_pins'>,
+): NavContext {
     return {
         abilities: workspace.abilities,
         modules: workspace.modules ?? null,
@@ -269,6 +599,73 @@ export function navContext(workspace: Pick<Workspace, 'abilities' | 'modules' | 
         upgradePlans: workspace.upgrade_plans ?? null,
         businessType: workspace.business_type ?? null,
         vertical: workspace.vertical ?? null,
+        inUse: workspace.in_use ?? null,
+        pins: workspace.nav_pins ?? null,
+    };
+}
+
+/**
+ * ¿Sale en el menú? (enfoque-v3.md §3). Lo que no es herramienta de Estrategias (sin `group`) siempre; una herramienta,
+ * si se usa (tiene algo o la usa una estrategia activa o en pausa, `in_use`) o la persona la fijó (`pins`). Sin el dato,
+ * todas. Lo que no sale sigue en el catálogo («Herramientas»), en ⌘K, en los atajos y en su URL.
+ */
+export function itemInUse(item: Pick<NavItem, 'key' | 'group'>, ctx: Pick<NavContext, 'inUse' | 'pins'>): boolean {
+    if (!item.group || !Array.isArray(ctx.inUse)) {
+        return true;
+    }
+    return ctx.inUse.includes(item.key) || (ctx.pins ?? []).includes(item.key);
+}
+
+/** ¿La fijó la persona? (para «Fijar en el menú» / «Quitar del menú»). */
+export function itemPinned(item: Pick<NavItem, 'key'>, ctx: Pick<NavContext, 'pins'>): boolean {
+    return (ctx.pins ?? []).includes(item.key);
+}
+
+/**
+ * Las entradas de una sección que salen en el menú: las que se usan y, siempre, la que la persona tiene abierta (así se
+ * ubica aunque haya llegado por ⌘K o por un enlace, y puede fijarla).
+ */
+export function menuItems(section: Pick<NavSection, 'items'>, ctx: NavContext, activeKey: string | null = null): NavItem[] {
+    return section.items.filter((item) => itemInUse(item, ctx) || item.key === activeKey);
+}
+
+/** Las entradas por grupo, en el orden de `NAV_GROUPS` (las que no tienen grupo, primero y sin título). */
+export function groupedItems(items: readonly NavItem[]): { group: NavGroup | null; items: NavItem[] }[] {
+    const out: { group: NavGroup | null; items: NavItem[] }[] = [];
+    const loose = items.filter((i) => !i.group);
+    if (loose.length > 0) {
+        out.push({ group: null, items: loose });
+    }
+    for (const group of NAV_GROUPS) {
+        const inGroup = items.filter((i) => i.group === group);
+        if (inGroup.length > 0) {
+            out.push({ group, items: inGroup });
+        }
+    }
+    return out;
+}
+
+/** Las herramientas de Estrategias (las entradas con `group`), en su orden: la misma lista que `NavTools::KEYS` del hub. */
+export function toolItems(sections: readonly NavSection[] = SECTIONS): NavItem[] {
+    return sections.flatMap((s) => s.items.filter((i) => i.group !== undefined));
+}
+
+/**
+ * Las herramientas que acaban de aparecer en el menú (el punto de «nuevo», enfoque-v3.md §3). `seen` es lo que la
+ * persona ya conoce en este navegador; null la primera vez: todo lo de ahora cuenta como conocido y nada es nuevo.
+ * Devuelve las nuevas y la lista conocida al día (lo que ya no sale se olvida, así vuelve a ser nuevo si regresa).
+ */
+export function freshTools(shown: readonly string[], seen: readonly string[] | null, visiting: string | null = null): { fresh: string[]; seen: string[] } {
+    if (seen === null) {
+        return { fresh: [], seen: [...shown] };
+    }
+    const known = new Set(seen.filter((k) => shown.includes(k)));
+    if (visiting !== null && shown.includes(visiting)) {
+        known.add(visiting);
+    }
+    return {
+        fresh: shown.filter((k) => !known.has(k)),
+        seen: shown.filter((k) => known.has(k)),
     };
 }
 
@@ -279,7 +676,10 @@ export function sectionName(t: TFunction, key: string, vertical?: string | null)
 
 /** El «para qué sirve» de una sección, también con la palabra de la vertical. */
 export function sectionPurpose(t: TFunction, key: string, vertical?: string | null): string {
-    return t(`sections.${key}.purpose`, { context: vertical ?? undefined, defaultValue: '' });
+    return t(`sections.${key}.purpose`, {
+        context: vertical ?? undefined,
+        defaultValue: '',
+    });
 }
 
 /** ¿Aplica al rol y al tipo de negocio? (lo que no aplica se oculta; lo que falta lleva candado). */
@@ -312,7 +712,11 @@ export function hasConversationChannel(connections: WorkspaceConnections): boole
 /** El primer bloqueo que aplica, en el orden en que conviene resolverlos (plan, web, canal), o null si está lista. */
 export function itemLock(item: Pick<NavItem, 'module' | 'requires'>, ctx: NavContext): NavLock | null {
     if (item.module && Array.isArray(ctx.modules) && !ctx.modules.includes(item.module)) {
-        return { kind: 'plan', module: item.module, plan: ctx.upgradePlans?.[item.module] ?? null };
+        return {
+            kind: 'plan',
+            module: item.module,
+            plan: ctx.upgradePlans?.[item.module] ?? null,
+        };
     }
     const connections = ctx.connections;
     if (!connections) {
@@ -401,22 +805,56 @@ function matchPath(path: string, target: string): 'exact' | 'inside' | null {
 /** La entrada más específica que coincide (en-el-sitio/cotizador gana a en-el-sitio; canales/plantillas-whatsapp a canales). */
 export function locate(sections: readonly NavSection[], pathname: string, base: string): NavLocation | null {
     const path = pathname.replace(/\/+$/, '');
-    const candidates: { section: NavSection; item: NavItem | null; to: string; allowInside: boolean }[] = sections.flatMap((section) => [
-        { section, item: null, to: section.to, allowInside: section.items.length === 0 },
-        ...section.items.flatMap((item) => [item.to, ...(item.also ?? [])].map((to) => ({ section, item, to, allowInside: true }))),
+    const candidates: {
+        section: NavSection;
+        item: NavItem | null;
+        to: string;
+        allowInside: boolean;
+    }[] = sections.flatMap((section) => [
+        {
+            section,
+            item: null,
+            to: section.to,
+            allowInside: section.items.length === 0 || section.entryInside === true,
+        },
+        ...section.items.flatMap((item) =>
+            [item.to, ...(item.also ?? [])].map((to) => ({
+                section,
+                item,
+                to,
+                allowInside: true,
+            })),
+        ),
     ]);
-    let best: { section: NavSection; item: NavItem | null; length: number; exact: boolean } | undefined;
+    let best:
+        | {
+              section: NavSection;
+              item: NavItem | null;
+              length: number;
+              exact: boolean;
+          }
+        | undefined;
     for (const c of candidates) {
         const match = c.to === '' ? (path === base ? 'exact' : null) : matchPath(path, `${base}/${c.to}`);
         if (match === null || (match === 'inside' && !c.allowInside)) {
             continue;
         }
         if (best === undefined || c.to.length > best.length) {
-            best = { section: c.section, item: c.item, length: c.to.length, exact: match === 'exact' };
+            best = {
+                section: c.section,
+                item: c.item,
+                length: c.to.length,
+                exact: match === 'exact',
+            };
         }
     }
     if (best === undefined) {
         return null;
     }
-    return { section: best.section, item: best.item, isEntry: best.item === null, isDetail: best.item !== null && !best.exact };
+    return {
+        section: best.section,
+        item: best.item,
+        isEntry: best.item === null,
+        isDetail: best.item !== null && !best.exact,
+    };
 }

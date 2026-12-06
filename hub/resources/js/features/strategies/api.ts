@@ -50,7 +50,10 @@ export function useStrategy(ws: string, key: string | undefined) {
     });
 }
 
-/** Activar o pausar cambia el catálogo, el Inicio y el asistente: se refrescan los tres. */
+/**
+ * Activar o pausar cambia el catálogo, el Inicio, el asistente y el menú (0.15.0: sus herramientas aparecen solas,
+ * `workspace.in_use` de /api/me): se refrescan todos.
+ */
 function useInvalidate(ws: string) {
     const qc = useQueryClient();
     return (detail: StrategyDetail) => {
@@ -59,6 +62,7 @@ function useInvalidate(ws: string) {
         void qc.invalidateQueries({ queryKey: ['ws', ws, 'home'] });
         void qc.invalidateQueries({ queryKey: ['ws', ws, 'onboarding'] });
         void qc.invalidateQueries({ queryKey: ['ws', ws, 'section-summary'] });
+        void qc.invalidateQueries({ queryKey: ['me'] });
     };
 }
 

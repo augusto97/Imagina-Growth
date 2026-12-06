@@ -107,7 +107,7 @@ describe('PageHeader v2', () => {
 });
 
 describe('bloqueos que enseñan', () => {
-    const section = SECTIONS.find((s) => s.key === 'onsite');
+    const section = SECTIONS.find((s) => s.key === 'strategies');
     const item = section?.items.find((i) => i.key === 'loyalty');
 
     it('sin la web conectada dice qué hace, qué falta y lleva a conectarla', () => {

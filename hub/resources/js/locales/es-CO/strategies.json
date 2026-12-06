@@ -165,6 +165,23 @@
         "toast": {
             "alreadyOn": "Ya estaba prendida.",
             "paused": "«{{name}}» quedó en pausa."
+        },
+        "tools": {
+            "views": "Ver",
+            "catalogTab": "Estrategias",
+            "tab": "Herramientas",
+            "title": "Todas las herramientas",
+            "description_one": "Las piezas con las que funcionan las estrategias. {{count}} de {{total}} sale en tu menú: las que usas, las que usa una estrategia y las que fijas.",
+            "description_other": "Las piezas con las que funcionan las estrategias. {{count}} de {{total}} salen en tu menú: las que usas, las que usa una estrategia y las que fijas.",
+            "groups": "Grupos de herramientas",
+            "all": "Todas",
+            "inUse": "En uso",
+            "pinned": "Fijada",
+            "usedBy": "La usa:",
+            "standalone": "Ninguna estrategia la usa todavía: puedes usarla sola.",
+            "open": "Abrir",
+            "pin": "Fijar en el menú",
+            "unpin": "Quitar del menú"
         }
     }
 }

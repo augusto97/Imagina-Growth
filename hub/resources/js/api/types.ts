@@ -65,6 +65,10 @@ export interface Workspace {
      * null: todavía no se sabe (el menú muestra todo).
      */
     business_type?: 'store' | 'services' | 'both' | null;
+    /** Las herramientas de Estrategias que se usan (0.15.0, docs/diseno/enfoque-v3.md §3): salen en el menú. */
+    in_use?: string[];
+    /** Las herramientas que esta persona fijó en el menú en este espacio de trabajo (`PUT nav-pins`). */
+    nav_pins?: string[];
 }
 
 /**

@@ -148,6 +148,8 @@ export interface StrategySummary {
     status: StrategyStatus;
     problems: StrategyProblem[];
     modules: string[];
+    /** Las herramientas de Estrategias que usa (claves de `NavItem`, 0.15.0: pestaña «Herramientas» del catálogo). */
+    tools?: string[];
     /** Con `not_in_plan`: los planes que la incluyen. */
     plans: { id: string; name: string }[];
     requirements: StrategyRequirement[];

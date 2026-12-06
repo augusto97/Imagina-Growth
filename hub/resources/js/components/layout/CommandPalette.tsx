@@ -186,7 +186,7 @@ export function CommandPalette() {
                                                 return (
                                                     <Item
                                                         key={item.key}
-                                                        value={`ir ${t(`nav.${item.key}`)} ${name} ${t(`nav.keywords.${item.key}`, { defaultValue: '' })}`}
+                                                        value={`ir ${t(`nav.${item.key}`)} ${name} ${item.group ? t(`nav.groups.${item.group}`) : ''} ${t(`nav.keywords.${item.key}`, { defaultValue: '' })}`}
                                                         onSelect={() => go(itemPath(base, item))}
                                                     >
                                                         <Icon />

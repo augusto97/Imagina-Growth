@@ -11,12 +11,14 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatCardSkeleton } from '@/components/ui/stat-card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { navContext, NAV_GROUPS, type NavGroup } from '@/components/layout/nav';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { forYou, useStrategies } from './api';
 import { filterCatalog, GOAL_STYLE, hiddenCount, monthRevenue, relevantGoals, statusGroup, type CatalogFilter, type StatusFilter } from './presentation';
 import { StrategyCard } from './StrategyCard';
 import { StrategySheet } from './StrategySheet';
+import { ToolsCatalog } from './ToolsCatalog';
 import type { StrategyGoal, StrategyKey } from './types';
 
 /*
@@ -24,6 +26,9 @@ import type { StrategyGoal, StrategyKey } from './types';
  * generan y «Recomendadas para ti» (según la vertical); después todo el catálogo por objetivo, con filtros por
  * objetivo y estado en la URL (?objetivo=…&estado=…&todas=1). El detalle se abre en una hoja en
  * /estrategias/:clave, así se puede enlazar desde el Inicio, «Para hoy» y las recomendaciones.
+ *
+ * 0.15.0 (docs/diseno/enfoque-v3.md §2.1): la pestaña «Herramientas» (`?vista=herramientas&grupo=…`) muestra todas las
+ * herramientas, en uso o no; ahí llegan `/mensajes` y `/en-tu-web`, que dejaron de ser secciones.
  */
 
 const STATUS_FILTERS: StatusFilter[] = ['all', 'on', 'ready', 'setup', 'soon'];
@@ -56,6 +61,17 @@ export function StrategiesPage() {
     const [params, setParams] = useSearchParams();
     const catalog = useStrategies(workspace.id);
     const base = `/w/${workspace.id}`;
+    const view = params.get('vista') === 'herramientas' ? 'tools' : 'catalog';
+    const rawGroup = params.get('grupo');
+    const toolGroup = (NAV_GROUPS as readonly string[]).includes(rawGroup ?? '') ? (rawGroup as NavGroup) : null;
+    const setView = (next: 'catalog' | 'tools', group: NavGroup | null = null) => {
+        const out = new URLSearchParams();
+        if (next === 'tools') {
+            out.set('vista', 'herramientas');
+            if (group) out.set('grupo', group);
+        }
+        setParams(out, { replace: true });
+    };
 
     const filter: CatalogFilter = {
         goal: (params.get('objetivo') as StrategyGoal | null) ?? 'all',
@@ -101,113 +117,163 @@ export function StrategiesPage() {
                 tone="violet"
             />
 
-            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
-                <StatCard label={t('strategies.page.on')} value={formatNumber(on.length, workspace.locale)} icon={Power} tone="emerald" hint={t('strategies.page.onHint', { count: on.length })} />
-                <StatCard
-                    label={t('strategies.page.generated')}
-                    value={formatMoney(revenue, data.currency, workspace.locale)}
-                    icon={Coins}
-                    tone="violet"
-                    help={t('strategies.page.generatedHelp')}
-                    hint={t('strategies.page.generatedHint')}
-                />
-                <StatCard label={t('strategies.page.ready')} value={formatNumber(ready.length, workspace.locale)} icon={Sparkles} tone="indigo" hint={t('strategies.page.readyHint')} />
-            </div>
+            <Tabs value={view} onValueChange={(v) => setView(v as 'catalog' | 'tools')} className="igr:mb-6">
+                <TabsList aria-label={t('strategies.tools.views')}>
+                    <TabsTrigger value="catalog">{t('strategies.tools.catalogTab')}</TabsTrigger>
+                    <TabsTrigger value="tools">{t('strategies.tools.tab')}</TabsTrigger>
+                </TabsList>
+            </Tabs>
 
-            {recommended.length > 0 && !filtered ? (
-                <section className="igr:mt-8" aria-labelledby="str-for-you">
-                    <div className="igr:mb-4">
-                        <h2 id="str-for-you" className="igr:text-section igr:font-semibold igr:text-foreground">
-                            {t('strategies.page.forYou')}
-                        </h2>
-                        <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">
-                            {t('strategies.page.forYouHint', { vertical: t(`strategies.verticals.${data.vertical}`) })}
-                        </p>
+            {view === 'tools' ? (
+                <ToolsCatalog ctx={navContext(workspace)} base={base} ws={workspace.id} strategies={data.data} group={toolGroup} onGroup={(g) => setView('tools', g)} />
+            ) : (
+                <>
+                    <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
+                        <StatCard
+                            label={t('strategies.page.on')}
+                            value={formatNumber(on.length, workspace.locale)}
+                            icon={Power}
+                            tone="emerald"
+                            hint={t('strategies.page.onHint', {
+                                count: on.length,
+                            })}
+                        />
+                        <StatCard
+                            label={t('strategies.page.generated')}
+                            value={formatMoney(revenue, data.currency, workspace.locale)}
+                            icon={Coins}
+                            tone="violet"
+                            help={t('strategies.page.generatedHelp')}
+                            hint={t('strategies.page.generatedHint')}
+                        />
+                        <StatCard
+                            label={t('strategies.page.ready')}
+                            value={formatNumber(ready.length, workspace.locale)}
+                            icon={Sparkles}
+                            tone="indigo"
+                            hint={t('strategies.page.readyHint')}
+                        />
                     </div>
-                    <div className="igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3">
-                        {recommended.map((s) => (
-                            <StrategyCard key={s.key} strategy={s} currency={data.currency} to={open(s.key)} showRecommended={false} />
-                        ))}
-                    </div>
-                </section>
-            ) : null}
 
-            <section className="igr:mt-10" aria-labelledby="str-all">
-                <div className="igr:mb-4 igr:flex igr:flex-col igr:gap-3 igr:lg:flex-row igr:lg:items-end igr:lg:justify-between">
-                    <div className="igr:min-w-0">
-                        <h2 id="str-all" className="igr:text-section igr:font-semibold igr:text-foreground">
-                            {t('strategies.page.all')}
-                        </h2>
-                        <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('strategies.page.allHint')}</p>
-                    </div>
-                    <div className="igr:flex igr:items-center igr:gap-2">
-                        <Label htmlFor="str-status" className="igr:shrink-0 igr:text-support igr:text-muted-foreground">
-                            {t('strategies.filters.status')}
-                        </Label>
-                        <Select id="str-status" value={filter.status} onChange={(e) => setFilter({ status: e.target.value as StatusFilter })} className="igr:w-auto igr:min-w-44">
-                            {STATUS_FILTERS.map((s) => (
-                                <option key={s} value={s}>
-                                    {t(`strategies.filters.${s}`)}
-                                </option>
-                            ))}
-                        </Select>
-                    </div>
-                </div>
-                <Tabs value={filter.goal} onValueChange={(v) => setFilter({ goal: v as CatalogFilter['goal'] })}>
-                    <TabsList aria-label={t('strategies.filters.goal')}>
-                        <TabsTrigger value="all">{t('strategies.filters.allGoals')}</TabsTrigger>
-                        {goals.map((g) => (
-                            <TabsTrigger key={g.key} value={g.key}>
-                                {g.name}
-                            </TabsTrigger>
-                        ))}
-                    </TabsList>
-                </Tabs>
+                    {recommended.length > 0 && !filtered ? (
+                        <section className="igr:mt-8" aria-labelledby="str-for-you">
+                            <div className="igr:mb-4">
+                                <h2 id="str-for-you" className="igr:text-section igr:font-semibold igr:text-foreground">
+                                    {t('strategies.page.forYou')}
+                                </h2>
+                                <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">
+                                    {t('strategies.page.forYouHint', {
+                                        vertical: t(`strategies.verticals.${data.vertical}`),
+                                    })}
+                                </p>
+                            </div>
+                            <div className="igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3">
+                                {recommended.map((s) => (
+                                    <StrategyCard key={s.key} strategy={s} currency={data.currency} to={open(s.key)} showRecommended={false} />
+                                ))}
+                            </div>
+                        </section>
+                    ) : null}
 
-                {groups.length === 0 ? (
-                    <EmptyState
-                        size="compact"
-                        illustration="search"
-                        title={t('strategies.filters.emptyTitle')}
-                        description={t('strategies.filters.emptyBody')}
-                        action={
-                            <Button variant="outline" onClick={() => setFilter({ goal: 'all', status: 'all' })}>
-                                {t('strategies.filters.clear')}
-                            </Button>
-                        }
-                        className="igr:mt-6"
-                    />
-                ) : (
-                    <div className="igr:mt-6 igr:space-y-10">
-                        {groups.map(({ goal, items }) => (
-                            <section key={goal.key} aria-labelledby={`str-goal-${goal.key}`}>
-                                <div className="igr:mb-3 igr:flex igr:items-center igr:gap-3">
-                                    <IconTile icon={GOAL_STYLE[goal.key].icon} tone={GOAL_STYLE[goal.key].tone} size="sm" />
-                                    <div className="igr:min-w-0">
-                                        <h3 id={`str-goal-${goal.key}`} className="igr:text-body igr:font-semibold igr:text-foreground">
-                                            {goal.name}
-                                        </h3>
-                                        <p className="igr:text-caption igr:text-muted-foreground">{goal.description}</p>
-                                    </div>
-                                </div>
-                                <div className="igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3">
-                                    {items.map((s) => (
-                                        <StrategyCard key={s.key} strategy={s} currency={data.currency} to={open(s.key)} />
+                    <section className="igr:mt-10" aria-labelledby="str-all">
+                        <div className="igr:mb-4 igr:flex igr:flex-col igr:gap-3 igr:lg:flex-row igr:lg:items-end igr:lg:justify-between">
+                            <div className="igr:min-w-0">
+                                <h2 id="str-all" className="igr:text-section igr:font-semibold igr:text-foreground">
+                                    {t('strategies.page.all')}
+                                </h2>
+                                <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('strategies.page.allHint')}</p>
+                            </div>
+                            <div className="igr:flex igr:items-center igr:gap-2">
+                                <Label htmlFor="str-status" className="igr:shrink-0 igr:text-support igr:text-muted-foreground">
+                                    {t('strategies.filters.status')}
+                                </Label>
+                                <Select
+                                    id="str-status"
+                                    value={filter.status}
+                                    onChange={(e) =>
+                                        setFilter({
+                                            status: e.target.value as StatusFilter,
+                                        })
+                                    }
+                                    className="igr:w-auto igr:min-w-44"
+                                >
+                                    {STATUS_FILTERS.map((s) => (
+                                        <option key={s} value={s}>
+                                            {t(`strategies.filters.${s}`)}
+                                        </option>
                                     ))}
-                                </div>
-                            </section>
-                        ))}
-                    </div>
-                )}
+                                </Select>
+                            </div>
+                        </div>
+                        <Tabs value={filter.goal} onValueChange={(v) => setFilter({ goal: v as CatalogFilter['goal'] })}>
+                            <TabsList aria-label={t('strategies.filters.goal')}>
+                                <TabsTrigger value="all">{t('strategies.filters.allGoals')}</TabsTrigger>
+                                {goals.map((g) => (
+                                    <TabsTrigger key={g.key} value={g.key}>
+                                        {g.name}
+                                    </TabsTrigger>
+                                ))}
+                            </TabsList>
+                        </Tabs>
 
-                {hidden > 0 ? (
-                    <div className="igr:mt-8 igr:flex igr:justify-center">
-                        <Button variant="ghost" onClick={() => setFilter({ showAll: !filter.showAll })}>
-                            {filter.showAll ? t('strategies.filters.hideOthers') : t('strategies.filters.showOthers', { count: hidden })}
-                        </Button>
-                    </div>
-                ) : null}
-            </section>
+                        {groups.length === 0 ? (
+                            <EmptyState
+                                size="compact"
+                                illustration="search"
+                                title={t('strategies.filters.emptyTitle')}
+                                description={t('strategies.filters.emptyBody')}
+                                action={
+                                    <Button
+                                        variant="outline"
+                                        onClick={() =>
+                                            setFilter({
+                                                goal: 'all',
+                                                status: 'all',
+                                            })
+                                        }
+                                    >
+                                        {t('strategies.filters.clear')}
+                                    </Button>
+                                }
+                                className="igr:mt-6"
+                            />
+                        ) : (
+                            <div className="igr:mt-6 igr:space-y-10">
+                                {groups.map(({ goal, items }) => (
+                                    <section key={goal.key} aria-labelledby={`str-goal-${goal.key}`}>
+                                        <div className="igr:mb-3 igr:flex igr:items-center igr:gap-3">
+                                            <IconTile icon={GOAL_STYLE[goal.key].icon} tone={GOAL_STYLE[goal.key].tone} size="sm" />
+                                            <div className="igr:min-w-0">
+                                                <h3 id={`str-goal-${goal.key}`} className="igr:text-body igr:font-semibold igr:text-foreground">
+                                                    {goal.name}
+                                                </h3>
+                                                <p className="igr:text-caption igr:text-muted-foreground">{goal.description}</p>
+                                            </div>
+                                        </div>
+                                        <div className="igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3">
+                                            {items.map((s) => (
+                                                <StrategyCard key={s.key} strategy={s} currency={data.currency} to={open(s.key)} />
+                                            ))}
+                                        </div>
+                                    </section>
+                                ))}
+                            </div>
+                        )}
+
+                        {hidden > 0 ? (
+                            <div className="igr:mt-8 igr:flex igr:justify-center">
+                                <Button variant="ghost" onClick={() => setFilter({ showAll: !filter.showAll })}>
+                                    {filter.showAll
+                                        ? t('strategies.filters.hideOthers')
+                                        : t('strategies.filters.showOthers', {
+                                              count: hidden,
+                                          })}
+                                </Button>
+                            </div>
+                        ) : null}
+                    </section>
+                </>
+            )}
 
             <StrategySheet
                 strategyKey={(key as StrategyKey | undefined) ?? null}
