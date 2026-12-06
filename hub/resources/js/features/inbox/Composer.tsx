@@ -12,6 +12,8 @@ import { formatDate } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { SuggestionSources } from './AiChatExtras';
+import { useComposerReview } from './AiReview';
+import { isReviewSuggestion } from './aiReview';
 import { useConversationActions, useInboxTemplates, useQuickReplies } from './api';
 import { startSendPerf, useComposerPremium } from './ChatPremium';
 import { signalTyping } from './chatPresence';
@@ -201,6 +203,8 @@ export function Composer({
             return;
         }
         if (value === '') return;
+        // Una respuesta de la IA que espera aprobación y se editó: enviarla la aprueba con este texto (0.22.0).
+        if (review.submit(value, () => setText(''))) return;
         // El texto se ve en el chat apenas se envía y el editor queda vacío; si el servidor lo rechaza, vuelve al editor.
         setText('');
         send({ type: 'text', text: value }, undefined, () => {
@@ -227,6 +231,7 @@ export function Composer({
             if (open && !actions.suggest.isPending) suggest();
         },
     });
+    const review = useComposerReview(c, { setText, focus: focusEditor });
     const pickTemplate = (id: string | null) => {
         setTemplateId(id);
         setDialog('template');
@@ -347,7 +352,8 @@ export function Composer({
                     {t(`inbox.window.${help}`, { until: c.human_agent_until ? formatDate(c.human_agent_until, workspace.locale, workspace.timezone) : '' })}
                 </p>
             ) : null}
-            {suggestion && open && !note ? (
+            {!note ? review.banner : null}
+            {suggestion && open && !note && !isReviewSuggestion(c, suggestion) ? (
                 <div className="igr:mb-2 igr:rounded-xl igr:border igr:border-primary/20 igr:bg-brand-soft/50 igr:p-3">
                     <p className="igr:mb-1 igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-primary">
                         <Sparkles className="igr:size-3.5" aria-hidden />

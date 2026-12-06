@@ -31,3 +31,32 @@ export function useComposerCommands(conversation: string, handler: (command: Com
         };
     }, [conversation]);
 }
+
+/*
+ * Un texto para el editor del chat (0.22.0): «Editar» en la respuesta que espera aprobación lo pasa al editor; al
+ * enviarlo, cuenta como aprobada con cambios (`AiReview.tsx`).
+ */
+const textListeners = new Map<string, (text: string) => void>();
+
+/** Pone un texto en el editor de ese chat. false si no hay editor montado. */
+export function sendTextToComposer(conversation: string, text: string): boolean {
+    const listener = textListeners.get(conversation);
+    if (!listener) return false;
+    listener(text);
+    return true;
+}
+
+/** El editor recibe los textos que le mandan mientras está montado. */
+export function useComposerText(conversation: string, handler: (text: string) => void): void {
+    const ref = useRef(handler);
+    useEffect(() => {
+        ref.current = handler;
+    });
+    useEffect(() => {
+        const listener = (text: string) => ref.current(text);
+        textListeners.set(conversation, listener);
+        return () => {
+            if (textListeners.get(conversation) === listener) textListeners.delete(conversation);
+        };
+    }, [conversation]);
+}

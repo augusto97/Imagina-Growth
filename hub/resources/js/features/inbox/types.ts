@@ -11,9 +11,10 @@ export type AiMode = 'off' | 'assist' | 'auto';
 export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai' | 'needs_person' | 'personal';
 /**
  * Por qué la IA no sigue los ajustes del agente en un chat (0.8.0): `person` alguien eligió el modo de este chat,
- * `team` el equipo está escribiendo (vuelve en `ai_resume_at` o al cerrar), `handoff` la IA lo pasó a una persona.
+ * `team` el equipo está escribiendo (vuelve en `ai_resume_at` o al cerrar), `handoff` la IA lo pasó a una persona,
+ * `review` (0.22.0) una respuesta espera la aprobación de una persona.
  */
-export type AiHold = 'person' | 'team' | 'handoff' | null;
+export type AiHold = 'person' | 'team' | 'handoff' | 'review' | null;
 /** `personal`: charla de familia o amigos (no crea leads ni la atiende la IA). */
 export type Intent = 'purchase' | 'support' | 'complaint' | 'optout' | 'personal' | 'other';
 /** Canal de la conversación (Messenger e Instagram desde la Fase 5; el chat de la web, `web`, desde la 0.21.0). */
@@ -68,6 +69,21 @@ export interface ConversationSummary {
         type?: string;
         at: string | null;
     } | null;
+    /** Una respuesta de la IA que espera la aprobación de una persona (0.22.0, `aiReview.ts`). */
+    ai_review?: AiReview | null;
+}
+
+/**
+ * La respuesta que espera aprobación (0.22.0): el turno, el tema (`complaint`, `refund`, `legal`, `health` o la clave de
+ * uno propio, con su título), cuándo vence y si el cliente escribió después (`stale`). En el chat llega con el texto.
+ */
+export interface AiReview {
+    turn: string;
+    topic: string;
+    topic_title?: string | null;
+    due_at: string | null;
+    stale: boolean;
+    text?: string | null;
 }
 
 /** Una cuenta que conversa en la bandeja (WhatsApp, Messenger, Instagram, el chat de la web) y su estado. */
@@ -83,7 +99,8 @@ export interface ConversationList {
     data: ConversationSummary[];
     next_before: string | null;
     /** `personal`: chats personales abiertos con mensajes sin leer (no cuentan en las demás). */
-    counts: { mine: number; unassigned: number; unread: number; personal?: number; needs_person?: number };
+    /** `ai_review` (0.22.0): las respuestas de la IA que esperan aprobación. */
+    counts: { mine: number; unassigned: number; unread: number; personal?: number; needs_person?: number; ai_review?: number };
     /** Las cuentas que conversan, para avisar si alguna hay que reconectarla. */
     accounts?: InboxAccount[];
 }
@@ -258,11 +275,28 @@ export interface SuggestionSource {
 export interface ChatEvent {
     id: number;
     /** `team_notified` (0.14.0): la IA le avisó al equipo que el cliente concretó algo, sin soltar el chat. */
-    kind: 'handoff' | 'ai_mode' | 'assigned' | 'unassigned' | 'status' | 'team_notified';
+    kind: 'handoff' | 'ai_mode' | 'assigned' | 'unassigned' | 'status' | 'team_notified' | 'action' | 'review_requested';
     at: string;
-    actor: { kind: 'ai' | 'system' | 'user' | 'phone'; name: string | null };
-    /** `what` (team_notified): `sale`, `order_details`, `callback` u `other`. */
-    data: { reason?: string; mode?: string; to?: string; user?: string; what?: string };
+    /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
+    actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
+    /**
+     * `what` (team_notified): `sale`, `order_details`, `callback` u `other`. `action` (0.22.0): la ejecución, el nombre de
+     * la acción, su estado, su clase y el motivo si falló. `review_requested`: el tema y, si es propio, su título.
+     */
+    data: {
+        reason?: string;
+        mode?: string;
+        to?: string;
+        user?: string;
+        what?: string;
+        run?: string;
+        name?: string;
+        status?: string;
+        kind?: string;
+        error?: string | null;
+        topic?: string;
+        title?: string | null;
+    };
 }
 
 /** Si la IA va a responder un chat que espera y a qué hora, o si ahora atiende el equipo (0.8.0). */

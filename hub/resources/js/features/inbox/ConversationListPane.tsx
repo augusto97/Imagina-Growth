@@ -16,6 +16,7 @@ import { formatRelative } from '@/lib/format';
 import { ScoreBadge } from '@/features/agent/ScoreBadge';
 import { RelationshipBadge } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, hasLimits, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
+import { ReviewFilterChip, ReviewRowMarker } from './AiReview';
 import type { ListFilters } from './api';
 import { ChannelIcon } from './ChannelIcon';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
@@ -226,6 +227,11 @@ export function ConversationListPane({
                         </Badge>
                     </p>
                 ) : null}
+                <ReviewFilterChip
+                    active={filters.ai_review === true}
+                    count={counts?.ai_review ?? list.data?.data.filter((x) => x.ai_review).length ?? 0}
+                    onChange={(on) => set({ ai_review: on || undefined })}
+                />
             </div>
             <div ref={listRef} className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
                 {list.isError ? (
@@ -246,7 +252,7 @@ export function ConversationListPane({
                     </div>
                 ) : list.data.data.length === 0 ? (
                     <ListEmpty
-                        filtered={filters.view !== 'all' || filters.intent !== '' || filters.channel !== '' || filters.q.trim() !== ''}
+                        filtered={filters.view !== 'all' || filters.intent !== '' || filters.channel !== '' || filters.q.trim() !== '' || filters.ai_review === true}
                         status={filters.status}
                         onShowAll={() => set({ status: 'all' })}
                         onClear={() => {
@@ -314,6 +320,7 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                             <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('inbox.ai.assistLong')} />
                         )
                     ) : null}
+                    {personal ? null : <ReviewRowMarker c={c} />}
                     <RowViewers id={c.id} />
                     <span className={cn('igr:shrink-0 igr:text-[11px] igr:tabular-nums', unread ? 'igr:font-medium igr:text-primary' : 'igr:text-muted-foreground')}>
                         {formatRelative(c.last_message_at, workspace.locale)}

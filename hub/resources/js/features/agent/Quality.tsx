@@ -28,6 +28,7 @@ import { type StudioSection } from './logic';
 import { useProcedureFromChat } from './proceduresApi';
 import { type ChatScore, type QualityTopic, type TestCaseInput, distributionRows, emptyCase, formatScore, inboxFilterUrl, scoreDelta, topicTrend } from './quality';
 import { useDraftTestFromChat, useExperience, useMergeTopic, useQuality, useQualitySettings, useQualityTrends, useResolveExperience } from './qualityApi';
+import { ApprovalFigures } from './Reviewer';
 import { ScoreBadge } from './ScoreBadge';
 import { SectionHeader, StudioCard } from './Studio';
 import { TestCaseDialog } from './TestCases';
@@ -103,6 +104,8 @@ export function QualitySection({ onGo }: { onGo: (section: StudioSection, part?:
                             <Topics topics={quality.data.topics} canManage={quality.data.can_manage} />
                         </>
                     )}
+                    {/* Las respuestas que esperaron la aprobación de una persona (0.22.0); sin datos, no se ve. */}
+                    <ApprovalFigures days={days} />
                     {quality.data.can_manage ? (
                         <StudioCard title={t('agent.quality.settingsTitle')}>
                             <Switch
