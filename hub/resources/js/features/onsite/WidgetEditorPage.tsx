@@ -14,6 +14,7 @@ import { SegmentedControl } from '@/components/ui/segmented';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { isoToWall, wallToIso } from '@/features/campaigns/time';
 import { errorMessage } from '@/features/contacts/errors';
+import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { useOnsiteOptions, useWidget, useWidgetActions } from './api';
@@ -22,13 +23,14 @@ import { Field, Section } from './editors/fields';
 import { ConsentEditor, CouponEditor } from './editors/OfferEditors';
 import { QuizEditor } from './editors/QuizEditor';
 import { TargetingEditor } from './editors/TargetingEditor';
+import { WebChatEditor } from './editors/WebChatEditor';
 import { KindLabel, StatusBadge } from './labels';
 import { draftFrom, isGift, payload } from './model';
 import { useAudience } from './audience';
 import { describeTargeting, rulesSentence } from './rules';
 import { Preview, type PreviewDevice, type PreviewState } from './Preview';
 import { StatsPanel } from './StatsPanel';
-import type { WidgetDetail, WidgetDraft } from './types';
+import type { OnsiteOptions, WidgetDetail, WidgetDraft } from './types';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 
 export function WidgetEditorPage() {
@@ -66,11 +68,13 @@ function Editor({ widget }: { widget: WidgetDetail }) {
     const [tab, setTab] = useState(widget.status === 'draft' ? 'content' : 'stats');
     const [variant, setVariant] = useState(0);
     const [device, setDevice] = useState<PreviewDevice>('desktop');
-    const [state, setState] = useState<PreviewState>(widget.kind === 'quiz' ? 'quiz' : 'form');
+    // El chat de la web (0.21.0): su propio editor y vista previa, sin consentimiento en un formulario ni cupón.
+    const chat = widget.kind === 'web_chat';
+    const [state, setState] = useState<PreviewState>(widget.kind === 'quiz' ? 'quiz' : chat ? 'chat_open' : 'form');
     const [confirmDelete, setConfirmDelete] = useState(false);
     const audience = useAudience();
     // Sin tienda no hay cupones (los crea WooCommerce): la pestaña solo se ve si el widget ya traía uno.
-    const showCoupon = widget.kind !== 'wa_widget' && (audience.store || widget.kind === 'spin_wheel' || (isGift(draft.coupon_config) && draft.coupon_config.enabled));
+    const showCoupon = widget.kind !== 'wa_widget' && !chat && (audience.store || widget.kind === 'spin_wheel' || (isGift(draft.coupon_config) && draft.coupon_config.enabled));
     const rules = describeTargeting(widget.kind, draft.targeting, t, options.data);
     const dirty = JSON.stringify(payload(draft)) !== JSON.stringify(payload(initial));
     const error = actions.save.error ?? actions.activate.error;
@@ -103,7 +107,9 @@ function Editor({ widget }: { widget: WidgetDetail }) {
               ? ['form', 'step2', 'success']
               : widget.kind === 'wa_widget'
                 ? ['form']
-                : ['form', 'success'];
+                : chat
+                  ? ['chat_open', 'chat_closed']
+                  : ['form', 'success'];
 
     return (
         <>
@@ -172,6 +178,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                     <FieldError message={errorMessage(error, t)} />
                 </div>
             ) : null}
+            {chat ? <OutdatedPlugin options={options.data} siteId={draft.site_id} /> : null}
             <Callout
                 tone="neutral"
                 icon={CalendarClock}
@@ -211,7 +218,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                     <TabsList className="igr:mb-3">
                         <TabsTrigger value="content">{t('onsite.editor.tabs.content')}</TabsTrigger>
                         <TabsTrigger value="targeting">{t('onsite.editor.tabs.targeting')}</TabsTrigger>
-                        {widget.kind !== 'wa_widget' ? <TabsTrigger value="consent">{t('onsite.editor.tabs.consent')}</TabsTrigger> : null}
+                        {widget.kind !== 'wa_widget' && !chat ? <TabsTrigger value="consent">{t('onsite.editor.tabs.consent')}</TabsTrigger> : null}
                         {showCoupon ? (
                             <TabsTrigger value="coupon">{widget.kind === 'spin_wheel' ? t('onsite.editor.tabs.prizes') : t('onsite.editor.tabs.coupon')}</TabsTrigger>
                         ) : null}
@@ -223,7 +230,11 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                         <CardContent className="igr:pt-5">
                             <fieldset disabled={!canManage} className="igr:min-w-0">
                                 <TabsContent value="content" className="igr:pt-0">
-                                    <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} />
+                                    {chat ? (
+                                        <WebChatEditor draft={draft} variant={variant} options={options.data} onChange={setDraft} />
+                                    ) : (
+                                        <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} />
+                                    )}
                                 </TabsContent>
                                 <TabsContent value="targeting" className="igr:pt-0">
                                     <TargetingEditor
@@ -235,12 +246,16 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                         onChange={(targeting) => setDraft({ ...draft, targeting })}
                                     />
                                 </TabsContent>
-                                <TabsContent value="consent" className="igr:pt-0">
-                                    <ConsentEditor draft={draft} options={options.data} onChange={(consent_config) => setDraft({ ...draft, consent_config })} />
-                                </TabsContent>
-                                <TabsContent value="coupon" className="igr:pt-0">
-                                    <CouponEditor kind={widget.kind} coupon={draft.coupon_config} onChange={(coupon_config) => setDraft({ ...draft, coupon_config })} />
-                                </TabsContent>
+                                {!chat ? (
+                                    <>
+                                        <TabsContent value="consent" className="igr:pt-0">
+                                            <ConsentEditor draft={draft} options={options.data} onChange={(consent_config) => setDraft({ ...draft, consent_config })} />
+                                        </TabsContent>
+                                        <TabsContent value="coupon" className="igr:pt-0">
+                                            <CouponEditor kind={widget.kind} coupon={draft.coupon_config} onChange={(coupon_config) => setDraft({ ...draft, coupon_config })} />
+                                        </TabsContent>
+                                    </>
+                                ) : null}
                                 {draft.quiz ? (
                                     <TabsContent value="quiz" className="igr:pt-0">
                                         <QuizEditor quiz={draft.quiz} options={options.data} onChange={(quiz) => setDraft({ ...draft, quiz })} />
@@ -359,12 +374,35 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                             quiz={draft.quiz}
                             options={options.data}
                             device={device}
-                            state={states.includes(state) ? state : 'form'}
+                            state={states.includes(state) ? state : (states[0] ?? 'form')}
                         />
-                        <p className="igr:text-xs igr:text-muted-foreground">{audience.store ? t('onsite.preview.note') : t('onsite.preview.noteServices')}</p>
+                        <p className="igr:text-xs igr:text-muted-foreground">
+                            {chat ? t('onsite.preview.noteChat') : audience.store ? t('onsite.preview.note') : t('onsite.preview.noteServices')}
+                        </p>
                     </aside>
                 ) : null}
             </div>
         </>
+    );
+}
+
+/**
+ * El chat llega con el plugin 0.1.6 (docs/diseno/chat-web.md §3.5): los sitios con uno anterior no lo muestran. Con un
+ * sitio elegido solo cuenta ese; para todos los sitios, cualquiera desactualizado.
+ */
+function OutdatedPlugin({ options, siteId }: { options: OnsiteOptions | undefined; siteId: string | null }) {
+    const { t } = useTranslation();
+    const info = options?.web_chat;
+    const sites = (info?.outdated_sites ?? []).filter((s) => siteId === null || s.id === siteId);
+    if (!info || sites.length === 0) return null;
+    return (
+        <Callout tone="warning" className="igr:mb-4" title={t('onsite.webChat.outdated.title', { version: info.min_plugin })} action={<PluginDownloadButton size="sm" />}>
+            <p>{t('onsite.webChat.outdated.body', { count: sites.length })}</p>
+            <ul className="igr:mt-1 igr:list-disc igr:pl-4">
+                {sites.map((s) => (
+                    <li key={s.id}>{s.plugin_version ? t('onsite.webChat.outdated.site', { name: s.name, version: s.plugin_version }) : t('onsite.webChat.outdated.siteUnknown', { name: s.name })}</li>
+                ))}
+            </ul>
+        </Callout>
     );
 }

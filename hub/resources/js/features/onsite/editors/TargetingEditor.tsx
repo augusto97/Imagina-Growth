@@ -29,6 +29,8 @@ export function TargetingEditor({
     const set = (patch: Partial<Targeting>) => onChange({ ...targeting, ...patch });
     const trigger = targeting.trigger;
     const embedded = kind === 'embedded_form';
+    // El chat de la web está siempre (sin disparador ni límite de veces) y atiende también a quien ya dejó sus datos.
+    const chat = kind === 'web_chat';
 
     return (
         <div className="igr:space-y-5">
@@ -43,7 +45,7 @@ export function TargetingEditor({
                     </ul>
                 </div>
             ) : null}
-            {!embedded ? (
+            {!embedded && !chat ? (
                 <Section title={t('onsite.targeting.trigger.title')} description={t('onsite.targeting.trigger.help')}>
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                         <Field label={t('onsite.targeting.trigger.type')}>
@@ -132,9 +134,11 @@ export function TargetingEditor({
                         )
                     }
                 </Field>
-                <Check checked={targeting.hide_for_subscribers} onChange={(v) => set({ hide_for_subscribers: v })} help={t('onsite.targeting.audience.hideHelp')}>
-                    {t('onsite.targeting.audience.hide')}
-                </Check>
+                {!chat ? (
+                    <Check checked={targeting.hide_for_subscribers} onChange={(v) => set({ hide_for_subscribers: v })} help={t('onsite.targeting.audience.hideHelp')}>
+                        {t('onsite.targeting.audience.hide')}
+                    </Check>
+                ) : null}
                 {store || targeting.referral ? (
                     <Check checked={targeting.referral} onChange={(v) => set({ referral: v })} help={t('onsite.targeting.audience.referralHelp')}>
                         {t('onsite.targeting.audience.referral')}
@@ -142,7 +146,7 @@ export function TargetingEditor({
                 ) : null}
             </Section>
 
-            {!embedded ? (
+            {!embedded && !chat ? (
                 <Section title={t('onsite.targeting.frequency.title')} description={t('onsite.targeting.frequency.help')}>
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                         <Field label={t('onsite.targeting.frequency.maxViews')} help={t('onsite.targeting.frequency.zero')}>

@@ -26,7 +26,7 @@ import { templatesFor, type TemplateObjective } from './templates';
 import type { WidgetKind, WidgetSummary, WidgetTemplate } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
-const KINDS: WidgetKind[] = ['popup', 'embedded_form', 'bar', 'spin_wheel', 'teaser', 'two_step', 'quiz', 'wa_widget', 'referral_welcome'];
+const KINDS: WidgetKind[] = ['popup', 'embedded_form', 'bar', 'spin_wheel', 'teaser', 'two_step', 'quiz', 'wa_widget', 'web_chat', 'referral_welcome'];
 
 /**
  * Popups y formularios (modulos.md M12): lo que consiguió cada widget en 30 días, la galería de plantillas por objetivo

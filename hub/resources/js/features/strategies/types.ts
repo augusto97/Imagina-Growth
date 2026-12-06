@@ -59,7 +59,9 @@ export type StrategyKey =
     | 'services_reactivation'
     | 'cross_sell'
     | 'delivery_check'
-    | 'first_purchase_anniversary';
+    | 'first_purchase_anniversary'
+    // Atiende en tu web con tu agente (0.21.0, docs/diseno/chat-web.md §3.5).
+    | 'web_chat';
 
 export type RequirementKey =
     | 'module'

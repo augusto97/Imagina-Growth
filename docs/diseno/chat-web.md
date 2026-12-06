@@ -124,7 +124,9 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   `agent_name` es el nombre con el que se presenta el agente, o el del negocio.
 - **Versión del plugin:** el paquete `igr-w-chat.js` llega con el plugin **0.1.6**. `widgets.json` no incluye
   `web_chat` para un sitio con un plugin anterior (la versión que informa el sitio), y el editor y la estrategia avisan
-  «Actualiza el plugin del sitio a la 0.1.6».
+  «Actualiza el plugin del sitio a la 0.1.6». Para el editor, `GET onsite/options` trae
+  `"web_chat": { "min_plugin": "0.1.6", "outdated_sites": [{ "id", "name", "plugin_version" | null }] }` (los sitios
+  conectados con un plugin anterior; el editor solo cuenta el sitio del widget si tiene uno).
 - `StrategyRegistry`: `web_chat` («Atiende en tu web con tu agente»), grupo `attention`, `both`, requisitos: un sitio
   conectado y la bandeja; recomendado con el agente prendido (sin agente, responde el equipo). Activar crea el widget
   desde la plantilla y lo prende; pausar lo pausa. Bloque nuevo en `PendingSteps` con la pantalla `onsite` (el plugin

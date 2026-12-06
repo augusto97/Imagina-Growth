@@ -1,6 +1,7 @@
 /* Tipos de «En el sitio» (M12): espejo de WidgetPresenter y WidgetStats en el hub. */
 
-export type WidgetKind = 'popup' | 'embedded_form' | 'bar' | 'spin_wheel' | 'teaser' | 'two_step' | 'quiz' | 'wa_widget' | 'referral_welcome';
+/** `web_chat` (0.21.0, docs/diseno/chat-web.md §3.5): el chat de la web con el mismo agente de la bandeja. */
+export type WidgetKind = 'popup' | 'embedded_form' | 'bar' | 'spin_wheel' | 'teaser' | 'two_step' | 'quiz' | 'wa_widget' | 'referral_welcome' | 'web_chat';
 export type WidgetStatus = 'draft' | 'active' | 'paused' | 'archived';
 export type TriggerType = 'exit_intent' | 'time' | 'scroll' | 'immediate' | 'click';
 export type FieldKey = 'email' | 'phone' | 'first_name' | 'last_name';
@@ -21,8 +22,10 @@ export interface WidgetTheme {
     accent_text: string;
 }
 
+/** El chat de la web no usa `theme`: trae solo `color` (el de la burbuja y la cabecera) y `position` (`right`|`left`). */
 export interface WidgetDesign {
     position?: string;
+    color?: string;
     layout?: 'image_left' | 'image_top' | 'text_only';
     display?: 'popup' | 'embedded';
     image_url?: string | null;
@@ -52,6 +55,20 @@ export interface WidgetContent {
     wa?: { number: string; text: string };
     url?: string;
     teaser?: string;
+    /** Chat de la web (0.21.0): textos, «Seguir por WhatsApp» y la apertura cuando duda. Sin campos, cupón ni éxito. */
+    subtitle?: string;
+    greeting?: string;
+    placeholder?: string;
+    whatsapp?: boolean;
+    proactive?: ChatProactive;
+}
+
+/** La apertura cuando duda del chat de la web: un globo sobre la burbuja a los `delay` s, una vez por sesión. */
+export interface ChatProactive {
+    enabled: boolean;
+    delay: number;
+    page_types: string[];
+    text: string;
 }
 
 export interface WidgetVariant {
@@ -199,6 +216,8 @@ export interface OnsiteOptions {
     categories: { id: string; name: string }[];
     brands: string[];
     workspace: { currency: string; country: string; timezone: string };
+    /** El chat de la web llega con el plugin `min_plugin`: los sitios conectados con uno anterior no lo muestran (0.21.0). */
+    web_chat?: { min_plugin: string; outdated_sites: { id: string; name: string; plugin_version: string | null }[] };
 }
 
 export interface AbResult {

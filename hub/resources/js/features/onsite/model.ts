@@ -1,4 +1,4 @@
-import type { ConsentChannel, CouponConfig, Gift, OnsiteOptions, Prize, ProductRule, Quiz, QuizQuestion, WidgetDetail, WidgetDraft, WidgetField, WidgetVariant } from './types';
+import type { ChatProactive, ConsentChannel, CouponConfig, Gift, OnsiteOptions, Prize, ProductRule, Quiz, QuizQuestion, WidgetContent, WidgetDetail, WidgetDraft, WidgetField, WidgetVariant } from './types';
 
 /* Lógica pura del constructor de widgets (probada en onsite.test.ts). */
 
@@ -125,7 +125,35 @@ export function slugKey(label: string, fallback: string): string {
     return slug !== '' ? slug : fallback;
 }
 
-/** Quita lo que el hub no acepta antes de guardar (p. ej. el tipo de campo, que pone el hub). */
+/** Quita lo que el hub no acepta antes de guardar (p. ej. el tipo de campo, que pone el hub). El chat de la web no tiene campos. */
 export function payload(draft: WidgetDraft): WidgetDraft {
-    return { ...draft, variants: draft.variants.map((v) => ({ ...v, content: { ...v.content, fields: v.content.fields.map(({ key, required, label }) => ({ key, required, label })) } })) };
+    return {
+        ...draft,
+        variants: draft.variants.map((v) =>
+            Array.isArray(v.content.fields) ? { ...v, content: { ...v.content, fields: v.content.fields.map(({ key, required, label }) => ({ key, required, label })) } } : v,
+        ),
+    };
+}
+
+/** Color de la marca del chat de la web (#rrggbb); uno que no es válido vuelve al índigo de siempre, como en el navegador. */
+export const CHAT_COLOR = '#4F46E5';
+
+export function chatColor(design: { color?: string }): string {
+    return typeof design.color === 'string' && /^#[0-9a-f]{6}$/i.test(design.color) ? design.color : CHAT_COLOR;
+}
+
+/** Texto blanco sobre el color del chat si contrasta 4,5:1 (WCAG AA); si no, casi negro. Igual que `tracker/widgets/chat.ts`. */
+export function chatTextColor(hex: string): '#ffffff' | '#111827' {
+    const channel = (i: number) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    const lum = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+    return 1.05 / (lum + 0.05) >= 4.5 ? '#ffffff' : '#111827';
+}
+
+/** La apertura cuando duda con los valores de siempre (30 s en la ficha de producto y el carrito). */
+export function chatProactive(content: WidgetContent): ChatProactive {
+    const p = content.proactive;
+    return { enabled: p?.enabled ?? false, delay: p?.delay ?? 30, page_types: p?.page_types ?? ['product', 'cart'], text: p?.text ?? '' };
 }

@@ -4,9 +4,12 @@ import type { WidgetTemplate } from './types';
 
 export type TemplateObjective = WidgetTemplate['objective'];
 
-/** Orden de la galería: lo que más rinde primero. Un negocio sin tienda empieza por el contacto y WhatsApp. */
-const STORE_ORDER = ['whatsapp_coupon', 'exit_coupon', 'spin_wheel', 'product_quiz', 'survey', 'two_step', 'newsletter', 'wa_button', 'shipping_bar'];
-const SERVICES_ORDER = ['contact_form', 'wa_button', 'callback', 'exit_info'];
+/**
+ * Orden de la galería: lo que más rinde primero. Un negocio sin tienda empieza por el contacto, el chat con su agente y
+ * WhatsApp. El chat de la web (`web_chat`, 0.21.0) va después del cupón por WhatsApp en una tienda.
+ */
+const STORE_ORDER = ['whatsapp_coupon', 'web_chat', 'exit_coupon', 'spin_wheel', 'product_quiz', 'survey', 'two_step', 'newsletter', 'wa_button', 'shipping_bar'];
+const SERVICES_ORDER = ['contact_form', 'web_chat', 'wa_button', 'callback', 'exit_info'];
 
 /**
  * Las plantillas que aplican: una tienda ve las suyas (con cupón, quiz y catálogo) y las de los dos; un negocio sin tienda,
