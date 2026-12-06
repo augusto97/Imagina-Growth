@@ -110,6 +110,9 @@ y el botón que lo resuelve («Ver plantillas»). Se ven dos; el resto, con «Ve
   bloque prendido (canal caído, plantilla rechazada, web desconectada, IA apagada, el envío a los anuncios con error,
   con su arreglo), un requisito que falta (los obligatorios primero) o un flujo de apoyo que no se pudo prender, con lo
   que le falta. Lo que frena va antes que lo que conviene.
+- **No repite lo que la pantalla ya avisa** (`PendingSteps::SELF_EXPLAINED`): el estudio del agente ya dice «El agente
+  no puede responder todavía» cuando la IA no está disponible, así que arriba no sale otra vez y pasa al paso
+  siguiente, si hay. Una pantalla que gane su propio aviso suma ahí sus códigos.
 - **Qué pantalla:** las herramientas de cada bloque (`NavTools::BLOCK_TOOLS`) más las de otras secciones (el agente,
   anuncios, la agenda, los leads). La bandeja es un lienzo y no monta el aviso: lo de la asignación sale también en el
   estudio del agente. La lista de pantallas es la misma en `PendingSteps::screens()` y en el tipo `PendingScreen` de la

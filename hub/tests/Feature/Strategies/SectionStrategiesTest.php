@@ -162,3 +162,15 @@ it('las pantallas con paso pendiente son las de la SPA (PendingScreen en feature
         ->and(PendingSteps::screensOf(StrategyRegistry::find('inbox_assignment')))->toBe(['inbox', 'agent'])
         ->and(PendingSteps::screensOf(StrategyRegistry::find('abandoned_cart')))->toBe(['flows']);
 });
+
+it('en el estudio del agente no repite que la IA no está disponible: la página ya lo avisa', function () {
+    $this->channel('whatsapp');
+    sectionActivate($this, 'ai_sales_agent');
+    FakeAiGateway::install()->enabled = false;
+
+    // La estrategia sí tiene el problema (en Estrategias se ve), pero el estudio ya muestra «El agente no puede responder
+    // todavía»: arriba no sale otra vez.
+    $catalog = $this->actingAs($this->owner)->getJson($this->strategies('/ai_sales_agent'))->assertOk()->json();
+    expect(json_encode($catalog))->toContain('ai_unavailable');
+    expect(collect(pendingSteps($this, 'agent'))->pluck('code')->all())->not->toContain('ai_unavailable')->not->toContain('ai');
+});

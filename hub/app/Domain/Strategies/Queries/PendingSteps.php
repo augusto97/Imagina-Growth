@@ -45,6 +45,14 @@ final class PendingSteps
         'qualification' => ['leads'],
     ];
 
+    /**
+     * Lo que una pantalla ya explica con su propio aviso: arriba no se repite y sale el paso siguiente, si hay. El
+     * estudio del agente avisa «El agente no puede responder todavía» cuando la IA no está disponible.
+     */
+    private const SELF_EXPLAINED = [
+        'agent' => ['ai_unavailable', 'ai'],
+    ];
+
     /** Dónde se arregla cada problema (ruta relativa a /w/:ws). */
     public const FIXES = [
         'channel_down' => 'canales',
@@ -104,7 +112,7 @@ final class PendingSteps
             if (! in_array($eval['status'], ['active', 'attention'], true)) {
                 continue;
             }
-            $step = $this->firstStep($definition, $ctx, $eval);
+            $step = $this->firstStep($definition, $ctx, $eval, self::SELF_EXPLAINED[$screen] ?? []);
             if ($step !== null) {
                 $out[] = ['strategy' => $definition->key, 'name' => $this->catalog->texts($definition->key, $ctx)['name']] + $step;
             }
@@ -117,18 +125,19 @@ final class PendingSteps
 
     /**
      * @param  array{status: string, state: BlockState, requirements: list<Requirement>, missing_modules: list<string>}  $eval
+     * @param  list<string>  $skip  lo que la pantalla ya explica (`SELF_EXPLAINED`)
      * @return array{kind: string, code: string, title: string, action: string|null, to: string|null, tone: string}|null
      */
-    private function firstStep(StrategyDefinition $definition, StrategyContext $ctx, array $eval): ?array
+    private function firstStep(StrategyDefinition $definition, StrategyContext $ctx, array $eval, array $skip): ?array
     {
-        $problem = $eval['state']->problems[0] ?? null;
+        $problem = array_values(array_diff($eval['state']->problems, $skip))[0] ?? null;
         if ($problem !== null) {
             return [
                 'kind' => 'problem', 'code' => $problem, 'title' => __('strategies.problems.'.$problem),
                 'action' => __('strategies.pending.fix.'.$problem), 'to' => self::FIXES[$problem] ?? null, 'tone' => 'warning',
             ];
         }
-        $missing = array_values(array_filter($eval['requirements'], fn (Requirement $r) => ! $r->met && $r->key !== 'module'));
+        $missing = array_values(array_filter($eval['requirements'], fn (Requirement $r) => ! $r->met && $r->key !== 'module' && ! in_array($r->key, $skip, true)));
         usort($missing, fn (Requirement $a, Requirement $b) => (int) $b->required <=> (int) $a->required);
         if (($requirement = $missing[0] ?? null) !== null) {
             return self::fromRequirement('requirement', $requirement, null);
