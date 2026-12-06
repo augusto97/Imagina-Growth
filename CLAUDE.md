@@ -151,7 +151,7 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **0.21.0 Chat en la web:** el mismo agente atiende en el sitio y la conversación entra a la bandeja como el canal «Web» (`docs/diseno/chat-web.md`).
 - **0.22.0 Acciones y revisor:** acciones propias hacia los sistemas del cliente con confirmación, y aprobación de una persona en temas delicados (`docs/diseno/acciones-revisor.md`).
 - **0.23.0 Varios agentes por función:** ventas, soporte y cobranza con reglas de a quién va cada chat (`docs/diseno/varios-agentes.md`).
-- **0.24.0 Voz:** respuestas en nota de voz con voz sintetizada local.
+- **0.24.0 Voz:** respuestas en nota de voz con voz sintetizada local (`docs/diseno/voz.md`).
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---
