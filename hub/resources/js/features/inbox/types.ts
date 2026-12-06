@@ -99,9 +99,53 @@ export interface ChatMessage {
     contacts?: SharedContact[] | null;
     /** Emoji con el que el cliente reaccionó a este mensaje (0.10.2). */
     reaction?: string | null;
+    /** La nota de voz en texto (0.16.0): `pending` mientras se transcribe, `failed` con el motivo. */
+    transcript?: MediaTranscript | null;
+    /** Lo que la IA ve en la foto o el PDF (0.16.0); en un comprobante, lo visible y siempre sin verificar. */
+    vision?: MediaVision | null;
+    /** Un enlace para comprar o pagar que salió por el chat (0.16.0): enviado, abierto o pagado. */
+    sell?: SellInfo | null;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;
+}
+
+/** Por qué no se entendió un audio, una foto o un PDF (`MediaUnderstanding::REASONS` del hub). */
+export type MediaReason = 'download' | 'too_long' | 'too_large' | 'limit' | 'unavailable' | 'provider' | 'empty' | 'unsupported' | 'off';
+
+export type MediaState = 'pending' | 'done' | 'failed';
+
+export interface MediaTranscript {
+    status: MediaState;
+    reason?: MediaReason;
+    text?: string;
+    language?: string;
+    duration?: number;
+    provider?: string;
+}
+
+export type VisionKind = 'product_photo' | 'payment_receipt' | 'screenshot' | 'document' | 'other';
+
+/** Lo visible de un comprobante: el monto normalizado («85000.00») y lo demás como se lee. */
+export interface ReceiptInfo {
+    amount?: string;
+    currency?: string;
+    reference?: string;
+    date?: string;
+    bank?: string;
+}
+
+export interface MediaVision {
+    status: MediaState;
+    reason?: MediaReason;
+    kind?: VisionKind;
+    description?: string;
+    receipt?: ReceiptInfo | null;
+}
+
+export interface SellInfo {
+    kind: 'cart' | 'payment' | 'pending_payment';
+    status: 'sent' | 'opened' | 'paid';
 }
 
 export interface SharedLocation {
@@ -159,7 +203,37 @@ export interface ConversationNote {
     author: string | null;
     /** La dejó la IA al pasar el chat a una persona (el resumen para el equipo). */
     by_ai?: boolean;
+    /** Instrucción para la IA en este chat (0.16.0); `active` mientras no la quiten ni se cierre el chat. */
+    for_ai?: boolean;
+    active?: boolean;
     at: string | null;
+}
+
+/** Una instrucción para la IA que rige en el chat (0.16.0): la sigue antes que las generales, sin romper sus reglas. */
+export interface AiInstruction {
+    id: string;
+    body: string;
+    author: string | null;
+    at: string | null;
+}
+
+/** Por qué la IA no respondió el último mensaje del cliente (`AiNoReply` del hub, 0.16.0). */
+export type NoReplyReason =
+    | 'no_balance'
+    | 'ai_disabled'
+    | 'provider'
+    | 'unreadable'
+    | 'blocked'
+    | 'not_customer'
+    | 'team_hours'
+    | 'understanding'
+    | 'window_closed'
+    | 'unknown';
+
+/** Lo que leyó la IA de la biblioteca para sugerir («Según: …»). */
+export interface SuggestionSource {
+    id: string;
+    title: string;
 }
 
 /** La historia del chat entre los mensajes (0.8.0): traspasos, pausas de la IA, asignaciones, cierres. */
@@ -177,6 +251,8 @@ export interface ChatEvent {
 export interface AiStatus {
     reply_at: string | null;
     team_hours: boolean;
+    /** «La IA no respondió» (0.16.0): el motivo y desde cuándo espera el cliente. */
+    no_reply?: { reason: NoReplyReason; since: string } | null;
 }
 
 /** El número de la conversación y lo que puede mandar (ChannelCapabilities del hub). */
@@ -200,9 +276,20 @@ export interface ConversationDetail extends ConversationSummary {
     /** Lo que la IA le dejó al equipo al pasarle el chat. */
     handoff_summary?: string | null;
     ai_status?: AiStatus;
-    /** La respuesta que sugiere la IA para el último mensaje, si nadie lo respondió todavía. */
-    ai_suggestion?: { id: string; text: string; flagged: boolean } | null;
+    /** La respuesta que sugiere la IA para el último mensaje, si nadie lo respondió todavía; `sources`: lo que leyó. */
+    ai_suggestion?: AiSuggestion | null;
+    /** Las instrucciones para la IA que rigen en este chat (0.16.0). */
+    ai_instructions?: AiInstruction[];
     events?: ChatEvent[];
+}
+
+export interface AiSuggestion {
+    id: string;
+    text: string;
+    flagged: boolean;
+    sources?: SuggestionSource[];
+    /** El mensaje del cliente al que responde. */
+    message_id?: string;
 }
 
 export interface ContactPanelData {
@@ -226,6 +313,8 @@ export interface ContactPanelData {
         total: string;
         currency: string | null;
         created_at: string | null;
+        /** Pendiente de pago con su enlace de la tienda (0.16.0): se puede «Enviar enlace de pago». */
+        can_pay?: boolean;
     }[];
     cart: {
         status: string;
@@ -272,7 +361,7 @@ export interface PanelLead {
     can_open: boolean;
 }
 
-export type SendType = 'text' | 'template' | 'product' | 'cart_link' | 'payment_link' | 'coupon' | 'media';
+export type SendType = 'text' | 'template' | 'product' | 'cart_link' | 'payment_link' | 'pending_payment' | 'coupon' | 'media';
 
 export interface SendBody {
     type: SendType;
@@ -288,6 +377,10 @@ export interface SendBody {
     days?: number;
     /** `media`: el archivo subido antes (`InboxUpload.id`); `text` va como pie. */
     upload_id?: string;
+    /** `pending_payment` (0.16.0): el pedido pendiente cuyo enlace de pago se manda. */
+    order_id?: string;
+    /** «Responder yo» (0.16.0): la respuesta del equipo no pausa la IA en este chat. */
+    keep_ai?: boolean;
 }
 
 export interface SendResult {

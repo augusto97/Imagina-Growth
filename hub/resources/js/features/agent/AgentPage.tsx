@@ -654,6 +654,26 @@ export function NotifySection({
                     </div>
                 </fieldset>
             ) : null}
+            <fieldset className="igr:space-y-2">
+                <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.notify.media')}</legend>
+                <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
+                    {(['ask', 'handoff'] as const).map((choice) => (
+                        <label key={choice} className={card((rules.unreadable_media ?? 'ask') === choice)}>
+                            <input
+                                type="radio"
+                                name="agent-media"
+                                checked={(rules.unreadable_media ?? 'ask') === choice}
+                                onChange={() => onChange({ unreadable_media: choice })}
+                                className="igr:mt-0.5 igr:accent-primary"
+                            />
+                            <span className="igr:min-w-0">
+                                <span className="igr:block igr:text-support igr:font-medium">{t(`agent.notify.mediaChoices.${choice}`)}</span>
+                                <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(`agent.notify.mediaHelp.${choice}`)}</span>
+                            </span>
+                        </label>
+                    ))}
+                </div>
+            </fieldset>
             <p className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">
                 <BellRing className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
                 {t('agent.notify.where')}

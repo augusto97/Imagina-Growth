@@ -1,4 +1,4 @@
-import { FileText, Lock, MessageSquareText, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X, Zap } from 'lucide-react';
+import { Bot, FileText, Lock, MessageSquareText, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X, Zap } from 'lucide-react';
 import { type ClipboardEvent, type DragEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { SuggestionSources } from './AiChatExtras';
 import { useConversationActions, useInboxTemplates, useQuickReplies } from './api';
 import { EMOJI_GROUPS, insertAt } from './emoji';
 import {
@@ -29,7 +30,8 @@ import {
 } from './lib';
 import { useChatPrefs } from './prefs';
 import { CouponDialog, ProductDialog, TemplateDialog } from './SellDialogs';
-import type { ConversationDetail, InboxUpload, SendBody, SendResult } from './types';
+import type { AiSuggestion, ConversationDetail, InboxUpload, SendBody, SendResult } from './types';
+import { INSTRUCTION_MAX, instructionLeft } from './understanding';
 
 type Dialog = 'template' | 'product' | 'coupon' | null;
 
@@ -46,8 +48,22 @@ interface Pending {
  * es lo único que se puede enviar, y se ofrecen a la vista), sugerencia de la IA y, si vende en línea, producto, carrito
  * o enlace de pago y cupón. En Messenger, pasadas 24 h, solo una persona escribe (HUMAN_AGENT). Enter envía o hace una
  * línea nueva según «Avisos y apariencia».
+ *
+ * 0.16.0: en «Nota interna», «Para la IA» deja una instrucción que la IA sigue en este chat (hasta 500 caracteres, hasta
+ * que la quiten o se cierre); con la IA atendiendo, «La IA sigue» responde sin pausarla («Responder yo»); la sugerencia
+ * dice en qué se basó («Según: …») y puede venir de «Sugerir respuesta» sobre un mensaje (`picked`).
  */
-export function Composer({ c }: { c: ConversationDetail }) {
+export function Composer({
+    c,
+    agentOn = false,
+    picked = null,
+    onPickedDone,
+}: {
+    c: ConversationDetail;
+    agentOn?: boolean;
+    picked?: AiSuggestion | null;
+    onPickedDone?: () => void;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageInbox');
@@ -65,6 +81,9 @@ export function Composer({ c }: { c: ConversationDetail }) {
         latestText.current = text;
     }, [text]);
     const [note, setNote] = useState(false);
+    // Instrucción para la IA (una nota que la IA lee) y responder sin pausar la IA (0.16.0).
+    const [forAi, setForAi] = useState(false);
+    const [keepAi, setKeepAi] = useState(false);
     const [dialog, setDialog] = useState<Dialog>(null);
     const [templateId, setTemplateId] = useState<string | null>(null);
     const [highlight, setHighlight] = useState(0);
@@ -74,13 +93,18 @@ export function Composer({ c }: { c: ConversationDetail }) {
     const fileRef = useRef<HTMLInputElement>(null);
     // La sugerencia de la IA que se descartó (por su id): no vuelve a aparecer para ese mensaje.
     const [dismissed, setDismissed] = useState<string | null>(null);
-    const suggestion = c.ai_suggestion && c.ai_suggestion.id !== dismissed ? c.ai_suggestion : null;
+    const suggestion = picked ?? (c.ai_suggestion && c.ai_suggestion.id !== dismissed ? c.ai_suggestion : null);
+    const doneWith = (s: AiSuggestion) => (picked && s.id === picked.id ? onPickedDone?.() : setDismissed(s.id));
     const mode = composerMode(c);
     const open = mode === 'free';
     const canType = note || mode === 'free' || mode === 'human';
     const store = sellsOnline(workspace);
     const mediaTypes = c.account?.media_types ?? [];
     const canAttach = !note && open && mediaTypes.length > 0;
+    const instruction = note && forAi && agentOn;
+    const left = instruction ? instructionLeft(text) : INSTRUCTION_MAX;
+    // «La IA sigue» solo tiene sentido si la IA está respondiendo sola en este chat.
+    const offerKeepAi = agentOn && c.ai_mode === 'auto' && !note;
     // Fuera de la ventana de WhatsApp lo único que se puede enviar es una plantilla: se muestran sin abrir nada.
     const templates = useInboxTemplates(workspace.id, mode === 'template' && !note);
     const help = note ? null : mode === 'human' ? 'humanAgentHelp' : mode === 'none' ? `closedHelp_${c.channel}` : null;
@@ -138,7 +162,7 @@ export function Composer({ c }: { c: ConversationDetail }) {
 
     const send = (body: Omit<SendBody, 'client_id'>, onDone?: () => void, onFail?: () => void) => {
         actions.send.mutate(
-            { ...body, client_id: newClientId() },
+            { ...body, client_id: newClientId(), ...(offerKeepAi && keepAi ? { keep_ai: true } : {}) },
             {
                 onSuccess: () => onDone?.(),
                 onError: (e) => {
@@ -152,11 +176,11 @@ export function Composer({ c }: { c: ConversationDetail }) {
     const submit = () => {
         const value = text.trim();
         if (note) {
-            if (value === '') return;
-            actions.note.mutate(value, {
+            if (value === '' || left < 0) return;
+            actions.note.mutate(instruction ? { body: value, for_ai: true } : value, {
                 onSuccess: () => {
                     setText('');
-                    toast.success(t('inbox.notes.saved'));
+                    toast.success(t(instruction ? 'inbox.instructions.saved' : 'inbox.notes.saved'));
                 },
                 onError: (e) => toast.error(errorMessage(e, t)),
             });
@@ -214,10 +238,32 @@ export function Composer({ c }: { c: ConversationDetail }) {
         <div className="igr:flex igr:items-center igr:gap-1 igr:px-1.5 igr:pt-1.5" role="tablist" aria-label={t('inbox.composer.modeLabel')}>
             <ModeTab active={!note} onClick={() => setNote(false)} icon={MessageSquareText} label={t('inbox.composer.reply')} />
             <ModeTab active={note} onClick={() => setNote(true)} icon={StickyNote} label={t('inbox.composer.note')} tone="note" />
+            {note && agentOn ? (
+                <button
+                    type="button"
+                    aria-pressed={forAi}
+                    onClick={() => setForAi((v) => !v)}
+                    title={t('inbox.instructions.toggleHelp')}
+                    className={cn(
+                        'igr:ml-1 igr:inline-flex igr:h-6 igr:items-center igr:gap-1 igr:rounded-full igr:border igr:px-2 igr:text-[11px] igr:font-medium igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                        forAi
+                            ? 'igr:border-violet-300 igr:bg-violet-100 igr:text-violet-900 igr:dark:border-violet-400/40 igr:dark:bg-violet-400/15 igr:dark:text-violet-100'
+                            : 'igr:border-border igr:text-muted-foreground igr:hover:bg-muted',
+                    )}
+                >
+                    <Sparkles className="igr:size-3" aria-hidden />
+                    {t('inbox.instructions.toggle')}
+                </button>
+            ) : null}
             {note ? (
-                <span className="igr:ml-1 igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:truncate igr:text-[11px] igr:text-amber-700 igr:dark:text-amber-300">
+                <span
+                    className={cn(
+                        'igr:ml-1 igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:truncate igr:text-[11px]',
+                        instruction ? 'igr:text-violet-700 igr:dark:text-violet-300' : 'igr:text-amber-700 igr:dark:text-amber-300',
+                    )}
+                >
                     <Lock className="igr:size-3" aria-hidden />
-                    {t('inbox.composer.noteHelp')}
+                    {t(instruction ? 'inbox.instructions.help' : 'inbox.composer.noteHelp')}
                 </span>
             ) : null}
         </div>
@@ -269,7 +315,7 @@ export function Composer({ c }: { c: ConversationDetail }) {
         );
     }
 
-    const canSend = canType && !busy && !actions.upload.isPending && (text.trim() !== '' || (!note && pending !== null));
+    const canSend = canType && !busy && !actions.upload.isPending && left >= 0 && (text.trim() !== '' || (!note && pending !== null));
 
     return (
         <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-2 igr:pb-3 igr:md:px-4">
@@ -286,9 +332,10 @@ export function Composer({ c }: { c: ConversationDetail }) {
                         {suggestion.flagged ? <span className="igr:font-normal igr:text-warning">· {t('inbox.composer.suggestionFlagged')}</span> : null}
                     </p>
                     <p className="igr:text-[13px] igr:leading-5 igr:whitespace-pre-wrap igr:text-foreground">{suggestion.text}</p>
+                    <SuggestionSources sources={suggestion.sources} />
                     <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-1.5">
                         {suggestion.flagged ? null : (
-                            <Button size="sm" loading={actions.send.isPending} onClick={() => send({ type: 'text', text: suggestion.text }, () => setDismissed(suggestion.id))}>
+                            <Button size="sm" loading={actions.send.isPending} onClick={() => send({ type: 'text', text: suggestion.text }, () => doneWith(suggestion))}>
                                 <Send aria-hidden />
                                 {t('inbox.composer.suggestionSend')}
                             </Button>
@@ -298,13 +345,13 @@ export function Composer({ c }: { c: ConversationDetail }) {
                             variant="outline"
                             onClick={() => {
                                 setText(suggestion.text);
-                                setDismissed(suggestion.id);
+                                doneWith(suggestion);
                             }}
                         >
                             <Pencil aria-hidden />
                             {t('inbox.composer.suggestionEdit')}
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setDismissed(suggestion.id)}>
+                        <Button size="sm" variant="ghost" onClick={() => doneWith(suggestion)}>
                             <X aria-hidden />
                             {t('inbox.composer.suggestionDismiss')}
                         </Button>
@@ -314,7 +361,11 @@ export function Composer({ c }: { c: ConversationDetail }) {
             <div
                 className={cn(
                     'igr:relative igr:rounded-xl igr:border igr:transition-shadow igr:focus-within:ring-2',
-                    note ? 'igr:border-amber-300/70 igr:bg-amber-50/70 igr:focus-within:ring-amber-400/50 igr:dark:border-amber-400/30 igr:dark:bg-amber-400/5' : 'igr:border-input igr:bg-background igr:focus-within:ring-ring/60',
+                    instruction
+                        ? 'igr:border-violet-300/70 igr:bg-violet-50/70 igr:focus-within:ring-violet-400/50 igr:dark:border-violet-400/30 igr:dark:bg-violet-400/5'
+                        : note
+                          ? 'igr:border-amber-300/70 igr:bg-amber-50/70 igr:focus-within:ring-amber-400/50 igr:dark:border-amber-400/30 igr:dark:bg-amber-400/5'
+                          : 'igr:border-input igr:bg-background igr:focus-within:ring-ring/60',
                     dragging && 'igr:ring-2 igr:ring-primary',
                 )}
                 onDragOver={(e) => {
@@ -358,7 +409,7 @@ export function Composer({ c }: { c: ConversationDetail }) {
                 {pending && !note ? <PendingFile pending={pending} onRemove={clearPending} /> : null}
                 {actions.upload.isPending ? <p className="igr:px-3 igr:pt-2 igr:text-xs igr:text-muted-foreground">{t('inbox.composer.uploading')}</p> : null}
                 <label htmlFor={`inbox-composer-${c.id}`} className="igr:sr-only">
-                    {note ? t('inbox.notes.add') : t('inbox.composer.label')}
+                    {instruction ? t('inbox.instructions.label') : note ? t('inbox.notes.add') : t('inbox.composer.label')}
                 </label>
                 <textarea
                     ref={textRef}
@@ -366,7 +417,8 @@ export function Composer({ c }: { c: ConversationDetail }) {
                     rows={1}
                     disabled={!canType}
                     className="igr:block igr:max-h-48 igr:min-h-11 igr:w-full igr:resize-none igr:bg-transparent igr:px-3 igr:pt-2 igr:pb-1 igr:text-[13.5px] igr:outline-none igr:[field-sizing:content] igr:disabled:opacity-60"
-                    placeholder={note ? t('inbox.notes.placeholder') : canType ? (pending ? t('inbox.composer.captionPlaceholder') : t('inbox.composer.placeholder')) : t('inbox.composer.placeholderNone')}
+                    aria-describedby={instruction ? `inbox-composer-left-${c.id}` : undefined}
+                    placeholder={instruction ? t('inbox.instructions.placeholder') : note ? t('inbox.notes.placeholder') : canType ? (pending ? t('inbox.composer.captionPlaceholder') : t('inbox.composer.placeholder')) : t('inbox.composer.placeholderNone')}
                     value={text}
                     onPaste={onPaste}
                     onChange={(e) => {
@@ -468,10 +520,30 @@ export function Composer({ c }: { c: ConversationDetail }) {
                         </>
                     ) : null}
                     <span className="igr:flex-1" />
+                    {instruction ? (
+                        <span id={`inbox-composer-left-${c.id}`} className={cn('igr:px-1 igr:text-[11px] igr:tabular-nums', left < 0 ? 'igr:font-medium igr:text-destructive' : 'igr:text-muted-foreground')} aria-live="polite">
+                            {t('inbox.instructions.left', { count: left })}
+                        </span>
+                    ) : null}
+                    {offerKeepAi ? (
+                        <button
+                            type="button"
+                            aria-pressed={keepAi}
+                            onClick={() => setKeepAi((v) => !v)}
+                            title={t('inbox.composer.keepAiHelp')}
+                            className={cn(
+                                'igr:inline-flex igr:h-7 igr:items-center igr:gap-1 igr:rounded-full igr:border igr:px-2 igr:text-[11px] igr:font-medium igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                keepAi ? 'igr:border-primary/40 igr:bg-brand-soft igr:text-primary' : 'igr:border-border igr:text-muted-foreground igr:hover:bg-muted',
+                            )}
+                        >
+                            <Bot className="igr:size-3.5" aria-hidden />
+                            {t('inbox.composer.keepAi')}
+                        </button>
+                    ) : null}
                     <span className="igr:hidden igr:text-[11px] igr:text-muted-foreground igr:min-[1800px]:inline">{enterSends ? t('inbox.composer.hint') : t('inbox.composer.hintCtrl')}</span>
                     <Button size="sm" variant={note ? 'outline' : 'default'} disabled={!canSend} loading={busy} onClick={submit}>
-                        {note ? <StickyNote aria-hidden /> : <Send aria-hidden />}
-                        {note ? t('inbox.notes.add') : t('inbox.composer.send')}
+                        {instruction ? <Sparkles aria-hidden /> : note ? <StickyNote aria-hidden /> : <Send aria-hidden />}
+                        {instruction ? t('inbox.instructions.save') : note ? t('inbox.notes.add') : t('inbox.composer.send')}
                     </Button>
                 </div>
             </div>
