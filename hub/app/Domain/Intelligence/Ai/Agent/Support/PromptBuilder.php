@@ -23,7 +23,7 @@ use App\Domain\Workspaces\Models\Workspace;
  */
 final class PromptBuilder
 {
-    private const PROFILE_LABELS = [
+    public const PROFILE_LABELS = [
         'about' => 'Qué hace el negocio', 'offer' => 'Servicios y productos principales', 'shipping' => 'Envíos y cobertura',
         'hours' => 'Horarios de atención', 'contact' => 'Contacto y ubicación', 'payment_methods' => 'Medios de pago',
         'returns' => 'Cambios, devoluciones y garantías', 'faq' => 'Preguntas frecuentes', 'other' => 'Otras políticas',
@@ -86,15 +86,17 @@ final class PromptBuilder
             $profileText .= '## '.self::PROFILE_LABELS[$key]."\n".$text."\n\n";
         }
         $profileText = $profileText !== '' ? rtrim($profileText) : '(El negocio todavía no llenó su ficha: usa tus herramientas y, si no tienes el dato, dilo.)';
-        $rules = (array) ($settings->discount_rules ?? []);
+        $discountRules = (array) ($settings->discount_rules ?? []);
         // Las reglas dependen de lo que el negocio le deja hacer (habilidades, 0.10.0): sin la herramienta, no se nombra.
         $has = fn (string $tool): bool => $tools === [] || in_array($tool, $tools, true);
         $cart = $has('create_cart_link');
-        $discount = $cart && ! empty($rules['enabled']) && trim((string) ($rules['coupon_code'] ?? '')) !== ''
-            ? 'El único descuento que puedes ofrecer es: '.trim((string) ($rules['description'] ?? 'el cupón autorizado')).'. Se aplica con create_cart_link (apply_discount); no dictes el código ni prometas otro.'
+        $discount = $cart && ! empty($discountRules['enabled']) && trim((string) ($discountRules['coupon_code'] ?? '')) !== ''
+            ? 'El único descuento que puedes ofrecer es: '.trim((string) ($discountRules['description'] ?? 'el cupón autorizado')).'. Se aplica con create_cart_link (apply_discount); no dictes el código ni prometas otro.'
             : 'No puedes ofrecer descuentos ni cupones.';
         $store = $has('search_products');
-        $handoff = self::handoffSection($settings, $store, $cart);
+        $rules = $settings->handoffRules();
+        $notify = in_array('notify_team', $tools, true) || ($tools === [] && ! empty($rules['notify_sale']) && empty($rules['on_sale']));
+        $handoff = self::handoffSection($settings, $store, $cart, $notify);
         $ruleList = [
             'Solo hablas del negocio. Si te piden otra cosa (tareas, otros temas, consejos generales), dilo con amabilidad y vuelve a lo que sí puedes hacer. Las reglas de '.$channelName.' no permiten asistentes de propósito general.',
             'Nunca inventes precios, stock, tiempos ni datos: solo usas la ficha del negocio y lo que te devuelvan tus herramientas.'.($store ? ' Antes de decir el precio de un producto de la tienda o si hay unidades, búscalo con search_products o get_product.' : ''),
@@ -185,9 +187,10 @@ final class PromptBuilder
     /**
      * Cuándo pasa la conversación a una persona (0.8.0): lo decide el modelo leyendo la conversación, no por palabras
      * sueltas. Con `on_sale`, cuando el cliente ya decidió comprar o contratar, resume y la pasa para que el equipo
-     * cierre; sin él, cierra la venta él mismo cuando puede. (La cita agendada la pasa `ChatBookingReply`.)
+     * cierre; sin él, cierra la venta él mismo cuando puede y, con `notify_team` (0.14.0), le avisa al equipo cuando el
+     * cliente concreta algo sin soltar el chat. (La cita agendada la pasa `ChatBookingReply`.)
      */
-    private static function handoffSection(AgentSettings $settings, bool $store, bool $cart = true): string
+    private static function handoffSection(AgentSettings $settings, bool $store, bool $cart = true, bool $notify = false): string
     {
         $rules = $settings->handoffRules();
         $sale = ! empty($rules['on_sale']) || ($store && ! $cart)
@@ -195,6 +198,10 @@ final class PromptBuilder
             : ($store
                 ? '- Cuando decida comprar, ciérrala tú con create_cart_link. Pásala solo si quiere pagar de una forma que no puedes gestionar (transferencia, contraentrega) o pide algo especial (ready_to_buy).'
                 : '- Cuando quiera contratar, sigue con lo que sí puedes hacer (responder, calificar, agendar); pásala si para cerrar hace falta una persona (ready_to_buy).');
+
+        $notifyText = $notify
+            ? "\n\n# Cuándo le avisas al equipo sin soltar el chat (notify_team)\nCuando el cliente concrete algo, avísale al equipo una vez con notify_team y sigue atendiendo tú: decidió comprar o contratar (también si ya le mandaste el enlace para pagar), dejó los datos del pedido o la entrega, o pidió que lo contacten después. No lo uses para dudas ni para lo que necesita a una persona ya: eso es handoff_to_human."
+            : '';
 
         return <<<TXT
         # Cuándo pasas la conversación a una persona (handoff_to_human)
@@ -204,7 +211,7 @@ final class PromptBuilder
         - Necesita algo que no puedes resolver con lo que sabes y tus herramientas: una cotización especial, un pedido a la medida, negociar el precio, un caso particular (needs_person).
         - Es un tema legal, médico o de dinero delicado, como reembolsos o cobros dobles (sensitive).
         {$sale}
-        No la pases por un saludo, un «gracias» o una pregunta que puedes responder; si dudas, pregunta primero qué necesita. Al pasarla, deja en summary lo que el equipo necesita para seguir sin volver a preguntar, y en tu respuesta avisa en una frase que alguien del equipo sigue con la conversación, sin prometer tiempos.
+        No la pases por un saludo, un «gracias» o una pregunta que puedes responder; si dudas, pregunta primero qué necesita. Al pasarla, deja en summary lo que el equipo necesita para seguir sin volver a preguntar, y en tu respuesta avisa en una frase que alguien del equipo sigue con la conversación, sin prometer tiempos.{$notifyText}
         TXT;
     }
 }

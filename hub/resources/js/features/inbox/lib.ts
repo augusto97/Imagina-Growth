@@ -196,6 +196,8 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
                 : { key: 'inbox.timeline.assigned', values: { name: e.data.user } };
         case 'unassigned':
             return { key: 'inbox.timeline.unassigned', values: {} };
+        case 'team_notified':
+            return { key: `inbox.timeline.notified_${e.data.what === 'sale' || e.data.what === 'order_details' || e.data.what === 'callback' ? e.data.what : 'other'}`, values: {} };
         case 'status':
             if (e.data.to === 'closed') return { key: 'inbox.timeline.closed', values: { name: who } };
             if (e.data.to === 'pending') return { key: 'inbox.timeline.pending', values: { name: who } };

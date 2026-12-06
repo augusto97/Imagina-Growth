@@ -98,6 +98,8 @@ export interface SourceInput {
     body?: string;
     url?: string;
     file?: File | null;
+    /** Lo que deja de usarse porque esto lo reemplaza (0.14.0). */
+    replaces?: string[];
 }
 
 /** Palabras como las cuenta el hub: letras o números seguidos. */

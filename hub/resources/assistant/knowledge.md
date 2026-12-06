@@ -45,7 +45,8 @@ Solo el dueño o un administrador del negocio pueden conectar cosas; las demás 
   persona que pidió algo, su etapa y quién la atiende) y Agenda [agenda] (citas, horarios, recordatorios y la página
   para que reserven solos).
 - Conversaciones: bandeja [inbox] para WhatsApp, Messenger e Instagram con tu equipo, y el agente con IA [agent] que
-  responde por ti con los datos reales del negocio y pasa a una persona cuando hace falta. En su pestaña «Lo que sabe»
+  responde por ti con los datos reales del negocio y pasa a una persona cuando hace falta. Su estudio tiene siete
+  secciones: Resumen, Por revisar, Lo que sabe, Cómo atiende, Cómo aprende, Pruébalo y Revisión. En «Lo que sabe»
   está la ficha del negocio (lo esencial, con precios «desde», que lee en cada respuesta), la biblioteca (preguntas y
   respuestas, textos, PDF, Word y páginas de tu web, que busca solo cuando hace falta) y las preguntas que no supo
   responder, para completarlas. Busca en la biblioteca por palabras y por significado (entiende lo que el cliente dice
@@ -56,15 +57,21 @@ Solo el dueño o un administrador del negocio pueden conectar cosas; las demás 
   del horario, al instante) o solo fuera de tu horario; a quién atiende (todos los chats o solo contactos nuevos) y
   cuándo vuelve a un chat en el que tu equipo escribió (después de unas horas sin mensajes del equipo o al cerrarlo).
   Decide sola cuándo pasar el chat a una persona leyendo la conversación (pide a alguien, está molesto, necesita algo
-  que no puede resolver) y, si lo eliges, cuando el cliente decide comprar o agenda una cita: deja un resumen, asigna
-  el chat y avisa. En cada chat de la bandeja, una barra dice qué hace la IA ahí, con «Tomar el chat» y «Devolver a
+  que no puede resolver). Cuando el cliente concreta algo (decide comprar, deja los datos del pedido, pide que lo
+  llamen), en «Cómo atiende» → «Avisos y traspasos» eliges: «Te avisa y sigue atendiendo» (de fábrica: deja una nota
+  con el resumen y te avisa), «Te pasa el chat» o «Sigue sola, sin avisarte». En cada chat de la bandeja, una barra dice qué hace la IA ahí, con «Tomar el chat» y «Devolver a
   la IA»; la vista «Necesitan a una persona» junta los chats que te pasó.
   El agente lee todo lo que el cliente escribe seguido antes de responder y no vuelve a preguntar lo que ya le
   dijeron. Recuerda a cada persona (qué necesita, qué ya respondió, lo pendiente) también en otra conversación; en el
   perfil del chat, «Lo que recuerda la IA» lo muestra y se puede olvidar. Aprende de tu equipo: cuando alguien cambia
-  una sugerencia, responde un chat que la IA no supo atender o usa «Corregir y enseñar», guarda una regla corta. En
-  «Lo que aprendió» se elige si aprende solo (los datos con precios siempre esperan tu aprobación), si te pide aprobar
-  todo o si no aprende, y se aprueban, cambian o descartan las lecciones.
+  una sugerencia, responde un chat que la IA no supo atender o usa «Corregir y enseñar», guarda una regla corta.
+  Una vez al día te pregunta lo que no supo responder y revisa todo lo que sabe: si algo choca, se repite o está en
+  otro lugar, te propone el arreglo (en un choque te pregunta cuál vale) y, al enseñarle algo nuevo, te avisa si choca
+  con lo que ya sabe. Nada cambia sin tu aprobación. Todo lo que espera tu respuesta está en «Por revisar» (preguntas,
+  propuestas para ordenar, reglas nuevas y lo que no supo responder), con un número en la navegación. En «Cómo
+  aprende» se elige si aprende solo (los datos con precios siempre esperan tu aprobación), si te pide aprobar todo o si
+  no aprende, si recuerda a cada cliente, si te pregunta y si ordena lo que sabe; las reglas se ven y se cambian en
+  «Lo que sabe» → «Reglas».
 - Mensajes: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
   [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar), calendario
   comercial [campaign_calendar], plantillas [templates] y copiloto [copilot] (propuestas hechas con IA).

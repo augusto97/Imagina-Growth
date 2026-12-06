@@ -7,9 +7,11 @@ import {
     Clock,
     Coins,
     FlaskConical,
+    Wand2,
     Gift,
     GraduationCap,
     Hand,
+    Inbox,
     ListChecks,
     MessageCircleQuestion,
     MessagesSquare,
@@ -27,6 +29,7 @@ import {
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Chip, ChipGroup } from '@/components/ui/chip';
 import { ScrollArrows } from '@/components/ui/hscroll';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -39,22 +42,35 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { useAgentPerformance } from './api';
-import { AVATARS, type StudioSection, personalityPreview, reasonKey, secondsLabel, visibleSkills } from './logic';
+import { AVATARS, type ReviewCounts, type StudioSection, personalityPreview, reasonKey, reviewTotal, secondsLabel, visibleSkills } from './logic';
 import { type AgentPersonality, type AgentSettings, type AgentSkill } from './types';
 
 /* El estudio del agente con IA (0.10.0): navegación por secciones y las secciones nuevas. */
 
 const SECTION_ICON: Record<StudioSection, LucideIcon> = {
     resumen: BarChart3,
-    preguntas: CircleHelp,
-    personalidad: Palette,
+    revisar: Inbox,
     conocimiento: BookOpen,
-    instrucciones: ListChecks,
-    atencion: Clock,
-    seguimiento: Repeat,
+    atiende: MessagesSquare,
     aprendizaje: GraduationCap,
     probar: FlaskConical,
     revision: MessageCircleQuestion,
+};
+
+/** Los íconos de las partes de cada sección (0.14.0). */
+export const PART_ICON: Record<string, LucideIcon> = {
+    todo: Inbox,
+    preguntas: CircleHelp,
+    orden: Wand2,
+    reglas: GraduationCap,
+    vacios: MessageCircleQuestion,
+    biblioteca: BookOpen,
+    instrucciones: ListChecks,
+    personalidad: Palette,
+    horario: Clock,
+    avisos: Hand,
+    habilidades: Sparkles,
+    seguimiento: Repeat,
 };
 
 /** La navegación del estudio: columna en el escritorio, píldoras que se desplazan en el celular. */
@@ -67,7 +83,7 @@ export function StudioNav({
     sections: readonly StudioSection[];
     value: StudioSection;
     onChange: (s: StudioSection) => void;
-    /** Un número junto a la sección (las preguntas que esperan respuesta, 0.13.0). */
+    /** Un número junto a la sección (lo que espera tu respuesta en «Por revisar», 0.14.0). */
     badges?: Partial<Record<StudioSection, number>>;
 }) {
     const { t } = useTranslation();
@@ -112,7 +128,7 @@ export function StudioNav({
     );
 }
 
-/** El encabezado de una sección del estudio. */
+/** El encabezado de una sección del estudio (`agent.studio.sections.<clave>`). */
 export function SectionHeader({ section, children }: { section: StudioSection; children?: ReactNode }) {
     const { t } = useTranslation();
     return (
@@ -123,6 +139,38 @@ export function SectionHeader({ section, children }: { section: StudioSection; c
             </div>
             {children}
         </div>
+    );
+}
+
+/**
+ * Las partes de una sección (0.14.0): una fila de chips que se desplaza de lado, con ícono y, si hay, un número. El
+ * nombre de cada parte sale de `agent.studio.parts.<sección>.<parte>`.
+ */
+export function PartNav<T extends string>({
+    section,
+    parts,
+    value,
+    onChange,
+    counts = {},
+}: {
+    section: StudioSection;
+    parts: readonly T[];
+    value: T;
+    onChange: (p: T) => void;
+    counts?: Partial<Record<T, number>>;
+}) {
+    const { t } = useTranslation();
+    return (
+        <ChipGroup label={t(`agent.studio.parts.${section}.label`)} scroll className="igr:mb-4">
+            {parts.map((p) => {
+                const key: string = `agent.studio.parts.${section}.${p}`;
+                return (
+                    <Chip key={p} pressed={p === value} icon={PART_ICON[p]} count={(counts[p] ?? 0) > 0 ? counts[p] : undefined} onClick={() => onChange(p)}>
+                        {t(key)}
+                    </Chip>
+                );
+            })}
+        </ChipGroup>
     );
 }
 
@@ -156,7 +204,19 @@ function Metric({ icon: Icon, label, value, hint, tone = 'default' }: { icon: Lu
 }
 
 /** «Resumen»: qué hizo el agente, cuánto resolvió solo, por qué pasó chats, cuánto vendió y qué falta enseñarle. */
-export function Overview({ days, onDays, onGo }: { days: 7 | 30 | 90; onDays: (d: 7 | 30 | 90) => void; onGo: (s: StudioSection, filter?: string) => void }) {
+export function Overview({
+    days,
+    onDays,
+    onGo,
+    review,
+}: {
+    days: 7 | 30 | 90;
+    onDays: (d: 7 | 30 | 90) => void;
+    /** La sección y su parte (o el filtro de la revisión). */
+    onGo: (s: StudioSection, sub?: string) => void;
+    /** Lo que espera tu respuesta (solo quien administra la bandeja, 0.14.0). */
+    review?: ReviewCounts | null;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const perf = useAgentPerformance(workspace.id, days);
@@ -284,24 +344,39 @@ export function Overview({ days, onDays, onGo }: { days: 7 | 30 | 90; onDays: (d
                     )}
                 </StudioCard>
                 <StudioCard title={t('agent.studio.overview.improveTitle')} description={t('agent.studio.overview.improveHelp')}>
+                    {review && reviewTotal(review) === 0 ? (
+                        <p className="igr:flex igr:items-center igr:gap-2 igr:rounded-lg igr:bg-success/12 igr:px-3 igr:py-2 igr:text-support igr:text-success">
+                            <UserRoundCheck className="igr:size-4 igr:shrink-0" aria-hidden />
+                            {t('agent.studio.overview.allClear')}
+                        </p>
+                    ) : null}
                     <ul className="igr:divide-y igr:text-support">
-                        {p.learning?.questions ? (
+                        {review && review.orden > 0 ? (
+                            <ImproveRow
+                                icon={Wand2}
+                                count={review.orden}
+                                label={t('agent.studio.overview.organize', { count: review.orden })}
+                                action={t('agent.studio.overview.review')}
+                                onClick={() => onGo('revisar', 'orden')}
+                            />
+                        ) : null}
+                        {(review?.preguntas ?? p.learning?.questions ?? 0) > 0 ? (
                             <ImproveRow
                                 icon={CircleHelp}
-                                count={p.learning.questions}
-                                label={t('agent.studio.overview.questions', { count: p.learning.questions })}
+                                count={review?.preguntas ?? p.learning?.questions ?? 0}
+                                label={t('agent.studio.overview.questions', { count: review?.preguntas ?? p.learning?.questions ?? 0 })}
                                 action={t('agent.studio.overview.answer')}
-                                onClick={() => onGo('preguntas')}
+                                onClick={() => onGo('revisar', 'preguntas')}
                             />
                         ) : null}
                         <ImproveRow
                             icon={MessageCircleQuestion}
-                            count={p.gaps_open}
+                            count={review?.vacios ?? p.gaps_open}
                             label={t('agent.studio.overview.gaps', {
-                                count: p.gaps_open,
+                                count: review?.vacios ?? p.gaps_open,
                             })}
                             action={t('agent.studio.overview.answer')}
-                            onClick={() => onGo('conocimiento')}
+                            onClick={() => onGo(review ? 'revisar' : 'revision', review ? 'vacios' : undefined)}
                         />
                         <ImproveRow
                             icon={PenLine}
@@ -322,7 +397,7 @@ export function Overview({ days, onDays, onGo }: { days: 7 | 30 | 90; onDays: (d
                                         : t('agent.studio.overview.lessonsLearned', { count: p.learning.learned })
                                 }
                                 action={t(p.learning.pending > 0 ? 'agent.studio.overview.approve' : 'agent.studio.overview.see')}
-                                onClick={() => onGo('aprendizaje')}
+                                onClick={() => onGo(p.learning && p.learning.pending > 0 ? 'revisar' : 'conocimiento', 'reglas')}
                                 neutral={p.learning.pending === 0}
                             />
                         ) : null}
@@ -333,7 +408,7 @@ export function Overview({ days, onDays, onGo }: { days: 7 | 30 | 90; onDays: (d
                                 count: p.follow_ups,
                             })}
                             action={t('agent.studio.overview.configure')}
-                            onClick={() => onGo('seguimiento')}
+                            onClick={() => onGo('atiende', 'seguimiento')}
                             neutral
                         />
                     </ul>
@@ -373,7 +448,6 @@ export function PersonalitySection({ s, set }: { s: AgentSettings; set: (patch: 
     const preview = personalityPreview(t, p, s.persona_name?.trim() || null, workspace.name);
     return (
         <>
-            <SectionHeader section="personalidad" />
             <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="igr:min-w-0 igr:space-y-4">
                     <StudioCard title={t('agent.studio.personality.identityTitle')} description={t('agent.studio.personality.identityHelp')}>
@@ -540,24 +614,8 @@ const SKILL_ICON: Record<AgentSkill, LucideIcon> = {
 /** Ideas de instrucciones para empezar (un clic las agrega). */
 const INSTRUCTION_EXAMPLES = ['valuation', 'deliveryTimes', 'wholesale', 'competition', 'city', 'transfers'] as const;
 
-/** «Instrucciones»: lo que el negocio le pide siempre (texto propio) y lo que puede hacer (habilidades). */
-export function InstructionsSection({
-    s,
-    set,
-    store,
-    services,
-    bookings,
-    error,
-    children,
-}: {
-    s: AgentSettings;
-    set: (patch: Partial<AgentSettings>) => void;
-    store: boolean;
-    services: boolean;
-    bookings: boolean;
-    error?: string;
-    children?: ReactNode;
-}) {
+/** «Instrucciones» (en «Lo que sabe», 0.14.0): lo que el negocio le pide siempre, con ideas para empezar. */
+export function InstructionsCard({ s, set, error }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void; error?: string }) {
     const { t } = useTranslation();
     const text = s.instructions ?? '';
     const add = (line: string) =>
@@ -566,102 +624,102 @@ export function InstructionsSection({
         });
     const exampleList = INSTRUCTION_EXAMPLES.map((k) => t(`agent.studio.instructions.examples.${k}`));
     return (
-        <>
-            <SectionHeader section="instrucciones" />
-            <div className="igr:space-y-4">
-                <StudioCard title={t('agent.studio.instructions.title')} description={t('agent.studio.instructions.help')}>
-                    <div>
-                        <Label htmlFor="agent-instructions" className="igr:sr-only">
-                            {t('agent.studio.instructions.title')}
-                        </Label>
-                        <textarea
-                            id="agent-instructions"
-                            rows={7}
-                            maxLength={2000}
-                            value={text}
-                            onChange={(e) => set({ instructions: e.target.value })}
-                            placeholder={t('agent.studio.instructions.placeholder')}
-                            className="igr:block igr:w-full igr:rounded-lg igr:border igr:border-input igr:bg-background igr:px-3 igr:py-2 igr:text-support igr:leading-6 igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-                            aria-describedby="agent-instructions-count"
-                            aria-invalid={error !== undefined}
-                        />
-                        <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-2">
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('agent.studio.instructions.rulesWin')}</p>
-                            <p id="agent-instructions-count" className={cn('igr:text-xs igr:tabular-nums', text.length > 1800 ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
-                                {t('agent.studio.instructions.count', {
-                                    count: text.length,
-                                    max: 2000,
-                                })}
-                            </p>
-                        </div>
-                        {error ? <p className="igr:mt-1 igr:text-xs igr:text-destructive">{error}</p> : null}
-                    </div>
-                    {exampleList.length > 0 ? (
-                        <div>
-                            <p className="igr:mb-1.5 igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.studio.instructions.examplesTitle')}</p>
-                            <div className="igr:flex igr:flex-wrap igr:gap-1.5">
-                                {exampleList.map((e) => (
-                                    <Button
-                                        key={e}
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        className="igr:h-auto igr:min-h-7 igr:rounded-full igr:py-1 igr:text-left igr:whitespace-normal"
-                                        disabled={text.includes(e)}
-                                        onClick={() => add(e)}
-                                    >
-                                        <Sparkles aria-hidden />
-                                        {e}
-                                    </Button>
-                                ))}
-                            </div>
-                        </div>
-                    ) : null}
-                </StudioCard>
-
-                <StudioCard title={t('agent.studio.skills.title')} description={t('agent.studio.skills.help')}>
-                    <ul className="igr:divide-y">
-                        {visibleSkills({ store, services, bookings }).map((skill) => {
-                            const Icon = SKILL_ICON[skill];
-                            return (
-                                <li key={skill} className="igr:flex igr:items-start igr:gap-3 igr:py-3 igr:first:pt-0 igr:last:pb-0">
-                                    <span className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-muted igr:text-muted-foreground">
-                                        <Icon className="igr:size-4" aria-hidden />
-                                    </span>
-                                    <div className="igr:min-w-0 igr:flex-1">
-                                        <p className="igr:text-support igr:font-medium">{t(`agent.studio.skills.items.${skill}.title`)}</p>
-                                        <p className="igr:text-xs igr:text-muted-foreground">{t(`agent.studio.skills.items.${skill}.help`)}</p>
-                                    </div>
-                                    <Switch
-                                        checked={s.skills[skill]}
-                                        onCheckedChange={(v) =>
-                                            set({
-                                                skills: {
-                                                    ...s.skills,
-                                                    [skill]: v,
-                                                },
-                                            })
-                                        }
-                                        aria-label={t(`agent.studio.skills.items.${skill}.title`)}
-                                    />
-                                </li>
-                            );
+        <StudioCard title={t('agent.studio.instructions.title')} description={t('agent.studio.instructions.help')}>
+            <div>
+                <Label htmlFor="agent-instructions" className="igr:sr-only">
+                    {t('agent.studio.instructions.title')}
+                </Label>
+                <textarea
+                    id="agent-instructions"
+                    rows={7}
+                    maxLength={2000}
+                    value={text}
+                    onChange={(e) => set({ instructions: e.target.value })}
+                    placeholder={t('agent.studio.instructions.placeholder')}
+                    className="igr:block igr:w-full igr:rounded-lg igr:border igr:border-input igr:bg-background igr:px-3 igr:py-2 igr:text-support igr:leading-6 igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                    aria-describedby="agent-instructions-count"
+                    aria-invalid={error !== undefined}
+                />
+                <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-2">
+                    <p className="igr:text-xs igr:text-muted-foreground">{t('agent.studio.instructions.rulesWin')}</p>
+                    <p id="agent-instructions-count" className={cn('igr:text-xs igr:tabular-nums', text.length > 1800 ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
+                        {t('agent.studio.instructions.count', {
+                            count: text.length,
+                            max: 2000,
                         })}
-                        <li className="igr:flex igr:items-start igr:gap-3 igr:py-3 igr:last:pb-0">
-                            <span className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-warning/12 igr:text-warning">
-                                <Hand className="igr:size-4" aria-hidden />
+                    </p>
+                </div>
+                {error ? <p className="igr:mt-1 igr:text-xs igr:text-destructive">{error}</p> : null}
+            </div>
+            {exampleList.length > 0 ? (
+                <div>
+                    <p className="igr:mb-1.5 igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.studio.instructions.examplesTitle')}</p>
+                    <div className="igr:flex igr:flex-wrap igr:gap-1.5">
+                        {exampleList.map((e) => (
+                            <Button
+                                key={e}
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="igr:h-auto igr:min-h-7 igr:rounded-full igr:py-1 igr:text-left igr:whitespace-normal"
+                                disabled={text.includes(e)}
+                                onClick={() => add(e)}
+                            >
+                                <Sparkles aria-hidden />
+                                {e}
+                            </Button>
+                        ))}
+                    </div>
+                </div>
+            ) : null}
+        </StudioCard>
+    );
+}
+
+/** «Habilidades» (en «Cómo atiende», 0.14.0): lo que puede hacer en el chat; pasar a una persona siempre está. */
+export function SkillsCard({ s, set, store, services, bookings }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void; store: boolean; services: boolean; bookings: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <StudioCard title={t('agent.studio.skills.title')} description={t('agent.studio.skills.help')}>
+            <ul className="igr:divide-y">
+                {visibleSkills({ store, services, bookings }).map((skill) => {
+                    const Icon = SKILL_ICON[skill];
+                    return (
+                        <li key={skill} className="igr:flex igr:items-start igr:gap-3 igr:py-3 igr:first:pt-0 igr:last:pb-0">
+                            <span className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-muted igr:text-muted-foreground">
+                                <Icon className="igr:size-4" aria-hidden />
                             </span>
                             <div className="igr:min-w-0 igr:flex-1">
-                                <p className="igr:text-support igr:font-medium">{t('agent.studio.skills.handoffTitle')}</p>
-                                <p className="igr:text-xs igr:text-muted-foreground">{t('agent.studio.skills.handoffHelp')}</p>
+                                <p className="igr:text-support igr:font-medium">{t(`agent.studio.skills.items.${skill}.title`)}</p>
+                                <p className="igr:text-xs igr:text-muted-foreground">{t(`agent.studio.skills.items.${skill}.help`)}</p>
                             </div>
-                            <span className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.studio.skills.always')}</span>
+                            <Switch
+                                checked={s.skills[skill]}
+                                onCheckedChange={(v) =>
+                                    set({
+                                        skills: {
+                                            ...s.skills,
+                                            [skill]: v,
+                                        },
+                                    })
+                                }
+                                aria-label={t(`agent.studio.skills.items.${skill}.title`)}
+                            />
                         </li>
-                    </ul>
-                </StudioCard>
-                {children}
-            </div>
-        </>
+                    );
+                })}
+                <li className="igr:flex igr:items-start igr:gap-3 igr:py-3 igr:last:pb-0">
+                    <span className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-warning/12 igr:text-warning">
+                        <Hand className="igr:size-4" aria-hidden />
+                    </span>
+                    <div className="igr:min-w-0 igr:flex-1">
+                        <p className="igr:text-support igr:font-medium">{t('agent.studio.skills.handoffTitle')}</p>
+                        <p className="igr:text-xs igr:text-muted-foreground">{t('agent.studio.skills.handoffHelp')}</p>
+                    </div>
+                    <span className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.studio.skills.always')}</span>
+                </li>
+            </ul>
+        </StudioCard>
     );
 }
 
@@ -674,7 +732,6 @@ export function FollowUpSection({ s, set }: { s: AgentSettings; set: (patch: Par
     const setF = (patch: Partial<AgentSettings['follow_up']>) => set({ follow_up: { ...f, ...patch } });
     return (
         <>
-            <SectionHeader section="seguimiento" />
             <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
                 <StudioCard>
                     <Switch checked={f.enabled} onCheckedChange={(enabled) => setF({ enabled })} label={t('agent.studio.followUp.enable')} description={t('agent.studio.followUp.enableHelp')} />

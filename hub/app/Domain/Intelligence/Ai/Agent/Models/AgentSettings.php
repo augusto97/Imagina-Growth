@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $persona_name nombre con el que se presenta (0.6.0); vacío: «del equipo de …»
  * @property array<string, string>|null $policies shipping, returns, payment_methods, hours, other (antes de la ficha)
  * @property array<string, string>|null $profile la ficha: PROFILE_KEYS
- * @property array<string, mixed>|null $handoff_rules keywords e intents (opcionales: siempre pasan a una persona), on_sale y on_booking
+ * @property array<string, mixed>|null $handoff_rules keywords e intents (opcionales: siempre pasan a una persona), on_sale, on_booking y notify_sale
  *                                                    (0.8.0: pasar el chat al equipo cuando el cliente decide comprar o agenda), hours (de antes; ahora `attention`)
  * @property array<string, mixed>|null $attention cuándo y a quién atiende (0.8.0): when, wait_minutes, instant_out_of_hours, who,
  *                                                resume_hours (`attentionRules()` con los valores por defecto)
@@ -133,12 +133,14 @@ class AgentSettings extends Model
      * Traspaso a una persona (0.8.0): lo decide la IA leyendo la conversación (pide una persona, se molesta, necesita
      * algo que no puede resolver). Las palabras y la intención son opcionales y, si se guardan, siempre pasan el chat.
      * `on_sale` y `on_booking`: pasarlo al equipo cuando el cliente decide comprar o cuando agenda una cita.
+     * `notify_sale` (0.14.0): sin `on_sale`, la IA sigue atendiendo y te avisa cuando el cliente concreta algo (decide
+     * comprar, deja los datos del pedido, pide que lo contacten) con la herramienta `notify_team`.
      *
      * @return array<string, mixed>
      */
     public static function defaultHandoff(): array
     {
-        return ['keywords' => [], 'intents' => [], 'on_sale' => false, 'on_booking' => false];
+        return ['keywords' => [], 'intents' => [], 'on_sale' => false, 'on_booking' => false, 'notify_sale' => true];
     }
 
     /** @return array{when: string, wait_minutes: int, instant_out_of_hours: bool, who: string, resume_hours: int|null} */
@@ -230,7 +232,7 @@ class AgentSettings extends Model
      * Cómo aprende (0.12.0, inteligencia.md §6.9), con los valores por defecto: aprende solo de lo que hace el equipo (las
      * lecciones con cifras siempre esperan aprobación) y recuerda lo que dice cada persona.
      *
-     * @return array{mode: string, memory: bool, ask: bool}
+     * @return array{mode: string, memory: bool, ask: bool, organize: bool}
      */
     public function learningRules(): array
     {
@@ -241,6 +243,8 @@ class AgentSettings extends Model
             'memory' => (bool) ($l['memory'] ?? true),
             // Te hace preguntas para mejorar (0.13.0): lo que no sabe, lo que duda y lo que falta en la ficha.
             'ask' => (bool) ($l['ask'] ?? true),
+            // Ordena lo que sabe (0.14.0): revisa todo junto y propone arreglar lo que choca, se repite o está en otro lugar.
+            'organize' => (bool) ($l['organize'] ?? true),
         ];
     }
 

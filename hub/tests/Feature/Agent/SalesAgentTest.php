@@ -17,6 +17,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
+use App\Domain\Notices\Models\Notice;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -216,6 +217,41 @@ it('si el modelo decide pasar con una persona: motivo, resumen como nota, asigna
         ->assertJsonCount(1, 'data')->assertJsonPath('counts.needs_person', 1);
 });
 
+it('con «avísame cuando concrete», la IA avisa al equipo y sigue atendiendo (0.14.0)', function () {
+    $seller = $this->addMember($this->ws, WorkspaceRole::Agent);
+    app(InboxPresence::class)->heartbeat($this->ws->id, $seller->id, true);
+    ($this->in)(fn () => $this->conversation->forceFill(['assignee_id' => $seller->id])->save());
+    $ai = FakeAiGateway::install()->callTool('notify_team', ['what' => 'sale', 'summary' => 'Quiere 2 galones de Pintura Azul; paga por Nequi. Escribe al +573001234567.'])
+        ->reply('¡Listo, Ana! Ya te tengo los 2 galones. ¿Te los enviamos a la misma dirección?');
+    $turn = agentRun($this, 'Me llevo 2 galones de la azul, pago por Nequi');
+    $c = $this->conversation->fresh();
+    // La IA sigue en el chat: no es un traspaso.
+    expect($turn->status)->toBe('replied')->and($turn->handoff_reason)->toBeNull()->and($c->ai_mode)->toBe('auto')
+        ->and($turn->validation['team_notified'])->toBe('sale');
+    expect($ai->requests[0]['tools'])->toContain('notify_team')
+        ->and($ai->requests[0]['request']->system)->toContain('Cuándo le avisas al equipo sin soltar el chat (notify_team)');
+    // El aviso le llega a quien atiende el chat, sin el teléfono; el resumen queda como nota.
+    $notice = ($this->in)(fn () => Notice::query()->where('kind', 'agent.notify')->sole());
+    expect($notice->user_id)->toBe($seller->id)->and($notice->title)->toBe('Un cliente decidió comprar (la IA sigue en el chat)')
+        ->and($notice->body)->toContain('2 galones')->and($notice->body)->not->toContain('3001234567');
+    $note = ($this->in)(fn () => ConversationNote::query()->where('conversation_id', $c->id)->sole());
+    expect($note->user_id)->toBeNull()->and($note->body)->toContain('2 galones');
+    $detail = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/inbox/conversations/{$c->publicId()}")->assertOk();
+    expect(collect($detail->json('events'))->firstWhere('kind', 'team_notified')['data'])->toBe(['what' => 'sale']);
+    // El mismo aviso el mismo día no se repite.
+    FakeAiGateway::install()->callTool('notify_team', ['what' => 'sale', 'summary' => 'Otra vez lo mismo.'])->reply('Perfecto.');
+    agentRun($this, 'Sí, a la misma');
+    expect(DB::table('notices')->where('kind', 'agent.notify')->count())->toBe(1);
+});
+
+it('si «pásame el chat cuando decida comprar» está prendido, no se ofrece avisar sin soltarlo', function () {
+    ($this->in)(fn () => AgentSettings::query()->where('workspace_id', $this->ws->id)->update(['handoff_rules' => json_encode(array_replace(AgentSettings::defaultHandoff(), ['on_sale' => true]))]));
+    $ai = FakeAiGateway::install()->reply('Claro, ¿cuántos galones?');
+    agentRun($this, 'Quiero comprar pintura');
+    expect($ai->requests[0]['tools'])->not->toContain('notify_team')
+        ->and($ai->requests[0]['request']->system)->not->toContain('notify_team');
+});
+
 it('un motivo que no está en la lista queda como «necesita a una persona»', function () {
     FakeAiGateway::install()->callTool('handoff_to_human', ['reason' => 'otra cosa', 'summary' => ''])->reply('Ya te paso con alguien del equipo.');
     $turn = agentRun($this, '¿Me pueden hacer una cotización especial para 300 galones?');
@@ -265,7 +301,7 @@ it('la configuración la cambia owner o admin; la revisión la ve quien usa la b
     $payload['discount_rules'] = ['enabled' => true, 'coupon_code' => 'WA10', 'description' => '10% por WhatsApp', 'min_subtotal' => 100000];
     $this->actingAs($this->owner)->putJson("{$api}/agent/settings", $payload)->assertOk()->assertJsonPath('settings.default_mode', 'assist')
         ->assertJsonPath('settings.attention', ['when' => 'no_reply', 'wait_minutes' => 10, 'instant_out_of_hours' => false, 'who' => 'new_contacts', 'resume_hours' => null])
-        ->assertJsonPath('settings.handoff_rules', ['keywords' => ['asesor'], 'intents' => ['complaint'], 'on_sale' => true, 'on_booking' => false]);
+        ->assertJsonPath('settings.handoff_rules', ['keywords' => ['asesor'], 'intents' => ['complaint'], 'on_sale' => true, 'on_booking' => false, 'notify_sale' => true]);
     // Una pantalla de antes que solo manda el horario dentro de handoff_rules cambia «cuándo responde».
     $old = ['enabled' => true, 'default_mode' => 'auto', 'handoff_rules' => ['keywords' => [], 'hours' => ['mode' => 'out_of_hours']], 'max_steps' => 5];
     $this->actingAs($this->owner)->putJson("{$api}/agent/settings", $old)->assertOk()->assertJsonPath('settings.attention.when', 'out_of_hours')

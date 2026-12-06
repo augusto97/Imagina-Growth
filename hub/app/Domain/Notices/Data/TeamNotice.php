@@ -11,7 +11,7 @@ namespace App\Domain\Notices\Data;
 final class TeamNotice
 {
     /**
-     * @param  string  $kind  appointment.booked | appointment.rescheduled | appointment.cancelled | appointment.confirmed | lead.new | lead.hot | lead.qualified | conversation.assigned | conversation.handoff | connection.alert | agent.questions
+     * @param  string  $kind  appointment.booked | appointment.rescheduled | appointment.cancelled | appointment.confirmed | lead.new | lead.hot | lead.qualified | conversation.assigned | conversation.handoff | connection.alert | agent.questions | agent.knowledge | agent.notify
      * @param  string  $group  appointments | leads | conversations | connections (NoticePreferences::GROUPS)
      * @param  string|null  $path  ruta dentro del espacio de trabajo (sin `/w/ws_…/`), p. ej. `agenda?fecha=2026-11-27&cita=ap_…`
      * @param  string  $dedupe  clave única del aviso: una persona lo recibe una sola vez aunque el trabajo se repita

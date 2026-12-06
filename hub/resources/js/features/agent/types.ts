@@ -46,6 +46,8 @@ export interface AgentLearning {
     memory: boolean;
     /** «Te pregunta para mejorar» (0.13.0): una vez al día revisa sus chats y te pregunta lo que no sabe. */
     ask: boolean;
+    /** «Ordena lo que sabe» (0.14.0): una vez al día revisa todo lo que sabe y te propone arreglar lo que choca o se repite. */
+    organize: boolean;
 }
 
 export const POLICY_KEYS = ['shipping', 'returns', 'payment_methods', 'hours', 'other'] as const;
@@ -69,6 +71,8 @@ export interface AgentSettings {
         intents: string[];
         on_sale: boolean;
         on_booking: boolean;
+        /** Te avisa cuando el cliente concreta algo (decide comprar, deja los datos, pide que lo llamen) y sigue atendiendo (0.14.0). */
+        notify_sale: boolean;
     };
     /** Cuándo y a quién responde (0.8.0). */
     attention: AgentAttention;
@@ -129,6 +133,76 @@ export interface AgentPerformance {
     daily: { date: string; replied: number; handoffs: number }[];
     /** Lo que aprendió del equipo (0.12.0): lecciones en uso, por aprobar y aprendidas en el periodo; preguntas que te hizo y esperan respuesta (0.13.0). */
     learning?: { active: number; pending: number; learned: number; questions?: number };
+}
+
+/* ---- El agente ordena lo que sabe (0.14.0, `GET agent/proposals`) ---- */
+
+/** `conflict`: dos cosas dicen algo distinto; `duplicate`: lo mismo dos veces; `move`: está en el lugar equivocado; `clarify`: algo confuso. */
+export const PROPOSAL_KINDS = ['conflict', 'duplicate', 'move', 'clarify'] as const;
+export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
+export type ProposalStatus = 'pending' | 'applied' | 'dismissed' | 'stale';
+
+/** Dónde vive cada cosa que sabe: la ficha, una pregunta frecuente, un texto, un documento, una regla o las instrucciones. */
+export type KnowledgeItemType = 'profile' | 'faq' | 'text' | 'doc' | 'rule' | 'instructions' | 'other';
+
+export interface ProposalChange {
+    op: 'edit' | 'delete' | 'create';
+    ref: string | null;
+    type: KnowledgeItemType;
+    label: string;
+    question: string | null;
+    /** Cómo está hoy (null si se agrega). */
+    before: string | null;
+    /** Cómo quedaría (null si se quita). */
+    after: string | null;
+}
+
+export interface ProposalOption {
+    label: string;
+    note: string | null;
+    changes: ProposalChange[];
+}
+
+export interface AgentProposal {
+    id: string;
+    kind: ProposalKind;
+    impact: 'high' | 'medium' | 'low';
+    title: string;
+    summary: string;
+    /** Lo que necesita que le digas (en un choque: ¿cuál es lo correcto?). */
+    question: string | null;
+    options: ProposalOption[];
+    /** Lo que encontró: cada cosa con su texto de hoy. */
+    items: { ref: string; type: KnowledgeItemType; label: string; question: string | null; text: string | null; exists: boolean }[];
+    status: ProposalStatus;
+    chosen: number | null;
+    origin: 'ai' | 'rules';
+    created_at: string | null;
+    resolved_at: string | null;
+}
+
+export interface ProposalsResponse {
+    organize: boolean;
+    reviewing: boolean;
+    last_review_at: string | null;
+    /** Cambió algo de lo que sabe desde la última revisión. */
+    changed_since_review: boolean;
+    max_pending: number;
+    counts: Record<ProposalStatus, number>;
+    pending_by_kind: Record<ProposalKind, number>;
+    data: AgentProposal[];
+}
+
+/** Antes de enseñarle algo: con qué choca o qué repite (`POST agent/knowledge/check`). */
+export interface KnowledgeConflict {
+    ref: string;
+    type: KnowledgeItemType;
+    label: string;
+    text: string;
+    relation: 'conflict' | 'duplicate';
+    reason: string;
+    /** Se puede reemplazar desde aquí (preguntas frecuentes, textos y reglas; la ficha y las instrucciones se cambian a mano). */
+    replaceable: boolean;
 }
 
 /** Una lección del agente (0.12.0, `GET agent/lessons`). */
@@ -283,6 +357,8 @@ export interface SandboxResult {
     handoff_reason: string | null;
     /** Lo que la IA le dejaría a tu equipo si pasara el chat (0.8.0). */
     handoff_summary?: string | null;
+    /** Le avisaría a tu equipo sin soltar el chat (0.14.0): `sale`, `order_details`, `callback` u `other`. */
+    team_notified?: string | null;
     flagged: boolean;
     tool_calls: ToolCall[];
     validation: TurnDetail['validation'];

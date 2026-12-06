@@ -173,7 +173,15 @@
             "lastEmpty": "Aquí verás qué herramientas usó y si sus cifras se verificaron.",
             "handoffTitle": "Aquí pasaría el chat a tu equipo: {{reason}}",
             "handoffSummary": "Le dejaría este resumen:",
-            "handoffNoSummary": "Sin resumen para el equipo."
+            "handoffNoSummary": "Sin resumen para el equipo.",
+            "notifiedTitle": "Le avisaría a tu equipo: {{what}}",
+            "notified": {
+                "sale": "decidió comprar",
+                "order_details": "dejó los datos del pedido",
+                "callback": "pide que lo contacten",
+                "other": "algo que debes ver"
+            },
+            "notifiedBody": "En un chat real te llega el aviso con el resumen y la IA sigue atendiendo."
         },
         "settings": {
             "generalTitle": "Agente",
@@ -613,6 +621,36 @@
                     "hint": "Cómo le va",
                     "description": "Lo que hizo tu agente: cuántos chats atendió, cuántos resolvió sin tu equipo, por qué pasó los demás y cuánto vendió."
                 },
+                "revisar": {
+                    "title": "Por revisar",
+                    "hint": "Lo que espera tu respuesta",
+                    "description": "Todo lo que tu agente necesita de ti para mejorar, en un solo lugar: lo que propone ordenar en lo que sabe, lo que te pregunta, las reglas nuevas que aprendió y lo que tus clientes preguntaron y no supo responder. Lo más importante va primero."
+                },
+                "conocimiento": {
+                    "title": "Lo que sabe",
+                    "hint": "Ficha, biblioteca, reglas e instrucciones",
+                    "description": "Todo lo que usa para responder, ordenado: la ficha de tu negocio y tus documentos, las reglas que aprendió o le enseñaste y tus instrucciones. Cada día lo revisa completo y te avisa si algo choca o se repite."
+                },
+                "atiende": {
+                    "title": "Cómo atiende",
+                    "hint": "Personalidad, horario, avisos y habilidades",
+                    "description": "Cómo habla, cuándo responde, cuándo te avisa o te pasa el chat, qué puede hacer en el chat y cuándo retoma una conversación."
+                },
+                "aprendizaje": {
+                    "title": "Cómo aprende",
+                    "hint": "Preguntas, orden y memoria",
+                    "description": "Tu agente se entrena casi solo: te pregunta lo que no sabe, revisa que lo que sabe no se contradiga, aprende de cómo responde tu equipo y recuerda a cada cliente. Nada cambia en lo que sabe sin tu aprobación."
+                },
+                "probar": {
+                    "title": "Pruébalo",
+                    "hint": "Chatea con tu agente",
+                    "description": "Escríbele como si fueras un cliente y mira qué respondería, qué consultó y cuándo pasaría el chat a tu equipo. No se envía nada a nadie."
+                },
+                "revision": {
+                    "title": "Revisión y entrenamiento",
+                    "hint": "Corrige y enséñale",
+                    "description": "Lo que respondió en los chats. Marca lo que estuvo mal y enséñale la respuesta correcta: la usa desde el siguiente mensaje."
+                },
                 "preguntas": {
                     "title": "Te pregunta",
                     "hint": "Lo que no sabe o le genera dudas",
@@ -622,11 +660,6 @@
                     "title": "Personalidad",
                     "hint": "Nombre, avatar y forma de hablar",
                     "description": "Quién es tu agente y cómo habla: su nombre, su avatar, el estilo, si tutea o trata de usted, los emojis y el largo de sus mensajes."
-                },
-                "conocimiento": {
-                    "title": "Lo que sabe",
-                    "hint": "Ficha, documentos y preguntas",
-                    "description": "La información de tu negocio que usa para responder: la ficha, tus documentos y páginas, y las preguntas que no supo responder."
                 },
                 "instrucciones": {
                     "title": "Instrucciones y habilidades",
@@ -642,21 +675,30 @@
                     "title": "Seguimiento",
                     "hint": "Retomar chats sin respuesta",
                     "description": "Si el cliente deja de responder, tu agente retoma la conversación con un mensaje corto para no perder la venta."
+                }
+            },
+            "parts": {
+                "revisar": {
+                    "label": "Qué ver",
+                    "todo": "Todo",
+                    "preguntas": "Te pregunta",
+                    "orden": "Para ordenar",
+                    "reglas": "Reglas nuevas",
+                    "vacios": "Sin respuesta"
                 },
-                "aprendizaje": {
-                    "title": "Lo que aprendió",
-                    "hint": "Aprende de tu equipo",
-                    "description": "Tu agente aprende de cómo responde tu equipo y recuerda lo que le dice cada persona: así no vuelve a preguntar lo que ya le contaron y cada semana responde mejor."
+                "conocimiento": {
+                    "label": "Partes de lo que sabe",
+                    "biblioteca": "Ficha y biblioteca",
+                    "reglas": "Reglas",
+                    "instrucciones": "Instrucciones"
                 },
-                "probar": {
-                    "title": "Pruébalo",
-                    "hint": "Chatea con tu agente",
-                    "description": "Escríbele como si fueras un cliente y mira qué respondería, qué consultó y cuándo pasaría el chat a tu equipo. No se envía nada a nadie."
-                },
-                "revision": {
-                    "title": "Revisión y entrenamiento",
-                    "hint": "Corrige y enséñale",
-                    "description": "Lo que respondió en los chats. Marca lo que estuvo mal y enséñale la respuesta correcta: la usa desde el siguiente mensaje."
+                "atiende": {
+                    "label": "Partes de cómo atiende",
+                    "personalidad": "Personalidad",
+                    "horario": "Cuándo responde",
+                    "avisos": "Avisos y traspasos",
+                    "habilidades": "Habilidades",
+                    "seguimiento": "Seguimiento"
                 }
             },
             "overview": {
@@ -700,7 +742,10 @@
                 "approve": "Revisar",
                 "see": "Ver",
                 "questions_one": "Tu agente tiene {{count}} pregunta para ti",
-                "questions_other": "Tu agente tiene {{count}} preguntas para ti"
+                "questions_other": "Tu agente tiene {{count}} preguntas para ti",
+                "allClear": "Todo al día: no hay nada esperando tu respuesta.",
+                "organize_one": "{{count}} cosa para ordenar en lo que sabe",
+                "organize_other": "{{count}} cosas para ordenar en lo que sabe"
             },
             "personality": {
                 "identityTitle": "Identidad",
@@ -935,7 +980,22 @@
                 "newPlaceholder": "Ej.: Si preguntan por envíos fuera del país, aclara que solo enviamos dentro de Colombia.",
                 "chars": "{{count}}/{{max}}",
                 "teach": "Enseñar",
-                "created": "Listo: ya lo sabe."
+                "created": "Listo: ya lo sabe.",
+                "loopTitle": "Cómo se entrena solo",
+                "loopHelp": "Tres revisiones que corren solas. Lo que encuentran te llega a «Por revisar» y a la campana: nada cambia en lo que sabe sin tu respuesta.",
+                "organize": "Ordenar lo que sabe",
+                "organizeHelp": "Una vez al día revisa toda su ficha, su biblioteca, sus reglas y tus instrucciones, y te propone arreglar lo que choca, se repite o está en el lugar equivocado. Solo revisa si algo cambió.",
+                "loop": {
+                    "ask": "Cada día lee sus chats y te pregunta lo que no supo responder o le generó dudas.",
+                    "organize": "Cada día revisa todo lo que sabe y te propone ordenar lo que choca o se repite, con el antes y el después de cada cambio.",
+                    "team": "Aprende de cómo responde tu equipo y de lo que corriges en la revisión.",
+                    "check": "Antes de guardar algo nuevo, te avisa si choca con lo que ya sabe para que elijas cuál queda.",
+                    "approve": "Los datos del negocio (precios, plazos, condiciones) siempre esperan tu aprobación.",
+                    "private": "Nunca guarda nombres, teléfonos ni correos en lo que aprende."
+                },
+                "goReview": "Ver lo que espera tu respuesta",
+                "goRules": "Ver las reglas que usa",
+                "createdReplacing": "Listo: lo usa desde ya y dejó de usar lo que chocaba."
             },
             "questions": {
                 "reviewNow": "Revisar ahora",
@@ -1033,6 +1093,152 @@
             "savedLesson": "Listo: tu agente ya lo aprendió.",
             "done": "Ya le enseñaste la respuesta correcta: quedó en «Lo que sabe».",
             "doneLesson": "Ya le enseñaste cómo responder: quedó en «Lo que aprendió»."
+        },
+        "items": {
+            "profile": "Ficha",
+            "faq": "Pregunta frecuente",
+            "text": "Texto",
+            "doc": "Documento",
+            "rule": "Regla",
+            "instructions": "Instrucciones",
+            "other": "Lo que sabe"
+        },
+        "conflicts": {
+            "titleClash": "Esto choca con algo que ya sabe",
+            "titleRepeat": "Esto ya lo sabe",
+            "helpClash": "Si guardas los dos, podría responder distinto a la misma pregunta. Elige cuál queda.",
+            "helpRepeat": "Ya tiene algo que dice casi lo mismo. Puedes reemplazarlo para que no quede repetido.",
+            "relation": {
+                "conflict": "Choca",
+                "duplicate": "Repite"
+            },
+            "manual": "La ficha y las instrucciones no se reemplazan desde aquí: si lo de antes ya no aplica, cámbialo en su lugar.",
+            "change": "Cambiar lo que escribí",
+            "keepBoth": "Guardar los dos",
+            "saveAnyway": "Guardar igual",
+            "replace_one": "Reemplazar lo de antes",
+            "replace_other": "Reemplazar lo de antes ({{count}})"
+        },
+        "proposals": {
+            "filter": "Ver",
+            "pendingTab": "Por ordenar",
+            "resolvedTab": "Resueltas",
+            "emptyTitle": "Lo que sabe está en orden",
+            "resolvedEmpty": "Todavía no has resuelto ninguna.",
+            "reviewing": "Está revisando todo lo que sabe. Si encuentra algo, te avisa.",
+            "emptyHelp": "La última revisión fue {{when}} y no encontró nada que choque o se repita.",
+            "neverReviewed": "Todavía no revisa lo que sabe. Lo hace solo una vez al día, o ahora con «Ordenar lo que sabe».",
+            "kinds": {
+                "conflict": "Se contradice",
+                "duplicate": "Repetido",
+                "move": "En el lugar equivocado",
+                "clarify": "Poco claro"
+            },
+            "important": "Importante",
+            "found_one": "Lo que encontró ({{count}})",
+            "found_other": "Lo que encontró ({{count}})",
+            "gone": "Ya no está: lo cambiaron o lo borraron.",
+            "chooseTitle": "¿Qué hacemos?",
+            "wouldChange_one": "Esto cambiaría:",
+            "wouldChange_other": "Esto cambiaría ({{count}} cambios):",
+            "dismiss": "Así está bien",
+            "dismissed": "Listo: no te lo vuelve a proponer.",
+            "apply": "Aplicar",
+            "applyChosen": "Aplicar esta opción",
+            "applied": "Listo: lo que sabe quedó ordenado y lo usa desde el siguiente mensaje.",
+            "op": {
+                "edit": "Cambia",
+                "delete": "Se quita",
+                "create": "Se agrega"
+            },
+            "before": "Antes:",
+            "after": "Después:",
+            "status": {
+                "pending": "Por ordenar",
+                "applied": "Aplicada",
+                "dismissed": "Así quedó",
+                "stale": "Ya no aplica"
+            },
+            "reviewNow": "Ordenar lo que sabe",
+            "reviewingShort": "Revisando…",
+            "reviewQueued": "Está revisando todo lo que sabe. En uno o dos minutos te llega lo que encuentre."
+        },
+        "health": {
+            "reviewingTitle": "Revisando lo que sabe…",
+            "reviewingBody": "Está leyendo su ficha, su biblioteca, sus reglas y tus instrucciones para encontrar lo que choca o se repite.",
+            "pendingTitle_one": "Encontró {{count}} cosa para ordenar",
+            "pendingTitle_other": "Encontró {{count}} cosas para ordenar",
+            "pendingBody": "Cosas que se contradicen, se repiten o están en el lugar equivocado. Ordénalas para que no dé respuestas distintas a la misma pregunta.",
+            "pendingAction": "Revisarlas",
+            "okTitle": "Lo que sabe está en orden",
+            "okBody": "Lo revisó completo {{when}} y no encontró nada que choque o se repita.",
+            "okChanged": "Lo revisó {{when}}. Cambiaste algo desde entonces: lo vuelve a revisar en su próxima vuelta, o ahora si quieres.",
+            "neverTitle": "Todavía no revisa lo que sabe",
+            "neverBody": "Revisa una vez al día que su ficha, su biblioteca, sus reglas y tus instrucciones no se contradigan. Puedes pedirle que lo haga ahora.",
+            "organizeOff": "La revisión diaria está apagada en «Cómo aprende»."
+        },
+        "notify": {
+            "title": "Cuándo te avisa y cuándo te pasa el chat",
+            "description": "Tu agente atiende casi todo solo. Cuando un cliente concreta algo, te avisa para que cierres, despaches o llames; para lo que de verdad necesita a una persona, te pasa el chat.",
+            "sale": "Cuando un cliente decide comprar",
+            "saleServices": "Cuando un cliente decide contratar",
+            "recommended": "Recomendado",
+            "choices": {
+                "notify": "Te avisa y sigue atendiendo",
+                "handoff": "Te pasa el chat",
+                "quiet": "Sigue sola, sin avisarte"
+            },
+            "choicesHelp": {
+                "notify": "Te llega un aviso con el resumen (decidió comprar, dejó los datos del pedido o pidió que lo llamen) y la IA sigue respondiendo mientras tanto.",
+                "handoff": "La IA deja el chat con lo que entendió y alguien de tu equipo sigue desde ahí.",
+                "quiet": "La IA cierra sola (por ejemplo, con el enlace de pago) y no te avisa. Lo ves en la bandeja."
+            },
+            "choicesHelpServices": {
+                "notify": "Te llega un aviso con el resumen (decidió contratar, dejó sus datos o pidió que lo llamen) y la IA sigue respondiendo mientras tanto.",
+                "handoff": "La IA deja el chat con lo que entendió y alguien de tu equipo sigue desde ahí.",
+                "quiet": "La IA sigue sola (por ejemplo, agenda o comparte la cotización) y no te avisa. Lo ves en la bandeja."
+            },
+            "booking": "Cuando agenda una cita",
+            "bookingAlone": "Agenda sola",
+            "bookingAloneHelp": "La cita queda en tu agenda y te llega su aviso como siempre. La IA sigue en el chat.",
+            "bookingHandoff": "Te pasa el chat",
+            "bookingHandoffHelp": "Después de agendar, alguien de tu equipo sigue la conversación.",
+            "where": "Los avisos te llegan a la campana y, si lo eliges en la campana → «Mis avisos», también al celular, por WhatsApp o por correo. Te avisa una sola vez por chat y por motivo cada día."
+        },
+        "queue": {
+            "groups": {
+                "orden_one": "Para ordenar ({{count}})",
+                "orden_other": "Para ordenar ({{count}})",
+                "preguntas_one": "Te pregunta ({{count}})",
+                "preguntas_other": "Te pregunta ({{count}})"
+            },
+            "onlyThese": "Ver solo estas",
+            "clearTitle": "Todo al día",
+            "clearHelp": "Tu agente no tiene nada esperando tu respuesta. Cuando revise sus chats o lo que sabe y encuentre algo, te llega aquí y a la campana.",
+            "noLessons": "No hay reglas nuevas esperando tu aprobación.",
+            "howTitle": "Cómo se entrena",
+            "how": {
+                "chats": "Lee sus chats y te pregunta",
+                "knowledge": "Revisa que lo que sabe no se contradiga",
+                "team": "Aprende de tu equipo",
+                "check": "Te avisa antes de guardar algo que choca",
+                "checkHelp": "Al enseñarle una respuesta, una regla o una pregunta frecuente, revisa si ya sabe algo distinto."
+            },
+            "off": "Apagado en «Cómo aprende».",
+            "last": {
+                "chats": "Cada día. La última vez: {{when}}.",
+                "knowledge": "Cada día si algo cambió. La última vez: {{when}}."
+            },
+            "never": {
+                "chats": "Cada día. Todavía no ha revisado.",
+                "knowledge": "Cada día si algo cambió. Todavía no ha revisado."
+            },
+            "teamMode": {
+                "auto": "Aprende solo cómo responder; los datos del negocio esperan tu aprobación.",
+                "review": "Todo lo que aprende espera tu aprobación.",
+                "off": "Apagado."
+            },
+            "changeHow": "Cambiar cómo aprende"
         }
     }
 }

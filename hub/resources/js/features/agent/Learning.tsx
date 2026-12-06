@@ -1,4 +1,4 @@
-import { Brain, Check, GraduationCap, MessageSquareQuote, Pencil, Plus, Undo2, X } from 'lucide-react';
+import { ArrowRight, Brain, Check, GraduationCap, MessageSquareQuote, Pencil, Plus, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -14,17 +14,20 @@ import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useAgentLessons, useCreateLesson, useUpdateLesson } from './api';
+import { useConflictGuard } from './Conflicts';
+import { type StudioSection } from './logic';
 import { SectionHeader, StudioCard } from './Studio';
 import { type AgentLearning, type AgentLesson, type AgentSettings, LEARNING_MODES } from './types';
 
 /**
- * «Lo que aprendió» (0.12.0, inteligencia.md §6.9): cómo aprende (solo, con tu aprobación o nada) y si recuerda lo que
- * le dice cada persona, que se guardan con la barra de cambios del estudio, y las lecciones: las que esperan tu
- * aprobación, las que ya usa (aprobar, cambiar, dejar de usar) y una nueva escrita por ti.
+ * «Cómo aprende» (0.12.0; ordenado en 0.14.0, inteligencia.md §6.9 a §6.11): de dónde aprende (de tu equipo: solo, con tu
+ * aprobación o nada), si recuerda lo que le dice cada persona, si te pregunta lo que no sabe y si ordena lo que sabe. Se
+ * guarda con la barra de cambios del estudio. Las reglas que ya usa están en «Lo que sabe» → Reglas y lo que espera tu
+ * aprobación, en «Por revisar».
  */
 export const LESSON_MAX_CHARS = 280;
 
-export function LearningSection({ s, set }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void }) {
+export function LearningSection({ s, set, onGo }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void; onGo: (section: StudioSection, part?: string) => void }) {
     const { t } = useTranslation();
     const learning = s.learning;
     const setLearning = (patch: Partial<AgentLearning>) => set({ learning: { ...learning, ...patch } });
@@ -33,12 +36,25 @@ export function LearningSection({ s, set }: { s: AgentSettings; set: (patch: Par
             <SectionHeader section="aprendizaje" />
             <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="igr:min-w-0 igr:space-y-4">
-                    <Lessons />
-                    <NewLesson />
-                </div>
-                <div className="igr:space-y-4">
+                    <StudioCard title={t('agent.studio.learning.loopTitle')} description={t('agent.studio.learning.loopHelp')}>
+                        <ul className="igr:divide-y">
+                            <li className="igr:py-3 igr:first:pt-0">
+                                <Switch checked={learning.ask} onCheckedChange={(ask) => setLearning({ ask })} label={t('agent.studio.questions.ask')} description={t('agent.studio.questions.askHelp')} />
+                            </li>
+                            <li className="igr:py-3">
+                                <Switch checked={learning.organize} onCheckedChange={(organize) => setLearning({ organize })} label={t('agent.studio.learning.organize')} description={t('agent.studio.learning.organizeHelp')} />
+                            </li>
+                            <li className="igr:py-3 igr:last:pb-0">
+                                <Switch checked={learning.memory} onCheckedChange={(memory) => setLearning({ memory })} label={t('agent.studio.learning.memory')} description={t('agent.studio.learning.memoryHelp')} />
+                                <p className="igr:mt-2 igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-muted/50 igr:p-3 igr:text-xs igr:text-muted-foreground">
+                                    <Brain className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
+                                    {t('agent.studio.learning.memoryWhere')}
+                                </p>
+                            </li>
+                        </ul>
+                    </StudioCard>
                     <StudioCard title={t('agent.studio.learning.modeTitle')} description={t('agent.studio.learning.modeHelp')}>
-                        <fieldset className="igr:space-y-2">
+                        <fieldset className="igr:grid igr:gap-2 igr:lg:grid-cols-3">
                             <legend className="igr:sr-only">{t('agent.studio.learning.modeTitle')}</legend>
                             {LEARNING_MODES.map((mode) => (
                                 <label
@@ -64,22 +80,31 @@ export function LearningSection({ s, set }: { s: AgentSettings; set: (patch: Par
                             ))}
                         </fieldset>
                     </StudioCard>
-                    <StudioCard title={t('agent.studio.learning.memoryTitle')}>
-                        <Switch checked={learning.memory} onCheckedChange={(memory) => setLearning({ memory })} label={t('agent.studio.learning.memory')} description={t('agent.studio.learning.memoryHelp')} />
-                        <p className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-muted/50 igr:p-3 igr:text-xs igr:text-muted-foreground">
-                            <Brain className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
-                            {t('agent.studio.learning.memoryWhere')}
-                        </p>
-                    </StudioCard>
+                </div>
+                <div className="igr:space-y-4">
                     <StudioCard title={t('agent.studio.learning.howTitle')}>
-                        <ul className="igr:space-y-1.5 igr:text-support">
-                            {(['corrections', 'team', 'edited', 'facts', 'private'] as const).map((k) => (
-                                <li key={k} className="igr:flex igr:gap-2">
-                                    <span className="igr:mt-2 igr:size-1.5 igr:shrink-0 igr:rounded-full igr:bg-primary" aria-hidden />
-                                    {t(`agent.studio.learning.how.${k}`)}
+                        <ol className="igr:space-y-2.5 igr:text-support">
+                            {(['ask', 'organize', 'team', 'check', 'approve', 'private'] as const).map((k, i) => (
+                                <li key={k} className="igr:flex igr:gap-2.5">
+                                    <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-[11px] igr:font-semibold igr:text-brand-soft-foreground" aria-hidden>
+                                        {i + 1}
+                                    </span>
+                                    {t(`agent.studio.learning.loop.${k}`)}
                                 </li>
                             ))}
-                        </ul>
+                        </ol>
+                    </StudioCard>
+                    <StudioCard>
+                        <div className="igr:flex igr:flex-col igr:gap-2">
+                            <Button type="button" variant="outline" size="sm" className="igr:justify-between" onClick={() => onGo('revisar')}>
+                                {t('agent.studio.learning.goReview')}
+                                <ArrowRight aria-hidden />
+                            </Button>
+                            <Button type="button" variant="outline" size="sm" className="igr:justify-between" onClick={() => onGo('conocimiento', 'reglas')}>
+                                {t('agent.studio.learning.goRules')}
+                                <ArrowRight aria-hidden />
+                            </Button>
+                        </div>
                     </StudioCard>
                 </div>
             </div>
@@ -87,8 +112,34 @@ export function LearningSection({ s, set }: { s: AgentSettings; set: (patch: Par
     );
 }
 
-/** Las lecciones: primero las que esperan tu aprobación, después las que ya usa. */
-function Lessons() {
+/** «Reglas» (en «Lo que sabe», 0.14.0): las que ya usa (cambiar o dejar de usar) y una nueva escrita por ti. */
+export function RulesPanel() {
+    return (
+        <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="igr:min-w-0">
+                <Lessons only="active" />
+            </div>
+            <NewLesson />
+        </div>
+    );
+}
+
+/** Las reglas que esperan tu aprobación (en «Por revisar», 0.14.0). */
+export function PendingLessons({ lessons }: { lessons: AgentLesson[] }) {
+    const { t } = useTranslation();
+    return (
+        <StudioCard title={t('agent.studio.learning.pendingTitle', { count: lessons.length })} description={t('agent.studio.learning.pendingHelp')}>
+            <ul className="igr:space-y-2">
+                {lessons.map((lesson) => (
+                    <LessonItem key={lesson.id} lesson={lesson} />
+                ))}
+            </ul>
+        </StudioCard>
+    );
+}
+
+/** Las reglas que ya usa. */
+function Lessons({ only }: { only: 'active' }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const query = useAgentLessons(workspace.id);
@@ -102,9 +153,8 @@ function Lessons() {
         );
     }
     if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
-    const pending = query.data.data.filter((l) => l.status === 'pending');
-    const active = query.data.data.filter((l) => l.status === 'active');
-    if (pending.length === 0 && active.length === 0) {
+    const active = query.data.data.filter((l) => l.status === only);
+    if (active.length === 0) {
         return (
             <StudioCard>
                 <div className="igr:flex igr:flex-col igr:items-center igr:gap-2 igr:py-6 igr:text-center">
@@ -118,38 +168,24 @@ function Lessons() {
         );
     }
     return (
-        <>
-            {pending.length > 0 ? (
-                <StudioCard title={t('agent.studio.learning.pendingTitle', { count: pending.length })} description={t('agent.studio.learning.pendingHelp')} className="igr:border-warning/40">
-                    <ul className="igr:space-y-2">
-                        {pending.map((lesson) => (
-                            <LessonItem key={lesson.id} lesson={lesson} />
-                        ))}
-                    </ul>
-                </StudioCard>
-            ) : null}
-            <StudioCard title={t('agent.studio.learning.activeTitle', { count: active.length, max: query.data.max_active })} description={t('agent.studio.learning.activeHelp')}>
-                {active.length > 0 ? (
-                    <ul className="igr:space-y-2">
-                        {active.map((lesson) => (
-                            <LessonItem key={lesson.id} lesson={lesson} />
-                        ))}
-                    </ul>
-                ) : (
-                    <p className="igr:text-support igr:text-muted-foreground">{t('agent.studio.learning.activeEmpty')}</p>
-                )}
-            </StudioCard>
-        </>
+        <StudioCard title={t('agent.studio.learning.activeTitle', { count: active.length, max: query.data.max_active })} description={t('agent.studio.learning.activeHelp')}>
+            <ul className="igr:space-y-2">
+                {active.map((lesson) => (
+                    <LessonItem key={lesson.id} lesson={lesson} />
+                ))}
+            </ul>
+        </StudioCard>
     );
 }
 
-function LessonItem({ lesson }: { lesson: AgentLesson }) {
+export function LessonItem({ lesson }: { lesson: AgentLesson }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const update = useUpdateLesson(workspace.id);
+    const conflicts = useConflictGuard();
     const [editing, setEditing] = useState(false);
     const [text, setText] = useState(lesson.lesson);
-    const run = (patch: { lesson?: string; status?: AgentLesson['status'] }, done: string) =>
+    const run = (patch: { lesson?: string; status?: AgentLesson['status']; replaces?: string[] }, done: string) =>
         update.mutate(
             { id: lesson.id, ...patch },
             {
@@ -181,7 +217,15 @@ function LessonItem({ lesson }: { lesson: AgentLesson }) {
                         >
                             {t('agent.studio.learning.cancel')}
                         </Button>
-                        <Button type="button" size="sm" disabled={text.trim() === ''} loading={update.isPending} onClick={() => run({ lesson: text.trim() }, 'agent.studio.learning.saved')}>
+                        <Button
+                            type="button"
+                            size="sm"
+                            disabled={text.trim() === ''}
+                            loading={update.isPending || conflicts.checking}
+                            onClick={() =>
+                                conflicts.guard({ text, ref: lesson.id }, (replaces) => run({ lesson: text.trim(), ...(replaces.length > 0 ? { replaces } : {}) }, 'agent.studio.learning.saved'))
+                            }
+                        >
                             {t('agent.studio.learning.save')}
                         </Button>
                     </div>
@@ -238,6 +282,7 @@ function LessonItem({ lesson }: { lesson: AgentLesson }) {
                     </Button>
                 </div>
             )}
+            {conflicts.dialog}
         </li>
     );
 }
@@ -247,6 +292,7 @@ function NewLesson() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const create = useCreateLesson(workspace.id);
+    const conflicts = useConflictGuard();
     const [text, setText] = useState('');
     return (
         <StudioCard title={t('agent.studio.learning.newTitle')} description={t('agent.studio.learning.newHelp')}>
@@ -269,21 +315,27 @@ function NewLesson() {
                     type="button"
                     size="sm"
                     disabled={text.trim() === ''}
-                    loading={create.isPending}
+                    loading={create.isPending || conflicts.checking}
                     onClick={() =>
-                        create.mutate(text.trim(), {
-                            onSuccess: () => {
-                                setText('');
-                                toast.success(t('agent.studio.learning.created'));
-                            },
-                            onError: (e) => toast.error(errorMessage(e, t)),
-                        })
+                        conflicts.guard({ text }, (replaces) =>
+                            create.mutate(
+                                { lesson: text.trim(), replaces },
+                                {
+                                    onSuccess: () => {
+                                        setText('');
+                                        toast.success(t(replaces.length > 0 ? 'agent.studio.learning.createdReplacing' : 'agent.studio.learning.created'));
+                                    },
+                                    onError: (e) => toast.error(errorMessage(e, t)),
+                                },
+                            ),
+                        )
                     }
                 >
                     <Plus aria-hidden />
                     {t('agent.studio.learning.teach')}
                 </Button>
             </div>
+            {conflicts.dialog}
         </StudioCard>
     );
 }

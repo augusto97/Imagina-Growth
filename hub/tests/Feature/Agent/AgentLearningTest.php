@@ -187,7 +187,7 @@ it('«Lo que aprendió»: el equipo lista, aprueba, cambia, descarta y escribe l
     ($this->in)(fn () => $save->create($this->ws->id, 'Saluda una sola vez al empezar la conversación.', 'active', 'correction', null, null, null, null, $this->owner->id));
 
     $list = $this->actingAs($this->owner)->getJson("{$this->api}/agent/lessons")->assertOk();
-    expect($list->json('counts'))->toBe(['active' => 1, 'pending' => 1, 'dismissed' => 0])->and($list->json('learning'))->toBe(['mode' => 'auto', 'memory' => true, 'ask' => true])
+    expect($list->json('counts'))->toBe(['active' => 1, 'pending' => 1, 'dismissed' => 0])->and($list->json('learning'))->toBe(['mode' => 'auto', 'memory' => true, 'ask' => true, 'organize' => true])
         ->and($list->json('data.0.id'))->toBe($pending->publicId())->and($list->json('data.0.example.team'))->toContain('$98.000');
 
     $this->actingAs($this->owner)->patchJson("{$this->api}/agent/lessons/{$pending->publicId()}", ['status' => 'active'])->assertOk()->assertJsonPath('data.status', 'active');
@@ -235,11 +235,11 @@ it('«Corregir y enseñar» puede dejar una lección de cómo responder en lugar
 
 it('los ajustes guardan cómo aprende y si recuerda; el desempeño cuenta lo aprendido', function () {
     $settings = $this->actingAs($this->owner)->getJson("{$this->api}/agent/settings")->assertOk()->json('settings');
-    expect($settings['learning'])->toBe(['mode' => 'auto', 'memory' => true, 'ask' => true]);
+    expect($settings['learning'])->toBe(['mode' => 'auto', 'memory' => true, 'ask' => true, 'organize' => true]);
 
     $payload = array_replace(array_diff_key($settings, array_flip(['scope', 'policies', 'updated_at'])), ['learning' => ['mode' => 'review', 'memory' => false]]);
     $this->actingAs($this->owner)->putJson("{$this->api}/agent/settings", $payload)->assertOk();
-    expect($this->actingAs($this->owner)->getJson("{$this->api}/agent/settings")->json('settings.learning'))->toBe(['mode' => 'review', 'memory' => false, 'ask' => true]);
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/agent/settings")->json('settings.learning'))->toBe(['mode' => 'review', 'memory' => false, 'ask' => true, 'organize' => true]);
     $payload['learning'] = ['mode' => 'siempre', 'memory' => true];
     $this->actingAs($this->owner)->putJson("{$this->api}/agent/settings", $payload)->assertUnprocessable();
 

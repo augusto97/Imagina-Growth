@@ -9,7 +9,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
-import { KnowledgeTab } from './KnowledgeTab';
+import { GapsCard, KnowledgeTab } from './KnowledgeTab';
 import {
     countWords,
     emptyProfile,
@@ -147,7 +147,7 @@ describe('lo que sabe el agente: lógica', () => {
 });
 
 describe('lo que sabe el agente: pantalla', () => {
-    it('muestra la ficha con su medidor, la biblioteca con sus estados y las preguntas sin responder', async () => {
+    it('muestra la ficha con su medidor y la biblioteca con sus estados', async () => {
         mockGet(response());
         render(wrap(<KnowledgeTab store={false} />));
 
@@ -163,9 +163,8 @@ describe('lo que sabe el agente: pantalla', () => {
         expect(within(library).getByText('No se pudo leer')).toBeInTheDocument();
         expect(within(library).getByText('La página no respondió bien.')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Importar de mi web' })).toBeInTheDocument();
-
-        expect(await screen.findByText('«¿Aceptan mascotas?»')).toBeInTheDocument();
-        expect(screen.getByText(/3 veces/)).toBeInTheDocument();
+        // Las preguntas sin responder viven en «Por revisar» desde la 0.14.0, no en la biblioteca.
+        expect(screen.queryByText('«¿Aceptan mascotas?»')).not.toBeInTheDocument();
     });
 
     it('el medidor sube al escribir, avisa al pasarse y guarda la ficha', async () => {
@@ -191,16 +190,21 @@ describe('lo que sabe el agente: pantalla', () => {
         expect(put.mock.calls[0]?.[1]).toMatchObject({ scope: null, profile: { offer: 'Pinturas desde $45.000', about: '' } });
     });
 
-    it('responde una pregunta sin responder y la deja como pregunta y respuesta', async () => {
+    it('las preguntas sin responder: cuántas veces y responder una la deja como pregunta y respuesta (revisando que no choque)', async () => {
         mockGet(response());
-        const post = vi.spyOn(api, 'post').mockResolvedValue({ gap: {}, source: {} });
-        render(wrap(<KnowledgeTab store={false} />));
+        const post = vi
+            .spyOn(api, 'post')
+            .mockImplementation((path: string) => Promise.resolve(path.endsWith('/agent/knowledge/check') ? { conflicts: [] } : { gap: {}, source: {} }));
+        render(wrap(<GapsCard open={1} canManage />));
 
-        await userEvent.click(await screen.findByRole('button', { name: 'Responder' }));
+        expect(await screen.findByText('«¿Aceptan mascotas?»')).toBeInTheDocument();
+        expect(screen.getByText(/3 veces/)).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Responder' }));
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).getByLabelText('Pregunta')).toHaveValue('¿Aceptan mascotas?');
         await userEvent.type(within(dialog).getByLabelText('Respuesta'), 'Sí, pequeñas y con correa.');
         await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar la respuesta' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/knowledge/check', { text: 'Sí, pequeñas y con correa.', question: '¿Aceptan mascotas?', ref: null }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/knowledge/gaps/kng_1/answer', { question: '¿Aceptan mascotas?', answer: 'Sí, pequeñas y con correa.' }));
     });
 

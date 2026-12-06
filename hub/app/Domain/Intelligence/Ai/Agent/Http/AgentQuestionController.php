@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Http;
 
 use App\Domain\Intelligence\Ai\Agent\Actions\AnswerAgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Actions\GenerateAgentQuestions;
+use App\Domain\Intelligence\Ai\Agent\Actions\RetireKnowledge;
 use App\Domain\Intelligence\Ai\Agent\Jobs\AskOwner;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -46,8 +47,8 @@ final class AgentQuestionController
         ]);
     }
 
-    /** POST agent/questions/{question}/answer {answer, save_as, situation?, profile_key?} */
-    public function answer(Request $request, string $question, AnswerAgentQuestion $answer): JsonResponse
+    /** POST agent/questions/{question}/answer {answer, save_as, situation?, profile_key?, replaces?} */
+    public function answer(Request $request, string $question, AnswerAgentQuestion $answer, RetireKnowledge $retire): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
         $ws = $this->current->get();
@@ -57,9 +58,12 @@ final class AgentQuestionController
             'save_as' => ['required', Rule::in(AgentQuestion::SAVE_AS)],
             'situation' => ['nullable', 'string', 'max:500'],
             'profile_key' => ['nullable', Rule::in(AgentSettings::PROFILE_KEYS)],
+            ...AgentLessonController::replacesRules(),
         ]);
-        $answer->answer($ws, $q, (string) ($data['answer'] ?? ''), (string) $data['save_as'], $data['situation'] ?? null, $data['profile_key'] ?? null,
-            (string) $request->user()?->getAuthIdentifier());
+        $user = (string) $request->user()?->getAuthIdentifier();
+        $answer->answer($ws, $q, (string) ($data['answer'] ?? ''), (string) $data['save_as'], $data['situation'] ?? null, $data['profile_key'] ?? null, $user);
+        $kept = (string) self::resultId($q);
+        $retire->handle($ws, array_values(array_map('strval', (array) ($data['replaces'] ?? []))), $user, [$kept]);
 
         return response()->json(['data' => self::present($q)]);
     }

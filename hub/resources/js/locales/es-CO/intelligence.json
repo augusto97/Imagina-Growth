@@ -53,7 +53,9 @@
             "reactivation": "Reactivar con IA",
             "agent_memory": "Memoria del agente con IA",
             "agent_learning": "Aprendizaje del agente con IA",
-            "agent_questions": "Preguntas del agente con IA"
+            "agent_questions": "Preguntas del agente con IA",
+            "agent_knowledge_review": "Orden de lo que sabe el agente con IA",
+            "agent_knowledge_check": "Revisión de choques del agente con IA"
         },
         "usage": {
             "title": "Uso de IA este mes",

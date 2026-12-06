@@ -165,10 +165,12 @@ export interface ConversationNote {
 /** La historia del chat entre los mensajes (0.8.0): traspasos, pausas de la IA, asignaciones, cierres. */
 export interface ChatEvent {
     id: number;
-    kind: 'handoff' | 'ai_mode' | 'assigned' | 'unassigned' | 'status';
+    /** `team_notified` (0.14.0): la IA le avisó al equipo que el cliente concretó algo, sin soltar el chat. */
+    kind: 'handoff' | 'ai_mode' | 'assigned' | 'unassigned' | 'status' | 'team_notified';
     at: string;
     actor: { kind: 'ai' | 'system' | 'user' | 'phone'; name: string | null };
-    data: { reason?: string; mode?: string; to?: string; user?: string };
+    /** `what` (team_notified): `sale`, `order_details`, `callback` u `other`. */
+    data: { reason?: string; mode?: string; to?: string; user?: string; what?: string };
 }
 
 /** Si la IA va a responder un chat que espera y a qué hora, o si ahora atiende el equipo (0.8.0). */

@@ -125,7 +125,7 @@ it('revisa sus chats, le pregunta al dueño lo que no sabe y le avisa', function
 
     // Aviso a quien administra la bandeja.
     $notice = ($this->in)(fn () => Notice::query()->where('user_id', $this->owner->id)->where('kind', 'agent.questions')->sole());
-    expect($notice->title)->toBe('Tu agente con IA tiene 2 preguntas para ti')->and($notice->url)->toContain('bandeja/agente?seccion=preguntas');
+    expect($notice->title)->toBe('Tu agente con IA tiene 2 preguntas para ti')->and($notice->url)->toContain('bandeja/agente?seccion=revisar&parte=preguntas');
 
     // Lo que ya usó no vuelve: al día siguiente, sin nada nuevo, no pregunta lo mismo.
     $this->travel(1)->days();
@@ -179,7 +179,7 @@ it('no insiste: con 8 preguntas esperando no hace más, y con «Te pregunta» ap
     ($this->in)(fn () => AgentQuestion::query()->update(['status' => 'dismissed']));
     $settings = $this->actingAs($this->owner)->getJson("{$this->api}/agent/settings")->assertOk()->json('settings');
     $payload = array_replace(array_diff_key($settings, array_flip(['scope', 'policies', 'updated_at'])), ['learning' => ['ask' => false]]);
-    $this->actingAs($this->owner)->putJson("{$this->api}/agent/settings", $payload)->assertOk()->assertJsonPath('settings.learning', ['mode' => 'auto', 'memory' => true, 'ask' => false]);
+    $this->actingAs($this->owner)->putJson("{$this->api}/agent/settings", $payload)->assertOk()->assertJsonPath('settings.learning', ['mode' => 'auto', 'memory' => true, 'ask' => false, 'organize' => true]);
     expect(($this->in)(fn () => AgentSettings::current($this->ws->id)->learningRules()['ask']))->toBeFalse();
     expect(questionsRun($this))->toBe([]);
 });

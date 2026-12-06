@@ -1,5 +1,39 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-06 — Versión 0.14.0: el agente ordena lo que sabe, te avisa al concretar y un estudio más claro
+
+Se instala con el botón de actualizar; con una migración (la tabla nueva `ai_agent_proposals`) y sin cambios en el
+contrato de eventos. Dos funciones nuevas de IA se ajustan en Plataforma → Ajustes → IA: «Orden de lo que sabe el agente»
+(modelo principal, una vez al día como mucho y solo si algo cambió) y «Revisión de choques del agente» (económica).
+
+Un agente con IA no se reentrena: lo que sabe es lo que recibe en cada mensaje (la ficha, la biblioteca, las reglas y
+las instrucciones). Hasta ahora eso crecía desde muchos lados sin que nadie revisara que no se contradijera; solo se
+unían las reglas repetidas. Ahora el agente cuida lo que sabe y tú apruebas cada cambio (inteligencia.md §6.11).
+
+En Conversaciones → Agente con IA (modulos.md M11):
+- **Ordena lo que sabe:** una vez al día, en horario de oficina y solo si algo cambió, revisa todo junto y te propone
+  arreglar lo que choca («el envío vale $12.000» y «es gratis desde $150.000»), se repite, está en el lugar equivocado
+  o no se entiende. En un choque no elige: te pregunta cuál vale. Cada propuesta muestra el cambio como «Antes /
+  Después» y se aplica con un clic, o se descarta y no vuelve. Nunca inventa cifras: solo usa las que ya estaban.
+- **Revisa antes de guardar:** al responder lo que te pregunta, una pregunta sin respuesta, o al escribir o cambiar una
+  regla, te dice si choca o repite algo que ya sabe y eliges: cambiar lo que escribiste, reemplazar lo de antes o
+  guardar los dos.
+- **Te avisa y sigue atendiendo:** cuando el cliente decide comprar o contratar, deja los datos del pedido o pide que lo
+  contacten, la IA sigue en el chat, deja una nota con el resumen y te avisa para que cierres, despaches o llames. Eliges
+  entre «Te avisa y sigue atendiendo» (de fábrica), «Te pasa el chat» o «Sigue sola, sin avisarte». Lo que no sabe, un
+  cliente molesto o quien pide una persona siguen pasando el chat.
+- **Un estudio más claro:** siete secciones en lugar de once: Resumen, **Por revisar** (todo lo que espera tu respuesta
+  en una lista, lo más importante primero: lo que propone ordenar, lo que te pregunta, las reglas nuevas y lo que no supo
+  responder), Lo que sabe (ficha y biblioteca, reglas, instrucciones, con el estado de su revisión), Cómo atiende
+  (personalidad, cuándo responde, avisos y traspasos, habilidades, seguimiento), Cómo aprende (qué hace solo, cada cosa
+  con lo que significa), Pruébalo y Revisión. Los enlaces y avisos de antes siguen llevando al lugar correcto.
+- **Avisos nuevos** por los canales de Conversaciones de «Mis avisos»: «Tu agente con IA ordenó lo que sabe: N cambios
+  para revisar» (dueños y administradores) y «Un cliente decidió comprar (la IA sigue en el chat)» (quien atiende el
+  chat). En el chat, la historia muestra cuándo la IA te avisó.
+
+Privacidad (cumplimiento.md): las propuestas tocan solo lo que sabe el agente del negocio, nunca datos de clientes; van
+cifradas y las resueltas se borran a los 180 días. El aviso de una venta no lleva correos ni teléfonos.
+
 ## 2026-12-05 — Versión 0.13.0: el agente con IA te pregunta para mejorar
 
 Se instala con el botón de actualizar; con una migración (la tabla nueva `ai_agent_questions`) y sin cambios en el

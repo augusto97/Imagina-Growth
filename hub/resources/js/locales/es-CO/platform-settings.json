@@ -383,6 +383,22 @@
                 "feature_agent_questions_effort": {
                     "label": "Esfuerzo: Preguntas del agente",
                     "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_agent_knowledge_review_model": {
+                    "label": "Modelo: Orden de lo que sabe el agente",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_knowledge_review_effort": {
+                    "label": "Esfuerzo: Orden de lo que sabe el agente",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_agent_knowledge_check_model": {
+                    "label": "Modelo: Revisión de choques del agente",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_knowledge_check_effort": {
+                    "label": "Esfuerzo: Revisión de choques del agente",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
             "security": {
@@ -827,6 +843,14 @@
                 "agent_questions": {
                     "name": "Preguntas del agente",
                     "help": "Una vez al día el agente revisa sus chats y te pregunta lo que no sabe."
+                },
+                "agent_knowledge_review": {
+                    "name": "Orden de lo que sabe el agente",
+                    "help": "Una vez al día revisa todo lo que sabe el agente y te propone ordenar lo que choca, se repite o está en el lugar equivocado."
+                },
+                "agent_knowledge_check": {
+                    "name": "Revisión de choques del agente",
+                    "help": "Antes de guardar algo que le enseñas, revisa si choca o repite algo que ya sabe."
                 }
             },
             "advanced": {

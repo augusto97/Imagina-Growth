@@ -9,6 +9,7 @@ use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Commerce\Support\CartRestoreLink;
+use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
@@ -56,6 +57,7 @@ final class AgentToolbox
         private readonly BookingAgentTools $bookings,
         private readonly QualificationAgentTools $qualification,
         private readonly KnowledgeRetriever $knowledge,
+        private readonly NotifyTeamFromChat $notify,
     ) {}
 
     /**
@@ -75,6 +77,7 @@ final class AgentToolbox
             ...$this->bookings->for($run),
             ...$this->qualification->for($run),
             ...$this->searchKnowledge($run),
+            ...$this->notifyTeam($run),
             $this->handoff($run),
         ];
 
@@ -350,6 +353,37 @@ final class AgentToolbox
                 return ['available' => true, 'points' => $ledger->pointsBalance($run->contact->id), 'wallet' => $ledger->walletBalance($run->contact->id),
                     'points_name' => (string) (LoyaltyProgram::query()->value('currency_name') ?: 'puntos'), 'currency' => $run->workspace->currency];
             });
+    }
+
+    /**
+     * Te avisa y sigue atendiendo (0.14.0): solo con «avísame cuando concrete» encendido y sin «pásame el chat cuando
+     * decida comprar». En «Pruébalo en vivo» no avisa a nadie: queda en el turno.
+     *
+     * @return list<AiTool>
+     */
+    private function notifyTeam(AgentRun $run): array
+    {
+        $rules = $run->settings->handoffRules();
+        if (empty($rules['notify_sale']) || ! empty($rules['on_sale'])) {
+            return [];
+        }
+
+        return [new AiTool('notify_team',
+            'Avisa al equipo del negocio que el cliente concretó algo, sin dejar la conversación: tú sigues atendiendo. Úsala una vez cuando decida comprar o contratar, cuando deje los datos que hacen falta para el pedido o la entrega, o cuando pida que lo contacten después.',
+            self::schema([
+                'what' => ['type' => 'string', 'enum' => NotifyTeamFromChat::WHAT, 'description' => 'sale: decidió comprar o contratar; order_details: dejó los datos del pedido o la entrega; callback: pide que lo contacten; other: otra cosa que el equipo debe saber ya'],
+                'summary' => ['type' => 'string', 'description' => 'Para el equipo, en 1 a 3 frases: qué quiere, cuánto y qué falta para cerrarlo. Sin correos ni teléfonos.'],
+            ]),
+            function (array $in) use ($run): array {
+                $what = (string) ($in['what'] ?? 'other');
+                $summary = trim((string) ($in['summary'] ?? ''));
+                $run->teamNotified = in_array($what, NotifyTeamFromChat::WHAT, true) ? $what : 'other';
+                if ($run->conversation !== null && ! $run->isTest) {
+                    $this->notify->handle($run->workspace, $run->conversation, $run->teamNotified, $summary);
+                }
+
+                return ['ok' => true, 'next' => 'Sigue la conversación con normalidad; no digas que avisaste a nadie salvo que el cliente pregunte cuándo lo contactan.'];
+            })];
     }
 
     /**

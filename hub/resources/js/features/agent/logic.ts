@@ -186,24 +186,98 @@ export function attentionSummary(t: TFunction, a: AgentAttention): string {
     return parts.join(' ');
 }
 
-/* ---- El estudio del agente (0.10.0) ---- */
+/* ---- El estudio del agente (0.10.0; ordenado en 0.14.0) ---- */
 
-export const STUDIO_SECTIONS = ['resumen', 'preguntas', 'personalidad', 'conocimiento', 'instrucciones', 'atencion', 'seguimiento', 'aprendizaje', 'probar', 'revision'] as const;
+/**
+ * Las secciones del estudio (0.14.0): el resumen, lo que espera tu respuesta («Por revisar»), lo que sabe (ficha,
+ * biblioteca, reglas e instrucciones), cómo atiende (personalidad, horario, avisos y traspasos, habilidades y
+ * seguimiento), cómo aprende, la prueba en vivo y la revisión de sus respuestas.
+ */
+export const STUDIO_SECTIONS = ['resumen', 'revisar', 'conocimiento', 'atiende', 'aprendizaje', 'probar', 'revision'] as const;
 export type StudioSection = (typeof STUDIO_SECTIONS)[number];
 
 /** Lo que ve quien no administra la bandeja: el resumen y la revisión. */
 export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'revision'];
 
+/** Las partes de cada sección (`?parte=`). La primera es la que abre. */
+export const REVIEW_PARTS = ['todo', 'preguntas', 'orden', 'reglas', 'vacios'] as const;
+export type ReviewPart = (typeof REVIEW_PARTS)[number];
+export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones'] as const;
+export type KnowPart = (typeof KNOW_PARTS)[number];
+export const ATTEND_PARTS = ['personalidad', 'horario', 'avisos', 'habilidades', 'seguimiento'] as const;
+export type AttendPart = (typeof ATTEND_PARTS)[number];
+
+/** Las secciones de antes (0.10.0 a 0.13.0) y dónde quedaron: los enlaces y los avisos viejos siguen sirviendo. */
+const LEGACY_SECTIONS: Record<string, { section: StudioSection; part?: string }> = {
+    preguntas: { section: 'revisar', part: 'preguntas' },
+    personalidad: { section: 'atiende', part: 'personalidad' },
+    atencion: { section: 'atiende', part: 'horario' },
+    seguimiento: { section: 'atiende', part: 'seguimiento' },
+    instrucciones: { section: 'conocimiento', part: 'instrucciones' },
+    sabe: { section: 'conocimiento' },
+    ajustes: { section: 'atiende' },
+    configurar: { section: 'atiende' },
+};
+
 /**
- * La sección de la URL (`?seccion=`). Las de antes siguen sirviendo: `?tab=sabe` abre «Lo que sabe», `?tab=revision` la
- * revisión y `?tab=probar` la prueba. Sin sección, el resumen.
+ * La sección de la URL (`?seccion=`). Las de antes siguen sirviendo: `?seccion=preguntas` abre «Por revisar»,
+ * `?seccion=personalidad` «Cómo atiende», `?tab=sabe` «Lo que sabe», `?tab=revision` la revisión y `?tab=probar` la
+ * prueba. Sin sección, el resumen.
  */
 export function studioSection(params: URLSearchParams, allowed: readonly StudioSection[]): StudioSection {
-    const raw = params.get('seccion');
-    const legacy: Record<string, StudioSection> = { sabe: 'conocimiento', revision: 'revision', probar: 'probar', ajustes: 'personalidad', configurar: 'personalidad' };
+    const raw = params.get('seccion') ?? '';
     const tab = params.get('tab');
-    const wanted = (STUDIO_SECTIONS as readonly string[]).includes(raw ?? '') ? (raw as StudioSection) : tab !== null ? legacy[tab] : undefined;
+    const wanted: StudioSection | undefined = (STUDIO_SECTIONS as readonly string[]).includes(raw)
+        ? (raw as StudioSection)
+        : (LEGACY_SECTIONS[raw]?.section ?? (tab !== null ? (LEGACY_SECTIONS[tab]?.section ?? ((STUDIO_SECTIONS as readonly string[]).includes(tab) ? (tab as StudioSection) : undefined)) : undefined));
     return wanted !== undefined && allowed.includes(wanted) ? wanted : (allowed[0] ?? 'resumen');
+}
+
+/** La parte de la sección (`?parte=`, o la que traía una sección de antes); si no es de la lista, la primera. */
+export function studioPart<T extends string>(params: URLSearchParams, parts: readonly T[]): T {
+    const raw = params.get('parte') ?? LEGACY_SECTIONS[params.get('seccion') ?? '']?.part ?? '';
+    return (parts as readonly string[]).includes(raw) ? (raw as T) : (parts[0] as T);
+}
+
+/** La URL de una sección y su parte (el resumen va sin nada). */
+export function studioParams(section: StudioSection, part?: string | null): URLSearchParams {
+    if (section === 'resumen') return new URLSearchParams();
+    return new URLSearchParams(part ? { seccion: section, parte: part } : { seccion: section });
+}
+
+/**
+ * Cuándo te avisa y cuándo te pasa el chat cuando el cliente decide comprar o contratar (0.14.0): te avisa y sigue
+ * atendiendo (lo recomendado), te pasa el chat, o sigue sola sin avisarte.
+ */
+export type SaleChoice = 'notify' | 'handoff' | 'quiet';
+export const SALE_CHOICES: readonly SaleChoice[] = ['notify', 'handoff', 'quiet'];
+
+export function saleChoice(rules: { on_sale: boolean; notify_sale: boolean }): SaleChoice {
+    if (rules.on_sale) return 'handoff';
+    return rules.notify_sale ? 'notify' : 'quiet';
+}
+
+export function saleChoicePatch(choice: SaleChoice): { on_sale: boolean; notify_sale: boolean } {
+    return { on_sale: choice === 'handoff', notify_sale: choice === 'notify' };
+}
+
+/** Lo que espera tu respuesta en «Por revisar»: preguntas, cosas para ordenar, reglas nuevas y preguntas sin responder. */
+export interface ReviewCounts {
+    preguntas: number;
+    orden: number;
+    reglas: number;
+    vacios: number;
+}
+
+export function reviewTotal(c: ReviewCounts): number {
+    return c.preguntas + c.orden + c.reglas + c.vacios;
+}
+
+/** Cómo se dice cada cambio de una propuesta y si se ve como antes y después. */
+export function changeShape(change: { op: string; before: string | null; after: string | null }): 'edit' | 'delete' | 'create' {
+    if (change.op === 'delete' || change.after === null) return 'delete';
+    if (change.op === 'create' || change.before === null) return 'create';
+    return 'edit';
 }
 
 /** Avatares para elegir (emojis que se ven bien en cualquier celular). */

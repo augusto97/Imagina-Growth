@@ -8,100 +8,86 @@ import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Switch } from '@/components/ui/switch';
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useAgentQuestions, useAnswerQuestion, useDismissQuestion, useReviewQuestions } from './api';
+import { useConflictGuard } from './Conflicts';
 import { PROFILE_KEYS, type ProfileKey } from './knowledge';
 import { QUESTION_ANSWER_MAX, QUESTION_RULE_MAX, answerProblem, defaultSaveAs } from './logic';
-import { SectionHeader, StudioCard } from './Studio';
-import { type AgentQuestion, type AgentSettings, QUESTION_SAVE_AS, type QuestionSaveAs, type QuestionStatus } from './types';
+import { StudioCard } from './Studio';
+import { type AgentQuestion, QUESTION_SAVE_AS, type QuestionSaveAs, type QuestionStatus } from './types';
 
 /**
- * «Te pregunta» (0.13.0, inteligencia.md §6.10): una vez al día el agente revisa sus chats y te pregunta lo que no sabe o
- * le genera dudas. Respondes y queda en lo que sabe: como pregunta frecuente, como regla, en la ficha o como «que lo
- * atienda mi equipo». Nada se aprende sin tu respuesta. Si te aparece una respuesta sugerida, salió de lo que respondió
- * tu equipo: revísala antes de enseñarla.
+ * «Te pregunta» (0.13.0, inteligencia.md §6.10; en «Por revisar» desde la 0.14.0): una vez al día el agente revisa sus
+ * chats y te pregunta lo que no sabe o le genera dudas. Respondes y queda en lo que sabe: como pregunta frecuente, como
+ * regla, en la ficha o como «que lo atienda mi equipo». Nada se aprende sin tu respuesta. Si te aparece una respuesta
+ * sugerida, salió de lo que respondió tu equipo: revísala antes de enseñarla. Antes de guardar, revisa si choca con algo
+ * que ya sabe (0.14.0).
  */
-export function QuestionsSection({ s, set }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void }) {
+export function QuestionsList({ ask, status }: { ask: boolean; status: Exclude<QuestionStatus, 'dismissed'> }) {
+    const { workspace } = useWorkspace();
+    const query = useAgentQuestions(workspace.id, status);
+    if (query.isPending) {
+        return (
+            <StudioCard>
+                <Skeleton className="igr:h-5 igr:w-2/3" />
+                <Skeleton className="igr:h-24 igr:w-full" />
+            </StudioCard>
+        );
+    }
+    if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+    if (query.data.data.length === 0) return <Empty status={status} ask={ask} lastReview={query.data.last_review_at} />;
+    return (
+        <ul className="igr:space-y-3">
+            {query.data.data.map((q) => (status === 'pending' ? <QuestionCard key={q.id} question={q} /> : <AnsweredItem key={q.id} question={q} />))}
+        </ul>
+    );
+}
+
+/** Los filtros de las preguntas (por responder y respondidas), con su número. */
+export function QuestionsFilter({ value, onChange }: { value: Exclude<QuestionStatus, 'dismissed'>; onChange: (v: Exclude<QuestionStatus, 'dismissed'>) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const [status, setStatus] = useState<Exclude<QuestionStatus, 'dismissed'>>('pending');
-    const query = useAgentQuestions(workspace.id, status);
-    const review = useReviewQuestions(workspace.id);
-    const counts = query.data?.counts;
+    const counts = useAgentQuestions(workspace.id, 'pending').data?.counts;
     return (
-        <>
-            <SectionHeader section="preguntas">
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    loading={review.isPending}
-                    disabled={!s.learning.ask}
-                    onClick={() =>
-                        review.mutate(undefined, {
-                            onSuccess: () => toast.success(t('agent.studio.questions.reviewQueued')),
-                            onError: (e) => toast.error(errorMessage(e, t)),
-                        })
-                    }
-                >
-                    <RefreshCw aria-hidden />
-                    {t('agent.studio.questions.reviewNow')}
-                </Button>
-            </SectionHeader>
-            <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
-                <div className="igr:min-w-0 igr:space-y-4">
-                    <SegmentedControl
-                        size="sm"
-                        label={t('agent.studio.questions.filter')}
-                        value={status}
-                        onChange={setStatus}
-                        options={[
-                            { value: 'pending', label: t('agent.studio.questions.pendingTab', { count: counts?.pending ?? 0 }) },
-                            { value: 'answered', label: t('agent.studio.questions.answeredTab', { count: counts?.answered ?? 0 }) },
-                        ]}
-                    />
-                    {query.isPending ? (
-                        <StudioCard>
-                            <Skeleton className="igr:h-5 igr:w-2/3" />
-                            <Skeleton className="igr:h-24 igr:w-full" />
-                        </StudioCard>
-                    ) : query.isError ? (
-                        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
-                    ) : query.data.data.length === 0 ? (
-                        <Empty status={status} ask={s.learning.ask} lastReview={query.data.last_review_at} />
-                    ) : (
-                        <ul className="igr:space-y-3">
-                            {query.data.data.map((q) => (status === 'pending' ? <QuestionCard key={q.id} question={q} /> : <AnsweredItem key={q.id} question={q} />))}
-                        </ul>
-                    )}
-                </div>
-                <div className="igr:space-y-4">
-                    <StudioCard title={t('agent.studio.questions.askTitle')}>
-                        <Switch
-                            checked={s.learning.ask}
-                            onCheckedChange={(ask) => set({ learning: { ...s.learning, ask } })}
-                            label={t('agent.studio.questions.ask')}
-                            description={t('agent.studio.questions.askHelp')}
-                        />
-                    </StudioCard>
-                    <StudioCard title={t('agent.studio.questions.howTitle')}>
-                        <ul className="igr:space-y-1.5 igr:text-support">
-                            {(['review', 'group', 'suggest', 'approve', 'private'] as const).map((k) => (
-                                <li key={k} className="igr:flex igr:gap-2">
-                                    <span className="igr:mt-2 igr:size-1.5 igr:shrink-0 igr:rounded-full igr:bg-primary" aria-hidden />
-                                    {t(`agent.studio.questions.how.${k}`)}
-                                </li>
-                            ))}
-                        </ul>
-                    </StudioCard>
-                </div>
-            </div>
-        </>
+        <SegmentedControl
+            size="sm"
+            label={t('agent.studio.questions.filter')}
+            value={value}
+            onChange={onChange}
+            options={[
+                { value: 'pending', label: t('agent.studio.questions.pendingTab', { count: counts?.pending ?? 0 }) },
+                { value: 'answered', label: t('agent.studio.questions.answeredTab', { count: counts?.answered ?? 0 }) },
+            ]}
+        />
+    );
+}
+
+/** Que revise ya sus conversaciones. */
+export function ReviewQuestionsButton({ ask }: { ask: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const review = useReviewQuestions(workspace.id);
+    return (
+        <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            loading={review.isPending}
+            disabled={!ask}
+            onClick={() =>
+                review.mutate(undefined, {
+                    onSuccess: () => toast.success(t('agent.studio.questions.reviewQueued')),
+                    onError: (e) => toast.error(errorMessage(e, t)),
+                })
+            }
+        >
+            <RefreshCw aria-hidden />
+            {t('agent.studio.questions.reviewNow')}
+        </Button>
     );
 }
 
@@ -127,10 +113,11 @@ function Empty({ status, ask, lastReview }: { status: QuestionStatus; ask: boole
 }
 
 /** Una pregunta por responder: lo que vio, cómo lo preguntaron, tu respuesta (con la sugerida, si hay) y dónde guardarla. */
-function QuestionCard({ question }: { question: AgentQuestion }) {
+export function QuestionCard({ question }: { question: AgentQuestion }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const answer = useAnswerQuestion(workspace.id);
+    const conflicts = useConflictGuard();
     const dismiss = useDismissQuestion(workspace.id);
     const initial = defaultSaveAs(question.target);
     const [saveAs, setSaveAs] = useState<QuestionSaveAs>(initial.saveAs);
@@ -141,14 +128,23 @@ function QuestionCard({ question }: { question: AgentQuestion }) {
     const variant = workspace.capabilities?.store ? 'store' : 'services';
     const id = `q-${question.id}`;
     const max = saveAs === 'lesson' ? QUESTION_RULE_MAX : saveAs === 'handoff' ? QUESTION_RULE_MAX - 120 : QUESTION_ANSWER_MAX;
-    const submit = () =>
+    const save = (replaces: string[]) =>
         answer.mutate(
-            { id: question.id, answer: text.trim(), save_as: saveAs, situation: saveAs === 'faq' ? situation.trim() || null : null, profile_key: saveAs === 'profile' ? profileKey : null },
+            {
+                id: question.id,
+                answer: text.trim(),
+                save_as: saveAs,
+                situation: saveAs === 'faq' ? situation.trim() || null : null,
+                profile_key: saveAs === 'profile' ? profileKey : null,
+                ...(replaces.length > 0 ? { replaces } : {}),
+            },
             {
                 onSuccess: () => toast.success(t(`agent.studio.questions.saved.${saveAs}`)),
                 onError: (e) => toast.error(errorMessage(e, t)),
             },
         );
+    // «Que lo atienda mi equipo» no enseña una respuesta: no hay con qué chocar.
+    const submit = () => (saveAs === 'handoff' ? save([]) : conflicts.guard({ text, question: saveAs === 'faq' ? situation || question.question : null }, save));
     return (
         <li className={cn('igr:space-y-3 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:sm:p-5', question.asks > 1 && 'igr:border-warning/40')}>
             <div className="igr:flex igr:gap-3">
@@ -258,17 +254,18 @@ function QuestionCard({ question }: { question: AgentQuestion }) {
                     <X aria-hidden />
                     {t('agent.studio.questions.dismiss')}
                 </Button>
-                <Button type="button" size="sm" disabled={problem !== null} loading={answer.isPending} onClick={submit}>
+                <Button type="button" size="sm" disabled={problem !== null} loading={answer.isPending || conflicts.checking} onClick={submit}>
                     {saveAs === 'handoff' ? <Users aria-hidden /> : <Check aria-hidden />}
                     {t(saveAs === 'handoff' ? 'agent.studio.questions.sendHandoff' : 'agent.studio.questions.teach')}
                 </Button>
             </div>
+            {conflicts.dialog}
         </li>
     );
 }
 
 /** Una pregunta que ya respondiste: qué respondiste y dónde quedó. */
-function AnsweredItem({ question }: { question: AgentQuestion }) {
+export function AnsweredItem({ question }: { question: AgentQuestion }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     return (

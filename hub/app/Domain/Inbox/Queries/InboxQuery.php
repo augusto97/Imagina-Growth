@@ -235,7 +235,7 @@ final class InboxQuery
      */
     private function events(Conversation $c): array
     {
-        $rows = ConversationEvent::query()->where('conversation_id', $c->id)->whereIn('kind', ['handoff', 'ai_mode', 'assigned', 'unassigned', 'status'])
+        $rows = ConversationEvent::query()->where('conversation_id', $c->id)->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status'])
             ->orderByDesc('id')->limit(60)->get()->reverse()->values();
         $people = [];
         foreach ($rows as $e) {
@@ -267,6 +267,7 @@ final class InboxQuery
                     'reason' => isset($data['reason']) ? (string) $data['reason'] : null,
                     'mode' => isset($data['mode']) ? (string) $data['mode'] : null,
                     'to' => isset($data['to']) ? (string) $data['to'] : null,
+                    'what' => isset($data['what']) ? (string) $data['what'] : null,
                     'user' => $user !== null ? ($names[$user] ?? null) : null,
                 ], fn ($v) => $v !== null),
             ];

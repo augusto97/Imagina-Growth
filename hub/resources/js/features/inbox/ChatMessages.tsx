@@ -1,4 +1,4 @@
-import { Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Lock, MapPin, MessageCircle, Pause, Smartphone, StickyNote, UserRoundCheck } from 'lucide-react';
+import { BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Lock, MapPin, MessageCircle, Pause, Smartphone, StickyNote, UserRoundCheck } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
@@ -399,6 +399,7 @@ function EventIcon({ e }: { e: ChatEvent }) {
     if (e.kind === 'handoff') return <Hand className={cn(cls, 'igr:text-warning')} aria-hidden />;
     if (e.kind === 'ai_mode') return e.data.reason === 'team' ? <Pause className={cls} aria-hidden /> : <Bot className={cn(cls, 'igr:text-primary')} aria-hidden />;
     if (e.kind === 'status') return <CheckCircle2 className={cn(cls, 'igr:text-success')} aria-hidden />;
+    if (e.kind === 'team_notified') return <BellRing className={cn(cls, 'igr:text-primary')} aria-hidden />;
     return <UserRoundCheck className={cls} aria-hidden />;
 }
 

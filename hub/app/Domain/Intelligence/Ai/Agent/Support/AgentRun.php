@@ -23,6 +23,9 @@ final class AgentRun
     /** Lo que la IA le deja al equipo al pasarle el chat (qué quiere el cliente y qué falta), 0.8.0. */
     public ?string $handoffSummary = null;
 
+    /** Lo que la IA le avisó al equipo sin soltar el chat (0.14.0, `notify_team`): sale, order_details, callback u other. */
+    public ?string $teamNotified = null;
+
     public ?string $cartId = null;
 
     /** @var list<string> lo que escribió el cliente en esta conversación (las respuestas se validan contra esto) */

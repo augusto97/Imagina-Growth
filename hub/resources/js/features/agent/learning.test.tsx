@@ -9,11 +9,11 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
-import { LearningSection } from './Learning';
+import { LearningSection, PendingLessons, RulesPanel } from './Learning';
 import { statusBadge } from './logic';
-import type { AgentLesson, AgentSettings, LessonsResponse } from './types';
+import type { AgentLesson, AgentSettings, KnowledgeConflict, LessonsResponse } from './types';
 
-/* «Lo que aprendió» (0.12.0): cómo aprende, si recuerda y las lecciones por aprobar y en uso. */
+/* «Cómo aprende» (0.12.0; reordenado en la 0.14.0): cómo aprende, si recuerda, las reglas por aprobar («Por revisar») y en uso («Lo que sabe» → Reglas). */
 
 const workspace = {
     id: 'ws_1',
@@ -55,14 +55,14 @@ function lesson(patch: Partial<AgentLesson>): AgentLesson {
 
 function lessons(data: AgentLesson[]): LessonsResponse {
     return {
-        learning: { mode: 'auto', memory: true, ask: true },
+        learning: { mode: 'auto', memory: true, ask: true, organize: true },
         max_active: 40,
         counts: { active: data.filter((l) => l.status === 'active').length, pending: data.filter((l) => l.status === 'pending').length, dismissed: 0 },
         data,
     };
 }
 
-const settings = { learning: { mode: 'auto', memory: true, ask: true } } as AgentSettings;
+const settings = { learning: { mode: 'auto', memory: true, ask: true, organize: true } } as AgentSettings;
 
 function wrap(node: ReactNode) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -76,7 +76,7 @@ function wrap(node: ReactNode) {
 }
 
 /** La sección con el estado de los ajustes como en el estudio (los cambios esperan la barra de guardar). */
-function Harness({ onChange }: { onChange: (s: AgentSettings) => void }) {
+function Harness({ onChange, onGo = () => undefined }: { onChange: (s: AgentSettings) => void; onGo?: (section: string, part?: string) => void }) {
     const [s, setS] = useState<AgentSettings>(settings);
     return (
         <LearningSection
@@ -86,8 +86,18 @@ function Harness({ onChange }: { onChange: (s: AgentSettings) => void }) {
                 setS(next);
                 onChange(next);
             }}
+            onGo={onGo}
         />
     );
+}
+
+/** El hub de mentira para guardar: la revisión de choques responde `conflicts` y lo demás, `body`. */
+function mockWrite(method: 'post' | 'patch', conflicts: KnowledgeConflict[], body: unknown) {
+    const check = vi.spyOn(api, 'post');
+    const write = method === 'post' ? check : vi.spyOn(api, 'patch');
+    check.mockImplementation((path: string) => Promise.resolve(path.endsWith('/agent/knowledge/check') ? { conflicts } : body));
+    if (method === 'patch') write.mockResolvedValue(body);
+    return write;
 }
 
 beforeEach(async () => {
@@ -100,8 +110,8 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('lo que aprendió el agente', () => {
-    it('muestra primero lo que espera aprobación, con de dónde salió, y lo aprueba', async () => {
+describe('las reglas del agente', () => {
+    it('lo que espera aprobación muestra de dónde salió y se aprueba', async () => {
         const pending = lesson({
             id: 'agl_2',
             lesson: 'El envío a Medellín vale $12.000.',
@@ -111,45 +121,45 @@ describe('lo que aprendió el agente', () => {
             times: 2,
             example: { customer: '¿Cuánto vale el envío a Medellín?', team: 'Vale $12.000 y llega en 2 días.' },
         });
-        vi.spyOn(api, 'get').mockResolvedValue(lessons([pending, lesson({})]));
         const patch = vi.spyOn(api, 'patch').mockResolvedValue({ data: { ...pending, status: 'active' } });
         const user = userEvent.setup();
-        render(wrap(<Harness onChange={() => undefined} />));
+        render(wrap(<PendingLessons lessons={[pending]} />));
 
-        const box = await screen.findByRole('heading', { name: 'Por aprobar (1)' });
-        const card = box.closest('section') as HTMLElement;
+        const card = screen.getByRole('heading', { name: 'Por aprobar (1)' }).closest('section') as HTMLElement;
         expect(within(card).getByText('El envío a Medellín vale $12.000.')).toBeTruthy();
         expect(within(card).getByText('Dato del negocio')).toBeTruthy();
         expect(within(card).getByText(/aprendida 2 veces/)).toBeTruthy();
         expect(within(card).getByText('Vale $12.000 y llega en 2 días.')).toBeTruthy();
-        expect(screen.getByRole('heading', { name: 'En uso · 1 de 40' })).toBeTruthy();
 
         await user.click(within(card).getByRole('button', { name: 'Aprobar' }));
         await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/w/ws_1/agent/lessons/agl_2', { status: 'active' }));
     });
 
-    it('cambia el texto de una lección en uso y deja de usarla', async () => {
+    it('cambia el texto de una regla en uso (revisando que no choque) y deja de usarla', async () => {
         vi.spyOn(api, 'get').mockResolvedValue(lessons([lesson({})]));
-        const patch = vi.spyOn(api, 'patch').mockResolvedValue({ data: lesson({}) });
+        const patch = mockWrite('patch', [], { data: lesson({}) });
         const user = userEvent.setup();
-        render(wrap(<Harness onChange={() => undefined} />));
+        render(wrap(<RulesPanel />));
 
-        await user.click(await screen.findByRole('button', { name: 'Cambiar' }));
+        expect(await screen.findByRole('heading', { name: 'En uso · 1 de 40' })).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Cambiar' }));
         const box = screen.getByRole('textbox', { name: 'Lección' });
         await user.clear(box);
         await user.type(box, 'Solo enviamos dentro de Colombia.');
         await user.click(screen.getByRole('button', { name: 'Guardar' }));
+        // La revisión no se cuenta a sí misma: va con la referencia de la regla.
+        await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/w/ws_1/agent/knowledge/check', { text: 'Solo enviamos dentro de Colombia.', question: null, ref: 'agl_1' }));
         await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/w/ws_1/agent/lessons/agl_1', { lesson: 'Solo enviamos dentro de Colombia.' }));
 
         await user.click(await screen.findByRole('button', { name: 'Dejar de usar' }));
         await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/w/ws_1/agent/lessons/agl_1', { status: 'dismissed' }));
     });
 
-    it('sin lecciones explica cómo aprende; enseñarle algo lo guarda en uso', async () => {
+    it('sin reglas explica cómo aprende; enseñarle algo lo guarda en uso', async () => {
         vi.spyOn(api, 'get').mockResolvedValue(lessons([]));
-        const post = vi.spyOn(api, 'post').mockResolvedValue({ data: lesson({ source: 'manual' }) });
+        const post = mockWrite('post', [], { data: lesson({ source: 'manual' }) });
         const user = userEvent.setup();
-        render(wrap(<Harness onChange={() => undefined} />));
+        render(wrap(<RulesPanel />));
 
         expect(await screen.findByText('Todavía no aprendió nada')).toBeTruthy();
         const teach = screen.getByRole('button', { name: 'Enseñar' });
@@ -159,16 +169,57 @@ describe('lo que aprendió el agente', () => {
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/lessons', { lesson: 'No vuelvas a preguntar lo que ya respondieron.' }));
     });
 
-    it('el modo de aprender y la memoria van con los ajustes del estudio', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(lessons([]));
+    it('si la regla nueva repite una que ya tiene, deja reemplazar la de antes', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(lessons([lesson({})]));
+        const repeat: KnowledgeConflict = {
+            ref: 'agl_1',
+            type: 'rule',
+            label: '',
+            text: 'Si preguntan por envíos fuera de Colombia, aclara que solo enviamos dentro del país.',
+            relation: 'duplicate',
+            reason: 'Dicen lo mismo.',
+            replaceable: true,
+        };
+        const post = mockWrite('post', [repeat], { data: lesson({ id: 'agl_3', source: 'manual' }) });
+        const user = userEvent.setup();
+        render(wrap(<RulesPanel />));
+
+        await user.type(await screen.findByRole('textbox', { name: 'Enséñale algo' }), 'Solo enviamos dentro de Colombia.');
+        await user.click(screen.getByRole('button', { name: 'Enseñar' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Esto ya lo sabe' });
+        expect(within(dialog).getByText('Repite')).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: 'Reemplazar lo de antes' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/lessons', { lesson: 'Solo enviamos dentro de Colombia.', replaces: ['agl_1'] }));
+        await waitFor(() => expect(useToasts.getState().toasts.map((t) => t.title)).toContain(i18n.getFixedT('es-CO')('agent.studio.learning.createdReplacing')));
+    });
+});
+
+describe('cómo aprende', () => {
+    it('preguntar, ordenar, el modo de aprender y la memoria van con los ajustes del estudio', async () => {
         const onChange = vi.fn();
         const user = userEvent.setup();
         render(wrap(<Harness onChange={onChange} />));
 
         await user.click(screen.getByRole('radio', { name: /Te pide aprobar/ }));
-        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ learning: { mode: 'review', memory: true, ask: true } }));
+        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ learning: { mode: 'review', memory: true, ask: true, organize: true } }));
         await user.click(screen.getByRole('switch', { name: /Recordar lo que dice cada persona/ }));
-        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ learning: { mode: 'review', memory: false, ask: true } }));
+        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ learning: { mode: 'review', memory: false, ask: true, organize: true } }));
+        await user.click(screen.getByRole('switch', { name: /Que me pregunte lo que no sabe/ }));
+        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ learning: { mode: 'review', memory: false, ask: false, organize: true } }));
+        await user.click(screen.getByRole('switch', { name: new RegExp(i18n.getFixedT('es-CO')('agent.studio.learning.organize')) }));
+        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ learning: { mode: 'review', memory: false, ask: false, organize: false } }));
+    });
+
+    it('lleva a lo que espera revisión y a las reglas', async () => {
+        const onGo = vi.fn();
+        const user = userEvent.setup();
+        render(wrap(<Harness onChange={() => undefined} onGo={onGo} />));
+        const t = i18n.getFixedT('es-CO');
+
+        await user.click(screen.getByRole('button', { name: t('agent.studio.learning.goReview') }));
+        expect(onGo).toHaveBeenLastCalledWith('revisar');
+        await user.click(screen.getByRole('button', { name: t('agent.studio.learning.goRules') }));
+        expect(onGo).toHaveBeenLastCalledWith('conocimiento', 'reglas');
     });
 
     it('un turno que no se envió porque la persona escribió otra vez se ve como neutro', () => {

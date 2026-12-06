@@ -76,6 +76,7 @@ final class AgentSettingsController
             'handoff_rules.intents.*' => [Rule::in(['complaint', 'support', 'purchase'])],
             'handoff_rules.on_sale' => ['sometimes', 'boolean'],
             'handoff_rules.on_booking' => ['sometimes', 'boolean'],
+            'handoff_rules.notify_sale' => ['sometimes', 'boolean'],
             // Cuándo y a quién atiende (0.8.0). Las pantallas de antes mandaban el horario dentro de handoff_rules.hours.
             'attention' => ['sometimes', 'array'],
             'attention.when' => ['required_with:attention', Rule::in(AgentSettings::WHEN)],
@@ -115,6 +116,7 @@ final class AgentSettingsController
             'learning.mode' => ['sometimes', Rule::in(AgentSettings::LEARNING_MODES)],
             'learning.memory' => ['sometimes', 'boolean'],
             'learning.ask' => ['sometimes', 'boolean'],
+            'learning.organize' => ['sometimes', 'boolean'],
         ], [
             'discount_rules.coupon_code.required_if' => __('Escribe el código del cupón que el agente puede aplicar.'),
             'discount_rules.description.required_if' => __('Describe el descuento como el agente lo va a ofrecer.'),
@@ -159,7 +161,7 @@ final class AgentSettingsController
             $settings->follow_up = (new AgentSettings(['follow_up' => array_replace($settings->followUpRules(), (array) $data['follow_up'])]))->followUpRules();
         }
         if (array_key_exists('learning', $data)) {
-            $settings->learning = (new AgentSettings(['learning' => array_replace($settings->learningRules(), array_intersect_key((array) $data['learning'], array_flip(['mode', 'memory', 'ask'])))]))->learningRules();
+            $settings->learning = (new AgentSettings(['learning' => array_replace($settings->learningRules(), array_intersect_key((array) $data['learning'], array_flip(['mode', 'memory', 'ask', 'organize'])))]))->learningRules();
         }
         $settings->save();
         $audit->handle('agent.settings_updated', null, ['before' => $before, 'after' => self::present($settings)], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
@@ -189,6 +191,7 @@ final class AgentSettingsController
         return response()->json([
             'id' => $turn->publicId(), 'status' => $turn->status, 'reply' => $turn->suggestion, 'handoff_reason' => $turn->handoff_reason,
             'handoff_summary' => is_string($validation['handoff_summary'] ?? null) ? $validation['handoff_summary'] : null,
+            'team_notified' => is_string($validation['team_notified'] ?? null) ? $validation['team_notified'] : null,
             'flagged' => $turn->flagged, 'tool_calls' => $turn->tool_calls ?? [], 'validation' => $validation, 'error' => $error,
             // Cuánto tardó y, para el administrador de la plataforma, cuánto costó (0.6.0).
             'latency_ms' => $turn->latency_ms,
@@ -219,6 +222,7 @@ final class AgentSettingsController
             'intents' => array_key_exists('intents', $input) ? array_values(array_unique(array_map('strval', (array) $input['intents']))) : $current['intents'],
             'on_sale' => array_key_exists('on_sale', $input) ? (bool) $input['on_sale'] : (bool) $current['on_sale'],
             'on_booking' => array_key_exists('on_booking', $input) ? (bool) $input['on_booking'] : (bool) $current['on_booking'],
+            'notify_sale' => array_key_exists('notify_sale', $input) ? (bool) $input['notify_sale'] : (bool) $current['notify_sale'],
         ];
     }
 

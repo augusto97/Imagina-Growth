@@ -27,6 +27,7 @@ use Throwable;
  * | `notices` (centro de avisos de la app, lote 0.4.0) y `notice_log` (qué se avisó por cada cita o lead) | 180 |
  * | el ejemplo de cada lección del agente (`ai_agent_lessons.example`, con lo que escribió el cliente; la lección queda) | 180 |
  * | el contexto y la respuesta sugerida de cada pregunta del agente al dueño (`ai_agent_questions`, 0.13.0: cómo lo preguntaron los clientes y lo que respondió el equipo; la pregunta y la respuesta del dueño quedan) | 180 |
+ * | las propuestas ya resueltas del agente para ordenar lo que sabe (`ai_agent_proposals` aplicadas, descartadas o que ya no aplican, 0.14.0) | 180 |
  * | `ai_contact_memories` que no se tocan hace tanto como dura un mensaje (lo que la IA recuerda de cada persona) | 730 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
@@ -65,6 +66,8 @@ final class RetentionPurgeCommand extends Command
                 ->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))), ['example' => null]),
             'ai_agent_question_context' => $this->clear(DB::table('ai_agent_questions')->whereNotNull('context')
                 ->where('updated_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180))), ['context' => null, 'proposed_answer' => null]),
+            'ai_agent_proposals' => $this->purge(DB::table('ai_agent_proposals')->whereIn('status', ['applied', 'dismissed', 'stale'])
+                ->where('updated_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             'ai_contact_memories' => $this->purge(DB::table('ai_contact_memories')->where('updated_at', '<', $now->copy()->subDays($days('messages', 730)))),
         ];
         try {

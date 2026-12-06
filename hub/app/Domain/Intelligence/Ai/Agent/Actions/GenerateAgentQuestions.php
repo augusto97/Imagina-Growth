@@ -324,7 +324,7 @@ final class GenerateAgentQuestions
         DeliverTeamNotice::for($workspace, new TeamNotice(
             kind: 'agent.questions', group: 'conversations',
             title: trans_choice('{1} Tu agente con IA tiene una pregunta para ti|[2,*] Tu agente con IA tiene :count preguntas para ti', $count, ['count' => $count]),
-            body: $created[0]->question, path: 'bandeja/agente?seccion=preguntas',
+            body: $created[0]->question, path: 'bandeja/agente?seccion=revisar&parte=preguntas',
             dedupe: 'agent-questions:'.$workspace->id.':'.now()->format('YmdH'), userIds: array_values($admins),
         ));
     }

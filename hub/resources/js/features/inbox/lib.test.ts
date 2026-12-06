@@ -155,6 +155,11 @@ describe('la IA en el chat (0.8.0)', () => {
         expect(eventLine(event({ kind: 'assigned', actor: { kind: 'system', name: null }, data: { user: 'Pedro' } }))).toEqual({ key: 'inbox.timeline.assigned', values: { name: 'Pedro' } });
         expect(eventLine(event({ kind: 'status', actor: { kind: 'user', name: 'Laura' }, data: { to: 'closed' } }))?.key).toBe('inbox.timeline.closed');
         expect(eventLine(event({ kind: 'status', data: { to: 'open' } }))).toBeNull();
+        // El agente avisó al equipo y siguió atendiendo (0.14.0).
+        expect(eventLine(event({ kind: 'team_notified', actor: { kind: 'ai', name: null }, data: { what: 'sale' } }))?.key).toBe('inbox.timeline.notified_sale');
+        expect(eventLine(event({ kind: 'team_notified', actor: { kind: 'ai', name: null }, data: { what: 'order_details' } }))?.key).toBe('inbox.timeline.notified_order_details');
+        expect(eventLine(event({ kind: 'team_notified', actor: { kind: 'ai', name: null }, data: { what: 'callback' } }))?.key).toBe('inbox.timeline.notified_callback');
+        expect(eventLine(event({ kind: 'team_notified', actor: { kind: 'ai', name: null }, data: { what: 'inventado' } }))?.key).toBe('inbox.timeline.notified_other');
     });
 
     it('mensajes y eventos en orden; los eventos de antes de lo cargado no se muestran', () => {

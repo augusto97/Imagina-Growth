@@ -117,6 +117,18 @@ $config['features'] += [
 ];
 
 /*
+ * El agente ordena lo que sabe (0.14.0, inteligencia.md §6.11): revisa todo su conocimiento junto (ficha, preguntas
+ * frecuentes, textos, reglas, instrucciones y los trozos de documentos que tocan los mismos temas) y propone arreglar lo
+ * que choca, se repite o está en el lugar equivocado (`agent_knowledge_review`, del grupo principal: razona sobre mucho
+ * texto, una vez al día como mucho y solo si algo cambió). Al enseñarle algo, mira si choca con lo que ya sabe
+ * (`agent_knowledge_check`, económica).
+ */
+$config['features'] += [
+    'agent_knowledge_review' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'medium', 'max_tokens' => 6000],
+    'agent_knowledge_check' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 600],
+];
+
+/*
  * Aprendizaje del agente (0.12.0): cuántas lecciones activas van en sus instrucciones, cuántas veces al día por espacio de
  * trabajo se le pregunta a la IA qué aprender y cuántos segundos espera la memoria a que termine la conversación.
  */
@@ -126,6 +138,7 @@ $config['learning'] = [
     'memory_delay_seconds' => 45,
     'lesson_delay_seconds' => 90,
     'questions_every_hours' => 24, // cada cuánto revisa sus conversaciones para preguntarle al dueño (0.13.0)
+    'organize_every_hours' => 24,  // como mucho cada cuánto ordena lo que sabe, y solo si algo cambió (0.14.0)
 ];
 
 /*

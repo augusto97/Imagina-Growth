@@ -45,6 +45,7 @@ function sourceForm(input: SourceInput): FormData {
         if (value !== undefined) form.append(key, value);
     }
     if (input.file) form.append('file', input.file);
+    for (const ref of input.replaces ?? []) form.append('replaces[]', ref);
     return form;
 }
 
@@ -54,7 +55,8 @@ export function useSaveSource(ws: string) {
     return useMutation({
         mutationFn: ({ id, input }: { id?: string; input: SourceInput }) =>
             postMultipart<{ source: KnowledgeSource }>(`${wsPath(ws)}/agent/knowledge/sources${id ? `/${id}` : ''}`, sourceForm(input)),
-        onSuccess: () => void qc.invalidateQueries({ queryKey: knowledgeKeys.all(ws) }),
+        // Si reemplazó algo (0.14.0), también cambian las reglas y lo que propone ordenar.
+        onSuccess: (_d, { input }) => void qc.invalidateQueries({ queryKey: (input.replaces ?? []).length > 0 ? agentKeys.all(ws) : knowledgeKeys.all(ws) }),
     });
 }
 
@@ -110,9 +112,9 @@ export function useGaps(ws: string, status: 'open' | 'answered' | 'dismissed' = 
 export function useAnswerGap(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: ({ id, question, answer }: { id: string; question: string; answer: string }) =>
-            api.post<{ gap: KnowledgeGap; source: KnowledgeSource }>(`${wsPath(ws)}/agent/knowledge/gaps/${id}/answer`, { question, answer }),
-        onSuccess: () => void qc.invalidateQueries({ queryKey: knowledgeKeys.all(ws) }),
+        mutationFn: ({ id, question, answer, replaces = [] }: { id: string; question: string; answer: string; replaces?: string[] }) =>
+            api.post<{ gap: KnowledgeGap; source: KnowledgeSource }>(`${wsPath(ws)}/agent/knowledge/gaps/${id}/answer`, replaces.length > 0 ? { question, answer, replaces } : { question, answer }),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.all(ws) }),
     });
 }
 

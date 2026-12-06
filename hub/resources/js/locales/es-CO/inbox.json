@@ -466,7 +466,11 @@
             "assigned": "Asignado a {{name}}",
             "unassigned": "El chat quedó sin asignar",
             "closed": "{{name}} cerró el chat",
-            "pending": "{{name}} lo dejó en espera"
+            "pending": "{{name}} lo dejó en espera",
+            "notified_sale": "La IA te avisó: el cliente decidió comprar (sigue atendiendo)",
+            "notified_order_details": "La IA te avisó: el cliente dejó los datos de su pedido",
+            "notified_callback": "La IA te avisó: el cliente pide que lo contacten",
+            "notified_other": "La IA le avisó a tu equipo de este chat"
         },
         "emoji": {
             "faces": "Caras",

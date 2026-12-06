@@ -18,7 +18,8 @@ use Illuminate\Support\Carbon;
  * - `status`: `active` (la usa), `pending` (espera que alguien la apruebe) o `dismissed` (descartada: no se vuelve a
  *   aprender igual, por `lesson_hash`).
  * - `source`: `correction` («Corregir y enseñar»), `team_reply` (el equipo respondió en lugar de la IA), `edited` (el
- *   equipo cambió la sugerencia antes de enviarla), `manual` o `question` (el dueño respondió una pregunta del agente, 0.13.0).
+ *   equipo cambió la sugerencia antes de enviarla), `manual`, `question` (el dueño respondió una pregunta del agente, 0.13.0)
+ *   o `review` (salió de ordenar lo que sabe, 0.14.0).
  * - `example`: lo que escribió el cliente, lo que dijo la IA y lo que respondió el equipo, cifrado (se borra a los 180
  *   días y con el contacto).
  *
@@ -49,7 +50,7 @@ class AgentLesson extends Model
 
     public const STATUSES = ['active', 'pending', 'dismissed'];
 
-    public const SOURCES = ['correction', 'team_reply', 'edited', 'manual', 'question'];
+    public const SOURCES = ['correction', 'team_reply', 'edited', 'manual', 'question', 'review'];
 
     /** El largo de una lección: una o dos frases. */
     public const MAX_CHARS = 280;

@@ -7,6 +7,7 @@ namespace App\Domain\SalesAgent;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentEvalCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentFollowUpsCommand;
+use App\Domain\Intelligence\Ai\Agent\Console\AgentOrganizeCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentQuestionsCommand;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Knowledge\Console\EmbedKnowledgeCommand;
@@ -37,12 +38,14 @@ final class ModuleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([AgentEvalCommand::class, AgentFollowUpsCommand::class, AgentQuestionsCommand::class, EmbedKnowledgeCommand::class]);
+            $this->commands([AgentEvalCommand::class, AgentFollowUpsCommand::class, AgentQuestionsCommand::class, AgentOrganizeCommand::class, EmbedKnowledgeCommand::class]);
             // Seguimiento automático del agente (0.10.0).
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->command('igr:agent:follow-ups')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
                 // «Te pregunta» (0.13.0): una vez al día por negocio, en su horario de oficina.
                 $schedule->command('igr:agent:questions')->hourlyAt(17)->withoutOverlapping()->onOneServer();
+                // «Ordena lo que sabe» (0.14.0): una vez al día como mucho y solo si algo de lo que sabe cambió.
+                $schedule->command('igr:agent:organize')->hourlyAt(37)->withoutOverlapping()->onOneServer();
             });
         }
     }

@@ -3,6 +3,9 @@ import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import type {
     AgentLesson,
+    AgentProposal,
+    KnowledgeConflict,
+    ProposalsResponse,
     AgentPerformance,
     AgentQuestion,
     AgentSettings,
@@ -30,6 +33,7 @@ export const agentKeys = {
     performance: (ws: string, days: number) => ['ws', ws, 'agent', 'performance', days] as const,
     lessons: (ws: string) => ['ws', ws, 'agent', 'lessons'] as const,
     questions: (ws: string, status: QuestionStatus) => ['ws', ws, 'agent', 'questions', status] as const,
+    proposals: (ws: string, status: 'pending' | 'resolved') => ['ws', ws, 'agent', 'proposals', status] as const,
 };
 
 /** El desempeño del agente (0.10.0). */
@@ -104,24 +108,28 @@ export function useSandbox(ws: string) {
 
 /* ---- Lo que aprendió (0.12.0) ---- */
 
-export function useAgentLessons(ws: string) {
-    return useQuery({ queryKey: agentKeys.lessons(ws), queryFn: ({ signal }) => api.get<LessonsResponse>(`${wsPath(ws)}/agent/lessons`, signal) });
+export function useAgentLessons(ws: string, enabled = true) {
+    return useQuery({ queryKey: agentKeys.lessons(ws), queryFn: ({ signal }) => api.get<LessonsResponse>(`${wsPath(ws)}/agent/lessons`, signal), enabled });
 }
 
 /** Aprobar, descartar, volver a usar o cambiar el texto de una lección. */
 export function useUpdateLesson(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: ({ id, ...patch }: { id: string; lesson?: string; status?: LessonStatus }) => api.patch<{ data: AgentLesson }>(`${wsPath(ws)}/agent/lessons/${id}`, patch),
+        mutationFn: ({ id, ...patch }: { id: string; lesson?: string; status?: LessonStatus; replaces?: string[] }) => api.patch<{ data: AgentLesson }>(`${wsPath(ws)}/agent/lessons/${id}`, patch),
         onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.all(ws) }),
     });
 }
 
-/** Una lección escrita por alguien del equipo: queda en uso desde ya. */
+/**
+ * Una lección escrita por alguien del equipo: queda en uso desde ya. Con `replaces` (0.14.0), lo que chocaba o se repetía
+ * deja de usarse.
+ */
 export function useCreateLesson(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (lesson: string) => api.post<{ data: AgentLesson }>(`${wsPath(ws)}/agent/lessons`, { lesson }),
+        mutationFn: ({ lesson, replaces = [] }: { lesson: string; replaces?: string[] }) =>
+            api.post<{ data: AgentLesson }>(`${wsPath(ws)}/agent/lessons`, replaces.length > 0 ? { lesson, replaces } : { lesson }),
         onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.all(ws) }),
     });
 }
@@ -141,6 +149,8 @@ export interface AnswerQuestionInput {
     save_as: QuestionSaveAs;
     situation?: string | null;
     profile_key?: string | null;
+    /** Lo que deja de usarse porque esta respuesta lo reemplaza (0.14.0). */
+    replaces?: string[];
 }
 
 export function useAnswerQuestion(ws: string) {
@@ -162,4 +172,51 @@ export function useDismissQuestion(ws: string) {
 /** Que revise ya sus conversaciones (las preguntas llegan en uno o dos minutos). */
 export function useReviewQuestions(ws: string) {
     return useMutation({ mutationFn: () => api.post<{ queued: boolean }>(`${wsPath(ws)}/agent/questions/review`) });
+}
+
+/* ---- El agente ordena lo que sabe (0.14.0) ---- */
+
+/** Lo que propone arreglar en lo que sabe (pendientes) o lo que ya resolviste. */
+export function useAgentProposals(ws: string, status: 'pending' | 'resolved' = 'pending', enabled = true) {
+    return useQuery({
+        queryKey: agentKeys.proposals(ws, status),
+        queryFn: ({ signal }) => api.get<ProposalsResponse>(`${wsPath(ws)}/agent/proposals?status=${status}`, signal),
+        enabled,
+        // Mientras revisa, se vuelve a pedir hasta que termine.
+        refetchInterval: (q) => (q.state.data?.reviewing ? 5000 : false),
+    });
+}
+
+/** Aplicar la opción elegida: cambia lo que sabe en una sola transacción. */
+export function useApplyProposal(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, option }: { id: string; option: number }) => api.post<{ data: AgentProposal }>(`${wsPath(ws)}/agent/proposals/${id}/apply`, { option }),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.all(ws) }),
+    });
+}
+
+/** «Así está bien»: no se vuelve a proponer lo mismo. */
+export function useDismissProposal(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (id: string) => api.post<{ data: AgentProposal }>(`${wsPath(ws)}/agent/proposals/${id}/dismiss`),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.proposals(ws, 'pending') }),
+    });
+}
+
+/** Que revise ya todo lo que sabe (las propuestas llegan en uno o dos minutos). */
+export function useReviewKnowledge(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: () => api.post<{ queued: boolean }>(`${wsPath(ws)}/agent/proposals/review`),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.proposals(ws, 'pending') }),
+    });
+}
+
+/** Antes de enseñarle algo: ¿choca o repite algo de lo que ya sabe? */
+export function useCheckKnowledge(ws: string) {
+    return useMutation({
+        mutationFn: (input: { text: string; question?: string | null; ref?: string | null }) => api.post<{ conflicts: KnowledgeConflict[] }>(`${wsPath(ws)}/agent/knowledge/check`, input),
+    });
 }

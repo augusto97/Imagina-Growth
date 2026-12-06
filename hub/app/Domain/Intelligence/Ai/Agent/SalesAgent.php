@@ -272,7 +272,8 @@ final class SalesAgent implements ConversationAgent
             // El resumen del traspaso de la prueba se muestra en el chat de prueba; el de un chat real va cifrado en la
             // conversación y en su nota, no aquí.
             $validation = ['attempts' => $attempts, 'ok' => $check['ok'], 'style' => $style, 'sources' => $sources]
-                + ($run->isTest && $run->handoffSummary !== null ? ['handoff_summary' => $run->handoffSummary] : []);
+                + ($run->isTest && $run->handoffSummary !== null ? ['handoff_summary' => $run->handoffSummary] : [])
+                + ($run->teamNotified !== null ? ['team_notified' => $run->teamNotified] : []);
             $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => $validation, 'model' => $model,
                 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'], 'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'], 'cart_id' => $run->cartId]);
             // Buscó en la biblioteca y no encontró: el dueño lo ve en «Preguntas sin responder» para completarla.

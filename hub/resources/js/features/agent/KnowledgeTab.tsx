@@ -35,6 +35,7 @@ import {
     togglePage,
 } from './knowledge';
 import { useAnswerGap, useDeleteSource, useDismissGap, useGaps, useImportWeb, useKnowledge, useResyncSource, useSaveProfile, useSaveSource, useSourceDetail, useWebPages } from './knowledgeApi';
+import { useConflictGuard } from './Conflicts';
 
 /** Orden en pantalla: lo largo a todo el ancho y lo corto en pares (el agente lo lee en el orden de PROFILE_KEYS). */
 const FORM_ORDER: readonly ProfileKey[] = ['about', 'offer', 'shipping', 'hours', 'contact', 'payment_methods', 'returns', 'other', 'faq'];
@@ -74,7 +75,6 @@ export function KnowledgeTab({ store }: { store: boolean }) {
             <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
                 <ProfileCard key={JSON.stringify(data.profile.sections) + (data.profile.scope ?? '')} data={data} store={store} />
                 <div className="igr:min-w-0 igr:space-y-5">
-                    <GapsCard open={data.gaps_open} canManage={data.can_manage} />
                     <LibraryCard data={data} />
                 </div>
             </div>
@@ -335,6 +335,7 @@ function SourceDialog({ kind, source, limits, onClose }: { kind: SourceKind; sou
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveSource(workspace.id);
+    const conflicts = useConflictGuard();
     const [title, setTitle] = useState(source && kind !== 'faq' ? source.title : '');
     const [question, setQuestion] = useState(source?.question ?? '');
     const [body, setBody] = useState(source?.body ?? '');
@@ -359,7 +360,15 @@ function SourceDialog({ kind, source, limits, onClose }: { kind: SourceKind; sou
                 return;
             }
         }
-        const input =
+        // Una pregunta frecuente o un texto se revisan antes de guardar: ¿chocan o repiten algo que ya sabe? (0.14.0)
+        if (kind === 'faq' || kind === 'text') {
+            conflicts.guard({ text: body, question: kind === 'faq' ? question : title, ref: source?.id ?? null }, (replaces) => send(replaces));
+            return;
+        }
+        send([]);
+    };
+    const send = (replaces: string[]) => {
+        const base =
             kind === 'faq'
                 ? { kind, question, body }
                 : kind === 'text'
@@ -367,6 +376,7 @@ function SourceDialog({ kind, source, limits, onClose }: { kind: SourceKind; sou
                   : kind === 'web'
                     ? { kind, title, url }
                     : { kind, title, file };
+        const input = replaces.length > 0 ? { ...base, replaces } : base;
         save.mutate(
             { id: source?.id, input },
             {
@@ -444,11 +454,12 @@ function SourceDialog({ kind, source, limits, onClose }: { kind: SourceKind; sou
                         <Button type="button" variant="outline" onClick={onClose}>
                             {t('agent.knowledge.dialog.cancel')}
                         </Button>
-                        <Button type="submit" loading={save.isPending} disabled={needsFile}>
+                        <Button type="submit" loading={save.isPending || conflicts.checking} disabled={needsFile}>
                             {t(source ? 'agent.knowledge.dialog.saveChanges' : 'agent.knowledge.dialog.add.button')}
                         </Button>
                     </DialogFooter>
                 </form>
+                {conflicts.dialog}
             </DialogContent>
         </Dialog>
     );
@@ -554,7 +565,8 @@ function ImportWebDialog({ max, onClose }: { max: number; onClose: () => void })
     );
 }
 
-function GapsCard({ open, canManage }: { open: number; canManage: boolean }) {
+/** Las preguntas de clientes que no supo responder (en «Por revisar» desde la 0.14.0). */
+export function GapsCard({ open, canManage }: { open: number; canManage: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const gaps = useGaps(workspace.id, 'open', open > 0);
@@ -610,13 +622,17 @@ function AnswerGapDialog({ gap, onClose }: { gap: KnowledgeGap; onClose: () => v
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const answer = useAnswerGap(workspace.id);
+    const conflicts = useConflictGuard();
     const [question, setQuestion] = useState(gap.question);
     const [text, setText] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
     const submit = (e: SyntheticEvent) => {
         e.preventDefault();
+        conflicts.guard({ text, question }, (replaces) => save(replaces));
+    };
+    const save = (replaces: string[]) => {
         answer.mutate(
-            { id: gap.id, question, answer: text },
+            { id: gap.id, question, answer: text, replaces },
             {
                 onSuccess: () => {
                     toast.success(t('agent.knowledge.gaps.answered'));
@@ -651,11 +667,12 @@ function AnswerGapDialog({ gap, onClose }: { gap: KnowledgeGap; onClose: () => v
                         <Button type="button" variant="outline" onClick={onClose}>
                             {t('agent.knowledge.dialog.cancel')}
                         </Button>
-                        <Button type="submit" loading={answer.isPending} disabled={text.trim() === ''}>
+                        <Button type="submit" loading={answer.isPending || conflicts.checking} disabled={text.trim() === ''}>
                             {t('agent.knowledge.gaps.save')}
                         </Button>
                     </DialogFooter>
                 </form>
+                {conflicts.dialog}
             </DialogContent>
         </Dialog>
     );

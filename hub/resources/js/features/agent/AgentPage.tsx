@@ -1,5 +1,6 @@
 import {
     ArrowLeft,
+    BellRing,
     BookOpen,
     Bot,
     CalendarCheck,
@@ -45,10 +46,10 @@ import { cn } from '@/lib/cn';
 import { formatDateTime, formatMoney, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { agentKeys, useAgentQuestions, useAgentReview, useAgentSettings, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings, useTeachTurn } from './api';
+import { agentKeys, useAgentReview, useAgentSettings, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings, useTeachTurn } from './api';
 import { KnowledgeTab } from './KnowledgeTab';
-import { LearningSection } from './Learning';
-import { QuestionsSection } from './Questions';
+import { LearningSection, RulesPanel } from './Learning';
+import { KnowledgeHealth, ReviewKnowledgeButton, ReviewSection, useReviewCounts } from './Review';
 import { sourceTitles } from './knowledge';
 import {
     appendSandboxReply,
@@ -56,25 +57,36 @@ import {
     chatPieces,
     hoursSummary,
     parseKeywords,
+    ATTEND_PARTS,
+    KNOW_PARTS,
     reasonKey,
+    REVIEW_PARTS,
+    type ReviewCounts,
+    reviewTotal,
+    SALE_CHOICES,
+    saleChoice,
+    saleChoicePatch,
     sandboxFallbackText,
     secondsLabel,
     settingsPayload,
     statusBadge,
     STUDIO_SECTIONS,
     type StudioSection,
+    studioParams,
+    studioPart,
     studioSection,
     VIEWER_SECTIONS,
 } from './logic';
-import { FollowUpSection, InstructionsSection, Overview, PersonalitySection, SectionHeader, StudioNav } from './Studio';
+import { FollowUpSection, InstructionsCard, Overview, PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioNav } from './Studio';
 import { type AgentSettings, type AgentSettingsResponse, type AiFailure, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
 
 /**
- * El estudio del agente con IA (0.10.0, inteligencia.md §6.7, modulos.md M11): arriba su identidad y si está atendiendo;
- * a la izquierda las secciones (resumen de desempeño, personalidad, lo que sabe, instrucciones y habilidades, cuándo
- * atiende y cuándo pasa el chat, seguimiento, prueba en vivo y revisión con «Corregir y enseñar»). Los cambios de los
- * ajustes se guardan juntos con la barra de abajo, en cualquier sección. Quien no administra la bandeja ve el resumen y
- * la revisión.
+ * El estudio del agente con IA (0.10.0, ordenado en 0.14.0; inteligencia.md §6.7 a §6.11, modulos.md M11): arriba su
+ * identidad y si está atendiendo; a la izquierda siete secciones: el resumen, «Por revisar» (todo lo que espera tu
+ * respuesta en una sola bandeja), «Lo que sabe» (ficha y biblioteca, reglas, instrucciones), «Cómo atiende»
+ * (personalidad, horario, avisos y traspasos, habilidades, seguimiento), «Cómo aprende», la prueba en vivo y la revisión
+ * con «Corregir y enseñar». Los cambios de los ajustes se guardan juntos con la barra de abajo, en cualquier sección.
+ * Quien no administra la bandeja ve el resumen y la revisión.
  */
 export function AgentPage() {
     const { t } = useTranslation();
@@ -85,9 +97,10 @@ export function AgentPage() {
     const allowed = canManage ? STUDIO_SECTIONS : VIEWER_SECTIONS;
     const section = studioSection(params, allowed);
     const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all');
-    const go = (next: StudioSection, filter?: string) => {
-        if (filter === 'flagged' || filter === 'handoff') setReviewFilter(filter);
-        setParams(next === 'resumen' ? new URLSearchParams() : new URLSearchParams({ seccion: next }));
+    // `sub`: la parte de la sección (`?parte=`) o, en la revisión, el filtro (errores marcados o chats que pasó).
+    const go = (next: StudioSection, sub?: string) => {
+        if (next === 'revision' && (sub === 'flagged' || sub === 'handoff')) setReviewFilter(sub);
+        setParams(studioParams(next, next === 'revision' ? null : sub));
         window.scrollTo({ top: 0 });
     };
 
@@ -113,7 +126,7 @@ export function AgentPage() {
                 </div>
             ) : null}
             {settings.data && canManage ? (
-                <SettingsStudio key={settings.data.settings.updated_at ?? 'nuevo'} data={settings.data} section={section} onSection={go} reviewFilter={reviewFilter} />
+                <SettingsStudio key={settings.data.settings.updated_at ?? 'nuevo'} data={settings.data} section={section} params={params} onSection={go} reviewFilter={reviewFilter} />
             ) : null}
             {settings.data && !canManage ? (
                 <>
@@ -129,9 +142,9 @@ export function AgentPage() {
 }
 
 /** El resumen con su periodo. */
-function OverviewFor({ onGo }: { onGo: (s: StudioSection, filter?: string) => void }) {
+function OverviewFor({ onGo, review }: { onGo: (s: StudioSection, sub?: string) => void; review?: ReviewCounts | null }) {
     const [days, setDays] = useState<7 | 30 | 90>(30);
-    return <Overview days={days} onDays={setDays} onGo={onGo} />;
+    return <Overview days={days} onDays={setDays} onGo={onGo} review={review} />;
 }
 
 /** Para quien no administra la bandeja: el estado del agente en una línea. */
@@ -180,18 +193,23 @@ function Section({ icon, tone, title, description, children }: { icon: typeof Bo
 function SettingsStudio({
     data,
     section,
+    params,
     onSection,
     reviewFilter,
 }: {
     data: AgentSettingsResponse;
     section: StudioSection;
-    onSection: (s: StudioSection, filter?: string) => void;
+    params: URLSearchParams;
+    onSection: (s: StudioSection, sub?: string) => void;
     reviewFilter: ReviewFilter;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveAgentSettings(workspace.id);
-    const questions = useAgentQuestions(workspace.id, 'pending');
+    // Lo que espera tu respuesta: el número de «Por revisar» y las filas del resumen.
+    const review = useReviewCounts(true);
+    const knowPart = studioPart(params, KNOW_PARTS);
+    const attendPart = studioPart(params, ATTEND_PARTS);
     const store = useSellsOnline();
     const services = useServesClients();
     const [s, setS] = useState<AgentSettings>(data.settings);
@@ -319,204 +337,209 @@ function SettingsStudio({
             )}
 
             <div className="igr:grid igr:items-start igr:gap-6 igr:lg:grid-cols-[230px_minmax(0,1fr)]">
-                <StudioNav sections={STUDIO_SECTIONS} value={section} onChange={(next) => onSection(next)} badges={{ preguntas: questions.data?.counts.pending ?? 0 }} />
+                <StudioNav sections={STUDIO_SECTIONS} value={section} onChange={(next) => onSection(next)} badges={{ revisar: review ? reviewTotal(review) : 0 }} />
                 <div className="igr:min-w-0">
-                    {section === 'resumen' ? <OverviewFor onGo={onSection} /> : null}
-                    {section === 'preguntas' ? <QuestionsSection s={s} set={set} /> : null}
-                    {section === 'personalidad' ? <PersonalitySection s={s} set={set} /> : null}
+                    {section === 'resumen' ? <OverviewFor onGo={onSection} review={review} /> : null}
+                    {section === 'revisar' ? <ReviewSection s={s} part={studioPart(params, REVIEW_PARTS)} onPart={(p) => onSection('revisar', p === 'todo' ? undefined : p)} onGo={onSection} /> : null}
                     {section === 'conocimiento' ? (
                         <>
-                            <SectionHeader section="conocimiento" />
-                            <KnowledgeTabFor />
+                            <SectionHeader section="conocimiento">
+                                <ReviewKnowledgeButton />
+                            </SectionHeader>
+                            <div className="igr:mb-4">
+                                <KnowledgeHealth onGo={onSection} />
+                            </div>
+                            <PartNav section="conocimiento" parts={KNOW_PARTS} value={knowPart} onChange={(p) => onSection('conocimiento', p === 'biblioteca' ? undefined : p)} />
+                            {knowPart === 'biblioteca' ? <KnowledgeTabFor /> : null}
+                            {knowPart === 'reglas' ? <RulesPanel /> : null}
+                            {knowPart === 'instrucciones' ? (
+                                <div className="igr:max-w-4xl">
+                                    <InstructionsCard s={s} set={set} error={errors.instructions} />
+                                </div>
+                            ) : null}
                         </>
                     ) : null}
-                    {section === 'instrucciones' ? (
-                        <InstructionsSection s={s} set={set} store={store} services={services} bookings={bookings} error={errors.instructions}>
-                            {store ? (
-                            <Section icon={TicketPercent} tone="rose" title={t('agent.settings.discountTitle')} description={t('agent.settings.discountDescription')}>
-                                <Switch checked={discount.enabled} onCheckedChange={(v) => setDiscount({ enabled: v })} label={t('agent.settings.discountEnabled')} />
-                                {discount.enabled ? (
-                                    <div className="igr:grid igr:gap-3 igr:md:grid-cols-2">
-                                        <div>
-                                            <Label htmlFor="agent-coupon">{t('agent.settings.couponCode')}</Label>
-                                            <Input id="agent-coupon" className="igr:mt-1.5" maxLength={40} value={discount.coupon_code ?? ''} onChange={(e) => setDiscount({ coupon_code: e.target.value })} />
-                                            <FieldError message={errors['discount_rules.coupon_code']} />
-                                            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.settings.couponHelp')}</p>
-                                        </div>
-                                        <div>
-                                            <Label htmlFor="agent-min">{t('agent.settings.minSubtotal')}</Label>
-                                            <Input id="agent-min" className="igr:mt-1.5" type="number" min={0} value={discount.min_subtotal ?? ''} onChange={(e) => setDiscount({ min_subtotal: e.target.value })} />
-                                        </div>
-                                        <div className="igr:md:col-span-2">
-                                            <Label htmlFor="agent-discount-desc">{t('agent.settings.discountText')}</Label>
-                                            <Input id="agent-discount-desc" className="igr:mt-1.5" maxLength={160} placeholder={t('agent.settings.discountPlaceholder')} value={discount.description ?? ''} onChange={(e) => setDiscount({ description: e.target.value })} />
-                                            <FieldError message={errors['discount_rules.description']} />
-                                        </div>
-                                    </div>
-                                ) : null}
-                            </Section>
-                        ) : null}
-                            <details className="igr:group igr:rounded-xl igr:border igr:bg-card igr:px-5 igr:py-3">
-                            <summary className="igr:cursor-pointer igr:text-support igr:font-medium igr:text-muted-foreground igr:outline-none igr:focus-visible:text-foreground">{t('agent.page.advanced')}</summary>
-                            <div className="igr:mt-3">
-                                <Label htmlFor="agent-steps">{t('agent.settings.maxSteps')}</Label>
-                                <Input id="agent-steps" className="igr:mt-1.5 igr:w-24" type="number" min={2} max={10} value={s.max_steps} onChange={(e) => set({ max_steps: Number(e.target.value) })} />
-                                <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.settings.maxStepsHelp')}</p>
-                            </div>
-                        </details>
-                        </InstructionsSection>
-                    ) : null}
-                    {section === 'atencion' ? (
+                    {section === 'atiende' ? (
                         <>
-                            <SectionHeader section="atencion" />
-                            <div className="igr:space-y-5">
-                                <Section icon={Clock} tone="sky" title={t('agent.attention.title')} description={t('agent.attention.description')}>
-                                    <div className="igr:grid igr:gap-2 igr:lg:grid-cols-3" role="radiogroup" aria-label={t('agent.attention.title')}>
-                                        {(['always', 'no_reply', 'out_of_hours'] as const).map((when) => (
-                                            <label
-                                                key={when}
-                                                className={cn(
-                                                    'igr:flex igr:cursor-pointer igr:gap-2.5 igr:rounded-lg igr:border igr:p-3 igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
-                                                    attention.when === when ? 'igr:border-primary igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50',
-                                                )}
-                                            >
-                                                <input type="radio" name="agent-when" checked={attention.when === when} onChange={() => setAttention({ when })} className="igr:mt-0.5 igr:accent-primary" />
-                                                <span>
-                                                    <span className="igr:block igr:text-support igr:font-medium">{t(`agent.attention.when.${when}`)}</span>
-                                                    <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(`agent.attention.whenHelp.${when}`)}</span>
-                                                </span>
-                                            </label>
-                                        ))}
-                                    </div>
-                                    {attention.when === 'no_reply' ? (
-                                        <div className="igr:space-y-3 igr:rounded-lg igr:border igr:bg-muted/30 igr:p-3">
-                                            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-support">
-                                                <Label htmlFor="agent-wait">{t('agent.attention.waitLabel')}</Label>
-                                                <Select id="agent-wait" className="igr:h-8 igr:w-auto" value={String(attention.wait_minutes)} onChange={(e) => setAttention({ wait_minutes: Number(e.target.value) })}>
-                                                    {[1, 2, 3, 5, 10, 15, 30, 60].map((m) => (
-                                                        <option key={m} value={m}>
-                                                            {t('agent.attention.minutes', { count: m })}
-                                                        </option>
-                                                    ))}
-                                                </Select>
-                                            </div>
-                                            <Switch
-                                                checked={attention.instant_out_of_hours}
-                                                onCheckedChange={(v) => setAttention({ instant_out_of_hours: v })}
-                                                label={t('agent.attention.instantOutOfHours')}
-                                                description={t('agent.attention.instantOutOfHoursHelp')}
-                                            />
-                                        </div>
-                                    ) : null}
-                                    <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2.5 igr:text-support">
+                            <SectionHeader section="atiende" />
+                            <PartNav section="atiende" parts={ATTEND_PARTS} value={attendPart} onChange={(p) => onSection('atiende', p === 'personalidad' ? undefined : p)} />
+                            {attendPart === 'personalidad' ? <PersonalitySection s={s} set={set} /> : null}
+                            {attendPart === 'horario' ? (
+                                <div className="igr:space-y-5">
+                        <Section icon={Clock} tone="sky" title={t('agent.attention.title')} description={t('agent.attention.description')}>
+                            <div className="igr:grid igr:gap-2 igr:lg:grid-cols-3" role="radiogroup" aria-label={t('agent.attention.title')}>
+                                {(['always', 'no_reply', 'out_of_hours'] as const).map((when) => (
+                                    <label
+                                        key={when}
+                                        className={cn(
+                                            'igr:flex igr:cursor-pointer igr:gap-2.5 igr:rounded-lg igr:border igr:p-3 igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
+                                            attention.when === when ? 'igr:border-primary igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50',
+                                        )}
+                                    >
+                                        <input type="radio" name="agent-when" checked={attention.when === when} onChange={() => setAttention({ when })} className="igr:mt-0.5 igr:accent-primary" />
                                         <span>
-                                            <span className="igr:font-medium">{t('agent.page.hours.yours')}</span> {hoursSummary(t, schedule)}
-                                            {data.business_hours ? null : <span className="igr:text-muted-foreground"> · {t('agent.page.hours.notSet')}</span>}
+                                            <span className="igr:block igr:text-support igr:font-medium">{t(`agent.attention.when.${when}`)}</span>
+                                            <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(`agent.attention.whenHelp.${when}`)}</span>
                                         </span>
-                                        <Link to={`/w/${workspace.id}/ajustes#horario`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
-                                            {t('agent.page.hours.change')}
-                                        </Link>
-                                    </div>
-
-                                    <fieldset className="igr:space-y-2 igr:pt-1">
-                                        <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.attention.whoTitle')}</legend>
-                                        <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
-                                            {(['everyone', 'new_contacts'] as const).map((who) => (
-                                                <label
-                                                    key={who}
-                                                    className={cn(
-                                                        'igr:flex igr:cursor-pointer igr:gap-2.5 igr:rounded-lg igr:border igr:p-3 igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
-                                                        attention.who === who ? 'igr:border-primary igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50',
-                                                    )}
-                                                >
-                                                    <input type="radio" name="agent-who" checked={attention.who === who} onChange={() => setAttention({ who })} className="igr:mt-0.5 igr:accent-primary" />
-                                                    <span>
-                                                        <span className="igr:block igr:text-support igr:font-medium">{t(`agent.attention.who.${who}`)}</span>
-                                                        <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(`agent.attention.whoHelp.${who}`)}</span>
-                                                    </span>
-                                                </label>
-                                            ))}
-                                        </div>
-                                    </fieldset>
-
-                                    <div className="igr:pt-1">
-                                        <Label htmlFor="agent-resume">{t('agent.attention.resumeTitle')}</Label>
-                                        <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{t('agent.attention.resumeHelp')}</p>
-                                        <Select
-                                            id="agent-resume"
-                                            className="igr:mt-1.5 igr:w-auto igr:min-w-64"
-                                            value={attention.resume_hours === null ? 'close' : String(attention.resume_hours)}
-                                            onChange={(e) => setAttention({ resume_hours: e.target.value === 'close' ? null : Number(e.target.value) })}
-                                        >
-                                            {[1, 2, 6, 12, 24, 48].map((h) => (
-                                                <option key={h} value={h}>
-                                                    {t('agent.attention.resumeAfter', { count: h })}
+                                    </label>
+                                ))}
+                            </div>
+                            {attention.when === 'no_reply' ? (
+                                <div className="igr:space-y-3 igr:rounded-lg igr:border igr:bg-muted/30 igr:p-3">
+                                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-support">
+                                        <Label htmlFor="agent-wait">{t('agent.attention.waitLabel')}</Label>
+                                        <Select id="agent-wait" className="igr:h-8 igr:w-auto" value={String(attention.wait_minutes)} onChange={(e) => setAttention({ wait_minutes: Number(e.target.value) })}>
+                                            {[1, 2, 3, 5, 10, 15, 30, 60].map((m) => (
+                                                <option key={m} value={m}>
+                                                    {t('agent.attention.minutes', { count: m })}
                                                 </option>
                                             ))}
-                                            <option value="close">{t('agent.attention.resumeOnClose')}</option>
                                         </Select>
                                     </div>
-                                </Section>
-
-                                <Section icon={Hand} tone="amber" title={t('agent.page.handoff.title')} description={t('agent.page.handoff.description')}>
-                                    <ul className="igr:grid igr:gap-1.5 igr:text-support igr:sm:grid-cols-2">
-                                        {(['asks', 'upset', 'unknown', 'legal'] as const).map((k) => (
-                                            <li key={k} className="igr:flex igr:gap-2">
-                                                <UserCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
-                                                {t(`agent.page.handoff.always.${k}`)}
-                                            </li>
-                                        ))}
-                                    </ul>
-                                    <p className="igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">{t('agent.page.handoff.how')}</p>
                                     <Switch
-                                        checked={s.handoff_rules.on_sale}
-                                        onCheckedChange={(v) => setHandoff({ on_sale: v })}
-                                        label={t(store ? 'agent.page.handoff.onSale' : 'agent.page.handoff.onSaleServices')}
-                                        description={t(store ? 'agent.page.handoff.onSaleHelp' : 'agent.page.handoff.onSaleServicesHelp')}
+                                        checked={attention.instant_out_of_hours}
+                                        onCheckedChange={(v) => setAttention({ instant_out_of_hours: v })}
+                                        label={t('agent.attention.instantOutOfHours')}
+                                        description={t('agent.attention.instantOutOfHoursHelp')}
                                     />
-                                    {bookings ? (
-                                        <Switch
-                                            checked={s.handoff_rules.on_booking}
-                                            onCheckedChange={(v) => setHandoff({ on_booking: v })}
-                                            label={t('agent.page.handoff.onBooking')}
-                                            description={t('agent.page.handoff.onBookingHelp')}
-                                        />
-                                    ) : null}
-                                    <details className="igr:group igr:rounded-lg igr:border igr:px-3 igr:py-2">
-                                        <summary className="igr:cursor-pointer igr:text-support igr:font-medium igr:text-muted-foreground igr:outline-none igr:focus-visible:text-foreground">
-                                            {t('agent.page.handoff.rulesTitle')}
-                                        </summary>
-                                        <div className="igr:mt-3 igr:space-y-4">
-                                            <Switch
-                                                checked={s.handoff_rules.intents.includes('complaint')}
-                                                onCheckedChange={(v) => setHandoff({ intents: v ? ['complaint'] : [] })}
-                                                label={t('agent.settings.complaints')}
-                                                description={t('agent.page.handoff.complaintsHelp')}
-                                            />
-                                            <div>
-                                                <Label htmlFor="agent-keywords">{t('agent.settings.keywords')}</Label>
-                                                <Input
-                                                    id="agent-keywords"
-                                                    className="igr:mt-1.5"
-                                                    value={keywords}
-                                                    placeholder={t('agent.page.handoff.keywordsPlaceholder')}
-                                                    onChange={(e) => {
-                                                        setKeywords(e.target.value);
-                                                        setDirty(true);
-                                                    }}
-                                                />
-                                                <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.settings.keywordsHelp')}</p>
-                                            </div>
-                                        </div>
-                                    </details>
-                                </Section>
-
-                                {services && data.services ? <ServicesSection data={data} /> : null}
+                                </div>
+                            ) : null}
+                            <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2.5 igr:text-support">
+                                <span>
+                                    <span className="igr:font-medium">{t('agent.page.hours.yours')}</span> {hoursSummary(t, schedule)}
+                                    {data.business_hours ? null : <span className="igr:text-muted-foreground"> · {t('agent.page.hours.notSet')}</span>}
+                                </span>
+                                <Link to={`/w/${workspace.id}/ajustes#horario`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
+                                    {t('agent.page.hours.change')}
+                                </Link>
                             </div>
+
+                            <fieldset className="igr:space-y-2 igr:pt-1">
+                                <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.attention.whoTitle')}</legend>
+                                <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
+                                    {(['everyone', 'new_contacts'] as const).map((who) => (
+                                        <label
+                                            key={who}
+                                            className={cn(
+                                                'igr:flex igr:cursor-pointer igr:gap-2.5 igr:rounded-lg igr:border igr:p-3 igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
+                                                attention.who === who ? 'igr:border-primary igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50',
+                                            )}
+                                        >
+                                            <input type="radio" name="agent-who" checked={attention.who === who} onChange={() => setAttention({ who })} className="igr:mt-0.5 igr:accent-primary" />
+                                            <span>
+                                                <span className="igr:block igr:text-support igr:font-medium">{t(`agent.attention.who.${who}`)}</span>
+                                                <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(`agent.attention.whoHelp.${who}`)}</span>
+                                            </span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </fieldset>
+
+                            <div className="igr:pt-1">
+                                <Label htmlFor="agent-resume">{t('agent.attention.resumeTitle')}</Label>
+                                <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{t('agent.attention.resumeHelp')}</p>
+                                <Select
+                                    id="agent-resume"
+                                    className="igr:mt-1.5 igr:w-auto igr:min-w-64"
+                                    value={attention.resume_hours === null ? 'close' : String(attention.resume_hours)}
+                                    onChange={(e) => setAttention({ resume_hours: e.target.value === 'close' ? null : Number(e.target.value) })}
+                                >
+                                    {[1, 2, 6, 12, 24, 48].map((h) => (
+                                        <option key={h} value={h}>
+                                            {t('agent.attention.resumeAfter', { count: h })}
+                                        </option>
+                                    ))}
+                                    <option value="close">{t('agent.attention.resumeOnClose')}</option>
+                                </Select>
+                            </div>
+                        </Section>
+                                </div>
+                            ) : null}
+                            {attendPart === 'avisos' ? (
+                                <div className="igr:space-y-5">
+                                    <NotifySection rules={s.handoff_rules} onChange={setHandoff} store={store} bookings={bookings} />
+                                    <Section icon={Hand} tone="amber" title={t('agent.page.handoff.title')} description={t('agent.page.handoff.description')}>
+                                        <ul className="igr:grid igr:gap-1.5 igr:text-support igr:sm:grid-cols-2">
+                                            {(['asks', 'upset', 'unknown', 'legal'] as const).map((k) => (
+                                                <li key={k} className="igr:flex igr:gap-2">
+                                                    <UserCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                                                    {t(`agent.page.handoff.always.${k}`)}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                        <p className="igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">{t('agent.page.handoff.how')}</p>
+                            <details className="igr:group igr:rounded-lg igr:border igr:px-3 igr:py-2">
+                                <summary className="igr:cursor-pointer igr:text-support igr:font-medium igr:text-muted-foreground igr:outline-none igr:focus-visible:text-foreground">
+                                    {t('agent.page.handoff.rulesTitle')}
+                                </summary>
+                                <div className="igr:mt-3 igr:space-y-4">
+                                    <Switch
+                                        checked={s.handoff_rules.intents.includes('complaint')}
+                                        onCheckedChange={(v) => setHandoff({ intents: v ? ['complaint'] : [] })}
+                                        label={t('agent.settings.complaints')}
+                                        description={t('agent.page.handoff.complaintsHelp')}
+                                    />
+                                    <div>
+                                        <Label htmlFor="agent-keywords">{t('agent.settings.keywords')}</Label>
+                                        <Input
+                                            id="agent-keywords"
+                                            className="igr:mt-1.5"
+                                            value={keywords}
+                                            placeholder={t('agent.page.handoff.keywordsPlaceholder')}
+                                            onChange={(e) => {
+                                                setKeywords(e.target.value);
+                                                setDirty(true);
+                                            }}
+                                        />
+                                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.settings.keywordsHelp')}</p>
+                                    </div>
+                                </div>
+                            </details>
+                                    </Section>
+                                </div>
+                            ) : null}
+                            {attendPart === 'habilidades' ? (
+                                <div className="igr:space-y-5">
+                                    <SkillsCard s={s} set={set} store={store} services={services} bookings={bookings} />
+                                    {store ? (
+                        <Section icon={TicketPercent} tone="rose" title={t('agent.settings.discountTitle')} description={t('agent.settings.discountDescription')}>
+                            <Switch checked={discount.enabled} onCheckedChange={(v) => setDiscount({ enabled: v })} label={t('agent.settings.discountEnabled')} />
+                            {discount.enabled ? (
+                                <div className="igr:grid igr:gap-3 igr:md:grid-cols-2">
+                                    <div>
+                                        <Label htmlFor="agent-coupon">{t('agent.settings.couponCode')}</Label>
+                                        <Input id="agent-coupon" className="igr:mt-1.5" maxLength={40} value={discount.coupon_code ?? ''} onChange={(e) => setDiscount({ coupon_code: e.target.value })} />
+                                        <FieldError message={errors['discount_rules.coupon_code']} />
+                                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.settings.couponHelp')}</p>
+                                    </div>
+                                    <div>
+                                        <Label htmlFor="agent-min">{t('agent.settings.minSubtotal')}</Label>
+                                        <Input id="agent-min" className="igr:mt-1.5" type="number" min={0} value={discount.min_subtotal ?? ''} onChange={(e) => setDiscount({ min_subtotal: e.target.value })} />
+                                    </div>
+                                    <div className="igr:md:col-span-2">
+                                        <Label htmlFor="agent-discount-desc">{t('agent.settings.discountText')}</Label>
+                                        <Input id="agent-discount-desc" className="igr:mt-1.5" maxLength={160} placeholder={t('agent.settings.discountPlaceholder')} value={discount.description ?? ''} onChange={(e) => setDiscount({ description: e.target.value })} />
+                                        <FieldError message={errors['discount_rules.description']} />
+                                    </div>
+                                </div>
+                            ) : null}
+                        </Section>
+                                    ) : null}
+                                    {services && data.services ? <ServicesSection data={data} /> : null}
+                        <details className="igr:group igr:rounded-xl igr:border igr:bg-card igr:px-5 igr:py-3">
+                        <summary className="igr:cursor-pointer igr:text-support igr:font-medium igr:text-muted-foreground igr:outline-none igr:focus-visible:text-foreground">{t('agent.page.advanced')}</summary>
+                        <div className="igr:mt-3">
+                            <Label htmlFor="agent-steps">{t('agent.settings.maxSteps')}</Label>
+                            <Input id="agent-steps" className="igr:mt-1.5 igr:w-24" type="number" min={2} max={10} value={s.max_steps} onChange={(e) => set({ max_steps: Number(e.target.value) })} />
+                            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.settings.maxStepsHelp')}</p>
+                        </div>
+                    </details>
+                                </div>
+                            ) : null}
+                            {attendPart === 'seguimiento' ? <FollowUpSection s={s} set={set} /> : null}
                         </>
                     ) : null}
-                    {section === 'seguimiento' ? <FollowUpSection s={s} set={set} /> : null}
-                    {section === 'aprendizaje' ? <LearningSection s={s} set={set} /> : null}
+                    {section === 'aprendizaje' ? <LearningSection s={s} set={set} onGo={onSection} /> : null}
                     {section === 'probar' ? (
                         <>
                             <SectionHeader section="probar" />
@@ -573,6 +596,72 @@ function Notices({ data, on }: { data: AgentSettingsResponse; on: boolean }) {
 }
 
 /** Servicios: el agente hace tus preguntas para calificar al cliente y ofrece citas con tu agenda, sin salir del chat. */
+/**
+ * «Cuándo te avisa y cuándo te pasa el chat» (0.14.0): cuando el cliente decide comprar o contratar, la IA te avisa y
+ * sigue atendiendo (lo recomendado), te pasa el chat o sigue sola sin avisarte; cuando agenda una cita, agenda sola (el
+ * aviso de la cita te llega igual) o te pasa el chat.
+ */
+export function NotifySection({
+    rules,
+    onChange,
+    store,
+    bookings,
+}: {
+    rules: AgentSettings['handoff_rules'];
+    onChange: (patch: Partial<AgentSettings['handoff_rules']>) => void;
+    store: boolean;
+    bookings: boolean;
+}) {
+    const { t } = useTranslation();
+    const sale = saleChoice(rules);
+    const card = (selected: boolean) =>
+        cn(
+            'igr:flex igr:cursor-pointer igr:gap-2.5 igr:rounded-lg igr:border igr:p-3 igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
+            selected ? 'igr:border-primary igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50',
+        );
+    return (
+        <Section icon={BellRing} tone="brand" title={t('agent.notify.title')} description={t('agent.notify.description')}>
+            <fieldset className="igr:space-y-2">
+                <legend className="igr:mb-2 igr:text-support igr:font-medium">{t(store ? 'agent.notify.sale' : 'agent.notify.saleServices')}</legend>
+                <div className="igr:grid igr:gap-2 igr:lg:grid-cols-3">
+                    {SALE_CHOICES.map((choice) => (
+                        <label key={choice} className={card(sale === choice)}>
+                            <input type="radio" name="agent-sale" checked={sale === choice} onChange={() => onChange(saleChoicePatch(choice))} className="igr:mt-0.5 igr:accent-primary" />
+                            <span className="igr:min-w-0">
+                                <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-support igr:font-medium">
+                                    {t(`agent.notify.choices.${choice}`)}
+                                    {choice === 'notify' ? <Badge variant="brand">{t('agent.notify.recommended')}</Badge> : null}
+                                </span>
+                                <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(store ? `agent.notify.choicesHelp.${choice}` : `agent.notify.choicesHelpServices.${choice}`)}</span>
+                            </span>
+                        </label>
+                    ))}
+                </div>
+            </fieldset>
+            {bookings ? (
+                <fieldset className="igr:space-y-2">
+                    <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.notify.booking')}</legend>
+                    <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
+                        {([false, true] as const).map((handoff) => (
+                            <label key={String(handoff)} className={card(rules.on_booking === handoff)}>
+                                <input type="radio" name="agent-booking" checked={rules.on_booking === handoff} onChange={() => onChange({ on_booking: handoff })} className="igr:mt-0.5 igr:accent-primary" />
+                                <span className="igr:min-w-0">
+                                    <span className="igr:block igr:text-support igr:font-medium">{t(handoff ? 'agent.notify.bookingHandoff' : 'agent.notify.bookingAlone')}</span>
+                                    <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(handoff ? 'agent.notify.bookingHandoffHelp' : 'agent.notify.bookingAloneHelp')}</span>
+                                </span>
+                            </label>
+                        ))}
+                    </div>
+                </fieldset>
+            ) : null}
+            <p className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">
+                <BellRing className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
+                {t('agent.notify.where')}
+            </p>
+        </Section>
+    );
+}
+
 function ServicesSection({ data }: { data: AgentSettingsResponse }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -746,6 +835,11 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
                         ) : (
                             t('agent.sandbox.handoffNoSummary')
                         )}
+                    </Callout>
+                ) : null}
+                {last?.team_notified ? (
+                    <Callout tone="brand" icon={BellRing} title={t('agent.sandbox.notifiedTitle', { what: t(`agent.sandbox.notified.${last.team_notified}`, { defaultValue: t('agent.sandbox.notified.other') }) })}>
+                        {t('agent.sandbox.notifiedBody')}
                     </Callout>
                 ) : null}
                 {history.length === 0 ? (

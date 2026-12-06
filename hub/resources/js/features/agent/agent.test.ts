@@ -10,7 +10,7 @@ const base: AgentSettings = {
     tone: '',
     persona_name: '  Sofía ',
     policies: { shipping: '', returns: '', payment_methods: '', hours: '', other: '' },
-    handoff_rules: { keywords: [], intents: ['complaint'], on_sale: false, on_booking: true },
+    handoff_rules: { keywords: [], intents: ['complaint'], on_sale: false, on_booking: true, notify_sale: true },
     attention: { when: 'no_reply', wait_minutes: 5, instant_out_of_hours: true, who: 'everyone', resume_hours: 12 },
     discount_rules: { enabled: false, coupon_code: 'WA10', min_subtotal: '100000', description: '10%' },
     max_steps: 6,
@@ -19,7 +19,7 @@ const base: AgentSettings = {
     instructions: '  Nunca prometas tiempos exactos.  ',
     skills: { products: true, cart: true, orders: true, loyalty: true, booking: true, qualification: true, knowledge: true },
     follow_up: { enabled: true, after_hours: 4, max: 1 },
-    learning: { mode: 'auto', memory: true, ask: true },
+    learning: { mode: 'auto', memory: true, ask: true, organize: true },
 };
 
 describe('agente de ventas', () => {
@@ -37,7 +37,7 @@ describe('agente de ventas', () => {
         expect(off.tone).toBeNull();
         // Cuándo y a quién atiende (0.8.0) se guarda tal cual, con las reglas de traspaso.
         expect(off.attention).toEqual(base.attention);
-        expect(off.handoff_rules).toEqual({ keywords: [], intents: ['complaint'], on_sale: false, on_booking: true });
+        expect(off.handoff_rules).toEqual({ keywords: [], intents: ['complaint'], on_sale: false, on_booking: true, notify_sale: true });
         const on = settingsPayload({ ...base, discount_rules: { ...base.discount_rules, enabled: true } });
         expect(on.discount_rules).toEqual({ enabled: true, coupon_code: 'WA10', min_subtotal: 100000, description: '10%' });
     });

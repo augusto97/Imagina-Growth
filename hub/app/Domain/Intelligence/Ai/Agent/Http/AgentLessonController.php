@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Http;
 
+use App\Domain\Intelligence\Ai\Agent\Actions\RetireKnowledge;
 use App\Domain\Intelligence\Ai\Agent\Actions\SaveAgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -42,21 +43,25 @@ final class AgentLessonController
         ]);
     }
 
-    /** POST agent/lessons {lesson}: una lección escrita por alguien del equipo (activa desde ya). */
-    public function store(Request $request, SaveAgentLesson $save, RecordAuditLog $audit): JsonResponse
+    /**
+     * POST agent/lessons {lesson, replaces?}: una lección escrita por alguien del equipo (activa desde ya). Con `replaces`
+     * (0.14.0), lo que chocaba o se repetía deja de usarse (RetireKnowledge).
+     */
+    public function store(Request $request, SaveAgentLesson $save, RecordAuditLog $audit, RetireKnowledge $retire): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
         $ws = $this->current->get();
-        $data = $request->validate(['lesson' => ['required', 'string', 'max:'.AgentLesson::MAX_CHARS]]);
+        $data = $request->validate(['lesson' => ['required', 'string', 'max:'.AgentLesson::MAX_CHARS], ...self::replacesRules()]);
         $user = (string) $request->user()?->getAuthIdentifier();
         $lesson = $save->create($ws->id, (string) $data['lesson'], 'active', 'manual', null, null, null, null, $user);
         $audit->handle('agent.lesson_created', null, ['lesson' => $lesson->publicId(), 'source' => 'manual'], $ws->id, null, $user);
+        $retire->handle($ws, array_values(array_map('strval', (array) ($data['replaces'] ?? []))), $user, [$lesson->publicId()]);
 
         return response()->json(['data' => self::present($lesson, true)], 201);
     }
 
-    /** PATCH agent/lessons/{lesson} {lesson?, status?}: aprobar, descartar, volver a activar o cambiar el texto. */
-    public function update(Request $request, string $lesson, SaveAgentLesson $save, RecordAuditLog $audit): JsonResponse
+    /** PATCH agent/lessons/{lesson} {lesson?, status?, replaces?}: aprobar, descartar, volver a activar o cambiar el texto. */
+    public function update(Request $request, string $lesson, SaveAgentLesson $save, RecordAuditLog $audit, RetireKnowledge $retire): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
         $ws = $this->current->get();
@@ -64,14 +69,26 @@ final class AgentLessonController
         $data = $request->validate([
             'lesson' => ['sometimes', 'string', 'max:'.AgentLesson::MAX_CHARS],
             'status' => ['sometimes', Rule::in(AgentLesson::STATUSES)],
+            ...self::replacesRules(),
         ]);
         $user = (string) $request->user()?->getAuthIdentifier();
         $before = $l->status;
         $save->update($l, isset($data['lesson']) ? (string) $data['lesson'] : null, $data['status'] ?? null, $user);
         $audit->handle('agent.lesson_updated', null, ['lesson' => $l->publicId(), 'status' => ['before' => $before, 'after' => $l->status],
             'text_changed' => isset($data['lesson'])], $ws->id, null, $user);
+        $retire->handle($ws, array_values(array_map('strval', (array) ($data['replaces'] ?? []))), $user, [$l->publicId()]);
 
         return response()->json(['data' => self::present($l, true)]);
+    }
+
+    /**
+     * Lo que reemplaza lo nuevo (0.14.0): hasta 5 preguntas frecuentes, textos o reglas que chocaban o se repetían.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function replacesRules(): array
+    {
+        return ['replaces' => ['sometimes', 'array', 'max:5'], 'replaces.*' => ['string', 'max:40']];
     }
 
     /** @return array<string, mixed> */

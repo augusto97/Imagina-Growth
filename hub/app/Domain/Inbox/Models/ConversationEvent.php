@@ -10,7 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Historia de una conversación (y la base de las métricas por agente):
- * `opened`, `assigned`, `unassigned`, `status`, `label`, `ai_mode`, `handoff`,
+ * `opened`, `assigned`, `unassigned`, `status`, `label`, `ai_mode`, `handoff`, `team_notified` (la IA
+ * le avisó al equipo sin soltar el chat, 0.14.0; `data.what`),
  * `message` (un envío de la bandeja con su autor), `first_response`, `note` y
  * `sale`. `actor` es el ID del usuario, `ai` o `system`. Sin datos personales.
  *

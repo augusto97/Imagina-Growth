@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Knowledge\Http;
 
+use App\Domain\Intelligence\Ai\Agent\Actions\RetireKnowledge;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
@@ -122,27 +124,33 @@ final class KnowledgeController
         ]);
     }
 
-    public function store(Request $request, SaveKnowledgeSource $save): JsonResponse
+    /** POST agent/knowledge/sources {kind, …, replaces?}: con `replaces` (0.14.0) lo que chocaba o se repetía deja de usarse. */
+    public function store(Request $request, SaveKnowledgeSource $save, RetireKnowledge $retire): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
         $ws = $this->current->get();
         $data = $this->validateSource($request, (string) $request->input('kind'), true);
+        $replaces = self::replaces($request);
         if (! $this->limits->canAddSources($ws)) {
             throw ValidationException::withMessages(['kind' => self::sourcesLimitMessage($this->limits->maxSources($ws))]);
         }
         $file = $request->file('file');
-        $source = $save->create($ws, (string) $data['kind'], $data, $file instanceof UploadedFile ? $file : null, (string) $request->user()?->getAuthIdentifier());
+        $user = (string) $request->user()?->getAuthIdentifier();
+        $source = $save->create($ws, (string) $data['kind'], $data, $file instanceof UploadedFile ? $file : null, $user);
+        $retire->handle($ws, $replaces, $user, [$source->publicId()]);
 
         return response()->json(['source' => self::source($source->refresh())], 201);
     }
 
-    public function update(Request $request, string $source, SaveKnowledgeSource $save): JsonResponse
+    public function update(Request $request, string $source, SaveKnowledgeSource $save, RetireKnowledge $retire): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
         $model = self::find($source);
         $data = $this->validateSource($request, $model->kind, false);
+        $replaces = self::replaces($request);
         $file = $request->file('file');
         $save->update($model, $data, $file instanceof UploadedFile ? $file : null);
+        $retire->handle($this->current->get(), $replaces, (string) $request->user()?->getAuthIdentifier(), [$model->publicId()]);
 
         return response()->json(['source' => self::source($model->refresh())]);
     }
@@ -223,18 +231,21 @@ final class KnowledgeController
         return response()->json(['data' => $gaps->map(fn (KnowledgeGap $g) => self::gap($g))->values()]);
     }
 
-    public function answerGap(Request $request, string $gap, SaveKnowledgeSource $save): JsonResponse
+    public function answerGap(Request $request, string $gap, SaveKnowledgeSource $save, RetireKnowledge $retire): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
         $ws = $this->current->get();
         $model = KnowledgeGap::findByPublicId($gap) ?? abort(404);
         $data = $request->validate(['question' => ['nullable', 'string', 'max:500'], 'answer' => ['required', 'string', 'max:5000']]);
+        $replaces = self::replaces($request);
         if (! $this->limits->canAddSources($ws)) {
             throw ValidationException::withMessages(['answer' => self::sourcesLimitMessage($this->limits->maxSources($ws))]);
         }
         $question = trim((string) ($data['question'] ?? '')) ?: $model->question;
-        $source = $save->create($ws, 'faq', ['question' => $question, 'body' => $data['answer']], null, (string) $request->user()?->getAuthIdentifier());
+        $user = (string) $request->user()?->getAuthIdentifier();
+        $source = $save->create($ws, 'faq', ['question' => $question, 'body' => $data['answer']], null, $user);
         $model->forceFill(['status' => 'answered', 'source_id' => $source->id])->save();
+        $retire->handle($ws, $replaces, $user, [$source->publicId()]);
 
         return response()->json(['gap' => self::gap($model), 'source' => self::source($source->refresh())]);
     }
@@ -286,6 +297,18 @@ final class KnowledgeController
             'docx' => str_starts_with($head, "PK\x03\x04"),
             default => ! str_contains($head, "\0"),
         };
+    }
+
+    /**
+     * Lo que reemplaza lo nuevo (0.14.0, `replaces`): hasta 5 referencias de lo que chocaba o se repetía.
+     *
+     * @return list<string>
+     */
+    private static function replaces(Request $request): array
+    {
+        $data = $request->validate(AgentLessonController::replacesRules());
+
+        return array_values(array_map('strval', (array) ($data['replaces'] ?? [])));
     }
 
     private static function find(string $publicId): KnowledgeSource
