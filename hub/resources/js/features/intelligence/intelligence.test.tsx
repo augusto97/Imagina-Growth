@@ -41,6 +41,9 @@ const FEATURES = [
     'agent_knowledge_review',
     'agent_knowledge_check',
     'agent_procedure_draft',
+    'inbox_rewrite',
+    'inbox_recap',
+    'contact_fields',
 ];
 const REASONS = ['numbers', 'disabled', 'budget', 'provider', 'refusal', 'invalid'];
 

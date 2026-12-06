@@ -20,7 +20,7 @@ final class WebPushNotifier implements PushNotifier
 {
     public function __construct(private readonly ?WebPush $client = null) {}
 
-    public function notify(string $workspaceId, string $userId, string $title, string $url): int
+    public function notify(string $workspaceId, string $userId, string $title, string $url, array $actions = []): int
     {
         $subs = PushSubscription::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('user_id', $userId)->get();
         if ($subs->isEmpty()) {
@@ -33,7 +33,7 @@ final class WebPushNotifier implements PushNotifier
 
             return 0;
         }
-        $payload = (string) json_encode(['title' => mb_substr($title, 0, 80), 'url' => $url], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $payload = self::payload($title, $url, $actions);
         $byEndpoint = [];
         foreach ($subs as $sub) {
             $keys = (array) $sub->keys;
@@ -71,5 +71,18 @@ final class WebPushNotifier implements PushNotifier
             'publicKey' => (string) config('services.webpush.public_key'),
             'privateKey' => (string) config('services.webpush.private_key'),
         ]], ['TTL' => 3600], logger: app('log')->channel());
+    }
+
+    /**
+     * Lo que va cifrado al navegador: el título, el enlace y hasta dos botones (0.19.0), nunca el texto ni datos del
+     * cliente.
+     *
+     * @param  list<array{action: string, title: string}>  $actions
+     */
+    public static function payload(string $title, string $url, array $actions = []): string
+    {
+        $buttons = array_map(fn (array $a) => ['action' => $a['action'], 'title' => mb_substr($a['title'], 0, 24)], array_slice($actions, 0, 2));
+
+        return (string) json_encode(array_filter(['title' => mb_substr($title, 0, 80), 'url' => $url, 'actions' => $buttons]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 }

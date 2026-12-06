@@ -241,6 +241,28 @@ $config['media'] = [
     'poll_seconds' => 5,
 ];
 
+/*
+ * Bandeja y perfil premium (0.19.0, inteligencia.md §6.15), las tres económicas y solo cuando alguien las pide o abre el
+ * chat: «Mejorar» lo que escribe el equipo (`inbox_rewrite`: más cercano, más corto o corregido, sin cifras ni enlaces
+ * nuevos), el resumen de dos líneas al abrir un chat largo o retomado (`inbox_recap`) y los datos del contacto que se
+ * proponen desde el chat y las notas de voz (`contact_fields`: nada se guarda sin «Guardar»).
+ */
+$config['features'] += [
+    'inbox_rewrite' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],
+    'inbox_recap' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 300],
+    'contact_fields' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 500],
+];
+
+/*
+ * Cuándo se resume un chat al abrirlo (0.19.0): desde cierta cantidad de mensajes, o si el cliente volvió a escribir
+ * después de horas sin hablar. El resumen se guarda en caché por chat y último mensaje.
+ */
+$config['inbox_recap'] = [
+    'min_messages' => 30,
+    'resume_hours' => 6,
+    'resume_min_messages' => 10,
+];
+
 foreach (array_keys($config['features']) as $feature) {
     $env = strtoupper($feature);
     $config['overrides'][$feature] = ['model' => env("IGR_AI_MODEL_{$env}"), 'effort' => env("IGR_AI_EFFORT_{$env}")];

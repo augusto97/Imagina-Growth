@@ -40,7 +40,11 @@ final class InboxAlerts
             if (! self::wants($workspace, $userId, 'push') || ! Cache::add('ws:'.$workspace->id.':inbox-push:'.$conversation->id.':'.$userId, 1, self::THROTTLE_SECONDS)) {
                 continue;
             }
-            $sent += $this->push->notify($workspace->id, $userId, __('Nuevo mensaje en la bandeja'), '/w/'.$workspace->publicId().'/bandeja/'.$conversation->publicId());
+            // Botones del aviso (0.19.0): «Tomar» (te lo asigna y pausa la IA) y «Responder»; los hace la bandeja al abrir.
+            $sent += $this->push->notify($workspace->id, $userId, __('Nuevo mensaje en la bandeja'), '/w/'.$workspace->publicId().'/bandeja/'.$conversation->publicId(), [
+                ['action' => 'take', 'title' => __('Tomar')],
+                ['action' => 'reply', 'title' => __('Responder')],
+            ]);
         }
 
         return $sent;
