@@ -129,9 +129,10 @@ Decisiones de producto:
   «🔊 Escuchar», `GET /p/{clave}/chat/messages/{id}/audio?t=<ChatToken>` genera (o reutiliza de la caché, 24 h) el `m4a`
   de ese mensaje y lo sirve con `Cache-Control: private`. Solo para mensajes salientes de la IA de esa conversación;
   límite por IP con hash y por conversación (20 por hora).
-- El paquete del navegador (`tracker/widgets/chat.ts`) suma el botón y un `<audio>` reutilizado, dentro del tope de
-  tamaño del chat (`igr-w-chat.js` ≤ 6 KB gzip). No hace falta plugin nuevo: el botón llega en el paquete del widget
-  que ya sirve el plugin 0.1.6 **[verificar: si el paquete va dentro del plugin, sube a 0.1.7]**.
+- El paquete del navegador (`tracker/widgets/chat.ts`) suma el botón (`type="button"`, en cada respuesta con `audio:
+  true`) y un solo `Audio` que se reutiliza y se crea al primer toque (nada suena solo), dentro del tope de tamaño del
+  chat (`igr-w-chat.js` ≤ 6 KB gzip; quedó en unos 6,0 KB). El paquete va dentro del plugin (`connector/assets`): el
+  botón llega con el plugin **0.1.7**; con la 0.1.6 el chat sigue igual y solo no muestra «Escuchar».
 
 ### 3.5 Servicio de ML
 

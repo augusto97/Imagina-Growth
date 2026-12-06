@@ -4,7 +4,8 @@
  * el chat cerrado y sin conversación), `{token, cursor, unread}` en `localStorage` (sin él, mientras la página esté
  * abierta), reintento con el mismo `client_id`, `401` → chat nuevo, «Seguir por WhatsApp» con la referencia de
  * atribución y «Déjanos tu WhatsApp o correo» con las casillas de consentimiento sin marcar. El texto se pinta con nodos
- * del DOM (nunca como HTML): `*negrita*`, `_cursiva_` y enlaces http(s), como en WhatsApp.
+ * del DOM (nunca como HTML): `*negrita*`, `_cursiva_` y enlaces http(s), como en WhatsApp. Con la voz encendida en el
+ * agente (0.24.0), cada respuesta suya trae «🔊 Escuchar»: no suena sola, lo decide el visitante, y un solo `Audio`.
  */
 import { h, overlayHost, register, safeUrl, uid } from './lib/dom';
 import type { ChatCfg, ConsentText } from './lib/types';
@@ -15,6 +16,8 @@ interface Msg {
     from: string;
     name?: string;
     text: string;
+    /** Voz (0.24.0): la respuesta del agente se puede escuchar («🔊 Escuchar»). */
+    audio?: boolean;
 }
 interface Poll {
     messages?: Msg[];
@@ -188,10 +191,21 @@ register({
             bubble.setAttribute('aria-label', title + (S.unread ? ', ' + S.unread + (S.unread > 1 ? ' mensajes nuevos' : ' mensaje nuevo') : ''));
             leave.hidden = !S.token;
         };
+        let au: HTMLAudioElement | undefined;
         const add = (m: Msg): void => {
             const v = m.from === 'visitor';
             if (!v && m.name && m.name !== lastName) list.append(h('p', { class: 'nm' }, (lastName = m.name)));
-            list.append(h('div', { class: v ? 'm v' : 'm' }, ...rich(m.text)));
+            const el = h('div', { class: v ? 'm v' : 'm' }, ...rich(m.text));
+            if (m.audio) {
+                const b = h('button', { type: 'button', class: 'lk' }, '🔊 Escuchar');
+                b.addEventListener('click', () => {
+                    au = au || new Audio();
+                    au.src = x.base + 'chat/messages/' + m.id + '/audio?t=' + encodeURIComponent(S.token || '');
+                    void au.play().catch(() => 0);
+                });
+                el.append(' ', b);
+            }
+            list.append(el);
         };
         const greet = (): void => {
             list.replaceChildren();
