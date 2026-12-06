@@ -16,6 +16,7 @@ import { toast } from '@/stores/toast';
 import { SettingsGuide } from '@/features/guides/SettingsGuide';
 import { hiddenMediaField, isAiModelField } from './ai-settings-model';
 import { AiModelFields, AiTestPanel } from './AiSettings';
+import { VoicePanel } from './VoiceSettings';
 import { type MailTestResult, useMailTest } from './api';
 import { type SettingField, type SettingsSection, useGenerateVapid, useSaveSettings, useSesSetup } from './settings-api';
 import { type Draft, buildPayload, displayValue, effectiveBool, fieldErrors, initialText, pruneDraft, randomToken } from './settings-model';
@@ -78,6 +79,7 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
                         <>
                             <AiModelFields section={section} draft={draft} errors={errors} onChange={set} />
                             <AiTestPanel section={section} dirty={dirty} />
+                            <VoicePanel section={section} dirty={dirty} />
                         </>
                     ) : null}
                 </CardContent>

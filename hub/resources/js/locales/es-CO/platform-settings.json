@@ -450,6 +450,40 @@
                     "label": "Tope diario por negocio",
                     "help": "Cuántas notas de voz y cuántas fotos o PDF entiende la IA por espacio de trabajo al día, de cada cosa. Lo que pase del tope queda sin texto. 0: sin tope."
                 },
+                "voice_engine": {
+                    "label": "Voz del agente",
+                    "help": "Para que el agente responda con nota de voz a quien le manda una (cada negocio lo enciende en el estudio del agente). «En este servidor»: sin costo por respuesta y el texto no sale del servidor (usa el servicio de ML; cada voz pesa de 40 a 75 MB). «Servicio externo»: cualquier servicio compatible con /audio/speech. «Apagada»: el agente responde siempre por escrito."
+                },
+                "voice_default": {
+                    "label": "Voz por defecto",
+                    "help": "La que usa un agente que no eligió otra. En este servidor, la clave de una voz de la lista de abajo (por ejemplo, aldo); con un servicio externo, una de sus voces. Vacío: la primera disponible."
+                },
+                "voice_api_url": {
+                    "label": "URL del servicio de voz",
+                    "help": "La dirección base, sin /audio/speech al final (por ejemplo, https://api.proveedor.com/v1). Solo https.",
+                    "where": "En la documentación de tu proveedor, la «URL base» de su API compatible con OpenAI."
+                },
+                "voice_api_key": {
+                    "label": "Clave del servicio de voz",
+                    "help": "Se manda como «Authorization: Bearer». El proveedor recibe el texto de las respuestas con voz: nómbralo como encargado en tu aviso de privacidad.",
+                    "where": "En el panel de tu proveedor, en la sección de claves de API."
+                },
+                "voice_api_model": {
+                    "label": "Modelo del servicio de voz",
+                    "help": "El nombre que pide tu proveedor (por ejemplo, tts-1). Vacío: tts-1."
+                },
+                "voice_api_voices": {
+                    "label": "Voces del servicio",
+                    "help": "Los nombres de las voces que ofrece tu proveedor, separados por comas (por ejemplo, nova, alloy). Son las que cada negocio puede elegir."
+                },
+                "voice_max_chars": {
+                    "label": "Largo máximo de una respuesta con voz (caracteres)",
+                    "help": "Una respuesta más larga sale solo por escrito: un audio largo cansa. Entre 100 y 1.500."
+                },
+                "voice_daily_limit": {
+                    "label": "Tope diario de audios por negocio",
+                    "help": "Cuántas respuestas con voz genera el agente por espacio de trabajo al día. Pasado el tope, responde por escrito. 0: sin tope."
+                },
                 "feature_media_vision_model": {
                     "label": "Modelo: Fotos y PDF del chat",
                     "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
@@ -646,6 +680,11 @@
                 "transcription_local_model": {
                     "base": "base (rápido, ~400 MB de memoria)",
                     "small": "small (más preciso, ~1 GB de memoria)"
+                },
+                "voice_engine": {
+                    "local": "En este servidor (sin costo)",
+                    "api": "Servicio externo",
+                    "off": "Apagada"
                 }
             }
         },
@@ -1042,6 +1081,56 @@
                 "reply": "Dijo: «{{reply}}»",
                 "cost": "Costo de la prueba: {{cost}}",
                 "detail": "Detalle técnico"
+            },
+            "voice": {
+                "title": "Voz del agente: estado y prueba",
+                "help": "Las voces que hay con el motor guardado. En este servidor cada voz se descarga una vez; mientras tanto el agente responde por escrito.",
+                "engine": {
+                    "local": "En este servidor",
+                    "api": "Servicio externo",
+                    "off": "Apagada",
+                    "fake": "De prueba"
+                },
+                "state": {
+                    "ready": "Lista",
+                    "loading": "Descargando…",
+                    "idle": "Se descarga la primera vez que se usa",
+                    "failed": "No se pudo descargar",
+                    "off": "Apagada",
+                    "missing": "Al servicio de ML le falta el programa de voz: actualiza la plataforma",
+                    "down": "El servicio de ML no responde",
+                    "incomplete": "Faltan la URL, la clave o las voces del servicio"
+                },
+                "default": "Por defecto",
+                "accent": {
+                    "MX": "México",
+                    "ES": "España",
+                    "AR": "Argentina",
+                    "CO": "Colombia",
+                    "CL": "Chile",
+                    "PE": "Perú",
+                    "VE": "Venezuela",
+                    "US": "Estados Unidos"
+                },
+                "gender": {
+                    "female": "Femenina",
+                    "male": "Masculina"
+                },
+                "size": "{{size}} MB",
+                "license": "Licencia: {{license}}",
+                "install": "Descargar",
+                "installing": "Descarga iniciada: tarda unos minutos.",
+                "installFailed": "No se pudo empezar la descarga: el servicio de ML no respondió.",
+                "none": "No hay voces para mostrar todavía.",
+                "test": {
+                    "label": "Voz para probar",
+                    "run": "Probar la voz",
+                    "default": "La de por defecto",
+                    "ok": "Se generó la voz {{voice}}.",
+                    "failTitle": "No se pudo generar la voz",
+                    "unsaved": "Tienes cambios sin guardar: la prueba usa lo guardado.",
+                    "detail": "Detalle técnico"
+                }
             }
         }
     }

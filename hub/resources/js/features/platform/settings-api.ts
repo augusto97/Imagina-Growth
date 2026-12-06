@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, apiRequest } from '@/lib/api';
+import { api, apiRequest, postBlob } from '@/lib/api';
 import type { AiFeatureInfo, AiModelInfo } from './ai-settings-model';
 import type { PlatformPlan } from './api';
 
@@ -58,7 +58,31 @@ export interface SettingsSection {
         /** IA: los modelos que se pueden elegir con su precio y cada función con lo que usa ahora. */
         models?: AiModelInfo[];
         features?: AiFeatureInfo[];
+        /** IA → voz del agente (0.24.0): el motor guardado, el estado de la voz por defecto y cada voz con el suyo. */
+        voice?: VoiceCatalogInfo;
     };
+}
+
+export type VoiceState = 'ready' | 'loading' | 'idle' | 'failed' | 'off' | 'missing' | 'down' | 'incomplete';
+
+export interface VoiceInfo {
+    key: string;
+    name: string;
+    accent: string;
+    gender: string;
+    state: VoiceState;
+    installed: boolean;
+    size: number;
+    license: Record<string, string> | null;
+    attribution: string;
+}
+
+export interface VoiceCatalogInfo {
+    engine: string;
+    state: VoiceState;
+    error: string | null;
+    default: string;
+    voices: VoiceInfo[];
 }
 
 /** «Probar la IA» (POST settings/ai/test): 200 si respondió, 422 con el motivo si no. */
@@ -123,6 +147,20 @@ export function useSesSetup() {
 
 export function useAiTest() {
     return useMutation({ mutationFn: (v: { model?: string; effort?: string }) => api.post<AiTestResult>(`${base}/settings/ai/test`, v) });
+}
+
+/** «Probar la voz» (POST settings/ai/voice/test): el audio de una frase corta; 422 con el motivo en palabras. */
+export function useVoiceTest() {
+    return useMutation({ mutationFn: (v: { voice?: string }) => postBlob(`${base}/settings/ai/voice/test`, v) });
+}
+
+/** Empieza a descargar una voz en el servicio de ML de este servidor; al terminar vuelve a pedir los ajustes. */
+export function useVoiceInstall() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (key: string) => api.post<{ voice: string; state: string }>(`${base}/settings/ai/voices/${encodeURIComponent(key)}/install`),
+        onSuccess: () => qc.invalidateQueries({ queryKey: keys.settings }),
+    });
 }
 
 /* ── Festivos ─────────────────────────────────────────────────────────────── */
