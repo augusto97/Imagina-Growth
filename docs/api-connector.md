@@ -661,12 +661,19 @@ Flotante (`slot: null`), siempre con `trigger.type = immediate` (las páginas, l
 - Límites: 20 por minuto por IP (con hash), 8 por navegador y 300 mensajes del visitante por conversación en 24 horas.
 
 #### `GET /p/{public_key}/chat/messages?t=<chat_token>&after=<cursor>&seen=1&page_url=&page_title=`
-`{"messages": [{"id", "from": "visitor|agent|person", "name", "text", "at"}], "cursor", "typing", "status": "open|closed", "agent": {"name", "kind": "ai|person"}, "poll_ms"}`.
+`{"messages": [{"id", "from": "visitor|agent|person", "name", "text", "at", "audio"?: true}], "cursor", "typing", "status": "open|closed", "agent": {"name", "kind": "ai|person"}, "poll_ms"}`.
 - Sin `after`, los últimos 50; con `after`, los posteriores y lo que el equipo envió y todavía no había llegado. Solo los mensajes del visitante y los enviados a él: nunca notas, eventos, instrucciones para la IA ni mensajes fallidos.
 - Lo recibido pasa a `delivered`, y a `read` con `seen=1` (el chat abierto y a la vista).
 - `poll_ms`: 2.000 mientras se espera una respuesta, 8.000 con el chat a la vista, 30.000 si no.
 - `page_url` y `page_title` (opcionales): la página en la que sigue el visitante, para «En la web ahora» de la bandeja (por CORS el `Referer` solo trae el origen).
 - **`401`** `{"error": "chat_expired"}`. Límites: 120 por minuto por IP y 40 por navegador.
+- `audio: true` (0.24.0, `docs/diseno/voz.md` §3.4): solo en las respuestas de la IA que se pueden decir, con «Leer las respuestas en voz alta» encendido en el agente (`voice.web = button`) y la voz de la plataforma encendida. El paquete del chat muestra «🔊 Escuchar» con el plugin **0.1.7**.
+
+#### `GET /p/{public_key}/chat/messages/{id}/audio?t=<chat_token>` (0.24.0)
+El audio de una respuesta de la IA de esa conversación, en `audio/mp4` (`m4a`), con `X-Igr-Seconds` y `Cache-Control: private, max-age=86400`. Lo pide el navegador al tocar «🔊 Escuchar» (lo carga un `Audio`, sin CORS); nada suena solo.
+- Se genera la primera vez y se reutiliza de la caché del hub 24 horas; generar uno nuevo cuenta en el cupo diario de voz del espacio de trabajo.
+- **`401`** `{"error": "chat_expired"}`; **`404`** `{"error": "voice_off" | "not_found" | "no_voice"}` (el botón o la voz apagados; un mensaje que no es una respuesta de la IA de esa conversación; una respuesta que no se dice, como un enlace solo); **`429`** `{"error": "rate_limited" | "limit"}`; **`503`** `{"error": "unavailable" | "timeout" | "error"}` si la voz no se pudo generar.
+- Límites: 60 por minuto por IP (con hash), 30 por navegador y 20 audios nuevos por hora por conversación.
 
 #### `POST /p/{public_key}/chat/contact`
 `{"chat_token", "aid", "name", "email", "phone", "consents": {"email": true, "whatsapp": false}}` → **`200`** `{"ok": true}`.

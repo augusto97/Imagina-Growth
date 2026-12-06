@@ -156,7 +156,8 @@ final class WebChat
         $maxId = $messages->max('id');
 
         return [
-            'messages' => $this->present($conversation, $messages, $agent),
+            // «🔊 Escuchar» (0.24.0): solo si el negocio lo encendió y la plataforma tiene voz.
+            'messages' => $this->present($conversation, $messages, $agent, WebChatVoice::enabled($workspace) ? $workspace : null),
             'cursor' => is_string($maxId) && ($afterId === null || strcmp($maxId, $afterId) > 0) ? PrefixedId::encode(Message::ID_PREFIX, $maxId) : $after,
             'typing' => $typing,
             'status' => $conversation->status === 'closed' ? 'closed' : 'open',
@@ -401,9 +402,10 @@ final class WebChat
     /**
      * @param  Collection<int, Message>  $messages
      * @param  array{name: string, kind: string}  $agent
-     * @return list<array{id: string, from: string, name: string|null, text: string, at: string|null}>
+     * @param  Workspace|null  $voice  con «Escuchar» encendido, las respuestas de la IA que se pueden decir llevan `audio`
+     * @return list<array{id: string, from: string, name: string|null, text: string, at: string|null, audio?: true}>
      */
-    private function present(Conversation $conversation, Collection $messages, array $agent): array
+    private function present(Conversation $conversation, Collection $messages, array $agent, ?Workspace $voice = null): array
     {
         $publicIds = $messages->filter(fn (Message $m) => $m->direction === 'out')->map(fn (Message $m) => $m->publicId())->values()->all();
         $authors = [];
@@ -424,13 +426,17 @@ final class WebChat
             }
             $author = $authors[$m->publicId()] ?? null;
             $person = $m->direction === 'out' && is_string($author) && isset($names[$author]) && $names[$author] !== '';
-            $out[] = [
+            $row = [
                 'id' => $m->publicId(),
                 'from' => $m->direction === 'in' ? 'visitor' : ($person ? 'person' : 'agent'),
                 'name' => $m->direction === 'in' ? null : ($person ? $names[(string) $author] : ($agentName ?? self::agentName(Workspace::query()->findOrFail($conversation->workspace_id)))),
                 'text' => $text,
                 'at' => ($m->sent_at ?? $m->created_at)?->toIso8601String(),
             ];
+            if ($voice !== null && $m->direction === 'out' && $author === 'ai' && WebChatVoice::speakable($voice, $text)) {
+                $row['audio'] = true;
+            }
+            $out[] = $row;
         }
 
         return $out;
