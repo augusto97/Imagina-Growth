@@ -23,12 +23,18 @@ if ( '' === $igr_wc_dir ) {
 
 require_once $igr_wp_tests . '/includes/functions.php';
 
+// `IGR_TESTS_NO_WC=1` (phpunit-wp-nowc.xml.dist): un sitio de WordPress sin WooCommerce, como uno corporativo o de
+// servicios (connector/CLAUDE.md §1). No se carga WooCommerce y solo corre tests/WpNoWc.
+$igr_no_wc = '1' === getenv( 'IGR_TESTS_NO_WC' );
+
 tests_add_filter(
 	'muplugins_loaded',
-	static function () use ( $igr_wc_dir ): void {
-		// HPOS activo por defecto, como en las tiendas nuevas; las pruebas pueden cambiarlo.
-		update_option( 'woocommerce_custom_orders_table_enabled', 'yes' );
-		require_once $igr_wc_dir . '/woocommerce.php';
+	static function () use ( $igr_wc_dir, $igr_no_wc ): void {
+		if ( ! $igr_no_wc ) {
+			// HPOS activo por defecto, como en las tiendas nuevas; las pruebas pueden cambiarlo.
+			update_option( 'woocommerce_custom_orders_table_enabled', 'yes' );
+			require_once $igr_wc_dir . '/woocommerce.php';
+		}
 		// Plugins de formularios de wordpress.org, si están instalados junto a WooCommerce
 		// (las pruebas de cada adaptador se saltan si falta su plugin).
 		// Un plugin que pide un PHP más nuevo que el de la prueba (Contact Form 7 6.2 pide 8.3) no se carga: sus pruebas
@@ -49,7 +55,12 @@ tests_add_filter(
 
 tests_add_filter(
 	'setup_theme',
-	static function (): void {
+	static function () use ( $igr_no_wc ): void {
+		if ( $igr_no_wc ) {
+			update_option( 'timezone_string', 'America/Bogota' );
+			\ImaginaGrowth\Connector\Installer::activate();
+			return;
+		}
 		// Instala las tablas de WooCommerce y las del plugin en la base de pruebas.
 		\WC_Install::install();
 		if ( class_exists( \Automattic\WooCommerce\Internal\DataStores\Orders\DataSynchronizer::class ) ) {

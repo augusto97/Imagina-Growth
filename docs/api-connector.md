@@ -318,6 +318,8 @@ Estado y progreso de la importación histórica. El plugin lo envía al empezar,
 
 El hub compara `reconciliation` con su tabla `orders` (por estado: número de pedidos y suma de `total`) y muestra la conciliación. Es la prueba del criterio de la Fase 0: **los conteos y la venta total coinciden al 100%**.
 
+**Sin WooCommerce** (un sitio corporativo o de servicios), `entities` solo trae `customers` (los usuarios registrados), `phase` empieza en `customers` y `reconciliation` va en `null`, aunque queden productos o pedidos de un WooCommerce que se quitó (plugin 0.1.5, `connector/CLAUDE.md` §1). Una importación con `failed` se reintenta desde el mismo `from` al actualizar el plugin.
+
 ### 5.4 `POST /v1/s/privacy/requests`
 
 Lo llaman los *exporters* y *erasers* de WordPress (`connector/CLAUDE.md` §11) para crear la solicitud equivalente en el hub (`cumplimiento.md` §9):

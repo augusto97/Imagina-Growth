@@ -15,6 +15,7 @@ use ImaginaGrowth\Connector\Events\Recorder;
 use ImaginaGrowth\Connector\Scheduler;
 use ImaginaGrowth\Connector\Support\Http;
 use ImaginaGrowth\Connector\Support\Logger;
+use ImaginaGrowth\Connector\Support\Woo;
 
 /**
  * Recorre el catálogo por páginas, compara los hashes con los del hub, reenvía las diferencias
@@ -30,6 +31,10 @@ final class CatalogSync {
 	 * Pide una conciliación (se ejecuta en Action Scheduler).
 	 */
 	public static function queue(): void {
+		// Sin WooCommerce no hay catálogo que conciliar, aunque queden productos de una tienda que se quitó.
+		if ( ! Woo::active() ) {
+			return;
+		}
 		update_option(
 			self::STATE_OPTION,
 			array(
@@ -54,6 +59,11 @@ final class CatalogSync {
 		$state   = get_option( self::STATE_OPTION );
 		$factory = EventFactory::current();
 		if ( null === $factory || ! is_array( $state ) || in_array( $state['phase'] ?? '', array( 'done', 'error' ), true ) ) {
+			return;
+		}
+		if ( ! Woo::active() ) {
+			$state['phase'] = 'done';
+			update_option( self::STATE_OPTION, $state, false );
 			return;
 		}
 		$deadline = microtime( true ) + $budget_seconds;
@@ -189,6 +199,9 @@ final class CatalogSync {
 	 * @return list<int>
 	 */
 	public static function product_ids( int $after, int $limit = self::PAGE ): array {
+		if ( ! Woo::active() ) {
+			return array();
+		}
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$ids = $wpdb->get_col(
@@ -205,6 +218,9 @@ final class CatalogSync {
 	 * Conteo de productos y variaciones.
 	 */
 	public static function product_count(): int {
+		if ( ! Woo::active() ) {
+			return 0;
+		}
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type IN ('product','product_variation') AND post_status IN ('publish','private','draft','pending','future')" );
@@ -215,6 +231,9 @@ final class CatalogSync {
 	 * importación coincide con lo que se envía; wp_count_terms() pasa por filtros de otros plugins).
 	 */
 	public static function category_count(): int {
+		if ( ! Woo::active() ) {
+			return 0;
+		}
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->terms} t INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_id = t.term_id WHERE tt.taxonomy = 'product_cat'" );
@@ -227,6 +246,9 @@ final class CatalogSync {
 	 * @return list<int>
 	 */
 	public static function category_ids( int $after, int $limit = self::PAGE ): array {
+		if ( ! Woo::active() ) {
+			return array();
+		}
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$ids = $wpdb->get_col(

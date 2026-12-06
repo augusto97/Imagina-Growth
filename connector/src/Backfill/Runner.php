@@ -26,6 +26,7 @@ use ImaginaGrowth\Connector\Support\Http;
 use ImaginaGrowth\Connector\Support\Json;
 use ImaginaGrowth\Connector\Support\Logger;
 use ImaginaGrowth\Connector\Support\Money;
+use ImaginaGrowth\Connector\Support\Woo;
 
 /**
  * Productos → categorías → clientes → pedidos → reembolsos → reseñas → suscripciones,
@@ -38,6 +39,9 @@ final class Runner {
 
 	public const PHASES = array( 'products', 'categories', 'customers', 'orders', 'refunds', 'reviews', 'subscriptions' );
 
+	/** Sin WooCommerce (un sitio corporativo o de servicios) solo hay usuarios registrados que importar. */
+	public const PHASES_WITHOUT_STORE = array( 'customers' );
+
 	private const DEFAULT_BATCH = 200;
 	private const DEFAULT_DELAY = 10;
 
@@ -49,6 +53,37 @@ final class Runner {
 	public static function state(): array {
 		$state = get_option( self::OPTION, array() );
 		return is_array( $state ) ? $state : array();
+	}
+
+	/**
+	 * Las fases de este sitio: todas en una tienda; sin WooCommerce, solo los usuarios, aunque queden productos o
+	 * pedidos en la base de datos de un WooCommerce que se quitó.
+	 *
+	 * @return list<string>
+	 */
+	public static function phases(): array {
+		return Woo::active() ? self::PHASES : self::PHASES_WITHOUT_STORE;
+	}
+
+	/**
+	 * Vuelve a intentar una importación que falló, desde la misma fecha y con los mismos lotes (al actualizar el
+	 * plugin y con «Importar y enviar ahora»). Los `event_id` son los mismos: el hub no duplica nada.
+	 *
+	 * @return bool false si no había una importación fallida.
+	 */
+	public static function retry_failed(): bool {
+		$state = self::state();
+		if ( 'failed' !== ( $state['status'] ?? '' ) ) {
+			return false;
+		}
+		return self::start(
+			is_string( $state['from'] ?? null ) ? $state['from'] : null,
+			true,
+			array(
+				'batch_size' => (int) ( $state['batch_size'] ?? self::DEFAULT_BATCH ),
+				'delay'      => (int) ( $state['delay'] ?? self::DEFAULT_DELAY ),
+			)
+		);
 	}
 
 	/**
@@ -72,10 +107,10 @@ final class Runner {
 			'from'           => $from,
 			'started_at'     => Dates::now(),
 			'finished_at'    => null,
-			'phase'          => self::PHASES[0],
+			'phase'          => self::phases()[0],
 			'cursor'         => 0,
 			'entities'       => self::totals( $from ),
-			'reconciliation' => function_exists( 'wc_get_order_statuses' ) ? Reconciliation::compute( $from ) : null,
+			'reconciliation' => Woo::active() ? Reconciliation::compute( $from ) : null,
 			'counted'        => array(),
 			'error'          => null,
 			'batch_size'     => max( 1, (int) ( $options['batch_size'] ?? self::DEFAULT_BATCH ) ),
@@ -166,8 +201,10 @@ final class Runner {
 		$phase = (string) $state['phase'];
 		$done  = 0;
 		$more  = false;
+		$list  = self::phases();
 
-		switch ( $phase ) {
+		// Una fase que este sitio no tiene (una importación que empezó con otra versión o con WooCommerce activo) se salta.
+		switch ( in_array( $phase, $list, true ) ? $phase : '' ) {
 			case 'products':
 				$ids = CatalogSync::product_ids( (int) $state['cursor'], $batch );
 				foreach ( $ids as $id ) {
@@ -284,18 +321,19 @@ final class Runner {
 				break;
 		}
 
-		$state['entities'][ $phase ]['sent'] = (int) ( $state['entities'][ $phase ]['sent'] ?? 0 ) + $done;
+		if ( in_array( $phase, $list, true ) ) {
+			$state['entities'][ $phase ]['sent'] = (int) ( $state['entities'][ $phase ]['sent'] ?? 0 ) + $done;
+		}
 		ProductInfo::reset();
 
 		if ( ! $more ) {
-			$index = array_search( $phase, self::PHASES, true );
-			$next  = false === $index ? null : ( self::PHASES[ $index + 1 ] ?? null );
+			$next = self::next_phase( $phase, $list );
 			if ( null === $next ) {
 				$state['status']      = 'completed';
 				$state['phase']       = 'done';
 				$state['finished_at'] = Dates::now();
 				// La conciliación se recalcula al terminar: el hub compara contra este corte.
-				if ( function_exists( 'wc_get_order_statuses' ) ) {
+				if ( Woo::active() ) {
 					$state['reconciliation'] = Reconciliation::compute( (string) $state['from'] );
 				}
 				$state = self::cross_check( $state );
@@ -305,6 +343,22 @@ final class Runner {
 			}
 		}
 		return $state;
+	}
+
+	/**
+	 * La fase siguiente de este sitio, en el orden de `PHASES`.
+	 *
+	 * @param string       $phase Fase actual.
+	 * @param list<string> $list  Fases de este sitio.
+	 */
+	private static function next_phase( string $phase, array $list ): ?string {
+		$index = array_search( $phase, self::PHASES, true );
+		foreach ( false === $index ? array() : array_slice( self::PHASES, (int) $index + 1 ) as $candidate ) {
+			if ( in_array( $candidate, $list, true ) ) {
+				return $candidate;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -390,50 +444,47 @@ final class Runner {
 	 * @return array<string, array{total:int, sent:int}>
 	 */
 	private static function totals( string $from ): array {
-		$wc    = function_exists( 'wc_get_orders' );
-		$count = static function ( string $type ) use ( $from ): int {
-			$query           = self::order_query( $from, $type, 1, 1 );
-			$query['return'] = 'ids';
-			$result          = wc_get_orders( $query );
-			return is_object( $result ) ? (int) ( $result->total ?? 0 ) : 0;
-		};
-		$users = new \WP_User_Query( array_merge( self::customer_query( 1, 1 ), array( 'count_total' => true ) ) );
-		return array(
-			'products'      => array(
-				'total' => CatalogSync::product_count(),
+		$out = array();
+		foreach ( self::phases() as $phase ) {
+			$out[ $phase ] = array(
+				'total' => self::total( $phase, $from ),
 				'sent'  => 0,
-			),
-			'categories'    => array(
-				'total' => self::category_count(),
-				'sent'  => 0,
-			),
-			'customers'     => array(
-				'total' => (int) $users->get_total(),
-				'sent'  => 0,
-			),
-			'orders'        => array(
-				'total' => $wc ? $count( 'shop_order' ) : 0,
-				'sent'  => 0,
-			),
-			'refunds'       => array(
-				'total' => $wc ? $count( 'shop_order_refund' ) : 0,
-				'sent'  => 0,
-			),
-			'reviews'       => array(
-				'total' => (int) get_comments(
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Cuántos hay de una fase al empezar (las de la tienda solo se cuentan con WooCommerce activo, `phases()`).
+	 *
+	 * @param string $phase Fase.
+	 * @param string $from  Fecha.
+	 */
+	private static function total( string $phase, string $from ): int {
+		switch ( $phase ) {
+			case 'products':
+				return CatalogSync::product_count();
+			case 'categories':
+				return self::category_count();
+			case 'customers':
+				$users = new \WP_User_Query( array_merge( self::customer_query( 1, 1 ), array( 'count_total' => true ) ) );
+				return (int) $users->get_total();
+			case 'orders':
+			case 'refunds':
+				$query           = self::order_query( $from, 'orders' === $phase ? 'shop_order' : 'shop_order_refund', 1, 1 );
+				$query['return'] = 'ids';
+				$result          = wc_get_orders( $query );
+				return is_object( $result ) ? (int) ( $result->total ?? 0 ) : 0;
+			case 'reviews':
+				return (int) get_comments(
 					array(
 						'type'   => 'review',
 						'status' => 'approve',
 						'count'  => true,
 					)
-				),
-				'sent'  => 0,
-			),
-			'subscriptions' => array(
-				'total' => 0,
-				'sent'  => 0,
-			),
-		);
+				);
+		}
+		return 0;
 	}
 
 	/**

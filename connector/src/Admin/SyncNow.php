@@ -69,8 +69,10 @@ final class SyncNow {
 		if ( $first ) {
 			$state  = Runner::state();
 			$status = (string) ( $state['status'] ?? '' );
-			if ( array() === $state || 'failed' === $status ) {
+			if ( array() === $state ) {
 				Runner::start( null, true );
+			} elseif ( 'failed' === $status ) {
+				Runner::retry_failed();
 			} elseif ( 'paused' === $status ) {
 				Runner::pause( false );
 			}

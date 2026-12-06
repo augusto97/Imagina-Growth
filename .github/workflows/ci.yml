@@ -138,6 +138,8 @@ jobs:
         run: vendor/bin/phpunit
       - name: WordPress + WooCommerce (contrato contra hub/resources/schemas/events)
         run: vendor/bin/phpunit -c phpunit-wp.xml.dist
+      - name: WordPress sin WooCommerce (sitio corporativo o de servicios, con restos de una tienda)
+        run: vendor/bin/phpunit -c phpunit-wp-nowc.xml.dist
 
   ml:
     name: ML · pytest (uv)

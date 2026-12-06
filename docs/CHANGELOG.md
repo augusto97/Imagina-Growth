@@ -1,5 +1,19 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-06 — Versión 0.20.1: el plugin en sitios sin tienda
+
+Trae el plugin 0.1.5. Se instala con el botón de actualizar, sin migraciones. En cada sitio se actualiza el plugin
+(Plugins → Añadir nuevo → Subir plugin, con el zip de «Descargar plugin» en Sitios).
+
+- **El plugin funciona en sitios sin WooCommerce aunque queden restos de una tienda.** En un sitio corporativo con un
+  producto y una categoría de un WooCommerce que se había quitado, la importación del historial se detenía con «Call to
+  undefined function … wc_get_product()». Ahora, sin WooCommerce, solo se importan los usuarios registrados; la revisión
+  nocturna del catálogo y las reseñas de producto no corren; y la página del plugin habla de «tu sitio», no de «tu
+  tienda», con una línea que explica qué se trae.
+- **Una importación que falló se reintenta sola** al actualizar el plugin, desde la misma fecha, y también con
+  «Importar y enviar ahora». El hub no duplica nada: los eventos llevan los mismos identificadores.
+- **Pruebas:** una suite nueva corre el plugin en un WordPress sin WooCommerce, con restos de una tienda, en cada CI.
+
 ## 2026-12-06 — Versión 0.20.0: lo pendiente del enfoque
 
 Se instala con el botón de actualizar. Trae una migración (`users.menu_notice_seen_at`, para el aviso del menú nuevo),

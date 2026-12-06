@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!--
+  Suite de un sitio de WordPress SIN WooCommerce (corporativo, de servicios o una landing): el plugin carga, importa y se
+  explica sin tienda aunque queden productos o categorías de un WooCommerce que se quitó (connector/CLAUDE.md §1).
+  Mismas variables que phpunit-wp.xml.dist:
+    IGR_TESTS_NO_WC=1 WP_TESTS_DB_NAME=wp_igr_tests … vendor/bin/phpunit -c phpunit-wp-nowc.xml.dist
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap-wp.php"
+         colors="true">
+    <php>
+        <env name="WP_PHPUNIT__TESTS_CONFIG" value="tests/wp-tests-config.php"/>
+        <env name="IGR_TESTS_NO_WC" value="1"/>
+    </php>
+    <testsuites>
+        <testsuite name="wp-nowc">
+            <directory>tests/WpNoWc</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

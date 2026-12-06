@@ -24,6 +24,7 @@ use ImaginaGrowth\Connector\Outbox\Flusher;
 use ImaginaGrowth\Connector\Outbox\Outbox;
 use ImaginaGrowth\Connector\Scheduler;
 use ImaginaGrowth\Connector\Settings;
+use ImaginaGrowth\Connector\Support\Woo;
 use ImaginaGrowth\Connector\Tracking\TrackerConfig;
 
 /**
@@ -268,7 +269,7 @@ final class AdminPage {
 		$flush     = is_array( $flush ) ? $flush : array();
 		$version   = UpdateNotice::state();
 		echo '<table class="widefat striped"><tbody>';
-		self::row( __( 'Conexión', 'imagina-growth' ), '<span style="color:#008a20">●</span> ' . esc_html__( 'Conectado: los datos de tu tienda llegan a Imagina Growth', 'imagina-growth' ) );
+		self::row( __( 'Conexión', 'imagina-growth' ), '<span style="color:#008a20">●</span> ' . ( Woo::active() ? esc_html__( 'Conectado: los datos de tu tienda llegan a Imagina Growth', 'imagina-growth' ) : esc_html__( 'Conectado: los datos de tu sitio llegan a Imagina Growth', 'imagina-growth' ) ) );
 		self::row( __( 'Cuenta de Imagina Growth', 'imagina-growth' ), esc_html( (string) ( $workspace['name'] ?? '—' ) ) );
 		self::row( __( 'Último envío', 'imagina-growth' ), esc_html( isset( $flush['last_success_at'] ) ? sprintf( /* translators: %s: tiempo, p. ej. «5 minutos». */ __( 'hace %s', 'imagina-growth' ), human_time_diff( (int) $flush['last_success_at'] ) ) : __( 'Todavía no', 'imagina-growth' ) ) );
 		self::row( __( 'Datos esperando para enviarse', 'imagina-growth' ), esc_html( number_format_i18n( $stats['pending'] + $stats['sending'] ) ) . ' <span class="description">' . esc_html__( 'Salen solos cada minuto.', 'imagina-growth' ) . '</span>' );
@@ -296,7 +297,7 @@ final class AdminPage {
 
 		$events = Outbox::last_24h_by_event();
 		if ( array() !== $events ) {
-			echo '<h2>' . esc_html__( 'Lo que pasó en tu tienda en las últimas 24 horas', 'imagina-growth' ) . '</h2><table class="widefat striped"><tbody>';
+			echo '<h2>' . ( Woo::active() ? esc_html__( 'Lo que pasó en tu tienda en las últimas 24 horas', 'imagina-growth' ) : esc_html__( 'Lo que pasó en tu sitio en las últimas 24 horas', 'imagina-growth' ) ) . '</h2><table class="widefat striped"><tbody>';
 			foreach ( $events as $event => $count ) {
 				self::row( Wording::event( (string) $event ), esc_html( number_format_i18n( $count ) ) );
 			}
@@ -311,6 +312,10 @@ final class AdminPage {
 	private static function render_backfill(): void {
 		$state = Runner::state();
 		echo '<h2>' . esc_html__( 'Importación histórica', 'imagina-growth' ) . '</h2>';
+		if ( ! Woo::active() ) {
+			// Un sitio corporativo, de servicios o una landing: no hay historial de tienda que traer.
+			echo '<p>' . esc_html__( 'Tu sitio no tiene WooCommerce: del historial solo se traen los usuarios registrados. Las visitas, los formularios y los clics a WhatsApp se registran desde que conectaste el sitio.', 'imagina-growth' ) . '</p>';
+		}
 		self::render_sync_now();
 		// El estado de la carga de la página: lo reemplaza el avance en vivo al usar el botón.
 		echo '<div id="igr-backfill-static">';
@@ -347,7 +352,9 @@ final class AdminPage {
 		/* translators: 1: estado, 2: fecha inicial. */
 		echo '<p>' . esc_html( sprintf( __( '%1$s · desde %2$s', 'imagina-growth' ), $labels[ $state['status'] ] ?? $state['status'], $state['from'] ?? '—' ) ) . '</p>';
 		echo '<table class="widefat striped"><tbody>';
-		foreach ( (array) ( $state['entities'] ?? array() ) as $entity => $progress ) {
+		// Solo lo que este sitio importa: una importación de antes puede traer productos de un WooCommerce que se quitó.
+		$entities = array_intersect_key( (array) ( $state['entities'] ?? array() ), array_flip( Runner::phases() ) );
+		foreach ( $entities as $entity => $progress ) {
 			$total = (int) ( $progress['total'] ?? 0 );
 			$sent  = (int) ( $progress['sent'] ?? 0 );
 			$pct   = $total > 0 ? min( 100, (int) floor( $sent * 100 / $total ) ) : 100;
@@ -442,7 +449,7 @@ JS;
 				sprintf( __( 'Las tareas programadas van %d minutos atrasadas.', 'imagina-growth' ), $lag )
 			) . '</strong> ' . esc_html__( 'Tu sitio recibe pocas visitas y WordPress no alcanza a correr sus tareas programadas a tiempo. Pídele a tu hosting que las active cada minuto (le sirven estos comandos):', 'imagina-growth' ) . '</p><p><code>wp action-scheduler run --group=imagina-growth</code><br><code>wp cron event run --due-now</code></p></div>';
 		}
-		echo '<h2>' . esc_html__( 'Datos de tu tienda por enviar', 'imagina-growth' ) . '</h2>';
+		echo '<h2>' . ( Woo::active() ? esc_html__( 'Datos de tu tienda por enviar', 'imagina-growth' ) : esc_html__( 'Datos de tu sitio por enviar', 'imagina-growth' ) ) . '</h2>';
 		echo '<p class="description">' . esc_html__( 'El plugin guarda cada pedido, carrito o cliente en tu sitio y lo envía a Imagina Growth cada minuto. Si algo falla, se reintenta solo y no se pierde nada.', 'imagina-growth' ) . '</p>';
 		echo '<table class="widefat striped"><tbody>';
 		foreach ( array( 'pending', 'sending', 'sent', 'dead' ) as $key ) {

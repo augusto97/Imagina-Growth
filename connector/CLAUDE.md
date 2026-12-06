@@ -11,6 +11,8 @@ Ser un **puente liviano** entre el sitio y el hub: recoger eventos de servidor, 
 
 Funciona en tiendas WooCommerce y también en **sitios WordPress sin WooCommerce** (corporativos, de servicios, landings). En ese caso solo activa formularios, navegación, CTA y widgets.
 
+**Sin WooCommerce no se lee nada de la tienda, aunque esté en la base de datos** (0.1.5): un WooCommerce desactivado o desinstalado deja productos, categorías, pedidos y reseñas, y las funciones `wc_*` no existen. Todo lo que lee la tienda pregunta primero `Support\Woo::active()`: la importación solo trae los usuarios (`Runner::phases()`), la conciliación del catálogo no corre (`CatalogSync::queue()` y sus consultas devuelven vacío), las reseñas de producto no se envían y la página del plugin habla del sitio, no de la tienda. Lo prueba `tests/WpNoWc` con `phpunit-wp-nowc.xml.dist` (§14.1), que corre sin cargar WooCommerce.
+
 ## 2. Requisitos y compatibilidad
 
 - PHP 8.1+ (`declare(strict_types=1)`), WordPress 6.4+, WooCommerce 8.5+ (opcional).
@@ -132,6 +134,8 @@ imagina-growth-connector/
   - Un lote cada 10 s (configurable). Se pausa si la carga del servidor es alta (`sys_getloadavg()` cuando está disponible).
   - El progreso se guarda en `igr_backfill_state` y se reanuda solo si se corta.
   - Los eventos llevan `source.type = import`.
+  - Sin WooCommerce, solo la fase de clientes (los usuarios registrados): `Runner::phases()`.
+  - **Una importación que falló se reintenta** desde la misma fecha y con los mismos lotes (`Runner::retry_failed()`) al actualizar el plugin (`Installer::after_update`) y con «Importar y enviar ahora». Los `event_id` son los mismos, así que el hub no duplica nada.
 
 ## 8. Comandos del hub (REST firmado)
 
@@ -264,6 +268,7 @@ Menú «Imagina Growth» con estas pestañas:
   WP_TESTS_DB_NAME=wp_igr_tests WP_TESTS_DB_USER=root WP_TESTS_DB_PASSWORD=root WP_TESTS_DB_HOST=127.0.0.1:3306 \
   vendor/bin/phpunit -c phpunit-wp.xml.dist
   ```
+- **Sin WooCommerce** (un sitio corporativo con restos de una tienda que se quitó: importación, conciliación, reintento al actualizar y textos de la página): las mismas variables con `vendor/bin/phpunit -c phpunit-wp-nowc.xml.dist`. Pone `IGR_TESTS_NO_WC=1`, así que el arranque no carga WooCommerce y solo corre `tests/WpNoWc`. La CI corre las dos suites.
 - **PHPCS:** `vendor/bin/phpcs` (WordPress-Extra, `phpcs.xml.dist`; los avisos se muestran y solo los errores cortan la CI). Cuidado con `phpcbf`: `CapitalPDangit` cambia el valor del contrato `'wordpress'` por `'WordPress'`; esas líneas llevan `phpcs:ignore`.
 - **Plugins de formularios en la suite de WordPress:** si `contact-form-7` y `wpforms-lite` están instalados junto a WooCommerce (`WC_PLUGIN_DIR/..`), el arranque los carga y `FormsTest` hace envíos reales con cada uno; si faltan, esas pruebas se saltan (`IGR_TESTS_NO_FORMS=1` los ignora).
 - **Navegador de punta a punta (Playwright):** desde `tracker/`, `IGR_E2E_WP_DIR=/ruta/wordpress IGR_E2E_WP_CLI="wp --allow-root" npm run e2e -- --trace off`. Levanta la tienda (8080) y el hub simulado (8090), conecta el sitio, prueba vistas, `_igr`, WhatsApp, banner, encuesta, `identify` y el píxel de compra, y al final lo desconecta. La tienda necesita enlaces permanentes `/%postname%/`, el connector con las dependencias de desarrollo (el hub simulado valida con `opis/json-schema`) y en `wp-config.php` `if ( getenv( 'IGR_HUB_URL' ) ) { define( 'IGR_HUB_URL', getenv( 'IGR_HUB_URL' ) ); }`: el plugin no lee variables de entorno, y así la prueba lo apunta al hub simulado (así la arma la CI).

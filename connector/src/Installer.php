@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector;
 
+use ImaginaGrowth\Connector\Backfill\Runner;
 use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Outbox\Outbox;
 
@@ -57,6 +58,9 @@ final class Installer {
 	 */
 	public static function after_update(): void {
 		Scheduler::async( Scheduler::CONFIG );
+		// Una importación que falló con la versión anterior (como la de un sitio sin WooCommerce con la 0.1.4) se
+		// reanuda sola: la versión nueva puede haber arreglado el motivo.
+		Runner::retry_failed();
 	}
 
 	/**

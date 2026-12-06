@@ -13,6 +13,7 @@ use ImaginaGrowth\Connector\Events\EventFactory;
 use ImaginaGrowth\Connector\Events\Recorder;
 use ImaginaGrowth\Connector\Support\Dates;
 use ImaginaGrowth\Connector\Support\Logger;
+use ImaginaGrowth\Connector\Support\Woo;
 
 /**
  * Reseñas nativas de WooCommerce (comentarios `review` con la meta `rating`).
@@ -64,7 +65,8 @@ final class ReviewCollector {
 	 * @return array<string, mixed>|null
 	 */
 	public static function envelope( EventFactory $factory, \WP_Comment $comment, bool $import = false ): ?array {
-		if ( 'review' !== $comment->comment_type || 'product' !== get_post_type( (int) $comment->comment_post_ID ) ) {
+		// Las reseñas de producto son de la tienda: sin WooCommerce no hay producto al que pertenezcan.
+		if ( ! Woo::active() || 'review' !== $comment->comment_type || 'product' !== get_post_type( (int) $comment->comment_post_ID ) ) {
 			return null;
 		}
 		// Las que publicó el hub (`review.publish`) ya están en el hub: no vuelven como reseña nativa.
