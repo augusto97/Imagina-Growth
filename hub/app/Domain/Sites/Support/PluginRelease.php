@@ -53,6 +53,9 @@ final class PluginRelease
         return preg_match('/^[ \t\/*#@]*Version:\s*([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.\-]*)/mi', $header, $m) === 1 ? $m[1] : null;
     }
 
+    /** El plugin que trae el paquete del chat de la web (`igr-w-chat.js`, docs/diseno/chat-web.md §3.5). */
+    public const WEB_CHAT_MIN = '0.1.6';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

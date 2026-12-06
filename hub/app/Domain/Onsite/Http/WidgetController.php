@@ -17,6 +17,7 @@ use App\Domain\Onsite\Support\WidgetTemplates;
 use App\Domain\Onsite\Support\WidgetValidator;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
@@ -85,6 +86,15 @@ final class WidgetController
             'categories' => $categories,
             'brands' => $brands,
             'workspace' => ['currency' => $ws->currency, 'country' => $ws->country, 'timezone' => $ws->timezone],
+            // Chat de la web (0.21.0): el paquete llega con el plugin 0.1.6; los sitios conectados con uno anterior no lo
+            // muestran hasta actualizar (docs/diseno/chat-web.md §3.5).
+            'web_chat' => [
+                'min_plugin' => PluginRelease::WEB_CHAT_MIN,
+                'outdated_sites' => Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get()
+                    ->filter(fn (Site $s) => PluginRelease::older($s->getAttribute('plugin_version'), PluginRelease::WEB_CHAT_MIN))
+                    ->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => (string) ($s->getAttribute('name') ?: $s->getAttribute('host')), 'plugin_version' => $s->getAttribute('plugin_version')])
+                    ->values(),
+            ],
         ]);
     }
 
