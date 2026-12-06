@@ -23,6 +23,8 @@ Reúne en un solo producto lo que hoy exige 6 a 8 herramientas sueltas:
 
 **Promesa al cliente final:** «Sabe quién te compra, por qué vuelve y qué hacer mañana para vender más. Y mira cada mes cuánto dinero generó la plataforma».
 
+**Orientación (diciembre de 2026, `docs/estrategia.md`):** la plataforma para atender y vender por WhatsApp con IA, conociendo a cada cliente y viendo cada mes cuánto vendió. Las conversaciones (bandeja y agente con IA) son el centro; los clientes, la base; los resultados, la prueba; todo lo demás se activa como estrategias. Esa decisión manda sobre la prioridad de las versiones y la navegación (`docs/diseno/enfoque-v3.md`).
+
 **Modelo de negocio:** suscripción mensual por espacio de trabajo, según pedidos o contactos al mes y los módulos activos. Cada cliente paga a Meta sus mensajes de WhatsApp desde su propia cuenta (ver `docs/cumplimiento.md` §5).
 
 ---
@@ -40,6 +42,8 @@ imagina-growth/
 │   ├── inteligencia.md       ← métricas, RFM, predicciones, hallazgos, IA
 │   ├── cumplimiento.md       ← Ley 1581, Ley 2300, México, políticas de WhatsApp
 │   ├── competencia.md        ← análisis de competencia y decisiones de producto
+│   ├── estrategia.md         ← orientación del producto, empaque y hoja de ruta después de la Fase 5
+│   ├── validacion-clientes.md ← guion de entrevistas y pruebas de uso con clientes reales
 │   └── CHANGELOG.md          ← historial de la especificación y cierre de fases
 ├── hub/                      ← app central: Laravel 13 + React (growth.imagina.cloud)
 │   └── CLAUDE.md
@@ -134,6 +138,14 @@ Predicciones (CLV, riesgo de abandono, próxima compra), afinidad de productos, 
 ### Fase 5 — Servicios, agencia y escala
 Puntuación de leads, agenda de citas, conversiones offline de leads ganados, cotizador, panel de agencia, reportes mensuales en PDF con marca, marca blanca, planes y facturación, API pública y servidor MCP, Instagram y Messenger en la bandeja.
 **Listo cuando:** un sitio corporativo sin WooCommerce usa el producto completo para leads y la agencia ve a todos sus clientes en un tablero.
+
+### Después de la Fase 5 — Enfoque
+La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con clientes reales en paralelo (`docs/validacion-clientes.md`):
+- **0.15.0 Enfoque:** menú de seis entradas con Conversaciones primero, lo que no se usa no aparece, Inicio centrado en conversaciones y dinero, y una primera vez de 10 minutos que deja al agente atendiendo (`docs/diseno/enfoque-v3.md`).
+- **0.16.0 Escucha, ve y cobra:** notas de voz, imágenes, instrucción para la IA dentro del chat y enlace de pago.
+- **0.17.0 Procedimientos:** instrucciones por secciones y procedimientos por situación.
+- **0.18.0 Calidad medible:** simulaciones, calificación de cada conversación y versiones de la configuración del agente.
+**Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---
 

@@ -2,6 +2,10 @@
 
 > Documento rector del rediseño (versión 0.2.0). Todo cambio de interfaz de este lote sigue lo que dice aquí; si algo no
 > encaja, se cambia este documento en el mismo commit con el motivo. Complementa `hub/CLAUDE.md` §14.
+>
+> **Diciembre de 2026:** la arquitectura de información (§3) y la primera vez (§4) tienen una propuesta de reemplazo para
+> la 0.15.0 en [`enfoque-v3.md`](enfoque-v3.md), que aplica la orientación de [`../estrategia.md`](../estrategia.md). Hasta
+> que se implemente, la interfaz sigue lo que dice aquí.
 
 ## 1. Diagnóstico (noviembre 2026)
 

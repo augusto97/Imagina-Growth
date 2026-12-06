@@ -1,5 +1,30 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-06 — Orientación del producto: la conversación que vende al centro
+
+Solo documentación; no cambia el código ni la versión. Después de la 0.14.0 se decidió hacia dónde va el producto,
+porque con más de 35 pantallas al mismo nivel se sentía confuso y difícil de explicar en una frase, y porque Meta lanzó
+en junio de 2026 su Business Agent gratis dentro de WhatsApp.
+
+- **`estrategia.md` (nuevo):** Imagina Growth es la plataforma para atender y vender por WhatsApp con IA, conociendo a
+  cada cliente y viendo cada mes cuánto vendió. El agente y la bandeja son el centro, los clientes la base, los
+  resultados la prueba y lo demás se activa como estrategias. Incluye las opciones que se descartaron (plataforma de
+  agentes con muchos conectores, CRM genérico, dejarlo igual) y por qué, la métrica que guía («ventas cerradas desde
+  conversaciones en el mes»), el empaque propuesto (Conversaciones, Crecimiento, Pro y Agencia), lo que no se hace,
+  la hoja de ruta 0.15.0 a 0.18.0, los riesgos y cuándo revisar la decisión.
+- **`validacion-clientes.md` (nuevo):** la ronda 1 con 8 a 10 negocios reales: sesión de 45 minutos, 10 preguntas
+  sobre lo que ya pasó, 5 tareas de uso, «quedarse con tres» entre 8 tarjetas, preguntas de precio, hoja de registro
+  sin datos personales de terceros y las reglas para decidir con los resultados.
+- **`diseno/enfoque-v3.md` (nuevo):** la propuesta de interfaz para la 0.15.0: menú de seis entradas (Inicio,
+  Conversaciones, Clientes, Resultados, Estrategias y Configuración), Mensajes y En tu web como grupos dentro de
+  Estrategias, «lo que no se usa no aparece» (con todo a un clic desde el catálogo y ⌘K), el Inicio nuevo y la primera
+  vez con el agente atendiendo en 10 minutos. Las URL no cambian. Reemplaza la arquitectura de información de
+  `rediseno-v2.md` §3.
+- **`competencia.md`:** análisis de agentes con IA para atención y ventas (Meta Business Agent, Intercom Fin, Gorgias,
+  respond.io, Decagon, Sierra, Zendesk, Ada, Salesforce, Kommo, Leadsales, Rep AI), cómo quedamos frente a ellos, el
+  riesgo del agente de Meta y sus fuentes.
+- **`CLAUDE.md`:** la orientación en §1, los documentos nuevos en §2 y «Después de la Fase 5 — Enfoque» en §5.
+
 ## 2026-12-06 — Versión 0.14.0: el agente ordena lo que sabe, te avisa al concretar y un estudio más claro
 
 Se instala con el botón de actualizar; con una migración (la tabla nueva `ai_agent_proposals`) y sin cambios en el

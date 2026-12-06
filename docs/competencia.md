@@ -1,6 +1,6 @@
 # Análisis de competencia y decisiones de producto
 
-> Investigación de noviembre de 2026. Los precios y funciones cambian seguido: revisa las fuentes (§8) antes de usarlos en material comercial.
+> Investigación de noviembre de 2026, con los agentes con IA revisados en diciembre de 2026 (§2). Los precios y funciones cambian seguido: revisa las fuentes (§8) antes de usarlos en material comercial.
 
 ---
 
@@ -78,6 +78,53 @@ Lo que necesita una tienda o una empresa de servicios en LATAM hoy está reparti
 - **Conversios:** Meta, TikTok y Snapchat por servidor más feeds de productos, por USD 199 al año.
 - **Stape:** infraestructura de GTM de servidor para equipos técnicos.
 - **Ninguno** conecta esa medición con lo que pasa después: retención, mensajes, LTV por canal.
+
+### Agentes con IA para atención y ventas (diciembre de 2026)
+
+Revisión hecha después de la 0.14.0 para decidir cómo sigue el agente (M11). Respalda la orientación de
+[`estrategia.md`](estrategia.md) y las versiones 0.16.0 a 0.18.0 de su §8.
+
+- **Meta Business Agent** (junio de 2026): agente con IA dentro de WhatsApp, Instagram y Messenger. Responde,
+  recomienda del catálogo, agenda, califica leads y vende; por ahora es gratis. **Es la amenaza principal:** un agente
+  que «solo responde bien» deja de ser diferencial. No conoce el historial de compras de una tienda WooCommerce, no
+  mide el dinero ni actúa después del chat.
+- **Intercom Fin:** hasta 100 guías de 2.500 caracteres cada una; **procedimientos** por situación que el agente abre
+  cuando aplican; **simulaciones** que corren casos antes de publicar un cambio; sugerencias de contenido con IA a
+  partir de las conversaciones; **CX Score**, que califica cada conversación sin encuestas y dice por qué.
+- **Gorgias:** hasta 100 guías de hasta 30.000 caracteres cada una, pensadas para ecommerce (devoluciones, envíos).
+- **respond.io:** instrucciones de 10.000 a 15.000 caracteres, habilidades del agente y acciones hacia otros sistemas.
+- **Decagon (AOP), Zendesk (procedimientos generativos, con borradores desde los tickets), Ada (Playbooks) y Sierra
+  (Journeys):** todos separan las instrucciones generales de los procedimientos por situación. Sierra además prueba
+  cada cambio con simulaciones y versiona la configuración del agente.
+- **Salesforce Agentforce:** recomienda instrucciones cortas y claras, y que las reglas que deben cumplirse sin falla
+  (precios, descuentos, permisos) vayan en código, no en texto.
+- **Kommo y Leadsales (LATAM):** agente de WhatsApp con fuentes de conocimiento y calificación de leads. Leadsales
+  presentó en mayo de 2026 su Lead Agent, que se entrena con el historial de chats y recibe instrucciones dentro de la
+  conversación.
+- **Rep AI:** agente en el chat de la web que abre la conversación cuando el comprador duda.
+- **Anthropic (Agent Skills e ingeniería de contexto):** el agente ve solo el nombre y el «cuándo aplica» de cada
+  habilidad y lee el detalle cuando lo necesita; meter todo en un solo texto largo lo vuelve más torpe.
+
+**Cómo quedamos (0.14.0):**
+
+| Qué | Imagina Growth | Mercado |
+|---|---|---|
+| Instrucciones generales | 2.000 caracteres (`AgentSettings::INSTRUCTIONS_MAX`) | 10.000 a 15.000 (respond.io); 100 guías de 2.500 (Fin) o de 30.000 (Gorgias) |
+| Procedimientos por situación | No hay | Fin, Decagon, Zendesk, Ada, Sierra |
+| Ficha que lee siempre (en caché) | 3.000 palabras | Similar |
+| Biblioteca con búsqueda | 200 fuentes, 300.000 palabras, por palabras y por significado | Similar |
+| Aprende del equipo, pregunta y ordena lo que sabe | Sí (0.12.0 a 0.14.0) | Fin sí; Kommo y Leadsales, no |
+| Notas de voz e imágenes | Solo audios transcritos que llegan por Imagina Whats; no ve imágenes | Lo esperado en LATAM |
+| Instrucción para la IA dentro de un chat | No | Leadsales |
+| Simulaciones, calificación de cada chat y versiones | No | Fin, Sierra |
+| Acciones hacia sistemas del cliente | Herramientas fijas (productos, pedidos, agenda) | Fin, Gorgias, respond.io |
+| Chat en la web con el mismo agente | No | Rep AI, Intercom |
+| Conoce compras, carritos, puntos y riesgo de abandono, y mide el dinero | **Sí** | Nadie en la región |
+
+**Qué tomamos:** instrucciones más largas y por secciones, procedimientos con su «cuándo aplica», guías con
+condiciones, arranque desde el historial de chats, simulaciones, calificación automática y versiones. **Qué no:** la
+carrera de conectores genéricos (estrategia.md §7). La ventaja que defendemos es el agente que conoce a cada cliente
+porque tiene los datos de la tienda.
 
 ---
 
@@ -169,6 +216,7 @@ Si se agrega WhatsApp con Brevo Professional (USD 499 al mes) o un CRM de WhatsA
 |---|---|
 | Klaviyo y Omnisend invierten más en WooCommerce y WhatsApp | profundidad local (pagos, leyes, idioma, soporte por WhatsApp), precio en moneda local, capa de agencia y servicios |
 | Meta lanza herramientas propias de IA y marketing en WhatsApp | integrarse a ellas (Marketing Messages API, CAPI); nuestro valor está en los datos de la tienda, que Meta no tiene |
+| El Business Agent de Meta (junio de 2026, gratis por ahora) atiende y vende dentro de WhatsApp | no competir en «responder bien»: el agente usa el perfil 360, actúa después del chat (carritos, reseñas, puntos) y el dinero queda atribuido; integrarnos a lo que Meta abra (estrategia.md §9) |
 | Suben los costos de WhatsApp (desde octubre de 2026 también se cobran los mensajes de servicio) | estimación de costo antes de cada envío, combinación inteligente de canales (correo cuando alcanza) y supresión de quienes no interactúan |
 | Bloqueos de números no oficiales | el producto empuja hacia la API oficial; Zender queda limitado por diseño |
 | Construir todo es mucho para una sola persona | fases que se venden solas (`CLAUDE.md` §5); la Fase 1 genera ingresos antes de la mensajería |
@@ -197,3 +245,19 @@ Si se agrega WhatsApp con Brevo Professional (USD 499 al mes) o un CRM de WhatsA
 - Google Customer Match → Data Manager API (1 de abril de 2026): https://searchengineland.com/google-to-disable-customer-match-uploads-in-ads-api-470796
 - Ley 2300 de 2023: https://normograma.mintic.gov.co/docs/pdf/ley_2300_2023.pdf
 - Nueva LFPDPPP de México (2025): https://www.garrigues.com/es_ES/noticia/mexico-nueva-ley-federal-proteccion-datos-personales-posesion-particulares-introduce
+
+**Agentes con IA (diciembre de 2026):**
+- Meta Business Agent: https://whatsappbusiness.com/blog/introducing-meta-business-agent-ai/ · https://www.techcrunch.com/2026/06/03/metas-ai-agent-for-whatsapp-business-is-now-available-globally/
+- Intercom Fin: https://www.intercom.com/help/en/articles/10210126-provide-fin-ai-agent-with-specific-guidance · https://www.intercom.com/help/en/articles/10560969-fin-guidance-best-practices · https://www.intercom.com/help/en/articles/12495167-fin-procedures-explained · https://intercom.com/blog/procedures-simulations-updates · https://www.intercom.com/help/en/articles/10495092-understand-customer-experience-at-scale-with-the-cx-score
+- Gorgias: https://docs.gorgias.com/en-US/create-guidance-for-ai-agent-1362592
+- respond.io: https://respond.io/help/ai-agents/how-to-write-effective-ai-agent-prompts · https://respond.canny.io/changelog/give-your-ai-agent-more-room-with-higher-limits
+- Decagon: https://decagon.ai/blog/why-we-built-aop
+- Sierra: https://sierra.ai/blog/simulations-the-secret-behind-every-great-agent · https://sierra.ai/blog/enterprise-grade-agents · https://sierra.ai/blog/meet-agent-studio
+- Salesforce Agentforce: https://developer.salesforce.com/blogs/2025/01/how-to-write-effective-natural-language-instructions-for-agentforce
+- Zendesk: https://support.zendesk.com/hc/en-us/articles/10473649691418-About-generative-procedures-for-AI-agents
+- Ada: https://www.ada.cx/platform · https://docs.ada.cx/docs/automation/playbooks/playbook-management
+- Kommo: https://support.kommo.com/docs/es/ai-agent-manual-setup · https://support.kommo.com/docs/es/fuentes-conocimiento-ia
+- Leadsales Lead Agent: https://www.excelsior.com.mx/nacional/leadsales-presenta-lead-agent-sistema-inteligencia-artificial-para-ventas-whatsapp
+- Rep AI: https://www.hellorep.ai/platform/sales-agent
+- Anthropic: https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills · https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents
+- Precios de agentes de IA en Latinoamérica: https://hapwork.ai/como-cobran-las-plataformas-de-agentes-de-ia
