@@ -1,6 +1,6 @@
 # Historial de la especificación y de las fases
 
-## 2026-12-xx — Versión 0.18.0: calidad medible (casos de prueba, historial, nota de cada chat y temas)
+## 2026-12-06 — Versión 0.18.0: calidad medible (casos de prueba, historial, nota de cada chat y temas)
 
 Se instala con el botón de actualizar; con una migración (`2026_12_16_100100`: la columna `quality` en
 `ai_agent_settings`, `source` y `restored_from` en `ai_agent_versions` y las tablas nuevas `ai_agent_test_cases`,
