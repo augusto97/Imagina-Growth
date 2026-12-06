@@ -9,6 +9,7 @@ import {
     GraduationCap,
     Clock,
     Hand,
+    ListChecks,
     MessagesSquare,
     RotateCcw,
     Send,
@@ -77,7 +78,11 @@ import {
     studioSection,
     VIEWER_SECTIONS,
 } from './logic';
-import { FollowUpSection, InstructionsCard, Overview, PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioNav } from './Studio';
+import { ProceduresPart } from './Procedures';
+import { useProcedures } from './proceduresApi';
+import { PublishBar } from './Publish';
+import { SectionsEditor } from './Sections';
+import { FollowUpSection, Overview, PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioNav } from './Studio';
 import { type AgentSettings, type AgentSettingsResponse, type AiFailure, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
 
 /**
@@ -103,6 +108,11 @@ export function AgentPage() {
         setParams(studioParams(next, next === 'revision' ? null : sub));
         window.scrollTo({ top: 0 });
     };
+    // «Probar este procedimiento»: «Pruébalo» con la situación del procedimiento (`?procedimiento=`).
+    const testProcedure = (id: string) => {
+        setParams(new URLSearchParams({ seccion: 'probar', procedimiento: id }));
+        window.scrollTo({ top: 0 });
+    };
 
     return (
         <>
@@ -126,7 +136,15 @@ export function AgentPage() {
                 </div>
             ) : null}
             {settings.data && canManage ? (
-                <SettingsStudio key={settings.data.settings.updated_at ?? 'nuevo'} data={settings.data} section={section} params={params} onSection={go} reviewFilter={reviewFilter} />
+                <SettingsStudio
+                    key={settings.data.settings.updated_at ?? 'nuevo'}
+                    data={settings.data}
+                    section={section}
+                    params={params}
+                    onSection={go}
+                    onTestProcedure={testProcedure}
+                    reviewFilter={reviewFilter}
+                />
             ) : null}
             {settings.data && !canManage ? (
                 <>
@@ -195,12 +213,14 @@ function SettingsStudio({
     section,
     params,
     onSection,
+    onTestProcedure,
     reviewFilter,
 }: {
     data: AgentSettingsResponse;
     section: StudioSection;
     params: URLSearchParams;
     onSection: (s: StudioSection, sub?: string) => void;
+    onTestProcedure: (id: string) => void;
     reviewFilter: ReviewFilter;
 }) {
     const { t } = useTranslation();
@@ -251,6 +271,7 @@ function SettingsStudio({
         // No es un <form>: «Lo que sabe» tiene sus propios formularios dentro.
         <div className="igr:space-y-5 igr:pb-20">
             <Notices data={data} on={on} />
+            <PublishBar draft={data.draft} dirty={dirty} />
             {section === 'resumen' ? (
                 <section className={cn('igr:overflow-hidden igr:rounded-2xl igr:border igr:shadow-sm', on ? 'igr:hero-surface igr:border-primary/15' : 'igr:bg-card')}>
                     <div className="igr:grid igr:gap-6 igr:p-5 igr:sm:p-7 igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -354,9 +375,10 @@ function SettingsStudio({
                             {knowPart === 'reglas' ? <RulesPanel /> : null}
                             {knowPart === 'instrucciones' ? (
                                 <div className="igr:max-w-4xl">
-                                    <InstructionsCard s={s} set={set} error={errors.instructions} />
+                                    <SectionsEditor s={s} set={set} errors={errors} dirty={dirty} />
                                 </div>
                             ) : null}
+                            {knowPart === 'procedimientos' ? <ProceduresPart onTest={onTestProcedure} /> : null}
                         </>
                     ) : null}
                     {section === 'atiende' ? (
@@ -544,7 +566,7 @@ function SettingsStudio({
                         <>
                             <SectionHeader section="probar" />
                             <div className="igr:max-w-3xl">
-                                <SandboxCard data={data} dirty={dirty} />
+                                <SandboxCard data={data} dirty={dirty} procedure={params.get('procedimiento')} onClearProcedure={() => onSection('probar')} />
                             </div>
                         </>
                     ) : null}
@@ -560,9 +582,9 @@ function SettingsStudio({
             {/* La barra de guardar queda a la vista (y al alcance del pulgar) mientras hay cambios. */}
             <div className={cn('igr:sticky igr:bottom-3 igr:z-10 igr:flex igr:justify-end', !dirty && 'igr:pointer-events-none igr:opacity-0')} aria-hidden={!dirty}>
                 <div className="igr:flex igr:w-full igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:px-4 igr:py-3 igr:shadow-lg igr:sm:w-auto">
-                    <span className="igr:text-support igr:text-muted-foreground">{t('agent.page.unsaved')}</span>
+                    <span className="igr:text-support igr:text-muted-foreground">{t('agent.publish.unsaved')}</span>
                     <Button type="button" onClick={() => submit()} loading={save.isPending} tabIndex={dirty ? undefined : -1}>
-                        {t('agent.page.save')}
+                        {t('agent.publish.saveDraft')}
                     </Button>
                 </div>
             </div>
@@ -724,11 +746,16 @@ function ServicesSection({ data }: { data: AgentSettingsResponse }) {
     );
 }
 
-function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: boolean }) {
+function SandboxCard({ data, dirty, procedure, onClearProcedure }: { data: AgentSettingsResponse; dirty: boolean; procedure: string | null; onClearProcedure: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const store = useSellsOnline();
     const sandbox = useSandbox(workspace.id);
+    // Con cambios sin publicar, se prueba el borrador; «Probar lo publicado» muestra lo que ven hoy tus clientes (#32).
+    const hasDraft = (data.draft?.pending ?? 0) > 0;
+    const [config, setConfig] = useState<'draft' | 'published'>('draft');
+    const procedures = useProcedures(workspace.id, procedure !== null);
+    const testing = procedure !== null ? procedures.data?.procedures.find((p) => p.id === procedure) : undefined;
     const [history, setHistory] = useState<ChatMessage[]>([]);
     const [draft, setDraft] = useState('');
     const [last, setLast] = useState<SandboxResult | null>(null);
@@ -741,7 +768,7 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
         const next: ChatMessage[] = [...history, { role: 'user', content: text.trim() }];
         setHistory(next);
         setDraft('');
-        sandbox.mutate(next.slice(-20), {
+        sandbox.mutate({ messages: next.slice(-20), config: hasDraft ? config : 'draft', procedure }, {
             onSuccess: (r) => {
                 setLast(r);
                 const titles = sourceTitles(r.sources);
@@ -767,6 +794,31 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
             <CardContent className="igr:flex igr:flex-1 igr:flex-col igr:gap-3 igr:pt-4">
                 {dirty ? (
                     <p className="igr:rounded-md igr:bg-warning/10 igr:px-2.5 igr:py-1.5 igr:text-xs igr:text-warning">{t('agent.page.test.unsaved')}</p>
+                ) : null}
+                {hasDraft ? (
+                    <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
+                        <SegmentedControl
+                            size="sm"
+                            label={t('agent.publish.testLabel')}
+                            value={config}
+                            onChange={setConfig}
+                            options={[
+                                { value: 'draft', label: t('agent.publish.testDraft') },
+                                { value: 'published', label: t('agent.publish.testPublished') },
+                            ]}
+                        />
+                        <span className="igr:text-xs igr:text-muted-foreground">{t(config === 'draft' ? 'agent.publish.testDraftHelp' : 'agent.publish.testPublishedHelp')}</span>
+                    </div>
+                ) : null}
+                {procedure !== null ? (
+                    <Callout
+                        tone="brand"
+                        icon={ListChecks}
+                        title={t('agent.procedures.testingTitle', { name: testing?.name ?? '…' })}
+                        onDismiss={onClearProcedure}
+                    >
+                        {testing ? <span className="igr:line-clamp-2">{t('agent.procedures.testingBody', { trigger: testing.trigger })}</span> : null}
+                    </Callout>
                 ) : null}
                 <ol className="igr:flex igr:min-h-64 igr:flex-col igr:gap-2 igr:rounded-lg igr:bg-muted/40 igr:p-3 igr:xl:max-h-[50vh] igr:xl:overflow-y-auto" aria-live="polite" aria-label={t('agent.sandbox.conversation')}>
                     {history.length === 0 ? (
@@ -813,6 +865,12 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
                                 {last.validation?.ok === false || last.flagged ? t('agent.page.test.unverified') : t('agent.page.test.verified')}
                             </span>
                         ) : null}
+                        {(last.procedures ?? []).length > 0 ? (
+                            <span className="igr:inline-flex igr:items-center igr:gap-1">
+                                · <ListChecks className="igr:size-3" aria-hidden />
+                                {t('agent.procedures.used', { list: (last.procedures ?? []).map((p) => p.name).join(', ') })}
+                            </span>
+                        ) : null}
                         {last.tool_calls.length > 0 ? <span>· {t('agent.page.test.used', { list: last.tool_calls.map((c) => t(`agent.tools.${c.name}`, { defaultValue: c.name })).join(', ') })}</span> : null}
                         {secondsLabel(last.latency_ms, workspace.locale) ? <span>· {t('agent.page.test.tookSeconds', { seconds: secondsLabel(last.latency_ms, workspace.locale) })}</span> : null}
                         {last.usage && last.usage.cost_usd !== null ? (
@@ -844,6 +902,12 @@ function SandboxCard({ data, dirty }: { data: AgentSettingsResponse; dirty: bool
                 ) : null}
                 {history.length === 0 ? (
                     <div className="igr:flex igr:flex-wrap igr:gap-1.5">
+                        {testing?.example ? (
+                            <Button type="button" size="sm" variant="outline" className="igr:h-auto igr:min-h-7 igr:rounded-full igr:py-1 igr:whitespace-normal igr:text-left" disabled={!data.ai_available} onClick={() => ask(testing.example ?? '')}>
+                                <ListChecks aria-hidden />
+                                {testing.example}
+                            </Button>
+                        ) : null}
                         {examples.map((k) => (
                             <Button key={k} type="button" size="sm" variant="outline" className="igr:h-auto igr:min-h-7 igr:rounded-full igr:py-1 igr:whitespace-normal igr:text-left" disabled={!data.ai_available} onClick={() => ask(t(`agent.page.test.examples.${store ? 'store' : 'services'}.${k}`))}>
                                 {t(`agent.page.test.examples.${store ? 'store' : 'services'}.${k}`)}

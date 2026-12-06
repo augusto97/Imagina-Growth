@@ -207,7 +207,7 @@ describe('«Te pregunta»: responder', () => {
 
         await user.click(screen.getByRole('button', { name: 'Enseñar' }));
         const dialog = await screen.findByRole('dialog');
-        expect(within(dialog).getByText(/La ficha y las instrucciones no se reemplazan desde aquí/)).toBeTruthy();
+        expect(within(dialog).getByText(/La ficha, las instrucciones y los procedimientos no se reemplazan desde aquí/)).toBeTruthy();
         expect(within(dialog).queryByRole('button', { name: /Reemplazar/ })).toBeNull();
         expect(within(dialog).getByRole('button', { name: 'Guardar igual' })).toBeTruthy();
     });

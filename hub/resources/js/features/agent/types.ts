@@ -1,3 +1,5 @@
+import type { DraftSummary, InstructionSection } from './procedures';
+
 export type AgentMode = 'off' | 'assist' | 'auto';
 
 /** Cómo habla (0.10.0): estilo, trato, emojis, largo de los mensajes y un saludo opcional. */
@@ -80,6 +82,8 @@ export interface AgentSettings {
     personality: AgentPersonality;
     avatar: string | null;
     instructions: string | null;
+    /** Las instrucciones por secciones (0.17.0): título, texto y cuándo aplica; las de antes llegan como la primera. */
+    instruction_sections?: InstructionSection[];
     skills: Record<AgentSkill, boolean>;
     follow_up: AgentFollowUp;
     /** Cómo aprende y si recuerda (0.12.0). */
@@ -90,7 +94,10 @@ export interface AgentSettings {
 }
 
 /** Lo que se guarda desde «Configurar»: sin los temas ni las políticas (son de la ficha, en «Lo que sabe»). */
-export type SettingsPayload = Omit<AgentSettings, 'scope' | 'policies' | 'updated_at'>;
+export type SettingsPayload = Omit<AgentSettings, 'scope' | 'policies' | 'updated_at'> & {
+    /** Se guarda en el borrador (0.17.0): el agente sigue con lo publicado hasta «Publicar». Encender y el modo, al instante. */
+    draft?: boolean;
+};
 
 export interface AgentSettingsResponse {
     settings: AgentSettings;
@@ -103,6 +110,8 @@ export interface AgentSettingsResponse {
     business_hours?: { days: number[]; start: string; end: string } | null;
     /** Servicios: preguntas de calificación de Leads y servicios de la agenda que puede ofrecer en el chat. */
     services?: { qualification: { sets: number; active: number }; booking: { module: boolean; services: number } };
+    /** Lo que falta publicar (0.17.0). */
+    draft?: DraftSummary;
 }
 
 /**
@@ -133,6 +142,8 @@ export interface AgentPerformance {
     daily: { date: string; replied: number; handoffs: number }[];
     /** Lo que aprendió del equipo (0.12.0): lecciones en uso, por aprobar y aprendidas en el periodo; preguntas que te hizo y esperan respuesta (0.13.0). */
     learning?: { active: number; pending: number; learned: number; questions?: number };
+    /** Los procedimientos que más usó en el periodo, con sus chats, traspasos y ventas (0.17.0). */
+    procedures?: { key: string; name: string; chats: number; handoffs: number; orders: number; revenue: string }[];
 }
 
 /* ---- El agente ordena lo que sabe (0.14.0, `GET agent/proposals`) ---- */
@@ -370,6 +381,10 @@ export interface SandboxResult {
     latency_ms?: number | null;
     /** Tokens y costo de la respuesta: solo para el administrador de la plataforma (0.6.0). */
     usage?: { tokens_in: number; tokens_out: number; tokens_cached: number; cost_usd: number | null } | null;
+    /** Los procedimientos que siguió en esta respuesta (0.17.0). */
+    procedures?: { id: string; key: string; name: string }[];
+    /** Con qué se probó: el borrador o lo publicado (0.17.0). */
+    config?: 'draft' | 'published';
 }
 
 /** `AiFailureMessage::for` del hub. */

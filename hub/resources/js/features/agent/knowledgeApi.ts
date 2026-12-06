@@ -19,7 +19,8 @@ export function useKnowledge(ws: string, enabled = true) {
     return useQuery({
         queryKey: knowledgeKeys.overview(ws),
         enabled,
-        queryFn: ({ signal }) => api.get<KnowledgeResponse>(`${wsPath(ws)}/agent/knowledge`, signal),
+        // La ficha del borrador (0.17.0): se edita aquí y el agente la usa al publicar.
+        queryFn: ({ signal }) => api.get<KnowledgeResponse>(`${wsPath(ws)}/agent/knowledge?view=draft`, signal),
         // Mientras una fuente se lee en la cola, la lista se pone al día sola.
         // Mientras se lee una fuente o se preparan sus vectores (0.7.0), se vuelve a pedir: lo calculado aparece solo.
         refetchInterval: (query) => (query.state.data && (hasProcessing(query.state.data.sources) || query.state.data.semantic?.state === 'preparing') ? 3000 : false),
@@ -29,8 +30,9 @@ export function useKnowledge(ws: string, enabled = true) {
 export function useSaveProfile(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (input: { scope: string | null; profile: ProfileSections }) => api.put<{ profile: KnowledgeProfile }>(`${wsPath(ws)}/agent/knowledge/profile`, input),
+        mutationFn: (input: { scope: string | null; profile: ProfileSections }) => api.put<{ profile: KnowledgeProfile }>(`${wsPath(ws)}/agent/knowledge/profile`, { ...input, draft: true }),
         onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: [...agentKeys.all(ws), 'config'] });
             void qc.invalidateQueries({ queryKey: knowledgeKeys.overview(ws) });
             void qc.invalidateQueries({ queryKey: agentKeys.settings(ws) });
         },
