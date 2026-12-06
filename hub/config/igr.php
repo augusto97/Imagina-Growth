@@ -76,7 +76,7 @@ return [
     // Versión del plugin que trae este paquete del hub en public/downloads (infra/release/build.sh). Una prueba la
     // compara con la cabecera de connector/imagina-growth-connector.php: suben juntas.
     'plugin' => [
-        'latest_version' => env('IGR_PLUGIN_LATEST_VERSION', '0.1.5'),
+        'latest_version' => env('IGR_PLUGIN_LATEST_VERSION', '0.1.6'),
         'download_path' => '/downloads/imagina-growth-connector.zip',
     ],
 

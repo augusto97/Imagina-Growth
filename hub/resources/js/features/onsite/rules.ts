@@ -26,6 +26,9 @@ export function describeTargeting(kind: WidgetKind, targeting: Targeting, t: TFu
         when = t('onsite.rules.embedded');
     } else if (kind === 'wa_widget') {
         when = t('onsite.rules.waAlways');
+    } else if (kind === 'web_chat') {
+        // El chat no usa disparadores (docs/diseno/chat-web.md §3.5): la burbuja está siempre; se abre al tocarla.
+        when = t('onsite.rules.chatAlways');
     } else if (trigger.type === 'time') {
         const seconds = Number(trigger.value ?? 0);
         when = seconds > 0 ? t('onsite.rules.time', { count: seconds }) : t('onsite.rules.immediate');
@@ -91,12 +94,12 @@ export function describeTargeting(kind: WidgetKind, targeting: Targeting, t: TFu
     if (targeting.referral) {
         conditions.push(t('onsite.rules.referral'));
     }
-    if (targeting.hide_for_subscribers && kind !== 'wa_widget') {
+    if (targeting.hide_for_subscribers && kind !== 'wa_widget' && kind !== 'web_chat') {
         conditions.push(t('onsite.rules.hideSubscribers'));
     }
 
     let frequency: string | null = null;
-    if (kind !== 'embedded_form' && kind !== 'wa_widget') {
+    if (kind !== 'embedded_form' && kind !== 'wa_widget' && kind !== 'web_chat') {
         const { max_views: views, cooldown_days: days } = targeting.frequency;
         frequency = views <= 0 ? t('onsite.rules.noLimit') : days > 0 ? t('onsite.rules.frequency', { count: views, days }) : t('onsite.rules.frequencyTotal', { count: views });
     }

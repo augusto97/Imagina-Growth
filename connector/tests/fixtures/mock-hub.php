@@ -15,6 +15,10 @@
  * (cupón, premio de la ruleta y productos del quiz), `reco`, `watch`, `me` (+ `redeem` y `share`),
  * `reviews` (+ `badges`), `points`, `banner` y `POST /v1/s/wallet/redeem` (crea el cupón en el sitio con
  * `coupon.create` firmado antes de responder, como el hub).
+ * 0.21.0 (docs/diseno/chat-web.md §4): el chat de la web (`POST /p/{pk}/chat/messages`, `GET …/chat/messages` y
+ * `POST …/chat/contact`) con las mismas formas que el hub, una respuesta de prueba del agente (`chat.reply` en `/_config`;
+ * `null` la apaga) y `POST /_chat/reply {text, name}` para que «una persona» responda la última conversación. Como el hub,
+ * `widgets.json` no trae `web_chat` si el sitio informó un plugin anterior a 0.1.6.
  * Guarda agregados en `$MOCK_HUB_DATA/state.json` para que las pruebas los inspeccionen (`GET /_state`).
  * Como el hub, anuncia las versiones de la firma (`signature`, por defecto v1 y v2) y firma `coupon.create` en v2 si
  * el plugin es 0.1.4 o más nuevo. `/_state` cuenta las firmas por versión (`signature_versions`).
@@ -72,6 +76,7 @@ $state += array( 'browser' => array(), 'browser_batches' => 0, 'identified' => a
 $state += array( 'submits' => array(), 'watches' => array(), 'redeems' => array(), 'shares' => array(), 'wallet_redeems' => array(), 'public_requests' => array() );
 $state += array( 'quotes' => array() );
 $state += array( 'signature_versions' => array(), 'sig_nonces' => array() );
+$state += array( 'chats' => array(), 'chat_seq' => 0 );
 
 $respond = static function ( int $status, array $payload ) use ( &$state, $state_file, $lock ): void {
 	file_put_contents( $state_file, json_encode( $state ) );
@@ -326,7 +331,7 @@ if ( 'GET' === $method && '/v1/s/config' === $path ) {
 			'min_plugin_version' => '0.1.0',
 			'plugin'             => $state['overrides']['plugin'] ?? array(
 				'min_version'    => '0.1.0',
-				'latest_version' => '0.1.5',
+				'latest_version' => '0.1.6',
 				'download_url'   => 'http://' . ( $_SERVER['HTTP_HOST'] ?? '127.0.0.1:8090' ) . '/downloads/imagina-growth-connector.zip',
 				'status'         => 'current',
 			),
@@ -444,7 +449,10 @@ if ( 'GET' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/widgets\.jso
 		),
 	);
 	$type = (string) ( $_GET['page_type'] ?? '' );
+	// Como el hub (chat-web.md §3.5): el paquete del chat llega con el plugin 0.1.6.
+	$chat = version_compare( (string) ( $state['site']['request']['plugin_version'] ?? '0' ), '0.1.6', '>=' );
 	$keep = static fn( array $w ): bool => ( 'thankyou' !== ( $w['slot'] ?? '' ) || 'thankyou' === $type )
+		&& ( 'web_chat' !== ( $w['kind'] ?? '' ) || $chat )
 		&& ( empty( $w['targeting']['page_types'] ) || in_array( $type, $w['targeting']['page_types'], true ) );
 	$respond(
 		200,
@@ -727,6 +735,106 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/quotes/(qc_[0-9A-Za-z]{26})(/esti
 		);
 	}
 	$respond( 405, array( 'ok' => false ) );
+}
+
+// Chat de la web (docs/diseno/chat-web.md §4): la conversación vive en el estado con su token; solo ese token la lee.
+$chat_msg = static function ( array $m ): array {
+	return array( 'id' => $m['id'], 'from' => $m['from'], 'name' => $m['name'], 'text' => $m['text'], 'at' => $m['at'] );
+};
+$chat_add = static function ( string $token, string $from, ?string $name, string $text, ?string $client_id = null ) use ( &$state ): array {
+	++$state['chat_seq'];
+	$msg = array( 'id' => sprintf( 'msg_%026d', $state['chat_seq'] ), 'from' => $from, 'name' => $name, 'text' => $text, 'at' => gmdate( 'Y-m-d\TH:i:s\Z' ), 'client_id' => $client_id );
+	$state['chats'][ $token ]['messages'][] = $msg;
+	return $msg;
+};
+
+if ( 'POST' === $method && '/_chat/reply' === $path ) {
+	$req   = json_decode( $body, true );
+	$token = array_key_last( $state['chats'] );
+	if ( null === $token ) {
+		$respond( 404, array( 'error' => 'no_chat' ) );
+	}
+	$name                              = (string) ( $req['name'] ?? 'Carlos' );
+	$state['chats'][ $token ]['agent'] = array( 'name' => $name, 'kind' => 'person' );
+	$respond( 200, $chat_msg( $chat_add( (string) $token, 'person', $name, (string) ( $req['text'] ?? 'Hola, te atiende una persona del equipo.' ) ) ) );
+}
+
+if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/chat/(messages|contact)$#', (string) $path, $m ) ) {
+	if ( ! $pk_ok( $m[1] ) ) {
+		$respond( 404, array( 'error' => 'unknown_key' ) );
+	}
+	header( 'Cache-Control: no-store' );
+	$req   = 'POST' === $method ? $public_body() : array();
+	$token = 'POST' === $method ? ( $req['chat_token'] ?? null ) : ( $_GET['t'] ?? null );
+	if ( null !== $token && ! isset( $state['chats'][ (string) $token ] ) ) {
+		$respond( 401, array( 'error' => 'chat_expired' ) );
+	}
+	if ( 'contact' === $m[2] && 'POST' === $method ) {
+		$email = trim( (string) ( $req['email'] ?? '' ) );
+		$phone = preg_replace( '/\D/', '', (string) ( $req['phone'] ?? '' ) );
+		if ( null === $token ) {
+			$respond( 401, array( 'error' => 'chat_expired' ) );
+		}
+		if ( ! filter_var( $email, FILTER_VALIDATE_EMAIL ) && strlen( (string) $phone ) < 10 ) {
+			$respond( 422, array( 'ok' => false, 'message' => 'Escribe tu WhatsApp o tu correo.', 'errors' => array( 'phone' => array( 'Escribe tu WhatsApp o tu correo.' ) ) ) );
+		}
+		$state['chats'][ (string) $token ]['contacts'][] = array( 'name' => $req['name'] ?? null, 'email' => '' !== $email, 'phone' => '' !== $phone, 'consents' => $req['consents'] ?? array() );
+		$respond( 200, array( 'ok' => true ) );
+	}
+	if ( 'POST' === $method ) {
+		$text   = trim( (string) ( $req['text'] ?? '' ) );
+		$widget = null;
+		foreach ( (array) ( $state['overrides']['widgets'] ?? array() ) as $w ) {
+			if ( ( $w['id'] ?? '' ) === ( $req['widget_id'] ?? '' ) && 'web_chat' === ( $w['kind'] ?? '' ) ) {
+				$widget = $w;
+			}
+		}
+		if ( null === $widget ) {
+			$respond( 404, array( 'error' => 'unknown_widget' ) );
+		}
+		if ( '' === $text || mb_strlen( $text ) > 1000 || 1 !== preg_match( '/^[0-9a-f-]{8,64}$/i', (string) ( $req['client_id'] ?? '' ) ) ) {
+			$respond( 422, array( 'error' => 'invalid' ) );
+		}
+		if ( null === $token ) {
+			$token                     = 'ct_' . bin2hex( random_bytes( 12 ) );
+			$state['chats'][ $token ] = array( 'widget_id' => $widget['id'], 'aid' => $req['aid'] ?? null, 'user' => $user_ref( $req['user_token'] ?? null ), 'messages' => array(), 'contacts' => array(), 'pages' => array(), 'agent' => array( 'name' => (string) ( $widget['chat']['agent_name'] ?? 'Sofía' ), 'kind' => 'ai' ) );
+		}
+		// El mismo client_id devuelve el mismo mensaje.
+		foreach ( $state['chats'][ $token ]['messages'] as $old ) {
+			if ( ( $old['client_id'] ?? null ) === $req['client_id'] ) {
+				$respond( 201, array( 'chat_token' => $token, 'message' => $chat_msg( $old ) + array( 'client_id' => $old['client_id'] ), 'cursor' => $old['id'] ) );
+			}
+		}
+		$state['chats'][ $token ]['pages'][] = $req['page'] ?? null;
+		$msg                                 = $chat_add( $token, 'visitor', null, $text, (string) $req['client_id'] );
+		$reply                               = array_key_exists( 'reply', (array) ( $state['overrides']['chat'] ?? array() ) ) ? $state['overrides']['chat']['reply'] : '¡Hola! Soy la respuesta de prueba del agente: *te ayudo con eso*.';
+		if ( is_string( $reply ) && 'person' !== $state['chats'][ $token ]['agent']['kind'] ) {
+			$chat_add( $token, 'agent', $state['chats'][ $token ]['agent']['name'], $reply );
+		}
+		$respond( 201, array( 'chat_token' => $token, 'message' => $chat_msg( $msg ) + array( 'client_id' => $msg['client_id'] ), 'cursor' => $msg['id'] ) );
+	}
+	if ( 'GET' === $method && 'messages' === $m[2] && null !== $token ) {
+		$all   = $state['chats'][ (string) $token ]['messages'];
+		$after = (string) ( $_GET['after'] ?? '' );
+		$list  = '' === $after ? array_slice( $all, -50 ) : array_slice( array_values( array_filter( $all, static fn( $x ) => strcmp( $x['id'], $after ) > 0 ) ), 0, 50 );
+		$last  = end( $all );
+		$wait  = is_array( $last ) && 'visitor' === $last['from'];
+		if ( '1' === (string) ( $_GET['seen'] ?? '' ) ) {
+			$state['chats'][ (string) $token ]['seen'] = $last['id'] ?? null;
+		}
+		$respond(
+			200,
+			array(
+				'messages' => array_map( $chat_msg, $list ),
+				'cursor'   => array() !== $list ? end( $list )['id'] : ( '' !== $after ? $after : null ),
+				'typing'   => false,
+				'status'   => 'open',
+				'agent'    => $state['chats'][ (string) $token ]['agent'],
+				'poll_ms'  => $wait ? 2000 : ( '1' === (string) ( $_GET['seen'] ?? '' ) ? 8000 : 30000 ),
+			)
+		);
+	}
+	$respond( 405, array( 'error' => 'method_not_allowed' ) );
 }
 
 if ( 'POST' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/(watch|me/redeem|me/share)$#', (string) $path, $m ) ) {

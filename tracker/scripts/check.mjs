@@ -18,6 +18,7 @@ const limits = {
     'igr-w-loyalty.js': 4096,
     'igr-w-survey.js': 3072,
     'igr-w-quote.js': 5120, // un paso por pregunta, tarjetas y el precio animado; solo carga donde está el cotizador
+    'igr-w-chat.js': 6144, // chat de la web (0.21.0): burbuja, panel, consulta, WhatsApp y el formulario de contacto
     'igr-wallet.js': 2048,
 };
 let failed = false;

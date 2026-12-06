@@ -64,6 +64,10 @@
                 "name": "Widget de WhatsApp",
                 "description": "Botón flotante que abre el chat con atribución."
             },
+            "web_chat": {
+                "name": "Chat con tu agente",
+                "description": "Una burbuja de chat en tu web: responde tu agente con IA y la conversación entra a la bandeja."
+            },
             "referral_welcome": {
                 "name": "Bienvenida del referido",
                 "description": "Para quien llega con el enlace de un amigo: su regalo a cambio de sus datos."
@@ -214,6 +218,31 @@
                     "accent": "Botón",
                     "accent_text": "Texto del botón"
                 }
+            },
+            "webChat": {
+                "texts": "Textos del chat",
+                "textsHelp": "Lo que ve el visitante al abrir el chat. Responde el mismo agente de la bandeja.",
+                "title": "Título",
+                "subtitle": "Subtítulo",
+                "subtitleHelp": "Debajo del título. Vacío, dice «En línea».",
+                "greeting": "Saludo",
+                "greetingHelp": "El primer mensaje que ve el visitante. No se guarda hasta que escribe.",
+                "placeholder": "Texto de la caja",
+                "whatsapp": "Botón «Seguir por WhatsApp»",
+                "whatsappHelp": "Usa el número de tu canal de WhatsApp. Con el chat prendido, el botón de WhatsApp aparte no se muestra.",
+                "proactive": {
+                    "title": "Apertura cuando duda",
+                    "help": "Un globo corto sobre la burbuja cuando alguien se queda un rato en una página sin escribir. Una vez por visita y nunca en el pago; tu agente no responde hasta que la persona escribe.",
+                    "enabled": "Mostrar el globo",
+                    "text": "Texto del globo",
+                    "textPlaceholder": "¿Te ayudo a elegir?",
+                    "delay": "Después de (segundos)",
+                    "pages": "En qué páginas",
+                    "pagesHelp": "Sin marcar ninguna, en todas menos el pago."
+                },
+                "color": "Color de la marca",
+                "colorHelp": "De la burbuja y la cabecera. El texto va en blanco o en negro, el que mejor se lea.",
+                "colorReset": "Volver al de siempre"
             }
         },
         "targeting": {
@@ -383,14 +412,25 @@
                 "form": "Formulario",
                 "step2": "Segundo paso",
                 "success": "Éxito",
-                "quiz": "Preguntas"
+                "quiz": "Preguntas",
+                "chat_open": "Chat abierto",
+                "chat_closed": "Solo la burbuja"
             },
             "thanks": "¡Gracias!",
             "product": "Producto {{n}}",
             "question": "Pregunta {{n}} de {{total}}",
             "nextIs": "Siguiente: {{text}}",
             "note": "Aproximación: en tu tienda usa la tipografía del sitio. El código del cupón es de ejemplo.",
-            "noteServices": "Aproximación: en tu web usa la tipografía del sitio."
+            "noteServices": "Aproximación: en tu web usa la tipografía del sitio.",
+            "noteChat": "Aproximación: en tu web usa la tipografía del sitio y el nombre de tu agente.",
+            "chat": {
+                "title": "Chatea con nosotros",
+                "online": "En línea",
+                "greeting": "¡Hola! ¿En qué te ayudo?",
+                "placeholder": "Escribe tu mensaje…",
+                "whatsapp": "WhatsApp",
+                "privacy": "Política de privacidad"
+            }
         },
         "stats": {
             "range": "Periodo",
@@ -522,6 +562,11 @@
                 "description": "El botón flotante que abre tu chat con un mensaje listo y dice de qué página vino.",
                 "result": "La forma más rápida de que te escriban."
             },
+            "web_chat": {
+                "name": "Chat con tu agente",
+                "description": "Una burbuja en tu web donde tu agente responde al instante lo que preguntan, y tu equipo toma el chat desde la bandeja cuando hace falta.",
+                "result": "Atiende a quien duda sin que se vaya de tu web."
+            },
             "callback": {
                 "name": "¿Te ayudamos a elegir?",
                 "description": "Un popup cuando la persona ya leyó la mitad de la página: deja su WhatsApp y le escribes.",
@@ -538,6 +583,7 @@
             "and": "y",
             "embedded": "Siempre visible donde lo pongas en tu web (bloque, shortcode o Elementor)",
             "waAlways": "Siempre visible en la esquina de la página",
+            "chatAlways": "Siempre visible en la esquina de la página; se abre al tocar la burbuja",
             "exit_intent": "Cuando la persona va a salir de la página",
             "immediate": "Apenas abre la página",
             "click": "Cuando hace clic en el botón que elijas",
@@ -565,6 +611,15 @@
             "frequencyTotal_one": "Máximo {{count}} vez por persona",
             "frequencyTotal_other": "Máximo {{count}} veces por persona",
             "change": "Cambiar las reglas"
+        },
+        "webChat": {
+            "outdated": {
+                "title": "Actualiza el plugin del sitio a la {{version}}",
+                "body_one": "Este sitio tiene un plugin anterior y no muestra el chat hasta que lo actualices:",
+                "body_other": "Estos sitios tienen un plugin anterior y no muestran el chat hasta que lo actualices:",
+                "site": "{{name}} (plugin {{version}})",
+                "siteUnknown": "{{name}} (versión del plugin sin informar)"
+            }
         }
     }
 }

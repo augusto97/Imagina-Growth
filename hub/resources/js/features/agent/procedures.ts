@@ -15,7 +15,8 @@ export const SUGGESTED_SECTIONS = ['tono', 'ventas', 'limites', 'casos'] as cons
 
 export const HOURS = ['any', 'open', 'closed'] as const;
 export const CUSTOMERS = ['any', 'new', 'returning'] as const;
-export const CHANNELS = ['whatsapp', 'messenger', 'instagram'] as const;
+/** Los canales a los que se puede limitar un procedimiento o una sección (el chat de la web desde la 0.21.0). */
+export const CHANNELS = ['whatsapp', 'messenger', 'instagram', 'web'] as const;
 export const SOURCES = ['any', 'ad'] as const;
 
 /** Cuándo aplica una sección o un procedimiento: horario, canales (vacío = todos), cliente nuevo o de antes y si llegó de un anuncio. */

@@ -702,8 +702,8 @@ export function itemVisible(item: Pick<NavItem, 'ability' | 'audience'>, ctx: Na
 /** Por qué una pantalla no puede servir todavía: fuera del plan, sin la web conectada o sin un canal de conversación. */
 export type NavLock = { kind: 'plan'; module: PlanModule; plan: string | null } | { kind: 'site'; state: 'none' | 'pending' } | { kind: 'channel' };
 
-/** Canales que conversan en la bandeja (el correo y el SMS no). */
-export const CONVERSATION_CHANNELS = ['whatsapp', 'messenger', 'instagram'] as const;
+/** Canales que conversan en la bandeja (el correo y el SMS no; el chat de la web sí, desde la 0.21.0). */
+export const CONVERSATION_CHANNELS = ['whatsapp', 'messenger', 'instagram', 'web'] as const;
 
 export function hasConversationChannel(connections: WorkspaceConnections): boolean {
     return connections.channels.some((c) => (CONVERSATION_CHANNELS as readonly string[]).includes(c));

@@ -16,8 +16,21 @@ export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai' | 'needs_person' | 
 export type AiHold = 'person' | 'team' | 'handoff' | null;
 /** `personal`: charla de familia o amigos (no crea leads ni la atiende la IA). */
 export type Intent = 'purchase' | 'support' | 'complaint' | 'optout' | 'personal' | 'other';
-/** Canal de la conversación (Messenger e Instagram desde la Fase 5). */
-export type InboxChannel = 'whatsapp' | 'messenger' | 'instagram';
+/** Canal de la conversación (Messenger e Instagram desde la Fase 5; el chat de la web, `web`, desde la 0.21.0). */
+export type InboxChannel = 'whatsapp' | 'messenger' | 'instagram' | 'web';
+
+/**
+ * El visitante de un chat de la web (0.21.0, docs/diseno/chat-web.md §3.6): `online` si consultó hace menos de 30 s,
+ * la última página que miraba (URL sin consulta y título) y de dónde llegó. `whatsapp_conversation_id`: la conversación
+ * de WhatsApp del mismo contacto, si dejó su número y ya existe («Seguir por WhatsApp» la abre en la bandeja).
+ */
+export interface WebVisitor {
+    online: boolean;
+    last_seen_at: string | null;
+    page: { url: string; title: string | null } | null;
+    source: string | null;
+    whatsapp_conversation_id?: string | null;
+}
 /** open: < 24 h; human_agent: Messenger, solo una persona hasta 7 días; closed: nada (o plantilla en WhatsApp). */
 export type WindowState = 'open' | 'human_agent' | 'closed';
 
@@ -46,6 +59,8 @@ export interface ConversationSummary {
     first_response_seconds: number | null;
     /** La nota del chat (1 a 5, 0.18.0) si ya se calificó. */
     quality_score?: number | null;
+    /** Solo en el chat de la web (0.21.0): si el visitante sigue en el sitio y qué página mira. */
+    visitor?: WebVisitor | null;
     preview?: {
         direction: 'in' | 'out';
         text: string | null;
@@ -55,7 +70,7 @@ export interface ConversationSummary {
     } | null;
 }
 
-/** Una cuenta que conversa en la bandeja (WhatsApp, Messenger, Instagram) y su estado. */
+/** Una cuenta que conversa en la bandeja (WhatsApp, Messenger, Instagram, el chat de la web) y su estado. */
 export interface InboxAccount {
     id: string;
     channel: InboxChannel;

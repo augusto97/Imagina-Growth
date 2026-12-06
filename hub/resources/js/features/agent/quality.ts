@@ -57,7 +57,7 @@ export interface TestCriterion {
 export interface TestSituation {
     hours?: 'open' | 'closed';
     customer?: 'new' | 'returning';
-    channel?: 'whatsapp' | 'messenger' | 'instagram';
+    channel?: 'whatsapp' | 'messenger' | 'instagram' | 'web';
     source?: 'ad' | 'other';
 }
 export interface TestExpect {

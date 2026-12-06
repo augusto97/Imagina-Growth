@@ -141,8 +141,12 @@ export function productCard(p: { name: string; url: string; image?: string | nul
         ),
     );
 }
+/*
+ * Solo literales (con las estrellas copiadas de STARS_CSS): concatenado con una constante, esbuild no puede quitarlo y
+ * viajaba sin uso en todos los paquetes.
+ */
 export const CARDS_CSS =
     '.pg{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}' +
     '.pc a{display:block;color:inherit;text-decoration:none}.pc img,.pi{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#f3f4f6}' +
     '.pn{display:block;margin:8px 0 2px;font-weight:600}.pp{display:block}.pp del{color:#6b7280;font-size:13px}.pp ins{text-decoration:none;font-weight:600;color:#b91c1c}' +
-    STARS_CSS;
+    '.st{display:inline-flex;align-items:center;gap:2px}.sb{position:relative;color:#d1d5db;letter-spacing:1px}.sf{position:absolute;inset:0 auto 0 0;overflow:hidden;color:#b45309;white-space:nowrap}.sc{color:#4b5563;font-size:13px}';

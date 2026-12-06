@@ -1,8 +1,12 @@
 import { itemVisible, navContext } from '@/components/layout/nav';
+import { parseApiDate } from '@/lib/format';
 import type { Workspace } from '@/api/types';
-import type { ChatEvent, ChatMessage, ConversationNote, ConversationSummary, InboxAccount, InboxUpload, QuickReply } from './types';
+import type { ChatEvent, ChatMessage, ConversationNote, ConversationSummary, InboxAccount, InboxChannel, InboxUpload, QuickReply, WebVisitor } from './types';
 
 /* Lógica pura de la bandeja (probada con Vitest). */
+
+/** Los canales de la bandeja en el orden de los filtros (el chat de la web desde la 0.21.0). */
+export const INBOX_CHANNELS: readonly InboxChannel[] = ['whatsapp', 'messenger', 'instagram', 'web'];
 
 /** Tiempo que le queda a la ventana de 24 h, en milisegundos (0 si está cerrada). */
 export function windowLeft(expiresAt: string | null, now: Date = new Date()): number {
@@ -17,13 +21,14 @@ export function windowLeft(expiresAt: string | null, now: Date = new Date()): nu
  * - `template`: WhatsApp fuera de la ventana: solo plantillas aprobadas.
  * - `none`: Messenger pasados 7 días o Instagram pasadas 24 h: nada hasta que el cliente vuelva a escribir.
  *
- * Un WhatsApp no oficial (Imagina Whats, Zender) no tiene ventana: siempre `free` (0.9.0).
+ * Un WhatsApp no oficial (Imagina Whats, Zender) no tiene ventana: siempre `free` (0.9.0). El chat de la web tampoco
+ * (0.21.0): texto libre siempre, sin plantillas.
  */
 export function composerMode(
     c: Pick<ConversationSummary, 'channel' | 'window_state' | 'window_expires_at'> & { no_window?: boolean },
     now: Date = new Date(),
 ): 'free' | 'human' | 'template' | 'none' {
-    if (c.no_window) return 'free';
+    if (c.no_window || c.channel === 'web') return 'free';
     const state = c.window_state === 'open' && windowLeft(c.window_expires_at, now) <= 0 ? (c.channel === 'messenger' ? 'human_agent' : 'closed') : c.window_state;
     if (state === 'open') return 'free';
     if (state === 'human_agent') return 'human';
@@ -467,4 +472,20 @@ export function withOptimistic<T extends { messages: ChatMessage[] }>(chat: T, m
 /** Un cambio de estado de un mensaje (enviado, entregado, leído) solo cambia ese chat, no la lista (0.10.3). */
 export function eventTouchesList(reason: string | null | undefined): boolean {
     return reason !== 'delivery';
+}
+
+/**
+ * Dónde está el visitante de un chat de la web (0.21.0): «En la web ahora» si consultó hace menos de 30 s (lo dice el
+ * hub con `online`), «Salió hace 12 min» o «Salió hace 3 h» con la última consulta, y `unknown` si no hay datos.
+ */
+export function visitorPresence(
+    v: Pick<WebVisitor, 'online' | 'last_seen_at'> | null | undefined,
+    now: Date = new Date(),
+): { state: 'online' } | { state: 'left'; minutes: number; hours: number; days: number } | { state: 'unknown' } {
+    if (!v) return { state: 'unknown' };
+    if (v.online) return { state: 'online' };
+    const at = v.last_seen_at ? parseApiDate(v.last_seen_at).getTime() : Number.NaN;
+    if (Number.isNaN(at)) return { state: 'unknown' };
+    const minutes = Math.max(1, Math.floor((now.getTime() - at) / 60_000));
+    return { state: 'left', minutes, hours: Math.floor(minutes / 60), days: Math.floor(minutes / 1440) };
 }

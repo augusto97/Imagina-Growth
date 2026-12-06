@@ -141,4 +141,33 @@ describe('runtime de widgets', () => {
         expect(popup.mock.calls.map((c) => (c[1] as { id: string }).id)).toEqual(['wg_ref']);
         expect((W['__igrW'] as { x: { ref: () => string } }).x.ref()).toBe('ANA7K2');
     });
+
+    it('chat de la web: sin frecuencia y una sola burbuja si trae WhatsApp dentro (docs/diseno/chat-web.md §2)', async () => {
+        fakeTracker(true);
+        localStorage.setItem('_igr_wf', JSON.stringify({ wg_chat: { v: 9, c: Date.now(), t: Date.now() } }));
+        const chat = { id: 'wg_chat', kind: 'web_chat', content: { whatsapp: true }, chat: { whatsapp_number: '573001234567' }, targeting: { trigger: { type: 'immediate' } } };
+        const wa = { id: 'wg_wa', kind: 'wa_widget', wa: { number: '573001234567' } };
+        const web_chat = vi.fn();
+        const wa_widget = vi.fn();
+        await boot([chat, wa], { web_chat, wa_widget });
+        await tick(10);
+        // Un cierre o muchas vistas no esconden la burbuja; el botón de WhatsApp aparte no sale.
+        expect(web_chat).toHaveBeenCalledTimes(1);
+        expect(wa_widget).not.toHaveBeenCalled();
+
+        // Sin WhatsApp dentro (o sin el número del negocio) los dos conviven.
+        reset();
+        vi.resetModules();
+        fakeTracker(true);
+        const chat2 = vi.fn();
+        const wa2 = vi.fn();
+        await boot([{ ...chat, chat: { whatsapp_number: null } }, wa], { web_chat: chat2, wa_widget: wa2 });
+        await tick(10);
+        expect(chat2).toHaveBeenCalledTimes(1);
+        expect(wa2).toHaveBeenCalledTimes(1);
+
+        // El paquete del chat es igr-w-chat.js.
+        const rt = await import('../widgets/runtime');
+        expect(rt.CHUNKS['web_chat']).toBe('chat');
+    });
 });

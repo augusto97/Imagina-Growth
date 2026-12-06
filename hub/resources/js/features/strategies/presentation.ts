@@ -108,6 +108,7 @@ const ICONS: Partial<Record<StrategyKey, LucideIcon>> = {
     cross_sell: PackagePlus,
     delivery_check: PackageCheck,
     first_purchase_anniversary: Cake,
+    web_chat: MessagesSquare,
 };
 
 export function strategyStyle(strategy: Pick<StrategySummary, 'key' | 'goal'>): { icon: LucideIcon; tone: IconTone } {

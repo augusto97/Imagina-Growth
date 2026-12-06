@@ -1,5 +1,5 @@
-import { Brain, CreditCard, ExternalLink, Megaphone, X } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { Brain, CreditCard, ExternalLink, Megaphone, MessageCircle, X } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -17,11 +17,13 @@ import { toast } from '@/stores/toast';
 import { HighlightsCard } from '@/features/contacts/HighlightsCard';
 import { shownHighlightKeys } from '@/features/contacts/highlights';
 import { useHighlights } from '@/features/contacts/highlightsApi';
-import { useContactPanel, useConversationActions, useForgetAiMemory } from './api';
+import { cn } from '@/lib/cn';
+import { useContactPanel, useConversationActions, useConversationSnapshot, useForgetAiMemory } from './api';
+import { ChannelIcon } from './ChannelIcon';
 import { ContactSuggestions } from './Premium';
-import { initials, newClientId, sellsOnline } from './lib';
+import { initials, newClientId, sellsOnline, visitorPresence } from './lib';
 import { RenameContact } from './RenameContact';
-import type { AiMemory, PanelLead } from './types';
+import type { AiMemory, PanelLead, WebVisitor } from './types';
 
 /**
  * El perfil del contacto (columna al lado del chat desde xl; hoja aparte por debajo, InboxPage): el lead con su ficha,
@@ -31,6 +33,7 @@ export function ContactPanel({ id }: { id: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const panel = useContactPanel(workspace.id, id);
+    const conversation = useConversationSnapshot(workspace.id, id);
     const actions = useConversationActions(workspace.id, id);
     const money = (v: string, currency?: string | null) => formatMoney(v, currency ?? workspace.currency, workspace.locale);
     // «Enviar enlace de pago» (0.16.0): el enlace «pagar este pedido» de WooCommerce de un pedido pendiente, por el chat.
@@ -100,6 +103,7 @@ export function ContactPanel({ id }: { id: string }) {
                     </Badge>
                 ) : null}
             </div>
+            {conversation.data?.channel === 'web' ? <WebVisitorSection visitor={conversation.data.visitor ?? null} phone={c.phone} /> : null}
             {/* 0.19.0: lo que la persona contó en el chat para guardar en su ficha, y los destacados del perfil. */}
             <ContactSuggestions conversationId={id} />
             <HighlightsCard source={{ kind: 'chat', id }} compact />
@@ -202,6 +206,73 @@ export function ContactPanel({ id }: { id: string }) {
                 </Link>
             </Button>
         </div>
+    );
+}
+
+/** Solo enlaces http(s): la página la informa el navegador del visitante. */
+function safePage(url: string): string | null {
+    return /^https?:\/\//i.test(url) ? url : null;
+}
+
+/**
+ * El visitante del chat de la web (0.21.0, docs/diseno/chat-web.md §2): «En la web ahora» o «Salió hace 12 min», la
+ * página que mira (o la última) y de dónde llegó. Si dejó su WhatsApp y ya hay un chat de WhatsApp con él, «Seguir por
+ * WhatsApp» lo abre en la bandeja.
+ */
+export function WebVisitorSection({ visitor, phone }: { visitor: WebVisitor | null; phone: string | null }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const [now, setNow] = useState(() => new Date());
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(new Date()), 30_000);
+        return () => window.clearInterval(timer);
+    }, []);
+    const presence = visitorPresence(visitor, now);
+    const online = presence.state === 'online';
+    const status =
+        presence.state === 'online'
+            ? t('inbox.panel.visitor.online')
+            : presence.state === 'left'
+              ? presence.days > 0
+                  ? t('inbox.panel.visitor.leftDays', { count: presence.days })
+                  : presence.hours > 0
+                    ? t('inbox.panel.visitor.leftHours', { count: presence.hours })
+                    : t('inbox.panel.visitor.leftMinutes', { count: presence.minutes })
+              : t('inbox.panel.visitor.unknown');
+    const page = visitor?.page ?? null;
+    const href = page ? safePage(page.url) : null;
+    const whatsapp = visitor?.whatsapp_conversation_id ?? null;
+    return (
+        <section aria-label={t('inbox.panel.visitor.title')} className="igr:space-y-1.5 igr:rounded-lg igr:border igr:p-3">
+            <p className="igr:flex igr:items-center igr:gap-1.5 igr:font-medium igr:text-foreground">
+                <ChannelIcon channel="web" />
+                <span className={cn('igr:size-2 igr:shrink-0 igr:rounded-full', online ? 'igr:bg-success' : 'igr:bg-muted-foreground/40')} aria-hidden />
+                <span>{status}</span>
+            </p>
+            {page ? (
+                <p className="igr:min-w-0 igr:text-muted-foreground">
+                    {t(online ? 'inbox.panel.visitor.page' : 'inbox.panel.visitor.lastPage')}{' '}
+                    {href ? (
+                        <a href={href} target="_blank" rel="noopener noreferrer" className="igr:break-words igr:font-medium igr:text-primary igr:hover:underline">
+                            {page.title || href}
+                        </a>
+                    ) : (
+                        <span className="igr:font-medium igr:text-foreground">{page.title || page.url}</span>
+                    )}
+                </p>
+            ) : null}
+            {visitor?.source ? <p className="igr:text-muted-foreground">{t('inbox.panel.visitor.source', { source: visitor.source })}</p> : null}
+            {whatsapp ? (
+                <Button asChild size="sm" variant="outline" className="igr:mt-1 igr:h-7 igr:w-full">
+                    <Link to={`/w/${workspace.id}/bandeja/${whatsapp}`}>
+                        <MessageCircle aria-hidden />
+                        {t('inbox.panel.visitor.followWhatsapp')}
+                    </Link>
+                </Button>
+            ) : phone ? (
+                <p className="igr:text-muted-foreground">{t('inbox.panel.visitor.leftWhatsapp')}</p>
+            ) : null}
+        </section>
     );
 }
 

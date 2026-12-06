@@ -585,11 +585,13 @@ function WindowLine({ c }: { c: ConversationDetail }) {
         return () => window.clearInterval(timer);
     }, []);
     // WhatsApp no oficial (Imagina Whats, Zender): no hay ventana de 24 h; se dice por qué número se conversa (0.9.0).
-    if (c.no_window) {
+    // El chat de la web tampoco tiene ventana (0.21.0): se dice por qué sitio llega.
+    if (c.no_window || c.channel === 'web') {
+        const web = c.channel === 'web';
         return (
             <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-xs igr:text-muted-foreground">
                 <span className="igr:truncate">{[t(`inbox.channel.${c.channel}`), c.account?.name].filter(Boolean).join(' · ')}</span>
-                <HelpTip content={t('inbox.window.noWindowHelp')} label={t('inbox.window.explainLabel')} />
+                <HelpTip content={t(web ? 'inbox.window.noWindowHelp_web' : 'inbox.window.noWindowHelp')} label={t(web ? 'inbox.window.explainLabel_web' : 'inbox.window.explainLabel')} />
             </p>
         );
     }

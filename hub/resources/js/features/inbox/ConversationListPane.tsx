@@ -19,7 +19,7 @@ import { MAYBE_PERSONAL_LABEL, hasLimits, isNonBusiness, useRelationshipTypes } 
 import type { ListFilters } from './api';
 import { ChannelIcon } from './ChannelIcon';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
-import { initials, previewKind, waitingMinutes } from './lib';
+import { INBOX_CHANNELS, initials, previewKind, waitingMinutes } from './lib';
 import type { ConversationList, ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
 
 /**
@@ -205,7 +205,7 @@ export function ConversationListPane({
                         className="igr:h-8 igr:text-xs"
                     >
                         <option value="">{t('inbox.list.anyChannel')}</option>
-                        {(['whatsapp', 'messenger', 'instagram'] as const).map((ch) => (
+                        {INBOX_CHANNELS.map((ch) => (
                             <option key={ch} value={ch}>
                                 {t(`inbox.channel.${ch}`)}
                             </option>

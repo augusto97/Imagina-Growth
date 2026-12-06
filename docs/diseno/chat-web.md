@@ -124,7 +124,9 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   `agent_name` es el nombre con el que se presenta el agente, o el del negocio.
 - **Versión del plugin:** el paquete `igr-w-chat.js` llega con el plugin **0.1.6**. `widgets.json` no incluye
   `web_chat` para un sitio con un plugin anterior (la versión que informa el sitio), y el editor y la estrategia avisan
-  «Actualiza el plugin del sitio a la 0.1.6».
+  «Actualiza el plugin del sitio a la 0.1.6». Para el editor, `GET onsite/options` trae
+  `"web_chat": { "min_plugin": "0.1.6", "outdated_sites": [{ "id", "name", "plugin_version" | null }] }` (los sitios
+  conectados con un plugin anterior; el editor solo cuenta el sitio del widget si tiene uno).
 - `StrategyRegistry`: `web_chat` («Atiende en tu web con tu agente»), grupo `attention`, `both`, requisitos: un sitio
   conectado y la bandeja; recomendado con el agente prendido (sin agente, responde el equipo). Activar crea el widget
   desde la plantilla y lo prende; pausar lo pausa. Bloque nuevo en `PendingSteps` con la pantalla `onsite` (el plugin
@@ -133,7 +135,10 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
 ### 3.6 Bandeja (API de la SPA)
 - `InboxQuery::accounts()` y los filtros incluyen `web`.
 - Cada conversación web trae `visitor`: `{ "online": true, "last_seen_at": "…", "page": { "url": "…", "title": "…" },
-  "source": "Google orgánico" | null }` (`online` = consultó hace menos de 30 s).
+  "source": "Google orgánico" | null, "whatsapp_conversation_id": "cnv_…" | null }` (`online` = consultó hace menos de
+  30 s; `whatsapp_conversation_id`, opcional: la conversación de WhatsApp del mismo contacto si existe, la que abre
+  «Seguir por WhatsApp» en el perfil del chat; sin ella, el perfil solo dice que tiene WhatsApp en su ficha). La SPA
+  solo enlaza la página si es http(s).
 - `composer`: como Messenger e Instagram (texto libre, sin plantillas, sin ventana).
 
 ## 4. Endpoints públicos (navegador → hub)

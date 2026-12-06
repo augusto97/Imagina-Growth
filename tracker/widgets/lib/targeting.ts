@@ -10,7 +10,7 @@ const DAY = 86400000;
 /** Widgets que tapan la página: solo uno a la vez. */
 export const MODAL = ['popup', 'spin_wheel', 'two_step', 'quiz', 'referral_welcome'];
 /** Widgets flotantes que maneja el runtime (los demás van en slots). */
-export const OVERLAY = MODAL.concat(['bar', 'teaser', 'wa_widget']);
+export const OVERLAY = MODAL.concat(['bar', 'teaser', 'wa_widget', 'web_chat']);
 
 export interface Env {
     pageType: string;
@@ -78,10 +78,10 @@ export interface Freq {
 /**
  * Frecuencia: quien ya envió no lo vuelve a ver; `max_views` en total;
  * `cooldown_days` desde la última vista. Sin regla, un cierre lo oculta un día.
- * El widget de WhatsApp no tiene frecuencia.
+ * El widget de WhatsApp y el chat de la web no tienen frecuencia (siempre están en la esquina).
  */
 export function freqAllows(f: Freq | undefined, t: Targeting | undefined, kind: string, now: number): boolean {
-    if (kind === 'wa_widget' || !f) return true;
+    if (kind === 'wa_widget' || kind === 'web_chat' || !f) return true;
     if (f.s) return false;
     const fq = t?.frequency;
     if (fq?.max_views && (f.v ?? 0) >= fq.max_views) return false;
