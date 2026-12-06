@@ -263,6 +263,19 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   y después el archivo agregado sin datos personales); el archivo original, en el disco privado con la misma retención.
 - **Topes:** duración y peso por archivo y un cupo diario por espacio de trabajo (Plataforma → Ajustes → IA).
 
+### 10.2 Acciones propias del agente (0.22.0)
+
+- **Hacia dónde van los datos:** las acciones llaman a los sistemas **del propio negocio** (Responsable), que él configura;
+  no son un subencargado nuestro. Solo por HTTPS a direcciones públicas (`SafeHttp`, revisada en cada llamada) y con
+  los datos que el dueño puso en la llamada; el estudio le dice en palabras qué datos del cliente salen.
+- **Secretos:** la clave o el token de cada acción se guarda cifrado y nunca vuelve a la API, a la auditoría ni a los
+  logs (solo si hay uno y sus últimos 4).
+- **Lo que se guarda:** la entrada y la salida de cada ejecución van cifradas (la salida recortada a 4 KB) y se borran a
+  los 180 días (`igr:retention:purge`); entran en la exportación y el borrado de los datos de un contacto (§9). Los logs
+  no llevan la URL con valores, el cuerpo ni la respuesta.
+- **Cambios con confirmación:** una acción que cambia algo en el sistema del negocio nunca se ejecuta sin que el cliente
+  la confirme en el chat; la confirmación queda registrada con el mensaje que la dio.
+
 ---
 
 ## 11. Documentos legales a preparar (con abogado)
