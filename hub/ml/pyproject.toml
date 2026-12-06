@@ -15,6 +15,10 @@ dependencies = [
     "fastembed==0.9.1",
     # Notas de voz (0.16.0): Whisper con CTranslate2 en CPU (int8), sin torch.
     "faster-whisper==1.2.1",
+    # faster-whisper 1.2.1 abre el audio con `av.open(..., metadata_errors=...)`, que PyAV 19 quitó: con av 19 ninguna
+    # nota de voz se podía leer («unsupported»). Fijo en la última que lo acepta; tests/test_transcribe.py lo revisa
+    # decodificando una nota OGG/Opus de verdad (0.20.0).
+    "av==18.1.1",
 ]
 
 [dependency-groups]

@@ -107,7 +107,9 @@ class Transcriber:
         with self._busy:
             try:
                 pieces, duration, lang = speech.transcribe(io.BytesIO(audio), language)
-            except TranscribeError:
+            except (TranscribeError, TypeError, AttributeError, ImportError):
+                # Un error del programa (p. ej. una versión de PyAV que no casa con faster-whisper) no es culpa del
+                # audio: sale como error del servicio y queda en el log, en lugar de esconderse como «unsupported».
                 raise
             except Exception as e:  # noqa: BLE001 — un audio que no se puede leer (formato, archivo roto)
                 raise TranscribeError("unsupported") from e

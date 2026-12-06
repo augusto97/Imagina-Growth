@@ -494,7 +494,10 @@ Desde ahí, todo lo demás se hace en el panel (§9), sin consola ni archivos:
 **Notas de voz en el servidor (0.16.0, inteligencia.md §6.13):** con «En este servidor» en Plataforma → Ajustes → IA
 → Notas de voz, `growth-ml` transcribe con faster-whisper en CPU (int8). El modelo se baja la primera vez a
 `shared/models/whisper` (`IGR_ML_MODELS_DIR`): `base` ~150 MB en disco y ~400 MB de RAM (de fábrica, `IGR_ML_WHISPER_MODEL`),
-`small` ~480 MB y ~900 MB (entiende mejor el español con ruido; con 4 GB o más). Transcribe de a una nota a la vez con
+`small` ~480 MB y ~900 MB (entiende mejor el español con ruido; con 4 GB o más). Medido con los modelos reales (0.20.0,
+4 núcleos, una nota OGG/Opus de 10 s): `small` la transcribió sin errores en ~2,3 s; `base`, con más errores y en 6 a 8 s
+porque reintenta cuando no está seguro. Con la RAM suficiente, `small` es la mejor opción. PyAV va fijo en el uv.lock
+(`av==18.1.1`): con PyAV 19, faster-whisper 1.2.1 no abre ningún audio. Transcribe de a una nota a la vez con
 `IGR_ML_WHISPER_THREADS` hilos (2 por defecto) para no competir con el panel; mientras carga, el hub reintenta.
 Plataforma → Instalación dice si está listo (`media.transcription`). Con poca RAM conviene «Con un servicio externo» o
 dejarlo apagado.

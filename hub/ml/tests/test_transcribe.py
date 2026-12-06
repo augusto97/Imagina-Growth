@@ -100,3 +100,51 @@ def test_un_modelo_que_no_carga_queda_fallido_con_el_motivo(monkeypatch):
     ready(monkeypatch, loader=broken)
     status = TestClient(main.app).get("/v1/transcribe/status", headers=HEADERS).json()
     assert status["models"]["base"]["state"] == "failed" and "sin red" in status["models"]["base"]["error"]
+
+
+def _opus_note(seconds: float = 1.0) -> bytes:
+    """Una nota de voz como las de WhatsApp (OGG con Opus, mono, 16 kHz): un tono, hecho aquí mismo con PyAV."""
+    import io
+    import math
+
+    import av
+    import numpy as np
+
+    out = io.BytesIO()
+    with av.open(out, mode="w", format="ogg") as container:
+        stream = container.add_stream("libopus", rate=16000)
+        stream.layout = "mono"
+        rate = 16000
+        samples = np.array([0.2 * math.sin(2 * math.pi * 440 * i / rate) for i in range(int(rate * seconds))], dtype=np.float32)
+        frame = av.AudioFrame.from_ndarray(samples.reshape(1, -1), format="flt", layout="mono")
+        frame.sample_rate = rate
+        for packet in stream.encode(frame):
+            container.mux(packet)
+        for packet in stream.encode(None):
+            container.mux(packet)
+    return out.getvalue()
+
+
+def test_faster_whisper_lee_una_nota_ogg_opus_con_la_pyav_instalada():
+    """Regresión (0.20.0): con PyAV 19, `decode_audio` de faster-whisper fallaba antes de leer el audio y toda nota
+    de voz salía como «unsupported». Decodifica una nota real con las versiones del uv.lock (sin descargar el modelo)."""
+    import io
+
+    from faster_whisper import decode_audio
+
+    audio = decode_audio(io.BytesIO(_opus_note(1.0)), sampling_rate=16000)
+    assert 15000 < len(audio) < 17500
+
+
+def test_un_error_del_programa_no_se_esconde_como_formato_no_compatible(monkeypatch):
+    class Broken(FakeSpeech):
+        def transcribe(self, audio, language):
+            raise TypeError("open() got an unexpected keyword argument 'metadata_errors'")
+
+    transcriber = ready(monkeypatch, loader=Broken)
+    try:
+        transcriber.transcribe("base", b"hola", "es", 300)
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("el TypeError se escondió como «unsupported»")
