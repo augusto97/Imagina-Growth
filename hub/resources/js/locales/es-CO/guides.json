@@ -494,6 +494,15 @@
                         "body": [
                             "Marca «IA encendida» y guarda. Este paso queda listo cuando la IA está encendida y tiene clave."
                         ]
+                    },
+                    "media": {
+                        "title": "Notas de voz y fotos (opcional)",
+                        "body": [
+                            "Para que el agente entienda los audios, elige abajo en «Notas de voz a texto». «En este servidor» no cuesta por nota y el audio no sale del servidor: el servicio de ML descarga el modelo la primera vez (base, unos 150 MB; small, unos 480 MB) y necesita memoria libre (400 MB o 1 GB).",
+                            "Si el servidor es pequeño, usa un servicio externo compatible con /audio/transcriptions: pega su URL base, su clave y el modelo. Ese proveedor recibe el audio, así que nómbralo como encargado en tu aviso de privacidad.",
+                            "«La IA mira fotos y PDF» usa la misma clave de Anthropic: describe la foto y lee lo visible de un comprobante, que siempre queda «sin verificar» para tu equipo.",
+                            "Comprueba en Plataforma → Instalación que «Notas de voz» y «Fotos y PDF» estén en verde."
+                        ]
                     }
                 },
                 "problems": [
@@ -512,6 +521,10 @@
                     {
                         "problem": "Un cliente dice que la IA dejó de funcionar a mitad de mes",
                         "fix": "Llegó a su «Tope mensual por cliente»: súbelo aquí."
+                    },
+                    {
+                        "problem": "Las notas de voz quedan «Sin transcribir»",
+                        "fix": "Mira el motivo en la burbuja y en Plataforma → Instalación: el modelo se está descargando, falta memoria o el servicio externo rechazó la clave. Desde el chat se puede pulsar «Transcribir» otra vez."
                     }
                 ],
                 "check": "Abre «Pregúntale a tus datos» en un espacio de trabajo y haz una pregunta: debe responder con cifras de ese negocio."

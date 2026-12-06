@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Billing\Platform\InstallationDoctor;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Projectors\OrderProjector;
 use App\Domain\Inbox\Contracts\InboundClassifier;
@@ -216,4 +217,31 @@ it('la exportación lleva lo que se entendió y el borrado se lleva notas, histo
         ->and(($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $c->id)->count()))->toBe(0)
         ->and(($this->in)(fn () => Notice::query()->where('kind', 'inbox.payment_receipt')->count()))->toBe(0)
         ->and(($this->in)(fn () => Message::query()->where('contact_id', $this->contact->id)->count()))->toBe(0);
+});
+
+it('la revisión de la instalación dice cómo están las notas de voz y la vista de fotos', function () {
+    $check = fn (string $key) => collect(app(InstallationDoctor::class)->run())->firstWhere('key', $key);
+    config(['igr-ai.media.transcription.provider' => 'off', 'igr-ai.media.vision' => false]);
+    expect($check('media.transcription')->status)->toBe('info')->and($check('media.transcription')->link)->toBe('pestana=ajustes&seccion=ai')
+        ->and($check('media.vision')->status)->toBe('info');
+
+    config(['igr-ai.media.transcription.provider' => 'api', 'igr-ai.media.transcription.api_url' => null]);
+    expect($check('media.transcription')->status)->toBe('warning');
+    config(['igr-ai.media.transcription.api_url' => 'https://voz.example.com/v1', 'igr-ai.media.transcription.api_key' => 'k']);
+    expect($check('media.transcription')->status)->toBe('ok');
+
+    config(['igr-ai.media.transcription.provider' => 'local', 'igr-predictions.ml.url' => 'http://ml.test', 'igr-predictions.ml.token' => 'tok',
+        'igr-ai.media.transcription.local_model' => 'small']);
+    $status = Http::response(['default' => 'base', 'models' => ['small' => ['state' => 'failed', 'error' => 'OSError: sin disco']]]);
+    Http::fake(['ml.test/v1/transcribe/status' => function () use (&$status) {
+        return $status;
+    }]);
+    expect($check('media.transcription')->status)->toBe('warning')->and($check('media.transcription')->items[0])->toContain('sin disco');
+    $status = Http::response(['models' => ['small' => ['state' => 'ready']]]);
+    expect($check('media.transcription')->status)->toBe('ok')->and($check('media.transcription')->title)->toContain('small');
+    $status = Http::response([], 500);
+    expect($check('media.transcription')->status)->toBe('warning');
+
+    config(['igr-ai.media.vision' => true, 'igr-ai.enabled' => true, 'igr-ai.api_key' => 'sk-test']);
+    expect($check('media.vision')->status)->toBe('ok');
 });

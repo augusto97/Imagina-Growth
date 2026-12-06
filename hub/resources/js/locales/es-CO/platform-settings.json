@@ -399,6 +399,48 @@
                 "feature_agent_knowledge_check_effort": {
                     "label": "Esfuerzo: Revisión de choques del agente",
                     "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "transcription_provider": {
+                    "label": "Notas de voz a texto",
+                    "help": "Para que el agente entienda los audios que mandan los clientes. «En este servidor»: sin costo por nota y el audio no sale del servidor (usa el servicio de ML; pide de 400 MB a 1 GB de memoria según el modelo). «Servicio externo»: cualquier servicio compatible con /audio/transcriptions. «Apagado»: el agente pide que escriban o pasa el chat a tu equipo."
+                },
+                "transcription_local_model": {
+                    "label": "Modelo de voz en este servidor",
+                    "help": "«base» es rápido y pide unos 400 MB de memoria; «small» entiende mejor el español con ruido y pide cerca de 1 GB. La primera vez se descarga (150 o 480 MB)."
+                },
+                "transcription_api_url": {
+                    "label": "URL del servicio de transcripción",
+                    "help": "La dirección base, sin /audio/transcriptions al final (por ejemplo, https://api.proveedor.com/v1). Solo https.",
+                    "where": "En la documentación de tu proveedor, la «URL base» de su API compatible con OpenAI."
+                },
+                "transcription_api_key": {
+                    "label": "Clave del servicio de transcripción",
+                    "help": "Se manda como «Authorization: Bearer». El proveedor recibe el audio: nómbralo como encargado en tu aviso de privacidad.",
+                    "where": "En el panel de tu proveedor, en la sección de claves de API."
+                },
+                "transcription_api_model": {
+                    "label": "Modelo del servicio",
+                    "help": "El nombre que pide tu proveedor (por ejemplo, whisper-1). Vacío: whisper-1."
+                },
+                "media_vision": {
+                    "label": "La IA mira fotos y PDF",
+                    "help": "El agente sabe qué hay en una foto o un PDF del chat y lee lo visible de un comprobante de pago (sin confirmarlo nunca). Usa el modelo rápido; cada imagen cuesta como un mensaje corto."
+                },
+                "voice_max_seconds": {
+                    "label": "Duración máxima de una nota de voz (segundos)",
+                    "help": "Una nota más larga no se transcribe: el agente pide que la resuman por escrito."
+                },
+                "media_daily_limit": {
+                    "label": "Tope diario por negocio",
+                    "help": "Cuántas notas de voz y cuántas fotos o PDF entiende la IA por espacio de trabajo al día, de cada cosa. Lo que pase del tope queda sin texto. 0: sin tope."
+                },
+                "feature_media_vision_model": {
+                    "label": "Modelo: Fotos y PDF del chat",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_media_vision_effort": {
+                    "label": "Esfuerzo: Fotos y PDF del chat",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
             "security": {
@@ -521,6 +563,17 @@
                     "starttls": "STARTTLS (puerto 587)",
                     "ssl": "SSL/TLS (puerto 465)",
                     "none": "Sin cifrado"
+                }
+            },
+            "ai": {
+                "transcription_provider": {
+                    "off": "Apagado",
+                    "local": "En este servidor (sin costo)",
+                    "api": "Servicio externo"
+                },
+                "transcription_local_model": {
+                    "base": "base (rápido, ~400 MB de memoria)",
+                    "small": "small (más preciso, ~1 GB de memoria)"
                 }
             }
         },
@@ -851,6 +904,10 @@
                 "agent_knowledge_check": {
                     "name": "Revisión de choques del agente",
                     "help": "Antes de guardar algo que le enseñas, revisa si choca o repite algo que ya sabe."
+                },
+                "media_vision": {
+                    "name": "Fotos y PDF del chat",
+                    "help": "Describe lo que llega en una foto o un PDF y lee lo visible de un comprobante de pago."
                 }
             },
             "advanced": {
