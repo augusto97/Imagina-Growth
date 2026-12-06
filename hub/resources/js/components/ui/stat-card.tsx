@@ -136,12 +136,14 @@ export function StatCard({
                     </div>
                 )}
             </div>
-            {/* Siempre está, aunque vaya vacía: todas las tarjetas miden lo mismo y los esqueletos también (sin saltos). */}
-            <div className="igr:mt-1.5 igr:flex igr:min-h-5 igr:items-center igr:gap-x-1.5 igr:overflow-hidden igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground">
+            {/* Siempre está, aunque vaya vacía: todas las tarjetas miden lo mismo y los esqueletos también (sin saltos).
+                Si el cambio y «vs. periodo anterior» no caben en una línea (dos tarjetas por fila en el celular), el texto
+                baja a la siguiente en lugar de cortarse; en una tarjeta ancha siguen en la misma línea. */}
+            <div className="igr:mt-1.5 igr:flex igr:min-h-5 igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:gap-y-0.5 igr:text-caption igr:text-muted-foreground">
                 {changeLabel !== undefined && changeLabel !== null ? (
                     <span
                         className={cn(
-                            'igr:inline-flex igr:shrink-0 igr:items-center igr:gap-0.5 igr:rounded-full igr:px-1.5 igr:py-0.5 igr:font-medium igr:tabular-nums',
+                            'igr:inline-flex igr:shrink-0 igr:items-center igr:gap-0.5 igr:rounded-full igr:px-1.5 igr:py-0.5 igr:font-medium igr:whitespace-nowrap igr:tabular-nums',
                             toneOf === 'good' && 'igr:bg-success/10 igr:text-success',
                             toneOf === 'bad' && 'igr:bg-destructive/10 igr:text-destructive',
                             (toneOf === 'flat' || toneOf === null) && 'igr:bg-muted igr:text-muted-foreground',
@@ -151,8 +153,8 @@ export function StatCard({
                         {changeLabel}
                     </span>
                 ) : null}
-                {changeLabel !== undefined && changeLabel !== null && compareLabel ? <span className="igr:min-w-0 igr:truncate">{compareLabel}</span> : null}
-                {hint ? <span className="igr:min-w-0 igr:truncate">{hint}</span> : null}
+                {changeLabel !== undefined && changeLabel !== null && compareLabel ? <span className="igr:max-w-full igr:truncate" data-slot="stat-compare">{compareLabel}</span> : null}
+                {hint ? <span className="igr:max-w-full igr:truncate">{hint}</span> : null}
             </div>
         </Card>
     );
