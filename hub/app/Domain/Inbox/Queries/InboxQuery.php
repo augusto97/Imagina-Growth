@@ -220,10 +220,6 @@ final class InboxQuery
                     'transcript' => self::understood($payload['transcript'] ?? null, ['text', 'language', 'duration', 'provider']),
                     'vision' => self::understood($payload['vision'] ?? null, ['kind', 'description', 'receipt']),
                     'sell' => $sells[$m->id] ?? null,
-                    // Voz (0.24.0): la respuesta de la IA que salió como nota de voz (lo que dijo y cuánto dura) o, si la voz
-                    // falló, por qué salió por escrito.
-                    'voice' => $m->direction === 'out' ? self::voiceOf($payload['voice'] ?? null) : null,
-                    'voice_failed' => $m->direction === 'out' && is_string($payload['voice_failed'] ?? null) ? (string) $payload['voice_failed'] : null,
                     // El archivo se ve en el chat por `GET inbox/attachments/{id}` cuando ya está guardado (`ready`, 0.9.0).
                     'attachments' => ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
                         'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
@@ -348,26 +344,6 @@ final class InboxQuery
 
         return array_values(array_filter(array_map(fn ($r) => is_array($r) && is_string($r['id'] ?? null) && is_string($r['title'] ?? null)
             ? ['id' => $r['id'], 'title' => $r['title']] : null, array_slice($rows, 0, 5))));
-    }
-
-    /**
-     * La nota de voz con la que respondió la IA (`payload.voice`, docs/diseno/voz.md §3.3): lo que dijo, la voz y cuánto
-     * dura; nunca el texto que no se dijo.
-     *
-     * @return array{spoken: string, voice: string|null, seconds: float|null}|null
-     */
-    private static function voiceOf(mixed $voice): ?array
-    {
-        if (! is_array($voice)) {
-            return null;
-        }
-        $spoken = is_string($voice['spoken'] ?? null) && trim($voice['spoken']) !== '' ? $voice['spoken'] : (is_string($voice['text'] ?? null) ? $voice['text'] : '');
-
-        return [
-            'spoken' => $spoken,
-            'voice' => is_string($voice['voice'] ?? null) ? $voice['voice'] : null,
-            'seconds' => is_numeric($voice['seconds'] ?? null) ? round((float) $voice['seconds'], 1) : null,
-        ];
     }
 
     /**

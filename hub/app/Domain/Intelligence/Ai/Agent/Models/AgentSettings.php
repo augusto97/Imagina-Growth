@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Models;
 
-use App\Domain\Inbox\Understanding\Voice\VoiceRules;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Knowledge\Support\KnowledgeText;
@@ -42,7 +41,6 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $learning cómo aprende (0.12.0): mode (auto | review | off), memory y ask (0.13.0: te hace preguntas) (`learningRules()`)
  * @property array<string, mixed>|null $quality calidad medible (0.18.0): score_chats y test_before_publish (`qualityRules()`)
  * @property array<string, mixed>|null $review revisor en temas delicados (0.22.0, `reviewRules()`): entra en el borrador que se publica
- * @property array<string, mixed>|null $voice cómo usa la voz (0.24.0, `voiceRules()`): entra en el borrador que se publica
  * @property array<string, mixed>|null $draft el borrador sin publicar (0.17.0, `AgentConfig`): {settings: {campo: valor}, updated_by, updated_at}; la fila es lo publicado
  * @property int $max_steps
  * @property string|null $updated_by
@@ -127,7 +125,7 @@ class AgentSettings extends Model
     protected $keyType = 'string';
 
     protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'personality', 'avatar', 'instructions', 'instruction_sections', 'skills', 'policies', 'profile',
-        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'review', 'voice', 'updated_by'];
+        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'review', 'updated_by'];
 
     protected function casts(): array
     {
@@ -144,7 +142,6 @@ class AgentSettings extends Model
             'learning' => 'array',
             'quality' => 'array',
             'review' => 'array',
-            'voice' => 'array',
             'draft' => 'array',
             'discount_rules' => 'array',
             'max_steps' => 'integer',
@@ -314,16 +311,6 @@ class AgentSettings extends Model
             'hold_message' => (bool) ($r['hold_message'] ?? true),
             'hold_text' => $holdText !== '' ? mb_substr($holdText, 0, ReviewTopics::HOLD_TEXT_MAX) : null,
         ];
-    }
-
-    /**
-     * Cómo usa la voz (0.24.0, docs/diseno/voz.md §3.1): por defecto, nunca responde con voz ni pone «Escuchar» en la web.
-     *
-     * @return array{mode: string, voice: string, speed: float, also_text: string, web: string}
-     */
-    public function voiceRules(): array
-    {
-        return VoiceRules::normalize($this->getAttribute('voice'));
     }
 
     /**

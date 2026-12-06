@@ -4,18 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Http\Public;
 
-use App\Domain\Inbox\Understanding\Voice\SynthesizedAudio;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\WebChat\ChatToken;
 use App\Domain\Messaging\WebChat\WebChat;
 use App\Domain\Messaging\WebChat\WebChatAccounts;
-use App\Domain\Messaging\WebChat\WebChatVoice;
 use App\Domain\Onsite\Support\PublicSite;
 use App\Domain\Sites\Models\Site;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 
 /**
  * Chat de la web, navegador → hub (docs/diseno/chat-web.md §4): enviar, consultar y dejar el WhatsApp o el correo.
@@ -25,7 +22,7 @@ use Illuminate\Http\Response;
  */
 final class WebChatController
 {
-    public function __construct(private readonly PublicSite $sites, private readonly CurrentWorkspace $current, private readonly WebChat $chat, private readonly WebChatVoice $voice) {}
+    public function __construct(private readonly PublicSite $sites, private readonly CurrentWorkspace $current, private readonly WebChat $chat) {}
 
     /** POST /p/{publicKey}/chat/messages */
     public function send(Request $request, string $publicKey): JsonResponse
@@ -68,34 +65,6 @@ final class WebChatController
         return $body === null
             ? response()->json(['error' => 'chat_expired'], 401)->withHeaders($headers)
             : response()->json($body)->withHeaders($headers);
-    }
-
-    /**
-     * GET /p/{publicKey}/chat/messages/{messageId}/audio?t= (0.24.0, docs/diseno/voz.md §3.4): el audio de una respuesta
-     * de la IA de esa conversación, en `m4a`. Lo pide el navegador al tocar «🔊 Escuchar» (no hay CORS: lo carga `Audio`).
-     */
-    public function audio(Request $request, string $publicKey, string $messageId): Response|JsonResponse
-    {
-        [$site, $workspace] = $this->sites->resolve($publicKey) ?? [null, null];
-        if ($site === null || $workspace === null) {
-            return response()->json(['error' => 'unknown_site'], 404);
-        }
-        $headers = self::headers($request, $site);
-        $token = ChatToken::verify($site, $request->query('t'));
-        if (PublicSite::tooMany('chat_audio', $request, $token['aid'] ?? null, 60, 30)) {
-            return response()->json(['error' => 'rate_limited'], 429)->withHeaders($headers);
-        }
-        $conversation = self::conversation($site, $token);
-        if ($conversation === null) {
-            return response()->json(['error' => 'chat_expired'], 401)->withHeaders($headers);
-        }
-        [$status, $audio] = $this->current->run($workspace, fn () => $this->voice->audio($workspace, $conversation, $messageId));
-        if (! $audio instanceof SynthesizedAudio) {
-            return response()->json(['error' => $audio], $status)->withHeaders($headers);
-        }
-
-        return response($audio->bytes, 200, ['Content-Type' => $audio->mime, 'Content-Length' => (string) strlen($audio->bytes),
-            'X-Igr-Seconds' => (string) round($audio->seconds, 2)] + $headers)->header('Cache-Control', 'private, max-age='.(WebChatVoice::CACHE_HOURS * 3600));
     }
 
     /** POST /p/{publicKey}/chat/contact */

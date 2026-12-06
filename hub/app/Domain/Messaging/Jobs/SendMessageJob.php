@@ -216,7 +216,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
     /**
      * El archivo suelto del mensaje (encabezado de una plantilla compuesta como texto), o null.
      *
-     * @return array{type: string, url: string, filename?: string, voice?: bool}|null
+     * @return array{type: string, url: string}|null
      */
     private static function media(mixed $media): ?array
     {
@@ -224,7 +224,6 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return null;
         }
 
-        return ['type' => $media['type'], 'url' => $media['url']] + (is_string($media['filename'] ?? null) && $media['filename'] !== '' ? ['filename' => $media['filename']] : [])
-            + (($media['voice'] ?? false) === true ? ['voice' => true] : []);
+        return ['type' => $media['type'], 'url' => $media['url']] + (is_string($media['filename'] ?? null) && $media['filename'] !== '' ? ['filename' => $media['filename']] : []);
     }
 }

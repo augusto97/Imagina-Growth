@@ -15,7 +15,7 @@ import { attachmentView, dayKey, emptyBubbleLabel, eventLine, formatBytes, mapsU
 import { BUBBLE_CLASS, TEXT_CLASS, WALLPAPER_CLASS } from './PrefsDialog';
 import { useChatPrefs } from './prefs';
 import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, SharedContact, SharedLocation } from './types';
-import { MediaUnderstood, SellBadge, VoiceReplyNote } from './Understanding';
+import { MediaUnderstood, SellBadge } from './Understanding';
 
 /** Quién escribió un mensaje, para no repetirlo en cada burbuja seguida del mismo autor. */
 function authorKey(m: ChatMessage): string {
@@ -181,7 +181,6 @@ export function ChatMessages({ c, onSuggest, suggestingId }: { c: ConversationDe
                                         ) : null}
                                         {m.text ? <p className="igr:whitespace-pre-wrap igr:break-words">{m.text}</p> : null}
                                         <MediaUnderstood m={m} conversationId={c.id} />
-                                        <VoiceReplyNote m={m} />
                                         {m.direction === 'out' && m.sell ? <SellBadge sell={m.sell} /> : null}
                                         <p className="igr:mt-0.5 igr:flex igr:items-center igr:justify-end igr:gap-1 igr:text-[10px] igr:tabular-nums igr:opacity-60">
                                             {m.edited ? <span>{t('inbox.chat.edited')}</span> : null}

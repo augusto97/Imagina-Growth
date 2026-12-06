@@ -648,17 +648,6 @@
                 "empty": "no se entendió nada",
                 "unsupported": "ese tipo de archivo no se puede leer",
                 "off": "está apagado en la plataforma"
-            },
-            "voice": {
-                "replied": "La IA respondió con voz",
-                "said": "Lo que dijo:",
-                "failed": "No se pudo generar la voz: se envió por escrito",
-                "reasons": {
-                    "unavailable": "la voz no está disponible",
-                    "timeout": "tardó demasiado",
-                    "limit": "se acabó el cupo de voz de hoy",
-                    "error": "falló el servicio de voz"
-                }
             }
         },
         "sell": {

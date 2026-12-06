@@ -283,9 +283,6 @@ it('chat de la web (docs/diseno/chat-web.md §4): widgets.json, envío, consulta
         ->and($poll->json('status'))->toBe('open')->and($poll->json('typing'))->toBeFalse()->and($poll->json('poll_ms'))->toBeInt()
         ->and($poll->headers->get('Cache-Control'))->toContain('no-store');
     $this->getJson("/p/{$this->key}/chat/messages?t=basura")->assertStatus(401)->assertExactJson(['error' => 'chat_expired']);
-    // «🔊 Escuchar» (0.24.0): sin el botón encendido, 404 con el motivo; sin token, 401.
-    $this->get("/p/{$this->key}/chat/messages/{$sent->json('message.id')}/audio?t={$token}")->assertNotFound()->assertExactJson(['error' => 'voice_off']);
-    $this->get("/p/{$this->key}/chat/messages/{$sent->json('message.id')}/audio?t=basura")->assertStatus(401)->assertExactJson(['error' => 'chat_expired']);
 
     // §4.4 dejar WhatsApp o correo.
     $ok = contractPost($this, 'chat/contact', ['chat_token' => $token, 'aid' => 'aid-chat-000001', 'name' => 'Paola', 'email' => 'paola.chat@correo.co', 'phone' => '+573001112233',

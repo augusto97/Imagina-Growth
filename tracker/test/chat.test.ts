@@ -284,45 +284,6 @@ describe('chat de la web', () => {
         expect(links[0]?.getAttribute('rel')).toContain('noopener');
     });
 
-    it('«🔊 Escuchar» solo en las respuestas con audio: no suena sola y usa un solo Audio con el token del chat', async () => {
-        fakeTracker(true);
-        localStorage.setItem(KEY, JSON.stringify({ token: 'tok/1', cursor: null, unread: 0 }));
-        hubFetch({
-            '/chat/messages': () =>
-                poll(
-                    [
-                        { id: 'msg_1', from: 'visitor', text: '¿Cuánto cuesta?', at: '' },
-                        { id: 'msg_2', from: 'agent', name: 'Sofía', text: 'Cuesta $85.000.', at: '', audio: true },
-                        { id: 'msg_3', from: 'person', name: 'Ana', text: 'Te lo confirmo.', at: '' },
-                        { id: 'msg_4', from: 'agent', name: 'Sofía', text: 'Llega mañana.', at: '', audio: true },
-                    ],
-                    'msg_4',
-                ),
-        });
-        const made: { src: string; played: number }[] = [];
-        vi.stubGlobal(
-            'Audio',
-            vi.fn(function (this: { src: string; played: number; play: () => Promise<void> }) {
-                const a = { src: '', played: 0, play: () => ((a.played += 1), Promise.resolve()) };
-                made.push(a);
-                return a;
-            }),
-        );
-        const root = await mount();
-        await vi.advanceTimersByTimeAsync(0);
-        const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('.ls .m button'));
-        expect(buttons.map((b) => b.textContent)).toEqual(['🔊 Escuchar', '🔊 Escuchar']);
-        expect(buttons.every((b) => b.type === 'button')).toBe(true);
-        // Nada suena hasta que el visitante toca.
-        expect(made).toHaveLength(0);
-
-        buttons[0]?.click();
-        buttons[1]?.click();
-        expect(made).toHaveLength(1);
-        expect(made[0]?.played).toBe(2);
-        expect(made[0]?.src).toBe(BASE + 'chat/messages/msg_4/audio?t=tok%2F1');
-    });
-
     it('una persona toma el chat: su nombre en la cabecera y el aviso para dejar el WhatsApp o el correo', async () => {
         fakeTracker(true);
         document.cookie = '_igr_aid=aid-12345678; Path=/';

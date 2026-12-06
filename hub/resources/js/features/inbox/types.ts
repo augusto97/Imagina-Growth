@@ -140,10 +140,6 @@ export interface ChatMessage {
     vision?: MediaVision | null;
     /** Un enlace para comprar o pagar que salió por el chat (0.16.0): enviado, abierto o pagado. */
     sell?: SellInfo | null;
-    /** La IA respondió con una nota de voz (0.24.0): lo que dijo, la voz y cuánto dura. */
-    voice?: VoiceReply | null;
-    /** La voz no se pudo generar y la respuesta salió por escrito (0.24.0): el motivo (`SynthesisFailed::REASONS`). */
-    voice_failed?: string | null;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;
@@ -180,12 +176,6 @@ export interface MediaVision {
     kind?: VisionKind;
     description?: string;
     receipt?: ReceiptInfo | null;
-}
-
-export interface VoiceReply {
-    spoken: string;
-    voice: string | null;
-    seconds: number | null;
 }
 
 export interface SellInfo {

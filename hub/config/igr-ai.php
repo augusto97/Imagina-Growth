@@ -294,30 +294,6 @@ $config['media'] = [
 ];
 
 /*
- * Voz del agente (0.24.0, docs/diseno/voz.md §3.1): el agente responde con nota de voz a quien le manda una (si el
- * negocio lo enciende en el estudio). Se elige en Plataforma → Ajustes → IA → «Voz del agente».
- *
- * - `engine`: `local` (servicio de ML de este servidor, Piper en CPU, sin costo), `api` (un servicio compatible con
- *   `/audio/speech`: URL base, clave, modelo y sus voces separadas por comas) u `off`.
- * - `default`: la voz de la plataforma (la clave del catálogo del servicio o el nombre de la voz del proveedor).
- * - `max_chars`: una respuesta más larga sale solo por escrito; `daily_limit`: audios por espacio de trabajo y día.
- * - `timeout`: lo que se espera la voz dentro del turno antes de mandar el texto.
- */
-$config['voice'] = [
-    'engine' => env('IGR_AI_VOICE', 'local'),
-    'default' => env('IGR_AI_VOICE_DEFAULT', 'aldo'),
-    'api_url' => env('IGR_AI_VOICE_URL'),
-    'api_key' => env('IGR_AI_VOICE_KEY'),
-    'api_model' => env('IGR_AI_VOICE_MODEL', 'tts-1'),
-    'api_voices' => env('IGR_AI_VOICE_VOICES', ''),
-    'max_chars' => (int) env('IGR_AI_VOICE_MAX_CHARS', 600),
-    'daily_limit' => (int) env('IGR_AI_VOICE_DAILY_LIMIT', 300),
-    'timeout' => 20,
-    // «Escuchar» en el estudio: audios de muestra por persona y hora.
-    'preview_per_hour' => 30,
-];
-
-/*
  * Bandeja y perfil premium (0.19.0, inteligencia.md §6.16), las tres económicas y solo cuando alguien las pide o abre el
  * chat: «Mejorar» lo que escribe el equipo (`inbox_rewrite`: más cercano, más corto o corregido, sin cifras ni enlaces
  * nuevos), el resumen de dos líneas al abrir un chat largo o retomado (`inbox_recap`) y los datos del contacto que se

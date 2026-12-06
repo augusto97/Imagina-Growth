@@ -1,4 +1,4 @@
-# Servicio de predicciones, vectores de texto y voz de Imagina Growth (hub/CLAUDE.md §3, inteligencia.md §4.2–4.3 y §6.8).
+# Servicio de predicciones y de vectores de texto de Imagina Growth (hub/CLAUDE.md §3, inteligencia.md §4.2–4.3 y §6.8).
 # Se instala con uv: `uv sync --frozen` (en el servidor, `--no-dev`), a partir de uv.lock.
 [project]
 name = "imagina-growth-ml"
@@ -19,9 +19,6 @@ dependencies = [
     # nota de voz se podía leer («unsupported»). Fijo en la última que lo acepta; tests/test_transcribe.py lo revisa
     # decodificando una nota OGG/Opus de verdad (0.20.0).
     "av==18.1.1",
-    # Voz del agente (0.24.0): Piper en CPU con ONNX. Es GPL-3.0 (rama piper1-gpl): corre como programa aparte
-    # (`python -m piper`, app/speak.py), nunca se importa desde el código del servicio.
-    "piper-tts==1.9.0",
 ]
 
 [dependency-groups]

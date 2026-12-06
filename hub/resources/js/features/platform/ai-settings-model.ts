@@ -37,33 +37,11 @@ export function isAiModelField(key: string): boolean {
  * muestran: el modelo de voz solo con «En este servidor» y la URL, la clave y el modelo solo con «Servicio externo».
  */
 export function hiddenMediaField(key: string, fields: SettingField[], draft: Draft): boolean {
-    if (key.startsWith('voice_') && key !== 'voice_max_seconds') return hiddenVoiceField(key, fields, draft);
     if (!key.startsWith('transcription_') || key === 'transcription_provider') return false;
-    const provider = picked('transcription_provider', fields, draft, 'off');
+    const field = fields.find((f) => f.key === 'transcription_provider');
+    const picked = choice(field, draft);
+    const provider = picked !== '' ? picked : typeof field?.fallback === 'string' && field.fallback !== '' ? field.fallback : 'off';
     return key === 'transcription_local_model' ? provider !== 'local' : provider !== 'api';
-}
-
-/**
- * Voz del agente (0.24.0): con la voz apagada solo se ve el motor; los datos del servicio externo, solo con «Servicio
- * externo». La duración máxima de una nota (`voice_max_seconds`) es de la transcripción, no de la voz.
- */
-export function hiddenVoiceField(key: string, fields: SettingField[], draft: Draft): boolean {
-    if (key === 'voice_engine') return false;
-    const engine = voiceEngine(fields, draft);
-    if (engine === 'off') return true;
-    return key.startsWith('voice_api_') ? engine !== 'api' : false;
-}
-
-/** El motor de la voz con lo elegido sin guardar (si no, lo guardado o lo del servidor; de fábrica, «En este servidor»). */
-export function voiceEngine(fields: SettingField[], draft: Draft): string {
-    return picked('voice_engine', fields, draft, 'local');
-}
-
-function picked(key: string, fields: SettingField[], draft: Draft, fallback: string): string {
-    const field = fields.find((f) => f.key === key);
-    const value = choice(field, draft);
-    if (value !== '') return value;
-    return typeof field?.fallback === 'string' && field.fallback !== '' ? field.fallback : fallback;
 }
 
 /** Lo que muestra un selector: lo que la persona eligió sin guardar, si no lo guardado; '' = vacío (de fábrica o del grupo). */

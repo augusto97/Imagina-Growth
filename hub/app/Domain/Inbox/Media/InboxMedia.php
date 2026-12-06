@@ -66,18 +66,6 @@ final class InboxMedia
     }
 
     /**
-     * Guarda un archivo que genera la plataforma para enviarlo (la nota de voz del agente, 0.24.0) y devuelve la ruta,
-     * en `out/` como lo que sube el equipo: se envía con `publicUrl` y se borra con `purge`.
-     */
-    public static function putOutbound(string $workspaceId, string $bytes, ?string $mime): string
-    {
-        $path = 'inbox/'.$workspaceId.'/out/'.now()->format('Y/m').'/'.strtolower((string) Str::ulid()).self::extension($mime);
-        Storage::disk(self::DISK)->put($path, $bytes);
-
-        return $path;
-    }
-
-    /**
      * Sube un archivo para enviarlo desde un chat. Queda una hora a la espera del envío (`upload` → `pending`).
      *
      * @return array{id: string, name: string, kind: string, mime: string, size: int}

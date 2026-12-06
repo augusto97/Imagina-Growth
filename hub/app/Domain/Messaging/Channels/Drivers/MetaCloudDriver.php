@@ -94,8 +94,6 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 'link' => $message->media['url'],
                 'caption' => $type !== 'audio' && $caption !== '' ? mb_substr($caption, 0, 1024) : null,
                 'filename' => $type === 'document' ? ($message->media['filename'] ?? null) : null,
-                // Nota de voz (0.24.0): OGG/Opus con `voice` se ve como grabada en el momento.
-                'voice' => $type === 'audio' && ($message->media['voice'] ?? false) === true ? true : null,
             ], fn ($v) => $v !== null);
         } else {
             $body['type'] = 'text';

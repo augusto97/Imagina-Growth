@@ -164,38 +164,6 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     return parsed as T;
 }
 
-/**
- * Un POST que responde un archivo (el audio de «Probar la voz» o de «Escuchar»): el Blob si salió bien; si no, el mismo
- * `ApiError` que `apiRequest`, con el cuerpo JSON del motivo.
- */
-export async function postBlob(path: string, body?: unknown): Promise<Blob> {
-    let response: Response;
-    try {
-        response = await send(path, { method: 'POST', body });
-        if (response.status === 419) {
-            await ensureCsrf(true);
-            response = await send(path, { method: 'POST', body });
-        }
-    } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') {
-            throw error;
-        }
-        throw new ApiError(0, 'network', '', {}, null);
-    }
-    if (!response.ok) {
-        const text = await response.text();
-        let parsed: unknown;
-        try {
-            parsed = text !== '' ? JSON.parse(text) : null;
-        } catch {
-            parsed = text;
-        }
-        throw toApiError(response.status, parsed);
-    }
-
-    return response.blob();
-}
-
 export const api = {
     get: <T>(path: string, signal?: AbortSignal) => apiRequest<T>(path, { signal }),
     post: <T>(path: string, body?: unknown) => apiRequest<T>(path, { method: 'POST', body }),

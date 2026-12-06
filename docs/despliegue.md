@@ -502,15 +502,6 @@ porque reintenta cuando no está seguro. Con la RAM suficiente, `small` es la me
 Plataforma → Instalación dice si está listo (`media.transcription`). Con poca RAM conviene «Con un servicio externo» o
 dejarlo apagado.
 
-**Voz del agente en el servidor (0.24.0, docs/diseno/voz.md §3.5):** con «En este servidor» en Plataforma → Ajustes →
-IA → Voz del agente, `growth-ml` genera las notas de voz con Piper en CPU. Piper (`piper-tts`, GPL-3.0) llega con el
-mismo `uv sync --frozen` del ML y corre como programa aparte, sin el token del servicio. Cada voz se baja la primera vez
-que se usa (o con «Descargar» en esa misma pantalla) a `shared/models/piper` (`IGR_ML_MODELS_DIR`), de 63 a 77 MB por
-voz, verificada con su sha256; mientras baja, el agente responde por escrito. Genera de a una respuesta a la vez (~1 s
-por respuesta con la carga de la voz incluida); `IGR_ML_SPEAK_THREADS` fija los hilos y `IGR_ML_PIPER_SOURCE` cambia
-de dónde se bajan las voces (por defecto, `rhasspy/piper-voices` en Hugging Face, en una revisión fija). Plataforma →
-Instalación dice si está lista (`media.voice`). Con poca RAM o sin salida a Hugging Face, «Servicio externo» o apagada.
-
 **Python del ML:** `uv sync --frozen` usa el Python 3.12 de Ubuntu si cumple `requires-python`; si una versión
 necesitara otro, `uv` lo baja de GitHub (el servidor necesita salida a GitHub).
 

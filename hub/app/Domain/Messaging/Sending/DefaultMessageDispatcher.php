@@ -184,9 +184,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                 $file = $message->templateId === null && is_array($message->context['media'] ?? null) ? (array) $message->context['media'] : null;
                 if ($file !== null && is_string($file['type'] ?? null) && is_string($file['url'] ?? null) && $caps->sends($file['type'])
                     && self::sendableMedia(['type' => $file['type'], 'url' => $file['url']])) {
-                    $payload['media'] = ['type' => $file['type'], 'url' => $file['url']] + (is_string($file['filename'] ?? null) ? ['filename' => mb_substr($file['filename'], 0, 120)] : [])
-                        // La nota de voz del agente (0.24.0): WhatsApp la muestra como grabada en el momento.
-                        + ($file['type'] === 'audio' && ($file['voice'] ?? false) === true ? ['voice' => true] : []);
+                    $payload['media'] = ['type' => $file['type'], 'url' => $file['url']] + (is_string($file['filename'] ?? null) ? ['filename' => mb_substr($file['filename'], 0, 120)] : []);
                 }
                 // Messenger fuera de las 24 h: SendPolicy ya comprobó que lo escribe una persona y que no pasaron 7 días.
                 if ($message->channel === Channel::Messenger && $message->humanAgent && $contact !== null

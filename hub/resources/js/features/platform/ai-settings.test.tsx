@@ -7,7 +7,6 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/platform-settings.json';
 import { AiModelFields, AiTestPanel } from './AiSettings';
-import { VoicePanel, canInstall, voiceMegabytes } from './VoiceSettings';
 import {
     type AiFeatureInfo,
     type AiModelInfo,
@@ -15,14 +14,12 @@ import {
     effortsFor,
     factoryModel,
     hiddenMediaField,
-    hiddenVoiceField,
     isAiModelField,
     overridesCount,
     tierModel,
     usd,
-    voiceEngine,
 } from './ai-settings-model';
-import type { SettingField, SettingsSection, VoiceCatalogInfo, VoiceInfo } from './settings-api';
+import type { SettingField, SettingsSection } from './settings-api';
 import type { Draft } from './settings-model';
 
 const workspace = { id: 'ws_1', name: 'Café del Eje', locale: 'es-CO', currency: 'COP', abilities: [] } as unknown as Workspace;
@@ -151,49 +148,6 @@ describe('Plataforma → Ajustes → IA: lógica', () => {
         const saved = media.map((f) => (f.key === 'transcription_provider' ? { ...f, value: 'local', source: 'panel' as const } : f));
         expect(saved.filter((f) => !hiddenMediaField(f.key, saved, {})).map((f) => f.key)).toContain('transcription_local_model');
     });
-
-    it('voz del agente: con la voz apagada solo se ve el motor; el servicio externo, solo con «Servicio externo»', () => {
-        const voice = [
-            field('voice_engine', { fallback: 'local', source: 'server' }),
-            field('voice_default', { type: 'text' }),
-            field('voice_api_url', { type: 'url' }),
-            field('voice_api_key', { type: 'secret' }),
-            field('voice_api_model', { type: 'text' }),
-            field('voice_api_voices', { type: 'text' }),
-            field('voice_max_chars', { type: 'number' }),
-            field('voice_daily_limit', { type: 'number' }),
-            field('voice_max_seconds', { type: 'number' }),
-        ];
-        const visible = (draft: Draft) => voice.filter((f) => !hiddenMediaField(f.key, voice, draft)).map((f) => f.key);
-        expect(voiceEngine(voice, {})).toBe('local');
-        expect(visible({})).toEqual(['voice_engine', 'voice_default', 'voice_max_chars', 'voice_daily_limit', 'voice_max_seconds']);
-        expect(visible({ voice_engine: 'off' })).toEqual(['voice_engine', 'voice_max_seconds']);
-        expect(visible({ voice_engine: 'api' })).toEqual([
-            'voice_engine',
-            'voice_default',
-            'voice_api_url',
-            'voice_api_key',
-            'voice_api_model',
-            'voice_api_voices',
-            'voice_max_chars',
-            'voice_daily_limit',
-            'voice_max_seconds',
-        ]);
-        // Sin nada en el servidor ni en el panel, de fábrica es «En este servidor».
-        expect(voiceEngine([field('voice_engine')], {})).toBe('local');
-        expect(hiddenVoiceField('voice_engine', voice, { voice_engine: 'off' })).toBe(false);
-    });
-
-    it('voz del agente: qué voces se pueden descargar y cuánto pesan', () => {
-        const v = (state: VoiceInfo['state']): VoiceInfo => ({ key: 'aldo', name: 'Aldo', accent: 'MX', gender: 'male', state, installed: state === 'ready', size: 63_221_984, license: null, attribution: '' });
-        expect(canInstall('local', v('idle'))).toBe(true);
-        expect(canInstall('local', v('failed'))).toBe(true);
-        expect(canInstall('local', v('ready'))).toBe(false);
-        expect(canInstall('local', v('loading'))).toBe(false);
-        expect(canInstall('api', v('idle'))).toBe(false);
-        expect(voiceMegabytes(63_221_984)).toBe(63);
-        expect(voiceMegabytes(0)).toBe(0);
-    });
 });
 
 describe('Plataforma → Ajustes → IA: pantalla', () => {
@@ -250,62 +204,5 @@ describe('Plataforma → Ajustes → IA: pantalla', () => {
         fireEvent.click(screen.getByRole('button', { name: /Probar la IA/ }));
         await waitFor(() => expect(screen.getByText('La IA no respondió')).toBeTruthy());
         expect(screen.getByText('Anthropic no reconoce la clave.')).toBeTruthy();
-    });
-
-    it('«Voz del agente» muestra cada voz con su estado, la descarga y la prueba con audio o su motivo', async () => {
-        void i18n.changeLanguage('es-CO');
-        const catalog: VoiceCatalogInfo = {
-            engine: 'local',
-            state: 'ready',
-            error: null,
-            default: 'aldo',
-            voices: [
-                { key: 'aldo', name: 'Aldo', accent: 'MX', gender: 'male', state: 'ready', installed: true, size: 63_221_984, license: { model: 'MIT', data: 'Unlicense', base: 'CC0-1.0' }, attribution: '' },
-                { key: 'elena', name: 'Elena', accent: 'ES', gender: 'female', state: 'idle', installed: false, size: 76_753_841, license: null, attribution: '' },
-            ],
-        };
-        const fetchMock = vi
-            .fn()
-            .mockResolvedValueOnce(new Response(JSON.stringify({ voice: 'elena', state: 'loading' }), { status: 202, headers: { 'Content-Type': 'application/json' } }))
-            .mockResolvedValueOnce(new Response('audio', { status: 200, headers: { 'Content-Type': 'audio/mp4' } }))
-            .mockResolvedValueOnce(
-                new Response(JSON.stringify({ ok: false, reason: 'timeout', message: 'La voz tardó demasiado en generarse.', detail: 'HTTP 504' }), {
-                    status: 422,
-                    headers: { 'Content-Type': 'application/json' },
-                }),
-            );
-        vi.stubGlobal('fetch', fetchMock);
-        const created = vi.fn(() => 'blob:voz');
-        vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }));
-        document.cookie = 'XSRF-TOKEN=prueba';
-        render(wrap(<VoicePanel section={{ ...section(fields), info: { ...section(fields).info, voice: catalog } }} dirty={false} />));
-
-        expect(screen.getByText('Voz del agente: estado y prueba')).toBeTruthy();
-        expect(screen.getByText('México · Masculina · 63 MB · Licencia: Unlicense')).toBeTruthy();
-        expect(screen.getByText('Se descarga la primera vez que se usa')).toBeTruthy();
-        expect(screen.getByText('Por defecto')).toBeTruthy();
-
-        fireEvent.click(screen.getByRole('button', { name: /Descargar/ }));
-        await waitFor(() => expect(screen.getByText('Descarga iniciada: tarda unos minutos.')).toBeTruthy());
-        expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/api/platform/settings/ai/voices/elena/install');
-
-        fireEvent.change(screen.getByLabelText('Voz para probar'), { target: { value: 'elena' } });
-        fireEvent.click(screen.getByRole('button', { name: /Probar la voz/ }));
-        await waitFor(() => expect(screen.getByText('Se generó la voz Elena.')).toBeTruthy());
-        expect(created).toHaveBeenCalled();
-        const testCall = fetchMock.mock.calls.find((c) => String(c[0]).includes('/voice/test'));
-        expect(JSON.parse((testCall?.[1] as { body: string }).body)).toEqual({ voice: 'elena' });
-
-        fireEvent.click(screen.getByRole('button', { name: /Probar la voz/ }));
-        await waitFor(() => expect(screen.getByText('No se pudo generar la voz')).toBeTruthy());
-        expect(screen.getByText('La voz tardó demasiado en generarse.')).toBeTruthy();
-    });
-
-    it('«Voz del agente» apagada no ofrece probar', () => {
-        void i18n.changeLanguage('es-CO');
-        const off: VoiceCatalogInfo = { engine: 'off', state: 'off', error: null, default: '', voices: [] };
-        render(wrap(<VoicePanel section={{ ...section(fields), info: { ...section(fields).info, voice: off } }} dirty />));
-        expect(screen.getAllByText('Apagada')).toHaveLength(2);
-        expect(screen.queryByRole('button', { name: /Probar la voz/ })).toBeNull();
     });
 });

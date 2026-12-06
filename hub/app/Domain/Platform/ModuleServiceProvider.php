@@ -48,8 +48,6 @@ final class ModuleServiceProvider extends ServiceProvider
                     Route::post('settings/push/vapid', [PlatformSettingsController::class, 'vapid'])->middleware('throttle:6,1');
                     Route::post('settings/ses/setup', [PlatformSettingsController::class, 'sesSetup'])->middleware('throttle:6,1');
                     Route::post('settings/ai/test', [PlatformSettingsController::class, 'aiTest'])->middleware('throttle:6,1');
-                    Route::post('settings/ai/voice/test', [PlatformSettingsController::class, 'voiceTest'])->middleware('throttle:10,1');
-                    Route::post('settings/ai/voices/{key}/install', [PlatformSettingsController::class, 'voiceInstall'])->where('key', '[A-Za-z0-9._-]{1,40}')->middleware('throttle:10,1');
                     Route::put('settings/{section}', [PlatformSettingsController::class, 'update'])->middleware('throttle:60,1');
                     Route::get('holidays', [PlatformHolidaysController::class, 'index']);
                     Route::put('holidays/{country}/{date}', [PlatformHolidaysController::class, 'update']);

@@ -12,8 +12,7 @@ namespace App\Domain\Messaging\Channels\Data;
  * los drivers que no lo muestran mandan `text`, que ya trae las opciones.
  * `media` es un archivo suelto ({type: image|video|document|audio, url, filename?}) que va con
  * `text` como pie: el despachador solo lo pone si el proveedor lo manda (ChannelCapabilities). Los
- * archivos que manda el equipo desde la bandeja (0.9.0) llevan el nombre con el que los ve el cliente; la nota de voz
- * del agente (0.24.0) lleva `voice` (WhatsApp la muestra como grabada en el momento).
+ * archivos que manda el equipo desde la bandeja (0.9.0) llevan el nombre con el que los ve el cliente.
  */
 final class OutgoingMessage
 {
@@ -21,7 +20,7 @@ final class OutgoingMessage
      * @param  array<string, string>  $headers
      * @param  list<array<string, mixed>>  $waComponents
      * @param  array<string, mixed>|null  $interactive
-     * @param  array{type: string, url: string, filename?: string, voice?: bool}|null  $media
+     * @param  array{type: string, url: string, filename?: string}|null  $media
      */
     public function __construct(
         public readonly string $messageId,

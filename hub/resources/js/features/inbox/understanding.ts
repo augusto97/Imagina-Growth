@@ -6,7 +6,6 @@ import type { ChatMessage, ContactPanelData, MediaReason, MediaTranscript, Media
  * nota de voz y de una foto o un PDF (transcripción, lo que ve la IA, el comprobante sin verificar), cuándo se ofrece
  * volver a intentarlo, el estado de un enlace de pago, por qué la IA no respondió y qué se puede hacer, las fuentes de
  * una sugerencia y el carrito del encabezado. Los textos van en `inbox.understanding`, `inbox.sell` e `inbox.noReply`.
- * Desde la 0.24.0, también la respuesta de la IA en nota de voz (`voiceReplyView`, textos en `inbox.understanding.voice`).
  */
 
 /** Lo que el hub nunca volverá a intentar con el mismo archivo (`MediaUnderstanding::FINAL_REASONS`). */
@@ -128,31 +127,4 @@ export function headerCart(panel: ContactPanelData | undefined): ContactPanelDat
 /** Los pedidos pendientes de pago a los que se les puede mandar el enlace de pago de la tienda. */
 export function payableOrders(panel: ContactPanelData | undefined): ContactPanelData['orders'] {
     return (panel?.orders ?? []).filter((o) => o.can_pay === true);
-}
-
-/** Por qué la voz no salió y la respuesta fue por escrito (`SynthesisFailed::REASONS` del hub). */
-export const VOICE_FAIL_REASONS = ['unavailable', 'timeout', 'limit', 'error'] as const;
-export type VoiceFailReason = (typeof VOICE_FAIL_REASONS)[number];
-
-export type VoiceReplyView =
-    | { kind: 'voice'; spoken: string; preview: string; long: boolean; duration: string | null }
-    | { kind: 'failed'; reason: VoiceFailReason }
-    | null;
-
-/**
- * La respuesta de la IA en nota de voz (0.24.0, docs/diseno/voz.md §2): «La IA respondió con voz» con su duración y lo
- * que dijo, plegable; o, si la voz falló, la línea de que salió por escrito con el motivo. Solo en los salientes.
- */
-export function voiceReplyView(m: Pick<ChatMessage, 'direction' | 'voice' | 'voice_failed'>): VoiceReplyView {
-    if (m.direction !== 'out') return null;
-    if (m.voice) {
-        const spoken = m.voice.spoken.trim();
-        const preview = transcriptPreview(spoken);
-        return { kind: 'voice', spoken, preview, long: preview !== spoken, duration: durationLabel(m.voice.seconds ?? undefined) };
-    }
-    if (m.voice_failed) {
-        const reason = (VOICE_FAIL_REASONS as readonly string[]).includes(m.voice_failed) ? (m.voice_failed as VoiceFailReason) : 'error';
-        return { kind: 'failed', reason };
-    }
-    return null;
 }
