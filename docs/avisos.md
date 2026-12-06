@@ -48,6 +48,12 @@
   IA sigue en el chat)», «Un cliente dejó los datos de su pedido» o «Un cliente pide que lo contacten», con el resumen sin correos
   ni teléfonos) a quien atiende el chat o, sin dueño, a quienes ven todos los chats y eligieron «De todo el negocio», por los
   canales de Conversaciones; lleva al chat. Una vez por chat, motivo y día.
+- Resumen de cada mañana (0.15.0, grupo `daily_summary` de «Mis avisos», `Home\Support\DailySummary`): desde las 7:00 en la
+  hora del negocio, una vez al día (`igr:home:daily-summary` cada hora), a dueños y administradores, lo de las últimas 24
+  horas de las conversaciones: chats que atendió la IA, cuántos resolvió sola, ventas desde conversaciones y quién espera a
+  una persona, con el enlace al Inicio. Por correo (encendido de fábrica para dueños y administradores) o por WhatsApp
+  (plantilla de utilidad `team_alert`, si lo elige y tiene su número). Solo hechos calculados y sin datos de clientes; si no
+  pasó nada, no sale.
 
 ## 3. Correo transaccional de respaldo
 

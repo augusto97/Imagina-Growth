@@ -149,7 +149,7 @@ it('el panel muestra dinero, cambio, salud, hallazgos críticos y facturación p
 });
 
 /*
- * 0.15.0: ventas desde conversaciones (la métrica que guía, inteligencia.md §2.6): lo que cerró la IA, lo que cerró el
+ * 0.15.0: ventas desde conversaciones (la métrica que guía, inteligencia.md §1): lo que cerró la IA, lo que cerró el
  * equipo desde la bandeja y los clientes ganados que llegaron por un chat; cada venta una vez y con la misma regla.
  */
 it('las ventas desde conversaciones: la IA, el equipo y los leads ganados por chat, sin contar dos veces', function () {

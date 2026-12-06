@@ -32,7 +32,7 @@ use Illuminate\Support\Facades\DB;
  * La usan el panel de agencia, el reporte mensual y cualquier pantalla que
  * quiera el dinero generado.
  *
- * **Ventas desde conversaciones** (0.15.0, la métrica que guía, docs/estrategia.md §5 e inteligencia.md §2.6):
+ * **Ventas desde conversaciones** (0.15.0, la métrica que guía, docs/estrategia.md §5 e inteligencia.md §1):
  * `fromConversations` suma, con la misma regla de una sola vez por venta, las que explica un chat: el agente de IA
  * (`ai_agent`: armó el carrito en el chat y se pagó), el equipo desde la bandeja (`inbox`: el cliente tocó un enlace
  * de un mensaje de la bandeja dentro de la ventana de atribución, `attribution.click_days`) y, en servicios, los leads

@@ -27,6 +27,10 @@
 | Costo estimado de los mensajes | Σ lo que cobra cada proveedor según sus tarifas públicas: Meta por WhatsApp **entregado** (por país y categoría), SES por correo enviado y Twilio por SMS enviado; en USD al enviar y en la moneda del espacio de trabajo con la tasa del día de cada mensaje. Es una estimación: el cobro real es el de la factura de cada proveedor |
 | Retorno de los mensajes | ventas atribuidas a los mensajes ÷ su costo estimado (cuántas veces las ventas cubren lo que costó enviarlos); sin costo, no se calcula |
 | Costo por venta | costo estimado de los mensajes ÷ pedidos atribuidos a ellos |
+| **Ventas desde conversaciones** (0.15.0, la métrica que guía, estrategia.md §5) | Σ de las ventas pagadas del periodo que explica un chat, con la regla de `MoneyGenerated` (cada venta una sola vez y en el primer módulo del orden: afiliados → referidos → flujos → campañas → **agente de IA → bandeja** → …): **la IA** (armó el carrito en el chat y se pagó, `ai_agent_turns.cart_id`), **el equipo** (el cliente tocó un enlace de un mensaje de la bandeja dentro de la ventana de clic, `attribution.click_days`, 5 días por defecto) y, en servicios, **los leads ganados** que llegaron por WhatsApp, Messenger o Instagram (`leads.value_ws`). Una venta que ya explica una automatización o una campaña no cuenta aquí: sale en su estrategia. Se muestra junto a las ventas totales del periodo, con la ventana a la vista («Cómo lo contamos») (`MoneyGenerated::fromConversations`; las ventas que la forman, `listSales`) |
+| Chats atendidos por la IA | conversaciones en las que el agente respondió, sugirió una respuesta o pasó el chat a una persona en el periodo (`ai_agent_turns` sin las pruebas; `AgentPerformance::conversations`) |
+| Resueltos solos | chats atendidos por la IA que la IA no pasó a una persona en el periodo |
+| Tiempo ahorrado por la IA | respuestas que envió la IA × 1 minuto (`HomeConversations::MINUTES_PER_REPLY`); el supuesto se muestra con la cifra |
 
 **Contraentrega:** la venta se cuenta como «por confirmar» hasta que se cobra (ver `eventos.md` §5).
 
@@ -391,3 +395,29 @@ Lo que sabe el agente crece desde muchos lados (la ficha, la biblioteca, las res
 - **Te avisa y sigue atendiendo** («Cuándo te avisa y cuándo te pasa el chat», `handoff_rules.notify_sale`, prendido de fábrica): el agente tiene la herramienta `notify_team {what: sale|order_details|callback|other, summary}` para cuando el cliente **concreta algo** (decide comprar o contratar, deja los datos del pedido o la entrega, pide que lo contacten). A diferencia del traspaso (`handoff_to_human`, que apaga la IA en ese chat), el chat sigue con la IA y el equipo se entera para cerrar, despachar o llamar. `NotifyTeamFromChat` deja el resumen como nota del chat, el evento `team_notified` en su historia y el aviso `agent.notify` (grupo Conversaciones: a quien atiende el chat o, sin dueño, a quienes ven todo, `InboxAlerts::targets`), una vez por chat, motivo y día, sin correos ni teléfonos en el cuerpo. En la prueba del panel no avisa a nadie (el turno dice que habría avisado). Las tres formas, en el estudio: «Te avisa y sigue atendiendo» (`on_sale` apagado, `notify_sale` prendido), «Te pasa el chat» (`on_sale`) y «Sigue sola, sin avisarte» (los dos apagados). Lo que el agente no sabe, un cliente molesto o lo que pide una persona sigue pasando el chat como siempre.
 - **Datos:** `ai_agent_proposals` (`akp_`): tipo, impacto, título, por qué, pregunta y opciones (cifrados), referencias y sus huellas, estado (`pending`, `applied`, `dismissed`, `stale`), la opción elegida, origen (`ai` o `rules`) y quién la resolvió. Las resueltas se purgan a los 180 días (`igr:retention:purge`). API (todas con `manageInbox`): `GET agent/proposals?status=pending|resolved` (con `organize`, `reviewing`, `last_review_at`, `changed_since_review`, `counts` y `pending_by_kind`), `POST agent/proposals/review`, `POST agent/proposals/{id}/apply {option}`, `POST agent/proposals/{id}/dismiss` y `POST agent/knowledge/check`.
 - **Costo:** la revisión usa el modelo principal una vez al día como mucho y solo si algo cambió; la revisión de choques, el económico, solo cuando hay algo del mismo tema.
+
+### 6.12 La primera vez del agente: aprende de tu web y de tus chats (0.15.0)
+
+En el asistente de configuración, el paso «Tu agente aprende» (`docs/diseno/enfoque-v3.md` §5, modulos.md M23) propone
+lo que va a saber el agente para que el dueño no empiece con la página en blanco. **Nada se guarda sin su aprobación.**
+
+- **Qué lee** (`LearnAgentSetup`, función `agent_setup` del grupo principal, salida estructurada, `LearnAgentSetupJob`
+  en la cola `ai`, uno a la vez por espacio de trabajo): hasta 6 páginas de la web conectada (del sitemap, primero las
+  que por su dirección o su título hablan del negocio: nosotros, envíos, pagos, contacto, preguntas, horario,
+  devoluciones, servicios, precios, políticas; hasta 1.200 palabras cada una, con `WebFetcher` y `SafeHttp`) y hasta 30
+  intercambios de los chats de los últimos 180 días (la pregunta del cliente y la respuesta del negocio desde la
+  bandeja, la app de WhatsApp o el historial importado), sin correos, teléfonos ni nombres (`PiiScrubber`).
+- **Qué propone:** la ficha por tema (`about`, `offer`, `shipping`, `hours`, `contact`, `payment_methods`, `returns`),
+  hasta 12 preguntas frecuentes con su respuesta y su origen (la web o los chats) y hasta 6 cosas que todavía no sabe.
+- **Validación:** cada cifra de la propuesta debe estar en lo que leyó (`NumberValidator`); un texto con cifras que no
+  están, o con un correo o un teléfono que no sale de la web (el contacto del negocio), se descarta y ese tema queda
+  como pregunta. Las preguntas frecuentes repetidas o con datos personales se descartan. Lo que falte de los temas
+  principales también queda como pregunta (`onboarding.agent_ask.*`).
+- **Sin IA** (apagada, sin cupo, sin el agente en el plan o con falla del proveedor): responde `unavailable` o `failed`
+  con las preguntas de los temas que faltan; la pantalla deja llenar la ficha a mano.
+- **Guardar** (`ApplyAgentSetup`): lo que la persona aprobó y cambió va por las acciones de siempre: la ficha con
+  `SaveAgentProfile` (la misma de «Lo que sabe», con su tope de palabras), cada pregunta frecuente como fuente `faq` con
+  `SaveKnowledgeSource` (sin repetir y hasta el tope del plan) y lo que no sabe como preguntas de «Te pregunta»
+  (`ai_agent_questions`, `origin = setup`, §6.10), que siguen en «Por revisar».
+- **Costo:** una llamada del modelo principal cada vez que la persona pide «Aprender de mi negocio» (6 por minuto como
+  mucho); la propuesta vive un día en la caché, cifrada (`AgentSetupStatus`).

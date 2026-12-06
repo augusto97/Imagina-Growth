@@ -97,8 +97,9 @@ de la tienda».**
 ## 5. La métrica que guía
 
 **Ventas cerradas desde conversaciones en el mes** (dinero de los pedidos, citas y leads ganados que salen de un chat
-atendido por el agente o por el equipo, con la atribución que ya existe en `MoneyGenerated`; lo que falte para
-separar «desde conversaciones» se agrega en la 0.15.0).
+atendido por el agente o por el equipo, con la atribución que ya existe en `MoneyGenerated`). Desde la 0.15.0 la
+calcula `MoneyGenerated::fromConversations` (definición en [`inteligencia.md`](inteligencia.md) §1) y la muestra el
+Inicio junto a las ventas totales, partida en IA y equipo, con «Cómo lo contamos».
 
 Métricas de apoyo:
 
@@ -149,7 +150,7 @@ lo que salga ajusta las versiones siguientes.
 
 | Versión | Qué | Mueve |
 |---|---|---|
-| **0.15.0 — Enfoque** | Navegación en seis entradas con Conversaciones primero, lo que no se usa no aparece, Inicio centrado en conversaciones y dinero, primera experiencia de 10 minutos con «aprende de tus chats y de tu web» ([`diseno/enfoque-v3.md`](diseno/enfoque-v3.md)) | Activación, claridad |
+| **0.15.0 — Enfoque** (hecha) | Navegación en seis entradas con Conversaciones primero, lo que no se usa no aparece, Inicio centrado en conversaciones y dinero, primera experiencia de 10 minutos con «aprende de tus chats y de tu web» ([`diseno/enfoque-v3.md`](diseno/enfoque-v3.md)) | Activación, claridad |
 | **0.16.0 — Escucha, ve y cobra** | Notas de voz transcritas en todos los canales, imágenes (foto de producto y comprobante de pago: avisa al equipo, nunca confirma un pago solo), «instrucción para la IA» dentro de un chat y enlace de pago del pedido en el chat | Chats resueltos, ventas desde conversaciones |
 | **0.17.0 — Procedimientos** | Instrucciones generales más largas y por secciones, procedimientos por situación («cuando pidan una devolución…») que el agente abre solo cuando aplican, guías con condiciones (horario, canal, cliente nuevo o recurrente, llega de un anuncio), procedimientos redactados por la IA desde chats reales y **borrador y publicar** la configuración del agente con la lista de cambios (adelantado de la 0.18.0: Leadsales ya lo tiene) | Chats resueltos |
 | **0.18.0 — Calidad medible** | Casos de prueba y simulaciones antes de publicar, historial de versiones con «volver a esta versión», calificación automática de cada conversación con su motivo y temas agrupados con su tendencia | Confianza, chats resueltos |

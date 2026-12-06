@@ -1,5 +1,59 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-xx — Versión 0.15.0: Enfoque — Conversaciones primero, el Inicio que dice quién espera y cuánto vendieron los chats, y el agente atendiendo en 10 minutos
+
+Primera versión de la orientación de `estrategia.md`: la conversación que vende queda al centro de la interfaz
+(`docs/diseno/enfoque-v3.md`, ahora implementado). Ninguna URL cambia. La versión del producto (`VERSION`) se sube al
+publicar.
+
+- **Menú de seis entradas:** Inicio, Conversaciones, Clientes, Resultados, Estrategias y Configuración. Mensajes y En tu
+  web pasan a Estrategias como cuatro grupos (mensajes automáticos y campañas, captar contactos, vender más en tu web,
+  fidelizar y reputación); `/mensajes` y `/en-tu-web` llevan a la pestaña nueva «Herramientas» del catálogo, que muestra
+  todas con su para qué sirve, si están en uso y la estrategia que las usa.
+- **Lo que no se usa no aparece:** una herramienta sale en el menú solo si tiene algo, la usa una estrategia o la
+  persona la fijó con «Fijar en el menú» (por persona); la que acaba de aparecer lleva un punto de «nuevo». Todas siguen
+  en ⌘K, los atajos y su URL. `/api/me` responde `in_use` y `nav_pins` en lote (`NavTools`, `QueryBudgetTest`).
+- **Inicio centrado en conversaciones:** primero lo que frena ventas (WhatsApp caído, plantillas rechazadas, tope de IA),
+  «Mientras no estabas» (desde tu visita anterior) y «Tus conversaciones hoy» (quién espera a una persona con
+  «Atender», si el agente atiende y cómo, lo atendido y resuelto por la IA; en servicios, contactos y citas del día);
+  después «Tu agente necesita», «La primera semana de tu agente» y las **ventas desde conversaciones** del mes junto a
+  las totales, partidas en IA, equipo y leads ganados por chat, con «Cómo lo contamos», el embudo corto y el tiempo
+  ahorrado con su supuesto. El dinero generado, «Para hoy» y las estrategias (con la flecha frente al mes anterior)
+  siguen debajo. **Cada cifra se abre** con los chats o las ventas que la forman (`GET home/detail`). «Para hoy» se
+  descarta de un toque con su motivo por 30 días y el aviso trae «Deshacer».
+- **La métrica que guía**, calculada: `MoneyGenerated::fromConversations` (lo que cerró la IA, lo que cerró el equipo
+  desde la bandeja dentro de la ventana de clic y, en servicios, los leads ganados por chat; cada venta una sola vez),
+  definida en `inteligencia.md` §1.
+- **Resumen de cada mañana:** desde las 7:00 en la hora del negocio, a dueños y administradores, por correo (de fábrica)
+  o WhatsApp según «Mis avisos» → «Resumen de cada mañana» (`igr:home:daily-summary`, `avisos.md`).
+- **La primera vez termina con el agente atendiendo:** el asistente ordena los pasos por tipo de negocio (tienda: web
+  antes que WhatsApp; servicios: al revés; el historial va dentro de «Tu web») y suma **«Tu agente aprende»** (plantilla
+  del oficio —vendedor, recepcionista, asesor comercial o atención al cliente— y, con un botón, lee hasta 6 páginas de la
+  web y 30 intercambios de los chats sin datos de clientes y propone la ficha, preguntas frecuentes y lo que no sabe;
+  función de IA `agent_setup`, `inteligencia.md` §6.12; nada se guarda sin aprobar) y **«Pruébalo y elige cómo
+  atiende»** (preguntas de práctica con la respuesta real, «Así está bien» o «Yo lo diría así», cuándo responde y
+  «Dejarlo atendiendo»; con el número conectado, «Pruébalo desde tu celular»). No necesitan un canal: se hacen mientras
+  Meta conecta. Sin IA, sin el agente en el plan o sin permiso, cada paso lo explica y deja seguir.
+- **Bienvenida nueva:** «Atiende y vende por WhatsApp con IA» (servicios: «Responde, califica y agenda…»), con los
+  pilares en el orden nuevo.
+- **Premium transversal** (de `competencia-experiencia.md`; lo aplicado y lo que quedó para después, con sus números, en
+  `enfoque-v3.md` §9): «Deshacer» en lugar de confirmar (`toast.undoable`), esqueletos que solo salen si la carga pasa
+  de 200 ms (`Delayed`) y el atajo a la vista junto a la acción.
+- **La IA del panel** («Pregúntale a la IA») conoce el menú nuevo, el Inicio y la primera vez (`knowledge.md`) y puede
+  llevar a la pestaña «Herramientas» (`strategies_tools` en `pages.json`).
+- **Datos:** migraciones `2026_12_13_100100` (`onboarding_user_states.nav_pins`) y `2026_12_13_100200`
+  (`home_dismissals`; `home_seen_at` y `away_from`); `ai_agent_questions.origin` suma `setup` (`modelo-de-datos.md`).
+- **API:** `GET home/detail`, `POST|DELETE home/today/dismiss`, `PUT nav-pins`, `GET|POST onboarding/agent/learn`,
+  `POST onboarding/agent/apply` y `POST onboarding/agent/start`; `GET home`, `GET onboarding`, `GET strategies` y
+  `/api/me` suman campos (`modulos.md` M23).
+- **Textos:** es-CO, con los ejemplos de «Tu agente aprende» para México y Venezuela; `routeTexts` regenerado.
+- **Para después:** estrategias sugeridas según la sección (#13 de la investigación), el paso pendiente resaltado dentro
+  de la herramienta de una estrategia (#15), el QR y el chat de prueba en vivo en el último paso (#6 completo), 2
+  estrategias recomendadas en lugar de 3 (se decide con la validación) y el aviso en la app del menú nuevo.
+- Docs: `enfoque-v3.md` (implementado, «Cómo quedó» y §9), `rediseno-v2.md` (nota), `estrategia.md` §5 y §8,
+  `modulos.md` M11 y M23, `inteligencia.md` §1 y §6.12, `modelo-de-datos.md`, `avisos.md` y `hub/CLAUDE.md` §12, §14,
+  §15 y §20.
+
 ## 2026-12-06 — Orientación del producto: la conversación que vende al centro
 
 Solo documentación; no cambia el código ni la versión. Después de la 0.14.0 se decidió hacia dónde va el producto,

@@ -1,9 +1,13 @@
-# Enfoque v3: la conversación que vende al centro (propuesta para la 0.15.0)
+# Enfoque v3: la conversación que vende al centro (0.15.0)
 
 > Aplica la orientación de [`../estrategia.md`](../estrategia.md) a la interfaz. Reemplaza la arquitectura de
 > información de [`rediseno-v2.md`](rediseno-v2.md) §3 (ocho secciones) y la primera vez de §4; el sistema visual, el
 > diseño adaptable y el resto de ese documento siguen vigentes. Se valida con clientes en paralelo
 > ([`../validacion-clientes.md`](../validacion-clientes.md)) y se ajusta con lo que salga antes de cerrar la 0.15.0.
+>
+> **Estado: implementado en la 0.15.0** (diciembre de 2026). Lo que cambió respecto a la propuesta va marcado como
+> «Cómo quedó» en cada sección; lo de la investigación de competencia
+> ([`../competencia-experiencia.md`](../competencia-experiencia.md) §3) que entró y lo que quedó para después, en §9.
 
 ---
 
@@ -55,6 +59,13 @@ herramientas por para qué sirven:
 En el catálogo se agrega una pestaña **«Herramientas»** con todas, en uso o no, con su para qué sirve y la estrategia
 que la usa. Así nada queda escondido para quien lo busca.
 
+**Cómo quedó:** `NavItem.group` (`messages`, `capture`, `sell`, `loyalty`; nombres en `nav.groups.<grupo>`) arma la
+subnavegación de Estrategias en esos cuatro grupos. La pestaña es `estrategias?vista=herramientas&grupo=…`
+(`features/strategies/ToolsCatalog.tsx`): cada herramienta con su para qué sirve, si está en uso, la estrategia que la
+usa (`StrategyCatalog` responde `tools` por estrategia) y «Fijar en el menú». Las páginas de entrada de antes
+(`/mensajes` y `/en-tu-web`) llevan a esa pestaña con su grupo. La lista de herramientas es una sola para el hub y la
+SPA (`Workspaces\Support\NavTools::KEYS` y `tests/fixtures/nav/tools.json`; las dos pruebas la revisan).
+
 ---
 
 ## 3. Lo que no se usa no aparece
@@ -77,9 +88,19 @@ trabajo, en `Workspaces\Queries\WorkspaceFeatures`, sin una consulta por fila: `
 Conversaciones, Clientes, Resultados y Configuración no se esconden: son el centro y la base. Lo que no aplica al tipo
 de negocio ya se oculta hoy (`audience`).
 
+**Cómo quedó:** `NavTools::inUse` calcula, en lote para todos los espacios de trabajo de la persona, qué herramientas
+tienen algo y cuáles usa una estrategia activa o en pausa (`NavTools::BLOCK_TOOLS`: el bloque de cada estrategia →
+la herramienta; `FOLLOWS`: lo que sirve a otra, como Plantillas y el Copiloto con Automatizaciones o Campañas y el Calendario con Campañas). `/api/me` responde
+`workspace.in_use` y `workspace.nav_pins` (las mismas consultas con 1 o con 20 espacios: `QueryBudgetTest`).
+«Fijar en el menú» se guarda por persona en `onboarding_user_states.nav_pins` (`PUT nav-pins {keys}`,
+`Workspaces\Actions\SaveNavPins`, solo claves de `NavTools::KEYS`). La herramienta que se está viendo sale siempre en
+el menú aunque no se use, para no perder el lugar. El punto de «nuevo» se recuerda en el navegador por herramienta.
+
 ---
 
 ## 4. El Inicio
+
+### 4.1 Lo que se propuso
 
 En este orden:
 
@@ -94,6 +115,44 @@ En este orden:
 
 Sin un canal de conversación conectado, el primer bloque es «Conecta tu WhatsApp para que tu agente empiece a
 atender», con el botón al asistente.
+
+### 4.2 Cómo quedó
+
+`GET home` (`HomeOverview` + `Home\Queries\HomeConversations`, consultas en lote) y `features/home`. En el escritorio y
+en el celular, el mismo orden:
+
+1. **Lo que frena ventas** (`alerts`): WhatsApp desconectado, plantillas rechazadas o el tope de IA alcanzado, con el
+   botón para resolverlo. No aparece si no hay nada.
+2. **«Mientras no estabas»** (`away`): lo que atendió la IA, lo que resolvió sola, las ventas desde chats y quién
+   espera, desde la visita anterior de la persona (`onboarding_user_states.away_from`: cuenta desde la visita anterior
+   si pasaron más de 30 minutos y hasta 7 días; recargar no lo reinicia). Solo si pasó algo.
+3. **Tus conversaciones hoy** (`ConversationsHero`): los tres que más llevan esperando a una persona con «Atender» (el
+   que pasó la IA, marcado), si el agente está atendiendo y en qué modo, lo que atendió y resolvió sola la IA hoy y,
+   en servicios, los contactos y las citas del día. «Abrir la bandeja» lleva su atajo (G B) a la vista. Sin canal de
+   conversación, la invitación a conectar WhatsApp (a quien no puede conectar, pedírselo al dueño).
+4. **Tu agente necesita** (`agent_needs`): cada parte de «Por revisar» (preguntas, propuestas para ordenar, reglas
+   nuevas y preguntas sin respuesta) con su número y el botón al estudio.
+5. **La primera semana de tu agente** (`first_week`): en un canal, la ficha que cubre los temas clave y 10 respuestas
+   revisadas («Así está bien» o corregida). Desaparece al completarse.
+6. **Ventas desde conversaciones** (`ConversationSales`): el total del mes junto a las ventas del negocio (con el
+   porcentaje), partido en lo que cerró la IA, lo que cerró el equipo y, en servicios, los clientes ganados por chat;
+   «Cómo lo contamos» dice la ventana de días y qué cuenta (inteligencia.md §1). Debajo, el embudo corto del mes
+   (chats → los atendió la IA → resolvió sola → compraron → dinero) y el tiempo que ahorró la IA con su supuesto a la
+   vista (1 minuto por respuesta).
+7. **El dinero que generó la plataforma**, **Para hoy** y **Tus estrategias** como antes, con dos cambios: «Para hoy»
+   se descarta de un toque con su motivo («Ya lo hice», «No aplica a mi negocio», «Más tarde»; 30 días,
+   `home_dismissals`) y el aviso trae «Deshacer» en lugar de preguntar; «Tus estrategias» van con la flecha del cambio
+   frente al mes anterior.
+
+**Cada cifra se abre** (`GET home/detail?metric=&period=`, `Home\Queries\HomeDetail`, hasta 100 filas): las de chats
+(`waiting`, `chats`, `attended`, `resolved_alone`) abren los chats, solo con la bandeja; las de dinero
+(`conversation_sales`, `ai_sales`, `team_sales`, `lead_sales`, `generated`) abren las ventas con quién las cerró, en
+una hoja lateral (`DetailSheet`), con el enlace a cada chat, pedido o lead.
+
+**El resumen de cada mañana** (`Home\Support\DailySummary`, `igr:home:daily-summary` cada hora): desde las 7:00 en la
+hora del negocio, una vez al día, lo mismo que «Mientras no estabas» de las últimas 24 horas a dueños y
+administradores, por correo (encendido de fábrica) o WhatsApp (`team_alert`) según «Mis avisos» → «Resumen de cada
+mañana» (`daily_summary`, avisos.md). Si no pasó nada, no sale.
 
 ---
 
@@ -129,6 +188,35 @@ historial → tus canales → estrategias → listo. Propuesta:
 **Meta:** el 70 % de quienes conectan WhatsApp termina con el agente atendiendo el mismo día; el trabajo del dueño
 (sin contar las esperas de Meta o de la importación) es de unos 10 minutos.
 
+**Cómo quedó:**
+- **El orden lo da el servidor** (`OnboardingState`): tienda (y los dos) negocio → web → WhatsApp → agente → pruébalo →
+  estrategias → listo; servicios, WhatsApp antes que la web. El historial ya no es un paso: su avance y lo que aprendió
+  van dentro de «Tu web» (`HistoryProgress`) y siguen en el Inicio; `?paso=history` abre «Tu web». Cada paso dice
+  «Paso N de M».
+- **«Tu agente aprende»** (`AgentStep`, `POST/GET onboarding/agent/learn`, `POST onboarding/agent/apply`): primero la
+  plantilla del oficio (`Onboarding\Support\AgentTemplates`: vendedor, recepcionista, asesor comercial o atención al
+  cliente; la recomendada por la vertical va marcada), que pone el tono, las habilidades y las instrucciones (solo si
+  no había escritas). «Aprender de mi negocio» encola `LearnAgentSetupJob` (cola `ai`, uno a la vez) →
+  `LearnAgentSetup` (función `agent_setup`, inteligencia.md §6.12): hasta 6 páginas del sitemap y 30 intercambios de
+  los chats de los últimos 180 días. La propuesta vive un día en la caché, cifrada (`AgentSetupStatus`), y la pantalla
+  la muestra editable: lo que sabe por tema (con «Propuesta» donde vino de la lectura; lo ya guardado manda), las
+  preguntas frecuentes con casillas y lo que todavía no sabe, con un campo para responder ya. `ApplyAgentSetup` guarda
+  solo lo aprobado (ficha con `SaveAgentProfile`, preguntas frecuentes con `SaveKnowledgeSource` sin repetir y hasta el
+  tope del plan, lo que no sabe como preguntas en «Por revisar»). **No necesita un canal conectado:** se puede hacer
+  mientras Meta termina de conectar.
+- **«Pruébalo y elige cómo atiende»** (`TryStep`): las preguntas de práctica del oficio (`onboarding.agent_practice`)
+  como chips y un campo propio, con la respuesta real del agente (`agent/sandbox`). Cada respuesta se marca «Así está
+  bien» o «Yo lo diría así» (queda como pregunta frecuente con `teach`). Cuándo responde: siempre (recomendado), si tu
+  equipo no responde en unos minutos o solo fuera de tu horario; «Dejarlo atendiendo» (`POST onboarding/agent/start
+  {when}`, `StartAgent`, auditoría `agent.started`). Con el número conectado, «Pruébalo desde tu celular» abre
+  `wa.me` con un saludo; sin canal, avisa que empieza a responder al conectar WhatsApp y lleva a ese paso.
+- **Sin IA, sin el agente en el plan o sin permiso,** cada paso lo explica (qué hace, por qué no está y a quién
+  pedírselo) y deja seguir; sin IA, la ficha se llena a mano y la usa igual en cuanto se encienda.
+- **Estrategias:** siguen siendo 3 recomendadas (`StrategyCatalog::recommended(…, 3)`), no 2: se deja así hasta ver
+  en la validación si la tercera se prende o se queda sin usar.
+- **La bienvenida** (`WelcomePage`) promete «Atiende y vende por WhatsApp con IA» (tienda) o «Responde, califica y
+  agenda por WhatsApp con IA» (servicios), con los pilares en el orden nuevo.
+
 ---
 
 ## 6. Textos
@@ -141,7 +229,10 @@ historial → tus canales → estrategias → listo. Propuesta:
 
 ---
 
-## 7. Cómo se implementa (0.15.0)
+## 7. Cómo se implementa (0.15.0) — hecho
+
+Todo lo de esta lista entró en la 0.15.0 (ver «Cómo quedó» en §2.1, §3, §4.2 y §5, y `hub/CLAUDE.md` §12, §14 y §20).
+El recorrido de Playwright en escritorio y en 390 px, claro y oscuro, quedó en las capturas del cierre (CHANGELOG).
 
 1. `components/layout/nav.ts`: `SECTIONS` con el orden y los grupos nuevos (un campo `group` en `NavItem` para la
    subnavegación de Estrategias), `itemInUse()` y sus pruebas; `locate()` sigue igual porque las rutas no cambian.
@@ -165,3 +256,37 @@ historial → tus canales → estrategias → listo. Propuesta:
   Estrategias.
 - ¿Las agencias necesitan ver todas las herramientas siempre? Si es así, «Fijar en el menú» puede venir activado para
   quien entra por la agencia.
+
+---
+
+## 9. Cómo se ve en la competencia (lo que entró en la 0.15.0)
+
+Contra la lista priorizada de [`../competencia-experiencia.md`](../competencia-experiencia.md) §3 (los números son los
+de esa tabla):
+
+| # | Recomendación | Cómo quedó |
+|---|---|---|
+| 1 | «Mientras no estabas» y el resumen de cada mañana | Bloque del Inicio desde la visita anterior y `daily_summary` por correo o WhatsApp a las 7:00 (§4.2) |
+| 2 | Toda cifra se abre | `GET home/detail`: chats o ventas de cada cifra del Inicio en una hoja lateral (§4.2) |
+| 3 | Embudo corto | Chats → los atendió la IA → resolvió sola → compraron → dinero, del mes (§4.2) |
+| 4 | El agente aprende y se prueba mientras Meta conecta | «Tu agente aprende» y la práctica no piden canal (§5) |
+| 5 | Práctica con «Así está bien» / «Yo lo diría así» | En «Pruébalo»; la corrección queda como pregunta frecuente (§5) |
+| 6 | Último paso con tu WhatsApp | «Pruébalo desde tu celular» con `wa.me` y un saludo; sin QR ni el chat entrando en vivo (para después) |
+| 7 | «La primera semana de tu agente» | En el Inicio: canal, ficha con los temas clave y 10 respuestas revisadas (§4.2) |
+| 8 | Ventas desde conversaciones junto a las totales, con «Cómo lo contamos» | `MoneyGenerated::fromConversations` y el bloque del Inicio (§4.2, inteligencia.md §1) |
+| 9 | IA frente a equipo y tiempo ahorrado | Partido en IA, equipo y leads; tiempo ahorrado con su supuesto a la vista (§4.2) |
+| 10 | Plantilla del agente por oficio | Vendedor, recepcionista, asesor comercial y atención al cliente, con la recomendada por vertical (§5) |
+| 11 | «Probar el agente» visible | En el asistente (paso propio); el estudio ya tenía «Pruébalo» y no se tocó (lo cambian las versiones del estudio) |
+| 12 | Descartar «Para hoy» con motivo, 30 días | De un toque, con «Deshacer» (§4.2) |
+| 14 | Estrategias con flecha frente al mes anterior | En «Tus estrategias» del Inicio |
+| 16 | Lo que frena ventas, arriba del Inicio | `alerts`: WhatsApp caído, plantillas rechazadas, tope de IA (§4.2) |
+| Transversal | «Deshacer» en lugar de confirmar; esqueletos con retraso; atajo a la vista | `toast.undoable` (descartar en «Para hoy»); `Delayed` (`components/ui/skeleton.tsx`: el esqueleto sale solo si la carga pasa de 200 ms) en el Inicio; el atajo junto a la acción (G B en «Abrir la bandeja») |
+
+**Para después:**
+- **#13 Estrategias sugeridas según la sección** (chats en Conversaciones, recompra en Clientes): necesita decidir qué
+  estrategia va en cada página de entrada sin repetir «Para hoy»; queda para la 0.16.0.
+- **#15 Paso pendiente resaltado dentro de la herramienta de una estrategia activada:** hoy lo pendiente se ve en la
+  hoja de la estrategia y en «Para hoy»; resaltarlo dentro de cada herramienta toca pantallas de otros módulos.
+- **#6 completo** (QR y el chat de prueba entrando en vivo): necesita el número conectado y el tiempo real en el
+  asistente.
+- De #17 en adelante son de la 0.16.0 a la 0.18.0 (bandeja, estudio y calidad).

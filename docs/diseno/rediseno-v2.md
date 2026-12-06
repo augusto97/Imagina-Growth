@@ -3,9 +3,12 @@
 > Documento rector del rediseño (versión 0.2.0). Todo cambio de interfaz de este lote sigue lo que dice aquí; si algo no
 > encaja, se cambia este documento en el mismo commit con el motivo. Complementa `hub/CLAUDE.md` §14.
 >
-> **Diciembre de 2026:** la arquitectura de información (§3) y la primera vez (§4) tienen una propuesta de reemplazo para
-> la 0.15.0 en [`enfoque-v3.md`](enfoque-v3.md), que aplica la orientación de [`../estrategia.md`](../estrategia.md). Hasta
-> que se implemente, la interfaz sigue lo que dice aquí.
+> **Desde la 0.15.0 (diciembre de 2026):** la arquitectura de información (§3: ahora seis secciones, con Mensajes y En
+> tu web como grupos de Estrategias), la primera vez (§4: el agente atendiendo en 10 minutos) y el orden del Inicio (§5:
+> primero las conversaciones) siguen [`enfoque-v3.md`](enfoque-v3.md), que aplica la orientación de
+> [`../estrategia.md`](../estrategia.md). Lo de §3, §4 y §5 que aquel documento no cambia (bloqueos que enseñan,
+> páginas de entrada, URL, el dinero generado, «Para hoy», las estrategias) y el resto de este documento siguen
+> vigentes.
 
 ## 1. Diagnóstico (noviembre 2026)
 
