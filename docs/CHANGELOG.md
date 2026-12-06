@@ -1,6 +1,6 @@
 # Historial de la especificación y de las fases
 
-## 2026-12-xx — Versión 0.17.0: procedimientos, instrucciones por secciones y cambios que se publican
+## 2026-12-06 — Versión 0.17.0: procedimientos, instrucciones por secciones y cambios que se publican
 
 Se instala con el botón de actualizar; con una migración (`2026_12_15_100100`: las columnas `instruction_sections` y
 `draft` en `ai_agent_settings` y las tablas nuevas `ai_agent_procedures` y `ai_agent_versions`) y sin cambios en el
