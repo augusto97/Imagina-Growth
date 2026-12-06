@@ -15,12 +15,14 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { speaksServices, stepOf } from '../flow';
 import { StepFrame } from '../StepFrame';
+import { HistoryProgress } from './HistoryProgress';
 import type { Onboarding } from '../types';
 
 /*
- * Paso 2 (docs/diseno/rediseno-v2.md §4.2 y §11.3): conectar la web con el plugin (descarga, código con «Copiar» y la
- * espera en vivo que celebra cuando el sitio se conecta, con lo que empieza a pasar). Para quien no tiene WordPress:
- * la página de contacto alojada de En tu web, publicada con un clic, con su enlace y su QR, y se sigue.
+ * «Tu web» (docs/diseno/rediseno-v2.md §4.2 y §11.3; enfoque-v3.md §5): conectar la web con el plugin (descarga, código
+ * con «Copiar» y la espera en vivo que celebra cuando el sitio se conecta, con lo que empieza a pasar y el avance del
+ * historial, que ya no es un paso aparte). Para quien no tiene WordPress: la página de contacto alojada de En tu web,
+ * publicada con un clic, con su enlace y su QR, y se sigue.
  */
 
 function Connected({ services }: { services: boolean }) {
@@ -29,7 +31,9 @@ function Connected({ services }: { services: boolean }) {
     return (
         <div className="igr-enter igr:rounded-2xl igr:border igr:border-success/25 igr:bg-success/6 igr:p-5 igr:text-center igr:sm:p-7" role="status">
             <Illustration name="celebration" className="igr:mx-auto igr:w-40" />
-            <p className="igr:mt-3 igr:text-section igr:font-semibold igr:text-foreground">{t(services ? 'onboarding.wizard.connect.doneTitleWeb' : 'onboarding.wizard.connect.doneTitle')}</p>
+            <p className="igr:mt-3 igr:text-section igr:font-semibold igr:text-foreground">
+                {t(services ? 'onboarding.wizard.connect.doneTitleWeb' : 'onboarding.wizard.connect.doneTitle')}
+            </p>
             <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('onboarding.wizard.connect.doneBody')}</p>
             <ul className="igr:mx-auto igr:mt-5 igr:max-w-md igr:space-y-2 igr:text-left">
                 {(Array.isArray(items) ? (items as string[]) : []).map((item) => (
@@ -93,7 +97,8 @@ function NoWordPress({ base }: { base: string }) {
     const create = async () => {
         setError(null);
         try {
-            const draft = pages.data?.data.find((p) => p.status !== 'archived') ?? (await m.create.mutateAsync({ name: t('onboarding.wizard.connect.page.name'), title: workspace.name }));
+            const draft =
+                pages.data?.data.find((p) => p.status !== 'archived') ?? (await m.create.mutateAsync({ name: t('onboarding.wizard.connect.page.name'), title: workspace.name }));
             await m.publish.mutateAsync(draft.id);
             void pages.refetch();
         } catch (e) {
@@ -138,19 +143,7 @@ function NoWordPress({ base }: { base: string }) {
     );
 }
 
-export function ConnectStep({
-    state,
-    base,
-    onBack,
-    onNext,
-    busy,
-}: {
-    state: Onboarding;
-    base: string;
-    onBack: () => void;
-    onNext: () => void;
-    busy: boolean;
-}) {
+export function ConnectStep({ state, base, onBack, onNext, busy }: { state: Onboarding; base: string; onBack: () => void; onNext: () => void; busy: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const services = speaksServices(state.business_type ?? workspace.business_type);
@@ -169,6 +162,7 @@ export function ConnectStep({
 
     return (
         <StepFrame
+            state={state}
             step="connect"
             title={t(services ? 'onboarding.wizard.connect.titleWeb' : 'onboarding.wizard.connect.title')}
             description={t(services ? 'onboarding.wizard.connect.descriptionWeb' : 'onboarding.wizard.connect.description')}
@@ -179,7 +173,10 @@ export function ConnectStep({
             footerNote={connected ? undefined : t('onboarding.wizard.connect.footer')}
         >
             {connected ? (
-                <Connected services={services} />
+                <div className="igr:space-y-5">
+                    <Connected services={services} />
+                    <HistoryProgress state={state} base={base} />
+                </div>
             ) : (
                 <>
                     {canConnect ? (

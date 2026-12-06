@@ -1,0 +1,281 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Workspace } from '@/api/types';
+import { Toaster } from '@/components/ui/toaster';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { AgentStep } from './steps/AgentStep';
+import { TryStep } from './steps/TryStep';
+import type { AgentLearn, Onboarding, OnboardingStep } from './types';
+
+/* «Tu agente aprende» y «Pruébalo y elige cómo atiende» (0.15.0, docs/diseno/enfoque-v3.md §5). */
+
+// jsdom no desplaza: el chat de práctica baja a la última respuesta con scrollIntoView.
+Element.prototype.scrollIntoView = vi.fn();
+
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+});
+
+const workspace = {
+    id: 'ws_1',
+    name: 'Tienda Café',
+    slug: 'cafe',
+    account_id: 'acc_1',
+    country: 'CO',
+    timezone: 'America/Bogota',
+    currency: 'COP',
+    locale: 'es-CO',
+    settings: {},
+    status: 'active',
+    role: 'owner',
+    abilities: ['viewWorkspace', 'manageWorkspace', 'useInbox', 'manageInbox'],
+    requires_two_factor: false,
+    business_type: 'store',
+} as unknown as Workspace;
+
+const me = {
+    user: { id: 'usr_1', name: 'Ana Gómez', email: 'ana@cafe.co', locale: 'es-CO', two_factor_enabled: true, two_factor_pending: false, is_platform_admin: false },
+    workspaces: [workspace],
+    require_two_factor: false,
+};
+
+function onboarding(agent: Partial<Extract<OnboardingStep, { key: 'agent' }>> = {}, tryStep: Partial<Extract<OnboardingStep, { key: 'try' }>> = {}): Onboarding {
+    return {
+        status: 'in_progress',
+        business_type: 'store',
+        suggested_business_type: 'store',
+        vertical: 'store',
+        suggested_vertical: 'store',
+        verticals: [],
+        current_step: 'agent',
+        steps: [
+            { key: 'business', done: true },
+            { key: 'connect', done: true, site_id: 'st_1', pending: false, history: { done: true, status: 'completed', progress: 1, site_id: 'st_1' }, learned: null },
+            { key: 'channels', done: true, channels: { whatsapp: 'active', email: null } },
+            {
+                key: 'agent',
+                done: false,
+                available: true,
+                ai: true,
+                templates: [
+                    { key: 'seller', name: 'Vendedor', description: 'Responde y cierra ventas.', instructions: '', recommended: true },
+                    { key: 'support', name: 'Atención', description: 'Resuelve dudas.', instructions: '', recommended: false },
+                ],
+                profile_filled: 0,
+                faqs: 0,
+                learn: 'idle',
+                has_site: true,
+                ...agent,
+            },
+            {
+                key: 'try',
+                done: false,
+                available: true,
+                ai: true,
+                agent: { enabled: false, mode: 'off', when: 'always' },
+                practice: ['¿Qué medios de pago reciben?', '¿Hacen envíos a mi ciudad?'],
+                channel_connected: true,
+                whatsapp_number: '573001234567',
+                ...tryStep,
+            },
+            { key: 'strategies', done: false, active: [] },
+            { key: 'done', done: false },
+        ],
+        progress: { completed: 3, total: 6 },
+        welcome_seen: true,
+        skipped_at: null,
+        completed_at: null,
+        workspace: { name: 'Tienda Café', country: 'CO', currency: 'COP', timezone: 'America/Bogota' },
+        recommended: [],
+        timeline: [],
+    };
+}
+
+function json(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+function server(state: Onboarding, learn: AgentLearn) {
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    let current = learn;
+    vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+            const method = init?.method ?? 'GET';
+            calls.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+            if (url.includes('csrf-cookie')) return Promise.resolve(new Response(null, { status: 204 }));
+            if (url.includes('/onboarding/agent/learn')) {
+                if (method === 'POST') current = { status: 'running', started_at: '2026-12-06T14:00:00Z' };
+                return Promise.resolve(json({ learn: current }, method === 'POST' ? 202 : 200));
+            }
+            if (url.includes('/onboarding/agent/apply')) {
+                return Promise.resolve(json({ result: { template: 'seller', profile: 2, faqs: 1, questions: 1, skipped_faqs: 0 }, onboarding: state }));
+            }
+            if (url.includes('/onboarding/agent/start')) {
+                return Promise.resolve(json({ agent: { enabled: true, mode: 'auto', when: 'no_reply' }, onboarding: state }));
+            }
+            if (url.includes('/agent/knowledge')) {
+                return Promise.resolve(
+                    json({
+                        profile: { scope: null, sections: { hours: 'Lunes a sábado de 9 a 7' }, words: 5, max_words: 2000 },
+                        sources: [],
+                        usage: { sources: 0, words: 5, max_sources: 50, max_words: 20000 },
+                        gaps_open: 0,
+                        limits: { file_mb: 10, file_types: [], web_import_pages: 20, profile_words: 2000 },
+                        site_url: null,
+                        can_manage: true,
+                    }),
+                );
+            }
+            if (url.includes('/agent/sandbox')) {
+                return Promise.resolve(json({ id: 'trn_1', status: 'replied', reply: 'Recibimos tarjeta, PSE y Nequi.', handoff_reason: null, flagged: false, tool_calls: [], validation: {} }));
+            }
+            if (url.includes('/review') || url.includes('/teach')) return Promise.resolve(json({ id: 'trn_1', review_status: 'ok' }));
+            return Promise.resolve(json({}));
+        }),
+    );
+    return calls;
+}
+
+function wrap(node: ReactNode) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    return (
+        <QueryClientProvider client={client}>
+            <MemoryRouter initialEntries={['/w/ws_1/configurar']}>
+                <WorkspaceContext.Provider value={{ workspace, me }}>
+                    {node}
+                    <Toaster />
+                </WorkspaceContext.Provider>
+            </MemoryRouter>
+        </QueryClientProvider>
+    );
+}
+
+describe('Tu agente aprende', () => {
+    it('propone la ficha y las preguntas frecuentes, y guarda solo lo aprobado', async () => {
+        const state = onboarding();
+        const calls = server(state, {
+            status: 'ready',
+            profile: { about: 'Tostadores de café de especialidad en Manizales.', offer: 'Café en grano y molido desde $38.000.' },
+            faqs: [
+                { question: '¿Hacen envíos?', answer: 'Sí, a todo el país.', source: 'web' },
+                { question: '¿Venden al por mayor?', answer: 'Sí, desde 10 kilos.', source: 'chats' },
+            ],
+            questions: [
+                { text: '¿Qué medios de pago recibes?', key: 'payment_methods' },
+                { text: '¿Tienen descafeinado?', key: null },
+            ],
+            sources: { pages: 8, chats: 25 },
+        });
+        const onNext = vi.fn();
+        render(wrap(<AgentStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={onNext} busy={false} />));
+
+        // Paso 4 de 7, con la plantilla recomendada ya elegida y lo que leyó.
+        expect(screen.getByText('Paso 4 de 7')).toBeTruthy();
+        expect(screen.getByRole<HTMLInputElement>('radio', { name: /Vendedor/ }).checked).toBe(true);
+        expect(await screen.findByText(/Leyó 8 páginas y 25 conversaciones/)).toBeTruthy();
+        // La propuesta llena los temas vacíos; lo que ya sabía se conserva.
+        await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>(/Qué hace tu negocio/).value).toBe('Tostadores de café de especialidad en Manizales.'));
+        expect(screen.getByLabelText<HTMLTextAreaElement>(/Horario de atención/).value).toBe('Lunes a sábado de 9 a 7');
+
+        // Desmarca una pregunta frecuente y responde lo que no sabía.
+        await userEvent.click(screen.getByRole('checkbox', { name: /¿Venden al por mayor\?/ }));
+        await userEvent.type(screen.getByLabelText('¿Tienen descafeinado?'), 'Sí, en grano.');
+        await userEvent.click(screen.getByRole('button', { name: /Guardar y seguir/ }));
+
+        await waitFor(() => expect(onNext).toHaveBeenCalled());
+        const apply = calls.find((c) => c.url.includes('/agent/apply'));
+        expect(apply?.body).toEqual({
+            template: 'seller',
+            profile: { about: 'Tostadores de café de especialidad en Manizales.', offer: 'Café en grano y molido desde $38.000.' },
+            faqs: [
+                { question: '¿Hacen envíos?', answer: 'Sí, a todo el país.' },
+                { question: '¿Tienen descafeinado?', answer: 'Sí, en grano.' },
+            ],
+            questions: [{ text: '¿Qué medios de pago recibes?', key: 'payment_methods' }],
+        });
+        expect(await screen.findByText(/tu agente ya sabe 2 temas y 1 pregunta frecuente/)).toBeTruthy();
+    });
+
+    it('lee la web y los chats al pedirlo', async () => {
+        const state = onboarding();
+        const calls = server(state, { status: 'idle' });
+        render(wrap(<AgentStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} busy={false} />));
+        await userEvent.click(await screen.findByRole('button', { name: /Aprender de mi negocio/ }));
+        expect(await screen.findByText('Leyendo tu web y tus chats…')).toBeTruthy();
+        expect(calls.some((c) => c.url.includes('/onboarding/agent/learn') && c.method === 'POST')).toBe(true);
+    });
+
+    it('sin el agente en el plan lo explica y deja seguir', async () => {
+        const state = onboarding({ available: false, ai: undefined, templates: undefined });
+        const calls = server(state, { status: 'idle' });
+        const onNext = vi.fn();
+        render(wrap(<AgentStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={onNext} busy={false} />));
+        expect(screen.getByText('El agente con IA no está en tu plan')).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Ver planes' }).getAttribute('href')).toBe('/w/ws_1/facturacion');
+        await userEvent.click(screen.getByRole('button', { name: /Continuar/ }));
+        expect(onNext).toHaveBeenCalled();
+        expect(calls.some((c) => c.url.includes('/agent/'))).toBe(false);
+    });
+
+    it('sin IA pide lo básico a mano', () => {
+        const state = onboarding({ ai: false });
+        server(state, { status: 'idle' });
+        render(wrap(<AgentStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} busy={false} />));
+        expect(screen.getByText(/La IA no está encendida en tu cuenta todavía/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Aprender de mi negocio/ })).toBeNull();
+        expect(screen.getByLabelText(/Medios de pago/)).toBeTruthy();
+    });
+});
+
+describe('Pruébalo y elige cómo atiende', () => {
+    it('responde una pregunta de práctica, se aprueba y queda atendiendo', async () => {
+        const state = onboarding();
+        const calls = server(state, { status: 'idle' });
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} onGoTo={() => undefined} busy={false} />));
+
+        await userEvent.click(screen.getByRole('button', { name: '¿Qué medios de pago reciben?' }));
+        expect(await screen.findByText('Recibimos tarjeta, PSE y Nequi.')).toBeTruthy();
+        expect(calls.find((c) => c.url.includes('/agent/sandbox'))?.body).toEqual({ messages: [{ role: 'user', content: '¿Qué medios de pago reciben?' }] });
+
+        await userEvent.click(screen.getByRole('button', { name: /Así está bien/ }));
+        expect(await screen.findByText('Anotado: así responde.')).toBeTruthy();
+        expect(calls.some((c) => c.url.includes('/agent/turns/trn_1/review') && c.method === 'PUT')).toBe(true);
+
+        // Cuándo responde y el enlace para escribirle desde el celular.
+        expect(screen.getByRole('link', { name: /Abrir WhatsApp/ }).getAttribute('href')).toContain('https://wa.me/573001234567?text=');
+        await userEvent.click(screen.getByRole('radio', { name: /Si tu equipo no responde/ }));
+        await userEvent.click(screen.getByRole('button', { name: /Dejarlo atendiendo/ }));
+        await waitFor(() => expect(calls.find((c) => c.url.includes('/onboarding/agent/start'))?.body).toEqual({ when: 'no_reply' }));
+    });
+
+    it('«Yo lo diría así» enseña la respuesta para esa pregunta', async () => {
+        const state = onboarding();
+        const calls = server(state, { status: 'idle' });
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} onGoTo={() => undefined} busy={false} />));
+        await userEvent.type(screen.getByLabelText('Tu pregunta'), '¿Tienen tienda física?');
+        await userEvent.click(screen.getByRole('button', { name: 'Preguntar' }));
+        await userEvent.click(await screen.findByRole('button', { name: /Yo lo diría así/ }));
+        const field = screen.getByLabelText('Cómo lo dirías tú');
+        await userEvent.clear(field);
+        await userEvent.type(field, 'Sí, en Manizales, en la calle 23.');
+        await userEvent.click(screen.getByRole('button', { name: 'Enséñale' }));
+        expect(await screen.findByText('Listo: la próxima vez lo dice así.')).toBeTruthy();
+        expect(calls.find((c) => c.url.includes('/teach'))?.body).toEqual({ kind: 'faq', question: '¿Tienen tienda física?', answer: 'Sí, en Manizales, en la calle 23.' });
+    });
+
+    it('sin IA lo explica y deja seguir sin prenderlo', () => {
+        const state = onboarding({}, { ai: false });
+        server(state, { status: 'idle' });
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} onGoTo={() => undefined} busy={false} />));
+        expect(screen.getByText(/por ahora tu equipo responde desde la bandeja/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Dejarlo atendiendo/ })).toBeNull();
+        expect(screen.getByRole('button', { name: /Continuar/ })).toBeTruthy();
+    });
+});

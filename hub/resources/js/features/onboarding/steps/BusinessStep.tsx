@@ -61,6 +61,7 @@ export function BusinessStep({ state, save, busy }: { state: Onboarding; save: (
 
     return (
         <StepFrame
+            state={state}
             step="business"
             title={t('onboarding.wizard.business.title')}
             description={t('onboarding.wizard.business.description')}
@@ -104,7 +105,11 @@ export function BusinessStep({ state, save, busy }: { state: Onboarding; save: (
                                 tone="slate"
                                 title={v.name}
                                 description={v.examples}
-                                badge={v.key === state.suggested_vertical && state.vertical === null ? <Badge variant="brand">{t('onboarding.wizard.business.suggested')}</Badge> : undefined}
+                                badge={
+                                    v.key === state.suggested_vertical && state.vertical === null ? (
+                                        <Badge variant="brand">{t('onboarding.wizard.business.suggested')}</Badge>
+                                    ) : undefined
+                                }
                             />
                         ))}
                     </div>
@@ -118,7 +123,8 @@ export function BusinessStep({ state, save, busy }: { state: Onboarding; save: (
                             {t('onboarding.wizard.business.region')}
                         </h2>
                         <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">
-                            {t(`countries.${region.country}`, { defaultValue: region.country })} · {t(`currencies.${region.currency}`, { defaultValue: region.currency })} · {region.timezone.replace(/_/g, ' ')}
+                            {t(`countries.${region.country}`, { defaultValue: region.country })} · {t(`currencies.${region.currency}`, { defaultValue: region.currency })} ·{' '}
+                            {region.timezone.replace(/_/g, ' ')}
                         </p>
                     </div>
                     {!editRegion && workspace.abilities.includes('manageWorkspace') ? (

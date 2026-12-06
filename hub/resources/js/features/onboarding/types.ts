@@ -5,7 +5,8 @@ import type { BusinessType, StrategyDetail, StrategyKey, StrategyRequirement, St
 
 export type OnboardingStatus = 'not_started' | 'in_progress' | 'skipped' | 'completed';
 
-export type OnboardingStepKey = 'business' | 'connect' | 'history' | 'channels' | 'strategies' | 'done';
+/** El orden lo da el servidor (`steps`): una tienda conecta su web primero; un negocio de servicios, su WhatsApp. */
+export type OnboardingStepKey = 'business' | 'connect' | 'channels' | 'agent' | 'try' | 'strategies' | 'done';
 
 export type ImportStatus = 'queued' | 'running' | 'paused' | 'completed' | 'failed' | null;
 
@@ -17,17 +18,104 @@ interface StepBase<K extends OnboardingStepKey> {
 
 export type OnboardingStep =
     | StepBase<'business'>
-    | (StepBase<'connect'> & { site_id: string | null; pending: boolean })
-    | (StepBase<'history'> & {
-          status: ImportStatus;
-          progress: number | null;
+    | (StepBase<'connect'> & {
           site_id: string | null;
+          pending: boolean;
+          /** La importación del historial corre sola después de conectar (0.15.0: ya no es un paso aparte). */
+          history: HistoryImport;
           /** Lo que ya se aprendió mientras se importa (sin datos personales); null sin web conectada. */
-          learned: LearnedSoFar | null;
+          learned?: LearnedSoFar | null;
       })
     | (StepBase<'channels'> & { channels: { whatsapp: 'active' | 'down' | null; email: 'active' | 'down' | null } })
+    | (StepBase<'agent'> & AgentStepDetails)
+    | (StepBase<'try'> & TryStepDetails)
     | (StepBase<'strategies'> & { active: StrategyKey[] })
     | StepBase<'done'>;
+
+export interface HistoryImport {
+    done: boolean;
+    status: ImportStatus;
+    progress: number | null;
+    site_id: string | null;
+}
+
+/** «Tu agente aprende» (0.15.0, docs/diseno/enfoque-v3.md §5): sin el agente en el plan, solo `available: false`. */
+export interface AgentStepDetails {
+    available: boolean;
+    /** La IA responde en este espacio de trabajo (clave, encendido y tope del mes). */
+    ai?: boolean;
+    templates?: AgentTemplateOption[];
+    /** Temas de la ficha con texto y preguntas frecuentes guardadas. */
+    profile_filled?: number;
+    faqs?: number;
+    learn?: AgentLearnStatus;
+    has_site?: boolean;
+}
+
+/** «Pruébalo y elige cómo atiende» (0.15.0). */
+export interface TryStepDetails {
+    available: boolean;
+    ai?: boolean;
+    agent?: { enabled: boolean; mode: 'off' | 'assist' | 'auto'; when: AgentWhen };
+    /** Preguntas de ejemplo para practicar, según el tipo de negocio. */
+    practice?: string[];
+    /** Hay un canal de conversación (WhatsApp, Messenger o Instagram) conectado. */
+    channel_connected?: boolean;
+    /** El WhatsApp del negocio, solo dígitos, para escribirle desde el celular. */
+    whatsapp_number?: string | null;
+}
+
+export type AgentWhen = 'always' | 'no_reply' | 'out_of_hours';
+
+export interface AgentTemplateOption {
+    key: string;
+    name: string;
+    description: string;
+    instructions: string;
+    recommended: boolean;
+}
+
+export type AgentLearnStatus = 'idle' | 'running' | 'ready' | 'failed' | 'unavailable';
+
+export interface LearnedFaq {
+    question: string;
+    answer: string;
+    source: 'web' | 'chats';
+}
+
+export interface LearnedQuestion {
+    text: string;
+    /** El tema de la ficha que responde, o null si va como pregunta frecuente. */
+    key: string | null;
+}
+
+/** `GET/POST onboarding/agent/learn`: cómo va y, lista, la propuesta (nada se guarda hasta aprobarla). */
+export interface AgentLearn {
+    status: AgentLearnStatus;
+    reason?: string;
+    started_at?: string;
+    profile?: Record<string, string>;
+    faqs?: LearnedFaq[];
+    questions?: LearnedQuestion[];
+    sources?: { pages: number; chats: number };
+}
+
+export interface AgentApplyInput {
+    template?: string | null;
+    profile?: Record<string, string>;
+    faqs?: { question: string; answer: string }[];
+    questions?: { text: string; key?: string | null }[];
+}
+
+export interface AgentApplyResponse {
+    result: { template: string | null; profile: number; faqs: number; questions: number; skipped_faqs: number };
+    onboarding: Onboarding;
+}
+
+export interface AgentStartResponse {
+    agent: { enabled: boolean; mode: 'off' | 'assist' | 'auto'; when: AgentWhen };
+    onboarding: Onboarding;
+}
 
 /** Lo aprendido del historial: la tienda (clientes, pedidos, ventas y productos) y, para todos, personas y contactos. */
 export interface LearnedSoFar {

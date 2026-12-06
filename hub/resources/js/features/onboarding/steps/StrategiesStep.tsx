@@ -73,7 +73,13 @@ function Row({
                     <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{strategy.promise}</p>
                     {strategy.potential ? <p className="igr:mt-1.5 igr:text-caption igr:font-medium igr:text-foreground">{strategy.potential.summary}</p> : null}
                 </div>
-                <Switch id={id} checked={on || (checked && blocking.length === 0)} disabled={on || locked || disabled || blocking.length > 0} onCheckedChange={onChange} className="igr:mt-1" />
+                <Switch
+                    id={id}
+                    checked={on || (checked && blocking.length === 0)}
+                    disabled={on || locked || disabled || blocking.length > 0}
+                    onCheckedChange={onChange}
+                    className="igr:mt-1"
+                />
             </div>
             <div className="igr:mt-3 igr:sm:pl-12">
                 <button
@@ -156,15 +162,14 @@ export function StrategiesStep({
 
     return (
         <StepFrame
+            state={state}
             step="strategies"
             title={t('onboarding.wizard.strategies.title')}
             description={t('onboarding.wizard.strategies.description')}
             onBack={onBack}
             onNext={results !== null || toActivate.length === 0 || !canActivate ? onNext : run}
             nextLabel={
-                results !== null || toActivate.length === 0 || !canActivate
-                    ? t('onboarding.wizard.next')
-                    : t('onboarding.wizard.strategies.activate', { count: toActivate.length })
+                results !== null || toActivate.length === 0 || !canActivate ? t('onboarding.wizard.next') : t('onboarding.wizard.strategies.activate', { count: toActivate.length })
             }
             onLater={results === null && toActivate.length > 0 && canActivate ? onNext : undefined}
             laterLabel={t('onboarding.wizard.strategies.later')}

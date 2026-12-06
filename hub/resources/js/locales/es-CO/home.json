@@ -108,8 +108,9 @@
             "steps": {
                 "business": "cuéntanos de tu negocio",
                 "connect": "conecta tu web",
-                "history": "trae tu historial",
                 "channels": "conecta WhatsApp o tu correo",
+                "agent": "enséñale a tu agente",
+                "try": "prueba a tu agente y déjalo atendiendo",
                 "strategies": "prende tus primeras estrategias",
                 "done": "listo"
             }

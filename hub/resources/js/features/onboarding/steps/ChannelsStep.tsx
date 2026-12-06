@@ -100,6 +100,7 @@ export function ChannelsStep({ state, base, onBack, onNext, busy }: { state: Onb
 
     return (
         <StepFrame
+            state={state}
             step="channels"
             title={t('onboarding.wizard.channels.title')}
             description={t(services ? 'onboarding.wizard.channels.descriptionServices' : 'onboarding.wizard.channels.description')}

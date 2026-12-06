@@ -1,6 +1,6 @@
 import type { BusinessType, Vertical } from '@/features/strategies/types';
-import { STEP_ORDER } from './api';
-import type { Onboarding, OnboardingStep, OnboardingStepKey } from './types';
+import { stepOrder } from './api';
+import type { AgentApplyInput, AgentWhen, LearnedFaq, LearnedQuestion, Onboarding, OnboardingStep, OnboardingStepKey } from './types';
 
 /* Lógica pura del asistente y la bienvenida (docs/diseno/rediseno-v2.md §4 y §11.2), con pruebas en flow.test.ts. */
 
@@ -14,20 +14,23 @@ export function audienceOf(type: BusinessType | null | undefined): WelcomeAudien
     return type === 'store' || type === 'both' ? 'store' : 'neutral';
 }
 
-/** El paso que se abre: el de `?paso=` si existe, si no donde quedó el negocio. */
-export function initialStep(state: Pick<Onboarding, 'current_step'>, requested: string | null): OnboardingStepKey {
-    return requested !== null && (STEP_ORDER as readonly string[]).includes(requested) ? (requested as OnboardingStepKey) : state.current_step;
+/** El paso que se abre: el de `?paso=` si existe, si no donde quedó el negocio (`history` ya es parte de `connect`). */
+export function initialStep(state: Pick<Onboarding, 'current_step' | 'steps'>, requested: string | null): OnboardingStepKey {
+    const asked = requested === 'history' ? 'connect' : requested;
+    return asked !== null && (stepOrder(state) as string[]).includes(asked) ? (asked as OnboardingStepKey) : state.current_step;
 }
 
-export function previousStep(current: OnboardingStepKey): OnboardingStepKey | null {
-    const i = STEP_ORDER.indexOf(current);
-    return i > 0 ? (STEP_ORDER[i - 1] ?? null) : null;
+export function previousStep(state: Pick<Onboarding, 'steps'>, current: OnboardingStepKey): OnboardingStepKey | null {
+    const order = stepOrder(state);
+    const i = order.indexOf(current);
+    return i > 0 ? (order[i - 1] ?? null) : null;
 }
 
 /** Los pasos para la barra de arriba: los anteriores al que se ve, hechos; el que se ve, actual. */
-export function stepperStatuses(viewing: OnboardingStepKey): { key: OnboardingStepKey; status: 'done' | 'current' | 'todo' }[] {
-    const at = STEP_ORDER.indexOf(viewing);
-    return STEP_ORDER.map((key, i) => ({ key, status: i < at ? 'done' : i === at ? 'current' : 'todo' }));
+export function stepperStatuses(state: Pick<Onboarding, 'steps'>, viewing: OnboardingStepKey): { key: OnboardingStepKey; status: 'done' | 'current' | 'todo' }[] {
+    const order = stepOrder(state);
+    const at = order.indexOf(viewing);
+    return order.map((key, i) => ({ key, status: i < at ? 'done' : i === at ? 'current' : 'todo' }));
 }
 
 export function stepOf<K extends OnboardingStepKey>(state: Pick<Onboarding, 'steps'>, key: K): Extract<OnboardingStep, { key: K }> | undefined {
@@ -59,10 +62,85 @@ export function timelineText(text: string): string {
     return rest.charAt(0).toLocaleUpperCase('es') + rest.slice(1);
 }
 
+/** «Paso 2 de 7»: dónde está el paso en el orden de este negocio. */
+export function stepPosition(state: Pick<Onboarding, 'steps'>, key: OnboardingStepKey): { current: number; total: number } {
+    const order = stepOrder(state);
+    return { current: order.indexOf(key) + 1, total: order.length };
+}
+
+/** El enlace para escribirle al WhatsApp del negocio desde el celular (y ver al agente responder de verdad). */
+export function waMeLink(digits: string | null | undefined, text: string): string | null {
+    const clean = (digits ?? '').replace(/\D+/g, '');
+    return clean.length >= 8 ? `https://wa.me/${clean}?text=${encodeURIComponent(text)}` : null;
+}
+
 /** El paso del asistente que resuelve un requisito de una estrategia (conectar la web o un canal), o null. */
 export function stepForRequirement(key: string): OnboardingStepKey | null {
     if (key === 'site' || key === 'store') {
         return 'connect';
     }
     return key === 'channel' || key === 'email' || key === 'whatsapp' ? 'channels' : null;
+}
+
+// ── «Tu agente aprende» y «Pruébalo» (0.15.0) ──────────────────────────────
+
+/** Los temas de la ficha que se piden siempre (los mismos que cuenta «La primera semana» del Inicio). */
+export const CORE_TOPICS = {
+    store: ['about', 'offer', 'shipping', 'payment_methods', 'hours'],
+    services: ['about', 'offer', 'hours', 'contact', 'payment_methods'],
+} as const;
+
+const ALL_TOPICS = ['about', 'offer', 'shipping', 'hours', 'contact', 'payment_methods', 'returns', 'faq', 'other'];
+
+/** Los temas que se muestran: los básicos del negocio y, después, los que trajo la propuesta. */
+export function profileTopics(services: boolean, proposed: readonly string[]): string[] {
+    const core: readonly string[] = CORE_TOPICS[services ? 'services' : 'store'];
+    return [...core, ...ALL_TOPICS.filter((k) => !core.includes(k) && proposed.includes(k))];
+}
+
+export interface AgentDraft {
+    template: string | null;
+    /** Lo que hay en cada tema ahora. */
+    profile: Record<string, string>;
+    /** Lo que ya estaba guardado (para mandar solo lo que cambió). */
+    saved?: Record<string, string>;
+    faqs: readonly LearnedFaq[];
+    /** Las preguntas frecuentes desmarcadas, por su pregunta. */
+    faqOff: Record<string, boolean>;
+    /** Lo que no sabe, sin tema de la ficha (se responde aquí o queda para después). */
+    questions: readonly LearnedQuestion[];
+    /** Las respuestas escritas aquí, por la pregunta. */
+    answers: Record<string, string>;
+    /** Lo que no sabe de la ficha (de la propuesta): queda como pregunta si su tema sigue vacío. */
+    topicQuestions?: readonly LearnedQuestion[];
+}
+
+/** Lo que se guarda al aprobar: solo los temas que cambiaron, las preguntas marcadas y lo que queda por responder. */
+export function agentApplyPayload(draft: AgentDraft): AgentApplyInput {
+    const profile: Record<string, string> = {};
+    for (const [key, raw] of Object.entries(draft.profile)) {
+        const text = raw.trim();
+        if (text !== '' && text !== (draft.saved?.[key] ?? '').trim()) profile[key] = text;
+    }
+    const faqs = draft.faqs.filter((faq) => draft.faqOff[faq.question] !== true).map(({ question, answer }) => ({ question, answer }));
+    const questions: { text: string; key?: string | null }[] = [];
+    for (const q of draft.questions) {
+        const answer = (draft.answers[q.text] ?? '').trim();
+        if (answer !== '') faqs.push({ question: q.text, answer });
+        else questions.push({ text: q.text, key: null });
+    }
+    for (const q of draft.topicQuestions ?? []) {
+        if (q.key !== null && (draft.profile[q.key] ?? '').trim() === '' && (draft.saved?.[q.key] ?? '').trim() === '') questions.push({ text: q.text, key: q.key });
+    }
+    return {
+        ...(draft.template !== null ? { template: draft.template } : {}),
+        ...(Object.keys(profile).length > 0 ? { profile } : {}),
+        ...(faqs.length > 0 ? { faqs } : {}),
+        ...(questions.length > 0 ? { questions } : {}),
+    };
+}
+
+/** Cuándo responde: lo que ya tenía si estaba prendido; si no, siempre (lo que más ventas salva). */
+export function initialWhen(agent: { enabled: boolean; mode: string; when: AgentWhen } | undefined): AgentWhen {
+    return agent && agent.enabled && agent.mode !== 'off' ? agent.when : 'always';
 }

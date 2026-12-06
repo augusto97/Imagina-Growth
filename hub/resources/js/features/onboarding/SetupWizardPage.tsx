@@ -10,20 +10,23 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton, SkeletonText } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { nextStep, STEP_ORDER, useOnboarding, useUpdateOnboarding } from './api';
+import { nextStep, stepOrder, useOnboarding, useUpdateOnboarding } from './api';
 import { initialStep, previousStep, stepperStatuses } from './flow';
 import { OnboardingShell } from './OnboardingShell';
+import { AgentStep } from './steps/AgentStep';
 import { BusinessStep } from './steps/BusinessStep';
 import { ChannelsStep } from './steps/ChannelsStep';
 import { ConnectStep } from './steps/ConnectStep';
 import { DoneStep } from './steps/DoneStep';
-import { HistoryStep } from './steps/HistoryStep';
 import { StrategiesStep } from './steps/StrategiesStep';
+import { TryStep } from './steps/TryStep';
 import type { OnboardingStepKey, OnboardingUpdate } from './types';
 
 /*
- * El asistente de configuración a pantalla completa (docs/diseno/rediseno-v2.md §4.2): 6 pasos con su barra de
- * progreso; el estado vive en el servidor (`GET/PUT onboarding`), así se pausa («Seguir después») y se retoma donde
+ * El asistente de configuración a pantalla completa (docs/diseno/rediseno-v2.md §4.2; enfoque-v3.md §5): 7 pasos con
+ * su barra de progreso, en el orden que da el servidor según el negocio (una tienda conecta su web primero; un negocio
+ * de servicios, su WhatsApp) y con el agente atendiendo al final («Tu agente aprende» y «Pruébalo y elige cómo
+ * atiende»). El estado vive en el servidor (`GET/PUT onboarding`), así se pausa («Seguir después») y se retoma donde
  * quedó desde cualquier equipo. `?paso=connect` abre un paso directo (lo usan «Para hoy» y el Inicio). Para quien no
  * puede configurar el espacio de trabajo, el asistente dice a quién pedírselo.
  */
@@ -98,23 +101,23 @@ function Wizard({ base }: { base: string }) {
         update.mutate({ current_step: to });
     };
     const back = () => {
-        const prev = previousStep(step);
+        const prev = previousStep(state, step);
         if (prev) go(prev);
     };
-    const forward = () => go(nextStep(step));
+    const forward = () => go(nextStep(state, step));
     const finish = async () => {
         await update.mutateAsync({ action: 'complete' });
         void qc.invalidateQueries({ queryKey: keys.me });
         await navigate(base);
     };
     const busy = update.isPending;
-    const titles = STEP_ORDER.map((key) => t(`onboarding.wizard.steps.${key}`));
+    const titles = stepOrder(state).map((key) => t(`onboarding.wizard.steps.${key}`));
 
     return (
         <div className="igr:flex igr:min-h-full igr:flex-col">
             <div className="igr:border-b igr:bg-card/60">
                 <div className="igr:mx-auto igr:w-full igr:max-w-3xl igr:px-4 igr:py-3 igr:md:px-8 igr:md:py-4">
-                    <Stepper steps={stepperStatuses(step).map((s, i) => ({ ...s, title: titles[i] ?? s.key }))} />
+                    <Stepper steps={stepperStatuses(state, step).map((s, i) => ({ ...s, title: titles[i] ?? s.key }))} />
                 </div>
             </div>
             <div className="igr:flex igr:flex-1 igr:flex-col">
@@ -122,10 +125,12 @@ function Wizard({ base }: { base: string }) {
                     <BusinessStep state={state} save={save} busy={busy} />
                 ) : step === 'connect' ? (
                     <ConnectStep state={state} base={base} onBack={back} onNext={forward} busy={busy} />
-                ) : step === 'history' ? (
-                    <HistoryStep state={state} base={base} onBack={back} onNext={forward} busy={busy} />
                 ) : step === 'channels' ? (
                     <ChannelsStep state={state} base={base} onBack={back} onNext={forward} busy={busy} />
+                ) : step === 'agent' ? (
+                    <AgentStep state={state} base={base} onBack={back} onNext={forward} busy={busy} />
+                ) : step === 'try' ? (
+                    <TryStep state={state} base={base} onBack={back} onNext={forward} onGoTo={go} busy={busy} />
                 ) : step === 'strategies' ? (
                     <StrategiesStep state={state} base={base} onBack={back} onNext={forward} onGoTo={go} busy={busy} />
                 ) : (

@@ -7,7 +7,7 @@ import { StepFrame } from '../StepFrame';
 import type { Onboarding } from '../types';
 
 /*
- * Paso 6 (docs/diseno/rediseno-v2.md §4.2): «Listo». Lo que quedó configurado y lo que falta (sin culpa: se hace
+ * El último paso (docs/diseno/rediseno-v2.md §4.2): «Listo». Lo que quedó configurado y lo que falta (sin culpa: se hace
  * después desde el Inicio), y qué va a pasar ahora en una línea de tiempo (hoy, esta semana, este mes) que arma el
  * servidor según lo que quedó prendido. «Ir a mi Inicio» termina el asistente.
  */
@@ -16,12 +16,21 @@ const WHEN_ICON = { today: Sun, week: CalendarDays, month: CalendarRange } as co
 
 export function DoneStep({ state, onBack, onFinish, busy }: { state: Onboarding; onBack: () => void; onFinish: () => void; busy: boolean }) {
     const { t } = useTranslation();
-    const checks = (['business', 'connect', 'history', 'channels', 'strategies'] as const).map((key) => ({ key, done: stepOf(state, key)?.done === true }));
+    const checks = state.steps.filter((s) => s.key !== 'done').map((s) => ({ key: s.key, done: s.done }));
     const active = stepOf(state, 'strategies')?.active ?? [];
     const names = state.recommended.filter((s) => active.includes(s.key)).map((s) => s.name);
 
     return (
-        <StepFrame step="done" title={t('onboarding.wizard.done.title')} description={t('onboarding.wizard.done.description')} onBack={onBack} onNext={onFinish} nextLabel={t('onboarding.wizard.done.finish')} busy={busy}>
+        <StepFrame
+            state={state}
+            step="done"
+            title={t('onboarding.wizard.done.title')}
+            description={t('onboarding.wizard.done.description')}
+            onBack={onBack}
+            onNext={onFinish}
+            nextLabel={t('onboarding.wizard.done.finish')}
+            busy={busy}
+        >
             <div className="igr:grid igr:gap-6 igr:md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                 <div className="igr:rounded-2xl igr:border igr:bg-card igr:p-5">
                     <Illustration name="celebration" className="igr:mx-auto igr:w-36" />
@@ -54,10 +63,15 @@ export function DoneStep({ state, onBack, onFinish, busy }: { state: Onboarding;
                             const Icon = WHEN_ICON[item.when];
                             return (
                                 <li key={item.when} className="igr:relative">
-                                    <span aria-hidden className="igr:absolute igr:-left-[37px] igr:flex igr:size-7 igr:items-center igr:justify-center igr:rounded-full igr:border igr:bg-card igr:text-primary">
+                                    <span
+                                        aria-hidden
+                                        className="igr:absolute igr:-left-[37px] igr:flex igr:size-7 igr:items-center igr:justify-center igr:rounded-full igr:border igr:bg-card igr:text-primary"
+                                    >
                                         <Icon className="igr:size-3.5" />
                                     </span>
-                                    <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t(`onboarding.wizard.done.when.${item.when}`)}</p>
+                                    <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">
+                                        {t(`onboarding.wizard.done.when.${item.when}`)}
+                                    </p>
                                     <p className="igr:mt-1 igr:text-support igr:text-foreground">{timelineText(item.text)}</p>
                                 </li>
                             );

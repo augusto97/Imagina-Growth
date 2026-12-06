@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Coins, Rocket, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Coins, MessagesSquare, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -15,14 +15,15 @@ import { audienceOf, type WelcomeAudience } from './flow';
 import { OnboardingShell } from './OnboardingShell';
 
 /*
- * La bienvenida (docs/diseno/rediseno-v2.md §4.1): una sola pantalla con la promesa, los tres pilares con un ejemplo
+ * La bienvenida (docs/diseno/rediseno-v2.md §4.1; 0.15.0: la promesa de docs/estrategia.md §3.1): una sola pantalla con
+ * la promesa, los tres pilares en orden —atiende y vende, conoce a tus clientes, mira lo que ganaste— con un ejemplo
  * concreto cada uno (para tienda, para servicios o neutro si todavía no se sabe) y «Configurar en 10 minutos». Se ve
  * una vez por persona y espacio de trabajo (se marca al abrirla) y se vuelve a ver desde el menú de la persona.
  */
 
-const PILLARS: { key: 'know' | 'sell' | 'results'; icon: LucideIcon; tone: IconTone; illustration: IllustrationName }[] = [
+const PILLARS: { key: 'attend' | 'know' | 'results'; icon: LucideIcon; tone: IconTone; illustration: IllustrationName }[] = [
+    { key: 'attend', icon: MessagesSquare, tone: 'violet', illustration: 'conversations' },
     { key: 'know', icon: Users, tone: 'sky', illustration: 'customers' },
-    { key: 'sell', icon: Rocket, tone: 'violet', illustration: 'strategies' },
     { key: 'results', icon: Coins, tone: 'emerald', illustration: 'results' },
 ];
 
@@ -86,11 +87,15 @@ export function WelcomeContent({ base }: { base: string }) {
         <div className="igr:hero-surface igr:min-h-full">
             <div className="igr:mx-auto igr:w-full igr:max-w-6xl igr:px-4 igr:pt-10 igr:md:px-8 igr:md:py-14">
                 <div className="igr:mx-auto igr:max-w-3xl igr:text-center">
-                    <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-brand-soft-foreground igr:uppercase">{t('onboarding.intro.eyebrow', { name: workspace.name })}</p>
+                    <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-brand-soft-foreground igr:uppercase">
+                        {t('onboarding.intro.eyebrow', { name: workspace.name })}
+                    </p>
                     <h1 className="igr:mt-3 igr:text-[28px] igr:leading-9 igr:font-semibold igr:tracking-tight igr:text-foreground igr:sm:text-[36px] igr:sm:leading-[44px]">
                         {t(`onboarding.intro.promise.${audience}`)}
                     </h1>
-                    <p className="igr:mx-auto igr:mt-3 igr:max-w-2xl igr:text-body igr:text-muted-foreground igr:sm:text-[15px] igr:sm:leading-6">{t(`onboarding.intro.promiseBody.${audience}`)}</p>
+                    <p className="igr:mx-auto igr:mt-3 igr:max-w-2xl igr:text-body igr:text-muted-foreground igr:sm:text-[15px] igr:sm:leading-6">
+                        {t(`onboarding.intro.promiseBody.${audience}`)}
+                    </p>
                 </div>
 
                 <div className="igr:mt-10 igr:grid igr:gap-4 igr:md:grid-cols-3">
@@ -106,7 +111,9 @@ export function WelcomeContent({ base }: { base: string }) {
                             <>
                                 <Button asChild variant="brand" size="lg">
                                     <Link to={`${base}/configurar`}>
-                                        {onboarding.data?.status === 'in_progress' || onboarding.data?.status === 'skipped' ? t('onboarding.intro.resume') : t('onboarding.intro.cta')}
+                                        {onboarding.data?.status === 'in_progress' || onboarding.data?.status === 'skipped'
+                                            ? t('onboarding.intro.resume')
+                                            : t('onboarding.intro.cta')}
                                         <ArrowRight aria-hidden />
                                     </Link>
                                 </Button>

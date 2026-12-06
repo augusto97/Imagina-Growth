@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { nextStep, progressRatio, shouldOffer, summarizeActivation, waiting } from './api';
+import { nextStep, progressRatio, shouldOffer, stepOrder, summarizeActivation, waiting } from './api';
 import type { Onboarding, OnboardingStep } from './types';
 
 const steps = (overrides: Partial<Record<OnboardingStep['key'], Partial<OnboardingStep>>> = {}): OnboardingStep[] =>
     (
         [
             { key: 'business', done: false },
-            { key: 'connect', done: false, site_id: null, pending: false },
-            { key: 'history', done: false, status: null, progress: null, site_id: null, learned: null },
+            { key: 'connect', done: false, site_id: null, pending: false, history: { done: false, status: null, progress: null, site_id: null }, learned: null },
             { key: 'channels', done: false, channels: { whatsapp: null, email: null } },
+            { key: 'agent', done: false, available: true },
+            { key: 'try', done: false, available: true },
             { key: 'strategies', done: false, active: [] },
             { key: 'done', done: false },
         ] as OnboardingStep[]
@@ -27,14 +28,28 @@ describe('asistente de configuración', () => {
         expect(waiting(undefined)).toBe(false);
         expect(waiting(state())).toBe(false);
         expect(waiting(state({ current_step: 'connect' }))).toBe(true);
-        expect(waiting(state({ current_step: 'connect', steps: steps({ connect: { done: true } }) }))).toBe(false);
-        expect(waiting(state({ current_step: 'channels', steps: steps({ history: { status: 'running' } }) }))).toBe(true);
+        const imported = { done: true, history: { done: true, status: 'completed', progress: 1, site_id: 'st_1' } } as Partial<OnboardingStep>;
+        expect(waiting(state({ current_step: 'connect', steps: steps({ connect: imported }) }))).toBe(false);
+        const importing = { done: true, history: { done: false, status: 'running', progress: 0.4, site_id: 'st_1' } } as Partial<OnboardingStep>;
+        expect(waiting(state({ current_step: 'agent', steps: steps({ connect: importing }) }))).toBe(true);
+        // Recién conectada: espera a que la web empiece a mandar su historial (solo mientras se ve ese paso).
+        const fresh = { done: true, history: { done: false, status: null, progress: null, site_id: null } } as Partial<OnboardingStep>;
+        expect(waiting(state({ current_step: 'connect', steps: steps({ connect: fresh }) }))).toBe(true);
+        expect(waiting(state({ current_step: 'agent', steps: steps({ connect: fresh }) }))).toBe(false);
     });
 
-    it('avanza en orden y termina en «Listo»', () => {
-        expect(nextStep('business')).toBe('connect');
-        expect(nextStep('strategies')).toBe('done');
-        expect(nextStep('done')).toBe('done');
+    it('avanza en el orden que da el servidor y termina en «Listo»', () => {
+        const s = state();
+        expect(nextStep(s, 'business')).toBe('connect');
+        expect(nextStep(s, 'channels')).toBe('agent');
+        expect(nextStep(s, 'agent')).toBe('try');
+        expect(nextStep(s, 'try')).toBe('strategies');
+        expect(nextStep(s, 'done')).toBe('done');
+        // Servicios: WhatsApp antes que la web.
+        const services = state({ steps: [s.steps[0], s.steps[2], s.steps[1], ...s.steps.slice(3)] as OnboardingStep[] });
+        expect(stepOrder(services)).toEqual(['business', 'channels', 'connect', 'agent', 'try', 'strategies', 'done']);
+        expect(nextStep(services, 'business')).toBe('channels');
+        expect(nextStep(services, 'connect')).toBe('agent');
     });
 
     it('progreso y cuándo ofrecerlo', () => {

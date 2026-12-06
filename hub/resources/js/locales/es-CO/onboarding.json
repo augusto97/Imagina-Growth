@@ -8,34 +8,34 @@
         "intro": {
             "eyebrow": "Bienvenido a Imagina Growth · {{name}}",
             "promise": {
-                "store": "Imagina Growth vende más por ti",
-                "services": "Convierte más contactos en clientes",
-                "neutral": "Más clientes y más ventas, en automático"
+                "store": "Atiende y vende por WhatsApp con IA",
+                "services": "Responde, califica y agenda por WhatsApp con IA",
+                "neutral": "Atiende y vende por WhatsApp con IA"
             },
             "promiseBody": {
-                "store": "Conecta tu tienda y la plataforma recupera carritos, trae de vuelta a tus clientes, responde por WhatsApp y te muestra cada mes cuánto dinero generó.",
-                "services": "Responde al instante, haz seguimiento sin olvidar a nadie y agenda citas solo. Cada mes ves cuántos clientes y cuánto dinero te trajo la plataforma.",
-                "neutral": "Conecta tu web y la plataforma conoce a tus clientes, les escribe en el momento justo y te muestra cada mes cuánto dinero generó."
+                "store": "Tu agente conoce a cada cliente (qué compró, qué dejó en el carrito, sus puntos), recupera ventas solo y cada mes te muestra cuánto vendió.",
+                "services": "Responde al instante, haz seguimiento sin olvidar a nadie y mira cada mes cuántos clientes nuevos te trajo.",
+                "neutral": "Tu agente responde al instante con lo que sabe de tu negocio, conoce a cada cliente y cada mes te muestra cuánto vendió."
             },
             "pillars": {
+                "attend": {
+                    "title": "Atiende y vende",
+                    "feel": "Tu agente con IA responde al instante, a cualquier hora, y te pasa el chat cuando hace falta.",
+                    "store": "Alguien pregunta a las 11 de la noche si le llega mañana: tu agente le responde con tu stock real, le arma el pedido y lo cierra.",
+                    "services": "Alguien escribe a las 11 de la noche: la IA le responde al instante, le hace las preguntas y le agenda una cita.",
+                    "neutral": "Quien te escribe recibe la respuesta al instante, con tus precios y tu horario, y tu equipo atiende solo lo que hace falta."
+                },
                 "know": {
                     "title": "Conoce a tus clientes",
-                    "feel": "Quién te compra, quién se fue y quién está por volver, sin adivinar.",
+                    "feel": "Quién te compra, qué te preguntó y quién está por volver, en un solo lugar.",
                     "store": "Laura te compró 3 veces y lleva {{days}} días sin volver: está por irse y es buen momento para escribirle.",
                     "services": "Andrés pidió una cotización por WhatsApp hace 2 días y nadie le ha respondido: es el primero de tu lista de hoy.",
                     "neutral": "Ves a cada persona con todo lo que hizo en tu web y en tus mensajes, y quién está lista para comprar."
                 },
-                "sell": {
-                    "title": "Vende en automático",
-                    "feel": "Prendes estrategias y trabajan solas, respetando horarios y consentimiento.",
-                    "store": "Alguien deja {{cart}} en el carrito: a la hora le llega un WhatsApp con su carrito listo y termina la compra.",
-                    "services": "Alguien escribe a las 11 de la noche: la IA le responde al instante, le hace las preguntas y le agenda una cita.",
-                    "neutral": "Quien deja sus datos recibe la respuesta al instante y un seguimiento hasta que compra o agenda."
-                },
                 "results": {
                     "title": "Mira lo que ganaste",
-                    "feel": "Cada peso que generó la plataforma, explicado.",
-                    "store": "Este mes la plataforma generó {{month}}; la mayor parte, con carritos recuperados.",
+                    "feel": "Cuánto vendió tu agente y cuánto cada estrategia, con el detalle de cada venta.",
+                    "store": "Este mes tu agente cerró ventas por {{month}} en los chats; también ves lo que trajo cada estrategia.",
                     "services": "Este mes: 18 citas agendadas y {{won}} en servicios ganados gracias a las respuestas automáticas.",
                     "neutral": "Cada mes ves cuánto dinero generó la plataforma, estrategia por estrategia."
                 }
@@ -60,8 +60,9 @@
             "steps": {
                 "business": "Tu negocio",
                 "connect": "Tu web",
-                "history": "Tu historial",
-                "channels": "Tus canales",
+                "channels": "Tu WhatsApp",
+                "agent": "Tu agente",
+                "try": "Pruébalo",
                 "strategies": "Estrategias",
                 "done": "Listo"
             },
@@ -222,8 +223,9 @@
                 "checks": {
                     "business": "Tu negocio",
                     "connect": "Tu web conectada",
-                    "history": "Tu historial",
                     "channels": "WhatsApp o tu correo",
+                    "agent": "Lo que sabe tu agente",
+                    "try": "Tu agente atendiendo",
                     "strategies": "Tus primeras estrategias"
                 },
                 "ready": "listo",
@@ -236,6 +238,156 @@
                     "week": "Esta semana",
                     "month": "Este mes"
                 }
+            },
+            "agent": {
+                "title": "Tu agente aprende de tu negocio",
+                "description": "Lee tu web y tus chats y te propone lo que va a saber. Nada se guarda hasta que lo apruebes, y todo se puede cambiar.",
+                "template": {
+                    "legend": "¿Cómo atiende?",
+                    "recommended": "Recomendado"
+                },
+                "learn": {
+                    "title": "Que aprenda de tu web y tus chats",
+                    "body": "Lee las páginas de tu web y las conversaciones de los últimos meses, sin datos de tus clientes. Tarda menos de un minuto.",
+                    "bodyNoSite": "Lee las conversaciones de los últimos meses, sin datos de tus clientes. Si conectas tu web, también la lee.",
+                    "cta": "Aprender de mi negocio",
+                    "running": "Leyendo tu web y tus chats…",
+                    "runningHint": "Puedes ir llenando lo básico mientras tanto.",
+                    "again": "Leer otra vez",
+                    "found": "Leyó {{pages}} y {{chats}}. Revisa lo que propone.",
+                    "pages_one": "{{count}} página",
+                    "pages_other": "{{count}} páginas",
+                    "chats_one": "{{count}} conversación",
+                    "chats_other": "{{count}} conversaciones",
+                    "nothing": "No encontró nada que leer todavía. Llena lo básico aquí: con eso ya responde bien.",
+                    "failed": "No pudo leer tu negocio esta vez. Llena lo básico aquí o vuelve a intentarlo.",
+                    "unavailable": "La IA no está disponible en este momento. Llena lo básico aquí: tu agente lo usa igual."
+                },
+                "noAi": "La IA no está encendida en tu cuenta todavía. Llena lo básico aquí: lo usará tu agente en cuanto se encienda.",
+                "profile": {
+                    "title": "Lo que sabe de tu negocio",
+                    "hint": "Escríbelo como se lo dirías a un cliente. Lo que dejes vacío te lo pregunta después.",
+                    "proposed": "Propuesta"
+                },
+                "faqs": {
+                    "title": "Preguntas frecuentes que encontró",
+                    "hint": "Desmarca las que no quieras que use.",
+                    "web": "De tu web",
+                    "chats": "De tus chats"
+                },
+                "questions": {
+                    "title": "Lo que todavía no sabe",
+                    "hint": "Te lo pregunta después en «Por revisar». Si ya lo sabes, respóndelo aquí.",
+                    "answer": "Respuesta (opcional)"
+                },
+                "saved": "Listo: tu agente ya sabe {{topics}} y {{faqs}}.",
+                "savedTopics_one": "{{count}} tema",
+                "savedTopics_other": "{{count}} temas",
+                "savedFaqs_one": "{{count}} pregunta frecuente",
+                "savedFaqs_other": "{{count}} preguntas frecuentes",
+                "skippedFaqs_one": "{{count}} pregunta no cupo en tu plan.",
+                "skippedFaqs_other": "{{count}} preguntas no cupieron en tu plan.",
+                "saveAndNext": "Guardar y seguir",
+                "notInPlanTitle": "El agente con IA no está en tu plan",
+                "notInPlanBody": "Con él, cada chat recibe respuesta al instante con lo que sabe de tu negocio, y tu equipo atiende solo lo que hace falta. Puedes seguir configurando y sumarlo cuando quieras.",
+                "plans": "Ver planes",
+                "ask": "Pídele a quien administra la bandeja que le enseñe al agente. Tú puedes seguir con lo demás.",
+                "topics": {
+                    "store": {
+                        "about": "Qué hace tu negocio",
+                        "offer": "Qué vendes y desde qué precio",
+                        "shipping": "Envíos: a dónde, cuánto cuestan y cuánto tardan",
+                        "hours": "Horario de atención",
+                        "contact": "Dónde te encuentran",
+                        "payment_methods": "Medios de pago",
+                        "returns": "Cambios y devoluciones",
+                        "faq": "Otras preguntas frecuentes",
+                        "other": "Otras políticas"
+                    },
+                    "services": {
+                        "about": "Qué hace tu negocio",
+                        "offer": "Servicios: desde cuánto, qué incluyen y cuánto duran",
+                        "shipping": "Dónde atiendes (sedes, a domicilio, en línea)",
+                        "hours": "Horario de atención",
+                        "contact": "Dónde te encuentran",
+                        "payment_methods": "Medios de pago",
+                        "returns": "Cancelaciones y reprogramaciones",
+                        "faq": "Otras preguntas frecuentes",
+                        "other": "Otras políticas"
+                    }
+                },
+                "placeholders": {
+                    "about": "Ej.: Tienda de ropa deportiva en Medellín. Vendemos en línea y en nuestro local.",
+                    "offer": "Ej.: Tenis, licras y chaquetas. Los tenis, desde $189.900.",
+                    "shipping": "Ej.: Enviamos a todo el país. En Medellín llega en 1 día; al resto, de 2 a 4 días.",
+                    "hours": "Ej.: Lunes a sábado de 9 a. m. a 7 p. m.",
+                    "contact": "Ej.: Calle 10 # 43-20, Medellín. También atendemos a domicilio.",
+                    "payment_methods": "Ej.: Tarjeta, PSE, Nequi y contraentrega.",
+                    "returns": "Ej.: Cambios dentro de los 30 días con la etiqueta puesta.",
+                    "faq": "Ej.: ¿Tienen tallas grandes? Sí, hasta la XXL.",
+                    "other": "Ej.: Los pedidos se despachan al día siguiente hábil."
+                }
+            },
+            "try": {
+                "title": "Pruébalo y elige cómo atiende",
+                "description": "Hazle una pregunta como si fueras un cliente. Si algo no te gusta, corrígelo: así aprende tu forma de responder.",
+                "practice": {
+                    "title": "Pregúntale algo",
+                    "label": "Tu pregunta",
+                    "placeholder": "Escribe como lo haría un cliente…",
+                    "send": "Preguntar",
+                    "customer": "Cliente",
+                    "agent": "Tu agente",
+                    "typing": "Tu agente está escribiendo…",
+                    "failed": "No pudo responder esta vez: {{message}}",
+                    "failedGeneric": "vuelve a intentarlo en un momento.",
+                    "handoff": "Aquí le pasaría el chat a tu equipo."
+                },
+                "review": {
+                    "ok": "Así está bien",
+                    "fix": "Yo lo diría así",
+                    "fixLabel": "Cómo lo dirías tú",
+                    "save": "Enséñale",
+                    "cancel": "Cancelar",
+                    "okDone": "Anotado: así responde.",
+                    "fixDone": "Listo: la próxima vez lo dice así."
+                },
+                "when": {
+                    "legend": "¿Cuándo responde tu agente?",
+                    "always": {
+                        "title": "Siempre, al instante",
+                        "body": "Responde todos los chats en segundos y te pasa los que necesitan a una persona."
+                    },
+                    "no_reply": {
+                        "title": "Si tu equipo no responde",
+                        "body": "Espera unos minutos; si nadie contesta, responde él."
+                    },
+                    "out_of_hours": {
+                        "title": "Solo fuera de tu horario",
+                        "body": "Tu equipo atiende en el día; el agente, de noche y en los festivos."
+                    },
+                    "recommended": "Recomendado"
+                },
+                "start": "Dejarlo atendiendo",
+                "change": "Guardar el cambio",
+                "on": "Tu agente ya está atendiendo",
+                "onWhen": "Responde según lo que elegiste.",
+                "onWhen_always": "Responde todos los chats al instante.",
+                "onWhen_no_reply": "Responde si tu equipo no contesta en unos minutos.",
+                "onWhen_out_of_hours": "Responde fuera de tu horario.",
+                "noChannel": "Empieza a responder en cuanto conectes tu WhatsApp.",
+                "connect": "Conectar WhatsApp",
+                "phone": {
+                    "title": "Pruébalo desde tu celular",
+                    "body": "Escríbele a tu WhatsApp desde otro número y mira cómo responde de verdad.",
+                    "cta": "Abrir WhatsApp",
+                    "text": "Hola, ¿me das información?"
+                },
+                "noAi": "La IA no está encendida en tu cuenta todavía: por ahora tu equipo responde desde la bandeja. En cuanto se encienda, tu agente atiende con lo que le enseñaste.",
+                "notInPlanTitle": "El agente con IA no está en tu plan",
+                "notInPlanBody": "Puedes seguir configurando: tu equipo responde desde la bandeja y puedes sumar el agente cuando quieras.",
+                "plans": "Ver planes",
+                "ask": "Pídele a quien administra la bandeja que prenda al agente. Tú puedes seguir con lo demás."
             }
         }
     }
