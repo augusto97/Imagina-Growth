@@ -1,7 +1,8 @@
-import { ArrowRight, Bot, Check, CheckCheck, MessageCircle, PencilLine, Send, Smartphone } from 'lucide-react';
+import { ArrowRight, Bot, Check, CheckCheck, ExternalLink, MessageCircle, PencilLine, Send, Smartphone } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -14,10 +15,10 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
-import { useStartAgent } from '../api';
+import { useStartAgent, useTryLive } from '../api';
 import { initialWhen, stepOf, waMeLink } from '../flow';
 import { StepFrame } from '../StepFrame';
-import type { AgentWhen, Onboarding } from '../types';
+import type { AgentWhen, Onboarding, TryChatMessage } from '../types';
 import { AgentUnavailable } from './AgentStep';
 
 /*
@@ -25,8 +26,10 @@ import { AgentUnavailable } from './AgentStep';
  * preguntas típicas del negocio para tocar y un campo para la propia, con la respuesta real del agente (`POST
  * agent/sandbox`, no se envía a nadie). Cada respuesta se aprueba («Así está bien») o se corrige («Yo lo diría así»,
  * queda como respuesta para esa pregunta). Después, cuándo responde (siempre, si el equipo no responde o fuera del
- * horario) y «Dejarlo atendiendo» (`POST onboarding/agent/start`). Con WhatsApp conectado, el enlace para escribirle
- * desde el celular. Sin IA, sin el agente en el plan o sin permiso, el paso lo explica y deja seguir.
+ * horario) y «Dejarlo atendiendo» (`POST onboarding/agent/start`). Con WhatsApp conectado (0.20.0): el QR del enlace
+ * de wa.me con el saludo (en el escritorio, lo principal; en el celular, el botón) y el chat de prueba que llega en vivo
+ * con la respuesta del agente (`GET onboarding/agent/live`, `useTryLive`). Sin IA, sin el agente en el plan o sin
+ * permiso, el paso lo explica y deja seguir.
  */
 
 const WHEN: AgentWhen[] = ['always', 'no_reply', 'out_of_hours'];
@@ -244,6 +247,119 @@ function Practice({ practice }: { practice: string[] }) {
     );
 }
 
+/** Quién escribió cada mensaje del chat de prueba, en palabras. */
+function authorLabel(m: TryChatMessage, t: TFunction): string {
+    if (m.author === 'customer') return t('onboarding.wizard.try.live.you');
+    return t(m.author === 'ai' ? 'onboarding.wizard.try.live.agent' : 'onboarding.wizard.try.live.team');
+}
+
+/** El chat que llega desde el celular, en vivo: esperando, llegó o ya respondió el agente. */
+function LiveChat({ base, agentOn }: { base: string; agentOn: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const live = useTryLive(workspace.id, true);
+    const chat = live.data?.chat ?? null;
+    const answered = chat !== null && chat.messages.some((m) => m.author === 'ai');
+
+    return (
+        <div className="igr:flex igr:min-h-56 igr:flex-col igr:rounded-xl igr:border igr:bg-muted/20" aria-live="polite">
+            <div className="igr:flex igr:items-center igr:gap-2 igr:border-b igr:px-4 igr:py-2.5">
+                <StatusDot tone={chat === null ? 'warning' : 'success'} />
+                <p className="igr:text-support igr:font-semibold igr:text-foreground" role="status">
+                    {chat === null ? t('onboarding.wizard.try.live.waiting') : answered ? t('onboarding.wizard.try.live.done') : t('onboarding.wizard.try.live.arrived')}
+                </p>
+            </div>
+            {chat === null ? (
+                <p className="igr:flex igr:flex-1 igr:items-center igr:justify-center igr:px-6 igr:py-8 igr:text-center igr:text-support igr:text-muted-foreground">
+                    {t('onboarding.wizard.try.live.waitingHint')}
+                </p>
+            ) : (
+                <div className="igr:flex igr:flex-1 igr:flex-col igr:gap-3 igr:px-4 igr:py-4">
+                    <ul className="igr:space-y-2.5" aria-label={t('onboarding.wizard.try.live.title')}>
+                        {chat.messages.map((m) => (
+                            <li key={m.id} className={cn('igr:flex igr:flex-col', m.direction === 'in' ? 'igr:items-end' : 'igr:items-start')}>
+                                <span className="igr:mb-0.5 igr:text-caption igr:text-muted-foreground">{authorLabel(m, t)}</span>
+                                <p
+                                    className={cn(
+                                        'igr:max-w-[85%] igr:rounded-2xl igr:px-3.5 igr:py-2 igr:text-support igr:whitespace-pre-line',
+                                        m.direction === 'in' ? 'igr:rounded-br-md igr:bg-primary igr:text-primary-foreground' : 'igr:rounded-bl-md igr:bg-card igr:text-foreground igr:shadow-xs',
+                                    )}
+                                >
+                                    {m.text ?? t('onboarding.wizard.try.live.media')}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                    {chat.waiting_reply && agentOn ? (
+                        <p className="igr:flex igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground">
+                            <span className="igr:flex igr:gap-1" aria-hidden>
+                                <span className="igr:size-1.5 igr:animate-bounce igr:rounded-full igr:bg-muted-foreground" />
+                                <span className="igr:size-1.5 igr:animate-bounce igr:rounded-full igr:bg-muted-foreground [animation-delay:120ms]" />
+                                <span className="igr:size-1.5 igr:animate-bounce igr:rounded-full igr:bg-muted-foreground [animation-delay:240ms]" />
+                            </span>
+                            {t('onboarding.wizard.try.live.typing')}
+                        </p>
+                    ) : null}
+                    {chat.waiting_reply && !agentOn ? <Callout tone="warning">{t('onboarding.wizard.try.live.agentOff')}</Callout> : null}
+                    <Link
+                        to={`${base}/bandeja/${encodeURIComponent(chat.id)}`}
+                        className="igr:mt-auto igr:inline-flex igr:items-center igr:gap-1.5 igr:self-start igr:text-support igr:font-medium igr:text-primary igr:hover:underline"
+                    >
+                        {t('onboarding.wizard.try.live.open')}
+                        <ExternalLink className="igr:size-3.5" aria-hidden />
+                    </Link>
+                </div>
+            )}
+        </div>
+    );
+}
+
+/**
+ * «Pruébalo desde tu celular» con el QR (0.20.0): en el escritorio el QR es lo principal (se escanea con otro celular);
+ * en el celular, el botón que abre WhatsApp. Al lado, el chat de prueba en vivo.
+ */
+function PhoneTry({ link, qr, base, agentOn }: { link: string; qr: string | null; base: string; agentOn: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <section aria-labelledby="try-phone-title" className="igr:rounded-2xl igr:border igr:bg-card igr:p-5">
+            <div className="igr:flex igr:items-start igr:gap-3">
+                <span className="igr:flex igr:size-11 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-xl igr:bg-success/12 igr:text-success" aria-hidden>
+                    <Smartphone className="igr:size-5" />
+                </span>
+                <div className="igr:min-w-0 igr:flex-1">
+                    <h2 id="try-phone-title" className="igr:text-body igr:font-semibold igr:text-foreground">
+                        {t('onboarding.wizard.try.phone.title')}
+                    </h2>
+                    <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t(qr ? 'onboarding.wizard.try.phone.bodyQr' : 'onboarding.wizard.try.phone.body')}</p>
+                </div>
+            </div>
+            <div className={cn('igr:mt-4 igr:grid igr:gap-5', qr && 'igr:md:grid-cols-[auto_minmax(0,1fr)]')}>
+                <div className="igr:flex igr:flex-col igr:items-center igr:gap-3">
+                    {qr ? (
+                        <figure className="igr:hidden igr:flex-col igr:items-center igr:gap-2 igr:md:flex">
+                            <img src={qr} alt={t('onboarding.wizard.try.phone.qrAlt')} width={176} height={176} className="igr:size-44 igr:rounded-xl igr:border igr:bg-white igr:p-2" />
+                            <figcaption className="igr:max-w-44 igr:text-center igr:text-caption igr:text-muted-foreground">{t('onboarding.wizard.try.phone.qrHint')}</figcaption>
+                        </figure>
+                    ) : null}
+                    {/* En el celular, el botón es lo principal; en el escritorio con QR, un enlace de respaldo. */}
+                    <Button asChild variant="outline" className={cn('igr:w-full igr:md:w-auto', qr && 'igr:md:hidden')}>
+                        <a href={link} target="_blank" rel="noreferrer">
+                            <MessageCircle aria-hidden />
+                            {t('onboarding.wizard.try.phone.cta')}
+                        </a>
+                    </Button>
+                    {qr ? (
+                        <a href={link} target="_blank" rel="noreferrer" className="igr:hidden igr:text-caption igr:font-medium igr:text-primary igr:hover:underline igr:md:inline">
+                            {t('onboarding.wizard.try.phone.ctaQr')}
+                        </a>
+                    ) : null}
+                </div>
+                <LiveChat base={base} agentOn={agentOn} />
+            </div>
+        </section>
+    );
+}
+
 export function TryStep({
     state,
     base,
@@ -271,7 +387,8 @@ export function TryStep({
     const on = current !== undefined && current.enabled && current.mode !== 'off';
     const chosen = when ?? initialWhen(current);
     const changed = !on || chosen !== current.when || current.mode !== 'auto';
-    const phone = waMeLink(step?.whatsapp_number, t('onboarding.wizard.try.phone.text'));
+    // El enlace lo arma el hub (con el QR); el de respaldo, con el número, por si el servidor es de antes.
+    const phone = step?.whatsapp_link ?? waMeLink(step?.whatsapp_number, t('onboarding.wizard.try.phone.text'));
     const active = available && canManage && ai;
 
     const turnOn = () =>
@@ -348,23 +465,7 @@ export function TryStep({
                         </Callout>
                     ) : null}
 
-                    {phone ? (
-                        <div className="igr:flex igr:flex-col igr:gap-3 igr:rounded-2xl igr:border igr:bg-card igr:p-5 igr:sm:flex-row igr:sm:items-center">
-                            <span className="igr:flex igr:size-11 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-xl igr:bg-success/12 igr:text-success" aria-hidden>
-                                <Smartphone className="igr:size-5" />
-                            </span>
-                            <div className="igr:min-w-0 igr:flex-1">
-                                <p className="igr:text-body igr:font-semibold igr:text-foreground">{t('onboarding.wizard.try.phone.title')}</p>
-                                <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('onboarding.wizard.try.phone.body')}</p>
-                            </div>
-                            <Button asChild variant="outline" className="igr:shrink-0">
-                                <a href={phone} target="_blank" rel="noreferrer">
-                                    <MessageCircle aria-hidden />
-                                    {t('onboarding.wizard.try.phone.cta')}
-                                </a>
-                            </Button>
-                        </div>
-                    ) : null}
+                    {phone ? <PhoneTry link={phone} qr={step.whatsapp_qr ?? null} base={base} agentOn={on} /> : null}
                 </div>
             )}
         </StepFrame>

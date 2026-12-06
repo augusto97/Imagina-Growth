@@ -10,6 +10,7 @@ use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Onboarding\Support\AgentSetupStatus;
 use App\Domain\Onboarding\Support\AgentTemplates;
+use App\Domain\Onboarding\Support\TryPhone;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Strategies\StrategyRegistry;
@@ -165,7 +166,7 @@ final class OnboardingState
                 'practice' => array_values((array) __('onboarding.agent_practice.'.($type === 'services' ? 'services' : 'store'))),
                 'channel_connected' => $chatChannel,
                 'whatsapp_number' => $ctx->whatsappNumber(),
-            ] : []),
+            ] + self::tryPhone($ctx->whatsappNumber()) : []),
             'strategies' => ['key' => 'strategies', 'done' => $active !== [], 'active' => $active],
             'done' => ['key' => 'done', 'done' => $row?->completed_at !== null],
         ];
@@ -173,6 +174,18 @@ final class OnboardingState
         $steps = array_values(array_map(fn (string $k) => $byKey[$k], $order));
 
         return $steps;
+    }
+
+    /**
+     * «Pruébalo desde tu celular» (0.20.0): el enlace de wa.me con el saludo y su QR, solo con WhatsApp conectado.
+     *
+     * @return array{whatsapp_link: string|null, whatsapp_qr: string|null}
+     */
+    private static function tryPhone(?string $digits): array
+    {
+        $link = TryPhone::link($digits);
+
+        return ['whatsapp_link' => $link, 'whatsapp_qr' => $link !== null ? TryPhone::qr($link) : null];
     }
 
     /**

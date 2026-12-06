@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { Toaster } from '@/components/ui/toaster';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { LIVE_POLL_MS, livePollMs } from './api';
 import { AgentStep } from './steps/AgentStep';
 import { TryStep } from './steps/TryStep';
 import type { AgentLearn, Onboarding, OnboardingStep } from './types';
@@ -277,5 +278,98 @@ describe('Pruébalo y elige cómo atiende', () => {
         expect(screen.getByText(/por ahora tu equipo responde desde la bandeja/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: /Dejarlo atendiendo/ })).toBeNull();
         expect(screen.getByRole('button', { name: /Continuar/ })).toBeTruthy();
+    });
+});
+
+describe('Pruébalo desde tu celular (0.20.0)', () => {
+    const QR = 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=';
+    const LINK = 'https://wa.me/573001234567?text=Hola%2C%20%C2%BFme%20das%20informaci%C3%B3n%3F';
+    const since = '2026-12-20T15:00:00+00:00';
+    const inbound = { id: 'msg_1', direction: 'in', author: 'customer', type: 'text', text: 'Hola, ¿me das información?', at: since };
+
+    function liveServer(responses: unknown[]) {
+        const calls: string[] = [];
+        vi.stubGlobal(
+            'fetch',
+            vi.fn((input: RequestInfo | URL) => {
+                const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+                if (url.includes('csrf-cookie')) return Promise.resolve(new Response(null, { status: 204 }));
+                if (url.includes('/onboarding/agent/live')) {
+                    calls.push(url);
+                    return Promise.resolve(json(responses[Math.min(calls.length - 1, responses.length - 1)]));
+                }
+                return Promise.resolve(json({}));
+            }),
+        );
+        return calls;
+    }
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('muestra el QR y el chat de prueba llega en vivo hasta la respuesta del agente', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const calls = liveServer([
+            { since, chat: null },
+            { since, chat: { id: 'cnv_1', name: 'Ana', messages: [inbound], waiting_reply: true } },
+            {
+                since,
+                chat: {
+                    id: 'cnv_1',
+                    name: 'Ana',
+                    messages: [inbound, { id: 'msg_2', direction: 'out', author: 'ai', type: 'text', text: '¡Hola! Claro, cuéntame qué buscas.', at: since }],
+                    waiting_reply: false,
+                },
+            },
+        ]);
+        const state = onboarding({}, { whatsapp_link: LINK, whatsapp_qr: QR });
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} onGoTo={() => undefined} busy={false} />));
+
+        expect(screen.getByRole<HTMLImageElement>('img', { name: 'Código QR para escribirle a tu WhatsApp' }).getAttribute('src')).toBe(QR);
+        expect(screen.getByRole('link', { name: /Abrir WhatsApp/ }).getAttribute('href')).toBe(LINK);
+        expect(await screen.findByText('Esperando tu mensaje…')).toBeTruthy();
+        expect(calls[0]).not.toContain('since=');
+
+        // Llega el mensaje: el agente todavía no está atendiendo, así que lo dice.
+        await act(() => vi.advanceTimersByTimeAsync(3_100));
+        expect(await screen.findByText('Llegó tu mensaje')).toBeTruthy();
+        expect(screen.getByText('Hola, ¿me das información?')).toBeTruthy();
+        expect(screen.getByText(/Tu agente todavía no está atendiendo/)).toBeTruthy();
+        expect(calls[1]).toContain(`since=${encodeURIComponent(since)}`);
+
+        // Responde el agente.
+        await act(() => vi.advanceTimersByTimeAsync(3_100));
+        expect(await screen.findByText('¡Listo! Así responde tu agente')).toBeTruthy();
+        expect(screen.getByText('¡Hola! Claro, cuéntame qué buscas.')).toBeTruthy();
+        expect(screen.getByRole('link', { name: /Abrir en la bandeja/ }).getAttribute('href')).toBe('/w/ws_1/bandeja/cnv_1');
+    });
+
+    it('con el agente atendiendo, mientras responde dice que está escribiendo', async () => {
+        liveServer([{ since, chat: { id: 'cnv_1', name: 'Ana', messages: [inbound], waiting_reply: true } }]);
+        const state = onboarding({}, { whatsapp_link: LINK, whatsapp_qr: QR, agent: { enabled: true, mode: 'auto', when: 'always' } });
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} onGoTo={() => undefined} busy={false} />));
+        expect(await screen.findByText('Tu agente está escribiendo…')).toBeTruthy();
+        expect(screen.queryByText(/Tu agente todavía no está atendiendo/)).toBeNull();
+    });
+
+    it('sin WhatsApp conectado no hay QR ni chat en vivo', async () => {
+        const calls = liveServer([{ since, chat: null }]);
+        const state = onboarding({}, { whatsapp_number: null, whatsapp_link: null, whatsapp_qr: null });
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} onGoTo={() => undefined} busy={false} />));
+        expect(screen.queryByRole('img', { name: /Código QR/ })).toBeNull();
+        expect(screen.queryByText('Pruébalo desde tu celular')).toBeNull();
+        expect(screen.queryByText('Esperando tu mensaje…')).toBeNull();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(calls).toHaveLength(0);
+    });
+});
+
+describe('livePollMs', () => {
+    it('pregunta más seguido mientras espera el mensaje o la respuesta', () => {
+        expect(livePollMs(undefined)).toBe(LIVE_POLL_MS.waiting);
+        expect(livePollMs({ since: 'x', chat: null })).toBe(LIVE_POLL_MS.waiting);
+        expect(livePollMs({ since: 'x', chat: { id: 'cnv_1', name: 'Ana', messages: [], waiting_reply: true } })).toBe(LIVE_POLL_MS.waiting);
+        expect(livePollMs({ since: 'x', chat: { id: 'cnv_1', name: 'Ana', messages: [], waiting_reply: false } })).toBe(LIVE_POLL_MS.answered);
     });
 });

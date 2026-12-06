@@ -114,6 +114,20 @@
                 "settingsInvite": "Invitar a tu equipo",
                 "conversations": "Abrir la bandeja"
             }
+        },
+        "menuNotice": {
+            "title": "El menú cambió",
+            "body": "Ordenamos la app alrededor de tus conversaciones. Todo sigue ahí, en menos lugares.",
+            "more": "Ver qué cambió",
+            "less": "Ocultar",
+            "items": {
+                "conversations": "Conversaciones va primero: la bandeja y tu agente con IA.",
+                "customers": "Clientes reúne tus contactos y grupos; Resultados, tus tableros, informes y anuncios.",
+                "tools": "Los mensajes automáticos, las campañas, los popups, los puntos y las reseñas están en Estrategias → Herramientas.",
+                "search": "¿No encuentras algo? Búscalo con ⌘K (Ctrl+K en Windows)."
+            },
+            "ok": "Entendido",
+            "close": "Cerrar el aviso"
         }
     }
 }

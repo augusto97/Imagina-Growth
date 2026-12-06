@@ -120,6 +120,8 @@ export interface Me {
         two_factor_enabled: boolean;
         two_factor_pending: boolean;
         is_platform_admin: boolean;
+        /** El aviso de que el menú cambió (0.20.0): solo para quien usó el menú de antes de la 0.15.0, una vez. */
+        menu_notice?: boolean;
     };
     workspaces: Workspace[];
     require_two_factor: boolean;

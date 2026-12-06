@@ -96,6 +96,27 @@ la herramienta; `FOLLOWS`: lo que sirve a otra, como Plantillas y el Copiloto co
 `Workspaces\Actions\SaveNavPins`, solo claves de `NavTools::KEYS`). La herramienta que se está viendo sale siempre en
 el menú aunque no se use, para no perder el lugar. El punto de «nuevo» se recuerda en el navegador por herramienta.
 
+### 3.1 El aviso de que el menú cambió (0.20.0)
+
+Quien ya usaba la app con el menú de ocho entradas ve **una sola vez** una tarjeta discreta abajo a la derecha (abajo
+y de lado a lado en el celular): «El menú cambió», una línea de por qué y «Ver qué cambió», que despliega en cuatro
+líneas dónde quedó cada cosa (Conversaciones primero; Clientes y Resultados; los mensajes, campañas, popups, puntos y
+reseñas en Estrategias → Herramientas; ⌘K para buscar). «Entendido» o la X la cierran para siempre.
+
+**Criterio (en un solo lugar, `Workspaces\Support\MenuNotice::pending`):** la persona se registró antes de que saliera
+la 0.15.0 (`users.created_at` < `MenuNotice::SINCE`, 2026-12-06 09:54 UTC, la publicación de la v0.15.0) y no lo ha
+cerrado (`users.menu_notice_seen_at` vacío). Es **por persona**, no por espacio de trabajo: quien está en varios
+negocios lo ve una vez. Quien llegó después nunca lo ve, porque nunca conoció el otro menú, y terminar la bienvenida
+(`PUT onboarding {welcome_seen: true}`, `UpdateOnboarding::welcome`) lo da por visto. Caso límite aceptado: si un
+servidor instaló la 0.15.0 días después de su publicación, quien se registró en ese hueco tampoco lo ve (conoció el menú
+viejo pocos días).
+
+**Cómo quedó:** migración `2026_12_17_200100_add_menu_notice_to_users` (`users.menu_notice_seen_at`), `/api/me`
+responde `user.menu_notice` y `POST /api/me/menu-notice` (`MenuNoticeController`, 30 por minuto) lo cierra sin cambiar
+la fecha si ya estaba cerrado. En la SPA, `components/layout/MenuNotice.tsx` dentro de `WorkspaceLayout` (textos en
+`sections.menuNotice`, módulo que ya carga el marco); se esconde en el momento, sin esperar al hub. Pruebas:
+`tests/Feature/Workspaces/MenuNoticeTest.php` y `components/layout/MenuNotice.test.tsx`.
+
 ---
 
 ## 4. El Inicio
@@ -210,6 +231,19 @@ historial → tus canales → estrategias → listo. Propuesta:
   equipo no responde en unos minutos o solo fuera de tu horario; «Dejarlo atendiendo» (`POST onboarding/agent/start
   {when}`, `StartAgent`, auditoría `agent.started`). Con el número conectado, «Pruébalo desde tu celular» abre
   `wa.me` con un saludo; sin canal, avisa que empieza a responder al conectar WhatsApp y lleva a ese paso.
+  **Desde la 0.20.0** el paso trae el QR de ese enlace (`TryPhone`: el enlace con el saludo de
+  `onboarding.try_greeting` y su QR en SVG con `QrImage`, como data URI en `GET onboarding`, sin librerías nuevas en la
+  SPA): en el escritorio el QR es lo principal y el botón queda como «O ábrelo en este equipo»; en el celular, el botón.
+  Debajo, **«Tu chat de prueba»** se llena en vivo: «Esperando tu mensaje…», el mensaje que llega, «Tu agente está
+  escribiendo…» (o, si todavía no atiende, que falta «Dejarlo atendiendo») y «¡Listo! Así responde tu agente» con la
+  respuesta y «Abrir en la bandeja». Es una consulta cada 3 s mientras espera y cada 6 s después (`useTryLive`, se
+  detiene con la pestaña en segundo plano) a `GET onboarding/agent/live?since=` (`TryChat`): el último chat de WhatsApp
+  del negocio con un mensaje del cliente desde `since`, con sus mensajes y quién escribió cada uno (cliente, agente,
+  equipo o el celular). El primer llamado va sin `since` y el hub responde su hora, que la SPA reutiliza (el reloj del
+  navegador no cuenta); `since` nunca pasa de ahora ni va más de 120 minutos atrás. Solo chats que la persona ve en la
+  bandeja (`InboxQuery::visible`), filtrados por `workspace_id`, con el mismo permiso del paso (`manageInbox` y el
+  agente en el plan), y nada en los registros. Sin WhatsApp, el paso queda como antes. Pruebas:
+  `tests/Feature/Strategies/OnboardingTryPhoneTest.php` y `features/onboarding/agentSteps.test.tsx`.
 - **Sin IA, sin el agente en el plan o sin permiso,** cada paso lo explica (qué hace, por qué no está y a quién
   pedírselo) y deja seguir; sin IA, la ficha se llena a mano y la usa igual en cuanto se encienda.
 - **Estrategias:** siguen siendo 3 recomendadas (`StrategyCatalog::recommended(…, 3)`), no 2: se deja así hasta ver
@@ -271,7 +305,7 @@ de esa tabla):
 | 3 | Embudo corto | Chats → los atendió la IA → resolvió sola → compraron → dinero, del mes (§4.2) |
 | 4 | El agente aprende y se prueba mientras Meta conecta | «Tu agente aprende» y la práctica no piden canal (§5) |
 | 5 | Práctica con «Así está bien» / «Yo lo diría así» | En «Pruébalo»; la corrección queda como pregunta frecuente (§5) |
-| 6 | Último paso con tu WhatsApp | «Pruébalo desde tu celular» con `wa.me` y un saludo; sin QR ni el chat entrando en vivo (para después) |
+| 6 | Último paso con tu WhatsApp | «Pruébalo desde tu celular» con `wa.me` y un saludo; desde la 0.20.0, con el QR y el chat de prueba entrando en vivo con la respuesta del agente (§5) |
 | 7 | «La primera semana de tu agente» | En el Inicio: canal, ficha con los temas clave y 10 respuestas revisadas (§4.2) |
 | 8 | Ventas desde conversaciones junto a las totales, con «Cómo lo contamos» | `MoneyGenerated::fromConversations` y el bloque del Inicio (§4.2, inteligencia.md §1) |
 | 9 | IA frente a equipo y tiempo ahorrado | Partido en IA, equipo y leads; tiempo ahorrado con su supuesto a la vista (§4.2) |
@@ -287,6 +321,7 @@ de esa tabla):
   estrategia va en cada página de entrada sin repetir «Para hoy»; queda para la 0.16.0.
 - **#15 Paso pendiente resaltado dentro de la herramienta de una estrategia activada:** hoy lo pendiente se ve en la
   hoja de la estrategia y en «Para hoy»; resaltarlo dentro de cada herramienta toca pantallas de otros módulos.
-- **#6 completo** (QR y el chat de prueba entrando en vivo): necesita el número conectado y el tiempo real en el
-  asistente.
+- ~~**#6 completo** (QR y el chat de prueba entrando en vivo)~~: hecho en la 0.20.0 (§5), con consultas cada pocos
+  segundos en lugar del tiempo real, que el asistente no abre.
+- ~~**El aviso en la app del menú nuevo**~~: hecho en la 0.20.0 (§3.1).
 - De #17 en adelante son de la 0.16.0 a la 0.18.0 (bandeja, estudio y calidad).

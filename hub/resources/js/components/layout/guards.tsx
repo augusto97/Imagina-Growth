@@ -23,6 +23,7 @@ import { SectionNav } from './SectionNav';
 import { Sidebar } from './Sidebar';
 import { AssistantHost } from '@/features/assistant/AssistantHost';
 import { NoticeHost } from '@/features/notices/NoticeBell';
+import { MenuNotice } from './MenuNotice';
 
 /*
  * Los avisos de la bandeja en toda la app (0.9.0): sonido, aviso del sistema, tarjeta para abrir el chat y el número de
@@ -206,6 +207,8 @@ export function WorkspaceLayout() {
             ) : null}
             {workspace.abilities.includes('useAi') ? <AssistantHost /> : null}
             <NoticeHost />
+            {/* 0.20.0: «El menú cambió», una sola vez para quien usó el menú de antes. */}
+            <MenuNotice />
             {attendsInbox(workspace) ? (
                 <Suspense fallback={null}>
                     <LazyInboxAlerts />

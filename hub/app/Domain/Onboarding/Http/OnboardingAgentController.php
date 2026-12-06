@@ -10,10 +10,12 @@ use App\Domain\Onboarding\Actions\ApplyAgentSetup;
 use App\Domain\Onboarding\Actions\StartAgent;
 use App\Domain\Onboarding\Jobs\LearnAgentSetupJob;
 use App\Domain\Onboarding\Queries\OnboardingState;
+use App\Domain\Onboarding\Queries\TryChat;
 use App\Domain\Onboarding\Support\AgentSetupStatus;
 use App\Domain\Onboarding\Support\AgentTemplates;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -27,6 +29,8 @@ use Illuminate\Validation\Rule;
  * - `POST onboarding/agent/learn`: lee la web y los chats en la cola `ai` (LearnAgentSetupJob).
  * - `POST onboarding/agent/apply`: guarda lo aprobado (ApplyAgentSetup).
  * - `POST onboarding/agent/start {when}`: lo deja atendiendo (StartAgent).
+ * - `GET onboarding/agent/live?since=`: el chat de prueba desde el celular, en vivo (TryChat, 0.20.0). Sin `since`
+ *   responde la hora del servidor para usarla en las siguientes preguntas (el reloj del navegador puede estar corrido).
  */
 final class OnboardingAgentController
 {
@@ -83,6 +87,20 @@ final class OnboardingAgentController
         return response()->json([
             'agent' => ['enabled' => (bool) $settings->enabled, 'mode' => $settings->default_mode, 'when' => $settings->attentionRules()['when']],
             'onboarding' => $this->state->handle($this->current->get(), $user),
+        ]);
+    }
+
+    public function live(Request $request, TryChat $chat): JsonResponse
+    {
+        $this->authorizeAgent();
+        $data = $request->validate(['since' => ['sometimes', 'nullable', 'date']]);
+        $now = CarbonImmutable::now();
+        $since = is_string($data['since'] ?? null) ? CarbonImmutable::parse($data['since'])->min($now) : $now;
+        $user = $this->user($request);
+
+        return response()->json([
+            'since' => $since->toIso8601String(),
+            'chat' => $chat->handle($this->current->get(), (string) $user?->getKey(), Gate::allows('ws.viewAllContacts'), $since),
         ]);
     }
 

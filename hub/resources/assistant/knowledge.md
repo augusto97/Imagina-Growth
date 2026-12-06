@@ -20,8 +20,9 @@ cuánto dinero generó.
    preguntas frecuentes y lo que todavía no sabe; nada se guarda hasta que lo apruebas y todo se puede cambiar),
    «Pruébalo y elige cómo atiende» (le escribes como un cliente, marcas «Así está bien» o «Yo lo diría así» para que
    aprenda tu forma de responder, eliges si responde siempre, si tu equipo no contesta en unos minutos o solo fuera de
-   tu horario, y lo dejas atendiendo; con el número conectado, «Pruébalo desde tu celular» abre WhatsApp) y las
-   estrategias recomendadas. Sin la IA encendida o sin el agente en el plan, cada paso lo explica y deja seguir. Se
+   tu horario, y lo dejas atendiendo; con el número conectado, «Pruébalo desde tu celular» muestra un código QR que
+   escaneas con otro celular —en el celular, un botón que abre WhatsApp— con el saludo ya escrito, y ahí mismo ves
+   llegar tu mensaje y lo que responde tu agente, con «Abrir en la bandeja») y las estrategias recomendadas. Sin la IA encendida o sin el agente en el plan, cada paso lo explica y deja seguir. Se
    puede retomar.
 2. Conecta tu web [connections_web]: en WordPress se instala el plugin «Imagina Growth Connector» (descárgalo desde
    esa tarjeta, súbelo en WordPress → Plugins → Añadir nuevo → Subir plugin y actívalo) y se pega el código de conexión que da la tarjeta
@@ -51,7 +52,8 @@ El menú tiene seis entradas, en este orden: Inicio, Conversaciones, Clientes, R
 Configuración (más Agencia y Plataforma para quien tiene ese permiso). Lo que no se usa no aparece: una herramienta de
 Estrategias sale en el menú solo si la usas, la usa una estrategia prendida o la fijaste con «Fijar en el menú»; las
 demás siguen en la pestaña «Herramientas» de Estrategias [strategies_tools], en la búsqueda (⌘K) y en su dirección de
-siempre.
+siempre. Quien usaba la app antes de este menú ve una sola vez el aviso «El menú cambió», con «Ver qué cambió» para
+saber dónde quedó cada cosa.
 - Inicio [home]: lo que pasa en tus conversaciones ahora (quién espera a una persona, con «Atender», y si tu agente
   está atendiendo y cuándo responde), las ventas desde conversaciones del mes (las que cerró el chat con tu equipo o
   con la IA, con cuántas resolvió la IA sola y el tiempo que te ahorró), «Mientras no estabas» (lo que atendió la IA
