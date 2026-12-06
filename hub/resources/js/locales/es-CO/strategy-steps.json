@@ -1,0 +1,26 @@
+{
+    "strategySteps": {
+        "section": {
+            "title": "Estrategias que te ayudan aquí",
+            "label": "Estrategias sugeridas para {{section}}",
+            "activate": "Activar",
+            "later": "Ahora no",
+            "laterLabel": "Ahora no: {{name}}",
+            "dismissed": "Listo, no te la mostramos en 30 días",
+            "undo": "Deshacer",
+            "slot": {
+                "follow_up": "Seguimiento",
+                "collect": "Cobrar lo pendiente",
+                "buy_again": "Que vuelvan a comprar",
+                "win_back": "Recuperar a quien se va"
+            }
+        },
+        "pending": {
+            "label": "Lo que falta en tus estrategias",
+            "see": "Ver la estrategia",
+            "more_one": "Ver 1 más",
+            "more_other": "Ver {{count}} más",
+            "less": "Ver menos"
+        }
+    }
+}

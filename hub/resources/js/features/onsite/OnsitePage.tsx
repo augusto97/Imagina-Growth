@@ -24,6 +24,7 @@ import { useAudience } from './audience';
 import { KIND_ICON, KindLabel, StatusBadge } from './labels';
 import { templatesFor, type TemplateObjective } from './templates';
 import type { WidgetKind, WidgetSummary, WidgetTemplate } from './types';
+import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const KINDS: WidgetKind[] = ['popup', 'embedded_form', 'bar', 'spin_wheel', 'teaser', 'two_step', 'quiz', 'wa_widget', 'referral_welcome'];
 
@@ -63,6 +64,7 @@ export function OnsitePage() {
                     ) : null
                 }
             />
+            <StrategyPendingSteps screen="onsite" />
             {widgets.isError ? (
                 <ErrorState error={widgets.error} onRetry={() => void widgets.refetch()} />
             ) : widgets.isPending ? (

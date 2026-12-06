@@ -7,6 +7,7 @@ import { DeliveriesTab } from './DeliveriesTab';
 import { DestinationsTab } from './DestinationsTab';
 import { QualityTab } from './QualityTab';
 import { SpendTab } from './SpendTab';
+import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const TABS = ['destinos', 'entregas', 'calidad', 'audiencias', 'gasto'] as const;
 type Tab = (typeof TABS)[number];
@@ -25,6 +26,7 @@ export function MeasurementPage() {
     return (
         <>
             <PageHeader title={t('measurement.title')} description={t('measurement.description')} />
+            <StrategyPendingSteps screen="measurement" />
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList>
                     {TABS.map((key) => (

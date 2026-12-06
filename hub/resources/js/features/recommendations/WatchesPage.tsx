@@ -28,6 +28,7 @@ import {
     useWatchSummary,
     useWatches,
 } from './api';
+import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const RANGES = [30, 90, 365] as const;
 const CHANNELS: MessageChannel[] = ['whatsapp', 'email', 'sms'];
@@ -54,6 +55,7 @@ export function WatchesPage() {
                     />
                 }
             />
+            <StrategyPendingSteps screen="watches" />
             {summary.isPending ? (
                 <div className="igr:space-y-5">
                     <StatGrid>

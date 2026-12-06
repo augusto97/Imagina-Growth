@@ -24,6 +24,7 @@ import { ReviewCard } from './ReviewCard';
 import { SettingsTab } from './SettingsTab';
 import { SurveysTab } from './SurveysTab';
 import { REJECT_REASONS, type RejectReason, type ReviewFilters, type ReviewSource, type ReviewStatus } from './types';
+import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const TABS = ['moderacion', 'todas', 'solicitudes', 'nps', 'ajustes', 'importar'] as const;
 type Tab = (typeof TABS)[number];
@@ -42,6 +43,7 @@ function ServicesReviews() {
     return (
         <>
             <PageHeader title={t('reviews.title')} description={t('reviews.descriptionServices')} />
+            <StrategyPendingSteps screen="reviews" />
             <GoogleReviews />
         </>
     );
@@ -64,6 +66,7 @@ function StoreReviews() {
     return (
         <>
             <PageHeader title={t('reviews.title')} description={t('reviews.description')} />
+            <StrategyPendingSteps screen="reviews" />
             <Summary onSettings={canManage ? () => setTab('ajustes') : undefined} />
             <Tabs value={tab} onValueChange={setTab} className="igr:mt-6">
                 <TabsList>

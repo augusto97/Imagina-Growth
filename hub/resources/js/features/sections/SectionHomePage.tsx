@@ -18,6 +18,8 @@ import { useIntentPrefetch } from '@/app/prefetch';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { SectionStrategies } from '@/features/strategies/SectionStrategies';
+import type { StrategySection } from '@/features/strategies/types';
 import { isSummarySection, nextParams, useSectionSummary, type SectionFigure, type SectionNext } from './api';
 
 /*
@@ -28,7 +30,17 @@ import { isSummarySection, nextParams, useSectionSummary, type SectionFigure, ty
  *
  * Para la estructura: las cifras y `next` las arma `App\Domain\Home\Queries\SectionSummary`; sus textos, por sección,
  * en `locales/es-CO/section-entry.json` (`sectionEntry.figures.<cifra>` y `sectionEntry.next.<tipo>`).
+ *
+ * En Conversaciones y Clientes, debajo de las cifras, las estrategias que más ayudan ahí (0.20.0, `SectionStrategies`,
+ * docs/diseno/enfoque-v3.md §2.2), sin repetir la que ya propone «Empieza por aquí».
  */
+
+/** Las secciones con estrategias sugeridas. */
+const STRATEGY_SECTIONS: readonly StrategySection[] = ['conversations', 'customers'];
+
+function strategySection(key: string): StrategySection | null {
+    return (STRATEGY_SECTIONS as readonly string[]).includes(key) ? (key as StrategySection) : null;
+}
 
 /**
  * La acción principal de cada sección (ruta relativa a /w/:workspaceId y su texto en sections.overview.primary.<key>).
@@ -185,6 +197,7 @@ export function SectionHomePage() {
     const data = summary.data;
     const loading = isSummarySection(key) && summary.isPending;
     const figures = data?.figures ?? [];
+    const suggest = strategySection(key);
 
     return (
         <>
@@ -228,6 +241,9 @@ export function SectionHomePage() {
                     ))}
                 </section>
             ) : null}
+
+            {/* Espera las cifras: así sabe qué propone «Empieza por aquí» y no la repite ni salta el diseño. */}
+            {suggest && !lock && !loading ? <SectionStrategies section={suggest} sectionName={name} nextTo={data?.next?.to ?? null} /> : null}
 
             <h2 className="igr:mb-3 igr:text-body igr:font-semibold igr:text-foreground">{t('sectionEntry.inside', { section: name })}</h2>
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:xl:grid-cols-3">
