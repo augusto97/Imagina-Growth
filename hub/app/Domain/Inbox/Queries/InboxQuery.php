@@ -30,6 +30,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\ConversationWindow;
+use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -128,14 +129,14 @@ final class InboxQuery
     }
 
     /**
-     * Las cuentas que conversan en la bandeja (WhatsApp, Messenger, Instagram) con su estado, para que la bandeja diga
+     * Las cuentas que conversan en la bandeja (WhatsApp, Messenger, Instagram y el chat de la web) con su estado, para que la bandeja diga
      * en palabras si alguna está desconectada o con error y hay que reconectarla para responder.
      *
      * @return list<array{id: string, channel: string, name: string, identity: string|null, status: string}>
      */
     private function accounts(): array
     {
-        return array_values(ChannelAccount::query()->whereIn('channel', [Channel::WhatsApp->value, Channel::Messenger->value, Channel::Instagram->value])
+        return array_values(ChannelAccount::query()->whereIn('channel', [Channel::WhatsApp->value, Channel::Messenger->value, Channel::Instagram->value, Channel::Web->value])
             ->whereIn('status', ['active', 'paused', 'error', 'disconnected'])->orderBy('created_at')->limit(20)->get()
             ->map(fn (ChannelAccount $a): array => [
                 'id' => $a->publicId(), 'channel' => $a->channel->value, 'name' => (string) $a->display_name,
@@ -452,6 +453,8 @@ final class InboxQuery
         $channel = $this->accountChannel($c->channel_account_id);
         $unofficial = $this->accountUnofficial($c->channel_account_id);
         $state = ConversationWindow::state($channel, $window, $c->last_inbound_at, null, $unofficial);
+        // Sin ventana de 24 h: WhatsApp no oficial (0.9.0) y el chat de la web (0.21.0).
+        $noWindow = $unofficial || $channel->hasNoWindow();
 
         return [
             'id' => $c->publicId(),
@@ -470,11 +473,13 @@ final class InboxQuery
             'unread_count' => (int) $c->unread_count,
             'last_message_at' => $c->last_message_at?->toIso8601String(),
             'awaiting_since' => self::iso($c->getAttribute('awaiting_since')),
-            'window_expires_at' => $unofficial ? null : $window?->toIso8601String(),
-            'window_open' => $unofficial || ($window !== null && $window->isFuture()),
-            // WhatsApp no oficial (Imagina Whats, Zender): sin ventana de 24 h ni plantillas; se escribe siempre (0.9.0).
-            'no_window' => $unofficial,
+            'window_expires_at' => $noWindow ? null : $window?->toIso8601String(),
+            'window_open' => $noWindow || ($window !== null && $window->isFuture()),
+            // WhatsApp no oficial (Imagina Whats, Zender) y chat de la web: sin ventana de 24 h ni plantillas; se escribe siempre.
+            'no_window' => $noWindow,
             'first_response_seconds' => $c->first_response_seconds,
+            // Chat de la web (0.21.0, docs/diseno/chat-web.md §3.6): si el visitante sigue en la página, cuál y de dónde llegó.
+            'visitor' => $channel === Channel::Web ? WebChatPresence::visitor($c->workspace_id, $c->id) : null,
         ];
     }
 
@@ -583,8 +588,21 @@ final class InboxQuery
         if ($name === '' && ! is_string($contact->phone) && $channel !== null && $channel->isSocial()) {
             return $channel === Channel::Instagram ? __('Cliente de Instagram') : __('Cliente de Messenger');
         }
+        if ($name === '' && ! is_string($contact->phone) && $channel === Channel::Web) {
+            return self::webVisitorName($contact);
+        }
 
         return $name !== '' ? $name : (is_string($contact->phone) ? Pii::maskPhone($contact->phone) : __('Sin nombre'));
+    }
+
+    /** «Visitante de la web», con la ciudad o el país si se conocen (0.21.0). */
+    public static function webVisitorName(Contact $contact): string
+    {
+        $city = trim((string) $contact->getAttribute('city'));
+        $country = strtoupper(trim((string) $contact->getAttribute('country')));
+        $place = $city !== '' ? $city : (preg_match('/^[A-Z]{2}$/', $country) === 1 ? \Locale::getDisplayRegion('-'.$country, 'es') : '');
+
+        return $place !== '' ? __('Visitante de la web · :place', ['place' => $place]) : __('Visitante de la web');
     }
 
     /** @var array<string, Channel> */

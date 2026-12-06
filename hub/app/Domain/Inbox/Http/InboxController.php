@@ -60,7 +60,7 @@ final class InboxController
             'intent' => ['nullable', 'string', 'max:16'],
             'q' => ['nullable', 'string', 'max:120'],
             'before' => ['nullable', 'date'],
-            'channel' => ['nullable', Rule::in(['whatsapp', 'messenger', 'instagram'])],
+            'channel' => ['nullable', Rule::in(['whatsapp', 'messenger', 'instagram', 'web'])],
             // La calidad (0.18.0): «Nota baja» y los chats de un tema.
             'quality' => ['nullable', Rule::in(['low'])],
             'topic' => ['nullable', 'string', 'max:40'],
@@ -424,6 +424,14 @@ final class InboxController
     /** El motivo de una negación del despachador en palabras del usuario (lo usa también «Hoy» de leads). */
     public static function denied(string $reason, ?Channel $channel = null): string
     {
+        if ($channel === Channel::Web) {
+            return match ($reason) {
+                'web_chat_service_only' => __('Por el chat de la web solo se responde a quien escribió: no salen campañas, flujos ni avisos.'),
+                'channel_unavailable' => __('El chat de la web de este sitio no está activo.'),
+                'no_address' => __('Este visitante no ha escrito por el chat de la web.'),
+                default => self::denied($reason),
+            };
+        }
         if ($channel !== null && $channel->isSocial()) {
             $name = $channel === Channel::Instagram ? 'Instagram' : 'Messenger';
 
