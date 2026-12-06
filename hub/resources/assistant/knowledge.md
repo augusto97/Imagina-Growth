@@ -89,6 +89,16 @@ Solo el dueño o un administrador del negocio pueden conectar cosas; las demás 
   instrucción solo para ese chat (hasta 500 caracteres) que se quita con «Quitar» o al cerrar el chat. Desde el chat
   se manda el enlace de pago de un pedido pendiente y cada enlace muestra si lo abrió o pagó. Si la IA no respondió,
   la barra dice por qué con «Tomar el chat»; «La IA sigue» te deja responder sin pausarla.
+  La bandeja tiene atajos (J y K para moverte, R responder, N nota, A asignármelo, T tomar, I devolver a la IA, S en
+  espera, E cerrar, ⌘J sugerir con IA; «?» los muestra) y ⌘K muestra primero las acciones del chat abierto. Cerrar,
+  asignar y devolver a la IA no piden confirmación: el aviso trae «Deshacer» por 5 segundos. Ves quién más tiene abierto
+  un chat o está escribiendo en él. En el celular, desliza un chat a la derecha para cerrarlo o a la izquierda para
+  asignártelo y mantén presionado un mensaje para que la IA sugiera la respuesta; los avisos traen «Tomar» y
+  «Responder». «Mejorar», junto a «Sugerir», deja tu texto más cercano, más corto o corregido sin cambiar precios ni
+  enlaces. Un chat largo o retomado muestra «En resumen» (qué quiere y en qué va). En el perfil del chat, «Datos que
+  contó en el chat» propone nombre, correo, ciudad, cumpleaños y empresa con «Guardar» o «Descartar» (nunca cédula ni
+  NIT), y «Destacados» muestra seis datos y un resumen de 3 líneas con «Regenerar», igual que en el perfil del contacto
+  [contacts]. En «Métricas» [inbox] ves qué tan rápida se siente la bandeja en tu dispositivo.
 - Mensajes: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
   [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar), calendario
   comercial [campaign_calendar], plantillas [templates] y copiloto [copilot] (propuestas hechas con IA).

@@ -475,3 +475,55 @@ Un agente atiende mejor si sabe qué hacer en cada situación sin leer todo cada
 - **API** (lectura con `useInbox`, cambios con `manageInbox`): `GET agent/procedures` (lista con `stats`, `pending`, uso y topes), `GET agent/procedures/templates`, `GET agent/procedures/suggestions`, `POST agent/procedures`, `PUT agent/procedures/{id}`, `POST agent/procedures/{id}/status`, `DELETE agent/procedures/{id}` (un publicado se marca para borrar al publicar), `POST agent/procedures/{id}/restore`, `POST agent/procedures/from-template {template}`, `POST agent/procedures/suggest`, `POST agent/procedures/from-chat {conversation}`, `POST agent/procedures/{id}/accept {…, activate}`, `POST agent/procedures/{id}/dismiss`; `GET agent/settings?view=draft` y `PUT agent/settings {…, draft: true}`; `GET agent/knowledge?view=draft`; `POST agent/sandbox {messages, config: draft|published, procedure?, situation?}`. Auditoría `agent.procedure_created`, `agent.procedure_updated`, `agent.procedure_status`, `agent.procedure_deleted`, `agent.procedure_accepted` y `agent.procedure_dismissed`.
 - **Para la 0.18.0 (calidad medible):** las versiones ya son fotos completas y serializables (`AgentConfig::snapshot()`), `SalesAgent::sandbox($ws, $messages, $procedure, $situation, $config)` corre una conversación contra el borrador o lo publicado, y cada turno dice qué procedimientos usó (`validation.procedures`): con eso se simula antes de publicar, se califica por procedimiento y se vuelve a una versión.
 - **Costo:** el índice de procedimientos son pocas líneas en el system en caché; los pasos solo se leen cuando hacen falta. Redactar con IA usa el modelo principal solo cuando el dueño lo pide.
+
+### 6.15 Bandeja y perfil premium (0.19.0)
+
+Lo que hace que atender se sienta rápido y sin miedo (competencia-experiencia.md §3 #17 a #30). Hay tres funciones nuevas
+de IA, las tres económicas (grupo `fast`, esfuerzo bajo) y solo cuando alguien las pide o abre el chat: `inbox_rewrite`,
+`inbox_recap` y `contact_fields`. Ninguna guarda ni registra el texto de la conversación. Todo lo demás (atajos, ⌘K,
+gestos, plegado, precarga y medición) es de la SPA y no usa IA.
+
+- **«Mejorar»** (`Inbox\Premium\ComposerRewrite`, función `inbox_rewrite`, `POST inbox/conversations/{id}/improve
+  {text, mode}`): reescribe lo que la persona del equipo va a enviar, `closer` (más cercano), `shorter` (más corto) o
+  `fix` (ortografía), hasta 4.096 caracteres. Para el tono lee el último mensaje del cliente sin correos ni teléfonos
+  (`PiiScrubber`). Toda cifra del texto nuevo tiene que estar en el original, y los enlaces del original siguen todos y
+  no aparecen otros (`problems()`): si no, se pide una vez que lo arregle y, si vuelve a fallar, responde 422 y el texto
+  queda como estaba. Sin IA, 503.
+- **«En resumen»** (`ChatRecap`, función `inbox_recap`, `GET …/recap`): dos líneas, qué quiere el cliente (`wants`) y en
+  qué quedó (`status`), solo si vale la pena (`igr-ai.inbox_recap`: 30 mensajes o más, o un chat que se retoma después
+  de 6 horas en calma con 10 o más). Hechos = los últimos 60 mensajes sin correos ni teléfonos; toda cifra del resumen
+  está en la conversación (`NarrativeWriter`). En caché por el último mensaje. Sin IA no hay resumen.
+- **Datos propuestos** (`ContactFieldSuggestions`, función `contact_fields`, `GET|POST …/contact-suggestions`,
+  `POST …/contact-suggestions/dismiss {field, value}`): nombre, correo, ciudad, cumpleaños y empresa (atributo
+  `empresa`), **solo los que faltan** en el perfil. El correo sale con una expresión regular; los demás, con la IA y solo
+  si lo que escribió el cliente tiene una pista («me llamo», «vivo en», «cumplo»…), sobre los últimos 40 mensajes del
+  cliente (también las transcripciones de sus notas de voz, `source: voice`) sin correos ni teléfonos. Cada dato va
+  amarrado a la frase del cliente que lo dice (`quote`): la frase está en un mensaje suyo y el valor en la frase; si no,
+  se descarta. **Nunca** cédula, NIT ni otros documentos (se descarta todo valor con 6 dígitos o más y toda frase que
+  hable de documentos), ni teléfonos ni direcciones. El cumpleaños solo con día, mes y año. El correo se guarda cifrado
+  con su índice ciego y su identidad, y no se propone si ya es de otro contacto. «Descartar» no lo vuelve a proponer en
+  180 días. Nada se guarda sin «Guardar».
+- **Destacados y resumen de 3 líneas** (`ContactHighlights`, `ContactRecap`; `GET contacts/{id}/highlights`,
+  `GET|POST contacts/{id}/recap` y, desde el chat con sus permisos, `GET …/highlights` y `GET|POST …/contact-recap`):
+  seis datos solo con claves y cifras, `store` (valor y pedidos, último pedido, próxima compra, riesgo de abandono,
+  puntos y nivel, de dónde llegó) o `services` (etapa y servicio del lead, su valor, próxima cita, temperatura y puntaje,
+  de dónde llegó, último contacto): tienda si la persona ya compró, servicios si tiene un lead o una cita y, si no,
+  tienda si el negocio tiene pedidos. El resumen de 3 líneas (quién es, qué pasa ahora, qué conviene) usa la función
+  `profile_summary` con los hechos de `ProfileSummary::facts` y los destacados (`NarrativeWriter`); sin IA, tres líneas
+  armadas con los mismos hechos. En caché mientras los hechos no cambien; «Regenerar» hasta 6 veces por hora por
+  contacto (429 después).
+- **Deshacer** (`UndoInboxAction`, `POST …/undo {kind: status|assignee|ai_mode, expect, restore}`): vuelve al valor de
+  antes solo si el chat sigue como lo dejó la acción (`expect`); si otra persona ya lo cambió, 409 (`UndoConflict`) y se
+  respeta su cambio. La revisión y el cambio van en una transacción con el chat bloqueado, así dos «Deshacer» al mismo
+  tiempo no se cruzan. Deshacer pasa por `UpdateConversation` y `AssignConversation` como cualquier cambio (eventos
+  del chat y tiempo real); un agente que solo ve lo suyo puede soltar el chat o quedárselo, no devolverlo a otra persona.
+- **Presencia** (canal `workspace.{ws}.inbox.presence`, permiso `useInbox`): cada miembro con su id público y su nombre;
+  «viendo» y «escribiendo» van como mensajes entre navegadores (whispers) con solo el id del chat, cada 20 s y al
+  cambiar de chat; se olvidan a los 45 s (viendo) y 5 s (escribiendo). La SPA ignora el aviso de quien no está en el
+  canal o que dice ser otra persona (`features/inbox/presence.ts`).
+- **Avisos del celular con acciones** (`PushNotifier::notify(..., $actions)`, `InboxAlerts`): «Tomar» y «Responder» abren
+  el chat con `?accion=tomar|responder` y la bandeja hace la acción con la sesión de la persona (el service worker no
+  llama a la API).
+- **Velocidad** (`features/inbox/perf.ts`): marcas de `performance` al abrir un chat (sin caché), cambiar de chat (con
+  caché) y ver un mensaje enviado, medidas en el siguiente cuadro pintado; se guardan las últimas 50 por tipo en la
+  pestaña (nunca salen del navegador) y «Métricas» muestra la mediana, el p95 y cuántas pasaron de 100 ms.

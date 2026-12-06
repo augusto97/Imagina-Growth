@@ -1,5 +1,49 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-xx — Versión 0.19.0: bandeja y perfil premium
+
+Se instala con el botón de actualizar, sin migraciones y sin cambios en el contrato de eventos. Tres funciones nuevas de
+IA, las tres económicas, se ajustan en Plataforma → Ajustes → IA: «“Mejorar” en el chat» (`inbox_rewrite`), «Resumen
+de chats largos» (`inbox_recap`) y «Datos del contacto desde el chat» (`contact_fields`). Solo se usan cuando alguien
+las pide o abre un chat; sin IA, la bandeja funciona como antes y los destacados traen su resumen sin IA.
+
+Atender por WhatsApp todo el día exige rapidez y confianza. Esta versión toma lo mejor de Intercom, Front, Superhuman,
+Linear y Attio (competencia-experiencia.md §3, #17 a #30) para que la bandeja y el perfil se sientan premium
+(inteligencia.md §6.15, modulos.md M11 y M03).
+
+En Conversaciones → Bandeja:
+- **Atajos de teclado:** J y K para moverte entre chats, R responder, N nota, A asignármelo, T tomar el chat, I devolver
+  a la IA, S en espera, E cerrar y ⌘J sugerir la respuesta con IA; «?» muestra la hoja de atajos. Nada se dispara
+  mientras escribes (salvo ⌘J) y la tecla se ve en los menús y en los botones de la barra de la IA.
+- **⌘K en un chat:** las acciones de ese chat salen primero, con su tecla.
+- **«Deshacer» en lugar de confirmar:** cerrar, dejar en espera, asignar y devolver a la IA se hacen al instante y el
+  aviso trae «Deshacer» durante 5 segundos. Si alguien más ya cambió el chat, se respeta su cambio.
+- **Quién más está:** ves quién tiene abierto cada chat y, sobre el editor, si alguien más está escribiendo, para no
+  responder dos veces.
+- **En el celular:** desliza un chat a la derecha para cerrarlo o a la izquierda para asignártelo, mantén presionado un
+  mensaje del cliente para que la IA sugiera la respuesta, y responde o toma el chat desde el aviso.
+- **«Mejorar»:** deja tu texto más cercano, más corto o con la ortografía corregida, sin cambiar precios, fechas ni
+  enlaces (la IA no inventa cifras: si cambia una, no se propone).
+- **«En resumen»:** al abrir un chat largo o que se retoma después de horas, dos líneas con qué quiere el cliente y en qué
+  va.
+- **Datos que contó en el chat:** nombre, correo, ciudad, cumpleaños y empresa que faltan en su ficha, con la frase que
+  lo dice (también de sus notas de voz) y «Guardar» o «Descartar». Nunca cédula, NIT, teléfonos ni direcciones.
+- **Menos ruido:** tres o más eventos del sistema seguidos se pliegan en una línea, en el chat y en la actividad del
+  contacto.
+- **Más rápida:** el chat siguiente y el que señalas con el puntero se precargan, y «Métricas» muestra qué tan rápido se
+  abre un chat, se cambia de chat y se ve tu mensaje enviado en tu dispositivo, contra una meta de 100 ms.
+
+En Clientes → Personas y en el perfil del chat:
+- **Destacados:** seis datos que dicen quién es sin abrir pestañas (en una tienda: cuánto ha comprado, la última y la
+  próxima compra, el riesgo de irse, los puntos y cómo llegó; con servicios: en qué va, el valor, la próxima cita, el
+  interés, cómo llegó y el último contacto) y un resumen de 3 líneas con «Regenerar». Es la misma tarjeta en el perfil
+  y en el chat, y reemplaza al resumen con IA de antes.
+
+Privacidad (cumplimiento.md): «Mejorar», el resumen y los datos propuestos leen el chat sin correos ni teléfonos y no se
+guardan ni van a los registros; un dato propuesto solo llega a la ficha con «Guardar» y el correo se guarda cifrado. La
+presencia solo comparte el nombre de quien atiende y el chat que tiene abierto, y la medición de velocidad no sale del
+navegador.
+
 ## 2026-12-xx — Versión 0.17.0: procedimientos, instrucciones por secciones y cambios que se publican
 
 Se instala con el botón de actualizar; con una migración (`2026_12_15_100100`: las columnas `instruction_sections` y
