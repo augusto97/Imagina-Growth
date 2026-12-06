@@ -194,21 +194,25 @@ export function attentionSummary(t: TFunction, a: AgentAttention): string {
 /**
  * Las secciones del estudio (0.14.0): el resumen, lo que espera tu respuesta («Por revisar»), lo que sabe (ficha,
  * biblioteca, reglas e instrucciones), cómo atiende (personalidad, horario, avisos y traspasos, habilidades y
- * seguimiento), cómo aprende, la prueba en vivo y la revisión de sus respuestas.
+ * seguimiento), cómo aprende, la prueba en vivo y la revisión de sus respuestas. Desde la 0.18.0, también su desempeño
+ * (la nota de cada chat y los temas) y el historial de versiones.
  */
-export const STUDIO_SECTIONS = ['resumen', 'revisar', 'conocimiento', 'atiende', 'aprendizaje', 'probar', 'revision'] as const;
+export const STUDIO_SECTIONS = ['resumen', 'calidad', 'revisar', 'conocimiento', 'atiende', 'aprendizaje', 'probar', 'versiones', 'revision'] as const;
 export type StudioSection = (typeof STUDIO_SECTIONS)[number];
 
-/** Lo que ve quien no administra la bandeja: el resumen y la revisión. */
-export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'revision'];
+/** Lo que ve quien no administra la bandeja: el resumen, el desempeño (sus chats) y la revisión. */
+export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'calidad', 'revision'];
 
 /** Las partes de cada sección (`?parte=`). La primera es la que abre. */
-export const REVIEW_PARTS = ['todo', 'preguntas', 'orden', 'reglas', 'procedimientos', 'vacios'] as const;
+export const REVIEW_PARTS = ['todo', 'preguntas', 'orden', 'reglas', 'procedimientos', 'experiencia', 'vacios'] as const;
 export type ReviewPart = (typeof REVIEW_PARTS)[number];
 export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones', 'procedimientos'] as const;
 export type KnowPart = (typeof KNOW_PARTS)[number];
 export const ATTEND_PARTS = ['personalidad', 'horario', 'avisos', 'habilidades', 'seguimiento'] as const;
 export type AttendPart = (typeof ATTEND_PARTS)[number];
+/** «Pruébalo» (0.18.0): el chat en vivo y los casos de prueba. */
+export const TEST_PARTS = ['chat', 'casos'] as const;
+export type TestPart = (typeof TEST_PARTS)[number];
 
 /** Las secciones de antes (0.10.0 a 0.13.0) y dónde quedaron: los enlaces y los avisos viejos siguen sirviendo. */
 const LEGACY_SECTIONS: Record<string, { section: StudioSection; part?: string }> = {
@@ -221,6 +225,10 @@ const LEGACY_SECTIONS: Record<string, { section: StudioSection; part?: string }>
     sabe: { section: 'conocimiento' },
     ajustes: { section: 'atiende' },
     configurar: { section: 'atiende' },
+    desempeno: { section: 'calidad' },
+    historial: { section: 'versiones' },
+    casos: { section: 'probar', part: 'casos' },
+    experiencia: { section: 'revisar', part: 'experiencia' },
 };
 
 /**
@@ -273,10 +281,12 @@ export interface ReviewCounts {
     vacios: number;
     /** Procedimientos que redactó la IA y esperan tu aprobación (0.17.0). */
     procedimientos?: number;
+    /** Chats con nota baja que nadie ha revisado (0.18.0, «Experiencia»). */
+    experiencia?: number;
 }
 
 export function reviewTotal(c: ReviewCounts): number {
-    return c.preguntas + c.orden + c.reglas + c.vacios + (c.procedimientos ?? 0);
+    return c.preguntas + c.orden + c.reglas + c.vacios + (c.procedimientos ?? 0) + (c.experiencia ?? 0);
 }
 
 /** Cómo se dice cada cambio de una propuesta y si se ve como antes y después. */

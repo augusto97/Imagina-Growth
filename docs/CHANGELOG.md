@@ -1,5 +1,45 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-xx — Versión 0.18.0: calidad medible (casos de prueba, historial, nota de cada chat y temas)
+
+Se instala con el botón de actualizar; con una migración (`2026_12_16_100100`: la columna `quality` en
+`ai_agent_settings`, `source` y `restored_from` en `ai_agent_versions` y las tablas nuevas `ai_agent_test_cases`,
+`ai_agent_test_runs`, `ai_agent_test_results`, `ai_conversation_topics` y `ai_conversation_scores`) y sin cambios en el
+contrato de eventos. Cuatro funciones nuevas de IA se ajustan en Plataforma → Ajustes → IA: «Juez de los casos de
+prueba» y «Casos de prueba sugeridos» (modelo principal, solo cuando el dueño corre o pide casos), y «Calificación de los
+chats» y «Qué cambió esta semana» (económicas). Una tarea nueva, `igr:agent:score`, corre cada 15 minutos.
+
+Para confiar en el agente hay que poder medirlo: saber si un cambio lo mejora o lo empeora antes de que lo vean tus
+clientes, y ver después cómo le fue en cada chat (inteligencia.md §6.15).
+
+En Conversaciones → Agente con IA (modulos.md M11):
+- **Desempeño:** cada chat atendido recibe una nota de 1 a 5 con su motivo, quién lo resolvió (la IA sola, tu equipo o
+  nadie), cómo quedó el cliente y de qué se habló. Ves la nota promedio frente al periodo anterior, cuánto resolvió la
+  IA, las notas bajas y lo vendido desde chats, cómo se reparten las notas, la nota día a día, los chats que salieron
+  peor y **de qué te hablan**: los temas de la semana frente a la anterior, con su nota y lo vendido. «Qué cambió esta
+  semana» lo cuenta en dos o tres frases, solo con cifras ya calculadas, y también llega en el correo del lunes. **Cada
+  cifra abre sus chats** en la bandeja (nota baja o un tema), y dos temas que son el mismo se unen. La nota nunca se
+  calcula para familia, amigos o tu equipo, lee el chat sin correos, teléfonos ni nombres, la venta o la cita salen de
+  tus datos (no de la IA) y tiene un tope al mes que se ve en la misma pantalla; se apaga con un interruptor.
+- **Casos de prueba:** escribe lo que diría un cliente y lo que el agente **debe** y **no debe** hacer, en palabras, y
+  si quieres lo exacto (que pase el chat a una persona, que siga un procedimiento, que use una herramienta) y la
+  situación (horario, canal, cliente nuevo o de antes, llega de un anuncio). Un juez con IA revisa cada frase y dice
+  por qué. Se corren contra el borrador, contra lo publicado o comparando los dos lado a lado, con lo que **dejó de
+  funcionar** marcado. También salen de un chat real («Guardar como caso de prueba» en la bandeja) o los sugiere la IA
+  desde tu ficha, tus procedimientos y tus temas. Con **«Probar siempre antes de publicar»**, «Publicar» corre primero
+  los casos y te avisa si algo que funcionaba se rompió («Seguir editando» o «Publicar de todos modos»).
+- **Historial:** cada versión publicada con quién, cuándo y qué cambió. «Volver a esta versión» la deja en el borrador
+  para probarla y publicarla, y **«Deshacer»** la última publicación durante 15 minutos, también desde la barra de
+  arriba. Nada se pierde: volver o deshacer crea una versión nueva.
+- **Por revisar → Experiencia:** los chats con nota baja, con el motivo y el mensaje donde se torció, para enseñar una
+  regla, convertirlos en procedimiento, guardarlos como caso de prueba o descartarlos.
+- **En la bandeja:** la lista marca los chats con nota baja y se filtra por nota y por tema; cada chat muestra su nota,
+  su tema y el motivo.
+
+Privacidad (cumplimiento.md): los casos que salen de un chat no llevan correos, teléfonos ni el nombre del cliente; los
+casos, las conversaciones simuladas y el motivo de cada nota se guardan cifrados; al borrar los datos de un contacto se
+borran sus notas y los casos que salieron de sus chats, y el motivo de la nota se borra a los 180 días.
+
 ## 2026-12-06 — Versión 0.17.0: procedimientos, instrucciones por secciones y cambios que se publican
 
 Se instala con el botón de actualizar; con una migración (`2026_12_15_100100`: las columnas `instruction_sections` y

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Reports;
 
+use App\Domain\Intelligence\Ai\Agent\Support\QualityTrends;
 use App\Domain\Intelligence\Ai\Features\Analyst\WeeklyAnalyst;
 use App\Domain\Reports\Mail\WeeklyReportMail;
 use App\Domain\Services\Leads\Support\LeadFunnelReport;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\WorkspaceLocale;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +25,13 @@ use Illuminate\Support\Str;
  */
 final class SendWeeklyReport
 {
-    public function __construct(private readonly WeeklyReport $report, private readonly WeeklyAnalyst $analyst, private readonly LeadFunnelReport $leads) {}
+    public function __construct(
+        private readonly WeeklyReport $report,
+        private readonly WeeklyAnalyst $analyst,
+        private readonly LeadFunnelReport $leads,
+        private readonly QualityTrends $quality,
+        private readonly CurrentWorkspace $current,
+    ) {}
 
     /** @return array{status: string, recipients: list<string>, delivery_id: string|null} */
     public function handle(Workspace $workspace, ?CarbonImmutable $weekStart = null, bool $force = false): array
@@ -46,6 +54,8 @@ final class SendWeeklyReport
         ];
         // El embudo de leads del lunes (M18): consultas → … → ganados, dónde se cae y por qué.
         $facts['leads'] = $this->leads->forWeek($workspace, $weekStart);
+        // «Qué cambió esta semana» en los chats (0.18.0): solo si hubo chats calificados.
+        $facts['conversations'] = $this->conversations($workspace, $weekStart);
         foreach ($recipients as $user) {
             Mail::to($user->email)->locale(WorkspaceLocale::of($workspace))->queue(new WeeklyReportMail($facts, $user->name));
         }
@@ -69,6 +79,24 @@ final class SendWeeklyReport
         }
 
         return ['status' => $recipients->isEmpty() ? 'no_recipients' : 'sent', 'recipients' => array_values($recipients->map(fn (User $u) => $u->email)->all()), 'delivery_id' => (string) $id];
+    }
+
+    /**
+     * Los chats calificados de la semana (0.18.0, inteligencia.md §6.15): la nota, lo que resolvió la IA, los temas y lo
+     * que cambió, escrito solo con cifras de los hechos. Null si no hubo chats calificados.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function conversations(Workspace $workspace, CarbonImmutable $weekStart): ?array
+    {
+        return $this->current->run($workspace, function () use ($workspace, $weekStart): ?array {
+            $week = $this->quality->week($workspace->id, (string) $workspace->currency, $weekStart, false);
+            if ((int) ($week['facts']['esta_semana']['chats_calificados'] ?? 0) === 0) {
+                return null;
+            }
+
+            return ['facts' => $week['facts'], 'text' => $week['text'], 'source' => $week['source']];
+        });
     }
 
     /**

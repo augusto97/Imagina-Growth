@@ -64,7 +64,13 @@
             "allDoneTitle": "¡Todo al día!",
             "personalView": "Familia, amigos, equipo, proveedores y tus tipos que no cuentan como clientes: no se vuelven leads ni cuentan en las métricas.",
             "aiPaused": "La IA está en pausa: atiende tu equipo",
-            "waiting": "espera hace {{time}}"
+            "waiting": "espera hace {{time}}",
+            "quality": "Nota",
+            "anyQuality": "Cualquier nota",
+            "lowQuality": "Nota baja (1–2)",
+            "topicNamed": "Tema: {{name}}",
+            "topicFilter": "Un tema de «Desempeño»",
+            "clearTopic": "Quitar el filtro del tema"
         },
         "ai": {
             "autoLong": "El agente con IA responde esta conversación",
@@ -132,7 +138,8 @@
             },
             "toProcedure": "Convertir en procedimiento",
             "procedureDrafted": "La IA redactó un procedimiento con este chat",
-            "procedureDraftedHelp": "Está en Agente → Por revisar → Procedimientos. No se usa hasta que lo apruebes."
+            "procedureDraftedHelp": "Está en Agente → Por revisar → Procedimientos. No se usa hasta que lo apruebes.",
+            "toTest": "Guardar como caso de prueba"
         },
         "window": {
             "open": "Puedes responder libremente {{hours}} h {{minutes}} min más",

@@ -159,6 +159,50 @@ $config['procedures'] = [
 ];
 
 /*
+ * Calidad medible (0.18.0, inteligencia.md §6.15):
+ * - `agent_test_judge` juzga cada frase de éxito de un caso de prueba («Debe…» / «No debe…») con su motivo, y
+ *   `agent_test_suggest` propone casos desde la ficha, los procedimientos y los temas frecuentes (sin datos de clientes).
+ *   Grupo principal: razonan sobre la conversación entera.
+ * - `conversation_quality` califica cada chat al cerrarse o al quedar en calma (nota, motivo, resolución, sentimiento,
+ *   tema y el mensaje donde se torció) y `conversation_trends` redacta «Qué cambió esta semana» con los hechos ya
+ *   calculados. Económicas: corren en la cola `ai`, fuera de la conversación.
+ */
+$config['features'] += [
+    'agent_test_judge' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'low', 'max_tokens' => 1500],
+    'agent_test_suggest' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'medium', 'max_tokens' => 4000],
+    'conversation_quality' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 600],
+    'conversation_trends' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 600],
+];
+
+/*
+ * Casos de prueba del agente (0.18.0): cuántos casos corren en una corrida (cada uno es una o dos conversaciones simuladas
+ * y su juicio), cuántas corridas al día por espacio de trabajo y cuántos casos puede guardar. El gasto va a `ai_usage`
+ * como el de cualquier función y respeta el tope mensual.
+ */
+$config['tests'] = [
+    'max_cases' => (int) env('IGR_AGENT_TESTS_PER_RUN', 25),
+    'daily_runs' => (int) env('IGR_AGENT_TEST_RUNS_PER_DAY', 20),
+    'max_saved' => 100,
+    'suggest_max' => 5,
+    'chat_messages' => 3,       // cuántos mensajes del cliente toma «Guardar como caso de prueba» de un chat real
+];
+
+/*
+ * Calificación de los chats (0.18.0): un chat se califica al cerrarse o tras `quiet_hours` sin mensajes nuevos, con al
+ * menos un mensaje del cliente y una respuesta. El plan pone su tope con `agent_scores` (Entitlements); si no, rige
+ * `monthly_scores`. Los contactos personales (familia, amigos, equipo) nunca se califican.
+ */
+$config['quality'] = [
+    'quiet_hours' => 3,
+    'monthly_scores' => (int) env('IGR_AGENT_SCORES_PER_MONTH', 2000),
+    'batch' => 50,              // cuántos chats por espacio de trabajo y vuelta de igr:agent:score
+    'lookback_days' => 7,       // no califica chats con el último mensaje más viejo que esto
+    'transcript_messages' => 40,
+    'transcript_chars' => 6000,
+    'max_topics' => 60,         // temas vivos que se le muestran a la IA para reutilizar
+];
+
+/*
  * Aprendizaje del agente (0.12.0): cuántas lecciones activas van en sus instrucciones, cuántas veces al día por espacio de
  * trabajo se le pregunta a la IA qué aprender y cuántos segundos espera la memoria a que termine la conversación.
  */

@@ -48,6 +48,7 @@ import { ActiveInstructions, HeaderCart, NoReplyNotice } from './AiChatExtras';
 import { inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
 import { ChannelBadge } from './ChannelIcon';
 import { ChatMessages } from './ChatMessages';
+import { ChatQuality } from './ChatQuality';
 import { Composer } from './Composer';
 import { type AiChatState, aiChatState, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
 import { PrefsDialog } from './PrefsDialog';
@@ -230,6 +231,7 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
                         {t('inbox.chat.toProcedure')}
                     </Button>
                 ) : null}
+                <ChatQuality c={c} />
                 <Button size="sm" variant="ghost" className="igr:md:hidden" onClick={onOpenPrefs}>
                     <Palette aria-hidden />
                     {t('inbox.prefs.lookButton')}

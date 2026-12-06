@@ -38,6 +38,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, bool>|null $skills qué puede hacer (0.10.0, SKILLS); null: todo
  * @property array<string, mixed>|null $follow_up seguimiento cuando el cliente deja de responder (0.10.0): enabled, after_hours, max
  * @property array<string, mixed>|null $learning cómo aprende (0.12.0): mode (auto | review | off), memory y ask (0.13.0: te hace preguntas) (`learningRules()`)
+ * @property array<string, mixed>|null $quality calidad medible (0.18.0): score_chats y test_before_publish (`qualityRules()`)
  * @property array<string, mixed>|null $draft el borrador sin publicar (0.17.0, `AgentConfig`): {settings: {campo: valor}, updated_by, updated_at}; la fila es lo publicado
  * @property int $max_steps
  * @property string|null $updated_by
@@ -120,7 +121,7 @@ class AgentSettings extends Model
     protected $keyType = 'string';
 
     protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'personality', 'avatar', 'instructions', 'instruction_sections', 'skills', 'policies', 'profile',
-        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'updated_by'];
+        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'updated_by'];
 
     protected function casts(): array
     {
@@ -135,6 +136,7 @@ class AgentSettings extends Model
             'skills' => 'array',
             'follow_up' => 'array',
             'learning' => 'array',
+            'quality' => 'array',
             'draft' => 'array',
             'discount_rules' => 'array',
             'max_steps' => 'integer',
@@ -249,6 +251,19 @@ class AgentSettings extends Model
             'after_hours' => in_array($hours, self::FOLLOW_UP_HOURS, true) ? $hours : 4,
             'max' => max(1, min(2, (int) ($f['max'] ?? 1))),
         ];
+    }
+
+    /**
+     * Calidad medible (0.18.0, inteligencia.md §6.15), con los valores por defecto: calificar los chats (encendido) y
+     * correr los casos de prueba antes de cada publicación (apagado). Se guarda al instante, fuera del borrador.
+     *
+     * @return array{score_chats: bool, test_before_publish: bool}
+     */
+    public function qualityRules(): array
+    {
+        $q = (array) ($this->getAttribute('quality') ?? []);
+
+        return ['score_chats' => (bool) ($q['score_chats'] ?? true), 'test_before_publish' => (bool) ($q['test_before_publish'] ?? false)];
     }
 
     /**

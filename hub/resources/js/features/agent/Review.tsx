@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CircleHelp, CopyCheck, ListChecks, MoveRight, PartyPopper, Search, Split, ThumbsUp, Wand2, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, CircleHelp, CopyCheck, ListChecks, MessageSquareWarning, MoveRight, PartyPopper, Search, Split, ThumbsUp, Wand2, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +18,8 @@ import { useKnowledge } from './knowledgeApi';
 import { PendingLessons } from './Learning';
 import { ProcedureSuggestionsPart } from './Procedures';
 import { useProcedures } from './proceduresApi';
+import { ExperiencePart } from './Quality';
+import { useExperience } from './qualityApi';
 import { changeShape, REVIEW_PARTS, type ReviewCounts, type ReviewPart, reviewTotal, type StudioSection } from './logic';
 import { QuestionsFilter, QuestionsList, ReviewQuestionsButton } from './Questions';
 import { PartNav, SectionHeader, StudioCard } from './Studio';
@@ -38,13 +40,15 @@ export function useReviewCounts(enabled: boolean): ReviewCounts | null {
     const lessons = useAgentLessons(workspace.id, enabled);
     const knowledge = useKnowledge(workspace.id, enabled);
     const procedures = useProcedures(workspace.id, enabled);
-    if (!questions.data && !proposals.data && !lessons.data && !knowledge.data && !procedures.data) return null;
+    const experience = useExperience(workspace.id, enabled);
+    if (!questions.data && !proposals.data && !lessons.data && !knowledge.data && !procedures.data && !experience.data) return null;
     return {
         preguntas: questions.data?.counts.pending ?? 0,
         orden: proposals.data?.counts.pending ?? 0,
         reglas: lessons.data?.counts.pending ?? 0,
         vacios: knowledge.data?.gaps_open ?? 0,
         procedimientos: procedures.data?.suggestions ?? 0,
+        experiencia: experience.data?.counts.pending ?? 0,
     };
 }
 
@@ -74,7 +78,7 @@ export function ReviewSection({
                 parts={REVIEW_PARTS}
                 value={part}
                 onChange={onPart}
-                counts={counts ? { todo: total, preguntas: counts.preguntas, orden: counts.orden, reglas: counts.reglas, procedimientos: counts.procedimientos ?? 0, vacios: counts.vacios } : {}}
+                counts={counts ? { todo: total, preguntas: counts.preguntas, orden: counts.orden, reglas: counts.reglas, procedimientos: counts.procedimientos ?? 0, experiencia: counts.experiencia ?? 0, vacios: counts.vacios } : {}}
             />
             <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="igr:min-w-0 igr:space-y-6">
@@ -83,6 +87,7 @@ export function ReviewSection({
                     {part === 'orden' ? <ProposalsPart /> : null}
                     {part === 'reglas' ? <LessonsPart /> : null}
                     {part === 'procedimientos' ? <ProcedureSuggestionsPart /> : null}
+                    {part === 'experiencia' ? <ExperiencePart onGo={onGo} /> : null}
                     {part === 'vacios' ? <GapsCard open={counts?.vacios ?? 0} canManage /> : null}
                 </div>
                 <HowItWorks s={s} onGo={onGo} />
@@ -119,6 +124,11 @@ function Everything({ counts, s, onPart }: { counts: ReviewCounts | null; s: Age
             {(counts.procedimientos ?? 0) > 0 ? (
                 <Group icon={ListChecks} title={t('agent.queue.groups.procedimientos', { count: counts.procedimientos ?? 0 })} onMore={() => onPart('procedimientos')}>
                     <ProcedureSuggestionsPart />
+                </Group>
+            ) : null}
+            {(counts.experiencia ?? 0) > 0 ? (
+                <Group icon={MessageSquareWarning} title={t('agent.queue.groups.experiencia', { count: counts.experiencia ?? 0 })} onMore={() => onPart('experiencia')}>
+                    <ExperiencePart />
                 </Group>
             ) : null}
             {counts.vacios > 0 ? <GapsCard open={counts.vacios} canManage /> : null}

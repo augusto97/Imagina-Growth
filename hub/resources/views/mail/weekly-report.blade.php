@@ -60,6 +60,30 @@ _{{ __('Escrito con IA a partir de tus cifras; cada número se verificó contra 
 [{{ __('Ver el embudo') }}]({{ $leadsUrl }}) · [{{ __('A quién escribirle hoy') }}]({{ $todayUrl }})
 
 @endforeach
+@if ($conversations)
+## {{ __('Tus chats esta semana') }}
+
+{{ __(':n chats calificados', ['n' => $conversations['scored']]) }}@if ($conversations['average']) · {{ __('nota promedio :note de 5', ['note' => $conversations['average']]) }}@if ($conversations['previous_average']) ({{ __('antes :note', ['note' => $conversations['previous_average']]) }})@endif @endif @if ($conversations['ai_rate']) · {{ __('la IA resolvió sola :rate', ['rate' => $conversations['ai_rate']]) }}@endif
+
+@if (count($conversations['topics']) > 0)
+<x-mail::table>
+| {{ __('Tema') }} | {{ __('Chats') }} | {{ __('Semana anterior') }} | {{ __('Nota') }} |
+|:--|--:|--:|--:|
+@foreach ($conversations['topics'] as $t)
+| {{ $t['name'] }} | **{{ $t['chats'] }}** | {{ $t['previous'] }} | {{ $t['average'] ?? '—' }} |
+@endforeach
+</x-mail::table>
+@endif
+
+**{{ __('Qué cambió esta semana:') }}** {{ $conversations['text'] }}
+
+@if ($conversations['ai'])
+_{{ __('Escrito con IA a partir de tus cifras; cada número se verificó contra los datos.') }}_
+
+@endif
+[{{ __('Ver el desempeño de tus chats') }}]({{ $qualityUrl }})
+
+@endif
 @if (count($insights) > 0)
 ## {{ __('Lo que encontramos') }}
 

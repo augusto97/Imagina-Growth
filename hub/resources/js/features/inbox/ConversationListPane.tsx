@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { Bot, Contact, FileText, Hand, Hourglass, ImageIcon, ListFilter, MapPin, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Video } from 'lucide-react';
+import { Bot, Contact, FileText, Hand, Hourglass, ImageIcon, ListFilter, MapPin, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Video, X } from 'lucide-react';
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -13,6 +13,7 @@ import { useDebounced } from '@/hooks/useDebounced';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
+import { ScoreBadge } from '@/features/agent/ScoreBadge';
 import { RelationshipBadge } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, hasLimits, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import type { ListFilters } from './api';
@@ -112,7 +113,7 @@ export function ConversationListPane({
         onFiltersChange((prev) => (prev.q === q ? prev : { ...prev, q }));
     }, [q, onFiltersChange]);
     const counts = list.data?.counts;
-    const extra = (filters.status !== 'open' ? 1 : 0) + (filters.intent !== '' ? 1 : 0) + (filters.channel !== '' ? 1 : 0);
+    const extra = (filters.status !== 'open' ? 1 : 0) + (filters.intent !== '' ? 1 : 0) + (filters.channel !== '' ? 1 : 0) + (filters.quality === 'low' ? 1 : 0);
     // Al volver del chat (celular), el foco regresa a la conversación que se abrió.
     const listRef = useRef<HTMLDivElement>(null);
     const previous = useRef(selected);
@@ -197,7 +198,7 @@ export function ConversationListPane({
                         value={filters.channel}
                         onChange={(e) => set({ channel: e.target.value as InboxChannel | '' })}
                         aria-label={t('inbox.list.channel')}
-                        className="igr:col-span-2 igr:h-8 igr:text-xs"
+                        className="igr:h-8 igr:text-xs"
                     >
                         <option value="">{t('inbox.list.anyChannel')}</option>
                         {(['whatsapp', 'messenger', 'instagram'] as const).map((ch) => (
@@ -206,7 +207,21 @@ export function ConversationListPane({
                             </option>
                         ))}
                     </Select>
+                    <Select value={filters.quality ?? ''} onChange={(e) => set({ quality: e.target.value === 'low' ? 'low' : '' })} aria-label={t('inbox.list.quality')} className="igr:h-8 igr:text-xs">
+                        <option value="">{t('inbox.list.anyQuality')}</option>
+                        <option value="low">{t('inbox.list.lowQuality')}</option>
+                    </Select>
                 </div>
+                {filters.topic ? (
+                    <p className="igr:flex igr:items-center igr:gap-1.5">
+                        <Badge variant="brand" className="igr:max-w-full igr:gap-1">
+                            <span className="igr:truncate">{filters.topicName ? t('inbox.list.topicNamed', { name: filters.topicName }) : t('inbox.list.topicFilter')}</span>
+                            <button type="button" className="igr:-mr-1 igr:rounded-sm igr:p-0.5 igr:hover:bg-primary/15" onClick={() => set({ topic: undefined, topicName: undefined })} aria-label={t('inbox.list.clearTopic')}>
+                                <X className="igr:size-3" aria-hidden />
+                            </button>
+                        </Badge>
+                    </p>
+                ) : null}
             </div>
             <div ref={listRef} className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
                 {list.isError ? (
@@ -260,6 +275,8 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
     const marked = personal || (c.contact?.relationship !== 'customer' && hasLimits(c.contact?.relationship, types));
     const waiting = personal ? null : waitingMinutes(c);
     const handoff = c.ai_hold === 'handoff';
+    // La nota baja (1–2) del chat ya calificado (0.18.0).
+    const lowScore = typeof c.quality_score === 'number' && c.quality_score <= 2;
     return (
         <button
             type="button"
@@ -309,8 +326,9 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                         </span>
                     ) : null}
                 </span>
-                {c.intent || c.labels.length > 0 || handoff || c.assignee || marked || (waiting !== null && waiting >= 1) ? (
+                {c.intent || c.labels.length > 0 || handoff || c.assignee || marked || lowScore || (waiting !== null && waiting >= 1) ? (
                     <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1 igr:pt-1">
+                        {lowScore ? <ScoreBadge score={c.quality_score ?? 0} className="igr:h-5" /> : null}
                         {marked ? <RelationshipBadge value={c.contact?.relationship} /> : null}
                         {handoff ? (
                             <Badge variant="warning" className="igr:gap-1">

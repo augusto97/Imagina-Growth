@@ -2,6 +2,7 @@ import { Bell, BellOff, Bot, MessagesSquare, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { inboxQualityFilter } from '@/features/agent/quality';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -42,7 +43,11 @@ export function InboxPage() {
     const navigate = useNavigate();
     const raw = params.get('tab');
     const tab: Tab = raw === 'metricas' || (raw === 'ajustes' && canManage) ? raw : 'conversaciones';
-    const [filters, setFilters] = useState<ListFilters>(DEFAULT_FILTERS);
+    // «Desempeño» llega con `?nota=baja` o `?tema=act_…` (0.18.0): se abre con ese filtro y todos los estados.
+    const [filters, setFilters] = useState<ListFilters>(() => {
+        const q = inboxQualityFilter(params);
+        return q.quality || q.topic ? { ...DEFAULT_FILTERS, ...q, status: 'all' } : DEFAULT_FILTERS;
+    });
     const list = useConversations(workspace.id, filters);
     // El perfil del contacto: columna fija desde xl; por debajo, una hoja aparte que se abre para la conversación actual.
     const wide = useMedia(XL_QUERY);

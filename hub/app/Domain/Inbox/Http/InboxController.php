@@ -61,6 +61,9 @@ final class InboxController
             'q' => ['nullable', 'string', 'max:120'],
             'before' => ['nullable', 'date'],
             'channel' => ['nullable', Rule::in(['whatsapp', 'messenger', 'instagram'])],
+            // La calidad (0.18.0): «Nota baja» y los chats de un tema.
+            'quality' => ['nullable', Rule::in(['low'])],
+            'topic' => ['nullable', 'string', 'max:40'],
         ]);
 
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));

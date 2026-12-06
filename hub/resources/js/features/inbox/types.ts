@@ -1,5 +1,6 @@
 /* Bandeja de conversaciones (M11). Formas de la API de routes/api/inbox.php. */
 
+import type { ChatScore } from '@/features/agent/quality';
 import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, Temperature } from '@/features/leads/types';
@@ -43,6 +44,8 @@ export interface ConversationSummary {
     /** WhatsApp no oficial (Imagina Whats, Zender): no hay ventana de 24 h, se escribe libre siempre (0.9.0). */
     no_window?: boolean;
     first_response_seconds: number | null;
+    /** La nota del chat (1 a 5, 0.18.0) si ya se calificó. */
+    quality_score?: number | null;
     preview?: {
         direction: 'in' | 'out';
         text: string | null;
@@ -269,6 +272,8 @@ export interface ConversationAccount {
 }
 
 export interface ConversationDetail extends ConversationSummary {
+    /** La nota del último tramo del chat con su motivo y su tema (0.18.0). */
+    quality?: ChatScore | null;
     account?: ConversationAccount | null;
     messages: ChatMessage[];
     has_more: boolean;

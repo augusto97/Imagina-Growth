@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Intelligence\Ai\Agent\Models;
+
+use App\Support\Ids\HasPrefixedUlid;
+use App\Support\Tenancy\BelongsToWorkspace;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+
+/**
+ * La calificación de un tramo de un chat (0.18.0, inteligencia.md §6.15): nota de 1 a 5 con su motivo en una línea
+ * (cifrado), si se resolvió (la IA sola, con el equipo, sin resolver), el sentimiento, el tema y el mensaje donde se
+ * torció. El resultado de negocio (`outcome`: venta, cita o lead) sale de los datos, no de la IA. `latest` es la más nueva
+ * del chat (la que muestra la bandeja). Una nota baja queda `review_status = pending` en «Por revisar» → «Experiencia».
+ *
+ * @property string $id
+ * @property string $workspace_id
+ * @property string $conversation_id
+ * @property string|null $contact_id
+ * @property bool $latest
+ * @property int $score
+ * @property string|null $reason
+ * @property string $resolution ai | team | unresolved
+ * @property string $sentiment positive | neutral | negative
+ * @property string|null $topic_id
+ * @property string|null $flagged_message_id
+ * @property string|null $outcome sale | booking | lead
+ * @property string|null $outcome_value_ws
+ * @property bool $ai_involved
+ * @property int $messages
+ * @property Carbon|null $window_from
+ * @property Carbon|null $window_until
+ * @property string $source
+ * @property string|null $review_status pending | taught | procedure | test_case | dismissed
+ * @property string|null $reviewed_by
+ * @property Carbon|null $reviewed_at
+ * @property Carbon $scored_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
+class ConversationScore extends Model
+{
+    use BelongsToWorkspace, HasPrefixedUlid;
+
+    public const ID_PREFIX = 'acs';
+
+    public const RESOLUTIONS = ['ai', 'team', 'unresolved'];
+
+    public const SENTIMENTS = ['positive', 'neutral', 'negative'];
+
+    public const REVIEW_STATUSES = ['pending', 'taught', 'procedure', 'test_case', 'dismissed'];
+
+    /** Desde esta nota hacia abajo un chat es «nota baja»: filtro de la bandeja y «Experiencia» en «Por revisar». */
+    public const LOW = 2;
+
+    public const REASON_MAX = 240;
+
+    protected $table = 'ai_conversation_scores';
+
+    protected $fillable = ['workspace_id', 'conversation_id', 'contact_id', 'latest', 'score', 'reason', 'resolution', 'sentiment', 'topic_id',
+        'flagged_message_id', 'outcome', 'outcome_value_ws', 'ai_involved', 'messages', 'window_from', 'window_until', 'source', 'review_status',
+        'reviewed_by', 'reviewed_at', 'scored_at'];
+
+    protected function casts(): array
+    {
+        return ['latest' => 'boolean', 'score' => 'integer', 'reason' => 'encrypted', 'ai_involved' => 'boolean', 'messages' => 'integer',
+            'window_from' => 'datetime', 'window_until' => 'datetime', 'reviewed_at' => 'datetime', 'scored_at' => 'datetime'];
+    }
+
+    public function isLow(): bool
+    {
+        return $this->score <= self::LOW;
+    }
+}

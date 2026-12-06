@@ -457,6 +457,38 @@
                 "feature_media_vision_effort": {
                     "label": "Esfuerzo: Fotos y PDF del chat",
                     "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_agent_test_judge_model": {
+                    "label": "Modelo: Juez de los casos de prueba",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_test_judge_effort": {
+                    "label": "Esfuerzo: Juez de los casos de prueba",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_agent_test_suggest_model": {
+                    "label": "Modelo: Casos de prueba sugeridos",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_test_suggest_effort": {
+                    "label": "Esfuerzo: Casos de prueba sugeridos",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_conversation_quality_model": {
+                    "label": "Modelo: Calificación de los chats",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_conversation_quality_effort": {
+                    "label": "Esfuerzo: Calificación de los chats",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_conversation_trends_model": {
+                    "label": "Modelo: Qué cambió esta semana",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_conversation_trends_effort": {
+                    "label": "Esfuerzo: Qué cambió esta semana",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
             "security": {
@@ -932,6 +964,22 @@
                 "media_vision": {
                     "name": "Fotos y PDF del chat",
                     "help": "Describe lo que llega en una foto o un PDF y lee lo visible de un comprobante de pago."
+                },
+                "agent_test_judge": {
+                    "name": "Juez de los casos de prueba",
+                    "help": "Lee la conversación simulada y dice, frase por frase, si el agente cumplió lo que esperabas y por qué."
+                },
+                "agent_test_suggest": {
+                    "name": "Casos de prueba sugeridos",
+                    "help": "Propone casos de prueba con lo que sabe tu agente y los temas de tus chats, sin datos de tus clientes."
+                },
+                "conversation_quality": {
+                    "name": "Calificación de los chats",
+                    "help": "Al cerrarse o quedar en calma, le pone una nota de 1 a 5 a cada chat con su motivo, si se resolvió y el tema."
+                },
+                "conversation_trends": {
+                    "name": "Qué cambió esta semana",
+                    "help": "Resume en palabras cómo se movieron las notas y los temas de tus chats, solo con las cifras ya calculadas."
                 }
             },
             "advanced": {

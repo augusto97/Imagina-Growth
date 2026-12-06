@@ -213,12 +213,16 @@ describe('borrador y publicar', () => {
     });
 
     it('«Ver cambios» muestra el antes y el después; «Descartar cambios» pide confirmación', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue({
+        const config = {
             changes: [{ kind: 'section', key: 'tono', name: 'Tono', change: 'changed', before: 'Trata de usted.', after: 'Tutea al cliente.' }],
             draft: { pending: 1, updated_at: null, published_at: null, version: null },
             versions: [{ id: 'agv_1', number: 1, published_at: '2026-12-01T10:00:00Z', published_by: 'Dueño', changes: 2 }],
             can_manage: true,
-        });
+        };
+        // Sin casos de prueba (0.18.0): «Publicar» publica directo.
+        vi.spyOn(api, 'get').mockImplementation((path: string) =>
+            Promise.resolve(path.includes('/agent/tests') ? { cases: [], suggestions: [], last_run: null, settings: { score_chats: true, test_before_publish: false }, ai_available: true } : config),
+        );
         const post = vi.spyOn(api, 'post').mockResolvedValue({ discarded: 1, draft: { pending: 0 } });
         const user = userEvent.setup();
         render(wrap(<PublishBar draft={{ pending: 1, updated_at: null, published_at: null, version: null }} dirty={false} />));

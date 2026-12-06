@@ -1,7 +1,8 @@
-import { CloudUpload, Eye, History, RotateCcw } from 'lucide-react';
+import { CloudUpload, Eye, FlaskConical, History, RotateCcw, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
+import { Callout } from '@/components/ui/callout';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -11,32 +12,51 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { changeText, type ConfigChange, type DraftSummary } from './procedures';
+import { changeText, type DraftSummary } from './procedures';
 import { useAgentConfig, useDiscardConfig, usePublishConfig } from './proceduresApi';
+import { runActive, undoMinutesLeft } from './quality';
+import { useRunTests, useTests, useUndoVersion, useVersions } from './qualityApi';
+import { RunDialog } from './TestCases';
 
 /*
  * Borrador y publicar (0.17.0, #32): lo que se cambia en el estudio (secciones, procedimientos, ficha y «Cómo atiende»)
  * queda en el borrador; el agente sigue con lo publicado hasta «Publicar». Sin cambios pendientes, esta barra no aparece.
  */
 
-/** La barra de lo que falta publicar: ver los cambios (antes y después), descartarlos o publicarlos. */
+/**
+ * La barra de lo que falta publicar: ver los cambios (antes y después), probarlos con los casos de prueba (0.18.0: lo
+ * publicado y el borrador lado a lado; con «Probar siempre antes de publicar», «Publicar» corre los casos primero),
+ * descartarlos o publicarlos. Sin cambios pendientes y recién publicado, ofrece «Deshacer».
+ */
 export function PublishBar({ draft, dirty }: { draft: DraftSummary | undefined; dirty: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const publish = usePublishConfig(workspace.id);
     const discard = useDiscardConfig(workspace.id);
+    const pending = (draft?.pending ?? 0) > 0;
+    const tests = useTests(workspace.id, pending);
+    const run = useRunTests(workspace.id);
+    const [runId, setRunId] = useState<string | null>(null);
     const [changes, setChanges] = useState(false);
     const [confirm, setConfirm] = useState(false);
-    if (!draft || draft.pending === 0) return null;
+    if (!draft) return null;
+    if (!pending) return <UndoStrip draft={draft} />;
 
     const doPublish = () =>
         publish.mutate(undefined, {
             onSuccess: (r) => {
                 setChanges(false);
-                toast.success(t('agent.publish.published', { number: r.version.number }));
+                setRunId(null);
+                toast.success(t('agent.publish.published', { number: r.version.number }), t('agent.publish.undoHint'));
             },
             onError: (e) => toast.error(errorMessage(e, t)),
         });
+    const cases = tests.data ? tests.data.cases.filter((c) => c.status === 'active').length : 0;
+    const canTest = cases > 0 && Boolean(tests.data?.ai_available) && !runActive(tests.data?.last_run);
+    const testFirst = canTest && Boolean(tests.data?.settings.test_before_publish);
+    const startTests = (purpose: 'manual' | 'before_publish') =>
+        run.mutate({ target: 'compare', purpose }, { onSuccess: (r) => setRunId(r.run.id), onError: (e) => toast.error(errorMessage(e, t)) });
+    const onPublish = () => (testFirst ? startTests('before_publish') : doPublish());
     return (
         <section
             aria-label={t('agent.publish.label')}
@@ -62,12 +82,39 @@ export function PublishBar({ draft, dirty }: { draft: DraftSummary | undefined; 
                     <RotateCcw aria-hidden />
                     {t('agent.publish.discard')}
                 </Button>
-                <Button type="button" size="sm" onClick={doPublish} loading={publish.isPending} disabled={dirty || publish.isPending}>
-                    <CloudUpload aria-hidden />
-                    {t('agent.publish.publish')}
+                {canTest && !testFirst ? (
+                    <Button type="button" size="sm" variant="outline" onClick={() => startTests('manual')} loading={run.isPending} disabled={dirty || run.isPending}>
+                        <FlaskConical aria-hidden />
+                        {t('agent.publish.test', { count: cases })}
+                    </Button>
+                ) : null}
+                <Button type="button" size="sm" onClick={onPublish} loading={publish.isPending || run.isPending} disabled={dirty || publish.isPending || run.isPending}>
+                    {testFirst ? <FlaskConical aria-hidden /> : <CloudUpload aria-hidden />}
+                    {testFirst ? t('agent.publish.testAndPublish') : t('agent.publish.publish')}
                 </Button>
             </div>
-            <ChangesDialog open={changes} onOpenChange={setChanges} onPublish={doPublish} publishing={publish.isPending} dirty={dirty} />
+            <ChangesDialog open={changes} onOpenChange={setChanges} onPublish={onPublish} publishing={publish.isPending || run.isPending} dirty={dirty} />
+            <RunDialog
+                runId={runId}
+                onOpenChange={(o) => (o ? null : setRunId(null))}
+                footer={(d) =>
+                    runActive(d.run) ? null : (
+                        <div className="igr:space-y-3 igr:border-t igr:pt-3">
+                            {d.run.regressions > 0 ? <Callout tone="danger">{t('agent.publish.regressions', { count: d.run.regressions })}</Callout> : null}
+                            {d.run.regressions === 0 && d.run.failed + d.run.errors > 0 ? <Callout tone="warning">{t('agent.publish.someFail')}</Callout> : null}
+                            <div className="igr:flex igr:flex-wrap igr:justify-end igr:gap-2">
+                                <Button type="button" variant="ghost" onClick={() => setRunId(null)}>
+                                    {t('agent.publish.keepEditing')}
+                                </Button>
+                                <Button type="button" variant={d.run.regressions > 0 ? 'outline' : 'default'} onClick={doPublish} loading={publish.isPending} disabled={dirty}>
+                                    <CloudUpload aria-hidden />
+                                    {d.run.regressions > 0 ? t('agent.publish.publishAnyway') : t('agent.publish.publish')}
+                                </Button>
+                            </div>
+                        </div>
+                    )
+                }
+            />
             <ConfirmDialog
                 open={confirm}
                 onOpenChange={setConfirm}
@@ -90,8 +137,55 @@ export function PublishBar({ draft, dirty }: { draft: DraftSummary | undefined; 
     );
 }
 
+/**
+ * «Deshacer» la publicación recién hecha (0.18.0): solo la última, en sus primeros minutos y sin cambios pendientes. El
+ * estudio se vuelve a montar al publicar, así que esto sale de los datos (la versión vigente y si aún se puede).
+ */
+function UndoStrip({ draft }: { draft: DraftSummary }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const recent = draft.published_at !== null && undoMinutesLeft(draft.published_at, 60) > 0;
+    const versions = useVersions(workspace.id, recent);
+    const undo = useUndoVersion(workspace.id);
+    const [confirm, setConfirm] = useState(false);
+    const current = versions.data?.versions.find((v) => v.current && v.can_undo);
+    if (!current || !versions.data?.can_manage) return null;
+    const left = undoMinutesLeft(current.published_at, versions.data.undo_minutes);
+    if (left === 0) return null;
+    return (
+        <section aria-label={t('agent.publish.undoLabel')} className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:rounded-xl igr:border igr:border-success/30 igr:bg-success/5 igr:px-4 igr:py-3">
+            <p className="igr:min-w-0 igr:flex-1 igr:text-support">
+                <span className="igr:font-medium">{t('agent.publish.justPublished', { number: current.number })}</span>{' '}
+                <span className="igr:text-muted-foreground">{t('agent.publish.undoLeft', { count: left })}</span>
+            </p>
+            <Button type="button" size="sm" variant="outline" onClick={() => setConfirm(true)}>
+                <Undo2 aria-hidden />
+                {t('agent.publish.undo')}
+            </Button>
+            <ConfirmDialog
+                open={confirm}
+                onOpenChange={setConfirm}
+                tone="danger"
+                title={t('agent.history.undoTitle', { number: current.number })}
+                description={t('agent.history.undoBody')}
+                confirmLabel={t('agent.history.undoConfirm')}
+                loading={undo.isPending}
+                onConfirm={() =>
+                    undo.mutate(current.id, {
+                        onSuccess: (r) => {
+                            setConfirm(false);
+                            toast.success(t('agent.history.undone', { number: r.version.number }));
+                        },
+                        onError: (e) => toast.error(errorMessage(e, t)),
+                    })
+                }
+            />
+        </section>
+    );
+}
+
 /** El nombre de un cambio: el de la sección o el procedimiento, o el de la parte de «Cómo atiende» o la ficha. */
-function changeName(t: ReturnType<typeof useTranslation>['t'], c: ConfigChange): string {
+export function changeName(t: ReturnType<typeof useTranslation>['t'], c: { kind: string; key: string; name?: string | null }): string {
     if (c.name) return c.name;
     if (c.kind === 'setting') return t(`agent.publish.fields.${c.key}`, { defaultValue: c.key });
     if (c.kind === 'profile') return t(`agent.knowledge.profile.labels.store.${c.key}`, { defaultValue: c.key });
@@ -163,7 +257,7 @@ export function ChangesDialog({ open, onOpenChange, onPublish, publishing, dirty
     );
 }
 
-function ChangeSide({ label, text, highlight }: { label: string; text: string; highlight?: boolean }) {
+export function ChangeSide({ label, text, highlight }: { label: string; text: string; highlight?: boolean }) {
     const { t } = useTranslation();
     return (
         <div className={highlight ? 'igr:rounded-md igr:bg-success/5 igr:p-2' : 'igr:rounded-md igr:bg-muted/40 igr:p-2'}>

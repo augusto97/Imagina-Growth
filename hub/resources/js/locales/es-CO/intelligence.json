@@ -57,7 +57,11 @@
             "agent_knowledge_review": "Orden de lo que sabe el agente con IA",
             "agent_knowledge_check": "Revisión de choques del agente con IA",
             "agent_setup": "Primera vez del agente con IA",
-            "agent_procedure_draft": "Procedimientos del agente con IA"
+            "agent_procedure_draft": "Procedimientos del agente con IA",
+            "agent_test_judge": "Juez de los casos de prueba",
+            "agent_test_suggest": "Casos de prueba sugeridos",
+            "conversation_quality": "Calificación de los chats",
+            "conversation_trends": "Qué cambió esta semana en los chats"
         },
         "usage": {
             "title": "Uso de IA este mes",

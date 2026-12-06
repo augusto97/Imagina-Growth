@@ -21,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed> $snapshot
  * @property list<array<string, mixed>>|null $changes
  * @property string|null $published_by
+ * @property string $source publish | restore | undo (0.18.0: de dónde salió)
+ * @property int|null $restored_from el número de la versión a la que se volvió
  * @property Carbon $published_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -33,11 +35,11 @@ class AgentVersion extends Model
 
     protected $table = 'ai_agent_versions';
 
-    protected $fillable = ['workspace_id', 'number', 'snapshot', 'changes', 'published_by', 'published_at'];
+    protected $fillable = ['workspace_id', 'number', 'snapshot', 'changes', 'published_by', 'published_at', 'source', 'restored_from'];
 
     protected function casts(): array
     {
-        return ['number' => 'integer', 'snapshot' => 'encrypted:array', 'changes' => 'array', 'published_at' => 'datetime'];
+        return ['number' => 'integer', 'snapshot' => 'encrypted:array', 'changes' => 'array', 'published_at' => 'datetime', 'restored_from' => 'integer'];
     }
 
     /** La última publicada del espacio de trabajo, o null si nunca se publicó. */
