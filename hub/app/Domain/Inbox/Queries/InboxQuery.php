@@ -17,6 +17,9 @@ use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
+use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
+use App\Domain\Intelligence\Ai\Agent\Queries\ConversationQuality;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
@@ -46,7 +49,7 @@ use Throwable;
 final class InboxQuery
 {
     /**
-     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null}  $f
+     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null}  $f
      * @return array{data: list<array<string, mixed>>, next_before: string|null, counts: array<string, int>, accounts: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
@@ -79,6 +82,14 @@ final class InboxQuery
         if (($f['channel'] ?? null) !== null && $f['channel'] !== '') {
             $query->whereIn('channel_account_id', ChannelAccount::query()->where('channel', (string) $f['channel'])->select('id'));
         }
+        // La calidad (0.18.0): «Nota baja» (la última calificación del chat) y los chats de un tema.
+        if (($f['quality'] ?? null) === 'low') {
+            $query->whereIn('id', ConversationScore::query()->where('latest', true)->where('score', '<=', ConversationScore::LOW)->select('conversation_id'));
+        }
+        $topic = PrefixedId::decode(ConversationTopic::ID_PREFIX, isset($f['topic']) ? (string) $f['topic'] : null);
+        if ($topic !== null) {
+            $query->whereIn('id', ConversationScore::query()->where('topic_id', $topic)->select('conversation_id'));
+        }
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
             $query->whereIn('contact_id', $this->searchContacts($workspace, $q));
@@ -93,10 +104,12 @@ final class InboxQuery
         $contacts = Contact::query()->whereIn('id', $rows->pluck('contact_id'))->get()->keyBy('id');
         $users = $this->userNames(array_values(array_map('strval', $rows->pluck('assignee_id')->filter()->unique()->all())));
         $last = $this->lastMessages(array_values(array_map('strval', $rows->modelKeys())));
-        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last): array {
+        $scores = ConversationScore::query()->whereIn('conversation_id', $rows->modelKeys())->where('latest', true)->pluck('score', 'conversation_id')->all();
+        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $scores): array {
             $message = $last[$c->id] ?? null;
 
-            return $this->summary($c, $contacts->get($c->contact_id), $users) + ['preview' => $message !== null ? self::preview($message) : null];
+            return $this->summary($c, $contacts->get($c->contact_id), $users) + ['preview' => $message !== null ? self::preview($message) : null,
+                'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null];
         })->values()->all();
 
         $counts = [
@@ -205,7 +218,21 @@ final class InboxQuery
             'ai_status' => AgentAttention::status($c, AgentSettings::current($c->workspace_id), $this->workspaceOf($c)),
             'ai_suggestion' => $this->suggestion($c),
             'events' => $this->events($c),
+            // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció.
+            'quality' => $this->quality($c),
         ];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function quality(Conversation $c): ?array
+    {
+        $score = ConversationScore::query()->where('conversation_id', $c->id)->where('latest', true)->first();
+        if ($score === null) {
+            return null;
+        }
+        $topic = $score->topic_id !== null ? ConversationTopic::query()->whereKey($score->topic_id)->value('name') : null;
+
+        return ConversationQuality::row($score, is_string($topic) ? $topic : null);
     }
 
     /**

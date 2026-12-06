@@ -4,6 +4,7 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentConfigController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProcedureController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProposalController;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentQualityController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentQuestionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentReviewController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentSettingsController;
@@ -83,6 +84,12 @@ Route::delete('agent/tests/{case}', [AgentTestController::class, 'destroy'])->wh
 Route::post('agent/tests/{case}/accept', [AgentTestController::class, 'accept'])->where('case', $atc);
 Route::post('agent/tests/{case}/dismiss', [AgentTestController::class, 'dismiss'])->where('case', $atc);
 Route::put('agent/quality/settings', [AgentTestController::class, 'settings']);
+// La calidad de los chats (0.18.0): «Desempeño», «Qué cambió esta semana», «Experiencia» en «Por revisar» y los temas.
+Route::get('agent/quality', [AgentQualityController::class, 'index']);
+Route::get('agent/quality/trends', [AgentQualityController::class, 'trends'])->middleware('throttle:30,1');
+Route::get('agent/quality/review', [AgentQualityController::class, 'review']);
+Route::post('agent/quality/scores/{score}/review', [AgentQualityController::class, 'resolve'])->where('score', 'acs_[0-9A-Z]{26}');
+Route::post('agent/quality/topics/{topic}/merge', [AgentQualityController::class, 'mergeTopic'])->where('topic', 'act_[0-9A-Z]{26}');
 
 // «Lo que sabe» el agente (0.5.0, M11, inteligencia.md §6.8): ficha del negocio, biblioteca y preguntas sin responder.
 Route::get('agent/knowledge', [KnowledgeController::class, 'show']);

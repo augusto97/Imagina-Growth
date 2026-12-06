@@ -96,6 +96,17 @@ final class DeleteContactData
                 $counts['ai_agent_turns'] += $ws('ai_agent_turns')->whereIn('conversation_id', $chunk)->delete();
                 $ws('ai_agent_lessons')->whereIn('conversation_id', $chunk)->update(['example' => null, 'conversation_id' => null, 'turn_id' => null]);
             }
+            // Calidad medible (0.18.0): la nota de sus chats se borra, y los casos de prueba que salieron de sus chats también
+            // (llevan sus palabras, aunque sin datos de contacto), con sus resultados.
+            $counts['ai_conversation_scores'] = $ws('ai_conversation_scores')->where(fn ($q) => $q->whereIn('contact_id', $ids)->orWhereIn('conversation_id', $conversationIds))->delete();
+            $counts['ai_agent_test_cases'] = 0;
+            foreach (array_chunk($conversationIds, 500) as $chunk) {
+                $caseIds = $ws('ai_agent_test_cases')->whereIn('source_conversation_id', $chunk)->pluck('id')->all();
+                if ($caseIds !== []) {
+                    $ws('ai_agent_test_results')->whereIn('case_id', $caseIds)->delete();
+                    $counts['ai_agent_test_cases'] += $ws('ai_agent_test_cases')->whereIn('id', $caseIds)->delete();
+                }
+            }
             // Las preguntas del agente al dueño (0.13.0) que salieron de sus chats pierden cómo lo preguntó y lo que le respondieron.
             $counts['ai_agent_questions'] = AgentQuestion::forgetTurns($workspace->id, $turnIds);
             $counts['messages'] = $ws('messages')->whereIn('contact_id', $ids)->delete();

@@ -57,11 +57,38 @@ final class WeeklyReportMail extends Mailable implements ShouldBeEncrypted, Shou
                 'actions' => array_map(fn (array $a) => ['title' => (string) ($a['titulo'] ?? ''), 'detail' => (string) ($a['detalle'] ?? ''), 'url' => $base.($a['ruta'] ?? 'hallazgos')], (array) $this->facts['analysis']['actions']),
             ] : null,
             'leads' => array_map(fn (array $f) => self::leadFunnel($f, $currency), (array) ($this->facts['leads'] ?? [])),
+            'conversations' => self::conversations($this->facts['conversations'] ?? null),
+            'qualityUrl' => $base.'bandeja/agente?seccion=calidad',
             'leadsUrl' => $base.'leads?tab=indicadores',
             'todayUrl' => $base.'hoy',
             'actionUrl' => $base.($this->facts['action']['to'] ?? ''),
             'dashboardUrl' => $base.'analitica',
         ]);
+    }
+
+    /**
+     * Los chats de la semana listos para el correo (0.18.0): nota, lo que resolvió la IA, los temas principales y lo que
+     * cambió. Las cifras ya vienen formateadas en los hechos.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function conversations(mixed $c): ?array
+    {
+        if (! is_array($c) || ! is_array($c['facts'] ?? null)) {
+            return null;
+        }
+        $f = $c['facts'];
+
+        return [
+            'scored' => (int) ($f['esta_semana']['chats_calificados'] ?? 0),
+            'average' => $f['esta_semana']['nota_promedio'] ?? null,
+            'previous_average' => $f['semana_anterior']['nota_promedio'] ?? null,
+            'ai_rate' => $f['esta_semana']['resueltos_por_la_ia'] ?? null,
+            'topics' => array_map(fn (array $t) => ['name' => (string) $t['tema'], 'chats' => (int) $t['chats'], 'previous' => (int) ($t['semana_anterior'] ?? 0),
+                'average' => $t['nota_promedio'] ?? null], array_slice((array) ($f['temas_principales'] ?? []), 0, 5)),
+            'text' => (string) ($c['text'] ?? ''),
+            'ai' => ($c['source'] ?? '') === 'ai',
+        ];
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Agent\Console\AgentEvalCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentFollowUpsCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentOrganizeCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentQuestionsCommand;
+use App\Domain\Intelligence\Ai\Agent\Console\AgentScoreCommand;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Knowledge\Console\EmbedKnowledgeCommand;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
@@ -38,7 +39,7 @@ final class ModuleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([AgentEvalCommand::class, AgentFollowUpsCommand::class, AgentQuestionsCommand::class, AgentOrganizeCommand::class, EmbedKnowledgeCommand::class]);
+            $this->commands([AgentEvalCommand::class, AgentFollowUpsCommand::class, AgentQuestionsCommand::class, AgentOrganizeCommand::class, AgentScoreCommand::class, EmbedKnowledgeCommand::class]);
             // Seguimiento automático del agente (0.10.0).
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->command('igr:agent:follow-ups')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
@@ -46,6 +47,8 @@ final class ModuleServiceProvider extends ServiceProvider
                 $schedule->command('igr:agent:questions')->hourlyAt(17)->withoutOverlapping()->onOneServer();
                 // «Ordena lo que sabe» (0.14.0): una vez al día como mucho y solo si algo de lo que sabe cambió.
                 $schedule->command('igr:agent:organize')->hourlyAt(37)->withoutOverlapping()->onOneServer();
+                // «Calidad medible» (0.18.0): califica los chats que se cerraron o quedaron en calma.
+                $schedule->command('igr:agent:score')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
             });
         }
     }
