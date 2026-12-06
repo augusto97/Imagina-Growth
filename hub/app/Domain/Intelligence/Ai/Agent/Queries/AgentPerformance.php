@@ -14,6 +14,7 @@ use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,7 +23,8 @@ use Illuminate\Support\Facades\DB;
  * falta enseñarle (respuestas marcadas y preguntas sin responder). Solo turnos reales (sin «Pruébalo»). Desde la 0.12.0,
  * lo que aprendió (`learning`: lecciones activas, por aprobar y nuevas del periodo); desde la 0.13.0, las preguntas que le
  * hizo al dueño y esperan respuesta (`learning.questions`). Desde la 0.17.0, los procedimientos que más usó en el periodo
- * (`procedures`: chats, traspasos y ventas de cada uno, con `ProcedureStats`).
+ * (`procedures`: chats, traspasos y ventas de cada uno, con `ProcedureStats`). Desde la 0.22.0, `reviews` suma lo del
+ * revisor: cuántas respuestas esperaron aprobación y cómo terminaron, y la mediana de minutos hasta aprobarlas.
  */
 final class AgentPerformance
 {
@@ -44,7 +46,7 @@ final class AgentPerformance
         if ($to !== null) {
             $events->where('created_at', '<', $to->utc());
         }
-        $attended = array_values(array_map('strval', $live()->whereNotNull('conversation_id')->whereIn('status', ['replied', 'handoff', 'suggested'])
+        $attended = array_values(array_map('strval', $live()->whereNotNull('conversation_id')->whereIn('status', ['replied', 'handoff', 'suggested', 'awaiting_approval'])
             ->distinct()->pluck('conversation_id')->all()));
         $handed = array_values(array_unique(array_merge($events->pluck('conversation_id')->map(fn ($v) => (string) $v)->all(),
             $live()->where('status', 'handoff')->whereNotNull('conversation_id')->distinct()->pluck('conversation_id')->map(fn ($v) => (string) $v)->all())));
@@ -79,6 +81,8 @@ final class AgentPerformance
             ->selectRaw('count(*) as orders, coalesce(sum(o.total_ws), 0) as revenue')->first();
         $stats = $live()->toBase()->selectRaw('coalesce(sum(cost_usd), 0) as cost, avg(case when status = \'replied\' then latency_ms end) as latency, sum(flagged) as flagged')->first();
         $reviews = $live()->whereNotNull('review_status')->selectRaw('review_status, count(*) as c')->groupBy('review_status')->pluck('c', 'review_status')->map(fn ($v) => (int) $v)->all();
+        // El revisor (0.22.0): las respuestas que esperaron la aprobación de una persona y cómo terminaron.
+        $approvals = $live()->whereNotNull('approval_status')->selectRaw('approval_status, count(*) as c')->groupBy('approval_status')->pluck('c', 'approval_status')->map(fn ($v) => (int) $v)->all();
         $daily = $live()->toBase()->selectRaw("DATE(created_at) as d, sum(status = 'replied') as replied, sum(status = 'handoff') as handoffs")
             ->groupBy('d')->orderBy('d')->get()->map(fn ($r) => ['date' => (string) $r->d, 'replied' => (int) $r->replied, 'handoffs' => (int) $r->handoffs])->values()->all();
         $personal = ContactRelationship::nonBusinessIds();
@@ -100,7 +104,9 @@ final class AgentPerformance
             'avg_latency_ms' => $stats?->latency !== null ? (int) round((float) $stats->latency) : null,
             'cost_usd' => round((float) ($stats->cost ?? 0), 4),
             'flagged' => (int) ($stats->flagged ?? 0),
-            'reviews' => ['ok' => $reviews['ok'] ?? 0, 'wrong' => $reviews['wrong'] ?? 0, 'needs_fix' => $reviews['needs_fix'] ?? 0],
+            'reviews' => ['ok' => $reviews['ok'] ?? 0, 'wrong' => $reviews['wrong'] ?? 0, 'needs_fix' => $reviews['needs_fix'] ?? 0,
+                'requested' => array_sum($approvals), 'approved' => $approvals['approved'] ?? 0, 'edited' => $approvals['edited'] ?? 0,
+                'discarded' => $approvals['discarded'] ?? 0, 'expired' => $approvals['expired'] ?? 0, 'median_minutes' => self::approvalMinutes($from)],
             'gaps_open' => KnowledgeGap::query()->where('status', 'open')->count(),
             'learning' => [
                 'active' => AgentLesson::query()->where('status', 'active')->count(),
@@ -111,6 +117,21 @@ final class AgentPerformance
             'procedures' => self::procedures($workspace->id, $days),
             'daily' => $daily,
         ];
+    }
+
+    /** La mediana, en minutos, de lo que tardó una persona en aprobar una respuesta retenida por el revisor (0.22.0). */
+    private static function approvalMinutes(DateTimeInterface $from): ?float
+    {
+        $seconds = AgentTurn::query()->where('is_test', false)->where('created_at', '>=', $from)->whereIn('approval_status', ['approved', 'edited'])
+            ->whereNotNull('approved_at')->latest('id')->limit(2000)->toBase()->selectRaw('TIMESTAMPDIFF(SECOND, created_at, approved_at) as s')->pluck('s')
+            ->map(fn ($v) => max(0, (int) $v))->sort()->values()->all();
+        $n = count($seconds);
+        if ($n === 0) {
+            return null;
+        }
+        $median = $n % 2 === 1 ? $seconds[intdiv($n, 2)] : ($seconds[$n / 2 - 1] + $seconds[$n / 2]) / 2;
+
+        return round($median / 60, 1);
     }
 
     /**

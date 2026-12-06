@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Domain\SalesAgent;
 
 use App\Domain\Inbox\Contracts\ConversationAgent;
+use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Intelligence\Ai\Agent\Console\AgentActionsExpireCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentEvalCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentFollowUpsCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentOrganizeCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentQuestionsCommand;
+use App\Domain\Intelligence\Ai\Agent\Console\AgentReviewsCommand;
 use App\Domain\Intelligence\Ai\Agent\Console\AgentScoreCommand;
+use App\Domain\Intelligence\Ai\Agent\Listeners\ActionConfirmationReply;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Knowledge\Console\EmbedKnowledgeCommand;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
@@ -17,6 +21,7 @@ use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Support\HybridRetriever;
 use App\Domain\Knowledge\Support\MlTextEmbedder;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -26,6 +31,8 @@ use Illuminate\Support\ServiceProvider;
  * la búsqueda de su base de conocimiento (`App\Domain\Knowledge`, §6.8): híbrida,
  * por palabras y por significado (`HybridRetriever` con los vectores del servicio de
  * ML local, `MlTextEmbedder`; 0.7.0). Sin el servicio, es la búsqueda por palabras.
+ * Desde la 0.22.0 escucha las confirmaciones de las acciones propias (`ActionConfirmationReply`) y vence las
+ * confirmaciones y las revisiones que nadie respondió.
  */
 final class ModuleServiceProvider extends ServiceProvider
 {
@@ -38,8 +45,11 @@ final class ModuleServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // El «Sí, confirmar» / «No» de una acción que cambia algo (0.22.0), en la cola `default`, fuera del webhook.
+        Event::listen(InboundMessageReceived::class, ActionConfirmationReply::class);
         if ($this->app->runningInConsole()) {
-            $this->commands([AgentEvalCommand::class, AgentFollowUpsCommand::class, AgentQuestionsCommand::class, AgentOrganizeCommand::class, AgentScoreCommand::class, EmbedKnowledgeCommand::class]);
+            $this->commands([AgentEvalCommand::class, AgentFollowUpsCommand::class, AgentQuestionsCommand::class, AgentOrganizeCommand::class, AgentScoreCommand::class, EmbedKnowledgeCommand::class,
+                AgentReviewsCommand::class, AgentActionsExpireCommand::class]);
             // Seguimiento automático del agente (0.10.0).
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->command('igr:agent:follow-ups')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
@@ -49,6 +59,9 @@ final class ModuleServiceProvider extends ServiceProvider
                 $schedule->command('igr:agent:organize')->hourlyAt(37)->withoutOverlapping()->onOneServer();
                 // «Calidad medible» (0.18.0): califica los chats que se cerraron o quedaron en calma.
                 $schedule->command('igr:agent:score')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
+                // «Acciones y revisor» (0.22.0): las revisiones vencidas y las confirmaciones sin respuesta.
+                $schedule->command('igr:agent:reviews')->everyMinute()->withoutOverlapping()->onOneServer();
+                $schedule->command('igr:agent:actions-expire')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             });
         }
     }

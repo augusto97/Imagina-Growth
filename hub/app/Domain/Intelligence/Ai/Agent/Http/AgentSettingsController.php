@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Messaging\Enums\Channel;
@@ -145,6 +146,19 @@ final class AgentSettingsController
             'learning.memory' => ['sometimes', 'boolean'],
             'learning.ask' => ['sometimes', 'boolean'],
             'learning.organize' => ['sometimes', 'boolean'],
+            // El revisor en temas delicados (0.22.0): entra en el borrador como «Cómo atiende».
+            'review' => ['sometimes', 'array'],
+            'review.enabled' => ['sometimes', 'boolean'],
+            'review.topics' => ['sometimes', 'array'],
+            'review.topics.*' => ['boolean'],
+            'review.custom' => ['sometimes', 'array', 'max:'.ReviewTopics::CUSTOM_MAX],
+            'review.custom.*.key' => ['required', 'string', 'regex:'.AgentSettings::SECTION_KEY, 'distinct', Rule::notIn(ReviewTopics::BUILT_IN)],
+            'review.custom.*.title' => ['required', 'string', 'max:'.ReviewTopics::TITLE_MAX],
+            'review.custom.*.description' => ['sometimes', 'nullable', 'string', 'max:'.ReviewTopics::DESCRIPTION_MAX],
+            'review.timeout_minutes' => ['sometimes', 'integer', Rule::in(ReviewTopics::TIMEOUTS)],
+            'review.on_timeout' => ['sometimes', Rule::in(ReviewTopics::ON_TIMEOUT)],
+            'review.hold_message' => ['sometimes', 'boolean'],
+            'review.hold_text' => ['sometimes', 'nullable', 'string', 'max:'.ReviewTopics::HOLD_TEXT_MAX],
         ], [
             'discount_rules.coupon_code.required_if' => __('Escribe el código del cupón que el agente puede aplicar.'),
             'discount_rules.description.required_if' => __('Describe el descuento como el agente lo va a ofrecer.'),
@@ -155,6 +169,12 @@ final class AgentSettingsController
             'instruction_sections.max' => __('Las instrucciones pueden tener hasta :max secciones.', ['max' => AgentSettings::SECTIONS_MAX]),
             'instruction_sections.*.body.max' => __('Una sección puede tener hasta :max caracteres: pártela en dos o pasa lo largo a «Lo que sabe».', ['max' => AgentSettings::SECTION_MAX]),
             'instruction_sections.*.key.distinct' => __('Hay dos secciones con el mismo nombre corto.'),
+            'review.custom.*.key.regex' => __('El nombre corto de un tema va en minúsculas, sin tildes ni espacios (letras, números y _).'),
+            'review.custom.*.key.distinct' => __('Hay dos temas con el mismo nombre corto.'),
+            'review.custom.*.key.not_in' => __('Ese nombre corto ya es de un tema de fábrica: usa otro.'),
+        ], [
+            'review.custom.*.title' => __('el nombre del tema'), 'review.custom.*.description' => __('la descripción del tema'),
+            'review.timeout_minutes' => __('el tiempo de espera'), 'review.on_timeout' => __('qué hacer si nadie revisa'), 'review.hold_text' => __('el mensaje de espera'),
         ]);
         $sections = null;
         if (is_array($data['instruction_sections'] ?? null)) {
@@ -219,6 +239,15 @@ final class AgentSettingsController
         if (array_key_exists('learning', $data)) {
             $settings->learning = (new AgentSettings(['learning' => array_replace($settings->learningRules(), array_intersect_key((array) $data['learning'], array_flip(['mode', 'memory', 'ask', 'organize'])))]))->learningRules();
         }
+        if (array_key_exists('review', $data)) {
+            $current = $settings->reviewRules();
+            $in = (array) $data['review'];
+            $next = array_replace($current, array_intersect_key($in, array_flip(['enabled', 'custom', 'timeout_minutes', 'on_timeout', 'hold_message', 'hold_text'])));
+            if (is_array($in['topics'] ?? null)) {
+                $next['topics'] = array_replace($current['topics'], array_map('boolval', array_intersect_key($in['topics'], array_flip(ReviewTopics::BUILT_IN))));
+            }
+            $settings->review = (new AgentSettings(['review' => $next]))->reviewRules();
+        }
         $user = $request->user()?->getAuthIdentifier();
         if ($draft) {
             $published->fill(['workspace_id' => $ws->id, 'enabled' => $settings->enabled, 'default_mode' => $settings->default_mode,
@@ -272,6 +301,11 @@ final class AgentSettingsController
             : null;
         if (! $admin) {
             unset($validation['error_detail']);
+        }
+        // El revisor (0.22.0): en un chat real esta respuesta esperaría la aprobación de una persona (`validation.review`
+        // {topic, title?}: el título solo en los temas propios; la SPA lo dice debajo de la respuesta).
+        if ($turn->approval_topic !== null) {
+            $validation['review'] = ReviewTopics::describe(AgentConfig::for($ws->id, (string) ($data['config'] ?? 'draft'))->settings, $turn->approval_topic);
         }
 
         return response()->json([
@@ -357,6 +391,7 @@ final class AgentSettingsController
             'personality' => $s->personalityRules(), 'avatar' => $s->avatar, 'instructions' => $s->instructions,
             'instruction_sections' => $s->instructionSections(),
             'skills' => $s->skillRules(), 'follow_up' => $s->followUpRules(), 'learning' => $s->learningRules(),
+            'review' => ['hold_text' => ReviewTopics::holdText($s)] + $s->reviewRules(),
             'policies' => $policies, 'handoff_rules' => $handoff, 'attention' => $s->attentionRules(), 'discount_rules' => $discount, 'max_steps' => (int) ($s->max_steps ?: 6),
             'updated_at' => $s->updated_at?->toIso8601String(),
         ];

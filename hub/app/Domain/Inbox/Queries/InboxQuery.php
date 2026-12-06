@@ -16,6 +16,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Support\ChatInstructions;
+use App\Domain\Intelligence\Ai\Agent\Actions\ResolveAgentReview;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
@@ -52,7 +53,7 @@ use Throwable;
 final class InboxQuery
 {
     /**
-     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null}  $f
+     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null}  $f
      * @return array{data: list<array<string, mixed>>, next_before: string|null, counts: array<string, int>, accounts: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
@@ -68,8 +69,8 @@ final class InboxQuery
             'mine' => $query->where('assignee_id', $userId),
             'unassigned' => $query->whereNull('assignee_id'),
             'ai' => $query->whereIn('ai_mode', ['assist', 'auto']),
-            // La IA los pasó a una persona y nadie los ha tomado (0.8.0).
-            'needs_person' => $query->where('ai_hold', 'handoff'),
+            // La IA los pasó a una persona y nadie los ha tomado (0.8.0), o una respuesta espera su aprobación (0.22.0).
+            'needs_person' => $query->whereIn('ai_hold', ['handoff', 'review']),
             default => null,
         };
         $status = $f['status'] ?? 'open';
@@ -93,39 +94,56 @@ final class InboxQuery
         if ($topic !== null) {
             $query->whereIn('id', ConversationScore::query()->where('topic_id', $topic)->select('conversation_id'));
         }
+        // Las respuestas que esperan la aprobación de una persona (0.22.0).
+        if (filter_var($f['ai_review'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $query->whereNotNull('ai_review_turn_id');
+        }
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
             $query->whereIn('contact_id', $this->searchContacts($workspace, $q));
         }
-        if (($f['before'] ?? null) !== null && $f['before'] !== '') {
-            $query->where('last_message_at', '<', $f['before']);
+        $before = (string) ($f['before'] ?? '');
+        if ($before !== '') {
+            $query->where('last_message_at', '<', $before);
+        }
+        // En «Por atender», las revisiones pendientes van primero (todas en la primera página) y después lo demás.
+        $pending = null;
+        if ($view === 'needs_person') {
+            $pending = $before === '' ? (clone $query)->whereNotNull('ai_review_turn_id')->orderByDesc('last_message_at')->orderByDesc('id')->limit($limit)->get() : null;
+            $query->whereNull('ai_review_turn_id');
         }
         $rows = $query->orderByDesc('last_message_at')->orderByDesc('id')->limit($limit + 1)->get();
         $more = $rows->count() > $limit;
         $rows = $rows->take($limit);
+        $next = $more && $rows->last()?->last_message_at !== null ? $rows->last()->last_message_at->toIso8601String() : null;
+        if ($pending !== null && $pending->isNotEmpty()) {
+            $rows = $pending->concat($rows);
+        }
 
         $contacts = Contact::query()->whereIn('id', $rows->pluck('contact_id'))->get()->keyBy('id');
         $users = $this->userNames(array_values(array_map('strval', $rows->pluck('assignee_id')->filter()->unique()->all())));
         $last = $this->lastMessages(array_values(array_map('strval', $rows->modelKeys())));
         $scores = ConversationScore::query()->whereIn('conversation_id', $rows->modelKeys())->where('latest', true)->pluck('score', 'conversation_id')->all();
         $whatsapp = $this->whatsappConversations($workspace->id, $rows);
-        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $scores, $whatsapp): array {
+        $reviews = $this->reviews($rows->all());
+        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $scores, $whatsapp, $reviews): array {
             $message = $last[$c->id] ?? null;
 
             return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp) + ['preview' => $message !== null ? self::preview($message) : null,
-                'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null];
+                'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null, 'ai_review' => $reviews[$c->id] ?? null];
         })->values()->all();
 
         $counts = [
             'mine' => $base()->where('status', 'open')->where('assignee_id', $userId)->count(),
             'unassigned' => $base()->where('status', 'open')->whereNull('assignee_id')->count(),
             'unread' => $base()->where('status', 'open')->where('unread_count', '>', 0)->count(),
-            'needs_person' => $base()->where('status', '!=', 'closed')->where('ai_hold', 'handoff')->count(),
+            'needs_person' => $base()->where('status', '!=', 'closed')->whereIn('ai_hold', ['handoff', 'review'])->count(),
+            'ai_review' => $base()->where('status', '!=', 'closed')->whereNotNull('ai_review_turn_id')->count(),
             'personal' => $personal()->where('status', 'open')->where('unread_count', '>', 0)->count(),
         ];
 
         /** @var list<array<string, mixed>> $data */
-        return ['data' => $data, 'next_before' => $more && $rows->last()?->last_message_at !== null ? $rows->last()->last_message_at->toIso8601String() : null, 'counts' => $counts,
+        return ['data' => $data, 'next_before' => $next, 'counts' => $counts,
             'accounts' => $this->accounts()];
     }
 
@@ -233,6 +251,8 @@ final class InboxQuery
                 // «La IA no respondió» (0.16.0): el motivo y desde cuándo espera el cliente.
                 + ['no_reply' => AiNoReply::for($c, AgentSettings::current($c->workspace_id), $this->workspaceOf($c))],
             'ai_suggestion' => $this->suggestion($c),
+            // La respuesta que espera la aprobación de una persona (0.22.0), con su texto y por qué.
+            'ai_review' => $this->reviews([$c], true)[$c->id] ?? null,
             'events' => $this->events($c),
             // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció.
             'quality' => $this->quality($c),
@@ -255,7 +275,7 @@ final class InboxQuery
      * La sugerencia de la IA para el último mensaje del cliente, si nadie lo respondió todavía (modo «te sugiere», o una
      * respuesta que no pasó la revisión de cifras): la bandeja la muestra lista para usar.
      *
-     * @return array{id: string, text: string, flagged: bool, sources: list<array{id: string, title: string}>, message_id: string}|null
+     * @return array{id: string, text: string, flagged: bool, sources: list<array{id: string, title: string}>, message_id: string, approval_topic: string|null}|null
      */
     private function suggestion(Conversation $c): ?array
     {
@@ -273,7 +293,44 @@ final class InboxQuery
 
         return ['id' => $turn->publicId(), 'text' => $text, 'flagged' => (bool) $turn->flagged,
             // «Según: …» (0.16.0): lo que leyó de la biblioteca para sugerir.
-            'sources' => self::sources($turn->validation), 'message_id' => $last->publicId()];
+            'sources' => self::sources($turn->validation), 'message_id' => $last->publicId(),
+            // El revisor en modo sugerencia (0.22.0): el tema delicado que la habría retenido, para marcarla.
+            'approval_topic' => $turn->approval_topic];
+    }
+
+    /**
+     * Las respuestas que esperan la aprobación de una persona (0.22.0) de estos chats, en lote: el turno, el tema, cuándo
+     * vence y si el cliente escribió después del mensaje que atendía (`stale`). En el chat, también el texto y por qué.
+     *
+     * @param  array<int, Conversation>  $conversations
+     * @return array<string, array<string, mixed>>
+     */
+    private function reviews(array $conversations, bool $withText = false): array
+    {
+        $turnIds = [];
+        foreach ($conversations as $c) {
+            if ($c->ai_review_turn_id !== null) {
+                $turnIds[$c->id] = $c->ai_review_turn_id;
+            }
+        }
+        if ($turnIds === []) {
+            return [];
+        }
+        $turns = AgentTurn::query()->whereIn('id', array_values($turnIds))->where('approval_status', 'pending')->get()->keyBy('id');
+        $newest = Message::query()->whereIn('conversation_id', array_keys($turnIds))->where('direction', 'in')
+            ->groupBy('conversation_id')->selectRaw('conversation_id, max(id) as last_id')->pluck('last_id', 'conversation_id')->all();
+        $out = [];
+        foreach ($turnIds as $conversationId => $turnId) {
+            $turn = $turns->get($turnId);
+            if (! $turn instanceof AgentTurn) {
+                continue;
+            }
+            $last = $newest[$conversationId] ?? null;
+            $stale = $turn->inbound_message_id !== null && is_string($last) && strcmp($last, (string) $turn->inbound_message_id) > 0;
+            $out[$conversationId] = ResolveAgentReview::present($turn, $stale, $withText);
+        }
+
+        return $out;
     }
 
     /**
@@ -367,7 +424,7 @@ final class InboxQuery
         $base = fn (): Builder => $this->visible(Conversation::query(), $userId, $seesAll)
             ->whereNotIn('contact_id', ContactRelationship::nonBusinessIds())->where('status', '!=', 'closed');
 
-        return ['unread' => $base()->where('unread_count', '>', 0)->count(), 'needs_person' => $base()->where('ai_hold', 'handoff')->count()];
+        return ['unread' => $base()->where('unread_count', '>', 0)->count(), 'needs_person' => $base()->whereIn('ai_hold', ['handoff', 'review'])->count()];
     }
 
     /**

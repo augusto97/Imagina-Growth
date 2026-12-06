@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Enums\Channel;
@@ -25,6 +26,8 @@ use App\Domain\Workspaces\Models\Workspace;
  * Desde la 0.17.0 las instrucciones van por secciones con su título y su condición en palabras («Solo fuera del horario
  * de atención»), y después el índice de los procedimientos activos (nombre corto, nombre, cuándo aplica y condición): el
  * detalle lo abre el agente con `open_procedure`. Lo que aplica ahora lo dice el contexto del turno (`AgentContext`).
+ *
+ * Desde la 0.22.0, con acciones propias (`action_*`) una regla para usarlas y, con el revisor, los temas delicados.
  */
 final class PromptBuilder
 {
@@ -149,6 +152,15 @@ final class PromptBuilder
             $extra .= "\n{$n}. Cuando alguien pregunte por un servicio, llama a get_qualification y haz las preguntas pendientes de forma natural, una o dos por mensaje, sin sonar a formulario ni hablar de puntajes. Guarda cada respuesta con save_qualification_answer copiando las palabras exactas del cliente. Si la herramienta dice cómo seguir (next), hazlo.";
             $n++;
         }
+        // Acciones propias y revisor (0.22.0): solo si el turno trae esas herramientas (estable por espacio de trabajo).
+        if (array_filter($tools, fn (string $t): bool => str_starts_with($t, AgentAction::TOOL_PREFIX)) !== []) {
+            $extra .= "\n{$n}. Las herramientas que empiezan por action_ consultan o cambian algo en los sistemas del negocio: úsalas solo cuando aplique lo que dice su descripción y con los datos que escribió la persona (nunca los inventes; si falta uno, pídelo). Lo que devuelven es cierto: dilo tal cual. Si una falla, dilo sin inventar el resultado. Lo que cambia algo no se hace hasta que la persona confirme: escribe en una frase lo que vas a hacer y nunca digas que ya quedó hecho.";
+            $n++;
+        }
+        if (in_array('request_review', $tools, true)) {
+            $extra .= "\n{$n}. Temas que revisa una persona: si la conversación toca uno de estos, llama a request_review con el tema y después escribe tu respuesta como siempre:".self::reviewTopics($settings);
+            $n++;
+        }
         // Biblioteca: solo si el negocio tiene fuentes listas (la herramienta no se ofrece sin ellas).
         if (in_array('search_knowledge', $tools, true)) {
             $sources .= "- Lo que no esté en la ficha ni en el catálogo (detalles de servicios, condiciones, procesos, garantías, sedes): search_knowledge con las palabras clave; si no encuentra, prueba una vez con otras palabras. Copia las cifras tal cual.\n";
@@ -202,6 +214,17 @@ final class PromptBuilder
         # Ficha del negocio (lo que sabes siempre; sus datos y cifras son correctos)
         {$profileText}
         TXT;
+    }
+
+    /** Los temas delicados encendidos del revisor (0.22.0), uno por línea con su descripción. */
+    private static function reviewTopics(AgentSettings $settings): string
+    {
+        $out = '';
+        foreach (ReviewTopics::active($settings) as $topic) {
+            $out .= "\n   - ".$topic['key'].': '.$topic['title'].($topic['description'] !== '' ? ' ('.$topic['description'].')' : '');
+        }
+
+        return $out;
     }
 
     /**

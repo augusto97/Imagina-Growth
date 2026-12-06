@@ -107,6 +107,11 @@ final class DeleteContactData
                     $counts['ai_agent_test_cases'] += $ws('ai_agent_test_cases')->whereIn('id', $caseIds)->delete();
                 }
             }
+            // Acciones propias del agente (0.22.0): lo que se mandó a los sistemas del negocio por sus chats (con sus datos) se va.
+            $counts['ai_agent_action_runs'] = $ws('ai_agent_action_runs')->whereIn('contact_id', $ids)->delete();
+            foreach (array_chunk($conversationIds, 500) as $chunk) {
+                $counts['ai_agent_action_runs'] += $ws('ai_agent_action_runs')->whereIn('conversation_id', $chunk)->delete();
+            }
             // Las preguntas del agente al dueño (0.13.0) que salieron de sus chats pierden cómo lo preguntó y lo que le respondieron.
             $counts['ai_agent_questions'] = AgentQuestion::forgetTurns($workspace->id, $turnIds);
             // Las notas de sus chats (también la del comprobante y las instrucciones para la IA, 0.16.0), su historia y los

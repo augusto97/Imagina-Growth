@@ -25,7 +25,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $assignee_id
  * @property list<string>|null $labels
  * @property string $ai_mode off | assist | auto: lo que hace la IA en este chat ahora
- * @property string|null $ai_hold por qué no sigue los ajustes del agente (0.8.0): person | team | handoff; null: los sigue
+ * @property string|null $ai_hold por qué no sigue los ajustes del agente (0.8.0): person | team | handoff | review (0.22.0); null: los sigue
+ * @property string|null $ai_review_turn_id el turno del agente que espera la revisión de una persona (0.22.0, con `ai_hold = review`)
  * @property CarbonInterface|null $ai_resume_at con `ai_hold = team`: desde cuándo la IA puede volver (null: al cerrar el chat)
  * @property int $unread_count
  * @property CarbonInterface|null $last_message_at
@@ -45,7 +46,7 @@ class Conversation extends Model
 
     public const ID_PREFIX = 'cnv';
 
-    protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'labels', 'ai_mode', 'ai_hold', 'ai_resume_at', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
+    protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'labels', 'ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
         'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since'];
 
     protected $hidden = ['handoff_summary'];

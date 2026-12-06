@@ -64,6 +64,8 @@ final class InboxController
             // La calidad (0.18.0): «Nota baja» y los chats de un tema.
             'quality' => ['nullable', Rule::in(['low'])],
             'topic' => ['nullable', 'string', 'max:40'],
+            // Las respuestas que esperan la aprobación de una persona (0.22.0).
+            'ai_review' => ['nullable', 'boolean'],
         ]);
 
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));

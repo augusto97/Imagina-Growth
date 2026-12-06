@@ -3,9 +3,10 @@
  * páginas ni respuestas de la API en caché (los mensajes son datos personales).
  * El aviso no trae el texto del mensaje: solo el título y el enlace a la conversación.
  * Botones del aviso (0.19.0): «Tomar» y «Responder» abren el chat con `?accion=tomar` o `?accion=responder`; la
- * bandeja hace la acción con la sesión de la persona (el service worker no llama a la API).
+ * bandeja hace la acción con la sesión de la persona (el service worker no llama a la API). Desde la 0.22.0, «Revisar»
+ * abre el chat con `?accion=revisar` (la respuesta que espera aprobación).
  */
-const ACTIONS = { take: 'tomar', reply: 'responder' };
+const ACTIONS = { take: 'tomar', reply: 'responder', review: 'revisar' };
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 // Necesario para que el navegador ofrezca instalar la app; responde siempre desde la red.

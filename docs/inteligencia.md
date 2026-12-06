@@ -582,3 +582,87 @@ gestos, plegado, precarga y medición) es de la SPA y no usa IA.
 - **Velocidad** (`features/inbox/perf.ts`): marcas de `performance` al abrir un chat (sin caché), cambiar de chat (con
   caché) y ver un mensaje enviado, medidas en el siguiente cuadro pintado; se guardan las últimas 50 por tipo en la
   pestaña (nunca salen del navegador) y «Métricas» muestra la mediana, el p95 y cuántas pasaron de 100 ms.
+
+### 6.17 Acciones propias y revisor en temas delicados (0.22.0)
+
+El agente deja de solo conversar: consulta y cambia cosas en los sistemas del negocio (su ERP, su sistema de envíos, su
+CRM) con **acciones propias** que el dueño conecta sin código, y en los temas delicados una persona aprueba la respuesta
+antes de que salga. Diseño completo en `docs/diseno/acciones-revisor.md`; en el estudio, «Lo que hace» → «Acciones» y
+«Avisos y traspasos» → «Revisión de una persona» (modulos.md M11).
+
+- **Acciones** (`ai_agent_actions`, `aga_`; `SaveAgentAction`): nombre, nombre corto (`key`, la herramienta es
+  `action_<key>`), tipo `read` (consulta) o `write` (cambia algo), cuándo usarla (lo lee el modelo), hasta 8 datos con su
+  tipo (`string`, `number`, `integer`, `boolean`, `date`, `enum`), si son obligatorios y si **los dice el cliente**
+  (`from_customer`), la llamada (`GET`, `POST`, `PUT`, `PATCH`; URL HTTPS pública con `{{dato}}` solo en la ruta y la
+  consulta, nunca en el dominio; hasta 10 encabezados sin autenticación suelta; cuerpo JSON con cada dato como valor entre comillas, `"guia": "{{guia}}"`, que se cambia por el valor con su tipo),
+  la autenticación (`bearer`, encabezado propio o `basic`, con el secreto **cifrado y nunca devuelto**: solo si hay uno y
+  sus últimos 4), los datos que se leen de la respuesta (`path` con puntos e índices y su nombre), el resumen que el
+  cliente confirma (obligatorio en `write`) y el mensaje al terminar (`{{respuesta.<dato>}}`). Las variables del chat son
+  `contacto.nombre`, `contacto.telefono`, `contacto.correo` y `conversacion.id`. Nace en borrador y **solo se activa con
+  una prueba que pasó con la llamada de ahora** (`version_hash` = `tested_hash`; cambiar la llamada o el secreto la
+  devuelve a borrador). Topes: `Entitlements::limit('agent_actions')` o `igr-ai.actions.max_per_workspace` (20), 20
+  pruebas por hora.
+- **La llamada** (`ActionCaller`, **la** única): `SafeHttp` (DNS revisado en ese momento, solo IP públicas, sin
+  redirecciones), 8 s, respuesta de hasta 256 KB, `Accept: application/json`, `User-Agent: ImaginaGrowth-Agent`,
+  `X-IGR-Action` y, en las que cambian algo, `Idempotency-Key` = el id de la ejecución. Éxito = 2xx; el error queda con
+  su clave (`timeout`, `unsafe_url`, `http_4xx`, `http_5xx`, `not_json`, `too_large`, `connection`) y se dice en palabras.
+  Nunca escribe en los logs la URL con valores, el cuerpo ni la respuesta.
+- **En el chat** (`ActionTools`, habilidad `actions`): una herramienta por acción activa (en «Pruébalo», también las de
+  borrador) con un esquema estricto. Un dato «lo dice el cliente» que no aparece en lo que escribió se rechaza sin llamar
+  (ejecución `rejected`) y el agente se lo pide. Topes: 10 por chat y hora y `igr-ai.actions.daily_limit` (2.000) por
+  día. Una **consulta** llama y devuelve los datos; una que **cambia algo no llama**: deja la ejecución esperando la
+  confirmación (30 min) y el agente manda el resumen con los botones «Sí, confirmar» / «No» (`act1:`; numerados en un
+  canal sin botones). En «Pruébalo» queda `simulated` con lo que se habría enviado. Un procedimiento puede nombrar
+  `action_<key>` entre sus herramientas (§6.14; `SaveAgentProcedure::toolChoicesFor`, toda acción no borrada).
+- **La confirmación** (`ActionConfirmationReply`, oyente de `InboundMessageReceived` en la cola `default`): el toque de
+  la misma conversación, o un «sí» / «no» corto escrito si hay una sola esperando en el chat. «Sí» llama **una vez**
+  (candado de la ejecución; queda `confirmed` antes de llamar) y responde con el mensaje al terminar; si falla, «No pude
+  completarlo ahora; te comunico con una persona» y el traspaso `action_failed`. «No» → «Listo, no hice ningún cambio».
+  Vencida, pausada, borrada o cambiada → no llama y lo explica una vez. `igr:agent:actions-expire` (cada 5 min) vence
+  las que nadie respondió. El agente no responde encima de una confirmación.
+- **La IA no inventa (§6.1):** lo que devuelve una acción es un hecho del turno para `ReplyGuard` y, por 24 horas, del
+  chat (`RecentActions`, que también le dice al agente en el contexto del turno qué se consultó o qué espera
+  confirmación, para que no repita ni diga lo contrario). Con el sistema caído el agente lo dice con honestidad; una
+  cifra que no salió de la acción se corrige una vez o la respuesta no sale. La regla del system (solo si hay
+  herramientas `action_*`): úsalas con los datos que escribió la persona, dilo tal cual y nunca digas que algo quedó
+  hecho antes de confirmar.
+- **Revisor** (`ai_agent_settings.review`, `reviewRules()`, entra en el borrador que se publica): apagado de fábrica;
+  temas de fábrica `complaint` (queja), `refund` (reembolso), `legal` y `health` (salud), cada uno encendido o no, y
+  hasta 10 propios con su descripción; vence a los 5, 10, 15 (de fábrica), 30 o 60 minutos y entonces pasa el chat al
+  equipo (`handoff`, de fábrica) o envía la respuesta tal cual (`send`); y el texto de espera para el cliente
+  (encendido: «Déjame revisarlo con el equipo y ya te respondo.»).
+  - **Detección** (`ReviewTopics`): el modelo con `request_review(topic, why)` (solo con el revisor encendido; los temas
+    van en el system con su descripción) y un respaldo sin IA por frases claras (`legal`: demanda, abogado,
+    Superintendencia, SIC, Profeco, denuncia, tutela; `refund`: reembolso, devuélvanme el dinero…) o la intención
+    `complaint` con confianza de 0,8 o más. Salud y los propios, solo por el modelo.
+  - **En automático**, con un tema, la respuesta ya validada **no sale** (`HoldAgentReply`): el turno queda
+    `awaiting_approval` con la respuesta, el tema, el porqué (sin correos ni teléfonos) y cuándo vence; el chat queda con
+    `ai_hold = review` y `ai_review_turn_id` (la IA no responde ahí hasta resolverlo); al cliente le sale el texto de
+    espera (una vez cada 30 min); aviso `agent.review` a quien atiende el chat (push con «Revisar») y evento
+    `review_requested`. **En sugerencia** solo se marca (`ai_suggestion.approval_topic`) y «Pruébalo» dice «Esta
+    respuesta esperaría tu aprobación (Reembolso)». Los seguimientos no piden revisión ni salen con una pendiente.
+  - **Resolver** (`ResolveAgentReview`, con `lockForUpdate`: solo uno gana y lo demás responde 409): aprobar (la envía la
+    persona por `SendInboxMessage` con «La IA sigue»; con el texto cambiado queda `edited` y cuenta como respuesta del
+    equipo para `LearnFromTeamReply`), descartar (el chat queda con la persona, como cuando el equipo escribe; escribir
+    en el chat también la descarta) y «Preparar otra respuesta» (un turno nuevo sobre el último mensaje del cliente, que
+    pasa a ser la pendiente; la anterior queda `replaced`). Si el cliente escribió después, la revisión dice `stale` y
+    aprobarla tal cual no la envía (`{stale: true}`); con el texto cambiado sí sale. Si salen bien, las tres responden `{ok: true}`.
+  - **Al vencer** (`igr:agent:reviews`, cada minuto): `send` la envía si la ventana sigue abierta y el cliente no escribió
+    después (aviso «Venció la revisión: la IA envió su respuesta»); si no, o con `handoff`, se despide y pasa el chat
+    con el motivo `review_timeout`.
+  - **En la bandeja:** `ai_review {turn, topic, topic_title, due_at, stale}` en la lista (y `text` y `why` en el chat;
+    «Pruébalo» y el detalle del turno, `validation.review {topic, title?}`; el evento `review_requested`, lo mismo),
+    el filtro `ai_review=1` con su conteo, y los chats que esperan aprobación primero en «Necesitan a una persona».
+    **Desempeño** (`GET agent/performance` → `reviews`): cuántas pidieron revisión y cómo terminaron (aprobadas, con
+    cambios, descartadas, vencidas) y la mediana de minutos hasta aprobarlas.
+- **API:** `GET|POST agent/actions`, `PUT|DELETE agent/actions/{aga}`, `POST …/{aga}/test|activate|pause`,
+  `GET …/{aga}/runs`, `GET agent/actions/runs/{aar}` (ver con `useInbox`; cambiar y probar con `manageWorkspace`, porque
+  conectan sistemas con secretos; el detalle de una ejecución, con lo que se mandó y lo que volvió, con `manageInbox`);
+  `PUT agent/settings {review}`; `POST inbox/conversations/{cnv}/ai-review/approve {text?}|discard|regenerate` (permisos
+  del chat). Auditoría `agent.action_saved`, `agent.action_deleted` y `agent.action_status`, sin el secreto.
+- **Privacidad:** la entrada y la salida de cada ejecución van cifradas y el evento `action` del chat no las lleva
+  (solo `{run, name, status, kind}` y, si falló, `error`; las simuladas no dejan evento); el secreto va
+  cifrado y nunca sale; `ExportContactData` incluye las ejecuciones del contacto (sin las de prueba) y `DeleteContactData`
+  las borra; `igr:retention:purge` las borra a los 180 días, como los turnos.
+- **Costo:** las acciones son herramientas del mismo turno y la detección del revisor la hace el mismo modelo con reglas
+  de respaldo: no hay llamadas de IA aparte. «Preparar otra respuesta» es un turno más, solo cuando alguien lo pide.

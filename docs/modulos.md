@@ -599,6 +599,26 @@
   - **Rápida:** los chats de al lado (J/K) y el que tiene el puntero encima se precargan. En «Métricas», «Qué tan rápida
     se siente la bandeja» mide en ese dispositivo abrir un chat, cambiar de chat y ver tu mensaje enviado contra 100 ms.
 
+- **Acciones propias y revisor (0.22.0, inteligencia.md §6.17, docs/diseno/acciones-revisor.md):**
+  - **«Lo que hace» → «Acciones»:** el dueño conecta el agente con sus sistemas sin programar: nombre, «Úsala cuando…»,
+    si **consulta** o **cambia algo**, hasta 8 datos (con «Debe decirlo el cliente»), la llamada HTTPS con `{{dato}}`,
+    la autenticación (el secreto se guarda cifrado y solo se ve «configurado ··· 4f2a»), lo que se lee de la respuesta y,
+    en las que cambian algo, el resumen que el cliente confirma y el mensaje de «hecho». **Activar** pide una prueba
+    correcta de la llamada actual; cambiarla la devuelve a borrador. Cada acción tiene su historial (las últimas 100
+    ejecuciones) y los procedimientos la pueden nombrar (`action_<clave>`). Ver, quien atiende la bandeja; crear,
+    probar y activar, dueño y administradores.
+  - **En el chat:** una consulta responde con lo que devolvió el sistema (y, si no respondió, lo dice sin inventar); una
+    que cambia algo **nunca** se ejecuta sin que el cliente toque «Sí, confirmar» (o escriba «sí» si hay una sola
+    esperando); se ejecuta una vez y, si falla, pasa el chat a una persona. Cada ejecución es un evento en la historia
+    del chat. Las confirmaciones vencen a los 30 minutos.
+  - **«Avisos y traspasos» → «Revisión de una persona»** (apagado de fábrica): en quejas, reembolsos, temas legales,
+    salud o hasta 10 temas propios, la respuesta de la IA no sale: espera la aprobación de una persona hasta un tiempo
+    máximo (5 a 60 min) y entonces pasa el chat al equipo o se envía tal cual; al cliente le llega, si se quiere, «Déjame
+    revisarlo con el equipo». En la bandeja, la tarjeta «La IA preparó esta respuesta» con «Aprobar y enviar»,
+    «Editar», «Descartar» y «Preparar otra respuesta» (si el cliente escribió después); el filtro «Esperan tu
+    aprobación» y esos chats primero en «Necesitan a una persona». «Desempeño» cuenta cuántas pidieron revisión, cómo
+    terminaron y la mediana hasta aprobarlas.
+
 **Escucha, ve y cobra (0.16.0, inteligencia.md §6.13):**
 - **Notas de voz:** la transcripción va dentro de la burbuja, plegada con la duración («Transcripción · 0:42»); mientras
   se hace dice «Transcribiendo la nota de voz…» y, si no se pudo, el motivo en palabras con «Transcribir». El agente y el

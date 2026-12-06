@@ -31,6 +31,7 @@ use Throwable;
  * | `ai_contact_memories` que no se tocan hace tanto como dura un mensaje (lo que la IA recuerda de cada persona) | 730 |
  * | el motivo de la nota de cada chat (`ai_conversation_scores.reason`, 0.18.0; la nota, el tema y el resultado quedan para las cifras) | 180 |
  * | las corridas de los casos de prueba del agente (`ai_agent_test_runs` y `ai_agent_test_results`, con la conversación simulada) | 180 |
+ * | lo que hicieron las acciones propias del agente (`ai_agent_action_runs`, 0.22.0: lo que se mandó y lo que volvió) | 180 |
  * | `ai_conversation_scores` (la calificación de cada chat), igual que los mensajes | 730 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
@@ -79,6 +80,8 @@ final class RetentionPurgeCommand extends Command
             'ai_agent_test_results' => $this->purge(DB::table('ai_agent_test_results')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             'ai_agent_test_runs' => $this->purge(DB::table('ai_agent_test_runs')->whereIn('status', ['done', 'failed'])
                 ->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
+            // Acciones propias (0.22.0): lo que se mandó a los sistemas del negocio y lo que volvió, como los turnos.
+            'ai_agent_action_runs' => $this->purge(DB::table('ai_agent_action_runs')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
         ];
         try {
             $results += $messages->handle((bool) $this->option('dry-run'));

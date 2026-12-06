@@ -63,7 +63,7 @@ final class LearnFromTeamReply
             return null;
         }
         $teamText = implode("\n", $team);
-        $aiText = $turn->status === 'suggested' ? trim((string) ($turn->suggestion ?? '')) : '';
+        $aiText = in_array($turn->status, ['suggested', 'awaiting_approval'], true) ? trim((string) ($turn->suggestion ?? '')) : '';
         if ($aiText !== '' && self::similarity($aiText, $teamText) >= self::ACCEPTED_SIMILARITY) {
             $this->mark($turn, 'accepted');
 
@@ -108,7 +108,7 @@ final class LearnFromTeamReply
         }
         $kind = AgentLessons::kindOf($text, ($json['tipo'] ?? '') === 'dato' ? 'fact' : null);
         $status = $mode === 'auto' && $kind === 'behavior' ? 'active' : 'pending';
-        $lesson = $this->save->create($conversation->workspace_id, $text, $status, $turn->status === 'suggested' ? 'edited' : 'team_reply', $kind,
+        $lesson = $this->save->create($conversation->workspace_id, $text, $status, in_array($turn->status, ['suggested', 'awaiting_approval'], true) ? 'edited' : 'team_reply', $kind,
             $turn->id, $conversation->id, ['customer' => mb_substr($customerText, 0, 600), 'ai' => mb_substr($aiSaid, 0, 600), 'team' => mb_substr($teamText, 0, 600)]);
         $this->mark($turn, $lesson->publicId());
 

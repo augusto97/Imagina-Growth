@@ -14,6 +14,7 @@ use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
@@ -76,6 +77,12 @@ final class ExportContactData
                 ->map(fn (ContactMemory $m) => ['facts' => $m->texts(), 'pending' => $m->pending, 'updated_at' => $m->updated_at?->toIso8601String()])->all(),
             'messages' => DB::table('messages')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
                 ->get(['channel', 'direction', 'kind', 'status', 'sent_at', 'delivered_at', 'opened_at', 'clicked_at', 'created_at'])->map(fn ($r) => (array) $r)->all(),
+            // Acciones propias del agente (0.22.0): lo que se consultó o cambió en los sistemas del negocio con sus datos.
+            'ai_agent_actions' => AgentActionRun::query()->where('is_test', false)->where(fn ($q) => $q->whereIn('contact_id', $ids)
+                ->orWhereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id')))
+                ->orderBy('created_at')->get()
+                ->map(fn (AgentActionRun $r) => ['action' => $r->action_name, 'status' => $r->status, 'input' => (array) ($r->input ?? []), 'output' => (array) ($r->output ?? []),
+                    'created_at' => $r->created_at?->toIso8601String()])->all(),
             // Escucha y ve (0.16.0): lo que se entendió de sus notas de voz, fotos y PDF.
             'media_understood' => self::mediaUnderstood($ids),
             'loyalty' => [

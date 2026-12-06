@@ -149,7 +149,7 @@ final class NotifyTeam
     private function pushTo(Workspace $workspace, TeamNotice $notice, string $userId, string $label, string $url): bool
     {
         try {
-            $sent = $this->push->notify($workspace->id, $userId, $notice->title, $url);
+            $sent = $this->push->notify($workspace->id, $userId, $notice->title, $url, $notice->pushActions);
         } catch (Throwable $e) {
             report($e);
 

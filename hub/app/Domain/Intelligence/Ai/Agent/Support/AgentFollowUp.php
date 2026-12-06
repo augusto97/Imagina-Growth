@@ -43,7 +43,7 @@ final class AgentFollowUp
             return [];
         }
         $hours = $rules['after_hours'];
-        $candidates = Conversation::query()->where('status', 'open')->where('ai_mode', 'auto')->whereNull('ai_hold')
+        $candidates = Conversation::query()->where('status', 'open')->where('ai_mode', 'auto')->whereNull('ai_hold')->whereNull('ai_review_turn_id')
             ->whereNotNull('last_outbound_at')
             ->whereBetween('last_outbound_at', [$now->subHours($hours + 24), $now->subHours($hours)])
             ->where(fn ($q) => $q->whereNull('last_inbound_at')->orWhereColumn('last_inbound_at', '<', 'last_outbound_at'))

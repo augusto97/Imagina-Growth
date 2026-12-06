@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Models;
 
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
+use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
@@ -39,6 +40,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $follow_up seguimiento cuando el cliente deja de responder (0.10.0): enabled, after_hours, max
  * @property array<string, mixed>|null $learning cómo aprende (0.12.0): mode (auto | review | off), memory y ask (0.13.0: te hace preguntas) (`learningRules()`)
  * @property array<string, mixed>|null $quality calidad medible (0.18.0): score_chats y test_before_publish (`qualityRules()`)
+ * @property array<string, mixed>|null $review revisor en temas delicados (0.22.0, `reviewRules()`): entra en el borrador que se publica
  * @property array<string, mixed>|null $draft el borrador sin publicar (0.17.0, `AgentConfig`): {settings: {campo: valor}, updated_by, updated_at}; la fila es lo publicado
  * @property int $max_steps
  * @property string|null $updated_by
@@ -85,6 +87,8 @@ class AgentSettings extends Model
         'booking' => ['list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'cancel_appointment', 'book_appointment'],
         'qualification' => ['get_qualification', 'save_qualification_answer'],
         'knowledge' => ['search_knowledge'],
+        // Acciones propias (0.22.0): la regla mira el prefijo `action_` (una herramienta por acción), así la habilidad apaga todas.
+        'actions' => [],
     ];
 
     /** Horas sin respuesta del cliente para el seguimiento automático (0.10.0). */
@@ -121,7 +125,7 @@ class AgentSettings extends Model
     protected $keyType = 'string';
 
     protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'personality', 'avatar', 'instructions', 'instruction_sections', 'skills', 'policies', 'profile',
-        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'updated_by'];
+        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'review', 'updated_by'];
 
     protected function casts(): array
     {
@@ -137,6 +141,7 @@ class AgentSettings extends Model
             'follow_up' => 'array',
             'learning' => 'array',
             'quality' => 'array',
+            'review' => 'array',
             'draft' => 'array',
             'discount_rules' => 'array',
             'max_steps' => 'integer',
@@ -231,6 +236,9 @@ class AgentSettings extends Model
     /** ¿Puede usar esta herramienta? (las de una habilidad apagada no se ofrecen; pasar a una persona, siempre) */
     public function allowsTool(string $tool): bool
     {
+        if (str_starts_with($tool, AgentAction::TOOL_PREFIX)) {
+            return $this->skillRules()['actions'];
+        }
         foreach (self::SKILLS as $skill => $tools) {
             if (in_array($tool, $tools, true)) {
                 return $this->skillRules()[$skill];
@@ -264,6 +272,45 @@ class AgentSettings extends Model
         $q = (array) ($this->getAttribute('quality') ?? []);
 
         return ['score_chats' => (bool) ($q['score_chats'] ?? true), 'test_before_publish' => (bool) ($q['test_before_publish'] ?? false)];
+    }
+
+    /**
+     * El revisor en temas delicados (0.22.0, docs/diseno/acciones-revisor.md §3.3), con los valores por defecto: apagado;
+     * los cuatro temas de fábrica encendidos; hasta 10 propios; vence a los 15 minutos y entonces pasa el chat al equipo;
+     * mientras tanto le dice al cliente que lo está revisando con el equipo.
+     *
+     * @return array{enabled: bool, topics: array<string, bool>, custom: list<array{key: string, title: string, description: string}>,
+     *               timeout_minutes: int, on_timeout: string, hold_message: bool, hold_text: string|null}
+     */
+    public function reviewRules(): array
+    {
+        $r = (array) ($this->getAttribute('review') ?? []);
+        $saved = (array) ($r['topics'] ?? []);
+        $topics = [];
+        foreach (ReviewTopics::BUILT_IN as $key) {
+            $topics[$key] = ! array_key_exists($key, $saved) || (bool) $saved[$key];
+        }
+        $custom = [];
+        foreach ((array) ($r['custom'] ?? []) as $c) {
+            $key = is_array($c) ? (string) ($c['key'] ?? '') : '';
+            $title = is_array($c) ? trim((string) ($c['title'] ?? '')) : '';
+            if (preg_match(self::SECTION_KEY, $key) !== 1 || $title === '' || in_array($key, ReviewTopics::BUILT_IN, true) || in_array($key, array_column($custom, 'key'), true)) {
+                continue;
+            }
+            $custom[] = ['key' => $key, 'title' => mb_substr($title, 0, ReviewTopics::TITLE_MAX), 'description' => mb_substr(trim((string) ($c['description'] ?? '')), 0, ReviewTopics::DESCRIPTION_MAX)];
+        }
+        $timeout = (int) ($r['timeout_minutes'] ?? 15);
+        $holdText = trim((string) ($r['hold_text'] ?? ''));
+
+        return [
+            'enabled' => (bool) ($r['enabled'] ?? false),
+            'topics' => $topics,
+            'custom' => array_slice($custom, 0, ReviewTopics::CUSTOM_MAX),
+            'timeout_minutes' => in_array($timeout, ReviewTopics::TIMEOUTS, true) ? $timeout : 15,
+            'on_timeout' => in_array($r['on_timeout'] ?? null, ReviewTopics::ON_TIMEOUT, true) ? (string) $r['on_timeout'] : 'handoff',
+            'hold_message' => (bool) ($r['hold_message'] ?? true),
+            'hold_text' => $holdText !== '' ? mb_substr($holdText, 0, ReviewTopics::HOLD_TEXT_MAX) : null,
+        ];
     }
 
     /**

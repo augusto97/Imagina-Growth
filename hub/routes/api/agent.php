@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Intelligence\Ai\Agent\Http\AgentActionController;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentApprovalController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentConfigController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProcedureController;
@@ -104,3 +106,21 @@ Route::post('agent/knowledge/web-import', [KnowledgeController::class, 'importWe
 Route::get('agent/knowledge/gaps', [KnowledgeController::class, 'gaps']);
 Route::post('agent/knowledge/gaps/{gap}/answer', [KnowledgeController::class, 'answerGap'])->where('gap', 'kng_[0-9A-Z]{26}');
 Route::post('agent/knowledge/gaps/{gap}/dismiss', [KnowledgeController::class, 'dismissGap'])->where('gap', 'kng_[0-9A-Z]{26}');
+
+// Acciones propias y revisor (0.22.0, docs/diseno/acciones-revisor.md §3.4): ver con `ws.useInbox`; crear, editar,
+// probar, activar, pausar y borrar con `ws.manageWorkspace`; el detalle de una ejecución con `ws.manageInbox`.
+$aga = 'aga_[0-9A-Z]{26}';
+Route::get('agent/actions', [AgentActionController::class, 'index']);
+Route::post('agent/actions', [AgentActionController::class, 'store'])->middleware('throttle:60,1');
+Route::get('agent/actions/runs/{run}', [AgentActionController::class, 'run'])->where('run', 'aar_[0-9A-Z]{26}');
+Route::put('agent/actions/{action}', [AgentActionController::class, 'update'])->where('action', $aga);
+Route::delete('agent/actions/{action}', [AgentActionController::class, 'destroy'])->where('action', $aga);
+Route::post('agent/actions/{action}/test', [AgentActionController::class, 'test'])->where('action', $aga)->middleware('throttle:30,1');
+Route::post('agent/actions/{action}/activate', [AgentActionController::class, 'activate'])->where('action', $aga);
+Route::post('agent/actions/{action}/pause', [AgentActionController::class, 'pause'])->where('action', $aga);
+Route::get('agent/actions/{action}/runs', [AgentActionController::class, 'runs'])->where('action', $aga);
+// El revisor en el chat: aprobar, descartar o preparar otra respuesta (permisos del chat, InboxAccess).
+$cnv = 'cnv_[0-9A-Z]{26}';
+Route::post('inbox/conversations/{conversation}/ai-review/approve', [AgentApprovalController::class, 'approve'])->where('conversation', $cnv)->middleware('throttle:60,1');
+Route::post('inbox/conversations/{conversation}/ai-review/discard', [AgentApprovalController::class, 'discard'])->where('conversation', $cnv)->middleware('throttle:60,1');
+Route::post('inbox/conversations/{conversation}/ai-review/regenerate', [AgentApprovalController::class, 'regenerate'])->where('conversation', $cnv)->middleware('throttle:10,1');
