@@ -96,6 +96,16 @@ final class ContactRecap
             'required' => ['quien', 'ahora', 'siguiente'], 'additionalProperties' => false];
     }
 
+    /** «hoy», «ayer» o «hace N días»: nunca «hace 0 días». */
+    private static function lastContact(int $days): string
+    {
+        return match (true) {
+            $days <= 0 => __('El último contacto fue hoy.'),
+            $days === 1 => __('El último contacto fue ayer.'),
+            default => __('El último contacto fue hace :days días.', ['days' => $days]),
+        };
+    }
+
     /**
      * Las tres líneas sin IA, con los mismos hechos.
      *
@@ -110,7 +120,7 @@ final class ContactRecap
                 : __('Todavía no tiene un lead abierto.');
             $now = isset($facts['proxima_cita'])
                 ? __('Tiene una cita el :date.', ['date' => $facts['proxima_cita']])
-                : (isset($facts['dias_desde_el_ultimo_contacto']) ? __('El último contacto fue hace :days días.', ['days' => $facts['dias_desde_el_ultimo_contacto']]) : __('No tiene cita agendada.'));
+                : (isset($facts['dias_desde_el_ultimo_contacto']) ? self::lastContact((int) $facts['dias_desde_el_ultimo_contacto']) : __('No tiene cita agendada.'));
             $next = isset($facts['proxima_cita']) ? __('Confírmale la cita y lo que debe traer.') : (($facts['temperatura'] ?? null) === 'hot' ? __('Llámalo o escríbele hoy: está caliente.') : __('Proponle una cita o el siguiente paso.'));
 
             return [$who, $now, $next];

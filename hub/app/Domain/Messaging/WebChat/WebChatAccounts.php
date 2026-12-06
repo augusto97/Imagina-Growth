@@ -34,7 +34,8 @@ final class WebChatAccounts
         return Cache::lock('igr-webchat:account:'.$site->id, 10)->block(5, function () use ($site): ChannelAccount {
             $account = self::find($site);
             $attributes = [
-                'display_name' => mb_substr(__('Chat de la web · :site', ['site' => (string) ($site->host ?: $site->name)]), 0, 120),
+                // El nombre de la cuenta es el sitio: la bandeja ya dice el canal («Chat de la web · tienda.co»).
+                'display_name' => mb_substr((string) ($site->host ?: $site->name), 0, 120),
                 'identity' => mb_substr((string) ($site->host ?: $site->name), 0, 190),
                 'status' => 'active',
                 'last_error' => null,

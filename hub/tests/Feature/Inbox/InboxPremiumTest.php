@@ -4,6 +4,7 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Premium\ChatRecap;
+use App\Domain\Inbox\Premium\ContactRecap;
 use App\Domain\Inbox\Push\FakePushNotifier;
 use App\Domain\Inbox\Push\WebPushNotifier;
 use App\Domain\Inbox\Support\ChatInstructions;
@@ -379,4 +380,12 @@ it('el canal de presencia de la bandeja es solo para quien la usa en ese espacio
     $auth($this->owner)->assertOk();
     $auth($viewer)->assertForbidden();
     $auth($stranger)->assertForbidden();
+});
+
+it('el resumen sin IA dice hoy, ayer o hace N días, nunca «hace 0 días»', function () {
+    $line = fn (int $days) => ContactRecap::template(['tipo' => 'servicios', 'dias_desde_el_ultimo_contacto' => $days], 'COP')[1];
+
+    expect($line(0))->toBe('El último contacto fue hoy.')
+        ->and($line(1))->toBe('El último contacto fue ayer.')
+        ->and($line(9))->toBe('El último contacto fue hace 9 días.');
 });
