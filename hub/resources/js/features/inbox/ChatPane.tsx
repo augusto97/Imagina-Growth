@@ -46,6 +46,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { RelationshipMenu, relationshipIcon, relationshipLabel, useMarkRelationship } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, RELATIONSHIP_FLAGS, type Relationship, flagsOf, hasLimits, isBuiltin, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import { ActiveInstructions, HeaderCart, NoReplyNotice } from './AiChatExtras';
+import { AiReviewCard } from './AiReview';
 import { inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
 import { ChannelBadge } from './ChannelIcon';
 import { ChatMessages } from './ChatMessages';
@@ -135,6 +136,7 @@ export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: ()
             <div className="igr:relative igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
                 <ChatMessages c={c} onSuggest={canSuggest ? suggestFor : undefined} suggestingId={actions.suggest.isPending ? (actions.suggest.variables ?? null) : null} />
             </div>
+            <AiReviewCard c={c} />
             <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />
             <ChatPremiumBridge c={c} agentOn={agentOn} canSuggest={canSuggest} />
             <PrefsDialog open={prefsOpen} onOpenChange={setPrefsOpen} initialTab="look" />

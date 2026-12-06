@@ -45,6 +45,8 @@ export interface ListFilters {
     quality?: 'low' | '';
     topic?: string;
     topicName?: string;
+    /** Solo las que tienen una respuesta de la IA esperando aprobación (0.22.0). */
+    ai_review?: boolean;
 }
 
 export const inboxKeys = {
@@ -93,6 +95,7 @@ export function listQuery(f: ListFilters): string {
     if (f.channel !== '') p.set('channel', f.channel);
     if (f.quality === 'low') p.set('quality', 'low');
     if (f.topic) p.set('topic', f.topic);
+    if (f.ai_review) p.set('ai_review', '1');
     return `?${p.toString()}`;
 }
 

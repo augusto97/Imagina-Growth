@@ -1,5 +1,6 @@
 import { itemVisible, navContext } from '@/components/layout/nav';
 import type { Workspace } from '@/api/types';
+import { actionEventLine, reviewEventLine } from './aiReview';
 import type { ChatEvent, ChatMessage, ConversationNote, ConversationSummary, InboxAccount, InboxUpload, QuickReply } from './types';
 
 /* Lógica pura de la bandeja (probada con Vitest). */
@@ -164,6 +165,9 @@ const HANDOFF_REASONS = [
     'qualified_owner',
     'qualified_seller',
     'intent:complaint',
+    // 0.22.0: venció la revisión de una persona o falló una acción propia.
+    'review_timeout',
+    'action_failed',
 ] as const;
 
 /** La clave del motivo de un traspaso (`intent:complaint` → `complaint`; uno desconocido → `other`). */
@@ -202,6 +206,11 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             if (e.data.to === 'closed') return { key: 'inbox.timeline.closed', values: { name: who } };
             if (e.data.to === 'pending') return { key: 'inbox.timeline.pending', values: { name: who } };
             return null;
+        // Acciones propias y revisor (0.22.0, aiReview.ts).
+        case 'action':
+            return actionEventLine(e);
+        case 'review_requested':
+            return reviewEventLine(e);
         default:
             return null;
     }

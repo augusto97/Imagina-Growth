@@ -1,4 +1,4 @@
-import { BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, Smartphone, Sparkles, StickyNote, UserRoundCheck } from 'lucide-react';
+import { BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, ShieldAlert, Smartphone, Sparkles, StickyNote, UserRoundCheck, Workflow } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
@@ -474,6 +474,8 @@ function EventIcon({ e }: { e: ChatEvent }) {
     if (e.kind === 'ai_mode') return e.data.reason === 'team' ? <Pause className={cls} aria-hidden /> : <Bot className={cn(cls, 'igr:text-primary')} aria-hidden />;
     if (e.kind === 'status') return <CheckCircle2 className={cn(cls, 'igr:text-success')} aria-hidden />;
     if (e.kind === 'team_notified') return <BellRing className={cn(cls, 'igr:text-primary')} aria-hidden />;
+    if (e.kind === 'action') return <Workflow className={cn(cls, e.data.status === 'failed' ? 'igr:text-destructive' : 'igr:text-primary')} aria-hidden />;
+    if (e.kind === 'review_requested') return <ShieldAlert className={cn(cls, 'igr:text-warning')} aria-hidden />;
     return <UserRoundCheck className={cls} aria-hidden />;
 }
 

@@ -185,6 +185,13 @@ las acciones no se encadenan solas (una acción por paso del modelo, con el tope
   custom: [{key, title, description}], timeout_minutes, on_timeout, hold_message, hold_text}`. La SPA arma la `key` de un
   tema propio desde su título (`[a-z0-9_]`, sin repetir ni usar las de fábrica) y no manda filas vacías; al leer acepta
   también `topics` como lista de las claves encendidas.
+- Lo que la bandeja da por hecho: en el chat, `ai_review` lleva también `text` (la respuesta preparada; si no llega, la
+  SPA usa `ai_suggestion` del mismo turno y no la repite como sugerencia) y `topic_title` en los temas propios; la lista
+  trae `counts.ai_review` (el conteo del filtro «Esperan tu aprobación») y `ai_hold` puede ser `review`. `approve`,
+  `discard` y `regenerate` responden `{ok: true}` o `{stale: true}` (no se envió: el cliente escribió después). El
+  evento `action` lleva también `kind` y, si falló, `error` (la clave del motivo); `review_requested` lleva `{topic,
+  title?}`; las ejecuciones `simulated` no salen en el chat. Los traspasos `review_timeout` y `action_failed` tienen su
+  motivo en palabras.
 
 ### 3.4 API de la SPA
 

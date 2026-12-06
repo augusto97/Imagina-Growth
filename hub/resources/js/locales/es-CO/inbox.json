@@ -101,7 +101,9 @@
                 "ai_unavailable": "la IA no estaba disponible",
                 "rate_limit": "la conversación tuvo demasiados mensajes seguidos",
                 "qualified_owner": "el cliente ya está calificado",
-                "qualified_seller": "el cliente ya está calificado"
+                "qualified_seller": "el cliente ya está calificado",
+                "review_timeout": "nadie aprobó a tiempo una respuesta en un tema delicado",
+                "action_failed": "una acción hacia tu sistema falló"
             }
         },
         "chat": {
@@ -489,7 +491,28 @@
             "notified_sale": "La IA te avisó: el cliente decidió comprar (sigue atendiendo)",
             "notified_order_details": "La IA te avisó: el cliente dejó los datos de su pedido",
             "notified_callback": "La IA te avisó: el cliente pide que lo contacten",
-            "notified_other": "La IA le avisó a tu equipo de este chat"
+            "notified_other": "La IA le avisó a tu equipo de este chat",
+            "action_succeeded": "La IA usó «{{name}}»: correcto",
+            "action_succeeded_read": "La IA consultó «{{name}}»: correcto",
+            "action_succeeded_write": "La IA hizo «{{name}}»: quedó listo",
+            "action_failed_timeout": "«{{name}}» falló: tu sistema no respondió a tiempo",
+            "action_failed_unsafe_url": "«{{name}}» no se llamó: la dirección no es pública o no es segura",
+            "action_failed_http_4xx": "«{{name}}» falló: tu sistema rechazó la llamada",
+            "action_failed_http_5xx": "«{{name}}» falló: tu sistema tuvo un error",
+            "action_failed_not_json": "«{{name}}» falló: la respuesta no se pudo leer",
+            "action_failed_too_large": "«{{name}}» falló: la respuesta era demasiado grande",
+            "action_failed_connection": "«{{name}}» falló: no se pudo conectar con tu sistema",
+            "action_failed_other": "«{{name}}» falló",
+            "action_awaiting": "La IA le pidió al cliente confirmar «{{name}}»",
+            "action_confirmed": "El cliente confirmó «{{name}}»",
+            "action_declined": "El cliente no confirmó «{{name}}»: no se hizo ningún cambio",
+            "action_expired": "Venció la confirmación de «{{name}}»",
+            "action_rejected": "La IA no llamó a «{{name}}»: le faltaba un dato del cliente o se pasó el tope",
+            "review_complaint": "La IA preparó una respuesta y espera tu aprobación: queja",
+            "review_refund": "La IA preparó una respuesta y espera tu aprobación: reembolso",
+            "review_legal": "La IA preparó una respuesta y espera tu aprobación: tema legal",
+            "review_health": "La IA preparó una respuesta y espera tu aprobación: salud",
+            "review_custom": "La IA preparó una respuesta y espera tu aprobación: {{topic}}"
         },
         "emoji": {
             "faces": "Caras",
@@ -770,6 +793,38 @@
                 "switch": "Cambiar de chat",
                 "send": "Ver tu mensaje enviado"
             }
+        },
+        "review": {
+            "regionLabel": "Respuesta de la IA que espera tu aprobación",
+            "title": "La IA preparó esta respuesta",
+            "due": "vence en {{count}} min",
+            "dueSoon": "vence en menos de un minuto",
+            "overdue": "ya venció",
+            "topics": {
+                "complaint": "Queja",
+                "refund": "Reembolso",
+                "legal": "Tema legal",
+                "health": "Salud",
+                "custom": "{{name}}"
+            },
+            "noText": "No pudimos mostrar el texto de esta respuesta. Descártala y responde tú.",
+            "staleTitle": "El cliente escribió después.",
+            "staleBody": "Puede que esta respuesta ya no sirva: prepara otra con lo último que dijo.",
+            "regenerate": "Preparar otra respuesta",
+            "approve": "Aprobar y enviar",
+            "edit": "Editar",
+            "discard": "Descartar",
+            "approved": "Aprobaste la respuesta y salió al cliente",
+            "approvedEdited": "Enviaste la respuesta con tus cambios",
+            "discarded": "Descartaste la respuesta: el chat queda con tu equipo",
+            "regenerating": "La IA está preparando otra respuesta",
+            "staleAfterApprove": "No se envió porque el cliente escribió después. Prepara otra respuesta.",
+            "noComposer": "Abre el editor del chat para editar la respuesta",
+            "editingTitle": "Estás editando la respuesta de la IA.",
+            "editingBody": "Al enviarla, cuenta como aprobada con tus cambios.",
+            "editingCancel": "Es otro mensaje",
+            "rowMarker": "Una respuesta de la IA espera tu aprobación",
+            "filter": "Esperan tu aprobación"
         }
     }
 }
