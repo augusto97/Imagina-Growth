@@ -86,12 +86,15 @@ export interface AgentSettings {
     instructions: string | null;
     /** Las instrucciones por secciones (0.17.0): título, texto y cuándo aplica; las de antes llegan como la primera. */
     instruction_sections?: InstructionSection[];
-    skills: Record<AgentSkill, boolean>;
+    /** `actions` (0.22.0): la habilidad que prende o apaga todas las acciones propias (`action_<clave>`). */
+    skills: Record<AgentSkill, boolean> & { actions?: boolean };
     follow_up: AgentFollowUp;
     /** Cómo aprende y si recuerda (0.12.0). */
     learning: AgentLearning;
     discount_rules: { enabled: boolean; coupon_code: string | null; min_subtotal: number | string | null; description: string | null };
     max_steps: number;
+    /** La revisión de una persona en temas delicados (0.22.0, `reviewer.ts`); un hub de antes no la manda. */
+    review?: ReviewSettings;
     updated_at?: string | null;
 }
 
@@ -120,7 +123,7 @@ export interface AgentSettingsResponse {
  * `skipped`: un seguimiento que no hacía falta (0.10.0). `superseded`: la persona escribió otra vez mientras la IA
  * preparaba la respuesta y no se envió; el turno del mensaje nuevo contestó todo junto (0.12.0).
  */
-export type TurnStatus = 'replied' | 'suggested' | 'handoff' | 'blocked' | 'failed' | 'skipped' | 'superseded';
+export type TurnStatus = 'replied' | 'suggested' | 'handoff' | 'blocked' | 'failed' | 'skipped' | 'superseded' | 'awaiting_approval';
 
 /** El desempeño del agente en el estudio (0.10.0, `GET agent/performance`). */
 export interface AgentPerformance {
@@ -139,13 +142,43 @@ export interface AgentPerformance {
     /** Solo para quien administra la bandeja. */
     cost_usd: number | null;
     flagged: number;
-    reviews: { ok: number; wrong: number; needs_fix: number };
+    /**
+     * Las marcas de la revisión de turnos (0.10.0) y, desde la 0.22.0, las respuestas que pidieron la aprobación de una
+     * persona: pedidas, aprobadas sin cambios, editadas, descartadas, vencidas y la mediana de minutos hasta aprobar.
+     */
+    reviews: {
+        ok: number;
+        wrong: number;
+        needs_fix: number;
+        requested?: number;
+        approved?: number;
+        edited?: number;
+        discarded?: number;
+        expired?: number;
+        median_minutes?: number | null;
+    };
     gaps_open: number;
     daily: { date: string; replied: number; handoffs: number }[];
     /** Lo que aprendió del equipo (0.12.0): lecciones en uso, por aprobar y aprendidas en el periodo; preguntas que te hizo y esperan respuesta (0.13.0). */
     learning?: { active: number; pending: number; learned: number; questions?: number };
     /** Los procedimientos que más usó en el periodo, con sus chats, traspasos y ventas (0.17.0). */
     procedures?: { key: string; name: string; chats: number; handoffs: number; orders: number; revenue: string }[];
+}
+
+/* ---- El revisor en temas delicados (0.22.0) ---- */
+
+/** Los temas de fábrica: una queja, un reembolso, un tema legal o de salud. */
+export const REVIEW_TOPICS = ['complaint', 'refund', 'legal', 'health'] as const;
+export type ReviewTopic = (typeof REVIEW_TOPICS)[number];
+
+export interface ReviewSettings {
+    enabled: boolean;
+    topics: Record<ReviewTopic, boolean>;
+    custom: { key: string; title: string; description: string }[];
+    timeout_minutes: number;
+    on_timeout: 'handoff' | 'send';
+    hold_message: boolean;
+    hold_text: string;
 }
 
 /* ---- El agente ordena lo que sabe (0.14.0, `GET agent/proposals`) ---- */
@@ -322,6 +355,8 @@ export interface TurnDetail extends TurnRow {
         /** El detalle técnico, solo para el administrador de la plataforma. */
         error_detail?: string | null;
         sources?: { id: string; title: string }[];
+        /** Esta respuesta esperaría la aprobación de una persona (0.22.0): el tema y, si es propio, su título. */
+        review?: { topic: string; title?: string | null } | null;
     } | null;
     tokens_in: number;
     tokens_out: number;

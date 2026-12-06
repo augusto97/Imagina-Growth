@@ -82,9 +82,11 @@ import {
     TEST_PARTS,
     VIEWER_SECTIONS,
 } from './logic';
+import { ActionsPart, SandboxActionNotes, useActionTools } from './Actions';
 import { ProceduresPart } from './Procedures';
 import { useProcedures } from './proceduresApi';
 import { PublishBar } from './Publish';
+import { ReviewerSection } from './Reviewer';
 import { SectionsEditor } from './Sections';
 import { FollowUpSection, Overview, PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioNav } from './Studio';
 import { type AgentSettings, type AgentSettingsResponse, type AiFailure, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
@@ -531,6 +533,7 @@ function SettingsStudio({
                                 </div>
                             </details>
                                     </Section>
+                                    <ReviewerSection value={s.review} onChange={(review) => set({ review })} errors={errors} />
                                 </div>
                             ) : null}
                             {attendPart === 'habilidades' ? (
@@ -571,6 +574,7 @@ function SettingsStudio({
                     </details>
                                 </div>
                             ) : null}
+                            {attendPart === 'acciones' ? <ActionsPart s={s} set={set} /> : null}
                             {attendPart === 'seguimiento' ? <FollowUpSection s={s} set={set} /> : null}
                         </>
                     ) : null}
@@ -798,6 +802,8 @@ function SandboxCard({ data, dirty, procedure, onClearProcedure }: { data: Agent
     const [history, setHistory] = useState<ChatMessage[]>([]);
     const [draft, setDraft] = useState('');
     const [last, setLast] = useState<SandboxResult | null>(null);
+    // Las acciones propias (0.22.0) se nombran como las llamó el dueño.
+    const tools = useActionTools([]);
     // Las fuentes de la biblioteca que usó cada respuesta (por su lugar en la conversación).
     const [sourcesAt, setSourcesAt] = useState<Record<number, string[]>>({});
     const examples: readonly string[] = store ? ['price', 'shipping', 'human'] : ['price', 'book', 'human'];
@@ -910,7 +916,7 @@ function SandboxCard({ data, dirty, procedure, onClearProcedure }: { data: Agent
                                 {t('agent.procedures.used', { list: (last.procedures ?? []).map((p) => p.name).join(', ') })}
                             </span>
                         ) : null}
-                        {last.tool_calls.length > 0 ? <span>· {t('agent.page.test.used', { list: last.tool_calls.map((c) => t(`agent.tools.${c.name}`, { defaultValue: c.name })).join(', ') })}</span> : null}
+                        {last.tool_calls.length > 0 ? <span>· {t('agent.page.test.used', { list: last.tool_calls.map((c) => tools.label(c.name)).join(', ') })}</span> : null}
                         {secondsLabel(last.latency_ms, workspace.locale) ? <span>· {t('agent.page.test.tookSeconds', { seconds: secondsLabel(last.latency_ms, workspace.locale) })}</span> : null}
                         {last.usage && last.usage.cost_usd !== null ? (
                             <span className="igr:basis-full">
@@ -922,6 +928,7 @@ function SandboxCard({ data, dirty, procedure, onClearProcedure }: { data: Agent
                         ) : null}
                     </div>
                 ) : null}
+                {last ? <SandboxActionNotes last={last} /> : null}
                 {last?.status === 'failed' && last.error ? <SandboxFailure failure={last.error} /> : null}
                 {last?.status === 'handoff' ? (
                     <Callout tone="warning" title={t('agent.sandbox.handoffTitle', { reason: reasonLabel(t, last.handoff_reason ?? '') })}>

@@ -177,6 +177,14 @@ las acciones no se encadenan solas (una acción por paso del modelo, con el tope
 - `InboxQuery`: filtro `ai_review=1`, `ai_review {turn, topic, due_at, stale}` en la fila y el chat, y los pendientes
   primero en «Por atender». `AgentPerformance` suma `reviews {requested, approved, edited, discarded, expired,
   median_minutes}`.
+- «Pruébalo»: `POST agent/sandbox` responde `validation.review {topic, title?}` (`title` solo en los temas propios)
+  cuando el turno esperaría aprobación, y la SPA lo dice debajo de la respuesta. El turno queda `awaiting_approval` en
+  las listas de turnos. `AgentPerformance.reviews` suma las claves nuevas a las de antes (`ok`, `wrong`, `needs_fix`) y
+  «Desempeño» solo las muestra si llegan con `requested` mayor que cero.
+- Forma de `review` en `PUT agent/settings` (y en `GET`): `{enabled, topics: {complaint, refund, legal, health: bool},
+  custom: [{key, title, description}], timeout_minutes, on_timeout, hold_message, hold_text}`. La SPA arma la `key` de un
+  tema propio desde su título (`[a-z0-9_]`, sin repetir ni usar las de fábrica) y no manda filas vacías; al leer acepta
+  también `topics` como lista de las claves encendidas.
 
 ### 3.4 API de la SPA
 
@@ -193,6 +201,16 @@ Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, probar, a
   is_test}], next_cursor}`; `GET agent/actions/runs/{run}` (`ws.manageInbox`) con la entrada y la salida.
 - Revisor: `PUT agent/settings` acepta `review` (con `draft: true` como el resto); `POST inbox/conversations/{id}/ai-review/approve
   {text?}`, `POST …/ai-review/discard`, `POST …/ai-review/regenerate` (permisos del chat: `InboxAccess`).
+- Lo que la SPA da por hecho de estas rutas: `request.headers` va como objeto `{nombre: valor}` (al leer acepta también
+  `[{name, value}]`); `request.body` es un JSON válido con cada `{{campo}}` como valor completo entre comillas
+  (`"guia": "{{guia}}"`), que `ActionTemplate` cambia por el valor con su tipo; con `basic`, `auth_secret` es
+  `usuario:contraseña`, y con `auth_type: none` y un secreto guardado se manda `auth_secret: null`. Crear, editar,
+  activar y pausar responden `{action}` con la forma de la lista (la SPA acepta también la acción sola); activar sin una
+  prueba vigente responde 422 con `code: untested`. `GET agent/actions/runs/{run}` → `{run: {…, input, output}}`. La
+  habilidad «Acciones» es `skills.actions` de `PUT agent/settings`.
+- En «Pruébalo» (`tool_calls[].output`, JSON), una herramienta `action_<key>` devuelve `{ok: true, values}`,
+  `{ok: false, error}` (la clave del motivo), `{ok: false, note}` (no se llamó: faltó un dato del cliente o el tope) o
+  `{needs_confirmation: true, summary}` (una que cambia algo: en la prueba no se ejecuta).
 
 ## 4. Pruebas (criterios de «listo»)
 

@@ -50,6 +50,7 @@ import {
     useSaveProcedure,
     useSuggestProcedures,
 } from './proceduresApi';
+import { useActionTools } from './Actions';
 import { StudioCard } from './Studio';
 
 /*
@@ -332,6 +333,8 @@ function inputOf(p: AgentProcedure): ProcedureInput {
 /** Los campos de un procedimiento en el orden en que se piensa: cuándo, qué hacer, con qué cuidado y cuándo pasarlo. */
 function ProcedureFields({ value, onChange, tools, disabled, errors }: { value: ProcedureInput; onChange: (v: ProcedureInput) => void; tools: string[]; disabled?: boolean; errors?: Record<string, string> }) {
     const { t } = useTranslation();
+    // Las herramientas de siempre y las acciones activas (0.22.0), con el nombre que les puso el dueño.
+    const toolPicker = useActionTools(tools);
     const set = (patch: Partial<ProcedureInput>) => onChange({ ...value, ...patch });
     const counter = (text: string | null | undefined, max: number) => (
         <span className={cn('igr:text-xs igr:tabular-nums', (text ?? '').length > max ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
@@ -375,11 +378,11 @@ function ProcedureFields({ value, onChange, tools, disabled, errors }: { value: 
                 <summary className="igr:cursor-pointer igr:text-support igr:font-medium">{t('agent.procedures.more')}</summary>
                 <div className="igr:mt-3 igr:space-y-4">
                     {field('example', 2)}
-                    {tools.length > 0 ? (
+                    {toolPicker.options.length > 0 ? (
                         <fieldset>
                             <legend className="igr:text-support igr:font-medium">{t('agent.procedures.fields.tools')}</legend>
                             <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:gap-1.5">
-                                {tools.map((tool) => {
+                                {toolPicker.options.map((tool) => {
                                     const on = (value.tools ?? []).includes(tool);
                                     return (
                                         <Chip
@@ -388,7 +391,7 @@ function ProcedureFields({ value, onChange, tools, disabled, errors }: { value: 
                                             disabled={disabled}
                                             onClick={() => set({ tools: on ? (value.tools ?? []).filter((x) => x !== tool) : [...(value.tools ?? []), tool] })}
                                         >
-                                            {t(`agent.tools.${tool}`, { defaultValue: tool })}
+                                            {toolPicker.label(tool)}
                                         </Chip>
                                     );
                                 })}

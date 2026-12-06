@@ -58,6 +58,9 @@ describe('estudio del agente', () => {
         expect(part('seccion=atencion', ATTEND_PARTS)).toBe('horario');
         expect(part('seccion=seguimiento', ATTEND_PARTS)).toBe('seguimiento');
         expect(part('seccion=atiende&parte=avisos', ATTEND_PARTS)).toBe('avisos');
+        // Las acciones propias (0.22.0) son una parte de «Cómo atiende».
+        expect(part('seccion=atiende&parte=acciones', ATTEND_PARTS)).toBe('acciones');
+        expect(studioParams('atiende', 'acciones').toString()).toBe('seccion=atiende&parte=acciones');
         expect(part('seccion=instrucciones', KNOW_PARTS)).toBe('instrucciones');
         expect(part('tab=sabe', KNOW_PARTS)).toBe('biblioteca');
         // La URL de una sección: el resumen va sin nada y las demás con su parte si la hay.
