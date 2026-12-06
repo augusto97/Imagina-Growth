@@ -315,6 +315,16 @@
     }
 }
 
+/* Cuenta atrás del «Deshacer» de un aviso (0.19.0): la barra se encoge en lo que dura el aviso. */
+@keyframes igr-toast-countdown {
+    from {
+        transform: scaleX(1);
+    }
+    to {
+        transform: scaleX(0);
+    }
+}
+
 /* Esqueleto: el brillo recorre el bloque; con movimiento reducido queda quieto (la regla de arriba lo detiene). */
 .igr-skeleton {
     background: linear-gradient(90deg, var(--muted) 0%, color-mix(in oklch, var(--muted) 55%, var(--card)) 50%, var(--muted) 100%);

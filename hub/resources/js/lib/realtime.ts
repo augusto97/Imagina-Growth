@@ -79,6 +79,49 @@ function client(): Echo<'reverb'> | null {
     return echo;
 }
 
+export interface PresenceHandlers<M> {
+    /** Quiénes están en el canal al entrar. */
+    here: (members: M[]) => void;
+    joining: (member: M) => void;
+    leaving: (member: M) => void;
+    /** Un aviso de otra persona (`whisper`): el evento, lo que trae y quién lo manda según Reverb (si lo dice). */
+    whisper: (event: string, payload: unknown, userId: string | null) => void;
+}
+
+export interface PresenceHandle {
+    whisper: (event: string, data: Record<string, unknown>) => void;
+    leave: () => void;
+}
+
+/**
+ * Entra a un canal de presencia (0.19.0, `presence-…`): quién está y avisos entre navegadores (`whisper`) que no pasan
+ * por el hub. `channel` sin el prefijo. Sin Reverb devuelve null y la pantalla sigue sin presencia.
+ */
+export function joinPresence<M>(channel: string, events: readonly string[], handlers: PresenceHandlers<M>): PresenceHandle | null {
+    const e = client();
+    if (e === null) {
+        return null;
+    }
+    const presence = e.join(channel);
+    presence.here((members: M[]) => handlers.here(members));
+    presence.joining((member: M) => handlers.joining(member));
+    presence.leaving((member: M) => handlers.leaving(member));
+    const listeners = events.map((event) => {
+        const listener = (payload: unknown, meta?: { user_id?: unknown }) => handlers.whisper(event, payload, typeof meta?.user_id === 'string' ? meta.user_id : null);
+        presence.listenForWhisper(event, listener);
+        return [event, listener] as const;
+    });
+    return {
+        whisper: (event, data) => {
+            presence.whisper(event, data);
+        },
+        leave: () => {
+            listeners.forEach(([event, listener]) => presence.stopListeningForWhisper(event, listener));
+            e.leave(channel);
+        },
+    };
+}
+
 /**
  * Escucha un evento de un canal privado mientras el componente está montado.
  * `channel` sin el prefijo `private-` (p. ej. `workspace.ws_….inbox`). Varios componentes pueden escuchar el mismo canal.

@@ -6,12 +6,14 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { wsPath } from '@/api/queries';
+import { Kbd } from '@/components/ui/kbd';
 import { useAssistant } from '@/features/assistant/model';
 import { useDebounced } from '@/hooks/useDebounced';
 import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { useUi } from '@/stores/ui';
+import { useCommandContext } from './commandContext';
 import { isMacPlatform, workspaceInitials } from './Sidebar';
 import { itemLock, itemPath, navContext, sectionName, sectionPath, sectionPurpose, visibleSections } from './nav';
 
@@ -77,6 +79,9 @@ export function CommandPalette() {
     const nav = navContext(workspace);
     const sections = visibleSections(nav, me.user.is_platform_admin);
     const searching = canSearchContacts && query.trim().length >= 2;
+    // Las acciones de la pantalla (el chat abierto, 0.19.0) van primero, con su atajo.
+    const screen = useCommandContext((s) => s.group);
+    const mac = isMacPlatform();
 
     return (
         <DialogPrimitive.Root open={commandOpen} onOpenChange={close}>
@@ -98,6 +103,30 @@ export function CommandPalette() {
                             <Command.Empty className="igr:py-8 igr:text-center igr:text-[13px] igr:text-muted-foreground">
                                 {searching && contacts.isFetching ? t('command.searchingContacts') : t('command.empty')}
                             </Command.Empty>
+                            {screen && screen.commands.length > 0 ? (
+                                <Command.Group heading={screen.title} className={groupClass}>
+                                    {screen.commands.map((cmd) => (
+                                        <Item
+                                            key={cmd.id}
+                                            value={`${screen.owner} ${cmd.id} ${cmd.label} ${cmd.keywords ?? ''}`}
+                                            onSelect={() => {
+                                                close(false);
+                                                cmd.run();
+                                            }}
+                                        >
+                                            {cmd.icon ? <cmd.icon /> : null}
+                                            <span className="igr:flex-1 igr:truncate">{cmd.label}</span>
+                                            {cmd.keys ? (
+                                                <span className="igr:flex igr:gap-0.5" aria-hidden>
+                                                    {cmd.keys.map((k) => (
+                                                        <Kbd key={k}>{k === 'mod' ? (mac ? '⌘' : 'Ctrl') : k}</Kbd>
+                                                    ))}
+                                                </span>
+                                            ) : null}
+                                        </Item>
+                                    ))}
+                                </Command.Group>
+                            ) : null}
                             {canAsk ? (
                                 <Command.Group heading={t('nav.askAi')} className={groupClass}>
                                     {/* El valor incluye lo escrito: siempre aparece, se escriba lo que se escriba. */}
