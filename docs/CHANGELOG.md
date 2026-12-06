@@ -1,5 +1,34 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-xx — Versión 0.16.0: escucha, ve y cobra
+
+En WhatsApp mucha gente no escribe: manda una nota de voz, la foto de lo que busca o el pantallazo de la
+transferencia. Esta versión hace que el agente y el equipo entiendan esos mensajes y que se pueda cobrar sin salir del
+chat (inteligencia.md §6.12, modulos.md M11).
+
+- **Notas de voz:** se transcriben en el propio servidor (servicio de ML con faster-whisper, sin costo de IA) o con un
+  servicio externo compatible, a elección del administrador en Plataforma → Ajustes → IA (con su guía y su punto en la
+  revisión de la instalación). Topes de duración, peso y cupo diario. La bandeja muestra la transcripción plegada; el
+  agente, el clasificador y la memoria la leen como texto; el agente espera la transcripción y, si no llega, pide que lo
+  escriban o pasa el chat (a elección del negocio).
+- **Fotos y PDF:** la visión de Claude (función nueva `media_vision`, económica) dice qué hay y, de un comprobante,
+  solo lo visible. «La IA ve: …» y el chip «Comprobante · $85.000 · sin verificar» en la burbuja, nota y aviso «Llegó
+  un comprobante de pago». El agente nunca confirma un pago.
+- **Instrucción para la IA en un chat:** «Para la IA» en la nota interna (hasta 500 caracteres) va en el contexto del
+  turno, encima de las instrucciones generales y debajo de las reglas que no se rompen; sus cifras cuentan como hechos.
+  Se quita con un clic y vence al cerrar el chat.
+- **Cobrar en el chat:** `create_checkout_link` (antes `create_cart_link`) con `CartRestoreLink::forItems`, «Enviar
+  enlace de pago» de un pedido pendiente (`pay_url` de WooCommerce) y el estado de cada enlace en su burbuja (enviado,
+  lo abrió, pagado). El carrito del cliente en el encabezado y los agotados marcados en el selector de productos.
+- **«La IA no respondió»** con el motivo, «Tomar el chat» y aviso al equipo (`conversation.no_reply`); **«La IA
+  sigue»** para responder sin pausarla; **sugerir sobre un mensaje** con «Según: …» (las fuentes que leyó).
+- **Privacidad:** la exportación incluye las transcripciones y lo visto; la supresión se lleva además las notas, la
+  historia y los avisos de sus chats; subencargados y retención en cumplimiento.md §1 y §10.1.
+- **Datos:** migración `2026_12_14_200100` (`conversation_notes.for_ai` y `ai_cleared_at`, `orders.pay_url`);
+  transcripción, visión y estado del enlace dentro de `messages.payload` (modelo-de-datos.md).
+- **Despliegue:** faster-whisper en `hub/ml` (`IGR_ML_WHISPER_MODEL`, `IGR_ML_WHISPER_THREADS`, modelos en
+  `shared/models/whisper`; despliegue.md §7).
+
 ## 2026-12-06 — Orientación del producto: la conversación que vende al centro
 
 Solo documentación; no cambia el código ni la versión. Después de la 0.14.0 se decidió hacia dónde va el producto,

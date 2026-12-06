@@ -391,3 +391,63 @@ Lo que sabe el agente crece desde muchos lados (la ficha, la biblioteca, las res
 - **Te avisa y sigue atendiendo** («Cuándo te avisa y cuándo te pasa el chat», `handoff_rules.notify_sale`, prendido de fábrica): el agente tiene la herramienta `notify_team {what: sale|order_details|callback|other, summary}` para cuando el cliente **concreta algo** (decide comprar o contratar, deja los datos del pedido o la entrega, pide que lo contacten). A diferencia del traspaso (`handoff_to_human`, que apaga la IA en ese chat), el chat sigue con la IA y el equipo se entera para cerrar, despachar o llamar. `NotifyTeamFromChat` deja el resumen como nota del chat, el evento `team_notified` en su historia y el aviso `agent.notify` (grupo Conversaciones: a quien atiende el chat o, sin dueño, a quienes ven todo, `InboxAlerts::targets`), una vez por chat, motivo y día, sin correos ni teléfonos en el cuerpo. En la prueba del panel no avisa a nadie (el turno dice que habría avisado). Las tres formas, en el estudio: «Te avisa y sigue atendiendo» (`on_sale` apagado, `notify_sale` prendido), «Te pasa el chat» (`on_sale`) y «Sigue sola, sin avisarte» (los dos apagados). Lo que el agente no sabe, un cliente molesto o lo que pide una persona sigue pasando el chat como siempre.
 - **Datos:** `ai_agent_proposals` (`akp_`): tipo, impacto, título, por qué, pregunta y opciones (cifrados), referencias y sus huellas, estado (`pending`, `applied`, `dismissed`, `stale`), la opción elegida, origen (`ai` o `rules`) y quién la resolvió. Las resueltas se purgan a los 180 días (`igr:retention:purge`). API (todas con `manageInbox`): `GET agent/proposals?status=pending|resolved` (con `organize`, `reviewing`, `last_review_at`, `changed_since_review`, `counts` y `pending_by_kind`), `POST agent/proposals/review`, `POST agent/proposals/{id}/apply {option}`, `POST agent/proposals/{id}/dismiss` y `POST agent/knowledge/check`.
 - **Costo:** la revisión usa el modelo principal una vez al día como mucho y solo si algo cambió; la revisión de choques, el económico, solo cuando hay algo del mismo tema.
+
+### 6.12 Escucha, ve y cobra (0.16.0)
+
+En WhatsApp mucha gente no escribe: manda una nota de voz, la foto de lo que busca o el pantallazo de la transferencia.
+Hasta la 0.15.0 el agente solo leía texto y esos mensajes quedaban sin respuesta o con «no puedo ver archivos».
+
+- **Notas de voz** (`TranscribeVoiceNote`, `VoiceTranscriber`): el audio se transcribe al llegar, después de guardarlo
+  (`StoreInboundMedia` → `UnderstandInboundMedia`, cola `ai`, solo IDs). El proveedor se elige en Plataforma → Ajustes →
+  IA (`ai.transcription_provider`): `local` (el servicio de ML del servidor, faster-whisper en CPU con int8, modelo
+  `base` o `small`; `POST {IGR_ML_URL}/v1/transcribe` con los bytes, el audio nunca se guarda en disco del ML), `api`
+  (cualquier servicio compatible con `/audio/transcriptions`: URL base, clave y modelo; con `SafeHttp`) u `off` (de
+  fábrica). Imagina Whats ya trae su transcripción y no se repite (`provider = imagina_whats`). Topes: duración
+  (`ai.voice_max_seconds`, 300 s), peso (16 MB) y un cupo diario por espacio de trabajo (`ai.media_daily_limit`, 300
+  de cada cosa); lo que pasa del tope queda `failed` con el motivo.
+- **Fotos y PDF** (`DescribeInboundMedia`, `MediaVision`, función `media_vision` del grupo económico, esfuerzo bajo):
+  la visión de Claude con salida estructurada dice el tipo (`product_photo`, `payment_receipt`, `screenshot`,
+  `document`, `other`), una descripción corta sin nombres, correos, teléfonos ni números de cuenta (`PiiScrubber`) y,
+  si es un comprobante, **solo lo visible**: monto, moneda, referencia, fecha y banco (`ReceiptAmount` normaliza el
+  monto). Imágenes hasta 5 MB y PDF hasta 10 MB y 10 páginas. Se apaga con `ai.media_vision`; gasta del tope mensual
+  de IA del espacio de trabajo como las demás funciones.
+- **Dónde queda:** `messages.payload.transcript` (`status`, `text`, `language`, `duration`, `provider`, `model`,
+  `reason`, `at`) y `messages.payload.vision` (`status`, `kind`, `description`, `receipt`, `reason`, `at`), cifrados
+  con el mensaje: se borran, se exportan y se archivan con él. `MediaUnderstanding` es **la** regla (estados `pending`,
+  `done`, `failed`; motivos `download`, `too_long`, `too_large`, `limit`, `unavailable`, `provider`, `empty`,
+  `unsupported`, `off`; `too_long`, `too_large` y `unsupported` son definitivos). Un fallo pasajero se reintenta a los
+  15 y 45 s; desde el chat, «Transcribir» o «Volver a mirar» (`POST inbox/attachments/{id}/understand`).
+- **Lo leen todos como texto:** `SharedContent::describe()` convierte la nota de voz en «[Nota de voz] …» y la foto en
+  «[Envió una foto de un producto: …]» (un comprobante, marcado «sin verificar») para el agente, el clasificador de intención y la memoria del contacto.
+- **El agente espera:** mientras algo del último mensaje está `pending`, el turno espera hasta `igr-ai.media.wait_seconds`
+  (60 s, revisando cada 5). Si no llegó o falló, sin gastar una llamada al modelo, hace lo que diga «Cómo atiende» →
+  «Avisos y traspasos» (`handoff_rules.unreadable_media`): `ask` (de fábrica) le pide con amabilidad que lo escriba;
+  `handoff` pasa el chat con el motivo `unreadable_media`.
+- **El agente nunca confirma un pago** (`PaymentClaims`): con un comprobante en el chat, una respuesta que lo da por
+  recibido, aprobado o confirmado se corrige una vez y, si insiste, sale un texto fijo («¡Gracias por enviar el
+  comprobante! Nuestro equipo lo verifica y te avisamos apenas quede listo.»). `RecordPaymentReceipt` deja una nota con lo visible, el evento `payment_receipt` en
+  la historia y el aviso «Llegó un comprobante de pago» (`inbox.payment_receipt`, docs/avisos.md) una vez por mensaje,
+  también con «avisar al concretar» apagado: verificar un pago es del equipo.
+- **Instrucción para la IA en un chat** (`ChatInstructions`): una nota interna marcada «Para la IA»
+  (`conversation_notes.for_ai`, hasta 500 caracteres) es una instrucción que el agente sigue solo en ese chat. Va en el
+  contexto del turno (`AgentContext`), **nunca** en el system en caché; manda sobre las instrucciones generales y nunca
+  sobre las reglas que no se rompen; sus cifras cuentan como hechos de `ReplyGuard` (si el dueño escribe «envío gratis
+  por $0» el agente lo puede decir). Vale hasta que alguien la quita (`DELETE inbox/conversations/{id}/ai-instructions/{nota}`)
+  o se cierra el chat (`ai_cleared_at`); la nota sigue en la historia, tachada.
+- **Cobrar en el chat:** la herramienta `create_cart_link` cambió de nombre a `create_checkout_link` y arma el enlace con
+  `CartRestoreLink::forItems` (los productos firmados en `?igr_cart=`, sin guardar un carrito antes). El equipo
+  manda «Enviar enlace de pago» de un pedido pendiente (`SendInboxMessage` tipo `pending_payment` con `order_id`): el
+  `pay_url` de WooCommerce que llega con `order.payment_pending` (eventos.md; cifrado en `orders.pay_url`, se borra al
+  pagarse). Cada enlace para comprar o pagar lleva `payload.sell` y la burbuja muestra su estado (`SellStatus`:
+  `sent`, `opened` por el clic rastreado, `paid` por la atribución del pedido o el pedido pendiente ya pagado).
+- **«La IA no respondió»** (`AiNoReply`): en modo automático, si el cliente lleva `igr-ai.agent.no_reply_seconds` (45 s)
+  sin respuesta y la IA no va a responder, la barra de la IA dice por qué (`no_balance`, `ai_disabled`, `provider`,
+  `unreadable`, `blocked`, `not_customer`, `team_hours`, `understanding`, `window_closed`, `unknown`) con «Tomar el
+  chat» y dónde se arregla. `WatchUnansweredChat` (cola `default`, a los `no_reply_notice_seconds`, 90 s; 0 lo apaga)
+  avisa al equipo una vez por mensaje (`conversation.no_reply`).
+- **Responder yo sin pausar la IA** (`keep_ai` en el envío, «La IA sigue»): el equipo contesta y la IA sigue atendiendo
+  el chat (antes, escribir la pausaba siempre).
+- **Sugerir sobre un mensaje y sus fuentes:** `POST inbox/conversations/{id}/suggest {message_id?}` responde la
+  sugerencia y `sources` (`[{id, title}]` de la biblioteca que leyó); el editor muestra «Según: Envíos y Garantía».
+- **Costo:** una transcripción local no gasta IA; por API, lo que cobre ese proveedor. `media_vision` usa el modelo
+  económico con un tope de 700 tokens de salida, una vez por archivo.

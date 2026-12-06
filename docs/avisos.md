@@ -48,6 +48,16 @@
   IA sigue en el chat)», «Un cliente dejó los datos de su pedido» o «Un cliente pide que lo contacten», con el resumen sin correos
   ni teléfonos) a quien atiende el chat o, sin dueño, a quienes ven todos los chats y eligieron «De todo el negocio», por los
   canales de Conversaciones; lleva al chat. Una vez por chat, motivo y día.
+- Llegó un comprobante de pago (0.16.0, inteligencia.md §6.12): cuando la IA ve un comprobante en una foto o un PDF del
+  cliente, avisa (aviso `inbox.payment_receipt`, «Llegó un comprobante de pago», con lo visible: monto, banco y
+  referencia, siempre «sin verificar») a quien atiende el chat o, sin dueño, a quienes ven todos los chats y eligieron
+  «De todo el negocio», por los canales de Conversaciones; lleva al chat. Una vez por mensaje, también con «avisar al
+  concretar» apagado: verificar un pago es del equipo.
+- La IA no respondió (0.16.0): si la IA debía responder sola y el cliente lleva 90 s sin respuesta
+  (`igr-ai.agent.no_reply_notice_seconds`, 0 lo apaga), avisa (aviso `conversation.no_reply`, «Un cliente espera
+  respuesta», con el motivo en palabras: sin saldo de IA, IA apagada, horario del equipo, no pudo leer el archivo…) a
+  quien atiende el chat o, sin dueño, a quienes ven todos los chats, por los canales de Conversaciones; lleva al chat
+  con «Tomar el chat». Una vez por mensaje; si el cliente escribe otra vez, mira el último.
 
 ## 3. Correo transaccional de respaldo
 

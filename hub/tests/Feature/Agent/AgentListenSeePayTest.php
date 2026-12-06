@@ -4,6 +4,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
+use App\Domain\Inbox\Jobs\WatchUnansweredChat;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
@@ -18,6 +19,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
+use App\Domain\Notices\Models\Notice;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\Queue;
 
@@ -159,6 +161,32 @@ it('«La IA no respondió» dice el motivo, y no aparece si la IA ya atendió', 
     ($this->in)(fn () => $this->conversation->forceFill(['awaiting_since' => now()->subMinute()])->save());
     $detail = $this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$this->conversation->publicId()}")->assertOk();
     expect($detail->json('ai_status.no_reply.reason'))->toBeIn(AiNoReply::REASONS);
+});
+
+it('avisa al equipo una vez cuando el cliente sigue sin respuesta, y solo por el último mensaje', function () {
+    $first = lspInbound($this, ['type' => 'text', 'text' => 'Hola, ¿tienen envío a Pereira?']);
+    ($this->in)(fn () => $this->conversation->forceFill(['awaiting_since' => now()->subMinutes(2)])->save());
+    $watch = fn (Message $m) => ($this->in)(fn () => (new WatchUnansweredChat($this->ws->id, $this->conversation->id, $m->id))->handle());
+    $notices = fn () => ($this->in)(fn () => Notice::query()->where('kind', 'conversation.no_reply')->where('user_id', $this->owner->id)->count());
+
+    $watch($first);
+    $watch($first);
+    expect($notices())->toBe(1);
+
+    // Llegó otro mensaje: el trabajo del primero no avisa (lo hace el del último).
+    lspInbound($this, ['type' => 'text', 'text' => '¿Sigue ahí?']);
+    ($this->in)(fn () => Notice::query()->where('kind', 'conversation.no_reply')->delete());
+    $watch($first);
+    expect($notices())->toBe(0);
+
+    // Con el aviso apagado no se programa.
+    Queue::fake();
+    config(['igr-ai.agent.no_reply_notice_seconds' => 0]);
+    WatchUnansweredChat::schedule($this->conversation->fresh(), $first);
+    Queue::assertNotPushed(WatchUnansweredChat::class);
+    config(['igr-ai.agent.no_reply_notice_seconds' => 90]);
+    WatchUnansweredChat::schedule($this->conversation->fresh(), $first);
+    Queue::assertPushed(WatchUnansweredChat::class, 1);
 });
 
 it('reconoce cuando una respuesta da un pago por confirmado', function (string $text, bool $confirms) {
