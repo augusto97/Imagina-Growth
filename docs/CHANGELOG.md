@@ -1,6 +1,6 @@
 # Historial de la especificación y de las fases
 
-## 2026-12-xx — Versión 0.16.0: escucha, ve y cobra
+## 2026-12-06 — Versión 0.16.0: escucha, ve y cobra
 
 En WhatsApp mucha gente no escribe: manda una nota de voz, la foto de lo que busca o el pantallazo de la
 transferencia. Esta versión hace que el agente y el equipo entiendan esos mensajes y que se pueda cobrar sin salir del
