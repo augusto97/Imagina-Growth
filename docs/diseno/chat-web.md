@@ -1,0 +1,228 @@
+# Chat en la web con el mismo agente (0.21.0)
+
+> Hoja de ruta: `docs/estrategia.md` §8 (0.21.0). Competencia: `docs/competencia.md` §2 («Chat en la web con el mismo
+> agente»: Rep AI e Intercom lo tienen; nosotros no). Este documento es el contrato entre el hub, el script del
+> navegador, el plugin y la SPA. Si el código y este documento no coinciden, manda este documento o se actualiza en el
+> mismo commit.
+
+---
+
+## 1. Qué es
+
+Una burbuja de chat en el sitio del cliente que atiende **el mismo agente con IA** que responde WhatsApp, con lo que
+sabe del negocio y del visitante (lo que mira, su carrito, sus compras si tiene sesión). La conversación entra a la
+bandeja como un canal más, **«Web»**: una persona la puede tomar, devolver a la IA, cerrar o seguir por WhatsApp.
+
+Por qué ahora:
+- **Sitios sin tienda** (corporativos, de servicios, landings): hoy solo tienen el botón de WhatsApp. El chat convierte
+  la visita en conversación sin salir del sitio y sin que el visitante dé su número primero.
+- **Tiendas:** el comprador que duda en la ficha o en el carrito recibe ayuda en el momento (Rep AI), con el mismo
+  agente que ya conoce el catálogo, los pagos y el envío.
+- **Métrica:** ventas cerradas desde conversaciones en el mes. Un chat de la web que termina en pedido cuenta igual que
+  uno de WhatsApp.
+
+Qué **no** es (por ahora): no reemplaza a WhatsApp (el chat ofrece seguir por WhatsApp), no manda mensajes de marketing
+(solo responde), no recibe archivos (texto en esta versión) y no usa WebSocket público (el navegador consulta, §4).
+
+## 2. Cómo se ve
+
+**En el sitio** (paquete `igr-w-chat.js`, ≤ 6 KB gzip, Shadow DOM):
+- Burbuja flotante abajo a la derecha o a la izquierda, del color de la marca. Con mensajes sin leer, un número.
+- Al abrir: cabecera con el nombre del agente (o de la persona que tomó el chat) y «En línea» o «Te respondemos
+  pronto», el saludo del negocio, la lista de mensajes, «escribiendo…» y la caja de texto. En el celular ocupa toda la
+  pantalla. Esc o la X cierran.
+- **Seguir por WhatsApp:** si el negocio lo activa, un botón en la cabecera abre `wa.me` con el número del widget y el
+  `(ref: TOKEN)` de siempre (`eventos.md` §6.3), así la conversación de WhatsApp queda unida al mismo visitante.
+- **Déjanos tu WhatsApp o correo:** un enlace discreto bajo la caja de texto, y un aviso cuando una persona toma el chat
+  o cuando no hay nadie en línea, para seguir la conversación si el visitante se va. Con las casillas de consentimiento
+  vigentes de cada canal, sin marcar.
+- **Apertura cuando el comprador duda** (opcional): después de N segundos en los tipos de página elegidos (por defecto
+  ficha de producto y carrito), un globo corto sobre la burbuja con el texto del negocio («¿Te ayudo a elegir?»). Una
+  vez por sesión, nunca en el checkout, y no llama a la IA hasta que el visitante escribe.
+- Pie con el enlace a la política de privacidad del negocio (el de los textos de consentimiento).
+- Accesible: `aria-live="polite"` en la lista, foco en la caja al abrir, contraste AA, `prefers-reduced-motion`, la
+  burbuja con `aria-label`. El texto se pinta con nodos del DOM (nunca `innerHTML`): `*negrita*`, `_cursiva_` y enlaces
+  http(s) como en WhatsApp.
+- Si el chat está activo con WhatsApp dentro, el widget de WhatsApp aparte no se muestra (una sola burbuja).
+
+**En la bandeja:** el canal «Web» con su ícono en la lista, en los filtros y en el chat; el editor sin plantillas ni
+ventana de 24 horas; en el perfil del chat, **«En la web ahora»** (consultó hace menos de 30 s) o «Salió hace 12 min»,
+la página que está mirando y de dónde llegó. Si el contacto dejó su WhatsApp, «Seguir por WhatsApp» abre su chat de
+WhatsApp.
+
+**En el panel:** un tipo de widget nuevo, **«Chat con tu agente»** (`web_chat`), en Estrategias → Herramientas →
+Popups y formularios (galería, objetivo «contact»), con su editor (textos, color, posición, WhatsApp dentro, apertura
+cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web con tu agente»** (`web_chat`, grupo
+`attention`, tiendas y servicios), que crea y prende el widget.
+
+## 3. Hub
+
+### 3.1 Canal y cuenta
+- `Messaging\Enums\Channel::Web` (`'web'`, «Chat de la web»). `isConversational()` lo incluye; `isSocial()` no.
+- Una `ChannelAccount` por sitio: `channel = web`, `provider = web`, `external_id = <site id>`, `identity` = dominio
+  del sitio, `status = active`. Se crea al activar el primer widget `web_chat` del sitio (o al primer mensaje, si no
+  existe). Sin migraciones: `messages.channel` es texto y `channel_accounts` ya admite el proveedor.
+- `Messaging\Channels\WebChatDriver` (registrado en `DriverRegistry`): `send()` no llama a nadie (el mensaje ya está en
+  la base y el navegador lo lee al consultar) y devuelve éxito con el id del mensaje; `handleWebhook()` no aplica;
+  `syncTemplates()` 0; `estimateCost()` 0; `capabilities()`: sin plantillas, sin ventana de 24 horas, texto hasta 2.000
+  caracteres, sin medios. Implementa `ShowsTyping`: deja «escribiendo» 20 s en la caché para esa conversación.
+- **Estados de entrega:** `sent` al despachar; `delivered` cuando el navegador lo recibe en una consulta; `read` cuando
+  lo recibe con el chat abierto y visible (`seen=1`).
+
+### 3.2 Entrada y contacto
+- Cada mensaje del visitante entra por `Messaging\Inbound\InboundHandler::handle()` con un `InboundMessage`
+  (`providerMessageId = web:<client_id>`, idempotente). Rama web para el contacto, en este orden:
+  1. `user_token` válido (`Identity\SiteToken`, el `igrUser.token` del plugin) → el contacto de ese `customer_ref`.
+  2. La conversación del `chat_token` → su contacto.
+  3. `anonymous_id` conocido (`VisitorResolver::fromAnonymous`) → ese contacto.
+  4. Si no, un contacto nuevo con la identidad `anonymous_id` del visitante (`IdentityResolver`), sin nombre ni
+     teléfono: aparece en la bandeja como «Visitante de la web» con la ciudad o el país si se conocen.
+- La conversación es la de esa cuenta y ese contacto (la clave única de siempre). Ventana siempre abierta
+  (`ConversationWindow::state()` → `open`, como WhatsApp no oficial).
+- El navegador nunca elige el contacto: `aid` no es de confianza y no abre datos personales; lo que se puede leer depende
+  del `chat_token` (§4.1).
+
+### 3.3 Salida y reglas
+- `SendInboxMessage` y `DefaultMessageDispatcher` aceptan `web`: el destinatario es la conversación (no un teléfono).
+  `SendPolicy` deja pasar solo mensajes de servicio (`source_type = inbox` y los del agente); marketing, flujos y
+  campañas **no** salen por el chat de la web (motivo `web_chat_service_only`). Sin lista de supresión propia: si el
+  contacto se dio de baja de un canal, eso no afecta responderle en el chat que él abrió.
+- **Presencia del visitante:** cada consulta guarda en la caché `webchat:seen:<cnv>` la hora y la página (URL sin
+  consulta y título). La bandeja lo muestra (§2) sin escribir en la base en cada consulta.
+
+### 3.4 El agente
+- El mismo `SalesAgent`, disparado por `InboundMessageReceived` como en los demás canales.
+- `PromptBuilder` y `AgentContext`: canal «chat de la web del negocio», con la página que el visitante está mirando
+  (título, tipo, producto) como contexto. Formato como WhatsApp (`*negrita*`), máximo 650 caracteres (`ReplyStyle`).
+- `AgentConditions::CHANNELS` suma `web`: los procedimientos y secciones pueden aplicar solo a la web.
+- El agente no tiene el teléfono del visitante: para el estado de un pedido pide el número del pedido y el correo o el
+  teléfono (la herramienta compara como siempre). Puede pedir el WhatsApp o el correo para seguir la conversación.
+- Paso a una persona: igual que en la bandeja (aviso al equipo, «Te paso con una persona del equipo»). El widget
+  muestra el nombre de pila de quien tomó el chat.
+- Costo: cuenta en los mismos límites de IA del espacio de trabajo. Tope adicional por conversación: 60 respuestas de
+  la IA por hora (lo demás espera a una persona).
+
+### 3.5 Widget, estrategia y versión del plugin
+- `Onsite\Models\OnsiteWidget::KINDS` suma `web_chat` (flotante, sin `slot`). Esquema (`WidgetSchema`,
+  `WidgetValidator`):
+
+  ```jsonc
+  "content": {
+    "title": "Chatea con nosotros",            // 1–60
+    "subtitle": "Respondemos al instante",     // 0–80
+    "greeting": "¡Hola! ¿En qué te ayudo?",    // 1–300, primer mensaje que se ve (no se guarda hasta que el visitante escribe)
+    "placeholder": "Escribe tu mensaje…",      // 1–60
+    "whatsapp": true,                          // botón «Seguir por WhatsApp» (usa el número del canal de WhatsApp del negocio)
+    "proactive": { "enabled": true, "delay": 30, "page_types": ["product", "cart"], "text": "¿Te ayudo a elegir?" }
+  },
+  "design": { "color": "#4f46e5", "position": "right" }
+  ```
+  Los disparadores de siempre no aplican (`trigger = immediate`); las páginas, dispositivos y visitantes sí.
+- `PublicWidgetConfig::entry()` agrega para `web_chat`:
+  `"chat": { "agent_name": "Sofía", "whatsapp_number": "573001234567" | null, "privacy_url": "https://…" | null,
+  "consent": { "email": {texto, versión}, "whatsapp": {…} } }`.
+  `agent_name` es el nombre con el que se presenta el agente, o el del negocio.
+- **Versión del plugin:** el paquete `igr-w-chat.js` llega con el plugin **0.1.6**. `widgets.json` no incluye
+  `web_chat` para un sitio con un plugin anterior (la versión que informa el sitio), y el editor y la estrategia avisan
+  «Actualiza el plugin del sitio a la 0.1.6».
+- `StrategyRegistry`: `web_chat` («Atiende en tu web con tu agente»), grupo `attention`, `both`, requisitos: un sitio
+  conectado y la bandeja; recomendado con el agente prendido (sin agente, responde el equipo). Activar crea el widget
+  desde la plantilla y lo prende; pausar lo pausa. Bloque nuevo en `PendingSteps` con la pantalla `onsite` (el plugin
+  desactualizado es su paso pendiente).
+
+### 3.6 Bandeja (API de la SPA)
+- `InboxQuery::accounts()` y los filtros incluyen `web`.
+- Cada conversación web trae `visitor`: `{ "online": true, "last_seen_at": "…", "page": { "url": "…", "title": "…" },
+  "source": "Google orgánico" | null }` (`online` = consultó hace menos de 30 s).
+- `composer`: como Messenger e Instagram (texto libre, sin plantillas, sin ventana).
+
+## 4. Endpoints públicos (navegador → hub)
+
+Como los de `api-connector.md` §8.3: sin firma, por la clave pública del sitio, CORS solo de los dominios del sitio,
+`POST` con `Content-Type: text/plain;charset=UTF-8` y cuerpo JSON, `404` con una clave desconocida o un sitio
+desconectado, `429` con `{"error":"rate_limited"}`. La forma exacta la fija
+`hub/tests/Contract/PublicEndpointsContractTest.php` y el hub simulado del plugin sirve las mismas formas.
+
+### 4.1 El `chat_token`
+- Lo emite el hub con el primer mensaje y el navegador lo guarda en `localStorage` (`igr_chat:<site>`). Es un token
+  firmado por el hub (HMAC con una clave derivada de la del hub y el sitio) con `{cnv, site, aid, exp}`; vence a los 30
+  días sin uso y se renueva con cada mensaje.
+- **Solo el `chat_token` deja leer los mensajes de una conversación**, y solo los de esa conversación. Con un token
+  vencido, de otro sitio o de una conversación borrada: `401 {"error":"chat_expired"}` y el navegador empieza un chat
+  nuevo.
+- Las notas internas, los eventos del sistema, las instrucciones para la IA y lo que escribió el equipo como borrador
+  **nunca** salen por estos endpoints: solo los mensajes enviados al visitante y los suyos.
+
+### 4.2 `POST /p/{public_key}/chat/messages` — enviar
+
+```jsonc
+// pide
+{ "aid": "<_igr_aid>", "widget_id": "wg_…", "chat_token": null, "user_token": null,
+  "client_id": "c0a8…-uuid", "text": "Hola, ¿tienen envío a Cali?",
+  "page": { "url": "https://tienda.co/producto/x", "title": "Producto X", "type": "product", "product_id": "123" } }
+// responde 201
+{ "chat_token": "…", "message": { "id": "msg_…", "from": "visitor", "text": "…", "at": "2026-12-06T15:00:00Z", "client_id": "…" },
+  "cursor": "msg_…" }
+```
+- `text` de 1 a 1.000 caracteres (se recorta el espacio). El mismo `client_id` devuelve el mismo mensaje.
+- Límites: 20 por minuto por IP (con hash) y 8 por minuto por navegador; 300 mensajes del visitante por conversación al
+  día. `widget_id` debe ser un `web_chat` activo del sitio (`404` si no).
+
+### 4.3 `GET /p/{public_key}/chat/messages?t=<chat_token>&after=<cursor>&seen=1` — consultar
+
+```jsonc
+{ "messages": [ { "id": "msg_…", "from": "visitor|agent|person", "name": "Sofía", "text": "…", "at": "…" } ],
+  "cursor": "msg_…",           // el último; sin mensajes nuevos, el mismo que llegó
+  "typing": false,             // el agente o una persona está escribiendo
+  "status": "open",            // open | closed (cerrado: el siguiente mensaje lo reabre)
+  "agent": { "name": "Sofía", "kind": "ai|person" },
+  "poll_ms": 3000 }            // cada cuánto volver a consultar
+```
+- Sin `after`: los últimos 50. Con `after`: los posteriores (hasta 50).
+- `poll_ms`: 2.000 mientras se espera una respuesta (último mensaje del visitante sin responder, o `typing`), 8.000 con
+  el chat abierto, 30.000 cerrado con una conversación de la última hora (para el número de no leídos). El navegador
+  no consulta con la pestaña oculta ni con el chat cerrado y sin conversación.
+- Límites: 120 por minuto por IP y 40 por minuto por navegador. Responde `Cache-Control: no-store`.
+
+### 4.4 `POST /p/{public_key}/chat/contact` — dejar WhatsApp o correo
+
+```jsonc
+{ "chat_token": "…", "aid": "…", "name": "Ana", "email": "ana@correo.co", "phone": "+573001234567",
+  "consents": { "email": true, "whatsapp": false } }
+// responde 200 { "ok": true }
+```
+- `CaptureContact` (origen `web_chat:wg_…`) une el dato al contacto de la conversación y registra cada casilla marcada
+  con su prueba, como un formulario. Al menos un dato; teléfono en E.164 del país del sitio. Límites como el envío de
+  widgets (30/min por IP y 8 por navegador).
+
+### 4.5 Seguir por WhatsApp
+- El botón usa el mismo formato del widget de WhatsApp (`texto (ref: TOKEN)`, `cta.clicked` con `wa_ref`): el hub ya une
+  ese `wa_ref` con el visitante (`InboundHandler::linkVisitor`), así el chat de WhatsApp queda en el mismo contacto.
+
+## 5. Navegador y plugin
+
+- `tracker/widgets/chat.ts` → `igr-w-chat.js` (`CHUNKS` del runtime: `web_chat` → `chat`; límite de `scripts/check.mjs`:
+  6 KB gzip). Usa el `Ctx` de siempre (`base`, `aid()`, `token()`, `get`/`post` con `text/plain` y `credentials:'omit'`,
+  `track`).
+- Guarda en `localStorage` `{ token, cursor, unread }` por sitio. Sin `localStorage` (modo privado estricto) funciona
+  mientras la página esté abierta.
+- Eventos al tracker: `widget.shown` al mostrar la burbuja, `cta.clicked` con `cta = web_chat_open` al abrir y con
+  `wa_ref` al seguir por WhatsApp. Sin cambios en el contrato de eventos.
+- El plugin **0.1.6** trae el paquete en `assets/` (lo compila `tracker/scripts/build.mjs`). Nada más cambia en el
+  plugin: el HTML del sitio sigue igual para todos (principio 2) y no hay llamadas del servidor de WordPress.
+- El hub simulado del plugin (`connector/tests/fixtures/mock-hub.php`) sirve §4.2 a §4.4 con las mismas formas.
+
+## 6. Pruebas (criterios de «listo»)
+- **Hub (Pest):** un mensaje crea la conversación web y el contacto (visitante anónimo, `user_token` válido y `aid`
+  conocido); el `client_id` repetido no duplica; el `chat_token` de otro sitio, vencido o alterado da `401`; nunca salen
+  notas ni eventos del sistema; aislamiento entre espacios de trabajo; límites `429`; `SendPolicy` rechaza marketing por
+  web; el agente responde por web con el contexto de la página; estados `delivered`/`read` al consultar; `widgets.json`
+  sin `web_chat` con el plugin 0.1.5; la estrategia crea y pausa el widget; contrato de §4 en
+  `PublicEndpointsContractTest`.
+- **Navegador (Vitest):** envío y consulta con el intervalo de `poll_ms`, pausa con la pestaña oculta, reintento del
+  mismo `client_id` tras un error de red, `401` empieza un chat nuevo, el texto nunca se pinta como HTML, apertura
+  cuando duda una vez por sesión, una sola burbuja con WhatsApp dentro; tamaño ≤ 6 KB gzip.
+- **SPA (Vitest):** canal «Web» en la lista y los filtros, editor sin plantillas, «En la web ahora» y la página, editor
+  del widget con su vista previa.
+- **Recorrido:** en la tienda de prueba un visitante pregunta por un producto, el agente responde con el precio de la
+  tienda, el visitante deja su WhatsApp, una persona toma el chat desde la bandeja y el visitante ve su respuesta.
