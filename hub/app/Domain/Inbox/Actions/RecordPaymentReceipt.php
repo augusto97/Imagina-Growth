@@ -104,7 +104,7 @@ final class RecordPaymentReceipt
         $parts = array_values(array_filter([
             $amount,
             is_string($receipt['bank'] ?? null) ? $receipt['bank'] : null,
-            is_string($receipt['reference'] ?? null) ? __('ref. :ref', ['ref' => $receipt['reference']]) : null,
+            is_string($receipt['reference'] ?? null) ? (string) __('ref. :ref', ['ref' => $receipt['reference']]) : null,
             is_string($receipt['date'] ?? null) ? $receipt['date'] : null,
         ]));
 

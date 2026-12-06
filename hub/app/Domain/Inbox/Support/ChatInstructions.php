@@ -31,8 +31,8 @@ final class ChatInstructions
     /** @return list<string> */
     public static function texts(Conversation $conversation): array
     {
-        return self::active($conversation)->map(fn (ConversationNote $n) => mb_substr(trim((string) $n->body), 0, self::MAX_CHARS))
-            ->filter(fn (string $t) => $t !== '')->values()->all();
+        return array_values(self::active($conversation)->map(fn (ConversationNote $n) => mb_substr(trim((string) $n->body), 0, self::MAX_CHARS))
+            ->filter(fn (string $t) => $t !== '')->all());
     }
 
     /** Deja de valer: una (la que se quitó) o todas (al cerrar el chat). Devuelve cuántas quitó. */

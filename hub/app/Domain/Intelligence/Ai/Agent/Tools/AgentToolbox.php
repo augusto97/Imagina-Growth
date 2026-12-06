@@ -305,7 +305,7 @@ final class AgentToolbox
                     'currency' => $site->currency ?: $run->workspace->currency, 'coupons' => $coupon !== null ? [$coupon] : [],
                     'status' => 'agent', 'last_activity_at' => now(),
                 ]);
-                $url = CartRestoreLink::forItems($site, $cart->items, $coupon, cartRef: $cart->publicId()) ?? throw new RuntimeException('No se pudo crear el enlace del carrito.');
+                $url = CartRestoreLink::forItems($site, $cart->items ?? [], $coupon, cartRef: $cart->publicId()) ?? throw new RuntimeException('No se pudo crear el enlace del carrito.');
                 $run->cartId = $cart->id;
 
                 return array_filter(['ok' => true, 'url' => $url, 'items' => $lines, 'subtotal' => $subtotal, 'currency' => $cart->currency,
