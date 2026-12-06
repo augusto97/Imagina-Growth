@@ -1,0 +1,283 @@
+<?php
+
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Flows\Models\Flow;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
+use App\Domain\Messaging\Testing\FakeMessageDispatcher;
+use App\Domain\Strategies\Support\StrategyCache;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Feature\Strategies\Support\StrategyFixtures;
+
+uses(StrategyFixtures::class);
+
+/*
+ * El Inicio centrado en conversaciones (0.15.0 «Enfoque», docs/diseno/enfoque-v3.md §4): quién espera, lo que hizo
+ * la IA hoy, las ventas desde conversaciones, el embudo corto, «Mientras no estabas», lo que necesita el agente, su
+ * primera semana, lo que frena ventas, abrir cada cifra, descartar sugerencias y el resumen diario al dueño.
+ */
+
+beforeEach(function () {
+    FakeAiGateway::install();
+    // Viernes 20 de noviembre de 2026, 10:00 a. m. en Bogotá.
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'America/Bogota'));
+    $this->strategyWorld(channels: ['whatsapp']);
+    $this->wa = (string) DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->where('channel', 'whatsapp')->value('id');
+});
+
+function homeAgentOn($test, array $extra = []): void
+{
+    $test->inWs(fn () => AgentSettings::query()->create(['workspace_id' => $test->ws->id, 'enabled' => true, 'default_mode' => 'auto', 'max_steps' => 6,
+        'handoff_rules' => AgentSettings::defaultHandoff(), 'discount_rules' => ['enabled' => false]] + $extra));
+}
+
+/** Un chat con su contacto; devuelve el ID interno. */
+function homeChat($test, string $name, array $cols = []): string
+{
+    $contact = $test->inWs(fn () => Contact::query()->create(['workspace_id' => $test->ws->id, 'first_name' => $name, 'phone' => '+57300'.random_int(1000000, 9999999)]));
+    $id = strtoupper((string) Str::ulid());
+    DB::table('conversations')->insert($cols + ['id' => $id, 'workspace_id' => $test->ws->id, 'contact_id' => $contact->id, 'channel_account_id' => $test->wa,
+        'status' => 'open', 'ai_mode' => 'auto', 'last_inbound_at' => now()->subHour(), 'created_at' => now()->subHour(), 'updated_at' => now()]);
+
+    return $id;
+}
+
+function homeTurn($test, ?string $conversation, string $status, array $cols = []): void
+{
+    DB::table('ai_agent_turns')->insert($cols + ['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $test->ws->id, 'conversation_id' => $conversation,
+        'mode' => 'auto', 'status' => $status, 'is_test' => false, 'created_at' => now(), 'updated_at' => now()]);
+}
+
+function homeOrder($test, int $amount, array $cols = []): string
+{
+    $id = strtoupper((string) Str::ulid());
+    DB::table('orders')->insert($cols + ['id' => $id, 'workspace_id' => $test->ws->id, 'site_id' => $test->site->id, 'external_id' => (string) Str::uuid(),
+        'status' => 'processing', 'is_paid' => true, 'paid_at' => now(), 'currency' => 'COP', 'total' => $amount, 'total_ws' => $amount, 'created_at' => now(), 'updated_at' => now()]);
+
+    return $id;
+}
+
+/** Un pedido que cerró la IA: el carrito lo armó el agente en ese chat. */
+function homeAiSale($test, string $conversation, int $amount, ?string $contactId = null): string
+{
+    $order = homeOrder($test, $amount, ['contact_id' => $contactId]);
+    $cart = strtoupper((string) Str::ulid());
+    DB::table('carts')->insert(['id' => $cart, 'workspace_id' => $test->ws->id, 'site_id' => $test->site->id, 'token' => Str::random(20), 'status' => 'converted',
+        'order_id' => $order, 'last_activity_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+    homeTurn($test, $conversation, 'replied', ['cart_id' => $cart]);
+
+    return $order;
+}
+
+function homeGet($test, $user = null): array
+{
+    return $test->actingAs($user ?? $test->owner)->getJson("/api/w/{$test->ws->publicId()}/home")->assertOk()->json();
+}
+
+it('quién espera a una persona, lo que la IA atendió y resolvió hoy, las ventas desde conversaciones y el embudo', function () {
+    homeAgentOn($this);
+    $handoff = homeChat($this, 'Ana', ['ai_hold' => 'handoff', 'awaiting_since' => now()->subMinutes(30)]);
+    $slow = homeChat($this, 'Beto', ['awaiting_since' => now()->subMinutes(10)]);
+    $fresh = homeChat($this, 'Caro', ['awaiting_since' => now()->subMinute()]);     // la IA aún tiene su margen
+    homeChat($this, 'Dani', ['status' => 'closed', 'ai_hold' => 'handoff', 'awaiting_since' => now()->subDay()]);
+    $oldest = homeChat($this, 'Eva', ['awaiting_since' => now()->subHours(3)]);
+    homeChat($this, 'Fer', ['awaiting_since' => now()->subMinutes(5)]);
+
+    // Hoy la IA respondió en tres chats y pasó uno al equipo: resolvió sola dos.
+    homeTurn($this, $slow, 'replied');
+    homeTurn($this, $fresh, 'replied');
+    homeTurn($this, $handoff, 'handoff');
+    homeTurn($this, null, 'replied', ['is_test' => true]);                             // la prueba del estudio no cuenta
+    homeTurn($this, $oldest, 'replied', ['created_at' => now()->subDays(2)]);          // de otro día: solo en el mes
+
+    $contact = (string) DB::table('conversations')->where('id', $slow)->value('contact_id');
+    homeAiSale($this, $slow, 70000, $contact);
+    $msg = strtoupper((string) Str::ulid());
+    DB::table('messages')->insert(['id' => $msg, 'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'kind' => 'service', 'source_type' => 'inbox', 'created_at' => now(), 'updated_at' => now()]);
+    homeOrder($this, 30000, ['attributed_message_id' => $msg]);
+    homeOrder($this, 900000);                                                          // venta de la tienda, no de un chat
+
+    $c = homeGet($this)['conversations'];
+    expect($c['available'])->toBeTrue()
+        ->and($c['channel']['connected'])->toBeTrue()
+        ->and($c['agent'])->toMatchArray(['enabled' => true, 'mode' => 'auto', 'on' => true, 'when' => 'always'])
+        ->and($c['waiting']['count'])->toBe(4)
+        ->and(collect($c['waiting']['top'])->pluck('name')->all())->toBe(['Eva', 'Ana', 'Beto'])
+        ->and($c['waiting']['top'][1])->toMatchArray(['id' => 'cnv_'.$handoff, 'handoff' => true, 'channel' => 'whatsapp'])
+        ->and($c['today'])->toBe(['attended' => 3, 'resolved_alone' => 2, 'replies' => 3])
+        ->and($c['sales'])->toMatchArray(['total' => '100000.00', 'orders' => 2, 'window_days' => 5, 'share_pct' => 10.0])
+        ->and($c['sales']['ai'])->toBe(['revenue' => '70000.00', 'orders' => 1])
+        ->and($c['sales']['team'])->toBe(['revenue' => '30000.00', 'orders' => 1])
+        ->and($c['sales']['change_pct'])->toBeNull()
+        ->and($c['funnel'])->toBe(['chats' => 6, 'attended' => 4, 'resolved_alone' => 3, 'bought' => 2, 'revenue' => '100000.00'])
+        ->and($c['time_saved'])->toBe(['minutes' => 4, 'replies' => 4, 'minutes_per_reply' => 1])
+        ->and($c['services'])->toBeNull();
+
+    // Sin la IA, un chat espera desde el primer minuto.
+    $this->inWs(fn () => AgentSettings::query()->whereKey($this->ws->id)->update(['enabled' => false]));
+    expect(homeGet($this)['conversations']['waiting']['count'])->toBe(5);
+});
+
+it('sin un canal de conversación invita a conectar WhatsApp y un negocio de servicios ve leads y citas de hoy', function () {
+    DB::table('channel_accounts')->where('id', $this->wa)->delete();
+    $res = homeGet($this);
+    expect($res['conversations'])->toMatchArray(['available' => false])
+        ->and($res['conversations']['channel']['connected'])->toBeFalse()
+        ->and($res['first_week'])->toBeNull();
+
+    DB::table('workspace_onboarding')->updateOrInsert(['workspace_id' => $this->ws->id], ['business_type' => 'services', 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('leads')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => strtoupper((string) Str::ulid()),
+        'origin' => 'whatsapp', 'stage' => 'new', 'created_at' => now(), 'updated_at' => now()]);
+    expect(homeGet($this)['conversations']['services'])->toBe(['leads_today' => 1, 'appointments_today' => 0]);
+});
+
+it('abre los chats y las ventas de cada cifra con los permisos de cada rol', function () {
+    homeAgentOn($this);
+    $waiting = homeChat($this, 'Ana', ['ai_hold' => 'handoff', 'awaiting_since' => now()->subMinutes(30)]);
+    $sold = homeChat($this, 'Beto');
+    $contact = (string) DB::table('conversations')->where('id', $sold)->value('contact_id');
+    $order = homeAiSale($this, $sold, 70000, $contact);
+    $url = fn (string $q) => "/api/w/{$this->ws->publicId()}/home/detail?{$q}";
+
+    $chats = $this->actingAs($this->owner)->getJson($url('metric=waiting'))->assertOk()->json();
+    expect($chats)->toMatchArray(['metric' => 'waiting', 'kind' => 'conversations', 'total' => 1])
+        ->and($chats['rows'][0])->toMatchArray(['id' => 'cnv_'.$waiting, 'name' => 'Ana', 'handoff' => true]);
+
+    $sales = $this->actingAs($this->owner)->getJson($url('metric=ai_sales&period=month'))->assertOk()->json();
+    expect($sales)->toMatchArray(['kind' => 'sales', 'total' => 1, 'currency' => 'COP'])
+        ->and($sales['rows'][0])->toMatchArray(['id' => 'ord_'.$order, 'by' => 'ai', 'amount' => '70000.00'])
+        ->and($sales['rows'][0]['contact'])->toBe(['id' => 'ct_'.$contact, 'name' => 'Beto']);
+
+    // Quien solo ve tableros no abre chats ni ve nombres; un agente del equipo no ve tableros.
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
+    $this->actingAs($viewer)->getJson($url('metric=waiting'))->assertForbidden();
+    expect($this->actingAs($viewer)->getJson($url('metric=ai_sales'))->assertOk()->json('rows.0.contact.name'))->toBeNull();
+    $agent = $this->addMember($this->ws, WorkspaceRole::Agent);
+    $this->actingAs($agent)->getJson($url('metric=ai_sales'))->assertForbidden();
+    $this->actingAs($this->owner)->getJson($url('metric=nada'))->assertUnprocessable();
+
+    // Otro negocio no ve nada de este.
+    $other = $this->userWith2fa();
+    $otherWs = $this->workspaceFor($other, 'Otro');
+    $res = $this->actingAs($other)->getJson("/api/w/{$otherWs->publicId()}/home/detail?metric=waiting")->assertOk()->json();
+    expect($res['total'])->toBe(0)->and($res['rows'])->toBe([]);
+});
+
+it('«No me sirve» descarta una sugerencia por persona durante 30 días y «Deshacer» la devuelve', function () {
+    foreach (range(1, 6) as $i) {
+        DB::table('carts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'token' => 'c'.$i,
+            'status' => 'abandoned', 'subtotal' => 700000, 'subtotal_ws' => 700000, 'abandoned_at' => now()->subDays(2), 'last_activity_at' => now()->subDays(2),
+            'created_at' => now(), 'updated_at' => now()]);
+    }
+    $item = collect(homeGet($this)['today'])->firstWhere('key', 'activate_strategy:abandoned_cart');
+    expect($item)->not->toBeNull()->and($item['dismissible'])->toBeTrue();
+    $api = "/api/w/{$this->ws->publicId()}/home/today/dismiss";
+
+    $res = $this->actingAs($this->owner)->postJson($api, ['key' => 'activate_strategy:abandoned_cart', 'reason' => 'not_relevant'])->assertOk();
+    expect(now()->diffInDays(CarbonImmutable::parse($res->json('until'))))->toEqualWithDelta(30, 0.01)
+        ->and(collect(homeGet($this)['today'])->pluck('key'))->not->toContain('activate_strategy:abandoned_cart');
+    // Otra persona del equipo la sigue viendo.
+    $marketing = $this->addMember($this->ws, WorkspaceRole::Marketing);
+    expect(collect(homeGet($this, $marketing)['today'])->pluck('key'))->toContain('activate_strategy:abandoned_cart');
+
+    // Lo urgente no se descarta y el motivo es de una lista.
+    $this->actingAs($this->owner)->postJson($api, ['key' => 'connect_site', 'reason' => 'done'])->assertUnprocessable()->assertJsonValidationErrors('key');
+    $this->actingAs($this->owner)->postJson($api, ['key' => 'insight:ins_x', 'reason' => 'odio'])->assertUnprocessable()->assertJsonValidationErrors('reason');
+
+    $this->actingAs($this->owner)->deleteJson($api, ['key' => 'activate_strategy:abandoned_cart'])->assertOk();
+    expect(collect(homeGet($this)['today'])->pluck('key'))->toContain('activate_strategy:abandoned_cart');
+
+    // Pasados los 30 días vuelve sola.
+    $this->actingAs($this->owner)->postJson($api, ['key' => 'activate_strategy:abandoned_cart', 'reason' => 'later'])->assertOk();
+    DB::table('home_dismissals')->where('workspace_id', $this->ws->id)->update(['until' => now()->subMinute()]);
+    expect(collect(homeGet($this)['today'])->pluck('key'))->toContain('activate_strategy:abandoned_cart');
+});
+
+it('«Mientras no estabas» cuenta desde la visita anterior; una recarga no lo reinicia y nunca pasa de 7 días', function () {
+    homeAgentOn($this);
+    $start = CarbonImmutable::parse('2026-11-20 00:00', 'America/Bogota');
+    expect(CarbonImmutable::parse(homeGet($this)['away']['from'])->equalTo($start))->toBeTrue();
+
+    $this->travel(10)->minutes();
+    expect(CarbonImmutable::parse(homeGet($this)['away']['from'])->equalTo($start))->toBeTrue();
+
+    $this->travel(2)->hours();
+    $chat = homeChat($this, 'Ana', ['created_at' => now()->subMinutes(5), 'ai_hold' => 'handoff', 'awaiting_since' => now()->subMinutes(5)]);
+    homeTurn($this, $chat, 'replied');
+    $away = homeGet($this)['away'];
+    expect(CarbonImmutable::parse($away['from'])->equalTo(CarbonImmutable::parse('2026-11-20 10:10', 'America/Bogota')))->toBeTrue()
+        ->and($away)->toMatchArray(['attended' => 1, 'resolved_alone' => 1, 'waiting' => 1, 'new_chats' => 1])
+        ->and($away['sales'])->toBe(['total' => '0.00', 'orders' => 0]);
+
+    $this->travel(10)->days();
+    expect(CarbonImmutable::parse(homeGet($this)['away']['from'])->equalTo(now()->subDays(7)))->toBeTrue();
+});
+
+it('«Tu agente necesita», la primera semana del agente y lo que frena ventas', function () {
+    homeAgentOn($this);
+    $this->inWs(fn () => AgentQuestion::query()->create(['workspace_id' => $this->ws->id, 'question' => '¿Hacen envíos a Pasto?', 'kind' => 'unknown', 'target' => 'faq', 'origin' => 'unanswered', 'question_hash' => sha1('envios-pasto'), 'status' => 'pending']));
+    $res = homeGet($this);
+    expect($res['agent_needs'])->toMatchArray(['questions' => 1, 'total' => 1])
+        ->and($res['first_week'])->toMatchArray(['completed' => 1, 'total' => 3])
+        ->and(collect($res['first_week']['steps'])->pluck('done', 'key')->all())->toBe(['channel' => true, 'profile' => false, 'reviews' => false])
+        ->and($res['first_week']['steps'][1])->toMatchArray(['count' => 0, 'target' => 5])
+        ->and($res['alerts'])->toBe([]);
+
+    // Ficha con los temas de una tienda y 10 chats revisados: la primera semana termina.
+    $this->inWs(fn () => AgentSettings::query()->whereKey($this->ws->id)->update(['profile' => json_encode(array_fill_keys(['about', 'offer', 'shipping', 'payment_methods', 'hours'], 'Texto.'))]));
+    foreach (range(1, 10) as $i) {
+        homeTurn($this, homeChat($this, 'C'.$i), 'replied', ['review_status' => 'good']);
+    }
+    expect(homeGet($this)['first_week'])->toBeNull();
+
+    // WhatsApp caído, una plantilla rechazada por Meta y el tope de IA del mes.
+    DB::table('channel_accounts')->where('id', $this->wa)->update(['status' => 'disconnected']);
+    $this->waTemplate('abandoned_cart_wa', 'REJECTED');
+    config(['igr-ai.monthly_budget_usd' => 0]);
+    expect(collect(homeGet($this)['alerts'])->pluck('key')->all())->toBe(['whatsapp_down', 'templates_rejected', 'ai_budget']);
+});
+
+it('las estrategias activas dicen cuánto cambiaron frente al mes anterior', function () {
+    $this->channel('email');
+    $this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertOk();
+    $flow = $this->inWs(fn () => Flow::query()->where('template_key', 'abandoned_cart')->value('id'));
+    homeOrder($this, 300000, ['attributed_flow_id' => $flow]);
+    $last = CarbonImmutable::parse('2026-10-15 12:00', 'America/Bogota');
+    homeOrder($this, 100000, ['attributed_flow_id' => $flow, 'paid_at' => $last, 'created_at' => $last]);
+
+    StrategyCache::bump($this->ws->id);                                               // los pedidos llegaron por fuera de la ingesta
+    $active = collect(homeGet($this)['strategies']['active'])->firstWhere('key', 'abandoned_cart');
+    expect($active['previous_revenue'])->toBe('100000.00')->and((float) $active['change_pct'])->toBe(200.0);
+});
+
+it('el resumen de la mañana sale una vez a dueños y administradores con su aviso prendido, y nada si no pasó nada', function () {
+    $dispatcher = FakeMessageDispatcher::install();
+    homeAgentOn($this);
+    $admin = $this->addMember($this->ws, WorkspaceRole::Admin, true);
+    $this->addMember($this->ws, WorkspaceRole::Marketing);
+    $run = fn (string $at) => $this->artisan('igr:home:daily-summary', ['--now' => CarbonImmutable::parse($at, 'America/Bogota')->toIso8601String()])->assertSuccessful();
+
+    // Sin chats ni ventas, no sale nada.
+    $run('2026-11-20 08:00');
+    expect($dispatcher->dispatched)->toBe([]);
+
+    $chat = homeChat($this, 'Ana', ['last_message_at' => now()->subHour(), 'ai_hold' => 'handoff', 'awaiting_since' => now()->subHour()]);
+    homeTurn($this, $chat, 'handoff', ['created_at' => now()->subHour()]);
+    $run('2026-11-20 06:00');                                                         // antes de las 7:00 locales
+    expect($dispatcher->dispatched)->toBe([]);
+
+    // El administrador apagó el resumen en «Mis avisos».
+    $this->actingAs($admin)->putJson("/api/w/{$this->ws->publicId()}/notices/preferences", ['settings' => ['daily_summary' => ['email' => false]]])->assertOk();
+    $run('2026-11-20 10:00');
+    $run('2026-11-20 11:00');                                                         // la hora siguiente no repite
+    expect($dispatcher->dispatched)->toHaveCount(1)
+        ->and($dispatcher->dispatched[0]->to)->toBe($this->owner->email)
+        ->and($dispatcher->dispatched[0]->context['aviso']['resumen'])->toContain('1 chat espera a una persona');
+
+    // Otro espacio de trabajo con su propio chat no recibe el resumen de este.
+    expect(collect($dispatcher->dispatched)->pluck('workspaceId')->unique()->all())->toBe([$this->ws->id]);
+});
