@@ -201,8 +201,8 @@
             "hours": "{{hours}} h {{minutes}} min",
             "minutes_one": "{{count}} min",
             "minutes_other": "{{count}} min",
-            "assumption_one": "{{replies}} respuesta de la IA este mes, a {{minutes}} minutos cada una (lo que tarda una persona en leer y responder).",
-            "assumption_other": "{{replies}} respuestas de la IA este mes, a {{minutes}} minutos cada una (lo que tarda una persona en leer y responder)."
+            "assumption_one": "{{replies}} respuesta de la IA este mes, a {{minutes}} min cada una (lo que tarda una persona en leer y responder).",
+            "assumption_other": "{{replies}} respuestas de la IA este mes, a {{minutes}} min cada una (lo que tarda una persona en leer y responder)."
         },
         "away": {
             "title": "Mientras no estabas",

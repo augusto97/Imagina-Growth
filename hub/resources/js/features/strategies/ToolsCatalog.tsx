@@ -33,6 +33,9 @@ export function toolState(item: Pick<NavItem, 'key' | 'group'>, ctx: Pick<NavCon
     return itemInUse(item, ctx) ? 'in_use' : 'unused';
 }
 
+/** Cuántas estrategias se nombran en cada herramienta; las demás van como «y N más» (Automatizaciones la usan casi todas). */
+const USED_SHOWN = 3;
+
 function ToolCard({ item, ctx, base, used, ws }: { item: NavItem; ctx: NavContext; base: string; used: { key: string; name: string }[]; ws: string }) {
     const { t } = useTranslation();
     const state = toolState(item, ctx);
@@ -63,8 +66,8 @@ function ToolCard({ item, ctx, base, used, ws }: { item: NavItem; ctx: NavContex
             <p className="igr:mt-3 igr:text-caption igr:text-muted-foreground">
                 {used.length > 0 ? (
                     <>
-                        {t('strategies.tools.usedBy')}{' '}
-                        {used.map((s, i) => (
+                        {t('strategies.tools.usedBy', { count: used.length })}{' '}
+                        {used.slice(0, USED_SHOWN).map((s, i) => (
                             <span key={s.key}>
                                 {i > 0 ? ', ' : null}
                                 <Link to={`${base}/estrategias/${s.key}`} className="igr:font-medium igr:text-foreground igr:underline-offset-2 igr:hover:underline">
@@ -72,6 +75,7 @@ function ToolCard({ item, ctx, base, used, ws }: { item: NavItem; ctx: NavContex
                                 </Link>
                             </span>
                         ))}
+                        {used.length > USED_SHOWN ? ` ${t('strategies.tools.usedByMore', { count: used.length - USED_SHOWN })}` : null}
                     </>
                 ) : (
                     t('strategies.tools.standalone')

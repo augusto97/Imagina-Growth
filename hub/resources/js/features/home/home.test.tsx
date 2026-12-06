@@ -77,67 +77,66 @@ const conversations = (patch: Partial<HomeConversations> = {}): HomeConversation
     ...patch,
 });
 
-const home = (patch: Partial<Home> = {}): Home =>
-    ({
-        workspace: { name: 'Tienda Café', currency: 'COP', timezone: 'America/Bogota' },
-        greeting: { name: 'Ana' },
-        period: { key: 'month', from: '2026-12-01', to: '2026-12-31' },
-        business_type: 'store',
-        setup: { status: 'completed', visible: false, current_step: 'done', completed: 6, total: 6, welcome_seen: true },
-        alerts: [{ key: 'templates_rejected', to: 'plantillas', count: 2 }],
-        conversations: conversations(),
-        away: { from: '2026-12-05T22:00:00Z', attended: 7, resolved_alone: 5, sales: { total: '300000.00', orders: 2 }, waiting: 1, new_chats: 9 },
-        agent_needs: { questions: 2, proposals: 1, lessons: 0, gaps: 3, total: 6 },
-        first_week: {
-            steps: [
-                { key: 'channel', done: true, to: 'configurar' },
-                { key: 'profile', done: false, count: 3, target: 5, to: 'bandeja/agente?tab=sabe' },
-                { key: 'reviews', done: false, count: 4, target: 10, to: 'bandeja/agente?seccion=revisar' },
-            ],
-            completed: 1,
-            total: 3,
-        },
-        money: {
-            total: '2000000.00',
-            orders: 9,
-            store_total: '6000000.00',
-            share_pct: 33,
-            previous: { total: '0.00', orders: 0, share_pct: 0, from: '2026-11-01', to: '2026-11-30' },
-            change_pct: null,
-            breakdown: [],
-            low: false,
-        },
-        potential: null,
-        today: [
-            {
-                kind: 'insight',
-                key: 'insight:ins_1',
-                group: 'insight',
-                title: 'Tus clientes de Medellín compran menos',
-                why: 'Bajaron un 30 % este mes.',
-                action: 'Ver la recomendación',
-                to: 'hallazgos/ins_1',
-                priority: 55,
-                strategy: null,
-                dismissible: true,
-            },
+const home = (patch: Partial<Home> = {}): Home => ({
+    workspace: { name: 'Tienda Café', currency: 'COP', timezone: 'America/Bogota' },
+    greeting: { name: 'Ana' },
+    period: { key: 'month', from: '2026-12-01', to: '2026-12-31' },
+    business_type: 'store',
+    setup: { status: 'completed', visible: false, current_step: 'done', completed: 6, total: 6, welcome_seen: true },
+    alerts: [{ key: 'templates_rejected', to: 'plantillas', count: 2 }],
+    conversations: conversations(),
+    away: { from: '2026-12-05T22:00:00Z', attended: 7, resolved_alone: 5, sales: { total: '300000.00', orders: 2 }, waiting: 1, new_chats: 9 },
+    agent_needs: { questions: 2, proposals: 1, lessons: 0, gaps: 3, total: 6 },
+    first_week: {
+        steps: [
+            { key: 'channel', done: true, to: 'configurar' },
+            { key: 'profile', done: false, count: 3, target: 5, to: 'bandeja/agente?tab=sabe' },
+            { key: 'reviews', done: false, count: 4, target: 10, to: 'bandeja/agente?seccion=revisar' },
         ],
-        strategies: { active: [], suggested: [] },
-        kpis: {
-            kind: 'store',
-            available: true,
-            period: { from: '2026-12-01', to: '2026-12-06', timezone: 'America/Bogota', granularity: 'day', compare: null },
-            applicable: [],
-            definitions: {},
-            metrics: {},
-            series_keys: [],
-            series: [],
-            lead_sources: [],
+        completed: 1,
+        total: 3,
+    },
+    money: {
+        total: '2000000.00',
+        orders: 9,
+        store_total: '6000000.00',
+        share_pct: 33,
+        previous: { total: '0.00', orders: 0, share_pct: 0, from: '2026-11-01', to: '2026-11-30' },
+        change_pct: null,
+        breakdown: [],
+        low: false,
+    },
+    potential: null,
+    today: [
+        {
+            kind: 'insight',
+            key: 'insight:ins_1',
+            group: 'insight',
+            title: 'Tus clientes de Medellín compran menos',
+            why: 'Bajaron un 30 % este mes.',
+            action: 'Ver la recomendación',
+            to: 'hallazgos/ins_1',
+            priority: 55,
+            strategy: null,
+            dismissible: true,
         },
-        health: [],
-        can: { open_chats: true, open_sales: true, see_names: true, manage_agent: true },
-        ...patch,
-    });
+    ],
+    strategies: { active: [], suggested: [] },
+    kpis: {
+        kind: 'store',
+        available: true,
+        period: { from: '2026-12-01', to: '2026-12-06', timezone: 'America/Bogota', granularity: 'day', compare: null },
+        applicable: [],
+        definitions: {},
+        metrics: {},
+        series_keys: [],
+        series: [],
+        lead_sources: [],
+    },
+    health: [],
+    can: { open_chats: true, open_sales: true, see_names: true, manage_agent: true },
+    ...patch,
+});
 
 function json(body: unknown, status = 200) {
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -245,7 +244,7 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect(screen.getByRole('heading', { name: 'Ventas desde conversaciones este mes' })).toBeInTheDocument();
         expect(screen.getByText(/La cerró la IA · 60 %/)).toBeInTheDocument();
         expect(screen.getByText('4 h 30 min')).toBeInTheDocument();
-        expect(screen.getByText(/135 respuestas de la IA este mes, a 2 minutos cada una/)).toBeInTheDocument();
+        expect(screen.getByText(/135 respuestas de la IA este mes, a 2 min cada una/)).toBeInTheDocument();
 
         // «Tu agente necesita» lleva a cada parte de «Por revisar».
         expect(screen.getByRole('link', { name: '2 preguntas para ti' })).toHaveAttribute('href', '/w/ws_1/bandeja/agente?seccion=revisar&parte=preguntas');
