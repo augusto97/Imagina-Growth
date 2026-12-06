@@ -1,5 +1,25 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-xx — Versión 0.20.0: lo pendiente del enfoque
+
+<!-- FORKS -->
+
+Arreglos:
+- **Barras del celular del color de la app:** la barra de arriba (hora, batería) y la de navegación del celular ya no
+  salen en índigo: toman el fondo de la app, claro u oscuro, y siguen el tema que elijas, como una app del sistema. En
+  la app instalada se ve al volver a abrirla después de actualizar.
+- **Notas de voz en el servidor:** probadas con los modelos reales de Whisper, ninguna nota se podía leer por un cambio
+  de PyAV 19 que faster-whisper 1.2.1 no soporta; PyAV queda fijo en 18.1.1 y una prueba decodifica una nota OGG/Opus de
+  verdad. Medido en 4 núcleos con una nota de 10 s: `small` la transcribió sin errores en ~2,3 s; `base`, con errores y
+  en 6 a 8 s. Con la RAM suficiente conviene `small` (`IGR_ML_WHISPER_MODEL`, despliegue.md).
+- **«Deshacer» al cerrar un chat** devuelve también las instrucciones para la IA que el cierre quitó (solo esas).
+- **Perfil del chat:** el recuadro del lead ya no repite la etapa ni la temperatura que muestran los destacados.
+- **Cifras en el celular:** con dos tarjetas por fila, «vs. periodo anterior» baja a una segunda línea en lugar de
+  cortarse.
+- **Gestos verificados** con eventos táctiles reales en un celular emulado y la CPU 4 veces más lenta: desplazarse en
+  vertical no dispara el gesto, a medias la fila vuelve y completo cierra con «Deshacer»; los cuadros se mantienen en
+  16,7 ms (p95).
+
 ## 2026-12-06 — Versión 0.19.0: bandeja y perfil premium
 
 Se instala con el botón de actualizar, sin migraciones y sin cambios en el contrato de eventos. Tres funciones nuevas de

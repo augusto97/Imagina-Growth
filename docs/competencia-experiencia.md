@@ -507,6 +507,11 @@ de HubSpot como «activar con un clic» (son guías para el vendedor, no automat
 Orden: lo que más mueve ventas desde conversaciones, la activación del agente en 24 h y la sensación de calidad, con
 el menor esfuerzo.
 
+**Estado (0.20.0):** las 38 recomendaciones están construidas entre la 0.15.0 y la 0.20.0. Tres pasaron de la 0.15.0 a
+la 0.20.0 (#6, el QR y el chat de prueba en vivo; #13, estrategias sugeridas por sección; #15, el paso pendiente dentro
+de la herramienta). Queda por decidir con clientes reales si se recomiendan 2 o 3 estrategias en la primera vez
+([`validacion-clientes.md`](validacion-clientes.md)) y lo que está en «Para después», al final de esta lista.
+
 | # | Recomendación | Área | Versión | Esfuerzo | Por qué importa | Referencia |
 |---|---|---|---|---|---|---|
 | 1 | Bloque «Mientras no estabas» en el Inicio (chats de la IA, resueltos solos, ventas, quién espera) y el mismo resumen por WhatsApp cada mañana | Inicio | 0.15.0 | M | El dueño ve el valor sin entrar; hábito diario | [Meta](https://about.fb.com/news/2026/06/meta-business-agent/) |
@@ -514,16 +519,16 @@ el menor esfuerzo.
 | 3 | Embudo corto: chats → los atendió la IA → resolvió sola → compraron → $ | Inicio | 0.15.0 | M | Cuenta en una línea la métrica que guía | [Fin](https://www.intercom.com/help/en/articles/11390083-check-on-how-fin-is-performing), [respond.io](https://respond.io/conversation-analytics) |
 | 4 | Agente que aprende y se prueba mientras Meta conecta WhatsApp | Primera vez | 0.15.0 | M | Quita la espera muerta del camino a las 24 h | [Kommo](https://support.kommo.com/docs/ai-agent-manual-setup) |
 | 5 | Práctica: 3 preguntas reales, «Así está bien» o «Yo lo diría así» (queda como regla) | Estudio / Primera vez | 0.15.0 | M | Entrenar se siente como enseñar a un empleado | [Shopify](https://help.shopify.com/en/manual/inbox/training-your-agent) |
-| 6 | Último paso con QR a tu WhatsApp y el chat de prueba entrando en vivo | Primera vez | 0.15.0 | S | Momento «ya funciona» | [Fin ecommerce](https://www.intercom.com/help/en/articles/14420740-fin-for-ecommerce-new-customer-setup) |
+| 6 | Último paso con QR a tu WhatsApp y el chat de prueba entrando en vivo | Primera vez | 0.15.0 → 0.20.0 | S | Momento «ya funciona» | [Fin ecommerce](https://www.intercom.com/help/en/articles/14420740-fin-for-ecommerce-new-customer-setup) |
 | 7 | «La primera semana de tu agente»: en un canal, ficha que cubre los temas, 10 chats revisados | Inicio | 0.15.0 | S | Criterio claro de «listo» | [Gorgias](https://docs.gorgias.com/en-US/set-up-and-go-live-with-ai-agent-500219) |
 | 8 | Ventas desde conversaciones junto a ventas totales, con «Cómo lo contamos» (días y qué cuenta) | Resultados | 0.15.0 | S | Honestidad que sostiene el pago mensual | [Klaviyo](https://help.klaviyo.com/hc/en-us/articles/115005076707), [Gorgias](https://updates.gorgias.com/publications/new-attribution-window-for-shopping-assistant-and-revenue-report) |
 | 9 | Lo que vendió la IA frente a lo que vendió el equipo, y tiempo ahorrado calculado | Resultados | 0.15.0 | S | Prueba directa del agente | [Gorgias](https://docs.gorgias.com/en-US/review-your-ai-agent-performance-931052) |
 | 10 | Plantilla del agente por vertical al empezar (vendedor, recepcionista) | Primera vez | 0.15.0 | S | Menos página en blanco | [respond.io](https://respond.io/help/ai-agents/getting-started-with-ai-agents) |
 | 11 | «Probar el agente» visible en todo el estudio y el asistente | Estudio | 0.15.0 | S | Probar es lo que genera confianza | [Tidio](https://help.tidio.com/hc/en-us/articles/15607494952604-Lyro-a-quick-setup) |
 | 12 | «Para hoy»: descartar con motivo de un toque y no repetir en 30 días | Inicio | 0.15.0 | S | Sugerencias que aprenden | [Shopify](https://help.shopify.com/en/manual/ai-powered-tools/sidekick/pulse) |
-| 13 | Estrategias sugeridas según la sección (chats en Conversaciones, recompra en Clientes) | Estrategias | 0.15.0 | S | Activa lo que vende donde se decide | [Wati](https://support.wati.io/en/articles/16527975-how-to-use-ask-and-agents-in-wati-ai), [HubSpot](https://knowledge.hubspot.com/playbooks/use-playbooks) |
+| 13 | Estrategias sugeridas según la sección (chats en Conversaciones, recompra en Clientes) | Estrategias | 0.15.0 → 0.20.0 | S | Activa lo que vende donde se decide | [Wati](https://support.wati.io/en/articles/16527975-how-to-use-ask-and-agents-in-wati-ai), [HubSpot](https://knowledge.hubspot.com/playbooks/use-playbooks) |
 | 14 | «Tus estrategias» ordenadas por dinero con flecha frente al mes anterior | Estrategias | 0.15.0 | S | Muestra qué conviene más | [Klaviyo](https://help.klaviyo.com/hc/en-us/articles/115005076707) |
-| 15 | Paso pendiente resaltado dentro de la herramienta de una estrategia activada | Estrategias | 0.15.0 | S | Evita estrategias prendidas que no corren | [respond.io](https://respond.io/help/workflows/workflows-overview) |
+| 15 | Paso pendiente resaltado dentro de la herramienta de una estrategia activada | Estrategias | 0.15.0 → 0.20.0 | S | Evita estrategias prendidas que no corren | [respond.io](https://respond.io/help/workflows/workflows-overview) |
 | 16 | Alerta arriba del Inicio si algo frena ventas (WhatsApp caído, plantillas, saldo de IA) | Inicio | 0.15.0 | S | Lo urgente primero | [Klaviyo](https://help.klaviyo.com/hc/en-us/articles/115005076707) |
 | 17 | Atajos de la bandeja (J/K, A, T, I, E, S, ⌘J, ?) y el atajo visible en los menús | Bandeja | 0.19.0 | S | Velocidad del equipo; sensación premium | [Intercom](https://www.intercom.com/help/en/articles/6272267-how-to-use-command-k-in-the-inbox), [Linear](https://linear.app/now/invisible-details) |
 | 18 | ⌘K dentro del chat con las acciones del chat primero | Bandeja | 0.19.0 | S | Todo a dos teclas | [Linear](https://linear.app/changelog/2019-12-18-new-command-menu), [Chatwoot](https://www.chatwoot.com/hc/user-guide/articles/1677697180-working-with-command-bar) |
