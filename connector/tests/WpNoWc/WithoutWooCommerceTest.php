@@ -49,8 +49,23 @@ final class WithoutWooCommerceTest extends WpTestCase {
 		);
 		$this->assertGreaterThan( 0, $product );
 		// La taxonomía no existe sin WooCommerce: el término se escribe directo, como lo dejó WooCommerce.
-		$wpdb->insert( $wpdb->terms, array( 'name' => 'Sin categoría', 'slug' => 'sin-categoria' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$wpdb->insert( $wpdb->term_taxonomy, array( 'term_id' => (int) $wpdb->insert_id, 'taxonomy' => 'product_cat', 'description' => '' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->insert(
+			$wpdb->terms,
+			array(
+				'name' => 'Sin categoría',
+				'slug' => 'sin-categoria',
+			)
+		);
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->insert(
+			$wpdb->term_taxonomy,
+			array(
+				'term_id'     => (int) $wpdb->insert_id,
+				'taxonomy'    => 'product_cat',
+				'description' => '',
+			)
+		);
 		// Sin WooCommerce no cuentan como catálogo.
 		$this->assertSame( 0, CatalogSync::product_count() );
 		$this->assertSame( 0, CatalogSync::category_count() );
@@ -85,7 +100,7 @@ final class WithoutWooCommerceTest extends WpTestCase {
 		$this->assertSame( array(), array_filter( $this->outbox(), static fn( array $e ): bool => str_starts_with( (string) $e['event'], 'catalog.' ) ) );
 		$this->assertContract( $this->outbox_raw() );
 		foreach ( $this->outbox() as $envelope ) {
-			$this->assertSame( 'wordpress', $envelope['source']['platform'] );
+			$this->assertSame( 'wordpress', $envelope['source']['platform'] ); // phpcs:ignore WordPress.WP.CapitalPDangit -- Valor del contrato.
 		}
 	}
 
@@ -108,9 +123,18 @@ final class WithoutWooCommerceTest extends WpTestCase {
 				'phase'      => 'products',
 				'cursor'     => 0,
 				'entities'   => array(
-					'products'   => array( 'total' => 1, 'sent' => 0 ),
-					'categories' => array( 'total' => 1, 'sent' => 0 ),
-					'customers'  => array( 'total' => 0, 'sent' => 0 ),
+					'products'   => array(
+						'total' => 1,
+						'sent'  => 0,
+					),
+					'categories' => array(
+						'total' => 1,
+						'sent'  => 0,
+					),
+					'customers'  => array(
+						'total' => 0,
+						'sent'  => 0,
+					),
 				),
 				'error'      => 'Call to undefined function ImaginaGrowth\\Connector\\Backfill\\wc_get_product()',
 				'batch_size' => 200,
