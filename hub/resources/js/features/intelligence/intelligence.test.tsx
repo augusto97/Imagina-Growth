@@ -41,6 +41,10 @@ const FEATURES = [
     'agent_knowledge_review',
     'agent_knowledge_check',
     'agent_procedure_draft',
+    'agent_test_judge',
+    'agent_test_suggest',
+    'conversation_quality',
+    'conversation_trends',
 ];
 const REASONS = ['numbers', 'disabled', 'budget', 'provider', 'refusal', 'invalid'];
 

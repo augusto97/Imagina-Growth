@@ -7,6 +7,7 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentProposalController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentQuestionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentReviewController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentSettingsController;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentTestController;
 use App\Domain\Knowledge\Http\KnowledgeController;
 use Illuminate\Support\Facades\Route;
 
@@ -67,6 +68,21 @@ Route::get('agent/config/versions', [AgentConfigController::class, 'versions']);
 Route::get('agent/config/versions/{version}', [AgentConfigController::class, 'version'])->where('version', $agv);
 Route::post('agent/config/versions/{version}/restore', [AgentConfigController::class, 'restore'])->where('version', $agv)->middleware('throttle:30,1');
 Route::post('agent/config/versions/{version}/undo', [AgentConfigController::class, 'undo'])->where('version', $agv)->middleware('throttle:30,1');
+
+// Casos de prueba y simulaciones (0.18.0): crear, sugerir, correr y «Probar antes de publicar».
+$atc = 'atc_[0-9A-Z]{26}';
+Route::get('agent/tests', [AgentTestController::class, 'index']);
+Route::post('agent/tests', [AgentTestController::class, 'store'])->middleware('throttle:60,1');
+Route::post('agent/tests/draft-from-chat', [AgentTestController::class, 'draftFromChat'])->middleware('throttle:30,1');
+Route::post('agent/tests/suggest', [AgentTestController::class, 'suggest'])->middleware('throttle:5,1');
+Route::post('agent/tests/run', [AgentTestController::class, 'run'])->middleware('throttle:10,1');
+Route::get('agent/tests/runs', [AgentTestController::class, 'runs']);
+Route::get('agent/tests/runs/{run}', [AgentTestController::class, 'showRun'])->where('run', 'atr_[0-9A-Z]{26}');
+Route::put('agent/tests/{case}', [AgentTestController::class, 'update'])->where('case', $atc);
+Route::delete('agent/tests/{case}', [AgentTestController::class, 'destroy'])->where('case', $atc);
+Route::post('agent/tests/{case}/accept', [AgentTestController::class, 'accept'])->where('case', $atc);
+Route::post('agent/tests/{case}/dismiss', [AgentTestController::class, 'dismiss'])->where('case', $atc);
+Route::put('agent/quality/settings', [AgentTestController::class, 'settings']);
 
 // «Lo que sabe» el agente (0.5.0, M11, inteligencia.md §6.8): ficha del negocio, biblioteca y preguntas sin responder.
 Route::get('agent/knowledge', [KnowledgeController::class, 'show']);
