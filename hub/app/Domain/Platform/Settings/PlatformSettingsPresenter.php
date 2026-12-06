@@ -10,6 +10,7 @@ use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Inbox\Push\WebPushNotifier;
+use App\Domain\Inbox\Understanding\Voice\VoiceSynthesizer;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\SesClientFactory;
@@ -127,7 +128,7 @@ final class PlatformSettingsPresenter
                 'calendar_legacy' => GoogleCalendar::legacyConfigured(),
             ],
             'tiktok' => ['configured' => $this->providers->configured(ConnectionProvider::TikTok), 'callback_url' => ConnectionProvider::TikTok->callbackUrl()],
-            'ai' => ['configured' => (bool) config('igr-ai.enabled') && (string) config('igr-ai.api_key') !== ''] + self::aiInfo(),
+            'ai' => ['configured' => (bool) config('igr-ai.enabled') && (string) config('igr-ai.api_key') !== ''] + self::aiInfo() + ['voice' => self::voiceInfo()],
             'security' => [
                 'plans' => $this->plans(),
                 'signature_v1_accepted' => SiteSignatures::acceptsV1(),
@@ -162,6 +163,21 @@ final class PlatformSettingsPresenter
         }
 
         return ['models' => $models, 'features' => $features];
+    }
+
+    /**
+     * La voz del agente (0.24.0): el motor, el estado de la voz por defecto y las voces con el suyo (descargando, lista,
+     * error), para el bloque «Voz del agente».
+     *
+     * @return array<string, mixed>
+     */
+    private static function voiceInfo(): array
+    {
+        try {
+            return app(VoiceSynthesizer::class)->catalog()->toArray();
+        } catch (Throwable) {
+            return ['engine' => 'off', 'state' => 'down', 'error' => null, 'default' => '', 'voices' => []];
+        }
     }
 
     /** @return list<array{id: string, name: string}> */

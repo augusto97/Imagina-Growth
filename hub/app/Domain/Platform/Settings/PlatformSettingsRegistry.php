@@ -144,6 +144,15 @@ final class PlatformSettingsRegistry
             new SettingDefinition('ai.media_vision', 'bool', ['igr-ai.media.vision'], 'IGR_AI_MEDIA_VISION'),
             new SettingDefinition('ai.voice_max_seconds', 'number', ['igr-ai.media.max_audio_seconds'], 'IGR_AI_VOICE_MAX_SECONDS', min: 10, max: 900),
             new SettingDefinition('ai.media_daily_limit', 'number', ['igr-ai.media.daily_limit'], 'IGR_AI_MEDIA_DAILY_LIMIT', min: 0, max: 100000),
+            // Voz del agente (0.24.0, docs/diseno/voz.md §3.1).
+            new SettingDefinition('ai.voice_engine', 'enum', ['igr-ai.voice.engine'], 'IGR_AI_VOICE', options: ['local', 'api', 'off']),
+            new SettingDefinition('ai.voice_default', 'text', ['igr-ai.voice.default'], 'IGR_AI_VOICE_DEFAULT', ['max:40', 'regex:/^[A-Za-z0-9._-]+$/']),
+            new SettingDefinition('ai.voice_api_url', 'url', ['igr-ai.voice.api_url'], 'IGR_AI_VOICE_URL', ['max:500', self::publicUrl()]),
+            new SettingDefinition('ai.voice_api_key', 'secret', ['igr-ai.voice.api_key'], 'IGR_AI_VOICE_KEY', ['max:255']),
+            new SettingDefinition('ai.voice_api_model', 'text', ['igr-ai.voice.api_model'], 'IGR_AI_VOICE_MODEL', ['max:80', 'regex:/^[A-Za-z0-9._:\/-]+$/']),
+            new SettingDefinition('ai.voice_api_voices', 'text', ['igr-ai.voice.api_voices'], 'IGR_AI_VOICE_VOICES', ['max:300', 'regex:/^[A-Za-z0-9._-]+(\s*,\s*[A-Za-z0-9._-]+)*$/']),
+            new SettingDefinition('ai.voice_max_chars', 'number', ['igr-ai.voice.max_chars'], 'IGR_AI_VOICE_MAX_CHARS', min: 100, max: 1500),
+            new SettingDefinition('ai.voice_daily_limit', 'number', ['igr-ai.voice.daily_limit'], 'IGR_AI_VOICE_DAILY_LIMIT', min: 0, max: 100000),
             // Avanzado: una función concreta con otro modelo o esfuerzo (manda sobre su grupo).
             ...self::aiOverrides(),
 

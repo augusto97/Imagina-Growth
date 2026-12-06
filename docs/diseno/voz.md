@@ -62,13 +62,22 @@ Decisiones de producto:
 ### 3.2 Generar la voz
 
 - Contrato `Voice\VoiceSynthesizer` (`Inbox\Understanding\Voice`, junto a `Transcription`): `synthesize(string $text,
-  string $voice, float $speed, string $format): SynthesizedAudio` (`bytes`, `mime`, `seconds`) y `voices(): list<VoiceInfo>`
-  y `status()`. Implementaciones:
+  string $voice, float $speed, string $format): SynthesizedAudio` (`bytes`, `mime`, `seconds`, `voice`, `engine`) y
+  `catalog(): VoiceCatalog` (motor, estado de la voz por defecto —`ready`, `loading`, `idle`, `failed`— o del motor
+  —`off`, `missing`, `down`, `incomplete`—, la voz por defecto y cada voz con su estado; `resolve()` cae a la de por
+  defecto si la elegida ya no está). Las fallas son `SynthesisFailed` con `unavailable`, `timeout` o `error` (el cupo
+  agrega `limit`). `VoiceSynthesis` es **la** regla común: motor, voz de la plataforma, velocidades (0,9 / 1 / 1,1; el
+  servicio admite de 0,8 a 1,25), formatos y el cupo diario. Implementaciones:
   - `LocalSynthesizer`: `POST {IGR_ML_URL}/v1/speak` (JSON `{text, voice, speed, format}`, con `IGR_ML_TOKEN`) y
-    `GET /v1/voices`. Tiempo máximo 20 s.
+    `GET /v1/voices`; si el servicio ya no tiene la voz guardada (`unknown_voice`), repite una vez con la suya.
+    `install($voz)` empieza la descarga (`POST /v1/voices/{voz}/install`). Tiempo máximo `igr-ai.voice.timeout` (20 s).
   - `ApiSynthesizer`: compatible con `POST /audio/speech` (`model`, `input`, `voice`, `response_format` `opus` o `aac`,
-    `speed`) con `SafeHttp`.
+    `speed`) con `SafeHttp`; las voces son las de `ai.voice_api_voices` (separadas por comas) y la duración se lee del
+    OGG o del AAC (ADTS) con `AudioDuration`.
   - `ConfiguredSynthesizer` elige por `ai.voice_engine`. `Testing\FakeVoiceSynthesizer::install()` en las pruebas.
+- Plataforma → Ajustes → IA: `info.voice` con el catálogo, `POST /api/platform/settings/ai/voice/test {voice?}` (una frase
+  de prueba en `m4a`, o 422 con el motivo en palabras) y `POST /api/platform/settings/ai/voices/{voz}/install`, con
+  auditoría (`platform.voice_tested`, `platform.voice_installed`). La revisión de la instalación es `media.voice`.
 - Formatos: `ogg_opus` (mono, 48 kHz, ~24 kbps) para WhatsApp; `m4a` (AAC, mono, ~32 kbps) para la web y los canales
   que no muestran Opus.
 - `Inbox\Understanding\Voice\SpeechText::for(string $reply, Workspace $ws, alsoText, maxChars, hasButtons): SpeechPlan`

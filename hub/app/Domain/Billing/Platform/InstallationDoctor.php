@@ -10,6 +10,8 @@ use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Inbox\Queries\ChatSpeed;
 use App\Domain\Inbox\Understanding\Transcription\ApiTranscriber;
 use App\Domain\Inbox\Understanding\Transcription\LocalTranscriber;
+use App\Domain\Inbox\Understanding\Voice\VoiceSynthesis;
+use App\Domain\Inbox\Understanding\Voice\VoiceSynthesizer;
 use App\Domain\Intelligence\Ai\Support\AiHealth;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Intelligence\Ai\Support\AiProviderError;
@@ -377,6 +379,47 @@ final class InstallationDoctor
         };
     }
 
+    /**
+     * Voz del agente (0.24.0, docs/diseno/voz.md): qué motor genera las notas de voz y si la voz por defecto está lista.
+     * Sin voz, el agente responde siempre por escrito.
+     */
+    private static function voice(): DoctorCheck
+    {
+        $engine = VoiceSynthesis::engine();
+        if ($engine === 'off') {
+            return new DoctorCheck('media.voice', 'integrations', DoctorCheck::INFO, __('La voz del agente está apagada'),
+                __('El agente responde siempre por escrito, también a quien manda una nota de voz. Se enciende en Plataforma → Ajustes → IA (en este servidor, sin costo, o con un servicio externo).'), [], DoctorCheck::settings('ai'));
+        }
+        try {
+            $catalog = app(VoiceSynthesizer::class)->catalog();
+        } catch (Throwable) {
+            return new DoctorCheck('media.voice', 'integrations', DoctorCheck::WARNING, __('No se pudo revisar la voz del agente'), '', [], DoctorCheck::settings('ai'));
+        }
+        $name = $catalog->find($catalog->default)->name ?? $catalog->default;
+        $detail = $catalog->error !== null ? [__('Detalle técnico: :detail', ['detail' => $catalog->error])] : [];
+
+        return match ($catalog->state) {
+            'ready' => $engine === 'api'
+                ? new DoctorCheck('media.voice', 'integrations', DoctorCheck::OK, __('Voz del agente: con un servicio externo (voz :name)', ['name' => $name]),
+                    __('El texto de las respuestas con voz sale hacia ese servicio; nómbralo como encargado en tu aviso de privacidad.'), [], DoctorCheck::settings('ai'))
+                : new DoctorCheck('media.voice', 'integrations', DoctorCheck::OK, __('Voz del agente: lista en este servidor (voz :name)', ['name' => $name])),
+            'incomplete' => new DoctorCheck('media.voice', 'integrations', DoctorCheck::WARNING, __('Faltan datos del servicio de voz'),
+                __('Elegiste un servicio externo para la voz, pero sin su URL, su clave y al menos una voz el agente responde por escrito. Complétalos en Plataforma → Ajustes → IA o cambia a «En este servidor».'), [], DoctorCheck::settings('ai')),
+            'loading' => new DoctorCheck('media.voice', 'integrations', DoctorCheck::INFO, __('La voz :name se está descargando', ['name' => $name]),
+                __('La primera vez el servicio de ML descarga la voz (de 40 a 75 MB); mientras tanto el agente responde por escrito.'), [], DoctorCheck::settings('ai')),
+            'idle' => new DoctorCheck('media.voice', 'integrations', DoctorCheck::INFO, __('La voz :name todavía no se ha descargado', ['name' => $name]),
+                __('Se descarga sola la primera vez que el agente responde con voz o al escucharla en el estudio del agente; mientras tanto responde por escrito.'), [], DoctorCheck::settings('ai')),
+            'failed' => new DoctorCheck('media.voice', 'integrations', DoctorCheck::WARNING, __('No se pudo descargar la voz :name', ['name' => $name]),
+                __('Revisa que el servidor tenga salida a internet (huggingface.co) y espacio en disco en /opt/growth/shared; se vuelve a intentar cada 5 minutos. Mientras tanto el agente responde por escrito.'), $detail, DoctorCheck::settings('ai')),
+            'missing' => new DoctorCheck('media.voice', 'integrations', DoctorCheck::WARNING, __('Al servicio de ML le falta el programa de voz'),
+                __('El servicio growth-ml no tiene Piper instalado: actualiza la plataforma a la última versión (el actualizador instala lo que falta). Mientras tanto el agente responde por escrito.'), [], DoctorCheck::settings('ai')),
+            'off' => new DoctorCheck('media.voice', 'integrations', DoctorCheck::INFO, __('La voz del agente necesita el servicio de ML'),
+                __('Elegiste generar la voz en este servidor, pero falta el servicio de ML (IGR_ML_URL e IGR_ML_TOKEN; los crea el instalador). Mientras tanto el agente responde por escrito.'), [], DoctorCheck::settings('ai')),
+            default => new DoctorCheck('media.voice', 'integrations', DoctorCheck::WARNING, __('El servicio de ML no responde'),
+                __('La voz del agente se genera en el servicio growth-ml de este servidor; mientras no responda, el agente responde por escrito.'), $detail, DoctorCheck::settings('ai')),
+        };
+    }
+
     /** Fotos y PDF (0.16.0): la IA los mira con Claude si está encendida. */
     private static function vision(): DoctorCheck
     {
@@ -409,6 +452,7 @@ final class InstallationDoctor
         $checks[] = self::semanticSearch();
         $checks[] = self::transcription();
         $checks[] = self::vision();
+        $checks[] = self::voice();
         $checks[] = GoogleCalendar::configured()
             ? new DoctorCheck('integrations.google_calendar', 'integrations', DoctorCheck::OK, __('Google Calendar configurado para la agenda'))
             : new DoctorCheck('integrations.google_calendar', 'integrations', DoctorCheck::INFO, __('Google Calendar no está configurado'),

@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Platform\Http;
 
 use App\Domain\Billing\Plans\PlanResolver;
+use App\Domain\Inbox\Understanding\Voice\LocalSynthesizer;
+use App\Domain\Inbox\Understanding\Voice\SynthesisFailed;
+use App\Domain\Inbox\Understanding\Voice\VoiceSynthesis;
+use App\Domain\Inbox\Understanding\Voice\VoiceSynthesizer;
 use App\Domain\Intelligence\Ai\Support\AiConnectionTest;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Messaging\Support\SesEventSetup;
@@ -16,6 +20,7 @@ use App\Domain\Platform\Settings\SettingDefinition;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Minishlink\WebPush\VAPID;
@@ -121,6 +126,54 @@ final class PlatformSettingsController
         $this->audit->handle('platform.ai_tested', null, ['model' => $result['model'], 'ok' => $result['ok'], 'reason' => $result['reason'] ?? null]);
 
         return response()->json($result, $result['ok'] ? 200 : 422);
+    }
+
+    /**
+     * POST /api/platform/settings/ai/voice/test {voice?}: una frase corta con la voz elegida (o la de por defecto) y el
+     * motor guardado. 200 con el audio (`m4a` o `aac`, para escucharlo en el panel) o 422 con el motivo en palabras.
+     */
+    public function voiceTest(Request $request, VoiceSynthesizer $synthesizer): Response|JsonResponse
+    {
+        $data = $request->validate(['voice' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9._-]+$/']]);
+        $voice = (string) ($data['voice'] ?? '');
+        try {
+            $audio = $synthesizer->synthesize(__('Hola, soy el asistente virtual. ¿En qué te puedo ayudar hoy?'), $voice, 1.0, 'm4a');
+        } catch (SynthesisFailed $e) {
+            $this->audit->handle('platform.voice_tested', null, ['engine' => VoiceSynthesis::engine(), 'ok' => false, 'reason' => $e->reason]);
+
+            return response()->json(['ok' => false, 'reason' => $e->reason, 'message' => self::voiceFailure($e->reason),
+                'detail' => mb_substr($e->getMessage(), 0, 300)], 422);
+        }
+        $this->audit->handle('platform.voice_tested', null, ['engine' => VoiceSynthesis::engine(), 'ok' => true, 'voice' => $audio->voice]);
+
+        return response($audio->bytes, 200, ['Content-Type' => $audio->mime, 'Cache-Control' => 'no-store',
+            'X-Igr-Seconds' => (string) $audio->seconds, 'X-Igr-Voice' => $audio->voice]);
+    }
+
+    /**
+     * POST /api/platform/settings/ai/voices/{key}/install: empieza a descargar una voz en el servicio de ML de este
+     * servidor (no espera). 202 con su estado; 422 si el servicio no respondió o no la conoce.
+     */
+    public function voiceInstall(string $key, LocalSynthesizer $local): JsonResponse
+    {
+        $state = $local->install($key);
+        if ($state === null) {
+            return response()->json(['message' => __('El servicio de ML no respondió o no tiene esa voz.')], 422);
+        }
+        $this->audit->handle('platform.voice_installed', null, ['voice' => $key, 'state' => $state]);
+
+        return response()->json(['voice' => $key, 'state' => $state], 202);
+    }
+
+    private static function voiceFailure(string $reason): string
+    {
+        return match ($reason) {
+            'timeout' => __('La voz tardó demasiado en generarse. Prueba otra vez; si sigue, revisa que el servidor tenga CPU libre.'),
+            'error' => __('El servicio de voz respondió con un error. Revisa la URL, la clave, el modelo y el nombre de la voz.'),
+            default => VoiceSynthesis::engine() === 'off'
+                ? __('La voz está apagada: elige «En este servidor» o «Servicio externo» y guarda.')
+                : __('La voz no está disponible todavía: revisa su estado abajo (si se está descargando, espera un momento).'),
+        };
     }
 
     /**
