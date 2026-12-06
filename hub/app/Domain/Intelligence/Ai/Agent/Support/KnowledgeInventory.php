@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
 use App\Domain\Knowledge\Models\KnowledgeChunk;
@@ -21,6 +22,10 @@ use Throwable;
  *
  * Lo que se puede cambiar desde una propuesta (`editable`): la ficha, las preguntas frecuentes, los textos cortos, las
  * reglas y las instrucciones. Los documentos y las páginas no: la propuesta dice qué actualizar.
+ *
+ * Desde la 0.17.0 las instrucciones van por secciones (`instructions:<clave>`; la referencia `instructions` de antes es
+ * la sección «general», o la primera) y los procedimientos activos entran como `procedure` (`apr_…`, no editables desde
+ * una propuesta: la propuesta dice qué cambiar en el procedimiento).
  */
 final class KnowledgeInventory
 {
@@ -45,9 +50,11 @@ final class KnowledgeInventory
         foreach ($settings->profileTexts() as $key => $text) {
             $items[] = self::item('profile:'.$key, 'profile', PromptBuilder::PROFILE_LABELS[$key] ?? $key, null, $text, true);
         }
-        $own = trim((string) ($settings->getAttribute('instructions') ?? ''));
-        if ($own !== '') {
-            $items[] = self::item('instructions', 'instructions', __('Instrucciones del negocio'), null, $own, true);
+        foreach ($settings->instructionSections() as $section) {
+            $items[] = self::section('instructions:'.$section['key'], $section);
+        }
+        foreach (AgentProcedure::activeFor($workspace->id) as $procedure) {
+            $items[] = self::procedure($procedure);
         }
         $faqs = KnowledgeSource::query()->where('workspace_id', $workspace->id)->where('kind', 'faq')->orderBy('id')->limit(self::MAX_FAQS)->get();
         foreach ($faqs as $s) {
@@ -95,10 +102,16 @@ final class KnowledgeInventory
     public static function find(Workspace $workspace, string $ref): ?array
     {
         $settings = AgentSettings::current($workspace->id);
-        if ($ref === 'instructions') {
-            $own = trim((string) ($settings->getAttribute('instructions') ?? ''));
+        if ($ref === 'instructions' || str_starts_with($ref, 'instructions:')) {
+            $section = self::sectionFor($settings, $ref);
 
-            return $own !== '' ? self::item('instructions', 'instructions', __('Instrucciones del negocio'), null, $own, true) : null;
+            return $section !== null ? self::section($ref, $section) : null;
+        }
+        if (str_starts_with($ref, AgentProcedure::ID_PREFIX.'_')) {
+            $id = PrefixedId::decode(AgentProcedure::ID_PREFIX, $ref);
+            $p = $id !== null ? AgentProcedure::query()->where('workspace_id', $workspace->id)->whereKey($id)->first() : null;
+
+            return $p !== null && $p->status === 'active' ? self::procedure($p) : null;
         }
         if (str_starts_with($ref, 'profile:')) {
             $key = substr($ref, 8);
@@ -143,7 +156,10 @@ final class KnowledgeInventory
     public static function fingerprint(Workspace $workspace): string
     {
         $settings = AgentSettings::current($workspace->id);
-        $parts = [json_encode($settings->profileTexts()), (string) ($settings->getAttribute('instructions') ?? '')];
+        $parts = [json_encode($settings->profileTexts()), json_encode($settings->instructionSections())];
+        foreach (AgentProcedure::activeFor($workspace->id) as $p) {
+            $parts[] = $p->id.':'.sha1((string) json_encode($p->snapshot()));
+        }
         $sources = KnowledgeSource::query()->where('workspace_id', $workspace->id)->orderBy('id')
             ->get(['id', 'kind', 'question', 'body', 'content_hash']);
         foreach ($sources as $s) {
@@ -212,6 +228,44 @@ final class KnowledgeInventory
         }
 
         return $out;
+    }
+
+    /**
+     * La sección de las instrucciones de una referencia: `instructions:<clave>` o, la de antes, `instructions` (la sección
+     * «general» si existe, si no la primera).
+     *
+     * @return array{key: string, title: string, body: string, conditions: array{hours: string, channels: list<string>, customer: string, source: string}}|null
+     */
+    public static function sectionFor(AgentSettings $settings, string $ref): ?array
+    {
+        $sections = $settings->instructionSections();
+        $key = $ref === 'instructions' ? null : substr($ref, strlen('instructions:'));
+        foreach ($sections as $s) {
+            if ($s['key'] === ($key ?? AgentSettings::LEGACY_SECTION)) {
+                return $s;
+            }
+        }
+
+        return $key === null ? ($sections[0] ?? null) : null;
+    }
+
+    /**
+     * @param  array{key: string, title: string, body: string, conditions: array<string, mixed>}  $section
+     * @return array{ref: string, type: string, label: string, question: string|null, text: string, version: string, editable: bool}
+     */
+    private static function section(string $ref, array $section): array
+    {
+        $when = AgentConditions::describe($section['conditions']);
+
+        return self::item($ref, 'instructions', __('Instrucciones').' › '.$section['title'].($when !== '' ? " ({$when})" : ''), null, $section['body'], true);
+    }
+
+    /** @return array{ref: string, type: string, label: string, question: string|null, text: string, version: string, editable: bool} */
+    private static function procedure(AgentProcedure $p): array
+    {
+        $text = trim($p->steps.($p->handoff !== null && trim($p->handoff) !== '' ? "\n".__('Cuándo pasa el chat a una persona:').' '.trim($p->handoff) : ''));
+
+        return self::item($p->publicId(), 'procedure', __('Procedimiento').' › '.$p->name, $p->trigger, $text, false);
     }
 
     /** @return array{ref: string, type: string, label: string, question: string|null, text: string, version: string, editable: bool} */

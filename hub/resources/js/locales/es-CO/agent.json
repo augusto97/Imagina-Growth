@@ -1101,6 +1101,7 @@
             "doc": "Documento",
             "rule": "Regla",
             "instructions": "Instrucciones",
+            "procedure": "Procedimiento",
             "other": "Lo que sabe"
         },
         "conflicts": {
@@ -1112,7 +1113,7 @@
                 "conflict": "Choca",
                 "duplicate": "Repite"
             },
-            "manual": "La ficha y las instrucciones no se reemplazan desde aquí: si lo de antes ya no aplica, cámbialo en su lugar.",
+            "manual": "La ficha, las instrucciones y los procedimientos no se reemplazan desde aquí: si lo de antes ya no aplica, cámbialo en su lugar.",
             "change": "Cambiar lo que escribí",
             "keepBoth": "Guardar los dos",
             "saveAnyway": "Guardar igual",

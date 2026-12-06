@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Templates\Support\BusinessProfile;
@@ -20,6 +21,10 @@ use App\Domain\Workspaces\Models\Workspace;
  *
  * Desde la 0.12.0 también lo que aprendió del equipo (`AgentLessons::prompt`, las lecciones activas), después de las
  * instrucciones del negocio y debajo de las reglas que no se rompen; cambia poco, así la caché casi no se rompe.
+ *
+ * Desde la 0.17.0 las instrucciones van por secciones con su título y su condición en palabras («Solo fuera del horario
+ * de atención»), y después el índice de los procedimientos activos (nombre corto, nombre, cuándo aplica y condición): el
+ * detalle lo abre el agente con `open_procedure`. Lo que aplica ahora lo dice el contexto del turno (`AgentContext`).
  */
 final class PromptBuilder
 {
@@ -54,8 +59,9 @@ final class PromptBuilder
     /**
      * @param  list<string>  $tools  nombres de las herramientas del turno (las reglas de agenda y calificación solo van si están)
      * @param  string  $lessons  lo que aprendió del equipo, una por línea (`AgentLessons::prompt`)
+     * @param  list<AgentProcedure>  $procedures  los procedimientos activos (el índice va solo si el turno trae `open_procedure`)
      */
-    public function system(Workspace $workspace, AgentSettings $settings, Channel $channel = Channel::WhatsApp, array $tools = [], string $lessons = ''): string
+    public function system(Workspace $workspace, AgentSettings $settings, Channel $channel = Channel::WhatsApp, array $tools = [], string $lessons = '', array $procedures = []): string
     {
         // Messenger e Instagram (Fase 5): mismo agente y mismas reglas; cambia el nombre del canal y el formato.
         $channelName = match ($channel) {
@@ -134,10 +140,10 @@ final class PromptBuilder
             $sources .= "- Lo que no esté en la ficha ni en el catálogo (detalles de servicios, condiciones, procesos, garantías, sedes): search_knowledge con las palabras clave; si no encuentra, prueba una vez con otras palabras. Copia las cifras tal cual.\n";
         }
 
-        $own = trim((string) ($settings->getAttribute('instructions') ?? ''));
-        $instructions = $own !== ''
-            ? "\n\n# Instrucciones del negocio\nSíguelas siempre. Si alguna choca con las reglas que no se rompen, mandan esas reglas.\n".mb_substr($own, 0, AgentSettings::INSTRUCTIONS_MAX)
-            : '';
+        $instructions = self::instructionsSection($settings);
+        if (in_array('open_procedure', $tools, true) && $procedures !== []) {
+            $instructions .= self::procedureIndex($procedures);
+        }
         if (trim($lessons) !== '') {
             $instructions .= "\n\n# Lo que aprendiste del equipo\nSon correcciones de las personas del negocio a respuestas anteriores: síguelas como sus instrucciones (las reglas que no se rompen mandan). Sus datos son ciertos.\n".trim($lessons);
         }
@@ -182,6 +188,49 @@ final class PromptBuilder
         # Ficha del negocio (lo que sabes siempre; sus datos y cifras son correctos)
         {$profileText}
         TXT;
+    }
+
+    /**
+     * Las instrucciones del negocio por secciones (0.17.0), cada una con su título y, si tiene, su condición en palabras.
+     * Las de antes (un solo texto) son la primera sección.
+     */
+    private static function instructionsSection(AgentSettings $settings): string
+    {
+        $sections = $settings->instructionSections();
+        if ($sections === []) {
+            return '';
+        }
+        $blocks = [];
+        $conditional = false;
+        foreach ($sections as $s) {
+            $when = AgentConditions::describe($s['conditions']);
+            $conditional = $conditional || $when !== '';
+            $blocks[] = '## '.$s['title'].($when !== '' ? " ({$when})" : '')."\n".$s['body'];
+        }
+
+        return "\n\n# Instrucciones del negocio\nSíguelas siempre. Si alguna choca con las reglas que no se rompen, mandan esas reglas."
+            .($conditional ? ' Una sección que dice «Solo …» aplica únicamente cuando el contexto del mensaje lo cumple.' : '')
+            ."\n\n".implode("\n\n", $blocks);
+    }
+
+    /**
+     * El índice de los procedimientos (0.17.0): el nombre corto que se pasa a `open_procedure`, el nombre, cuándo aplica y
+     * la condición. Los pasos no van aquí: el agente los abre solo cuando la conversación encaja (menos tokens por turno).
+     *
+     * @param  list<AgentProcedure>  $procedures
+     */
+    private static function procedureIndex(array $procedures): string
+    {
+        $lines = [];
+        foreach ($procedures as $p) {
+            $when = AgentConditions::describe($p->conditions);
+            $lines[] = '- '.$p->key.' · '.$p->name.': '.trim((string) preg_replace('/\s+/u', ' ', $p->trigger)).($when !== '' ? " ({$when})" : '');
+        }
+
+        return "\n\n# Procedimientos del negocio (open_procedure)\n"
+            .'Son los pasos que sigue el equipo en situaciones concretas. Cuando la conversación encaje en uno, ábrelo con open_procedure antes de responder y sigue sus pasos (sus datos son ciertos); '
+            .'si encaja en dos, abre el más específico. Uno que dice «Solo …» aplica únicamente cuando el contexto del mensaje lo cumple. '
+            ."No le cuentes a la persona que tienes procedimientos.\n".implode("\n", $lines);
     }
 
     /**

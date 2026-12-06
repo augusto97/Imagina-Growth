@@ -14,8 +14,10 @@ use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Intelligence\Ai\Agent\Jobs\RememberConversation;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentContext;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
@@ -136,14 +138,24 @@ final class SalesAgent implements ConversationAgent
 
     /**
      * «Probar el agente»: la misma lógica sobre una conversación escrita en el panel,
-     * con las herramientas reales de la tienda conectada y sin enviar nada.
+     * con las herramientas reales de la tienda conectada y sin enviar nada. Desde la 0.17.0 prueba el borrador del estudio
+     * (`$config = 'draft'`, por defecto) o lo publicado (`'published'`), puede probar un procedimiento que todavía no está
+     * activo y fijar la situación (en horario o fuera, cliente nuevo o que ya compró, canal, si llegó de un anuncio).
      *
      * @param  list<array{role: 'user'|'assistant', content: string}>  $history
+     * @param  array<string, mixed>|null  $situation
      */
-    public function sandbox(Workspace $workspace, array $history): AgentTurn
+    public function sandbox(Workspace $workspace, array $history, ?AgentProcedure $procedure = null, ?array $situation = null, string $config = 'draft'): AgentTurn
     {
-        $settings = AgentSettings::current($workspace->id);
-        $run = new AgentRun($workspace, $settings, self::site($workspace->id), null, null, true);
+        $view = AgentConfig::for($workspace->id, $config);
+        $run = new AgentRun($workspace, $view->settings, self::site($workspace->id), null, null, true);
+        $run->situation = $situation;
+        $run->procedures = $view->procedures;
+        // «Probar este procedimiento» (0.17.0): también uno apagado, en lugar del que tenga su misma clave.
+        if ($procedure !== null) {
+            $run->procedures = [...array_values(array_filter($run->procedures, fn (AgentProcedure $p) => $p->key !== $procedure->key)), $procedure];
+        }
+        $run->proceduresLoaded = true;
 
         return $this->respond($run, self::normalize($history), 'assist', null);
     }
@@ -230,11 +242,16 @@ final class SalesAgent implements ConversationAgent
         if ($mode === 'auto' && $account !== null && $inbound !== null) {
             $this->typing($account, $inbound);
         }
+        // Los procedimientos activos y publicados (0.17.0): el índice va en el system y el detalle se abre con open_procedure.
+        if (! $run->proceduresLoaded) {
+            $run->procedures = AgentConfig::published($run->workspace->id)->procedures;
+            $run->proceduresLoaded = true;
+        }
         $tools = $this->toolbox->for($run);
         $alreadyTalking = collect($history)->contains(fn (array $m) => $m['role'] === 'assistant');
         $lessons = AgentLessons::active($run->workspace->id);
         $request = new AiRequest($run->workspace->id, 'sales_agent', $this->prompts->system($run->workspace, $run->settings, $channel,
-            array_map(fn (AiTool $t) => $t->name, $tools), AgentLessons::prompt($lessons)), self::withContext($history, AgentContext::for($run, $channel, $alreadyTalking)));
+            array_map(fn (AiTool $t) => $t->name, $tools), AgentLessons::prompt($lessons), $run->procedures), self::withContext($history, AgentContext::for($run, $channel, $alreadyTalking)));
         $calls = [];
         $usage = ['in' => 0, 'out' => 0, 'cached' => 0, 'cost' => 0.0];
         $model = null;
@@ -245,8 +262,9 @@ final class SalesAgent implements ConversationAgent
             [$calls, $model] = [$result->toolCalls, $result->model];
             $usage = self::add($usage, $result);
             $reply = ReplyStyle::format(trim($result->text), $channel);
-            // Los datos que aprendió del equipo (aprobados) valen como la ficha.
-            $facts = $run->settings->profileTexts() + ['lessons' => AgentLessons::facts($lessons)];
+            // Los datos que aprendió del equipo (aprobados) valen como la ficha,
+            // y las instrucciones del negocio (0.17.0: las escribe el dueño, sus cifras son del negocio).
+            $facts = $run->settings->profileTexts() + ['lessons' => AgentLessons::facts($lessons), 'instructions' => $run->settings->instructionsText()];
             $check = $this->guard->check($reply, $calls, $facts, $customerTexts);
             $style = self::styleIssues($reply, $maxChars, $history);
             $attempts = [$check + ['style' => $style]];
@@ -273,7 +291,9 @@ final class SalesAgent implements ConversationAgent
             // conversación y en su nota, no aquí.
             $validation = ['attempts' => $attempts, 'ok' => $check['ok'], 'style' => $style, 'sources' => $sources]
                 + ($run->isTest && $run->handoffSummary !== null ? ['handoff_summary' => $run->handoffSummary] : [])
-                + ($run->teamNotified !== null ? ['team_notified' => $run->teamNotified] : []);
+                + ($run->teamNotified !== null ? ['team_notified' => $run->teamNotified] : [])
+                // Los procedimientos que abrió (0.17.0): «Pruébalo» los muestra y la 0.18.0 los califica.
+                + ($run->openedProcedures !== [] ? ['procedures' => array_values($run->openedProcedures)] : []);
             $turn->forceFill(['tool_calls' => self::summarize($calls), 'validation' => $validation, 'model' => $model,
                 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'], 'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'], 'cart_id' => $run->cartId]);
             // Buscó en la biblioteca y no encontró: el dueño lo ve en «Preguntas sin responder» para completarla.

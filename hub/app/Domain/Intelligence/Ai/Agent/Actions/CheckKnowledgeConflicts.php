@@ -18,7 +18,7 @@ use Throwable;
  * entra: el dueño ve con qué choca y elige reemplazar lo de antes, guardar los dos o cambiar lo que escribe.
  *
  * Busca lo que habla del mismo tema (las mismas palabras con contenido) en la ficha, las preguntas frecuentes, los
- * textos, las reglas y las instrucciones; si hay algo, le pregunta a la IA económica (`agent_knowledge_check`) si choca o
+ * textos, las reglas, las instrucciones y los procedimientos (0.17.0); si hay algo, le pregunta a la IA económica (`agent_knowledge_check`) si choca o
  * repite. Sin IA, con reglas: casi las mismas palabras es «repite»; el mismo tema con otras cifras es «choca».
  */
 final class CheckKnowledgeConflicts
@@ -152,7 +152,7 @@ final class CheckKnowledgeConflicts
     private static function typeName(string $type): string
     {
         return match ($type) {
-            'profile' => 'Ficha', 'faq' => 'Pregunta frecuente', 'text' => 'Texto', 'rule' => 'Regla', default => 'Instrucciones',
+            'profile' => 'Ficha', 'faq' => 'Pregunta frecuente', 'text' => 'Texto', 'rule' => 'Regla', 'procedure' => 'Procedimiento', default => 'Instrucciones',
         };
     }
 

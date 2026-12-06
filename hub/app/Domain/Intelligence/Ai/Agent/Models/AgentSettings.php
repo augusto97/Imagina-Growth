@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Models;
 
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
@@ -32,10 +33,12 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $discount_rules enabled, coupon_code, min_subtotal, description
  * @property array<string, mixed>|null $personality cómo habla (0.10.0): style, address, emojis, length, greeting (`personalityRules()`)
  * @property string|null $avatar el emoji con el que aparece en la bandeja y el estudio (0.10.0)
- * @property string|null $instructions instrucciones propias del negocio (0.10.0)
+ * @property string|null $instructions instrucciones propias del negocio (0.10.0); desde la 0.17.0, el texto unido de las secciones (para volver atrás)
+ * @property list<array<string, mixed>>|null $instruction_sections las instrucciones por secciones (0.17.0): key, title, body y conditions (`instructionSections()`)
  * @property array<string, bool>|null $skills qué puede hacer (0.10.0, SKILLS); null: todo
  * @property array<string, mixed>|null $follow_up seguimiento cuando el cliente deja de responder (0.10.0): enabled, after_hours, max
  * @property array<string, mixed>|null $learning cómo aprende (0.12.0): mode (auto | review | off), memory y ask (0.13.0: te hace preguntas) (`learningRules()`)
+ * @property array<string, mixed>|null $draft el borrador sin publicar (0.17.0, `AgentConfig`): {settings: {campo: valor}, updated_by, updated_at}; la fila es lo publicado
  * @property int $max_steps
  * @property string|null $updated_by
  */
@@ -86,8 +89,24 @@ class AgentSettings extends Model
     /** Horas sin respuesta del cliente para el seguimiento automático (0.10.0). */
     public const FOLLOW_UP_HOURS = [1, 2, 4, 8, 12, 20];
 
-    /** Tope de las instrucciones propias. */
-    public const INSTRUCTIONS_MAX = 2000;
+    /** Tope de las instrucciones propias, todas las secciones juntas (0.17.0; antes 2.000 en un solo texto). */
+    public const INSTRUCTIONS_MAX = 8000;
+
+    /** Tope de una sección de las instrucciones, de su título y cuántas secciones (0.17.0). */
+    public const SECTION_MAX = 3000;
+
+    public const SECTION_TITLE_MAX = 60;
+
+    public const SECTIONS_MAX = 10;
+
+    /** Las secciones que se sugieren al empezar: tono y estilo, cómo vende, límites y casos especiales. */
+    public const SUGGESTED_SECTIONS = ['tono', 'ventas', 'limites', 'casos'];
+
+    /** La sección que toman las instrucciones de antes de la 0.17.0 (un solo texto). */
+    public const LEGACY_SECTION = 'general';
+
+    /** La clave de una sección: minúsculas, números y guion bajo. */
+    public const SECTION_KEY = '/^[a-z0-9_]{1,32}$/';
 
     /** Cómo aprende del equipo (0.12.0): solo (y te muestra lo que aprendió), pidiendo aprobación o nada. */
     public const LEARNING_MODES = ['auto', 'review', 'off'];
@@ -100,8 +119,8 @@ class AgentSettings extends Model
 
     protected $keyType = 'string';
 
-    protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'personality', 'avatar', 'instructions', 'skills', 'policies', 'profile',
-        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'updated_by'];
+    protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'personality', 'avatar', 'instructions', 'instruction_sections', 'skills', 'policies', 'profile',
+        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'updated_by'];
 
     protected function casts(): array
     {
@@ -112,9 +131,11 @@ class AgentSettings extends Model
             'handoff_rules' => 'array',
             'attention' => 'array',
             'personality' => 'array',
+            'instruction_sections' => 'array',
             'skills' => 'array',
             'follow_up' => 'array',
             'learning' => 'array',
+            'draft' => 'array',
             'discount_rules' => 'array',
             'max_steps' => 'integer',
         ];
@@ -252,6 +273,86 @@ class AgentSettings extends Model
     public function handoffRules(): array
     {
         return array_replace(self::defaultHandoff(), (array) ($this->handoff_rules ?? []));
+    }
+
+    /**
+     * Las instrucciones del negocio por secciones (0.17.0), en su orden. Sin secciones guardadas, las instrucciones de
+     * antes son la primera («Instrucciones generales»), así nada cambia para quien ya las tenía.
+     *
+     * @return list<array{key: string, title: string, body: string, conditions: array{hours: string, channels: list<string>, customer: string, source: string}}>
+     */
+    public function instructionSections(): array
+    {
+        $saved = $this->getAttribute('instruction_sections');
+        if (is_array($saved)) {
+            return self::normalizeSections($saved);
+        }
+        $legacy = trim((string) ($this->getAttribute('instructions') ?? ''));
+
+        return $legacy === '' ? [] : [[
+            'key' => self::LEGACY_SECTION, 'title' => __('Instrucciones generales'), 'body' => mb_substr($legacy, 0, self::INSTRUCTIONS_MAX),
+            'conditions' => AgentConditions::ALWAYS,
+        ]];
+    }
+
+    /**
+     * Las secciones limpias: clave válida y única, título y texto recortados, sin secciones vacías ni más de
+     * `SECTIONS_MAX`, y el texto de todas junto hasta `INSTRUCTIONS_MAX` (lo que sobra se corta al final).
+     *
+     * @param  array<int|string, mixed>  $sections
+     * @return list<array{key: string, title: string, body: string, conditions: array{hours: string, channels: list<string>, customer: string, source: string}}>
+     */
+    public static function normalizeSections(array $sections): array
+    {
+        $out = [];
+        $seen = [];
+        $left = self::INSTRUCTIONS_MAX;
+        foreach (array_values($sections) as $i => $section) {
+            if (! is_array($section) || count($out) >= self::SECTIONS_MAX || $left <= 0) {
+                continue;
+            }
+            $body = mb_substr(trim((string) ($section['body'] ?? '')), 0, min(self::SECTION_MAX, $left));
+            if ($body === '') {
+                continue;
+            }
+            $key = (string) ($section['key'] ?? '');
+            if (preg_match(self::SECTION_KEY, $key) !== 1 || isset($seen[$key])) {
+                $key = 's'.($i + 1);
+                while (isset($seen[$key])) {
+                    $key .= '_';
+                }
+            }
+            $seen[$key] = true;
+            $title = mb_substr(trim((string) ($section['title'] ?? '')), 0, self::SECTION_TITLE_MAX);
+            $out[] = ['key' => $key, 'title' => $title !== '' ? $title : __('Instrucciones'), 'body' => $body,
+                'conditions' => AgentConditions::normalize($section['conditions'] ?? null)];
+            $left -= mb_strlen($body);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Todas las secciones en un texto, cada una con su título y su condición: lo que queda en `instructions` para volver
+     * atrás y lo que cuenta como hecho del negocio para `ReplyGuard`.
+     *
+     * @param  list<array{key: string, title: string, body: string, conditions: array<string, mixed>}>|null  $sections
+     */
+    public function instructionsText(?array $sections = null): string
+    {
+        $parts = [];
+        foreach ($sections ?? $this->instructionSections() as $s) {
+            $when = AgentConditions::describe($s['conditions']);
+            $parts[] = '## '.$s['title'].($when !== '' ? " ({$when})" : '')."\n".$s['body'];
+        }
+
+        return implode("\n\n", $parts);
+    }
+
+    /** Cuántos caracteres llevan las secciones (el medidor de la SPA cuenta igual: solo el texto). */
+    public function instructionsLength(): int
+    {
+        return array_sum(array_map(fn (array $s) => mb_strlen($s['body']), $this->instructionSections()));
     }
 
     /** @return array<string, string> la ficha con texto, en orden (sin las partes vacías); sin ficha, las políticas de antes */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Sites\Models\Site;
@@ -50,6 +51,18 @@ final class AgentRun
 
     /** @var array{facts: list<string>, pending: string|null}|null lo que recuerda de la persona (0.12.0, `AgentMemory`) */
     public ?array $memory = null;
+
+    /** @var list<AgentProcedure> los procedimientos que ve el turno (0.17.0): los activos y, en la prueba, el que se prueba */
+    public array $procedures = [];
+
+    /** ¿Ya se fijaron los procedimientos del turno? (la prueba del panel trae los del borrador, aunque sean ninguno) */
+    public bool $proceduresLoaded = false;
+
+    /** @var array<string, array{id: string, key: string, name: string}> los que abrió con `open_procedure` (clave → datos) */
+    public array $openedProcedures = [];
+
+    /** @var array<string, mixed>|null en la prueba del panel: la situación que se quiere probar (hours, customer, channel) */
+    public ?array $situation = null;
 
     public function __construct(
         public readonly Workspace $workspace,

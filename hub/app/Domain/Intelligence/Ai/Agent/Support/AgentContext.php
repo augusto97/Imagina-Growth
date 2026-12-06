@@ -16,6 +16,10 @@ use Carbon\CarbonImmutable;
  *
  * Solo el nombre de pila (sin apellido, teléfono ni correo) y conteos: lo mínimo para tratar bien a la persona. Desde la
  * 0.12.0 también lo que la persona ya dijo y lo que quedó pendiente (`AgentMemory`): así no se lo vuelve a preguntar.
+ *
+ * Guías con condición (0.17.0): si alguna sección de las instrucciones o algún procedimiento tiene condición, dice la
+ * situación de ahora (en horario o fuera, cliente nuevo o que ya compró) y cuáles aplican y cuáles no. El system las lleva
+ * todas con su condición en palabras; aquí solo lo que cambia con el turno.
  */
 final class AgentContext
 {
@@ -38,7 +42,9 @@ final class AgentContext
             }.'.',
         ];
         if ($run->isTest) {
-            $lines[] = 'Es una prueba desde el panel del negocio: trata a la persona como un cliente nuevo del que no sabes el nombre.';
+            $lines[] = ($run->situation['customer'] ?? null) === 'returning'
+                ? 'Es una prueba desde el panel del negocio: trata a la persona como un cliente que ya compró antes, del que no sabes el nombre.'
+                : 'Es una prueba desde el panel del negocio: trata a la persona como un cliente nuevo del que no sabes el nombre.';
         } else {
             $first = self::firstName($run->contact?->first_name);
             $lines[] = $first !== null ? "La persona se llama {$first}." : 'No sabes el nombre de la persona.';
@@ -50,9 +56,45 @@ final class AgentContext
             }
         }
         $lines[] = $alreadyTalking ? 'Ya venían conversando: no vuelvas a saludar.' : 'Es el inicio de la conversación.';
+        array_push($lines, ...self::guides($run, $channel, $now));
         $memory = ! $run->isTest && $run->memory !== null ? AgentMemory::context($run->memory) : '';
 
         return "Contexto de este mensaje (es para ti, no lo repitas):\n- ".implode("\n- ", $lines).($memory !== '' ? "\n\n".$memory : '');
+    }
+
+    /**
+     * La situación y las guías con condición que aplican ahora (vacío si ninguna tiene condición).
+     *
+     * @return list<string>
+     */
+    private static function guides(AgentRun $run, Channel $channel, ?CarbonImmutable $now): array
+    {
+        $guides = [];
+        foreach ($run->settings->instructionSections() as $section) {
+            if (! AgentConditions::isAlways($section['conditions'])) {
+                $guides[] = ['label' => '«'.$section['title'].'» (instrucciones)', 'conditions' => $section['conditions']];
+            }
+        }
+        foreach ($run->procedures as $p) {
+            if (! AgentConditions::isAlways($p->conditions)) {
+                $guides[] = ['label' => '«'.$p->name.'» (procedimiento '.$p->key.')', 'conditions' => $p->conditions];
+            }
+        }
+        if ($guides === []) {
+            return [];
+        }
+        $situation = AgentConditions::situation($run, $channel, $now, $run->situation);
+        $applies = array_map(fn (array $g) => $g['label'], array_filter($guides, fn (array $g) => AgentConditions::matches($g['conditions'], $situation)));
+        $skip = array_map(fn (array $g) => $g['label'], array_filter($guides, fn (array $g) => ! AgentConditions::matches($g['conditions'], $situation)));
+        $lines = ['Situación: '.AgentConditions::situationText($situation).'.'];
+        if ($applies !== []) {
+            $lines[] = 'Con condición, aplican ahora: '.implode(', ', $applies).'.';
+        }
+        if ($skip !== []) {
+            $lines[] = 'Con condición, no aplican ahora (no las sigas en este mensaje): '.implode(', ', $skip).'.';
+        }
+
+        return $lines;
     }
 
     /** El nombre de pila, sin números ni símbolos y recortado (un apodo raro no entra al prompt). */

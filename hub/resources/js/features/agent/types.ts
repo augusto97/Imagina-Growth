@@ -143,7 +143,7 @@ export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 export type ProposalStatus = 'pending' | 'applied' | 'dismissed' | 'stale';
 
 /** Dónde vive cada cosa que sabe: la ficha, una pregunta frecuente, un texto, un documento, una regla o las instrucciones. */
-export type KnowledgeItemType = 'profile' | 'faq' | 'text' | 'doc' | 'rule' | 'instructions' | 'other';
+export type KnowledgeItemType = 'profile' | 'faq' | 'text' | 'doc' | 'rule' | 'instructions' | 'procedure' | 'other';
 
 export interface ProposalChange {
     op: 'edit' | 'delete' | 'create';
