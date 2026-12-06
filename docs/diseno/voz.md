@@ -110,11 +110,15 @@ Decisiones de producto:
   2. Muestra «grabando audio…» si el driver lo permite (`ShowsTyping` con `recording`; Meta Cloud **[verificar]**).
   3. Genera la voz (dentro del turno, con el tiempo máximo; si falla o tarda, sale el texto y el mensaje guarda
      `payload.voice_failed` con el motivo: `unavailable`, `timeout`, `limit`, `error`).
-  4. Sube el audio con `InboxMedia::upload` (`out/`, nunca un archivo público sin firma) y envía por `SendInboxMessage`
+  4. Guarda el audio con `InboxMedia::putOutbound` (`out/`, nunca un archivo público sin firma) y lo envía
      con `media` de tipo `audio` y `payload.voice = {text, voice, seconds, spoken}` (texto de lo dicho, cifrado como el
      resto del payload). En Meta Cloud: `type: audio` con `voice: true` (OGG/Opus mono; otro formato llega como audio
-     común). En Imagina Whats: `sendMedia` con el audio **[verificar que lo muestre como nota de voz]**. Messenger e
-     Instagram: audio adjunto (`m4a`).
+     común). En Imagina Whats: `sendMedia` con el audio **[verificar que lo muestre como nota de voz]**. Messenger,
+     Instagram y Zender todavía no mandan archivos (`ChannelCapabilities::media` vacío): ahí la respuesta va por escrito
+     (`no_audio`, sin aviso); cuando manden audio, `VoiceReply::formatFor` les pide `m4a`.
+     Los pasos 1, 3 y 4 (sin enviar) los hace `Inbox\Understanding\Voice\VoiceReply::prepare`, que nunca lanza y
+     devuelve `VoiceReplyResult` (`voice`, `text` o `failed`, con `media()` para el despachador y `payload()` para el
+     mensaje). El despachador, `SendMessageJob` y `MetaCloudDriver` pasan `voice` del archivo hasta Meta.
   5. Si `writtenToo`, después del audio sale el texto completo (con sus enlaces y botones) como un segundo mensaje.
 - El agente nunca responde con voz en un seguimiento automático, una plantilla, una campaña ni una confirmación de
   acción (0.22.0): eso es texto.
