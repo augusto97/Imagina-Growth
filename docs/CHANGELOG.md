@@ -1,5 +1,19 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-07 — Versión 0.23.3: la barra de gestos del celular en modo oscuro
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide
+ajustes nuevos.
+
+- **La barra de abajo ya no queda blanca en modo oscuro** en la app instalada en Android. Chrome no la pinta con el
+  color de la página ni con `theme-color` (eso sí lo hace con la de arriba), sino con el color del manifiesto que
+  guardó al instalar la app, y no lee la variante oscura que sumó la 0.23.1 (sigue siendo una propuesta). Ahora el
+  manifiesto va con el tema elegido en la app: en «Oscuro», el fondo oscuro; en «Claro», el claro; en «Sistema», sin
+  color, y Chrome deja la barra del color del celular. Los tres son la misma app instalada (`id: "/"`).
+- **Para verlo ya:** quitar la app de la pantalla de inicio y volver a instalarla desde la bandeja. Sin reinstalar,
+  Chrome revisa el manifiesto al abrir la app (como mucho una vez al día) y la actualiza solo. Lo mismo al cambiar de
+  tema dentro de la app.
+
 ## 2026-12-07 — Versión 0.23.2: demo para la prueba de uso con clientes y carritos solo con WhatsApp
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide
