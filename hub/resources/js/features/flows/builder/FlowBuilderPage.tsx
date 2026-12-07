@@ -638,7 +638,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
               : null;
 
     return (
-        <div className={cn('igr:flex igr:flex-col igr:bg-background', fullscreen ? 'igr:fixed igr:inset-0 igr:z-40' : 'igr:min-h-0 igr:flex-1')}>
+        <div className={cn('igr:flex igr:flex-col igr:bg-background', fullscreen ? 'igr:fixed igr:inset-0 igr:z-40 igr:pt-[env(safe-area-inset-top)] igr:pb-[env(safe-area-inset-bottom)]' : 'igr:min-h-0 igr:flex-1')}>
             {/* Barra superior: una sola línea con nombre, estado, validación y las acciones. */}
             <header className="igr:@container igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:gap-2 igr:border-b igr:px-2">
                 <Button asChild variant="ghost" size="icon" className="igr:shrink-0">

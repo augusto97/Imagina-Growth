@@ -63,7 +63,7 @@ export function MobileNav() {
             </header>
             <DialogPrimitive.Portal>
                 <DialogPrimitive.Overlay className="igr:fixed igr:inset-0 igr:z-50 igr:bg-black/40 igr:lg:hidden" />
-                <DialogPrimitive.Content className="igr:fixed igr:inset-y-0 igr:left-0 igr:z-50 igr:flex igr:h-dvh igr:w-72 igr:max-w-[85vw] igr:shadow-xl igr:focus:outline-none igr:lg:hidden">
+                <DialogPrimitive.Content className="igr:fixed igr:inset-y-0 igr:left-0 igr:z-50 igr:flex igr:h-dvh igr:w-72 igr:max-w-[85vw] igr:bg-sidebar igr:pt-[env(safe-area-inset-top)] igr:pb-[env(safe-area-inset-bottom)] igr:shadow-xl igr:focus:outline-none igr:lg:hidden">
                     <DialogPrimitive.Title className="igr:sr-only">{t('nav.main')}</DialogPrimitive.Title>
                     <DialogPrimitive.Description className="igr:sr-only">{t('nav.main')}</DialogPrimitive.Description>
                     <div className="igr:h-full igr:w-full igr:[&>aside]:w-full">

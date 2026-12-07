@@ -2,7 +2,8 @@
 <html lang="es-CO">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{-- viewport-fit=cover: la app pinta su fondo también detrás de las barras del celular (systemBars.ts y el marco de guards.tsx). --}}
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{-- Barras del celular del color del fondo de la app, no de la marca (resources/js/lib/systemBars.ts las cambia con el tema). --}}
     <meta name="theme-color" content="#f8f9fc" media="(prefers-color-scheme: light)">

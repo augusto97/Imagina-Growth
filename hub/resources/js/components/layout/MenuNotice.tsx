@@ -46,7 +46,7 @@ export function MenuNotice() {
     return (
         <section
             aria-labelledby={titleId}
-            className="igr:fixed igr:right-4 igr:bottom-4 igr:left-4 igr:z-40 igr:rounded-2xl igr:border igr:bg-card igr:p-4 igr:shadow-lg igr:sm:left-auto igr:sm:w-[360px]"
+            className="igr:fixed igr:right-4 igr:bottom-[calc(1rem+env(safe-area-inset-bottom))] igr:left-4 igr:z-40 igr:rounded-2xl igr:border igr:bg-card igr:p-4 igr:shadow-lg igr:sm:left-auto igr:sm:w-[360px]"
         >
             <div className="igr:flex igr:items-start igr:gap-3">
                 <span className="igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-xl igr:bg-brand-soft igr:text-brand-soft-foreground" aria-hidden>

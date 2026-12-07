@@ -182,9 +182,10 @@ export function WorkspaceLayout() {
              * Diseño adaptable (hub/CLAUDE.md §14): alto de 100dvh (la barra del navegador del celular no tapa nada) y solo
              * `main` se desplaza. Desde `lg` la barra lateral fija; por debajo, la barra superior del menú, que queda fuera
              * de `main` y siempre se ve. `main` es `relative` para que lo posicionado (los `sr-only` de las tablas) no
-             * agrande la página.
+             * agrande la página. Con `viewport-fit=cover` la página llega detrás de las barras del celular (su fondo, no un
+             * color aparte); el relleno de las zonas seguras deja lo que se toca fuera de ellas.
              */}
-            <div className="igr:flex igr:h-dvh igr:overflow-hidden">
+            <div className="igr:flex igr:h-dvh igr:overflow-hidden igr:pt-[env(safe-area-inset-top)] igr:pr-[env(safe-area-inset-right)] igr:pb-[env(safe-area-inset-bottom)] igr:pl-[env(safe-area-inset-left)]">
                 <div className="igr:hidden igr:h-full igr:lg:block">
                     <Sidebar />
                 </div>

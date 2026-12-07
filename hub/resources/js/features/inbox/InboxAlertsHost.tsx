@@ -130,7 +130,7 @@ export function InboxAlertsHost() {
 
     if (cards.length === 0) return null;
     return (
-        <div className="igr:pointer-events-none igr:fixed igr:right-3 igr:bottom-3 igr:z-50 igr:flex igr:w-[min(22rem,calc(100vw-1.5rem))] igr:flex-col igr:gap-2" role="status" aria-live="polite">
+        <div className="igr:pointer-events-none igr:fixed igr:right-3 igr:bottom-[calc(0.75rem+env(safe-area-inset-bottom))] igr:z-50 igr:flex igr:w-[min(22rem,calc(100vw-1.5rem))] igr:flex-col igr:gap-2" role="status" aria-live="polite">
             {cards.map((card) => (
                 <div
                     key={card.key}

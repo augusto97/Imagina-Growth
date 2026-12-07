@@ -26,7 +26,8 @@ export function SheetContent({ side = 'right', className, children, ...props }: 
             <DialogPrimitive.Overlay className="igr:fixed igr:inset-0 igr:z-50 igr:bg-slate-950/40 igr:backdrop-blur-[2px]" />
             <DialogPrimitive.Content
                 className={cn(
-                    'igr-enter igr:fixed igr:z-50 igr:flex igr:flex-col igr:overflow-y-auto igr:bg-popover igr:text-popover-foreground igr:shadow-lg igr:focus:outline-none',
+                    // La zona segura de abajo (la barra de gestos del celular) no tapa los botones del pie.
+                    'igr-enter igr:fixed igr:z-50 igr:flex igr:flex-col igr:overflow-y-auto igr:bg-popover igr:pb-[env(safe-area-inset-bottom)] igr:text-popover-foreground igr:shadow-lg igr:focus:outline-none',
                     SIDES[side],
                     className,
                 )}

@@ -55,6 +55,18 @@ describe('Barras del sistema', () => {
         const manifest = JSON.parse(readFileSync(resolve(__dirname, '../../../public/inbox.webmanifest'), 'utf8')) as Record<string, string>;
         expect(manifest.theme_color).toBe(SYSTEM_BAR_COLORS.light);
         expect(manifest.background_color).toBe(SYSTEM_BAR_COLORS.light);
+        // En oscuro, donde el navegador lee la preferencia del manifiesto, el de fondo oscuro.
+        const dark = (JSON.parse(readFileSync(resolve(__dirname, '../../../public/inbox.webmanifest'), 'utf8')) as { user_preferences: { color_scheme_dark: Record<string, string> } })
+            .user_preferences.color_scheme_dark;
+        expect(dark).toEqual({ theme_color: SYSTEM_BAR_COLORS.dark, background_color: SYSTEM_BAR_COLORS.dark });
+    });
+
+    it('la página llega detrás de la barra de gestos (su fondo, no un color aparte) y lo que se toca queda fuera', () => {
+        expect(bladeMetas()).toContain('content="width=device-width, initial-scale=1, viewport-fit=cover"');
+        const shell = readFileSync(resolve(__dirname, '../components/layout/guards.tsx'), 'utf8');
+        for (const side of ['top', 'right', 'bottom', 'left']) expect(shell).toContain(`env(safe-area-inset-${side})`);
+        expect(readFileSync(resolve(__dirname, '../components/ui/sheet.tsx'), 'utf8')).toContain('env(safe-area-inset-bottom)');
+        expect(readFileSync(resolve(__dirname, '../components/ui/toaster.tsx'), 'utf8')).toContain('env(safe-area-inset-bottom)');
     });
 
     it('siguen el tema elegido en la app, aunque el sistema diga otro', () => {

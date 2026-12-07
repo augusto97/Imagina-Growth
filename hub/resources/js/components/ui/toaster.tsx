@@ -9,7 +9,7 @@ export function Toaster() {
     return (
         <div
             aria-live="polite"
-            className="igr:pointer-events-none igr:fixed igr:bottom-4 igr:right-4 igr:z-[60] igr:flex igr:w-80 igr:max-w-[calc(100vw-2rem)] igr:flex-col igr:gap-2"
+            className="igr:pointer-events-none igr:fixed igr:bottom-[calc(1rem+env(safe-area-inset-bottom))] igr:right-4 igr:z-[60] igr:flex igr:w-80 igr:max-w-[calc(100vw-2rem)] igr:flex-col igr:gap-2"
         >
             {toasts.map((item) => {
                 const Icon = item.tone === 'success' ? CircleCheck : item.tone === 'error' ? CircleAlert : Info;
