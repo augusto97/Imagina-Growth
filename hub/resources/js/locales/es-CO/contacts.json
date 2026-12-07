@@ -381,8 +381,8 @@
             "birthday": "Cumpleaños",
             "renewalAt": "Fecha de renovación",
             "identifiersHelp": "El correo y el teléfono vienen de la tienda o de los formularios y no se editan aquí: así no se rompe la identidad del contacto.",
-            "custom": "Atributos personalizados",
-            "customHelp": "Datos propios de tu negocio, como «talla» o «tipo_de_piel». Sirven para segmentar.",
+            "custom": "Otros datos",
+            "customHelp": "Datos sueltos que llegaron de la tienda, de un formulario o de una importación. Si lo usas seguido, mejor créalo como campo.",
             "noCustom": "Sin atributos personalizados.",
             "key": "Nombre del atributo",
             "keyPlaceholder": "tipo_de_piel",
@@ -390,8 +390,17 @@
             "valuePlaceholder": "Mixta",
             "addAttribute": "Agregar atributo",
             "removeAttribute": "Quitar el atributo",
-            "invalidKeys": "Revisa estos nombres (solo minúsculas, números y _ y sin repetir): {{keys}}",
-            "saved": "Datos guardados"
+            "invalidKeys": "Revisa estos nombres (solo minúsculas, números y _, sin repetir y sin usar el de un campo): {{keys}}",
+            "saved": "Datos guardados",
+            "fieldsTitle": "Campos del contacto",
+            "fieldsHelp": "Lo que tu negocio quiere saber de cada persona, como la talla o el barrio. El agente con IA llena los que le permitas cuando el cliente lo escribe en el chat.",
+            "manageFields": "Administrar campos",
+            "noFields": "Aún no hay campos. Crea los que quieras tener de cada persona con «Administrar campos».",
+            "byAi": "IA",
+            "byAiHelp": "Lo guardó la IA con lo que el cliente escribió en el chat. Si lo cambias, la IA ya no lo toca.",
+            "noValue": "Sin dato",
+            "yes": "Sí",
+            "no": "No"
         },
         "identities": {
             "title": "Identidades",
@@ -996,6 +1005,52 @@
                 "tempScore_hot": "Caliente · {{score}}",
                 "tempScore_warm": "Tibio · {{score}}",
                 "tempScore_cold": "Frío · {{score}}"
+            }
+        },
+        "fields": {
+            "title": "Campos del contacto",
+            "description": "Lo que quieres tener de cada persona. Sirven para segmentar, para los flujos y para que el agente con IA guarde lo que el cliente le cuenta.",
+            "empty": "Todavía no hay campos. Crea el primero, por ejemplo «Talla» o «Barrio».",
+            "aiFills": "La IA lo llena",
+            "sensitiveBadge": "Delicado",
+            "editNamed": "Cambiar «{{name}}»",
+            "deleteNamed": "Borrar «{{name}}»",
+            "readOnly": "Solo el dueño o un administrador cambia los campos.",
+            "close": "Cerrar",
+            "new": "Nuevo campo",
+            "deleteTitle": "¿Borrar «{{name}}»?",
+            "deleteBody": "El campo deja de verse en los perfiles y la IA deja de llenarlo. Los datos que ya tenía cada persona se quedan como «Otros datos».",
+            "delete": "Borrar el campo",
+            "deleted": "Campo borrado",
+            "saved": "Campo guardado",
+            "editTitle": "Cambiar «{{name}}»",
+            "newTitle": "Nuevo campo",
+            "formDescription": "Ponle un nombre claro: así lo verá tu equipo y así lo entenderá la IA.",
+            "label": "Nombre",
+            "labelPlaceholder": "Talla",
+            "type": "Tipo",
+            "types": {
+                "text": "Texto",
+                "number": "Número",
+                "date": "Fecha",
+                "bool": "Sí o no",
+                "enum": "Lista de opciones"
+            },
+            "keyNote": "Se guarda como «{{key}}» (lo usan los segmentos y los flujos). El tipo no cambia después de creado.",
+            "options": "Opciones",
+            "optionsPlaceholder": "S\nM\nL\nXL",
+            "optionsHelp": "Una por línea, hasta {{max}}. La IA solo puede elegir una de estas.",
+            "aiFill": "La IA puede llenarlo",
+            "aiFillHelp": "Cuando el cliente lo diga en el chat, el agente lo guarda en su perfil. Nunca cambia lo que puso una persona de tu equipo.",
+            "aiFillSensitive": "Un campo delicado no lo llena la IA.",
+            "hint": "Pista para la IA (opcional)",
+            "hintPlaceholder": "La talla de ropa que usa, no la de zapatos",
+            "sensitive": "Es un dato delicado",
+            "sensitiveHelp": "Salud, creencias u otros datos que la ley protege más. Solo tu equipo lo escribe y no se usa para segmentar.",
+            "problems": {
+                "label": "Ponle un nombre al campo.",
+                "duplicate": "Ya hay un campo con ese nombre.",
+                "options": "Una lista necesita al menos 2 opciones."
             }
         }
     }

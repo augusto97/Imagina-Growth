@@ -1,9 +1,10 @@
-import { Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Plus, Settings2, Sparkles, Trash2 } from 'lucide-react';
+import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -12,6 +13,9 @@ import { toast } from '@/stores/toast';
 import { useContactAbilities } from '../abilities';
 import { type ContactProfile, type ContactUpdate, useUpdateContact } from '../api';
 import { errorMessage } from '../errors';
+import { fieldInput, fieldValue, type ProfileField } from '../fields';
+
+const ContactFieldsDialog = lazy(() => import('../ContactFieldsDialog'));
 
 interface AttributeRow {
     key: string;
@@ -34,8 +38,11 @@ function display(value: unknown): string {
     return JSON.stringify(value);
 }
 
-/** Atributos personalizados: conserva el tipo original de lo que no se tocó. */
-export function buildAttributes(rows: readonly AttributeRow[]): { attributes: Record<string, unknown>; invalid: string[] } {
+/**
+ * Atributos personalizados: conserva el tipo original de lo que no se tocó. `defined` son las claves de los campos
+ * propios (0.24.0): una fila libre no puede usarlas (van en su campo).
+ */
+export function buildAttributes(rows: readonly AttributeRow[], defined: ReadonlySet<string> = new Set()): { attributes: Record<string, unknown>; invalid: string[] } {
     const attributes: Record<string, unknown> = {};
     const invalid: string[] = [];
     for (const row of rows) {
@@ -43,13 +50,23 @@ export function buildAttributes(rows: readonly AttributeRow[]): { attributes: Re
         if (key === '' && row.value.trim() === '') {
             continue;
         }
-        if (!KEY_PATTERN.test(key) || key in attributes) {
+        if (!KEY_PATTERN.test(key) || key in attributes || defined.has(key)) {
             invalid.push(key === '' ? '·' : key);
             continue;
         }
         attributes[key] = row.value === display(row.original) && row.original !== undefined ? row.original : row.value.trim();
     }
     return { attributes, invalid };
+}
+
+/** Los valores de los campos propios con su tipo (los vacíos no se mandan: el hub los quita). */
+export function definedAttributes(fields: readonly ProfileField[], values: Readonly<Record<string, string>>): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const field of fields) {
+        const value = fieldValue(field, values[field.key] ?? '');
+        if (value !== undefined) out[field.key] = value;
+    }
+    return out;
 }
 
 export function DataTab({ profile }: { profile: ContactProfile }) {
@@ -66,13 +83,21 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
         renewal_at: profile.renewal_at ?? '',
     };
     const [fields, setFields] = useState(initial);
-    const [rows, setRows] = useState<AttributeRow[]>(() => Object.entries(profile.custom_attributes).map(([key, value]) => ({ key, value: display(value), original: value })));
+    const fieldsDefined = profile.custom_fields ?? [];
+    const definedKeys = new Set(fieldsDefined.map((f) => f.key));
+    const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fieldsDefined.map((f) => [f.key, fieldInput(profile.custom_attributes[f.key])])));
+    const [rows, setRows] = useState<AttributeRow[]>(() =>
+        Object.entries(profile.custom_attributes)
+            .filter(([key]) => !definedKeys.has(key))
+            .map(([key, value]) => ({ key, value: display(value), original: value })),
+    );
     const [attrError, setAttrError] = useState<string | null>(null);
+    const [managing, setManaging] = useState(false);
     const fieldErrors = isApiError(update.error) ? update.error.fieldErrors : {};
     const readOnly = !can.edit;
 
     const save = () => {
-        const { attributes, invalid } = buildAttributes(rows);
+        const { attributes, invalid } = buildAttributes(rows, definedKeys);
         if (invalid.length > 0) {
             setAttrError(t('contacts.data.invalidKeys', { keys: invalid.join(', ') }));
             return;
@@ -85,7 +110,7 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
             region_code: fields.region_code.trim() || null,
             birthday: fields.birthday || null,
             renewal_at: fields.renewal_at || null,
-            custom_attributes: attributes,
+            custom_attributes: { ...attributes, ...definedAttributes(fieldsDefined, values) },
         };
         update.mutate(data, {
             onSuccess: () => toast.success(t('contacts.data.saved')),
@@ -146,6 +171,40 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
 
             <Card>
                 <CardHeader>
+                    <div className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-2">
+                        <div className="igr:min-w-0">
+                            <CardTitle>{t('contacts.data.fieldsTitle')}</CardTitle>
+                            <CardDescription>{t('contacts.data.fieldsHelp')}</CardDescription>
+                        </div>
+                        <Button type="button" variant="outline" size="sm" onClick={() => setManaging(true)}>
+                            <Settings2 aria-hidden />
+                            {t('contacts.data.manageFields')}
+                        </Button>
+                    </div>
+                </CardHeader>
+                <CardContent className="igr:space-y-4">
+                    {fieldsDefined.length === 0 ? (
+                        <p className="igr:text-xs igr:text-muted-foreground">{t('contacts.data.noFields')}</p>
+                    ) : (
+                        <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
+                            {fieldsDefined.map((field) => (
+                                <DefinedField
+                                    key={field.key}
+                                    field={field}
+                                    value={values[field.key] ?? ''}
+                                    readOnly={readOnly}
+                                    byAi={profile.ai_filled?.[field.key] !== undefined}
+                                    error={fieldErrors[`custom_attributes.${field.key}`]}
+                                    onChange={(v) => setValues({ ...values, [field.key]: v })}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
                     <CardTitle>{t('contacts.data.custom')}</CardTitle>
                     <CardDescription>{t('contacts.data.customHelp')}</CardDescription>
                 </CardHeader>
@@ -191,6 +250,60 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
                     </CardFooter>
                 )}
             </Card>
+            {managing ? (
+                <Suspense fallback={null}>
+                    <ContactFieldsDialog onClose={() => setManaging(false)} />
+                </Suspense>
+            ) : null}
         </form>
+    );
+}
+
+/** Un campo propio con el control de su tipo y, si lo guardó la IA desde un chat, la marca «IA». */
+function DefinedField({ field, value, readOnly, byAi, error, onChange }: { field: ProfileField; value: string; readOnly: boolean; byAi: boolean; error?: string; onChange: (v: string) => void }) {
+    const { t } = useTranslation();
+    const id = `contact-field-${field.key}`;
+    const common = { id, 'aria-invalid': error ? true : undefined } as const;
+    const options = field.type === 'enum' ? [...(field.options ?? []), ...(value !== '' && !(field.options ?? []).includes(value) ? [value] : [])] : [];
+    return (
+        <div className="igr:space-y-1.5">
+            <div className="igr:flex igr:items-center igr:gap-2">
+                <Label htmlFor={id}>{field.label}</Label>
+                {byAi ? (
+                    <Badge variant="brand" title={t('contacts.data.byAiHelp')}>
+                        <Sparkles className="igr:size-3" aria-hidden />
+                        {t('contacts.data.byAi')}
+                    </Badge>
+                ) : null}
+            </div>
+            {field.type === 'bool' || field.type === 'enum' ? (
+                <Select {...common} value={value} disabled={readOnly} onChange={(e) => onChange(e.target.value)}>
+                    <option value="">{t('contacts.data.noValue')}</option>
+                    {field.type === 'bool' ? (
+                        <>
+                            <option value="true">{t('contacts.data.yes')}</option>
+                            <option value="false">{t('contacts.data.no')}</option>
+                        </>
+                    ) : (
+                        options.map((o) => (
+                            <option key={o} value={o}>
+                                {o}
+                            </option>
+                        ))
+                    )}
+                </Select>
+            ) : (
+                <Input
+                    {...common}
+                    type={field.type === 'date' ? 'date' : 'text'}
+                    inputMode={field.type === 'number' ? 'decimal' : undefined}
+                    maxLength={field.type === 'text' ? 120 : undefined}
+                    value={value}
+                    readOnly={readOnly}
+                    onChange={(e) => onChange(e.target.value)}
+                />
+            )}
+            <FieldError message={error} />
+        </div>
     );
 }

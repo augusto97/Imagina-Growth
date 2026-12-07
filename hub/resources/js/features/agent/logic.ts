@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import { PROFILE_KEYS, type ProfileKey } from './knowledge';
 import { sectionsPayload } from './procedures';
+import { normalizeOrganize, organizePayload } from './organize';
 import { normalizeReview, reviewPayload } from './reviewer';
 import {
     type AgentAttention,
@@ -66,6 +67,8 @@ export function settingsPayload(s: AgentSettings): SettingsPayload {
         skills: s.skills,
         // El revisor (0.22.0): solo si llegó (un hub de antes no lo conoce).
         ...(s.review ? { review: reviewPayload(normalizeReview(s.review, '')) } : {}),
+        // Ordenar el chat (0.24.0): solo si llegó.
+        ...(s.organize ? { organize: organizePayload(normalizeOrganize(s.organize)) } : {}),
         follow_up: s.follow_up,
         learning: s.learning,
         discount_rules: s.discount_rules.enabled
@@ -214,7 +217,7 @@ export type ReviewPart = (typeof REVIEW_PARTS)[number];
 export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones', 'procedimientos'] as const;
 export type KnowPart = (typeof KNOW_PARTS)[number];
 /** «Cómo atiende»: desde la 0.22.0, también las acciones propias (las llamadas a los sistemas del negocio). */
-export const ATTEND_PARTS = ['personalidad', 'horario', 'avisos', 'habilidades', 'acciones', 'seguimiento'] as const;
+export const ATTEND_PARTS = ['personalidad', 'horario', 'avisos', 'habilidades', 'acciones', 'ordenar', 'seguimiento'] as const;
 export type AttendPart = (typeof ATTEND_PARTS)[number];
 /** «Pruébalo» (0.18.0): el chat en vivo y los casos de prueba. */
 export const TEST_PARTS = ['chat', 'casos'] as const;

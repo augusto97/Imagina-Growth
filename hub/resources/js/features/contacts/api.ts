@@ -3,6 +3,7 @@ import { wsPath } from '@/api/queries';
 import type { Paginated } from '@/api/types';
 import { ApiError, api, ensureCsrf, toApiError } from '@/lib/api';
 import type { Relationship } from './relationship';
+import type { ProfileField } from './fields';
 
 /* Perfil 360, lista e importación de contactos (modulos.md M03). Formas de hub/app/Domain/Contacts. */
 
@@ -101,6 +102,10 @@ export interface ContactProfile {
     lifecycle_stage: string | null;
     tags: string[];
     custom_attributes: Record<string, unknown>;
+    /** Los campos propios del negocio (0.24.0): nombre, tipo y opciones; un hub de antes no los manda. */
+    custom_fields?: ProfileField[];
+    /** Los campos cuyo valor guardó el agente con IA desde un chat (y sigue igual). */
+    ai_filled?: Record<string, { at: string | null; conversation: string | null }>;
     hdyhau: string | null;
     first_source: Touch | null;
     first_order_source: Touch | null;

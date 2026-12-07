@@ -208,9 +208,19 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'team_notified':
             return { key: `inbox.timeline.notified_${e.data.what === 'sale' || e.data.what === 'order_details' || e.data.what === 'callback' ? e.data.what : 'other'}`, values: {} };
         case 'status':
+            if (e.data.to === 'closed' && e.actor.kind === 'ai') {
+                // 0.24.0: la IA cierra el chat cuando cumplió su objetivo, con el motivo en sus palabras.
+                const why = (e.data.reason ?? '').trim();
+                return why !== '' ? { key: 'inbox.timeline.closedAiWhy', values: { why } } : { key: 'inbox.timeline.closedAi', values: {} };
+            }
             if (e.data.to === 'closed') return { key: 'inbox.timeline.closed', values: { name: who } };
             if (e.data.to === 'pending') return { key: 'inbox.timeline.pending', values: { name: who } };
             return null;
+        // Ordenar el chat (0.24.0): solo llegan las de la IA.
+        case 'label':
+            return e.data.labels ? { key: 'inbox.timeline.aiLabels', values: { list: e.data.labels } } : null;
+        case 'contact_field':
+            return e.data.fields ? { key: 'inbox.timeline.aiFields', values: { list: e.data.fields } } : null;
         // Acciones propias y revisor (0.22.0, aiReview.ts).
         case 'action':
             return actionEventLine(e);

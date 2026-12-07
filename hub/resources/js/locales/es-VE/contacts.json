@@ -1,7 +1,8 @@
 {
     "contacts": {
         "data": {
-            "region": "Estado"
+            "region": "Estado",
+            "fieldsHelp": "Lo que tu negocio quiere saber de cada persona, como la talla o el sector. El agente con IA llena los que le permitas cuando el cliente lo escribe en el chat."
         },
         "orders": {
             "cod": "Pago contra entrega"
@@ -27,6 +28,9 @@
             "bulk": {
                 "phonesPlaceholder": "0412 123 4567\n+58 414 987 6543"
             }
+        },
+        "fields": {
+            "empty": "Todavía no hay campos. Crea el primero, por ejemplo «Talla» o «Sector»."
         }
     }
 }

@@ -77,7 +77,11 @@
             "reschedule_appointment": "Cambiar una cita",
             "cancel_appointment": "Cancelar una cita",
             "get_qualification": "Preguntas para calificar",
-            "save_qualification_answer": "Guardar respuestas"
+            "save_qualification_answer": "Guardar respuestas",
+            "add_label": "Poner una etiqueta",
+            "save_contact_field": "Guardar un dato del contacto",
+            "add_note": "Dejar una nota",
+            "close_conversation": "Cerrar el chat"
         },
         "days": {
             "1": "Lun",
@@ -727,7 +731,8 @@
                     "avisos": "Avisos y traspasos",
                     "habilidades": "Habilidades",
                     "seguimiento": "Seguimiento",
-                    "acciones": "Acciones"
+                    "acciones": "Acciones",
+                    "ordenar": "Ordenar el chat"
                 },
                 "probar": {
                     "label": "Qué probar",
@@ -1546,7 +1551,8 @@
                 "skills": "Habilidades",
                 "follow_up": "Seguimiento",
                 "discount_rules": "Descuentos",
-                "max_steps": "Pasos por respuesta"
+                "max_steps": "Pasos por respuesta",
+                "organize": "Ordenar el chat"
             },
             "unsaved": "Tienes cambios sin guardar.",
             "saveDraft": "Guardar",
@@ -2475,6 +2481,81 @@
                     "score": "Nota",
                     "sales": "Ventas"
                 }
+            }
+        },
+        "organize": {
+            "title": "Ordenar el chat",
+            "help": "Cuando atiende solo, el agente deja cada chat ordenado para tu equipo: pone etiquetas de tu lista, guarda en la ficha del contacto lo que el cliente escribió, deja notas internas y cierra el chat cuando cumplió su objetivo. Vale para todos tus agentes.",
+            "autoOnly": "Solo lo hace cuando responde solo. Cuando sugiere respuestas o hace un seguimiento, no toca el chat. En «Pruébalo» te dice lo que habría hecho sin aplicarlo.",
+            "assistOnly": "Ahora el agente solo sugiere respuestas: así no ordena nada. Ponlo a responder solo para que use esto.",
+            "labels": {
+                "title": "Poner etiquetas",
+                "help": "Escribe las etiquetas que puede poner y cuándo usar cada una. Nunca crea otras ni quita las que puso tu equipo.",
+                "enabled": "Que ponga etiquetas",
+                "name": "Etiqueta",
+                "namePlaceholder": "Mayorista",
+                "when": "Cuándo ponerla",
+                "whenPlaceholder": "Cuando pregunta por precios al por mayor o compra más de 12 unidades",
+                "remove": "Quitar la etiqueta {{name}}",
+                "add": "Agregar etiqueta",
+                "note": "Hasta {{max}} etiquetas. Un chat tiene como mucho 10."
+            },
+            "fields": {
+                "title": "Llenar datos del contacto",
+                "help": "Cuando el cliente dice su talla, su barrio u otro dato que te interesa, el agente lo guarda en su ficha con sus palabras.",
+                "enabled": "Que llene los datos del contacto",
+                "list": "Los que puede llenar",
+                "none": "Ningún campo está marcado para la IA. En «Administrar campos» crea los que quieres y prende «La IA puede llenarlo».",
+                "rules": "Solo guarda lo que el cliente escribió (nunca lo adivina), no guarda correos ni teléfonos, no llena los campos delicados y nunca cambia lo que puso una persona de tu equipo.",
+                "manage": "Administrar campos"
+            },
+            "notes": {
+                "title": "Dejar notas para tu equipo",
+                "help": "Una nota interna en el chat, que el cliente no ve. Sirve para que quien siga la conversación sepa lo importante sin leer todo.",
+                "enabled": "Que deje notas internas",
+                "when": "Cuándo dejar una nota (opcional)",
+                "whenPlaceholder": "Cuando el cliente pide algo especial para su pedido o cuenta un problema",
+                "whenHelp": "Si lo dejas vacío, deja una nota solo cuando hay algo que tu equipo debe saber."
+            },
+            "close": {
+                "title": "Cerrar el chat",
+                "help": "Cuando la conversación cumplió su objetivo y el cliente se despidió, el agente cierra el chat para que tu bandeja quede limpia.",
+                "enabled": "Que cierre el chat cuando termine",
+                "when": "Cuál es el objetivo (opcional)",
+                "whenPlaceholder": "Cuando el cliente ya tiene el enlace de pago o resolvió su duda y se despidió",
+                "whenHelp": "Si lo dejas vacío, cierra cuando resolvió lo que el cliente pidió y se despidió.",
+                "reopens": "Si el cliente vuelve a escribir, el chat se abre solo.",
+                "notWhen": "No lo cierra si pasó el chat a tu equipo, si alguien de tu equipo lo atiende o si espera que el cliente elija una opción."
+            },
+            "problems": {
+                "noLabels": "Escribe al menos una etiqueta que pueda poner la IA.",
+                "tooMany": "Máximo {{max}} etiquetas.",
+                "required": "Escribe el nombre de la etiqueta.",
+                "tooLong": "Máximo {{max}} letras.",
+                "repeated": "Esta etiqueta ya está en la lista."
+            },
+            "sandboxTitle": "Así habría ordenado el chat (en la prueba no se aplica)",
+            "ops": {
+                "labels": "Etiquetas: {{list}}",
+                "field": "{{name}}: {{value}}",
+                "fieldNoValue": "Guardó «{{name}}» en la ficha",
+                "note": "Nota para el equipo: {{text}}",
+                "noteNoText": "Dejó una nota para el equipo",
+                "close": "Cerraría el chat: {{reason}}",
+                "closeNoReason": "Cerraría el chat",
+                "closeSkipped": "No cerraría el chat: {{why}}",
+                "skipped": {
+                    "not_replied": "la respuesta no salió o pasó el chat a tu equipo",
+                    "waiting_choice": "espera que el cliente elija una opción",
+                    "already_closed": "ya estaba cerrado",
+                    "not_ai": "lo atiende alguien de tu equipo"
+                },
+                "yes": "Sí",
+                "no": "No"
+            },
+            "change": {
+                "on": "Prendido",
+                "off": "Apagado"
             }
         }
     }

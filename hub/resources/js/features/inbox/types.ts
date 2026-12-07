@@ -299,7 +299,21 @@ export interface SuggestionSource {
 export interface ChatEvent {
     id: number;
     /** `team_notified` (0.14.0): la IA le avisó al equipo que el cliente concretó algo, sin soltar el chat. */
-    kind: 'handoff' | 'ai_mode' | 'assigned' | 'unassigned' | 'status' | 'team_notified' | 'action' | 'review_requested' | 'agent_routed' | 'agent_transferred' | 'agent_changed';
+    kind:
+        | 'handoff'
+        | 'ai_mode'
+        | 'assigned'
+        | 'unassigned'
+        | 'status'
+        | 'team_notified'
+        | 'action'
+        | 'review_requested'
+        | 'agent_routed'
+        | 'agent_transferred'
+        | 'agent_changed'
+        // Ordenar el chat (0.24.0): las etiquetas y los datos del contacto que puso la IA (lo de una persona no llega).
+        | 'label'
+        | 'contact_field';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -319,6 +333,9 @@ export interface ChatEvent {
         kind?: string;
         error?: string | null;
         topic?: string;
+        /** 0.24.0: las etiquetas que puso la IA (`label`) y los nombres de los datos que guardó (`contact_field`), separados por coma. */
+        labels?: string;
+        fields?: string;
         title?: string | null;
         /** Varios agentes (0.23.0): `agent_routed` {to, rule, topic}, `agent_transferred` {from, to, reason}, `agent_changed` {from, to}. */
         from?: string | null;

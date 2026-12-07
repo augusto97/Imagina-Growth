@@ -24,6 +24,11 @@
                     }
                 }
             }
+        },
+        "organize": {
+            "fields": {
+                "help": "Cuando el cliente dice su talla, su colonia u otro dato que te interesa, el agente lo guarda en su ficha con sus palabras."
+            }
         }
     }
 }

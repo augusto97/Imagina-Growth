@@ -129,6 +129,14 @@ saber dónde quedó cada cosa.
   [agent_tests] dicen qué escribe el cliente y qué debe y no debe hacer el agente: se corren contra el borrador y lo
   publicado, y con «Probar siempre antes de publicar» te avisa si un cambio rompe algo que funcionaba. En «Historial»
   [agent_history] ves cada versión publicada, vuelves a una anterior o deshaces la última durante 15 minutos.
+  En «Cómo atiende» → «Ordenar el chat» [agent_organize] eliges qué deja ordenado el agente cuando responde solo
+  (todo apagado de fábrica): poner etiquetas de tu lista (cada una con cuándo ponerla), guardar datos del contacto en
+  los campos que marcaste «La IA puede llenarlo», dejar una nota interna para tu equipo y cerrar el chat cuando cumplió
+  su objetivo (dices cuándo). Solo usa las etiquetas y campos que existen; un dato sale tal cual de lo que escribió el
+  cliente, nunca pisa lo que guardó una persona y el perfil lo marca «IA». Si el cliente vuelve a escribir, el chat se
+  abre solo. La historia del chat dice qué hizo la IA y «Pruébalo» muestra lo que habría hecho sin tocar nada. Los
+  campos del contacto (talla, barrio, fecha del evento…) se crean y cambian en el perfil de una persona [contacts] →
+  «Datos» → «Campos del contacto» → «Administrar campos».
   La bandeja tiene atajos (J y K para moverte, R responder, N nota, A asignármelo, T tomar, I devolver a la IA, S en
   espera, E cerrar, ⌘J sugerir con IA; «?» los muestra) y ⌘K muestra primero las acciones del chat abierto. Cerrar,
   asignar y devolver a la IA no piden confirmación: el aviso trae «Deshacer» por 5 segundos. Ves quién más tiene abierto

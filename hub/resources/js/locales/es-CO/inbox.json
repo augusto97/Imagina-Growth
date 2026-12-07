@@ -559,7 +559,11 @@
             "agentRoutedRule": "Lo atiende {{to}} por la regla {{rule}}",
             "agentTransferred": "{{from}} le pasó el chat a {{to}}",
             "agentTransferredWhy": "{{from}} le pasó el chat a {{to}}: {{why}}",
-            "agentChanged": "{{name}} cambió el agente: de {{from}} a {{to}}"
+            "agentChanged": "{{name}} cambió el agente: de {{from}} a {{to}}",
+            "closedAi": "La IA cerró el chat: cumplió su objetivo",
+            "closedAiWhy": "La IA cerró el chat: {{why}}",
+            "aiLabels": "La IA puso las etiquetas: {{list}}",
+            "aiFields": "La IA guardó en la ficha: {{list}}"
         },
         "emoji": {
             "faces": "Caras",

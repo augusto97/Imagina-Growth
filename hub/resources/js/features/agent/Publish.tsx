@@ -13,6 +13,7 @@ import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { agentChangeText, type AgentLookup, MAIN_AGENT } from './agents';
+import { organizeChangeText } from './organize';
 import { useAgents } from './agentsApi';
 import { type DraftSummary } from './procedures';
 import { useAgentConfig, useDiscardConfig, usePublishConfig } from './proceduresApi';
@@ -223,8 +224,8 @@ export function ChangesDialog({ open, onOpenChange, onPublish, publishing, dirty
                                     <Badge variant={c.change === 'removed' ? 'destructive' : c.change === 'added' ? 'success' : 'warning'}>{t(`agent.publish.change.${c.change}`)}</Badge>
                                 </p>
                                 <div className="igr:mt-2 igr:grid igr:gap-2 igr:sm:grid-cols-2">
-                                    <ChangeSide label={t('agent.publish.before')} text={agentChangeText(t, c.kind, c.before, c.fields, lookup)} />
-                                    <ChangeSide label={t('agent.publish.after')} text={agentChangeText(t, c.kind, c.after, c.fields, lookup)} highlight />
+                                    <ChangeSide label={t('agent.publish.before')} text={c.kind === 'setting' && c.key === 'organize' ? organizeChangeText(t, c.before) : agentChangeText(t, c.kind, c.before, c.fields, lookup)} />
+                                    <ChangeSide label={t('agent.publish.after')} text={c.kind === 'setting' && c.key === 'organize' ? organizeChangeText(t, c.after) : agentChangeText(t, c.kind, c.after, c.fields, lookup)} highlight />
                                 </div>
                             </article>
                         ))}

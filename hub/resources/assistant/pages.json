@@ -28,6 +28,7 @@
     "agent_quality": "bandeja/agente?seccion=calidad",
     "agent_tests": "bandeja/agente?seccion=probar&parte=casos",
     "agent_history": "bandeja/agente?seccion=versiones",
+    "agent_organize": "bandeja/agente?seccion=atiende&parte=ordenar",
     "flows": "flujos",
     "flow_library": "flujos?tab=biblioteca",
     "campaigns": "campanas",

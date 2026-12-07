@@ -95,8 +95,28 @@ export interface AgentSettings {
     max_steps: number;
     /** La revisión de una persona en temas delicados (0.22.0, `reviewer.ts`); un hub de antes no la manda. */
     review?: ReviewSettings;
+    /** Lo que ordena en el chat (0.24.0, `organize.ts`): etiquetas, campos del contacto, notas y cerrar; un hub de antes no lo manda. */
+    organize?: OrganizeSettings;
     updated_at?: string | null;
 }
+
+/**
+ * Ordenar el chat (0.24.0, `ChatOrganizing` del hub): etiquetas de una lista con cuándo ponerlas, los campos del contacto
+ * que la IA puede llenar, una nota interna y cerrar cuando cumplió su objetivo. Todo apagado de fábrica.
+ */
+export interface OrganizeSettings {
+    labels: { enabled: boolean; list: { name: string; when: string }[] };
+    fields: { enabled: boolean };
+    notes: { enabled: boolean; when: string | null };
+    close: { enabled: boolean; when: string | null };
+}
+
+/** Lo que el agente ordenó (o habría ordenado en «Pruébalo») en un turno: `validation.organize`. */
+export type OrganizeOp =
+    | { kind: 'label'; label?: string; labels?: string[] }
+    | { kind: 'field'; key: string; label?: string; value?: string | number | boolean; result?: string }
+    | { kind: 'note'; text?: string }
+    | { kind: 'close'; reason?: string; skipped?: 'not_replied' | 'waiting_choice' | 'already_closed' | 'not_ai' };
 
 /** Lo que se guarda desde «Configurar»: sin los temas ni las políticas (son de la ficha, en «Lo que sabe»). */
 export type SettingsPayload = Omit<AgentSettings, 'scope' | 'policies' | 'updated_at'> & {
@@ -426,6 +446,8 @@ export interface SandboxResult {
     agent?: { key: string; name: string; avatar: string | null } | null;
     routed?: { rule: number | null; topic: string | null } | null;
     transfers?: { from: string; to: string; reason: string | null }[];
+    /** Lo que habría ordenado en el chat (0.24.0): etiquetas, campos, nota y cierre; en la prueba no se aplica. */
+    organize?: OrganizeOp[];
 }
 
 /** `AiFailureMessage::for` del hub. */

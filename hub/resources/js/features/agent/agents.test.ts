@@ -206,6 +206,7 @@ describe('el estudio con varios agentes', () => {
         expect(partScope('atiende', 'personalidad')).toBe('agent');
         expect(partScope('atiende', 'horario')).toBe('shared');
         expect(partScope('atiende', 'avisos')).toBe('shared');
+        expect(partScope('atiende', 'ordenar')).toBe('shared');
         expect(partScope('probar', 'chat')).toBe('agent');
         expect(partScope('probar', 'casos')).toBe('global');
         expect(partScope('revisar', null)).toBe('shared');

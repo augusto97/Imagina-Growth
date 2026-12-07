@@ -476,7 +476,8 @@ export function procedureAgentsText(t: TFunction, agents: readonly string[] | nu
 /**
  * Qué es cada parte del estudio cuando hay varios agentes: `agent` (cada agente tiene lo suyo: cómo habla,
  * instrucciones, procedimientos, lo que hace, seguimiento y la prueba), `shared` (lo comparten todos: lo que sabe, las
- * reglas aprendidas, el horario, los avisos y traspasos con la revisión de una persona, cómo aprende y «Por revisar») o
+ * reglas aprendidas, el horario, los avisos y traspasos con la revisión de una persona, ordenar el chat, cómo aprende y
+ * «Por revisar») o
  * `global` (del estudio entero: resumen, desempeño, historial, revisión y la lista de agentes).
  */
 export function partScope(section: string, part: string | null): 'agent' | 'shared' | 'global' {
@@ -484,7 +485,7 @@ export function partScope(section: string, part: string | null): 'agent' | 'shar
         case 'conocimiento':
             return part === 'instrucciones' || part === 'procedimientos' ? 'agent' : 'shared';
         case 'atiende':
-            return part === 'horario' || part === 'avisos' ? 'shared' : 'agent';
+            return part === 'horario' || part === 'avisos' || part === 'ordenar' ? 'shared' : 'agent';
         case 'probar':
             return part === 'casos' ? 'global' : 'agent';
         case 'revisar':

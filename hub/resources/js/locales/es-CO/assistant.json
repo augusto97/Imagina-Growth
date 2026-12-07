@@ -162,6 +162,7 @@
             "agent_quality": "Ver el desempeño del agente",
             "agent_tests": "Ir a los casos de prueba del agente",
             "agent_history": "Ver el historial de versiones del agente",
+            "agent_organize": "Elegir qué ordena el agente en el chat",
             "flow_library": "Ver la biblioteca de automatizaciones",
             "campaign_calendar": "Ver el calendario comercial",
             "copilot": "Ir al copiloto",

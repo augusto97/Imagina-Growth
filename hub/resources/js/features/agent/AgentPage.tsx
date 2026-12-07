@@ -84,6 +84,7 @@ import {
     VIEWER_SECTIONS,
 } from './logic';
 import { ActionsPart, SandboxActionNotes, useActionTools } from './Actions';
+import { OrganizePart, SandboxOrganizeNotes } from './Organize';
 import { ProceduresPart } from './Procedures';
 import { useProcedures } from './proceduresApi';
 import { PublishBar } from './Publish';
@@ -618,6 +619,7 @@ function SettingsStudio({
                                 </div>
                             ) : null}
                             {attendPart === 'acciones' && !forAgent ? <ActionsPart s={s} set={set} /> : null}
+                            {attendPart === 'ordenar' ? <OrganizePart s={s} set={set} errors={errors} /> : null}
                             {attendPart === 'seguimiento' && !forAgent ? <FollowUpSection s={s} set={set} /> : null}
                         </>
                     ) : null}
@@ -1044,6 +1046,7 @@ function SandboxCard({
                     </div>
                 ) : null}
                 {last ? <SandboxActionNotes last={last} /> : null}
+                {last ? <SandboxOrganizeNotes ops={last.organize} /> : null}
                 {last?.status === 'failed' && last.error ? <SandboxFailure failure={last.error} /> : null}
                 {last?.status === 'handoff' ? (
                     <Callout tone="warning" title={t('agent.sandbox.handoffTitle', { reason: reasonLabel(t, last.handoff_reason ?? '') })}>
