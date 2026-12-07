@@ -123,10 +123,13 @@ final class AgentRouting
             $parts[] = __('agents.rule.customer_'.$c['customer']);
         }
         if ($c['hours'] !== 'any') {
-            $parts[] = __('agents.rule.hours_'.$c['hours']);
+            $joined = $c['accounts'] !== [] || $c['channels'] !== [];
+            $parts[] = __('agents.rule.hours_'.$c['hours'].($joined ? '_joined' : ''));
         }
         if ($c['topic'] !== null) {
-            $parts[] = __('agents.rule.topic', ['topic' => self::topicLabel($c['topic'], $c['topic_text'])]);
+            $parts[] = $c['topic'] === 'custom'
+                ? __('agents.rule.topic', ['topic' => self::topicLabel($c['topic'], $c['topic_text'])])
+                : __('agents.rule.topic_'.$c['topic']);
         }
         $who = $names[$rule['agent']] ?? $rule['agent'];
 

@@ -51,7 +51,7 @@ final class AgentRoleTemplates
         foreach (self::KEYS as $key) {
             $reason = self::unavailable($key, $businessType);
             $out[] = ['role' => $key, 'name' => (string) __("agents.templates.{$key}.name"), 'avatar' => self::AVATARS[$key],
-                'description' => (string) __("agents.templates.{$key}.description"), 'available' => $reason === null,
+                'description' => self::text($key, 'description', $businessType), 'available' => $reason === null,
                 'reason' => $reason !== null ? (string) __('agents.unavailable.'.$reason) : null];
         }
 
@@ -76,7 +76,7 @@ final class AgentRoleTemplates
     public static function fields(string $key, string $businessType, string $workspaceId): array
     {
         $key = in_array($key, self::KEYS, true) ? $key : 'blank';
-        $sections = array_values(array_filter((array) __("agents.templates.{$key}.sections"), 'is_array'));
+        $sections = array_values(array_filter((array) self::text($key, 'sections', $businessType, true), 'is_array'));
         $skills = null;
         if (isset(self::SKILLS[$key])) {
             $on = self::SKILLS[$key];
@@ -93,18 +93,33 @@ final class AgentRoleTemplates
         $actions = $key === 'support'
             ? array_values(array_map('strval', AgentAction::query()->where('workspace_id', $workspaceId)->where('kind', 'read')->orderBy('created_at')->pluck('key')->all()))
             : null;
-        $when = trim((string) __("agents.templates.{$key}.transfer_when"));
+        $when = trim((string) self::text($key, 'transfer_when', $businessType));
 
         return [
             'role' => $key === 'blank' ? 'custom' : $key,
             'name' => (string) __("agents.templates.{$key}.name"),
             'avatar' => self::AVATARS[$key],
-            'description' => (string) __("agents.templates.{$key}.description"),
+            'description' => self::text($key, 'description', $businessType),
             'instruction_sections' => $sections !== [] ? AgentSettings::normalizeSections($sections) : null,
             'skills' => $skills,
             'actions' => $actions,
             'transfer' => ['enabled' => true, 'to' => null, 'when' => $when !== '' ? $when : null],
         ];
+    }
+
+    /**
+     * Un texto de la plantilla: el de servicios (`agents.templates.<clave>.services.<campo>`) si el negocio no tiene tienda
+     * y existe (Ventas y Soporte no hablan de pedidos ni envíos), si no el de siempre.
+     *
+     * @return ($list is true ? array<mixed> : string)
+     */
+    private static function text(string $key, string $field, string $businessType, bool $list = false): string|array
+    {
+        $services = "agents.templates.{$key}.services.{$field}";
+        $line = $businessType === 'services' && trans()->has($services) ? $services : "agents.templates.{$key}.{$field}";
+        $value = __($line);
+
+        return $list ? (array) $value : (string) $value;
     }
 
     /**

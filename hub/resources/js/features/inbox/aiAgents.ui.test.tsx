@@ -166,6 +166,8 @@ describe('la lista de chats', () => {
 
         expect(screen.getByRole('img', { name: 'Lo atiende Soporte' }).textContent).toBe('🧰');
         expect(screen.getByRole('img', { name: 'Lo atiende Cobranza' }).textContent).toBe('💳');
+        // El emoji del agente reemplaza al robot: no se ven los dos en la fila.
+        expect(screen.queryByRole('img', { name: 'El agente con IA responde esta conversación' })).toBeNull();
         await user.click(screen.getByRole('button', { name: /^Filtros/ }));
         const select = screen.getByRole('combobox', { name: 'Agente' });
         expect([...(select as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['Todos los agentes', '🤖 Sofía', '🧰 Soporte', '💳 Cobranza']);
@@ -179,6 +181,7 @@ describe('la lista de chats', () => {
         const data: ConversationList = { data: [summary({ ai_agent: null })], next_before: null, counts: { mine: 0, unassigned: 1, unread: 0 }, ai_agents: [] };
         render(wrap(<Pane data={data} />));
         expect(screen.queryByRole('img', { name: /Lo atiende/ })).toBeNull();
+        expect(screen.getByRole('img', { name: 'El agente con IA responde esta conversación' })).toBeTruthy();
         expect(screen.queryByRole('combobox', { name: 'Agente' })).toBeNull();
     });
 });

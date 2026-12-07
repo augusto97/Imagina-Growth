@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api';
 import i18n, { loadAllTexts } from '@/lib/i18n';
 import {
+    accountChannelTag,
     type AgentLookup,
     type AgentRow,
     agentBadge,
@@ -27,12 +28,14 @@ import {
     procedureAgentsText,
     procedureForAgent,
     resolvedShare,
+    roleLine,
     ruleAlways,
     ruleParts,
     rulePayload,
     ruleProblem,
     rulesSummary,
     ruleText,
+    templateTitle,
     sandboxAgentLines,
     selectedAgent,
     sharedSections,
@@ -106,7 +109,8 @@ describe('nombres y respuestas de la API', () => {
     });
 
     it('normalizeAgents deja todo en su forma y un hub sin la 0.23.0 se ve «sin agentes»', () => {
-        expect(normalizeAgents(undefined)).toEqual({ agents: [], routing: [], limits: { max: 0, used: 0, upgrade_plan: null }, templates: [], topics: [], accounts: [] });
+        expect(normalizeAgents(undefined)).toEqual({ agents: [], main_stats: null, routing: [], limits: { max: 0, used: 0, upgrade_plan: null }, templates: [], topics: [], accounts: [] });
+        expect(normalizeAgents({ main_stats_30d: { chats: 4, resolved: 3, revenue: '9000' } }).main_stats).toMatchObject({ chats: 4, resolved: 3, handoffs: 0, revenue: '9000', avg_score: null });
         const data = normalizeAgents({
             agents: [{ key: 'soporte', name: 'Soporte', role: 'otro', status: 'paused', own: { scope: 'Pedidos' } }, { name: 'sin clave' }],
             routing: [{ agent: 'soporte', conditions: { channels: ['whatsapp', 'fax'], topic: 'custom', topic_text: 'devoluciones' } }, { conditions: {} }],
@@ -252,11 +256,29 @@ describe('«A quién va cada chat»', () => {
     it('cuentas, anuncio, horario y un tema propio', () => {
         const c = { ...emptyConditions(), accounts: ['cha_1', 'cha_x'], source: 'ad' as const, hours: 'closed' as const, topic: 'custom' as const, topic_text: 'devoluciones' };
         expect(ruleText(t, { agent: 'soporte', conditions: c }, lookup)).toBe(
-            'Si llega a Ventas Bogotá o un número que ya no está y viene de un anuncio y llega fuera de tu horario y habla de devoluciones → 🧰 Soporte',
+            'Si llega a Ventas Bogotá o un número que ya no está y viene de un anuncio y fuera de tu horario y habla de devoluciones → 🧰 Soporte',
         );
         expect(rulesSummary(t, 'soporte', [{ agent: 'soporte', conditions: c }, { agent: 'cobranza', conditions: emptyConditions() }], lookup)).toEqual([
             'Ventas Bogotá o un número que ya no está · un anuncio · fuera de tu horario · devoluciones',
         ]);
+    });
+
+    it('el horario no repite «llega» después del canal, pero sí lo dice solo', () => {
+        const web = { ...emptyConditions(), channels: ['web'] as never, hours: 'closed' as const };
+        expect(ruleText(t, { agent: 'soporte', conditions: web }, lookup)).toBe('Si llega por Chat de la web y fuera de tu horario → 🧰 Soporte');
+        expect(ruleText(t, { agent: 'soporte', conditions: { ...emptyConditions(), hours: 'open' } }, lookup)).toBe('Si llega en tu horario → 🧰 Soporte');
+    });
+
+    it('la función bajo el nombre solo si dice algo, y la plantilla en blanco se llama «En blanco»', () => {
+        expect(roleLine(t, { name: 'Ventas', role: 'sales' })).toBeNull();
+        expect(roleLine(t, { name: ' ventas ', role: 'sales' })).toBeNull();
+        expect(roleLine(t, { name: 'Laura', role: 'sales' })).toBe('Ventas');
+        expect(templateTitle(t, { role: 'custom', name: 'Nuevo agente' })).toBe('En blanco');
+        expect(templateTitle(t, { role: 'support', name: 'Soporte' })).toBe('Soporte');
+        expect(templateTitle(t, { role: 'booking', name: '' })).toBe('Citas');
+        expect(accountChannelTag(t, { name: 'WhatsApp (demo)', channel: 'whatsapp' })).toBeNull();
+        expect(accountChannelTag(t, { name: 'Chat de la web · tusitio.co', channel: 'web' })).toBeNull();
+        expect(accountChannelTag(t, { name: 'Ventas Bogotá', channel: 'whatsapp' })).toBe('WhatsApp');
     });
 
     it('validación, forma al guardar y reglas que se saltan', () => {
@@ -279,8 +301,11 @@ describe('«A quién va cada chat»', () => {
     it('«Probar una situación» en palabras', () => {
         expect(simulateSummary(t, { agent: 'soporte', rule: 1, topic: 'order', confidence: 0.9, why: 'Pregunta por su envío.' }, lookup)).toEqual({
             title: 'Lo atendería 🧰 Soporte por la regla 2',
-            detail: 'Tema: un pedido que ya hizo · Pregunta por su envío.',
+            detail: 'Tema: un pedido que ya hizo',
         });
+        expect(simulateSummary(t, { agent: 'main', rule: null, topic: null, confidence: null, why: 'Se cumple la regla 1, pero Ventas no está atendiendo.' }, lookup).detail).toBe(
+            'Se cumple la regla 1, pero Ventas no está atendiendo.',
+        );
         expect(simulateSummary(t, { agent: 'main', rule: null, topic: null, confidence: null, why: null }, lookup)).toEqual({
             title: 'Lo atendería 🤖 Principal: ninguna regla se cumple',
             detail: null,

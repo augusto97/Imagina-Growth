@@ -2315,6 +2315,7 @@
                 "title": "Nuevo agente",
                 "help": "Empieza con una plantilla: trae su forma de hablar, sus instrucciones y las habilidades que necesita. Después lo ajustas.",
                 "none": "No hay plantillas disponibles.",
+                "blank": "En blanco",
                 "draft": "Queda en el borrador: no atiende a nadie hasta que publiques."
             },
             "transfer": {

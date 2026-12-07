@@ -13,6 +13,7 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import {
+    accountChannelTag,
     AGENT_LIMITS,
     agentBadge,
     agentLabel,
@@ -60,7 +61,8 @@ export function RuleSentence({ rule, lookup, className }: { rule: RoutingRule; l
                     {parts.map((p, i) => (
                         <Fragment key={p.key}>
                             {i > 0 ? t('agent.agents.rules.and') : null}
-                            {p.lead} <strong className="igr:font-semibold">{p.value}</strong>
+                            {p.lead ? `${p.lead} ` : null}
+                            <strong className="igr:font-semibold">{p.value}</strong>
                         </Fragment>
                     ))}
                 </>
@@ -98,11 +100,12 @@ export function RoutingCard({ data, lookup }: { data: AgentsResponse; lookup: Ag
                         const skipped = skippedRule(rule, data.agents);
                         const shadows = ruleAlways(rule.conditions) && i < rules.length - 1;
                         return (
-                            <li key={`${i}-${rule.agent}`} className="igr:flex igr:items-start igr:gap-3 igr:rounded-lg igr:border igr:bg-card igr:p-3">
+                            <li key={`${i}-${rule.agent}`} className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:rounded-lg igr:border igr:bg-card igr:p-3">
                                 <span className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-muted igr:text-xs igr:font-semibold igr:tabular-nums" aria-hidden>
                                     {i + 1}
                                 </span>
-                                <div className="igr:min-w-0 igr:flex-1">
+                                {/* En el celular los botones bajan a su propia línea y la frase se lee entera. */}
+                                <div className="igr:min-w-48 igr:flex-1">
                                     <RuleSentence rule={rule} lookup={lookup} />
                                     {skipped || shadows ? (
                                         <p className="igr:mt-1 igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:text-warning">
@@ -111,7 +114,7 @@ export function RoutingCard({ data, lookup }: { data: AgentsResponse; lookup: Ag
                                         </p>
                                     ) : null}
                                 </div>
-                                <div className="igr:flex igr:shrink-0 igr:items-center">
+                                <div className="igr:ml-auto igr:flex igr:shrink-0 igr:items-center">
                                     <Button type="button" size="icon" variant="ghost" aria-label={t('agent.agents.rules.up', { number: i + 1 })} disabled={i === 0 || save.isPending} onClick={() => store(moveItem(rules, i, -1))}>
                                         <ArrowUp aria-hidden />
                                     </Button>
@@ -280,14 +283,15 @@ export function RuleSheet({
                                             onChange={(e) => set({ accounts: e.target.checked ? [...c.accounts, a.id] : c.accounts.filter((x) => x !== a.id) })}
                                         />
                                         <span className="igr:min-w-0 igr:truncate">{a.name}</span>
-                                        <span className="igr:text-xs igr:text-muted-foreground">{t(`agent.page.channel.${a.channel}`, { defaultValue: a.channel })}</span>
+                                        {accountChannelTag(t, a) ? <span className="igr:shrink-0 igr:text-xs igr:text-muted-foreground">{accountChannelTag(t, a)}</span> : null}
                                     </label>
                                 ))}
                             </div>
                         </fieldset>
                     ) : null}
 
-                    <div className="igr:grid igr:gap-4 igr:sm:grid-cols-3">
+                    {/* Una por fila: en la hoja, tres columnas cortaban las opciones («Venga de don…»). */}
+                    <div className="igr:grid igr:gap-4">
                         <div>
                             <Label htmlFor="rule-source">{t('agent.agents.rules.fields.source')}</Label>
                             <Select id="rule-source" className="igr:mt-1.5 igr:w-full" value={c.source} onChange={(e) => set({ source: e.target.value as RoutingRule['conditions']['source'] })}>

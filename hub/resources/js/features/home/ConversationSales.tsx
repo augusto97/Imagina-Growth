@@ -5,6 +5,7 @@ import { HelpTip } from '@/components/ui/help-tip';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { agentSalesName } from './agentNames';
 import { agentSales, funnelSteps, moneyTrend, salesSplit, savedTime } from './api';
 import { Figure } from './Figure';
 import { monthName } from './greeting';
@@ -127,7 +128,7 @@ export function ConversationSales({ conversations, currency, services }: { conve
                                     <span aria-hidden className="igr:mr-1.5">
                                         {a.avatar || '🤖'}
                                     </span>
-                                    {a.key === 'main' ? t('home.sales.mainAgent', { name: a.name }) : a.name}
+                                    {agentSalesName(t, a)}
                                     <span className="igr:ml-1.5 igr:text-caption igr:text-muted-foreground">
                                         {t('home.sales.agentOrders', { count: a.orders, orders: formatNumber(a.orders, workspace.locale) })} · {a.pct} %
                                     </span>

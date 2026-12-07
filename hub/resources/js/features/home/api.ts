@@ -138,7 +138,8 @@ export function salesSplit(sales: Pick<HomeConversations['sales'], 'ai' | 'team'
 
 /**
  * «Por agente» (0.23.0): lo vendido por cada agente de IA, de más a menos, con su parte del total de los agentes. Solo
- * con más de un agente (con uno, la tarjeta es la de siempre); filas sin forma se ignoran.
+ * con más de un agente (con uno, la tarjeta es la de siempre) y cuando alguno vendió (todo en $ 0 no dice nada); filas
+ * sin forma se ignoran.
  */
 export function agentSales(sales: { agents?: unknown }): (AgentSales & { pct: number })[] {
     const list: unknown[] = Array.isArray(sales.agents) ? (sales.agents as unknown[]) : [];
@@ -151,6 +152,9 @@ export function agentSales(sales: { agents?: unknown }): (AgentSales & { pct: nu
         return [];
     }
     const total = rows.reduce((sum, a) => sum + Math.max(0, Number(a.revenue)), 0);
+    if (total <= 0 && !rows.some((a) => a.orders > 0)) {
+        return [];
+    }
     return rows
         .map((a) => ({ ...a, orders: Number.isFinite(a.orders) ? a.orders : 0, pct: total > 0 ? Math.round((Math.max(0, Number(a.revenue)) / total) * 100) : 0 }))
         .sort((a, b) => Number(b.revenue) - Number(a.revenue));

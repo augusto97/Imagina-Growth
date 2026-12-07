@@ -327,9 +327,12 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                         {c.contact?.name ?? t('inbox.unknownContact')}
                     </span>
                     {!personal && c.ai_hold === 'team' ? <Pause className="igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" role="img" aria-label={t('inbox.list.aiPaused')} /> : null}
+                    {/* Con varios agentes el emoji del agente ya dice que la IA atiende: sin el robot al lado. */}
                     {c.ai_mode !== 'off' && !personal ? (
                         c.ai_mode === 'auto' ? (
-                            <Bot className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('inbox.ai.autoLong')} />
+                            c.ai_agent ? null : (
+                                <Bot className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('inbox.ai.autoLong')} />
+                            )
                         ) : (
                             <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('inbox.ai.assistLong')} />
                         )

@@ -7,11 +7,14 @@ use App\Domain\Intelligence\Ai\Agent\Actions\EnforceAgentLimit;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentVersion;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentLimits;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentRouting;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /*
  * Varios agentes por función desde el estudio (0.23.0, docs/diseno/varios-agentes.md §3.7 y §4): crear desde una
@@ -32,11 +35,11 @@ beforeEach(function () {
         'policies' => [], 'handoff_rules' => AgentSettings::defaultHandoff(), 'discount_rules' => ['enabled' => false]]));
 });
 
-function maApiLimit(int $agents): void
+function maApiLimit(int $agents, string $plan = 'tienda_inicio'): void
 {
-    app()->instance(Entitlements::class, new class($agents) implements Entitlements
+    app()->instance(Entitlements::class, new class($agents, $plan) implements Entitlements
     {
-        public function __construct(private readonly int $agents) {}
+        public function __construct(private readonly int $agents, private readonly string $plan) {}
 
         public function allows(Workspace $workspace, string $module): bool
         {
@@ -50,7 +53,7 @@ function maApiLimit(int $agents): void
 
         public function planFor(Workspace $workspace): ?string
         {
-            return 'tienda_inicio';
+            return $this->plan;
         }
     });
 }
@@ -166,6 +169,44 @@ it('las reglas van al borrador, se validan y se prueban con una situación', fun
         ->and($simulate(['customer' => 'returning']))->toMatchArray(['agent' => 'mayoristas', 'rule' => 1]);
     // Lo publicado todavía no tiene reglas.
     expect($simulate(['source' => 'ad', 'view' => 'published'])['agent'])->toBe('main');
+});
+
+it('el plan que da más agentes cobra por lo mismo: a un negocio de servicios no se le ofrece uno de tienda', function () {
+    maApiLimit(2, 'tienda_crece');
+    expect(AgentLimits::upgradePlan($this->ws))->toBe('Tienda · Pro');
+    maApiLimit(0, 'servicios_inicio');
+    expect(AgentLimits::upgradePlan($this->ws))->toBe('Servicios · Pro');
+    // Servicios · Pro es el de más agentes para servicios: «Ver los planes», no «Pasar al plan Tienda · Pro».
+    maApiLimit(3, 'servicios_pro');
+    expect(AgentLimits::upgradePlan($this->ws))->toBeNull()
+        ->and(maApiList($this)['limits']['upgrade_plan'])->toBeNull();
+});
+
+it('sin tienda, Ventas y Soporte hablan de contratar y del servicio, no de pedidos ni envíos', function () {
+    DB::table('workspace_onboarding')->updateOrInsert(['workspace_id' => $this->ws->id], ['business_type' => 'services', 'created_at' => now(), 'updated_at' => now()]);
+    $templates = collect(maApiList($this)['templates'])->keyBy('role');
+    expect($templates['sales']['description'])->toContain('contratar')->not->toContain('enlace para pagar')
+        ->and($templates['support']['description'])->not->toContain('pedidos')->not->toContain('envíos')
+        ->and($templates['collections']['available'])->toBeFalse();
+    maApiCreate($this, 'support');
+    $support = ($this->in)(fn () => AgentProfile::query()->where('key', 'soporte')->firstOrFail());
+    expect(json_encode($support->instruction_sections, JSON_UNESCAPED_UNICODE))->not->toContain('pedido')
+        ->and($support->description)->toBe($templates['support']['description'])
+        ->and($support->transfer['when'] ?? null)->toContain('contratar');
+    // Con tienda, lo de siempre.
+    DB::table('workspace_onboarding')->where('workspace_id', $this->ws->id)->update(['business_type' => 'store']);
+    expect(collect(maApiList($this)['templates'])->keyBy('role')['support']['description'])->toContain('pedidos');
+});
+
+it('cada regla se lee bien en el historial y en «Probar una situación»: el tema con su verbo y sin repetir «llega»', function () {
+    $names = ['ventas' => 'Ventas', 'soporte' => 'Soporte'];
+    $rule = fn (array $c, string $agent = 'ventas') => AgentRouting::describe(['agent' => $agent, 'conditions' => $c], $names);
+    expect($rule(['topic' => 'purchase']))->toBe('Si quiere comprar o saber precios → Ventas')
+        ->and($rule(['channels' => ['web'], 'hours' => 'closed'], 'soporte'))->toBe('Si llega por chat de la web y fuera de tu horario → Soporte')
+        ->and($rule(['hours' => 'open']))->toBe('Si llega en tu horario → Ventas')
+        ->and($rule(['topic' => 'custom', 'topic_text' => 'devoluciones'], 'soporte'))->toBe('Si habla de devoluciones → Soporte')
+        ->and($rule(['customer' => 'returning', 'topic' => 'order'], 'soporte'))->toBe('Si es un cliente que ya compró y pregunta por un pedido que ya hizo → Soporte')
+        ->and(collect(AgentRouting::topics())->pluck('label')->all())->toBe(['comprar o saber precios', 'un pedido que ya hizo', 'una queja', 'pagos o cobros', 'una cita o reserva']);
 });
 
 it('el tope del plan: no deja sumar ni reanudar de más, dice el plan que da más y al bajar de plan pausa los más nuevos', function () {

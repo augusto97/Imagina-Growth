@@ -112,6 +112,8 @@ export interface RoutingAccount {
 
 export interface AgentsResponse {
     agents: AgentRow[];
+    /** Las cifras de 30 días del principal (las mismas que cada agente); null con un hub de antes. */
+    main_stats?: AgentStats | null;
     routing: RoutingRule[];
     limits: { max: number; used: number; upgrade_plan: string | null };
     templates: AgentTemplate[];
@@ -180,6 +182,20 @@ function ownOf(v: unknown): AgentOwn {
     };
 }
 
+/** Las cifras de 30 días de un agente, con 0 en lo que falte. */
+function statsOf(stats: Record<string, unknown>): AgentStats {
+    return {
+        chats: num(stats.chats),
+        resolved: num(stats.resolved),
+        handoffs: num(stats.handoffs),
+        transfers_out: num(stats.transfers_out),
+        transfers_in: num(stats.transfers_in),
+        avg_score: typeof stats.avg_score === 'number' ? stats.avg_score : null,
+        revenue: str(stats.revenue) ?? (typeof stats.revenue === 'number' ? String(stats.revenue) : '0'),
+        orders: num(stats.orders),
+    };
+}
+
 /** Una fila de agente con lo que falte en su valor por defecto (un hub de antes, o una respuesta a medias). */
 export function normalizeAgent(v: unknown): AgentRow | null {
     if (!isRecord(v) || typeof v.key !== 'string') return null;
@@ -202,16 +218,7 @@ export function normalizeAgent(v: unknown): AgentRow | null {
             when: str(transfer.when),
         },
         handoff_assignees: list<unknown>(v.handoff_assignees).filter((x): x is string => typeof x === 'string'),
-        stats_30d: {
-            chats: num(stats.chats),
-            resolved: num(stats.resolved),
-            handoffs: num(stats.handoffs),
-            transfers_out: num(stats.transfers_out),
-            transfers_in: num(stats.transfers_in),
-            avg_score: typeof stats.avg_score === 'number' ? stats.avg_score : null,
-            revenue: str(stats.revenue) ?? (typeof stats.revenue === 'number' ? String(stats.revenue) : '0'),
-            orders: num(stats.orders),
-        },
+        stats_30d: statsOf(stats),
     };
 }
 
@@ -248,6 +255,7 @@ export function normalizeAgents(data: unknown): AgentsResponse {
         .filter((a): a is AgentRow => a !== null);
     return {
         agents,
+        main_stats: isRecord(d.main_stats_30d) ? statsOf(d.main_stats_30d) : null,
         routing: list<unknown>(d.routing)
             .filter(isRecord)
             .filter((r) => typeof r.agent === 'string')
@@ -281,6 +289,24 @@ export function normalizeAgents(data: unknown): AgentsResponse {
 export function agentBadge(key: string | null | undefined, lookup: AgentLookup): AgentBadge {
     if (!key || key === MAIN_AGENT) return lookup.main;
     return lookup.agents.find((a) => a.key === key) ?? { key, name: key, avatar: null };
+}
+
+/** El canal junto al nombre de una cuenta en las reglas: nada si el nombre ya lo dice («Chat de la web · tusitio.co»). */
+export function accountChannelTag(t: TFunction, a: Pick<RoutingAccount, 'name' | 'channel'>): string | null {
+    const channel = t(`agent.page.channel.${a.channel}`, { defaultValue: a.channel });
+    return a.name.toLocaleLowerCase('es').includes(channel.toLocaleLowerCase('es')) ? null : channel;
+}
+
+/** La función bajo el nombre de un agente: nada si el nombre ya la dice («Ventas» no lleva «Ventas» debajo). */
+export function roleLine(t: TFunction, a: Pick<AgentRow, 'name' | 'role'>): string | null {
+    const role = t(`agent.agents.roles.${a.role}`);
+    return role.trim().toLocaleLowerCase('es') === a.name.trim().toLocaleLowerCase('es') ? null : role;
+}
+
+/** El título de una plantilla en «Nuevo agente»: la de en blanco se llama así, no «Nuevo agente» como el diálogo. */
+export function templateTitle(t: TFunction, tpl: Pick<AgentTemplate, 'role' | 'name'>): string {
+    if (tpl.role === 'custom') return t('agent.agents.templates.blank');
+    return tpl.name || t(`agent.agents.roles.${tpl.role}`);
 }
 
 /** «🧰 Soporte» (sin emoji, el robot). */
@@ -564,7 +590,11 @@ export function ruleParts(t: TFunction, c: RuleConditions, lookup: Pick<AgentLoo
     }
     if (c.source === 'ad') parts.push({ key: 'source', lead: t('agent.agents.rules.lead.source'), value: t('agent.agents.rules.value.ad') });
     if (c.customer !== 'any') parts.push({ key: 'customer', lead: t(`agent.agents.rules.lead.customer_${c.customer}`), value: t(`agent.agents.rules.value.customer_${c.customer}`) });
-    if (c.hours !== 'any') parts.push({ key: 'hours', lead: t('agent.agents.rules.lead.hours'), value: t(`agent.agents.rules.value.hours_${c.hours}`) });
+    // «Si llega por WhatsApp y fuera de tu horario»: después de «llega por…» no se repite «llega».
+    if (c.hours !== 'any') {
+        const after = parts.some((p) => p.key === 'channels' || p.key === 'accounts');
+        parts.push({ key: 'hours', lead: after ? '' : t('agent.agents.rules.lead.hours'), value: t(`agent.agents.rules.value.hours_${c.hours}`) });
+    }
     if (c.topic !== null) {
         const value = c.topic === 'custom' ? (c.topic_text ?? '').trim() || t('agent.agents.rules.value.topic_custom_empty') : t(`agent.agents.rules.value.topic_${c.topic}`);
         parts.push({ key: 'topic', lead: t(`agent.agents.rules.lead.topic_${c.topic}`), value });
@@ -577,7 +607,7 @@ export function ruleText(t: TFunction, rule: RoutingRule, lookup: AgentLookup): 
     const parts = ruleParts(t, rule.conditions, lookup);
     const agent = agentLabel(agentBadge(rule.agent, lookup));
     if (parts.length === 0) return t('agent.agents.rules.alwaysSentence', { agent });
-    return t('agent.agents.rules.sentence', { when: parts.map((p) => `${p.lead} ${p.value}`).join(t('agent.agents.rules.and')), agent });
+    return t('agent.agents.rules.sentence', { when: parts.map((p) => (p.lead ? `${p.lead} ${p.value}` : p.value)).join(t('agent.agents.rules.and')), agent });
 }
 
 /** Lo que atiende un agente según las reglas, corto para la lista: «WhatsApp de cobros · pagos o cobros». */
@@ -603,7 +633,8 @@ export function simulateSummary(t: TFunction, r: SimulateResult, lookup: AgentLo
     const title = r.rule === null ? t('agent.agents.simulate.noRule', { agent }) : t('agent.agents.simulate.byRule', { agent, number: r.rule + 1 });
     const parts: string[] = [];
     if (r.topic) parts.push(t('agent.agents.simulate.topic', { topic: topicName(t, r.topic) }));
-    if (r.why) parts.push(r.why);
+    // Con una regla, el porqué del hub («Se cumple la regla 1: …») repite el título y la tarjeta de la regla.
+    if (r.why && r.rule === null) parts.push(r.why);
     return { title, detail: parts.length > 0 ? parts.join(' · ') : null };
 }
 

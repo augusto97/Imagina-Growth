@@ -52,7 +52,7 @@ const conversations = (patch: Partial<HomeConversations> = {}): HomeConversation
         top: [
             { id: 'cnv_1', name: 'Laura Pérez', channel: 'whatsapp', since: '2026-12-06T13:00:00Z', handoff: true },
             { id: 'cnv_2', name: 'Carlos Ruiz', channel: 'whatsapp', since: '2026-12-06T14:00:00Z', handoff: false },
-            { id: 'cnv_3', name: 'Marta Díaz', channel: 'instagram', since: '2026-12-06T14:30:00Z', handoff: false },
+            { id: 'cnv_3', name: 'Marta Díaz', channel: 'web', since: '2026-12-06T14:30:00Z', handoff: false },
         ],
     },
     today: { attended: 18, resolved_alone: 12, replies: 40 },
@@ -238,6 +238,8 @@ describe('el Inicio (enfoque v3 §4)', () => {
 
         // Quién espera, con «Atender» al chat (la que pasó la IA va marcada).
         expect(screen.getByRole('link', { name: 'Atender: Laura Pérez' })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_1');
+        // El chat de la web se nombra como en la bandeja, no con la clave técnica «web».
+        expect(screen.getByText(/^Chat de la web/)).toBeTruthy();
         expect(screen.getByText('Te la pasó la IA')).toBeInTheDocument();
 
         // Ventas desde conversaciones con la IA frente al equipo y el tiempo ahorrado con su supuesto.

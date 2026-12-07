@@ -222,13 +222,19 @@ describe('la sección «Agentes»', () => {
     });
 
     it('con agentes: la lista con sus cifras y pausar con «Deshacer»', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(agentsResponse({ agents: [row()], limits: { max: 2, used: 1, upgrade_plan: null } }));
+        vi.spyOn(api, 'get').mockResolvedValue({
+            ...agentsResponse({ agents: [row()], limits: { max: 2, used: 1, upgrade_plan: null } }),
+            main_stats_30d: { chats: 8, resolved: 4, handoffs: 1, transfers_out: 0, transfers_in: 0, avg_score: null, revenue: '0', orders: 0 },
+        });
         const post = vi.spyOn(api, 'post').mockResolvedValue({ ok: true });
         const user = userEvent.setup();
         render(wrap(<AgentsSection lookup={lookup} onConfigure={vi.fn()} />));
 
         expect(await screen.findByText('1 de 2 agentes además del principal')).toBeTruthy();
         expect(screen.getByText(/^75\s?%$/)).toBeTruthy();
+        // La tarjeta del principal también dice cómo le fue.
+        expect(screen.getByText(/^50\s?%$/)).toBeTruthy();
+        expect(screen.getAllByRole('definition').map((d) => d.textContent)).toContain('8');
         expect(screen.getByText('$ 420.000')).toBeTruthy();
         await user.click(screen.getByRole('button', { name: 'Pausar' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/agents/soporte/pause'));
@@ -299,7 +305,7 @@ describe('«A quién va cada chat»', () => {
 
     it('«Probar una situación» dice qué agente lo atendería y por qué regla', async () => {
         const rules = [{ agent: 'cobranza', conditions: { ...emptyConditions(), topic: 'payment' as const } }];
-        const post = vi.spyOn(api, 'post').mockResolvedValue({ agent: 'cobranza', rule: 0, topic: 'payment', confidence: 0.92, why: 'Pregunta cómo pagar la cuota.' });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ agent: 'cobranza', rule: 0, topic: 'payment', confidence: 0.92, why: 'Se cumple la regla 1: Si habla de pagos o cobros → Cobranza.' });
         const user = userEvent.setup();
         render(wrap(<RoutingCard data={{ ...data, routing: rules }} lookup={fullLookup} />));
 
@@ -321,7 +327,9 @@ describe('«A quién va cada chat»', () => {
             }),
         );
         expect(await within(dialog).findByText('Lo atendería 💳 Cobranza por la regla 1')).toBeTruthy();
-        expect(within(dialog).getByText('Tema: pagos o cobros · Pregunta cómo pagar la cuota.')).toBeTruthy();
+        // El porqué del hub repite la regla que ya se ve debajo: solo el tema.
+        expect(within(dialog).getByText('Tema: pagos o cobros')).toBeTruthy();
+        expect(within(dialog).queryByText(/Se cumple la regla/)).toBeNull();
         expect(within(dialog).getByText('Regla 1')).toBeTruthy();
     });
 });

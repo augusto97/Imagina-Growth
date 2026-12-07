@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import i18n, { loadAllTexts } from '@/lib/i18n';
+import { agentSalesName } from '@/features/home/agentNames';
 import { agentSales } from '@/features/home/api';
 import { agentNames, inboxAgentLabel, inboxAgentName, inboxAgentOptions } from './aiAgents';
 import { listQuery } from './api';
@@ -92,5 +93,20 @@ describe('Inicio: ventas por agente', () => {
             ['soporte', 75],
             ['main', 25],
         ]);
+    });
+
+    it('sin ventas de ningún agente no muestra la lista en $ 0', () => {
+        const none = [
+            { key: 'main', name: 'Principal', avatar: null, revenue: '0.00', orders: 0 },
+            { key: 'soporte', name: 'Soporte', avatar: '🧰', revenue: '0.00', orders: 0 },
+        ];
+        expect(agentSales({ agents: none })).toEqual([]);
+    });
+
+    it('el principal sin nombre propio no se llama «Principal (principal)»', () => {
+        const t = i18n.getFixedT('es-CO');
+        expect(agentSalesName(t, { key: 'main', name: 'Principal' })).toBe('Principal');
+        expect(agentSalesName(t, { key: 'main', name: 'Sofía' })).toBe('Sofía (principal)');
+        expect(agentSalesName(t, { key: 'soporte', name: 'Soporte' })).toBe('Soporte');
     });
 });

@@ -49,7 +49,9 @@ final class AgentLimits
     }
 
     /**
-     * El plan público más barato que da más agentes que el actual (null si no hay o ya tiene el techo).
+     * El plan público más barato que da más agentes que el actual y cobra por lo mismo (pedidos o contactos, la misma
+     * regla de `WorkspaceFeatures::upgradePlans`): a un negocio de servicios no se le ofrece un plan de tienda. Null si
+     * no hay (el estudio dice «Ver los planes») o si ya tiene el techo.
      */
     public static function upgradePlan(Workspace $workspace): ?string
     {
@@ -57,7 +59,12 @@ final class AgentLimits
         if ($current >= self::ceiling()) {
             return null;
         }
-        foreach (Plan::query()->where('public', true)->whereNull('archived_at')->orderBy('price_usd')->get(['name', 'limits']) as $plan) {
+        $planId = app(Entitlements::class)->planFor($workspace);
+        $metric = $planId === null ? null : Plan::query()->whereKey($planId)->value('metric');
+        foreach (Plan::query()->where('public', true)->whereNull('archived_at')->orderBy('price_usd')->get(['name', 'metric', 'limits']) as $plan) {
+            if (is_string($metric) && $metric !== '' && (string) $plan->metric !== $metric) {
+                continue;
+            }
             $limits = (array) ($plan->limits ?? []);
             $agents = array_key_exists('ai_agents', $limits) ? (int) $limits['ai_agents'] : self::ceiling();
             if ($agents > $current) {

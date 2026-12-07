@@ -23,6 +23,7 @@ import {
     AGENT_LIMITS,
     type AgentLookup,
     type AgentRow,
+    type AgentStats,
     agentLabel,
     type AgentsResponse,
     agentState,
@@ -33,7 +34,9 @@ import {
     MAIN_AGENT,
     moveItem,
     resolvedShare,
+    roleLine,
     rulesSummary,
+    templateTitle,
     transferTargets,
 } from './agents';
 import { useAgents, useAgentStatus, useCreateAgent, useDeleteAgent, useReorderAgents, useTeamForHandoff, useUpdateAgent } from './agentsApi';
@@ -156,6 +159,7 @@ function AgentsList({ data, lookup, onConfigure }: { data: AgentsResponse; looku
                                 <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('agent.agents.mainHelp')}</p>
                             </div>
                         </div>
+                        {data.main_stats ? <Stats stats={data.main_stats} /> : null}
                         <div className="igr:mt-auto igr:flex igr:flex-wrap igr:gap-2">
                             <Button type="button" size="sm" variant="outline" onClick={() => onConfigure(MAIN_AGENT)}>
                                 <Settings2 aria-hidden />
@@ -167,7 +171,6 @@ function AgentsList({ data, lookup, onConfigure }: { data: AgentsResponse; looku
                 {data.agents.map((a, i) => {
                     const state = agentState(a);
                     const summary = rulesSummary(t, a.key, data.routing, lookup);
-                    const share = resolvedShare(a.stats_30d);
                     const busy = (status.isPending && status.variables.key === a.key) || reorder.isPending;
                     return (
                         <li key={a.key}>
@@ -179,7 +182,8 @@ function AgentsList({ data, lookup, onConfigure }: { data: AgentsResponse; looku
                                             <span className="igr:min-w-0 igr:break-words">{a.name}</span>
                                             <Badge variant={STATE_BADGE[state]}>{t(`agent.agents.state.${state}`)}</Badge>
                                         </h3>
-                                        <p className="igr:text-xs igr:text-muted-foreground">{t(`agent.agents.roles.${a.role}`)}</p>
+                                        {/* La función, solo si el nombre no la dice ya («Ventas» · Ventas sobra). */}
+                                        {roleLine(t, a) ? <p className="igr:text-xs igr:text-muted-foreground">{roleLine(t, a)}</p> : null}
                                         {a.description ? <p className="igr:mt-1 igr:line-clamp-2 igr:text-support igr:text-muted-foreground">{a.description}</p> : null}
                                     </div>
                                     <div className="igr:flex igr:shrink-0">
@@ -202,11 +206,7 @@ function AgentsList({ data, lookup, onConfigure }: { data: AgentsResponse; looku
                                     <span className="igr:font-medium">{t('agent.agents.attends')}</span>{' '}
                                     {summary.length > 0 ? summary.join(' · ') : <span className="igr:text-muted-foreground">{t('agent.agents.noRules')}</span>}
                                 </p>
-                                <dl className="igr:grid igr:grid-cols-3 igr:gap-2 igr:rounded-lg igr:bg-muted/40 igr:p-2.5 igr:text-center" aria-label={t('agent.agents.statsLabel')}>
-                                    <Stat label={t('agent.agents.stats.chats')} value={formatNumber(a.stats_30d.chats, workspace.locale)} />
-                                    <Stat label={t('agent.agents.stats.resolved')} value={share === null ? '—' : formatPercent(share, workspace.locale)} />
-                                    <Stat label={t('agent.agents.stats.sales')} value={formatMoney(a.stats_30d.revenue, workspace.currency, workspace.locale)} />
-                                </dl>
+                                <Stats stats={a.stats_30d} />
                                 <div className="igr:mt-auto igr:flex igr:flex-wrap igr:gap-2">
                                     <Button type="button" size="sm" variant="outline" onClick={() => onConfigure(a.key)} disabled={state === 'deleting'}>
                                         <Settings2 aria-hidden />
@@ -264,6 +264,20 @@ function AgentAvatar({ avatar }: { avatar: string | null }) {
         <span className="igr:flex igr:size-10 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-xl igr:bg-brand-soft igr:text-xl" aria-hidden>
             {avatar?.trim() || '🤖'}
         </span>
+    );
+}
+
+/** Las cifras de 30 días de un agente (el principal incluido): chats, resueltos sin tu equipo y ventas. */
+function Stats({ stats }: { stats: AgentStats }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const share = resolvedShare(stats);
+    return (
+        <dl className="igr:grid igr:grid-cols-3 igr:gap-2 igr:rounded-lg igr:bg-muted/40 igr:p-2.5 igr:text-center" aria-label={t('agent.agents.statsLabel')}>
+            <Stat label={t('agent.agents.stats.chats')} value={formatNumber(stats.chats, workspace.locale)} />
+            <Stat label={t('agent.agents.stats.resolved')} value={share === null ? '—' : formatPercent(share, workspace.locale)} />
+            <Stat label={t('agent.agents.stats.sales')} value={formatMoney(stats.revenue, workspace.currency, workspace.locale)} />
+        </dl>
     );
 }
 
@@ -342,7 +356,7 @@ function TemplatesDialog({ open, onOpenChange, data, onCreated }: { open: boolea
                                     {tpl.avatar ?? '🤖'}
                                 </span>
                                 <span className="igr:min-w-0">
-                                    <span className="igr:block igr:text-support igr:font-semibold">{tpl.name || t(`agent.agents.roles.${tpl.role}`)}</span>
+                                    <span className="igr:block igr:text-support igr:font-semibold">{templateTitle(t, tpl)}</span>
                                     {tpl.description ? <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{tpl.description}</span> : null}
                                     {!tpl.available && tpl.reason ? <span className="igr:mt-1 igr:block igr:text-xs igr:font-medium igr:text-warning">{tpl.reason}</span> : null}
                                 </span>
@@ -351,7 +365,7 @@ function TemplatesDialog({ open, onOpenChange, data, onCreated }: { open: boolea
                     ))}
                 </ul>
                 {data.templates.length === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('agent.agents.templates.none')}</p> : null}
-                <p className="igr:text-xs igr:text-muted-foreground">{t('agent.agents.templates.draft')}</p>
+                <p className="igr:pt-1 igr:text-xs igr:text-muted-foreground">{t('agent.agents.templates.draft')}</p>
             </DialogContent>
         </Dialog>
     );

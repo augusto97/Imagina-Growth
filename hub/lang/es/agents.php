@@ -13,12 +13,13 @@ return [
     // Lo que leen los demás agentes del principal para saber cuándo pasarle el chat.
     'main_description' => 'Atiende todo lo que no es de los demás agentes.',
 
+    // Los mismos nombres que el estudio (`agent.agents.rules.value.topic_*`): se leen después de «Si habla de».
     'topics' => [
-        'purchase' => 'quiere comprar o contratar',
-        'order' => 'su pedido o un envío',
-        'complaint' => 'un reclamo o una garantía',
+        'purchase' => 'comprar o saber precios',
+        'order' => 'un pedido que ya hizo',
+        'complaint' => 'una queja',
         'payment' => 'pagos o cobros',
-        'booking' => 'agendar o cambiar una cita',
+        'booking' => 'una cita o reserva',
         'custom' => 'un tema propio',
     ],
 
@@ -28,10 +29,19 @@ return [
         'channels' => 'llega por :list',
         'ad' => 'viene de un anuncio',
         'customer_new' => 'es un cliente nuevo',
-        'customer_returning' => 'ya es cliente',
-        'hours_open' => 'es en horario de atención',
-        'hours_closed' => 'es fuera del horario de atención',
+        'customer_returning' => 'es un cliente que ya compró',
+        'hours_open' => 'llega en tu horario',
+        'hours_closed' => 'llega fuera de tu horario',
+        // Después de «llega por…» no se repite «llega».
+        'hours_open_joined' => 'en tu horario',
+        'hours_closed_joined' => 'fuera de tu horario',
+        // Cada tema con su verbo, como en el estudio: «quiere comprar o saber precios», no «habla de quiere comprar».
         'topic' => 'habla de :topic',
+        'topic_purchase' => 'quiere comprar o saber precios',
+        'topic_order' => 'pregunta por un pedido que ya hizo',
+        'topic_complaint' => 'trae una queja',
+        'topic_payment' => 'habla de pagos o cobros',
+        'topic_booking' => 'pide una cita o reserva',
         'always' => 'Siempre',
         'if' => 'Si :conditions',
         'and' => 'y',
@@ -92,6 +102,14 @@ return [
             'sections' => [
                 ['key' => 'ventas', 'title' => 'Cómo vendes', 'body' => 'Tu trabajo es ayudar a comprar: entiende qué busca la persona, recomienda una o dos opciones con su precio y disponibilidad y propone el siguiente paso. No presiones: si duda, resuelve la duda y vuelve a proponer.'],
             ],
+            // Sin tienda: no hay carrito ni enlace para pagar; el siguiente paso es cotizar, agendar o hablar con el equipo.
+            'services' => [
+                'description' => 'Ayuda a elegir y contratar: responde precios, resuelve dudas y propone el siguiente paso (una cotización o una cita).',
+                'transfer_when' => 'Cuando la persona tiene un reclamo o quiere agendar, mover o cancelar una cita.',
+                'sections' => [
+                    ['key' => 'ventas', 'title' => 'Cómo vendes', 'body' => 'Tu trabajo es ayudar a contratar: entiende qué necesita la persona, recomienda el servicio que le sirve con su precio si lo sabes y propone el siguiente paso (una cotización, una cita o hablar con el equipo). No presiones: si duda, resuelve la duda y vuelve a proponer.'],
+                ],
+            ],
         ],
         'support' => [
             'name' => 'Soporte',
@@ -99,6 +117,13 @@ return [
             'transfer_when' => 'Cuando la persona quiere comprar algo nuevo o pagar algo pendiente.',
             'sections' => [
                 ['key' => 'soporte', 'title' => 'Cómo atiendes', 'body' => 'Tu trabajo es resolver: revisa el pedido antes de responder, explica en qué va y qué sigue, sin prometer fechas que no veas. Si la persona está molesta, reconoce el problema primero y después di qué vas a hacer.'],
+            ],
+            'services' => [
+                'description' => 'Resuelve las dudas de quienes ya son clientes sobre el servicio, cambios y garantías, y atiende los reclamos.',
+                'transfer_when' => 'Cuando la persona quiere contratar algo nuevo o agendar una cita.',
+                'sections' => [
+                    ['key' => 'soporte', 'title' => 'Cómo atiendes', 'body' => 'Tu trabajo es resolver: entiende qué pasó antes de responder, explica qué sigue y no prometas fechas que no sepas. Si la persona está molesta, reconoce el problema primero y después di qué vas a hacer o pásale el chat al equipo.'],
+                ],
             ],
         ],
         'collections' => [

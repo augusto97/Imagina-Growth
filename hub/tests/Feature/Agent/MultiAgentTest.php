@@ -308,8 +308,11 @@ it('un agente pasa el chat a otro: solo responde el nuevo, se presenta y el tras
         ->and($by['ventas']['transfers_out'])->toBe(1)->and($by['ventas']['chats'])->toBe(0)
         ->and($by['soporte']['chats'])->toBe(1)->and($by['soporte']['resolved'])->toBe(1)->and($by['soporte']['transfers_in'])->toBe(1)
         ->and($by['main']['chats'])->toBe(0);
-    $row = collect($this->actingAs($this->owner)->getJson("{$this->api}/agent/agents")->assertOk()->json('agents'))->firstWhere('key', 'soporte');
+    $list = $this->actingAs($this->owner)->getJson("{$this->api}/agent/agents")->assertOk();
+    $row = collect($list->json('agents'))->firstWhere('key', 'soporte');
     expect($row['stats_30d']['chats'])->toBe(1);
+    // El principal trae sus propias cifras para su tarjeta (no viene en la lista de agentes).
+    expect($list->json('main_stats_30d'))->toMatchArray(['chats' => 0, 'transfers_in' => 0])->not->toHaveKey('key');
 });
 
 it('el ping-pong entre agentes termina con una persona', function () {

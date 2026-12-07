@@ -61,6 +61,8 @@ final class AgentProfileController
 
         return response()->json([
             'agents' => array_map(fn (AgentProfile $a) => self::row($a, $stats), $agents),
+            // Las cifras del principal, como las de cada agente (la tarjeta del principal también las muestra).
+            'main_stats_30d' => $stats[AgentProfile::MAIN] ?? null,
             'routing' => AgentRouting::normalize($view->settings->getAttribute('routing')),
             'limits' => AgentLimits::summary($ws),
             'templates' => AgentRoleTemplates::all(StrategyContext::for($ws)->businessType()),
