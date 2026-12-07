@@ -77,6 +77,11 @@ export function servicesDrop(stages: ServicesResults['leads']['funnel']['stages'
     return worst === null ? null : { key: 'servicesDrop', values: { from: worst.from, to: worst.to, rate: fmt.percent(worst.rate, 0) } };
 }
 
+/** Solo la primera letra en minúscula: «Chats (WhatsApp, Messenger e Instagram)» no pierde las mayúsculas de las marcas. */
+function lowerFirst(label: string): string {
+    return label.charAt(0).toLocaleLowerCase('es') + label.slice(1);
+}
+
 /** Servicios: cuántos contactos llegaron, cuántos se ganaron y cuánto trajo la plataforma (y por dónde). */
 export function servicesNarrative(r: ServicesResults, fmt: Formatters): Conclusion[] {
     const out: Conclusion[] = [];
@@ -92,7 +97,7 @@ export function servicesNarrative(r: ServicesResults, fmt: Formatters): Conclusi
     const platform = Number(r.attribution.platform_value);
     if (platform > 0) {
         const top = [...r.attribution.groups].filter((g) => g.key !== 'other').sort((a, b) => Number(b.value) - Number(a.value))[0];
-        out.push(top ? { key: 'platformVia', values: { amount: fmt.money(platform), source: top.label.toLowerCase() } } : { key: 'platform', values: { amount: fmt.money(platform) } });
+        out.push(top ? { key: 'platformVia', values: { amount: fmt.money(platform), source: lowerFirst(top.label) } } : { key: 'platform', values: { amount: fmt.money(platform) } });
     }
     const drop = servicesDrop(r.leads.funnel.stages, fmt);
     if (drop) {

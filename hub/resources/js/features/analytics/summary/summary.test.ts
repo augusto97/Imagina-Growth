@@ -61,6 +61,10 @@ describe('Resumen de Resultados: la frase que lo explica', () => {
         const won = items[1];
         expect(t(`analytics.summary.say.${won?.key}`, { ...won?.values, context: 'health' })).toContain('paciente');
         expect(servicesDrop(results.leads.funnel.stages, fmt)?.values).toMatchObject({ from: 'Asistió', to: 'Paciente' });
+        expect(items[2]?.values).toMatchObject({ source: 'formularios' });
+        // Las marcas conservan sus mayúsculas: solo baja la primera letra.
+        const chats = { ...results, attribution: { platform_value: '1230000.00', groups: [{ key: 'chats', label: 'Chats (WhatsApp, Messenger e Instagram)', count: 1, value: '1230000.00' }] } };
+        expect(servicesNarrative(chats as unknown as ServicesResults, fmt)[2]?.values).toMatchObject({ source: 'chats (WhatsApp, Messenger e Instagram)' });
     });
 
     it('el nombre de una fuente de contactos usa el del servidor y si llega la clave cruda, el nuestro', () => {
