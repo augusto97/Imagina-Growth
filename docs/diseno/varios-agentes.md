@@ -258,8 +258,68 @@ Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, borrar, p
 
 ## 5. Lo que se decidió en el hub al implementar
 
-(Lo escribe quien implementa el hub: cada cambio frente a lo de arriba, con su motivo.)
+Precisiones del hub frente a lo de arriba (las secciones 1 a 4 son las que acordó la SPA):
+
+- **Prefijo `agp_`** (no `agt_`): `agt_` ya es el de los turnos (`AgentTurn`).
+- **El ciclo:** `conversations.ai_routed_at` dice que el agente ya se decidió en este ciclo. Cerrar, reabrir y el ciclo
+  nuevo de `OnInboundMessage` lo vacían; `ai_agent_id` se queda hasta que el ciclo nuevo decide (así la bandeja sigue
+  mostrando quién lo atendía). Cerrar también borra `ai_transfer`. `agent_routed` solo se guarda si lo atiende un agente
+  o si cambia (que el principal siga con un chat sin agente no deja eventos). Un chat con un agente que se pausó o se
+  borró vuelve al principal con su `agent_routed {to: main}`.
+- **El traspaso responde en el mismo candado:** en lugar de despachar otro `RunConversationAgent`, `SalesAgent` repite el
+  turno con el agente nuevo dentro del mismo candado del chat (sin carreras con otro mensaje y sin otra vuelta por la
+  cola). El turno que pasó queda `transferred` con `handoff_reason = agent:<clave>` y `validation.transfer {to,
+  reason}`; las herramientas que consultó cuentan como hechos para el agente siguiente. «Pruébalo» aplica los mismos
+  topes con lo que pasó en la prueba.
+- **El resumen no es un hecho:** no entra en los hechos de `ReplyGuard`; el contexto lo dice («un dato o una cifra vale
+  solo si lo dijo el cliente o salió de una herramienta»). La línea para presentarse va en el contexto del turno, no en
+  el system, para que el system siga estable por agente.
+- **El dinero por agente** va con el agente del **último turno que armó el carrito** (`ai_agent_turns.cart_id` →
+  `ai_agent_id`), no con `payload.ai_agent`: lo que suma la IA en `MoneyGenerated` ya sale de los carritos del agente, y
+  así la venta y su agente salen de la misma fila. Los turnos de antes de la 0.23.0 son del principal. La nota de
+  calidad guarda el agente del último turno calificado que no fue un traspaso.
+- **Al equipo:** `UpdateConversation::handoff(..., array $among = [], ?string $agent = null)` y el evento `handoff` suma
+  `agent` (sin él para el principal). `AssignConversation::auto($c, $among)` reparte entre las personas del grupo que
+  estén conectadas, con turnos propios del grupo; si ninguna, sigue con las reglas de la bandeja. Con la asignación
+  automática apagada en la bandeja tampoco reparte el grupo.
+- **El seguimiento** (0.10.0) lo escribe el agente del chat y no ofrece `transfer_to_agent`.
+- **Rutas de más:** `POST agent/agents/{key}/restore` devuelve uno que se borraba al publicar. Claves reservadas: `main`,
+  `route` (lo que pide «Pruébalo» para que decidan las reglas) y `order` (la ruta del orden).
+- **Validación:** una regla con tema propio sin descripción responde 422 en `rules.<n>.conditions.topic_text` (sin
+  descripción la regla quedaría sin tema y tomaría todos los chats). `avatar` acepta hasta 16 caracteres sin letras ni
+  números (un emoji con modificadores).
+- **Tema sin IA:** las frases claras dan confianza 0,7; el clasificador de siempre, la suya con 0,6 como mínimo.
+  `simulate` calcula el horario con el del negocio si no se pide uno y limpia correos y teléfonos del texto.
+- **Tope del plan:** las filas en total (activas y en pausa) tampoco pasan del techo `igr-ai.agents.max`. «Deshacer» y
+  «Volver a esta versión» traen los agentes que no caben en pausa. `EnforceAgentLimit` corre desde `AssignPlan` y
+  `SavePlan` y avisa con `agent.limit` (grupo conversaciones). Los planes de fábrica reciben `ai_agents` en la migración
+  desde `config/igr-plans.php`.
+- **La plantilla Soporte** sin tienda no propone la regla de pedidos; Ventas sin tienda no busca en el catálogo ni arma
+  carritos; Soporte solo trae las acciones de consulta.
 
 ## 6. Lo que asumió la SPA
 
-(Lo escribe quien implementa la SPA: lo que no estaba en este documento y cómo lo resolvió.)
+- **El agente elegido en el estudio** va en la dirección (`?agente=<clave>`) y se conserva al moverse entre secciones;
+  sin agentes además del principal el estudio es el de siempre (no hay selector). Desde «Agentes», «Configurar» abre
+  «Cómo atiende» con ese agente.
+- **Lo de otro agente se guarda con su propia barra** (`AgentSaveBar`), que sube si también hay cambios del principal
+  sin guardar. Lo heredado se ve con los valores del principal sin poder cambiarse y «Personalizar» lo copia; «Volver a
+  usar lo del principal» guarda `null`. En la personalidad de otro agente solo se cambian el estilo y el saludo (el
+  nombre y el emoji van en su tarjeta; las notas del tono son del principal). «Revisar» las instrucciones lee el
+  borrador del principal: en las de otro agente no se ofrece.
+- **El orden** de los agentes se cambia con flechas (subir y bajar), no arrastrando, y se guarda al instante.
+- **Las reglas** se guardan enteras en cada cambio (`PUT agent/routing` con la lista completa). Al quitar un canal, las
+  cuentas de ese canal dejan de contar en la regla. Los temas de fábrica salen de `topics`; el propio pide su
+  descripción.
+- **«Pruébalo»** ofrece «Probar como» con el agente del estudio o «Según las reglas» (`agent: 'route'`), y debajo de cada
+  respuesta quién respondió, por qué regla y los traspasos.
+- **Procedimientos:** «Qué agentes lo usan» (todos o algunos, el principal incluido) solo con varios agentes; uno nuevo
+  creado desde la página de un agente es solo de ese agente.
+- **Publicar:** los agentes y las reglas se leen en frases con el nombre de cada agente.
+- **Bandeja:** el emoji del agente en la fila, el filtro «Agente» solo con agentes además del principal, «Atiende 🧰
+  Soporte ▾» en la barra de la IA con «Cambiar de agente» y «Deshacer», y los eventos con los nombres de `ai_agents`
+  (un agente que ya no está se dice «un agente que ya no está», sin la clave). El principal va primero y una sola vez,
+  lo mande o no el hub en `ai_agents`.
+- **Desempeño y Calidad:** «Todos / Principal / …» filtra la pantalla y «Por agente» muestra la tabla; sin agentes no
+  se ve. **Inicio** reparte las ventas desde conversaciones por agente cuando hay más de uno.
+- **Un hub sin la 0.23.0** se ve como «sin agentes» (`normalizeAgents` completa la respuesta).

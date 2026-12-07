@@ -1,5 +1,42 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-06 — Versión 0.23.0: varios agentes por función
+
+Se instala con el botón de actualizar. Trae una migración (`ai_agents`, las reglas en `ai_agent_settings.routing`, a qué
+agentes va cada procedimiento, el agente del chat, del turno y de la nota, y el tope `ai_agents` en los planes de fábrica,
+que sale de `config/igr-plans.php`), no cambia el contrato de eventos ni el plugin y no pide ajustes nuevos
+(`IGR_AGENTS_MAX`, opcional, baja el techo de 10 agentes por negocio).
+
+Contrato: `docs/diseno/varios-agentes.md`. Hoja de ruta: estrategia.md §8 (0.23.0).
+
+Agentes (Agente con IA → Agentes):
+- **Un agente para cada función:** además del principal, Ventas, Soporte, Cobranza, Citas o uno en blanco, desde una
+  plantilla con sus habilidades, sus instrucciones y su regla propuesta. Cada uno con su nombre, su emoji, para qué
+  sirve y lo que quieras cambiarle (personalidad, instrucciones, habilidades, acciones, descuentos y seguimiento); lo
+  demás lo toma del principal. Las instrucciones del principal pueden ir «También para los demás agentes» y cada
+  procedimiento dice para qué agentes es.
+- **Todo pasa por «Publicar»:** un agente nuevo no atiende hasta publicar, y «Deshacer» y «Volver a esta versión» traen
+  agentes y reglas. Pausar y reanudar es al instante.
+- **Cuántos caben** lo dice el plan (Tienda · Crece 2, Tienda · Pro 5, Servicios · Pro 3, Agencia 10); al bajar de plan
+  se pausan los más nuevos y se avisa.
+
+A quién va cada chat:
+- **Reglas en orden**, cada una en una frase: por canal, por cuenta, si llegó de un anuncio, cliente nuevo o que ya
+  compró, horario y tema («quiere comprar», «su pedido o un envío», «un reclamo», «pagos», «citas» o uno tuyo). Gana la
+  primera; si ninguna, el principal. El tema se pregunta una sola vez y, sin IA, se reconoce por frases claras.
+- **«Probar una situación»** dice quién lo atendería y por qué, y «Pruébalo» prueba como un agente o «Según las reglas».
+- **Pasar a otro agente:** si a Ventas le preguntan por un pedido, se lo pasa a Soporte con un resumen; Soporte responde
+  el mismo mensaje sin volver a preguntar y se presenta si cambia el nombre. Con ida y vuelta, el chat pasa a una
+  persona. Cada agente puede tener las personas que reciben sus chats.
+
+En la bandeja y los resultados:
+- **Quién atiende:** el emoji del agente en cada chat, el filtro «Agente», «Atiende 🧰 Soporte» con «Cambiar de agente»
+  y los cambios en la historia del chat.
+- **Desempeño, Calidad e Inicio por agente:** chats atendidos, resueltos sin una persona, pasados al equipo o a otro
+  agente, nota y ventas.
+
+Sin agentes además del principal, el agente, la bandeja y los resultados quedan exactamente como antes.
+
 ## 2026-12-06 — Versión 0.22.1: fotos y notas de voz de Imagina Whats
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide

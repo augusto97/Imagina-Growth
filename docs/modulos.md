@@ -618,6 +618,25 @@
     «Editar», «Descartar» y «Preparar otra respuesta» (si el cliente escribió después); el filtro «Esperan tu
     aprobación» y esos chats primero en «Necesitan a una persona». «Desempeño» cuenta cuántas pidieron revisión, cómo
     terminaron y la mediana hasta aprobarlas.
+- **Varios agentes por función (0.23.0, inteligencia.md §6.18, docs/diseno/varios-agentes.md):**
+   - **«Agentes»** en el estudio: el principal y los agentes por función (Ventas, Soporte, Cobranza, Citas o en blanco,
+     desde una plantilla con sus habilidades, sus instrucciones y su regla propuesta). Cada agente tiene nombre, emoji,
+     para qué sirve y lo que personaliza (personalidad, instrucciones, habilidades, acciones, descuentos, seguimiento);
+     lo demás lo toma del principal y se ve sin poder cambiarlo, con «Personalizar». Las secciones del principal pueden
+     ir «También para los demás agentes» y cada procedimiento dice para qué agentes es. El selector de agente arriba del
+     estudio edita cada parte para ese agente; todo queda en el borrador y sale con «Publicar», salvo pausar, reanudar y
+     el orden, que son al instante. Cuántos agentes caben lo dice el plan (Tienda · Crece 2, Tienda · Pro 5, Servicios ·
+     Pro 3, Agencia 10), con el plan que da más.
+   - **«A quién va cada chat»:** reglas en orden, cada una en una frase («Si llega por WhatsApp y habla de pagos →
+     Cobranza»): canal, cuenta, si llegó de un anuncio, cliente nuevo o recurrente, horario y tema (de fábrica o propio
+     con su descripción). Gana la primera; si ninguna, el principal. «Probar una situación» dice quién lo atendería y
+     por qué, y «Pruébalo» puede probar como un agente o «Según las reglas».
+   - **«Pasar a otro agente»:** si puede pasar el chat, a quién y cuándo; el agente nuevo responde el mismo mensaje sin
+     volver a preguntar y se presenta si cambia el nombre. Con ida y vuelta, el chat pasa a una persona. «Quién de tu
+     equipo recibe sus chats» reparte entre esas personas cuando el agente pasa el chat al equipo.
+   - **En la bandeja:** el emoji del agente en la fila, el filtro «Agente», «Atiende 🧰 Soporte» en la barra de la IA con
+     «Cambiar de agente» y los cambios en la historia del chat. **Desempeño**, **Calidad** e **Inicio** reparten por
+     agente (chats, resueltos, traspasos, nota y ventas).
 
 **Escucha, ve y cobra (0.16.0, inteligencia.md §6.13):**
 - **Notas de voz:** la transcripción va dentro de la burbuja, plegada con la duración («Transcripción · 0:42»); mientras

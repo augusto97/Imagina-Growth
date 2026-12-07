@@ -666,3 +666,58 @@ antes de que salga. Diseño completo en `docs/diseno/acciones-revisor.md`; en el
   las borra; `igr:retention:purge` las borra a los 180 días, como los turnos.
 - **Costo:** las acciones son herramientas del mismo turno y la detección del revisor la hace el mismo modelo con reglas
   de respaldo: no hay llamadas de IA aparte. «Preparar otra respuesta» es un turno más, solo cuando alguien lo pide.
+
+### 6.18 Varios agentes por función (0.23.0)
+
+Un negocio con ventas, soporte y cobranza deja de tener un solo agente que lo hace todo: además del **principal** (el de
+siempre, clave `main`) puede tener agentes con una función, cada uno con su nombre, lo que personaliza y a quién pasa el
+chat, y reglas que deciden quién atiende cada chat. Diseño completo en `docs/diseno/varios-agentes.md`; en el estudio,
+«Agentes» (modulos.md M11). Sin agentes además del principal **nada cambia**: el system es el mismo byte a byte, no hay
+`transfer_to_agent` ni `payload.ai_agent`, y la bandeja no muestra agentes.
+
+- **Agentes** (`ai_agents`, `agp_`; `Models\AgentProfile`, `SaveAgentProfile`): nacen de una plantilla
+  (`AgentRoleTemplates`: Ventas, Soporte, Cobranza, Citas o En blanco, con sus habilidades, sus secciones y su regla
+  propuesta; sin tienda, Ventas no arma carritos y Cobranza no aplica; Citas solo con servicios). Guardan solo lo que
+  personalizan (`persona_name`, `personality`, `scope`, `instruction_sections`, `skills`, `actions`, `discount_rules`,
+  `follow_up`, `max_steps`; `null` = lo del principal), a quién asignar al pasar el chat al equipo (`handoff_assignees`)
+  y cómo pasan el chat a otro agente (`transfer {enabled, to, when}`). **Borrador y publicar** como los procedimientos
+  (§6.14): crear, cambiar y borrar quedan en el borrador; pausar, reanudar y el orden son al instante. Las claves `main`,
+  `route` y `order` están reservadas.
+- **La vista de un agente** (`AgentConfig::forAgent`, **la** mezcla): los ajustes del principal con lo del agente encima;
+  sus secciones más las del principal marcadas «También para los demás agentes» (`shared`); los procedimientos con
+  `agents` nulo o con su clave; las habilidades apagadas quitan sus herramientas y `actions` deja solo esas
+  `action_<clave>`. `PromptBuilder`, `AgentToolbox`, `AgentContext` y `ReplyGuard` leen `$run->settings` como siempre.
+  El system suma «Tu función en el equipo» (la descripción) y, si puede pasar el chat, la lista de agentes con su
+  descripción.
+- **A quién va cada chat** (`ai_agent_settings.routing`, en el borrador; `AgentRouting`, `AgentRouter`): hasta 20 reglas
+  en orden; gana la primera que se cumple y, si ninguna, el principal. Canal, cuenta, anuncio, cliente nuevo o recurrente
+  y horario se revisan sin IA; el **tema** (quiere comprar, su pedido o envío, reclamo, pagos, citas o uno propio) se
+  pregunta **una** vez por mensaje con todos los temas pendientes (`TopicDetector`, función `agent_routing`, grupo
+  `fast`, salida `{topic, confidence}`, gana con 0,6 o más, en caché 10 minutos). Sin IA o si falla: frases claras de
+  pagos y citas (confianza 0,7) y el clasificador de siempre; los temas propios, solo con IA. Una regla a un agente en
+  pausa, sin publicar o borrado se salta. Se decide una vez por **ciclo** (`conversations.ai_routed_at`; cerrar o
+  reabrir lo vacía) antes del turno, con el candado del chat, y queda `ai_agent_id` y el evento `agent_routed {to, rule,
+  topic}` (sin evento si lo atiende el principal y ya lo atendía).
+- **Pasar a otro agente** (`transfer_to_agent {agent, reason, summary}`, `TransferConversationAgent`): solo a los activos
+  a los que puede pasar. Topes contra el ping-pong: nunca al mismo, no de vuelta al que acaba de pasarlo por el mismo
+  mensaje, 2 traspasos por mensaje y 4 por chat al día; pasado un tope, a una persona (`agent_loop`). El turno que pasa
+  queda `transferred` (`handoff_reason = agent:<clave>`) sin enviar nada y el agente nuevo responde **el mismo mensaje**
+  en el mismo candado. Lee en el contexto (nunca en el system) quién se lo pasó, el motivo y el resumen, que **no** cuenta
+  como hecho: una cifra vale si la dijo el cliente o salió de una herramienta (las de los agentes anteriores del mismo
+  mensaje cuentan). Si cambia el nombre con que se presenta, empieza presentándose en una línea. El chat guarda el
+  último traspaso cifrado (`ai_transfer`, se borra al cerrar) y el evento `agent_transferred {from, to, reason}`.
+- **Al equipo:** el traspaso de siempre; con `handoff_assignees`, asigna entre esas personas conectadas por turnos
+  propios del grupo y, si ninguna, con las reglas de la bandeja; el evento `handoff` lleva `agent`. A mano:
+  `PUT inbox/conversations/{id}/ai-agent` (evento `agent_changed`). El seguimiento lo escribe el agente del chat y no
+  pasa el chat.
+- **Tope del plan** (`Entitlements::limit('ai_agents')`, techo `igr-ai.agents.max` = 10; `AgentLimits`): crear o
+  reanudar de más responde 422 con el plan que da más; al bajar el tope (`EnforceAgentLimit`, desde `AssignPlan` y
+  `SavePlan`) se pausan los más nuevos y se avisa (`agent.limit`). Volver a una versión trae en pausa los que no caben.
+- **Resultados por agente** (`AgentBreakdown`): `by_agent` en Desempeño y Calidad (chats, resueltos sin persona, pasados
+  al equipo, pasados y recibidos de otro agente, nota media y ventas) y el filtro `agent`; el dinero de la IA se reparte
+  con el agente del último turno que armó el carrito (`MoneyGenerated::fromConversations` → `agents`); las notas de
+  calidad guardan el agente del último turno calificado.
+- **Versiones:** la foto (`SNAPSHOT_SCHEMA` 2) lleva agentes y reglas; «Deshacer» y «Volver a esta versión» los traen;
+  una foto de antes (esquema 1) es «solo el principal».
+- **Costo:** una llamada corta de `agent_routing` por ciclo y solo si alguna regla tiene tema; cada traspaso es un turno
+  más del agente nuevo. El system de cada agente es estable, así la caché de prompts sirve por agente.
