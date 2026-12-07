@@ -30,6 +30,10 @@ use Illuminate\Support\Carbon;
  * `published` (lo de `snapshot()` al publicar; null: nunca publicado). `pending_delete`: se borra al publicar. Su
  * contenido (`snapshot()`) es serializable: lo versiona `AgentVersion`.
  *
+ * Varios agentes (0.23.0): `agents` dice para qué agentes es (claves, `main` para el principal); null = para todos, como
+ * hasta hoy. Una lista vacía se guarda como null. La foto publicada lleva `agents` solo si no es null, así las fotos de
+ * antes no cambian.
+ *
  * @property string $id
  * @property string $workspace_id
  * @property string $key
@@ -40,6 +44,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $handoff
  * @property list<string>|null $tools
  * @property array<string, mixed>|null $conditions
+ * @property list<string>|null $agents para qué agentes es (0.23.0; null = todos)
  * @property string $status
  * @property string $origin
  * @property string|null $template_key
@@ -84,13 +89,13 @@ class AgentProcedure extends Model
 
     protected $table = 'ai_agent_procedures';
 
-    protected $fillable = ['workspace_id', 'key', 'name', 'trigger', 'steps', 'cautions', 'handoff', 'tools', 'conditions', 'status', 'origin', 'template_key',
+    protected $fillable = ['workspace_id', 'key', 'name', 'trigger', 'steps', 'cautions', 'handoff', 'tools', 'conditions', 'agents', 'status', 'origin', 'template_key',
         'example', 'position', 'uses_count', 'last_used_at', 'reviewed', 'published', 'pending_delete', 'created_by', 'updated_by'];
 
     protected function casts(): array
     {
         return [
-            'tools' => 'array', 'conditions' => 'array', 'position' => 'integer', 'uses_count' => 'integer',
+            'tools' => 'array', 'conditions' => 'array', 'agents' => 'array', 'position' => 'integer', 'uses_count' => 'integer',
             'last_used_at' => 'datetime', 'reviewed' => 'boolean', 'published' => 'array', 'pending_delete' => 'boolean',
         ];
     }
@@ -136,6 +141,7 @@ class AgentProcedure extends Model
             'handoff' => ($p['handoff'] ?? '') !== '' ? (string) $p['handoff'] : null, 'tools' => array_values(array_map('strval', (array) ($p['tools'] ?? []))),
             'conditions' => AgentConditions::isAlways((array) ($p['conditions'] ?? [])) ? null : AgentConditions::normalize($p['conditions'] ?? []),
             'status' => in_array($p['status'] ?? null, self::STATUSES, true) ? (string) $p['status'] : 'off',
+            'agents' => self::normalizeAgents($p['agents'] ?? null),
         ]);
 
         return $copy;
@@ -155,15 +161,46 @@ class AgentProcedure extends Model
      * Lo que dice el procedimiento, sin contadores ni fechas: lo que lee el agente, la huella para ordenar lo que sabe y
      * lo que versiona la 0.18.0.
      *
-     * @return array{key: string, name: string, trigger: string, steps: string, cautions: string, handoff: string, tools: list<string>, conditions: array{hours: string, channels: list<string>, customer: string, source: string}, status: string}
+     * @return array{key: string, name: string, trigger: string, steps: string, cautions: string, handoff: string, tools: list<string>, conditions: array{hours: string, channels: list<string>, customer: string, source: string}, status: string, agents?: list<string>}
      */
     public function snapshot(): array
     {
-        return [
+        $out = [
             'key' => $this->key, 'name' => $this->name, 'trigger' => $this->trigger, 'steps' => $this->steps,
             'cautions' => (string) ($this->cautions ?? ''), 'handoff' => (string) ($this->handoff ?? ''), 'tools' => array_values(array_map('strval', (array) ($this->tools ?? []))),
             'conditions' => AgentConditions::normalize($this->conditions), 'status' => $this->status,
         ];
+        // Para qué agentes es (0.23.0): solo si no es para todos, así la foto de los de antes queda igual.
+        $agents = self::normalizeAgents($this->agents);
+        if ($agents !== null) {
+            $out['agents'] = $agents;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Para qué agentes es: claves válidas (`main` para el principal) sin repetir; null o vacío = para todos.
+     *
+     * @return list<string>|null
+     */
+    public static function normalizeAgents(mixed $value): ?array
+    {
+        if (! is_array($value)) {
+            return null;
+        }
+        $keys = array_values(array_unique(array_filter(array_map('strval', $value),
+            fn (string $k) => $k === AgentProfile::MAIN || preg_match(AgentProfile::KEY, $k) === 1)));
+
+        return $keys === [] ? null : array_slice($keys, 0, AgentProfile::MAX_KEYS);
+    }
+
+    /** ¿Lo usa el agente `$key` (`main` para el principal)? */
+    public function appliesTo(string $key): bool
+    {
+        $agents = self::normalizeAgents($this->agents);
+
+        return $agents === null || in_array($key, $agents, true);
     }
 
     /**

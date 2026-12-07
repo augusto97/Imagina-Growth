@@ -83,7 +83,10 @@ final class AgentContext
         $memory = ! $run->isTest && $run->memory !== null ? AgentMemory::context($run->memory) : '';
         $team = self::chatInstructions($run->chatInstructions);
 
-        return "Contexto de este mensaje (es para ti, no lo repitas):\n- ".implode("\n- ", $lines).($memory !== '' ? "\n\n".$memory : '').($team !== '' ? "\n\n".$team : '');
+        // Varios agentes (0.23.0): quién le pasó el chat y lo que ya se sabe, solo en el turno que responde ese mensaje.
+        $transfer = $run->transferNote !== null ? "\n\n".$run->transferNote : '';
+
+        return "Contexto de este mensaje (es para ti, no lo repitas):\n- ".implode("\n- ", $lines).($memory !== '' ? "\n\n".$memory : '').($team !== '' ? "\n\n".$team : '').$transfer;
     }
 
     /**

@@ -19,7 +19,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $inbound_message_id
  * @property string $mode assist | auto
  * @property bool $is_test
- * @property string $status replied | suggested | handoff | blocked | failed | awaiting_approval (0.22.0: espera la revisión de una persona)
+ * @property string $status replied | suggested | handoff | blocked | failed | awaiting_approval (0.22.0: espera la revisión de una persona) | transferred (0.23.0: pasó el chat a otro agente sin enviar nada)
+ * @property string|null $ai_agent_id el agente que atendió el turno (0.23.0, `ai_agents.id`; null = el principal)
  * @property string|null $handoff_reason
  * @property string|null $reply_message_id
  * @property string|null $cart_id
@@ -53,7 +54,7 @@ class AgentTurn extends Model
     protected $fillable = [
         'workspace_id', 'conversation_id', 'inbound_message_id', 'mode', 'is_test', 'status', 'handoff_reason', 'reply_message_id', 'cart_id',
         'suggestion', 'tool_calls', 'validation', 'model', 'tokens_in', 'tokens_out', 'tokens_cached', 'cost_usd', 'latency_ms', 'flagged', 'review_status', 'reviewed_by',
-        'approval_status', 'approval_topic', 'approval_due_at', 'approved_by', 'approved_at',
+        'approval_status', 'approval_topic', 'approval_due_at', 'approved_by', 'approved_at', 'ai_agent_id',
     ];
 
     protected $hidden = ['suggestion'];

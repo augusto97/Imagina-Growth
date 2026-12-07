@@ -88,7 +88,8 @@ final class OnInboundMessage
                 'awaiting_since' => $conversation->getAttribute('awaiting_since') ?? $now,
             ]);
             if (! $wasOpen) {
-                $conversation->forceFill(['opened_at' => $now, 'resolved_at' => null, 'first_response_seconds' => null]);
+                // Un ciclo nuevo vuelve a decidir qué agente atiende (0.23.0, `AgentRouter`).
+                $conversation->forceFill(['opened_at' => $now, 'resolved_at' => null, 'first_response_seconds' => null, 'ai_routed_at' => null]);
             }
             $settings = AgentSettings::current($workspace->id);
             $resumed = AgentAttention::refresh($conversation, $contact, $settings, ! $wasOpen);

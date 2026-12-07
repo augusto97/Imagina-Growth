@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Data\InboundClassification;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -87,6 +88,41 @@ final class AgentRun
 
     /** Lo que dijo el clasificador del mensaje que se atiende (0.22.0: el revisor usa la queja con confianza alta). */
     public ?InboundClassification $classification = null;
+
+    /**
+     * Varios agentes (0.23.0): el agente que atiende el turno (null = el principal). `$settings` ya es su vista efectiva
+     * (`AgentConfig::forAgent`); aquí queda lo que no es de los ajustes (sus acciones, a quién pasa, a quién asigna).
+     */
+    public ?AgentProfile $agent = null;
+
+    /** ¿El espacio de trabajo tiene agentes además del principal? (lo que envía la IA guarda `payload.ai_agent`) */
+    public bool $multiAgent = false;
+
+    /** @var list<array{key: string, name: string, description: string}> a quién puede pasar el chat (`transfer_to_agent`) */
+    public array $transferTargets = [];
+
+    /** @var array{agent: string, reason: string, summary: string}|null el traspaso a otro agente que pidió el modelo */
+    public ?array $transferRequest = null;
+
+    /** Lo que el agente nuevo lee en el contexto del turno: quién le pasó el chat, por qué y lo que ya se sabe. */
+    public ?string $transferNote = null;
+
+    /**
+     * Lo que llamaron los turnos que pasaron este mensaje a otro agente: sus resultados cuentan para `ReplyGuard` (el
+     * resumen del traspaso no, porque no inventa hechos). Al pasar el chat, el turno suma aquí lo suyo.
+     *
+     * @var list<array{name: string, input: array<string, mixed>, output: array<string, mixed>|null, error: string|null}>
+     */
+    public array $transferCalls = [];
+
+    /** @var list<array{from: string, to: string, reason: string}> los traspasos entre agentes de este mensaje, en orden */
+    public array $transfers = [];
+
+    /** La clave del agente del turno (`main` para el principal). */
+    public function agentKey(): string
+    {
+        return $this->agent->key ?? AgentProfile::MAIN;
+    }
 
     public function __construct(
         public readonly Workspace $workspace,

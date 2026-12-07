@@ -8,7 +8,8 @@
  * Módulos (Entitlements, Pennant): onsite, loyalty, referrals, reviews, inbox, ai,
  * ai_agent, services, bookings, quotes, api, mcp, agency_reports, white_label.
  * Límites: emails (correos incluidos al mes; 0 = sin envío de correo por la cuenta de SES de la plataforma),
- * ai_budget_usd, users, api_requests_per_minute. El volumen principal (pedidos o contactos) es `included`
+ * ai_budget_usd, users, api_requests_per_minute y ai_agents (0.23.0: agentes con una función además del principal; sin
+ * la clave, sin tope más allá de `igr-ai.agents.max`). El volumen principal (pedidos o contactos) es `included`
  * (0 = sin tope de volumen).
  *
  * Analítica, segmentos, RFM y hallazgos no son módulos: los tiene todo plan.
@@ -43,7 +44,7 @@ return [
         'diagnostico' => [
             'name' => 'Diagnóstico', 'metric' => 'orders', 'included' => 0,
             'modules' => ['ai'],
-            'limits' => ['emails' => 0, 'ai_budget_usd' => 1, 'users' => 2],
+            'limits' => ['emails' => 0, 'ai_budget_usd' => 1, 'users' => 2, 'ai_agents' => 0],
             'price_usd' => 0, 'price_cop' => 0,
         ],
         // Uso interno de la plataforma (cuentas del superadmin): todos los módulos y sin topes. No se ofrece.
@@ -56,37 +57,37 @@ return [
         'tienda_inicio' => [
             'name' => 'Tienda · Inicio', 'metric' => 'orders', 'included' => 300,
             'modules' => ['onsite', 'reviews', 'ai'],
-            'limits' => ['emails' => 5000, 'ai_budget_usd' => 5, 'users' => 3, 'api_requests_per_minute' => 60],
+            'limits' => ['emails' => 5000, 'ai_budget_usd' => 5, 'users' => 3, 'api_requests_per_minute' => 60, 'ai_agents' => 0],
             'price_usd' => 49, 'price_cop' => 199000,
         ],
         'tienda_crece' => [
             'name' => 'Tienda · Crece', 'metric' => 'orders', 'included' => 1500,
             'modules' => ['onsite', 'loyalty', 'referrals', 'reviews', 'inbox', 'ai', 'ai_agent', 'api'],
-            'limits' => ['emails' => 25000, 'ai_budget_usd' => 25, 'users' => 10, 'api_requests_per_minute' => 120],
+            'limits' => ['emails' => 25000, 'ai_budget_usd' => 25, 'users' => 10, 'api_requests_per_minute' => 120, 'ai_agents' => 2],
             'price_usd' => 149, 'price_cop' => 599000,
         ],
         'tienda_pro' => [
             'name' => 'Tienda · Pro', 'metric' => 'orders', 'included' => 6000,
             'modules' => ['onsite', 'loyalty', 'referrals', 'reviews', 'inbox', 'ai', 'ai_agent', 'services', 'bookings', 'quotes', 'api', 'mcp'],
-            'limits' => ['emails' => 100000, 'ai_budget_usd' => 80, 'users' => 25, 'api_requests_per_minute' => 300],
+            'limits' => ['emails' => 100000, 'ai_budget_usd' => 80, 'users' => 25, 'api_requests_per_minute' => 300, 'ai_agents' => 5],
             'price_usd' => 349, 'price_cop' => 1399000,
         ],
         'servicios_inicio' => [
             'name' => 'Servicios · Inicio', 'metric' => 'contacts', 'included' => 1000,
             'modules' => ['onsite', 'reviews', 'services', 'bookings', 'quotes', 'ai'],
-            'limits' => ['emails' => 5000, 'ai_budget_usd' => 5, 'users' => 3, 'api_requests_per_minute' => 60],
+            'limits' => ['emails' => 5000, 'ai_budget_usd' => 5, 'users' => 3, 'api_requests_per_minute' => 60, 'ai_agents' => 0],
             'price_usd' => 39, 'price_cop' => 159000,
         ],
         'servicios_pro' => [
             'name' => 'Servicios · Pro', 'metric' => 'contacts', 'included' => 5000,
             'modules' => ['onsite', 'reviews', 'services', 'bookings', 'quotes', 'inbox', 'ai', 'ai_agent', 'api', 'mcp'],
-            'limits' => ['emails' => 25000, 'ai_budget_usd' => 25, 'users' => 10, 'api_requests_per_minute' => 120],
+            'limits' => ['emails' => 25000, 'ai_budget_usd' => 25, 'users' => 10, 'api_requests_per_minute' => 120, 'ai_agents' => 3],
             'price_usd' => 129, 'price_cop' => 519000,
         ],
         'agencia' => [
             'name' => 'Agencia', 'metric' => 'orders', 'included' => 6000,
             'modules' => ['onsite', 'loyalty', 'referrals', 'reviews', 'inbox', 'ai', 'ai_agent', 'services', 'bookings', 'quotes', 'api', 'mcp', 'agency_reports', 'white_label'],
-            'limits' => ['emails' => 100000, 'ai_budget_usd' => 80, 'users' => 50, 'api_requests_per_minute' => 300],
+            'limits' => ['emails' => 100000, 'ai_budget_usd' => 80, 'users' => 50, 'api_requests_per_minute' => 300, 'ai_agents' => 10],
             'price_usd' => 299, 'price_cop' => 1199000, 'public' => false,
         ],
     ],

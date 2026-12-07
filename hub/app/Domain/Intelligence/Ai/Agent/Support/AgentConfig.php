@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentVersion;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -30,19 +31,25 @@ use Illuminate\Support\Facades\DB;
  * Historial (0.18.0, inteligencia.md §6.15): `restore()` carga una versión en el borrador («Volver a esta versión»), `undo()`
  * vuelve a la anterior como una publicación nueva («Deshacer», solo justo después de publicar) y `diff()` compara dos
  * fotos con la forma de `changes()`. Cada versión guarda de dónde salió (`source`: publish, restore o undo).
+ *
+ * Varios agentes por función (0.23.0, inteligencia.md §6.18): los agentes además del principal (`AgentProfile`, la fila
+ * es su borrador y `published` su foto) y las reglas de «A quién va cada chat» (`routing`, un campo más del borrador)
+ * entran en `changes()`, `publish()`, `discard()`, `snapshot()` (esquema 2), `restore()`, `undo()` y `diff()`. Una foto de
+ * esquema 1 se lee como «solo el principal». **La** mezcla de un agente con el principal es `forAgent()`: no la armes en
+ * otro lado.
  */
 final class AgentConfig
 {
     /** Los campos de `ai_agent_settings` que se editan en borrador. `instructions` sigue a `instruction_sections`. */
     public const DRAFT_FIELDS = ['persona_name', 'avatar', 'personality', 'tone', 'scope', 'attention', 'handoff_rules', 'skills', 'follow_up',
-        'discount_rules', 'max_steps', 'review', 'instruction_sections', 'instructions', 'profile'];
+        'discount_rules', 'max_steps', 'review', 'instruction_sections', 'instructions', 'profile', 'routing'];
 
     /** Los grupos de «Cómo atiende» que se comparan uno por uno (las secciones, la ficha y los procedimientos van aparte). */
     private const SETTING_GROUPS = ['persona_name', 'avatar', 'personality', 'tone', 'scope', 'attention', 'handoff_rules', 'skills', 'follow_up',
         'discount_rules', 'max_steps', 'review'];
 
-    /** Versión de la forma de `snapshot()`: súbela si cambia lo que guarda. */
-    public const SNAPSHOT_SCHEMA = 1;
+    /** Versión de la forma de `snapshot()`: súbela si cambia lo que guarda. 2 (0.23.0): con `agents` y `routing`. */
+    public const SNAPSHOT_SCHEMA = 2;
 
     /** De dónde sale una versión: «Publicar», «Volver a esta versión» y publicar, o «Deshacer». */
     public const SOURCES = ['publish', 'restore', 'undo'];
@@ -51,18 +58,65 @@ final class AgentConfig
     public const UNDO_MINUTES = 15;
 
     /** Los campos de un procedimiento que vuelven de una versión. */
-    private const PROCEDURE_FIELDS = ['key', 'name', 'trigger', 'steps', 'cautions', 'handoff', 'tools', 'conditions', 'status'];
+    private const PROCEDURE_FIELDS = ['key', 'name', 'trigger', 'steps', 'cautions', 'handoff', 'tools', 'conditions', 'agents', 'status'];
+
+    /** Lo que un agente toma de los ajustes del principal cuando lo personaliza (`forAgent`; las secciones van aparte). */
+    private const AGENT_OVERRIDES = ['persona_name', 'avatar', 'personality', 'scope', 'skills', 'discount_rules', 'follow_up', 'max_steps'];
 
     public function __construct(private readonly RecordAuditLog $audit) {}
 
     public static function published(string $workspaceId): AgentConfigView
     {
-        return new AgentConfigView(AgentSettings::current($workspaceId), AgentProcedure::activeFor($workspaceId), false);
+        return new AgentConfigView(AgentSettings::current($workspaceId), AgentProcedure::activeFor($workspaceId), false, AgentProfile::publishedFor($workspaceId));
     }
 
     public static function draft(string $workspaceId): AgentConfigView
     {
-        return new AgentConfigView(self::overlay(AgentSettings::current($workspaceId)), AgentProcedure::activeDraftFor($workspaceId), true);
+        return new AgentConfigView(self::overlay(AgentSettings::current($workspaceId)), AgentProcedure::activeDraftFor($workspaceId), true, AgentProfile::draftFor($workspaceId));
+    }
+
+    /**
+     * La vista **efectiva** de un agente (0.23.0, docs/diseno/varios-agentes.md §3.2): una copia sin guardar de los ajustes
+     * del principal con lo que el agente personaliza encima (lo que no es null de `AGENT_OVERRIDES` y, si tiene
+     * instrucciones propias, las suyas seguidas de las secciones del principal marcadas `shared`) y los procedimientos que
+     * son para él (`agents` null o con su clave). Así `PromptBuilder`, `AgentToolbox`, `AgentContext` y `ReplyGuard` leen
+     * `$run->settings` como siempre. Con `main`, null o una clave que no está en la vista, el principal (sus
+     * procedimientos son los que tienen `main` o son para todos): sin agentes, la vista queda igual.
+     */
+    public static function forAgent(AgentConfigView $view, ?string $key): AgentConfigView
+    {
+        $agent = $view->find($key);
+        $for = $agent->key ?? AgentProfile::MAIN;
+        $procedures = array_values(array_filter($view->procedures, fn (AgentProcedure $p) => $p->appliesTo($for)));
+        if ($agent === null) {
+            return new AgentConfigView($view->settings, $procedures, $view->isDraft, $view->agents, null);
+        }
+        $settings = clone $view->settings;
+        foreach (self::AGENT_OVERRIDES as $field) {
+            $value = $agent->getAttribute($field);
+            if ($value !== null && $value !== '') {
+                $settings->setAttribute($field, $value);
+            }
+        }
+        $own = $agent->instruction_sections;
+        if (is_array($own)) {
+            $shared = array_values(array_filter($view->settings->instructionSections(), fn (array $s) => ($s['shared'] ?? false) === true));
+            $sections = AgentSettings::normalizeSections([...array_map(fn ($s) => is_array($s) ? array_diff_key($s, ['shared' => true]) : $s, $own), ...$shared]);
+            $settings->setAttribute('instruction_sections', $sections);
+            $settings->setAttribute('instructions', $sections !== [] ? $settings->instructionsText($sections) : null);
+        }
+
+        return new AgentConfigView($settings, $procedures, $view->isDraft, $view->agents, $agent);
+    }
+
+    /**
+     * El principal como lo ve la bandeja y los resultados (`{key, name, avatar}`).
+     *
+     * @return array{key: string, name: string, avatar: string|null}
+     */
+    public static function mainBrief(AgentSettings $settings): array
+    {
+        return ['key' => AgentProfile::MAIN, 'name' => (string) __('agents.main'), 'avatar' => $settings->avatar];
     }
 
     /** `draft` o `published` (lo que pide «Pruébalo» con «Probar lo publicado»). */
@@ -232,8 +286,24 @@ final class AgentConfig
             $items[] = ['kind' => 'procedure', 'key' => $p->publicId(), 'name' => $p->name,
                 'change' => $before === null ? 'added' : ($after === null ? 'removed' : 'changed'), 'before' => $before, 'after' => $after];
         }
+        // Varios agentes (0.23.0): cada agente nuevo, cambiado o por borrar, y las reglas de «A quién va cada chat».
+        $agents = AgentProfile::query()->where('workspace_id', $workspaceId)->orderBy('position')->orderBy('created_at')->get();
+        $names = self::agentNames(array_values($agents->all()));
+        foreach ($agents as $a) {
+            if (! $a->hasPendingChange()) {
+                continue;
+            }
+            $before = is_array($a->published) ? $a->published : null;
+            $after = $a->pending_delete ? null : $a->snapshot();
+            $item = ['kind' => 'agent', 'key' => $a->key, 'name' => $a->name, 'change' => $before === null ? 'added' : ($after === null ? 'removed' : 'changed'),
+                'before' => $before !== null ? self::agentText($before, $names) : null, 'after' => $after !== null ? self::agentText($after, $names) : null];
+            if ($before !== null && $after !== null) {
+                $item['fields'] = array_values(array_filter(AgentProfile::SNAPSHOT_FIELDS, fn (string $f) => ($before[$f] ?? null) != ($after[$f] ?? null)));
+            }
+            $items[] = $item;
+        }
 
-        return $items;
+        return [...$items, ...self::keyed('rule', self::ruleItems(self::read($published, 'routing'), $names), self::ruleItems(self::read($draft, 'routing'), $names))];
     }
 
     /**
@@ -270,6 +340,14 @@ final class AgentConfig
                     $p->delete();
                 } elseif ($p->hasPendingChange()) {
                     $p->forceFill(['published' => $p->snapshot()])->save();
+                }
+            }
+            // Los agentes (0.23.0): el borrado se va del todo (los turnos y los chats guardan su id; sin él, el principal).
+            foreach (AgentProfile::query()->where('workspace_id', $workspace->id)->get() as $a) {
+                if ($a->pending_delete) {
+                    $a->delete();
+                } elseif ($a->hasPendingChange()) {
+                    $a->forceFill(['published' => $a->snapshot()])->save();
                 }
             }
             $version = AgentVersion::query()->create([
@@ -370,7 +448,115 @@ final class AgentConfig
         $items = [...$items, ...self::keyed('profile', self::profileItems(array_map('strval', (array) ($a['profile'] ?? []))),
             self::profileItems(array_map('strval', (array) ($b['profile'] ?? []))))];
 
-        return [...$items, ...self::keyed('procedure', self::procedureItems((array) ($from['procedures'] ?? [])), self::procedureItems((array) ($to['procedures'] ?? [])))];
+        $items = [...$items, ...self::keyed('procedure', self::procedureItems((array) ($from['procedures'] ?? [])), self::procedureItems((array) ($to['procedures'] ?? [])))];
+        // Agentes y reglas (0.23.0): una foto de esquema 1 es «solo el principal», sin agentes ni reglas.
+        $fromAgents = array_values(array_filter((array) ($from['agents'] ?? []), 'is_array'));
+        $toAgents = array_values(array_filter((array) ($to['agents'] ?? []), 'is_array'));
+        $names = self::snapshotNames([...$fromAgents, ...$toAgents]);
+        $items = [...$items, ...self::keyed('agent', self::agentItems($fromAgents, $names), self::agentItems($toAgents, $names))];
+
+        return [...$items, ...self::keyed('rule', self::ruleItems(AgentRouting::normalize($from['routing'] ?? []), $names), self::ruleItems(AgentRouting::normalize($to['routing'] ?? []), $names))];
+    }
+
+    /**
+     * Clave → nombre de los agentes (y el principal), para las reglas en palabras.
+     *
+     * @param  list<AgentProfile>  $agents
+     * @return array<string, string>
+     */
+    private static function agentNames(array $agents): array
+    {
+        $names = [AgentProfile::MAIN => (string) __('agents.main')];
+        foreach ($agents as $a) {
+            $names[$a->key] = $a->name;
+        }
+
+        return $names;
+    }
+
+    /**
+     * @param  list<array<mixed>>  $agents  fotos de agentes
+     * @return array<string, string>
+     */
+    private static function snapshotNames(array $agents): array
+    {
+        $names = [AgentProfile::MAIN => (string) __('agents.main')];
+        foreach ($agents as $a) {
+            if (is_string($a['key'] ?? null)) {
+                $names[$a['key']] = (string) ($a['name'] ?? $a['key']);
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * @param  list<array<mixed>>  $agents
+     * @param  array<string, string>  $names
+     * @return array<string, array{name: string|null, text: string}>
+     */
+    private static function agentItems(array $agents, array $names): array
+    {
+        $out = [];
+        foreach ($agents as $a) {
+            if (is_string($a['key'] ?? null)) {
+                $out[$a['key']] = ['name' => (string) ($a['name'] ?? $a['key']), 'text' => self::agentText($a, $names)];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Las reglas en palabras, por su número («Regla 2»).
+     *
+     * @param  list<array{agent: string, conditions: array<string, mixed>}>  $rules
+     * @param  array<string, string>  $names
+     * @return array<int, array{name: string, text: string}> por el número de la regla
+     */
+    private static function ruleItems(array $rules, array $names): array
+    {
+        $out = [];
+        foreach ($rules as $i => $rule) {
+            $out[$i + 1] = ['name' => (string) __('agents.rule.name', ['n' => $i + 1]), 'text' => AgentRouting::describe($rule, $names)];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Un agente en texto para comparar antes y después: nombre, para qué sirve, lo que personaliza (las instrucciones
+     * propias completas) y cómo pasa el chat.
+     *
+     * @param  array<mixed>  $a  la foto del agente (`AgentProfile::snapshot`)
+     * @param  array<string, string>  $names
+     */
+    public static function agentText(array $a, array $names = []): string
+    {
+        $lines = [__('agents.change.name', ['name' => trim(((string) ($a['avatar'] ?? '')).' '.((string) ($a['name'] ?? '')))])];
+        if (trim((string) ($a['description'] ?? '')) !== '') {
+            $lines[] = __('agents.change.role', ['text' => (string) $a['description']]);
+        }
+        if (trim((string) ($a['persona_name'] ?? '')) !== '') {
+            $lines[] = __('agents.change.persona', ['name' => (string) $a['persona_name']]);
+        }
+        $own = array_values(array_filter(AgentProfile::OWN_FIELDS, fn (string $f) => ($a[$f] ?? null) !== null));
+        $lines[] = $own === [] ? __('agents.change.uses_main') : __('agents.change.own', ['list' => implode(', ', array_map(fn (string $f) => (string) __('agents.fields.'.$f), $own))]);
+        foreach (is_array($a['instruction_sections'] ?? null) ? AgentSettings::normalizeSections($a['instruction_sections']) : [] as $section) {
+            $lines[] = '## '.$section['title']."\n".$section['body'];
+        }
+        $transfer = AgentProfile::normalizeTransfer($a['transfer'] ?? null);
+        $lines[] = ! $transfer['enabled'] ? __('agents.change.transfer_off') : ($transfer['to'] === null ? __('agents.change.transfer_all')
+            : __('agents.change.transfer_to', ['list' => implode(', ', array_map(fn (string $k) => $names[$k] ?? $k, $transfer['to']))]));
+        if ($transfer['enabled'] && $transfer['when'] !== null) {
+            $lines[] = __('agents.change.transfer_when', ['text' => $transfer['when']]);
+        }
+        $assignees = (array) ($a['handoff_assignees'] ?? []);
+        if ($assignees !== []) {
+            $lines[] = __('agents.change.assignees', ['count' => count($assignees)]);
+        }
+
+        return implode("\n", array_map(fn ($line) => is_string($line) ? $line : '', $lines));
     }
 
     /** Deja los ajustes y los procedimientos como lo publicado (sin auditoría: la hace quien llama). */
@@ -396,6 +582,18 @@ final class AgentConfig
                 $restore[$field] = $published->getAttribute($field);
             }
             $p->forceFill($restore)->save();
+        }
+        // Los agentes (0.23.0): los nuevos sin publicar se borran y los demás vuelven a su foto (el estado y el orden no).
+        foreach (AgentProfile::query()->where('workspace_id', $workspaceId)->get() as $a) {
+            if (! $a->hasPendingChange()) {
+                continue;
+            }
+            if (! is_array($a->published)) {
+                $a->delete();
+
+                continue;
+            }
+            $a->forceFill(AgentProfile::fieldsFrom($a->published) + ['key' => $a->key, 'pending_delete' => false, 'updated_by' => $userId])->save();
         }
     }
 
@@ -426,6 +624,8 @@ final class AgentConfig
         if (array_key_exists('profile', $values)) {
             $edited->setAttribute('profile', array_map('strval', (array) $values['profile']));
         }
+        // Las reglas de «A quién va cada chat» (0.23.0): una foto de esquema 1 no tenía, así que vuelve sin reglas.
+        $edited->setAttribute('routing', AgentRouting::normalize($snapshot['routing'] ?? []));
         $settings->setAttribute('draft', ['settings' => [], 'updated_by' => $userId, 'updated_at' => Carbon::now()->toIso8601String(), 'restored_from' => $version->number]);
         self::storeDraft($settings, $edited, $userId);
         $settings->fill(['workspace_id' => $workspaceId])->save();
@@ -460,8 +660,42 @@ final class AgentConfig
                 'example' => ($p['example'] ?? '') !== '' ? (string) $p['example'] : null, 'reviewed' => true, 'published' => null, 'pending_delete' => false,
                 'created_by' => $userId, 'updated_by' => $userId]);
         }
+        $this->loadAgentsIntoDraft($workspaceId, (array) ($snapshot['agents'] ?? []), $userId);
 
         return count(self::changes($workspaceId));
+    }
+
+    /**
+     * Los agentes de una versión en el borrador (0.23.0), por su clave: los que la versión no tenía quedan por borrar al
+     * publicar y los que faltan vuelven como nuevos (activos mientras quepan en el tope del plan; los demás, en pausa).
+     * Una foto de esquema 1 no trae agentes: todos quedan por borrar («solo el principal»). El estado y el orden de los
+     * que siguen no cambian (se guardan al instante, fuera del borrador).
+     *
+     * @param  array<int|string, mixed>  $agents
+     */
+    private function loadAgentsIntoDraft(string $workspaceId, array $agents, ?string $userId): void
+    {
+        $target = [];
+        foreach (array_values($agents) as $i => $a) {
+            $key = is_array($a) ? (string) ($a['key'] ?? '') : '';
+            if (is_array($a) && $key !== AgentProfile::MAIN && preg_match(AgentProfile::KEY, $key) === 1) {
+                $target[$key] = $a + ['position' => $i];
+            }
+        }
+        $rows = AgentProfile::query()->where('workspace_id', $workspaceId)->get()->keyBy('key');
+        foreach ($rows as $key => $row) {
+            $row->forceFill(isset($target[$key]) ? AgentProfile::fieldsFrom($target[$key]) + ['key' => $row->key, 'pending_delete' => false, 'updated_by' => $userId]
+                : ['pending_delete' => true, 'updated_by' => $userId])->save();
+        }
+        $workspace = Workspace::query()->find($workspaceId);
+        $room = $workspace !== null ? AgentLimits::max($workspace) - AgentLimits::used($workspaceId) : 0;
+        foreach ($target as $key => $a) {
+            if ($rows->has($key) || AgentLimits::rows($workspaceId) >= AgentLimits::ceiling()) {
+                continue;
+            }
+            AgentProfile::query()->create(AgentProfile::fieldsFrom($a) + ['workspace_id' => $workspaceId, 'key' => (string) $key, 'status' => $room-- > 0 ? 'active' : 'paused',
+                'position' => (int) $a['position'], 'published' => null, 'pending_delete' => false, 'created_by' => $userId, 'updated_by' => $userId]);
+        }
     }
 
     /**
@@ -479,6 +713,7 @@ final class AgentConfig
             'cautions' => ($p['cautions'] ?? '') !== '' ? (string) $p['cautions'] : null, 'handoff' => ($p['handoff'] ?? '') !== '' ? (string) $p['handoff'] : null,
             'tools' => array_values(array_map('strval', (array) ($p['tools'] ?? []))),
             'conditions' => AgentConditions::isAlways($conditions) ? null : AgentConditions::normalize($conditions),
+            'agents' => AgentProcedure::normalizeAgents($p['agents'] ?? null),
             'status' => in_array($p['status'] ?? null, AgentProcedure::STATUSES, true) ? (string) $p['status'] : 'off',
             'position' => (int) ($p['position'] ?? 0),
         ];
@@ -500,7 +735,9 @@ final class AgentConfig
     /**
      * La foto completa y serializable de lo publicado: lo que guarda cada versión y lo que leerá «Volver a esta versión».
      *
-     * @return array{schema: int, settings: array<string, mixed>, procedures: list<array<string, mixed>>}
+     * Desde el esquema 2 (0.23.0) también los agentes publicados (su foto, con su posición; sin estado) y las reglas.
+     *
+     * @return array{schema: int, settings: array<string, mixed>, procedures: list<array<string, mixed>>, agents: list<array<string, mixed>>, routing: list<array<string, mixed>>}
      */
     public static function snapshot(string $workspaceId): array
     {
@@ -517,7 +754,12 @@ final class AgentConfig
             }
         }
 
-        return ['schema' => self::SNAPSHOT_SCHEMA, 'settings' => $values, 'procedures' => $procedures];
+        $agents = [];
+        foreach (AgentProfile::query()->where('workspace_id', $workspaceId)->whereNotNull('published')->orderBy('position')->orderBy('created_at')->get() as $i => $a) {
+            $agents[] = (array) $a->published + ['position' => $i];
+        }
+
+        return ['schema' => self::SNAPSHOT_SCHEMA, 'settings' => $values, 'procedures' => $procedures, 'agents' => $agents, 'routing' => self::read($settings, 'routing')];
     }
 
     /**
@@ -537,6 +779,7 @@ final class AgentConfig
             'instruction_sections' => $s->instructionSections(),
             'instructions' => trim((string) ($s->instructions ?? '')),
             'profile' => $s->profileTexts(),
+            'routing' => AgentRouting::normalize($s->getAttribute('routing')),
             default => ($v = trim((string) $s->getAttribute($field))) !== '' ? $v : null,
         };
     }
@@ -615,8 +858,8 @@ final class AgentConfig
     /**
      * Los cambios de una lista por clave: agregadas, cambiadas y quitadas.
      *
-     * @param  array<string, array{name: string|null, text: string}>  $before
-     * @param  array<string, array{name: string|null, text: string}>  $after
+     * @param  array<int|string, array{name: string|null, text: string}>  $before
+     * @param  array<int|string, array{name: string|null, text: string}>  $after
      * @return list<array{kind: string, key: string, name: string|null, change: string, before: string|null, after: string|null}>
      */
     private static function keyed(string $kind, array $before, array $after): array

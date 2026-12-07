@@ -191,7 +191,11 @@ final class ScoreConversation
         [$outcome, $value] = self::outcome($conversation, array_values(array_map('strval', $rows->where('direction', 'out')->modelKeys())), $start);
         $score = max(1, min(5, (int) $json['nota']));
 
-        return DB::transaction(function () use ($workspace, $conversation, $score, $reason, $resolution, $json, $topic, $flagged, $outcome, $value, $aiInvolved, $rows, $start, $until): ConversationScore {
+        // Varios agentes (0.23.0): la nota es del agente del último turno real del tramo (null = el principal o sin IA).
+        $agentId = AgentTurn::query()->where('conversation_id', $conversation->id)->where('is_test', false)->where('created_at', '>=', $start)
+            ->where('status', '!=', 'transferred')->orderByDesc('id')->value('ai_agent_id');
+
+        return DB::transaction(function () use ($workspace, $conversation, $score, $reason, $resolution, $json, $topic, $flagged, $outcome, $value, $aiInvolved, $rows, $start, $until, $agentId): ConversationScore {
             ConversationScore::query()->where('conversation_id', $conversation->id)->where('latest', true)->update(['latest' => false]);
 
             return ConversationScore::query()->create([
@@ -201,6 +205,7 @@ final class ScoreConversation
                 'flagged_message_id' => $flagged, 'outcome' => $outcome, 'outcome_value_ws' => $value, 'ai_involved' => $aiInvolved,
                 'messages' => $rows->count(), 'window_from' => $start, 'window_until' => $until, 'source' => 'ai',
                 'review_status' => $score <= ConversationScore::LOW ? 'pending' : null, 'scored_at' => Carbon::now(),
+                'ai_agent_id' => $agentId !== null ? (string) $agentId : null,
             ]);
         });
     }

@@ -58,13 +58,14 @@ final class UpdateConversation
                 $data['ai_notes_cleared'] = $cleared;
             }
             $opened = $c->opened_at;
-            $c->forceFill(['resolved_at' => now(), 'unread_count' => 0, 'awaiting_since' => null]);
+            // Varios agentes (0.23.0): el último traspaso entre agentes se borra con el ciclo y el siguiente vuelve a decidir.
+            $c->forceFill(['resolved_at' => now(), 'unread_count' => 0, 'awaiting_since' => null, 'ai_transfer' => null, 'ai_routed_at' => null]);
             if ($opened !== null) {
                 $data['resolution_seconds'] = (int) now()->diffInSeconds($opened, true);
             }
         }
         if ($status === 'open' && $c->status === 'closed') {
-            $c->forceFill(['opened_at' => now(), 'resolved_at' => null, 'first_response_seconds' => null]);
+            $c->forceFill(['opened_at' => now(), 'resolved_at' => null, 'first_response_seconds' => null, 'ai_routed_at' => null]);
         }
         $c->forceFill(['status' => $status])->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'status', $actor, $data);
@@ -125,17 +126,22 @@ final class UpdateConversation
      * como nota) y, si no tiene dueño, la asigna. La llama el agente de IA (`actor = ai`) o un humano. Cuando la pasa la
      * IA, avisa a quien la atiende o, sin dueño, a quienes atienden la bandeja.
      */
-    public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null): Conversation
+    /**
+     * @param  list<string>  $among  varios agentes (0.23.0): las personas entre las que asigna el agente que pasa el chat
+     *                               (`handoff_assignees`); vacío = las reglas de la bandeja
+     * @param  string|null  $agent  la clave del agente que lo pasa (0.23.0; va en el evento si no es el principal)
+     */
+    public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null, array $among = [], ?string $agent = null): Conversation
     {
         $reason = mb_substr($reason, 0, 64);
         $summary = $summary !== null && trim($summary) !== '' ? mb_substr(trim($summary), 0, 600) : null;
         $c->forceFill(['ai_mode' => 'off', 'ai_hold' => 'handoff', 'ai_resume_at' => null, 'handoff_reason' => $reason, 'handoff_summary' => $summary,
             'status' => 'open', 'awaiting_since' => $c->awaiting_since ?? now()])->save();
-        ConversationEvent::record($c->workspace_id, $c->id, 'handoff', $actor, ['reason' => $reason]);
+        ConversationEvent::record($c->workspace_id, $c->id, 'handoff', $actor, ['reason' => $reason] + ($agent !== null && $agent !== 'main' ? ['agent' => $agent] : []));
         if ($summary !== null) {
             ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $actor === 'ai' ? null : $actor, 'body' => $summary]);
         }
-        $this->assign->auto($c);
+        $this->assign->auto($c, $among);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'handoff', $c->assignee_id));
         if ($actor === 'ai') {
             $this->notifyHandoff($c, $reason);

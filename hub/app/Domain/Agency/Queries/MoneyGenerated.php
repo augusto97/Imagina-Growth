@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Queries;
 
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
@@ -38,6 +39,10 @@ use Illuminate\Support\Facades\DB;
  * de un mensaje de la bandeja dentro de la ventana de atribución, `attribution.click_days`) y, en servicios, los leads
  * ganados que llegaron por WhatsApp, Messenger o Instagram. Una venta que ya explica una automatización o una campaña
  * (que va antes en el orden) no cuenta aquí: sale en su estrategia. `listSales` da las ventas que forman la cifra.
+ *
+ * Varios agentes (0.23.0, docs/diseno/varios-agentes.md §3.6): `fromConversations` reparte las ventas de la IA por agente
+ * (`agents`: clave → {revenue, orders}; `main` para el principal) con el agente del turno que armó el carrito (el último
+ * turno con ese carrito, `ai_agent_turns.ai_agent_id`); los de antes de la 0.23.0 son del principal.
  */
 final class MoneyGenerated
 {
@@ -172,7 +177,8 @@ final class MoneyGenerated
      * negocio para el porcentaje y la ventana de atribución en días («Cómo lo contamos»).
      *
      * @return array{currency: string, from: string, to: string, total: string, orders: int, ai: array{revenue: string, orders: int},
-     *     team: array{revenue: string, orders: int}, leads: array{revenue: string, orders: int}, store_total: string, share_pct: float, window_days: int}
+     *     team: array{revenue: string, orders: int}, leads: array{revenue: string, orders: int}, agents: array<string, array{revenue: string, orders: int}>,
+     *     store_total: string, share_pct: float, window_days: int}
      */
     public function fromConversations(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
     {
@@ -180,6 +186,8 @@ final class MoneyGenerated
         $total = '0.00';
         $count = 0;
         $store = '0.00';
+        $agents = [];
+        $keys = null;
         foreach ($this->sales($workspace, $from, $to) as $sale) {
             $store = Decimal::add($store, $sale['amount']);
             $by = $sale['conversation'];
@@ -189,6 +197,14 @@ final class MoneyGenerated
             $parts[$by] = self::plus($parts[$by]['orders'] > 0 ? $parts[$by] : null, $sale['amount']);
             $total = Decimal::add($total, $sale['amount']);
             $count++;
+            if ($by === 'ai') {
+                // Las claves de los agentes, una vez (un agente ya borrado del todo no se cuenta aparte).
+                $keys ??= DB::table('ai_agents')->where('workspace_id', $workspace->id)->pluck('key', 'id')->map(fn ($v) => (string) $v)->all();
+                $key = $sale['agent'] === null ? AgentProfile::MAIN : ($keys[$sale['agent']] ?? null);
+                if ($key !== null) {
+                    $agents[$key] = self::plus($agents[$key] ?? null, $sale['amount']);
+                }
+            }
         }
 
         return [
@@ -200,6 +216,7 @@ final class MoneyGenerated
             'ai' => $parts['ai'],
             'team' => $parts['team'],
             'leads' => $parts['leads'],
+            'agents' => $agents,
             'store_total' => $store,
             'share_pct' => (float) $store > 0 ? round((float) $total / (float) $store * 100, 1) : 0.0,
             'window_days' => self::clickDays($workspace),
@@ -242,17 +259,20 @@ final class MoneyGenerated
 
     /**
      * Cada venta del periodo (pedidos pagados y leads ganados) con el módulo que la explica (null si ninguno), el canal
-     * por el que llegó (`byChannel`), en flujos, campañas y widgets el ID interno de esa fuente, y si salió de una
-     * conversación (`conversation`: ai | team | leads, o null).
+     * por el que llegó (`byChannel`), en flujos, campañas y widgets el ID interno de esa fuente, si salió de una
+     * conversación (`conversation`: ai | team | leads, o null) y, en las de la IA, el agente (`agent`: el ID interno del
+     * agente del último turno con ese carrito; null = el principal, 0.23.0).
      *
-     * @return \Generator<int, array{kind: string, id: string, number: string|null, contact_id: string|null, at: string|null, amount: string, module: string|null, source: string|null, channel: string, conversation: string|null}>
+     * @return \Generator<int, array{kind: string, id: string, number: string|null, contact_id: string|null, at: string|null, amount: string, module: string|null, source: string|null, channel: string, conversation: string|null, agent: string|null}>
      */
     private function sales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): \Generator
     {
         $ws = $workspace->id;
-        $agentOrders = DB::table('carts')->where('workspace_id', $ws)
-            ->whereIn('id', DB::table('ai_agent_turns')->where('workspace_id', $ws)->whereNotNull('cart_id')->select('cart_id'))
-            ->selectRaw('COALESCE(recovered_order_id, order_id) AS oid')->pluck('oid')->filter()->map(fn ($v) => (string) $v)->flip()->all();
+        // Pedido de un carrito que armó la IA → el agente del último turno con ese carrito ('' = el principal).
+        $lastTurn = DB::table('ai_agent_turns')->where('workspace_id', $ws)->whereNotNull('cart_id')->groupBy('cart_id')->selectRaw('cart_id, MAX(id) AS turn_id');
+        $agentOrders = DB::table('carts as c')->joinSub($lastTurn, 'lt', 'lt.cart_id', '=', 'c.id')->join('ai_agent_turns as t', 't.id', '=', 'lt.turn_id')
+            ->where('c.workspace_id', $ws)->selectRaw('COALESCE(c.recovered_order_id, c.order_id) AS oid, t.ai_agent_id')->get()
+            ->filter(fn ($r) => $r->oid !== null)->mapWithKeys(fn ($r) => [(string) $r->oid => (string) ($r->ai_agent_id ?? '')])->all();
         $recovered = DB::table('carts')->where('workspace_id', $ws)->whereNotNull('recovered_order_id')
             ->pluck('recovered_order_id')->map(fn ($v) => (string) $v)->flip()->all();
 
@@ -293,7 +313,8 @@ final class MoneyGenerated
                 'amount' => Decimal::of((string) ($r->total_ws ?? '0')), 'module' => $key, 'source' => $source, 'channel' => $channel,
                 'conversation' => match ($key) {
                     'ai_agent' => 'ai', 'inbox' => 'team', default => null,
-                }];
+                },
+                'agent' => $key === 'ai_agent' && ($agentOrders[(string) $r->id] ?? '') !== '' ? $agentOrders[(string) $r->id] : null];
         }
 
         $won = DB::table('leads')->where('workspace_id', $ws)->where('stage', 'won')->whereNotNull('won_at')
@@ -304,7 +325,7 @@ final class MoneyGenerated
                 'at' => self::iso($lead->won_at), 'amount' => Decimal::of((string) ($lead->value_ws ?? '0')),
                 'module' => self::LEAD_ORIGINS[(string) $lead->origin] ?? null, 'source' => null,
                 'channel' => self::LEAD_CHANNELS[(string) $lead->origin] ?? 'other',
-                'conversation' => in_array((string) $lead->origin, self::CHAT_ORIGINS, true) ? 'leads' : null];
+                'conversation' => in_array((string) $lead->origin, self::CHAT_ORIGINS, true) ? 'leads' : null, 'agent' => null];
         }
     }
 

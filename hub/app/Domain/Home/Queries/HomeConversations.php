@@ -9,11 +9,13 @@ use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProposal;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Messaging\Models\Conversation;
@@ -94,7 +96,7 @@ final class HomeConversations
             'agent' => ['enabled' => $settings->enabled, 'mode' => $settings->default_mode, 'on' => $agentOn, 'when' => (string) ($settings->attentionRules()['when'] ?? 'always')],
             'waiting' => $this->waiting($workspace, $agentOn),
             'today' => ['attended' => count($todayAi['attended']), 'resolved_alone' => count($todayAi['alone']), 'replies' => $todayAi['replies']],
-            'sales' => $sales + [
+            'sales' => self::agentSales($workspace->id, $settings, $sales) + [
                 'previous' => ['total' => $previous['total'], 'orders' => $previous['orders'], 'from' => $previous['from'], 'to' => $previous['to']],
                 'change_pct' => $prev > 0 ? round(($total - $prev) / $prev * 100, 1) : null,
             ],
@@ -112,6 +114,29 @@ final class HomeConversations
                     ->where('starts_at', '>=', $today->utc())->where('starts_at', '<', $today->addDay()->utc())->where('status', '!=', 'cancelled')->count(),
             ] : null,
         ];
+    }
+
+    /**
+     * Varios agentes (0.23.0, docs/diseno/varios-agentes.md §3.7): con agentes publicados además del principal, las ventas
+     * de la IA por agente (`agents`: [{key, name, avatar, revenue, orders}], el principal primero y en el orden del equipo);
+     * sin agentes, sin la llave.
+     *
+     * @param  array<string, mixed>  $sales  lo de `MoneyGenerated::fromConversations`
+     * @return array<string, mixed>
+     */
+    private static function agentSales(string $workspaceId, AgentSettings $settings, array $sales): array
+    {
+        $byKey = (array) ($sales['agents'] ?? []);
+        unset($sales['agents']);
+        $agents = AgentProfile::publishedFor($workspaceId);
+        if ($agents === []) {
+            return $sales;
+        }
+        $zero = ['revenue' => '0.00', 'orders' => 0];
+        $sales['agents'] = array_map(fn (array $brief) => $brief + (array) ($byKey[$brief['key']] ?? $zero),
+            [AgentConfig::mainBrief($settings), ...array_map(fn (AgentProfile $a) => $a->brief(), $agents)]);
+
+        return $sales;
     }
 
     /**

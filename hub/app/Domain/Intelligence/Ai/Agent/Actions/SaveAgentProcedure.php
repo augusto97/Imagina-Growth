@@ -192,6 +192,10 @@ final class SaveAgentProcedure
             $conditions = AgentConditions::normalize($data['conditions']);
             $procedure->conditions = $conditions === AgentConditions::ALWAYS ? null : $conditions;
         }
+        // Varios agentes (0.23.0): para qué agentes es (null = todos, como hasta hoy).
+        if (array_key_exists('agents', $data)) {
+            $procedure->agents = AgentProcedure::normalizeAgents($data['agents']);
+        }
         if (array_key_exists('key', $data) || ! $procedure->exists) {
             $procedure->key = $this->key($procedure, (string) ($data['key'] ?? ''));
         }

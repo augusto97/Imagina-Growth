@@ -331,6 +331,18 @@ $config['actions'] = [
     'tests_per_hour' => 20,
 ];
 
+/*
+ * Varios agentes por función (0.23.0, docs/diseno/varios-agentes.md, inteligencia.md §6.18): de qué habla el cliente
+ * para las reglas de «A quién va cada chat» con tema (`agent_routing`, económica, salida estructurada, en caché 10 min) y
+ * el techo de agentes además del principal (el plan manda con `ai_agents`; sin plan, este techo).
+ */
+$config['features'] += [
+    'agent_routing' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 200],
+];
+$config['agents'] = [
+    'max' => (int) env('IGR_AGENTS_MAX', 10),
+];
+
 foreach (array_keys($config['features']) as $feature) {
     $env = strtoupper($feature);
     $config['overrides'][$feature] = ['model' => env("IGR_AI_MODEL_{$env}"), 'effort' => env("IGR_AI_EFFORT_{$env}")];

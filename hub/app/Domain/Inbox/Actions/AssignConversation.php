@@ -56,7 +56,11 @@ final class AssignConversation
     }
 
     /** Asignación automática; devuelve a quién quedó (o null). */
-    public function auto(Conversation $conversation): ?string
+    /**
+     * @param  list<string>  $among  varios agentes (0.23.0, `handoff_assignees` del agente que pasa el chat): primero entre
+     *                               estas personas disponibles, por turnos; si ninguna está, las reglas de siempre
+     */
+    public function auto(Conversation $conversation, array $among = []): ?string
     {
         if ($conversation->assignee_id !== null) {
             return $conversation->assignee_id;
@@ -66,6 +70,18 @@ final class AssignConversation
             return null;
         }
         $agents = self::agents($workspace->id);
+        if ($among !== []) {
+            $chosen = array_values(array_filter(array_intersect($agents, $among), fn (string $u) => $this->presence->isOnline($workspace->id, $u)));
+            if ($chosen !== []) {
+                sort($chosen);
+                // Turnos propios del grupo (la clave lleva el grupo): no corren los de toda la bandeja.
+                $turn = (int) Cache::increment(RedisKey::for($workspace->id, 'inbox:rr:'.md5(implode(',', $chosen))));
+                $user = $chosen[($turn - 1) % count($chosen)];
+                $this->assign($conversation, $user, 'system');
+
+                return $user;
+            }
+        }
         foreach ((array) $workspace->setting('inbox.rules', []) as $rule) {
             $user = PrefixedId::decode('usr', (string) ($rule['user'] ?? ''));
             $match = (isset($rule['intent']) && $rule['intent'] === $conversation->intent)

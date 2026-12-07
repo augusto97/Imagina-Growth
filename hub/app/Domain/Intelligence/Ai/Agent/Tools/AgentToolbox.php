@@ -6,10 +6,12 @@ namespace App\Domain\Intelligence\Ai\Agent\Tools;
 
 use App\Domain\Bookings\Chat\BookingAgentTools;
 use App\Domain\Commerce\Models\Cart;
+use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
@@ -46,6 +48,9 @@ use RuntimeException;
  *   trozos con su fuente y sus cifras cuentan como hechos del turno. La ficha del negocio ya va en el system.
  * - Acciones propias (`ActionTools`, 0.22.0): `action_<key>` por cada acción activa; las que cambian algo esperan la
  *   confirmación del cliente. Revisor (`ReviewTools`): `request_review` con los temas delicados encendidos.
+ * - Varios agentes (0.23.0): un agente con `actions` solo ve esas acciones, y `transfer_to_agent` (`TransferTools`) va
+ *   antes de pasar a una persona si hay a quién pasar el chat. `get_order_status` devuelve el `pay_url` de un pedido de
+ *   ese contacto que espera pago (Cobranza).
  */
 final class AgentToolbox
 {
@@ -66,6 +71,7 @@ final class AgentToolbox
         private readonly NotifyTeamFromChat $notify,
         private readonly ActionTools $actions,
         private readonly ReviewTools $reviews,
+        private readonly TransferTools $transfers,
     ) {}
 
     /**
@@ -89,9 +95,17 @@ final class AgentToolbox
             // Acciones propias y revisor (0.22.0): una herramienta por acción activa y `request_review` con el revisor encendido.
             ...$this->actions->for($run),
             ...$this->reviews->for($run),
+            // Pasar a otro agente (0.23.0): antes de pasar a una persona.
+            ...$this->transfers->for($run),
             $this->handoff($run),
         ];
         $tools = array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name)));
+        // Un agente con acciones elegidas (0.23.0) solo ve esas; null = todas las activas.
+        $allowed = $run->agent?->actions;
+        if (is_array($allowed)) {
+            $names = array_map(fn ($k) => AgentAction::TOOL_PREFIX.$k, $allowed);
+            $tools = array_values(array_filter($tools, fn (AiTool $t) => ! str_starts_with($t->name, AgentAction::TOOL_PREFIX) || in_array($t->name, $names, true)));
+        }
         // Al final: dice qué herramientas usa cada procedimiento, solo las que el turno tiene.
         if ($run->procedures !== []) {
             $tools[] = $this->openProcedure($run, array_map(fn (AiTool $t) => $t->name, $tools));
@@ -297,7 +311,8 @@ final class AgentToolbox
                         return ['found' => false, 'order_number' => $number, 'message' => 'No encontré ese pedido con esos datos.'];
                     }
 
-                    return ['found' => true, 'order_number' => $number] + array_intersect_key($data, array_flip(['status', 'status_label', 'total', 'currency', 'created_at', 'tracking']));
+                    return ['found' => true, 'order_number' => $number] + array_intersect_key($data, array_flip(['status', 'status_label', 'total', 'currency', 'created_at', 'tracking']))
+                        + self::payUrl($run, $site->id, $number);
                 });
         }
 
@@ -321,8 +336,25 @@ final class AgentToolbox
                     return ['found' => false, 'order_number' => $number, 'message' => 'No encontré ese pedido con el número de este chat.'];
                 }
 
-                return ['found' => true, 'order_number' => $number] + array_intersect_key($data, array_flip(['status', 'status_label', 'total', 'currency', 'created_at', 'tracking']));
+                return ['found' => true, 'order_number' => $number] + array_intersect_key($data, array_flip(['status', 'status_label', 'total', 'currency', 'created_at', 'tracking']))
+                    + self::payUrl($run, $site->id, $number);
             });
+    }
+
+    /**
+     * El enlace para pagar un pedido de ese contacto que espera pago (0.23.0, Cobranza; `orders.pay_url` de la 0.16.0):
+     * solo del contacto del chat, nunca de otro.
+     *
+     * @return array{pay_url?: string}
+     */
+    private static function payUrl(AgentRun $run, string $siteId, string $number): array
+    {
+        if ($run->contact === null) {
+            return [];
+        }
+        $order = Order::query()->where('site_id', $siteId)->where('external_id', $number)->where('contact_id', $run->contact->id)->first(['id', 'is_paid', 'pay_url']);
+
+        return $order !== null && ! $order->is_paid && is_string($order->pay_url) && $order->pay_url !== '' ? ['pay_url' => $order->pay_url] : [];
     }
 
     /**

@@ -15,6 +15,7 @@ use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
@@ -66,6 +67,8 @@ final class InboxController
             'topic' => ['nullable', 'string', 'max:40'],
             // Las respuestas que esperan la aprobación de una persona (0.22.0).
             'ai_review' => ['nullable', 'boolean'],
+            // El agente que atiende (0.23.0): una clave o `main`.
+            'ai_agent' => ['nullable', 'string', 'regex:'.AgentProfile::KEY],
         ]);
 
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));

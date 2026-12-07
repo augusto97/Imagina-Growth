@@ -37,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $reviewed_by
  * @property Carbon|null $reviewed_at
  * @property Carbon $scored_at
+ * @property string|null $ai_agent_id el agente del último turno calificado (0.23.0; null = el principal o sin IA)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -61,7 +62,7 @@ class ConversationScore extends Model
 
     protected $fillable = ['workspace_id', 'conversation_id', 'contact_id', 'latest', 'score', 'reason', 'resolution', 'sentiment', 'topic_id',
         'flagged_message_id', 'outcome', 'outcome_value_ws', 'ai_involved', 'messages', 'window_from', 'window_until', 'source', 'review_status',
-        'reviewed_by', 'reviewed_at', 'scored_at'];
+        'reviewed_by', 'reviewed_at', 'scored_at', 'ai_agent_id'];
 
     protected function casts(): array
     {

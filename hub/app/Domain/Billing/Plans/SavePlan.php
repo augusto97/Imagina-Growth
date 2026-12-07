@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Plans;
 
 use App\Domain\Billing\Models\Plan;
+use App\Domain\Intelligence\Ai\Agent\Actions\EnforceAgentLimit;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\User;
@@ -15,7 +16,7 @@ use App\Domain\Workspaces\Models\User;
  */
 final class SavePlan
 {
-    public function __construct(private readonly PlanResolver $plans, private readonly RecordAuditLog $audit) {}
+    public function __construct(private readonly PlanResolver $plans, private readonly RecordAuditLog $audit, private readonly EnforceAgentLimit $agents) {}
 
     /**
      * @param  array{name: string, metric: string, included: int, modules: list<string>, limits: array<string, int|float|null>, price_usd: float|int|string, price_cop?: float|int|string|null, public: bool}  $data
@@ -37,10 +38,17 @@ final class SavePlan
         if ($plan->id === PlanCatalog::defaultPlanId() || $plan->id === PlanCatalog::platformPlanId()) {
             // El plan por defecto rige también a las cuentas sin plan: se olvidan los módulos de todos.
             $this->plans->refreshAll();
+            $accounts = null;
         } else {
+            $accounts = [];
             foreach (Account::query()->where('plan_id', $plan->id)->get() as $account) {
                 $this->plans->refreshAccount($account);
+                $accounts[] = (string) $account->id;
             }
+        }
+        // Con menos agentes en el plan (0.23.0), los activos de más quedan en pausa y se avisa.
+        if ($plan->wasChanged('limits')) {
+            $this->agents->forAccounts($accounts);
         }
         $this->audit->handle('platform.plan_updated', $plan, ['id' => $plan->id, 'changes' => array_keys($plan->getChanges())], null, null, $actor?->id);
 

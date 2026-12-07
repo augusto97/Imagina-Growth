@@ -17,12 +17,14 @@ use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Intelligence\Ai\Agent\Actions\ResolveAgentReview;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Intelligence\Ai\Agent\Queries\ConversationQuality;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
@@ -49,12 +51,17 @@ use Throwable;
  * Lo que muestra la bandeja (M11): la lista de conversaciones, el chat y el panel
  * del contacto. `$userId` y `$seesAll` aplican la regla de visibilidad: quien no
  * ve todos los contactos (rol agente) solo ve las conversaciones que tiene asignadas.
+ *
+ * Varios agentes (0.23.0, docs/diseno/varios-agentes.md §3.6 y §3.7): con agentes publicados además del principal, la
+ * fila y el chat traen `ai_agent` `{key, name, avatar}` (el principal incluido) y la lista `ai_agents` para el filtro
+ * `ai_agent=<clave|main>`; sin agentes, `ai_agent` es null y `ai_agents` vacío. Los agentes se leen una vez por espacio de
+ * trabajo (`agentMap`).
  */
 final class InboxQuery
 {
     /**
-     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null}  $f
-     * @return array{data: list<array<string, mixed>>, next_before: string|null, counts: array<string, int>, accounts: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>}
+     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null}  $f
+     * @return array{data: list<array<string, mixed>>, next_before: string|null, counts: array<string, int>, accounts: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents: list<array{key: string, name: string, avatar: string|null}>}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
     {
@@ -97,6 +104,13 @@ final class InboxQuery
         // Las respuestas que esperan la aprobación de una persona (0.22.0).
         if (filter_var($f['ai_review'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             $query->whereNotNull('ai_review_turn_id');
+        }
+        // El agente que atiende el chat (0.23.0): `main` = el principal (sin agente).
+        $agent = trim((string) ($f['ai_agent'] ?? ''));
+        if ($agent === AgentProfile::MAIN) {
+            $query->whereNull('ai_agent_id');
+        } elseif ($agent !== '') {
+            $query->where('ai_agent_id', AgentProfile::query()->where('key', $agent)->value('id') ?? '-');
         }
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
@@ -144,7 +158,7 @@ final class InboxQuery
 
         /** @var list<array<string, mixed>> $data */
         return ['data' => $data, 'next_before' => $next, 'counts' => $counts,
-            'accounts' => $this->accounts()];
+            'accounts' => $this->accounts(), 'ai_agents' => $this->agentMap($workspace->id)['list'] ?? []];
     }
 
     /**
@@ -365,11 +379,12 @@ final class InboxQuery
      * La historia del chat entre los mensajes (0.8.0): quién lo tomó, cuándo la IA lo pasó a una persona o se pausó, y
      * cuándo se cerró o reabrió. Sin datos personales: actor, tipo y motivo.
      *
-     * @return list<array{id: int, kind: string, at: string, actor: array{kind: string, name: string|null}, data: array<string, string>}>
+     * @return list<array{id: int, kind: string, at: string, actor: array{kind: string, name: string|null}, data: array<string, string|int>}>
      */
     private function events(Conversation $c): array
     {
-        $rows = ConversationEvent::query()->where('conversation_id', $c->id)->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status'])
+        $rows = ConversationEvent::query()->where('conversation_id', $c->id)
+            ->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed'])
             ->orderByDesc('id')->limit(60)->get()->reverse()->values();
         $people = [];
         foreach ($rows as $e) {
@@ -401,11 +416,53 @@ final class InboxQuery
                     'reason' => isset($data['reason']) ? (string) $data['reason'] : null,
                     'mode' => isset($data['mode']) ? (string) $data['mode'] : null,
                     'to' => isset($data['to']) ? (string) $data['to'] : null,
+                    // Varios agentes (0.23.0): `agent_routed {to, rule, topic}`, `agent_transferred {from, to, reason}` y
+                    // `agent_changed {from, to}`, con claves (la SPA pone los nombres con `ai_agents`).
+                    'from' => isset($data['from']) ? (string) $data['from'] : null,
+                    'rule' => isset($data['rule']) && is_numeric($data['rule']) ? (int) $data['rule'] : null,
+                    'topic' => isset($data['topic']) ? (string) $data['topic'] : null,
                     'what' => isset($data['what']) ? (string) $data['what'] : null,
                     'user' => $user !== null ? ($names[$user] ?? null) : null,
                 ], fn ($v) => $v !== null),
             ];
         })->all());
+    }
+
+    /** @return array{key: string, name: string, avatar: string|null}|null */
+    private function aiAgent(Conversation $c): ?array
+    {
+        $map = $this->agentMap($c->workspace_id);
+        if ($map === null) {
+            return null;
+        }
+
+        // Un agente que ya no está publicado: el chat vuelve al principal en el siguiente turno.
+        return $map['byId'][(string) ($c->ai_agent_id ?? '')] ?? $map['byId'][''];
+    }
+
+    /**
+     * Los agentes publicados por id interno (`''` = el principal) y en lista, una vez por espacio de trabajo; null sin
+     * agentes además del principal.
+     *
+     * @return array{byId: array<string, array{key: string, name: string, avatar: string|null}>, list: list<array{key: string, name: string, avatar: string|null}>}|null
+     */
+    private function agentMap(string $workspaceId): ?array
+    {
+        if (! array_key_exists($workspaceId, $this->agentMaps)) {
+            $agents = AgentProfile::publishedFor($workspaceId);
+            $map = null;
+            if ($agents !== []) {
+                $main = AgentConfig::mainBrief(AgentSettings::current($workspaceId));
+                $map = ['byId' => ['' => $main], 'list' => [$main]];
+                foreach ($agents as $agent) {
+                    $map['byId'][(string) $agent->id] = $agent->brief();
+                    $map['list'][] = $agent->brief();
+                }
+            }
+            $this->agentMaps[$workspaceId] = $map;
+        }
+
+        return $this->agentMaps[$workspaceId];
     }
 
     private function workspaceOf(Conversation $c): Workspace
@@ -537,6 +594,8 @@ final class InboxQuery
             // WhatsApp no oficial (Imagina Whats, Zender) y chat de la web: sin ventana de 24 h ni plantillas; se escribe siempre.
             'no_window' => $noWindow,
             'first_response_seconds' => $c->first_response_seconds,
+            // El agente que atiende (0.23.0): null sin agentes además del principal.
+            'ai_agent' => $this->aiAgent($c),
             // Chat de la web (0.21.0, docs/diseno/chat-web.md §3.6): si el visitante sigue en la página, cuál, de dónde llegó
             // y su conversación de WhatsApp, si tiene una («Seguir por WhatsApp» en el perfil).
             'visitor' => $channel === Channel::Web ? WebChatPresence::visitor($c->workspace_id, $c->id)
@@ -697,6 +756,9 @@ final class InboxQuery
 
     /** @var array<string, Channel> */
     private array $channels = [];
+
+    /** @var array<string, array{byId: array<string, array{key: string, name: string, avatar: string|null}>, list: list<array{key: string, name: string, avatar: string|null}>}|null> */
+    private array $agentMaps = [];
 
     /** @var array<string, bool> */
     private array $unofficial = [];

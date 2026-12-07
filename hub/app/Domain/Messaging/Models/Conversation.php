@@ -39,6 +39,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonInterface|null $awaiting_since
  * @property float|null $intent_confidence confianza de la intención con contexto (ClassifyInboundMessage, lote 0.4.2)
  * @property CarbonInterface|null $lead_suggested_at chat por confirmar como lead («Crear leads de los chats» en sugerir)
+ * @property string|null $ai_agent_id el agente que atiende el chat (0.23.0, `ai_agents.id`; null = el principal)
+ * @property array{from: string, to: string, reason: string, summary: string, at: string, message: string|null}|null $ai_transfer el último traspaso entre agentes (cifrado; se borra al cerrar)
+ * @property CarbonInterface|null $ai_routed_at cuándo se decidió el agente del ciclo (0.23.0: antes de `opened_at` = falta decidir)
  */
 class Conversation extends Model
 {
@@ -47,9 +50,10 @@ class Conversation extends Model
     public const ID_PREFIX = 'cnv';
 
     protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'labels', 'ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
-        'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since'];
+        'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since',
+        'ai_agent_id', 'ai_transfer', 'ai_routed_at'];
 
-    protected $hidden = ['handoff_summary'];
+    protected $hidden = ['handoff_summary', 'ai_transfer'];
 
     protected function casts(): array
     {
@@ -64,6 +68,8 @@ class Conversation extends Model
             'awaiting_since' => 'datetime',
             'ai_resume_at' => 'datetime',
             'handoff_summary' => 'encrypted',
+            'ai_transfer' => 'encrypted:array',
+            'ai_routed_at' => 'datetime',
             'lead_suggested_at' => 'datetime',
             'intent_confidence' => 'float',
             'unread_count' => 'integer',

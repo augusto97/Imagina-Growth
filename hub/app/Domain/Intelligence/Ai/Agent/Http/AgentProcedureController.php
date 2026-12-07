@@ -8,6 +8,7 @@ use App\Domain\Intelligence\Ai\Agent\Actions\DraftAgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Actions\SaveAgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Jobs\SuggestAgentProcedures;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Queries\ProcedureStats;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\ProcedureLimits;
@@ -201,6 +202,9 @@ final class AgentProcedureController
             'conditions.customer' => ['sometimes', Rule::in(AgentConditions::CUSTOMER)],
             'conditions.source' => ['sometimes', Rule::in(AgentConditions::SOURCE)],
             'status' => ['sometimes', Rule::in(AgentProcedure::STATUSES)],
+            // Varios agentes (0.23.0): para qué agentes es (claves, `main` para el principal; null = todos).
+            'agents' => ['sometimes', 'nullable', 'array', 'max:'.AgentProfile::MAX_KEYS],
+            'agents.*' => ['string', 'regex:'.AgentProfile::KEY],
         ], [
             'steps.max' => __('Los pasos pueden tener hasta :max caracteres: deja lo esencial y lo largo pásalo a «Lo que sabe».', ['max' => number_format(AgentProcedure::STEPS_MAX, 0, ',', '.')]),
         ]);
@@ -235,6 +239,7 @@ final class AgentProcedureController
             'id' => $p->publicId(), 'key' => $p->key, 'name' => $p->name, 'trigger' => $p->trigger, 'steps' => $p->steps,
             'cautions' => $p->cautions, 'handoff' => $p->handoff, 'tools' => array_values((array) ($p->tools ?? [])),
             'conditions' => AgentConditions::normalize($p->conditions), 'condition_text' => AgentConditions::describe($p->conditions),
+            'agents' => AgentProcedure::normalizeAgents($p->agents),
             'status' => $p->status, 'origin' => $p->origin, 'template_key' => $p->template_key, 'example' => $p->example,
             'position' => $p->position, 'uses_count' => $p->uses_count, 'last_used_at' => $p->last_used_at?->toIso8601String(),
             'reviewed' => $p->reviewed, 'placeholders' => $p->placeholders(),

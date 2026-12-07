@@ -25,20 +25,28 @@ use Illuminate\Support\Facades\DB;
  * hizo al dueño y esperan respuesta (`learning.questions`). Desde la 0.17.0, los procedimientos que más usó en el periodo
  * (`procedures`: chats, traspasos y ventas de cada uno, con `ProcedureStats`). Desde la 0.22.0, `reviews` suma lo del
  * revisor: cuántas respuestas esperaron aprobación y cómo terminaron, y la mediana de minutos hasta aprobarlas.
+ *
+ * Varios agentes (0.23.0): `agent` (clave o `main`) filtra lo que sale de los turnos y de los traspasos (chats, respuestas,
+ * motivos, ventas, revisiones, el día a día); lo demás (lo que aprendió, las preguntas, los procedimientos) es del negocio.
+ * `by_agent` reparte el periodo por agente (`AgentBreakdown`; vacío sin agentes además del principal).
  */
 final class AgentPerformance
 {
+    public function __construct(private readonly AgentBreakdown $breakdown) {}
+
     /**
      * Los chats que atendió la IA en el periodo (respondió, sugirió o pasó a una persona; sin «Pruébalo»), los que pasó
      * a una persona y los que resolvió sola (atendidos y nunca pasados). Lo usan el «Resumen» del estudio y el Inicio
      * (0.15.0: hoy, «Mientras no estabas» y el embudo del mes). Dentro del espacio de trabajo actual.
      *
+     * Con `$agent` (0.23.0: clave o `main`), solo los turnos de ese agente y los traspasos a una persona que hizo él.
+     *
      * @return array{attended: list<string>, handed: list<string>, alone: list<string>, replies: int}
      */
-    public function conversations(CarbonImmutable $from, ?CarbonImmutable $to = null): array
+    public function conversations(CarbonImmutable $from, ?CarbonImmutable $to = null, ?string $agent = null, string|false|null $agentId = false): array
     {
-        $live = function () use ($from, $to) {
-            $q = AgentTurn::query()->where('is_test', false)->where('created_at', '>=', $from->utc());
+        $live = function () use ($from, $to, $agentId) {
+            $q = AgentBreakdown::filter(AgentTurn::query()->where('is_test', false)->where('created_at', '>=', $from->utc()), $agentId);
 
             return $to !== null ? $q->where('created_at', '<', $to->utc()) : $q;
         };
@@ -48,7 +56,10 @@ final class AgentPerformance
         }
         $attended = array_values(array_map('strval', $live()->whereNotNull('conversation_id')->whereIn('status', ['replied', 'handoff', 'suggested', 'awaiting_approval'])
             ->distinct()->pluck('conversation_id')->all()));
-        $handed = array_values(array_unique(array_merge($events->pluck('conversation_id')->map(fn ($v) => (string) $v)->all(),
+        $handedEvents = $agentId === false
+            ? $events->pluck('conversation_id')->map(fn ($v) => (string) $v)->all()
+            : $events->get(['conversation_id', 'data'])->filter(fn ($e) => (string) (((array) $e->data)['agent'] ?? 'main') === $agent)->map(fn ($e) => (string) $e->conversation_id)->values()->all();
+        $handed = array_values(array_unique(array_merge($handedEvents,
             $live()->where('status', 'handoff')->whereNotNull('conversation_id')->distinct()->pluck('conversation_id')->map(fn ($v) => (string) $v)->all())));
 
         return [
@@ -59,25 +70,33 @@ final class AgentPerformance
         ];
     }
 
-    /** @return array<string, mixed> */
-    public function handle(Workspace $workspace, int $days): array
+    /**
+     * @param  string|null  $agent  varios agentes (0.23.0): la clave de un agente o `main`; null = todos
+     * @return array<string, mixed>
+     */
+    public function handle(Workspace $workspace, int $days, ?string $agent = null): array
     {
         $from = now()->subDays($days)->startOfDay();
-        $live = fn () => AgentTurn::query()->where('is_test', false)->where('created_at', '>=', $from);
+        $agentId = AgentBreakdown::resolve($agent, $workspace->id);
+        $live = fn () => AgentBreakdown::filter(AgentTurn::query()->where('is_test', false)->where('created_at', '>=', $from), $agentId);
         $byStatus = $live()->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status')->map(fn ($v) => (int) $v)->all();
-        $chats = $this->conversations(CarbonImmutable::instance($from));
+        $chats = $this->conversations(CarbonImmutable::instance($from), null, $agent, $agentId);
         $attendedIds = $chats['attended'];
         $handedIds = $chats['handed'];
         $alone = count($chats['alone']);
         $handed = ConversationEvent::query()->where('kind', 'handoff')->where('actor', 'ai')->where('created_at', '>=', $from)->get(['data']);
         $reasons = [];
         foreach ($handed as $e) {
+            if ($agentId !== false && (string) ($e->data['agent'] ?? 'main') !== $agent) {
+                continue;
+            }
             $reason = (string) ($e->data['reason'] ?? 'other');
             $reasons[$reason] = ($reasons[$reason] ?? 0) + 1;
         }
         arsort($reasons);
         $sales = DB::table('carts as c')->join('orders as o', 'o.id', '=', 'c.recovered_order_id')
             ->where('c.workspace_id', $workspace->id)->where('c.token', 'like', 'agent\_%')->where('c.created_at', '>=', $from)
+            ->when($agentId !== false, fn ($q) => $q->whereIn('c.id', $live()->whereNotNull('cart_id')->select('cart_id')))
             ->selectRaw('count(*) as orders, coalesce(sum(o.total_ws), 0) as revenue')->first();
         $stats = $live()->toBase()->selectRaw('coalesce(sum(cost_usd), 0) as cost, avg(case when status = \'replied\' then latency_ms end) as latency, sum(flagged) as flagged')->first();
         $reviews = $live()->whereNotNull('review_status')->selectRaw('review_status, count(*) as c')->groupBy('review_status')->pluck('c', 'review_status')->map(fn ($v) => (int) $v)->all();
@@ -116,6 +135,8 @@ final class AgentPerformance
             ],
             'procedures' => self::procedures($workspace->id, $days),
             'daily' => $daily,
+            'agent' => $agent,
+            'by_agent' => $this->breakdown->rows($workspace, CarbonImmutable::instance($from)),
         ];
     }
 

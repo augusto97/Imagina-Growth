@@ -20,6 +20,9 @@ use Illuminate\Validation\Rule;
  */
 final class PlatformPlansController
 {
+    /** Los topes que se editan; `ai_agents` (0.23.0): agentes con una función además del principal. */
+    public const LIMITS = ['emails', 'ai_budget_usd', 'users', 'api_requests_per_minute', 'ai_agents'];
+
     public function __construct(private readonly SavePlan $save, private readonly RecordAuditLog $audit) {}
 
     /** GET /api/platform/plans */
@@ -32,7 +35,7 @@ final class PlatformPlansController
                 'public' => $p->public, 'accounts' => (int) ($counts[$p->id] ?? 0),
             ])->all(),
             'modules' => PlanCatalog::modules(),
-            'limits' => ['emails', 'ai_budget_usd', 'users', 'api_requests_per_minute'],
+            'limits' => self::LIMITS,
         ]);
     }
 
@@ -93,6 +96,7 @@ final class PlatformPlansController
             'limits.ai_budget_usd' => ['nullable', 'numeric', 'min:0'],
             'limits.users' => ['nullable', 'integer', 'min:1'],
             'limits.api_requests_per_minute' => ['nullable', 'integer', 'min:1'],
+            'limits.ai_agents' => ['nullable', 'integer', 'min:0', 'max:'.max(0, (int) config('igr-ai.agents.max', 10))],
             'price_usd' => ['required', 'numeric', 'min:0'],
             'price_cop' => ['nullable', 'numeric', 'min:0'],
             'public' => ['required', 'boolean'],
@@ -106,7 +110,7 @@ final class PlatformPlansController
     private static function payload(array $data): array
     {
         $limits = [];
-        foreach (['emails', 'ai_budget_usd', 'users', 'api_requests_per_minute'] as $key) {
+        foreach (self::LIMITS as $key) {
             $value = $data['limits'][$key] ?? null;
             $limits[$key] = $value === null || $value === '' ? null : ($key === 'ai_budget_usd' ? (float) $value : (int) $value);
         }

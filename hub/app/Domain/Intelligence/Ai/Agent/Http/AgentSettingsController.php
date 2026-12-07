@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Http;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
@@ -134,6 +135,8 @@ final class AgentSettingsController
             'instruction_sections.*.conditions.channels.*' => [Rule::in(AgentConditions::CHANNELS)],
             'instruction_sections.*.conditions.customer' => ['sometimes', Rule::in(AgentConditions::CUSTOMER)],
             'instruction_sections.*.conditions.source' => ['sometimes', Rule::in(AgentConditions::SOURCE)],
+            // «También para los demás agentes» (0.23.0).
+            'instruction_sections.*.shared' => ['sometimes', 'boolean'],
             'skills' => ['sometimes', 'array'],
             'skills.*' => ['boolean'],
             'follow_up' => ['sometimes', 'array'],
@@ -279,6 +282,8 @@ final class AgentSettingsController
             'situation.source' => ['sometimes', 'nullable', Rule::in(['ad', 'other'])],
             // «Pruébalo» usa el borrador; con «Probar lo publicado», lo que usa el agente en los chats.
             'config' => ['sometimes', Rule::in(['draft', 'published'])],
+            // Varios agentes (0.23.0): qué agente prueba (su clave o `main`) o `route`, que lo elijan las reglas.
+            'agent' => ['sometimes', 'nullable', 'string', 'regex:'.AgentProfile::KEY],
         ]);
         $ws = $this->current->get();
         $procedure = null;
@@ -292,7 +297,8 @@ final class AgentSettingsController
             }
         }
         $situation = is_array($data['situation'] ?? null) ? array_filter($data['situation'], fn ($v) => is_string($v) && $v !== '') : null;
-        $turn = $agent->sandbox($ws, array_values($data['messages']), $procedure, $situation ?: null, (string) ($data['config'] ?? 'draft'));
+        $turn = $agent->sandbox($ws, array_values($data['messages']), $procedure, $situation ?: null, (string) ($data['config'] ?? 'draft'),
+            is_string($data['agent'] ?? null) ? $data['agent'] : null);
         $validation = (array) ($turn->validation ?? []);
         $admin = (bool) ($request->user()?->getAttributes()['is_platform_admin'] ?? false);
         // Por qué no respondió, en palabras (lote 0.5.1): el administrador de la plataforma ve lo que contestó Anthropic.
@@ -321,6 +327,10 @@ final class AgentSettingsController
             'sources' => array_values((array) ($validation['sources'] ?? [])),
             // Los procedimientos que abrió (0.17.0).
             'procedures' => array_values((array) ($validation['procedures'] ?? [])),
+            // Varios agentes (0.23.0): quién respondió, si lo eligieron las reglas y los traspasos de la prueba.
+            'agent' => is_array($validation['agent'] ?? null) ? $validation['agent'] : AgentConfig::mainBrief(AgentConfig::for($ws->id, (string) ($data['config'] ?? 'draft'))->settings),
+            'routed' => is_array($validation['routed'] ?? null) ? $validation['routed'] : null,
+            'transfers' => array_values((array) ($validation['transfers'] ?? [])),
         ]);
     }
 
@@ -389,7 +399,8 @@ final class AgentSettingsController
             'enabled' => (bool) $s->enabled, 'default_mode' => $s->default_mode ?: 'off', 'scope' => $s->scope, 'tone' => $s->tone,
             'persona_name' => $s->persona_name,
             'personality' => $s->personalityRules(), 'avatar' => $s->avatar, 'instructions' => $s->instructions,
-            'instruction_sections' => $s->instructionSections(),
+            // `shared` (0.23.0) siempre como booleano para la pantalla.
+            'instruction_sections' => array_map(fn (array $section) => $section + ['shared' => false], $s->instructionSections()),
             'skills' => $s->skillRules(), 'follow_up' => $s->followUpRules(), 'learning' => $s->learningRules(),
             'review' => ['hold_text' => ReviewTopics::holdText($s)] + $s->reviewRules(),
             'policies' => $policies, 'handoff_rules' => $handoff, 'attention' => $s->attentionRules(), 'discount_rules' => $discount, 'max_steps' => (int) ($s->max_steps ?: 6),

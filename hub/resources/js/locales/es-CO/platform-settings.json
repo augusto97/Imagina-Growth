@@ -513,6 +513,14 @@
                 "feature_contact_fields_effort": {
                     "label": "Esfuerzo: Datos del contacto desde el chat",
                     "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_agent_routing_model": {
+                    "label": "Modelo: A qué agente va cada chat",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_routing_effort": {
+                    "label": "Esfuerzo: A qué agente va cada chat",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
             "security": {

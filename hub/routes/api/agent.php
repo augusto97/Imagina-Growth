@@ -5,6 +5,7 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentApprovalController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentConfigController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProcedureController;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentProfileController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentProposalController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentQualityController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentQuestionController;
@@ -124,3 +125,20 @@ $cnv = 'cnv_[0-9A-Z]{26}';
 Route::post('inbox/conversations/{conversation}/ai-review/approve', [AgentApprovalController::class, 'approve'])->where('conversation', $cnv)->middleware('throttle:60,1');
 Route::post('inbox/conversations/{conversation}/ai-review/discard', [AgentApprovalController::class, 'discard'])->where('conversation', $cnv)->middleware('throttle:60,1');
 Route::post('inbox/conversations/{conversation}/ai-review/regenerate', [AgentApprovalController::class, 'regenerate'])->where('conversation', $cnv)->middleware('throttle:10,1');
+
+// Varios agentes por función (0.23.0, docs/diseno/varios-agentes.md §3.7): ver con `ws.useInbox`; crear, cambiar,
+// borrar, pausar, ordenar y las reglas con `ws.manageInbox`. `order` va antes de `{agent}` (la clave `order` está reservada).
+$agp = '[a-z0-9_]{2,32}';
+Route::get('agent/agents', [AgentProfileController::class, 'index']);
+Route::post('agent/agents', [AgentProfileController::class, 'store'])->middleware('throttle:60,1');
+Route::put('agent/agents/order', [AgentProfileController::class, 'order']);
+Route::get('agent/agents/{agent}', [AgentProfileController::class, 'show'])->where('agent', $agp);
+Route::put('agent/agents/{agent}', [AgentProfileController::class, 'update'])->where('agent', $agp);
+Route::delete('agent/agents/{agent}', [AgentProfileController::class, 'destroy'])->where('agent', $agp);
+Route::post('agent/agents/{agent}/restore', [AgentProfileController::class, 'restore'])->where('agent', $agp);
+Route::post('agent/agents/{agent}/pause', [AgentProfileController::class, 'pause'])->where('agent', $agp);
+Route::post('agent/agents/{agent}/resume', [AgentProfileController::class, 'resume'])->where('agent', $agp);
+Route::put('agent/routing', [AgentProfileController::class, 'routing']);
+Route::post('agent/routing/simulate', [AgentProfileController::class, 'simulate'])->middleware('throttle:30,1');
+// Cambiar a mano el agente de un chat (permisos del chat, InboxAccess).
+Route::put('inbox/conversations/{conversation}/ai-agent', [AgentProfileController::class, 'conversation'])->where('conversation', $cnv)->middleware('throttle:60,1');

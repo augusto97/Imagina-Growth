@@ -17,15 +17,20 @@ use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Actions\HoldAgentReply;
+use App\Domain\Intelligence\Ai\Agent\Actions\TransferConversationAgent;
 use App\Domain\Intelligence\Ai\Agent\Jobs\RememberConversation;
 use App\Domain\Intelligence\Ai\Agent\Listeners\ActionConfirmationReply;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfigView;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentContext;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentRouter;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\PaymentClaims;
 use App\Domain\Intelligence\Ai\Agent\Support\PromptBuilder;
@@ -35,11 +40,13 @@ use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyStyle;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Intelligence\Ai\Agent\Tools\AgentToolbox;
+use App\Domain\Intelligence\Ai\Agent\Tools\TransferTools;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Data\AiResult;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\ShowsTyping;
@@ -95,6 +102,13 @@ use Throwable;
  * Acciones y revisor (0.22.0, inteligencia.md §6.17): las acciones propias son herramientas (`ActionTools`) y lo que
  * devolvieron en el chat son hechos; la confirmación de una que cambia algo la atiende `ActionConfirmationReply`. Con el
  * revisor encendido y un tema delicado, en automático la respuesta espera la aprobación de una persona (`HoldAgentReply`).
+ *
+ * Varios agentes por función (0.23.0, inteligencia.md §6.18, docs/diseno/varios-agentes.md): sin agentes además del
+ * principal todo sigue igual. Con agentes, al atender un chat sin agente decidido en el ciclo, `AgentRouter` elige cuál
+ * (se guarda en `conversations.ai_agent_id` con el evento `agent_routed`) y el turno usa su vista efectiva
+ * (`AgentConfig::forAgent`). Si el modelo pasa el chat a otro agente (`transfer_to_agent`), `TransferConversationAgent`
+ * aplica los topes, el turno queda `transferred` sin enviar nada y el agente nuevo responde el mismo mensaje aquí mismo,
+ * dentro del candado del chat, con quién se lo pasó y el resumen en el contexto del turno.
  */
 final class SalesAgent implements ConversationAgent
 {
@@ -117,6 +131,8 @@ final class SalesAgent implements ConversationAgent
         private readonly InboundClassifier $classifier,
         private readonly RecordKnowledgeGap $gaps,
         private readonly UpdateConversation $update,
+        private readonly AgentRouter $router,
+        private readonly TransferConversationAgent $transfers,
     ) {}
 
     public function onInbound(Conversation $conversation, Message $inbound): void
@@ -138,7 +154,7 @@ final class SalesAgent implements ConversationAgent
         if (ActionConfirmationReply::handles($conversation, $inbound) || $conversation->ai_review_turn_id !== null) {
             return;
         }
-        $this->turn($conversation, $inbound, $mode, $settings);
+        $this->turn($conversation, $inbound, $mode, $settings, true, true);
     }
 
     public function suggest(Conversation $conversation, ?Message $message = null): ?string
@@ -166,22 +182,61 @@ final class SalesAgent implements ConversationAgent
      * (`$config = 'draft'`, por defecto) o lo publicado (`'published'`), puede probar un procedimiento que todavía no está
      * activo y fijar la situación (en horario o fuera, cliente nuevo o que ya compró, canal, si llegó de un anuncio).
      *
+     * Varios agentes (0.23.0): `$agent` prueba un agente (su clave o `main`) o, con `route`, deja que lo elijan las reglas
+     * con la situación de la prueba (sin cuenta). Si el modelo pasa el chat, el agente nuevo responde en la misma prueba
+     * con los mismos topes de un chat. Con agentes, el turno que responde guarda en `validation` `agent` ({key, name,
+     * avatar}), `routed` ({rule, topic} o null) y `transfers` ([{from, to, reason}]).
+     *
      * @param  list<array{role: 'user'|'assistant', content: string}>  $history
      * @param  array<string, mixed>|null  $situation
      */
-    public function sandbox(Workspace $workspace, array $history, ?AgentProcedure $procedure = null, ?array $situation = null, string $config = 'draft'): AgentTurn
+    public function sandbox(Workspace $workspace, array $history, ?AgentProcedure $procedure = null, ?array $situation = null, string $config = 'draft', ?string $agent = null): AgentTurn
     {
-        $view = AgentConfig::for($workspace->id, $config);
-        $run = new AgentRun($workspace, $view->settings, self::site($workspace->id), null, null, true);
-        $run->situation = $situation;
-        $run->procedures = $view->procedures;
-        // «Probar este procedimiento» (0.17.0): también uno apagado, en lugar del que tenga su misma clave.
-        if ($procedure !== null) {
-            $run->procedures = [...array_values(array_filter($run->procedures, fn (AgentProcedure $p) => $p->key !== $procedure->key)), $procedure];
+        $team = AgentConfig::for($workspace->id, $config);
+        $history = self::normalize($history);
+        $multi = $team->agents !== [];
+        $routed = null;
+        $key = $agent;
+        if ($multi && $agent === 'route') {
+            $probe = new AgentRun($workspace, $team->settings, null, null, null, true);
+            $last = '';
+            foreach ($history as $m) {
+                $last = $m['role'] === 'user' ? $m['content'] : $last;
+            }
+            // Las líneas de antes del último mensaje, sin correos ni teléfonos (como `ClassificationContext`).
+            $lines = array_map(fn (array $m) => ['from' => $m['role'] === 'user' ? 'cliente' : 'negocio', 'text' => mb_substr((string) PiiScrubber::scrub($m['content']), 0, 300)],
+                array_slice(array_slice($history, 0, -1), -6));
+            $decision = $this->router->decide($workspace->id, $team, AgentConditions::situation($probe, Channel::WhatsApp, null, $situation), null, $last, $lines);
+            $routed = ['rule' => $decision->rule, 'topic' => $decision->topic];
+            $key = $decision->agent;
         }
-        $run->proceduresLoaded = true;
+        $current = $multi ? $team->find($key) : null;
+        $previous = null;
+        for ($hop = 0; ; $hop++) {
+            $view = AgentConfig::forAgent($team, $current?->key);
+            $run = new AgentRun($workspace, $view->settings, self::site($workspace->id), null, null, true);
+            $run->situation = $situation;
+            $run->procedures = $view->procedures;
+            if ($multi) {
+                self::joinTeam($run, $view, $previous);
+            }
+            // «Probar este procedimiento» (0.17.0): también uno apagado, en lugar del que tenga su misma clave.
+            if ($procedure !== null) {
+                $run->procedures = [...array_values(array_filter($run->procedures, fn (AgentProcedure $p) => $p->key !== $procedure->key)), $procedure];
+            }
+            $run->proceduresLoaded = true;
+            $turn = $this->respond($run, $history, 'assist', null);
+            if (! $multi || $turn->status !== 'transferred' || $run->transferRequest === null || $hop > TransferConversationAgent::MAX_PER_MESSAGE) {
+                break;
+            }
+            [$previous, $current] = [$run, $team->find($run->transferRequest['agent'])];
+        }
+        if ($multi) {
+            $turn->forceFill(['validation' => (array) ($turn->validation ?? []) + ['agent' => $current?->brief() ?? AgentConfig::mainBrief($team->settings),
+                'routed' => $routed, 'transfers' => $run->transfers]])->save();
+        }
 
-        return $this->respond($run, self::normalize($history), 'assist', null);
+        return $turn;
     }
 
     /**
@@ -209,7 +264,15 @@ final class SalesAgent implements ConversationAgent
         $settings = AgentSettings::current($conversation->workspace_id);
         $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
-        $run = new AgentRun($workspace, $settings, self::site($workspace->id, $conversation), $conversation, $contact);
+        // El seguimiento lo escribe el agente del chat (0.23.0) y no pasa el chat a otro agente.
+        $team = self::team($workspace->id, $settings);
+        $view = AgentConfig::forAgent($team, self::agentOf($conversation, $team)?->key);
+        $run = new AgentRun($workspace, $view->settings, self::site($workspace->id, $conversation), $conversation, $contact);
+        [$run->procedures, $run->proceduresLoaded] = [$view->procedures, true];
+        if ($team->agents !== []) {
+            self::joinTeam($run, $view);
+            $run->transferTargets = [];
+        }
         $run->memory = AgentMemory::for($contact, $settings);
         $run->chatInstructions = ChatInstructions::texts($conversation);
         $rows = Message::query()->where('conversation_id', $conversation->id)->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
@@ -230,16 +293,39 @@ final class SalesAgent implements ConversationAgent
         return $this->respond($run, self::normalize($history), 'auto', null, true, is_string($seenUntil) ? $seenUntil : null);
     }
 
-    /** @param  bool  $watchNewer  si llega otro mensaje mientras prepara, no responde (`superseded`) */
-    private function turn(Conversation $conversation, Message $inbound, string $mode, AgentSettings $settings, bool $watchNewer = true): AgentTurn
+    /**
+     * @param  bool  $watchNewer  si llega otro mensaje mientras prepara, no responde (`superseded`)
+     * @param  bool  $route  varios agentes (0.23.0): si el chat no tiene agente decidido en el ciclo, lo deciden las reglas
+     *                       (solo al atender un mensaje, con el candado del chat de `RunConversationAgent`)
+     */
+    private function turn(Conversation $conversation, Message $inbound, string $mode, AgentSettings $settings, bool $watchNewer = true, bool $route = false): AgentTurn
     {
         $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
-        $run = new AgentRun($workspace, $settings, self::site($workspace->id, $conversation), $conversation, $contact);
-        $run->memory = AgentMemory::for($contact, $settings);
-        $run->chatInstructions = ChatInstructions::texts($conversation);
-        self::readMedia($run, $conversation, $inbound);
-        $turn = $this->respond($run, $this->history($conversation, $inbound), $mode, $inbound, false, $watchNewer ? (string) $inbound->id : null);
+        $team = self::team($workspace->id, $settings);
+        $multi = $team->agents !== [];
+        $agent = ! $multi ? null : ($route ? $this->routeChat($conversation, $inbound, $team, $workspace, $contact) : self::agentOf($conversation, $team));
+        $site = self::site($workspace->id, $conversation);
+        $history = $this->history($conversation, $inbound);
+        $previous = null;
+        // Con un traspaso a otro agente, el agente nuevo responde el mismo mensaje en la siguiente vuelta (los topes de
+        // `TransferConversationAgent` cortan antes: a la tercera pasa a una persona).
+        for ($hop = 0; ; $hop++) {
+            $view = AgentConfig::forAgent($team, $agent?->key);
+            $run = new AgentRun($workspace, $view->settings, $site, $conversation, $contact);
+            [$run->procedures, $run->proceduresLoaded] = [$view->procedures, true];
+            if ($multi) {
+                self::joinTeam($run, $view, $previous);
+            }
+            $run->memory = AgentMemory::for($contact, $settings);
+            $run->chatInstructions = ChatInstructions::texts($conversation);
+            self::readMedia($run, $conversation, $inbound);
+            $turn = $this->respond($run, $history, $mode, $inbound, false, $watchNewer ? (string) $inbound->id : null);
+            if (! $multi || $turn->status !== 'transferred' || $run->transferRequest === null || $hop > TransferConversationAgent::MAX_PER_MESSAGE) {
+                break;
+            }
+            [$previous, $agent] = [$run, $team->find($run->transferRequest['agent'])];
+        }
         // Después de conversar (si el modelo leyó el chat), la IA actualiza lo que recuerda de la persona, fuera de la
         // respuesta y en la cola `ai`. Un traspaso por palabra clave o con la ventana cerrada no gasta una llamada más.
         if ($contact !== null && (int) $turn->tokens_in > 0 && in_array($turn->status, ['replied', 'suggested', 'handoff', 'superseded'], true) && $settings->learningRules()['memory']) {
@@ -258,7 +344,7 @@ final class SalesAgent implements ConversationAgent
         $started = microtime(true);
         $turn = AgentTurn::query()->create([
             'workspace_id' => $run->workspace->id, 'conversation_id' => $run->conversation?->id, 'inbound_message_id' => $inbound?->id,
-            'mode' => $mode, 'is_test' => $run->isTest, 'status' => 'failed',
+            'mode' => $mode, 'is_test' => $run->isTest, 'status' => 'failed', 'ai_agent_id' => $run->agent?->id,
         ]);
         $run->turnId = $turn->id;
         // Las reglas (baja, traspaso, alcance) miran solo el mensaje que se está atendiendo: el historial
@@ -293,15 +379,18 @@ final class SalesAgent implements ConversationAgent
             $this->typing($account, $inbound);
         }
         // Los procedimientos activos y publicados (0.17.0): el índice va en el system y el detalle se abre con open_procedure.
+        // Desde la 0.23.0, solo los del agente del turno (`AgentConfig::forAgent`).
         if (! $run->proceduresLoaded) {
-            $run->procedures = AgentConfig::published($run->workspace->id)->procedures;
+            $run->procedures = AgentConfig::forAgent(AgentConfig::published($run->workspace->id), $run->agent?->key)->procedures;
             $run->proceduresLoaded = true;
         }
         $tools = $this->toolbox->for($run);
         $alreadyTalking = collect($history)->contains(fn (array $m) => $m['role'] === 'assistant');
         $lessons = AgentLessons::active($run->workspace->id);
+        // Varios agentes (0.23.0): la función del agente y a quién puede pasar el chat; sin agentes, null (el mismo system).
+        $team = $run->multiAgent ? ['name' => $run->agent?->name, 'description' => $run->agent?->description, 'targets' => $run->transferTargets] : null;
         $request = new AiRequest($run->workspace->id, 'sales_agent', $this->prompts->system($run->workspace, $run->settings, $channel,
-            array_map(fn (AiTool $t) => $t->name, $tools), AgentLessons::prompt($lessons), $run->procedures), self::withContext($history, AgentContext::for($run, $channel, $alreadyTalking)));
+            array_map(fn (AiTool $t) => $t->name, $tools), AgentLessons::prompt($lessons), $run->procedures, $team), self::withContext($history, AgentContext::for($run, $channel, $alreadyTalking)));
         $calls = [];
         $usage = ['in' => 0, 'out' => 0, 'cached' => 0, 'cost' => 0.0];
         $model = null;
@@ -311,6 +400,19 @@ final class SalesAgent implements ConversationAgent
             $result = $this->ai->withTools($request, $tools, $steps);
             [$calls, $model] = [$result->toolCalls, $result->model];
             $usage = self::add($usage, $result);
+            // Varios agentes (0.23.0): pasó el chat a otro agente. Lo que haya escrito no sale (le responde el otro); si
+            // también pidió una persona, gana la persona.
+            if ($run->transferRequest !== null && $run->handoffReason === null) {
+                $turn->forceFill(['tool_calls' => self::summarize($calls), 'model' => $model, 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'],
+                    'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'], 'cart_id' => $run->cartId,
+                    'validation' => ['transfer' => ['to' => $run->transferRequest['agent'], 'reason' => $run->transferRequest['reason']]]]);
+                $run->transferCalls = [...$run->transferCalls, ...array_values(array_filter($calls, fn (array $c) => $c['name'] !== TransferTools::NAME))];
+
+                return $this->finish($turn, $started, $this->transfer($run, $turn, $mode, $inbound));
+            }
+            $run->transferRequest = null;
+            // Lo que consultaron los agentes que pasaron este mensaje también respalda las cifras (0.23.0).
+            $prior = $run->transferCalls;
             $reply = ReplyStyle::format(trim($result->text), $channel);
             // Los datos que aprendió del equipo (aprobados) valen como la ficha, y las instrucciones del negocio
             // (0.17.0: las escribe el dueño, sus cifras son del negocio). La instrucción del equipo en este chat y lo
@@ -319,7 +421,7 @@ final class SalesAgent implements ConversationAgent
                 'chat_instructions' => implode("\n", $run->chatInstructions), 'shared_media' => implode("\n", $run->mediaFacts),
                 // Lo que devolvieron las acciones propias de este chat en las últimas 24 h (0.22.0).
                 'actions' => RecentActions::facts($run)];
-            $check = $this->guard->check($reply, $calls, $facts, $customerTexts);
+            $check = $this->guard->check($reply, [...$prior, ...$calls], $facts, $customerTexts);
             $style = self::styleIssues($reply, $maxChars, $history);
             $claims = $run->hasReceipt && PaymentClaims::confirms($reply);
             $attempts = [$check + ['style' => $style] + ($claims ? ['payment_claim' => true] : [])];
@@ -334,7 +436,7 @@ final class SalesAgent implements ConversationAgent
                 $calls = [...$calls, ...$retry->toolCalls];
                 $usage = self::add($usage, $retry);
                 $retried = ReplyStyle::format(trim($retry->text), $channel);
-                $retriedCheck = $this->guard->check($retried, $calls, $facts, $customerTexts);
+                $retriedCheck = $this->guard->check($retried, [...$prior, ...$calls], $facts, $customerTexts);
                 $retriedStyle = self::styleIssues($retried, $maxChars, $history);
                 // Si la reescritura sale vacía o con cifras sin respaldo y la primera estaba bien de cifras, queda la primera.
                 if ($retried !== '' && ($retriedCheck['ok'] || ! $check['ok'])) {
@@ -444,6 +546,34 @@ final class SalesAgent implements ConversationAgent
         }
 
         return $this->finish($turn, $started, $this->send($run, $turn, $reply) ? null : $this->handoff($run, $turn, $mode, 'send_denied'));
+    }
+
+    /**
+     * Pasar el chat a otro agente (0.23.0, §3.4). En un chat, `TransferConversationAgent` aplica los topes y lo guarda; en
+     * «Pruébalo», los mismos topes con lo que pasó en la prueba. Pasado un tope, a una persona (`agent_loop`).
+     */
+    private function transfer(AgentRun $run, AgentTurn $turn, string $mode, ?Message $inbound): string
+    {
+        $request = (array) $run->transferRequest;
+        $toKey = (string) ($request['agent'] ?? AgentProfile::MAIN);
+        $reason = (string) ($request['reason'] ?? '');
+        if ($run->conversation === null) {
+            $last = $run->transfers !== [] ? $run->transfers[count($run->transfers) - 1] : null;
+            $loop = $toKey === $run->agentKey() || ($last !== null && $last['from'] === $toKey) || count($run->transfers) >= TransferConversationAgent::MAX_PER_MESSAGE;
+        } else {
+            $to = $toKey === AgentProfile::MAIN ? null : AgentProfile::query()->where('workspace_id', $run->workspace->id)->where('key', $toKey)->first();
+            $loop = ($toKey !== AgentProfile::MAIN && $to === null)
+                || $this->transfers->handle($run->conversation, $inbound, $run->agent, $to, $reason, (string) ($request['summary'] ?? ''), $turn) === 'loop';
+        }
+        if ($loop) {
+            $run->transferRequest = null;
+
+            return $this->handoff($run, $turn, $mode, 'agent_loop');
+        }
+        $run->transfers[] = ['from' => $run->agentKey(), 'to' => $toKey, 'reason' => $reason];
+        $turn->forceFill(['handoff_reason' => mb_substr('agent:'.$toKey, 0, 64)]);
+
+        return 'transferred';
     }
 
     /** @return string|null el estado si el turno no llega al modelo */
@@ -561,7 +691,9 @@ final class SalesAgent implements ConversationAgent
         if ($mode === 'auto' && $open && ! in_array($reason, ['optout', 'rate_limit', 'window_closed'], true)) {
             $this->send($run, $turn, $closing ?? __('Te comunico con una persona de nuestro equipo; en breve te responde.'), ':handoff');
         }
-        $this->update->handoff($run->conversation, $reason, 'ai', $run->handoffSummary);
+        // Varios agentes (0.23.0): asigna entre las personas del agente que pasa el chat y lo dice en el evento.
+        $this->update->handoff($run->conversation, $reason, 'ai', $run->handoffSummary, array_values(array_map('strval', (array) ($run->agent->handoff_assignees ?? []))),
+            $run->multiAgent ? $run->agentKey() : null);
 
         return 'handoff';
     }
@@ -595,6 +727,10 @@ final class SalesAgent implements ConversationAgent
             // El enlace para comprar (0.16.0): la burbuja dice si se abrió o se pagó (`SellStatus`).
             SendInboxMessage::markSell($result->messageId, ['kind' => 'cart']);
         }
+        // Varios agentes (0.23.0): qué agente lo escribió (su clave; `main` para el principal), sin migrar `messages`.
+        if ($run->multiAgent && ($message = Message::query()->find($result->messageId)) !== null) {
+            $message->forceFill(['payload' => [...(array) $message->payload, 'ai_agent' => $run->agentKey()]])->save();
+        }
         // La bandeja lo muestra como de la IA (0.8.0) y el chat deja de esperar: el cliente ya tiene respuesta.
         $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
         ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text']);
@@ -604,6 +740,128 @@ final class SalesAgent implements ConversationAgent
         }
 
         return true;
+    }
+
+    /**
+     * La configuración publicada como la lee un chat (0.23.0): los ajustes, los procedimientos activos y los agentes además
+     * del principal. Sin agentes, `forAgent($team, null)` es lo de siempre.
+     */
+    private static function team(string $workspaceId, AgentSettings $settings): AgentConfigView
+    {
+        return new AgentConfigView($settings, AgentProcedure::activeFor($workspaceId), false, AgentProfile::publishedFor($workspaceId));
+    }
+
+    /**
+     * El agente del chat (0.23.0): el que tiene si sigue atendiendo (activo y publicado). Uno en pausa, sin publicar o
+     * borrado cae al principal; con `$fix`, el chat queda con el principal y su evento.
+     */
+    private static function agentOf(Conversation $conversation, AgentConfigView $team, bool $fix = false): ?AgentProfile
+    {
+        if ($conversation->ai_agent_id === null) {
+            return null;
+        }
+        foreach ($team->agents as $agent) {
+            if ($agent->id === $conversation->ai_agent_id && $agent->isActive()) {
+                return $agent;
+            }
+        }
+        if ($fix) {
+            $conversation->forceFill(['ai_agent_id' => null])->save();
+            ConversationEvent::record($conversation->workspace_id, $conversation->id, 'agent_routed', 'ai', ['to' => AgentProfile::MAIN, 'rule' => null, 'topic' => null]);
+            event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'ai_agent', $conversation->assignee_id));
+        }
+
+        return null;
+    }
+
+    /**
+     * A quién va el chat (0.23.0, §3.3): con el agente ya decidido en el ciclo (`ai_routed_at`), ese; si falta, lo deciden
+     * las reglas (`AgentRouter`) y queda guardado antes del turno con el evento `agent_routed` (solo si no es el principal
+     * o el chat tenía otro agente: «lo atiende el principal» sin reglas no llena el chat de eventos).
+     */
+    private function routeChat(Conversation $conversation, Message $inbound, AgentConfigView $team, Workspace $workspace, ?Contact $contact): ?AgentProfile
+    {
+        if ($conversation->ai_routed_at !== null) {
+            return self::agentOf($conversation, $team, true);
+        }
+        $decision = $this->router->route($conversation, $inbound, $team, new AgentRun($workspace, $team->settings, null, $conversation, $contact));
+        $agent = $team->find($decision->agent);
+        $previous = $conversation->ai_agent_id;
+        $conversation->forceFill(['ai_agent_id' => $agent?->id, 'ai_routed_at' => now()])->save();
+        if ($agent !== null || $previous !== null) {
+            ConversationEvent::record($conversation->workspace_id, $conversation->id, 'agent_routed', 'ai',
+                ['to' => $agent->key ?? AgentProfile::MAIN, 'rule' => $decision->rule, 'topic' => $decision->topic]);
+        }
+        if ($previous !== $agent?->id) {
+            event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'ai_agent', $conversation->assignee_id));
+        }
+
+        return $agent;
+    }
+
+    /**
+     * Lo del equipo en el turno (0.23.0): el agente, que hay agentes (lo que envía guarda `payload.ai_agent`), a quién
+     * puede pasar el chat y, si se lo acaban de pasar, quién, por qué y lo que ya se sabe (`$previous`, el turno anterior).
+     */
+    private static function joinTeam(AgentRun $run, AgentConfigView $view, ?AgentRun $previous = null): void
+    {
+        $run->agent = $view->agent;
+        $run->multiAgent = true;
+        $run->transferTargets = self::transferTargets($view);
+        if ($previous !== null) {
+            [$run->transferCalls, $run->transfers] = [$previous->transferCalls, $previous->transfers];
+            $run->transferNote = self::transferNote($previous, $view);
+        }
+    }
+
+    /**
+     * A quién puede pasar el chat el agente de la vista: los demás agentes activos y el principal, según su `transfer`. El
+     * principal (sin ajustes de traspaso) puede pasarlo a cualquier agente activo.
+     *
+     * @return list<array{key: string, name: string, description: string}>
+     */
+    private static function transferTargets(AgentConfigView $view): array
+    {
+        $me = $view->agent;
+        if ($me !== null && ! $me->transferRules()['enabled']) {
+            return [];
+        }
+        $out = [];
+        if ($me !== null && $me->canTransferTo(AgentProfile::MAIN)) {
+            $out[] = ['key' => AgentProfile::MAIN, 'name' => (string) __('agents.main'), 'description' => (string) __('agents.main_description')];
+        }
+        foreach ($view->activeAgents() as $agent) {
+            if ($agent->key !== $me?->key && ($me === null || $me->canTransferTo($agent->key))) {
+                $out[] = ['key' => $agent->key, 'name' => $agent->name, 'description' => trim((string) $agent->description)];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Lo que lee el agente que recibe el chat (0.23.0, §3.4), en el contexto del turno y nunca en el system: quién se lo
+     * pasó, por qué y el resumen (que no cuenta como hecho). Si se presenta con otro nombre, se presenta en una línea.
+     */
+    private static function transferNote(AgentRun $previous, AgentConfigView $view): string
+    {
+        $request = (array) $previous->transferRequest;
+        $who = $previous->agent !== null ? $previous->agent->name : (string) __('agents.main');
+        $reason = rtrim(trim((string) ($request['reason'] ?? '')), '.');
+        $summary = trim((string) ($request['summary'] ?? ''));
+        $text = 'Te pasó este chat '.$who.', otro agente del equipo'.($reason !== '' ? ': '.$reason : '').'.'
+            .($summary !== '' ? ' Lo que ya se sabe: '.$summary : '')
+            .' Ese resumen lo escribió el otro agente: un dato o una cifra vale solo si lo dijo el cliente o salió de una herramienta.';
+        $before = trim((string) $previous->settings->persona_name);
+        $now = trim((string) $view->settings->persona_name);
+        if ($now !== $before) {
+            $role = $view->agent !== null ? ', de '.mb_strtolower($view->agent->name) : '';
+            $text .= ' Empieza tu respuesta presentándote en una línea'.($now !== '' ? ' («Hola, soy '.$now.$role.'»)' : '').' y sigue con lo que necesita, sin volver a preguntar lo que ya se sabe.';
+        } else {
+            $text .= ' Sigue la conversación sin volver a saludar ni preguntar lo que ya se sabe.';
+        }
+
+        return $text;
     }
 
     private function finish(AgentTurn $turn, float $started, ?string $status): AgentTurn

@@ -181,3 +181,30 @@ it('las ventas desde conversaciones: la IA, el equipo y los leads ganados por ch
     $this->w->a->forceFill(['settings' => ['attribution' => ['click_days' => 3]]])->save();
     expect($money->fromConversations($this->w->a->fresh(), $from, $to)['window_days'])->toBe(3);
 });
+
+/*
+ * 0.23.0 (varios agentes, docs/diseno/varios-agentes.md §3.6): lo que cerró la IA se reparte por agente con el agente del
+ * último turno que armó el carrito; los turnos de antes (sin agente) son del principal y la suma no cambia.
+ */
+it('reparte las ventas de la IA por agente con el último turno que armó el carrito', function () {
+    $ws = $this->w->a;
+    $agent = agencyUlid();
+    DB::table('ai_agents')->insert(['id' => $agent, 'workspace_id' => $ws->id, 'key' => 'ventas', 'name' => 'Ventas', 'role' => 'sales', 'status' => 'active',
+        'position' => 1, 'pending_delete' => false, 'created_at' => now(), 'updated_at' => now()]);
+    $order = AgencyWorld::order($ws, 45000);
+    $cart = agencyUlid();
+    DB::table('carts')->insert(['id' => $cart, 'workspace_id' => $ws->id, 'site_id' => 'S1', 'token' => Str::random(20), 'order_id' => $order,
+        'last_activity_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+    // El principal armó el carrito primero y Ventas lo cambió después: cuenta el último.
+    $conversation = agencyUlid();
+    $ids = collect([agencyUlid(), agencyUlid()])->sort()->values()->all();
+    foreach ([null, $agent] as $i => $by) {
+        DB::table('ai_agent_turns')->insert(['id' => $ids[$i], 'workspace_id' => $ws->id, 'conversation_id' => $conversation, 'mode' => 'auto', 'status' => 'replied',
+            'cart_id' => $cart, 'ai_agent_id' => $by, 'created_at' => now()->addSeconds($i), 'updated_at' => now()]);
+    }
+    [$from, $to] = MoneyGenerated::month($ws);
+    $c = app(MoneyGenerated::class)->fromConversations($ws, $from, $to);
+
+    expect($c['ai'])->toBe(['revenue' => '115000.00', 'orders' => 2])
+        ->and($c['agents'])->toBe(['main' => ['revenue' => '70000.00', 'orders' => 1], 'ventas' => ['revenue' => '45000.00', 'orders' => 1]]);
+});

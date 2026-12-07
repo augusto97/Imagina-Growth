@@ -84,7 +84,10 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         }
         $latest = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first()
             ?? Message::query()->find($this->messageId);
-        if ($latest === null || self::answered($conversation, $latest) || DB::table('ai_agent_turns')->where('inbound_message_id', $latest->id)->exists()) {
+        // Un turno que pasó el chat a otro agente (0.23.0, `transferred`) no responde: si el proceso se cayó antes de que el
+        // agente nuevo contestara, este mensaje todavía espera respuesta.
+        if ($latest === null || self::answered($conversation, $latest)
+            || DB::table('ai_agent_turns')->where('inbound_message_id', $latest->id)->where('status', '!=', 'transferred')->exists()) {
             return;
         }
         // La persona sigue escribiendo: el trabajo de su último mensaje lo responde todo junto.

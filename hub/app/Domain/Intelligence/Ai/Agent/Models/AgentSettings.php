@@ -41,6 +41,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $learning cómo aprende (0.12.0): mode (auto | review | off), memory y ask (0.13.0: te hace preguntas) (`learningRules()`)
  * @property array<string, mixed>|null $quality calidad medible (0.18.0): score_chats y test_before_publish (`qualityRules()`)
  * @property array<string, mixed>|null $review revisor en temas delicados (0.22.0, `reviewRules()`): entra en el borrador que se publica
+ * @property list<array<string, mixed>>|null $routing a quién va cada chat (0.23.0, `AgentRouting::normalize`): entra en el borrador que se publica
  * @property array<string, mixed>|null $draft el borrador sin publicar (0.17.0, `AgentConfig`): {settings: {campo: valor}, updated_by, updated_at}; la fila es lo publicado
  * @property int $max_steps
  * @property string|null $updated_by
@@ -125,7 +126,7 @@ class AgentSettings extends Model
     protected $keyType = 'string';
 
     protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'personality', 'avatar', 'instructions', 'instruction_sections', 'skills', 'policies', 'profile',
-        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'review', 'updated_by'];
+        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'review', 'routing', 'updated_by'];
 
     protected function casts(): array
     {
@@ -142,6 +143,7 @@ class AgentSettings extends Model
             'learning' => 'array',
             'quality' => 'array',
             'review' => 'array',
+            'routing' => 'array',
             'draft' => 'array',
             'discount_rules' => 'array',
             'max_steps' => 'integer',
@@ -343,7 +345,7 @@ class AgentSettings extends Model
      * Las instrucciones del negocio por secciones (0.17.0), en su orden. Sin secciones guardadas, las instrucciones de
      * antes son la primera («Instrucciones generales»), así nada cambia para quien ya las tenía.
      *
-     * @return list<array{key: string, title: string, body: string, conditions: array{hours: string, channels: list<string>, customer: string, source: string}}>
+     * @return list<array{key: string, title: string, body: string, conditions: array{hours: string, channels: list<string>, customer: string, source: string}, shared?: true}>
      */
     public function instructionSections(): array
     {
@@ -361,10 +363,11 @@ class AgentSettings extends Model
 
     /**
      * Las secciones limpias: clave válida y única, título y texto recortados, sin secciones vacías ni más de
-     * `SECTIONS_MAX`, y el texto de todas junto hasta `INSTRUCTIONS_MAX` (lo que sobra se corta al final).
+     * `SECTIONS_MAX`, y el texto de todas junto hasta `INSTRUCTIONS_MAX` (lo que sobra se corta al final). `shared`
+     * (0.23.0) va solo si está encendido.
      *
      * @param  array<int|string, mixed>  $sections
-     * @return list<array{key: string, title: string, body: string, conditions: array{hours: string, channels: list<string>, customer: string, source: string}}>
+     * @return list<array{key: string, title: string, body: string, conditions: array{hours: string, channels: list<string>, customer: string, source: string}, shared?: true}>
      */
     public static function normalizeSections(array $sections): array
     {
@@ -388,8 +391,13 @@ class AgentSettings extends Model
             }
             $seen[$key] = true;
             $title = mb_substr(trim((string) ($section['title'] ?? '')), 0, self::SECTION_TITLE_MAX);
-            $out[] = ['key' => $key, 'title' => $title !== '' ? $title : __('Instrucciones'), 'body' => $body,
+            $item = ['key' => $key, 'title' => $title !== '' ? $title : __('Instrucciones'), 'body' => $body,
                 'conditions' => AgentConditions::normalize($section['conditions'] ?? null)];
+            // «También para los demás agentes» (0.23.0): solo se guarda encendido, así las secciones de antes no cambian.
+            if (filter_var($section['shared'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                $item['shared'] = true;
+            }
+            $out[] = $item;
             $left -= mb_strlen($body);
         }
 

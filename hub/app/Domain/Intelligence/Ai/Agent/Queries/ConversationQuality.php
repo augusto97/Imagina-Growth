@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -20,22 +21,26 @@ use Illuminate\Database\Eloquent\Builder;
  * calificaciones de `ScoreConversation`: la nota promedio con su tendencia, cuánto resolvió la IA sola, la distribución,
  * los peores chats (solo los que la persona puede abrir) y los temas con su cambio frente a la semana anterior. Todo en
  * consultas agrupadas, nunca una por fila.
+ *
+ * Varios agentes (0.23.0): `overview` acepta `agent` (clave o `main`: las notas del agente del último turno calificado,
+ * `ai_agent_id`) y suma `by_agent` (`AgentBreakdown`, vacío sin agentes además del principal).
  */
 final class ConversationQuality
 {
-    public function __construct(private readonly InboxQuery $inbox) {}
+    public function __construct(private readonly InboxQuery $inbox, private readonly AgentBreakdown $breakdown) {}
 
     /**
      * @return array{days: int, scored: int, average: float|null, previous_average: float|null, previous_scored: int, ai_rate: float|null, team_rate: float|null,
      *     unresolved_rate: float|null, negative_rate: float|null, low: int, sales: int, revenue: string, distribution: array<int, int>,
-     *     daily: list<array{date: string, average: float, chats: int}>, worst: list<array<string, mixed>>}
+     *     daily: list<array{date: string, average: float, chats: int}>, worst: list<array<string, mixed>>, agent: string|null, by_agent: list<array<string, mixed>>}
      */
-    public function overview(string $workspaceId, int $days, string $userId, bool $seesAll): array
+    public function overview(string $workspaceId, int $days, string $userId, bool $seesAll, ?string $agent = null): array
     {
         $now = CarbonImmutable::now();
         $from = $now->subDays($days)->startOfDay();
         $prevFrom = $from->subDays($days);
-        $base = fn (): Builder => ConversationScore::query()->where('workspace_id', $workspaceId);
+        $agentId = AgentBreakdown::resolve($agent, $workspaceId);
+        $base = fn (): Builder => AgentBreakdown::filter(ConversationScore::query()->where('workspace_id', $workspaceId), $agentId);
         $cur = self::totals($base()->where('scored_at', '>=', $from));
         $prev = self::totals($base()->where('scored_at', '>=', $prevFrom)->where('scored_at', '<', $from));
         $distribution = array_fill(1, 5, 0);
@@ -55,6 +60,8 @@ final class ConversationQuality
             'ai_rate' => $cur['ai_rate'], 'team_rate' => $cur['team_rate'], 'unresolved_rate' => $cur['unresolved_rate'], 'negative_rate' => $cur['negative_rate'],
             'low' => $cur['low'], 'sales' => $cur['sales'], 'revenue' => $cur['revenue'], 'distribution' => $distribution, 'daily' => $daily,
             'worst' => $this->present(array_values($worst->all())),
+            'agent' => $agent,
+            'by_agent' => ($workspace = Workspace::query()->find($workspaceId)) !== null ? $this->breakdown->rows($workspace, $from) : [],
         ];
     }
 

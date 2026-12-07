@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Http;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Agent\Actions\SaveAgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
@@ -79,8 +80,9 @@ final class AgentReviewController
     public function performance(Request $request, AgentPerformance $performance): JsonResponse
     {
         Gate::authorize('ws.useInbox');
-        $days = (int) ($request->validate(['days' => ['nullable', 'integer', Rule::in([7, 30, 90])]])['days'] ?? 30);
-        $data = $performance->handle($this->current->get(), $days);
+        // Varios agentes (0.23.0): `agent` (clave o `main`) filtra; `by_agent` reparte por agente.
+        $input = $request->validate(['days' => ['nullable', 'integer', Rule::in([7, 30, 90])], 'agent' => ['nullable', 'string', 'regex:'.AgentProfile::KEY]]);
+        $data = $performance->handle($this->current->get(), (int) ($input['days'] ?? 30), is_string($input['agent'] ?? null) ? $input['agent'] : null);
         // El costo de la IA solo lo ve quien administra la bandeja.
         if (! Gate::allows('ws.manageInbox')) {
             $data['cost_usd'] = null;

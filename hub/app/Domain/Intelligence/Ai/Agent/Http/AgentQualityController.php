@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Http;
 
 use App\Domain\Intelligence\Ai\Agent\Actions\ScoreConversation;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
@@ -37,10 +38,14 @@ final class AgentQualityController
     {
         Gate::authorize('ws.useInbox');
         $ws = $this->current->get();
-        $days = (int) ($request->validate(['days' => ['nullable', 'integer', Rule::in([7, 30, 90])]])['days'] ?? 30);
+        // Varios agentes (0.23.0): `agent` (clave o `main`) filtra; `by_agent` reparte por agente.
+        $data = $request->validate(['days' => ['nullable', 'integer', Rule::in([7, 30, 90])], 'agent' => ['nullable', 'string', 'regex:'.AgentProfile::KEY]]);
+        $days = (int) ($data['days'] ?? 30);
+        $overview = $quality->overview($ws->id, $days, self::user($request), Gate::allows('ws.viewAllContacts'), is_string($data['agent'] ?? null) ? $data['agent'] : null);
 
         return response()->json([
-            'overview' => $quality->overview($ws->id, $days, self::user($request), Gate::allows('ws.viewAllContacts')),
+            'overview' => $overview,
+            'by_agent' => $overview['by_agent'],
             'topics' => $quality->topics($ws->id),
             'settings' => AgentSettings::current($ws->id)->qualityRules(),
             'usage' => ['month' => $score->monthlyCap($ws) - $score->remaining($ws), 'cap' => $score->monthlyCap($ws)],

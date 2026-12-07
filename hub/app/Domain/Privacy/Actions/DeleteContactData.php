@@ -123,6 +123,7 @@ final class DeleteContactData
                 $ws('notices')->where('subject_type', 'conversation')->whereIn('subject_id', $chunk)->delete();
             }
             $counts['messages'] = $ws('messages')->whereIn('contact_id', $ids)->delete();
+            // Con el chat se va también el último traspaso entre agentes (`ai_transfer`, 0.23.0: motivo y resumen cifrados).
             $counts['conversations'] = $ws('conversations')->whereIn('contact_id', $ids)->delete();
             $runs = $ws('flow_runs')->whereIn('contact_id', $ids)->pluck('id')->all();
             foreach (array_chunk($runs, 500) as $chunk) {

@@ -28,6 +28,10 @@ use App\Domain\Workspaces\Models\Workspace;
  * detalle lo abre el agente con `open_procedure`. Lo que aplica ahora lo dice el contexto del turno (`AgentContext`).
  *
  * Desde la 0.22.0, con acciones propias (`action_*`) una regla para usarlas y, con el revisor, los temas delicados.
+ *
+ * Desde la 0.23.0 (varios agentes por función), `$team` dice la función del agente (su descripción) y, si el turno trae
+ * `transfer_to_agent`, los demás agentes a los que puede pasar el chat con su descripción. Sin `$team` (el principal sin
+ * otros agentes) el texto es el mismo de antes, byte a byte. Sigue estable **por agente** (la caché va por agente).
  */
 final class PromptBuilder
 {
@@ -63,8 +67,9 @@ final class PromptBuilder
      * @param  list<string>  $tools  nombres de las herramientas del turno (las reglas de agenda y calificación solo van si están)
      * @param  string  $lessons  lo que aprendió del equipo, una por línea (`AgentLessons::prompt`)
      * @param  list<AgentProcedure>  $procedures  los procedimientos activos (el índice va solo si el turno trae `open_procedure`)
+     * @param  array{name: string|null, description: string|null, targets: list<array{key: string, name: string, description: string}>}|null  $team  varios agentes (0.23.0)
      */
-    public function system(Workspace $workspace, AgentSettings $settings, Channel $channel = Channel::WhatsApp, array $tools = [], string $lessons = '', array $procedures = []): string
+    public function system(Workspace $workspace, AgentSettings $settings, Channel $channel = Channel::WhatsApp, array $tools = [], string $lessons = '', array $procedures = [], ?array $team = null): string
     {
         // Messenger e Instagram (Fase 5) y el chat de la web (0.21.0): mismo agente y mismas reglas; cambia el nombre del
         // canal y el formato (la web pinta *negrita* como WhatsApp).
@@ -161,6 +166,12 @@ final class PromptBuilder
             $extra .= "\n{$n}. Temas que revisa una persona: si la conversación toca uno de estos, llama a request_review con el tema y después escribe tu respuesta como siempre:".self::reviewTopics($settings);
             $n++;
         }
+        // Varios agentes (0.23.0): a quién puede pasar el chat, solo si el turno trae la herramienta.
+        if ($team !== null && $team['targets'] !== [] && in_array('transfer_to_agent', $tools, true)) {
+            $extra .= "\n{$n}. Otros agentes del equipo: si lo que necesita la persona es de lo que atiende uno de ellos y no de tu función, pásale el chat con transfer_to_agent (con el motivo y un resumen) y no le escribas tú. "
+                .'Si es algo que también puedes resolver, resuélvelo tú; si hace falta una persona, usa handoff_to_human.'.self::teamTargets($team['targets']);
+            $n++;
+        }
         // Biblioteca: solo si el negocio tiene fuentes listas (la herramienta no se ofrece sin ellas).
         if (in_array('search_knowledge', $tools, true)) {
             $sources .= "- Lo que no esté en la ficha ni en el catálogo (detalles de servicios, condiciones, procesos, garantías, sedes): search_knowledge con las palabras clave; si no encuentra, prueba una vez con otras palabras. Copia las cifras tal cual.\n";
@@ -174,8 +185,13 @@ final class PromptBuilder
             $instructions .= "\n\n# Lo que aprendiste del equipo\nSon correcciones de las personas del negocio a respuestas anteriores: síguelas como sus instrucciones (las reglas que no se rompen mandan). Sus datos son ciertos.\n".trim($lessons);
         }
 
+        // La función del agente (0.23.0): solo cuando no es el principal.
+        $role = $team !== null && trim((string) ($team['description'] ?? '')) !== ''
+            ? ' Tu función en el equipo'.(trim((string) ($team['name'] ?? '')) !== '' ? ' ('.trim((string) $team['name']).')' : '').': '.rtrim(trim((string) $team['description']), '.').'.'
+            : '';
+
         return <<<TXT
-        Eres parte del equipo de {$name} y atiendes como asesor de ventas por {$channelName}. {$who} Atiendes solo temas de {$scope}: productos, precios, disponibilidad, pedidos, envíos, cambios, medios de pago y horarios.
+        Eres parte del equipo de {$name} y atiendes como asesor de ventas por {$channelName}. {$who} Atiendes solo temas de {$scope}: productos, precios, disponibilidad, pedidos, envíos, cambios, medios de pago y horarios.{$role}
 
         # Cómo escribes
         Escribes como una persona del equipo que chatea desde el celular, no como un robot ni como un correo. Tono: {$tone}.
@@ -214,6 +230,21 @@ final class PromptBuilder
         # Ficha del negocio (lo que sabes siempre; sus datos y cifras son correctos)
         {$profileText}
         TXT;
+    }
+
+    /**
+     * Los agentes a los que puede pasar el chat (0.23.0), uno por línea con su clave y para qué sirve.
+     *
+     * @param  list<array{key: string, name: string, description: string}>  $targets
+     */
+    private static function teamTargets(array $targets): string
+    {
+        $out = '';
+        foreach ($targets as $t) {
+            $out .= "\n   - ".$t['key'].' · '.$t['name'].($t['description'] !== '' ? ': '.$t['description'] : '');
+        }
+
+        return $out;
     }
 
     /** Los temas delicados encendidos del revisor (0.22.0), uno por línea con su descripción. */
