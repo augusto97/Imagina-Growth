@@ -142,8 +142,12 @@ export function useQualitySettings(ws: string) {
 
 /* ---- La nota de los chats, los temas y «Experiencia» ---- */
 
-export function useQuality(ws: string, days: 7 | 30 | 90) {
-    return useQuery({ queryKey: qualityKeys.quality(ws, days), queryFn: ({ signal }) => api.get<QualityResponse>(`${wsPath(ws)}/agent/quality?days=${days}`, signal) });
+/** «Desempeño»; con varios agentes (0.23.0), `agent` filtra por uno (`main` = el principal; null = todos). */
+export function useQuality(ws: string, days: 7 | 30 | 90, agent: string | null = null) {
+    return useQuery({
+        queryKey: agent === null ? qualityKeys.quality(ws, days) : [...qualityKeys.quality(ws, days), agent],
+        queryFn: ({ signal }) => api.get<QualityResponse>(`${wsPath(ws)}/agent/quality?days=${days}${agent === null ? '' : `&agent=${encodeURIComponent(agent)}`}`, signal),
+    });
 }
 
 export function useQualityTrends(ws: string, enabled = true) {

@@ -28,6 +28,7 @@ import {
     Timer,
     Truck,
     UserRoundCheck,
+    UsersRound,
     type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -57,6 +58,7 @@ const SECTION_ICON: Record<StudioSection, LucideIcon> = {
     revisar: Inbox,
     conocimiento: BookOpen,
     atiende: MessagesSquare,
+    agentes: UsersRound,
     aprendizaje: GraduationCap,
     probar: FlaskConical,
     versiones: History,
@@ -485,7 +487,16 @@ function ImproveRow({ icon: Icon, count, label, action, onClick, neutral }: { ic
 /* ---- Personalidad ---- */
 
 /** «Personalidad»: nombre y avatar, estilo, trato, emojis, largo, saludo y notas de estilo, con una vista previa. */
-export function PersonalitySection({ s, set }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void }) {
+export function PersonalitySection({
+    s,
+    set,
+    styleOnly = false,
+}: {
+    s: AgentSettings;
+    set: (patch: Partial<AgentSettings>) => void;
+    /** Otro agente (0.23.0): solo el estilo y el saludo (su nombre y su emoji van aparte; las notas del tono son del principal). */
+    styleOnly?: boolean;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const p = s.personality;
@@ -495,43 +506,45 @@ export function PersonalitySection({ s, set }: { s: AgentSettings; set: (patch: 
         <>
             <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="igr:min-w-0 igr:space-y-4">
-                    <StudioCard title={t('agent.studio.personality.identityTitle')} description={t('agent.studio.personality.identityHelp')}>
-                        <div className="igr:grid igr:gap-4 igr:sm:grid-cols-[minmax(0,1fr)_auto]">
-                            <div>
-                                <Label htmlFor="agent-persona">{t('agent.page.tone.personaName')}</Label>
-                                <Input
-                                    id="agent-persona"
-                                    className="igr:mt-1.5"
-                                    maxLength={40}
-                                    placeholder={t('agent.page.tone.personaPlaceholder')}
-                                    value={s.persona_name ?? ''}
-                                    onChange={(e) => set({ persona_name: e.target.value })}
-                                />
-                                <p className="igr:mt-1.5 igr:text-xs igr:text-muted-foreground">{t('agent.page.tone.personaHelp')}</p>
+                    {styleOnly ? null : (
+                        <StudioCard title={t('agent.studio.personality.identityTitle')} description={t('agent.studio.personality.identityHelp')}>
+                            <div className="igr:grid igr:gap-4 igr:sm:grid-cols-[minmax(0,1fr)_auto]">
+                                <div>
+                                    <Label htmlFor="agent-persona">{t('agent.page.tone.personaName')}</Label>
+                                    <Input
+                                        id="agent-persona"
+                                        className="igr:mt-1.5"
+                                        maxLength={40}
+                                        placeholder={t('agent.page.tone.personaPlaceholder')}
+                                        value={s.persona_name ?? ''}
+                                        onChange={(e) => set({ persona_name: e.target.value })}
+                                    />
+                                    <p className="igr:mt-1.5 igr:text-xs igr:text-muted-foreground">{t('agent.page.tone.personaHelp')}</p>
+                                </div>
                             </div>
-                        </div>
-                        <fieldset>
-                            <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.studio.personality.avatar')}</legend>
-                            <div className="igr:flex igr:flex-wrap igr:gap-1.5" role="radiogroup" aria-label={t('agent.studio.personality.avatar')}>
-                                {[null, ...AVATARS].map((a) => (
-                                    <button
-                                        key={a ?? 'none'}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={(s.avatar ?? null) === a}
-                                        aria-label={a ?? t('agent.studio.personality.noAvatar')}
-                                        onClick={() => set({ avatar: a })}
-                                        className={cn(
-                                            'igr:flex igr:size-10 igr:items-center igr:justify-center igr:rounded-xl igr:border igr:bg-card igr:text-xl igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
-                                            (s.avatar ?? null) === a ? 'igr:border-primary igr:bg-brand-soft igr:ring-1 igr:ring-primary' : 'igr:hover:bg-accent',
-                                        )}
-                                    >
-                                        {a ?? <Bot className="igr:size-5 igr:text-muted-foreground" aria-hidden />}
-                                    </button>
-                                ))}
-                            </div>
-                        </fieldset>
-                    </StudioCard>
+                            <fieldset>
+                                <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.studio.personality.avatar')}</legend>
+                                <div className="igr:flex igr:flex-wrap igr:gap-1.5" role="radiogroup" aria-label={t('agent.studio.personality.avatar')}>
+                                    {[null, ...AVATARS].map((a) => (
+                                        <button
+                                            key={a ?? 'none'}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={(s.avatar ?? null) === a}
+                                            aria-label={a ?? t('agent.studio.personality.noAvatar')}
+                                            onClick={() => set({ avatar: a })}
+                                            className={cn(
+                                                'igr:flex igr:size-10 igr:items-center igr:justify-center igr:rounded-xl igr:border igr:bg-card igr:text-xl igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                                (s.avatar ?? null) === a ? 'igr:border-primary igr:bg-brand-soft igr:ring-1 igr:ring-primary' : 'igr:hover:bg-accent',
+                                            )}
+                                        >
+                                            {a ?? <Bot className="igr:size-5 igr:text-muted-foreground" aria-hidden />}
+                                        </button>
+                                    ))}
+                                </div>
+                            </fieldset>
+                        </StudioCard>
+                    )}
 
                     <StudioCard title={t('agent.studio.personality.styleTitle')} description={t('agent.studio.personality.styleHelp')}>
                         <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2" role="radiogroup" aria-label={t('agent.studio.personality.styleTitle')}>
@@ -606,6 +619,7 @@ export function PersonalitySection({ s, set }: { s: AgentSettings; set: (patch: 
                                 onChange={(e) => setP({ greeting: e.target.value })}
                             />
                         </div>
+                        {styleOnly ? null : (
                         <div>
                             <Label htmlFor="agent-tone">{t('agent.studio.personality.notes')}</Label>
                             <Input
@@ -618,6 +632,7 @@ export function PersonalitySection({ s, set }: { s: AgentSettings; set: (patch: 
                             />
                             <p className="igr:mt-1.5 igr:text-xs igr:text-muted-foreground">{t('agent.studio.personality.notesHelp')}</p>
                         </div>
+                        )}
                     </StudioCard>
                 </div>
                 <aside className="igr:xl:sticky igr:xl:top-4" aria-label={t('agent.studio.personality.previewTitle')}>

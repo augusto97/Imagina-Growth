@@ -143,7 +143,7 @@ export function InboxPage() {
                             )}
                         >
                             {conversation !== undefined ? (
-                                <ChatPane key={conversation} id={conversation} onBack={() => open(null)} onTogglePanel={togglePanel} />
+                                <ChatPane key={conversation} id={conversation} onBack={() => open(null)} onTogglePanel={togglePanel} aiAgents={list.data?.ai_agents} />
                             ) : (
                                 <PickConversation empty={list.data !== undefined && list.data.data.length === 0} />
                             )}

@@ -695,6 +695,11 @@
                     "title": "Historial",
                     "hint": "Versiones y deshacer",
                     "description": "Cada vez que publicas queda una versión con quién la publicó, cuándo y qué cambió. Puedes volver a una versión anterior o deshacer la última en sus primeros minutos."
+                },
+                "agentes": {
+                    "title": "Agentes",
+                    "hint": "Uno para cada cosa",
+                    "description": "Agentes con su propia forma de hablar, sus instrucciones y lo que pueden hacer, y las reglas que deciden a quién va cada chat. Lo que sabe tu negocio lo comparten todos."
                 }
             },
             "parts": {
@@ -1382,7 +1387,8 @@
                 "name": "Ponle un nombre.",
                 "trigger": "Escribe cuándo aplica.",
                 "steps": "Escribe qué debe hacer.",
-                "tooLong": "Algún campo pasa el máximo de caracteres."
+                "tooLong": "Algún campo pasa el máximo de caracteres.",
+                "agents": "Elige al menos un agente o deja «Todos los agentes»."
             },
             "deleteTitle": "¿Borrar «{{name}}»?",
             "deletePublished": "El agente lo deja de usar cuando publiques los cambios. Hasta entonces lo puedes recuperar.",
@@ -1512,7 +1518,9 @@
                 "setting": "Cómo atiende",
                 "section": "Instrucciones",
                 "profile": "Ficha",
-                "procedure": "Procedimiento"
+                "procedure": "Procedimiento",
+                "agent": "Agente",
+                "routing": "A quién va cada chat"
             },
             "change": {
                 "added": "Nuevo",
@@ -2162,6 +2170,310 @@
                 "discarded": "Descartadas",
                 "expired": "Vencidas",
                 "median": "Tiempo para aprobar (mediana)"
+            }
+        },
+        "agents": {
+            "main": "Principal",
+            "mainBadge": "Atiende lo que ninguna regla toma",
+            "mainHelp": "Es tu agente de siempre: atiende todo lo que no va a otro agente y lo que comparten todos (lo que sabe, el horario y los avisos) se cambia aquí.",
+            "new": "Nuevo agente",
+            "listLabel": "Tus agentes",
+            "configure": "Configurar",
+            "attends": "Atiende:",
+            "noRules": "nada todavía: agrega una regla en «A quién va cada chat».",
+            "statsLabel": "Últimos 30 días",
+            "stats": {
+                "chats": "Chats",
+                "resolved": "Sin tu equipo",
+                "sales": "Ventas"
+            },
+            "moveUp": "Subir a {{name}}",
+            "moveDown": "Bajar a {{name}}",
+            "pause": "Pausar",
+            "resume": "Reanudar",
+            "paused": "{{name}} quedó en pausa: sus chats los atiende el principal",
+            "resumed": "{{name}} volvió a atender",
+            "undo": "Deshacer",
+            "delete": "Borrar",
+            "deleteTitle": "¿Borrar a {{name}}?",
+            "deleteNew": "Nunca se publicó: se borra ya, con su configuración. Las reglas que lo nombran se quitan.",
+            "deletePublished": "Deja de atender cuando publiques. Hasta entonces sigue atendiendo y puedes descartar el cambio. Sus chats pasan al principal.",
+            "deleted": "{{name}} se borrará al publicar",
+            "deletedNew": "{{name}} quedó borrado",
+            "created": "Listo: {{name}} quedó en el borrador",
+            "createdHelp": "Revisa cómo habla y qué puede hacer, ponle reglas y publica para que empiece a atender.",
+            "save": "Guardar",
+            "saved": "Se guardaron los cambios de {{name}} en el borrador",
+            "cancel": "Cancelar",
+            "close": "Cerrar",
+            "unsaved": "Tienes cambios sin guardar en {{name}}",
+            "discardEdits": "Descartar",
+            "editing": "Estás cambiando a {{name}}: lo que es de todos se cambia en el principal.",
+            "editingMain": "Estás cambiando al principal: lo que no personalice cada agente también es de ellos.",
+            "shared": "Compartido por todos los agentes.",
+            "sharedHelp": "Lo que cambias aquí lo usan el principal y los demás agentes.",
+            "sharedSectionsTitle": "Lo que lee de todos",
+            "sharedSectionsHelp": "Instrucciones del principal que comparten todos los agentes. Se cambian en el principal.",
+            "ownSectionsTitle": "Sus instrucciones",
+            "shareSection": "También para los demás agentes",
+            "shareSectionHelp": "Encendido, todos los agentes leen esta sección. Apagado, solo el principal y los agentes que usan sus instrucciones.",
+            "sharedBadge": "De todos los agentes",
+            "personaHelp": "Vacío, se presenta con el nombre del agente.",
+            "noDiscount": "Ofrecer descuentos solo aplica con una tienda conectada.",
+            "noActions": "Todavía no tienes acciones activas. Créalas en «Cómo atiende» → «Acciones» del principal.",
+            "actionsTitle": "Acciones que puede usar",
+            "actionsWhere": "Las acciones se crean y se prueban en el principal; aquí eliges cuáles puede usar este agente.",
+            "proceduresOf": "Ves los procedimientos que usa {{name}}: los suyos y los de todos los agentes.",
+            "procedureAgents": "Qué agentes lo usan",
+            "procedureAll": "Todos los agentes",
+            "procedureSome": "Solo algunos",
+            "procedureNone": "Ningún agente",
+            "procedureAgentsHelp": "Un procedimiento de todos lo usa también cada agente nuevo.",
+            "parts": {
+                "personality": "Personalidad",
+                "instructions": "Instrucciones"
+            },
+            "selector": {
+                "label": "Agente: {{name}}. Cambiar de agente",
+                "title": "¿A qué agente le cambias esto?",
+                "manage": "Ver todos los agentes"
+            },
+            "identity": {
+                "title": "Quién es",
+                "help": "Su nombre y su emoji se ven en la bandeja y en «Desempeño». La descripción es para tu equipo; el cliente no la ve.",
+                "name": "Nombre",
+                "description": "Para qué está",
+                "descriptionPlaceholder": "Ejemplo: atiende los pedidos que ya se hicieron, el envío y los cambios.",
+                "descriptionHelp": "Una o dos frases. También ayuda a decidir los traspasos entre agentes."
+            },
+            "errors": {
+                "name": "Ponle un nombre.",
+                "nameLong": "El nombre pasa de 40 caracteres.",
+                "descriptionLong": "La descripción pasa de 300 caracteres.",
+                "whenLong": "«Cuándo lo pasa» pasa de 300 caracteres."
+            },
+            "inherit": {
+                "badge": "Usa lo del principal",
+                "ownBadge": "Propio",
+                "help": "{{name}} usa lo del principal: si cambias el principal, cambia también aquí.",
+                "ownHelp": "{{name}} tiene lo suyo: los cambios del principal no le llegan.",
+                "customize": "Personalizar",
+                "useMain": "Volver a usar lo del principal"
+            },
+            "state": {
+                "active": "Atiende",
+                "paused": "En pausa",
+                "new": "Nuevo, sin publicar",
+                "deleting": "Se borra al publicar"
+            },
+            "roles": {
+                "sales": "Ventas",
+                "support": "Soporte",
+                "collections": "Cobranza",
+                "booking": "Citas",
+                "custom": "A tu medida"
+            },
+            "fields": {
+                "key": "Clave",
+                "name": "Nombre",
+                "avatar": "Emoji",
+                "description": "Para qué está",
+                "role": "Función",
+                "status": "Estado",
+                "position": "Orden",
+                "own": "Lo propio",
+                "persona_name": "Cómo se presenta",
+                "personality": "Personalidad",
+                "scope": "Qué atiende",
+                "instruction_sections": "Instrucciones",
+                "skills": "Qué puede hacer",
+                "actions": "Acciones",
+                "discount_rules": "Descuentos",
+                "follow_up": "Seguimiento",
+                "max_steps": "Pasos por respuesta",
+                "transfer": "Pasar a otro agente",
+                "handoff_assignees": "Personas que reciben sus chats"
+            },
+            "limit": {
+                "count": "{{used}} de {{max}} agentes además del principal",
+                "full": "Ya tienes los {{max}} agentes que da tu plan",
+                "fullHelp": "Borra uno que no uses o cambia de plan para tener más.",
+                "upgradeTo": "Pasar al plan {{plan}}",
+                "seePlans": "Ver los planes"
+            },
+            "empty": {
+                "title": "Un agente para cada cosa: ventas, soporte, cobranza",
+                "body": "Cada agente tiene su forma de hablar, sus instrucciones y lo que puede hacer. Tú decides a quién va cada chat, y se pasan la conversación entre ellos cuando hace falta.",
+                "noChange": "Mientras no crees uno, todo sigue igual: tu agente principal atiende todos los chats.",
+                "step1": "Crea un agente desde una plantilla (ventas, soporte, cobranza o citas).",
+                "step2": "Dile a quién va cada chat: por canal, por número, si viene de un anuncio o por el tema.",
+                "step3": "Pruébalo, publica y mira en «Desempeño» cuánto resuelve y vende cada uno.",
+                "planTitle": "Varios agentes vienen en un plan superior",
+                "planBody": "Con varios agentes, uno vende, otro atiende los pedidos y otro cobra, cada uno con lo suyo. Tu plan de hoy trae solo el agente principal."
+            },
+            "templates": {
+                "title": "Nuevo agente",
+                "help": "Empieza con una plantilla: trae su forma de hablar, sus instrucciones y las habilidades que necesita. Después lo ajustas.",
+                "none": "No hay plantillas disponibles.",
+                "draft": "Queda en el borrador: no atiende a nadie hasta que publiques."
+            },
+            "transfer": {
+                "open": "Pasar a otro agente",
+                "title": "Cuándo {{name}} pasa el chat",
+                "help": "Si el cliente pide algo que es de otro agente, se lo pasa con un resumen y el otro sigue en el mismo chat, sin que el cliente lo note.",
+                "enabled": "Puede pasar el chat a otro agente",
+                "enabledHelp": "Apagado, cuando no le toca le pasa el chat a tu equipo, como siempre.",
+                "to": "A quién se lo puede pasar",
+                "toAll": "A cualquier agente",
+                "toSome": "Solo a estos",
+                "when": "Cuándo lo pasa (opcional)",
+                "whenPlaceholder": "Ejemplo: si pregunta por un pedido que ya hizo, pásalo a Soporte.",
+                "whenHelp": "En palabras simples. Sin esto, lo decide por la descripción de cada agente.",
+                "off": "No pasa chats a otros agentes",
+                "teamTitle": "Quién de tu equipo recibe sus chats",
+                "teamHelp": "Cuando este agente pasa un chat a una persona, se reparte entre las que elijas. Sin elegir, como siempre.",
+                "teamAll": "Como siempre (las reglas de asignación)",
+                "teamSome_one": "{{count}} persona elegida",
+                "teamSome_other": "{{count}} personas elegidas",
+                "noTeam": "No hay nadie más del equipo con acceso a la bandeja."
+            },
+            "rules": {
+                "title": "A quién va cada chat",
+                "help": "Cuando llega un chat nuevo, se revisan las reglas en orden y la primera que se cumple decide el agente.",
+                "empty": "Sin reglas, el principal atiende todos los chats. Agrega una para mandar algunos a otro agente.",
+                "fallback": "Si ninguna regla se cumple, lo atiende {{agent}}.",
+                "add": "Agregar regla",
+                "full": "Ya tienes {{max}} reglas, el máximo.",
+                "saved": "Se guardaron las reglas en el borrador",
+                "removed": "Se quitó la regla",
+                "if": "Si",
+                "and": " y ",
+                "or": " o ",
+                "goesTo": "va a",
+                "allChats": "Todos los chats",
+                "sentence": "Si {{when}} → {{agent}}",
+                "alwaysSentence": "Todos los chats → {{agent}}",
+                "alwaysWarning": "Sin condiciones, esta regla toma todos los chats: las de abajo nunca se usan.",
+                "shadows": "Esta regla toma todos los chats: las de abajo nunca se usan.",
+                "unknownAccount": "un número que ya no está",
+                "up": "Subir la regla {{number}}",
+                "down": "Bajar la regla {{number}}",
+                "edit": "Cambiar la regla {{number}}",
+                "remove": "Quitar la regla {{number}}",
+                "newTitle": "Nueva regla",
+                "editTitle": "Regla {{number}}",
+                "sheetHelp": "Todas las condiciones que elijas deben cumplirse. Las que dejes vacías no importan.",
+                "preview": "Así se lee",
+                "save": "Guardar la regla",
+                "skipped": {
+                    "missing": "El agente de esta regla ya no está: la regla no se usa.",
+                    "paused": "El agente de esta regla está en pausa: sus chats los atiende el principal."
+                },
+                "errors": {
+                    "agent": "Elige a qué agente va.",
+                    "topicText": "Escribe de qué habla el cliente.",
+                    "topicTextLong": "El tema pasa de 200 caracteres."
+                },
+                "fields": {
+                    "agent": "Va a",
+                    "channels": "Si llega por",
+                    "channelsHelp": "Vacío, cualquier canal.",
+                    "accounts": "Si llega a este número o cuenta",
+                    "accountsHelp": "Vacío, cualquiera. Sirve si tienes un número para ventas y otro para soporte.",
+                    "source": "Si viene de un anuncio",
+                    "customer": "Si es cliente",
+                    "hours": "Si llega",
+                    "topic": "Si habla de",
+                    "topicHelp": "La IA lee el primer mensaje y decide el tema. Cuesta una consulta pequeña a la IA por chat nuevo.",
+                    "topicText": "¿De qué habla?",
+                    "topicTextPlaceholder": "Ejemplo: devoluciones o cambios de talla"
+                },
+                "options": {
+                    "source_any": "Venga de donde venga",
+                    "source_ad": "Sí, de un anuncio (clic a WhatsApp)",
+                    "customer_any": "Nuevo o que ya compró",
+                    "customer_new": "Es nuevo",
+                    "customer_returning": "Ya compró antes",
+                    "hours_any": "A cualquier hora",
+                    "hours_open": "En tu horario de atención",
+                    "hours_closed": "Fuera de tu horario"
+                },
+                "topics": {
+                    "any": "Cualquier tema",
+                    "custom": "Otro tema (lo escribes tú)"
+                },
+                "lead": {
+                    "channels": "llega por",
+                    "accounts": "llega a",
+                    "source": "viene de",
+                    "customer_new": "es",
+                    "customer_returning": "es",
+                    "hours": "llega",
+                    "topic_purchase": "quiere",
+                    "topic_order": "pregunta por",
+                    "topic_complaint": "trae",
+                    "topic_payment": "habla de",
+                    "topic_booking": "pide",
+                    "topic_custom": "habla de"
+                },
+                "value": {
+                    "ad": "un anuncio",
+                    "customer_new": "un cliente nuevo",
+                    "customer_returning": "un cliente que ya compró",
+                    "hours_open": "en tu horario",
+                    "hours_closed": "fuera de tu horario",
+                    "topic_purchase": "comprar o saber precios",
+                    "topic_order": "un pedido que ya hizo",
+                    "topic_complaint": "una queja",
+                    "topic_payment": "pagos o cobros",
+                    "topic_booking": "una cita o reserva",
+                    "topic_custom_empty": "(un tema sin escribir)"
+                }
+            },
+            "simulate": {
+                "open": "Probar una situación",
+                "title": "Probar una situación",
+                "help": "Imagina un chat nuevo y mira a qué agente le llegaría con las reglas del borrador. No se envía nada.",
+                "channel": "Llega por",
+                "account": "A este número o cuenta",
+                "anyAccount": "Cualquiera",
+                "source": "¿Viene de un anuncio?",
+                "sourceNo": "No",
+                "sourceAd": "Sí",
+                "customer": "¿Es cliente?",
+                "hours": "¿Cuándo llega?",
+                "text": "El primer mensaje",
+                "textPlaceholder": "Ejemplo: Hola, ¿mi pedido ya salió?",
+                "run": "Probar",
+                "noRule": "Lo atendería {{agent}}: ninguna regla se cumple",
+                "byRule": "Lo atendería {{agent}} por la regla {{number}}",
+                "topic": "Tema: {{topic}}",
+                "ruleLabel": "Regla {{number}}"
+            },
+            "sandbox": {
+                "as": "Probar como",
+                "route": "Según las reglas",
+                "routeHelp": "Como un chat nuevo: lo toma el agente que digan las reglas y puede pasárselo a otro.",
+                "routedDefault": "Lo tomó {{agent}}: ninguna regla se cumplió",
+                "routedRule": "Lo tomó {{agent}} por la regla {{number}}",
+                "transfer": "{{from}} le pasó el chat a {{to}}: {{reason}}",
+                "transferNoReason": "{{from}} le pasó el chat a {{to}}"
+            },
+            "quality": {
+                "filter": "Ver el desempeño de",
+                "all": "Todos los agentes",
+                "byAgent": "Por agente",
+                "byAgentHelp": "Cómo le fue a cada agente en el periodo. Toca un nombre para ver solo el suyo.",
+                "transfersValue": "{{out}} / {{in}}",
+                "cols": {
+                    "agent": "Agente",
+                    "chats": "Chats",
+                    "resolved": "Sin tu equipo",
+                    "handoffs": "A tu equipo",
+                    "transfers": "Pasó / recibió",
+                    "score": "Nota",
+                    "sales": "Ventas"
+                }
             }
         }
     }

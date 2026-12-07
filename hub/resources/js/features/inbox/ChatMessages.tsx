@@ -1,4 +1,4 @@
-import { BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, ShieldAlert, Smartphone, Sparkles, StickyNote, UserRoundCheck, Workflow } from 'lucide-react';
+import { ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, ShieldAlert, Smartphone, Sparkles, StickyNote, UserRoundCheck, Workflow } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
@@ -9,12 +9,13 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { foldMarks } from '@/lib/fold';
 import { formatDate } from '@/lib/format';
+import { agentNames, inboxAgentOptions } from './aiAgents';
 import { attachmentUrl } from './api';
 import { LONG_PRESS_ATTR, useLongPress } from './gestures';
 import { attachmentView, dayKey, emptyBubbleLabel, eventLine, formatBytes, mapsUrl, timeline, waMeUrl } from './lib';
 import { BUBBLE_CLASS, TEXT_CLASS, WALLPAPER_CLASS } from './PrefsDialog';
 import { useChatPrefs } from './prefs';
-import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, SharedContact, SharedLocation } from './types';
+import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, InboxAiAgent, SharedContact, SharedLocation } from './types';
 import { MediaUnderstood, SellBadge } from './Understanding';
 
 /** Quién escribió un mensaje, para no repetirlo en cada burbuja seguida del mismo autor. */
@@ -30,8 +31,20 @@ function authorKey(m: ChatMessage): string {
  * Desde la 0.16.0, la transcripción de las notas de voz, lo que la IA ve en una foto o un PDF, el estado de los enlaces
  * de pago y, con `onSuggest`, «Sugerir respuesta» sobre un mensaje del cliente.
  */
-export function ChatMessages({ c, onSuggest, suggestingId }: { c: ConversationDetail; onSuggest?: (messageId: string) => void; suggestingId?: string | null }) {
+export function ChatMessages({
+    c,
+    onSuggest,
+    suggestingId,
+    aiAgents,
+}: {
+    c: ConversationDetail;
+    onSuggest?: (messageId: string) => void;
+    suggestingId?: string | null;
+    /** Los agentes de IA (0.23.0) para poner sus nombres en la historia del chat. */
+    aiAgents?: InboxAiAgent[];
+}) {
     const { t } = useTranslation();
+    const agents = inboxAgentOptions(c.ai_agent ? [c.ai_agent, ...(aiAgents ?? [])] : aiAgents, t('inbox.agents.main'));
     const { workspace } = useWorkspace();
     const prefs = useChatPrefs();
     const bottom = useRef<HTMLDivElement>(null);
@@ -105,7 +118,7 @@ export function ChatMessages({ c, onSuggest, suggestingId }: { c: ConversationDe
                             <Fragment key={`e${item.event.id}`}>
                                 {dayLine}
                                 {fold?.first ? <FoldedRow count={fold.count} open={fold.open} onToggle={() => toggleFold(fold.id)} /> : null}
-                                {fold && !fold.open ? null : <EventLine e={item.event} time={time(item.at)} />}
+                                {fold && !fold.open ? null : <EventLine e={item.event} time={time(item.at)} agents={agents} />}
                             </Fragment>
                         );
                     }
@@ -447,11 +460,12 @@ function InstructionBubble({ n, time }: { n: ConversationNote; time: string }) {
     );
 }
 
-function EventLine({ e, time }: { e: ChatEvent; time: string }) {
+function EventLine({ e, time, agents }: { e: ChatEvent; time: string; agents: InboxAiAgent[] }) {
     const { t } = useTranslation();
     const line = eventLine(e);
     if (!line) return null;
-    const values = { ...line.values, reason: line.values.reason ? t(`inbox.handoff.reasons.${line.values.reason}`, { defaultValue: t('inbox.handoff.reasons.other') }) : '' };
+    const named = e.kind.startsWith('agent_') ? agentNames(line.values, agents, t('inbox.agents.gone')) : line.values;
+    const values = { ...named, reason: named.reason ? t(`inbox.handoff.reasons.${named.reason}`, { defaultValue: t('inbox.handoff.reasons.other') }) : '' };
     return (
         <div className="igr:flex igr:justify-center igr:py-1">
             <span
@@ -476,6 +490,7 @@ function EventIcon({ e }: { e: ChatEvent }) {
     if (e.kind === 'team_notified') return <BellRing className={cn(cls, 'igr:text-primary')} aria-hidden />;
     if (e.kind === 'action') return <Workflow className={cn(cls, e.data.status === 'failed' ? 'igr:text-destructive' : 'igr:text-primary')} aria-hidden />;
     if (e.kind === 'review_requested') return <ShieldAlert className={cn(cls, 'igr:text-warning')} aria-hidden />;
+    if (e.kind === 'agent_routed' || e.kind === 'agent_transferred' || e.kind === 'agent_changed') return <ArrowRightLeft className={cn(cls, 'igr:text-primary')} aria-hidden />;
     return <UserRoundCheck className={cls} aria-hidden />;
 }
 

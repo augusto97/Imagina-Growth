@@ -23,6 +23,8 @@ import { CategoryBars, LineTrend } from '@/features/analytics/components/charts'
 import { useChartTheme } from '@/features/analytics/theme';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCreateLesson } from './api';
+import { type AgentPerformanceRow, agentLabel, byAgentRows, MAIN_AGENT, resolvedShare } from './agents';
+import { useAgents } from './agentsApi';
 import { LESSON_MAX_CHARS } from './Learning';
 import { type StudioSection } from './logic';
 import { useProcedureFromChat } from './proceduresApi';
@@ -39,12 +41,60 @@ import { TestCaseDialog } from './TestCases';
  * los que salieron mal para enseñar una regla, hacer un procedimiento o guardar un caso de prueba.
  */
 
+/** «Por agente» (0.23.0): chats atendidos, resueltos sin persona, pasados al equipo o a otro agente, nota y ventas. */
+function ByAgentTable({ rows, onPick }: { rows: AgentPerformanceRow[]; onPick: (key: string) => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    return (
+        <StudioCard title={t('agent.agents.quality.byAgent')} description={t('agent.agents.quality.byAgentHelp')}>
+            <Table>
+                <THead>
+                    <TR>
+                        <TH>{t('agent.agents.quality.cols.agent')}</TH>
+                        <TH className="igr:text-right">{t('agent.agents.quality.cols.chats')}</TH>
+                        <TH className="igr:text-right">{t('agent.agents.quality.cols.resolved')}</TH>
+                        <TH className="igr:text-right">{t('agent.agents.quality.cols.handoffs')}</TH>
+                        <TH className="igr:text-right">{t('agent.agents.quality.cols.transfers')}</TH>
+                        <TH className="igr:text-right">{t('agent.agents.quality.cols.score')}</TH>
+                        <TH className="igr:text-right">{t('agent.agents.quality.cols.sales')}</TH>
+                    </TR>
+                </THead>
+                <TBody>
+                    {rows.map((r) => {
+                        const share = resolvedShare(r);
+                        return (
+                            <TR key={r.key}>
+                                <TD>
+                                    <button type="button" className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline" onClick={() => onPick(r.key)}>
+                                        {r.key === MAIN_AGENT ? agentLabel({ name: t('agent.agents.main'), avatar: r.avatar }) : agentLabel(r)}
+                                    </button>
+                                </TD>
+                                <TD className="igr:text-right igr:tabular-nums">{formatNumber(r.chats, workspace.locale)}</TD>
+                                <TD className="igr:text-right igr:tabular-nums">{share === null ? '—' : formatPercent(share, workspace.locale)}</TD>
+                                <TD className="igr:text-right igr:tabular-nums">{formatNumber(r.handoffs, workspace.locale)}</TD>
+                                <TD className="igr:text-right igr:tabular-nums">{t('agent.agents.quality.transfersValue', { out: formatNumber(r.transfers_out, workspace.locale), in: formatNumber(r.transfers_in, workspace.locale) })}</TD>
+                                <TD className="igr:text-right igr:tabular-nums">{formatScore(r.avg_score, workspace.locale)}</TD>
+                                <TD className="igr:text-right igr:tabular-nums">{formatMoney(r.revenue, workspace.currency, workspace.locale)}</TD>
+                            </TR>
+                        );
+                    })}
+                </TBody>
+            </Table>
+        </StudioCard>
+    );
+}
+
 /** La sección «Desempeño» del estudio. */
 export function QualitySection({ onGo }: { onGo: (section: StudioSection, part?: string) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [days, setDays] = useState<7 | 30 | 90>(30);
-    const quality = useQuality(workspace.id, days);
+    // Varios agentes (0.23.0): «Todos / Principal / …» filtra todo; sin agentes no se ve.
+    const agentsList = useAgents(workspace.id, 'published');
+    const agentOptions = (agentsList.data?.agents ?? []).filter((a) => !a.is_new);
+    const [agent, setAgent] = useState<string>('all');
+    const quality = useQuality(workspace.id, days, agent === 'all' ? null : agent);
+    const byAgent = byAgentRows(quality.data?.by_agent);
     const scored = quality.data?.overview.scored ?? 0;
     const trends = useQualityTrends(workspace.id, scored > 0);
     const settings = useQualitySettings(workspace.id);
@@ -53,7 +103,20 @@ export function QualitySection({ onGo }: { onGo: (section: StudioSection, part?:
     return (
         <>
             <SectionHeader section="calidad">
-                <SegmentedControl label={t('agent.quality.period')} value={String(days) as '7' | '30' | '90'} options={periods} onChange={(v) => setDays(Number(v) as 7 | 30 | 90)} size="sm" />
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                    {agentOptions.length > 0 ? (
+                        <Select aria-label={t('agent.agents.quality.filter')} className="igr:h-8 igr:w-auto igr:min-w-40" value={agent} onChange={(e) => setAgent(e.target.value)}>
+                            <option value="all">{t('agent.agents.quality.all')}</option>
+                            <option value={MAIN_AGENT}>{t('agent.agents.main')}</option>
+                            {agentOptions.map((a) => (
+                                <option key={a.key} value={a.key}>
+                                    {agentLabel(a)}
+                                </option>
+                            ))}
+                        </Select>
+                    ) : null}
+                    <SegmentedControl label={t('agent.quality.period')} value={String(days) as '7' | '30' | '90'} options={periods} onChange={(v) => setDays(Number(v) as 7 | 30 | 90)} size="sm" />
+                </div>
             </SectionHeader>
             {quality.isError ? <ErrorState error={quality.error} onRetry={() => void quality.refetch()} /> : null}
             {quality.isPending ? (
@@ -104,6 +167,7 @@ export function QualitySection({ onGo }: { onGo: (section: StudioSection, part?:
                             <Topics topics={quality.data.topics} canManage={quality.data.can_manage} />
                         </>
                     )}
+                    {byAgent.length > 1 || (agentOptions.length > 0 && byAgent.length > 0) ? <ByAgentTable rows={byAgent} onPick={(key) => setAgent(key)} /> : null}
                     {/* Las respuestas que esperaron la aprobación de una persona (0.22.0); sin datos, no se ve. */}
                     <ApprovalFigures days={days} />
                     {quality.data.can_manage ? (

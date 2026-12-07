@@ -531,7 +531,12 @@
             "review_refund": "La IA preparó una respuesta y espera tu aprobación: reembolso",
             "review_legal": "La IA preparó una respuesta y espera tu aprobación: tema legal",
             "review_health": "La IA preparó una respuesta y espera tu aprobación: salud",
-            "review_custom": "La IA preparó una respuesta y espera tu aprobación: {{topic}}"
+            "review_custom": "La IA preparó una respuesta y espera tu aprobación: {{topic}}",
+            "agentRouted": "Lo atiende {{to}}: ninguna regla lo mandó a otro agente",
+            "agentRoutedRule": "Lo atiende {{to}} por la regla {{rule}}",
+            "agentTransferred": "{{from}} le pasó el chat a {{to}}",
+            "agentTransferredWhy": "{{from}} le pasó el chat a {{to}}: {{why}}",
+            "agentChanged": "{{name}} cambió el agente: de {{from}} a {{to}}"
         },
         "emoji": {
             "faces": "Caras",
@@ -844,6 +849,18 @@
             "editingCancel": "Es otro mensaje",
             "rowMarker": "Una respuesta de la IA espera tu aprobación",
             "filter": "Esperan tu aprobación"
+        },
+        "agents": {
+            "main": "Principal",
+            "filter": "Agente",
+            "anyAgent": "Todos los agentes",
+            "rowLabel": "Lo atiende {{name}}",
+            "attends": "Atiende {{name}}",
+            "attendsChange": "Atiende {{name}}. Cambiar de agente",
+            "change": "Cambiar de agente",
+            "changeHelp": "El agente nuevo sigue el chat desde el próximo mensaje del cliente.",
+            "changed": "Ahora atiende {{name}}",
+            "gone": "un agente que ya no está"
         }
     }
 }

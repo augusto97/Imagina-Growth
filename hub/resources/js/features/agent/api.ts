@@ -105,8 +105,9 @@ export function useSandbox(ws: string) {
     const qc = useQueryClient();
     return useMutation({
         // Con el borrador por defecto; «Probar lo publicado» (`config: published`) y «Probar este procedimiento» (0.17.0).
-        mutationFn: ({ messages, config = 'draft', procedure = null }: { messages: ChatMessage[]; config?: 'draft' | 'published'; procedure?: string | null }) =>
-            api.post<SandboxResult>(`${wsPath(ws)}/agent/sandbox`, procedure ? { messages, config, procedure } : { messages, config }),
+        // Con varios agentes (0.23.0), `agent`: la clave, `main` o `route` («Según las reglas»); sin él, el principal.
+        mutationFn: ({ messages, config = 'draft', procedure = null, agent = null }: { messages: ChatMessage[]; config?: 'draft' | 'published'; procedure?: string | null; agent?: string | null }) =>
+            api.post<SandboxResult>(`${wsPath(ws)}/agent/sandbox`, { messages, config, ...(procedure ? { procedure } : {}), ...(agent ? { agent } : {}) }),
         onSuccess: () => void qc.invalidateQueries({ queryKey: agentKeys.all(ws) }),
     });
 }

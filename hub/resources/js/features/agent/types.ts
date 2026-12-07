@@ -422,6 +422,10 @@ export interface SandboxResult {
     procedures?: { id: string; key: string; name: string }[];
     /** Con qué se probó: el borrador o lo publicado (0.17.0). */
     config?: 'draft' | 'published';
+    /** Varios agentes (0.23.0): quién respondió, por qué regla lo tomó (con «Según las reglas») y los traspasos. */
+    agent?: { key: string; name: string; avatar: string | null } | null;
+    routed?: { rule: number | null; topic: string | null } | null;
+    transfers?: { from: string; to: string; reason: string | null }[];
 }
 
 /** `AiFailureMessage::for` del hub. */

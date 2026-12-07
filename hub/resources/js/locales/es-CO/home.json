@@ -187,7 +187,11 @@
                 "ai": "La cerró la IA",
                 "team": "La cerró tu equipo",
                 "leads": "Clientes ganados por chat"
-            }
+            },
+            "byAgent": "Por agente",
+            "mainAgent": "{{name}} (principal)",
+            "agentOrders_one": "{{orders}} venta",
+            "agentOrders_other": "{{orders}} ventas"
         },
         "funnel": {
             "title": "Del chat a la venta, este mes",

@@ -47,6 +47,7 @@ import { RelationshipMenu, relationshipIcon, relationshipLabel, useMarkRelations
 import { MAYBE_PERSONAL_LABEL, RELATIONSHIP_FLAGS, type Relationship, flagsOf, hasLimits, isBuiltin, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import { ActiveInstructions, HeaderCart, NoReplyNotice } from './AiChatExtras';
 import { AiReviewCard } from './AiReview';
+import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
 import { ChannelBadge } from './ChannelIcon';
 import { ChatMessages } from './ChatMessages';
@@ -59,13 +60,24 @@ import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
 import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
 import { useUndoableActions } from './undo';
 import { RenameContact } from './RenameContact';
-import type { AiMode, AiSuggestion, ContactPanelData, ConversationDetail, ConversationStatus } from './types';
+import type { AiMode, AiSuggestion, ContactPanelData, ConversationDetail, ConversationStatus, InboxAiAgent } from './types';
 
 /**
  * El chat de una conversación: cabecera (contacto con su canal y nombre editable, la ventana en palabras, asignación,
  * estado y etiquetas), la barra de la IA, los mensajes con las notas internas en su lugar y el editor (0.9.0).
  */
-export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: () => void; onTogglePanel: () => void }) {
+export function ChatPane({
+    id,
+    onBack,
+    onTogglePanel,
+    aiAgents,
+}: {
+    id: string;
+    onBack: () => void;
+    onTogglePanel: () => void;
+    /** Los agentes de IA de la lista (0.23.0): nombres en la historia y «Cambiar de agente». */
+    aiAgents?: InboxAiAgent[];
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const query = useConversation(workspace.id, id);
@@ -124,17 +136,22 @@ export function ChatPane({ id, onBack, onTogglePanel }: { id: string; onBack: ()
             {c.contact && c.contact.relationship && c.contact.relationship !== 'customer' && hasLimits(c.contact.relationship, relationshipTypes) ? (
                 <>
                     <PersonalBanner c={c} />
-                    {flagsOf(c.contact.relationship, relationshipTypes).ai ? <AiBar c={c} agentOn={agentOn} /> : null}
+                    {flagsOf(c.contact.relationship, relationshipTypes).ai ? <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} /> : null}
                 </>
             ) : (
                 <>
                     <MaybePersonalBanner c={c} />
-                    <AiBar c={c} agentOn={agentOn} />
+                    <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} />
                 </>
             )}
             <ChatRecapCard conversationId={c.id} />
             <div className="igr:relative igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
-                <ChatMessages c={c} onSuggest={canSuggest ? suggestFor : undefined} suggestingId={actions.suggest.isPending ? (actions.suggest.variables ?? null) : null} />
+                <ChatMessages
+                    c={c}
+                    onSuggest={canSuggest ? suggestFor : undefined}
+                    suggestingId={actions.suggest.isPending ? (actions.suggest.variables ?? null) : null}
+                    aiAgents={aiAgents}
+                />
             </div>
             <AiReviewCard c={c} />
             <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />
@@ -430,7 +447,7 @@ const BAR_TONE: Record<Exclude<AiChatState, 'agent_off'>, { box: string; icon: s
  * equipo, hasta qué hora), te sugiere respuestas, te lo pasó (con el motivo y su resumen), está en pausa porque tu
  * equipo escribe (y cuándo vuelve) o no lo atiende. «Tomar el chat» y «Devolver a la IA» a un clic.
  */
-function AiBar({ c, agentOn }: { c: ConversationDetail; agentOn: boolean }) {
+function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn: boolean; aiAgents?: InboxAiAgent[] }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const me = useMe().data?.user.id;
@@ -499,6 +516,7 @@ function AiBar({ c, agentOn }: { c: ConversationDetail; agentOn: boolean }) {
                 <div className="igr:min-w-0 igr:flex-1 igr:max-sm:basis-[calc(100%-2.5rem)]">
                     <p className="igr:text-support igr:leading-tight igr:font-medium igr:text-foreground">{t(`inbox.aiBar.${state}`)}</p>
                     <p className="igr:text-xs igr:text-muted-foreground">{subtitle}</p>
+                    {c.ai_agent ? <AgentSwitch c={c} aiAgents={aiAgents} /> : null}
                 </div>
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                     {state === 'handoff' ? (
@@ -570,6 +588,56 @@ function AiBar({ c, agentOn }: { c: ConversationDetail; agentOn: boolean }) {
                 ) : null}
             </div>
         </div>
+    );
+}
+
+/**
+ * «Atiende 🧰 Soporte ▾» (0.23.0): qué agente de IA tiene el chat y «Cambiar de agente», con «Deshacer». Solo con
+ * agentes además del principal (el hub manda `ai_agent` null sin ellos).
+ */
+export function AgentSwitch({ c, aiAgents }: { c: ConversationDetail; aiAgents?: InboxAiAgent[] }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const actions = useConversationActions(workspace.id, c.id);
+    const current = c.ai_agent;
+    if (!current) return null;
+    const options = inboxAgentOptions([current, ...(aiAgents ?? [])], t('inbox.agents.main')).filter((a) => a.key !== current.key);
+    const label = inboxAgentLabel(current);
+    const change = (to: InboxAiAgent) =>
+        actions.changeAgent.mutate(to.key, {
+            onSuccess: () =>
+                toast.undo(t('inbox.agents.changed', { name: inboxAgentLabel(to) }), t('inbox.undo.action'), () =>
+                    actions.changeAgent.mutate(current.key, { onError: (e) => toast.error(errorMessage(e, t)) }),
+                ),
+            onError: (e) => toast.error(errorMessage(e, t)),
+        });
+    if (options.length === 0) {
+        return <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{t('inbox.agents.attends', { name: label })}</p>;
+    }
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type="button"
+                    disabled={actions.changeAgent.isPending}
+                    aria-label={t('inbox.agents.attendsChange', { name: label })}
+                    className="igr:mt-0.5 igr:inline-flex igr:max-w-full igr:items-center igr:gap-1 igr:rounded-md igr:text-xs igr:font-medium igr:text-foreground igr:outline-none igr:hover:text-primary igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:opacity-60"
+                >
+                    <span className="igr:truncate">{t('inbox.agents.attends', { name: label })}</span>
+                    <ChevronDown className="igr:size-3 igr:shrink-0" aria-hidden />
+                </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="igr:w-60">
+                <DropdownMenuLabel>{t('inbox.agents.change')}</DropdownMenuLabel>
+                {options.map((a) => (
+                    <DropdownMenuItem key={a.key} onSelect={() => change(a)}>
+                        <span className="igr:truncate">{inboxAgentLabel(a)}</span>
+                    </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <p className="igr:px-2 igr:py-1 igr:text-xs igr:text-muted-foreground">{t('inbox.agents.changeHelp')}</p>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 

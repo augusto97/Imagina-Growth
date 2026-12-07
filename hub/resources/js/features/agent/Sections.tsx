@@ -7,6 +7,7 @@ import { Callout } from '@/components/ui/callout';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
+import { Switch } from '@/components/ui/switch';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
@@ -41,7 +42,25 @@ const TONE_CLASS = { ok: 'igr:text-muted-foreground', near: 'igr:text-warning', 
  * hasta 8.000 caracteres. Van al system en caché después de las reglas que no se rompen; lo condicionado se dice en
  * palabras y el contexto del turno dice qué aplica ahora. «Revisar» (#33) busca lo que choca o está roto.
  */
-export function SectionsEditor({ s, set, errors, dirty }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void; errors: Record<string, string>; dirty: boolean }) {
+export function SectionsEditor({
+    s,
+    set,
+    errors,
+    dirty,
+    shareable = false,
+    reviewable = true,
+    title,
+}: {
+    s: AgentSettings;
+    set: (patch: Partial<AgentSettings>) => void;
+    errors: Record<string, string>;
+    dirty: boolean;
+    /** Con varios agentes (0.23.0), las del principal llevan «También para los demás agentes» (`shared`). */
+    shareable?: boolean;
+    /** «Revisar» lee el borrador del principal: en las de otro agente no se ofrece. */
+    reviewable?: boolean;
+    title?: string;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const review = useReviewInstructions(workspace.id);
@@ -82,7 +101,7 @@ export function SectionsEditor({ s, set, errors, dirty }: { s: AgentSettings; se
     const totalIssues = issues ? Object.values(issues).reduce((n, list) => n + list.length, 0) : 0;
 
     return (
-        <StudioCard title={t('agent.studio.instructions.title')} description={t('agent.sections.help')}>
+        <StudioCard title={title ?? t('agent.studio.instructions.title')} description={t('agent.sections.help')}>
             <div className="igr:space-y-2 igr:rounded-lg igr:border igr:bg-muted/30 igr:p-3">
                 <div className="igr:flex igr:flex-wrap igr:items-baseline igr:justify-between igr:gap-2">
                     <p className="igr:text-support igr:font-medium">{t('agent.sections.total')}</p>
@@ -172,10 +191,21 @@ export function SectionsEditor({ s, set, errors, dirty }: { s: AgentSettings; se
                             <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
                                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                                     <Badge variant={isAlways(sec.conditions) ? 'outline' : 'info'}>{when !== '' ? when : t('agent.sections.always')}</Badge>
+                                    {shareable && sec.shared ? <Badge variant="brand">{t('agent.agents.sharedBadge')}</Badge> : null}
                                 </div>
                                 <span className={cn('igr:text-xs igr:tabular-nums', TONE_CLASS[secTone])}>{t('agent.sections.count', { count: len, max: SECTION_MAX })}</span>
                             </div>
                             {bodyError ? <p className="igr:mt-1 igr:text-xs igr:text-destructive">{bodyError}</p> : null}
+                            {shareable ? (
+                                <div className="igr:mt-2 igr:rounded-lg igr:bg-muted/40 igr:px-3 igr:py-2">
+                                    <Switch
+                                        checked={sec.shared === true}
+                                        onCheckedChange={(v) => patch(i, { shared: v })}
+                                        label={t('agent.agents.shareSection')}
+                                        description={t('agent.agents.shareSectionHelp')}
+                                    />
+                                </div>
+                            ) : null}
                             <details className="igr:mt-2 igr:rounded-lg igr:border igr:px-3 igr:py-2">
                                 <summary className="igr:cursor-pointer igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.sections.whenLabel')}</summary>
                                 <div className="igr:mt-3">
@@ -212,12 +242,14 @@ export function SectionsEditor({ s, set, errors, dirty }: { s: AgentSettings; se
                           </Button>
                       ))
                     : null}
-                <Button type="button" variant="outline" size="sm" className="igr:ml-auto" onClick={runReview} loading={review.isPending} disabled={dirty || sections.length === 0}>
-                    <ScanSearch aria-hidden />
-                    {t('agent.sections.review')}
-                </Button>
+                {reviewable ? (
+                    <Button type="button" variant="outline" size="sm" className="igr:ml-auto" onClick={runReview} loading={review.isPending} disabled={dirty || sections.length === 0}>
+                        <ScanSearch aria-hidden />
+                        {t('agent.sections.review')}
+                    </Button>
+                ) : null}
             </div>
-            {dirty && sections.length > 0 ? <p className="igr:-mt-2 igr:text-right igr:text-xs igr:text-muted-foreground">{t('agent.sections.reviewSaveFirst')}</p> : null}
+            {reviewable && dirty && sections.length > 0 ? <p className="igr:-mt-2 igr:text-right igr:text-xs igr:text-muted-foreground">{t('agent.sections.reviewSaveFirst')}</p> : null}
 
             {examples.length > 0 ? (
                 <div>

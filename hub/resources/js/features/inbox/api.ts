@@ -47,6 +47,8 @@ export interface ListFilters {
     topicName?: string;
     /** Solo las que tienen una respuesta de la IA esperando aprobación (0.22.0). */
     ai_review?: boolean;
+    /** Solo las que atiende un agente de IA (0.23.0; `main` = el principal). */
+    ai_agent?: string;
 }
 
 export const inboxKeys = {
@@ -85,6 +87,13 @@ export function fetchPeek(ws: string, id: string): Promise<InboxPeek> {
     return api.get<InboxPeek>(`${wsPath(ws)}/inbox/conversations/${id}/peek`);
 }
 
+/** ¿La respuesta es el chat completo (con sus mensajes)? Así se deja en la caché sin volver a pedirlo. */
+function isConversationDetail(data: unknown, id: string): data is ConversationDetail {
+    if (typeof data !== 'object' || data === null) return false;
+    const d = data as { id?: unknown; messages?: unknown };
+    return d.id === id && Array.isArray(d.messages);
+}
+
 export function listQuery(f: ListFilters): string {
     const p = new URLSearchParams();
     if (f.view !== 'all') p.set('view', f.view);
@@ -96,6 +105,7 @@ export function listQuery(f: ListFilters): string {
     if (f.quality === 'low') p.set('quality', 'low');
     if (f.topic) p.set('topic', f.topic);
     if (f.ai_review) p.set('ai_review', '1');
+    if (f.ai_agent) p.set('ai_agent', f.ai_agent);
     return `?${p.toString()}`;
 }
 
@@ -250,6 +260,21 @@ export function useConversationActions(ws: string, id: string) {
         suggest: useMutation({
             mutationFn: (messageId?: string) =>
                 api.post<{ suggestion: string | null; sources?: SuggestionSource[] }>(`${base}/suggest`, messageId ? { message_id: messageId } : {}),
+        }),
+        /**
+         * «Cambiar de agente» (0.23.0, `main` = el principal). Si la respuesta es el chat, queda en la caché; si no, se
+         * vuelve a pedir.
+         */
+        changeAgent: useMutation({
+            mutationFn: (agent: string) => api.put<unknown>(`${base}/ai-agent`, { agent }),
+            onSuccess: (data) => {
+                if (isConversationDetail(data, id)) {
+                    replaced(data);
+                    return;
+                }
+                chat();
+                lists();
+            },
         }),
         /** «Transcribir» o «Volver a mirar» lo que mandó el cliente (0.16.0): el chat se actualiza al terminar. */
         understand: useMutation({

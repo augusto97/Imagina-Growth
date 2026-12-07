@@ -5,7 +5,7 @@ import { HelpTip } from '@/components/ui/help-tip';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
-import { funnelSteps, moneyTrend, salesSplit, savedTime } from './api';
+import { agentSales, funnelSteps, moneyTrend, salesSplit, savedTime } from './api';
 import { Figure } from './Figure';
 import { monthName } from './greeting';
 import type { DetailMetric, HomeConversations } from './types';
@@ -60,6 +60,7 @@ export function ConversationSales({ conversations, currency, services }: { conve
     const { sales, funnel, time_saved: saved } = conversations;
     const money = (v: string) => formatMoney(v, currency, workspace.locale);
     const split = salesSplit(sales);
+    const byAgent = agentSales(sales);
     const time = savedTime(saved.minutes);
     return (
         <Card className="igr:p-5">
@@ -110,6 +111,28 @@ export function ConversationSales({ conversations, currency, services }: { conve
                                         {money(sales[part.key].revenue)}
                                     </Figure>
                                 </span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            ) : null}
+
+            {byAgent.length > 0 ? (
+                <div className="igr:mt-4 igr:border-t igr:pt-3">
+                    <p className="igr:mb-2 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('home.sales.byAgent')}</p>
+                    <ul className="igr:space-y-1.5">
+                        {byAgent.map((a) => (
+                            <li key={a.key} className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-x-3 igr:text-support">
+                                <span className="igr:truncate igr:text-foreground">
+                                    <span aria-hidden className="igr:mr-1.5">
+                                        {a.avatar || '🤖'}
+                                    </span>
+                                    {a.key === 'main' ? t('home.sales.mainAgent', { name: a.name }) : a.name}
+                                    <span className="igr:ml-1.5 igr:text-caption igr:text-muted-foreground">
+                                        {t('home.sales.agentOrders', { count: a.orders, orders: formatNumber(a.orders, workspace.locale) })} · {a.pct} %
+                                    </span>
+                                </span>
+                                <span className="igr:font-medium igr:text-foreground igr:tabular-nums">{money(a.revenue)}</span>
                             </li>
                         ))}
                     </ul>

@@ -51,6 +51,7 @@ import {
     useSuggestProcedures,
 } from './proceduresApi';
 import { useActionTools } from './Actions';
+import { agentBadge, agentLabel, type AgentLookup, MAIN_AGENT, procedureAgentsText, procedureForAgent } from './agents';
 import { StudioCard } from './Studio';
 
 /*
@@ -62,7 +63,16 @@ import { StudioCard } from './Studio';
 const FILTERS: readonly ProcedureFilter[] = ['all', 'active', 'off', 'pending'];
 
 /** «Lo que sabe» → «Procedimientos»: la lista con búsqueda y estado, las plantillas, «Sugerir con IA» y el editor lateral. */
-export function ProceduresPart({ onTest }: { onTest: (id: string) => void }) {
+export function ProceduresPart({
+    onTest,
+    agent,
+    lookup,
+}: {
+    onTest: (id: string) => void;
+    /** Con varios agentes (0.23.0): los procedimientos que usa este agente (los de todos también) y a quién se le asigna uno nuevo. */
+    agent?: string;
+    lookup?: AgentLookup;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const list = useProcedures(workspace.id);
@@ -84,13 +94,15 @@ export function ProceduresPart({ onTest }: { onTest: (id: string) => void }) {
         );
     }
     const data = list.data;
-    const rows = filterProcedures(data.procedures, query, filter);
+    const mine = agent !== undefined ? data.procedures.filter((p) => procedureForAgent(p.agents, agent)) : data.procedures;
+    const rows = filterProcedures(mine, query, filter);
     const counts: Record<ProcedureFilter, number> = {
-        all: data.procedures.length,
-        active: data.procedures.filter((p) => p.status === 'active').length,
-        off: data.procedures.filter((p) => p.status === 'off').length,
-        pending: data.procedures.filter((p) => p.pending !== null).length,
+        all: mine.length,
+        active: mine.filter((p) => p.status === 'active').length,
+        off: mine.filter((p) => p.status === 'off').length,
+        pending: mine.filter((p) => p.pending !== null).length,
     };
+    const agentName = agent !== undefined && lookup ? agentLabel(agentBadge(agent, lookup)) : null;
     const askAi = () =>
         suggest.mutate(undefined, {
             onSuccess: () => toast.success(t('agent.procedures.suggestQueued')),
@@ -119,6 +131,7 @@ export function ProceduresPart({ onTest }: { onTest: (id: string) => void }) {
                         {t('agent.procedures.usage', { active: data.usage.active, maxActive: data.usage.max_active, count: data.usage.count, max: data.usage.max })}
                     </span>
                 </div>
+                {agentName ? <p className="igr:text-xs igr:text-muted-foreground">{t('agent.agents.proceduresOf', { name: agentName })}</p> : null}
                 {data.suggestions > 0 ? (
                     <Callout tone="brand" icon={Wand2} title={t('agent.procedures.suggestionsWaiting', { count: data.suggestions })}>
                         {t('agent.procedures.suggestionsWhere')}
@@ -129,7 +142,7 @@ export function ProceduresPart({ onTest }: { onTest: (id: string) => void }) {
                 ) : null}
             </StudioCard>
 
-            {data.procedures.length === 0 ? (
+            {mine.length === 0 ? (
                 <EmptyState
                     illustration="strategies"
                     title={t('agent.procedures.emptyTitle')}
@@ -170,6 +183,7 @@ export function ProceduresPart({ onTest }: { onTest: (id: string) => void }) {
                                     onOpen={() => setEditing(p)}
                                     onStatus={(v) => setStatus(p, v)}
                                     onTest={() => onTest(p.id)}
+                                    agentsText={lookup ? procedureAgentsText(t, p.agents, lookup) : null}
                                 />
                             </li>
                         ))}
@@ -177,7 +191,14 @@ export function ProceduresPart({ onTest }: { onTest: (id: string) => void }) {
                 </>
             )}
             {editing !== null ? (
-                <ProcedureSheet procedure={editing === 'new' ? null : editing} tools={data.tools} canManage={data.can_manage} onClose={() => setEditing(null)} onTest={onTest} />
+                <ProcedureSheet
+                    procedure={editing === 'new' ? null : editing}
+                    tools={data.tools}
+                    canManage={data.can_manage}
+                    onClose={() => setEditing(null)}
+                    onTest={onTest}
+                    agents={lookup ? { lookup, start: agent === undefined || agent === MAIN_AGENT ? null : [agent] } : undefined}
+                />
             ) : null}
             <TemplatesDialog open={templates} onOpenChange={setTemplates} onAdded={(p) => setEditing(p)} />
         </div>
@@ -198,6 +219,7 @@ function ProcedureCard({
     onOpen,
     onStatus,
     onTest,
+    agentsText = null,
 }: {
     p: AgentProcedure;
     days: number;
@@ -206,6 +228,8 @@ function ProcedureCard({
     onOpen: () => void;
     onStatus: (v: boolean) => void;
     onTest: () => void;
+    /** Qué agentes lo usan (0.23.0), solo con varios agentes. */
+    agentsText?: string | null;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -228,6 +252,7 @@ function ProcedureCard({
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
                 {p.condition_text !== '' ? <Badge variant="outline">{p.condition_text}</Badge> : <Badge variant="outline">{t('agent.procedures.always')}</Badge>}
                 {p.origin !== 'own' ? <Badge variant="secondary">{t(`agent.procedures.origin.${p.origin}`)}</Badge> : null}
+                {agentsText ? <Badge variant="brand">{agentsText}</Badge> : null}
                 {p.live ? (
                     <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-success">
                         <CircleDot className="igr:size-3" aria-hidden />
@@ -330,6 +355,39 @@ function inputOf(p: AgentProcedure): ProcedureInput {
     return { name: p.name, trigger: p.trigger, steps: p.steps, cautions: p.cautions ?? '', handoff: p.handoff ?? '', example: p.example ?? '', tools: p.tools, conditions: p.conditions };
 }
 
+/** «Qué agentes lo usan» (0.23.0): todos o algunos (el principal incluido). */
+function AgentsField({ value, onChange, lookup, disabled }: { value: string[] | null; onChange: (v: string[] | null) => void; lookup: AgentLookup; disabled?: boolean }) {
+    const { t } = useTranslation();
+    const all: { key: string; label: string }[] = [
+        { key: MAIN_AGENT, label: agentLabel({ name: t('agent.agents.main'), avatar: lookup.main.avatar }) },
+        ...lookup.agents.map((a) => ({ key: a.key, label: agentLabel(a) })),
+    ];
+    return (
+        <fieldset disabled={disabled} className="igr:rounded-lg igr:border igr:p-3">
+            <legend className="igr:px-1 igr:text-support igr:font-medium">{t('agent.agents.procedureAgents')}</legend>
+            <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
+                <input type="radio" name="proc-agents" className="igr:accent-primary" checked={value === null} onChange={() => onChange(null)} />
+                {t('agent.agents.procedureAll')}
+            </label>
+            <label className="igr:mt-1.5 igr:flex igr:items-center igr:gap-2 igr:text-support">
+                <input type="radio" name="proc-agents" className="igr:accent-primary" checked={value !== null} onChange={() => onChange(value ?? [MAIN_AGENT])} />
+                {t('agent.agents.procedureSome')}
+            </label>
+            {value !== null ? (
+                <div className="igr:mt-2 igr:space-y-1.5 igr:pl-6">
+                    {all.map((a) => (
+                        <label key={a.key} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
+                            <Checkbox checked={value.includes(a.key)} onChange={(e) => onChange(e.target.checked ? [...value, a.key] : value.filter((k) => k !== a.key))} />
+                            {a.label}
+                        </label>
+                    ))}
+                </div>
+            ) : null}
+            <p className="igr:mt-2 igr:text-xs igr:text-muted-foreground">{t('agent.agents.procedureAgentsHelp')}</p>
+        </fieldset>
+    );
+}
+
 /** Los campos de un procedimiento en el orden en que se piensa: cuándo, qué hacer, con qué cuidado y cuándo pasarlo. */
 function ProcedureFields({ value, onChange, tools, disabled, errors }: { value: ProcedureInput; onChange: (v: ProcedureInput) => void; tools: string[]; disabled?: boolean; errors?: Record<string, string> }) {
     const { t } = useTranslation();
@@ -410,17 +468,36 @@ function ProcedureFields({ value, onChange, tools, disabled, errors }: { value: 
 }
 
 /** El editor lateral: crear o cambiar (en el borrador), probarlo, borrarlo o recuperarlo. */
-function ProcedureSheet({ procedure, tools, canManage, onClose, onTest }: { procedure: AgentProcedure | null; tools: string[]; canManage: boolean; onClose: () => void; onTest: (id: string) => void }) {
+function ProcedureSheet({
+    procedure,
+    tools,
+    canManage,
+    onClose,
+    onTest,
+    agents,
+}: {
+    procedure: AgentProcedure | null;
+    tools: string[];
+    canManage: boolean;
+    onClose: () => void;
+    onTest: (id: string) => void;
+    /** Con varios agentes (0.23.0): quién lo usa; uno nuevo desde la página de un agente es solo de ese agente. */
+    agents?: { lookup: AgentLookup; start: string[] | null };
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveProcedure(workspace.id);
     const remove = useDeleteProcedure(workspace.id);
     const restore = useRestoreProcedure(workspace.id);
-    const [value, setValue] = useState<ProcedureInput>(procedure ? inputOf(procedure) : emptyInput());
+    const [value, setValue] = useState<ProcedureInput>(() => {
+        const base = procedure ? inputOf(procedure) : emptyInput();
+        if (!agents) return base;
+        return { ...base, agents: procedure ? (procedure.agents ?? null) : agents.start };
+    });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [confirm, setConfirm] = useState(false);
     const [current, setCurrent] = useState<AgentProcedure | null>(procedure);
-    const problem = procedureProblem(value);
+    const problem = procedureProblem(value) ?? (Array.isArray(value.agents) && value.agents.length === 0 ? 'agents' : null);
     const placeholders = placeholdersIn(`${value.name} ${value.trigger} ${value.steps} ${value.cautions ?? ''} ${value.handoff ?? ''}`);
     const removed = current?.pending === 'removed';
 
@@ -465,6 +542,9 @@ function ProcedureSheet({ procedure, tools, canManage, onClose, onTest }: { proc
                         </Callout>
                     ) : null}
                     <ProcedureFields value={value} onChange={setValue} tools={tools} disabled={!canManage || removed} errors={errors} />
+                    {agents && value.agents !== undefined ? (
+                        <AgentsField value={value.agents} onChange={(next) => setValue((v) => ({ ...v, agents: next }))} lookup={agents.lookup} disabled={!canManage || removed} />
+                    ) : null}
                     {current && current.condition_text !== '' ? <p className="igr:text-xs igr:text-muted-foreground">{conditionText(t, current.conditions)}</p> : null}
                 </SheetBody>
                 <SheetFooter className="igr:flex-wrap igr:gap-2">

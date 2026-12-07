@@ -251,6 +251,8 @@ export interface QualityResponse {
     usage: { month: number; cap: number };
     ai_available: boolean;
     can_manage: boolean;
+    /** Varios agentes (0.23.0): las cifras de cada uno (`byAgentRows` las pone en su forma). */
+    by_agent?: unknown;
 }
 
 export interface ExperienceResponse {

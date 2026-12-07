@@ -12,7 +12,9 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { changeText, type DraftSummary } from './procedures';
+import { agentChangeText, type AgentLookup, MAIN_AGENT } from './agents';
+import { useAgents } from './agentsApi';
+import { type DraftSummary } from './procedures';
 import { useAgentConfig, useDiscardConfig, usePublishConfig } from './proceduresApi';
 import { runActive, undoMinutesLeft } from './quality';
 import { useRunTests, useTests, useUndoVersion, useVersions } from './qualityApi';
@@ -187,6 +189,7 @@ function UndoStrip({ draft }: { draft: DraftSummary }) {
 /** El nombre de un cambio: el de la sección o el procedimiento, o el de la parte de «Cómo atiende» o la ficha. */
 export function changeName(t: ReturnType<typeof useTranslation>['t'], c: { kind: string; key: string; name?: string | null }): string {
     if (c.name) return c.name;
+    if (c.kind === 'routing') return t('agent.agents.rules.title');
     if (c.kind === 'setting') return t(`agent.publish.fields.${c.key}`, { defaultValue: c.key });
     if (c.kind === 'profile') return t(`agent.knowledge.profile.labels.store.${c.key}`, { defaultValue: c.key });
     return c.key;
@@ -197,6 +200,9 @@ export function ChangesDialog({ open, onOpenChange, onPublish, publishing, dirty
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const config = useAgentConfig(workspace.id, open);
+    // Los agentes y las reglas (0.23.0) se leen en frases, con los nombres de cada agente.
+    const agents = useAgents(workspace.id, 'draft', open);
+    const lookup: AgentLookup = { agents: agents.data?.agents ?? [], accounts: agents.data?.accounts ?? [], main: { key: MAIN_AGENT, name: t('agent.agents.main'), avatar: null } };
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="igr:max-w-3xl">
@@ -212,13 +218,13 @@ export function ChangesDialog({ open, onOpenChange, onPublish, publishing, dirty
                         {config.data.changes.map((c) => (
                             <article key={`${c.kind}-${c.key}`} className="igr:rounded-lg igr:border igr:p-3">
                                 <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-support igr:font-medium">
-                                    <Badge variant="secondary">{t(`agent.publish.kind.${c.kind}`)}</Badge>
+                                    <Badge variant="secondary">{t(`agent.publish.kind.${c.kind}`, { defaultValue: c.kind })}</Badge>
                                     {changeName(t, c)}
                                     <Badge variant={c.change === 'removed' ? 'destructive' : c.change === 'added' ? 'success' : 'warning'}>{t(`agent.publish.change.${c.change}`)}</Badge>
                                 </p>
                                 <div className="igr:mt-2 igr:grid igr:gap-2 igr:sm:grid-cols-2">
-                                    <ChangeSide label={t('agent.publish.before')} text={changeText(c.before, c.fields)} />
-                                    <ChangeSide label={t('agent.publish.after')} text={changeText(c.after, c.fields)} highlight />
+                                    <ChangeSide label={t('agent.publish.before')} text={agentChangeText(t, c.kind, c.before, c.fields, lookup)} />
+                                    <ChangeSide label={t('agent.publish.after')} text={agentChangeText(t, c.kind, c.after, c.fields, lookup)} highlight />
                                 </div>
                             </article>
                         ))}

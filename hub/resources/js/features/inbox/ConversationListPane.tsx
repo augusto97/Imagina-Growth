@@ -20,6 +20,7 @@ import { ReviewFilterChip, ReviewRowMarker } from './AiReview';
 import type { ListFilters } from './api';
 import { ChannelIcon } from './ChannelIcon';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
+import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { INBOX_CHANNELS, initials, previewKind, waitingMinutes } from './lib';
 import type { ConversationList, ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
 
@@ -118,7 +119,10 @@ export function ConversationListPane({
         onFiltersChange((prev) => (prev.q === q ? prev : { ...prev, q }));
     }, [q, onFiltersChange]);
     const counts = list.data?.counts;
-    const extra = (filters.status !== 'open' ? 1 : 0) + (filters.intent !== '' ? 1 : 0) + (filters.channel !== '' ? 1 : 0) + (filters.quality === 'low' ? 1 : 0);
+    const extra =
+        (filters.status !== 'open' ? 1 : 0) + (filters.intent !== '' ? 1 : 0) + (filters.channel !== '' ? 1 : 0) + (filters.quality === 'low' ? 1 : 0) + (filters.ai_agent ? 1 : 0);
+    // Varios agentes (0.23.0): el filtro «Agente» solo aparece si hay agentes además del principal.
+    const agentOptions = inboxAgentOptions(list.data?.ai_agents, t('inbox.agents.main'));
     // Al volver del chat (celular), el foco regresa a la conversación que se abrió.
     const listRef = useRef<HTMLDivElement>(null);
     const previous = useRef(selected);
@@ -216,6 +220,16 @@ export function ConversationListPane({
                         <option value="">{t('inbox.list.anyQuality')}</option>
                         <option value="low">{t('inbox.list.lowQuality')}</option>
                     </Select>
+                    {agentOptions.length > 1 || filters.ai_agent ? (
+                        <Select value={filters.ai_agent ?? ''} onChange={(e) => set({ ai_agent: e.target.value || undefined })} aria-label={t('inbox.agents.filter')} className="igr:h-8 igr:text-xs">
+                            <option value="">{t('inbox.agents.anyAgent')}</option>
+                            {agentOptions.map((a) => (
+                                <option key={a.key} value={a.key}>
+                                    {inboxAgentLabel(a)}
+                                </option>
+                            ))}
+                        </Select>
+                    ) : null}
                 </div>
                 {filters.topic ? (
                     <p className="igr:flex igr:items-center igr:gap-1.5">
@@ -252,7 +266,7 @@ export function ConversationListPane({
                     </div>
                 ) : list.data.data.length === 0 ? (
                     <ListEmpty
-                        filtered={filters.view !== 'all' || filters.intent !== '' || filters.channel !== '' || filters.q.trim() !== '' || filters.ai_review === true}
+                        filtered={filters.view !== 'all' || filters.intent !== '' || filters.channel !== '' || filters.q.trim() !== '' || filters.ai_review === true || Boolean(filters.ai_agent)}
                         status={filters.status}
                         onShowAll={() => set({ status: 'all' })}
                         onClear={() => {
@@ -319,6 +333,11 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                         ) : (
                             <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('inbox.ai.assistLong')} />
                         )
+                    ) : null}
+                    {c.ai_agent && c.ai_mode !== 'off' && !personal ? (
+                        <span role="img" aria-label={t('inbox.agents.rowLabel', { name: c.ai_agent.name })} title={t('inbox.agents.rowLabel', { name: c.ai_agent.name })} className="igr:shrink-0 igr:text-xs igr:leading-none">
+                            {c.ai_agent.avatar || '🤖'}
+                        </span>
                     ) : null}
                     {personal ? null : <ReviewRowMarker c={c} />}
                     <RowViewers id={c.id} />

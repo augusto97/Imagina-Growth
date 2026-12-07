@@ -34,6 +34,8 @@ export interface InstructionSection {
     title: string;
     body: string;
     conditions: AgentConditions;
+    /** Solo en las del principal (0.23.0): también la leen los demás agentes (las suyas van después). */
+    shared?: boolean;
 }
 
 export interface ProcedureStats {
@@ -73,6 +75,8 @@ export interface AgentProcedure {
     pending: 'added' | 'changed' | 'removed' | null;
     stats: ProcedureStats;
     updated_at: string | null;
+    /** Qué agentes lo usan (0.23.0): claves con `main` para el principal; `null` (o sin llegar) = todos. */
+    agents?: string[] | null;
 }
 
 export interface ProceduresResponse {
@@ -113,6 +117,8 @@ export interface ProcedureInput {
     tools?: string[];
     conditions?: AgentConditions;
     status?: ProcedureStatus;
+    /** Qué agentes lo usan (0.23.0); `null` = todos. Sin el campo, el hub no lo cambia. */
+    agents?: string[] | null;
 }
 
 /** Borrador y publicar: cuántos cambios esperan, desde cuándo y la última versión publicada. */
@@ -124,7 +130,8 @@ export interface DraftSummary {
 }
 
 export interface ConfigChange {
-    kind: 'setting' | 'section' | 'profile' | 'procedure';
+    /** `agent` y `routing` desde la 0.23.0 (varios agentes); uno que no se conoce se dice con su nombre. */
+    kind: 'setting' | 'section' | 'profile' | 'procedure' | 'agent' | 'routing';
     key: string;
     name: string;
     change: 'added' | 'changed' | 'removed';
@@ -196,6 +203,7 @@ export function procedurePayload(p: ProcedureInput): ProcedureInput {
         tools: p.tools ?? [],
         conditions: p.conditions ?? ALWAYS,
         ...(p.status ? { status: p.status } : {}),
+        ...(p.agents !== undefined ? { agents: p.agents } : {}),
     };
 }
 

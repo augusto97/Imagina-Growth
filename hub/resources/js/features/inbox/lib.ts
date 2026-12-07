@@ -216,9 +216,34 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             return actionEventLine(e);
         case 'review_requested':
             return reviewEventLine(e);
+        // Varios agentes (0.23.0): los valores son claves; `EventLine` pone los nombres con `agentNames`.
+        case 'agent_routed':
+        case 'agent_transferred':
+        case 'agent_changed':
+            return agentEventLine(e);
         default:
             return null;
     }
+}
+
+/**
+ * Las líneas de los agentes en el chat (0.23.0): a quién le tocó por las reglas, el traspaso entre agentes con su motivo
+ * (`why`, texto de la IA) y el cambio a mano. `to` y `from` son claves (`main` = el principal).
+ */
+function agentEventLine(e: ChatEvent): { key: string; values: Record<string, string> } | null {
+    const to = e.data.to ?? '';
+    if (to === '') return null;
+    const from = e.data.from ?? 'main';
+    if (e.kind === 'agent_routed') {
+        return typeof e.data.rule === 'number'
+            ? { key: 'inbox.timeline.agentRoutedRule', values: { to, rule: String(e.data.rule + 1) } }
+            : { key: 'inbox.timeline.agentRouted', values: { to } };
+    }
+    if (e.kind === 'agent_transferred') {
+        const why = (e.data.reason ?? '').trim();
+        return why !== '' ? { key: 'inbox.timeline.agentTransferredWhy', values: { from, to, why } } : { key: 'inbox.timeline.agentTransferred', values: { from, to } };
+    }
+    return { key: 'inbox.timeline.agentChanged', values: { from, to, name: e.actor.name ?? '' } };
 }
 
 export type TimelineItem =

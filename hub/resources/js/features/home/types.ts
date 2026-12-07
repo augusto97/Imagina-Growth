@@ -105,6 +105,17 @@ export interface ConversationSales {
     window_days: number;
     previous: { total: string; orders: number; from: string; to: string };
     change_pct: number | null;
+    /** Varios agentes (0.23.0): lo vendido por cada agente de IA (el principal con `main`); solo con más de un agente. */
+    agents?: AgentSales[];
+}
+
+/** Lo que vendió un agente de IA en el mes (0.23.0, `agentSales` lo pone en su forma). */
+export interface AgentSales {
+    key: string;
+    name: string;
+    avatar: string | null;
+    revenue: string;
+    orders: number;
 }
 
 export interface HomeConversations {

@@ -71,6 +71,15 @@ export interface ConversationSummary {
     } | null;
     /** Una respuesta de la IA que espera la aprobación de una persona (0.22.0, `aiReview.ts`). */
     ai_review?: AiReview | null;
+    /** El agente de IA que atiende el chat (0.23.0, el principal incluido); null o sin llegar si no hay varios agentes. */
+    ai_agent?: InboxAiAgent | null;
+}
+
+/** Un agente de IA en la bandeja (0.23.0): su clave (`main` = el principal), su nombre y su emoji. */
+export interface InboxAiAgent {
+    key: string;
+    name: string;
+    avatar: string | null;
 }
 
 /**
@@ -103,6 +112,8 @@ export interface ConversationList {
     counts: { mine: number; unassigned: number; unread: number; personal?: number; needs_person?: number; ai_review?: number };
     /** Las cuentas que conversan, para avisar si alguna hay que reconectarla. */
     accounts?: InboxAccount[];
+    /** Los agentes de IA (0.23.0), para el filtro «Agente»; vacío o sin llegar si solo está el principal. */
+    ai_agents?: InboxAiAgent[];
 }
 
 export interface ChatMessage {
@@ -275,7 +286,7 @@ export interface SuggestionSource {
 export interface ChatEvent {
     id: number;
     /** `team_notified` (0.14.0): la IA le avisó al equipo que el cliente concretó algo, sin soltar el chat. */
-    kind: 'handoff' | 'ai_mode' | 'assigned' | 'unassigned' | 'status' | 'team_notified' | 'action' | 'review_requested';
+    kind: 'handoff' | 'ai_mode' | 'assigned' | 'unassigned' | 'status' | 'team_notified' | 'action' | 'review_requested' | 'agent_routed' | 'agent_transferred' | 'agent_changed';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -296,6 +307,9 @@ export interface ChatEvent {
         error?: string | null;
         topic?: string;
         title?: string | null;
+        /** Varios agentes (0.23.0): `agent_routed` {to, rule, topic}, `agent_transferred` {from, to, reason}, `agent_changed` {from, to}. */
+        from?: string | null;
+        rule?: number | null;
     };
 }
 

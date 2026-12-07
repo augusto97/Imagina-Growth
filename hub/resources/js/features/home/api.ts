@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import type {
+    AgentSales,
     AgentNeeds,
     DetailMetric,
     DetailPeriod,
@@ -133,6 +134,26 @@ export function salesSplit(sales: Pick<HomeConversations['sales'], 'ai' | 'team'
     const pAi = Math.round((ai / total) * 100);
     const pTeam = Math.round((team / total) * 100);
     return { ai: pAi, team: pTeam, leads: Math.max(0, 100 - pAi - pTeam) };
+}
+
+/**
+ * «Por agente» (0.23.0): lo vendido por cada agente de IA, de más a menos, con su parte del total de los agentes. Solo
+ * con más de un agente (con uno, la tarjeta es la de siempre); filas sin forma se ignoran.
+ */
+export function agentSales(sales: { agents?: unknown }): (AgentSales & { pct: number })[] {
+    const list: unknown[] = Array.isArray(sales.agents) ? (sales.agents as unknown[]) : [];
+    const rows = list.filter((a): a is AgentSales => {
+        if (typeof a !== 'object' || a === null) return false;
+        const r = a as Record<string, unknown>;
+        return typeof r.key === 'string' && typeof r.name === 'string' && Number.isFinite(Number(r.revenue));
+    });
+    if (rows.length < 2) {
+        return [];
+    }
+    const total = rows.reduce((sum, a) => sum + Math.max(0, Number(a.revenue)), 0);
+    return rows
+        .map((a) => ({ ...a, orders: Number.isFinite(a.orders) ? a.orders : 0, pct: total > 0 ? Math.round((Math.max(0, Number(a.revenue)) / total) * 100) : 0 }))
+        .sort((a, b) => Number(b.revenue) - Number(a.revenue));
 }
 
 /** Adónde lleva «Atender» un chat que espera. */

@@ -201,7 +201,8 @@ export function attentionSummary(t: TFunction, a: AgentAttention): string {
  * seguimiento), cómo aprende, la prueba en vivo y la revisión de sus respuestas. Desde la 0.18.0, también su desempeño
  * (la nota de cada chat y los temas) y el historial de versiones.
  */
-export const STUDIO_SECTIONS = ['resumen', 'calidad', 'revisar', 'conocimiento', 'atiende', 'aprendizaje', 'probar', 'versiones', 'revision'] as const;
+/** «Agentes» (0.23.0): los agentes por función y a quién va cada chat; solo quien administra el agente la ve. */
+export const STUDIO_SECTIONS = ['resumen', 'calidad', 'revisar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar', 'versiones', 'revision'] as const;
 export type StudioSection = (typeof STUDIO_SECTIONS)[number];
 
 /** Lo que ve quien no administra la bandeja: el resumen, el desempeño (sus chats) y la revisión. */

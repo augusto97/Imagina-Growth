@@ -1,5 +1,6 @@
 import {
     ArrowLeft,
+    ArrowRightLeft,
     BellRing,
     BookOpen,
     Bot,
@@ -20,7 +21,7 @@ import {
     Wrench,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
-import { type ReactNode, type SyntheticEvent, useState } from 'react';
+import { Fragment, type ReactNode, type SyntheticEvent, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -91,6 +92,10 @@ import { SectionsEditor } from './Sections';
 import { FollowUpSection, Overview, PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioNav } from './Studio';
 import { type AgentSettings, type AgentSettingsResponse, type AiFailure, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
+import { AgentPart, AgentSaveBar, AgentSelector, SharedNotice, useAgentEditor } from './AgentParts';
+import { AgentsSection } from './Agents';
+import { type AgentLookup, agentLabel, MAIN_AGENT, partScope, ROUTE_AGENT, sandboxAgentLines, selectedAgent, withAgent } from './agents';
+import { useAgents } from './agentsApi';
 
 /**
  * El estudio del agente con IA (0.10.0, ordenado en 0.14.0; inteligencia.md §6.7 a §6.11, modulos.md M11): arriba su
@@ -110,15 +115,26 @@ export function AgentPage() {
     const section = studioSection(params, allowed);
     const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all');
     // `sub`: la parte de la sección (`?parte=`) o, en la revisión, el filtro (errores marcados o chats que pasó).
+    // El agente elegido (`?agente=`, 0.23.0) se conserva al moverse entre secciones.
+    const keepAgent = (next: URLSearchParams) => {
+        const agent = params.get('agente');
+        if (agent) next.set('agente', agent);
+        return next;
+    };
     const go = (next: StudioSection, sub?: string) => {
         if (next === 'revision' && (sub === 'flagged' || sub === 'handoff')) setReviewFilter(sub);
-        setParams(studioParams(next, next === 'revision' ? null : sub));
+        setParams(keepAgent(studioParams(next, next === 'revision' ? null : sub)));
         window.scrollTo({ top: 0 });
     };
     // «Probar este procedimiento»: «Pruébalo» con la situación del procedimiento (`?procedimiento=`).
     const testProcedure = (id: string) => {
-        setParams(new URLSearchParams({ seccion: 'probar', procedimiento: id }));
+        setParams(keepAgent(new URLSearchParams({ seccion: 'probar', procedimiento: id })));
         window.scrollTo({ top: 0 });
+    };
+    // Elegir otro agente: en la misma sección o, desde «Agentes», en «Cómo atiende».
+    const pickAgent = (key: string, nextSection?: StudioSection) => {
+        setParams(withAgent(nextSection ? studioParams(nextSection) : params, key));
+        if (nextSection) window.scrollTo({ top: 0 });
     };
 
     return (
@@ -151,6 +167,7 @@ export function AgentPage() {
                     section={section}
                     params={params}
                     onSection={go}
+                    onAgent={pickAgent}
                     onTestProcedure={testProcedure}
                     reviewFilter={reviewFilter}
                 />
@@ -226,6 +243,7 @@ function SettingsStudio({
     section,
     params,
     onSection,
+    onAgent,
     onTestProcedure,
     reviewFilter,
 }: {
@@ -233,6 +251,7 @@ function SettingsStudio({
     section: StudioSection;
     params: URLSearchParams;
     onSection: (s: StudioSection, sub?: string) => void;
+    onAgent: (key: string, section?: StudioSection) => void;
     onTestProcedure: (id: string) => void;
     reviewFilter: ReviewFilter;
 }) {
@@ -262,6 +281,17 @@ function SettingsStudio({
     const setDiscount = (patch: Partial<AgentSettings['discount_rules']>) => set({ discount_rules: { ...discount, ...patch } });
     const on = s.enabled && s.default_mode !== 'off';
     const schedule = data.business_hours ?? { days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' };
+    // Varios agentes (0.23.0): sin agentes, el estudio es el de siempre.
+    const agentsQuery = useAgents(workspace.id, 'draft');
+    const agentRows = agentsQuery.data?.agents ?? [];
+    const hasAgents = agentRows.length > 0;
+    const agentKey = selectedAgent(params, agentRows);
+    const editor = useAgentEditor(agentKey);
+    const lookup: AgentLookup = { agents: agentRows.filter((a) => !a.pending_delete), accounts: agentsQuery.data?.accounts ?? [], main: { key: MAIN_AGENT, name: t('agent.agents.main'), avatar: s.avatar } };
+    const part = section === 'conocimiento' ? knowPart : section === 'atiende' ? attendPart : section === 'probar' ? testPart : null;
+    const scope = partScope(section, part);
+    const forAgent = hasAgents && agentKey !== MAIN_AGENT && scope === 'agent';
+    const agentCtx = { principal: s, store, services, bookings };
 
     const submit = (e?: SyntheticEvent) => {
         e?.preventDefault();
@@ -285,7 +315,7 @@ function SettingsStudio({
         // No es un <form>: «Lo que sabe» tiene sus propios formularios dentro.
         <div className="igr:space-y-5 igr:pb-20">
             <Notices data={data} on={on} />
-            <PublishBar draft={data.draft} dirty={dirty} />
+            <PublishBar draft={data.draft} dirty={dirty || editor.dirty} />
             {section === 'resumen' ? (
                 <section className={cn('igr:overflow-hidden igr:rounded-2xl igr:border igr:shadow-sm', on ? 'igr:hero-surface igr:border-primary/15' : 'igr:bg-card')}>
                     <div className="igr:grid igr:gap-6 igr:p-5 igr:sm:p-7 igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -374,8 +404,17 @@ function SettingsStudio({
             <div className="igr:grid igr:items-start igr:gap-6 igr:lg:grid-cols-[230px_minmax(0,1fr)]">
                 <StudioNav sections={STUDIO_SECTIONS} value={section} onChange={(next) => onSection(next)} badges={{ revisar: review ? reviewTotal(review) : 0 }} />
                 <div className="igr:min-w-0">
+                    {hasAgents && (section === 'conocimiento' || section === 'atiende' || section === 'probar') ? (
+                        <div className="igr:mb-4 igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2">
+                            <AgentSelector value={agentKey} main={lookup.main} agents={agentRows.filter((a) => !a.pending_delete)} onChange={(key) => onAgent(key)} onManage={() => onSection('agentes')} />
+                            {scope === 'agent' && agentKey !== MAIN_AGENT ? <span className="igr:text-support igr:text-muted-foreground">{t('agent.agents.editing', { name: editor.name })}</span> : null}
+                            {scope === 'agent' && agentKey === MAIN_AGENT ? <span className="igr:text-support igr:text-muted-foreground">{t('agent.agents.editingMain')}</span> : null}
+                        </div>
+                    ) : null}
+                    {hasAgents && (scope === 'shared' || section === 'revisar' || section === 'aprendizaje') ? <SharedNotice className="igr:mb-4" /> : null}
                     {section === 'resumen' ? <OverviewFor onGo={onSection} review={review} /> : null}
                     {section === 'calidad' ? <QualitySection onGo={onSection} /> : null}
+                    {section === 'agentes' ? <AgentsSection lookup={lookup} onConfigure={(key) => onAgent(key, 'atiende')} /> : null}
                     {section === 'revisar' ? <ReviewSection s={s} part={studioPart(params, REVIEW_PARTS)} onPart={(p) => onSection('revisar', p === 'todo' ? undefined : p)} onGo={onSection} /> : null}
                     {section === 'conocimiento' ? (
                         <>
@@ -388,19 +427,23 @@ function SettingsStudio({
                             <PartNav section="conocimiento" parts={KNOW_PARTS} value={knowPart} onChange={(p) => onSection('conocimiento', p === 'biblioteca' ? undefined : p)} />
                             {knowPart === 'biblioteca' ? <KnowledgeTabFor /> : null}
                             {knowPart === 'reglas' ? <RulesPanel /> : null}
-                            {knowPart === 'instrucciones' ? (
+                            {knowPart === 'instrucciones' && forAgent ? <AgentPart editor={editor} part="instrucciones" ctx={agentCtx} /> : null}
+                            {knowPart === 'instrucciones' && !forAgent ? (
                                 <div className="igr:max-w-4xl">
-                                    <SectionsEditor s={s} set={set} errors={errors} dirty={dirty} />
+                                    <SectionsEditor s={s} set={set} errors={errors} dirty={dirty} shareable={hasAgents} />
                                 </div>
                             ) : null}
-                            {knowPart === 'procedimientos' ? <ProceduresPart onTest={onTestProcedure} /> : null}
+                            {knowPart === 'procedimientos' ? <ProceduresPart onTest={onTestProcedure} agent={hasAgents ? agentKey : undefined} lookup={hasAgents ? lookup : undefined} /> : null}
                         </>
                     ) : null}
                     {section === 'atiende' ? (
                         <>
                             <SectionHeader section="atiende" />
                             <PartNav section="atiende" parts={ATTEND_PARTS} value={attendPart} onChange={(p) => onSection('atiende', p === 'personalidad' ? undefined : p)} />
-                            {attendPart === 'personalidad' ? <PersonalitySection s={s} set={set} /> : null}
+                            {forAgent && (attendPart === 'personalidad' || attendPart === 'habilidades' || attendPart === 'acciones' || attendPart === 'seguimiento') ? (
+                                <AgentPart editor={editor} part={attendPart} ctx={agentCtx} />
+                            ) : null}
+                            {attendPart === 'personalidad' && !forAgent ? <PersonalitySection s={s} set={set} /> : null}
                             {attendPart === 'horario' ? (
                                 <div className="igr:space-y-5">
                         <Section icon={Clock} tone="sky" title={t('agent.attention.title')} description={t('agent.attention.description')}>
@@ -536,7 +579,7 @@ function SettingsStudio({
                                     <ReviewerSection value={s.review} onChange={(review) => set({ review })} errors={errors} />
                                 </div>
                             ) : null}
-                            {attendPart === 'habilidades' ? (
+                            {attendPart === 'habilidades' && !forAgent ? (
                                 <div className="igr:space-y-5">
                                     <SkillsCard s={s} set={set} store={store} services={services} bookings={bookings} />
                                     {store ? (
@@ -574,8 +617,8 @@ function SettingsStudio({
                     </details>
                                 </div>
                             ) : null}
-                            {attendPart === 'acciones' ? <ActionsPart s={s} set={set} /> : null}
-                            {attendPart === 'seguimiento' ? <FollowUpSection s={s} set={set} /> : null}
+                            {attendPart === 'acciones' && !forAgent ? <ActionsPart s={s} set={set} /> : null}
+                            {attendPart === 'seguimiento' && !forAgent ? <FollowUpSection s={s} set={set} /> : null}
                         </>
                     ) : null}
                     {section === 'aprendizaje' ? <LearningSection s={s} set={set} onGo={onSection} /> : null}
@@ -585,7 +628,15 @@ function SettingsStudio({
                             <PartNav section="probar" parts={TEST_PARTS} value={testPart} onChange={(p) => onSection('probar', p === 'chat' ? undefined : p)} />
                             {testPart === 'chat' ? (
                                 <div className="igr:max-w-3xl">
-                                    <SandboxCard data={data} dirty={dirty} procedure={params.get('procedimiento')} onClearProcedure={() => onSection('probar')} />
+                                    <SandboxCard
+                                        key={hasAgents ? agentKey : MAIN_AGENT}
+                                        data={data}
+                                        dirty={dirty || editor.dirty}
+                                        procedure={params.get('procedimiento')}
+                                        onClearProcedure={() => onSection('probar')}
+                                        lookup={hasAgents ? lookup : null}
+                                        agentKey={agentKey}
+                                    />
                                 </div>
                             ) : (
                                 <TestCasesPart />
@@ -602,6 +653,8 @@ function SettingsStudio({
                 </div>
             </div>
 
+            {/* Lo de otro agente se guarda con su propia barra (0.23.0); sube si también hay cambios del principal. */}
+            <AgentSaveBar editor={editor} raised={dirty} />
             {/* La barra de guardar queda a la vista (y al alcance del pulgar) mientras hay cambios. */}
             <div className={cn('igr:sticky igr:bottom-3 igr:z-10 igr:flex igr:justify-end', !dirty && 'igr:pointer-events-none igr:opacity-0')} aria-hidden={!dirty}>
                 <div className="igr:flex igr:w-full igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:px-4 igr:py-3 igr:shadow-lg igr:sm:w-auto">
@@ -789,7 +842,22 @@ function ServicesSection({ data }: { data: AgentSettingsResponse }) {
     );
 }
 
-function SandboxCard({ data, dirty, procedure, onClearProcedure }: { data: AgentSettingsResponse; dirty: boolean; procedure: string | null; onClearProcedure: () => void }) {
+function SandboxCard({
+    data,
+    dirty,
+    procedure,
+    onClearProcedure,
+    lookup = null,
+    agentKey = MAIN_AGENT,
+}: {
+    data: AgentSettingsResponse;
+    dirty: boolean;
+    procedure: string | null;
+    onClearProcedure: () => void;
+    /** Con varios agentes (0.23.0): «Probar como» con el agente elegido en el estudio o «Según las reglas». */
+    lookup?: AgentLookup | null;
+    agentKey?: string;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const store = useSellsOnline();
@@ -806,6 +874,9 @@ function SandboxCard({ data, dirty, procedure, onClearProcedure }: { data: Agent
     const tools = useActionTools([]);
     // Las fuentes de la biblioteca que usó cada respuesta (por su lugar en la conversación).
     const [sourcesAt, setSourcesAt] = useState<Record<number, string[]>>({});
+    // Varios agentes (0.23.0): con quién se prueba y, por respuesta, quién respondió, por qué regla y los traspasos.
+    const [as, setAs] = useState<string>(agentKey);
+    const [agentAt, setAgentAt] = useState<Partial<Record<number, { who: string | null; lines: string[] }>>>({});
     const examples: readonly string[] = store ? ['price', 'shipping', 'human'] : ['price', 'book', 'human'];
 
     const ask = (text: string) => {
@@ -813,11 +884,15 @@ function SandboxCard({ data, dirty, procedure, onClearProcedure }: { data: Agent
         const next: ChatMessage[] = [...history, { role: 'user', content: text.trim() }];
         setHistory(next);
         setDraft('');
-        sandbox.mutate({ messages: next.slice(-20), config: hasDraft ? config : 'draft', procedure }, {
+        sandbox.mutate({ messages: next.slice(-20), config: hasDraft ? config : 'draft', procedure, agent: lookup ? as : null }, {
             onSuccess: (r) => {
                 setLast(r);
                 const titles = sourceTitles(r.sources);
                 if (titles.length > 0) setSourcesAt((prev) => ({ ...prev, [next.length]: titles }));
+                if (lookup) {
+                    const who = r.agent ? agentLabel(r.agent.key === MAIN_AGENT ? lookup.main : r.agent) : null;
+                    setAgentAt((prev) => ({ ...prev, [next.length]: { who, lines: sandboxAgentLines(t, r, lookup, as === ROUTE_AGENT) } }));
+                }
                 setHistory(appendSandboxReply(next, r, sandboxFallbackText(r, t, reasonLabel(t, r.handoff_reason ?? ''))));
             },
             onError: (err) => toast.error(errorMessage(err, t)),
@@ -855,6 +930,34 @@ function SandboxCard({ data, dirty, procedure, onClearProcedure }: { data: Agent
                         <span className="igr:text-xs igr:text-muted-foreground">{t(config === 'draft' ? 'agent.publish.testDraftHelp' : 'agent.publish.testPublishedHelp')}</span>
                     </div>
                 ) : null}
+                {lookup ? (
+                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                        <Label htmlFor="sandbox-as" className="igr:text-support">
+                            {t('agent.agents.sandbox.as')}
+                        </Label>
+                        <Select
+                            id="sandbox-as"
+                            className="igr:h-8 igr:w-auto igr:min-w-40"
+                            value={as}
+                            onChange={(e) => {
+                                setAs(e.target.value);
+                                setHistory([]);
+                                setLast(null);
+                                setSourcesAt({});
+                                setAgentAt({});
+                            }}
+                        >
+                            <option value={MAIN_AGENT}>{`${lookup.main.avatar?.trim() || '🤖'} ${t('agent.agents.main')}`}</option>
+                            {lookup.agents.map((a) => (
+                                <option key={a.key} value={a.key}>
+                                    {agentLabel(a)}
+                                </option>
+                            ))}
+                            <option value={ROUTE_AGENT}>{t('agent.agents.sandbox.route')}</option>
+                        </Select>
+                        {as === ROUTE_AGENT ? <span className="igr:text-xs igr:text-muted-foreground">{t('agent.agents.sandbox.routeHelp')}</span> : null}
+                    </div>
+                ) : null}
                 {procedure !== null ? (
                     <Callout
                         tone="brand"
@@ -870,14 +973,25 @@ function SandboxCard({ data, dirty, procedure, onClearProcedure }: { data: Agent
                         <li className="igr:m-auto igr:max-w-60 igr:text-center igr:text-support igr:text-muted-foreground">{t('agent.page.test.empty')}</li>
                     ) : null}
                     {history.map((m, i) => (
+                        <Fragment key={i}>
+                        {m.role === 'assistant' && (agentAt[i]?.lines.length ?? 0) > 0 ? (
+                            <li className="igr:flex igr:flex-col igr:items-center igr:gap-0.5 igr:self-center igr:text-center igr:text-[11px] igr:text-muted-foreground">
+                                {agentAt[i]?.lines.map((line, k) => (
+                                    <span key={k} className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-full igr:bg-card igr:px-2 igr:py-0.5">
+                                        <ArrowRightLeft className="igr:size-3 igr:shrink-0" aria-hidden />
+                                        {line}
+                                    </span>
+                                ))}
+                            </li>
+                        ) : null}
                         <li
-                            key={i}
                             className={
                                 m.role === 'user'
                                     ? 'igr:max-w-[85%] igr:self-end igr:rounded-2xl igr:rounded-br-md igr:bg-primary igr:px-3 igr:py-2 igr:text-[13px] igr:text-primary-foreground'
                                     : 'igr:max-w-[85%] igr:self-start igr:rounded-2xl igr:rounded-bl-md igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-[13px] igr:whitespace-pre-wrap'
                             }
                         >
+                            {m.role === 'assistant' && agentAt[i]?.who ? <span className="igr:mb-0.5 igr:block igr:text-[11px] igr:font-medium igr:text-muted-foreground">{agentAt[i].who}</span> : null}
                             {m.role === 'assistant' ? <ChatText text={m.content} /> : m.content}
                             {m.role === 'assistant' && sourcesAt[i] ? (
                                 <span className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1 igr:border-t igr:pt-1.5 igr:text-[11px] igr:text-muted-foreground">
@@ -886,6 +1000,7 @@ function SandboxCard({ data, dirty, procedure, onClearProcedure }: { data: Agent
                                 </span>
                             ) : null}
                         </li>
+                        </Fragment>
                     ))}
                     {sandbox.isPending ? (
                         <li className="igr:flex igr:items-center igr:gap-1 igr:self-start igr:rounded-2xl igr:rounded-bl-md igr:border igr:bg-card igr:px-3 igr:py-2.5">
@@ -987,6 +1102,7 @@ function SandboxCard({ data, dirty, procedure, onClearProcedure }: { data: Agent
                             setHistory([]);
                             setLast(null);
                             setSourcesAt({});
+                            setAgentAt({});
                         }}
                         disabled={history.length === 0}
                         aria-label={t('agent.sandbox.reset')}
