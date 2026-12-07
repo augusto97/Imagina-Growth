@@ -1,5 +1,34 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-07 — Versión 0.23.2: demo para la prueba de uso con clientes y carritos solo con WhatsApp
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide
+ajustes nuevos. Prepara la ronda de validación con clientes (`docs/validacion-clientes.md` §9 y §10) y arregla lo que
+salió al recorrer sus 5 tareas con la demo.
+
+Automatizaciones y estrategias:
+- **Recuperar carritos solo con WhatsApp:** un negocio con su número de WhatsApp y las plantillas aprobadas, sin correo
+  conectado, ya prende «Recupera carritos abandonados» (y los demás flujos que escriben por WhatsApp y por correo) con
+  un clic: la biblioteca quita los pasos de correo y deja los de WhatsApp. Antes pedía conectar el correo. Un flujo que
+  solo escribe por correo sigue igual y lo pide (modulos.md M09).
+
+Bandeja:
+- **«IA:» en la lista:** cuando el último mensaje de un chat lo escribió el agente, la lista dice «IA:» en lugar de
+  «Tú:». Se ve de un vistazo qué respondió el agente y qué el equipo.
+
+Resultados:
+- **Las marcas con mayúscula:** la frase de servicios dice «por chats (WhatsApp, Messenger e Instagram)» sin pasar
+  las marcas a minúscula.
+
+Demo (`igr:seed-demo`, nunca en producción):
+- **`--validacion`:** deja lo que cada tarea de la prueba de uso necesita, en la tienda o en servicios: tres chats que
+  esperan a una persona, la pregunta del domingo en «Por revisar», ventas de la IA, del equipo y de una automatización
+  el mes pasado, la estrategia de la tarea 4 lista para prender y una persona para buscar (Valentina Ríos o Camilo
+  Herrera). Su WhatsApp es de demostración: responder no envía nada y en producción falla siempre.
+- **Cifras de cada cliente al momento:** con `--process`, los pedidos y las compras de cada cliente quedan calculados
+  sin esperar la cola.
+- **Se encuentra por el nombre:** los contactos de la demo de servicios aparecen en ⌘K y en Clientes al buscarlos.
+
 ## 2026-12-07 — Versión 0.23.1: arreglos del recorrido de varios agentes y barras del celular
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide
