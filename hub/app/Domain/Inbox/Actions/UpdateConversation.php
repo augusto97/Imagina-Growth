@@ -42,7 +42,8 @@ final class UpdateConversation
 
     public function __construct(private readonly AssignConversation $assign) {}
 
-    public function status(Conversation $c, string $status, string $actor): Conversation
+    /** @param array<string, string> $extra lo que va además en el evento (0.24.0: `reason`, por qué lo cerró la IA) */
+    public function status(Conversation $c, string $status, string $actor, array $extra = []): Conversation
     {
         if (! in_array($status, self::STATUSES, true)) {
             throw new InvalidArgumentException(__('Estado no válido.'));
@@ -50,7 +51,7 @@ final class UpdateConversation
         if ($c->status === $status) {
             return $c;
         }
-        $data = ['from' => $c->status, 'to' => $status];
+        $data = ['from' => $c->status, 'to' => $status] + array_filter($extra, fn ($v) => $v !== '');
         if ($status === 'closed') {
             // Las instrucciones para la IA valen hasta que se cierra el chat (0.16.0); «Deshacer» las devuelve (0.20.0).
             $cleared = ChatInstructions::clearOnClose($c);

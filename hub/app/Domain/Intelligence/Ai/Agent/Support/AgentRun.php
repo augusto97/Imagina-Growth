@@ -118,6 +118,20 @@ final class AgentRun
     /** @var list<array{from: string, to: string, reason: string}> los traspasos entre agentes de este mensaje, en orden */
     public array $transfers = [];
 
+    /**
+     * El agente ordena el chat (0.24.0): solo cuando atiende solo (no en una sugerencia ni en un seguimiento) o en
+     * «Pruébalo». Lo fija `SalesAgent` antes de armar las herramientas.
+     */
+    public bool $organizing = false;
+
+    /**
+     * Lo que pidió ordenar en el turno (`Tools\OrganizeTools`), en orden: `{kind: label, label}`, `{kind: field, key,
+     * label, value}`, `{kind: note, text}` y `{kind: close, reason}`. Lo aplica `Actions\ApplyChatOrganizing`.
+     *
+     * @var list<array<string, mixed>>
+     */
+    public array $organize = [];
+
     /** La clave del agente del turno (`main` para el principal). */
     public function agentKey(): string
     {

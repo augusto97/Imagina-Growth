@@ -72,6 +72,7 @@ final class AgentToolbox
         private readonly ActionTools $actions,
         private readonly ReviewTools $reviews,
         private readonly TransferTools $transfers,
+        private readonly OrganizeTools $organize,
     ) {}
 
     /**
@@ -97,6 +98,8 @@ final class AgentToolbox
             ...$this->reviews->for($run),
             // Pasar a otro agente (0.23.0): antes de pasar a una persona.
             ...$this->transfers->for($run),
+            // Ordenar el chat (0.24.0): etiquetas de la lista, campos del contacto, nota interna y cerrar, si el dueño las prendió.
+            ...$this->organize->for($run),
             $this->handoff($run),
         ];
         $tools = array_values(array_filter($tools, fn (AiTool $tool) => $run->settings->allowsTool($tool->name)));

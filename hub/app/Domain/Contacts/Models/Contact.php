@@ -49,6 +49,8 @@ class Contact extends Model
             'first_source' => 'array',
             'first_order_source' => 'array',
             'custom_attributes' => 'array',
+            // Lo que guardó el agente con IA en cada campo propio (0.24.0, `ContactFieldValues`): {clave: {v, at, c}}.
+            'ai_attributes' => 'array',
             'tags' => 'array',
             'birthday' => 'date',
             'renewal_at' => 'date',

@@ -13,6 +13,7 @@ use App\Domain\Consent\Models\ConsentEvent;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
@@ -58,6 +59,8 @@ final class ExportContactData
                 'orders_count' => $contact->getAttribute('orders_count'), 'revenue_total_ws' => (string) $contact->getAttribute('revenue_total_ws'),
                 'rfm_segment' => $contact->getAttribute('rfm_segment'), 'hdyhau' => $contact->getAttribute('hdyhau'),
                 'tags' => $contact->getAttribute('tags'), 'custom_attributes' => $contact->getAttribute('custom_attributes'),
+                // Qué datos llenó el agente con IA y desde qué chat (0.24.0).
+                'custom_attributes_by_ai' => ContactFieldValues::aiFilled($contact),
                 'first_seen_at' => $contact->first_seen_at?->toIso8601String(), 'last_seen_at' => $contact->last_seen_at?->toIso8601String(),
             ],
             'identifiers' => ContactIdentity::query()->whereIn('contact_id', $ids)->get(['type', 'value', 'first_seen_at', 'last_seen_at'])

@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\ChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
@@ -162,6 +163,21 @@ final class AgentSettingsController
             'review.on_timeout' => ['sometimes', Rule::in(ReviewTopics::ON_TIMEOUT)],
             'review.hold_message' => ['sometimes', 'boolean'],
             'review.hold_text' => ['sometimes', 'nullable', 'string', 'max:'.ReviewTopics::HOLD_TEXT_MAX],
+            // Lo que ordena en el chat (0.24.0): etiquetas de una lista, campos del contacto, notas y cerrar.
+            'organize' => ['sometimes', 'array'],
+            'organize.labels' => ['sometimes', 'array'],
+            'organize.labels.enabled' => ['sometimes', 'boolean'],
+            'organize.labels.list' => ['sometimes', 'array', 'max:'.ChatOrganizing::LABELS_MAX],
+            'organize.labels.list.*.name' => ['required', 'string', 'max:'.ChatOrganizing::LABEL_MAX],
+            'organize.labels.list.*.when' => ['sometimes', 'nullable', 'string', 'max:'.ChatOrganizing::WHEN_MAX],
+            'organize.fields' => ['sometimes', 'array'],
+            'organize.fields.enabled' => ['sometimes', 'boolean'],
+            'organize.notes' => ['sometimes', 'array'],
+            'organize.notes.enabled' => ['sometimes', 'boolean'],
+            'organize.notes.when' => ['sometimes', 'nullable', 'string', 'max:'.ChatOrganizing::WHEN_MAX],
+            'organize.close' => ['sometimes', 'array'],
+            'organize.close.enabled' => ['sometimes', 'boolean'],
+            'organize.close.when' => ['sometimes', 'nullable', 'string', 'max:'.ChatOrganizing::WHEN_MAX],
         ], [
             'discount_rules.coupon_code.required_if' => __('Escribe el código del cupón que el agente puede aplicar.'),
             'discount_rules.description.required_if' => __('Describe el descuento como el agente lo va a ofrecer.'),
@@ -178,6 +194,8 @@ final class AgentSettingsController
         ], [
             'review.custom.*.title' => __('el nombre del tema'), 'review.custom.*.description' => __('la descripción del tema'),
             'review.timeout_minutes' => __('el tiempo de espera'), 'review.on_timeout' => __('qué hacer si nadie revisa'), 'review.hold_text' => __('el mensaje de espera'),
+            'organize.labels.list.*.name' => __('el nombre de la etiqueta'), 'organize.labels.list.*.when' => __('cuándo ponerla'),
+            'organize.notes.when' => __('cuándo dejar una nota'), 'organize.close.when' => __('cuándo cerrar el chat'),
         ]);
         $sections = null;
         if (is_array($data['instruction_sections'] ?? null)) {
@@ -250,6 +268,20 @@ final class AgentSettingsController
                 $next['topics'] = array_replace($current['topics'], array_map('boolval', array_intersect_key($in['topics'], array_flip(ReviewTopics::BUILT_IN))));
             }
             $settings->review = (new AgentSettings(['review' => $next]))->reviewRules();
+        }
+        if (array_key_exists('organize', $data)) {
+            $current = $settings->organizeRules();
+            $in = (array) $data['organize'];
+            foreach (['labels', 'fields', 'notes', 'close'] as $part) {
+                if (is_array($in[$part] ?? null)) {
+                    $current[$part] = array_replace($current[$part], array_intersect_key($in[$part], $current[$part]));
+                }
+            }
+            $organize = ChatOrganizing::normalize($current);
+            if ($organize['labels']['enabled'] && $organize['labels']['list'] === []) {
+                throw ValidationException::withMessages(['organize.labels.list' => __('Escribe al menos una etiqueta que pueda poner la IA.')]);
+            }
+            $settings->organize = $organize;
         }
         $user = $request->user()?->getAuthIdentifier();
         if ($draft) {
@@ -331,6 +363,8 @@ final class AgentSettingsController
             'agent' => is_array($validation['agent'] ?? null) ? $validation['agent'] : AgentConfig::mainBrief(AgentConfig::for($ws->id, (string) ($data['config'] ?? 'draft'))->settings),
             'routed' => is_array($validation['routed'] ?? null) ? $validation['routed'] : null,
             'transfers' => array_values((array) ($validation['transfers'] ?? [])),
+            // Lo que habría ordenado en el chat (0.24.0): etiquetas, campos, nota y cierre; en la prueba no se aplica.
+            'organize' => array_values((array) ($validation['organize'] ?? [])),
         ]);
     }
 
@@ -403,6 +437,7 @@ final class AgentSettingsController
             'instruction_sections' => array_map(fn (array $section) => $section + ['shared' => false], $s->instructionSections()),
             'skills' => $s->skillRules(), 'follow_up' => $s->followUpRules(), 'learning' => $s->learningRules(),
             'review' => ['hold_text' => ReviewTopics::holdText($s)] + $s->reviewRules(),
+            'organize' => $s->organizeRules(),
             'policies' => $policies, 'handoff_rules' => $handoff, 'attention' => $s->attentionRules(), 'discount_rules' => $discount, 'max_steps' => (int) ($s->max_steps ?: 6),
             'updated_at' => $s->updated_at?->toIso8601String(),
         ];

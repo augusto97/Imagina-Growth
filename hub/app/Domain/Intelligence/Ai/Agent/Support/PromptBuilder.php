@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Tools\OrganizeTools;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
@@ -164,6 +165,11 @@ final class PromptBuilder
         }
         if (in_array('request_review', $tools, true)) {
             $extra .= "\n{$n}. Temas que revisa una persona: si la conversación toca uno de estos, llama a request_review con el tema y después escribe tu respuesta como siempre:".self::reviewTopics($settings);
+            $n++;
+        }
+        // Ordenar el chat (0.24.0): solo si el turno trae alguna de esas herramientas (cuando atiende solo).
+        if (array_intersect(OrganizeTools::NAMES, $tools) !== []) {
+            $extra .= "\n{$n}. Ordenar el chat: con ".implode(', ', array_values(array_intersect(OrganizeTools::NAMES, $tools))).' dejas el chat ordenado para el equipo. Úsalas en silencio solo cuando aplique lo que dice cada una, nunca le cuentes a la persona que lo haces y escribe siempre tu respuesta como de costumbre.';
             $n++;
         }
         // Varios agentes (0.23.0): a quién puede pasar el chat, solo si el turno trae la herramienta.

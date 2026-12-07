@@ -16,6 +16,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
+use App\Domain\Intelligence\Ai\Agent\Actions\ApplyChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Actions\HoldAgentReply;
 use App\Domain\Intelligence\Ai\Agent\Actions\TransferConversationAgent;
 use App\Domain\Intelligence\Ai\Agent\Jobs\RememberConversation;
@@ -133,6 +134,7 @@ final class SalesAgent implements ConversationAgent
         private readonly UpdateConversation $update,
         private readonly AgentRouter $router,
         private readonly TransferConversationAgent $transfers,
+        private readonly ApplyChatOrganizing $organizing,
     ) {}
 
     public function onInbound(Conversation $conversation, Message $inbound): void
@@ -384,6 +386,8 @@ final class SalesAgent implements ConversationAgent
             $run->procedures = AgentConfig::forAgent(AgentConfig::published($run->workspace->id), $run->agent?->key)->procedures;
             $run->proceduresLoaded = true;
         }
+        // Ordenar el chat (0.24.0): solo cuando atiende solo o en «Pruébalo», nunca en una sugerencia ni en un seguimiento.
+        $run->organizing = ($mode === 'auto' && ! $followUp) || $run->isTest;
         $tools = $this->toolbox->for($run);
         $alreadyTalking = collect($history)->contains(fn (array $m) => $m['role'] === 'assistant');
         $lessons = AgentLessons::active($run->workspace->id);
@@ -407,6 +411,7 @@ final class SalesAgent implements ConversationAgent
                     'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'], 'cart_id' => $run->cartId,
                     'validation' => ['transfer' => ['to' => $run->transferRequest['agent'], 'reason' => $run->transferRequest['reason']]]]);
                 $run->transferCalls = [...$run->transferCalls, ...array_values(array_filter($calls, fn (array $c) => $c['name'] !== TransferTools::NAME))];
+                $this->organized($run, $turn, false);
 
                 return $this->finish($turn, $started, $this->transfer($run, $turn, $mode, $inbound));
             }
@@ -465,7 +470,10 @@ final class SalesAgent implements ConversationAgent
             }
 
             if ($run->handoffReason !== null) {
-                return $this->finish($turn, $started, $this->handoff($run, $turn, $mode, $run->handoffReason, $reply !== '' && $check['ok'] ? $reply : null));
+                $status = $this->handoff($run, $turn, $mode, $run->handoffReason, $reply !== '' && $check['ok'] ? $reply : null);
+                $this->organized($run, $turn, false);
+
+                return $this->finish($turn, $started, $status);
             }
             if ($followUp && ($reply === '' || $result->refused() || str_contains(mb_strtoupper($reply), self::SKIP))) {
                 $turn->forceFill(['handoff_reason' => 'follow_up_skipped']);
@@ -520,6 +528,7 @@ final class SalesAgent implements ConversationAgent
             $turn->forceFill(['approval_topic' => $topic, 'validation' => $validation]);
             if ($mode === 'auto' && $run->conversation !== null) {
                 app(HoldAgentReply::class)->handle($run, $turn, $run->conversation, $reply, $topic);
+                $this->organized($run, $turn, false);
 
                 return $this->finish($turn, $started, 'awaiting_approval');
             }
@@ -528,6 +537,8 @@ final class SalesAgent implements ConversationAgent
             // La persona del equipo envía texto: las opciones para tocar van escritas.
             $suggestion = $run->interactive !== null ? WhatsAppInteractive::asText(WhatsAppInteractive::withBody($run->interactive, $reply)) : $reply;
             $turn->forceFill(['status' => 'suggested', 'suggestion' => $suggestion]);
+            // «Pruébalo» (0.24.0): lo que habría ordenado en el chat se ve debajo de la respuesta.
+            $this->organized($run, $turn, true);
 
             return $this->finish($turn, $started, null);
         }
@@ -545,7 +556,23 @@ final class SalesAgent implements ConversationAgent
             return $this->finish($turn, $started, null);
         }
 
-        return $this->finish($turn, $started, $this->send($run, $turn, $reply) ? null : $this->handoff($run, $turn, $mode, 'send_denied'));
+        $sent = $this->send($run, $turn, $reply);
+        $status = $sent ? null : $this->handoff($run, $turn, $mode, 'send_denied');
+        $this->organized($run, $turn, $sent);
+
+        return $this->finish($turn, $started, $status);
+    }
+
+    /**
+     * Lo que el agente pidió ordenar en el chat (0.24.0): se aplica cuando el turno terminó bien y queda en
+     * `validation.organize` (en «Pruébalo», lo que habría hecho). `$replied`: la respuesta salió (solo así cierra).
+     */
+    private function organized(AgentRun $run, AgentTurn $turn, bool $replied): void
+    {
+        $done = $this->organizing->handle($run, $replied);
+        if ($done !== []) {
+            $turn->forceFill(['validation' => [...(array) ($turn->validation ?? []), 'organize' => $done]]);
+        }
     }
 
     /**

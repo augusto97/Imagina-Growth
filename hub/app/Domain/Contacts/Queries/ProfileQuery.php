@@ -9,7 +9,9 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Intelligence\Predictions\Models\PredictionRun;
 use App\Domain\Intelligence\Predictions\Support\Reliability;
 use App\Domain\Privacy\Actions\ExportContactData;
@@ -95,6 +97,10 @@ final class ProfileQuery
             'lifecycle_stage' => $contact->getAttribute('lifecycle_stage'),
             'tags' => $contact->getAttribute('tags') ?? [],
             'custom_attributes' => $contact->getAttribute('custom_attributes') ?? (object) [],
+            // Los campos propios del negocio (0.24.0): su nombre y tipo, y cuáles llenó el agente con IA desde un chat.
+            'custom_fields' => ContactField::query()->orderBy('position')->orderBy('label')->get()
+                ->map(fn (ContactField $f) => ['key' => $f->key, 'label' => $f->label, 'type' => $f->type, 'options' => $f->type === 'enum' ? $f->optionList() : null, 'sensitive' => (bool) $f->is_sensitive])->all(),
+            'ai_filled' => (object) ContactFieldValues::aiFilled($contact),
             'hdyhau' => $contact->getAttribute('hdyhau'),
             'first_source' => $contact->getAttribute('first_source'),
             'first_order_source' => $contact->getAttribute('first_order_source'),

@@ -11,9 +11,11 @@ use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Actions\MergeContacts;
 use App\Domain\Contacts\Actions\RevertContactMerge;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Contacts\Models\ContactMerge;
 use App\Domain\Contacts\Models\ContactNote;
 use App\Domain\Contacts\Queries\ProfileQuery;
+use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Privacy\Models\DataRequest;
@@ -120,6 +122,9 @@ final class ProfileController
         if (isset($data['tags'])) {
             $data['tags'] = array_values(array_unique(array_map(fn ($t) => trim((string) $t), $data['tags'])));
         }
+        if (isset($data['custom_attributes'])) {
+            $data['custom_attributes'] = self::customAttributes((array) $data['custom_attributes']);
+        }
         $model->fill($data);
         if ($model->isDirty('first_name') || $model->isDirty('last_name')) {
             $model->setAttribute('name_prefix_bidx', IdentityResolver::namePrefixes($model->workspace_id, ($model->first_name ?? '').' '.($model->last_name ?? '')));
@@ -129,6 +134,34 @@ final class ProfileController
         $audit->handle('contact.updated', $model, ['fields' => $changed], $model->workspace_id);
 
         return $this->show($contact);
+    }
+
+    /**
+     * Los campos propios (0.24.0) se guardan con su tipo (`ContactFieldValues::normalize`) y vacíos se quitan; las demás
+     * claves quedan como llegan.
+     *
+     * @param  array<mixed>  $attributes
+     * @return array<mixed>
+     */
+    private static function customAttributes(array $attributes): array
+    {
+        $fields = ContactField::query()->whereIn('key', array_map('strval', array_keys($attributes)))->get()->keyBy('key');
+        $errors = [];
+        foreach ($fields as $key => $field) {
+            $check = ContactFieldValues::normalize($field, $attributes[$key] ?? null);
+            if (! $check['ok']) {
+                $errors['custom_attributes.'.$key] = $field->label.': '.$check['error'];
+            } elseif ($check['value'] === null) {
+                unset($attributes[$key]);
+            } else {
+                $attributes[$key] = $check['value'];
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $attributes;
     }
 
     /** GET/POST contacts/{contact}/notes */

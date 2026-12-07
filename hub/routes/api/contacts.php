@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Contacts\Http\ContactBulkController;
+use App\Domain\Contacts\Http\ContactFieldController;
 use App\Domain\Contacts\Http\ImportController;
 use App\Domain\Contacts\Http\ProfileController;
 use App\Domain\Contacts\Http\RelationshipController;
@@ -21,6 +22,11 @@ Route::get('contacts/relationship-types', [RelationshipTypeController::class, 'i
 Route::post('contacts/relationship-types', [RelationshipTypeController::class, 'store'])->middleware('throttle:30,1');
 Route::patch('contacts/relationship-types/{key}', [RelationshipTypeController::class, 'update'])->where('key', 'c_[a-z0-9]{10}');
 Route::delete('contacts/relationship-types/{key}', [RelationshipTypeController::class, 'destroy'])->where('key', 'c_[a-z0-9]{10}');
+// Campos propios del contacto (0.24.0): talla, barrio… y si los llena el agente con IA (antes de contacts/{contact}).
+Route::get('contacts/fields', [ContactFieldController::class, 'index']);
+Route::post('contacts/fields', [ContactFieldController::class, 'store'])->middleware('throttle:30,1');
+Route::patch('contacts/fields/{id}', [ContactFieldController::class, 'update'])->where('id', 'cfd_[0-9A-Z]{26}');
+Route::delete('contacts/fields/{id}', [ContactFieldController::class, 'destroy'])->where('id', 'cfd_[0-9A-Z]{26}');
 // Qué es el contacto para el negocio (lote 0.4.2): en lote antes de contacts/{contact}.
 Route::post('contacts/relationship', [RelationshipController::class, 'bulk'])->middleware('throttle:30,1');
 Route::put('contacts/{contact}/relationship', [RelationshipController::class, 'update'])->where('contact', 'ct_[0-9A-Z]{26}');

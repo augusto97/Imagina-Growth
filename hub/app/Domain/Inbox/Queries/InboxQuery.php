@@ -387,8 +387,11 @@ final class InboxQuery
      */
     private function events(Conversation $c): array
     {
+        // Ordenar el chat (0.24.0): las etiquetas y los datos del contacto solo cuando los puso la IA (lo de una persona
+        // ya se ve en su lugar).
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed'])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed'])
+                ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->orderByDesc('id')->limit(60)->get()->reverse()->values();
         $people = [];
         foreach ($rows as $e) {
@@ -427,6 +430,9 @@ final class InboxQuery
                     'topic' => isset($data['topic']) ? (string) $data['topic'] : null,
                     'what' => isset($data['what']) ? (string) $data['what'] : null,
                     'user' => $user !== null ? ($names[$user] ?? null) : null,
+                    // 0.24.0: `label {added}` y `contact_field {labels}` de la IA, en una línea cada uno.
+                    'labels' => $e->kind === 'label' && ($data['added'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['added'])) : null,
+                    'fields' => $e->kind === 'contact_field' && ($data['labels'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['labels'])) : null,
                 ], fn ($v) => $v !== null),
             ];
         })->all());
