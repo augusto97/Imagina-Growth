@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SYSTEM_BAR_COLORS, syncSystemBars } from './systemBars';
+import { INBOX_MANIFESTS, SYSTEM_BAR_COLORS, syncManifest, syncSystemBars } from './systemBars';
 
 /** oklch → sRGB en hexadecimal (CSS Color 4). */
 function oklchToHex(l: number, c: number, h: number): string {
@@ -34,12 +34,16 @@ function backgrounds(): string[] {
     return [...css.matchAll(/--background:\s*oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)/g)].map((m) => oklchToHex(Number(m[1]), Number(m[2]), Number(m[3])));
 }
 
+function manifest(href: string): Record<string, unknown> {
+    return JSON.parse(readFileSync(resolve(__dirname, '../../../public', `.${href}`), 'utf8')) as Record<string, unknown>;
+}
+
 function bladeMetas(): string {
     return readFileSync(resolve(__dirname, '../../views/app.blade.php'), 'utf8');
 }
 
 afterEach(() => {
-    document.head.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
+    document.head.querySelectorAll('meta[name="theme-color"], link[rel="manifest"]').forEach((m) => m.remove());
     document.documentElement.style.colorScheme = '';
 });
 
@@ -48,17 +52,42 @@ describe('Barras del sistema', () => {
         expect(backgrounds()).toEqual([SYSTEM_BAR_COLORS.light, SYSTEM_BAR_COLORS.dark]);
     });
 
-    it('el HTML y el manifiesto traen los mismos colores para el primer pintado', () => {
+    it('el HTML trae los mismos colores para el primer pintado', () => {
         const html = bladeMetas();
         expect(html).toContain(`content="${SYSTEM_BAR_COLORS.light}" media="(prefers-color-scheme: light)"`);
         expect(html).toContain(`content="${SYSTEM_BAR_COLORS.dark}" media="(prefers-color-scheme: dark)"`);
-        const manifest = JSON.parse(readFileSync(resolve(__dirname, '../../../public/inbox.webmanifest'), 'utf8')) as Record<string, string>;
-        expect(manifest.theme_color).toBe(SYSTEM_BAR_COLORS.light);
-        expect(manifest.background_color).toBe(SYSTEM_BAR_COLORS.light);
-        // En oscuro, donde el navegador lee la preferencia del manifiesto, el de fondo oscuro.
-        const dark = (JSON.parse(readFileSync(resolve(__dirname, '../../../public/inbox.webmanifest'), 'utf8')) as { user_preferences: { color_scheme_dark: Record<string, string> } })
-            .user_preferences.color_scheme_dark;
-        expect(dark).toEqual({ theme_color: SYSTEM_BAR_COLORS.dark, background_color: SYSTEM_BAR_COLORS.dark });
+    });
+
+    it('la barra de gestos de la app instalada: un manifiesto por tema, la misma app (0.23.3)', () => {
+        const light = manifest(INBOX_MANIFESTS.light);
+        const dark = manifest(INBOX_MANIFESTS.dark);
+        const system = manifest(INBOX_MANIFESTS.system);
+        expect([light.theme_color, light.background_color]).toEqual([SYSTEM_BAR_COLORS.light, SYSTEM_BAR_COLORS.light]);
+        expect([dark.theme_color, dark.background_color]).toEqual([SYSTEM_BAR_COLORS.dark, SYSTEM_BAR_COLORS.dark]);
+        // En «Sistema», sin color: Chrome deja la barra del color del celular (clara u oscura).
+        expect(system).not.toHaveProperty('theme_color');
+        expect(system).not.toHaveProperty('background_color');
+        // Lo demás es igual en los tres, con el mismo id: cambiar de tema no instala otra app.
+        const rest = (m: Record<string, unknown>) => ({ ...m, theme_color: undefined, background_color: undefined });
+        expect(rest(light)).toEqual(rest(system));
+        expect(rest(dark)).toEqual(rest(system));
+        expect(system.id).toBe('/');
+        expect(system.start_url).toBe('/');
+    });
+
+    it('el manifiesto de la página cambia con el tema elegido', () => {
+        syncManifest('dark'); // sin la bandeja abierta no hay manifiesto: no lo agrega
+        expect(document.querySelector('link[rel="manifest"]')).toBeNull();
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = INBOX_MANIFESTS.system;
+        document.head.appendChild(link);
+        syncManifest('dark');
+        expect(link.getAttribute('href')).toBe(INBOX_MANIFESTS.dark);
+        syncManifest('light');
+        expect(link.getAttribute('href')).toBe(INBOX_MANIFESTS.light);
+        syncManifest('system');
+        expect(link.getAttribute('href')).toBe(INBOX_MANIFESTS.system);
     });
 
     it('la página llega detrás de la barra de gestos (su fondo, no un color aparte) y lo que se toca queda fuera', () => {
