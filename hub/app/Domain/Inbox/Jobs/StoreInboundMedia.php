@@ -12,7 +12,9 @@ use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsMedia;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Net\SafeHttp;
+use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Illuminate\Bus\Queueable;
@@ -41,7 +43,7 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public int $tries = 4;
+    public int $tries = 5;
 
     public int $timeout = 90;
 
@@ -50,6 +52,13 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
 
     /** La última descarga falló por algo pasajero (el archivo aún no está, sin conexión, error del servidor). */
     private bool $retry = false;
+
+    /**
+     * Por qué falló la última descarga (0.23.4, `InboxMedia::recordProblem`): el código, el HTTP y el servidor.
+     *
+     * @var array{code: string, status?: int, host?: string}|null
+     */
+    private ?array $problem = null;
 
     public function __construct(public string $workspaceIdValue, public string $attachmentId)
     {
@@ -67,10 +76,14 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
         return [new SetWorkspaceContext];
     }
 
-    /** @return list<int> */
+    /**
+     * Unos 8 minutos en total: Imagina Whats puede tardar en bajar el archivo de WhatsApp y su URL dura 30.
+     *
+     * @return list<int>
+     */
     public function backoff(): array
     {
-        return [15, 60, 180];
+        return [15, 45, 120, 300];
     }
 
     public function handle(): void
@@ -86,10 +99,11 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
         if ($response === null) {
             // Imagina Whats avisa a veces antes de tener el archivo, o su servidor no respondió: se intenta otra vez.
             if ($this->retry && ! $this->tooLarge && $this->attempts() < $this->tries) {
-                $this->release($this->backoff()[$this->attempts() - 1] ?? 180);
+                $this->release($this->backoff()[$this->attempts() - 1] ?? 300);
 
                 return;
             }
+            InboxMedia::recordProblem($message, $this->tooLarge ? ['code' => 'too_large'] : ($this->problem ?? ['code' => 'download']));
             $this->notUnderstood($message, $this->tooLarge ? 'too_large' : 'download');
 
             return;
@@ -97,17 +111,43 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
         $bytes = $response->body();
         $mime = InboxMedia::detect($response->header('Content-Type'), $attachment->mime, $bytes);
         if (! InboxMedia::storable($mime) || strlen($bytes) === 0 || strlen($bytes) > InboxMedia::MAX_BYTES) {
-            $this->notUnderstood($message, strlen($bytes) > InboxMedia::MAX_BYTES ? 'too_large' : (strlen($bytes) === 0 ? 'download' : 'unsupported'));
+            $reason = strlen($bytes) > InboxMedia::MAX_BYTES ? 'too_large' : (strlen($bytes) === 0 ? 'download' : 'unsupported');
+            InboxMedia::recordProblem($message, ['code' => $reason === 'download' ? 'empty' : $reason]);
+            $this->notUnderstood($message, $reason);
 
             return;
         }
         $attachment->forceFill(['disk_path' => InboxMedia::putInbound($message->workspace_id, $bytes, $mime), 'size' => strlen($bytes), 'mime' => $mime])->save();
+        InboxMedia::recordProblem($message, null);
         $conversation = $message->conversation_id !== null ? Conversation::query()->find($message->conversation_id) : null;
         if ($conversation !== null) {
             event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'media', $conversation->assignee_id));
         }
         // Escucha y ve (0.16.0): con el archivo guardado, la transcripción o la descripción va por la cola `ai`.
         UnderstandInboundMedia::forAttachment($message, $attachment);
+    }
+
+    /**
+     * El job se cayó o lo cortó el tiempo (0.23.4): el chat no se queda esperando para siempre («La IA está mirando el
+     * archivo…»). El archivo queda sin bajar con el motivo y la bandeja ofrece intentarlo otra vez.
+     */
+    public function failed(?Throwable $e = null): void
+    {
+        // `failed()` corre sin el middleware del job: el espacio de trabajo se pone aquí (sin él, las consultas fallan).
+        $workspace = Workspace::query()->find($this->workspaceIdValue);
+        if ($workspace === null) {
+            return;
+        }
+        app(CurrentWorkspace::class)->run($workspace, function () use ($e): void {
+            $attachment = MessageAttachment::query()->find($this->attachmentId);
+            $message = $attachment !== null ? Message::query()->find($attachment->message_id) : null;
+            if ($attachment === null || $message === null || $attachment->getAttribute('disk_path') !== null) {
+                return;
+            }
+            Log::warning('igr.inbox.media_store_failed', ['attachment' => $this->attachmentId, 'error' => $e !== null ? class_basename($e) : null]);
+            InboxMedia::recordProblem($message, ['code' => 'crashed']);
+            $this->notUnderstood($message, 'download');
+        });
     }
 
     /** El archivo no se pudo bajar: lo que esperaba entenderse queda fallido con el motivo (la bandeja ofrece reintentar). */
@@ -133,17 +173,20 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
     {
         $this->tooLarge = false;
         $this->retry = false;
+        $this->problem = null;
         try {
             // Imagina Whats (0.22.1): la URL del webhook o, si no sirve, una nueva por la API (`ImaginaWhatsMedia`).
             if ($account !== null && $account->provider === 'imagina_whats') {
                 $download = ImaginaWhatsMedia::fetch($account, is_string($media['url'] ?? null) ? $media['url'] : null,
                     $message->provider_message_id !== null ? (string) $message->provider_message_id : null, self::sizeGuard(...));
                 $this->retry = $download->retry;
+                $this->problem = $download->problemData();
 
                 return $download->response;
             }
             if (is_string($media['url'] ?? null) && $media['url'] !== '') {
                 $response = SafeHttp::for($media['url'])->withOptions(['on_headers' => self::sizeGuard(...)])->timeout(30)->get($media['url']);
+                $this->problem = $response->successful() ? null : ['code' => 'http', 'status' => $response->status()];
 
                 return $response->successful() ? $response : null;
             }
@@ -165,6 +208,7 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
                 $this->tooLarge = $this->tooLarge || $cause->getMessage() === 'too_large';
             }
             Log::info('igr.inbox.media_download_failed', ['attachment' => $this->attachmentId, 'error' => class_basename($e)]);
+            $this->problem = ['code' => $this->tooLarge ? 'too_large' : 'connection'];
 
             return null;
         }

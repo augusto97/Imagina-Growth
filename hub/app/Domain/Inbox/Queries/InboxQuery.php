@@ -239,6 +239,9 @@ final class InboxQuery
                     'attachments' => ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
                         'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
                         'size' => $a->getAttribute('size') !== null ? (int) $a->getAttribute('size') : null, 'ready' => $a->getAttribute('disk_path') !== null,
+                        // Por qué no se pudo bajar (0.23.4, `InboxMedia::recordProblem`): la burbuja lo dice y deja reintentar.
+                        'problem' => $a->getAttribute('disk_path') === null && is_array($payload['media_problem'] ?? null)
+                            ? array_intersect_key($payload['media_problem'], array_flip(['code', 'status', 'host', 'at'])) : null,
                     ])->values()->all(),
                     'failed_reason' => $m->getAttribute('failed_reason'),
                     // Aplazado (0.10.3): a qué hora sale y por qué (el tope del número, el del proveedor, el horario).

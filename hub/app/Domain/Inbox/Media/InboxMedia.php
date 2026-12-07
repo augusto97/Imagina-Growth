@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Media;
 
+use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\Message;
 use finfo;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -84,6 +87,47 @@ final class InboxMedia
     }
 
     /** Guarda el contenido de un entrante y devuelve la ruta. */
+    /**
+     * Por qué no se pudo bajar el archivo de un entrante (0.23.4), en `payload.media_problem` del mensaje: la bandeja lo
+     * dice en palabras junto a «Volver a intentar». Los de Imagina Whats (`ImaginaWhatsDownload::PROBLEMS`) y los de
+     * cualquier canal: `too_large`, `unsupported`, `crashed` (el job se cayó) y `download` (sin más detalle).
+     */
+    public const PROBLEMS = ['not_ready', 'not_found', 'locked', 'key_permission', 'key_invalid', 'login_page', 'unsafe_url', 'connection', 'http', 'empty', 'too_large', 'unsupported', 'crashed', 'download'];
+
+    /**
+     * Guarda (o con null, quita) por qué no se pudo bajar el archivo. Nunca la URL ni la clave: el código, el HTTP y el
+     * servidor que respondió.
+     *
+     * @param  array{code: string, status?: int, host?: string}|null  $problem
+     */
+    public static function recordProblem(Message $message, ?array $problem): void
+    {
+        $saved = DB::transaction(function () use ($message, $problem): bool {
+            $row = Message::query()->whereKey($message->id)->lockForUpdate()->first() ?? $message;
+            $payload = (array) $row->payload;
+            if ($problem === null && ! array_key_exists('media_problem', $payload)) {
+                return false;
+            }
+            if ($problem === null) {
+                unset($payload['media_problem']);
+            } else {
+                $payload['media_problem'] = array_filter([
+                    'code' => in_array($problem['code'], self::PROBLEMS, true) ? $problem['code'] : 'download',
+                    'status' => $problem['status'] ?? null,
+                    'host' => isset($problem['host']) ? mb_substr($problem['host'], 0, 120) : null,
+                    'at' => now()->toIso8601String(),
+                ], fn ($v) => $v !== null && $v !== '');
+            }
+            $row->forceFill(['payload' => $payload])->save();
+            $message->setRawAttributes($row->getAttributes(), true);
+
+            return true;
+        });
+        if ($saved && $problem !== null && $message->conversation_id !== null && ($conversation = Conversation::query()->find($message->conversation_id)) !== null) {
+            event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'media', $conversation->assignee_id));
+        }
+    }
+
     public static function putInbound(string $workspaceId, string $bytes, ?string $mime): string
     {
         $path = 'inbox/'.$workspaceId.'/in/'.now()->format('Y/m').'/'.strtolower((string) Str::ulid()).self::extension($mime);

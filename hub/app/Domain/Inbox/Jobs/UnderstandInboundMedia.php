@@ -10,6 +10,8 @@ use App\Domain\Inbox\Understanding\Actions\TranscribeVoiceNote;
 use App\Domain\Inbox\Understanding\MediaNotUnderstood;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Illuminate\Bus\Queueable;
@@ -102,10 +104,17 @@ final class UnderstandInboundMedia implements ShouldQueue, WorkspaceAware
     /** El trabajo murió (tiempo agotado, error inesperado): que la bandeja no se quede en «Transcribiendo…». */
     public function failed(?Throwable $e): void
     {
-        $attachment = MessageAttachment::query()->withoutGlobalScopes()->find($this->attachmentId);
-        $message = $attachment !== null ? Message::query()->withoutGlobalScopes()->find($attachment->message_id) : null;
-        if ($message !== null && (MediaUnderstanding::state($message, $this->key)['status'] ?? null) === 'pending') {
-            MediaUnderstanding::fail($message, $this->key, 'provider');
+        // Sin el middleware del job: el espacio de trabajo se pone aquí (0.23.4; sin él, guardar el motivo fallaba).
+        $workspace = Workspace::query()->find($this->workspaceIdValue);
+        if ($workspace === null) {
+            return;
         }
+        app(CurrentWorkspace::class)->run($workspace, function (): void {
+            $attachment = MessageAttachment::query()->find($this->attachmentId);
+            $message = $attachment !== null ? Message::query()->find($attachment->message_id) : null;
+            if ($message !== null && (MediaUnderstanding::state($message, $this->key)['status'] ?? null) === 'pending') {
+                MediaUnderstanding::fail($message, $this->key, 'provider');
+            }
+        });
     }
 }
