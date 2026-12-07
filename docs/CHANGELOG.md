@@ -1,5 +1,34 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-07 — Versión 0.23.4: las fotos y notas de voz de Imagina Whats se guardan, y si no, dicen por qué
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide
+ajustes nuevos.
+
+Bandeja (modulos.md M11):
+- **La foto ya no se queda «La IA está mirando el archivo…» para siempre.** Cuando la descarga se daba por perdida,
+  el trabajo que debía marcarla como no entendida corría sin el espacio de trabajo y fallaba en silencio. Ahora la
+  marca, dice el motivo y deja volver a intentar. Lo mismo para las notas de voz.
+- **Más casos en que el archivo de Imagina Whats se baja:**
+  - la URL trae el nombre interno del servidor de Imagina Whats (`localhost`, una IP privada): se pide al dominio de
+    la conexión con la misma firma;
+  - la firma de la URL no acepta la clave de API: se repite sin ella;
+  - en lugar del archivo llega una página (el inicio de sesión): se pide el mensaje otra vez por la API;
+  - Imagina Whats todavía no escribió el archivo: se vuelve a intentar a los 15 s, 45 s, 2 min y 5 min (antes, 3
+    veces en 4 minutos).
+- **Si aun así no se guarda, la burbuja dice por qué:** el servidor que respondió y su código, que a la clave de API
+  le falta el permiso de leer mensajes (`wa.read`), que la clave venció, que Imagina Whats ocultó el mensaje (plan,
+  créditos o bandeja del número apagada), que llegó una página de inicio de sesión, que pesa más de 16 MB o que ese
+  tipo de archivo no se guarda. Con «Volver a intentar» cuando otro intento puede salir distinto; funciona aunque la
+  IA esté apagada.
+- **Las fotos que ya estaban trabadas** (las de antes de esta versión, con «no se guardó aquí: míralo en la app» y
+  la IA «mirando»): pasados 12 minutos sin guardarse ni motivo, la burbuja dice «No se pudo bajar el archivo» con
+  «Volver a intentar» y la IA deja de decir que lo está mirando. Volver a intentar pide el mensaje otra vez a Imagina
+  Whats: sirve mientras Imagina Whats lo tenga.
+- **Para revisarlo:** enviar una foto nueva al número después de actualizar. Si no se ve, la burbuja dice qué
+  responde Imagina Whats. Los avisos van al log como `igr.imagina_whats.media_download_failed`, sin la URL del archivo
+  (lleva firma).
+
 ## 2026-12-07 — Versión 0.23.3: la barra de gestos del celular en modo oscuro
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide
