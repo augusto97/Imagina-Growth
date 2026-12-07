@@ -1,5 +1,40 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-07 — Versión 0.24.0: el agente ordena el chat
+
+Se instala con el botón de actualizar. Trae una migración (`2026_12_20_100100`: los campos del contacto que llena la
+IA, lo que guardó la IA en cada contacto y lo que ordena el agente), no cambia el contrato de eventos ni el plugin y no
+pide ajustes nuevos. Todo queda apagado hasta que el dueño lo prende.
+
+Idea tomada de Callbell (`docs/competencia.md`), que un cliente usa para atender sus chats. Especificación:
+inteligencia.md §6.19, modulos.md M03 y M11.
+
+Campos del contacto (Clientes → una persona → «Datos»):
+- **Lo que quieres saber de cada persona** (talla, barrio, mascota, fecha del evento…) se crea una vez como campo, con
+  su tipo: texto, número, fecha, sí o no, o lista de opciones. Hasta 50 por negocio, en el orden en que los creas.
+- **«La IA puede llenarlo»**, con una pista opcional de qué guardar. Un campo **delicado** (salud, creencias…) no lo
+  llena la IA ni sirve para segmentar.
+- El perfil los muestra primero, cada uno con su control y la marca «IA» en lo que llenó la IA. Los «Otros datos»
+  sueltos (de la tienda, un formulario o una importación) siguen debajo.
+- Borrar un campo no borra lo que tenía cada persona (queda en «Otros datos») y no se puede si un grupo de clientes lo
+  usa. Crear, cambiar y borrar queda en el registro.
+
+El agente ordena el chat (Agente con IA → Cómo atiende → «Ordenar el chat»), solo cuando responde solo:
+- **Pone etiquetas de tu lista** (hasta 20, cada una con cuándo ponerla). Nunca inventa una etiqueta.
+- **Guarda datos del contacto** en los campos que permitiste, tal cual los escribió el cliente: revisa que la frase del
+  cliente lo diga, que el número esté ahí, que la opción exista. Nunca guarda correos ni teléfonos en un campo y
+  **nunca pisa lo que puso una persona**; lo suyo sí lo puede corregir.
+- **Deja una nota interna** para tu equipo cuando pasa algo que dices (por ejemplo, «pidió factura»).
+- **Cierra el chat** cuando cumplió su objetivo, con el motivo en la historia, y solo si su respuesta salió, no pasó el
+  chat a una persona ni espera que el cliente elija una opción. Si el cliente vuelve a escribir, el chat se abre solo.
+- La historia del chat dice qué hizo: «La IA puso las etiquetas…», «La IA guardó en la ficha…», «La IA cerró el chat:
+  …». «Pruébalo» muestra lo que habría hecho sin tocar nada, y el cambio pasa por «Publicar» como lo demás.
+- Lo comparten todos los agentes. No hace llamadas de más a la IA: son herramientas del mismo turno; con todo apagado,
+  el agente queda exactamente como antes.
+
+Queda para después: **pasar el chat a un equipo** (Ventas, Soporte), porque todavía no existen los equipos de personas
+(punto 4 de la revisión de Callbell).
+
 ## 2026-12-07 — Versión 0.23.4: las fotos y notas de voz de Imagina Whats se guardan, y si no, dicen por qué
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide

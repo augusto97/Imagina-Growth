@@ -130,6 +130,36 @@ condiciones, arranque desde el historial de chats, simulaciones, calificación a
 carrera de conectores genéricos (estrategia.md §7). La ventaja que defendemos es el agente que conoce a cada cliente
 porque tiene los datos de la tienda.
 
+
+### Callbell: bandeja compartida con agente de IA (diciembre de 2026)
+
+Revisión pedida por un cliente que la usa para atender sus chats y clientes. Callbell es una bandeja compartida que se
+cobra por persona (14 € al mes por agente, 18 € en el plan Plus, 20 € por número de WhatsApp; el constructor de bots,
+59 € aparte, y las campañas, 0,02 € por contacto) con agente de IA, bot por pasos, campañas y un embudo sencillo. Su
+apuesta reciente es el agente de IA, el control del costo de WhatsApp y la conexión con Claude y ChatGPT por MCP.
+
+- **Lo que ya teníamos igual:** WhatsApp, Messenger, Instagram y chat web en una bandeja, coexistencia con la app del
+  celular, notas internas, respuestas rápidas, asignación por intención o por turnos, varios agentes por función con
+  traspaso y resumen, conocimiento desde la web y archivos, acciones propias, agenda y servidor MCP.
+- **Lo que no muestran y nosotros sí:** los pedidos de la tienda en el perfil, un agente que vende con precios y stock
+  reales, el cobro con enlace de pago, el dinero que generaron los chats, el consentimiento y los horarios legales, y la
+  nota de calidad de cada chat.
+- **Lo que tomamos, en orden:**
+  1. **El agente ordena el chat** (lo lanzaron en octubre de 2026): etiquetas de una lista, datos del contacto, nota
+     interna y cerrar al cumplir el objetivo, siempre con lo que ya existe, sin crear etiquetas ni campos. **Hecho en la
+     0.24.0** (inteligencia.md §6.19), con los campos propios del contacto que no teníamos (M03). Pasar el chat a un
+     equipo espera al punto 4.
+  2. **La ventana gratis de quien llega por un anuncio de WhatsApp** (Callbell dice hasta 7 días; confirmar la
+     duración vigente con Meta): aviso en el chat, filtro en la bandeja y que el seguimiento y el agente la aprovechen.
+     Solo WhatsApp oficial.
+  3. **«¿Cómo te atendimos?» al cerrar un chat:** tres botones y la cifra en Desempeño, por persona y por agente.
+  4. **Equipos de personas** (Ventas, Soporte) con su vista en la bandeja y traspasos a un equipo.
+  5. **La bandeja desde Claude:** sumar al MCP los chats que esperan, el resumen de un chat, notas y etiquetas (enviar,
+     a lo sumo como borrador).
+- **Lo que no:** el bot por pasos (los procedimientos y la calificación lo cubren), Telegram y TikTok, grabar llamadas
+  de WhatsApp, texto libre fuera de las 24 h (solo para números de 100.000 mensajes o más), cobrar por persona y una
+  app nativa. Para la agencia, como servicio: configurar el agente y capacitar al equipo el primer día.
+
 ---
 
 ## 3. Huecos del mercado (nuestra oportunidad)
@@ -167,6 +197,7 @@ porque tiene los datos de la tienda.
 | Reseñas con foto o video, resumen con IA, reseñas de Google | Judge.me | M15 |
 | Conversiones desde el servidor a Meta, Google y TikTok con deduplicación | PixelYourSite, Conversios | M06 |
 | Marketing Messages API (hasta +9% de entrega frente a la Cloud API, según Meta) | Meta | M07 |
+| El agente ordena el chat: etiquetas, datos del contacto, nota y cierre (0.24.0) | Callbell | M11, M03 (campos del contacto) |
 | **Propias (no las vimos en la competencia)** | — | — |
 | Atribución de clics a WhatsApp con token en el mensaje | — | M12, `eventos.md` §6.3 |
 | Motor de horarios legales con festivos por país | — | M20 |
@@ -265,3 +296,7 @@ Si se agrega WhatsApp con Brevo Professional (USD 499 al mes) o un CRM de WhatsA
 - Rep AI: https://www.hellorep.ai/platform/sales-agent
 - Anthropic: https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills · https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents
 - Precios de agentes de IA en Latinoamérica: https://hapwork.ai/como-cobran-las-plataformas-de-agentes-de-ia
+
+**Callbell (diciembre de 2026):**
+- Callbell: https://www.callbell.eu/es/ · https://www.callbell.eu/es/precios/ · https://www.callbell.eu/en/ai-agents/ · https://feedback.callbell.eu/changelog · https://docs.callbell.eu/es/
+- Opiniones y comparaciones (algunas de competidores): https://www.capterra.es/software/180550/callbell · https://www.g2.com/products/callbell/reviews · https://www.kommo.com/es/blog/callbell/

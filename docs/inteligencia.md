@@ -721,3 +721,40 @@ chat, y reglas que deciden quién atiende cada chat. Diseño completo en `docs/d
   una foto de antes (esquema 1) es «solo el principal».
 - **Costo:** una llamada corta de `agent_routing` por ciclo y solo si alguna regla tiene tema; cada traspaso es un turno
   más del agente nuevo. El system de cada agente es estable, así la caché de prompts sirve por agente.
+
+### 6.19 El agente ordena el chat (0.24.0)
+
+Lo que en las plataformas de atención por WhatsApp hace el bot al terminar (Callbell, `docs/competencia.md`): dejar el
+chat ordenado para el equipo. Cuando el agente **responde solo** puede poner etiquetas, llenar datos del contacto, dejar
+una nota interna y cerrar el chat. Todo apagado de fábrica; lo prende el dueño en el estudio («Cómo atiende» → «Ordenar
+el chat», modulos.md M11). Solo usa lo que ya existe: nunca crea etiquetas ni campos. Pasar el chat a un **equipo** de
+personas queda para cuando existan los equipos.
+
+- **Ajustes** (`ai_agent_settings.organize`, en el borrador que se publica; `Support\ChatOrganizing` es **la** forma):
+  `labels {enabled, list: [{name, when}]}` (hasta 20, de hasta 32 letras, sin repetir), `fields {enabled}`,
+  `notes {enabled, when}` y `close {enabled, when}` (`when` hasta 300). Lo comparten todos los agentes. Prender las
+  etiquetas sin ninguna en la lista responde 422.
+- **Herramientas** (`Tools\OrganizeTools`, solo en modo automático y con algo prendido; ni en las sugerencias, ni en el
+  seguimiento): `add_label` (enum con la lista del dueño), `save_contact_field` (enum con los campos con «La IA puede
+  llenarlo» que no son delicados), `add_note` y `close_conversation {reason}`. Las reglas del system dicen cuándo usar
+  cada una con el `when` del dueño y que el valor de un campo sale **tal cual** de lo que escribió el cliente. Topes por
+  turno: 3 etiquetas, 5 campos, 1 nota. El modelo solo pide; lo aplica `Actions\ApplyChatOrganizing` al terminar el turno.
+- **Campos del contacto** (`ContactFieldValues::fromCustomer`): el modelo manda el valor y la frase del cliente que lo
+  respalda (`quote`), que debe estar en lo que escribió en el chat. El valor se valida por tipo: un texto (hasta 120)
+  debe salir de esa frase, un número debe estar en ella, una fecha va como AAAA-MM-DD, sí o no, o una opción de la
+  lista. Un texto con un correo o un teléfono, o un número de 10 cifras o más, se rechaza. Si algo no vale, la
+  herramienta le dice al modelo por qué y no se guarda. **Nunca pisa lo que puso una persona**: si el
+  valor de hoy no es el que guardó la IA (`contacts.ai_attributes`), lo deja; el suyo sí lo puede cambiar. El perfil
+  marca «IA» lo que llenó la IA (`ai_filled`), y en la exportación de datos va `custom_attributes_by_ai`.
+- **Cerrar:** solo si la respuesta salió, no pasó el chat al equipo, no espera que el cliente toque una opción, la IA lo
+  atiende sola (`ai_mode = auto`, sin `ai_hold`) y no estaba cerrado; si no, queda el motivo (`not_replied`,
+  `waiting_choice`, `not_ai`, `already_closed`). El evento `status` lleva `reason` (sin correos ni teléfonos). Si el
+  cliente vuelve a escribir, el chat se abre solo, como siempre.
+- **Historia del chat:** cada cosa deja su evento con actor `ai` (`label {added}`, `contact_field {keys, labels}`,
+  `note`, `status {to: closed, reason}`) y la bandeja dice «La IA puso las etiquetas…», «La IA guardó en la ficha…» y
+  «La IA cerró el chat: …». Las notas de la IA se ven con la marca de la IA.
+- **Pruébalo:** no toca nada y responde `organize` con lo que habría hecho (con los valores). En un chat real,
+  `validation.organize` guarda las etiquetas, las claves de los campos, si dejó nota y si cerró, sin los valores ni el
+  texto de la nota (el turno no va cifrado).
+- **Costo:** sin llamadas de más; son herramientas del mismo turno. Con todo apagado el system y las herramientas no
+  cambian.

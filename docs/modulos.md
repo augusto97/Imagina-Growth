@@ -108,6 +108,20 @@
   Es la misma tarjeta del perfil del chat. La línea de tiempo pliega tres o más eventos del sistema seguidos del mismo
   día (grupos, automatizaciones, entregas y lecturas).
 
+- **Campos del contacto (0.24.0, inteligencia.md §6.19):** lo que el negocio quiere saber de cada persona (talla, barrio,
+  mascota…) se define una vez como **campo** con su tipo: texto, número, fecha, sí o no, o lista de opciones (de 2 a 30).
+  Hasta 50 por espacio de trabajo (`custom_attribute_defs`, modelo `ContactField`). La clave sale del nombre y no cambia
+  (la usan los segmentos y los flujos); el tipo tampoco. Un campo puede ser **delicado** (salud, creencias…: no se usa
+  para segmentar y la IA no lo llena) o **«La IA puede llenarlo»**, con una pista opcional: el agente lo guarda cuando el
+  cliente lo escribe en el chat, sin pisar nunca lo que puso una persona (M11). La pestaña «Datos» del perfil los muestra
+  primero, cada uno con su control (los valores se guardan con su tipo y uno no válido se marca en su campo) y la marca
+  «IA» en lo que llenó la IA; debajo siguen los «Otros datos» sueltos (de la tienda, un formulario o una importación),
+  sin poder usar la clave de un campo. «Administrar campos» (en el perfil y en el estudio del agente) crea, cambia y
+  borra; borrar no quita los valores (quedan como datos sueltos) y no se puede si un grupo de clientes lo usa. API:
+  `GET contacts/fields` (quien ve contactos o atiende la bandeja) y `POST`, `PATCH|DELETE contacts/fields/{cfd_…}`
+  (dueño, administración o quien configura la bandeja; auditoría `contact.field_created|updated|deleted`). El perfil
+  (`GET contacts/{id}`) trae `custom_fields` y `ai_filled`.
+
 **Estado (rediseño v2, Clientes → Personas):** la lista (`ContactList`) filtra también por grupo de clientes (`segment`) y por la temperatura del lead abierto (`temperature`), trae los canales con consentimiento de marketing de cada fila y, con `services=1`, su lead abierto (etapa en palabras, temperatura, valor) y su próxima cita. Acciones masivas con los mismos filtros: `GET contacts/export` (CSV, `exportContacts`, auditoría `contacts.exported`) y `POST contacts/group` (agrega a un grupo fijo existente o crea uno; `manageMarketing`, auditoría `segment.members_added`), para las elegidas (hasta 500) o para todas las que cumplen los filtros (hasta 50.000). El perfil suma su conversación más reciente de la bandeja (el botón «Escribir»), el grupo `servicios` en la línea de tiempo y, en negocios de servicios, `GET services/contacts/{id}` con sus leads, citas y cotizaciones.
 
 ---
@@ -639,6 +653,19 @@
    - **En la bandeja:** el emoji del agente en la fila, el filtro «Agente», «Atiende 🧰 Soporte» en la barra de la IA con
      «Cambiar de agente» y los cambios en la historia del chat. **Desempeño**, **Calidad** e **Inicio** reparten por
      agente (chats, resueltos, traspasos, nota y ventas).
+- **El agente ordena el chat (0.24.0, inteligencia.md §6.19):** en «Cómo atiende» → «Ordenar el chat» (lo comparten
+  todos los agentes), cuando responde solo:
+   - **Poner etiquetas:** una lista de hasta 20 con «cuándo ponerla» cada una («Mayorista: cuando compra por cajas»).
+     Nunca crea otras ni quita las del equipo.
+   - **Llenar datos del contacto:** los campos con «La IA puede llenarlo» (M03), con las palabras del cliente; nunca pisa
+     lo que puso una persona y nunca guarda correos ni teléfonos. En el perfil, esos datos llevan la marca «IA».
+   - **Dejar notas para el equipo:** una nota interna cuando hay algo que el equipo debe saber (o cuando dice el dueño).
+   - **Cerrar el chat:** cuando cumplió su objetivo y el cliente se despidió, con el motivo en la historia del chat. No
+     cierra si pasó el chat, si alguien del equipo lo atiende o si espera que el cliente elija una opción; si el cliente
+     vuelve a escribir, se abre solo.
+   - Todo apagado de fábrica y en el borrador que se publica. En «Sugerir» y en los seguimientos no ordena nada;
+     «Pruébalo» dice lo que habría hecho sin aplicarlo. La historia del chat dice qué etiquetas puso, qué datos guardó y
+     por qué cerró. Pasar el chat a un **equipo** de personas espera a que existan los equipos.
 
 **Escucha, ve y cobra (0.16.0, inteligencia.md §6.13):**
 - **Notas de voz:** la transcripción va dentro de la burbuja, plegada con la duración («Transcripción · 0:42»); mientras
