@@ -346,6 +346,8 @@
 
 **Activar exige el canal:** un flujo cuyos envíos o avisos usan un canal sin cuenta activa (WhatsApp, correo, SMS) no se activa y dice cuál conectar; un reparto por canal necesita al menos uno. Desde la biblioteca, el flujo queda publicado con ese motivo para activarlo después.
 
+**La biblioteca se adapta a los canales conectados** (`LibraryAdapter::forWorkspace`, al crear desde la biblioteca, en su vista previa y en las estrategias): sin WhatsApp activo, se quitan los pasos de WhatsApp; con WhatsApp y sin correo (0.23.2), se quitan los de correo de los flujos que también escriben por WhatsApp. Las flechas que entraban al paso quitado van a su salida «falló» (o a la siguiente), el «Seguimiento con IA» y el reparto por canal se quedan con el canal que hay, y lo que queda sin camino se borra. Un flujo que solo escribe por correo no cambia: queda publicado y pide conectar el correo. Así, un negocio con su número de WhatsApp y las plantillas aprobadas prende la recuperación de carritos sin conectar un correo.
+
 **Analítica por nodo:** cuántos entran y salen, conversiones, ingresos e incremento frente al grupo de control. Arriba, el costo estimado de los mensajes del flujo en el periodo con su retorno y costo por venta (lote 4).
 
 ### Biblioteca de flujos listos (en español, para activar en 1 clic)

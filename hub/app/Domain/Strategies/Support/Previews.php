@@ -27,7 +27,7 @@ final class Previews
      */
     public static function flow(StrategyContext $ctx, array $definition, bool $whatsapp): array
     {
-        $definition = LibraryAdapter::forWorkspace($definition, $ctx->id(), $whatsapp);
+        $definition = LibraryAdapter::forWorkspace($definition, $ctx->id(), $whatsapp, $ctx->hasChannel('email'));
         $messages = [];
         foreach ((array) ($definition['graph']['nodes'] ?? []) as $node) {
             $type = (string) ($node['type'] ?? '');

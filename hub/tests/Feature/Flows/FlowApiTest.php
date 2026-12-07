@@ -161,6 +161,33 @@ it('sin WhatsApp conectado, la biblioteca quita sus pasos e instala las plantill
         ->and($welcome->json('activated'))->toBeTrue();
 });
 
+it('con WhatsApp y sin correo, la biblioteca quita los pasos de correo de los flujos que también escriben por WhatsApp', function () {
+    DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->where('channel', 'email')->update(['status' => 'disconnected']);
+
+    $library = collect($this->actingAs($this->owner)->getJson($this->api('/library'))->assertOk()->json('data'));
+    expect($library->firstWhere('key', 'abandoned_cart')['templates'])->toBe(['wa_abandoned_cart_1', 'wa_abandoned_cart_coupon']);
+
+    // Una tienda que atiende solo por WhatsApp prende los carritos abandonados: WhatsApp a la hora y, al día
+    // siguiente, el cupón por WhatsApp (sin el correo de en medio ni el de respaldo).
+    $res = $this->actingAs($this->owner)->postJson($this->api('/library/abandoned_cart'), ['activate' => true])->assertCreated();
+    expect($res->json('activated'))->toBeTrue();
+    $nodes = collect($res->json('graph.nodes'));
+    expect($nodes->pluck('type')->all())->not->toContain('send_email')
+        ->and($nodes->where('type', 'send_whatsapp')->pluck('config.template_key')->values()->all())->toBe(['wa_abandoned_cart_1', 'wa_abandoned_cart_coupon']);
+    $edges = collect($res->json('graph.edges'))->map(fn ($e) => $e['from'].'>'.$e['to'].(isset($e['branch']) ? ':'.$e['branch'] : ''))->all();
+    expect($edges)->toBe(['trigger>w1', 'w1>wa1', 'wa1>w2', 'wa1>w2:failed', 'w2>w3', 'w3>cpn', 'cpn>wa2']);
+
+    // La bienvenida: la división por canal deja solo WhatsApp.
+    $welcome = $this->actingAs($this->owner)->postJson($this->api('/library/welcome'), ['activate' => true])->assertCreated();
+    expect(collect($welcome->json('graph.nodes'))->firstWhere('id', 'split')['config']['channels'])->toBe(['whatsapp'])
+        ->and($welcome->json('activated'))->toBeTrue();
+
+    // Un flujo que solo manda correos queda igual y sigue pidiendo el correo.
+    $mailOnly = $this->actingAs($this->owner)->postJson($this->api('/library/post_purchase'), ['activate' => true])->assertCreated();
+    expect($mailOnly->json('activated'))->toBeFalse()
+        ->and(collect($mailOnly->json('graph.nodes'))->pluck('type')->all())->toContain('send_email');
+});
+
 it('modo prueba: recorre el borrador sin esperas y los mensajes van a quien prueba', function () {
     $fake = FakeMessageDispatcher::install();
     $id = $this->actingAs($this->owner)->postJson($this->api('/library/abandoned_cart'))->json('id');

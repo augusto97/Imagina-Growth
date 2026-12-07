@@ -275,9 +275,10 @@ final class FlowController
         $vertical = $profile['vertical'];
 
         $hasWhatsapp = LibraryAdapter::hasWhatsapp($workspaceId);
+        $hasEmail = LibraryAdapter::hasEmail($workspaceId);
 
-        return response()->json(['data' => array_map(function (array $f) use ($existing, $created, $workspaceId, $hasWhatsapp, $vertical) {
-            $f = LibraryAdapter::forWorkspace($f, $workspaceId, $hasWhatsapp);
+        return response()->json(['data' => array_map(function (array $f) use ($existing, $created, $workspaceId, $hasWhatsapp, $hasEmail, $vertical) {
+            $f = LibraryAdapter::forWorkspace($f, $workspaceId, $hasWhatsapp, $hasEmail);
             $graph = is_array($f['graph']) ? $f['graph'] : null;
             $keys = $graph !== null ? LibraryAdapter::templateKeys($graph) : [];
 

@@ -119,6 +119,22 @@ it('solo con WhatsApp y sin la plantilla aprobada pide configurarla en lugar de 
         ->and($this->inWs(fn () => Flow::query()->count()))->toBe(0);
 });
 
+it('solo con WhatsApp y sus plantillas aprobadas prende los carritos abandonados sin pedir el correo (0.23.2)', function () {
+    DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->delete();
+    $this->channel('whatsapp');
+    $this->waTemplate('wa_abandoned_cart_1');
+    $this->waTemplate('wa_abandoned_cart_coupon');
+    $detail = $this->actingAs($this->owner)->getJson($this->strategies('/abandoned_cart'))->assertOk()->json();
+    expect($detail['status'])->toBe('available')
+        ->and(collect($detail['preview']['messages'] ?? [])->pluck('channel')->unique()->values()->all())->toBe(['whatsapp']);
+
+    strategyActivate($this, 'abandoned_cart');
+    $flow = $this->inWs(fn () => Flow::query()->where('template_key', 'abandoned_cart')->first());
+    $graph = $this->inWs(fn () => FlowVersion::query()->whereKey($flow?->current_version_id)->value('graph'));
+    expect($flow?->status)->toBe(Flow::ACTIVE)
+        ->and(collect($graph['nodes'])->pluck('type')->all())->toContain('send_whatsapp')->not->toContain('send_email');
+});
+
 it('puntos y niveles: crea el programa con niveles, una recompensa y sus flujos de apoyo', function () {
     $res = strategyActivate($this, 'loyalty_points');
     $program = $this->inWs(fn () => LoyaltyProgram::query()->first());
