@@ -350,7 +350,7 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                 </span>
                 <span className="igr:flex igr:items-center igr:gap-1.5">
                     <span className={cn('igr:min-w-0 igr:flex-1 igr:truncate igr:text-xs', unread ? 'igr:text-foreground' : 'igr:text-muted-foreground')}>
-                        {c.preview?.direction === 'out' ? `${t('inbox.list.you')}: ` : ''}
+                        {c.preview?.direction === 'out' ? `${c.preview.by === 'ai' ? t('inbox.list.byAi') : t('inbox.list.you')}: ` : ''}
                         <PreviewText preview={c.preview} />
                     </span>
                     {unread ? (

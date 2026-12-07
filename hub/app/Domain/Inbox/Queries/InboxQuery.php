@@ -137,13 +137,14 @@ final class InboxQuery
         $contacts = Contact::query()->whereIn('id', $rows->pluck('contact_id'))->get()->keyBy('id');
         $users = $this->userNames(array_values(array_map('strval', $rows->pluck('assignee_id')->filter()->unique()->all())));
         $last = $this->lastMessages(array_values(array_map('strval', $rows->modelKeys())));
+        $byAi = $this->writtenByAi($last);
         $scores = ConversationScore::query()->whereIn('conversation_id', $rows->modelKeys())->where('latest', true)->pluck('score', 'conversation_id')->all();
         $whatsapp = $this->whatsappConversations($workspace->id, $rows);
         $reviews = $this->reviews($rows->all());
-        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $scores, $whatsapp, $reviews): array {
+        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $byAi, $scores, $whatsapp, $reviews): array {
             $message = $last[$c->id] ?? null;
 
-            return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp) + ['preview' => $message !== null ? self::preview($message) : null,
+            return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp) + ['preview' => $message !== null ? self::preview($message, isset($byAi[$message->id])) : null,
                 'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null, 'ai_review' => $reviews[$c->id] ?? null];
         })->values()->all();
 
@@ -604,13 +605,45 @@ final class InboxQuery
     }
 
     /** @return array{direction: string, text: string|null, type: string, at: string|null} */
-    private static function preview(Message $m): array
+    private static function preview(Message $m, bool $byAi = false): array
     {
         $payload = (array) $m->payload;
         $text = is_string($payload['text'] ?? null) ? (string) $payload['text'] : (is_array($payload['wa'] ?? null) ? '['.($payload['wa']['name'] ?? 'plantilla').']' : null);
 
         // `type` (0.9.0): la lista dice «Foto», «Audio» o «Documento» cuando el mensaje es un archivo sin texto.
-        return ['direction' => $m->direction, 'text' => $text !== null ? mb_substr($text, 0, 90) : null, 'type' => (string) ($payload['type'] ?? 'text'), 'at' => $m->created_at?->toIso8601String()];
+        // `by` (0.23.2): `ai` cuando el último mensaje lo escribió la IA, para que la lista diga «IA:» y no «Tú:».
+        return ['direction' => $m->direction, 'text' => $text !== null ? mb_substr($text, 0, 90) : null, 'type' => (string) ($payload['type'] ?? 'text'),
+            'by' => $m->direction === 'out' && $byAi ? 'ai' : null, 'at' => $m->created_at?->toIso8601String()];
+    }
+
+    /**
+     * Los últimos mensajes salientes que escribió la IA, en una sola consulta (el evento `message` del chat dice quién
+     * lo mandó, como en el detalle).
+     *
+     * @param  array<string, Message>  $last
+     * @return array<string, true> por id del mensaje
+     */
+    private function writtenByAi(array $last): array
+    {
+        $out = array_filter($last, fn (Message $m) => $m->direction === 'out');
+        if ($out === []) {
+            return [];
+        }
+        $ids = [];
+        foreach ($out as $m) {
+            $ids[$m->publicId()] = (string) $m->id;
+        }
+        $found = [];
+        $events = ConversationEvent::query()->whereIn('conversation_id', array_keys($out))->where('kind', 'message')->where('actor', 'ai')
+            ->whereIn('data->message', array_keys($ids))->get(['data']);
+        foreach ($events as $e) {
+            $id = $ids[(string) ($e->data['message'] ?? '')] ?? null;
+            if ($id !== null) {
+                $found[$id] = true;
+            }
+        }
+
+        return $found;
     }
 
     /**

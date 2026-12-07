@@ -67,6 +67,8 @@ export interface ConversationSummary {
         text: string | null;
         /** `image`, `audio`, `document`… (0.9.0): la lista lo dice cuando el mensaje es un archivo sin texto. */
         type?: string;
+        /** `ai` (0.23.2) cuando el último mensaje lo escribió la IA: la lista dice «IA:» en vez de «Tú:». */
+        by?: 'ai' | null;
         at: string | null;
     } | null;
     /** Una respuesta de la IA que espera la aprobación de una persona (0.22.0, `aiReview.ts`). */

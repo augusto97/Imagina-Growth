@@ -47,6 +47,7 @@
             "anyIntent": "Cualquier intención",
             "empty": "No hay conversaciones con estos filtros.",
             "you": "Tú",
+            "byAi": "IA",
             "unread_one": "{{count}} sin leer",
             "unread_other": "{{count}} sin leer",
             "channel": "Canal",

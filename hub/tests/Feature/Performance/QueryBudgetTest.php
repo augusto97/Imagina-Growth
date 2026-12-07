@@ -1,10 +1,13 @@
 <?php
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Enums\AccountType;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Crypt;
@@ -35,9 +38,10 @@ function queryCount(callable $fn): int
 }
 
 /**
- * Conversaciones de WhatsApp con su historial: tres mensajes cada una, el último a `$last` menos `$i` minutos.
+ * Conversaciones de WhatsApp con su historial: tres mensajes cada una, el último a `$last` menos `$i` minutos. En las
+ * pares, el último lo escribió la IA (la lista dice «IA:», 0.23.2); en las impares, una persona del equipo.
  *
- * @return list<array{conversation: string, last_text: string}>
+ * @return list<array{conversation: string, last_text: string, by: ?string}>
  */
 function seedInbox($test, int $from, int $count, CarbonImmutable $last): array
 {
@@ -61,7 +65,10 @@ function seedInbox($test, int $from, int $count, CarbonImmutable $last): array
                 usleep(1000); // ULID creciente: con la misma fecha gana el id mayor («Último»).
             }
             DB::table('messages')->insert($rows);
-            $out[] = ['conversation' => $conversation->publicId(), 'last_text' => 'Último '.$i];
+            foreach ([1 => $test->owner->id, 2 => $i % 2 === 0 ? 'ai' : $test->owner->id] as $k => $actor) {
+                ConversationEvent::record($test->ws->id, $conversation->id, 'message', (string) $actor, ['message' => PrefixedId::encode(Message::ID_PREFIX, $rows[$k]['id']), 'type' => 'text']);
+            }
+            $out[] = ['conversation' => $conversation->publicId(), 'last_text' => 'Último '.$i, 'by' => $i % 2 === 0 ? 'ai' : null];
         }
 
         return $out;
@@ -84,9 +91,10 @@ it('la bandeja trae el último mensaje de cada conversación con las mismas cons
 
     // Igual o menos (el canal de la cuenta de WhatsApp queda en memoria de una petición a otra en la prueba).
     expect($many)->toBeLessThanOrEqual($few);
-    $previews = collect($res->json('data'))->mapWithKeys(fn (array $c) => [$c['id'] => $c['preview']['text'] ?? null])->all();
+    $previews = collect($res->json('data'))->mapWithKeys(fn (array $c) => [$c['id'] => $c['preview']])->all();
     foreach ($all as $c) {
-        expect($previews[$c['conversation']])->toBe($c['last_text']);
+        expect($previews[$c['conversation']]['text'])->toBe($c['last_text'])
+            ->and($previews[$c['conversation']]['by'])->toBe($c['by']);
     }
     expect($res->json('data.0.preview.direction'))->toBe('out');
 });
