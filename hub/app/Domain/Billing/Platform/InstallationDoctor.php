@@ -208,7 +208,7 @@ final class InstallationDoctor
         } catch (Throwable) {
             return [];
         }
-        $names = ['meta_cloud' => 'WhatsApp oficial', 'imagina_whats' => 'Imagina Whats', 'zender' => 'Zender', 'meta_messenger' => 'Messenger', 'meta_instagram' => 'Instagram', 'twilio' => 'SMS'];
+        $names = ['meta_cloud' => 'WhatsApp oficial', 'imagina_whats' => 'Imagina Whats', 'zender' => 'Zender', 'meta_messenger' => 'Messenger', 'meta_instagram' => 'Instagram', 'twilio' => 'SMS', 'demo' => 'WhatsApp de demostración'];
         $checks = [];
         foreach ($speed as $provider => $spans) {
             $name = $names[$provider] ?? $provider;

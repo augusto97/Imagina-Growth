@@ -18,7 +18,8 @@
             "twilio": "Twilio",
             "meta_messenger": "Messenger (página de Facebook)",
             "meta_instagram": "Instagram Direct",
-            "imagina_whats": "WhatsApp no oficial (Imagina Whats)"
+            "imagina_whats": "WhatsApp no oficial (Imagina Whats)",
+            "demo": "WhatsApp de demostración (no envía)"
         },
         "status": {
             "pending": "Pendiente",

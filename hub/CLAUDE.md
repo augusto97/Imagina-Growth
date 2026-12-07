@@ -171,6 +171,7 @@ POST /v1/s (connector)┴→ IngestController (≤ 50 ms p95)
 | Correo | `SesDriver`, `SmtpDriver` |
 | WhatsApp | `MetaCloudDriver` (con la ruta `/marketing_messages` para marketing), `ZenderDriver` e `ImaginaWhatsDriver` (WhatsApp Web, no oficiales: `ChannelAccount::UNOFFICIAL`, topes fijos de `unofficialCaps()` y bloqueo de marketing; Imagina Whats con su cliente `Channels/ImaginaWhats`: `ImaginaWhatsClient`, `ImaginaWhatsSetup` para verificar la clave y registrar el webhook, `ImaginaWhatsSignature`), `InfobipDriver` (pendiente) |
 | SMS | `TwilioSmsDriver` |
+| Demostración | `DemoDriver` (`provider = demo`, solo la demo de `igr:seed-demo --validacion`): da el mensaje por enviado sin llamar a nadie, capacidades de un WhatsApp oficial sin plantillas de Meta (se componen como texto) y en producción falla siempre (`demo_only`) |
 | Messenger (Fase 5) | `MetaMessengerDriver` (`meta_messenger`; base `MetaSocialDriver`): Send API de la página, `RESPONSE` dentro de 24 h y `MESSAGE_TAG` + `HUMAN_AGENT` solo para personas hasta 7 días |
 | Instagram (Fase 5) | `MetaInstagramDriver` (`meta_instagram`): Instagram Direct con inicio de sesión de Facebook, solo dentro de 24 h, sin etiquetas |
 

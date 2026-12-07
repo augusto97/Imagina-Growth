@@ -12,6 +12,7 @@ use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Actions\CreateFlowFromLibrary;
+use App\Domain\Identity\IdentityResolver;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -307,6 +308,8 @@ final class DemoServicesSeeder
         $contact->forceFill([
             'workspace_id' => $workspace->id, 'first_name' => $first, 'last_name' => $last, 'email' => $email, 'email_bidx' => BlindIndex::email($workspace->id, $email),
             'phone' => $phone, 'phone_bidx' => BlindIndex::phone($workspace->id, $phone), 'city' => $city, 'region_code' => $region, 'country' => 'CO',
+            // Para que ⌘K y la lista de contactos la encuentren por el nombre, como a las que llegan por la ingesta.
+            'name_prefix_bidx' => IdentityResolver::namePrefixes($workspace->id, $first.' '.$last),
             'lifecycle_stage' => 'subscriber', 'first_seen_at' => $created->utc(), 'last_seen_at' => $created->utc(), 'created_at' => $created->utc(), 'updated_at' => $created->utc(),
         ])->save();
         // Consentimiento por formulario (casillas sin marcar, Ley 1581): la mayoría acepta correo y una parte WhatsApp.

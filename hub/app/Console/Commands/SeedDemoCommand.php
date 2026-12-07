@@ -8,6 +8,7 @@ use App\Analytics\Builders\KpiDailyBuilder;
 use App\Analytics\Builders\SessionsBuilder;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanResolver;
+use App\Domain\Contacts\Jobs\RecalculateContactStats;
 use App\Domain\Intelligence\Insights\InsightEngine;
 use App\Domain\Intelligence\Rfm\RfmCalculator;
 use App\Domain\Onboarding\Support\Verticals;
@@ -23,6 +24,7 @@ use App\Ingest\IngestStream;
 use App\Support\Demo\DemoBrowsingWriter;
 use App\Support\Demo\DemoServicesSeeder;
 use App\Support\Demo\DemoStoreGenerator;
+use App\Support\Demo\DemoValidationSeeder;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -35,7 +37,8 @@ use Illuminate\Support\Facades\Hash;
  * de ingesta que un backfill real (`--tipo=tienda`, por defecto), o un negocio
  * de servicios sin WooCommerce (`--tipo=servicios --vertical=health`,
  * DemoServicesSeeder: leads, citas, cotizaciones, conversaciones, formularios y
- * consentimiento). No se permite en producción.
+ * consentimiento). `--validacion` suma lo de la prueba de uso con clientes
+ * (DemoValidationSeeder, docs/validacion-clientes.md §10). No se permite en producción.
  */
 final class SeedDemoCommand extends Command
 {
@@ -50,7 +53,8 @@ final class SeedDemoCommand extends Command
         {--seed=2026}
         {--browsing=direct : Navegación demo: direct (directo a ClickHouse) o none}
         {--browsing-months=12 : Meses de navegación hacia atrás}
-        {--process : Procesa el stream al terminar, arma sesiones, KPI, RFM y hallazgos, y muestra la conciliación}';
+        {--process : Procesa el stream al terminar, arma sesiones, KPI, RFM y hallazgos, y muestra la conciliación}
+        {--validacion : Suma lo de la prueba de uso con clientes: chats que esperan a una persona, la pregunta del agente, ventas desde los chats y un WhatsApp de demostración que no envía}';
 
     protected $description = 'Genera una tienda colombiana creíble (clientes, pedidos COP, festivos, PSE, Nequi, contraentrega) y la ingiere';
 
@@ -121,12 +125,19 @@ final class SeedDemoCommand extends Command
             if (! $this->option('process')) {
                 $this->line('Procesa la cola con: php artisan igr:ingest:work --once');
 
-                return self::SUCCESS;
+                return $this->validation($workspace, 'store');
             }
 
             $started = microtime(true);
             Artisan::call('igr:ingest:work', ['--once' => true], $this->output);
             $this->info(sprintf('Ingesta procesada en %.1f s.', microtime(true) - $started));
+
+            // Los contadores de compra de cada contacto (pedidos, total, primera y última compra) los llena un job en cola
+            // unos segundos después: la demo los deja listos ya, antes del RFM y de la prueba de uso.
+            $buyers = DB::table('orders')->where('workspace_id', $workspace->id)->whereNotNull('contact_id')->distinct()->pluck('contact_id');
+            foreach ($buyers as $contactId) {
+                RecalculateContactStats::dispatchSync($workspace->id, (string) $contactId);
+            }
 
             $started = microtime(true);
             $since = $until->subMonths(max((int) $this->option('months'), (int) $this->option('browsing-months')) + 1);
@@ -142,8 +153,11 @@ final class SeedDemoCommand extends Command
             ], $result['rows'] ?? []));
             $ok = (bool) ($result['ok'] ?? false);
             $ok ? $this->info('Conciliación: coincide al 100%.') : $this->error('Conciliación: hay diferencias.');
+            if (! $ok) {
+                return self::FAILURE;
+            }
 
-            return $ok ? self::SUCCESS : self::FAILURE;
+            return $this->validation($workspace, 'store');
         });
     }
 
@@ -164,6 +178,36 @@ final class SeedDemoCommand extends Command
         }
         $this->info(sprintf('«%s» (%s): %d contactos, %d leads, %d citas, %d cotizaciones y %d conversaciones en %.1f s.', $result['workspace']->name, $result['workspace']->publicId(),
             $result['contacts'], $result['leads'], $result['appointments'], $result['quotes'], $result['conversations'], microtime(true) - $started));
+
+        return $this->validation($result['workspace'], 'services');
+    }
+
+    /**
+     * La prueba de uso con clientes (docs/validacion-clientes.md §5 y §10), solo con `--validacion`.
+     *
+     * @param  'store'|'services'  $kind
+     */
+    private function validation(Workspace $workspace, string $kind): int
+    {
+        if (! $this->option('validacion')) {
+            return self::SUCCESS;
+        }
+        $result = app(DemoValidationSeeder::class)->handle($workspace, $kind, (int) $this->option('seed'));
+        if (! $result['created']) {
+            $this->info('La prueba de uso ya estaba lista en «'.$workspace->name.'»: no se agregó nada.');
+        } else {
+            $this->info(sprintf('Prueba de uso lista: %d chats esperan a una persona, %d chats más, %d ventas atribuidas y la pregunta «%s» en «Por revisar».',
+                $result['handoffs'], $result['chats'], $result['sales'], DemoValidationSeeder::QUESTION));
+            if ($kind === 'store' && $result['sales'] === 0) {
+                $this->warn('No había pedidos procesados del mes pasado: corre la demo con --process para que la tarea 3 tenga cifras.');
+            }
+        }
+        if ($result['person'] !== null) {
+            $this->line('Tarea 5: busca a «'.$result['person'].'».');
+        } else {
+            $this->warn('Tarea 5: no hay un cliente con dos compras (o un lead de WhatsApp) para renombrar; elige a alguien de la lista.');
+        }
+        $this->line('El WhatsApp es de demostración: responder no envía nada.');
 
         return self::SUCCESS;
     }
