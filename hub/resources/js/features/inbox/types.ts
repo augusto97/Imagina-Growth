@@ -217,6 +217,17 @@ export interface ChatAttachment {
     caption: string | null;
     size?: number | null;
     ready?: boolean;
+    /** Por qué no se pudo bajar (0.23.4, `InboxMedia::PROBLEMS`): la burbuja lo dice y deja volver a intentar. */
+    problem?: MediaProblem | null;
+}
+
+/** Por qué no se guardó un archivo que mandó el cliente: el código, el HTTP y el servidor que respondió. */
+export interface MediaProblem {
+    code: string;
+    status?: number;
+    host?: string;
+    /** Cuándo se registró (cambia con cada intento fallido). */
+    at?: string;
 }
 
 /** Un archivo subido para enviarlo desde el chat (queda una hora a la espera). */

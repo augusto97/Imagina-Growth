@@ -1,5 +1,5 @@
 import { formatMoney } from '@/lib/format';
-import type { ChatMessage, ContactPanelData, MediaReason, MediaTranscript, MediaVision, NoReplyReason, SellInfo, SuggestionSource } from './types';
+import type { ChatAttachment, ChatMessage, ContactPanelData, MediaProblem, MediaReason, MediaTranscript, MediaVision, NoReplyReason, SellInfo, SuggestionSource } from './types';
 
 /*
  * Escucha, ve y cobra en la bandeja (0.16.0, modulos.md M11). Lógica pura con pruebas, sin React: qué se muestra de una
@@ -41,6 +41,55 @@ export function visionView(v: MediaVision | null | undefined): UnderstandingView
     if (v.status === 'done' && (v.description ?? '').trim() !== '') return { state: 'done', text: (v.description ?? '').trim() };
     const reason = v.reason ?? 'provider';
     return { state: 'failed', reason, retry: canRetry(reason) };
+}
+
+/**
+ * Lo que tarda en guardarse un archivo que mandó el cliente antes de darlo por perdido sin motivo. El hub reintenta unos
+ * 8 minutos y, si no puede, dice por qué (`problem`, 0.23.4); esto queda para cuando no llegó ni eso (un archivo de
+ * antes de la 0.23.4 o un trabajo que se perdió).
+ */
+export const MEDIA_PENDING_MS = 12 * 60_000;
+
+/** El archivo no se guardó y ya no se está guardando: tiene motivo o pasó `MEDIA_PENDING_MS` desde que llegó. */
+export function attachmentLost(a: Pick<ChatAttachment, 'id' | 'ready' | 'problem'>, at: string | null, now: number): boolean {
+    if (a.id === undefined || a.ready === true) return false;
+    if (a.problem) return true;
+    return at !== null && now - new Date(at).getTime() > MEDIA_PENDING_MS;
+}
+
+/** Si algún archivo del mensaje se perdió, lo que se iba a entender de él no sigue «en proceso» (la burbuja dice por qué). */
+export function mediaLost(m: Pick<ChatMessage, 'attachments' | 'at'>, now: number): boolean {
+    return m.attachments.some((a) => attachmentLost(a, m.at, now));
+}
+
+/** Los motivos de un archivo que no se pudo bajar que tienen texto propio (`inbox.attachment.problems`). */
+export const MEDIA_PROBLEMS = [
+    'not_ready', 'not_found', 'locked', 'key_permission', 'key_invalid', 'login_page', 'unsafe_url', 'connection', 'http', 'empty', 'too_large', 'unsupported', 'crashed', 'download',
+] as const;
+
+/** Lo que no sirve volver a intentar con el mismo archivo: pesa demasiado o no es un tipo que se guarde. */
+const FINAL_PROBLEMS = ['too_large', 'unsupported'];
+
+/** Los motivos que nombran al servidor que respondió («whats.imagina.cloud respondió 403»), si se sabe cuál. */
+const WITH_HOST = ['not_found', 'login_page', 'unsafe_url', 'connection', 'http'];
+
+export interface ProblemText {
+    /** La llave del texto en `inbox.attachment.problems`, con `_host` si nombra al servidor. */
+    key: string;
+    values: { status?: number; host?: string };
+    retry: boolean;
+}
+
+/**
+ * Por qué no se guardó un archivo, en palabras (0.23.4): la llave del texto con el código HTTP y el servidor, y si se
+ * ofrece «Volver a intentar». Un código que la SPA no conoce se dice como «no se pudo bajar».
+ */
+export function problemText(problem: MediaProblem): ProblemText {
+    const code = (MEDIA_PROBLEMS as readonly string[]).includes(problem.code) ? problem.code : 'download';
+    const host = problem.host?.trim() || undefined;
+    const named = host !== undefined && WITH_HOST.includes(code);
+    const key = code === 'http' && problem.status === undefined ? 'download' : code;
+    return { key: named && key !== 'download' ? `${key}_host` : key, values: { status: problem.status, host }, retry: !FINAL_PROBLEMS.includes(code) };
 }
 
 /** El archivo del mensaje que se vuelve a transcribir o a mirar (el primero que ya tiene id). */

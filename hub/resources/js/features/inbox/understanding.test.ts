@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { ContactPanelData } from './types';
 import {
+    attachmentLost,
     canRetry,
     durationLabel,
     headerCart,
     INSTRUCTION_MAX,
     instructionLeft,
+    MEDIA_PENDING_MS,
+    mediaLost,
     noReplyFix,
     payableOrders,
+    problemText,
     receiptChip,
     retryTarget,
     sellStep,
@@ -153,5 +157,55 @@ describe('la barra de la IA y el editor', () => {
         expect(instructionLeft('')).toBe(INSTRUCTION_MAX);
         expect(instructionLeft('  Ofrécele el envío gratis  ')).toBe(INSTRUCTION_MAX - 'Ofrécele el envío gratis'.length);
         expect(instructionLeft('x'.repeat(INSTRUCTION_MAX + 3))).toBe(-3);
+    });
+});
+
+describe('por qué no se guardó un archivo', () => {
+    it('dice el estado y el servidor cuando los hay', () => {
+        expect(problemText({ code: 'http', status: 403, host: 'whats.imagina.cloud' })).toEqual({
+            key: 'http_host',
+            values: { status: 403, host: 'whats.imagina.cloud' },
+            retry: true,
+        });
+        expect(problemText({ code: 'login_page', host: 'whats.imagina.cloud' }).key).toBe('login_page_host');
+        expect(problemText({ code: 'login_page' }).key).toBe('login_page');
+    });
+
+    it('sin estado, un error HTTP se dice como una descarga fallida', () => {
+        expect(problemText({ code: 'http' }).key).toBe('download');
+    });
+
+    it('los permisos de la clave no llevan el servidor y se pueden volver a intentar', () => {
+        const text = problemText({ code: 'key_permission', status: 403, host: 'whats.imagina.cloud' });
+        expect(text.key).toBe('key_permission');
+        expect(text.retry).toBe(true);
+    });
+
+    it('lo que no cambia con otro intento no ofrece volver a intentar', () => {
+        expect(problemText({ code: 'too_large' }).retry).toBe(false);
+        expect(problemText({ code: 'unsupported' }).retry).toBe(false);
+    });
+
+    it('un código desconocido se dice como una descarga fallida', () => {
+        expect(problemText({ code: 'algo_nuevo' })).toEqual({ key: 'download', values: {}, retry: true });
+    });
+});
+
+describe('un archivo que se perdió', () => {
+    const now = Date.parse('2026-12-07T15:00:00Z');
+    const ago = (ms: number) => new Date(now - ms).toISOString();
+
+    it('se da por perdido con motivo o pasado el tiempo de espera, nunca antes', () => {
+        expect(attachmentLost({ id: 'att_1', ready: false, problem: { code: 'http', status: 403 } }, ago(1_000), now)).toBe(true);
+        expect(attachmentLost({ id: 'att_1', ready: false, problem: null }, ago(MEDIA_PENDING_MS + 1), now)).toBe(true);
+        expect(attachmentLost({ id: 'att_1', ready: false, problem: null }, ago(60_000), now)).toBe(false);
+        expect(attachmentLost({ id: 'att_1', ready: true, problem: null }, ago(MEDIA_PENDING_MS + 1), now)).toBe(false);
+        expect(attachmentLost({ ready: false }, ago(MEDIA_PENDING_MS + 1), now)).toBe(false);
+    });
+
+    it('lo que se iba a entender de él deja de estar «en proceso»', () => {
+        const att = { id: 'att_1', kind: 'image', mime: 'image/jpeg', caption: null, ready: false, problem: null };
+        expect(mediaLost({ attachments: [att], at: ago(MEDIA_PENDING_MS + 1) }, now)).toBe(true);
+        expect(mediaLost({ attachments: [att], at: ago(30_000) }, now)).toBe(false);
     });
 });

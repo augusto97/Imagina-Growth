@@ -1,22 +1,25 @@
-import { ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, ShieldAlert, Smartphone, Sparkles, StickyNote, UserRoundCheck, Workflow } from 'lucide-react';
+import { AlertCircle, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, RotateCw, ShieldAlert, Smartphone, Sparkles, StickyNote, UserRoundCheck, Workflow } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { FoldedRow } from '@/components/ui/folded-row';
+import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { foldMarks } from '@/lib/fold';
 import { formatDate } from '@/lib/format';
+import { toast } from '@/stores/toast';
 import { agentNames, inboxAgentOptions } from './aiAgents';
-import { attachmentUrl } from './api';
+import { attachmentUrl, useConversationActions } from './api';
 import { LONG_PRESS_ATTR, useLongPress } from './gestures';
 import { attachmentView, dayKey, emptyBubbleLabel, eventLine, formatBytes, mapsUrl, timeline, waMeUrl } from './lib';
 import { BUBBLE_CLASS, TEXT_CLASS, WALLPAPER_CLASS } from './PrefsDialog';
 import { useChatPrefs } from './prefs';
-import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, InboxAiAgent, SharedContact, SharedLocation } from './types';
+import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, InboxAiAgent, MediaProblem, SharedContact, SharedLocation } from './types';
 import { MediaUnderstood, SellBadge } from './Understanding';
+import { attachmentLost, problemText } from './understanding';
 
 /** Quién escribió un mensaje, para no repetirlo en cada burbuja seguida del mismo autor. */
 function authorKey(m: ChatMessage): string {
@@ -173,7 +176,7 @@ export function ChatMessages({
                                         </p>
                                     ) : null}
                                     {m.attachments.map((a, k) => (
-                                        <Attachment key={a.id ?? k} a={a} at={m.at} onZoom={setZoom} />
+                                        <Attachment key={a.id ?? k} a={a} at={m.at} onZoom={setZoom} conversationId={c.id} />
                                     ))}
                                     {m.location ? <LocationCard loc={m.location} /> : null}
                                     {(m.contacts ?? []).map((contact, k) => (
@@ -338,16 +341,16 @@ function ContactCard({ contact }: { contact: SharedContact }) {
     );
 }
 
-/** Lo que tarda en guardarse un archivo que mandó el cliente antes de darlo por perdido. */
-const PENDING_MS = 3 * 60_000;
-
-function Attachment({ a, at, onZoom }: { a: ChatAttachment; at: string | null; onZoom: (z: { src: string; download: string }) => void }) {
+function Attachment({ a, at, onZoom, conversationId }: { a: ChatAttachment; at: string | null; onZoom: (z: { src: string; download: string }) => void; conversationId: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const view = attachmentView(a.kind, a.mime);
     const label = t(`inbox.attachment.${view}`, { defaultValue: a.kind });
+    if (a.id && !a.ready && a.problem) {
+        return <FailedAttachment key={`${a.problem.code}:${a.problem.at ?? ''}`} label={label} id={a.id} problem={a.problem} conversationId={conversationId} />;
+    }
     if (!a.id || !a.ready) {
-        return <PendingAttachment label={label} at={at} tracked={a.id !== undefined} />;
+        return <PendingAttachment label={label} a={a} at={at} conversationId={conversationId} />;
     }
     const src = attachmentUrl(workspace.id, a.id);
     const download = attachmentUrl(workspace.id, a.id, true);
@@ -395,21 +398,68 @@ function docLabel(mime: string | null, t: (k: string) => string): string {
     return t('inbox.attachment.document');
 }
 
-/** Un archivo que todavía no está guardado: «cargando» los primeros minutos y después «no disponible». */
-function PendingAttachment({ label, at, tracked }: { label: string; at: string | null; tracked: boolean }) {
+/**
+ * Un archivo que todavía no está guardado: «guardándose…» mientras el hub lo intenta y, si pasaron
+ * `MEDIA_PENDING_MS` sin guardarse ni motivo (un archivo de antes de la 0.23.4 o un trabajo perdido), como no guardado
+ * con «Volver a intentar».
+ */
+function PendingAttachment({ label, a, at, conversationId }: { label: string; a: ChatAttachment; at: string | null; conversationId: string }) {
     const { t } = useTranslation();
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
         const timer = window.setInterval(() => setNow(Date.now()), 30_000);
         return () => window.clearInterval(timer);
     }, []);
-    const lost = at !== null && now - new Date(at).getTime() > PENDING_MS;
+    if (a.id !== undefined && attachmentLost(a, at, now)) {
+        return <FailedAttachment label={label} id={a.id} problem={{ code: 'download' }} conversationId={conversationId} />;
+    }
     return (
         <p className="igr:flex igr:items-center igr:gap-1.5 igr:rounded-xl igr:bg-black/5 igr:px-3 igr:py-2 igr:text-[11px] igr:italic igr:opacity-80 igr:dark:bg-white/5">
             <FileText className="igr:size-3.5 igr:shrink-0" aria-hidden />
             {label}
-            {tracked ? ` · ${t(lost ? 'inbox.attachment.unavailable' : 'inbox.attachment.loading')}` : null}
+            {a.id !== undefined ? ` · ${t('inbox.attachment.loading')}` : null}
         </p>
+    );
+}
+
+/** Un archivo que no se pudo guardar (0.23.4): por qué, en palabras, y «Volver a intentar» si sirve. */
+function FailedAttachment({ label, id, problem, conversationId }: { label: string; id: string; problem: MediaProblem; conversationId: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const actions = useConversationActions(workspace.id, conversationId);
+    // Después de «Volver a intentar», «guardándose…» hasta que llegue el archivo o un motivo nuevo (otra `key`).
+    const [retried, setRetried] = useState(false);
+    const text = problemText(problem);
+    if (retried) {
+        return (
+            <p className="igr:flex igr:items-center igr:gap-1.5 igr:rounded-xl igr:bg-black/5 igr:px-3 igr:py-2 igr:text-[11px] igr:italic igr:opacity-80 igr:dark:bg-white/5" role="status">
+                <FileText className="igr:size-3.5 igr:shrink-0" aria-hidden />
+                {label} · {t('inbox.attachment.loading')}
+            </p>
+        );
+    }
+    return (
+        <div className="igr:rounded-xl igr:bg-black/5 igr:px-3 igr:py-2 igr:text-[11px] igr:dark:bg-white/5" role="status">
+            <p className="igr:flex igr:items-center igr:gap-1.5 igr:italic igr:opacity-80">
+                <FileText className="igr:size-3.5 igr:shrink-0" aria-hidden />
+                {label} · {t('inbox.attachment.failed')}
+            </p>
+            <p className="igr:mt-0.5 igr:flex igr:items-start igr:gap-1.5 igr:opacity-80">
+                <AlertCircle className="igr:mt-px igr:size-3.5 igr:shrink-0" aria-hidden />
+                <span className="igr:min-w-0 igr:break-words">{t(`inbox.attachment.problems.${text.key}`, text.values)}</span>
+            </p>
+            {text.retry ? (
+                <button
+                    type="button"
+                    disabled={actions.understand.isPending}
+                    onClick={() => actions.understand.mutate(id, { onSuccess: () => setRetried(true), onError: (e) => toast.error(errorMessage(e, t)) })}
+                    className="igr:mt-1 igr:inline-flex igr:items-center igr:gap-1 igr:rounded-md igr:px-1.5 igr:py-0.5 igr:font-medium igr:text-primary igr:outline-none igr:hover:bg-primary/10 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:opacity-60"
+                >
+                    <RotateCw className={cn('igr:size-3', actions.understand.isPending && 'igr:animate-spin igr:motion-reduce:animate-none')} aria-hidden />
+                    {t('inbox.attachment.retry')}
+                </button>
+            ) : null}
+        </div>
     );
 }
 

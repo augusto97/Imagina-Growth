@@ -7,7 +7,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useConversationActions } from './api';
 import type { ChatMessage, SellInfo } from './types';
-import { type UnderstandingView, durationLabel, receiptChip, retryTarget, sellStep, transcriptPreview, transcriptView, visionView } from './understanding';
+import { type UnderstandingView, durationLabel, mediaLost, receiptChip, retryTarget, sellStep, transcriptPreview, transcriptView, visionView } from './understanding';
 
 /*
  * Escucha y ve dentro de la burbuja (0.16.0): la transcripción plegable de una nota de voz, «La IA ve: …» de una foto o
@@ -15,8 +15,11 @@ import { type UnderstandingView, durationLabel, receiptChip, retryTarget, sellSt
  * a mirar». La lógica está en `understanding.ts`.
  */
 export function MediaUnderstood({ m, conversationId }: { m: ChatMessage; conversationId: string }) {
-    const transcript = transcriptView(m.transcript);
-    const vision = visionView(m.vision);
+    const [now] = useState(() => Date.now());
+    // Un archivo que no se guardó ya lo dice su burbuja con «Volver a intentar»: aquí no sigue «mirando» (0.23.4).
+    const lost = mediaLost(m, now);
+    const transcript = settled(transcriptView(m.transcript), lost);
+    const vision = settled(visionView(m.vision), lost);
     if (m.direction !== 'in' || (!transcript && !vision)) return null;
     return (
         <div className="igr:mt-1.5 igr:space-y-1.5">
@@ -24,6 +27,11 @@ export function MediaUnderstood({ m, conversationId }: { m: ChatMessage; convers
             {vision ? <VisionBlock view={vision} m={m} conversationId={conversationId} /> : null}
         </div>
     );
+}
+
+/** Lo pendiente de un archivo que se perdió no se muestra; lo demás, igual. */
+function settled(view: UnderstandingView, lost: boolean): UnderstandingView {
+    return lost && view?.state === 'pending' ? null : view;
 }
 
 function TranscriptBlock({ view, m, conversationId }: { view: NonNullable<UnderstandingView>; m: ChatMessage; conversationId: string }) {
