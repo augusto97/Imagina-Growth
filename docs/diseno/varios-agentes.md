@@ -205,7 +205,8 @@ Rutas en `routes/api/agent.php` (ver con `ws.useInbox`; crear, editar, borrar, p
 
 - `GET agent/agents?view=draft|published` → `{agents: [AgentRow], routing: [Rule], limits: {max, used, upgrade_plan},
   templates: [{role, name, avatar, description, available, reason}], topics: [{key, label}] (los de fábrica),
-  accounts: [{id, channel, name}] (las cuentas conectadas para las reglas)}`. El principal **no** va en `agents`.
+  accounts: [{id, channel, name}] (las cuentas conectadas para las reglas), main_stats_30d: {…las cifras de
+  stats_30d del principal} | null (0.23.1, para su tarjeta)}`. El principal **no** va en `agents`.
   - `AgentRow = {key, name, role, avatar, description, status (active|paused), is_new (nunca publicado), pending_delete,
     own: {persona_name, personality, scope, instruction_sections, skills, actions, discount_rules, follow_up,
     max_steps} (cada uno `null` = usa lo del principal), transfer: {enabled, to (null = todos), when},
@@ -296,6 +297,16 @@ Precisiones del hub frente a lo de arriba (las secciones 1 a 4 son las que acord
   desde `config/igr-plans.php`.
 - **La plantilla Soporte** sin tienda no propone la regla de pedidos; Ventas sin tienda no busca en el catálogo ni arma
   carritos; Soporte solo trae las acciones de consulta.
+- **Negocios de servicios (0.23.1):** Ventas y Soporte traen su descripción, sus secciones y su «cuándo pasa el chat»
+  sin pedidos ni envíos (`agents.templates.<rol>.services` en `lang/es/agents.php`; Ventas propone una cotización o una
+  cita y Soporte pasa a Ventas a quien quiere contratar). Cobranza sigue pidiendo una tienda.
+- **El plan que da más (0.23.1):** `upgrade_plan` es el más barato **del mismo tipo** (tienda u otros servicios, por
+  `plans.metric`) que da más agentes; si no hay, `null` y la SPA dice «Ver los planes». Antes a un negocio de servicios
+  se le ofrecía «Tienda · Pro».
+- **Las frases de las reglas (0.23.1):** el hub y la SPA usan las mismas palabras para cada tema («quiere comprar o
+  saber precios», «pregunta por un pedido que ya hizo», «trae una queja», «habla de pagos o cobros», «pide una cita o
+  reserva») y el horario no repite «llega» cuando ya va el canal o la cuenta («Si llega por chat de la web y fuera de
+  tu horario»).
 
 ## 6. Lo que asumió la SPA
 
@@ -323,3 +334,9 @@ Precisiones del hub frente a lo de arriba (las secciones 1 a 4 son las que acord
 - **Desempeño y Calidad:** «Todos / Principal / …» filtra la pantalla y «Por agente» muestra la tabla; sin agentes no
   se ve. **Inicio** reparte las ventas desde conversaciones por agente cuando hay más de uno.
 - **Un hub sin la 0.23.0** se ve como «sin agentes» (`normalizeAgents` completa la respuesta).
+- **Ajustes del recorrido (0.23.1):** en la fila de la bandeja el emoji del agente reemplaza al robot (no van los dos);
+  la tarjeta del principal muestra sus cifras como las demás; la función no se repite bajo el nombre cuando es la misma
+  («Ventas»); la plantilla vacía se llama «En blanco»; las condiciones de una regla van una por renglón y en el celular
+  los botones de cada regla bajan a su propio renglón; «Probar una situación» no repite la regla (solo el tema); en el
+  Inicio, «Por agente» solo aparece cuando algún agente vendió y el principal sin nombre propio se llama «Principal», no
+  «Principal (principal)».

@@ -1,5 +1,28 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-07 — Versión 0.23.1: arreglos del recorrido de varios agentes y barras del celular
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide
+ajustes nuevos. Sale del recorrido en el navegador de la 0.23.0 (escritorio y celular).
+
+Barras del celular:
+- **La barra de abajo ya no queda de otro color:** la app pinta su fondo también detrás de la barra de gestos y de la de
+  estado (`viewport-fit=cover`), en claro y en oscuro, y deja lo que se toca fuera de esas zonas (el marco, el menú,
+  las hojas, los avisos y el editor de flujos a pantalla completa). La app instalada puede seguir mostrando el índigo
+  de antes hasta que Chrome actualice su copia del manifiesto; quitarla de la pantalla de inicio y volver a instalarla
+  lo aplica de una vez. El manifiesto suma el color oscuro donde el navegador lo lee.
+
+Varios agentes:
+- **Negocios de servicios:** las plantillas Ventas y Soporte ya no hablan de pedidos ni envíos, y en el tope de agentes
+  se ofrece un plan del mismo tipo (antes, «Tienda · Pro»).
+- **Las reglas se leen bien:** las mismas frases en el estudio, al publicar y en «Probar una situación» («Si trae una
+  queja → Soporte»), sin «llega … y llega …»; las condiciones de la hoja ya no se cortan y en el celular la frase se lee
+  entera.
+- **Tarjetas y bandeja más claras:** el principal muestra sus cifras, la función no se repite bajo el nombre, la
+  plantilla vacía se llama «En blanco» y en cada chat el emoji del agente reemplaza al robot.
+- **Inicio:** «Por agente» solo cuando algún agente vendió, sin «Principal (principal)», y el chat de la web dice «Chat
+  de la web».
+
 ## 2026-12-06 — Versión 0.23.0: varios agentes por función
 
 Se instala con el botón de actualizar. Trae una migración (`ai_agents`, las reglas en `ai_agent_settings.routing`, a qué
