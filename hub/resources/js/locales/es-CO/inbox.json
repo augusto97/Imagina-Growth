@@ -99,6 +99,8 @@
                 "needs_person": "necesita algo que la IA no puede resolver",
                 "sensitive": "es un tema delicado (legal, médico o de dinero)",
                 "unverified_numbers": "la IA no pudo confirmar un precio o una cifra",
+                "empty_reply": "la IA no logró escribir una respuesta",
+                "refusal": "la IA no quiso responder ese mensaje",
                 "ai_unavailable": "la IA no estaba disponible",
                 "rate_limit": "la conversación tuvo demasiados mensajes seguidos",
                 "qualified_owner": "el cliente ya está calificado",
@@ -485,6 +487,7 @@
         },
         "aiBar": {
             "handoff": "La IA te pasó este chat",
+            "handoffKeeps": "La IA sigue respondiendo lo que puede hasta que alguien de tu equipo escriba o tome el chat.",
             "team": "Tu equipo atiende este chat · la IA está en pausa",
             "auto": "La IA atiende este chat",
             "assist": "La IA te sugiere respuestas en este chat",
@@ -518,6 +521,7 @@
         },
         "timeline": {
             "handoffAi": "La IA pasó el chat a tu equipo: {{reason}}",
+            "handoffAiKeeps": "La IA pidió ayuda a tu equipo: {{reason}}. Sigue respondiendo mientras alguien lo toma",
             "handoffUser": "{{name}} pasó el chat a una persona",
             "paused": "La IA se pausó: escribió {{name}}",
             "pausedPhone": "La IA se pausó: respondieron desde la app de WhatsApp",

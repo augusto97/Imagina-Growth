@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     accountsNeedingAttention,
     aiChatState,
+    aiKeepsAfterHandoff,
     applyQuickReply,
     composerMode,
     dayKey,
@@ -143,10 +144,19 @@ describe('la IA en el chat (0.8.0)', () => {
         expect(handoffReasonKey('intent:complaint')).toBe('complaint');
         expect(handoffReasonKey('queja inventada')).toBe('other');
         expect(handoffReasonKey(null)).toBe('other');
+        expect(handoffReasonKey('empty_reply')).toBe('empty_reply');
+    });
+
+    it('la IA sigue respondiendo tras un traspaso por una falla suya (0.24.1)', () => {
+        expect(aiKeepsAfterHandoff({ ai_hold: 'handoff', ai_mode: 'auto' })).toBe(true);
+        expect(aiKeepsAfterHandoff({ ai_hold: 'handoff', ai_mode: 'off' })).toBe(false);
+        expect(aiKeepsAfterHandoff({ ai_hold: null, ai_mode: 'auto' })).toBe(false);
     });
 
     it('la historia del chat en palabras', () => {
         expect(eventLine(event({ data: { reason: 'upset' } }))).toEqual({ key: 'inbox.timeline.handoffAi', values: { reason: 'upset' } });
+        // 0.24.1: por una falla suya, la IA pide ayuda y sigue respondiendo.
+        expect(eventLine(event({ data: { reason: 'unverified_numbers', ai_keeps: 1 } }))).toEqual({ key: 'inbox.timeline.handoffAiKeeps', values: { reason: 'unverified_numbers' } });
         expect(eventLine(event({ kind: 'ai_mode', actor: { kind: 'user', name: 'Laura' }, data: { mode: 'off', reason: 'team' } }))).toEqual({ key: 'inbox.timeline.paused', values: { name: 'Laura' } });
         expect(eventLine(event({ kind: 'ai_mode', actor: { kind: 'phone', name: null }, data: { mode: 'off', reason: 'team' } }))?.key).toBe('inbox.timeline.pausedPhone');
         expect(eventLine(event({ kind: 'ai_mode', actor: { kind: 'system', name: null }, data: { mode: 'auto', reason: 'resumed' } }))?.key).toBe('inbox.timeline.resumed');

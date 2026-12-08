@@ -327,6 +327,8 @@ export interface ChatEvent {
         to?: string;
         user?: string;
         what?: string;
+        /** 0.24.1 (`handoff` de la IA): la pasó por una falla suya y sigue respondiendo mientras nadie del equipo lo toma. */
+        ai_keeps?: number;
         run?: string;
         name?: string;
         status?: string;

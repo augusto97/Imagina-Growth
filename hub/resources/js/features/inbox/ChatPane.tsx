@@ -54,7 +54,7 @@ import { ChatMessages } from './ChatMessages';
 import { ChatQuality } from './ChatQuality';
 import { ChatPremiumBridge } from './ChatPremium';
 import { Composer } from './Composer';
-import { type AiChatState, aiChatState, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
+import { type AiChatState, aiChatState, aiKeepsAfterHandoff, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
 import { PrefsDialog } from './PrefsDialog';
 import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
 import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
@@ -480,8 +480,11 @@ function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn: boole
     const reason = handoffReasonKey(c.handoff_reason);
     const subtitle = (() => {
         switch (state) {
-            case 'handoff':
-                return t(`inbox.handoff.reasons.${reason}`, { defaultValue: t('inbox.handoff.reasons.other') });
+            case 'handoff': {
+                const why = t(`inbox.handoff.reasons.${reason}`, { defaultValue: t('inbox.handoff.reasons.other') });
+                // 0.24.1: por una falla suya, la IA sigue respondiendo mientras alguien del equipo lo toma.
+                return aiKeepsAfterHandoff(c) ? `${why}. ${t('inbox.aiBar.handoffKeeps')}` : why;
+            }
             case 'team':
                 return c.ai_resume_at ? t('inbox.aiBar.teamBack', { time: time(c.ai_resume_at) }) : t('inbox.aiBar.teamBackOnClose');
             case 'auto':

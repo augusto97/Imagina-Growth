@@ -153,6 +153,14 @@ export function aiChatState(c: Pick<ConversationSummary, 'ai_mode' | 'ai_hold'>,
     return 'off';
 }
 
+/**
+ * La IA pasó el chat por una falla suya (0.24.1) y sigue respondiendo mientras nadie del equipo escribe o lo toma: el
+ * traspaso con la IA todavía en automático.
+ */
+export function aiKeepsAfterHandoff(c: Pick<ConversationSummary, 'ai_mode' | 'ai_hold'>): boolean {
+    return c.ai_hold === 'handoff' && c.ai_mode === 'auto';
+}
+
 /** Motivos del traspaso que tienen texto propio (los demás se leen como «necesita a una persona»). */
 const HANDOFF_REASONS = [
     'asked_for_person',
@@ -164,6 +172,9 @@ const HANDOFF_REASONS = [
     'keyword',
     'manual',
     'unverified_numbers',
+    // 0.24.1: la IA no pudo escribir una respuesta o el modelo no quiso responder (sigue atendiendo mientras tanto).
+    'empty_reply',
+    'refusal',
     'ai_unavailable',
     'window_closed',
     'rate_limit',
@@ -191,7 +202,7 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
     switch (e.kind) {
         case 'handoff':
             return e.actor.kind === 'ai'
-                ? { key: 'inbox.timeline.handoffAi', values: { reason: handoffReasonKey(e.data.reason) } }
+                ? { key: e.data.ai_keeps ? 'inbox.timeline.handoffAiKeeps' : 'inbox.timeline.handoffAi', values: { reason: handoffReasonKey(e.data.reason) } }
                 : { key: 'inbox.timeline.handoffUser', values: { name: who } };
         case 'ai_mode':
             if (e.data.reason === 'team') return { key: e.actor.kind === 'phone' ? 'inbox.timeline.pausedPhone' : 'inbox.timeline.paused', values: { name: who } };
