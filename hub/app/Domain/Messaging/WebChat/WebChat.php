@@ -267,7 +267,8 @@ final class WebChat
     public static function agent(Workspace $workspace, Conversation $conversation): array
     {
         $settings = AgentSettings::current($workspace->id);
-        $aiActive = $settings->enabled && $conversation->ai_mode === 'auto' && $conversation->ai_hold === null;
+        // Un traspaso por una falla de la IA (0.24.1) la deja respondiendo (`ai_mode` sigue en auto) hasta que alguien escriba.
+        $aiActive = $settings->enabled && $conversation->ai_mode === 'auto' && in_array($conversation->ai_hold, [null, 'handoff'], true);
         if (! $aiActive && $conversation->assignee_id !== null) {
             $name = self::firstName((string) User::query()->whereKey($conversation->assignee_id)->value('name'));
             if ($name !== '') {

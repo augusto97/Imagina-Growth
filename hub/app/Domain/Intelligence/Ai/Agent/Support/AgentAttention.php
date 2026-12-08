@@ -21,7 +21,9 @@ use Carbon\CarbonInterface;
  * - `person`: alguien del equipo eligió el modo de este chat; se respeta siempre.
  * - `team`: alguien del equipo escribió; la IA vuelve en `ai_resume_at` (horas sin que el equipo escriba) o al
  *   cerrarse el chat.
- * - `handoff`: la IA lo pasó a una persona; vuelve cuando alguien se lo devuelve o en el siguiente ciclo del chat.
+ * - `handoff`: la IA lo pasó a una persona; vuelve cuando alguien se lo devuelve o en el siguiente ciclo del chat. Si lo
+ *   pasó por una falla suya (0.24.1, `SalesAgent::OWN_FAILURES`), `ai_mode` sigue en `auto`: la IA responde lo que puede
+ *   mientras nadie del equipo escribe o toma el chat, y una segunda falla lo pasa del todo.
  * - `review` (0.22.0): una respuesta de un tema delicado espera la aprobación de una persona (`ai_review_turn_id`); la IA
  *   no responde en el chat hasta que se apruebe, se descarte o venza (`ResolveAgentReview`).
  *

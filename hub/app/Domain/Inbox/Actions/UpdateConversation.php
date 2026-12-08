@@ -131,14 +131,17 @@ final class UpdateConversation
      * @param  list<string>  $among  varios agentes (0.23.0): las personas entre las que asigna el agente que pasa el chat
      *                               (`handoff_assignees`); vacío = las reglas de la bandeja
      * @param  string|null  $agent  la clave del agente que lo pasa (0.23.0; va en el evento si no es el principal)
+     * @param  bool  $keepAi  la IA lo pasó por una falla suya y sigue respondiendo mientras nadie del equipo escribe o toma
+     *                        el chat (0.24.1, `SalesAgent::OWN_FAILURES`): `ai_mode` no cambia y el evento lleva `ai_keeps`
      */
-    public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null, array $among = [], ?string $agent = null): Conversation
+    public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null, array $among = [], ?string $agent = null, bool $keepAi = false): Conversation
     {
         $reason = mb_substr($reason, 0, 64);
         $summary = $summary !== null && trim($summary) !== '' ? mb_substr(trim($summary), 0, 600) : null;
-        $c->forceFill(['ai_mode' => 'off', 'ai_hold' => 'handoff', 'ai_resume_at' => null, 'handoff_reason' => $reason, 'handoff_summary' => $summary,
+        $c->forceFill(['ai_mode' => $keepAi ? $c->ai_mode : 'off', 'ai_hold' => 'handoff', 'ai_resume_at' => null, 'handoff_reason' => $reason, 'handoff_summary' => $summary,
             'status' => 'open', 'awaiting_since' => $c->awaiting_since ?? now()])->save();
-        ConversationEvent::record($c->workspace_id, $c->id, 'handoff', $actor, ['reason' => $reason] + ($agent !== null && $agent !== 'main' ? ['agent' => $agent] : []));
+        ConversationEvent::record($c->workspace_id, $c->id, 'handoff', $actor, ['reason' => $reason] + ($agent !== null && $agent !== 'main' ? ['agent' => $agent] : [])
+            + ($keepAi ? ['ai_keeps' => true] : []));
         if ($summary !== null) {
             ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $actor === 'ai' ? null : $actor, 'body' => $summary]);
         }
@@ -228,6 +231,7 @@ final class UpdateConversation
             'qualified_owner', 'qualified_seller' => __('el cliente ya está calificado'),
             'action_failed' => __('no se pudo completar un cambio que el cliente confirmó'),
             'review_timeout' => __('nadie revisó a tiempo una respuesta delicada'),
+            'unverified_numbers' => __('la IA no pudo confirmar un precio o una cifra'),
             default => __('necesita a una persona'),
         };
     }

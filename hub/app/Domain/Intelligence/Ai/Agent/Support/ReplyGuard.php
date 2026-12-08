@@ -46,13 +46,15 @@ final class ReplyGuard
      * @param  list<array{name: string, input: array<string, mixed>, output: array<string, mixed>|null, error: string|null}>  $toolCalls
      * @param  array<string, string>  $policies  la ficha del negocio (`AgentSettings::profileTexts`)
      * @param  list<string>  $customerTexts
+     * @param  list<string>  $said  lo que el negocio ya le escribió en el chat (la IA y el equipo; 0.24.1)
      * @return array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int}
      */
-    public function check(string $reply, array $toolCalls, array $policies, array $customerTexts): array
+    public function check(string $reply, array $toolCalls, array $policies, array $customerTexts, array $said = []): array
     {
         $facts = array_values(array_filter(array_map(fn (array $c) => $c['output'], $toolCalls)));
         $facts[] = ['policies' => $policies];
         $facts[] = ['customer' => $this->customerNumbers($customerTexts)];
+        $facts[] = ['said' => $said];
         $validation = $this->numbers->validate($reply, $facts);
 
         // Una acción propia que consultó el sistema del negocio (0.22.0, `action_<key>`) también es una consulta en vivo.
@@ -60,12 +62,12 @@ final class ReplyGuard
             && $c['error'] === null && ($c['output']['found'] ?? $c['output']['ok'] ?? true) !== false);
         // Si todas las cifras son de la ficha (p. ej. «el envío cuesta $12.000») o de lo que encontró la biblioteca en
         // este turno («la limpieza cuesta desde $80.000»), no es un precio de producto que haya que consultar en vivo.
-        // Lo mismo con un procedimiento que abrió (0.17.0): sus cifras las fijó el negocio.
+        // Lo mismo con un procedimiento que abrió (0.17.0): sus cifras las fijó el negocio. Y con lo que ya se le dijo en
+        // el chat (0.24.1): repetir el precio que ya le dio no es un precio nuevo.
         $knowledge = array_values(array_filter(array_map(fn (array $c) => in_array($c['name'], ['search_knowledge', 'open_procedure'], true) && $c['error'] === null
             && ($c['output']['found'] ?? false) === true ? $c['output'] : null, $toolCalls)));
-        $onlyPolicyNumbers = $this->numbers->validate($reply, [$policies])->ok()
-            || ($knowledge !== [] && $this->numbers->validate($reply, [$policies, ...$knowledge])->ok());
-        $claimsPrice = ! $onlyPolicyNumbers && (preg_match(self::MONEY, $reply) === 1 || preg_match(self::PRICE_WORDS, $reply) === 1);
+        $onlyKnownNumbers = $this->numbers->validate($reply, [$policies, ['said' => $said], ...$knowledge])->ok();
+        $claimsPrice = ! $onlyKnownNumbers && (preg_match(self::MONEY, $reply) === 1 || preg_match(self::PRICE_WORDS, $reply) === 1);
         $claimsStock = preg_match(self::STOCK_WORDS, $reply) === 1;
         $needsLookup = ($claimsPrice || $claimsStock) && ! $lookedUp;
 

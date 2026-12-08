@@ -379,11 +379,13 @@ describe('el agente con su base de conocimiento', function () {
 
     it('una cifra que no está en la ficha ni en lo que encontró no sale', function () {
         kbSource($this, ['kind' => 'faq', 'question' => '¿Tienen parqueadero?', 'body' => 'Sí, parqueadero gratis en la sede norte.']);
-        FakeAiGateway::install()->callTool('search_knowledge', ['query' => 'masaje precio'])->reply('El masaje cuesta $120.000.')->reply('El masaje cuesta $120.000.');
+        FakeAiGateway::install()->callTool('search_knowledge', ['query' => 'masaje precio'])->reply('El masaje cuesta $120.000.')->reply('El masaje cuesta $120.000.')
+            ->reply('El masaje cuesta $120.000.');
         $turn = ($this->turn)('¿Cuánto cuesta el masaje?');
 
+        // 0.24.1: la corrección, y después una última vez sin la cifra.
         expect($turn->status)->toBe('handoff')->and($turn->handoff_reason)->toBe('unverified_numbers')
-            ->and($turn->validation['attempts'])->toHaveCount(2)->and($turn->validation['attempts'][0]['unknown'])->toBe(['$120.000']);
+            ->and($turn->validation['attempts'])->toHaveCount(3)->and($turn->validation['attempts'][0]['unknown'])->toBe(['$120.000']);
     });
 
     it('si no encuentra, dice que no sabe y la pregunta queda sin responder (sin datos personales y sumando repetidas)', function () {

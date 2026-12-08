@@ -3,6 +3,7 @@
 use App\Domain\Commerce\Models\Cart;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\InboxPresence;
+use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Models\ConversationEvent;
@@ -12,6 +13,7 @@ use App\Domain\Intelligence\Ai\Agent\Console\AgentEvalCommand;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -97,22 +99,24 @@ it('pregunta el precio: consulta la tienda en vivo y responde con la cifra de la
     expect($ai->requests[0]['request']->system)->toContain('Nunca inventes precios')->not->toContain('Ana');
 });
 
-it('si inventa un precio se corrige una vez; si insiste, pasa a un humano sin enviar la cifra', function () {
+it('si inventa un precio se corrige una vez y después sin la cifra; si insiste, pide ayuda sin enviar la cifra', function () {
     FakeAiGateway::install()->callTool('get_product', ['product_id' => '88', 'search' => null])->reply('Cuesta $99.000.')
-        ->reply('Te queda en $95.000 con envío.');
+        ->reply('Te queda en $95.000 con envío.')->reply('Te queda en $97.000.');
     $turn = agentRun($this, '¿Precio de la pintura azul?');
 
     expect($turn->status)->toBe('handoff')->and($turn->handoff_reason)->toBe('unverified_numbers')
         ->and($turn->validation['attempts'][0]['unknown'])->toBe(['$99.000'])
+        ->and($turn->validation['attempts'])->toHaveCount(3)
         ->and($this->dispatcher->dispatched)->toHaveCount(1)
-        ->and($this->dispatcher->dispatched[0]->context['text'])->not->toContain('95.000')
-        ->and($this->conversation->fresh()->ai_mode)->toBe('off')
+        ->and($this->dispatcher->dispatched[0]->context['text'])->not->toContain('95.000')->not->toContain('97.000')
+        // 0.24.1: una falla suya no apaga la IA en el chat (sigue respondiendo hasta que alguien lo toma).
+        ->and($this->conversation->fresh()->ai_mode)->toBe('auto')->and($this->conversation->fresh()->ai_hold)->toBe('handoff')
         ->and($this->conversation->fresh()->handoff_reason)->toBe('unverified_numbers')
         ->and(DB::table('conversation_events')->where('conversation_id', $this->conversation->id)->where('kind', 'handoff')->count())->toBe(1);
 });
 
 it('un precio o stock sin consulta en vivo se bloquea, aunque la cifra salga de la búsqueda', function () {
-    FakeAiGateway::install()->reply('Sí, hay 12 unidades disponibles.')->reply('Quedan 12 unidades.');
+    FakeAiGateway::install()->reply('Sí, hay 12 unidades disponibles.')->reply('Quedan 12 unidades.')->reply('Hay 12 unidades.');
     $turn = agentRun($this, '¿Hay pintura azul? quiero 12');
 
     expect($turn->status)->toBe('handoff')->and($turn->validation['attempts'][0]['needs_lookup'])->toBeTrue()
@@ -341,4 +345,114 @@ it('la evaluación con el modelo real se corre con el doble y falla si una respu
 
     $fake = FakeAiGateway::install()->reply('Cuesta $77.000.')->reply('Cuesta $77.000.');
     $this->artisan('igr:agent:eval', ['--workspace' => $this->ws->publicId()])->assertFailed();
+});
+
+/** Lo que ya se habló en el chat antes del mensaje que se atiende: la pregunta de la persona y la respuesta del negocio. */
+function agentSaid($test, string $text, string $asked = '¿Cuánto vale?'): void
+{
+    ($test->in)(function () use ($test, $text, $asked) {
+        agentInbound($test, $asked)->forceFill(['created_at' => now()->subMinutes(6)])->save();
+        $out = Message::query()->create([
+            'workspace_id' => $test->ws->id, 'contact_id' => $test->contact->id, 'channel_account_id' => $test->account->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud',
+            'direction' => 'out', 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'sent', 'payload' => ['type' => 'text', 'text' => $text], 'conversation_id' => $test->conversation->id,
+        ]);
+        $out->forceFill(['created_at' => now()->subMinutes(5)])->save();
+    });
+}
+
+/*
+ * 0.24.1: la IA no pasa el chat sin necesidad y no se queda muda. El caso que lo pidió: la IA ya había dado un precio
+ * ($21.500); la persona dijo que pagaría por Nequi; la IA lo repitió sin volver a consultar, la revisión no lo aceptó,
+ * pasó el chat «porque no pudo confirmar una cifra» y no volvió a responder lo que siguió preguntando.
+ */
+it('repite el precio que ya le dio en el chat sin consultar otra vez y sin pasar el chat (0.24.1)', function () {
+    agentSaid($this, 'El plugin queda en $21.500. ¿Para qué tipo de página lo necesitas?');
+    FakeAiGateway::install()->reply('¡Listo! Son $21.500 y puedes pagar por Nequi.');
+    $turn = agentRun($this, 'te pagaria creo que por nequi');
+
+    expect($turn->status)->toBe('replied')->and($turn->validation['attempts'])->toHaveCount(1)
+        ->and($turn->validation['attempts'][0]['ok'])->toBeTrue()->and($turn->validation['attempts'][0]['needs_lookup'])->toBeFalse()
+        ->and($this->dispatcher->dispatched)->toHaveCount(1)->and($this->dispatcher->dispatched[0]->context['text'])->toContain('$21.500')
+        ->and($this->conversation->fresh()->ai_hold)->toBeNull();
+});
+
+it('lo ya dicho no reemplaza la consulta del stock ni respalda una cifra nueva (0.24.1)', function () {
+    agentSaid($this, 'Hace un rato había 12 unidades de la pintura azul a $141.000.');
+    FakeAiGateway::install()->reply('Sí, quedan 12 unidades.');
+    $stock = agentRun($this, '¿Todavía hay?');
+    FakeAiGateway::install()->reply('Te queda en $139.000.');
+    $price = agentRun($this, '¿Y con descuento?');
+
+    expect($stock->validation['attempts'][0]['needs_lookup'])->toBeTrue()
+        ->and($price->validation['attempts'][0]['unknown'])->toBe(['$139.000']);
+});
+
+it('si la corrección también trae cifras sin respaldo, responde sin ellas en lugar de pasar el chat (0.24.1)', function () {
+    $ai = FakeAiGateway::install()->reply('Cuesta $99.000.')->reply('Te queda en $95.000 con envío.')
+        ->reply('Ese precio no lo tengo a la mano en este momento. ¿Te cuento cómo puedes pagar?');
+    $turn = agentRun($this, '¿Precio de la pintura azul?');
+    $last = $ai->requests[2]['request']->messages[count($ai->requests[2]['request']->messages) - 1];
+
+    expect($turn->status)->toBe('replied')->and($turn->validation['ok'])->toBeTrue()
+        ->and($turn->validation['attempts'])->toHaveCount(3)->and($turn->validation['attempts'][2]['without_numbers'])->toBeTrue()
+        ->and($last['content'])->toContain('$95.000')->toContain('sin ellas')
+        ->and($this->dispatcher->dispatched)->toHaveCount(1)
+        ->and($this->dispatcher->dispatched[0]->context['text'])->toContain('no lo tengo a la mano')->not->toContain('95.000')
+        ->and($this->conversation->fresh()->ai_hold)->toBeNull();
+});
+
+it('si no logra responder sin la cifra, pide ayuda y sigue atendiendo hasta que alguien del equipo escribe (0.24.1)', function () {
+    FakeAiGateway::install()->reply('Cuesta $99.000.')->reply('Te queda en $95.000.')->reply('Son $97.000.');
+    $turn = agentRun($this, '¿Precio de la pintura azul?');
+    $chat = $this->conversation->fresh();
+    $event = ($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $chat->id)->where('kind', 'handoff')->sole());
+
+    expect($turn->status)->toBe('handoff')->and($turn->handoff_reason)->toBe('unverified_numbers')
+        ->and($chat->ai_hold)->toBe('handoff')->and($chat->ai_mode)->toBe('auto')->and($chat->handoff_reason)->toBe('unverified_numbers')
+        ->and($event->data['ai_keeps'])->toBeTrue()
+        ->and($this->dispatcher->dispatched)->toHaveCount(1)
+        ->and($this->dispatcher->dispatched[0]->context['text'])->toContain('Mientras tanto, sigo aquí')->not->toContain('97.000')
+        ->and(($this->in)(fn () => AgentAttention::delay($chat, AgentSettings::current($this->ws->id), $this->ws)))->not->toBeNull();
+
+    // La persona pregunta otra cosa que la IA sí puede responder: responde.
+    FakeAiGateway::install()->reply('Sí, puedes pagar por Nequi.');
+    $next = agentRun($this, '¿Puedo pagar por nequi?');
+    expect($next->status)->toBe('replied')->and($this->dispatcher->dispatched)->toHaveCount(2)
+        ->and($this->conversation->fresh()->ai_hold)->toBe('handoff');
+
+    // Vuelve a fallar en el mismo traspaso: ahora sí lo pasa del todo y se apaga en el chat.
+    FakeAiGateway::install()->reply('El envío vale $9.000.')->reply('El envío vale $8.000.')->reply('El envío vale $7.000.');
+    $third = agentRun($this, '¿Y el envío a Cali?');
+    expect($third->status)->toBe('handoff')->and($this->conversation->fresh()->ai_mode)->toBe('off')
+        ->and($this->dispatcher->dispatched)->toHaveCount(3)
+        ->and($this->dispatcher->dispatched[2]->context['text'])->toContain('Te comunico con una persona');
+});
+
+it('tras pedir ayuda, cuando alguien del equipo escribe la IA se pausa; una respuesta vacía también pide ayuda sin apagarla (0.24.1)', function () {
+    FakeAiGateway::install()->reply('');
+    $turn = agentRun($this, 'Hola, ¿qué tal?');
+    $chat = $this->conversation->fresh();
+    expect($turn->handoff_reason)->toBe('empty_reply')->and($chat->ai_hold)->toBe('handoff')->and($chat->ai_mode)->toBe('auto');
+
+    ($this->in)(fn () => app(UpdateConversation::class)->pauseForTeam($chat, $this->owner->id));
+    $chat = $this->conversation->fresh();
+    expect($chat->ai_hold)->toBe('team')->and($chat->ai_mode)->toBe('off');
+
+    agentInbound($this, '¿Siguen ahí?');
+    expect(($this->in)(fn () => AgentTurn::query()->count()))->toBe(1);
+});
+
+it('después de pedir ayuda, si la persona pide hablar con alguien, la IA se apaga en el chat (0.24.1)', function () {
+    FakeAiGateway::install()->refuse();
+    $first = agentRun($this, 'Hola');
+    expect($first->handoff_reason)->toBe('refusal')->and($this->conversation->fresh()->ai_mode)->toBe('auto');
+
+    FakeAiGateway::install()->callTool('handoff_to_human', ['reason' => 'asked_for_person', 'summary' => 'Quiere hablar con un asesor.'])
+        ->reply('Claro, ya te comunico con alguien del equipo.');
+    $turn = agentRun($this, 'Quiero hablar con un asesor');
+    $chat = $this->conversation->fresh();
+
+    expect($turn->status)->toBe('handoff')->and($turn->handoff_reason)->toBe('asked_for_person')
+        ->and($chat->ai_mode)->toBe('off')->and($chat->ai_hold)->toBe('handoff')
+        ->and($this->dispatcher->dispatched[1]->context['text'])->toBe('Claro, ya te comunico con alguien del equipo.');
 });

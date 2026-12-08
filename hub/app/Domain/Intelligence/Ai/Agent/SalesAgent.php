@@ -120,6 +120,12 @@ final class SalesAgent implements ConversationAgent
 
     private const HISTORY = 30;
 
+    /**
+     * Fallas de la IA en una respuesta (0.24.1): pasa el chat, pero sigue respondiendo lo que puede mientras nadie del
+     * equipo lo atiende (`handoff`).
+     */
+    public const OWN_FAILURES = ['unverified_numbers', 'empty_reply', 'refusal'];
+
     /** Lo que responde el modelo cuando no hace falta el seguimiento. */
     public const SKIP = 'OMITIR';
 
@@ -359,6 +365,9 @@ final class SalesAgent implements ConversationAgent
             $customerTexts = [...$customerTexts, ...$run->memory['facts']];
         }
         $run->customerTexts = $customerTexts;
+        // Lo que el negocio ya le dijo en este chat (0.24.1: la IA, que pasó esta misma revisión, y el equipo): repetir esas
+        // cifras, como el precio que ya le dio, no es inventarlas.
+        $said = array_values(array_map(fn (array $m) => (string) $m['content'], array_filter($history, fn (array $m) => $m['role'] === 'assistant')));
 
         // Escucha y ve (0.16.0): mandó una nota de voz, una foto o un PDF que no se pudo entender y nada más: le pide que lo
         // escriba o pasa el chat (`handoff_rules.unreadable_media`), sin gastar una llamada al modelo.
@@ -426,7 +435,7 @@ final class SalesAgent implements ConversationAgent
                 'chat_instructions' => implode("\n", $run->chatInstructions), 'shared_media' => implode("\n", $run->mediaFacts),
                 // Lo que devolvieron las acciones propias de este chat en las últimas 24 h (0.22.0).
                 'actions' => RecentActions::facts($run)];
-            $check = $this->guard->check($reply, [...$prior, ...$calls], $facts, $customerTexts);
+            $check = $this->guard->check($reply, [...$prior, ...$calls], $facts, $customerTexts, $said);
             $style = self::styleIssues($reply, $maxChars, $history);
             $claims = $run->hasReceipt && PaymentClaims::confirms($reply);
             $attempts = [$check + ['style' => $style] + ($claims ? ['payment_claim' => true] : [])];
@@ -441,13 +450,26 @@ final class SalesAgent implements ConversationAgent
                 $calls = [...$calls, ...$retry->toolCalls];
                 $usage = self::add($usage, $retry);
                 $retried = ReplyStyle::format(trim($retry->text), $channel);
-                $retriedCheck = $this->guard->check($retried, [...$prior, ...$calls], $facts, $customerTexts);
+                $retriedCheck = $this->guard->check($retried, [...$prior, ...$calls], $facts, $customerTexts, $said);
                 $retriedStyle = self::styleIssues($retried, $maxChars, $history);
                 // Si la reescritura sale vacía o con cifras sin respaldo y la primera estaba bien de cifras, queda la primera.
                 if ($retried !== '' && ($retriedCheck['ok'] || ! $check['ok'])) {
                     [$result, $reply, $check, $style] = [$retry, $retried, $retriedCheck, $retriedStyle];
                 }
                 $attempts[] = $retriedCheck + ['style' => $retriedStyle];
+            }
+            // Antes de pasar el chat por una cifra (0.24.1): una última vez, que responda sin ella. Una cifra que no puede
+            // respaldar no es motivo para dejar sin respuesta lo demás que dijo la persona. En automático y en «Pruébalo».
+            if (! $check['ok'] && ($mode === 'auto' || $run->isTest) && ! $followUp && $run->handoffReason === null && ! $result->refused() && $reply !== '') {
+                $final = $this->ai->withTools($request->followUp($reply, self::withoutNumbers($check)), $tools, $steps);
+                $calls = [...$calls, ...$final->toolCalls];
+                $usage = self::add($usage, $final);
+                $bare = ReplyStyle::format(trim($final->text), $channel);
+                $bareCheck = $this->guard->check($bare, [...$prior, ...$calls], $facts, $customerTexts, $said);
+                if ($bare !== '' && $bareCheck['ok']) {
+                    [$result, $reply, $check, $style] = [$final, $bare, $bareCheck, self::styleIssues($bare, $maxChars, $history)];
+                }
+                $attempts[] = $bareCheck + ['without_numbers' => true];
             }
             // Nunca un pago dado por bueno: si la corrección también lo confirma, sale el texto fijo.
             if ($run->hasReceipt && $reply !== '' && PaymentClaims::confirms($reply)) {
@@ -699,9 +721,28 @@ final class SalesAgent implements ConversationAgent
     }
 
     /**
+     * La última corrección de las cifras (0.24.1): sin lo que no puede respaldar, que responda lo demás.
+     *
+     * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int}  $check
+     */
+    private static function withoutNumbers(array $check): string
+    {
+        $what = $check['unknown'] !== []
+            ? 'Estas cifras siguen sin respaldo: '.implode(', ', $check['unknown']).'. Escribe la respuesta otra vez sin ellas'
+            : 'Sigues dando un precio o una disponibilidad sin consultarlo. Escribe la respuesta otra vez sin precios ni cantidades que no hayas consultado';
+
+        return $what.': responde lo demás que dijo la persona y, si te pidió ese dato y no lo encuentras con tus herramientas, díselo con naturalidad, sin inventarlo ni calcularlo.';
+    }
+
+    /**
      * Pasa a una persona: primero la despedida de la IA (la que escribió el modelo, o una frase fija) y después el
      * traspaso de la bandeja (`UpdateConversation::handoff`): la IA se apaga en el chat, queda el motivo y el resumen para
      * el equipo, se asigna y se avisa.
+     *
+     * Por una falla suya (0.24.1, `OWN_FAILURES`: una cifra que no pudo respaldar, una respuesta vacía o un rechazo del
+     * modelo) en automático, la IA no se apaga: avisa y asigna igual, pero sigue respondiendo lo que puede mientras nadie
+     * del equipo escribe o toma el chat (`UpdateConversation::pauseForTeam`). Si vuelve a fallar en ese mismo traspaso,
+     * lo pasa del todo.
      */
     private function handoff(AgentRun $run, AgentTurn $turn, string $mode, string $reason, ?string $closing = null): string
     {
@@ -714,13 +755,18 @@ final class SalesAgent implements ConversationAgent
 
             return 'handoff';
         }
+        $keepAi = $mode === 'auto' && in_array($reason, self::OWN_FAILURES, true) && $run->conversation->ai_hold !== 'handoff';
         $open = self::windowOpen($run->conversation);
         if ($mode === 'auto' && $open && ! in_array($reason, ['optout', 'rate_limit', 'window_closed'], true)) {
-            $this->send($run, $turn, $closing ?? __('Te comunico con una persona de nuestro equipo; en breve te responde.'), ':handoff');
+            $this->send($run, $turn, $closing ?? match (true) {
+                $keepAi && $reason === 'unverified_numbers' => __('Déjame confirmar ese dato con una persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.'),
+                $keepAi => __('Déjame revisarlo con una persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.'),
+                default => __('Te comunico con una persona de nuestro equipo; en breve te responde.'),
+            }, ':handoff');
         }
         // Varios agentes (0.23.0): asigna entre las personas del agente que pasa el chat y lo dice en el evento.
         $this->update->handoff($run->conversation, $reason, 'ai', $run->handoffSummary, array_values(array_map('strval', (array) ($run->agent->handoff_assignees ?? []))),
-            $run->multiAgent ? $run->agentKey() : null);
+            $run->multiAgent ? $run->agentKey() : null, $keepAi);
 
         return 'handoff';
     }
