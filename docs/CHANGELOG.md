@@ -1,5 +1,33 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-08 — Versión 0.24.1: la IA no pasa el chat sin necesidad y no se queda muda
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide
+ajustes nuevos.
+
+El caso: la IA ya le había dado un precio a la persona ($21.500). Cuando la persona dijo que pagaría por Nequi, la IA
+repitió ese precio sin volver a consultarlo; la revisión de cifras no lo aceptó, la IA pasó el chat a una persona («no
+pudo confirmar un precio o una cifra») y no volvió a responder lo que la persona siguió preguntando, aunque podía.
+
+Qué cambia (inteligencia.md §6.7, modulos.md M11):
+- **Lo que ya se dijo en el chat cuenta.** Las cifras que el negocio ya le escribió a la persona en ese chat (las de la
+  IA, que pasaron la misma revisión, y las del equipo) valen como datos, y repetir un precio ya dicho no exige otra
+  consulta a la tienda. Una cifra nueva sigue necesitando su fuente, y el stock, su consulta.
+- **Antes de pasar el chat por una cifra, responde sin ella.** Si después de la corrección la cifra sigue sin respaldo,
+  la IA escribe una vez más sin esa cifra: responde lo demás y, si le pidieron ese dato y no lo encuentra, lo dice con
+  naturalidad. Así no deja sin respuesta lo demás que le preguntaron.
+- **Si aun así pasa el chat por una falla suya, pide ayuda y sigue atendiendo.** Cuando no pudo respaldar una cifra, no
+  logró escribir una respuesta o el modelo no quiso responder, el chat pasa a tu equipo como siempre (motivo, nota,
+  asignación y aviso; queda en «Necesitan a una persona»), pero a la persona le dice «Déjame confirmar ese dato con una
+  persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.» y **sigue respondiendo
+  lo que puede** hasta que alguien de tu equipo escribe o toma el chat. Si vuelve a fallar en ese mismo traspaso, lo
+  pasa del todo y se apaga en el chat.
+- Cuando la persona pide hablar con alguien, lo piden tus reglas, la IA no está disponible o el envío falla, la IA se
+  sigue apagando en el chat como antes.
+- En la bandeja, la barra de la IA y la historia del chat lo dicen: «La IA pidió ayuda a tu equipo: … Sigue respondiendo
+  mientras alguien lo toma». Los motivos «la IA no logró escribir una respuesta» y «la IA no quiso responder ese
+  mensaje» tienen texto propio, y el aviso del traspaso por una cifra dice el motivo.
+
 ## 2026-12-07 — Versión 0.24.0: el agente ordena el chat
 
 Se instala con el botón de actualizar. Trae una migración (`2026_12_20_100100`: los campos del contacto que llena la

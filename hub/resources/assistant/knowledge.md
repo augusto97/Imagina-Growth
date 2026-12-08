@@ -92,7 +92,9 @@ saber dónde quedó cada cosa.
   que no puede resolver). Cuando el cliente concreta algo (decide comprar, deja los datos del pedido, pide que lo
   llamen), en «Cómo atiende» → «Avisos y traspasos» eliges: «Te avisa y sigue atendiendo» (de fábrica: deja una nota
   con el resumen y te avisa), «Te pasa el chat» o «Sigue sola, sin avisarte». En cada chat de la bandeja, una barra dice qué hace la IA ahí, con «Tomar el chat» y «Devolver a
-  la IA»; la vista «Necesitan a una persona» junta los chats que te pasó.
+  la IA»; la vista «Necesitan a una persona» junta los chats que te pasó. Si te pasa un chat por una falla suya (no pudo
+  confirmar una cifra, por ejemplo), te pide ayuda y sigue respondiendo lo que puede hasta que alguien de tu equipo
+  escribe o toma el chat.
   El agente lee todo lo que el cliente escribe seguido antes de responder y no vuelve a preguntar lo que ya le
   dijeron. Recuerda a cada persona (qué necesita, qué ya respondió, lo pendiente) también en otra conversación; en el
   perfil del chat, «Lo que recuerda la IA» lo muestra y se puede olvidar. Aprende de tu equipo: cuando alguien cambia
