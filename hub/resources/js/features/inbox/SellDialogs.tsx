@@ -1,4 +1,4 @@
-import { Minus, Plus, Search } from 'lucide-react';
+import { ChevronDown, Minus, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -10,9 +10,10 @@ import { useDebounced } from '@/hooks/useDebounced';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
-import { useInboxProducts, useInboxTemplates } from './api';
+import { useInboxProducts, useInboxTemplates, useProductOptions } from './api';
+import { cartPayload, changeLine, lineKey, productQty, type SellCart } from './sellCart';
 import { TemplateAsTextNote } from '@/features/channels/CapabilityNotes';
-import type { ConversationAccount, InboxProduct, SendBody } from './types';
+import type { ConversationAccount, InboxProduct, InboxProductOption, SendBody } from './types';
 
 interface DialogProps {
     open: boolean;
@@ -96,21 +97,18 @@ export function TemplateDialog({ open, onOpenChange, onSend, busy, initialId, ac
 }
 
 /** Buscar productos y enviar la ficha (precio y stock en vivo), un carrito listo o un enlace de pago. */
-export function ProductDialog({ open, onOpenChange, onSend, busy }: DialogProps) {
+export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId }: DialogProps & { conversationId: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [search, setSearch] = useState('');
     const q = useDebounced(search, 300);
     const products = useInboxProducts(workspace.id, q, open);
-    const [cart, setCart] = useState<Record<string, { p: InboxProduct; qty: number }>>({});
-    const items = Object.values(cart);
-    const add = (p: InboxProduct, delta: number) =>
-        setCart((c) => {
-            const qty = (c[p.id]?.qty ?? 0) + delta;
-            const rest = Object.fromEntries(Object.entries(c).filter(([key]) => key !== p.id));
-            return qty <= 0 ? rest : { ...rest, [p.id]: { p, qty: Math.min(99, qty) } };
-        });
-    const payload = items.map((i) => ({ product_id: i.p.id, qty: i.qty }));
+    const [cart, setCart] = useState<SellCart>({});
+    // El producto con opciones que está abierto para elegir la suya (0.24.2).
+    const [choosing, setChoosing] = useState<string | null>(null);
+    const lines = Object.values(cart);
+    const add = (p: InboxProduct, option: InboxProductOption | null, delta: number) => setCart((c) => changeLine(c, p, option, delta));
+    const payload = cartPayload(cart);
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -129,64 +127,64 @@ export function ProductDialog({ open, onOpenChange, onSend, busy }: DialogProps)
                         onChange={(e) => setSearch(e.target.value)}
                     />
                 </div>
-                <ul className="igr:max-h-64 igr:space-y-1 igr:overflow-y-auto" aria-label={t('inbox.product.results')}>
+                <ul className="igr:max-h-72 igr:space-y-1 igr:overflow-y-auto" aria-label={t('inbox.product.results')}>
                     {(products.data?.data ?? []).map((p) => (
-                        <li key={p.id} className={cn('igr:flex igr:items-center igr:gap-2 igr:rounded-md igr:border igr:p-2', !p.in_stock && 'igr:bg-muted/40')}>
-                            {p.image ? (
-                                <img src={p.image} alt="" className="igr:size-10 igr:rounded igr:object-cover" loading="lazy" />
-                            ) : (
-                                <div className="igr:size-10 igr:rounded igr:bg-muted" aria-hidden />
-                            )}
-                            <div className="igr:min-w-0 igr:flex-1">
-                                <p className="igr:truncate igr:text-[13px] igr:font-medium">{p.name}</p>
-                                <p className="igr:text-xs igr:text-muted-foreground">
-                                    {p.price !== null ? formatMoney(p.price, p.currency ?? workspace.currency, workspace.locale) : '—'}
-                                    {!p.in_stock ? (
-                                        <Badge variant="warning" className="igr:ml-1.5">
-                                            {t('inbox.product.outOfStock')}
-                                        </Badge>
-                                    ) : null}
-                                </p>
-                            </div>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                loading={busy}
-                                onClick={() =>
-                                    onSend({
-                                        type: 'product',
-                                        product_id: p.id,
-                                    })
-                                }
-                            >
-                                {t('inbox.product.sendCard')}
-                            </Button>
-                            <div className="igr:flex igr:items-center igr:gap-1">
+                        <li key={p.id} className={cn('igr:rounded-md igr:border igr:p-2', !p.in_stock && 'igr:bg-muted/40')}>
+                            <div className="igr:flex igr:items-center igr:gap-2">
+                                {p.image ? (
+                                    <img src={p.image} alt="" className="igr:size-10 igr:rounded igr:object-cover" loading="lazy" />
+                                ) : (
+                                    <div className="igr:size-10 igr:rounded igr:bg-muted" aria-hidden />
+                                )}
+                                <div className="igr:min-w-0 igr:flex-1">
+                                    <p className="igr:truncate igr:text-[13px] igr:font-medium">{p.name}</p>
+                                    <p className="igr:text-xs igr:text-muted-foreground">
+                                        {p.price !== null ? formatMoney(p.price, p.currency ?? workspace.currency, workspace.locale) : '—'}
+                                        {!p.in_stock ? (
+                                            <Badge variant="warning" className="igr:ml-1.5">
+                                                {t('inbox.product.outOfStock')}
+                                            </Badge>
+                                        ) : null}
+                                    </p>
+                                </div>
                                 <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    aria-label={t('inbox.product.less', {
-                                        name: p.name,
-                                    })}
-                                    onClick={() => add(p, -1)}
-                                    disabled={!cart[p.id]}
+                                    size="sm"
+                                    variant="outline"
+                                    loading={busy}
+                                    onClick={() =>
+                                        onSend({
+                                            type: 'product',
+                                            product_id: p.id,
+                                        })
+                                    }
                                 >
-                                    <Minus aria-hidden />
+                                    {t('inbox.product.sendCard')}
                                 </Button>
-                                <span className="igr:w-4 igr:text-center igr:text-xs igr:tabular-nums">{cart[p.id]?.qty ?? 0}</span>
-                                <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    aria-label={t('inbox.product.more', {
-                                        name: p.name,
-                                    })}
-                                    onClick={() => add(p, 1)}
-                                    disabled={!p.in_stock}
-                                    title={!p.in_stock ? t('inbox.product.outOfStockHelp') : undefined}
-                                >
-                                    <Plus aria-hidden />
-                                </Button>
+                                {p.variable ? (
+                                    <Button
+                                        size="sm"
+                                        variant={choosing === p.id ? 'secondary' : 'ghost'}
+                                        aria-expanded={choosing === p.id}
+                                        onClick={() => setChoosing((x) => (x === p.id ? null : p.id))}
+                                        disabled={!p.in_stock}
+                                        title={!p.in_stock ? t('inbox.product.outOfStockHelp') : undefined}
+                                    >
+                                        {productQty(cart, p.id) > 0 ? t('inbox.product.optionsCount', { count: productQty(cart, p.id) }) : t('inbox.product.chooseOption')}
+                                        <ChevronDown aria-hidden className={cn('igr:transition-transform', choosing === p.id && 'igr:rotate-180')} />
+                                    </Button>
+                                ) : (
+                                    <QtyControls
+                                        name={p.name}
+                                        qty={cart[lineKey(p.id)]?.qty ?? 0}
+                                        onLess={() => add(p, null, -1)}
+                                        onMore={() => add(p, null, 1)}
+                                        canAdd={p.in_stock}
+                                    />
+                                )}
                             </div>
+                            {p.variable && choosing === p.id ? (
+                                <ProductOptions conversationId={conversationId} product={p} cart={cart} onChange={(option, delta) => add(p, option, delta)} />
+                            ) : null}
                         </li>
                     ))}
                     {products.data && products.data.data.length === 0 ? (
@@ -194,22 +192,96 @@ export function ProductDialog({ open, onOpenChange, onSend, busy }: DialogProps)
                     ) : null}
                 </ul>
                 <p className="igr:text-xs igr:text-muted-foreground">
-                    {items.length === 0
+                    {lines.length === 0
                         ? t('inbox.product.cartEmpty')
                         : t('inbox.product.cartCount', {
-                              count: items.reduce((n, i) => n + i.qty, 0),
+                              count: lines.reduce((n, l) => n + l.qty, 0),
                           })}
                 </p>
                 <DialogFooter>
-                    <Button variant="outline" disabled={items.length === 0} loading={busy} onClick={() => onSend({ type: 'payment_link', items: payload })}>
+                    <Button variant="outline" disabled={lines.length === 0} loading={busy} onClick={() => onSend({ type: 'payment_link', items: payload })}>
                         {t('inbox.product.sendPayment')}
                     </Button>
-                    <Button disabled={items.length === 0} loading={busy} onClick={() => onSend({ type: 'cart_link', items: payload })}>
+                    <Button disabled={lines.length === 0} loading={busy} onClick={() => onSend({ type: 'cart_link', items: payload })}>
                         {t('inbox.product.sendCart')}
                     </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** Quitar y agregar unidades de una línea del carrito. */
+function QtyControls({ name, qty, onLess, onMore, canAdd }: { name: string; qty: number; onLess: () => void; onMore: () => void; canAdd: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <div className="igr:flex igr:items-center igr:gap-1">
+            <Button size="icon" variant="ghost" aria-label={t('inbox.product.less', { name })} onClick={onLess} disabled={qty === 0}>
+                <Minus aria-hidden />
+            </Button>
+            <span className="igr:w-4 igr:text-center igr:text-xs igr:tabular-nums">{qty}</span>
+            <Button
+                size="icon"
+                variant="ghost"
+                aria-label={t('inbox.product.more', { name })}
+                onClick={onMore}
+                disabled={!canAdd}
+                title={!canAdd ? t('inbox.product.outOfStockHelp') : undefined}
+            >
+                <Plus aria-hidden />
+            </Button>
+        </div>
+    );
+}
+
+/** Las opciones de un producto variable, en vivo de la tienda, cada una con sus unidades (0.24.2). */
+function ProductOptions({
+    conversationId,
+    product,
+    cart,
+    onChange,
+}: {
+    conversationId: string;
+    product: InboxProduct;
+    cart: SellCart;
+    onChange: (option: InboxProductOption, delta: number) => void;
+}) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const options = useProductOptions(workspace.id, conversationId, product.id, true);
+    const list = options.data?.data ?? [];
+    return (
+        <div className="igr:mt-2 igr:space-y-1 igr:border-t igr:pt-2" role="group" aria-label={t('inbox.product.optionsOf', { name: product.name })}>
+            {options.isPending ? <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.product.optionsLoading')}</p> : null}
+            {options.isError ? (
+                <p className="igr:text-xs igr:text-destructive" role="alert">
+                    {options.error instanceof Error && options.error.message !== '' ? options.error.message : t('inbox.product.optionsError')}
+                </p>
+            ) : null}
+            {options.isSuccess && list.length === 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.product.noOptions')}</p> : null}
+            {list.map((o) => (
+                <div key={o.id} className="igr:flex igr:items-center igr:gap-2 igr:pl-12">
+                    <div className="igr:min-w-0 igr:flex-1">
+                        <p className="igr:truncate igr:text-xs igr:font-medium">{o.label}</p>
+                        <p className="igr:text-xs igr:text-muted-foreground">
+                            {o.price !== null ? formatMoney(o.price, product.currency ?? workspace.currency, workspace.locale) : '—'}
+                            {!o.in_stock ? (
+                                <Badge variant="warning" className="igr:ml-1.5">
+                                    {t('inbox.product.outOfStock')}
+                                </Badge>
+                            ) : null}
+                        </p>
+                    </div>
+                    <QtyControls
+                        name={`${product.name} (${o.label})`}
+                        qty={cart[lineKey(product.id, o.id)]?.qty ?? 0}
+                        onLess={() => onChange(o, -1)}
+                        onMore={() => onChange(o, 1)}
+                        canAdd={o.in_stock}
+                    />
+                </div>
+            ))}
+        </div>
     );
 }
 

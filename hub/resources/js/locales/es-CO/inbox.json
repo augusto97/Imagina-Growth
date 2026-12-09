@@ -305,7 +305,14 @@
             "cartCount_other": "{{count}} productos en el carrito",
             "sendCart": "Enviar carrito listo",
             "sendPayment": "Enviar enlace de pago",
-            "outOfStockHelp": "Agotado: no se puede agregar al carrito."
+            "outOfStockHelp": "Agotado: no se puede agregar al carrito.",
+            "chooseOption": "Elegir opción",
+            "optionsCount_one": "{{count}} elegido",
+            "optionsCount_other": "{{count}} elegidos",
+            "optionsOf": "Opciones de {{name}}",
+            "optionsLoading": "Buscando las opciones en la tienda…",
+            "optionsError": "La tienda no respondió. Intenta de nuevo en un momento.",
+            "noOptions": "Este producto no tiene opciones disponibles ahora."
         },
         "coupon": {
             "title": "Enviar un cupón",

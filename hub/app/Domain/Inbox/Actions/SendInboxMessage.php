@@ -30,6 +30,7 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Models\Template;
 use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
@@ -93,8 +94,8 @@ final class SendInboxMessage
             'text' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
             'template' => $this->template($input),
             'product' => [MessageKind::Service, null, [], $this->productText($conversation, (string) ($input['product_id'] ?? ''), $input['note'] ?? null)],
-            'cart_link' => [MessageKind::Service, null, [], $this->cartText($conversation, (array) ($input['items'] ?? []), $input['coupon'] ?? null)],
-            'payment_link' => [MessageKind::Service, null, [], $this->paymentText($conversation, (array) ($input['items'] ?? []))],
+            'cart_link' => [MessageKind::Service, null, [], $this->cartText($conversation, $this->withOptions($conversation, (array) ($input['items'] ?? [])), $input['coupon'] ?? null)],
+            'payment_link' => [MessageKind::Service, null, [], $this->paymentText($conversation, $this->withOptions($conversation, (array) ($input['items'] ?? [])))],
             'pending_payment' => [MessageKind::Service, null, [], $this->pendingPaymentText($conversation, (string) ($input['order_id'] ?? ''))],
             'coupon' => [MessageKind::Service, null, [], $this->couponText($conversation, $input)],
             'media' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
@@ -285,6 +286,89 @@ final class SendInboxMessage
         }
 
         return $product;
+    }
+
+    /**
+     * Las opciones (variaciones) de un producto variable, con precio y stock en vivo (0.24.2): las elige el equipo al
+     * armar el carrito en el chat.
+     *
+     * @return list<array{id: string, label: string, price: string|null, in_stock: bool}>
+     */
+    public function options(Conversation $conversation, string $productId): array
+    {
+        $out = [];
+        foreach ((array) ($this->lookup($conversation, $productId)['variations'] ?? []) as $v) {
+            $v = (array) $v;
+            $out[] = ['id' => (string) ($v['id'] ?? ''), 'label' => self::optionLabel($v), 'price' => is_numeric($v['price'] ?? null) ? (string) $v['price'] : null,
+                'in_stock' => ($v['stock_status'] ?? 'instock') !== 'outofstock'];
+        }
+
+        return array_values(array_filter($out, fn (array $o) => $o['id'] !== ''));
+    }
+
+    /**
+     * Un producto variable sin su opción no entra al carrito de la tienda (el enlace llevaba al inicio, 0.24.2): si solo
+     * una opción tiene stock, va esa; si hay varias, se pide elegirla. Solo pregunta a la tienda por los productos que el
+     * catálogo sincronizado tiene como variables; si la tienda no responde, el ítem sigue igual (el plugin 0.1.7 usa la
+     * opción por defecto o lleva a la página del producto).
+     *
+     * @param  array<mixed>  $items
+     * @return array<mixed>
+     */
+    private function withOptions(Conversation $conversation, array $items): array
+    {
+        $missing = [];
+        foreach ($items as $item) {
+            if (is_array($item) && is_scalar($item['product_id'] ?? null) && (string) ($item['variation_id'] ?? '') === '') {
+                $missing[] = (string) $item['product_id'];
+            }
+        }
+        $variable = $missing === [] ? [] : DB::table('products')->where('workspace_id', $conversation->workspace_id)->where('type', 'variable')
+            ->whereIn('external_id', array_unique($missing))->pluck('external_id')->map(fn ($id) => (string) $id)->all();
+        if ($variable === []) {
+            return $items;
+        }
+        try {
+            $data = $this->site->handle($this->siteFor($conversation), 'product.lookup', ['ids' => array_values(array_unique($variable)), 'limit' => 20], timeout: 8);
+        } catch (RuntimeException) {
+            return $items;
+        }
+        $live = [];
+        foreach ((array) ($data['products'] ?? []) as $p) {
+            $live[(string) (((array) $p)['id'] ?? '')] = (array) $p;
+        }
+        foreach ($items as $i => $item) {
+            $id = is_array($item) && is_scalar($item['product_id'] ?? null) ? (string) $item['product_id'] : '';
+            if (! in_array($id, $variable, true) || (string) ($item['variation_id'] ?? '') !== '' || ! isset($live[$id])) {
+                continue;
+            }
+            $available = array_values(array_filter((array) ($live[$id]['variations'] ?? []), fn ($v) => (((array) $v)['stock_status'] ?? 'instock') !== 'outofstock'));
+            if (count($available) === 1) {
+                $items[$i]['variation_id'] = (string) ((array) $available[0])['id'];
+            } elseif (count($available) > 1) {
+                throw new InvalidArgumentException(__('«:name» tiene opciones (:options): elige cuál quiere el cliente.', [
+                    'name' => (string) ($live[$id]['name'] ?? $id),
+                    'options' => implode(', ', array_slice(array_map(fn ($v) => self::optionLabel((array) $v), $available), 0, 4)),
+                ]));
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * «Licencia: 1 sitio · Color: Azul» de una variación de `product.lookup`.
+     *
+     * @param  array<mixed>  $variation
+     */
+    private static function optionLabel(array $variation): string
+    {
+        $parts = [];
+        foreach ((array) ($variation['attributes'] ?? []) as $name => $value) {
+            $parts[] = (string) $value === '' ? (string) $name : $name.': '.$value;
+        }
+
+        return $parts === [] ? '#'.(is_scalar($variation['id'] ?? null) ? (string) $variation['id'] : '') : implode(' · ', $parts);
     }
 
     /** @param array<mixed> $items */

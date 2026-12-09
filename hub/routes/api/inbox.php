@@ -32,6 +32,7 @@ Route::post('inbox/conversations/{conversation}/notes', [InboxController::class,
 Route::delete('inbox/conversations/{conversation}/ai-instructions/{note}', [InboxController::class, 'clearInstruction'])->where(['conversation' => $cnv, 'note' => 'cnn_[0-9A-Z]{26}']);
 Route::post('inbox/conversations/{conversation}/suggest', [InboxController::class, 'suggest'])->where('conversation', $cnv)->middleware('throttle:30,1');
 Route::get('inbox/products', [InboxController::class, 'products']);
+Route::get('inbox/conversations/{conversation}/products/{product}/options', [InboxController::class, 'productOptions'])->where(['conversation' => $cnv, 'product' => '[0-9]{1,20}'])->middleware('throttle:60,1');
 Route::get('inbox/templates', [InboxController::class, 'templates']);
 Route::get('inbox/agents', [InboxController::class, 'agents']);
 Route::post('inbox/presence', [InboxController::class, 'presence']);

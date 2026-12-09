@@ -343,10 +343,21 @@ final class InboxController
         $rows = DB::table('products')->where('workspace_id', $this->current->id())->whereNull('deleted_at')->where('status', 'publish')
             ->whereIn('type', ['simple', 'variable'])
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $q).'%')->orWhere('sku', $q)))
-            ->orderByDesc('purchases_30d')->limit(12)->get(['external_id', 'name', 'sku', 'price', 'currency', 'stock_status', 'image_url', 'permalink']);
+            ->orderByDesc('purchases_30d')->limit(12)->get(['external_id', 'type', 'name', 'sku', 'price', 'currency', 'stock_status', 'image_url', 'permalink']);
 
         return response()->json(['data' => $rows->map(fn ($r) => ['id' => (string) $r->external_id, 'name' => (string) $r->name, 'sku' => $r->sku, 'price' => $r->price,
-            'currency' => $r->currency, 'in_stock' => $r->stock_status !== 'outofstock', 'image' => $r->image_url, 'url' => $r->permalink])->all()]);
+            'currency' => $r->currency, 'in_stock' => $r->stock_status !== 'outofstock', 'image' => $r->image_url, 'url' => $r->permalink, 'variable' => $r->type === 'variable'])->all()]);
+    }
+
+    /** GET inbox/conversations/{id}/products/{product}/options: las opciones de un producto variable, en vivo (0.24.2). */
+    public function productOptions(Request $request, string $conversation, string $product, SendInboxMessage $send): JsonResponse
+    {
+        $c = $this->find($request, $conversation);
+        try {
+            return response()->json(['data' => $send->options($c, $product)]);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
     }
 
     /** GET inbox/templates: plantillas de WhatsApp listas */

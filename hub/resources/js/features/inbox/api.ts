@@ -16,6 +16,7 @@ import type {
     InboxMetrics,
     InboxPeek,
     InboxProduct,
+    InboxProductOption,
     InboxSettings,
     InboxTemplate,
     InboxUpload,
@@ -64,6 +65,7 @@ export const inboxKeys = {
     settings: (ws: string) => ['ws', ws, 'inbox', 'settings'] as const,
     metrics: (ws: string, days: number) => ['ws', ws, 'inbox', 'metrics', days] as const,
     products: (ws: string, q: string) => ['ws', ws, 'inbox', 'products', q] as const,
+    productOptions: (ws: string, conversation: string, product: string) => ['ws', ws, 'inbox', 'product-options', conversation, product] as const,
     badge: (ws: string) => ['ws', ws, 'inbox', 'badge'] as const,
 };
 
@@ -327,6 +329,18 @@ export function useInboxProducts(ws: string, q: string, enabled: boolean) {
         queryFn: ({ signal }) => api.get<{ data: InboxProduct[] }>(`${wsPath(ws)}/inbox/products?q=${encodeURIComponent(q)}`, signal),
         enabled,
         placeholderData: keepPreviousData,
+    });
+}
+
+/** Las opciones de un producto variable, en vivo de la tienda del chat (0.24.2). */
+export function useProductOptions(ws: string, conversationId: string, productId: string, enabled: boolean) {
+    return useQuery({
+        queryKey: inboxKeys.productOptions(ws, conversationId, productId),
+        queryFn: ({ signal }) =>
+            api.get<{ data: InboxProductOption[] }>(`${wsPath(ws)}/inbox/conversations/${conversationId}/products/${productId}/options`, signal),
+        enabled,
+        staleTime: 30_000,
+        retry: false,
     });
 }
 

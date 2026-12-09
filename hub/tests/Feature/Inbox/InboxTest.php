@@ -48,13 +48,22 @@ beforeEach(function () {
     $this->push = FakePushNotifier::install();
     $this->agent = $this->addMember($this->ws, WorkspaceRole::Agent);
     $this->api = "/api/w/{$this->ws->publicId()}/inbox";
+    $this->elementorThree = 'instock';
     Http::fake([
         'graph.test/*' => Http::response(['messages' => [['id' => 'wamid.OUT'.Str::random(6)]]]),
         'tienda.co/wp-json/*' => function (HttpRequest $r) {
             $body = json_decode($r->body(), true);
 
             return Http::response(['ok' => true, 'data' => match ($body['command']) {
-                'product.lookup' => ['products' => [['id' => '88', 'name' => 'Pintura Azul Galón', 'price' => '141000.00', 'sale_price' => '', 'stock_status' => 'instock', 'stock_qty' => 12, 'url' => 'https://tienda.co/p/azul']]],
+                'product.lookup' => ['products' => array_values(array_filter([
+                    ['id' => '88', 'name' => 'Pintura Azul Galón', 'price' => '141000.00', 'sale_price' => '', 'stock_status' => 'instock', 'stock_qty' => 12, 'url' => 'https://tienda.co/p/azul'],
+                    // Un producto con opciones (0.24.2): «Elementor Pro» con tres licencias, una agotada.
+                    ['id' => '77', 'name' => 'Elementor Pro', 'price' => '21500.00', 'stock_status' => 'instock', 'url' => 'https://tienda.co/p/elementor', 'variations' => [
+                        ['id' => '78', 'attributes' => ['Licencia' => '1 sitio'], 'price' => '21500.00', 'stock_status' => 'instock'],
+                        ['id' => '79', 'attributes' => ['Licencia' => '3 sitios'], 'price' => '45000.00', 'stock_status' => $this->elementorThree],
+                        ['id' => '80', 'attributes' => ['Licencia' => '1.000 sitios'], 'price' => '99000.00', 'stock_status' => 'outofstock'],
+                    ]],
+                ], fn (array $p) => in_array($p['id'], (array) ($body['args']['ids'] ?? ['88']), true)))],
                 'order.create_payment_link' => ['order_id' => '991', 'url' => 'https://tienda.co/checkout/order-pay/991/?key=wc_order_x'],
                 'coupon.create' => ['coupon_id' => 55, 'code' => $body['args']['code']],
                 default => [],
@@ -183,6 +192,37 @@ it('vende desde el chat: producto con precio y stock en vivo, carrito restaurabl
     $send(['type' => 'coupon', 'kind' => 'percent', 'amount' => 90])->assertUnprocessable();
     $send(['type' => 'product', 'product_id' => 'abc'])->assertUnprocessable();
     Http::assertSent(fn (HttpRequest $r) => str_contains($r->body(), '"product.lookup"'));
+});
+
+it('un producto con opciones va al carrito con su opción: la única disponible o la que se elige (0.24.2)', function () {
+    DB::table('products')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => '77',
+        'type' => 'variable', 'name' => 'Elementor Pro', 'price' => 21500, 'stock_status' => 'instock', 'status' => 'publish', 'content_hash' => 'x', 'created_at' => now(), 'updated_at' => now()]);
+    inboxInbound($this, 'dame el elementor porfa')->assertOk();
+    $c = inboxConversation($this);
+    $send = fn (array $body) => $this->actingAs($this->owner)->postJson("{$this->api}/conversations/{$c->publicId()}/messages", $body + ['client_id' => (string) Str::uuid()]);
+    $items = function (string $text): array {
+        parse_str((string) parse_url(trim((string) strrchr($text, "\n")), PHP_URL_QUERY), $q);
+
+        return json_decode(base64_decode(strtr(explode('.', (string) $q['igr_cart'])[0], '-_', '+/')), true)['items'];
+    };
+
+    // La bandeja sabe que tiene opciones y las trae en vivo de la tienda.
+    $this->actingAs($this->owner)->getJson("{$this->api}/products?q=elementor")->assertOk()->assertJsonPath('data.0.variable', true);
+    $this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$c->publicId()}/products/77/options")->assertOk()
+        ->assertJsonPath('data.0.label', 'Licencia: 1 sitio')->assertJsonPath('data.2.in_stock', false)->assertJsonCount(3, 'data');
+
+    // Sin la opción y con varias disponibles: se pide elegirla (antes el enlace llevaba al inicio de la tienda).
+    $send(['type' => 'cart_link', 'items' => [['product_id' => '77', 'qty' => 1]]])->assertUnprocessable()
+        ->assertJsonPath('message', fn (string $m) => str_contains($m, 'Elementor Pro') && str_contains($m, 'Licencia: 1 sitio'));
+
+    // Con la opción elegida, el enlace la lleva; un producto sin opciones sigue igual.
+    $text = $send(['type' => 'cart_link', 'items' => [['product_id' => '77', 'variation_id' => '79', 'qty' => 1], ['product_id' => '88', 'qty' => 2]]])->assertCreated()->json('text');
+    expect($items($text))->toBe([['product_id' => '77', 'variation_id' => '79', 'qty' => 1], ['product_id' => '88', 'variation_id' => null, 'qty' => 2]]);
+
+    // Con una sola opción disponible, va esa sin preguntar.
+    $this->elementorThree = 'outofstock';
+    $text = $send(['type' => 'cart_link', 'items' => [['product_id' => '77', 'qty' => 1]]])->assertCreated()->json('text');
+    expect($items($text))->toBe([['product_id' => '77', 'variation_id' => '78', 'qty' => 1]]);
 });
 
 it('notas internas cifradas, etiquetas, estados con resolución y respuestas rápidas solo para quien administra', function () {

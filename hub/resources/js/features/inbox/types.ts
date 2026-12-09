@@ -470,7 +470,7 @@ export interface SendBody {
     template_id?: string;
     variables?: Record<string, string>;
     product_id?: string;
-    items?: { product_id: string; qty: number }[];
+    items?: { product_id: string; variation_id?: string; qty: number }[];
     coupon?: string;
     kind?: 'percent' | 'fixed_cart' | 'free_shipping';
     amount?: number;
@@ -508,6 +508,16 @@ export interface InboxProduct {
     in_stock: boolean;
     image: string | null;
     url: string | null;
+    /** Tiene opciones (talla, color, licencia…): hay que elegir una para el carrito (0.24.2). */
+    variable?: boolean;
+}
+
+/** Una opción de un producto variable, con precio y stock en vivo de la tienda (0.24.2). */
+export interface InboxProductOption {
+    id: string;
+    label: string;
+    price: string | null;
+    in_stock: boolean;
 }
 
 export interface InboxTemplate {
