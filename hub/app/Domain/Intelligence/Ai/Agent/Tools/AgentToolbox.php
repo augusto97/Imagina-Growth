@@ -406,6 +406,20 @@ final class AgentToolbox
                             $variation = (array) $v;
                         }
                     }
+                    // Un producto con opciones no entra al carrito de la tienda sin la suya (el enlace llevaba al inicio,
+                    // 0.24.2): con una sola disponible va esa; con varias, que la persona elija.
+                    if ($p !== null && $variation === null && (array) ($p['variations'] ?? []) !== []) {
+                        $available = array_values(array_filter(array_map(fn ($v) => (array) $v, (array) $p['variations']), fn (array $v) => ($v['stock_status'] ?? 'instock') !== 'outofstock'));
+                        if (count($available) !== 1) {
+                            return ['ok' => false, 'needs_option' => $w['product_id'], 'name' => (string) ($p['name'] ?? ''),
+                                'options' => array_map(fn (array $v) => ['variation_id' => (string) ($v['id'] ?? ''), 'attributes' => $v['attributes'] ?? [], 'price' => $v['price'] ?? null], array_slice($available, 0, 10)),
+                                'message' => $available === []
+                                    ? 'Ese producto no tiene opciones disponibles para comprar ahora.'
+                                    : 'Ese producto tiene opciones. Pregúntale a la persona cuál quiere (sin elegir por ella) y vuelve a armar el enlace con el variation_id de esa opción.'];
+                        }
+                        $variation = $available[0];
+                        $w['variation_id'] = (string) ($variation['id'] ?? '');
+                    }
                     $source = $variation ?? $p;
                     if ($p === null || ($source['stock_status'] ?? 'instock') === 'outofstock' || ! is_numeric($source['price'] ?? null)) {
                         return ['ok' => false, 'unavailable' => $w['product_id'], 'message' => 'Ese producto no está disponible para comprar ahora.'];

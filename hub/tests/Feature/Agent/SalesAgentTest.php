@@ -42,6 +42,7 @@ beforeEach(function () {
     // El clasificador de IA (fork N) consumiría el guion del modelo: aquí, el de palabras.
     app()->instance(InboundClassifier::class, new HeuristicInboundClassifier);
     $this->commands = [];
+    $this->elementorThree = 'instock';
     Http::fake(['tienda.co/*' => function (HttpRequest $request) {
         $body = json_decode($request->body(), true);
         $this->commands[] = $body;
@@ -50,6 +51,11 @@ beforeEach(function () {
             'product.lookup' => Http::response(['ok' => true, 'data' => ['products' => [
                 ['id' => '88', 'name' => 'Pintura Azul Galón', 'sku' => 'PA-1', 'price' => '141000.00', 'regular_price' => '150000.00', 'sale_price' => '141000.00',
                     'stock_status' => 'instock', 'stock_qty' => 12, 'url' => 'https://tienda.co/p/88', 'variations' => []],
+                // Un producto con opciones (0.24.2).
+                ['id' => '77', 'name' => 'Elementor Pro', 'price' => '21500.00', 'stock_status' => 'instock', 'url' => 'https://tienda.co/p/77', 'variations' => [
+                    ['id' => '78', 'attributes' => ['Licencia' => '1 sitio'], 'price' => '21500.00', 'stock_status' => 'instock'],
+                    ['id' => '79', 'attributes' => ['Licencia' => '3 sitios'], 'price' => '45000.00', 'stock_status' => $this->elementorThree],
+                ]],
             ]]]),
             'order.status' => ($body['args']['phone'] ?? null) === '+573001234567' && ($body['args']['number'] ?? null) === '10683'
                 ? Http::response(['ok' => true, 'data' => ['status' => 'processing', 'status_label' => 'En preparación', 'total' => '282000.00', 'currency' => 'COP', 'created_at' => '2026-11-15T10:00:00Z']])
@@ -152,6 +158,28 @@ it('el carrito nunca lleva un cupón que las reglas no autorizan; con regla, sol
         ->reply('Listo, con 10% por WhatsApp: https://tienda.co/?igr_cart=y');
     $turn = agentRun($this, 'Quiero 2 galones');
     expect(($this->in)(fn () => Cart::query()->findOrFail($turn->cart_id))->coupons)->toBe(['WHATSAPP10']);
+});
+
+it('un producto con opciones: pregunta cuál antes de armar el enlace y, si solo hay una, usa esa (0.24.2)', function () {
+    FakeAiGateway::install()->callTool('create_checkout_link', ['items' => [['product_id' => '77', 'variation_id' => null, 'qty' => 1]], 'apply_discount' => false])
+        ->reply('Tengo la licencia de 1 sitio en $21.500 y la de 3 sitios en $45.000. ¿Cuál quieres?');
+    $turn = agentRun($this, 'dame el elementor porfa');
+    expect($turn->status)->toBe('replied')->and($turn->cart_id)->toBeNull()
+        ->and(($this->in)(fn () => Cart::query()->count()))->toBe(0);
+
+    // Con la opción que eligió la persona, el carrito la lleva.
+    FakeAiGateway::install()->callTool('create_checkout_link', ['items' => [['product_id' => '77', 'variation_id' => '79', 'qty' => 1]], 'apply_discount' => false])
+        ->reply('Listo, la de 3 sitios: https://tienda.co/?igr_cart=x');
+    $turn = agentRun($this, 'la de 3 sitios');
+    $cart = ($this->in)(fn () => Cart::query()->findOrFail($turn->cart_id));
+    expect($cart->items[0]['variation_id'])->toBe('79')->and((string) $cart->subtotal)->toBe('45000.00');
+
+    // Con una sola opción disponible, va esa sin preguntar.
+    $this->elementorThree = 'outofstock';
+    FakeAiGateway::install()->callTool('create_checkout_link', ['items' => [['product_id' => '77', 'variation_id' => null, 'qty' => 1]], 'apply_discount' => false])
+        ->reply('Listo: https://tienda.co/?igr_cart=y');
+    $turn = agentRun($this, 'otra más');
+    expect(($this->in)(fn () => Cart::query()->findOrFail($turn->cart_id))->items[0]['variation_id'])->toBe('78');
 });
 
 it('con la ventana de 24 h cerrada pasa a un humano sin llamar al modelo', function () {
