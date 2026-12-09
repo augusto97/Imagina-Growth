@@ -163,8 +163,9 @@ imagina-growth-connector/
 Implementación (Fase 2, `Onsite\CartRestore`, api-connector.md §6.1):
 - Acepta el secreto actual y el anterior durante la rotación.
 - Omite los productos que ya no existen, no se pueden comprar o no tienen stock, y limita la cantidad al stock disponible.
+- **Productos variables (0.1.7, `Support\Variations`):** sin `variation_id`, `Variations::resolve` toma la opción de los atributos por defecto o la única que se puede comprar; con varias, el producto se omite y, si nada más entró, redirige a su página (no al inicio). `Variations::attributes` completa los atributos «cualquiera» para `add_to_cart`. `order.create_payment_link` usa la misma regla y, si hay que elegir, responde `422 needs_variation`.
 - Redirige con un 302 `no-store` (`DONOTCACHEPAGE` y `litespeed_control_set_nocache`) al checkout, conservando solo `_igr` y `utm_*`.
-- Un enlace adulterado, vencido o de otro sitio, o sin productos disponibles, lleva a la tienda sin errores y sin tocar el carrito.
+- Un enlace adulterado, vencido o de otro sitio, o sin productos disponibles, lleva a la tienda sin errores y sin tocar el carrito (salvo un producto variable por elegir: a su página).
 - El ID del carrito del hub queda en la sesión (`igr_restored_from`) y sale ya en `cart.updated.restored_from`, sin esperar el límite de 30 s.
 - El pedido guarda el `cart_token` de la sesión en la meta `_igr_cart_token` al crearse (checkout clásico y de bloques) y lo envía en `order.cart_token` (v3) en todos los eventos del pedido, también en los que llegan después por el webhook de la pasarela.
 

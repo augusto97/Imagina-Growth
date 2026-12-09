@@ -396,8 +396,11 @@ El hub arma `https://tienda.co/?igr_cart=<payload>.<firma>` con el formato de lo
 En `template_redirect`, el plugin:
 1. Verifica la firma con el secreto actual o el anterior, el sitio y el vencimiento. Si algo falla, o no queda ningún producto, redirige al inicio (`home_url('/')`, conservando `_igr` y `utm_*`) sin error visible y sin tocar el carrito.
 2. Vacía el carrito (`replace`) o le suma los ítems (`merge`). Omite los productos que ya no existen o no tienen stock, y limita la cantidad al stock disponible.
+   - **Producto variable sin `variation_id`** (plugin 0.1.7): usa la opción de los atributos por defecto del producto o, si solo una opción se puede comprar, esa. Si hay varias, no la adivina: lo omite y, si nada más entró al carrito, redirige a la **página del producto** (con `_igr` y `utm_*`) para que la persona elija, en lugar del inicio. Una variación con un atributo «cualquiera» toma el valor por defecto del producto o su primera opción.
 3. Aplica el cupón si lo hay.
 4. Redirige al checkout (302, sin caché) conservando `_igr` y los `utm_*` de la URL.
+
+El hub manda la opción siempre que la conoce (0.24.2): la bandeja la pide al armar el carrito y el agente con IA la pregunta antes de crear el enlace; con una sola opción disponible, la completa él.
 
 **No hace ninguna llamada al hub** en esa petición, y el nuevo carrito guarda `cart` (el ID del hub) en la sesión para enviarlo como `restored_from` en `cart.updated`.
 

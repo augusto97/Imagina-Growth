@@ -1,5 +1,26 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-09 — Versión 0.24.2: el enlace de carrito del chat lleva al carrito con el producto, también con opciones
+
+Se instala con el botón de actualizar. Trae el plugin **0.1.7** (descárgalo desde Sitios e instálalo en la tienda). No
+trae migraciones ni cambia el contrato de eventos.
+
+El caso: un enlace de carrito que se armó en el chat llevó al inicio de la tienda en lugar del carrito con el producto.
+El producto tenía opciones (un producto variable de WooCommerce, como las licencias de Elementor Pro) y el enlace iba
+sin la opción: WooCommerce no agrega un producto variable sin ella, el carrito quedaba vacío y el plugin, como con un
+enlace vencido, llevaba al inicio.
+
+Qué cambia (api-connector.md §6.1, modulos.md M11, connector/CLAUDE.md §8):
+- **En la tienda (plugin 0.1.7):** sin la opción, el enlace usa la opción por defecto del producto o, si solo una se
+  puede comprar, esa. Si hay varias y no se sabe cuál, lleva a la página del producto para que la persona elija, nunca
+  al inicio. Esto también arregla los enlaces que ya se enviaron. El enlace de pago usa la misma regla y, si hay que
+  elegir, la bandeja lo dice.
+- **En la bandeja:** en «Vender desde el chat», un producto con opciones se agrega con «Elegir opción», que muestra cada
+  opción con su precio y su stock en vivo de la tienda. Si al enviar falta la opción y solo una está disponible, va esa;
+  si hay varias, la bandeja dice cuáles hay para elegir.
+- **El agente con IA:** antes de armar el enlace pregunta cuál opción quiere la persona (con sus precios) y, si solo hay
+  una disponible, usa esa.
+
 ## 2026-12-08 — Versión 0.24.1: la IA no pasa el chat sin necesidad y no se queda muda
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide

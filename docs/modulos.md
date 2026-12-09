@@ -523,7 +523,7 @@
   - Ventana de 24 h visible con un contador; fuera de ella solo se permiten plantillas. Un WhatsApp no oficial (Imagina Whats, Zender) no tiene ventana: se escribe libre siempre (0.9.0).
   - **Qué puede el número de la conversación** (0.4.0, `account` del detalle: oficial, plantillas, botones, archivos): con un WhatsApp no oficial, «Plantilla» avisa que sale como texto (botones escritos o numerados, la imagen aparte o sin ella) y el chat dice debajo del mensaje lo que no salió (`degraded`). La bandeja no manda adjuntos en ningún canal; con el WhatsApp oficial las plantillas salen con sus botones.
 - **Perfil al lado del chat:** pedidos, carrito actual, puntos, segmento, último producto visto y origen (anuncio).
-- **Vender desde el chat:** buscar productos y enviarlos como tarjeta, armar un carrito y enviar el **enlace de pago** (crea un pedido pendiente en WooCommerce o un carrito restaurable), y aplicar un cupón.
+- **Vender desde el chat:** buscar productos y enviarlos como tarjeta, armar un carrito y enviar el **enlace de pago** (crea un pedido pendiente en WooCommerce o un carrito restaurable), y aplicar un cupón. Un producto con opciones (talla, color, licencia…) se agrega eligiendo la opción, con su precio y stock en vivo de la tienda; si al enviar falta la opción y solo una está disponible, va esa, y si hay varias, se pide elegirla (0.24.2). El agente con IA pregunta la opción antes de armar el enlace.
 - Métricas de primera respuesta, tiempo de resolución y ventas por agente.
 - **App móvil** como PWA instalable, con notificaciones push.
 - **Agente de ventas con IA:**
