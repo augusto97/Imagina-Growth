@@ -12,6 +12,7 @@ namespace ImaginaGrowth\Connector\Onsite;
 use ImaginaGrowth\Connector\Collectors\CartCollector;
 use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Support\Logger;
+use ImaginaGrowth\Connector\Support\Variations;
 use ImaginaGrowth\Connector\Tracking\PageToken;
 
 /**
@@ -19,6 +20,9 @@ use ImaginaGrowth\Connector\Tracking\PageToken;
  * anterior y el vencimiento, arma el carrito (reemplaza o suma; omite lo que ya no
  * existe o no tiene stock), aplica el cupón y redirige al checkout conservando
  * `_igr` y los `utm_*`. **No llama al hub** y la respuesta nunca se cachea.
+ * Un producto variable sin su opción toma la opción por defecto o la única que
+ * se puede comprar (0.1.7, `Support\Variations`); si hay que elegir y nada más
+ * entró al carrito, lleva a la página del producto para que la persona elija.
  * Si el enlace no sirve, lleva a la tienda sin mostrar errores.
  */
 final class CartRestore {
@@ -27,6 +31,13 @@ final class CartRestore {
 	public const SESSION_RESTORE = 'igr_restored_from';
 
 	private const MAX_ITEMS = 50;
+
+	/**
+	 * La página del primer producto variable que necesitaba elegir la opción (o null).
+	 *
+	 * @var string|null
+	 */
+	private static ?string $choose = null;
 
 	/**
 	 * Registra el hook (antes que el `checkout.started` del CartCollector).
@@ -68,14 +79,23 @@ final class CartRestore {
 			Logger::debug( 'Enlace de carrito inválido o vencido' );
 			return $home;
 		}
+		self::$choose = null;
 		try {
 			$added = self::fill( $data );
 		} catch ( \Throwable $e ) {
 			Logger::error( 'No se pudo restaurar el carrito: ' . $e->getMessage() );
 			return $home;
 		}
-		if ( 0 === $added && WC()->cart->is_empty() ) {
-			return $home;
+		if ( 0 === $added ) {
+			// Nada entró: si un producto necesita que la persona elija la opción, a su página; si no, a la tienda.
+			if ( null !== self::$choose ) {
+				Logger::debug( 'Enlace de carrito con un producto variable sin opción: se lleva a su página' );
+				return add_query_arg( $keep, self::$choose );
+			}
+			if ( WC()->cart->is_empty() ) {
+				Logger::debug( 'Enlace de carrito sin productos que se puedan comprar' );
+				return $home;
+			}
 		}
 		return add_query_arg( $keep, wc_get_checkout_url() );
 	}
@@ -100,15 +120,23 @@ final class CartRestore {
 			$variation_id = (int) ( $item['variation_id'] ?? 0 );
 			$qty          = max( 1, (int) round( (float) ( $item['qty'] ?? 1 ) ) );
 			$product      = wc_get_product( $variation_id > 0 ? $variation_id : $product_id );
+			if ( $product instanceof \WC_Product_Variable ) {
+				$variation = Variations::resolve( $product );
+				if ( null === $variation ) {
+					self::$choose ??= $product->is_visible() ? (string) $product->get_permalink() : null;
+					continue;
+				}
+				$product = $variation;
+			}
 			if ( ! $product instanceof \WC_Product || ! $product->is_purchasable() || ! $product->is_in_stock() ) {
 				continue;
 			}
 			if ( $product->managing_stock() && ! $product->backorders_allowed() ) {
 				$qty = min( $qty, max( 1, (int) $product->get_stock_quantity() ) );
 			}
-			$attributes = $product instanceof \WC_Product_Variation ? $product->get_variation_attributes() : array();
-			$parent     = $product instanceof \WC_Product_Variation ? $product->get_parent_id() : $product->get_id();
-			if ( false !== $cart->add_to_cart( $parent, $qty, $product instanceof \WC_Product_Variation ? $product->get_id() : 0, $attributes ) ) {
+			$variation = $product instanceof \WC_Product_Variation ? $product : null;
+			$parent    = null !== $variation ? $variation->get_parent_id() : $product->get_id();
+			if ( false !== $cart->add_to_cart( $parent, $qty, null !== $variation ? $variation->get_id() : 0, null !== $variation ? Variations::attributes( $variation ) : array() ) ) {
 				++$added;
 			}
 		}

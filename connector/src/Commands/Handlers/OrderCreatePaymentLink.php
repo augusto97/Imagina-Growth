@@ -12,6 +12,7 @@ namespace ImaginaGrowth\Connector\Commands\Handlers;
 use ImaginaGrowth\Connector\Commands\Args;
 use ImaginaGrowth\Connector\Commands\Command;
 use ImaginaGrowth\Connector\Commands\CommandError;
+use ImaginaGrowth\Connector\Support\Variations;
 
 /**
  * Pedido pendiente con los productos que armó la bandeja (o el agente de IA) y su
@@ -46,7 +47,7 @@ final class OrderCreatePaymentLink implements Command {
 			throw new CommandError( 'save_failed', 'WooCommerce no pudo crear el pedido', 500 );
 		}
 		foreach ( $lines as $line ) {
-			$order->add_product( $line['product'], $line['qty'] );
+			$order->add_product( $line['product'], $line['qty'], $line['product'] instanceof \WC_Product_Variation ? array( 'variation' => Variations::attributes( $line['product'] ) ) : array() );
 		}
 		$billing = is_array( $args['billing'] ?? null ) ? $args['billing'] : array();
 		$email   = sanitize_email( (string) ( $billing['email'] ?? '' ) );
@@ -107,7 +108,12 @@ final class OrderCreatePaymentLink implements Command {
 				throw Args::invalid( "items.{$i}", 'producto o cantidad no válidos' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- respuesta JSON al hub, no HTML.
 			}
 			$product = wc_get_product( (int) ( '' !== $variation ? $variation : $id ) );
-			$parent  = $product instanceof \WC_Product_Variation ? wc_get_product( $product->get_parent_id() ) : $product;
+			if ( $product instanceof \WC_Product_Variable ) {
+				// Sin su opción, la de por defecto o la única que se puede comprar (0.1.7); si hay que elegir, no se adivina.
+				$product = Variations::resolve( $product )
+					?? throw new CommandError( 'needs_variation', "El producto {$id} tiene opciones: elige una", 422 ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- respuesta JSON al hub, no HTML.
+			}
+			$parent = $product instanceof \WC_Product_Variation ? wc_get_product( $product->get_parent_id() ) : $product;
 			if ( ! $product instanceof \WC_Product || ! $parent instanceof \WC_Product
 				|| 'publish' !== $parent->get_status() || '' !== (string) $parent->get_post_password()
 				|| ! $product->is_purchasable() || $product->is_type( 'variable' ) ) {

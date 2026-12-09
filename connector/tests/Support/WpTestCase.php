@@ -170,6 +170,44 @@ abstract class WpTestCase extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Producto variable con el atributo propio «Licencia» y una variación por opción (0.1.7).
+	 *
+	 * @param array<string, array{price?: string, stock?: int}> $options Opción => precio y stock (stock 0: agotada).
+	 * @param string|null                                       $default Opción por defecto del producto.
+	 * @param bool                                              $any     Una sola variación con «cualquier licencia».
+	 * @return array{0: \WC_Product_Variable, 1: array<string, \WC_Product_Variation>}
+	 */
+	protected function variable_product( array $options, ?string $default = null, bool $any = false ): array {
+		$attribute = new \WC_Product_Attribute();
+		$attribute->set_name( 'Licencia' );
+		$attribute->set_options( array_keys( $options ) );
+		$attribute->set_visible( true );
+		$attribute->set_variation( true );
+		$product = new \WC_Product_Variable();
+		$product->set_name( 'Elementor Pro' );
+		$product->set_attributes( array( $attribute ) );
+		if ( null !== $default ) {
+			$product->set_default_attributes( array( 'licencia' => $default ) );
+		}
+		$product->set_status( 'publish' );
+		$product->save();
+		$variations = array();
+		foreach ( $any ? array( '' => reset( $options ) ) : $options as $option => $data ) {
+			$variation = new \WC_Product_Variation();
+			$variation->set_parent_id( $product->get_id() );
+			$variation->set_attributes( array( 'licencia' => (string) $option ) );
+			$variation->set_regular_price( $data['price'] ?? '21500' );
+			$variation->set_manage_stock( true );
+			$variation->set_stock_quantity( $data['stock'] ?? 10 );
+			$variation->set_status( 'publish' );
+			$variation->save();
+			$variations[ (string) $option ] = $variation;
+		}
+		\WC_Product_Variable::sync( $product->get_id() );
+		return array( wc_get_product( $product->get_id() ), $variations );
+	}
+
+	/**
 	 * Pedido con datos colombianos.
 	 *
 	 * @param array<string, mixed> $args Opciones: gateway, status, customer, email, phone, qty, coupon.

@@ -272,4 +272,78 @@ final class CartRestoreTest extends WpTestCase {
 		$admin = $this->order( array( 'status' => 'processing' ) );
 		$this->assertArrayNotHasKey( 'cart_token', \ImaginaGrowth\Connector\Events\OrderPayload::from( $admin ) );
 	}
+	/**
+	 * Token de un solo producto, sin variación.
+	 *
+	 * @param int        $product_id   Producto.
+	 * @param int|null   $variation_id Variación.
+	 */
+	private function one( int $product_id, ?int $variation_id = null ): string {
+		return $this->hub_token(
+			$this->payload(
+				array(
+					array(
+						'product_id'   => (string) $product_id,
+						'variation_id' => null !== $variation_id ? (string) $variation_id : null,
+						'qty'          => 1,
+					),
+				)
+			)
+		);
+	}
+
+	public function test_un_producto_variable_sin_opcion_usa_la_unica_disponible_o_la_de_por_defecto(): void {
+		// Solo una opción con stock: esa (el caso del enlace que llevaba al inicio).
+		[ $single, $options ] = $this->variable_product(
+			array(
+				'1 sitio'  => array( 'price' => '21500' ),
+				'3 sitios' => array(
+					'price' => '45000',
+					'stock' => 0,
+				),
+			)
+		);
+		$url                  = CartRestore::process( $this->one( $single->get_id() ), array( '_igr' => 'K7Q2Z9XA' ) );
+		$this->assertSame( add_query_arg( array( '_igr' => 'K7Q2Z9XA' ), wc_get_checkout_url() ), $url );
+		$this->assertSame( array( $options['1 sitio']->get_id() => 1 ), $this->cart_qty() );
+
+		// Varias con stock y una por defecto: la de por defecto.
+		[ $defaulted, $choices ] = $this->variable_product(
+			array(
+				'1 sitio'  => array( 'price' => '21500' ),
+				'3 sitios' => array( 'price' => '45000' ),
+			),
+			'3 sitios'
+		);
+		$this->assertStringStartsWith( wc_get_checkout_url(), CartRestore::process( $this->one( $defaulted->get_id() ) ) );
+		$this->assertSame( array( $choices['3 sitios']->get_id() => 1 ), $this->cart_qty() );
+	}
+
+	public function test_si_hay_que_elegir_la_opcion_lleva_a_la_pagina_del_producto_y_no_al_inicio(): void {
+		[ $product ] = $this->variable_product(
+			array(
+				'1 sitio'  => array( 'price' => '21500' ),
+				'3 sitios' => array( 'price' => '45000' ),
+			)
+		);
+		$url         = CartRestore::process( $this->one( $product->get_id() ), array( 'utm_source' => 'igr' ) );
+		$this->assertSame( add_query_arg( array( 'utm_source' => 'igr' ), $product->get_permalink() ), $url );
+		$this->assertSame( array(), $this->cart_qty() );
+	}
+
+	public function test_la_variacion_con_cualquier_opcion_entra_al_carrito(): void {
+		[ $product, $options ] = $this->variable_product(
+			array(
+				'1 sitio'  => array(),
+				'3 sitios' => array(),
+			),
+			null,
+			true
+		);
+		$variation             = $options[''];
+		$this->assertStringStartsWith( wc_get_checkout_url(), CartRestore::process( $this->one( $product->get_id(), $variation->get_id() ) ) );
+		$this->assertSame( array( $variation->get_id() => 1 ), $this->cart_qty() );
+		$item = current( WC()->cart->get_cart() );
+		$this->assertSame( '1 sitio', $item['variation']['attribute_licencia'] ?? null, 'toma la primera opción' );
+	}
 }

@@ -130,4 +130,50 @@ final class CommandsPhase4Test extends WpTestCase {
 		$this->assertSame( 422, $s3 );
 		$this->assertCount( $before, wc_get_orders( array( 'limit' => -1 ) ), 'ningún pedido a medias' );
 	}
+	public function test_un_producto_variable_usa_su_unica_opcion_o_pide_elegirla(): void {
+		[ $single, $options ] = $this->variable_product(
+			array(
+				'1 sitio'  => array( 'price' => '21500' ),
+				'3 sitios' => array(
+					'price' => '45000',
+					'stock' => 0,
+				),
+			)
+		);
+		[ $status, $body ] = $this->run_command(
+			'order.create_payment_link',
+			array(
+				'items' => array(
+					array(
+						'product_id' => (string) $single->get_id(),
+						'qty'        => 1,
+					),
+				),
+			)
+		);
+		$this->assertSame( 200, $status, (string) wp_json_encode( $body ) );
+		$this->assertSame( '21500.00', $body['data']['total'] );
+		$item = current( wc_get_order( (int) $body['data']['order_id'] )->get_items() );
+		$this->assertSame( $options['1 sitio']->get_id(), $item->get_variation_id() );
+
+		[ $many ] = $this->variable_product(
+			array(
+				'1 sitio'  => array( 'price' => '21500' ),
+				'3 sitios' => array( 'price' => '45000' ),
+			)
+		);
+		[ $s2, $b2 ] = $this->run_command(
+			'order.create_payment_link',
+			array(
+				'items' => array(
+					array(
+						'product_id' => (string) $many->get_id(),
+						'qty'        => 1,
+					),
+				),
+			)
+		);
+		$this->assertSame( 422, $s2 );
+		$this->assertSame( 'needs_variation', $b2['error']['code'] ?? $b2['code'] ?? null );
+	}
 }

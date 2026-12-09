@@ -331,7 +331,7 @@ if ( 'GET' === $method && '/v1/s/config' === $path ) {
 			'min_plugin_version' => '0.1.0',
 			'plugin'             => $state['overrides']['plugin'] ?? array(
 				'min_version'    => '0.1.0',
-				'latest_version' => '0.1.6',
+				'latest_version' => '0.1.7',
 				'download_url'   => 'http://' . ( $_SERVER['HTTP_HOST'] ?? '127.0.0.1:8090' ) . '/downloads/imagina-growth-connector.zip',
 				'status'         => 'current',
 			),
