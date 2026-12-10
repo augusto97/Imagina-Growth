@@ -54,6 +54,18 @@ return [
             'limits' => [],
             'price_usd' => 0, 'public' => false,
         ],
+        // Plan de entrada (estrategia.md §6, 0.26.1): atender y vender por WhatsApp con IA. WhatsApp (los canales no son
+        // módulos), bandeja con el equipo, agente con IA, clientes (personas; leads con `services`; agenda con
+        // `bookings`) y el resumen de lo que vendió (Inicio y Resultados, de todo plan). Sin correo por la plataforma,
+        // fidelización ni herramientas en el sitio: eso llega con los planes de crecimiento. Se mide por contactos activos
+        // al mes, la medida de un negocio que vende conversando (tienda o servicios). Llega a las instalaciones
+        // existentes con la migración `2026_12_21_400100_add_conversaciones_plan` (sin pisar un plan editado).
+        'conversaciones' => [
+            'name' => 'Conversaciones', 'metric' => 'contacts', 'included' => 1000,
+            'modules' => ['inbox', 'ai', 'ai_agent', 'services', 'bookings'],
+            'limits' => ['emails' => 0, 'ai_budget_usd' => 15, 'users' => 5, 'api_requests_per_minute' => 60, 'ai_agents' => 0],
+            'price_usd' => 59, 'price_cop' => 239000,
+        ],
         'tienda_inicio' => [
             'name' => 'Tienda · Inicio', 'metric' => 'orders', 'included' => 300,
             'modules' => ['onsite', 'reviews', 'ai'],

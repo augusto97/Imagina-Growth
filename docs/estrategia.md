@@ -130,6 +130,11 @@ código.
 Precio en moneda local, por pedidos al mes (tiendas) o contactos activos (servicios), como en competencia.md §5. Los
 mensajes de WhatsApp los sigue pagando cada cliente a Meta.
 
+**Conversaciones ya existe (0.26.1):** el plan `conversaciones` de `hub/config/igr-plans.php` (modulos.md M21). Es la
+excepción a la regla anterior: se mide por contactos activos también en las tiendas, porque lo que crece en un negocio
+que vende conversando son las personas con las que habla, no los pedidos. Crecimiento y Pro siguen como propuesta: hoy
+los cubren los planes Tienda · Crece / Pro y Servicios · Pro.
+
 ---
 
 ## 7. Lo que no hacemos
