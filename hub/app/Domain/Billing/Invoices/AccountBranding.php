@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Invoices;
 
+use App\Domain\Platform\Branding\PlatformBrandStore;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Data\BrandingData;
 use App\Domain\Workspaces\Models\Account;
@@ -25,7 +26,9 @@ final class AccountBranding
         }
         $from = (string) config('mail.from.address', 'hola@growth.imagina.cloud');
 
-        return new BrandingData('Imagina Growth', null, '#4F46E5', 'Imagina Growth', $from, $from, null, false);
+        $name = PlatformBrandStore::name();
+
+        return new BrandingData($name, null, '#4F46E5', $name, $from, $from, null, false);
     }
 
     public static function panelUrl(Account $account): string

@@ -11,13 +11,13 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useUi, type ThemePreference } from '@/stores/ui';
+import { useEffectiveTheme, useUi, type ThemePreference } from '@/stores/ui';
 import { useIntentPrefetch } from '@/app/prefetch';
 import { preloadAssistant } from '@/features/assistant/AssistantHost';
 import { useAssistant } from '@/features/assistant/model';
 import { NoticeBell } from '@/features/notices/NoticeBell';
 import { preloadCommandPalette } from './commandPaletteLoader';
-import { Logo } from './Logo';
+import { BrandMark, Logo } from './Logo';
 import { inboxBadgeView, type InboxBadgeView, useInboxBadgeCounts } from './inboxBadge';
 import { locate, navContext, sectionLink, sectionLock, sectionName, visibleSections, type NavLock, type NavSection } from './nav';
 import { NavCount } from './NavCount';
@@ -230,7 +230,8 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
     const navigate = useNavigate();
     const qc = useQueryClient();
     const { me, workspace } = useWorkspace();
-    const { theme, setTheme } = useUi();
+    const setTheme = useUi((s) => s.setTheme);
+    const theme = useEffectiveTheme();
 
     const logout = async () => {
         try {
@@ -335,9 +336,17 @@ export function Sidebar({ mode = 'fixed' }: { mode?: 'fixed' | 'drawer' }) {
                             aria-expanded={!collapsed}
                             aria-controls="igr-sidebar"
                             aria-keyshortcuts={isMac ? 'Meta+B' : 'Control+B'}
-                            className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground"
+                            className="igr:group igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground"
                         >
-                            {collapsed ? <PanelLeftOpen className="igr:size-4" aria-hidden /> : <PanelLeftClose className="igr:size-4" aria-hidden />}
+                            {collapsed ? (
+                                <>
+                                    {/* Contraída, la marca; al pasar el puntero o enfocar, el ícono de expandir. */}
+                                    <BrandMark brand={workspace.branding ?? null} className="igr:group-hover:hidden igr:group-focus-visible:hidden" />
+                                    <PanelLeftOpen className="igr:hidden igr:size-4 igr:group-hover:block igr:group-focus-visible:block" aria-hidden />
+                                </>
+                            ) : (
+                                <PanelLeftClose className="igr:size-4" aria-hidden />
+                            )}
                         </button>
                     </Tooltip>
                 ) : null}

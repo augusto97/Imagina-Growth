@@ -109,13 +109,18 @@ final class Presenters
     /**
      * La marca que ve el panel en este espacio de trabajo (M22, marca blanca).
      *
-     * @return array{name: string, logo_url: string|null, primary_color: string, white_label: bool}
+     * @return array{name: string, logo_url: string|null, primary_color: string, white_label: bool, agency: bool, panel_color: string|null}
      */
     public static function branding(Workspace $ws): array
     {
         $b = app(Branding::class)->for($ws);
 
-        return ['name' => $b->name, 'logo_url' => $b->logoUrl, 'primary_color' => $b->primaryColor, 'white_label' => $b->whiteLabel];
+        return [
+            'name' => $b->name, 'logo_url' => $b->logoUrl, 'primary_color' => $b->primaryColor, 'white_label' => $b->whiteLabel,
+            // `agency`: la marca es de la agencia (si no, la de la plataforma, que ya trae el HTML); `panel_color`: el color
+            // de la agencia que pinta el panel con marca blanca (la SPA deriva los tokens con lib/brandPalette.ts).
+            'agency' => $b->fromAgency, 'panel_color' => $b->panelColor,
+        ];
     }
 
     /** @return array<string, mixed> */

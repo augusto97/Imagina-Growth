@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 const css = readFileSync(resolve(__dirname, '../../css/app.css'), 'utf8');
 
 function block(selector: ':root' | '.dark'): Record<string, [number, number, number]> {
-    const start = css.indexOf(`\n${selector} {`);
+    const start = css.indexOf(`\n${selector}`);
     const body = css.slice(start, css.indexOf('\n}', start));
     const out: Record<string, [number, number, number]> = {};
     for (const m of body.matchAll(/--([a-z0-9-]+):\s*oklch\(([\d.]+) ([\d.]+) ([\d.]+)\);/g)) {

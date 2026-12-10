@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
 import { useShortcuts } from '@/hooks/useShortcuts';
+import { useBrandSync } from '@/lib/brand';
 import { loadTexts, setLocale } from '@/lib/i18n';
 import { useUi } from '@/stores/ui';
 import { LazyCommandPalette } from './commandPaletteLoader';
@@ -122,6 +123,8 @@ export function WorkspaceLayout() {
             setLocale(workspace.locale);
         }
     }, [workspace, setLastWorkspace]);
+    // La marca del panel: la de la agencia en sus clientes (marca blanca) o la de la plataforma (lib/brand.ts).
+    useBrandSync(workspace ? (workspace.branding ?? null) : undefined);
 
     const onPalette = useCallback(() => setCommandOpen(true), [setCommandOpen]);
     const onGo = useCallback(

@@ -433,6 +433,10 @@ La base es la migración `2026_11_23_000100_create_phase5_tables` (más `2026_11
 
 ## 19. Ajustes de la plataforma (F17)
 
+- `platform_branding` (`2026_12_22_600100`): id (siempre 1), name?, logo_light?, logo_dark?, icon?, icon_192?,
+  icon_512?, favicon? (nombres de archivo versionados en el disco privado, `brand/`), primary_color?, accent_color?
+  (`#RRGGBB`), radius (`sharp`|`soft`|`round`), default_theme (`light`|`dark`|`system`), updated_by?, timestamps. La
+  marca de la plataforma (Plataforma → Marca, hub/CLAUDE.md §16); sin fila, la de fábrica.
 - `platform_settings` (`2026_11_27_100100`): key (PK, la clave del registro `PlatformSettingsRegistry`, p. ej.
   `mail.smtp_host`), value (JSON; si `encrypted`, cifrado con la llave de la app), encrypted, updated_by?, timestamps.
   Lo que antes iba en el `.env` del servidor y ahora se edita en Plataforma → Ajustes (hub/CLAUDE.md §16): sin fila, rige

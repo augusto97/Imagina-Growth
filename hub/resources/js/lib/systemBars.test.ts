@@ -34,8 +34,9 @@ function backgrounds(): string[] {
     return [...css.matchAll(/--background:\s*oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)/g)].map((m) => oklchToHex(Number(m[1]), Number(m[2]), Number(m[3])));
 }
 
-function manifest(href: string): Record<string, unknown> {
-    return JSON.parse(readFileSync(resolve(__dirname, '../../../public', `.${href}`), 'utf8')) as Record<string, unknown>;
+/** La base de los manifiestos que sirve el hub (`BrandManifest`, con el nombre y el ícono de Plataforma → Marca). */
+function manifestBase(): { themes: { light: string; dark: string }; manifest: Record<string, unknown> } {
+    return JSON.parse(readFileSync(resolve(__dirname, '../../brand/manifest.json'), 'utf8')) as { themes: { light: string; dark: string }; manifest: Record<string, unknown> };
 }
 
 function bladeMetas(): string {
@@ -59,20 +60,16 @@ describe('Barras del sistema', () => {
     });
 
     it('la barra de gestos de la app instalada: un manifiesto por tema, la misma app (0.23.3)', () => {
-        const light = manifest(INBOX_MANIFESTS.light);
-        const dark = manifest(INBOX_MANIFESTS.dark);
-        const system = manifest(INBOX_MANIFESTS.system);
-        expect([light.theme_color, light.background_color]).toEqual([SYSTEM_BAR_COLORS.light, SYSTEM_BAR_COLORS.light]);
-        expect([dark.theme_color, dark.background_color]).toEqual([SYSTEM_BAR_COLORS.dark, SYSTEM_BAR_COLORS.dark]);
-        // En «Sistema», sin color: Chrome deja la barra del color del celular (clara u oscura).
-        expect(system).not.toHaveProperty('theme_color');
-        expect(system).not.toHaveProperty('background_color');
-        // Lo demás es igual en los tres, con el mismo id: cambiar de tema no instala otra app.
-        const rest = (m: Record<string, unknown>) => ({ ...m, theme_color: undefined, background_color: undefined });
-        expect(rest(light)).toEqual(rest(system));
-        expect(rest(dark)).toEqual(rest(system));
-        expect(system.id).toBe('/');
-        expect(system.start_url).toBe('/');
+        // Desde Plataforma → Marca los manifiestos los arma el hub (`BrandManifest`, rutas de routes/public/brand.php)
+        // sobre resources/brand/manifest.json: «Claro» y «Oscuro» con el fondo de app.css, «Sistema» sin color.
+        const { themes, manifest } = manifestBase();
+        expect([themes.light, themes.dark]).toEqual([SYSTEM_BAR_COLORS.light, SYSTEM_BAR_COLORS.dark]);
+        expect(manifest).not.toHaveProperty('theme_color');
+        expect(manifest).not.toHaveProperty('background_color');
+        expect(manifest.id).toBe('/');
+        expect(manifest.start_url).toBe('/');
+        const routes = readFileSync(resolve(__dirname, '../../../routes/public/brand.php'), 'utf8');
+        for (const href of Object.values(INBOX_MANIFESTS)) expect(routes).toContain(`'${href.slice(1)}'`);
     });
 
     it('el manifiesto de la página cambia con el tema elegido', () => {

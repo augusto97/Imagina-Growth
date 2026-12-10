@@ -15,6 +15,8 @@ final class BrandingData
         public readonly ?string $supportEmail,
         public readonly ?string $panelUrl,            // dominio propio del panel, si está verificado
         public readonly bool $whiteLabel,             // oculta «Imagina Growth»
+        public readonly bool $fromAgency = false,     // la marca es de la agencia (no la de la plataforma)
+        public readonly ?string $panelColor = null,   // el color de la agencia que pinta el panel (marca blanca), o null
     ) {}
 
     /** @return array<string, mixed> */

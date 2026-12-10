@@ -30,7 +30,7 @@ import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { useUi } from '@/stores/ui';
+import { useEffectiveTheme } from '@/stores/ui';
 import { useFlow, useFlowAnalytics, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useUpdateFlow } from '../api';
 import { metaOf } from '../catalog';
 import { StatusBadge } from '../FlowsPage';
@@ -125,7 +125,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
     const rf = useReactFlow<FlowCanvasNode, Edge>();
     const canManage = useCan('manageMarketing');
     const readOnly = !canManage || flow.status === 'archived';
-    const theme = useUi((s) => s.theme);
+    const theme = useEffectiveTheme();
     const systemDark = useMedia('(prefers-color-scheme: dark)');
     const dark = theme === 'dark' || (theme === 'system' && systemDark);
     const wide = useMedia(WIDE_QUERY);

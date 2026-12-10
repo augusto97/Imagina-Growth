@@ -9,9 +9,17 @@
     <meta name="theme-color" content="#f9f9fc" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0e0e12" media="(prefers-color-scheme: dark)">
     <meta name="color-scheme" content="light dark">
-    <title>Imagina Growth</title>
-    {{-- Configuración del servidor (Reverb y versión): el build de la SPA es el mismo para todas las instalaciones. --}}
-    <script>window.igrRuntime = @json(\App\Support\SpaRuntime::config());</script>
+    {{-- La marca (Plataforma → Marca o la marca blanca de la agencia): nombre, favicon y colores desde el primer pintado. --}}
+    @php($brand = \App\Support\SpaRuntime::brand())
+    <title>{{ $brand->name() }}</title>
+    <link rel="icon" href="{{ $brand->faviconUrl() }}" id="igr-favicon">
+    @if ($brand->touchIconUrl() !== null)
+    <link rel="apple-touch-icon" href="{{ $brand->touchIconUrl() }}">
+    @endif
+    {{-- Configuración del servidor (Reverb, versión y marca): el build de la SPA es el mismo para todas las instalaciones. --}}
+    <script>window.igrRuntime = @json(\App\Support\SpaRuntime::config($brand));</script>
+    {{-- El tema antes del primer pintado: el que eligió la persona (stores/ui.ts) o, si nunca eligió, el de la plataforma. --}}
+    <script>(function(){try{var d=(window.igrRuntime.brand||{}).default_theme||'system',s=(JSON.parse(localStorage.getItem('igr-ui')||'{}')||{}).state||{},t=(s.themeChosen||(s.theme&&s.theme!=='system'))?s.theme:d;if(t==='dark'||(t!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();</script>
     {{-- Rendimiento (docs/rendimiento.md §4): la fuente y /api/me se piden en paralelo con el código, no después de que corra. --}}
     @foreach (\App\Support\SpaRuntime::fontPreloads() as $font)
     <link rel="preload" as="font" type="font/woff2" href="{{ $font }}" crossorigin>
@@ -20,6 +28,8 @@
     <link rel="preload" as="fetch" href="/api/me" crossorigin>
     @endauth
     @vite(['resources/css/app.css', 'resources/js/main.tsx'])
+    {{-- Los colores y las esquinas de la marca (BrandPalette, con AA): después de app.css, con `html:root` y `html.dark`. --}}
+    <style id="igr-brand" data-key="{{ $brand->cssKey() }}">{!! $brand->css() !!}</style>
 </head>
 <body>
     <div id="root"></div>

@@ -9,10 +9,10 @@ import { router } from '@/app/router';
 import { Toaster } from '@/components/ui/toaster';
 import { installDeployRecovery } from '@/lib/deployRecovery';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { applyTheme, useUi } from '@/stores/ui';
+import { applyTheme, effectiveTheme, useEffectiveTheme, useUi } from '@/stores/ui';
 
 function ThemeSync() {
-    const theme = useUi((s) => s.theme);
+    const theme = useEffectiveTheme();
     useEffect(() => {
         applyTheme(theme);
         if (theme !== 'system') {
@@ -30,7 +30,7 @@ function ThemeSync() {
 installDeployRecovery();
 
 // El tema se aplica antes del primer render para no mostrar un destello claro en modo oscuro.
-applyTheme(useUi.getState().theme);
+applyTheme(effectiveTheme(useUi.getState()));
 
 const root = document.getElementById('root');
 if (root) {

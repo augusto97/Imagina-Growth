@@ -1,0 +1,18 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domain\Platform\Branding\BrandAssets;
+use App\Domain\Platform\Http\BrandAssetController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * Plataforma → Marca: las imágenes de la marca, el favicon y los manifiestos de la app instalada, sin sesión. Los
+ * manifiestos y /favicon.ico ya no son archivos de public/ (FrankenPHP serviría el archivo antes que la ruta).
+ */
+Route::get('marca/auto.svg', [BrandAssetController::class, 'auto'])->middleware('throttle:240,1');
+Route::get('marca/{file}', [BrandAssetController::class, 'asset'])->where('file', BrandAssets::FILE_PATTERN)->middleware('throttle:240,1');
+Route::get('favicon.ico', [BrandAssetController::class, 'favicon'])->middleware('throttle:240,1');
+Route::get('inbox.webmanifest', [BrandAssetController::class, 'manifest'])->defaults('variant', 'system')->middleware('throttle:120,1');
+Route::get('inbox-light.webmanifest', [BrandAssetController::class, 'manifest'])->defaults('variant', 'light')->middleware('throttle:120,1');
+Route::get('inbox-dark.webmanifest', [BrandAssetController::class, 'manifest'])->defaults('variant', 'dark')->middleware('throttle:120,1');

@@ -181,3 +181,14 @@ Lo que se ajustó después de usar la 0.25.0 en el celular, en modo oscuro (capt
   celular y la tableta hay una **barra de abajo** con Inicio, Chats (Conversaciones: el nombre largo no cabe en un
   quinto del ancho del celular), Clientes, Resultados y «Menú»; se esconde
   con un chat abierto en el celular, para que el editor tenga todo el espacio.
+
+## 10. El color de la marca es configurable
+
+El iris es el color de fábrica. Desde Plataforma → Marca (hub/CLAUDE.md §16) el superadmin elige el color principal,
+un acento opcional, las esquinas (rectas 6 px, suaves 12 px —la de fábrica—, redondas 16 px de `--radius`) y el tema
+por defecto. Con un color se derivan los tokens de la marca en claro y en oscuro (`BrandPalette` en PHP y
+`lib/brandPalette.ts` en la SPA, con los mismos casos de prueba): si un tono no llega a 4,5:1 sobre las superficies del
+panel se mueve su luminosidad hasta que llegue (y en oscuro se aclara), y el texto de los botones (blanco o casi negro)
+se elige por contraste. La pestaña muestra el original y el ajustado, y una vista previa en claro y oscuro antes de
+guardar. Los neutros, los semánticos, las gráficas y las barras del sistema no cambian con la marca. La marca blanca de
+una agencia usa la misma derivación en los paneles de sus clientes.

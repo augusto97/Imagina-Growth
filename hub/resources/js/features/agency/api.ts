@@ -333,6 +333,8 @@ export interface PublicBranding {
     logo_url: string | null;
     primary_color: string | null;
     white_label: boolean;
+    /** El dominio es de una agencia (si no, la marca es la de la plataforma). */
+    agency?: boolean;
 }
 
 /** La marca de la pantalla de ingreso según el dominio (marca blanca). */
