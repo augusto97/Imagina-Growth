@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAgentSettings } from '@/features/agent/api';
+import { agentChipState } from '@/features/agent/aiUnavailable';
 import { PHONE_QUERY, useMedia, XL_QUERY } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -236,8 +237,8 @@ function AgentLink() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const agent = useAgentSettings(workspace.id);
-    const s = agent.data?.settings;
-    const state = !s ? null : !s.enabled || s.default_mode === 'off' ? 'off' : s.default_mode;
+    // Prendido pero sin IA no responde (0.26.1): «Sin IA», no «Responde».
+    const state = agentChipState(agent.data?.settings, agent.data?.ai_available);
     return (
         <Button asChild size="sm" variant="outline">
             <Link to={`/w/${workspace.id}/bandeja/agente`}>
@@ -245,9 +246,10 @@ function AgentLink() {
                 {t('inbox.aiAgentLink')}
                 {state ? (
                     <span
+                        title={state === 'noAi' ? t('inbox.agentNoAi') : undefined}
                         className={cn(
                             'igr:ml-0.5 igr:rounded-full igr:px-1.5 igr:py-px igr:text-[11px] igr:font-medium',
-                            state === 'off' ? 'igr:bg-muted igr:text-muted-foreground' : 'igr:bg-success/12 igr:text-success',
+                            state === 'off' ? 'igr:bg-muted igr:text-muted-foreground' : state === 'noAi' ? 'igr:bg-warning/12 igr:text-warning' : 'igr:bg-success/12 igr:text-success',
                         )}
                     >
                         {t(`inbox.agentState.${state}`)}

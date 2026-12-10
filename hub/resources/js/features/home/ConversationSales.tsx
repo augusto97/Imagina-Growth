@@ -8,7 +8,7 @@ import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { agentSalesName } from './agentNames';
 import { agentSales, funnelSteps, moneyTrend, salesSplit, savedTime } from './api';
 import { Figure } from './Figure';
-import { monthName } from './greeting';
+import { stretchLabel } from './greeting';
 import type { DetailMetric, HomeConversations } from './types';
 
 /*
@@ -50,7 +50,7 @@ function Change({ sales }: { sales: HomeConversations['sales'] }) {
         >
             <Arrow className="igr:size-3.5" aria-hidden />
             {trend === 'down' ? '−' : trend === 'up' ? '+' : ''}
-            {formatPercent(Math.abs(sales.change_pct) / 100, workspace.locale, 0)} {t('home.money.vs', { month: monthName(sales.previous.from, workspace.locale) })}
+            {formatPercent(Math.abs(sales.change_pct) / 100, workspace.locale, 0)} {t('home.money.vs', { period: stretchLabel(sales.previous.from, sales.previous.to, workspace.locale) })}
         </span>
     );
 }
@@ -96,12 +96,13 @@ export function ConversationSales({ conversations, currency, services }: { conve
                         {SPLIT.map((part) => (split[part.key] > 0 ? <span key={part.key} className={part.bar} style={{ width: `${split[part.key]}%` }} /> : null))}
                     </div>
                     <ul className="igr:mt-3 igr:grid igr:gap-2 igr:sm:grid-cols-3">
-                        {SPLIT.map((part) => (
+                        {/* Una tienda sin leads no ve «Clientes ganados por chat · 0% $ 0» (0.26.1). */}
+                        {SPLIT.filter((part) => part.key !== 'leads' || services || Number(sales.leads.revenue) > 0).map((part) => (
                             <li key={part.key} className="igr:flex igr:items-start igr:gap-2">
                                 <span aria-hidden className={cn('igr:mt-1.5 igr:size-2 igr:shrink-0 igr:rounded-full', part.bar)} />
                                 <span className="igr:min-w-0">
                                     <span className="igr:block igr:text-caption igr:text-muted-foreground">
-                                        {t(`home.sales.by.${part.key}`)} · {split[part.key]} %
+                                        {t(`home.sales.by.${part.key}`)} · {formatPercent(split[part.key] / 100, workspace.locale, 0)}
                                     </span>
                                     <Figure
                                         metric={part.metric}
@@ -130,7 +131,7 @@ export function ConversationSales({ conversations, currency, services }: { conve
                                     </span>
                                     {agentSalesName(t, a)}
                                     <span className="igr:ml-1.5 igr:text-caption igr:text-muted-foreground">
-                                        {t('home.sales.agentOrders', { count: a.orders, orders: formatNumber(a.orders, workspace.locale) })} · {a.pct} %
+                                        {t('home.sales.agentOrders', { count: a.orders, orders: formatNumber(a.orders, workspace.locale) })} · {formatPercent(a.pct / 100, workspace.locale, 0)}
                                     </span>
                                 </span>
                                 <span className="igr:font-medium igr:text-foreground igr:tabular-nums">{money(a.revenue)}</span>

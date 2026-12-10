@@ -11,6 +11,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { kpiBetter, kpiSeries } from './api';
+import { stretchLabel } from './greeting';
 import type { Home, KpiKey, KpiUnit } from './types';
 
 /*
@@ -113,7 +114,7 @@ export function BusinessKpis({ home, base }: { home: Pick<Home, 'kpis' | 'worksp
                                     value={formatKpi(metric?.value ?? null, def.unit, home.workspace.currency, workspace.locale, t)}
                                     change={change === null ? null : change / 100}
                                     changeLabel={change === null ? undefined : `${change > 0 ? '+' : change < 0 ? '−' : ''}${formatPercent(Math.abs(change) / 100, workspace.locale, 0)}`}
-                                    compareLabel={t('home.kpis.vsPrevious')}
+                                    compareLabel={k.period.compare ? t('home.kpis.vsPeriod', { period: stretchLabel(k.period.compare.from, k.period.compare.to, workspace.locale) }) : t('home.kpis.vsPrevious')}
                                     better={kpiBetter(key)}
                                     trend={kpiSeries(k, key)}
                                 />

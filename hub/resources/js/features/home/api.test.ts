@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { heroMode, isBlocking, kpiBetter, kpiSeries, moneyTrend, todayLink } from './api';
-import { greetingKey, hourIn, monthName } from './greeting';
+import { greetingKey, hourIn, monthName, stretchLabel } from './greeting';
 import type { HomeMoney, HomePotential } from './types';
 
 const money = (overrides: Partial<HomeMoney> = {}): HomeMoney => ({
@@ -73,5 +73,15 @@ describe('Inicio', () => {
         expect(hourIn('America/Bogota', new Date('2026-11-20T15:00:00Z'))).toBe(10);
         expect(monthName('2026-10-01', 'es-CO')).toBe('octubre');
         expect(monthName('2026-11-01', 'es-CO', true)).toBe('noviembre de 2026');
+    });
+
+    it('dice contra qué tramo del mes anterior compara (0.26.1)', () => {
+        // El 10 de diciembre se compara con el 1 al 10 de noviembre, no con noviembre completo.
+        expect(stretchLabel('2026-11-01', '2026-11-10', 'es-CO')).toBe('1–10 nov.');
+        expect(stretchLabel('2026-11-01', '2026-11-01', 'es-CO')).toBe('1 nov.');
+        // El mes completo (el 31 de marzo contra todo febrero) va con el nombre del mes.
+        expect(stretchLabel('2026-02-01', '2026-02-28', 'es-CO')).toBe('febrero');
+        expect(stretchLabel('2026-10-28', '2026-11-03', 'es-CO')).toBe('28 oct. – 3 nov.');
+        expect(stretchLabel('no', 'sirve', 'es-CO')).toBe('no');
     });
 });

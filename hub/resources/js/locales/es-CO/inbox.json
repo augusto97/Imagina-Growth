@@ -71,7 +71,9 @@
             "lowQuality": "Nota baja (1–2)",
             "topicNamed": "Tema: {{name}}",
             "topicFilter": "Un tema de «Desempeño»",
-            "clearTopic": "Quitar el filtro del tema"
+            "clearTopic": "Quitar el filtro del tema",
+            "loadMore": "Ver más conversaciones",
+            "loadingMore": "Cargando más conversaciones…"
         },
         "ai": {
             "autoLong": "El agente con IA responde esta conversación",
@@ -118,6 +120,9 @@
             "tools": "Relación, etiquetas y notas",
             "messages": "Mensajes",
             "noMessages": "Todavía no hay mensajes.",
+            "olderShow": "Ver mensajes anteriores",
+            "olderLoading": "Cargando mensajes anteriores…",
+            "olderFailed": "No se pudieron cargar los mensajes anteriores",
             "template": "Plantilla «{{name}}»",
             "statusValue": {
                 "open": "Abierta",
@@ -462,10 +467,12 @@
         "agentState": {
             "off": "Apagado",
             "assist": "Sugiere",
-            "auto": "Responde"
+            "auto": "Responde",
+            "noAi": "Sin IA"
         },
+        "agentNoAi": "El agente está prendido, pero la IA no está disponible: no responde.",
         "pickEmptyTitle": "Todavía no hay mensajes aquí",
-        "pickEmptyHelp": "Cuando un cliente te escriba por WhatsApp, Messenger o Instagram, la conversación aparece en la lista con su perfil al lado.",
+        "pickEmptyHelp": "Cuando un cliente te escriba por WhatsApp, Messenger, Instagram o el chat de tu web, la conversación aparece en la lista con su perfil al lado.",
         "accounts": {
             "disconnectedTitle_one": "Tu {{name}} está desconectado",
             "disconnectedTitle_other": "Tienes {{count}} canales desconectados",

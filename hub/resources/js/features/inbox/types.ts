@@ -376,6 +376,8 @@ export interface ConversationDetail extends ConversationSummary {
     account?: ConversationAccount | null;
     messages: ChatMessage[];
     has_more: boolean;
+    /** El cursor de los mensajes anteriores (`GET …/history?before=`, 0.26.1); null si no hay más. */
+    next_before?: string | null;
     notes: ConversationNote[];
     /** Lo que la IA le dejó al equipo al pasarle el chat. */
     handoff_summary?: string | null;
@@ -385,6 +387,15 @@ export interface ConversationDetail extends ConversationSummary {
     /** Las instrucciones para la IA que rigen en este chat (0.16.0). */
     ai_instructions?: AiInstruction[];
     events?: ChatEvent[];
+}
+
+/** Una página de mensajes anteriores de un chat con sus notas y eventos (`GET inbox/conversations/{id}/history`, 0.26.1). */
+export interface ChatHistoryPage {
+    messages: ChatMessage[];
+    notes: ConversationNote[];
+    events: ChatEvent[];
+    has_more: boolean;
+    next_before: string | null;
 }
 
 export interface AiSuggestion {

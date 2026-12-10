@@ -40,6 +40,15 @@ function AgentStatus({ conversations, base, canManage }: { conversations: HomeCo
             </span>
         );
     }
+    if (agent.ai_unavailable) {
+        // Prendido pero sin IA (0.26.1): no «atiende al instante»; el motivo y su acción van en «Lo que frena tus ventas».
+        return (
+            <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
+                <StatusDot tone="warning" />
+                {t('home.conv.agentNoAi')}
+            </span>
+        );
+    }
     return (
         <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
             <StatusDot tone="success" />

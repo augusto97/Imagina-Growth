@@ -1,5 +1,5 @@
 import { AlertCircle, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
 import { CopyButton } from '@/components/ui/copy-field';
@@ -12,14 +12,22 @@ import { foldMarks } from '@/lib/fold';
 import { formatDate } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { agentNames, inboxAgentOptions } from './aiAgents';
-import { attachmentUrl, useConversationActions } from './api';
+import { attachmentUrl, useChatHistory, useConversationActions } from './api';
 import { LONG_PRESS_ATTR, useLongPress } from './gestures';
-import { attachmentView, dayKey, emptyBubbleLabel, eventLine, formatBytes, mapsUrl, messageTextStyle, SPACING_CLASS, timeline, waMeUrl } from './lib';
+import { attachmentView, dayKey, emptyBubbleLabel, eventLine, formatBytes, mapsUrl, messageTextStyle, SPACING_CLASS, timeline, type TimelineItem, waMeUrl, withHistory } from './lib';
 import { BUBBLE_CLASS, WALLPAPER_CLASS } from './PrefsDialog';
 import { useChatPrefs } from './prefs';
 import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, InboxAiAgent, MediaProblem, SharedContact, SharedLocation } from './types';
 import { MediaUnderstood, SellBadge } from './Understanding';
 import { attachmentLost, problemText } from './understanding';
+
+/** La clave de lo último del chat: cambia cuando llega algo al final, no cuando se carga lo anterior arriba. */
+function itemKey(item: TimelineItem | undefined): string {
+    if (!item) return '';
+    if (item.type === 'event') return `e${item.event.id}`;
+    if (item.type === 'note') return `n${item.note.id}`;
+    return `${item.message.id}:${item.at}`;
+}
 
 /** Quién escribió un mensaje, para no repetirlo en cada burbuja seguida del mismo autor. */
 function authorKey(m: ChatMessage): string {
@@ -56,7 +64,10 @@ export function ChatMessages({
     // ¿La persona está al final del chat? Si sí, el chat se queda abajo aunque una foto termine de cargar después.
     const atBottom = useRef(true);
     const [zoom, setZoom] = useState<{ src: string; download: string } | null>(null);
-    const items = timeline(c.messages, c.events, c.has_more, c.notes);
+    // «Ver mensajes anteriores» (0.26.1): lo cargado se junta con el chat sin repetir.
+    const older = useChatHistory(workspace.id, c);
+    const shown = withHistory(c, older.history);
+    const items = timeline(shown.messages, shown.events, shown.hasMore, shown.notes);
     // Tres o más eventos del sistema seguidos (asignaciones, estados, IA) van plegados en una línea (0.19.0).
     const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(() => new Set());
     const folds = foldMarks(items, {
@@ -73,11 +84,30 @@ export function ChatMessages({
         });
     // En el celular, mantener presionado un mensaje del cliente pide la sugerencia de la IA para él.
     const longPress = useLongPress((id) => onSuggest?.(id), Boolean(onSuggest));
-    const lastKey = items.length > 0 ? `${items.length}:${items[items.length - 1]?.at ?? ''}` : '';
+    // Baja al final cuando llega algo nuevo al final (no cuando se cargan mensajes anteriores arriba).
+    const lastKey = itemKey(items[items.length - 1]);
     useEffect(() => {
         atBottom.current = true;
         bottom.current?.scrollIntoView({ block: 'end' });
     }, [lastKey]);
+    // Al cargar lo anterior, lo que se estaba viendo queda en su lugar: se corre lo que creció arriba.
+    const anchor = useRef<{ height: number; top: number } | null>(null);
+    const loadOlder = () => {
+        const el = scroller.current;
+        if (el) anchor.current = { height: el.scrollHeight, top: el.scrollTop };
+        atBottom.current = false;
+        older.loadOlder();
+    };
+    useLayoutEffect(() => {
+        const el = scroller.current;
+        const a = anchor.current;
+        if (!el || !a) return;
+        anchor.current = null;
+        el.scrollTop = el.scrollHeight - a.height + a.top;
+    }, [older.history]);
+    useEffect(() => {
+        if (older.error) toast.error(t('inbox.chat.olderFailed'), errorMessage(older.error, t));
+    }, [older.error, t]);
     useEffect(() => {
         const el = content.current;
         if (!el || typeof ResizeObserver === 'undefined') return undefined;
@@ -103,6 +133,20 @@ export function ChatMessages({
             {...longPress}
         >
             {c.messages.length === 0 ? <p className="igr:py-8 igr:text-center igr:text-xs igr:text-muted-foreground">{t('inbox.chat.noMessages')}</p> : null}
+            {older.canLoad ? (
+                <div className="igr:flex igr:justify-center igr:pb-3">
+                    <button
+                        type="button"
+                        onClick={loadOlder}
+                        disabled={older.loading}
+                        aria-busy={older.loading}
+                        className="igr:inline-flex igr:items-center igr:gap-1.5 igr:rounded-full igr:border igr:bg-card/95 igr:px-3 igr:py-1 igr:text-caption igr:font-medium igr:text-muted-foreground igr:shadow-xs igr:hover:text-foreground igr:disabled:opacity-70"
+                    >
+                        {older.loading ? <Loader2 className="igr:size-3.5 igr:animate-spin" aria-hidden /> : null}
+                        {older.loading ? t('inbox.chat.olderLoading') : t('inbox.chat.olderShow')}
+                    </button>
+                </div>
+            ) : null}
             <div ref={content} className={cn('igr:mx-auto igr:flex igr:max-w-3xl igr:flex-col', SPACING_CLASS[prefs.spacing].list)}>
                 {items.map((item, i) => {
                     const day = dayKey(item.at || null, workspace.timezone);

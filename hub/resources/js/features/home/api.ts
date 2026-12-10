@@ -131,9 +131,12 @@ export function salesSplit(sales: Pick<HomeConversations['sales'], 'ai' | 'team'
     if (total <= 0) {
         return null;
     }
-    const pAi = Math.round((ai / total) * 100);
-    const pTeam = Math.round((team / total) * 100);
-    return { ai: pAi, team: pTeam, leads: Math.max(0, 100 - pAi - pTeam) };
+    // Cada parte redondeada y lo que falte para 100 a la más grande: una parte en $ 0 nunca sale con «1%».
+    const raw = { ai: (ai / total) * 100, team: (team / total) * 100, leads: (leads / total) * 100 };
+    const out = { ai: Math.round(raw.ai), team: Math.round(raw.team), leads: Math.round(raw.leads) };
+    const top = (['ai', 'team', 'leads'] as const).reduce((a, b) => (raw[b] > raw[a] ? b : a));
+    out[top] += 100 - out.ai - out.team - out.leads;
+    return out;
 }
 
 /**

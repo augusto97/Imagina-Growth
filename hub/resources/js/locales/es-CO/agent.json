@@ -8,8 +8,16 @@
             "probar": "Probar el agente",
             "ajustes": "Ajustes"
         },
+        "aiUnavailable": {
+            "disabledAdmin": "La IA de la plataforma está apagada o le falta su clave. Mientras tanto, tu equipo responde todos los chats.",
+            "disabled": "La IA no está disponible en este momento y tu equipo responde todos los chats. Pídele al administrador de la plataforma que la active.",
+            "plan": "Tu plan no incluye la IA. Mientras tanto, tu equipo responde todos los chats.",
+            "budget": "Este mes ya se usó todo el cupo de IA de tu plan. Tu equipo responde todos los chats hasta el mes que viene o hasta que mejores tu plan.",
+            "goSettings": "Ir a Plataforma → Ajustes → IA",
+            "goPlan": "Ver tu plan"
+        },
         "notices": {
-            "noAi": "La IA no está configurada en este espacio de trabajo (falta la clave de Anthropic o se alcanzó el tope del mes). El agente no responderá hasta que lo esté.",
+            "noAi": "La IA no está disponible en este momento: el agente no responderá hasta que lo esté y tu equipo responde todos los chats.",
             "noStore": "No hay una tienda conectada: el agente necesita consultar precios y stock en vivo.",
             "disabled": "El agente está apagado. Actívalo en Ajustes y elige el modo de cada conversación en la bandeja."
         },
@@ -251,7 +259,7 @@
         },
         "page": {
             "title": "Agente con IA",
-            "description": "Responde por ti en WhatsApp, Messenger e Instagram con los datos reales de tu negocio, y pasa la conversación a tu equipo cuando hace falta.",
+            "description": "Responde por ti en WhatsApp, Messenger, Instagram y el chat de tu web con los datos reales de tu negocio, y pasa la conversación a tu equipo cuando hace falta.",
             "tabs": {
                 "configurar": "Configurar y probar",
                 "sabe": "Lo que sabe",
@@ -261,7 +269,8 @@
             "state": {
                 "off": "Está apagado",
                 "auto": "Está respondiendo solo",
-                "assist": "Está sugiriendo respuestas"
+                "assist": "Está sugiriendo respuestas",
+                "noAi": "Está prendido, pero no puede responder"
             },
             "what": "Atiende a tus clientes a cualquier hora: responde lo que preguntan con tus precios y tu stock reales, arma el carrito y te pasa la conversación cuando hace falta una persona.",
             "whatServices": "Atiende a tus clientes a cualquier hora: responde lo que preguntan, hace tus preguntas para saber qué necesitan, ofrece una cita y te pasa la conversación cuando hace falta una persona.",
@@ -758,7 +767,7 @@
                 "orders_other": "{{count}} pedidos pagados con sus carritos",
                 "speed": "Tiempo de respuesta",
                 "speedHint": "Promedio desde que llega el mensaje",
-                "cost": "Costo de la IA: US$ {{amount}}",
+                "cost": "Costo de la IA: {{amount}}",
                 "reasonsTitle": "Por qué pasó chats a tu equipo",
                 "reasonsHelp_one": "{{count}} chat pasado a una persona en el periodo.",
                 "reasonsHelp_other": "{{count}} chats pasados a una persona en el periodo.",

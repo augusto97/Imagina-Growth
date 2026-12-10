@@ -124,9 +124,9 @@ final class HomeOverview
     private function moneyBlock(Workspace $workspace, StrategyContext $ctx, array $results): array
     {
         [$from, $to] = MoneyGenerated::month($workspace);
-        [$prevFrom, $prevTo] = MoneyGenerated::month($workspace, $from->subDay());
+        [$prevFrom, $prevTo] = MoneyGenerated::sameStretchLastMonth($workspace);
         $month = MetricQueryRunner::remember($workspace, 'home:money:'.$from->toDateString(), fn () => $this->money->forWorkspace($workspace, $from, $to));
-        $previous = MetricQueryRunner::remember($workspace, 'home:money:'.$prevFrom->toDateString(), fn () => $this->money->forWorkspace($workspace, $prevFrom, $prevTo));
+        $previous = MetricQueryRunner::remember($workspace, 'home:money:'.MoneyGenerated::stretchKey($prevFrom, $prevTo), fn () => $this->money->forWorkspace($workspace, $prevFrom, $prevTo));
         $total = (float) $month['total'];
         $prev = (float) $previous['total'];
         $breakdown = [];
@@ -344,7 +344,8 @@ final class HomeOverview
     private function kpis(Workspace $workspace, StrategyContext $ctx, string $tz): array
     {
         $now = CarbonImmutable::now($tz);
-        $month = Period::make($tz, $now->startOfMonth()->toDateString(), $now->toDateString(), 'previous', 'day');
+        // Contra el mismo tramo del mes anterior (del 1 al mismo día), no contra los días de antes (0.26.1).
+        $month = Period::make($tz, $now->startOfMonth()->toDateString(), $now->toDateString(), 'month', 'day');
         $series = Period::make($tz, $now->subDays(29)->toDateString(), $now->toDateString(), 'none', 'day');
         $type = $ctx->businessType();
         $parts = [];

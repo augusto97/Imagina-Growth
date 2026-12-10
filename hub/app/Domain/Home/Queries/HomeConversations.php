@@ -16,7 +16,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
-use App\Domain\Intelligence\Ai\Support\AiMeter;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Strategies\Support\StrategyContext;
@@ -68,7 +68,7 @@ final class HomeConversations
     public function __construct(
         private readonly MoneyGenerated $money,
         private readonly AgentPerformance $performance,
-        private readonly AiMeter $meter,
+        private readonly AiAvailability $availability,
     ) {}
 
     /** @return array<string, mixed> */
@@ -77,12 +77,15 @@ final class HomeConversations
         $now = CarbonImmutable::now($tz);
         $today = $now->startOfDay();
         [$monthFrom, $monthTo] = MoneyGenerated::month($workspace);
-        [$prevFrom, $prevTo] = MoneyGenerated::month($workspace, $monthFrom->subDay());
+        [$prevFrom, $prevTo] = MoneyGenerated::sameStretchLastMonth($workspace, $now);
         $settings = AgentSettings::current($workspace->id);
         $agentOn = $settings->enabled && $settings->default_mode !== 'off';
+        // Sin la IA disponible el agente prendido no responde (0.26.1): no sale como «atiende al instante» y los chats
+        // esperan a una persona desde el primer minuto.
+        $aiUnavailable = $agentOn ? $this->availability->reason($workspace->id) : null;
 
         $sales = MetricQueryRunner::remember($workspace, 'home:conversations-money:'.$monthFrom->toDateString(), fn () => $this->money->fromConversations($workspace, $monthFrom, $monthTo));
-        $previous = MetricQueryRunner::remember($workspace, 'home:conversations-money:'.$prevFrom->toDateString(), fn () => $this->money->fromConversations($workspace, $prevFrom, $prevTo));
+        $previous = MetricQueryRunner::remember($workspace, 'home:conversations-money:'.MoneyGenerated::stretchKey($prevFrom, $prevTo), fn () => $this->money->fromConversations($workspace, $prevFrom, $prevTo));
         $todayAi = $this->performance->conversations($today);
         $monthAi = $this->performance->conversations($monthFrom);
         $chats = DB::table('conversations')->where('workspace_id', $workspace->id)->where('last_inbound_at', '>=', $monthFrom->utc())->count();
@@ -93,8 +96,9 @@ final class HomeConversations
         return [
             'available' => $this->hasConversationChannel($ctx) || $chats > 0,
             'channel' => ['connected' => $this->hasConversationChannel($ctx), 'whatsapp' => $ctx->channels()['whatsapp'] ?? null],
-            'agent' => ['enabled' => $settings->enabled, 'mode' => $settings->default_mode, 'on' => $agentOn, 'when' => (string) ($settings->attentionRules()['when'] ?? 'always')],
-            'waiting' => $this->waiting($workspace, $agentOn),
+            'agent' => ['enabled' => $settings->enabled, 'mode' => $settings->default_mode, 'on' => $agentOn, 'when' => (string) ($settings->attentionRules()['when'] ?? 'always'),
+                'ai_unavailable' => $aiUnavailable],
+            'waiting' => $this->waiting($workspace, $agentOn && $aiUnavailable === null),
             'today' => ['attended' => count($todayAi['attended']), 'resolved_alone' => count($todayAi['alone']), 'replies' => $todayAi['replies']],
             'sales' => self::agentSales($workspace->id, $settings, $sales) + [
                 'previous' => ['total' => $previous['total'], 'orders' => $previous['orders'], 'from' => $previous['from'], 'to' => $previous['to']],
@@ -290,8 +294,17 @@ final class HomeConversations
             $out[] = ['key' => 'templates_rejected', 'to' => 'plantillas', 'count' => $rejected];
         }
         $settings = AgentSettings::current($workspace->id);
-        if ($settings->enabled && $settings->default_mode !== 'off' && ! $this->meter->withinBudget($workspace->id)) {
-            $out[] = ['key' => 'ai_budget', 'to' => 'facturacion'];
+        if ($settings->enabled && $settings->default_mode !== 'off') {
+            // El agente prendido sin IA (0.26.1): la plataforma la tiene apagada, el plan no la incluye o se usó el cupo.
+            $alert = match ($this->availability->reason($workspace->id)) {
+                'disabled' => ['key' => 'ai_off', 'to' => 'plataforma?pestana=ajustes&seccion=ai'],
+                'plan' => ['key' => 'ai_plan', 'to' => 'facturacion'],
+                'budget' => ['key' => 'ai_budget', 'to' => 'facturacion'],
+                default => null,
+            };
+            if ($alert !== null) {
+                $out[] = $alert;
+            }
         }
 
         return $out;

@@ -247,16 +247,17 @@ final class StrategyCatalog
     }
 
     /**
-     * Los resultados del mes anterior (0.15.0: «Tus estrategias» del Inicio con la flecha frente al mes anterior).
+     * Los resultados del mismo tramo del mes anterior (0.15.0: «Tus estrategias» del Inicio con la flecha; desde la
+     * 0.26.1 del 1 al mismo día y hora, `MoneyGenerated::sameStretchLastMonth`, no el mes completo).
      *
      * @return array{month: array{from: string, to: string}, strategies: array<string, array<string, mixed>>, breakdown: list<array<string, mixed>>}
      */
     public function previousResults(StrategyContext $ctx): array
     {
         $afterHours = $this->evaluate(StrategyRegistry::find('after_hours') ?? throw new \LogicException('after_hours'), $ctx)['state']->isOn();
-        [$from] = MoneyGenerated::month($ctx->workspace);
+        [$from, $to] = MoneyGenerated::sameStretchLastMonth($ctx->workspace);
 
-        return $this->results->forMonth($ctx->workspace, $from->subDay(), $afterHours);
+        return $this->results->forPeriod($ctx->workspace, $from, $to, $afterHours);
     }
 
     /**

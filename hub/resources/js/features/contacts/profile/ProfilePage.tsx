@@ -139,7 +139,7 @@ export function ProfilePage() {
                 <Button asChild>
                     <Link to={`/w/${workspace.id}/bandeja/${p.conversation.id}`}>
                         <MessageCircle />
-                        {t('contacts.actions.write', { channel: t(`contacts.consentChannels.${p.conversation.channel}`, { defaultValue: p.conversation.channel }) })}
+                        {t('contacts.actions.write', { channel: t(`contacts.chatChannels.${p.conversation.channel}`, { defaultValue: p.conversation.channel }) })}
                     </Link>
                 </Button>
             ) : wa !== null ? (

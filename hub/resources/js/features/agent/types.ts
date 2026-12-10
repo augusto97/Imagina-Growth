@@ -1,4 +1,5 @@
 import type { DraftSummary, InstructionSection } from './procedures';
+import type { AiUnavailable } from './aiUnavailable';
 
 export type AgentMode = 'off' | 'assist' | 'auto';
 
@@ -127,6 +128,8 @@ export type SettingsPayload = Omit<AgentSettings, 'scope' | 'policies' | 'update
 export interface AgentSettingsResponse {
     settings: AgentSettings;
     ai_available: boolean;
+    /** Por qué no está disponible (0.26.1): null o ausente si lo está. */
+    ai_unavailable?: AiUnavailable | null;
     store_connected: boolean;
     can_manage: boolean;
     /** Las cuentas activas que conversan (whatsapp, messenger, instagram): dónde responde. */

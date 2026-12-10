@@ -101,7 +101,7 @@ final class MoneyGenerated
         return [
             'currency' => (string) ($workspace->currency ?: 'COP'),
             'from' => $from->toDateString(),
-            'to' => $to->subDay()->toDateString(),
+            'to' => $to->subSecond()->toDateString(),
             'total' => $total,
             'orders' => $count,
             'store_total' => $store,
@@ -210,7 +210,7 @@ final class MoneyGenerated
         return [
             'currency' => (string) ($workspace->currency ?: 'COP'),
             'from' => $from->toDateString(),
-            'to' => $to->subDay()->toDateString(),
+            'to' => $to->subSecond()->toDateString(),
             'total' => $total,
             'orders' => $count,
             'ai' => $parts['ai'],
@@ -355,5 +355,30 @@ final class MoneyGenerated
         $from = $day->startOfMonth();
 
         return [$from, $from->addMonth()];
+    }
+
+    /**
+     * El mismo tramo del mes anterior (0.26.1): el 10 de diciembre a las 14:37, del 1 de noviembre al 10 de noviembre a
+     * las 14:00. Comparar el mes en curso con el mes anterior completo lo daba siempre en rojo a mitad de mes. Se corta en
+     * la hora cerrada (así la consulta se guarda en la caché una hora) y nunca pasa del final de ese mes (el 31 de marzo
+     * se compara con todo febrero). `from` incluido y `to` excluido, como `month()`.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public static function sameStretchLastMonth(Workspace $workspace, ?CarbonImmutable $now = null): array
+    {
+        $tz = (string) ($workspace->timezone ?: 'America/Bogota');
+        $now = ($now ?? CarbonImmutable::now($tz))->setTimezone($tz);
+        $start = $now->startOfMonth();
+        $from = $start->subMonthNoOverflow();
+        $hours = max(1, (int) floor($start->diffInHours($now)));
+
+        return [$from, $from->addHours($hours)->min($start)];
+    }
+
+    /** La clave de caché de un tramo (a la hora: el tramo del mes anterior cambia cada hora). */
+    public static function stretchKey(CarbonImmutable $from, CarbonImmutable $to): string
+    {
+        return $from->format('YmdH').'-'.$to->format('YmdH');
     }
 }

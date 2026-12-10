@@ -54,6 +54,7 @@ import { LearningSection, RulesPanel } from './Learning';
 import { HistorySection } from './History';
 import { QualitySection } from './Quality';
 import { KnowledgeHealth, ReviewKnowledgeButton, ReviewSection, useReviewCounts } from './Review';
+import { aiUnavailableNotice } from './aiUnavailable';
 import { TestCasesPart } from './TestCases';
 import { sourceTitles } from './knowledge';
 import {
@@ -201,8 +202,14 @@ function StatusSummary({ data }: { data: AgentSettingsResponse }) {
     const { t } = useTranslation();
     const s = data.settings;
     const on = s.enabled && s.default_mode !== 'off';
+    const live = on && data.ai_available;
     return (
-        <Callout tone={on ? 'brand' : 'neutral'} icon={Bot} className="igr:mb-4" title={on ? t(`agent.page.state.${s.default_mode}`) : t('agent.page.state.off')}>
+        <Callout
+            tone={live ? 'brand' : 'neutral'}
+            icon={Bot}
+            className="igr:mb-4"
+            title={!on ? t('agent.page.state.off') : live ? t(`agent.page.state.${s.default_mode}`) : t('agent.page.state.noAi')}
+        >
             {t('agent.page.askAdmin')}
         </Callout>
     );
@@ -281,6 +288,8 @@ function SettingsStudio({
     const discount = s.discount_rules;
     const setDiscount = (patch: Partial<AgentSettings['discount_rules']>) => set({ discount_rules: { ...discount, ...patch } });
     const on = s.enabled && s.default_mode !== 'off';
+    // Prendido pero sin IA no responde (0.26.1): no se muestra como «Está respondiendo solo».
+    const live = on && data.ai_available;
     const schedule = data.business_hours ?? { days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' };
     // Varios agentes (0.23.0): sin agentes, el estudio es el de siempre.
     const agentsQuery = useAgents(workspace.id, 'draft');
@@ -318,17 +327,19 @@ function SettingsStudio({
             <Notices data={data} on={on} />
             <PublishBar draft={data.draft} dirty={dirty || editor.dirty} />
             {section === 'resumen' ? (
-                <section className={cn('igr:overflow-hidden igr:rounded-2xl igr:border igr:shadow-sm', on ? 'igr:hero-surface igr:border-primary/15' : 'igr:bg-card')}>
+                <section className={cn('igr:overflow-hidden igr:rounded-2xl igr:border igr:shadow-sm', live ? 'igr:hero-surface igr:border-primary/15' : 'igr:bg-card')}>
                     <div className="igr:grid igr:gap-6 igr:p-5 igr:sm:p-7 igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                         <div className="igr:min-w-0">
                             <div className="igr:flex igr:items-center igr:gap-3">
-                                <IconTile icon={Bot} tone={on ? 'brand' : 'slate'} size="lg" />
+                                <IconTile icon={Bot} tone={live ? 'brand' : 'slate'} size="lg" />
                                 <div className="igr:min-w-0">
                                     <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('agent.page.eyebrow')}</p>
-                                    <h2 className="igr:text-section igr:font-semibold igr:tracking-tight">{on ? t(`agent.page.state.${s.default_mode}`) : t('agent.page.state.off')}</h2>
+                                    <h2 className="igr:text-section igr:font-semibold igr:tracking-tight">
+                                        {!on ? t('agent.page.state.off') : live ? t(`agent.page.state.${s.default_mode}`) : t('agent.page.state.noAi')}
+                                    </h2>
                                 </div>
                             </div>
-                            {on ? (
+                            {live ? (
                                 <p className="igr:mt-3 igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-card/70 igr:px-3 igr:py-2 igr:text-support igr:font-medium igr:text-foreground">
                                     <Clock className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
                                     {s.default_mode === 'assist' ? t('agent.attention.summary.assist') : attentionSummary(t, attention)}
@@ -673,12 +684,25 @@ function SettingsStudio({
 /** Avisos que impiden que el agente responda (sin IA, sin datos de la tienda) o que está apagado. */
 function Notices({ data, on }: { data: AgentSettingsResponse; on: boolean }) {
     const { t } = useTranslation();
+    const { workspace, me } = useWorkspace();
     const store = useSellsOnline();
+    // El motivo en palabras y su acción (0.26.1): al administrador de la plataforma, sus ajustes de IA; a los demás, a quién pedírselo.
+    const noAi = aiUnavailableNotice(data.ai_unavailable, me.user.is_platform_admin);
     return (
         <>
             {!data.ai_available ? (
-                <Callout tone="warning" title={t('agent.page.notices.noAiTitle')}>
-                    {t('agent.notices.noAi')}
+                <Callout
+                    tone="warning"
+                    title={t('agent.page.notices.noAiTitle')}
+                    action={
+                        noAi.action ? (
+                            <Button asChild size="sm" variant="outline">
+                                <Link to={`/w/${workspace.id}/${noAi.action.to}`}>{t(noAi.action.label)}</Link>
+                            </Button>
+                        ) : undefined
+                    }
+                >
+                    {t(noAi.body)}
                 </Callout>
             ) : null}
             {store && !data.store_connected ? (
