@@ -109,7 +109,8 @@
             "organic_social": "Redes sociales",
             "affiliates": "Afiliados",
             "referral": "Referido por un sitio",
-            "direct": "Directo"
+            "direct": "Directo",
+            "manual": "Agregada por tu equipo"
         },
         "actions": {
             "menu": "Más acciones",
@@ -1071,6 +1072,61 @@
                 "label": "Ponle un nombre al campo.",
                 "duplicate": "Ya hay un campo con ese nombre.",
                 "options": "Una lista necesita al menos 2 opciones."
+            }
+        },
+        "manual": {
+            "open": "Nueva persona",
+            "title": "Nueva persona",
+            "description": "Quien te llamó, pasó por el local o te escribió por otro lado. Si ya estaba, se une con esa persona y no se repite.",
+            "name": "Nombre",
+            "namePlaceholder": "Ana María Gómez",
+            "phone": "WhatsApp",
+            "email": "Correo",
+            "reachHelp": "Escribe al menos el WhatsApp o el correo. El WhatsApp con el indicativo del país si no es de aquí.",
+            "permission": {
+                "title": "¿Te dio permiso para enviarle promociones?",
+                "help": "Márcalo solo si te lo dio. Sin permiso igual puedes atenderla y confirmarle citas, pero no le llegan promociones.",
+                "whatsapp": "Por WhatsApp",
+                "email": "Por correo",
+                "how": "¿Cómo te lo dio?",
+                "pick": "Elige una opción",
+                "note": "Nota (opcional)",
+                "notePlaceholder": "Firmó el formulario en recepción"
+            },
+            "how": {
+                "in_person": "En persona",
+                "phone_call": "Por teléfono",
+                "written": "Por escrito (formulario o papel)",
+                "message": "Por mensaje",
+                "other": "De otra forma"
+            },
+            "problems": {
+                "name": "Escribe el nombre.",
+                "reach": "Escribe el WhatsApp o el correo.",
+                "email": "Revisa el correo: no parece válido.",
+                "how": "Elige cómo te dio el permiso."
+            },
+            "submit": "Guardar persona",
+            "created": "{{name}} quedó en tus personas",
+            "existing": "{{name}} ya estaba: se unió con lo que escribiste",
+            "skipped": "El permiso de una persona que ya estaba solo lo registra un administrador desde su perfil.",
+            "picker": {
+                "placeholder": "Busca por nombre, WhatsApp o correo",
+                "change": "Cambiar",
+                "add": "Agregar persona nueva",
+                "addNamed": "Agregar «{{query}}» como persona nueva",
+                "none": "No hay nadie con ese nombre, WhatsApp o correo."
+            },
+            "lead": {
+                "open": "Nuevo lead",
+                "title": "Nuevo lead",
+                "description": "Elige a la persona o agrégala aquí mismo. Entra al embudo en la primera etapa.",
+                "person": "Persona",
+                "service": "Servicio (opcional)",
+                "servicePlaceholder": "Asesoría, limpieza dental…",
+                "value": "Valor estimado en {{currency}} (opcional)",
+                "submit": "Crear lead",
+                "done": "Lead creado"
             }
         }
     }

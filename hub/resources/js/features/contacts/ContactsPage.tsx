@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Download, FileUp, Globe, Phone, Search, SlidersHorizontal, UserRoundSearch, UsersRound, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, FileUp, Globe, Phone, Search, SlidersHorizontal, UserPlus, UserRoundSearch, UsersRound, X } from 'lucide-react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -24,6 +24,8 @@ import { AddToGroupDialog } from './list/AddToGroupDialog';
 import { ContactFiltersSheet } from './list/ContactFiltersSheet';
 import { ContactRows } from './list/ContactRows';
 import { RelationshipNumbersDialog } from './RelationshipNumbersDialog';
+
+const NewContactDialog = lazy(() => import('./NewContactDialog'));
 
 const STORE_SORTS: ContactSort[] = ['last_seen', 'last_order', 'revenue', 'orders', 'created'];
 const SERVICE_SORTS: ContactSort[] = ['last_seen', 'created', 'lead_score'];
@@ -130,6 +132,10 @@ export function ContactsPage() {
         }
     };
 
+    const navigate = useNavigate();
+    const [adding, setAdding] = useState(false);
+    // Agregar una persona a mano (K1): quien edita contactos o usa los leads.
+    const canAddPerson = can.edit || workspace.abilities.includes('useLeads');
     const description = business.servicesOnly ? t('contacts.list.descriptionServices', { many: terms.many }) : t('contacts.list.descriptionStore');
 
     return (
@@ -145,7 +151,7 @@ export function ContactsPage() {
                     ) : undefined
                 }
                 actions={
-                    can.edit || can.relationship ? (
+                    can.edit || can.relationship || canAddPerson ? (
                         <>
                             {can.relationship ? (
                                 <Button variant="outline" onClick={() => setRelationshipDialog('numbers')} aria-haspopup="dialog">
@@ -161,10 +167,22 @@ export function ContactsPage() {
                                     </Link>
                                 </Button>
                             ) : null}
+                            {canAddPerson ? (
+                                <Button onClick={() => setAdding(true)} aria-haspopup="dialog">
+                                    <UserPlus />
+                                    {t('contacts.manual.open')}
+                                </Button>
+                            ) : null}
                         </>
                     ) : undefined
                 }
             />
+
+            {adding ? (
+                <Suspense fallback={null}>
+                    <NewContactDialog open onOpenChange={setAdding} onSaved={(c) => void navigate(`/w/${workspace.id}/contactos/${c.id}`)} />
+                </Suspense>
+            ) : null}
 
             <div className="igr:mb-4 igr:space-y-3">
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
