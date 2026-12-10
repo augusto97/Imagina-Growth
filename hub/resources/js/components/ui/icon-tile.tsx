@@ -19,7 +19,7 @@ const TONE: Record<IconTone, string> = {
     rose: 'igr:bg-rose-50 igr:text-rose-600 igr:ring-rose-600/10 igr:dark:bg-rose-400/12 igr:dark:text-rose-300 igr:dark:ring-rose-300/15',
     teal: 'igr:bg-teal-50 igr:text-teal-700 igr:ring-teal-700/10 igr:dark:bg-teal-400/12 igr:dark:text-teal-300 igr:dark:ring-teal-300/15',
     orange: 'igr:bg-orange-50 igr:text-orange-700 igr:ring-orange-700/10 igr:dark:bg-orange-400/12 igr:dark:text-orange-300 igr:dark:ring-orange-300/15',
-    slate: 'igr:bg-slate-100 igr:text-slate-600 igr:ring-slate-600/10 igr:dark:bg-slate-400/12 igr:dark:text-slate-300 igr:dark:ring-slate-300/15',
+    slate: 'igr:bg-muted igr:text-muted-foreground igr:ring-border',
     brand: 'igr:brand-gradient igr:text-primary-foreground igr:ring-white/10 igr:shadow-sm',
 };
 

@@ -174,7 +174,7 @@ function TreeEntry({ entry, pins }: { entry: Entry; pins: readonly string[] }) {
                     'igr:relative igr:flex igr:min-h-8 igr:items-center igr:gap-2 igr:rounded-md igr:px-2.5 igr:py-1.5 igr:text-[13px] igr:leading-tight igr:transition-colors',
                     tool && 'igr:pr-8',
                     entry.active
-                        ? 'igr:bg-card igr:font-medium igr:text-foreground igr:shadow-xs igr:ring-1 igr:ring-border'
+                        ? 'igr:bg-card igr:font-medium igr:text-foreground igr:shadow-sm'
                         : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
                 )}
             >

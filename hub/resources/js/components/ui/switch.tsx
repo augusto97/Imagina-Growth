@@ -48,7 +48,7 @@ export function Switch({
             className={cn(
                 'igr:relative igr:inline-flex igr:shrink-0 igr:cursor-pointer igr:items-center igr:rounded-full igr:border igr:border-transparent igr:transition-colors igr:duration-150 igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-offset-2 igr:focus-visible:ring-offset-background igr:disabled:cursor-not-allowed igr:disabled:opacity-50',
                 size === 'sm' ? 'igr:h-5 igr:w-9' : 'igr:h-6 igr:w-11',
-                checked ? 'igr:bg-primary' : 'igr:bg-input',
+                checked ? 'igr:bg-primary' : 'igr:bg-input igr:hover:bg-input-strong/70',
             )}
         >
             <span

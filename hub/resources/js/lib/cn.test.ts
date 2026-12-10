@@ -13,3 +13,10 @@ describe('cn', () => {
         expect(cn('igr:px-2', 'igr:px-4')).toBe('igr:px-4');
     });
 });
+
+describe('cn con el relieve de los botones (v4)', () => {
+    it('una sombra de la pantalla reemplaza el relieve', () => {
+        expect(cn('igr:raised', 'igr:shadow-none')).toBe('igr:shadow-none');
+        expect(cn('igr:shadow-xs', 'igr:raised')).toBe('igr:raised');
+    });
+});

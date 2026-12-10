@@ -6,12 +6,12 @@ import { cn } from '@/lib/cn';
 export type CalloutTone = 'info' | 'success' | 'warning' | 'danger' | 'brand' | 'neutral';
 
 const TONES: Record<CalloutTone, { box: string; icon: string; Icon: LucideIcon }> = {
-    info: { box: 'igr:border-info/25 igr:bg-info/6', icon: 'igr:text-info', Icon: Info },
-    success: { box: 'igr:border-success/25 igr:bg-success/6', icon: 'igr:text-success', Icon: CircleCheck },
-    warning: { box: 'igr:border-warning/30 igr:bg-warning/8', icon: 'igr:text-warning', Icon: TriangleAlert },
-    danger: { box: 'igr:border-destructive/25 igr:bg-destructive/6', icon: 'igr:text-destructive', Icon: CircleAlert },
-    brand: { box: 'igr:border-primary/20 igr:bg-brand-soft/70', icon: 'igr:text-primary', Icon: Lightbulb },
-    neutral: { box: 'igr:bg-muted/50', icon: 'igr:text-muted-foreground', Icon: Info },
+    info: { box: 'igr:border-info/15 igr:bg-info/7', icon: 'igr:text-info', Icon: Info },
+    success: { box: 'igr:border-success/15 igr:bg-success/7', icon: 'igr:text-success', Icon: CircleCheck },
+    warning: { box: 'igr:border-warning/20 igr:bg-warning/9', icon: 'igr:text-warning', Icon: TriangleAlert },
+    danger: { box: 'igr:border-destructive/15 igr:bg-destructive/7', icon: 'igr:text-destructive', Icon: CircleAlert },
+    brand: { box: 'igr:border-primary/12 igr:bg-brand-soft', icon: 'igr:text-primary', Icon: Lightbulb },
+    neutral: { box: 'igr:border-transparent igr:bg-muted/70', icon: 'igr:text-muted-foreground', Icon: Info },
 };
 
 /**
@@ -42,7 +42,7 @@ export function Callout({
     return (
         <div
             role={tone === 'danger' ? 'alert' : 'status'}
-            className={cn('igr:flex igr:flex-wrap igr:items-start igr:gap-x-3 igr:gap-y-2 igr:rounded-xl igr:border igr:px-4 igr:py-3 igr:text-support', spec.box, className)}
+            className={cn('igr:flex igr:flex-wrap igr:items-start igr:gap-x-3 igr:gap-y-2 igr:rounded-xl igr:border igr:px-3.5 igr:py-3 igr:text-support', spec.box, className)}
         >
             <Icon className={cn('igr:mt-0.5 igr:size-4 igr:shrink-0', spec.icon)} aria-hidden />
             <div className="igr:min-w-0 igr:flex-1 igr:basis-48">

@@ -2,7 +2,7 @@ import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
 
 /*
- * Tablas del sistema v2: encabezado con fondo tenue y texto de apoyo, filas de 44 px con hover suave y cifras
+ * Tablas del sistema v4: encabezado con fondo tenue y texto de apoyo, filas de 44 px con hover suave y cifras
  * alineadas a la derecha con `tabular-nums` (agrega `igr:text-right igr:tabular-nums` a la celda). El contenedor
  * desplaza de lado por su cuenta: una tabla ancha nunca desborda la pantalla del celular (hub/CLAUDE.md §14).
  * Dentro de una tarjeta, envuélvela en `Card` con `igr:overflow-hidden` para que el encabezado llegue a los bordes.
@@ -17,7 +17,7 @@ export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>)
 }
 
 export function THead({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
-    return <thead className={cn('igr:bg-muted/60 igr:[&_tr]:border-b igr:[&_tr]:hover:bg-transparent', className)} {...props} />;
+    return <thead className={cn('igr:bg-muted/50 igr:[&_tr]:border-b igr:[&_tr]:hover:bg-transparent', className)} {...props} />;
 }
 
 export function TBody({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
@@ -25,7 +25,7 @@ export function TBody({ className, ...props }: HTMLAttributes<HTMLTableSectionEl
 }
 
 export function TR({ className, ...props }: HTMLAttributes<HTMLTableRowElement>) {
-    return <tr className={cn('igr:border-b igr:transition-colors igr:hover:bg-muted/50', className)} {...props} />;
+    return <tr className={cn('igr:border-b igr:transition-colors igr:hover:bg-muted/40', className)} {...props} />;
 }
 
 export function TH({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {

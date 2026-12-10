@@ -88,7 +88,7 @@ export function CommandPalette() {
     return (
         <DialogPrimitive.Root open={commandOpen} onOpenChange={close}>
             <DialogPrimitive.Portal>
-                <DialogPrimitive.Overlay className="igr:fixed igr:inset-0 igr:z-50 igr:bg-slate-950/40 igr:backdrop-blur-[2px]" />
+                <DialogPrimitive.Overlay className="igr:fixed igr:inset-0 igr:z-50 igr:bg-[oklch(0.16_0.02_285/0.42)] igr:backdrop-blur-[3px]" />
                 <DialogPrimitive.Content
                     aria-describedby={undefined}
                     onCloseAutoFocus={(e) => {

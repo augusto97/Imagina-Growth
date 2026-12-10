@@ -30,7 +30,7 @@ export function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsP
     return (
         <TabsPrimitive.Trigger
             className={cn(
-                'igr:shrink-0 igr:whitespace-nowrap igr:border-b-2 igr:border-transparent igr:px-3 igr:py-2.5 igr:text-[13px] igr:font-medium igr:text-muted-foreground igr:transition-colors igr:hover:text-foreground igr:data-[state=active]:border-primary igr:data-[state=active]:text-foreground',
+                'igr:-mb-px igr:shrink-0 igr:whitespace-nowrap igr:border-b-2 igr:border-transparent igr:px-3 igr:py-2 igr:text-[13px] igr:font-medium igr:text-muted-foreground igr:transition-colors igr:hover:text-foreground igr:data-[state=active]:border-primary igr:data-[state=active]:text-foreground',
                 className,
             )}
             {...props}

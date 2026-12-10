@@ -10,7 +10,7 @@
  *   oscura según el celular). Los tres tienen el mismo `id`: son la misma app instalada.
  */
 
-export const SYSTEM_BAR_COLORS = { light: '#f8f9fc', dark: '#080c14' } as const;
+export const SYSTEM_BAR_COLORS = { light: '#f9f9fc', dark: '#0e0e12' } as const;
 
 /** El manifiesto de la app instalada para cada tema elegido (los archivos de `public/`). */
 export const INBOX_MANIFESTS = { system: '/inbox.webmanifest', light: '/inbox-light.webmanifest', dark: '/inbox-dark.webmanifest' } as const;

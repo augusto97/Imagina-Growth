@@ -15,7 +15,8 @@ import { DeviceFrame } from './device-frame';
 import { EmptyState } from './empty-state';
 import { HScroll } from './hscroll';
 import { ILLUSTRATION_NAMES } from './illustrations';
-import { Checkbox } from './input';
+import { buttonVariants } from './button';
+import { Checkbox, fieldClass, Input, Select, Textarea } from './input';
 import { PageHeader } from './page-header';
 import { nextSegment, SegmentedControl } from './segmented';
 import { changeTone, sparklinePoints, StatList, StatRow } from './stat-card';
@@ -410,5 +411,54 @@ describe('HScroll (filas que se desplazan de lado)', () => {
         expect(next).toHaveAttribute('tabindex', '-1');
         fireEvent.click(next);
         expect(scrollBy).toHaveBeenCalledWith({ left: 160, behavior: 'smooth' });
+    });
+});
+
+describe('sistema v4: campos y botones', () => {
+    it('Input, Select y Textarea comparten el mismo campo: borde suave, hover marcado y foco con halo', () => {
+        render(
+            <>
+                <Input aria-label="nombre" />
+                <Select aria-label="pais">
+                    <option>Colombia</option>
+                </Select>
+                <Textarea aria-label="nota" />
+            </>,
+        );
+        for (const el of [screen.getByLabelText('nombre'), screen.getByLabelText('pais'), screen.getByLabelText('nota')]) {
+            expect(el.className).toContain('igr:border-input');
+            expect(el.className).toContain('igr:hover:border-input-strong');
+            expect(el.className).toContain('igr:focus-visible:ring-4');
+            // 16 px en el celular: iOS no acerca la pantalla al tocar el campo.
+            expect(el.className).toContain('igr:max-sm:text-base');
+        }
+        expect(fieldClass).toContain('igr:aria-invalid:border-destructive');
+    });
+
+    it('el Select lleva su propio chevrón (sin la flecha del sistema) y espacio para él', () => {
+        render(
+            <Select aria-label="moneda">
+                <option>COP</option>
+            </Select>,
+        );
+        const select = screen.getByLabelText('moneda');
+        expect(select.className).toContain('igr:select-chevron');
+        expect(select.className).toContain('igr:pr-9');
+    });
+
+    it('la clase del campo de quien llama gana (alto, relleno) sin perder el resto', () => {
+        render(<Input aria-label="corto" className="igr:h-7 igr:text-xs" />);
+        const el = screen.getByLabelText('corto');
+        expect(el.className).toContain('igr:h-7');
+        expect(el.className).not.toContain('igr:h-9');
+        expect(el.className).toContain('igr:border-input');
+    });
+
+    it('los botones llenos llevan relieve; outline y soft no', () => {
+        expect(buttonVariants({ variant: 'default' })).toContain('igr:raised');
+        expect(buttonVariants({ variant: 'destructive' })).toContain('igr:raised');
+        expect(buttonVariants({ variant: 'outline' })).not.toContain('igr:raised');
+        expect(buttonVariants({ variant: 'soft' })).toContain('igr:bg-brand-soft');
+        expect(buttonVariants({ variant: 'soft' })).not.toContain('igr:raised');
     });
 });

@@ -104,7 +104,7 @@ export function PageHeader({
     const auto = useAutoCrumbs();
     const crumbs = breadcrumb === false ? [] : (breadcrumb ?? auto);
     return (
-        <header className={cn('igr:mb-6 igr:flex igr:flex-col igr:gap-4 igr:sm:flex-row igr:sm:items-start igr:sm:justify-between', className)}>
+        <header className={cn('igr:mb-5 igr:flex igr:flex-col igr:gap-3 igr:sm:flex-row igr:sm:items-start igr:sm:justify-between igr:sm:gap-4', className)}>
             <div className="igr:min-w-0 igr:flex-1">
                 <Breadcrumbs items={crumbs} className="igr:mb-1.5" />
                 <div className="igr:flex igr:min-w-0 igr:items-center igr:gap-3">
@@ -114,7 +114,7 @@ export function PageHeader({
                             <h1 className="igr:text-[22px] igr:leading-7 igr:font-semibold igr:tracking-tight igr:break-words igr:text-foreground igr:sm:text-title">{title}</h1>
                             {meta}
                         </div>
-                        {description ? <p className="igr:mt-1 igr:max-w-3xl igr:text-body igr:text-muted-foreground">{description}</p> : null}
+                        {description ? <p className="igr:mt-1 igr:max-w-3xl igr:text-body igr:text-pretty igr:text-muted-foreground">{description}</p> : null}
                     </div>
                 </div>
             </div>

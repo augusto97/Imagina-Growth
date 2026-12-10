@@ -61,7 +61,7 @@ function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
                         'igr:hover:bg-accent igr:aria-expanded:bg-accent',
                         collapsed
                             ? ICON_BUTTON
-                            : 'igr:flex igr:w-full igr:items-center igr:gap-2.5 igr:rounded-lg igr:border igr:bg-card igr:px-2 igr:py-1.5 igr:text-left igr:shadow-xs',
+                            : 'igr:flex igr:w-full igr:items-center igr:gap-2.5 igr:rounded-lg igr:px-2 igr:py-1.5 igr:text-left igr:transition-colors',
                     )}
                 >
                     <span className="igr:brand-gradient igr:flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:text-[11px] igr:font-semibold igr:text-primary-foreground igr:shadow-xs">
@@ -130,7 +130,7 @@ function NavEntry({
                     'igr:group igr:relative igr:text-[13.5px] igr:transition-colors',
                     collapsed ? ICON_BUTTON : 'igr:flex igr:h-9 igr:items-center igr:gap-2.5 igr:rounded-lg igr:px-2.5',
                     current
-                        ? 'igr:bg-card igr:font-medium igr:text-foreground igr:shadow-xs igr:ring-1 igr:ring-border'
+                        ? 'igr:bg-card igr:font-medium igr:text-foreground igr:shadow-sm'
                         : state === 'inside'
                           ? 'igr:font-medium igr:text-foreground igr:hover:bg-accent'
                           : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
@@ -347,7 +347,7 @@ export function Sidebar({ mode = 'fixed' }: { mode?: 'fixed' | 'drawer' }) {
                             'igr:mt-2 igr:text-[13px] igr:text-muted-foreground igr:hover:text-foreground',
                             collapsed
                                 ? `${ICON_BUTTON} igr:hover:bg-accent`
-                                : 'igr:flex igr:h-9 igr:w-full igr:items-center igr:gap-2 igr:rounded-lg igr:border igr:bg-card/70 igr:px-2.5 igr:transition-colors igr:hover:bg-card',
+                                : 'igr:flex igr:h-9 igr:w-full igr:items-center igr:gap-2 igr:rounded-lg igr:bg-accent/80 igr:px-2.5 igr:transition-colors igr:hover:bg-accent',
                         )}
                     >
                         <Search className="igr:size-4" aria-hidden />
@@ -377,7 +377,7 @@ export function Sidebar({ mode = 'fixed' }: { mode?: 'fixed' | 'drawer' }) {
                                 'igr:mt-1.5 igr:text-[13px] igr:text-brand-soft-foreground',
                                 collapsed
                                     ? `${ICON_BUTTON} igr:hover:bg-brand-soft`
-                                    : 'igr:flex igr:h-9 igr:w-full igr:items-center igr:gap-2 igr:rounded-lg igr:bg-brand-soft igr:px-2.5 igr:font-medium igr:transition-colors igr:hover:bg-brand-soft/70',
+                                    : 'igr:flex igr:h-9 igr:w-full igr:items-center igr:gap-2 igr:rounded-lg igr:px-2.5 igr:font-medium igr:transition-colors igr:hover:bg-brand-soft',
                             )}
                         >
                             <Sparkles className="igr:size-4" aria-hidden />
