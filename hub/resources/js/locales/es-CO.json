@@ -242,6 +242,17 @@
         "templates": "Plantillas",
         "channels": "Canales",
         "openMenu": "Abrir el menú",
+        "bottom": {
+            "label": "Accesos rápidos",
+            "conversations": "Chats",
+            "menu": "Menú"
+        },
+        "count": {
+            "unread_one": "{{count}} chat sin leer",
+            "unread_other": "{{count}} chats sin leer",
+            "needsPerson_one": "{{count}} espera a una persona",
+            "needsPerson_other": "{{count}} esperan a una persona"
+        },
         "askAi": "Pregúntale a la IA",
         "notices": "Avisos",
         "noticesUnread_one": "Avisos, {{count}} sin leer",

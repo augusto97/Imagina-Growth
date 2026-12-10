@@ -1,6 +1,5 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Menu, Search, Sparkles, X } from 'lucide-react';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 import { preloadAssistant } from '@/features/assistant/AssistantHost';
@@ -26,8 +25,10 @@ export function MobileNav() {
     const location = useLocation();
     // Al pasar a escritorio (girar la tableta, agrandar la ventana) el panel se cierra: ahí manda la barra lateral fija.
     const desktop = useMedia(DESKTOP_QUERY);
-    // Abierto solo en la página donde se abrió: al navegar se cierra solo.
-    const [openedAt, setOpenedAt] = useState<string | null>(null);
+    // Abierto solo en la página donde se abrió: al navegar se cierra solo. En el store, para que también lo abra «Menú»
+    // de la barra de abajo (0.25.1).
+    const openedAt = useUi((s) => s.mobileMenuAt);
+    const setOpenedAt = useUi((s) => s.setMobileMenuAt);
     const open = !desktop && openedAt === location.pathname;
 
     return (

@@ -12,11 +12,17 @@ interface UiState {
     sidebarCollapsed: boolean;
     /** Espacios de trabajo donde la persona ocultó «Primeros pasos» con todo listo. */
     guideHidden: string[];
+    /**
+     * El menú del celular, abierto en esta ruta (null, cerrado): lo abren la barra de arriba y «Menú» de la barra de
+     * abajo (0.25.1) y se cierra solo al navegar. No se guarda.
+     */
+    mobileMenuAt: string | null;
     setTheme: (theme: ThemePreference) => void;
     setLastWorkspace: (id: string | null) => void;
     setCommandOpen: (open: boolean) => void;
     setSidebarCollapsed: (collapsed: boolean) => void;
     setGuideHidden: (workspaceId: string, hidden: boolean) => void;
+    setMobileMenuAt: (path: string | null) => void;
 }
 
 const toggleIn = (list: string[], key: string, on: boolean): string[] => (on ? (list.includes(key) ? list : [...list, key]) : list.filter((k) => k !== key));
@@ -29,11 +35,13 @@ export const useUi = create<UiState>()(
             commandOpen: false,
             sidebarCollapsed: false,
             guideHidden: [],
+            mobileMenuAt: null,
             setTheme: (theme) => set({ theme }),
             setLastWorkspace: (lastWorkspaceId) => set({ lastWorkspaceId }),
             setCommandOpen: (commandOpen) => set({ commandOpen }),
             setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
             setGuideHidden: (workspaceId, hidden) => set((s) => ({ guideHidden: toggleIn(s.guideHidden, workspaceId, hidden) })),
+            setMobileMenuAt: (mobileMenuAt) => set({ mobileMenuAt }),
         }),
         {
             name: 'igr-ui',

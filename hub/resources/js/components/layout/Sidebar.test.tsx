@@ -38,8 +38,9 @@ const me: Me = {
     require_two_factor: false,
 };
 
-function renderSidebar(mode: 'fixed' | 'drawer' = 'fixed', ws: Workspace = workspace, path = '/w/ws_1/contactos') {
+function renderSidebar(mode: 'fixed' | 'drawer' = 'fixed', ws: Workspace = workspace, path = '/w/ws_1/contactos', badge?: { unread: number; needs_person: number }) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    if (badge) client.setQueryData(['ws', ws.id, 'inbox', 'badge'], badge);
     return render(
         <QueryClientProvider client={client}>
             <TooltipProvider>
@@ -247,5 +248,22 @@ describe('pageLayout', () => {
         // «fill» llena el alto y en el celular va de borde a borde (sin márgenes por debajo de md).
         expect(LAYOUT_CLASS.fill).toContain('igr:h-full');
         expect(LAYOUT_CLASS.fill).not.toMatch(/(^| )igr:p[xy]?-/);
+    });
+});
+
+describe('Conversaciones a la vista (0.25.1)', () => {
+    it('la entrada lleva directo a la bandeja y muestra los chats sin leer', () => {
+        renderSidebar('fixed', workspace, '/w/ws_1/contactos', { unread: 7, needs_person: 0 });
+        const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
+        const link = within(nav).getByRole('link', { name: /^Conversaciones/ });
+        expect(link).toHaveAttribute('href', '/w/ws_1/bandeja');
+        expect(link).toHaveTextContent('7');
+        expect(link).toHaveAccessibleName(/^Conversaciones ?\(7 chats sin leer\)$/);
+    });
+
+    it('sin nada pendiente no hay número', () => {
+        renderSidebar('fixed', workspace, '/w/ws_1/contactos', { unread: 0, needs_person: 0 });
+        const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
+        expect(within(nav).getByRole('link', { name: 'Conversaciones' })).toHaveTextContent(/^Conversaciones$/);
     });
 });

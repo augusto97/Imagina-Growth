@@ -135,6 +135,11 @@ export interface NavSection {
     platformOnly?: boolean;
     /** La página de entrada tiene detalles propios en su URL (`/estrategias/:clave` abre la hoja de una estrategia). */
     entryInside?: boolean;
+    /**
+     * La entrada a la que lleva la sección en el menú, en lugar de su página de entrada (0.25.1: Conversaciones abre la
+     * bandeja, lo que más se usa). La página de entrada sigue en su URL. Ver `sectionLink`.
+     */
+    direct?: string;
 }
 
 export const SECTIONS: NavSection[] = [
@@ -152,6 +157,7 @@ export const SECTIONS: NavSection[] = [
         to: 'conversaciones',
         icon: MessagesSquare,
         tone: 'emerald',
+        direct: 'bandeja',
         items: [
             {
                 key: 'inbox',
@@ -760,6 +766,15 @@ export function sectionLock(section: NavSection, ctx: NavContext): NavLock | nul
 
 export function sectionPath(base: string, section: Pick<NavSection, 'to'>): string {
     return section.to === '' ? base : `${base}/${section.to}`;
+}
+
+/**
+ * A dónde lleva la sección en el menú y en la barra de abajo: a su entrada `direct` si la persona la puede ver
+ * (Conversaciones → la bandeja, 0.25.1), si no a su página de entrada.
+ */
+export function sectionLink(base: string, section: Pick<NavSection, 'to' | 'direct' | 'items'>, ctx: NavContext): string {
+    const item = section.direct !== undefined ? section.items.find((i) => i.to === section.direct) : undefined;
+    return item && itemVisible(item, ctx) ? itemPath(base, item) : sectionPath(base, section);
 }
 
 export function itemPath(base: string, item: Pick<NavItem, 'to'>): string {

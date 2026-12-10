@@ -18,7 +18,9 @@ import { useAssistant } from '@/features/assistant/model';
 import { NoticeBell } from '@/features/notices/NoticeBell';
 import { preloadCommandPalette } from './commandPaletteLoader';
 import { Logo } from './Logo';
-import { locate, navContext, sectionLock, sectionName, sectionPath, visibleSections, type NavLock, type NavSection } from './nav';
+import { inboxBadgeView, type InboxBadgeView, useInboxBadgeCounts } from './inboxBadge';
+import { locate, navContext, sectionLink, sectionLock, sectionName, visibleSections, type NavLock, type NavSection } from './nav';
+import { NavCount } from './NavCount';
 import { lockLabelKey, SectionNavTree, useSectionFresh } from './SectionNav';
 
 export function workspaceInitials(name: string): string {
@@ -97,21 +99,25 @@ function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
 
 function NavEntry({
     section,
-    base,
     state,
     collapsed,
     lock,
     vertical,
     fresh = false,
+    href,
+    count = null,
 }: {
     section: NavSection;
-    base: string;
     state: 'page' | 'inside' | null;
     collapsed: boolean;
     lock: NavLock | null;
     vertical: string | null;
     /** Una de sus herramientas acaba de aparecer y no se ha abierto (punto de «nuevo»). */
     fresh?: boolean;
+    /** A dónde lleva (`sectionLink`: Conversaciones abre la bandeja). */
+    href: string;
+    /** El número de Conversaciones: chats sin leer o que esperan a una persona (0.25.1). */
+    count?: InboxBadgeView | null;
 }) {
     const { t } = useTranslation();
     const Icon = section.icon;
@@ -123,8 +129,8 @@ function NavEntry({
     return (
         <WithTooltip collapsed={collapsed} label={lockText ? `${label} · ${lockText}` : label}>
             <Link
-                to={sectionPath(base, section)}
-                {...intent(sectionPath(base, section))}
+                to={href}
+                {...intent(href)}
                 aria-current={current ? 'page' : undefined}
                 className={cn(
                     'igr:group igr:relative igr:text-[13.5px] igr:transition-colors',
@@ -138,6 +144,7 @@ function NavEntry({
             >
                 <Icon className={cn('igr:size-[18px] igr:shrink-0', state ? 'igr:text-primary' : 'igr:text-muted-foreground igr:group-hover:text-foreground')} aria-hidden />
                 <span className={collapsed ? 'igr:sr-only' : 'igr:min-w-0 igr:flex-1 igr:truncate'}>{label}</span>
+                {count ? <NavCount view={count} floating={collapsed} className={collapsed ? 'igr:top-0 igr:right-0' : undefined} /> : null}
                 {fresh ? (
                     <>
                         <span aria-hidden className={cn('igr:size-1.5 igr:shrink-0 igr:rounded-full igr:bg-primary', collapsed && 'igr:absolute igr:top-1.5 igr:right-1.5')} />
@@ -175,17 +182,19 @@ function NavSections({ base, iconsOnly }: { base: string; iconsOnly: boolean }) 
     // El punto de «nuevo» de las herramientas de Estrategias (enfoque-v3.md §3): en la sección y en la herramienta.
     const strategies = sections.find((s) => s.items.some((i) => i.group !== undefined));
     const fresh = useSectionFresh(strategies, location, ctx);
+    const inboxCount = inboxBadgeView(useInboxBadgeCounts(workspace));
 
     const render = (section: NavSection, lock: NavLock | null) => (
         <li key={section.key}>
             <NavEntry
                 section={section}
-                base={base}
                 state={stateOf(section)}
                 collapsed={iconsOnly}
                 lock={lock}
                 vertical={ctx.vertical ?? null}
                 fresh={section.key === strategies?.key && fresh.size > 0 && (iconsOnly || location?.section.key !== section.key)}
+                href={sectionLink(base, section, ctx)}
+                count={section.key === 'conversations' ? inboxCount : null}
             />
             {!iconsOnly && location && location.section.key === section.key && section.items.length > 0 ? (
                 <SectionNavTree section={section} location={location} base={base} ctx={ctx} fresh={fresh} />

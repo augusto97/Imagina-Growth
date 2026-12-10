@@ -24,6 +24,8 @@ import { Sidebar } from './Sidebar';
 import { AssistantHost } from '@/features/assistant/AssistantHost';
 import { NoticeHost } from '@/features/notices/NoticeBell';
 import { MenuNotice } from './MenuNotice';
+import { attendsInbox } from './inboxBadge';
+import { BottomNav } from './BottomNav';
 
 /*
  * Los avisos de la bandeja en toda la app (0.9.0): sonido, aviso del sistema, tarjeta para abrir el chat y el número de
@@ -31,10 +33,7 @@ import { MenuNotice } from './MenuNotice';
  */
 const LazyInboxAlerts = lazy(() => Promise.all([import('@/features/inbox/InboxAlertsHost'), loadTexts(['inbox'])]).then(([m]) => ({ default: m.InboxAlertsHost })));
 
-/** ¿Esta persona atiende la bandeja en este espacio? (permiso y módulo; sin módulos en la respuesta, el permiso basta). */
-export function attendsInbox(workspace: Pick<Workspace, 'abilities' | 'modules'>): boolean {
-    return workspace.abilities.includes('useInbox') && (workspace.modules === undefined || workspace.modules.includes('inbox'));
-}
+export { attendsInbox };
 
 export function FullPageSkeleton() {
     return (
@@ -199,6 +198,8 @@ export function WorkspaceLayout() {
                             </PageContext.Provider>
                         </div>
                     </main>
+                    {/* Celular y tableta (0.25.1): Inicio, Conversaciones con su número, Clientes, Resultados y el menú. */}
+                    <BottomNav />
                 </div>
             </div>
             {commandOpen ? (
