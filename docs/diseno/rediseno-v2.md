@@ -308,6 +308,10 @@ ahora y dónde verlo.
 
 ## 7. Sistema visual
 
+> **Cambio 0.25.0:** el color, los campos, las superficies y los radios de esta sección los reemplaza
+> [`rediseno-v4.md`](rediseno-v4.md) (marca iris con neutros gris lavanda, campos con borde suave y foco con halo,
+> menos bordes). La tipografía, el movimiento, la plantilla de página, los estados vacíos y los textos siguen aquí.
+
 - **Personalidad:** claro, cálido y confiable; premium sin ser frío. Referentes: Linear, Stripe, Shopify Polaris.
 - **Color:** marca índigo (`--brand` ~#4F46E5) con un acento violeta para degradados suaves en tarjetas héroe; neutros
   pizarra; semánticos éxito/aviso/peligro/información con contraste AA en claro y oscuro; paleta de gráficas de 6

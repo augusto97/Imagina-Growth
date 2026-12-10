@@ -1,5 +1,33 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-10 — Versión 0.25.0: una interfaz más limpia, compacta y agradable
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide
+ajustes nuevos. Solo cambia cómo se ve el panel; lo que ve el cliente final (widgets, chat de la web, correos y PDF)
+sigue igual.
+
+El pedido: que el panel se sienta premium, que los formularios y campos sean agradables y que lo recargado sea más
+compacto. Se recorrieron todas las pantallas en escritorio, oscuro y celular, se compararon referentes (Linear, Attio,
+Stripe, Vercel, Intercom, Front) y se probaron tres paletas lado a lado. Todo queda en
+[`diseno/rediseno-v4.md`](diseno/rediseno-v4.md), que reemplaza el sistema visual de `rediseno-v2.md` §7.
+
+Qué cambia:
+- **Color:** marca iris (#6051D9) con neutros gris lavanda del mismo tono en lugar del índigo y el pizarra de fábrica;
+  el modo oscuro pasa de azul marino a gris carbón. Todo texto sigue con AA (4,5:1) en claro y oscuro, ahora revisado
+  por una prueba automática. Las gráficas conservan sus colores (validados para daltonismo).
+- **Campos:** fondo blanco, borde suave que se marca al pasar el puntero y foco con un halo del color de la marca;
+  listas desplegables con su propio ícono en lugar de la flecha del sistema; 16 px en el celular para que el teléfono
+  no acerque la pantalla al tocarlos. Las casillas y opciones se ven iguales en todas las pantallas (algunas opciones
+  salían cuadradas y sin marcar al elegirlas).
+- **Menos cajas:** dentro de una tarjeta se agrupa con un fondo tenue, no con otro borde (cifras del perfil del chat,
+  listas del Inicio); la barra lateral sin cajas con borde; avisos más suaves; radios un poco más redondeados.
+- **Botones:** los principales con un leve relieve; uno nuevo, suave, para la acción que se repite en cada fila
+  («Atender»), en lugar de un botón lleno por fila.
+- **Más compacto:** la cabecera del chat pasa de seis botones con borde a acciones de texto; encabezados de página y
+  pestañas con menos espacio.
+- **Accesibilidad:** el borde del campo en reposo queda más suave a propósito (≈2:1); al pasar el puntero llega a 3:1 y
+  el foco a 5:1 (rediseno-v4.md §4.1).
+
 ## 2026-12-09 — Versión 0.24.2: el enlace de carrito del chat lleva al carrito con el producto, también con opciones
 
 Se instala con el botón de actualizar. Trae el plugin **0.1.7** (descárgalo desde Sitios e instálalo en la tienda). No
