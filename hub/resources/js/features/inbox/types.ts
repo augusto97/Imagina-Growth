@@ -503,7 +503,7 @@ export interface PanelLead {
     can_open: boolean;
 }
 
-export type SendType = 'text' | 'template' | 'product' | 'cart_link' | 'payment_link' | 'pending_payment' | 'coupon' | 'media';
+export type SendType = 'text' | 'template' | 'product' | 'products' | 'cart_link' | 'payment_link' | 'pending_payment' | 'coupon' | 'media';
 
 export interface SendBody {
     type: SendType;
@@ -512,6 +512,8 @@ export interface SendBody {
     template_id?: string;
     variables?: Record<string, string>;
     product_id?: string;
+    /** `products` (0.27.0): de 1 a 3 productos, cada uno con su foto si el canal manda imágenes. */
+    product_ids?: string[];
     items?: { product_id: string; variation_id?: string; qty: number }[];
     coupon?: string;
     kind?: 'percent' | 'fixed_cart' | 'free_shipping';
@@ -533,6 +535,8 @@ export interface SendResult {
     until: string | null;
     reason: string | null;
     text: string | null;
+    /** `products` (0.27.0): cuántos mensajes salieron. */
+    sent?: number;
     message?: string;
 }
 

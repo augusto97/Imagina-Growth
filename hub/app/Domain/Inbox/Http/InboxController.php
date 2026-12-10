@@ -176,13 +176,16 @@ final class InboxController
     {
         $c = $this->find($request, $conversation);
         $data = $request->validate([
-            'type' => ['required', Rule::in(['text', 'template', 'product', 'cart_link', 'payment_link', 'pending_payment', 'coupon', 'media'])],
+            'type' => ['required', Rule::in(['text', 'template', 'product', 'products', 'cart_link', 'payment_link', 'pending_payment', 'coupon', 'media'])],
             'client_id' => ['required', 'uuid'],
             'text' => ['required_if:type,text', 'nullable', 'string', 'max:4096'],
             'template_id' => ['required_if:type,template', 'nullable', 'string', 'max:40'],
             'variables' => ['nullable', 'array', 'max:20'],
             'product_id' => ['required_if:type,product', 'nullable', 'string', 'max:20'],
             'note' => ['nullable', 'string', 'max:500'],
+            // Productos con foto (0.27.0): de 1 a 3, cada uno con su foto si el canal manda imágenes.
+            'product_ids' => ['required_if:type,products', 'nullable', 'array', 'min:1', 'max:3'],
+            'product_ids.*' => ['string', 'max:20'],
             'items' => ['required_if:type,cart_link', 'required_if:type,payment_link', 'nullable', 'array', 'max:20'],
             'coupon' => ['nullable', 'string', 'max:40'],
             'kind' => ['nullable', Rule::in(['percent', 'fixed_cart', 'free_shipping'])],

@@ -15,6 +15,7 @@ use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
+use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Actions\ApplyChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Actions\HoldAgentReply;
@@ -589,6 +590,9 @@ final class SalesAgent implements ConversationAgent
         }
 
         $sent = $this->send($run, $turn, $reply);
+        if ($sent) {
+            $this->sendPhotos($run, $turn);
+        }
         $status = $sent ? null : $this->handoff($run, $turn, $mode, 'send_denied');
         $this->organized($run, $turn, $sent);
 
@@ -806,7 +810,31 @@ final class SalesAgent implements ConversationAgent
         return 'handoff';
     }
 
-    private function send(AgentRun $run, AgentTurn $turn, string $text, string $keySuffix = ''): bool
+    /**
+     * Productos con foto (0.27.0, `send_product_photos`): después de la respuesta, cada uno con su foto y su pie
+     * (`ProductPhotos`: nombre, precio y enlace rastreado), con la clave `agent:{turno}:photo:{n}`. Si uno no sale, los
+     * siguientes tampoco. Lo que salió queda en `validation.photos`.
+     */
+    private function sendPhotos(AgentRun $run, AgentTurn $turn): void
+    {
+        if ($run->productPhotos === [] || $run->site === null) {
+            return;
+        }
+        $currency = (string) ($run->site->currency ?: $run->workspace->currency);
+        $sent = [];
+        foreach (ProductPhotos::messages(true, $run->productPhotos, $currency) as $n => $context) {
+            if (! $this->send($run, $turn, $context['text'], ':photo:'.($n + 1), $context['media'] ?? null)) {
+                break;
+            }
+            $sent[] = (string) ($run->productPhotos[$n]['name'] ?? '');
+        }
+        $turn->forceFill(['validation' => [...(array) ($turn->validation ?? []), 'photos' => $sent]]);
+    }
+
+    /**
+     * @param  array{type: string, url: string}|null  $media  una foto con el texto como pie (productos con foto, 0.27.0)
+     */
+    private function send(AgentRun $run, AgentTurn $turn, string $text, string $keySuffix = '', ?array $media = null): bool
     {
         $conversation = $run->conversation;
         if ($conversation === null) {
@@ -814,7 +842,7 @@ final class SalesAgent implements ConversationAgent
         }
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         $channel = $account !== null ? $account->channel : Channel::WhatsApp;
-        $context = ['text' => $text];
+        $context = $media !== null ? ['text' => $text, 'media' => $media] : ['text' => $text];
         // Horarios para elegir (agenda): botones o lista con la respuesta como cuerpo; el texto lleva las opciones. En un
         // canal sin botones (no oficial, Messenger, Instagram) el despachador las numera (ChannelCapabilities).
         if ($keySuffix === '' && $run->interactive !== null) {
@@ -841,7 +869,7 @@ final class SalesAgent implements ConversationAgent
         }
         // La bandeja lo muestra como de la IA (0.8.0) y el chat deja de esperar: el cliente ya tiene respuesta.
         $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
-        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text']);
+        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => $media !== null ? 'products' : 'text']);
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
         if ($turn->reply_message_id === null) {
             $turn->forceFill(['reply_message_id' => $result->messageId]);

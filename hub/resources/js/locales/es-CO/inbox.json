@@ -319,6 +319,21 @@
             "optionsError": "La tienda no respondió. Intenta de nuevo en un momento.",
             "noOptions": "Este producto no tiene opciones disponibles ahora."
         },
+        "sellPhotos": {
+            "pick": "Elegir {{name}} para enviarlo con otros",
+            "group": "Productos elegidos para enviar juntos",
+            "picked_one": "{{count}} elegido",
+            "picked_other": "{{count}} elegidos",
+            "max": "hasta 3 a la vez",
+            "sendOne": "Enviar con foto",
+            "send_one": "Enviar con foto",
+            "send_other": "Enviar {{count}} con foto",
+            "sendText_one": "Enviar ficha",
+            "sendText_other": "Enviar {{count}} fichas",
+            "clear": "Quitar",
+            "hintPhotos": "Cada producto sale como foto con su nombre, precio y enlace.",
+            "hintText": "Este canal no manda fotos: salen en un mensaje con el nombre, el precio y el enlace de cada uno."
+        },
         "coupon": {
             "title": "Enviar un cupón",
             "description": "Cupón único para este contacto. Máximo 50% de descuento.",

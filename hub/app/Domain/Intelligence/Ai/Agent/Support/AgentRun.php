@@ -140,6 +140,14 @@ final class AgentRun
      */
     public array $organize = [];
 
+    /**
+     * Productos con foto (0.27.0, `send_product_photos`): los que pidió mandar en el turno, hasta `ProductPhotos::MAX`,
+     * con la forma de `ProductPhotos::fromCatalog`. `SalesAgent` los manda después de la respuesta, cada uno con su foto.
+     *
+     * @var list<array<string, mixed>>
+     */
+    public array $productPhotos = [];
+
     /** La clave del agente del turno (`main` para el principal). */
     public function agentKey(): string
     {

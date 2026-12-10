@@ -83,7 +83,7 @@ class AgentSettings extends Model
      * @var array<string, list<string>>
      */
     public const SKILLS = [
-        'products' => ['search_products', 'get_product'],
+        'products' => ['search_products', 'get_product', 'send_product_photos'],
         'cart' => ['create_checkout_link'],
         'orders' => ['get_order_status'],
         'loyalty' => ['get_loyalty_balance'],
