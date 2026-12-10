@@ -24,6 +24,16 @@ describe('editor de plantillas de WhatsApp', () => {
         expect(formErrors(ok, true)).toEqual({});
     });
 
+    it('un encabezado de imagen, video o documento pide la dirección del archivo de ejemplo (E14)', () => {
+        const base = { ...emptyForm('cha_1'), name: 'novedad', body: { text: 'Llegó lo nuevo', examples: [] } };
+        for (const format of ['IMAGE', 'VIDEO', 'DOCUMENT'] as const) {
+            expect(formErrors({ ...base, header: { format, text: '', example: '' } }, true)).toEqual({ 'header.example': 'channels.wa.errors.headerExample' });
+            expect(formErrors({ ...base, header: { format, text: '', example: 'foto.jpg' } }, true)).toEqual({ 'header.example': 'channels.wa.errors.headerExample' });
+            expect(formErrors({ ...base, header: { format, text: '', example: 'https://tienda.co/foto.jpg' } }, true)).toEqual({});
+        }
+        expect(formErrors({ ...base, header: { format: 'TEXT', text: 'Hola', example: '' } }, true)).toEqual({});
+    });
+
     it('arma el formulario desde los componentes de Meta (botón con seguimiento incluido)', () => {
         const tpl: WaTemplate = {
             id: 'wat_1', account_id: 'cha_1', name: 'carrito', language: 'es', category: 'MARKETING', status: 'APPROVED', quality: null, rejected_reason: null, synced_at: null,

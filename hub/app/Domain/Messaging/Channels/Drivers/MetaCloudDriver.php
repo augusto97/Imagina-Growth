@@ -16,6 +16,7 @@ use App\Domain\Messaging\Channels\ShowsTyping;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Messaging\Support\MetaHeaderSample;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WaRates;
 use Carbon\CarbonImmutable;
@@ -414,7 +415,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 'name' => $template->name,
                 'language' => $template->language,
                 'category' => $template->category,
-                'components' => $template->components,
+                'components' => MetaHeaderSample::forMeta($account, $template->components),
             ]);
         if (! $response->successful()) {
             throw new \RuntimeException($this->errorMessage($response));
@@ -434,7 +435,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             throw new \RuntimeException(__('La plantilla no tiene ID de Meta: sincroniza el número primero.'));
         }
         $response = Http::withToken((string) $account->credential('access_token'))->timeout(20)->acceptJson()
-            ->post($this->url($template->meta_template_id), ['components' => $components]);
+            ->post($this->url($template->meta_template_id), ['components' => MetaHeaderSample::forMeta($account, $components)]);
         if (! $response->successful()) {
             throw new \RuntimeException($this->errorMessage($response));
         }

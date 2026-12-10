@@ -34,8 +34,13 @@ final class WaTemplateBuilder
             }
             $components[] = $component;
         } elseif (in_array($format, ['IMAGE', 'VIDEO', 'DOCUMENT'], true)) {
-            // [verificar] Meta pide un handle de carga reanudable; la URL de ejemplo sirve para la vista previa.
-            $components[] = ['type' => 'HEADER', 'format' => $format, 'example' => ['header_handle' => [(string) ($header['example'] ?? '')]]];
+            // Aquí queda la URL del ejemplo (vista previa y edición); al enviar a Meta, MetaHeaderSample la sube con la
+            // carga reanudable y manda el identificador que devuelve (`h`), que es lo que Meta revisa.
+            $sample = trim((string) ($header['example'] ?? ''));
+            if (! MetaHeaderSample::isUrl($sample)) {
+                throw ValidationException::withMessages(['header.example' => __('Pega la dirección (https) de un archivo de ejemplo para el encabezado: Meta lo pide para revisar la plantilla.')]);
+            }
+            $components[] = ['type' => 'HEADER', 'format' => $format, 'example' => ['header_handle' => [$sample]]];
         }
 
         $body = trim((string) ($data['body']['text'] ?? ''));
