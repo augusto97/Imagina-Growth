@@ -15,6 +15,7 @@ use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
@@ -60,7 +61,8 @@ final class InboxController
             'label' => ['nullable', 'string', 'max:32'],
             'intent' => ['nullable', 'string', 'max:16'],
             'q' => ['nullable', 'string', 'max:120'],
-            'before' => ['nullable', 'date'],
+            // La página siguiente (0.26.1): `{fecha}|{id}` de `next_before` (o una fecha sola, como hasta la 0.26.0).
+            'before' => ['nullable', 'string', 'max:'.InboxCursor::MAX_LENGTH],
             'channel' => ['nullable', Rule::in(['whatsapp', 'messenger', 'instagram', 'web'])],
             // La calidad (0.18.0): «Nota baja» y los chats de un tema.
             'quality' => ['nullable', Rule::in(['low'])],
@@ -100,6 +102,18 @@ final class InboxController
         }
 
         return response()->json($this->query->detail($c, $request->query('before') !== null ? (string) $request->query('before') : null));
+    }
+
+    /**
+     * GET inbox/conversations/{id}/history?before= — los mensajes anteriores de un chat (E2, 0.26.1): la página antes del
+     * `next_before` que dio el chat o la página anterior, con sus notas y eventos. Con los permisos del chat.
+     */
+    public function history(Request $request, string $conversation): JsonResponse
+    {
+        $c = $this->find($request, $conversation);
+        $data = $request->validate(['before' => ['required', 'string', 'max:'.InboxCursor::MAX_LENGTH]]);
+
+        return response()->json($this->query->history($c, (string) $data['before']));
     }
 
     /** GET inbox/conversations/{id}/panel */

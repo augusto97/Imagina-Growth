@@ -1,6 +1,5 @@
-import type { UseQueryResult } from '@tanstack/react-query';
-import { Bot, Contact, FileText, Hand, Hourglass, ImageIcon, ListFilter, MapPin, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Video, X } from 'lucide-react';
-import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
+import { Bot, Contact, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Video, X } from 'lucide-react';
+import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -17,12 +16,12 @@ import { ScoreBadge } from '@/features/agent/ScoreBadge';
 import { RelationshipBadge } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, hasLimits, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import { ReviewFilterChip, ReviewRowMarker } from './AiReview';
-import type { ListFilters } from './api';
+import type { ConversationListQuery, ListFilters } from './api';
 import { ChannelIcon } from './ChannelIcon';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { INBOX_CHANNELS, initials, previewKind, waitingMinutes } from './lib';
-import type { ConversationList, ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
+import type { ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
 
 /**
  * «Necesitan a una persona» (0.8.0): los chats que la IA pasó al equipo y nadie tomó. «No son clientes» (`personal`) va
@@ -103,7 +102,7 @@ export function ConversationListPane({
 }: {
     selected: string | undefined;
     onSelect: (id: string) => void;
-    list: UseQueryResult<ConversationList>;
+    list: ConversationListQuery;
     filters: ListFilters;
     onFiltersChange: Dispatch<SetStateAction<ListFilters>>;
     /** 0.19.0: deslizar con el dedo y precargar al pasar el puntero. */
@@ -252,7 +251,7 @@ export function ConversationListPane({
                     <div className="igr:p-3">
                         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
                     </div>
-                ) : list.isPending ? (
+                ) : list.isPending || !list.data ? (
                     <div className="igr:space-y-1 igr:p-2">
                         {Array.from({ length: 7 }, (_, i) => (
                             <div key={i} className="igr:flex igr:gap-3 igr:p-2">
@@ -285,7 +284,41 @@ export function ConversationListPane({
                         ))}
                     </ul>
                 )}
+                {list.data && list.data.data.length > 0 && list.hasNextPage && list.fetchNextPage ? (
+                    <LoadMore root={listRef} loading={list.isFetchingNextPage === true} onLoad={list.fetchNextPage} />
+                ) : null}
             </div>
+        </div>
+    );
+}
+
+/**
+ * La página siguiente de la lista (E1, 0.26.1): se pide sola al acercarse al final (un observador sobre la lista) y con
+ * el botón, que también sirve con el teclado y el lector de pantalla.
+ */
+function LoadMore({ root, loading, onLoad }: { root: RefObject<HTMLDivElement | null>; loading: boolean; onLoad: () => unknown }) {
+    const { t } = useTranslation();
+    const sentinel = useRef<HTMLDivElement>(null);
+    const load = useRef(onLoad);
+    useEffect(() => {
+        load.current = onLoad;
+    }, [onLoad]);
+    useEffect(() => {
+        const el = sentinel.current;
+        if (!el || loading || typeof IntersectionObserver === 'undefined') return undefined;
+        // Se vuelve a observar al terminar cada carga: si el final sigue a la vista (lista corta), pide la siguiente.
+        const observer = new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) void load.current();
+        }, { root: root.current, rootMargin: '0px 0px 240px 0px' });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [loading, root]);
+    return (
+        <div ref={sentinel} className="igr:flex igr:justify-center igr:p-3">
+            <Button variant="ghost" size="sm" onClick={() => void onLoad()} disabled={loading} aria-busy={loading}>
+                {loading ? <Loader2 className="igr:size-3.5 igr:animate-spin" aria-hidden /> : null}
+                {loading ? t('inbox.list.loadingMore') : t('inbox.list.loadMore')}
+            </Button>
         </div>
     );
 }

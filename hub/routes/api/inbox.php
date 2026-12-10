@@ -14,6 +14,7 @@ $cnv = 'cnv_[0-9A-Z]{26}';
 Route::get('inbox/conversations', [InboxController::class, 'index']);
 Route::get('inbox/conversations/{conversation}', [InboxController::class, 'show'])->where('conversation', $cnv);
 Route::get('inbox/conversations/{conversation}/panel', [InboxController::class, 'panel'])->where('conversation', $cnv);
+Route::get('inbox/conversations/{conversation}/history', [InboxController::class, 'history'])->where('conversation', $cnv)->middleware('throttle:120,1');
 Route::get('inbox/conversations/{conversation}/peek', [InboxController::class, 'peek'])->where('conversation', $cnv);
 Route::get('inbox/badge', [InboxController::class, 'badge']);
 Route::post('inbox/conversations/{conversation}/messages', [InboxController::class, 'send'])->where('conversation', $cnv)->middleware('throttle:120,1');

@@ -2,7 +2,20 @@ import { itemVisible, navContext } from '@/components/layout/nav';
 import { parseApiDate } from '@/lib/format';
 import type { Workspace } from '@/api/types';
 import { actionEventLine, reviewEventLine } from './aiReview';
-import type { ChatEvent, ChatMessage, ConversationNote, ConversationSummary, InboxAccount, InboxChannel, InboxUpload, QuickReply, WebVisitor } from './types';
+import type {
+    ChatEvent,
+    ChatHistoryPage,
+    ChatMessage,
+    ConversationDetail,
+    ConversationList,
+    ConversationNote,
+    ConversationSummary,
+    InboxAccount,
+    InboxChannel,
+    InboxUpload,
+    QuickReply,
+    WebVisitor,
+} from './types';
 
 /* Lógica pura de la bandeja (probada con Vitest). */
 
@@ -576,6 +589,86 @@ export function optimisticMessage(clientId: string, text: string, now: Date = ne
 export function withOptimistic<T extends { messages: ChatMessage[] }>(chat: T, message: ChatMessage | null, removeId?: string): T {
     const kept = chat.messages.filter((m) => m.id !== (message?.id ?? removeId));
     return { ...chat, messages: message ? [...kept, message] : kept };
+}
+
+/* ---- Por páginas (0.26.1, E1 y E2) ---- */
+
+/**
+ * Las páginas de la lista en una (E1): cada chat una vez (el de la página más nueva manda: al volver a pedirlas, un chat
+ * que subió puede quedar todavía en una página de abajo), los conteos, las cuentas y los agentes de la primera página y el
+ * cursor de la última.
+ */
+export function mergeListPages(data: { pages: readonly ConversationList[] }): ConversationList {
+    const [first] = data.pages;
+    const last = data.pages[data.pages.length - 1];
+    const seen = new Set<string>();
+    const rows: ConversationSummary[] = [];
+    for (const page of data.pages) {
+        for (const c of page.data) {
+            if (seen.has(c.id)) continue;
+            seen.add(c.id);
+            rows.push(c);
+        }
+    }
+    return {
+        ...(first ?? { counts: { mine: 0, unassigned: 0, unread: 0 } }),
+        data: rows,
+        next_before: last?.next_before ?? null,
+    };
+}
+
+/** Lo que se cargó con «Ver mensajes anteriores» en un chat abierto (E2). */
+export interface ChatHistory {
+    messages: ChatMessage[];
+    notes: ConversationNote[];
+    events: ChatEvent[];
+    hasMore: boolean;
+    next: string | null;
+}
+
+type ChatWindow = Pick<ConversationDetail, 'messages' | 'notes' | 'events' | 'has_more'>;
+
+/** Suma los de `add` que no están en `base` (por id), conservando el orden. */
+function unionById<T extends { id: string | number }>(base: readonly T[], add: readonly T[]): T[] {
+    const ids = new Set(base.map((x) => x.id));
+    return [...base, ...add.filter((x) => !ids.has(x.id))];
+}
+
+/**
+ * Suma una página de mensajes anteriores. La primera vez guarda también lo que el chat tenía a la vista (sin lo que se
+ * está enviando): si después llegan mensajes nuevos, el chat corre su ventana y eso que salió de ella sigue a la vista,
+ * sin un hueco entre lo cargado y lo nuevo.
+ */
+export function addHistoryPage(prev: ChatHistory | null, chat: ChatWindow, page: ChatHistoryPage): ChatHistory {
+    const base: ChatHistory = prev ?? {
+        messages: chat.messages.filter((m) => !m.id.startsWith(OPTIMISTIC_PREFIX)),
+        notes: chat.notes,
+        events: chat.events ?? [],
+        hasMore: chat.has_more,
+        next: null,
+    };
+    return {
+        messages: unionById(page.messages, base.messages),
+        notes: unionById(base.notes, page.notes),
+        events: unionById(page.events, base.events),
+        hasMore: page.has_more,
+        next: page.next_before,
+    };
+}
+
+/**
+ * El chat con lo anterior ya cargado: cada mensaje, nota y evento una vez (lo del chat manda: es lo más nuevo, con sus
+ * estados al día) y si queda más por cargar.
+ */
+export function withHistory(chat: ChatWindow, history: ChatHistory | null): { messages: ChatMessage[]; notes: ConversationNote[]; events: ChatEvent[]; hasMore: boolean } {
+    if (history === null) return { messages: chat.messages, notes: chat.notes, events: chat.events ?? [], hasMore: chat.has_more };
+    const ids = new Set(chat.messages.map((m) => m.id));
+    return {
+        messages: [...history.messages.filter((m) => !ids.has(m.id)), ...chat.messages],
+        notes: unionById(chat.notes, history.notes),
+        events: unionById(chat.events ?? [], history.events),
+        hasMore: history.hasMore,
+    };
 }
 
 /** Un cambio de estado de un mensaje (enviado, entregado, leído) solo cambia ese chat, no la lista (0.10.3). */

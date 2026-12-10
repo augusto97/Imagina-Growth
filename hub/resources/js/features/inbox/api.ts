@@ -1,11 +1,13 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { pollInterval } from '@/lib/realtime';
-import { eventTouchesList, optimisticMessage, withOptimistic } from './lib';
+import { useState } from 'react';
+import { addHistoryPage, type ChatHistory, eventTouchesList, mergeListPages, optimisticMessage, withOptimistic } from './lib';
 import type {
     AiMode,
     AiMemory,
+    ChatHistoryPage,
     ContactPanelData,
     ConversationDetail,
     ConversationList,
@@ -96,7 +98,8 @@ function isConversationDetail(data: unknown, id: string): data is ConversationDe
     return d.id === id && Array.isArray(d.messages);
 }
 
-export function listQuery(f: ListFilters): string {
+/** Los filtros de la lista en la URL de la API; `before` es el `next_before` de la página anterior (0.26.1). */
+export function listQuery(f: ListFilters, before?: string | null): string {
     const p = new URLSearchParams();
     if (f.view !== 'all') p.set('view', f.view);
     p.set('status', f.status);
@@ -108,13 +111,37 @@ export function listQuery(f: ListFilters): string {
     if (f.topic) p.set('topic', f.topic);
     if (f.ai_review) p.set('ai_review', '1');
     if (f.ai_agent) p.set('ai_agent', f.ai_agent);
+    if (before) p.set('before', before);
     return `?${p.toString()}`;
 }
 
+/**
+ * Lo que la lista necesita de su consulta: la de la página (`useConversations`) o una de prueba. Con más páginas,
+ * `hasNextPage` y `fetchNextPage` piden la siguiente.
+ */
+export interface ConversationListQuery {
+    data: ConversationList | undefined;
+    isPending: boolean;
+    isError: boolean;
+    error: Error | null;
+    refetch: () => unknown;
+    hasNextPage?: boolean;
+    isFetchingNextPage?: boolean;
+    fetchNextPage?: () => unknown;
+}
+
+/**
+ * La lista por páginas (E1, 0.26.1): la siguiente se pide con el `next_before` de la última. Al volver a pedir la lista
+ * (cada pocos segundos o con un evento en tiempo real) TanStack pide de nuevo todas las páginas cargadas, cada una con el
+ * cursor de la anterior recién traída, y `mergeListPages` las junta sin repetir chats; los conteos son los de la primera.
+ */
 export function useConversations(ws: string, f: ListFilters) {
-    return useQuery({
+    return useInfiniteQuery({
         queryKey: inboxKeys.list(ws, f),
-        queryFn: ({ signal }) => api.get<ConversationList>(`${wsPath(ws)}/inbox/conversations${listQuery(f)}`, signal),
+        queryFn: ({ signal, pageParam }) => api.get<ConversationList>(`${wsPath(ws)}/inbox/conversations${listQuery(f, pageParam)}`, signal),
+        initialPageParam: null as string | null,
+        getNextPageParam: (last) => last.next_before ?? undefined,
+        select: mergeListPages,
         placeholderData: keepPreviousData,
         refetchInterval: () => pollInterval(POLL_MS),
     });
@@ -127,6 +154,32 @@ export function useConversation(ws: string, id: string | undefined) {
         enabled: id !== undefined,
         refetchInterval: () => pollInterval(POLL_MS),
     });
+}
+
+/**
+ * «Ver mensajes anteriores» (E2, 0.26.1): cada página llega con `GET …/history?before=` desde el `next_before` del chat (o
+ * de la página anterior) y se junta con lo que el chat tenía a la vista (`addHistoryPage`). Vive mientras el chat está
+ * abierto (el chat se monta de nuevo al cambiar de conversación).
+ */
+export function useChatHistory(ws: string, chat: ConversationDetail) {
+    const [history, setHistory] = useState<ChatHistory | null>(null);
+    const cursor = history ? history.next : (chat.next_before ?? null);
+    const load = useMutation({
+        // `shown`: el chat tal como estaba al pedir la página (si llega un mensaje mientras tanto, no queda un hueco).
+        mutationFn: ({ before }: { before: string; shown: ConversationDetail }) =>
+            api.get<ChatHistoryPage>(`${wsPath(ws)}/inbox/conversations/${chat.id}/history?before=${encodeURIComponent(before)}`),
+        onSuccess: (page, { shown }) => setHistory((prev) => addHistoryPage(prev, shown, page)),
+    });
+    return {
+        history,
+        /** Hay más por cargar y se sabe desde dónde. */
+        canLoad: (history ? history.hasMore : chat.has_more) && cursor !== null,
+        loading: load.isPending,
+        error: load.error,
+        loadOlder: () => {
+            if (cursor !== null && !load.isPending) load.mutate({ before: cursor, shown: chat });
+        },
+    };
 }
 
 /**

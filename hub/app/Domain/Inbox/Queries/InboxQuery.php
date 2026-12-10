@@ -16,6 +16,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Support\ChatInstructions;
+use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Intelligence\Ai\Agent\Actions\ResolveAgentReview;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -44,6 +45,7 @@ use App\Support\Pii\Pii;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -59,6 +61,12 @@ use Throwable;
  */
 final class InboxQuery
 {
+    /** Mensajes por página del chat (`detail` y `history`). */
+    public const PAGE = 50;
+
+    /** Notas y eventos de un tramo del chat, como mucho. */
+    private const WINDOW_CAP = 200;
+
     /**
      * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null}  $f
      * @return array{data: list<array<string, mixed>>, next_before: string|null, counts: array<string, int>, accounts: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents: list<array{key: string, name: string, avatar: string|null}>}
@@ -116,9 +124,13 @@ final class InboxQuery
         if ($q !== '') {
             $query->whereIn('contact_id', $this->searchContacts($workspace, $q));
         }
+        // La página siguiente (E1, 0.26.1): fecha del último mensaje + id de desempate (`InboxCursor`).
         $before = (string) ($f['before'] ?? '');
-        if ($before !== '') {
-            $query->where('last_message_at', '<', $before);
+        $cursor = InboxCursor::decode($before, Conversation::ID_PREFIX);
+        if ($cursor !== null) {
+            InboxCursor::after($query, $cursor, 'last_message_at');
+        } else {
+            $before = '';
         }
         // En «Por atender», las revisiones pendientes van primero (todas en la primera página) y después lo demás.
         $pending = null;
@@ -129,7 +141,8 @@ final class InboxQuery
         $rows = $query->orderByDesc('last_message_at')->orderByDesc('id')->limit($limit + 1)->get();
         $more = $rows->count() > $limit;
         $rows = $rows->take($limit);
-        $next = $more && $rows->last()?->last_message_at !== null ? $rows->last()->last_message_at->toIso8601String() : null;
+        $tail = $rows->last();
+        $next = $more && $tail !== null ? InboxCursor::encode($tail->last_message_at, $tail->publicId()) : null;
         if ($pending !== null && $pending->isNotEmpty()) {
             $rows = $pending->concat($rows);
         }
@@ -178,21 +191,19 @@ final class InboxQuery
             ])->all());
     }
 
-    /** @return array<string, mixed> la conversación con sus mensajes (los 50 más recientes antes de `before`) y sus notas */
+    /**
+     * La conversación con la última página de mensajes (`PAGE`, los más recientes antes de `before`) y lo que pasó desde el
+     * primero de ellos: notas y eventos. Lo anterior se pide con `history` y el `next_before` (E2, 0.26.1).
+     *
+     * @return array<string, mixed>
+     */
     public function detail(Conversation $c, ?string $before = null): array
     {
         $contact = Contact::query()->find($c->contact_id);
-        $messages = Message::query()->where('conversation_id', $c->id)
-            ->when($before !== null, fn ($q) => $q->where('created_at', '<', $before))
-            ->latest('created_at')->limit(50)->get()->reverse()->values();
-        $authors = [];
-        foreach (ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->get() as $e) {
-            $authors[(string) ($e->data['message'] ?? '')] = $e->actor;
-        }
-        $names = $this->userNames(array_values(array_filter(array_unique(array_values($authors)), fn ($a) => ! in_array($a, ['ai', 'system', BusinessAppMessages::ACTOR], true))));
-        $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->get()->groupBy('message_id');
-        // Enlaces para comprar o pagar que salieron por el chat (0.16.0): enviado, abierto o pagado.
-        $sells = SellStatus::forMessages($messages);
+        $cursor = $before !== null ? InboxCursor::decode($before, Message::ID_PREFIX) : null;
+        $page = $this->messagePage($c, $cursor);
+        $from = $page['has_more'] ? $page['messages']->first()?->created_at : null;
+        $to = $cursor['at'] ?? null;
 
         $account = ChannelAccount::query()->find($c->channel_account_id);
         $caps = $account !== null ? app(DriverRegistry::class)->capabilitiesOf($account) : null;
@@ -204,62 +215,10 @@ final class InboxQuery
                 'name' => (string) $account->display_name, 'provider' => (string) $account->provider, 'official' => $caps->official,
                 'templates' => $caps->templates, 'buttons' => $caps->buttons, 'media' => $caps->media !== [], 'media_types' => $caps->media, 'options_as' => $caps->optionsAs(),
             ],
-            'messages' => $messages->map(function (Message $m) use ($authors, $names, $attachments, $sells): array {
-                $payload = (array) $m->payload;
-                $author = $authors[$m->publicId()] ?? null;
-                // Coexistencia: lo que el negocio escribió en la app del celular (en el momento o en el historial copiado).
-                $fromPhone = $author === BusinessAppMessages::ACTOR || ($author === null && $m->direction === 'out' && in_array($m->source_type, BusinessAppMessages::SOURCES, true));
-
-                return [
-                    'id' => $m->publicId(),
-                    'direction' => $m->direction,
-                    'kind' => $m->kind->value,
-                    'source' => $m->source_type,
-                    'type' => ! empty($payload['revoked']) ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text')),
-                    'text' => isset($payload['text']) && is_string($payload['text']) ? $payload['text'] : null,
-                    'edited' => ! empty($payload['edited']),
-                    'template' => is_array($payload['wa'] ?? null) ? (string) ($payload['wa']['name'] ?? '') : null,
-                    'status' => $m->status,
-                    'author' => match (true) {
-                        $fromPhone => ['kind' => 'phone', 'name' => __('Desde la app de WhatsApp')],
-                        $author === null => null,
-                        $author === 'ai' => ['kind' => 'ai', 'name' => __('Asistente IA')],
-                        default => ['kind' => 'user', 'name' => $names[$author] ?? __('Equipo')],
-                    },
-                    'media_url' => is_string($payload['media']['url'] ?? null) ? (string) $payload['media']['url'] : null,
-                    // Lo que el cliente compartió y su reacción (0.10.2, `SharedContent`).
-                    'location' => is_array($payload['location'] ?? null) ? $payload['location'] : null,
-                    'contacts' => is_array($payload['contacts'] ?? null) ? array_values($payload['contacts']) : null,
-                    'reaction' => is_string($payload['reaction']['emoji'] ?? null) ? (string) $payload['reaction']['emoji'] : null,
-                    // Escucha y ve (0.16.0): la transcripción de la nota de voz y lo que la IA ve en la foto o el PDF.
-                    'transcript' => self::understood($payload['transcript'] ?? null, ['text', 'language', 'duration', 'provider']),
-                    'vision' => self::understood($payload['vision'] ?? null, ['kind', 'description', 'receipt']),
-                    'sell' => $sells[$m->id] ?? null,
-                    // El archivo se ve en el chat por `GET inbox/attachments/{id}` cuando ya está guardado (`ready`, 0.9.0).
-                    'attachments' => ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
-                        'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
-                        'size' => $a->getAttribute('size') !== null ? (int) $a->getAttribute('size') : null, 'ready' => $a->getAttribute('disk_path') !== null,
-                        // Por qué no se pudo bajar (0.23.4, `InboxMedia::recordProblem`): la burbuja lo dice y deja reintentar.
-                        'problem' => $a->getAttribute('disk_path') === null && is_array($payload['media_problem'] ?? null)
-                            ? array_intersect_key($payload['media_problem'], array_flip(['code', 'status', 'host', 'at'])) : null,
-                    ])->values()->all(),
-                    'failed_reason' => $m->getAttribute('failed_reason'),
-                    // Aplazado (0.10.3): a qué hora sale y por qué (el tope del número, el del proveedor, el horario).
-                    'deferred_until' => $m->status === 'deferred' ? $m->getAttribute('deferred_until')?->toIso8601String() : null,
-                    'deferred_reason' => $m->status === 'deferred' ? $m->getAttribute('policy_reason') : null,
-                    // Lo que el proveedor no pudo mandar de una plantilla compuesta como texto (p. ej. la imagen del encabezado).
-                    'degraded' => array_values(array_filter((array) ($payload['degraded'] ?? []), 'is_string')),
-                    'at' => ($m->getAttribute('sent_at') ?? $m->queued_at ?? $m->created_at)?->toIso8601String(),
-                    'delivered_at' => $m->getAttribute('delivered_at')?->toIso8601String(),
-                    'read_at' => $m->getAttribute('read_at')?->toIso8601String(),
-                ];
-            })->all(),
-            'has_more' => $messages->count() === 50,
-            'notes' => ConversationNote::query()->where('conversation_id', $c->id)->latest()->limit(50)->get()
-                ->map(fn (ConversationNote $n) => ['id' => $n->publicId(), 'body' => $n->body, 'author' => $n->user_id !== null ? ($this->userNames([$n->user_id])[$n->user_id] ?? null) : null,
-                    'by_ai' => $n->user_id === null, 'at' => $n->created_at?->toIso8601String(),
-                    // Instrucción para la IA (0.16.0): vale mientras no la quiten ni se cierre el chat.
-                    'for_ai' => (bool) $n->for_ai, 'active' => (bool) $n->for_ai && $n->ai_cleared_at === null])->all(),
+            'messages' => $this->messageRows($c, $page['messages']),
+            'has_more' => $page['has_more'],
+            'next_before' => $page['next_before'],
+            'notes' => $this->notes($c, $from, $to),
             'ai_instructions' => ChatInstructions::active($c)->map(fn (ConversationNote $n) => ['id' => $n->publicId(), 'body' => $n->body,
                 'author' => $n->user_id !== null ? ($this->userNames([$n->user_id])[$n->user_id] ?? null) : null, 'at' => $n->created_at?->toIso8601String()])->all(),
             // Lo que la IA le dejó al equipo al pasarle el chat (0.8.0).
@@ -271,10 +230,139 @@ final class InboxQuery
             'ai_suggestion' => $this->suggestion($c),
             // La respuesta que espera la aprobación de una persona (0.22.0), con su texto y por qué.
             'ai_review' => $this->reviews([$c], true)[$c->id] ?? null,
-            'events' => $this->events($c),
+            'events' => $this->events($c, $from, $to),
             // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció.
             'quality' => $this->quality($c),
         ];
+    }
+
+    /**
+     * Mensajes anteriores de un chat (E2, 0.26.1): la página antes de `before` (el `next_before` de `detail` o de la página
+     * anterior) con las notas y los eventos de ese tramo. Sin más páginas, también todo lo que quedaba antes.
+     *
+     * @return array{messages: list<array<string, mixed>>, notes: list<array<string, mixed>>, events: list<array<string, mixed>>, has_more: bool, next_before: string|null}
+     */
+    public function history(Conversation $c, string $before): array
+    {
+        $cursor = InboxCursor::decode($before, Message::ID_PREFIX);
+        if ($cursor === null) {
+            return ['messages' => [], 'notes' => [], 'events' => [], 'has_more' => false, 'next_before' => null];
+        }
+        $page = $this->messagePage($c, $cursor);
+        $from = $page['has_more'] ? $page['messages']->first()?->created_at : null;
+
+        return ['messages' => $this->messageRows($c, $page['messages']), 'notes' => $this->notes($c, $from, $cursor['at']),
+            'events' => $this->events($c, $from, $cursor['at']), 'has_more' => $page['has_more'], 'next_before' => $page['next_before']];
+    }
+
+    /**
+     * Una página de mensajes en orden `created_at DESC, id DESC` (el id desempata los del mismo segundo) y el cursor de la
+     * siguiente.
+     *
+     * @param  array{at: CarbonImmutable|null, id: string|null}|null  $cursor
+     * @return array{messages: Collection<int, Message>, has_more: bool, next_before: string|null}
+     */
+    private function messagePage(Conversation $c, ?array $cursor): array
+    {
+        $query = Message::query()->where('conversation_id', $c->id);
+        if ($cursor !== null) {
+            InboxCursor::after($query, $cursor, 'created_at');
+        }
+        $rows = $query->orderByDesc('created_at')->orderByDesc('id')->limit(self::PAGE + 1)->get();
+        $more = $rows->count() > self::PAGE;
+        $rows = $rows->take(self::PAGE);
+        $oldest = $rows->last();
+
+        return ['messages' => $rows->reverse()->values(), 'has_more' => $more,
+            'next_before' => $more && $oldest !== null ? InboxCursor::encode($oldest->created_at, $oldest->publicId()) : null];
+    }
+
+    /**
+     * @param  Collection<int, Message>  $messages
+     * @return list<array<string, mixed>>
+     */
+    private function messageRows(Conversation $c, $messages): array
+    {
+        // Quién escribió cada saliente: solo los eventos de los mensajes de esta página.
+        $authors = [];
+        $ids = $messages->map(fn (Message $m): string => $m->publicId())->all();
+        foreach (ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->whereIn('data->message', $ids)->get() as $e) {
+            $authors[(string) ($e->data['message'] ?? '')] = $e->actor;
+        }
+        $names = $this->userNames(array_values(array_filter(array_unique(array_values($authors)), fn ($a) => ! in_array($a, ['ai', 'system', BusinessAppMessages::ACTOR], true))));
+        $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->get()->groupBy('message_id');
+        // Enlaces para comprar o pagar que salieron por el chat (0.16.0): enviado, abierto o pagado.
+        $sells = SellStatus::forMessages($messages);
+
+        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells): array {
+            $payload = (array) $m->payload;
+            $author = $authors[$m->publicId()] ?? null;
+            // Coexistencia: lo que el negocio escribió en la app del celular (en el momento o en el historial copiado).
+            $fromPhone = $author === BusinessAppMessages::ACTOR || ($author === null && $m->direction === 'out' && in_array($m->source_type, BusinessAppMessages::SOURCES, true));
+
+            return [
+                'id' => $m->publicId(),
+                'direction' => $m->direction,
+                'kind' => $m->kind->value,
+                'source' => $m->source_type,
+                'type' => ! empty($payload['revoked']) ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text')),
+                'text' => isset($payload['text']) && is_string($payload['text']) ? $payload['text'] : null,
+                'edited' => ! empty($payload['edited']),
+                'template' => is_array($payload['wa'] ?? null) ? (string) ($payload['wa']['name'] ?? '') : null,
+                'status' => $m->status,
+                'author' => match (true) {
+                    $fromPhone => ['kind' => 'phone', 'name' => __('Desde la app de WhatsApp')],
+                    $author === null => null,
+                    $author === 'ai' => ['kind' => 'ai', 'name' => __('Asistente IA')],
+                    default => ['kind' => 'user', 'name' => $names[$author] ?? __('Equipo')],
+                },
+                'media_url' => is_string($payload['media']['url'] ?? null) ? (string) $payload['media']['url'] : null,
+                // Lo que el cliente compartió y su reacción (0.10.2, `SharedContent`).
+                'location' => is_array($payload['location'] ?? null) ? $payload['location'] : null,
+                'contacts' => is_array($payload['contacts'] ?? null) ? array_values($payload['contacts']) : null,
+                'reaction' => is_string($payload['reaction']['emoji'] ?? null) ? (string) $payload['reaction']['emoji'] : null,
+                // Escucha y ve (0.16.0): la transcripción de la nota de voz y lo que la IA ve en la foto o el PDF.
+                'transcript' => self::understood($payload['transcript'] ?? null, ['text', 'language', 'duration', 'provider']),
+                'vision' => self::understood($payload['vision'] ?? null, ['kind', 'description', 'receipt']),
+                'sell' => $sells[$m->id] ?? null,
+                // El archivo se ve en el chat por `GET inbox/attachments/{id}` cuando ya está guardado (`ready`, 0.9.0).
+                'attachments' => ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
+                    'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
+                    'size' => $a->getAttribute('size') !== null ? (int) $a->getAttribute('size') : null, 'ready' => $a->getAttribute('disk_path') !== null,
+                    // Por qué no se pudo bajar (0.23.4, `InboxMedia::recordProblem`): la burbuja lo dice y deja reintentar.
+                    'problem' => $a->getAttribute('disk_path') === null && is_array($payload['media_problem'] ?? null)
+                        ? array_intersect_key($payload['media_problem'], array_flip(['code', 'status', 'host', 'at'])) : null,
+                ])->values()->all(),
+                'failed_reason' => $m->getAttribute('failed_reason'),
+                // Aplazado (0.10.3): a qué hora sale y por qué (el tope del número, el del proveedor, el horario).
+                'deferred_until' => $m->status === 'deferred' ? $m->getAttribute('deferred_until')?->toIso8601String() : null,
+                'deferred_reason' => $m->status === 'deferred' ? $m->getAttribute('policy_reason') : null,
+                // Lo que el proveedor no pudo mandar de una plantilla compuesta como texto (p. ej. la imagen del encabezado).
+                'degraded' => array_values(array_filter((array) ($payload['degraded'] ?? []), 'is_string')),
+                'at' => ($m->getAttribute('sent_at') ?? $m->queued_at ?? $m->created_at)?->toIso8601String(),
+                'delivered_at' => $m->getAttribute('delivered_at')?->toIso8601String(),
+                'read_at' => $m->getAttribute('read_at')?->toIso8601String(),
+            ];
+        })->all());
+    }
+
+    /**
+     * Las notas del tramo [`from`, `to`) del chat (sin límites: todas, hasta `WINDOW_CAP`), las más nuevas primero.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function notes(Conversation $c, ?CarbonInterface $from, ?CarbonInterface $to): array
+    {
+        $notes = ConversationNote::query()->where('conversation_id', $c->id)
+            ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
+            ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
+            ->latest()->orderByDesc('id')->limit(self::WINDOW_CAP)->get();
+        $names = $this->userNames(array_values(array_unique(array_filter($notes->pluck('user_id')->all(), 'is_string'))));
+
+        return array_values($notes->map(fn (ConversationNote $n) => ['id' => $n->publicId(), 'body' => $n->body, 'author' => $n->user_id !== null ? ($names[$n->user_id] ?? null) : null,
+            'by_ai' => $n->user_id === null, 'at' => $n->created_at?->toIso8601String(),
+            // Instrucción para la IA (0.16.0): vale mientras no la quiten ni se cierre el chat.
+            'for_ai' => (bool) $n->for_ai, 'active' => (bool) $n->for_ai && $n->ai_cleared_at === null])->all());
     }
 
     /** @return array<string, mixed>|null */
@@ -385,14 +473,16 @@ final class InboxQuery
      *
      * @return list<array{id: int, kind: string, at: string, actor: array{kind: string, name: string|null}, data: array<string, string|int>}>
      */
-    private function events(Conversation $c): array
+    private function events(Conversation $c, ?CarbonInterface $from = null, ?CarbonInterface $to = null): array
     {
         // Ordenar el chat (0.24.0): las etiquetas y los datos del contacto solo cuando los puso la IA (lo de una persona
         // ya se ve en su lugar). La calificación del chat de la web (0.26.0, chat-web.md §7.4) va con su puntaje.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
             ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating'])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
-            ->orderByDesc('id')->limit(60)->get()->reverse()->values();
+            ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
+            ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
+            ->orderByDesc('id')->limit(self::WINDOW_CAP)->get()->reverse()->values();
         $people = [];
         foreach ($rows as $e) {
             if (! in_array($e->actor, ['ai', 'system', 'contact', BusinessAppMessages::ACTOR], true)) {
