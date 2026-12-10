@@ -227,14 +227,14 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
                     <PanelRight aria-hidden />
                 </Button>
             </div>
-            <div id={`chat-tools-${c.id}`} className={cn('igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:px-3 igr:pb-2.5 igr:text-xs igr:md:px-4', !tools && 'igr:max-md:hidden')}>
-                {c.contact ? <RelationshipMenu contactId={c.contact.id} value={c.contact.relationship} hasOpenLead={Boolean(panel?.lead)} align="start" className="igr:h-7 igr:text-xs" /> : null}
+            <div id={`chat-tools-${c.id}`} className={cn('igr:flex igr:flex-wrap igr:items-center igr:gap-1 igr:px-3 igr:pb-2 igr:text-xs igr:md:px-4', !tools && 'igr:max-md:hidden')}>
+                {c.contact ? <RelationshipMenu contactId={c.contact.id} value={c.contact.relationship} hasOpenLead={Boolean(panel?.lead)} align="start" className="igr:h-7 igr:border-transparent igr:bg-transparent igr:px-2 igr:text-xs igr:shadow-none igr:hover:border-transparent igr:hover:bg-accent" /> : null}
                 <div className="igr:relative igr:max-w-64 igr:min-w-40 igr:flex-1">
                     <Tag className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2 igr:size-3.5 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
                     <Input
                         aria-label={t('inbox.chat.labels')}
                         placeholder={t('inbox.chat.labelsPlaceholder')}
-                        className="igr:h-7 igr:pl-7 igr:text-xs"
+                        className="igr:h-7 igr:border-transparent igr:bg-transparent igr:pl-7 igr:text-xs igr:shadow-none igr:hover:border-transparent igr:hover:bg-accent igr:focus-visible:bg-card igr:max-sm:text-xs"
                         value={labels}
                         onChange={(e) => setLabels(e.target.value)}
                         onBlur={() => {
@@ -284,7 +284,7 @@ function AssigneeMenu({ c }: { c: ConversationDetail }) {
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" className="igr:h-8 igr:max-w-44 igr:gap-1.5 igr:px-2 igr:max-sm:hidden" aria-label={t('inbox.chat.assignee')}>
+                <Button size="sm" variant="ghost" className="igr:h-8 igr:max-w-44 igr:gap-1.5 igr:px-2 igr:text-foreground igr:max-sm:hidden" aria-label={t('inbox.chat.assignee')}>
                     {c.assignee ? <Avatar name={c.assignee.name} seed={c.assignee.id} size="sm" className="igr:size-5 igr:text-[9px]" /> : <UserRound aria-hidden />}
                     <span className="igr:truncate">{c.assignee ? (c.assignee.id === me ? t('inbox.chat.you') : (c.assignee.name ?? t('inbox.chat.team'))) : t('inbox.chat.unassigned')}</span>
                     <ChevronDown className="igr:opacity-60" aria-hidden />
@@ -334,7 +334,7 @@ function StatusMenu({ value, onChange }: { value: ConversationStatus; onChange: 
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button size="sm" variant={value === 'closed' ? 'secondary' : 'outline'} className="igr:h-8 igr:gap-1.5 igr:px-2" aria-label={t('inbox.chat.status')}>
+                <Button size="sm" variant={value === 'closed' ? 'secondary' : 'ghost'} className="igr:h-8 igr:gap-1.5 igr:px-2 igr:text-foreground" aria-label={t('inbox.chat.status')}>
                     <Icon className={cn(value === 'closed' && 'igr:text-success', value === 'pending' && 'igr:text-warning')} aria-hidden />
                     <span className="igr:max-sm:sr-only">{t(`inbox.chat.statusValue.${value}`)}</span>
                     <ChevronDown className="igr:opacity-60" aria-hidden />

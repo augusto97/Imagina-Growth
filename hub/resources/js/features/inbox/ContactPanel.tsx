@@ -243,7 +243,7 @@ export function WebVisitorSection({ visitor, phone }: { visitor: WebVisitor | nu
     const href = page ? safePage(page.url) : null;
     const whatsapp = visitor?.whatsapp_conversation_id ?? null;
     return (
-        <section aria-label={t('inbox.panel.visitor.title')} className="igr:space-y-1.5 igr:rounded-lg igr:border igr:p-3">
+        <section aria-label={t('inbox.panel.visitor.title')} className="igr:space-y-1.5 igr:rounded-lg igr:bg-muted/60 igr:p-3">
             <p className="igr:flex igr:items-center igr:gap-1.5 igr:font-medium igr:text-foreground">
                 <ChannelIcon channel="web" />
                 <span className={cn('igr:size-2 igr:shrink-0 igr:rounded-full', online ? 'igr:bg-success' : 'igr:bg-muted-foreground/40')} aria-hidden />
@@ -285,7 +285,7 @@ export function LeadSection({ lead, conversationId }: { lead: PanelLead; convers
     const { workspace } = useWorkspace();
     const shown = shownHighlightKeys(useHighlights(workspace.id, { kind: 'chat', id: conversationId }).data);
     return (
-        <div className="igr:space-y-2 igr:rounded-md igr:border igr:p-2">
+        <div className="igr:space-y-2 igr:rounded-lg igr:bg-muted/60 igr:p-2.5">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                 <span className="igr:text-[11px] igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{t('inbox.panel.lead')}</span>
                 {shown.has('lead_stage') ? null : <Badge variant="secondary">{lead.stage_label}</Badge>}
@@ -326,7 +326,7 @@ function AiMemorySection({ id, memory }: { id: string; memory: AiMemory }) {
             onError: (e) => toast.error(errorMessage(e, t)),
         });
     return (
-        <section className="igr:space-y-2 igr:rounded-lg igr:border igr:border-violet-200 igr:bg-violet-50/60 igr:p-3 igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10">
+        <section className="igr:space-y-2 igr:rounded-lg igr:bg-brand-soft/70 igr:p-3">
             <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
                 <h3 className="igr:flex igr:items-center igr:gap-1.5 igr:text-[11px] igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">
                     <Brain className="igr:size-3.5" aria-hidden />
@@ -378,7 +378,7 @@ function AiMemorySection({ id, memory }: { id: string; memory: AiMemory }) {
 
 function Fact({ label, value }: { label: string; value: string }) {
     return (
-        <div className="igr:rounded-md igr:border igr:p-2">
+        <div className="igr:rounded-lg igr:bg-muted/60 igr:px-2.5 igr:py-2">
             <dt className="igr:text-[11px] igr:text-muted-foreground">{label}</dt>
             <dd className="igr:font-semibold igr:tabular-nums">{value}</dd>
         </div>

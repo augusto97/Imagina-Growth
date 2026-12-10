@@ -1,7 +1,8 @@
 import { Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/input';
+import { fieldClass, Input, Select } from '@/components/ui/input';
+import { cn } from '@/lib/cn';
 import { linesToList, newQuestionId, slugKey } from '../model';
 import type { OnsiteOptions, ProductRule, Quiz, QuizQuestion, QuizRule } from '../types';
 import { Check, Field, Section } from './fields';
@@ -185,7 +186,7 @@ function ProductRuleEditor({ rule, options, onChange, allowKind = false }: { rul
                     <select
                         id={id}
                         multiple
-                        className="igr:h-24 igr:w-full igr:rounded-md igr:border igr:bg-transparent igr:px-2 igr:py-1 igr:text-[13px]"
+                        className={cn(fieldClass, 'igr:h-24 igr:py-1')}
                         value={rule.category_ids}
                         onChange={(e) => onChange({ ...rule, category_ids: Array.from(e.target.selectedOptions).map((o) => o.value) })}
                     >
@@ -202,7 +203,7 @@ function ProductRuleEditor({ rule, options, onChange, allowKind = false }: { rul
                     <select
                         id={id}
                         multiple
-                        className="igr:h-24 igr:w-full igr:rounded-md igr:border igr:bg-transparent igr:px-2 igr:py-1 igr:text-[13px]"
+                        className={cn(fieldClass, 'igr:h-24 igr:py-1')}
                         value={rule.brands}
                         onChange={(e) => onChange({ ...rule, brands: Array.from(e.target.selectedOptions).map((o) => o.value) })}
                     >

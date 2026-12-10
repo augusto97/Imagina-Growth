@@ -35,7 +35,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 
 /*
- * Guía de estilo del panel v2 (docs/diseno/rediseno-v2.md §7), solo para quien administra la plataforma. Muestra los
+ * Guía de estilo del panel v4 (docs/diseno/rediseno-v4.md), solo para quien administra la plataforma. Muestra los
  * tokens y cada componente base con sus variantes, en vivo (respeta el modo oscuro). Los demás frentes del rediseño
  * la usan como referencia: si una pieza no está aquí, primero se agrega aquí.
  */
@@ -271,6 +271,7 @@ export function StyleGuidePage() {
                     </Button>
                     <Button variant="outline">{t('styleguide.buttons.outline')}</Button>
                     <Button variant="secondary">{t('styleguide.buttons.secondary')}</Button>
+                    <Button variant="soft">{t('styleguide.buttons.soft')}</Button>
                     <Button variant="ghost">{t('styleguide.buttons.ghost')}</Button>
                     <Button variant="destructive">{t('styleguide.buttons.destructive')}</Button>
                     <Button variant="link">{t('styleguide.buttons.link')}</Button>

@@ -109,7 +109,7 @@ function Waiting({ conversations, base, canOpen }: { conversations: HomeConversa
                 </Figure>
                 <span className="igr:font-medium">{t('home.conv.waiting', { count: waiting.count })}</span>
             </p>
-            <ul className="igr:divide-y igr:rounded-xl igr:border">
+            <ul className="igr:divide-y igr:divide-border/70 igr:rounded-xl igr:bg-muted/45">
                 {waiting.top.slice(0, WAITING_ROWS).map((chat) => (
                     <li key={chat.id} className="igr:flex igr:items-center igr:gap-3 igr:px-3.5 igr:py-2.5">
                         <span className="igr:min-w-0 igr:flex-1">
@@ -129,7 +129,7 @@ function Waiting({ conversations, base, canOpen }: { conversations: HomeConversa
                             </span>
                         </span>
                         {canOpen ? (
-                            <Button asChild size="sm" variant={chat.handoff ? 'default' : 'outline'} className="igr:shrink-0">
+                            <Button asChild size="sm" variant={chat.handoff ? 'soft' : 'outline'} className="igr:shrink-0">
                                 <Link to={`${base}/${chatLink(chat)}`}>
                                     {t('home.conv.attend')}
                                     <span className="igr:sr-only">: {chat.name}</span>

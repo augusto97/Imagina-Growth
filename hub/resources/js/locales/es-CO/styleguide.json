@@ -1,7 +1,7 @@
 {
     "styleguide": {
         "title": "Guía de estilo",
-        "description": "Tokens, tipografía y componentes del panel v2. Úsala como referencia al diseñar una pantalla: si algo no está aquí, primero se agrega aquí.",
+        "description": "Tokens, tipografía y componentes del panel v4. Úsala como referencia al diseñar una pantalla: si algo no está aquí, primero se agrega aquí.",
         "intro": "Claro, cálido y confiable: marca índigo con un acento violeta, neutros pizarra y textos en segunda persona. Una acción principal por bloque, cifras con tabular-nums y estados vacíos que venden.",
         "toc": "En esta guía",
         "sections": {
@@ -73,6 +73,7 @@
             "outline": "Ver detalle",
             "ghost": "Cancelar",
             "secondary": "Duplicar",
+            "soft": "Atender",
             "destructive": "Eliminar",
             "link": "Cómo funciona",
             "small": "Pequeño",

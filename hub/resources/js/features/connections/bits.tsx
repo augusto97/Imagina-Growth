@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
+import { Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ConnectionStatus } from './api';
 
-/** Lista desplegable nativa con el estilo del panel (sin dependencia nueva). */
+/** Lista desplegable con su etiqueta y ayuda (el `Select` del panel). */
 export function SelectField({
     id,
     label,
@@ -27,20 +28,14 @@ export function SelectField({
     return (
         <div className="igr:space-y-1">
             <Label htmlFor={id}>{label}</Label>
-            <select
-                id={id}
-                className="igr:h-8 igr:w-full igr:rounded-md igr:border igr:border-input igr:bg-transparent igr:px-2 igr:text-[13px] igr:disabled:opacity-60"
-                value={value}
-                disabled={disabled}
-                onChange={(e) => onChange(e.target.value)}
-            >
+            <Select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
                 <option value="">{placeholder}</option>
                 {options.map((o) => (
                     <option key={o.value} value={o.value}>
                         {o.label}
                     </option>
                 ))}
-            </select>
+            </Select>
             {help ? <p className="igr:text-xs igr:text-muted-foreground">{help}</p> : null}
         </div>
     );

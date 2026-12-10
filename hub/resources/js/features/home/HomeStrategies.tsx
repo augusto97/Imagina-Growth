@@ -67,7 +67,7 @@ export function HomeStrategies({ home, base }: { home: Pick<Home, 'strategies' |
             </div>
 
             {active.length > 0 ? (
-                <ul className="igr:divide-y igr:rounded-xl igr:border">
+                <ul className="igr:divide-y igr:divide-border/70 igr:rounded-xl igr:bg-muted/45">
                     {active.slice(0, ACTIVE_ROWS).map((s) => {
                         const style = strategyStyle(s);
                         return (
@@ -102,7 +102,7 @@ export function HomeStrategies({ home, base }: { home: Pick<Home, 'strategies' |
                     <p className="igr:mt-5 igr:mb-2.5 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">
                         {t('home.strategies.suggested')}
                     </p>
-                    <ul className="igr:divide-y igr:rounded-xl igr:border">
+                    <ul className="igr:divide-y igr:divide-border/70 igr:rounded-xl igr:bg-muted/45">
                         {suggested.map((s) => {
                             const style = strategyStyle(s);
                             const fix = nextFix(s);
