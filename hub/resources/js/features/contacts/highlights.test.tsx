@@ -24,6 +24,10 @@ describe('cómo se dice cada destacado', () => {
     it('dice lo que compró, cuándo y si se le pasó la próxima compra', () => {
         expect(highlightView({ key: 'value', value: { amount: '850000', orders: 4 } }, f)).toMatchObject({ text: 'value', values: { amount: '$ 850000', count: 4 } });
         expect(highlightView({ key: 'last_order', value: { days: 0, date: '2026-12-06' } }, f).text).toBe('today');
+        // 0.26.1 (E15): el hub manda días de calendario; 1 es «Ayer», nunca «Hoy» ni «Hace 1 día».
+        expect(highlightView({ key: 'last_order', value: { days: 1, date: '2026-12-05T20:00:00-05:00' } }, f).text).toBe('yesterday');
+        expect(highlightView({ key: 'last_contact', value: { days: 1, date: '2026-12-05' } }, f).text).toBe('yesterday');
+        expect(highlightView({ key: 'last_order', value: { days: 2, date: '2026-12-04' } }, f)).toMatchObject({ text: 'daysAgo', values: { count: 2 } });
         expect(highlightView({ key: 'last_order', value: { days: 12, date: '2026-11-24' } }, f)).toMatchObject({ text: 'daysAgo', values: { count: 12 } });
         expect(highlightView({ key: 'next_order', value: { date: '2026-11-30', overdue: true } }, f)).toMatchObject({ text: 'overdue', tone: 'warning' });
         expect(highlightView({ key: 'next_order', value: { date: '2026-12-20', overdue: false } }, f)).toMatchObject({ text: 'expected', tone: 'default' });

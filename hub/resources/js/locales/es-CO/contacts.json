@@ -999,6 +999,7 @@
                 "value_one": "{{amount}} en {{count}} pedido",
                 "value_other": "{{amount}} en {{count}} pedidos",
                 "today": "Hoy",
+                "yesterday": "Ayer",
                 "daysAgo_one": "Hace {{count}} día",
                 "daysAgo_other": "Hace {{count}} días",
                 "overdue": "Debió volver el {{date}}",

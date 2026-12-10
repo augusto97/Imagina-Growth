@@ -70,7 +70,8 @@ export function highlightView(item: HighlightItem, f: HighlightFormat): Highligh
             const days = num(v.days);
             const date = str(v.date);
             if (days === null || date === null) return none;
-            return { key: item.key, text: days === 0 ? 'today' : 'daysAgo', values: { count: days, date: f.date(date) }, tone: 'default' };
+            // Días de calendario en la zona del negocio (el hub, 0.26.1): 0 es hoy y 1 es ayer, nunca «Hace 1 día».
+            return { key: item.key, text: days <= 0 ? 'today' : days === 1 ? 'yesterday' : 'daysAgo', values: { count: days, date: f.date(date) }, tone: 'default' };
         }
         case 'next_order': {
             const date = str(v.date);

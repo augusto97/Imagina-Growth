@@ -102,7 +102,7 @@ final class ContactRecap
         return match (true) {
             $days <= 0 => __('El último contacto fue hoy.'),
             $days === 1 => __('El último contacto fue ayer.'),
-            default => __('El último contacto fue hace :days días.', ['days' => $days]),
+            default => trans_choice('El último contacto fue hace :count día.|El último contacto fue hace :count días.', $days),
         };
     }
 

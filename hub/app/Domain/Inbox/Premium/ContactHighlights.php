@@ -11,6 +11,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\Pipelines;
+use App\Support\Dates\CalendarDays;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -25,6 +26,9 @@ use Illuminate\Support\Facades\DB;
  *   llegó y último contacto.
  * - Cuál se usa: tienda si la persona ya compró; servicios si tiene un lead o una cita; si no, tienda si el negocio
  *   tiene pedidos.
+ *
+ * `days` (último pedido, último contacto) son días de calendario en la zona del negocio (`CalendarDays`, 0.26.1): 0 es
+ * hoy y 1 es ayer.
  *
  * Los hechos de `facts()` son los que lee el resumen de 3 líneas (`ContactRecap`): toda cifra del resumen sale de ahí.
  */
@@ -41,7 +45,9 @@ final class ContactHighlights
         $appointment = Appointment::query()->whereIn('contact_id', $ids)->whereIn('status', Appointment::ACTIVE)->where('starts_at', '>=', now())->orderBy('starts_at')->first();
         $kind = self::kind($contact, $lead !== null || $appointment !== null);
 
-        $items = $kind === 'store' ? self::store($contact) : self::services($contact, $lead, $appointment, $ids);
+        // «Hace cuántos días» se cuenta en días de calendario en la zona del negocio (0.26.1, E15): lo de ayer no es «hoy».
+        $tz = CalendarDays::zone((string) DB::table('workspaces')->where('id', $contact->workspace_id)->value('timezone'));
+        $items = $kind === 'store' ? self::store($contact, $tz) : self::services($contact, $lead, $appointment, $ids, $tz);
 
         return ['kind' => $kind, 'items' => $items];
     }
@@ -60,7 +66,7 @@ final class ContactHighlights
     }
 
     /** @return list<array{key: string, value: array<string, mixed>|null}> */
-    private static function store(Contact $contact): array
+    private static function store(Contact $contact, string $tz): array
     {
         $date = fn (string $attr): ?CarbonInterface => $contact->getAttribute($attr) instanceof CarbonInterface ? $contact->getAttribute($attr) : null;
         $last = $date('last_order_at');
@@ -72,7 +78,7 @@ final class ContactHighlights
 
         return [
             ['key' => 'value', 'value' => ['amount' => (string) round((float) $contact->getAttribute('revenue_total_ws')), 'orders' => (int) $contact->getAttribute('orders_count')]],
-            ['key' => 'last_order', 'value' => $last !== null ? ['date' => $last->toIso8601String(), 'days' => (int) $last->diffInDays(now(), true)] : null],
+            ['key' => 'last_order', 'value' => $last !== null ? ['date' => $last->toIso8601String(), 'days' => CalendarDays::since($last, $tz)] : null],
             ['key' => 'next_order', 'value' => $next !== null ? ['date' => $next->toIso8601String(), 'overdue' => $next->isPast()] : null],
             ['key' => 'churn', 'value' => is_string($churn) && $churn !== '' ? ['band' => $churn] : null],
             ['key' => 'loyalty', 'value' => $points > 0 || is_string($tier) ? ['points' => $points, 'tier' => is_string($tier) ? $tier : null] : null],
@@ -84,7 +90,7 @@ final class ContactHighlights
      * @param  list<string>  $ids
      * @return list<array{key: string, value: array<string, mixed>|null}>
      */
-    private static function services(Contact $contact, ?Lead $lead, ?Appointment $appointment, array $ids): array
+    private static function services(Contact $contact, ?Lead $lead, ?Appointment $appointment, array $ids, string $tz): array
     {
         $stage = null;
         if ($lead !== null) {
@@ -104,7 +110,7 @@ final class ContactHighlights
             ['key' => 'next_appointment', 'value' => $appointment !== null ? ['starts_at' => $appointment->starts_at->toIso8601String(), 'status' => $appointment->status, 'service' => is_string($service) ? $service : null] : null],
             ['key' => 'temperature', 'value' => $lead !== null ? ['temperature' => $lead->temperature, 'score' => $lead->score] : null],
             ['key' => 'origin', 'value' => self::origin($contact)],
-            ['key' => 'last_contact', 'value' => $lastContact instanceof CarbonInterface ? ['date' => $lastContact->toIso8601String(), 'days' => (int) $lastContact->diffInDays(now(), true)] : null],
+            ['key' => 'last_contact', 'value' => $lastContact instanceof CarbonInterface ? ['date' => $lastContact->toIso8601String(), 'days' => CalendarDays::since($lastContact, $tz)] : null],
         ];
     }
 
