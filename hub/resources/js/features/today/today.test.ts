@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import texts from '@/locales/es-CO/today.json';
-import { canSend, groupByKind, hoursSince, totalItems } from './logic';
+import { canSend, chatLink, groupByKind, hoursSince, kindLabelKey, lastMessageLine, telLink, totalItems } from './logic';
 import { TODAY_KINDS, type TodayItem } from './types';
 
 const item = (key: string, kind: TodayItem['kind']): TodayItem => ({ key, kind, since: null, due_at: null, days: null, overdue: false, lead: null, task: null, owner: null });
@@ -35,11 +35,30 @@ describe('Hoy', () => {
         expect(hoursSince('2026-11-17T10:00:00Z', new Date('2026-11-17T14:30:00Z'))).toBe(4);
         expect(hoursSince(null)).toBeNull();
         expect(totalItems({ reply: 1, first_contact: 2, task: 0, next_step: 3, stale: 1 })).toBe(7);
+        expect(totalItems({ reply: 1, confirm_booking: 2, no_show: 1 })).toBe(4);
         expect(totalItems(undefined)).toBe(0);
     });
 
     it('tiene texto para cada tipo de ítem y cada camino de envío', () => {
-        const missing = [...TODAY_KINDS.map((k) => `today.kinds.${k}`), ...['text', 'template', 'email', 'none'].map((m) => `today.reach.${m}`)].filter((k) => !has(k));
+        const missing = [...TODAY_KINDS.map(kindLabelKey), ...['text', 'template', 'email', 'none'].map((m) => `today.reach.${m}`)].filter((k) => !has(k));
         expect(missing).toEqual([]);
+    });
+
+    it('lleva al chat de la persona, llama solo a un número que se pueda marcar y dice qué escribió', () => {
+        expect(chatLink('ws_1', 'ct_9')).toBe('/w/ws_1/bandeja?contacto=ct_9');
+        expect(telLink('+57 300 123 4567')).toBe('tel:+573001234567');
+        expect(telLink('300-123')).toBeNull();
+        expect(telLink(null)).toBeNull();
+        expect(lastMessageLine({ text: '¿Tienen cita el sábado?', type: 'text', at: null, channel: 'whatsapp' })).toEqual({ text: '¿Tienen cita el sábado?' });
+        expect(lastMessageLine({ text: null, type: 'voice', at: null, channel: 'whatsapp' })).toEqual({ media: 'audio' });
+        expect(lastMessageLine({ text: null, type: 'raro', at: null, channel: 'whatsapp' })).toEqual({ media: 'file' });
+        expect(lastMessageLine(null)).toBeNull();
+        const media = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'file'].map((m) => `today.chat.media.${m}`).filter((k) => !has(k));
+        expect(media).toEqual([]);
+    });
+
+    it('pone las citas en su lugar de urgencia', () => {
+        const groups = groupByKind([item('n', 'no_show'), item('b', 'confirm_booking'), item('r', 'reply'), item('s', 'stale')]);
+        expect(groups.map((g) => g.kind)).toEqual(['reply', 'confirm_booking', 'no_show', 'stale']);
     });
 });

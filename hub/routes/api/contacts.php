@@ -3,12 +3,15 @@
 use App\Domain\Contacts\Http\ContactBulkController;
 use App\Domain\Contacts\Http\ContactFieldController;
 use App\Domain\Contacts\Http\ImportController;
+use App\Domain\Contacts\Http\ManualContactController;
 use App\Domain\Contacts\Http\ProfileController;
 use App\Domain\Contacts\Http\RelationshipController;
 use App\Domain\Contacts\Http\RelationshipTypeController;
 use Illuminate\Support\Facades\Route;
 
 // Perfil 360 (M03). La lista sigue en ContactController (routes/api.php).
+// Agregar una persona a mano (K1): Personas, «Nueva cita» y «Nuevo lead».
+Route::post('contacts', [ManualContactController::class, 'store'])->middleware('throttle:60,1');
 Route::post('contacts/imports/preview', [ImportController::class, 'preview']);
 Route::post('contacts/imports', [ImportController::class, 'store']);
 Route::post('contacts/imports/history', [ImportController::class, 'history']);

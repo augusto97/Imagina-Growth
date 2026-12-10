@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from './errors';
-import { type HighlightFormat, type HighlightTone, hasHighlights, highlightView } from './highlights';
+import { type HighlightFormat, type HighlightTone, emptyKey, hasHighlights, highlightView } from './highlights';
 import { type HighlightsSource, useContactRecap, useHighlights, useRegenerateRecap } from './highlightsApi';
 
 const TONE: Record<HighlightTone, string> = {
@@ -91,7 +91,7 @@ export function HighlightsCard({ source, compact = false }: { source: Highlights
                                   <div key={item.key} className="igr:min-w-0">
                                       <dt className="igr:truncate igr:text-[11px] igr:text-muted-foreground">{t(`contacts.highlights.labels.${item.key}`)}</dt>
                                       <dd className={cn('igr:mt-0.5 igr:font-medium igr:break-words', compact ? 'igr:text-xs' : 'igr:text-support', view.text ? TONE[view.tone] : 'igr:text-muted-foreground igr:font-normal')}>
-                                          {view.text ? t(`contacts.highlights.values.${view.text}`, view.values) : t('contacts.highlights.none')}
+                                          {view.text ? t(`contacts.highlights.values.${view.text}`, view.values) : t(emptyKey(item))}
                                       </dd>
                                   </div>
                               );

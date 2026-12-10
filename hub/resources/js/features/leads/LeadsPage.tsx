@@ -1,4 +1,5 @@
-import { ListTodo } from 'lucide-react';
+import { ListTodo, Plus } from 'lucide-react';
+import { Suspense, lazy, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,8 @@ import { SettingsTab } from './SettingsTab';
 import type { LeadFilters, Temperature } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
+const NewLeadDialog = lazy(() => import('./NewLeadDialog'));
+
 const TABS = ['tablero', 'lista', 'indicadores', 'calificacion', 'ajustes'] as const;
 type Tab = (typeof TABS)[number];
 
@@ -30,6 +33,7 @@ export function LeadsPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageServices');
+    const [newLead, setNewLead] = useState(false);
     const [params, setParams] = useSearchParams();
     const tabs = TABS.filter((k) => canManage || (k !== 'ajustes' && k !== 'calificacion'));
     const raw = params.get('tab');
@@ -55,14 +59,25 @@ export function LeadsPage() {
                 title={t('leads.title')}
                 description={t('leads.description')}
                 actions={
-                    <Button asChild>
-                        <Link to={`/w/${workspace.id}/hoy`}>
-                            <ListTodo aria-hidden />
-                            {t('leads.today')}
-                        </Link>
-                    </Button>
+                    <>
+                        <Button variant="outline" asChild>
+                            <Link to={`/w/${workspace.id}/hoy`}>
+                                <ListTodo aria-hidden />
+                                {t('leads.today')}
+                            </Link>
+                        </Button>
+                        <Button onClick={() => setNewLead(true)} aria-haspopup="dialog">
+                            <Plus aria-hidden />
+                            {t('contacts.manual.lead.open')}
+                        </Button>
+                    </>
                 }
             />
+            {newLead ? (
+                <Suspense fallback={null}>
+                    <NewLeadDialog open onOpenChange={setNewLead} onCreated={(id) => set('lead', id)} />
+                </Suspense>
+            ) : null}
             <StrategyPendingSteps screen="leads" />
             {tab === 'tablero' || tab === 'lista' ? <ChatLeadReviewNotice /> : null}
             <Tabs value={tab} onValueChange={(v) => set('tab', v === 'tablero' ? null : v)}>

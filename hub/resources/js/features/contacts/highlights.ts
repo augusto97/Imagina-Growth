@@ -20,6 +20,13 @@ export type HighlightKey =
 export interface HighlightItem {
     key: HighlightKey;
     value: Record<string, unknown> | null;
+    /** Sin dato, por qué en palabras (0.27.0, K7): la clave de `contacts.highlightsEmpty`. */
+    empty?: string;
+}
+
+/** Lo que se dice de un dato vacío: el motivo en palabras si el hub lo manda; si no, «—». */
+export function emptyKey(item: HighlightItem): string {
+    return item.empty ? `contacts.highlightsEmpty.${item.empty}` : 'contacts.highlights.none';
 }
 
 export interface ContactHighlightsData {

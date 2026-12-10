@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
@@ -20,6 +20,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
+import { ContactPicker, type ContactHit } from '@/features/contacts/ContactPicker';
 import { errorMessage } from '@/features/contacts/errors';
 import { useAppointmentNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
@@ -347,13 +348,6 @@ function AppointmentCard({
     );
 }
 
-interface ContactHit {
-    id: string;
-    name: string;
-    email: string | null;
-    phone: string | null;
-}
-
 function BookDialog({ data, tz, today, initialContactId, onClose }: { data: BookingOverview; tz: string; today: string; initialContactId: string | null; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -363,9 +357,8 @@ function BookDialog({ data, tz, today, initialContactId, onClose }: { data: Book
     const [staff, setStaff] = useState('');
     const [start, setStart] = useState('');
     const [chosenStaff, setChosenStaff] = useState<string | null>(null);
-    const [q, setQ] = useState('');
-    const [hits, setHits] = useState<ContactHit[]>([]);
     const [contact, setContact] = useState<ContactHit | null>(null);
+    const canAddPerson = workspace.abilities.includes('editContacts') || workspace.abilities.includes('useLeads');
     const [notes, setNotes] = useState('');
     // Desde el perfil o la ficha del lead («Agendar cita»): la persona ya viene elegida.
     useEffect(() => {
@@ -380,19 +373,6 @@ function BookDialog({ data, tz, today, initialContactId, onClose }: { data: Book
             alive = false;
         };
     }, [initialContactId, workspace.id]);
-    const search = async (value: string) => {
-        setQ(value);
-        if (value.trim().length < 2) {
-            setHits([]);
-            return;
-        }
-        try {
-            const res = await api.get<{ data: ContactHit[] }>(`${wsPath(workspace.id)}/contacts?q=${encodeURIComponent(value.trim())}&per_page=6`);
-            setHits(res.data);
-        } catch {
-            setHits([]);
-        }
-    };
     const submit = () => {
         if (contact === null) return;
         book.mutate(
@@ -423,36 +403,8 @@ function BookDialog({ data, tz, today, initialContactId, onClose }: { data: Book
                 <div className="igr:space-y-3">
                     <div>
                         <Label htmlFor="book-contact">{t('agenda.book.contact')}</Label>
-                        {contact ? (
-                            <div className="igr:mt-1 igr:flex igr:items-center igr:justify-between igr:rounded-md igr:border igr:px-3 igr:py-2 igr:text-[13px]">
-                                <span>{contact.name || contact.phone || contact.email}</span>
-                                <Button variant="link" size="sm" onClick={() => setContact(null)}>
-                                    {t('agenda.book.change')}
-                                </Button>
-                            </div>
-                        ) : (
-                            <>
-                                <Input
-                                    id="book-contact"
-                                    className="igr:mt-1"
-                                    value={q}
-                                    placeholder={t('agenda.book.searchPlaceholder')}
-                                    onChange={(e) => void search(e.target.value)}
-                                    autoComplete="off"
-                                />
-                                {hits.length > 0 ? (
-                                    <ul className="igr:mt-1 igr:max-h-40 igr:overflow-y-auto igr:rounded-md igr:border">
-                                        {hits.map((h) => (
-                                            <li key={h.id}>
-                                                <button type="button" className="igr:w-full igr:px-3 igr:py-1.5 igr:text-left igr:text-[13px] igr:hover:bg-accent" onClick={() => setContact(h)}>
-                                                    {h.name || '—'} <span className="igr:text-muted-foreground">{h.phone ?? h.email}</span>
-                                                </button>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                ) : null}
-                            </>
-                        )}
+                        {/* Si no aparece, se agrega ahí mismo (K1): ya no hace falta crearla antes en Personas. */}
+                        <ContactPicker id="book-contact" value={contact} onChange={setContact} canAdd={canAddPerson} />
                     </div>
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                         <div>

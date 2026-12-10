@@ -64,18 +64,20 @@ final class ProfileQuery
         $conversation = DB::table('conversations as c')->join('channel_accounts as a', 'a.id', '=', 'c.channel_account_id')
             ->where('c.workspace_id', $workspace->id)->whereIn('c.contact_id', ExportContactData::contactIds($contact))
             ->orderByDesc('c.last_message_at')->first(['c.id', 'a.channel', 'c.last_message_at']);
-        // Predicciones (Fase 4): el motivo de «Datos insuficientes» y la confiabilidad salen de la última corrida de cada modelo.
+        // Predicciones (Fase 4): por qué todavía no hay una estimación y la confiabilidad salen de la última corrida de cada
+        // modelo. En palabras (0.27.0, K7): «La estimamos desde su segunda compra», nunca «Datos insuficientes» ni el error.
         $runs = PredictionRun::latestByModel($workspace->id);
-        $hasOrders = (int) $contact->getAttribute('orders_count') > 0;
-        $reason = function (string $model) use ($runs, $hasOrders): string {
+        $reason = function (string $model) use ($runs, $ordersCount): string {
             $run = $runs[$model] ?? null;
-            $why = match (true) {
-                ! $hasOrders => __('todavía no ha comprado.'),
-                $run === null => __('las predicciones todavía no se han calculado para este espacio de trabajo.'),
-                default => lcfirst((string) ($run->metrics['reason'] ?? __('sin predicción para este contacto en la última corrida.'))),
-            };
 
-            return __('Datos insuficientes: :why', ['why' => $why]);
+            return match (true) {
+                $ordersCount === 0 => __('La estimamos cuando haga su primera compra.'),
+                $run === null => __('Todavía no la hemos calculado: se calcula cada noche.'),
+                $run->status === 'failed' => __('Esta vez no se pudo calcular; lo intentamos de nuevo esta noche.'),
+                $run->status === 'insufficient_data' && is_string($run->metrics['reason'] ?? null) => (string) $run->metrics['reason'],
+                $ordersCount === 1 => __('La estimamos desde su segunda compra.'),
+                default => __('Con sus compras todavía no se puede estimar.'),
+            };
         };
         $insufficient = $reason('clv');
 

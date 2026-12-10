@@ -1,4 +1,4 @@
-import { TODAY_KINDS, type ReachMode, type TodayItem, type TodayKind } from './types';
+import { BOOKING_KINDS, TODAY_KINDS, type ReachMode, type TodayItem, type TodayKind, type TodayLastMessage } from './types';
 
 /* Lógica pura de «Hoy» (probada en today.test.ts). */
 
@@ -27,6 +27,36 @@ export function hoursSince(iso: string | null, now: Date = new Date()): number |
 }
 
 /** Total de ítems, para el título. */
-export function totalItems(counts: Record<TodayKind, number> | undefined): number {
-    return counts ? TODAY_KINDS.reduce((sum, k) => sum + counts[k], 0) : 0;
+export function totalItems(counts: Partial<Record<TodayKind, number>> | undefined): number {
+    return counts ? TODAY_KINDS.reduce((sum, k) => sum + (counts[k] ?? 0), 0) : 0;
+}
+
+/** La clave del nombre de cada grupo: los de la agenda (0.27.0) tienen sus textos en `today.chat.kinds`. */
+export function kindLabelKey(kind: TodayKind): string {
+    return BOOKING_KINDS.includes(kind) ? `today.chat.kinds.${kind}` : `today.kinds.${kind}`;
+}
+
+/** «Abrir chat» (contrato con la bandeja: abre la conversación de la persona o la crea). */
+export function chatLink(ws: string, contactId: string): string {
+    return `/w/${ws}/bandeja?contacto=${encodeURIComponent(contactId)}`;
+}
+
+/** «Llamar»: solo con un teléfono que se pueda marcar (dígitos y un «+» al inicio). */
+export function telLink(phone: string | null | undefined): string | null {
+    const clean = (phone ?? '').replace(/[^\d+]/g, '');
+    return /^\+?\d{7,15}$/.test(clean) ? `tel:${clean}` : null;
+}
+
+/** Qué decir del último mensaje: su texto, o qué mandó si fue un archivo (la clave de `today.chat.media`). */
+export function lastMessageLine(message: TodayLastMessage | null | undefined): { text: string } | { media: string } | null {
+    if (!message) return null;
+    if (message.text) return { text: message.text };
+    const known = ['image', 'audio', 'voice', 'video', 'document', 'sticker', 'location', 'contacts'];
+    return { media: known.includes(message.type) ? (message.type === 'voice' ? 'audio' : message.type) : 'file' };
+}
+
+/** La hora de una cita en la zona del negocio («3:00 p. m.»). */
+export function timeOf(iso: string, locale: string, timeZone?: string): string {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone }).format(date);
 }

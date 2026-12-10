@@ -75,6 +75,33 @@
         "seeLeads": "Ver tus leads",
         "showMore_one": "Ver {{count}} más",
         "showMore_other": "Ver {{count}} más (quedan {{rest}})",
-        "sendBy": "Enviar por {{channel}}"
+        "sendBy": "Enviar por {{channel}}",
+        "chat": {
+            "kinds": {
+                "confirm_booking": "Citas de hoy sin confirmar",
+                "no_show": "No asistieron ayer"
+            },
+            "reasons": {
+                "confirmBooking": "Tiene cita hoy a las {{time}} ({{service}}) y no la ha confirmado.",
+                "confirmBookingNoService": "Tiene cita hoy a las {{time}} y no la ha confirmado.",
+                "noShow": "No llegó a su cita de ayer a las {{time}} ({{service}}). Escríbele para reprogramar.",
+                "noShowNoService": "No llegó a su cita de ayer a las {{time}}. Escríbele para reprogramar.",
+                "with": "con {{staff}}"
+            },
+            "wrote": "Lo último que escribió · {{when}}",
+            "media": {
+                "image": "Envió una foto",
+                "audio": "Envió una nota de voz",
+                "video": "Envió un video",
+                "document": "Envió un documento",
+                "sticker": "Envió un sticker",
+                "location": "Compartió una ubicación",
+                "contacts": "Compartió un contacto",
+                "file": "Envió un archivo"
+            },
+            "open": "Abrir chat",
+            "call": "Llamar",
+            "callTo": "Llamar a {{name}}"
+        }
     }
 }

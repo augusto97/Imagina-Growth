@@ -72,17 +72,13 @@ export function SummaryTab({ profile, servicesOnly = false, services }: { profil
 
     return (
         <div className="igr:space-y-4">
-            <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-lg igr:border igr:bg-border igr:sm:grid-cols-4">
-                <Stat label={t('contacts.profile.stats.orders')}>{formatNumber(s.orders_count, locale)}</Stat>
-                <Stat label={t('contacts.profile.stats.revenue')}>{formatMoney(s.revenue_total_ws, profile.currency, locale)}</Stat>
+            {/* Lo que no dicen los destacados (K7): cuánto ha comprado, la última compra y la próxima van solo allá. */}
+            <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-lg igr:border igr:bg-border igr:sm:grid-cols-3 igr:xl:grid-cols-5">
                 <Stat label={t('contacts.profile.stats.aov')}>{s.orders_count > 0 ? formatMoney(s.aov_ws, profile.currency, locale) : '—'}</Stat>
                 <Stat label={t('contacts.profile.stats.avgDays')}>
                     {avgDays !== null && Number.isFinite(avgDays) ? t('contacts.profile.stats.days', { count: Math.round(avgDays) }) : '—'}
                 </Stat>
                 <Stat label={t('contacts.profile.stats.firstOrder')}>{formatDate(s.first_order_at, locale, workspace.timezone)}</Stat>
-                <Stat label={t('contacts.profile.stats.lastOrder')} hint={s.last_order_at ? formatRelative(s.last_order_at, locale) : undefined}>
-                    {formatDate(s.last_order_at, locale, workspace.timezone)}
-                </Stat>
                 <Stat label={t('contacts.profile.stats.refunds')}>{formatNumber(s.refunds_count, locale)}</Stat>
                 <Stat label={t('contacts.profile.stats.coupons')}>{couponRatio !== null && Number.isFinite(couponRatio) ? formatPercent(couponRatio, locale) : '—'}</Stat>
             </dl>

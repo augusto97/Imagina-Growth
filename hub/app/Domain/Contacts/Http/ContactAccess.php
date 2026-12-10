@@ -30,9 +30,11 @@ final class ContactAccess
 
             return;
         }
-        $query->whereExists(fn ($q) => $q->selectRaw('1')->from('conversations')
+        // …y las personas que agregó a mano (K1: «Nueva persona», «Nueva cita», «Nuevo lead»).
+        $query->where(fn (Builder $w) => $w->whereExists(fn ($q) => $q->selectRaw('1')->from('conversations')
             ->whereColumn('conversations.contact_id', 'contacts.id')
-            ->where('conversations.assignee_id', (string) $userId));
+            ->where('conversations.assignee_id', (string) $userId))
+            ->orWhereRaw('JSON_VALUE(contacts.first_source, \'$.by\') = ?', ['usr_'.$userId]));
     }
 
     /** Busca un contacto vigente al que la persona tiene acceso, o 404. */

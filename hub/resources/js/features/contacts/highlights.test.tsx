@@ -7,8 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
+import es from '@/locales/es-CO/contacts.json';
 import { HighlightsCard } from './HighlightsCard';
-import { type ContactHighlightsData, type ContactRecapData, type HighlightFormat, hasHighlights, highlightView } from './highlights';
+import { type ContactHighlightsData, type ContactRecapData, type HighlightFormat, emptyKey, hasHighlights, highlightView } from './highlights';
 import { isSystemEvent } from './labels';
 
 /* Destacados del perfil y del chat (0.19.0, competencia-experiencia.md §3 #27): seis datos y un resumen de 3 líneas. */
@@ -56,6 +57,15 @@ describe('cómo se dice cada destacado', () => {
         expect(highlightView({ key: 'last_contact', value: { days: null } }, f).text).toBeNull();
         expect(hasHighlights({ kind: 'store', items: [{ key: 'churn', value: null }] })).toBe(false);
         expect(hasHighlights(undefined)).toBe(false);
+    });
+
+    it('sin dato, dice por qué en palabras si el hub lo manda (K7)', () => {
+        expect(emptyKey({ key: 'next_order', value: null, empty: 'second_purchase' })).toBe('contacts.highlightsEmpty.second_purchase');
+        expect(emptyKey({ key: 'churn', value: null })).toBe('contacts.highlights.none');
+        const words = es.contacts.highlightsEmpty as Record<string, string>;
+        for (const reason of ['no_orders', 'first_purchase', 'second_purchase', 'nightly', 'no_points', 'unknown_origin', 'no_lead', 'no_value', 'no_appointment', 'no_contact']) {
+            expect(words[reason]).toBeTruthy();
+        }
     });
 });
 
