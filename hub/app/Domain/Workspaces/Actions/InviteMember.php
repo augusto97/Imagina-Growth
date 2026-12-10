@@ -9,13 +9,14 @@ use App\Domain\Workspaces\Mail\InvitationMail;
 use App\Domain\Workspaces\Models\Invitation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\TeamSeats;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class InviteMember
 {
-    public function __construct(private RecordAuditLog $audit) {}
+    public function __construct(private RecordAuditLog $audit, private TeamSeats $seats) {}
 
     public function handle(Workspace $workspace, User $inviter, string $email, WorkspaceRole $role, ?WorkspaceRole $inviterRole): Invitation
     {
@@ -25,6 +26,17 @@ final class InviteMember
         $email = mb_strtolower(trim($email));
         if ($workspace->users()->where('users.email', $email)->exists()) {
             throw ValidationException::withMessages(['email' => __('Esa persona ya es miembro del espacio de trabajo.')]);
+        }
+
+        if (! $this->seats->hasRoom($workspace, $email)) {
+            $limit = (int) $this->seats->limit($workspace);
+            throw ValidationException::withMessages(['email' => trans_choice(
+                '{0,1} Tu plan permite :n persona en el equipo y ese lugar ya está ocupado (cuentan las invitaciones pendientes).|[2,*] Tu plan permite :n personas en el equipo y ya están todas (cuentan las invitaciones pendientes).',
+                $limit,
+                ['n' => $limit],
+            ).' '.($inviterRole === WorkspaceRole::Owner
+                ? __('Para sumar a alguien, quita a una persona o cancela una invitación, o pide un plan con más personas en Configuración → Plan.')
+                : __('Para sumar a alguien, quita a una persona o cancela una invitación, o pídele al dueño del negocio un plan con más personas.'))]);
         }
 
         Invitation::query()->where('email', $email)->whereNull('accepted_at')->delete();

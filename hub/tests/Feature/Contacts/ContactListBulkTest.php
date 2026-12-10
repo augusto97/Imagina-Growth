@@ -5,6 +5,7 @@ require_once __DIR__.'/../Bookings/BookingFixtures.php';
 
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
@@ -52,6 +53,29 @@ it('cada fila trae los canales con consentimiento y, para servicios, el lead abi
         ->and($names('temperature=cold'))->toBe([])
         ->and($names('consent=whatsapp'))->toBe(['Ana Ruiz'])
         ->and($names('sort=revenue'))->toBe(['Ana Ruiz', 'Luis Pérez']);
+});
+
+it('«Con WhatsApp» es quien tiene WhatsApp (teléfono o identidad de WhatsApp), aparte de quien aceptó promociones', function () {
+    // Pedro dejó su teléfono pero no aceptó promociones; Marta solo escribió por la app de WhatsApp Business (BSUID).
+    leadsRun($this, function () {
+        Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Pedro', 'last_name' => 'Gómez', 'phone' => '+573001234567',
+            'phone_bidx' => BlindIndex::phone($this->ws->id, '+573001234567'), 'last_seen_at' => now()->subDays(2)]);
+        $marta = Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Marta', 'last_name' => 'Díaz', 'last_seen_at' => now()->subDays(3)]);
+        ContactIdentity::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $marta->id, 'type' => 'wa_bsuid', 'value' => 'CO.123456789']);
+        // Un navegador no dice nada del WhatsApp.
+        ContactIdentity::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->luis->id, 'type' => 'anonymous_id', 'value' => 'aid-luis-123456']);
+    });
+
+    $names = fn (string $q) => collect($this->actingAs($this->owner)->getJson($this->base.'?'.$q)->assertOk()->json('data'))->pluck('name')->all();
+    expect($names('reach=whatsapp'))->toBe(['Pedro Gómez', 'Marta Díaz'])
+        ->and($names('consent=whatsapp'))->toBe(['Ana Ruiz'])
+        ->and($names('reach=email'))->toBe(['Ana Ruiz', 'Luis Pérez'])
+        ->and($names('reach=whatsapp&consent=whatsapp'))->toBe([]);
+    $this->actingAs($this->owner)->getJson($this->base.'?reach=sms')->assertUnprocessable()->assertJsonValidationErrors('reach');
+
+    // La exportación y «Agregar a un grupo» usan el mismo filtro.
+    $csv = $this->actingAs($this->owner)->get($this->base.'/export?all=1&reach=whatsapp')->assertOk()->streamedContent();
+    expect($csv)->toContain('Pedro')->toContain('Marta')->not->toContain('Ana');
 });
 
 it('filtra por grupo de clientes y un grupo ajeno deja la lista vacía', function () {

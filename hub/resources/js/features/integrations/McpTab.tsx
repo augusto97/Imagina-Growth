@@ -50,6 +50,7 @@ export function McpTab({ ws, overview, highlight, onCreateToken }: { ws: string;
                         <p className="igr:font-medium">{t('integrations.mcp.claudeCode')}</p>
                         <CopyLine value={claudeCodeCommand(overview.mcp_url)} label={t('integrations.copy')} />
                     </div>
+                    <p className="igr:text-xs igr:text-muted-foreground">{t('integrations.mcp.oauthPending')}</p>
                     <p className="igr:text-xs igr:text-muted-foreground">{t('integrations.mcp.tools')}</p>
                 </CardContent>
             </Card>

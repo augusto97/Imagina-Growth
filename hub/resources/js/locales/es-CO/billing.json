@@ -121,6 +121,7 @@
             "price": "Precio al mes",
             "included": "Incluido",
             "notIncluded": "No incluido",
+            "unlimited": "Sin límite",
             "request": "Pedir este plan",
             "requested": "Pedido",
             "pending": "Pediste el plan {{plan}}. El equipo te escribe para confirmarlo.",

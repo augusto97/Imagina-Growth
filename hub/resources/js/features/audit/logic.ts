@@ -18,15 +18,20 @@ export function actionLabel(t: TFunction, action: string): string {
     return t('activity.generic', { action: (verbKey !== '' ? verbKey : entityKey).replace(/_/g, ' '), entity: entity !== '' ? entity : entityKey.replace(/_/g, ' ') });
 }
 
-/** Los campos que cambió, con su nombre («Moneda, Zona horaria»); con antes y después, los del después. */
+/**
+ * Los campos que cambió, con su nombre («Moneda, Zona horaria»); con antes y después, los del después. Solo los que
+ * tienen nombre en `activity.fields`: los datos internos del registro («kind», «from», «to», «reason», IDs…) no son
+ * campos que la persona cambió y no se muestran (E21).
+ */
 export function changedFields(t: TFunction, changes: Record<string, unknown> | null): string {
     if (!changes) return '';
     const after = changes.after;
     const source = after !== null && typeof after === 'object' && !Array.isArray(after) ? (after as Record<string, unknown>) : changes;
-    return Object.keys(source)
-        .filter((k) => k !== 'before' && k !== 'updated_at')
-        .map((k) => t(`activity.fields.${k}`, { defaultValue: k.replace(/_/g, ' ') }))
-        .join(', ');
+    const names = Object.keys(source)
+        .filter((k) => k !== 'before' && k !== 'after' && k !== 'updated_at')
+        .map((k) => t(`activity.fields.${k}`, { defaultValue: '' }))
+        .filter((name) => name !== '');
+    return [...new Set(names)].join(', ');
 }
 
 /** El día (AAAA-MM-DD en la zona del negocio) para separar el registro por días. */

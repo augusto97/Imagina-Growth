@@ -56,3 +56,25 @@ export function comparablePlans(plans: PlanInfo[], current: PlanInfo | null): Pl
     const list = metric ? plans.filter((p) => p.metric === metric) : plans;
     return [...list].sort((a, b) => Number(a.price_usd) - Number(b.price_usd));
 }
+
+/** Filas de límites en «Comparar planes». */
+export const LIMIT_ROWS = ['emails', 'ai_budget_usd', 'users', 'api_requests_per_minute'] as const;
+export type LimitRow = (typeof LIMIT_ROWS)[number];
+
+/**
+ * Qué dice una celda de «Comparar planes» (E20): sin la clave del límite o con el volumen en 0 no hay tope («Sin límite»,
+ * nunca «0»); los correos en 0 son «No incluido» (sin envío por la plataforma). Sin clave, la IA y la API usan el valor
+ * de la plataforma, que el cliente no ve: «—».
+ */
+export type LimitCell = { kind: 'unlimited' } | { kind: 'notIncluded' } | { kind: 'platform' } | { kind: 'money'; value: number } | { kind: 'number'; value: number };
+
+export function limitCell(row: LimitRow | 'included', value: number | null | undefined): LimitCell {
+    if (row === 'included') {
+        return value === undefined || value === null || value <= 0 ? { kind: 'unlimited' } : { kind: 'number', value };
+    }
+    if (value === undefined || value === null) {
+        return row === 'users' || row === 'emails' ? { kind: 'unlimited' } : { kind: 'platform' };
+    }
+    if (row === 'emails' && value === 0) return { kind: 'notIncluded' };
+    return row === 'ai_budget_usd' ? { kind: 'money', value } : { kind: 'number', value };
+}

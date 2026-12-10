@@ -9,6 +9,7 @@ use App\Domain\Workspaces\Actions\InviteMember;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Invitation;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Support\TeamSeats;
 use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -20,8 +21,8 @@ final class MemberController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    /** GET /api/w/{workspace}/members */
-    public function index(): JsonResponse
+    /** GET /api/w/{workspace}/members (con `seats`: personas e invitaciones pendientes frente al límite del plan) */
+    public function index(TeamSeats $seats): JsonResponse
     {
         Gate::authorize('ws.viewWorkspace');
         $ws = $this->current->get();
@@ -40,7 +41,7 @@ final class MemberController
                 ->map(fn (Invitation $i) => ['id' => $i->publicId(), 'email' => $i->email, 'role' => $i->role->value, 'expires_at' => $i->expires_at->toIso8601String()])
             : collect();
 
-        return response()->json(['members' => $members, 'invitations' => $invitations]);
+        return response()->json(['members' => $members, 'invitations' => $invitations, 'seats' => $seats->summary($ws)]);
     }
 
     /** POST /api/w/{workspace}/invitations */

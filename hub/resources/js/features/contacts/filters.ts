@@ -1,4 +1,4 @@
-import type { ConsentChannel, ContactFilters, ContactSort } from './api';
+import type { ConsentChannel, ContactFilters, ContactReach, ContactSort } from './api';
 
 /* Filtros de la lista de contactos guardados en la URL (se pueden compartir y sobreviven al volver del perfil). */
 
@@ -7,6 +7,7 @@ export const DEFAULT_FILTERS: ContactFilters = {
     stage: '',
     city: '',
     rfm_segment: '',
+    reach: '',
     consent: '',
     buyers: '',
     tag: '',
@@ -19,11 +20,13 @@ export const DEFAULT_FILTERS: ContactFilters = {
 const SORTS: ContactSort[] = ['last_seen', 'last_order', 'revenue', 'orders', 'created', 'lead_score'];
 const TEMPERATURES = ['hot', 'warm', 'cold'] as const;
 const CHANNELS: ConsentChannel[] = ['email', 'whatsapp', 'sms'];
+export const REACHES: ContactReach[] = ['whatsapp', 'email'];
 
 export function readFilters(params: URLSearchParams): ContactFilters {
     const text = (key: string, max: number) => (params.get(key) ?? '').slice(0, max);
     const sort = params.get('sort') as ContactSort | null;
     const consent = params.get('consent') as ConsentChannel | null;
+    const reach = params.get('reach') as ContactReach | null;
     const buyers = params.get('buyers');
     const temperature = params.get('temperature');
     const page = Number.parseInt(params.get('page') ?? '1', 10);
@@ -32,6 +35,7 @@ export function readFilters(params: URLSearchParams): ContactFilters {
         stage: text('stage', 16),
         city: text('city', 120),
         rfm_segment: text('rfm_segment', 32),
+        reach: reach !== null && REACHES.includes(reach) ? reach : '',
         consent: consent !== null && CHANNELS.includes(consent) ? consent : '',
         buyers: buyers === '1' || buyers === '0' ? buyers : '',
         tag: text('tag', 40),
@@ -54,7 +58,7 @@ export function writeFilters(filters: ContactFilters): URLSearchParams {
 }
 
 /** Filtros que se eligen en «Filtros» (no la búsqueda). */
-export const PANEL_FILTERS = ['segment', 'city', 'consent', 'stage', 'rfm_segment', 'buyers', 'temperature', 'tag'] as const;
+export const PANEL_FILTERS = ['segment', 'city', 'reach', 'consent', 'stage', 'rfm_segment', 'buyers', 'temperature', 'tag'] as const;
 export type PanelFilter = (typeof PANEL_FILTERS)[number];
 
 /** ¿Hay algún filtro activo (aparte del orden y la página)? */
@@ -70,11 +74,15 @@ export function activeFilterCount(filters: ContactFilters): number {
 /** Los filtros rápidos de la lista, un chip cada uno, según el tipo de negocio. */
 export type QuickFilter = 'all' | 'buyers' | 'nonBuyers' | 'whatsapp' | 'atRisk' | 'hot' | 'warm' | 'email';
 
+/**
+ * «Con WhatsApp» y «Con correo» son quienes tienen ese canal (E17): un teléfono o una identidad de WhatsApp, o un correo.
+ * Quién aceptó promociones es otro filtro del panel («Aceptó promociones por», `consent`).
+ */
 const QUICK: Record<Exclude<QuickFilter, 'all'>, Partial<ContactFilters>> = {
     buyers: { buyers: '1' },
     nonBuyers: { buyers: '0' },
-    whatsapp: { consent: 'whatsapp' },
-    email: { consent: 'email' },
+    whatsapp: { reach: 'whatsapp' },
+    email: { reach: 'email' },
     atRisk: { rfm_segment: 'at_risk' },
     hot: { temperature: 'hot' },
     warm: { temperature: 'warm' },

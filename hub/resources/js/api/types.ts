@@ -282,9 +282,16 @@ export interface PendingInvitation {
     expires_at: string;
 }
 
+/** Personas del equipo (miembros e invitaciones pendientes) frente al límite del plan; `limit` null = sin límite. */
+export interface TeamSeats {
+    used: number;
+    limit: number | null;
+}
+
 export interface MembersResponse {
     members: Member[];
     invitations: PendingInvitation[];
+    seats?: TeamSeats;
 }
 
 export interface ContactRow {

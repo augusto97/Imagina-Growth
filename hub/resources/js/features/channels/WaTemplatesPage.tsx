@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Select } from '@/components/ui/input';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,6 +14,7 @@ import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { type WaTemplate, useChannels, useDeleteWaTemplate, useSyncChannel, useWaTemplates } from './api';
 import { WaTemplateEditor } from './WaTemplateEditor';
+import { talksToMeta, templateNumbers } from './templates';
 
 function statusVariant(status: string): 'success' | 'warning' | 'destructive' | 'outline' {
     if (status === 'APPROVED') return 'success';
@@ -21,16 +23,18 @@ function statusVariant(status: string): 'success' | 'warning' | 'destructive' | 
     return 'outline';
 }
 
-/** Plantillas de WhatsApp de cada número oficial (M07). */
+/** Plantillas de WhatsApp de cada número oficial (M07) y del número de demostración de la demo de validación. */
 export function WaTemplatesPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
     const channels = useChannels(workspace.id);
-    const numbers = (channels.data?.data ?? []).filter((a) => a.provider === 'meta_cloud' && a.status !== 'disconnected');
+    const numbers = templateNumbers(channels.data?.data ?? []);
     const [params, setParams] = useSearchParams();
     const account = params.get('numero') ?? numbers.find((n) => n.is_default)?.id ?? numbers[0]?.id ?? null;
     const templates = useWaTemplates(workspace.id, account);
+    const current = numbers.find((n) => n.id === account);
+    const editable = canManage && talksToMeta(current);
     const sync = useSyncChannel(workspace.id);
     const remove = useDeleteWaTemplate(workspace.id);
     const [editing, setEditing] = useState<{ template: WaTemplate | null } | null>(null);
@@ -45,7 +49,7 @@ export function WaTemplatesPage() {
                 title={t('channels.templates.title')}
                 description={t('channels.templates.description')}
                 actions={
-                    account && canManage ? (
+                    account && editable ? (
                         <>
                             <Button
                                 variant="outline"
@@ -79,6 +83,11 @@ export function WaTemplatesPage() {
                     </Select>
                 </div>
             )}
+            {current?.provider === 'demo' ? (
+                <Callout tone="info" className="igr:mb-4" title={t('channels.templates.demoTitle')}>
+                    {t('channels.templates.demoHelp')}
+                </Callout>
+            ) : null}
             {channels.isPending ? (
                 <Skeleton className="igr:h-48" />
             ) : account === null ? (
@@ -124,7 +133,7 @@ export function WaTemplatesPage() {
                                         <Badge variant={statusVariant(tpl.status)}>{t(`channels.templates.statuses.${tpl.status}`, { defaultValue: tpl.status })}</Badge>
                                     </TD>
                                     <TD className="igr:text-right igr:whitespace-nowrap">
-                                        {canManage && (
+                                        {editable && (
                                             <>
                                                 <Button variant="ghost" size="sm" onClick={() => setEditing({ template: tpl })}>
                                                     {t('channels.templates.edit')}

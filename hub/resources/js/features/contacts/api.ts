@@ -9,12 +9,17 @@ import type { ProfileField } from './fields';
 
 export type ContactSort = 'last_seen' | 'last_order' | 'revenue' | 'orders' | 'created' | 'lead_score';
 export type ConsentChannel = 'email' | 'whatsapp' | 'sms';
+/** Cómo se le puede escribir: WhatsApp (teléfono o identidad de WhatsApp) o correo, aceptara o no promociones. */
+export type ContactReach = 'whatsapp' | 'email';
 
 export interface ContactFilters {
     q: string;
     stage: string;
     city: string;
     rfm_segment: string;
+    /** Tiene WhatsApp o correo (aunque no haya aceptado promociones). */
+    reach: '' | ContactReach;
+    /** Aceptó promociones (marketing) por ese canal. */
     consent: '' | ConsentChannel;
     buyers: '' | '1' | '0';
     tag: string;
@@ -270,7 +275,7 @@ export const contactKeys = {
 };
 
 /** Filtros que comparten la lista, la exportación y «Agregar a un grupo». */
-export const FILTER_KEYS = ['q', 'stage', 'city', 'rfm_segment', 'consent', 'buyers', 'tag', 'segment', 'temperature'] as const;
+export const FILTER_KEYS = ['q', 'stage', 'city', 'rfm_segment', 'reach', 'consent', 'buyers', 'tag', 'segment', 'temperature'] as const;
 
 /** Convierte los filtros en la consulta de GET contacts (solo lo que tiene valor). `services`: suma el lead y la cita. */
 export function filtersToParams(filters: ContactFilters, services = false): URLSearchParams {

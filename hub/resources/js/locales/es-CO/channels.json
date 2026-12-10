@@ -245,6 +245,8 @@
             "empty": "Este número todavía no tiene plantillas.",
             "emptyHelp": "Crea la primera o sincroniza las que ya tienes en Meta.",
             "noAccount": "Conecta un WhatsApp oficial para crear plantillas.",
+            "demoTitle": "Número de demostración",
+            "demoHelp": "Estas plantillas ya vienen aprobadas para probar las estrategias, sin pasar por Meta. Con tu WhatsApp oficial las creas aquí y Meta las revisa antes de usarlas.",
             "name": "Nombre",
             "category": "Categoría",
             "language": "Idioma",

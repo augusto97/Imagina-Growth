@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { WaTemplate } from './api';
-import { emptyForm, fill, formErrors, formFromTemplate, marketingWords, slugName, variables, variablesInOrder } from './templates';
+import esCO from '@/locales/es-CO/channels.json';
+import type { ChannelAccount, WaTemplate } from './api';
+import { emptyForm, fill, formErrors, formFromTemplate, marketingWords, slugName, talksToMeta, templateNumbers, variables, variablesInOrder } from './templates';
 
 describe('editor de plantillas de WhatsApp', () => {
     it('detecta las variables y su orden', () => {
@@ -38,5 +39,15 @@ describe('editor de plantillas de WhatsApp', () => {
         expect(form.body).toEqual({ text: 'Tu carrito {{1}}', examples: ['https://x.co'] });
         expect(form.buttons[0]).toMatchObject({ type: 'URL', tracked: true, url: '' });
         expect(form.buttons[1]).toMatchObject({ type: 'QUICK_REPLY', text: 'No gracias' });
+    });
+
+    it('reconoce el número de demostración de la demo de validación sin pedir Meta (E22)', () => {
+        const acc = (id: string, provider: ChannelAccount['provider'], status: ChannelAccount['status'] = 'active') => ({ id, provider, status }) as ChannelAccount;
+        const list = [acc('cha_1', 'meta_cloud'), acc('cha_2', 'demo'), acc('cha_3', 'imagina_whats'), acc('cha_4', 'meta_cloud', 'disconnected')];
+        expect(templateNumbers(list).map((a) => a.id)).toEqual(['cha_1', 'cha_2']);
+        expect(talksToMeta(acc('cha_1', 'meta_cloud'))).toBe(true);
+        expect(talksToMeta(acc('cha_2', 'demo'))).toBe(false);
+        expect(talksToMeta(undefined)).toBe(false);
+        expect(esCO.channels.templates.demoTitle).toBe('Número de demostración');
     });
 });

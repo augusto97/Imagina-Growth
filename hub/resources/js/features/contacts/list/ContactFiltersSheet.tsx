@@ -8,7 +8,7 @@ import { formatNumber } from '@/lib/format';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import type { ContactFilters, ContactSort } from '../api';
 import type { Business } from '../business';
-import { DEFAULT_FILTERS } from '../filters';
+import { DEFAULT_FILTERS, REACHES } from '../filters';
 import { CONSENT_CHANNELS, LIFECYCLE_STAGES, RFM_SEGMENTS } from '../labels';
 
 export interface GroupOption {
@@ -83,12 +83,22 @@ export function ContactFiltersSheet({
                             </Select>
                         </Field>
                     ) : null}
+                    <Field id="cf-reach" label={t('contacts.filtersPanel.reach')} help={t('contacts.filtersPanel.reachHelp')}>
+                        <Select id="cf-reach" value={filters.reach} onChange={(e) => onChange({ reach: e.target.value as ContactFilters['reach'] })}>
+                            <option value="">{t('contacts.filtersPanel.anyReach')}</option>
+                            {REACHES.map((r) => (
+                                <option key={r} value={r}>
+                                    {t(`contacts.filters.reach.${r}`)}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
                     <Field id="cf-consent" label={t('contacts.filtersPanel.consent')} help={t('contacts.filtersPanel.consentHelp')}>
                         <Select id="cf-consent" value={filters.consent} onChange={(e) => onChange({ consent: e.target.value as ContactFilters['consent'] })}>
                             <option value="">{t('contacts.filtersPanel.anyConsent')}</option>
                             {CONSENT_CHANNELS.map((c) => (
                                 <option key={c} value={c}>
-                                    {t('contacts.filters.consentTo', { channel: t(`contacts.consentChannels.${c}`) })}
+                                    {t(`contacts.consentChannels.${c}`)}
                                 </option>
                             ))}
                         </Select>

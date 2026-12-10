@@ -29,7 +29,15 @@
             "anyRfm": "Cualquier segmento",
             "consent": "Consentimiento",
             "anyConsent": "Cualquier consentimiento",
-            "consentTo": "Acepta {{channel}}",
+            "acceptedPromos": {
+                "whatsapp": "Aceptó promociones por WhatsApp",
+                "email": "Aceptó promociones por correo",
+                "sms": "Aceptó promociones por SMS"
+            },
+            "reach": {
+                "whatsapp": "Con WhatsApp",
+                "email": "Con correo"
+            },
             "buyers": "Compras",
             "anyBuyer": "Compradores y no compradores",
             "buyersOnly": "Solo compradores",
@@ -665,9 +673,12 @@
             "description": "Cada filtro se aplica al momento. Combínalos para encontrar a quién escribirle.",
             "segment": "Grupo de clientes",
             "anySegment": "Cualquier grupo",
-            "consent": "Puede recibir mensajes por",
-            "consentHelp": "Solo quienes aceptaron mensajes de marketing por ese canal.",
-            "anyConsent": "Cualquier canal",
+            "reach": "Cómo le puedes escribir",
+            "reachHelp": "Con WhatsApp: dejó su teléfono o ya escribió por WhatsApp. Para avisarle de su pedido o responderle basta; para promociones, mira el filtro de abajo.",
+            "anyReach": "Por cualquier medio",
+            "consent": "Aceptó promociones por",
+            "consentHelp": "Solo quienes aceptaron mensajes de marketing por ese canal: a ellos les llegan las campañas.",
+            "anyConsent": "Cualquier canal o ninguno",
             "temperature": "Temperatura del interés",
             "temperatureHelp": "Qué tan cerca está de contratar, según lo que ha hecho y escrito.",
             "anyTemperature": "Cualquier temperatura",

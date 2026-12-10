@@ -23,9 +23,10 @@ use Illuminate\Validation\Rule;
  * La lista de personas (modulos.md M03, «Clientes → Personas»): filtros, orden y filas. La usan la lista, la exportación
  * y las acciones masivas («Agregar a un grupo»), así lo que se exporta o se agrupa es exactamente lo que se ve.
  *
- * Filtros: búsqueda con el índice ciego, etapa, ciudad, grupo RFM, canal con consentimiento de marketing, compró o no,
- * etiqueta, grupo de clientes (`segment`, cualquier segmento) y, en negocios de servicios, la temperatura de su lead
- * abierto. Cada fila trae los canales con consentimiento y, si se pide (`services`), su lead abierto y su próxima cita.
+ * Filtros: búsqueda con el índice ciego, etapa, ciudad, grupo RFM, cómo se le puede escribir (`reach`: WhatsApp es tener
+ * un teléfono o una identidad de WhatsApp —`wa_id`, `wa_bsuid`—; correo, tener correo), canal con consentimiento de
+ * marketing (`consent`, «Aceptó promociones por»), compró o no, etiqueta, grupo de clientes (`segment`, cualquier
+ * segmento) y, en negocios de servicios, la temperatura de su lead abierto. Cada fila trae los canales con consentimiento y, si se pide (`services`), su lead abierto y su próxima cita.
  */
 final class ContactList
 {
@@ -42,6 +43,12 @@ final class ContactList
     /** Canales de marketing que se muestran en la lista (ContactConsent::CHANNELS sin push ni ads). */
     public const CHANNELS = ['whatsapp', 'email', 'sms'];
 
+    /** Cómo se le puede escribir (`reach`), tenga o no consentimiento de marketing. */
+    public const REACH = ['whatsapp', 'email'];
+
+    /** Identidades que dicen que la persona tiene WhatsApp aunque no tengamos su teléfono (coexistencia). */
+    public const WHATSAPP_IDENTITIES = ['wa_id', 'wa_bsuid'];
+
     /** @return array<string, list<mixed>> */
     public static function rules(): array
     {
@@ -50,6 +57,7 @@ final class ContactList
             'stage' => ['nullable', 'string', 'max:16'],
             'city' => ['nullable', 'string', 'max:120'],
             'rfm_segment' => ['nullable', 'string', 'max:32'],
+            'reach' => ['nullable', Rule::in(self::REACH)],
             'consent' => ['nullable', Rule::in(self::CHANNELS)],
             'buyers' => ['nullable', 'in:1,0'],
             'tag' => ['nullable', 'string', 'max:40'],
@@ -76,6 +84,10 @@ final class ContactList
             ->when($text('city'), fn ($q, $v) => $q->where('city', $v))
             ->when($text('rfm_segment'), fn ($q, $v) => $q->where('rfm_segment', $v))
             ->when($text('tag'), fn ($q, $v) => $q->whereJsonContains('tags', $v))
+            ->when($text('reach') === 'email', fn ($q) => $q->whereNotNull('email_bidx'))
+            ->when($text('reach') === 'whatsapp', fn ($q) => $q->where(fn ($w) => $w->whereNotNull('phone_bidx')
+                ->orWhereExists(fn ($s) => $s->from('contact_identities')->whereColumn('contact_identities.contact_id', 'contacts.id')
+                    ->where('contact_identities.workspace_id', $workspace->id)->whereIn('contact_identities.type', self::WHATSAPP_IDENTITIES))))
             ->when(in_array($filters['buyers'] ?? null, ['1', '0'], true), fn ($q) => $filters['buyers'] === '1' ? $q->where('orders_count', '>', 0) : $q->where('orders_count', 0))
             ->when($text('consent'), fn ($q, $v) => $q->whereExists(fn ($s) => $s->from('contact_consents')
                 ->whereColumn('contact_consents.contact_id', 'contacts.id')->where('contact_consents.workspace_id', $workspace->id)
