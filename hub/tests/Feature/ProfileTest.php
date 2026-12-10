@@ -35,7 +35,8 @@ it('muestra el encabezado del perfil con métricas, consentimientos y datos insu
         ->and($res->json('stats.orders_count'))->toBe(1)
         ->and($res->json('clv.historic'))->toBe('282000.00')
         ->and($res->json('churn.band'))->toBeNull()
-        ->and($res->json('churn.reason'))->toContain('Datos insuficientes')
+        ->and($res->json('churn.reason'))->toBe('Todavía no la hemos calculado: se calcula cada noche.')
+        ->and($res->json('clv.predicted_reason'))->not->toContain('Datos insuficientes')
         ->and($res->json('consents')['email.marketing']['status'])->toBe('granted')
         ->and($res->json('monthly'))->toHaveCount(1);
 

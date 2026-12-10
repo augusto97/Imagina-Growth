@@ -1128,6 +1128,18 @@
                 "submit": "Crear lead",
                 "done": "Lead creado"
             }
+        },
+        "highlightsEmpty": {
+            "no_orders": "Todavía no ha comprado",
+            "first_purchase": "La estimamos desde su primera compra",
+            "second_purchase": "La estimamos desde su segunda compra",
+            "nightly": "Se calcula cada noche",
+            "no_points": "Sin puntos todavía",
+            "unknown_origin": "No sabemos cómo llegó",
+            "no_lead": "Sin un proceso abierto",
+            "no_value": "Sin valor estimado",
+            "no_appointment": "Sin citas agendadas",
+            "no_contact": "Todavía no han hablado"
         }
     }
 }

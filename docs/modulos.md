@@ -77,7 +77,7 @@
 
 **Objetivo:** conocer a cada persona en una sola pantalla.
 
-- **Encabezado:** nombre, contacto (enmascarado según el rol), ciudad, segmento RFM, nivel VIP, CLV, riesgo de abandono, próxima compra esperada, consentimientos por canal y etiquetas.
+- **Encabezado:** nombre, contacto (enmascarado según el rol), ciudad, qué es para el negocio, segmento RFM, nivel VIP, consentimientos por canal y etiquetas. Desde la 0.27.0 (K7) no lleva cifras: el valor, la próxima compra, el riesgo y cómo llegó los dicen una sola vez los destacados.
 - **Línea de tiempo unificada:** visitas, productos vistos, búsquedas, carritos, pedidos, mensajes, conversaciones, reseñas, puntos y encuestas, con filtros por tipo.
 - **Pestañas:**
 
@@ -108,6 +108,11 @@
   llegó y el último contacto. Debajo, el resumen de 3 líneas con «Regenerar» (reemplaza al resumen con IA de la Fase 4).
   Es la misma tarjeta del perfil del chat. La línea de tiempo pliega tres o más eventos del sistema seguidos del mismo
   día (grupos, automatizaciones, entregas y lecturas).
+  - **Un perfil sin repeticiones (0.27.0, K7):** cada cifra aparece una sola vez, en los destacados; «Resumen» solo
+    suma lo que no está allí (ticket promedio, cada cuánto compra, primera compra, devoluciones y cupones). Un dato que
+    falta se dice en palabras y con el motivo («Todavía no ha comprado», «La estimamos desde su segunda compra», «Se
+    calcula cada noche», «No sabemos cómo llegó»), igual que las predicciones del perfil: nunca «Datos insuficientes»,
+    nombres de modelos ni un «—» sin explicación.
 
 - **Campos del contacto (0.24.0, inteligencia.md §6.19):** lo que el negocio quiere saber de cada persona (talla, barrio,
   mascota…) se define una vez como **campo** con su tipo: texto, número, fecha, sí o no, o lista de opciones (de 2 a 30).

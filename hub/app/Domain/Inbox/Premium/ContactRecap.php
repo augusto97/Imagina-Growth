@@ -68,7 +68,7 @@ final class ContactRecap
     }
 
     /**
-     * @param  array{kind: 'store'|'services', items: list<array{key: string, value: array<string, mixed>|null}>}  $highlights
+     * @param  array{kind: 'store'|'services', items: list<array{key: string, value: array<string, mixed>|null, empty?: string}>}  $highlights
      * @return array<string, mixed>
      */
     public static function facts(Workspace $workspace, Contact $contact, array $highlights): array

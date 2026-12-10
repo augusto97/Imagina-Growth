@@ -35,7 +35,7 @@ use Illuminate\Support\Facades\DB;
 final class ContactHighlights
 {
     /**
-     * @return array{kind: 'store'|'services', items: list<array{key: string, value: array<string, mixed>|null}>}
+     * @return array{kind: 'store'|'services', items: list<array{key: string, value: array<string, mixed>|null, empty?: string}>}
      */
     public static function for(Contact $contact): array
     {
@@ -65,7 +65,11 @@ final class ContactHighlights
         return Order::query()->exists() ? 'store' : 'services';
     }
 
-    /** @return list<array{key: string, value: array<string, mixed>|null}> */
+    /**
+     * Sin dato, `empty` dice por qué en palabras (0.27.0, K7): «La estimamos desde su segunda compra», no un «—».
+     *
+     * @return list<array{key: string, value: array<string, mixed>|null, empty?: string}>
+     */
     private static function store(Contact $contact, string $tz): array
     {
         $date = fn (string $attr): ?CarbonInterface => $contact->getAttribute($attr) instanceof CarbonInterface ? $contact->getAttribute($attr) : null;
@@ -75,20 +79,43 @@ final class ContactHighlights
         $tier = is_string($tierId) && $tierId !== '' ? DB::table('loyalty_tiers')->where('workspace_id', $contact->workspace_id)->where('id', $tierId)->value('name') : null;
         $points = (int) $contact->getAttribute('points_balance');
         $churn = $contact->getAttribute('churn_band');
+        $orders = (int) $contact->getAttribute('orders_count');
+        $estimate = match (true) {
+            $orders === 0 => 'first_purchase',
+            $orders === 1 => 'second_purchase',
+            default => 'nightly',
+        };
 
-        return [
-            ['key' => 'value', 'value' => ['amount' => (string) round((float) $contact->getAttribute('revenue_total_ws')), 'orders' => (int) $contact->getAttribute('orders_count')]],
-            ['key' => 'last_order', 'value' => $last !== null ? ['date' => $last->toIso8601String(), 'days' => CalendarDays::since($last, $tz)] : null],
-            ['key' => 'next_order', 'value' => $next !== null ? ['date' => $next->toIso8601String(), 'overdue' => $next->isPast()] : null],
-            ['key' => 'churn', 'value' => is_string($churn) && $churn !== '' ? ['band' => $churn] : null],
-            ['key' => 'loyalty', 'value' => $points > 0 || is_string($tier) ? ['points' => $points, 'tier' => is_string($tier) ? $tier : null] : null],
-            ['key' => 'origin', 'value' => self::origin($contact)],
-        ];
+        return self::explained([
+            ['key' => 'value', 'value' => ['amount' => (string) round((float) $contact->getAttribute('revenue_total_ws')), 'orders' => $orders]],
+            ['key' => 'last_order', 'value' => $last !== null ? ['date' => $last->toIso8601String(), 'days' => CalendarDays::since($last, $tz)] : null, 'empty' => 'no_orders'],
+            ['key' => 'next_order', 'value' => $next !== null ? ['date' => $next->toIso8601String(), 'overdue' => $next->isPast()] : null, 'empty' => $estimate],
+            ['key' => 'churn', 'value' => is_string($churn) && $churn !== '' ? ['band' => $churn] : null, 'empty' => $orders === 0 ? 'first_purchase' : 'nightly'],
+            ['key' => 'loyalty', 'value' => $points > 0 || is_string($tier) ? ['points' => $points, 'tier' => is_string($tier) ? $tier : null] : null, 'empty' => 'no_points'],
+            ['key' => 'origin', 'value' => self::origin($contact), 'empty' => 'unknown_origin'],
+        ]);
+    }
+
+    /**
+     * Deja `empty` solo donde no hay dato.
+     *
+     * @param  list<array{key: string, value: array<string, mixed>|null, empty?: string}>  $items
+     * @return list<array{key: string, value: array<string, mixed>|null, empty?: string}>
+     */
+    private static function explained(array $items): array
+    {
+        return array_map(function (array $item): array {
+            if ($item['value'] !== null) {
+                unset($item['empty']);
+            }
+
+            return $item;
+        }, $items);
     }
 
     /**
      * @param  list<string>  $ids
-     * @return list<array{key: string, value: array<string, mixed>|null}>
+     * @return list<array{key: string, value: array<string, mixed>|null, empty?: string}>
      */
     private static function services(Contact $contact, ?Lead $lead, ?Appointment $appointment, array $ids, string $tz): array
     {
@@ -104,14 +131,14 @@ final class ContactHighlights
             $lead?->last_activity_at,
         ])->map(fn ($v) => $v instanceof CarbonInterface ? $v : (is_string($v) ? now()->parse($v) : null))->filter()->sortDesc()->first();
 
-        return [
-            ['key' => 'lead_stage', 'value' => $stage],
-            ['key' => 'lead_value', 'value' => $lead !== null && $lead->value_ws !== null && (float) $lead->value_ws > 0 ? ['amount' => (string) round((float) $lead->value_ws)] : null],
-            ['key' => 'next_appointment', 'value' => $appointment !== null ? ['starts_at' => $appointment->starts_at->toIso8601String(), 'status' => $appointment->status, 'service' => is_string($service) ? $service : null] : null],
-            ['key' => 'temperature', 'value' => $lead !== null ? ['temperature' => $lead->temperature, 'score' => $lead->score] : null],
-            ['key' => 'origin', 'value' => self::origin($contact)],
-            ['key' => 'last_contact', 'value' => $lastContact instanceof CarbonInterface ? ['date' => $lastContact->toIso8601String(), 'days' => CalendarDays::since($lastContact, $tz)] : null],
-        ];
+        return self::explained([
+            ['key' => 'lead_stage', 'value' => $stage, 'empty' => 'no_lead'],
+            ['key' => 'lead_value', 'value' => $lead !== null && $lead->value_ws !== null && (float) $lead->value_ws > 0 ? ['amount' => (string) round((float) $lead->value_ws)] : null, 'empty' => 'no_value'],
+            ['key' => 'next_appointment', 'value' => $appointment !== null ? ['starts_at' => $appointment->starts_at->toIso8601String(), 'status' => $appointment->status, 'service' => is_string($service) ? $service : null] : null, 'empty' => 'no_appointment'],
+            ['key' => 'temperature', 'value' => $lead !== null ? ['temperature' => $lead->temperature, 'score' => $lead->score] : null, 'empty' => 'no_lead'],
+            ['key' => 'origin', 'value' => self::origin($contact), 'empty' => 'unknown_origin'],
+            ['key' => 'last_contact', 'value' => $lastContact instanceof CarbonInterface ? ['date' => $lastContact->toIso8601String(), 'days' => CalendarDays::since($lastContact, $tz)] : null, 'empty' => 'no_contact'],
+        ]);
     }
 
     /** @return array{channel: string, campaign: string|null}|null */
@@ -133,7 +160,7 @@ final class ContactHighlights
     /**
      * Los destacados como hechos para el resumen (sin nombres de personas ni datos de contacto).
      *
-     * @param  array{kind: 'store'|'services', items: list<array{key: string, value: array<string, mixed>|null}>}  $highlights
+     * @param  array{kind: 'store'|'services', items: list<array{key: string, value: array<string, mixed>|null, empty?: string}>}  $highlights
      * @return array<string, mixed>
      */
     public static function facts(array $highlights): array

@@ -289,7 +289,13 @@ POST /v1/s (connector)┴→ IngestController (≤ 50 ms p95)
     datos, `store` o `services`) y `ContactRecap` (3 líneas con `profile_summary`, «Regenerar» con `RateLimiter`) son
     **los** destacados del perfil y del chat; «Última compra» y «Último contacto» cuentan días de calendario en la zona
     del negocio con `App\Support\Dates\CalendarDays::since` (0.26.1: la compra de anoche dice «Ayer», no «Hoy»), igual que
-    `ProfileSummary` («hoy», «ayer», «hace N días» con plurales; nunca «hace 0 días»). `UndoInboxAction` (con `lockForUpdate`; `UndoConflict` → 409). Presencia
+    `ProfileSummary` («hoy», «ayer», «hace N días» con plurales; nunca «hace 0 días»). **Sin repeticiones (0.27.0, K7):**
+    las cifras del perfil (lo comprado, la última y la próxima compra, el riesgo, los puntos, cómo llegó; en servicios la
+    etapa, el valor y la próxima cita) salen **solo** en los destacados: `ProfileHeader` ya no las repite y «Resumen» deja
+    las que no están allí (ticket promedio, cada cuánto compra, primera compra, devoluciones, cupones). Un dato vacío
+    lleva `empty` (la clave del motivo en `contacts.highlightsEmpty`, p. ej. `second_purchase`, `nightly`,
+    `unknown_origin`; `ContactHighlights::explained`) y `ProfileQuery` da los motivos de las predicciones en palabras
+    («La estimamos desde su segunda compra», nunca «Datos insuficientes» ni nombres de modelos). `UndoInboxAction` (con `lockForUpdate`; `UndoConflict` → 409). Presencia
     en `workspace.{ws}.inbox.presence` (`routes/channels.php`). `PushNotifier::notify` acepta `actions` y
     `public/inbox-sw.js` abre `?accion=tomar|responder`. En la SPA: `features/inbox/ChatPremium.tsx` conecta todo sin
     agrandar `InboxPage`, `ChatPane` ni `Composer` (`useInboxPremium`, `ChatPremiumBridge`, `useComposerPremium`);
