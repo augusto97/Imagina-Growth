@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BusinessHours;
+use App\Support\Holidays\Holidays;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
@@ -155,12 +156,16 @@ final class AgentAttention
 
     /**
      * Fuera del horario del equipo: el horario de atención de Tu negocio y, sin él, los días y horas que guardaba el
-     * agente antes de la 0.8.0 (lunes a viernes de 8:00 a 18:00 por defecto).
+     * agente antes de la 0.8.0 (lunes a viernes de 8:00 a 18:00 por defecto). Un festivo del país del negocio es todo
+     * el día fuera de horario (0.26.1, E12): «Solo fuera de tu horario» atiende ese día.
      */
     public static function outOfHours(Workspace $workspace, AgentSettings $settings, ?CarbonInterface $now = null): bool
     {
         $hours = BusinessHours::of($workspace) ?? array_replace(BusinessHours::DEFAULT, array_intersect_key((array) (($settings->handoff_rules ?? [])['hours'] ?? []), BusinessHours::DEFAULT));
         $local = CarbonImmutable::instance($now ?? now())->setTimezone($workspace->timezone ?: 'America/Bogota');
+        if (Holidays::isHoliday((string) ($workspace->country ?: 'CO'), $local)) {
+            return true;
+        }
         $days = array_map('intval', (array) ($hours['days'] ?? []));
         $time = $local->format('H:i');
 

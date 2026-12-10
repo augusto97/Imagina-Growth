@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Support\Holidays\Holidays;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
@@ -171,6 +172,21 @@ it('solo fuera del horario: en horario atiende el equipo y la IA no responde; de
     $this->travelTo(CarbonImmutable::parse('2026-11-18 19:30:00', 'America/Bogota'));
     attentionSays($this, '¿Mañana abren?');
     expect(attentionJobs()[0]->delay)->toBe(5);
+});
+
+it('solo fuera del horario: un lunes festivo a las 10:00 la IA responde (todo el día es fuera de horario)', function () {
+    attentionSettings($this, ['when' => 'out_of_hours']);
+    // Lunes 16 de noviembre de 2026: Independencia de Cartagena, festivo en Colombia (se corre al lunes).
+    $this->travelTo(CarbonImmutable::parse('2026-11-16 10:00:00', 'America/Bogota'));
+    expect(Holidays::isHoliday('CO', now()->setTimezone('America/Bogota')))->toBeTrue();
+    Queue::fake([RunConversationAgent::class]);
+    attentionSays($this, 'Hola, ¿están atendiendo hoy?');
+    expect(attentionJobs()[0]->delay)->toBe(5);
+    $chat = attentionChat($this);
+    $this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$chat->publicId()}")->assertOk()->assertJsonPath('ai_status.team_hours', false);
+
+    // Un lunes que no es festivo, a la misma hora, atiende el equipo.
+    expect(($this->in)(fn () => AgentAttention::outOfHours($this->ws, AgentSettings::current($this->ws->id), CarbonImmutable::parse('2026-11-23 10:00:00', 'America/Bogota'))))->toBeFalse();
 });
 
 it('solo contactos nuevos: atiende el primer chat; a quien ya conversó o compró lo atiende el equipo', function () {
