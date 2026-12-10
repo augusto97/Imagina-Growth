@@ -16,7 +16,8 @@ import { ScoreBadge } from '@/features/agent/ScoreBadge';
 import { RelationshipBadge } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, hasLimits, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import { ReviewFilterChip, ReviewRowMarker } from './AiReview';
-import type { ConversationListQuery, ListFilters } from './api';
+import { type ConversationListQuery, type ListFilters, useInboxLabels } from './api';
+import { activeFilterCount, narrowed } from './calm';
 import { ChannelIcon } from './ChannelIcon';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
@@ -118,8 +119,7 @@ export function ConversationListPane({
         onFiltersChange((prev) => (prev.q === q ? prev : { ...prev, q }));
     }, [q, onFiltersChange]);
     const counts = list.data?.counts;
-    const extra =
-        (filters.status !== 'open' ? 1 : 0) + (filters.intent !== '' ? 1 : 0) + (filters.channel !== '' ? 1 : 0) + (filters.quality === 'low' ? 1 : 0) + (filters.ai_agent ? 1 : 0);
+    const extra = activeFilterCount(filters);
     // Varios agentes (0.23.0): el filtro «Agente» solo aparece si hay agentes además del principal.
     const agentOptions = inboxAgentOptions(list.data?.ai_agents, t('inbox.agents.main'));
     // Al volver del chat (celular), el foco regresa a la conversación que se abrió.
@@ -219,6 +219,7 @@ export function ConversationListPane({
                         <option value="">{t('inbox.list.anyQuality')}</option>
                         <option value="low">{t('inbox.list.lowQuality')}</option>
                     </Select>
+                    <LabelFilter value={filters.label} onChange={(label) => set({ label })} enabled={showFilters || filters.label !== ''} />
                     {agentOptions.length > 1 || filters.ai_agent ? (
                         <Select value={filters.ai_agent ?? ''} onChange={(e) => set({ ai_agent: e.target.value || undefined })} aria-label={t('inbox.agents.filter')} className="igr:h-8 igr:text-xs">
                             <option value="">{t('inbox.agents.anyAgent')}</option>
@@ -265,7 +266,7 @@ export function ConversationListPane({
                     </div>
                 ) : list.data.data.length === 0 ? (
                     <ListEmpty
-                        filtered={filters.view !== 'all' || filters.intent !== '' || filters.channel !== '' || filters.q.trim() !== '' || filters.ai_review === true || Boolean(filters.ai_agent)}
+                        filtered={narrowed(filters)}
                         status={filters.status}
                         onShowAll={() => set({ status: 'all' })}
                         onClear={() => {
@@ -289,6 +290,25 @@ export function ConversationListPane({
                 ) : null}
             </div>
         </div>
+    );
+}
+
+/** Filtrar por una etiqueta (C8, 0.27.0): las de los chats que la persona ve, pedidas al abrir los filtros. */
+function LabelFilter({ value, onChange, enabled }: { value: string; onChange: (label: string) => void; enabled: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const labels = useInboxLabels(workspace.id, enabled).data ?? [];
+    const options = value !== '' && !labels.includes(value) ? [value, ...labels] : labels;
+    if (options.length === 0) return null;
+    return (
+        <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('inbox.calm.label')} className="igr:h-8 igr:text-xs">
+            <option value="">{t('inbox.calm.anyLabel')}</option>
+            {options.map((l) => (
+                <option key={l} value={l}>
+                    {l === MAYBE_PERSONAL_LABEL ? t('inbox.personal.maybeBadge') : l}
+                </option>
+            ))}
+        </Select>
     );
 }
 

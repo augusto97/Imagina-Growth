@@ -68,9 +68,12 @@ final class InboxQuery
     /** Notas y eventos de un tramo del chat, como mucho. */
     private const WINDOW_CAP = 200;
 
+    /** Chats que se miran para armar la lista de etiquetas del filtro (los más recientes). */
+    private const LABEL_SAMPLE = 1000;
+
     /**
      * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null}  $f
-     * @return array{data: list<array<string, mixed>>, next_before: string|null, counts: array<string, int>, accounts: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents: list<array{key: string, name: string, avatar: string|null}>}
+     * @return array{data: list<array<string, mixed>>, next_before: string|null, counts: array<string, int>, next_waiting: string|null, accounts: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents: list<array{key: string, name: string, avatar: string|null}>}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
     {
@@ -174,7 +177,45 @@ final class InboxQuery
 
         /** @var list<array<string, mixed>> $data */
         return ['data' => $data, 'next_before' => $next, 'counts' => $counts,
+            'next_waiting' => $counts['needs_person'] > 0 ? $this->nextWaiting($base()) : null,
             'accounts' => $this->accounts(), 'ai_agents' => $this->agentMap($workspace->id)['list'] ?? []];
+    }
+
+    /**
+     * «Atender el siguiente» (C8, 0.27.0): de los chats que esperan a una persona (`WaitingChats::needsPerson`, los del
+     * número), el que lleva más esperando; los que no tienen hora de espera, después, por su último mensaje.
+     *
+     * @param  Builder<Conversation>  $base
+     */
+    private function nextWaiting(Builder $base): ?string
+    {
+        $next = WaitingChats::needsPerson($base)->orderByRaw('awaiting_since IS NULL')->orderBy('awaiting_since')
+            ->orderBy('last_message_at')->orderBy('id')->first(['id']);
+
+        return $next?->publicId();
+    }
+
+    /**
+     * Las etiquetas del filtro de la lista (C8, 0.27.0): las que llevan los chats que la persona ve, las más usadas
+     * primero (de los `LABEL_SAMPLE` chats más recientes).
+     *
+     * @return list<string>
+     */
+    public function labels(string $userId, bool $seesAll): array
+    {
+        $counts = [];
+        $rows = $this->visible(Conversation::query(), $userId, $seesAll)->whereNotNull('labels')
+            ->orderByDesc('last_message_at')->limit(self::LABEL_SAMPLE)->pluck('labels');
+        foreach ($rows as $labels) {
+            foreach (is_array($labels) ? $labels : [] as $label) {
+                if (is_string($label) && $label !== '') {
+                    $counts[$label] = ($counts[$label] ?? 0) + 1;
+                }
+            }
+        }
+        uksort($counts, fn (string $a, string $b): int => [$counts[$b], $a] <=> [$counts[$a], $b]);
+
+        return array_slice(array_keys($counts), 0, 50);
     }
 
     /**

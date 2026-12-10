@@ -21,6 +21,7 @@ Route::get('inbox/conversations/{conversation}/panel', [InboxController::class, 
 Route::get('inbox/conversations/{conversation}/history', [InboxController::class, 'history'])->where('conversation', $cnv)->middleware('throttle:120,1');
 Route::get('inbox/conversations/{conversation}/peek', [InboxController::class, 'peek'])->where('conversation', $cnv);
 Route::get('inbox/badge', [InboxController::class, 'badge']);
+Route::get('inbox/labels', [InboxController::class, 'labels']);
 Route::post('inbox/conversations/{conversation}/messages', [InboxController::class, 'send'])->where('conversation', $cnv)->middleware('throttle:120,1');
 Route::post('inbox/conversations/{conversation}/assign', [InboxController::class, 'assign'])->where('conversation', $cnv);
 Route::patch('inbox/conversations/{conversation}', [InboxController::class, 'update'])->where('conversation', $cnv);

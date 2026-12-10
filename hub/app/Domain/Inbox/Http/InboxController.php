@@ -81,6 +81,14 @@ final class InboxController
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));
     }
 
+    /** GET inbox/labels: las etiquetas de los chats que la persona ve, para filtrar la lista (C8, 0.27.0) */
+    public function labels(Request $request): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+
+        return response()->json(['data' => $this->query->labels($this->userId($request), $this->seesAll())]);
+    }
+
     /** GET inbox/badge: chats con mensajes sin leer y los que esperan a una persona (la pestaña y el menú, 0.9.0) */
     public function badge(Request $request): JsonResponse
     {

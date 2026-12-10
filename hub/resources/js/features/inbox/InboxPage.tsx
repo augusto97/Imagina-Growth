@@ -1,4 +1,4 @@
-import { Bell, BellOff, Bot, Loader2, MessagesSquare, RefreshCw } from 'lucide-react';
+import { Bell, BellOff, Bot, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +17,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/cn';
 import { usePrivateChannel } from '@/lib/realtime';
 import { invalidateConversations, type ListFilters, useConversations, usePresence } from './api';
+import { CalmCenter } from './Calm';
 import { ChatPane } from './ChatPane';
 import { useInboxPremium } from './ChatPremium';
 import { ContactPanel } from './ContactPanel';
@@ -150,7 +151,7 @@ export function InboxPage() {
                             {conversation !== undefined ? (
                                 <ChatPane key={conversation} id={conversation} onBack={() => open(null)} onTogglePanel={togglePanel} aiAgents={list.data?.ai_agents} />
                             ) : (
-                                <PickConversation empty={list.data !== undefined && list.data.data.length === 0} opening={openingContact} />
+                                <CalmCenter list={list.data} filters={filters} opening={openingContact} onOpen={open} onView={(view) => setFilters((f) => ({ ...f, view, status: 'open' }))} />
                             )}
                         </div>
                         {conversation !== undefined && wide ? (
@@ -188,28 +189,6 @@ export function InboxPage() {
                     </TabsContent>
                 ) : null}
             </Tabs>
-        </div>
-    );
-}
-
-/** El panel del chat sin conversación elegida: qué hacer (o, sin ninguna, que los mensajes llegarán aquí). */
-function PickConversation({ empty, opening }: { empty: boolean; opening: boolean }) {
-    const { t } = useTranslation();
-    if (opening) {
-        return (
-            <div className="igr:flex igr:flex-1 igr:items-center igr:justify-center igr:gap-2 igr:bg-muted/20 igr:p-8 igr:text-support igr:text-muted-foreground" role="status">
-                <Loader2 className="igr:size-4 igr:animate-spin" aria-hidden />
-                {t('inbox.newChat.opening')}
-            </div>
-        );
-    }
-    return (
-        <div className="igr:flex igr:flex-1 igr:flex-col igr:items-center igr:justify-center igr:gap-2 igr:bg-muted/20 igr:p-8 igr:text-center">
-            <span className="igr:mb-1 igr:flex igr:size-12 igr:items-center igr:justify-center igr:rounded-2xl igr:bg-brand-soft igr:text-brand-soft-foreground">
-                <MessagesSquare className="igr:size-6" aria-hidden />
-            </span>
-            <p className="igr:text-body igr:font-medium igr:text-foreground">{t(empty ? 'inbox.pickEmptyTitle' : 'inbox.pickTitle')}</p>
-            <p className="igr:max-w-xs igr:text-support igr:text-muted-foreground">{t(empty ? 'inbox.pickEmptyHelp' : 'inbox.pickHelp')}</p>
         </div>
     );
 }
