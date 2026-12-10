@@ -240,6 +240,9 @@ export interface OnsiteOptions {
         /** 0.26.0: el nombre con el que responde el chat (el de tu agente o tu negocio) y si hay un WhatsApp conectado. */
         agent_name?: string;
         has_whatsapp?: boolean;
+        /** 0.26.0: el plugin con el chat rediseñado y los sitios con el 0.1.6 o el 0.1.7, que muestran el chat de antes. */
+        redesign_plugin?: string;
+        old_chat_sites?: { id: string; name: string; plugin_version: string | null }[];
     };
 }
 

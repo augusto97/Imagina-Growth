@@ -204,11 +204,14 @@ Implementación (Fase 2, `Onsite\CartRestore`, api-connector.md §6.1):
 - **Referidos:** el tracker guarda `?ref=` en `_igr_src`; `RequestContext::touch()` lo valida (`^[A-Za-z0-9_-]{3,32}$`) y el pedido lo lleva en `context.last_touch.referral_code` (v4). El plugin no lee `?ref=` en PHP: una página cacheada no correría ese código.
 - **Encuesta «¿cómo nos conociste?»:** slot en la página de gracias (`woocommerce_thankyou`).
 - **Chat de la web** (0.1.6, 0.21.0, `docs/diseno/chat-web.md` §5): el plugin solo trae el paquete
-  `assets/igr-w-chat.js` (compilado desde `tracker/widgets/chat.ts`, ≤ 6 KB gzip). No pinta HTML, no agrega hooks ni
+  `assets/igr-w-chat.js` (compilado desde `tracker/widgets/chat.ts`). No pinta HTML, no agrega hooks ni
   hace llamadas al hub: el runtime lo descarga cuando `widgets.json` trae un `web_chat`, y el navegador habla directo con
-  los endpoints públicos del chat (`/p/{clave}/chat/messages` y `/chat/contact`). El hub no manda `web_chat` a un sitio
-  que informó un plugin anterior a 0.1.6 (no tendría el paquete) y avisa en el editor «Actualiza el plugin del sitio a la
-  0.1.6». Con el chat y «WhatsApp dentro», el botón de WhatsApp aparte no se pinta (una sola burbuja).
+  los endpoints públicos del chat (`/p/{clave}/chat/messages`, `/chat/contact` y, desde la 0.1.8, `/chat/rating`). El hub
+  no manda `web_chat` a un sitio que informó un plugin anterior a 0.1.6 (no tendría el paquete) y avisa en el editor
+  «Actualiza el plugin del sitio a la 0.1.6». Con el chat y «WhatsApp dentro», el botón de WhatsApp aparte no se pinta
+  (una sola burbuja). **0.1.8 (hub 0.26.0, chat-web.md §7):** trae el chat rediseñado (≤ 12 KB gzip: inicio con preguntas
+  sugeridas, opciones y tarjetas, tema oscuro, calificación, sonido); con el 0.1.6 o el 0.1.7 el sitio sigue con el chat
+  de antes, que el hub atiende igual, y el editor avisa «Actualiza el plugin a la 0.1.8 para ver el chat nuevo».
 
 ## 11. Consentimiento y privacidad
 

@@ -1,5 +1,37 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-10 — Versión 0.26.0: el chat con tu agente, rediseñado
+
+Se instala con el botón de actualizar. Trae el plugin **0.1.8** (descárgalo desde Sitios e instálalo en el sitio): es el
+que tiene el chat nuevo. Con el 0.1.6 o el 0.1.7 el sitio sigue mostrando el chat de antes, que funciona igual, y el
+editor avisa. No trae migraciones ni cambia el contrato de eventos.
+
+El pedido: «el módulo de Chat con tu agente lo siento feito, básico e incompleto». Todo queda en
+[`diseno/chat-web.md`](diseno/chat-web.md) §7.
+
+Qué cambia en el sitio:
+- **Una burbuja y un panel nuevos:** la burbuja con ícono o con texto («¿Te ayudamos?»), tema claro, oscuro o el del
+  celular del visitante, foto de tu agente y la separación del borde que elijas para no tapar otros botones. En el
+  celular ocupa toda la pantalla y el teclado no tapa la caja de texto.
+- **Inicio que invita a escribir:** el saludo, hasta 4 preguntas sugeridas que se envían con un toque y, si lo activas,
+  «¿Prefieres WhatsApp?».
+- **Conversación como una app de mensajería:** foto y nombre del agente o de la persona, hora de cada mensaje,
+  «escribiendo» animado, las opciones (talla, horario de la cita, confirmar) como botones para tocar y los productos como
+  tarjetas con foto, precio, oferta y «Agotado»; el carrito o el pago, como «Tu carrito está listo».
+- **Datos y calificación:** el visitante deja su WhatsApp o correo en una tarjeta dentro del chat (cuándo se ofrece lo
+  eliges tú) y, cuando el chat se cierra, califica la atención con cinco caras. La calificación aparece en la historia del
+  chat en la bandeja.
+- **Avisos:** con el panel cerrado, la respuesta se ve sobre la burbuja, el número de no leídos va en el título de la
+  pestaña y suena un tono corto (se puede silenciar).
+
+Qué cambia en el panel:
+- **El editor, por secciones:** Apariencia, Bienvenida (con ideas de preguntas para tienda o servicios), Durante la
+  conversación y Apertura cuando duda.
+- **La vista previa es el chat real** en cinco momentos (inicio, conversación, con tu equipo, al terminar y solo la
+  burbuja), con el nombre de tu agente; en el inicio puedes escribirle y te responde tu agente en borrador.
+- **Resultados del chat:** cuántos chats hubo, cuántos resolvió la IA sola, cuántos pasaron a tu equipo, cuántos dejaron
+  sus datos, la calificación y las ventas que salieron del chat, por día.
+
 ## 2026-12-10 — Versión 0.25.1: el chat en el celular, más limpio, y Conversaciones a la vista
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide

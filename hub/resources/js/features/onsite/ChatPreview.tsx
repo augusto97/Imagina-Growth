@@ -45,7 +45,7 @@ const CSS = `
 .wcp.mb .p{inset:0;width:auto;max-width:none;height:auto;max-height:none;border-radius:0}.wcp.mb.on .b{display:none}
 .wcp .hd{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 8px 10px 12px;border-bottom:1px solid var(--bd)}.wcp .hd>div{flex:1;min-width:0}
 .wcp .hd b{display:block;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wcp .hd small{display:block;font-size:12px;color:var(--mt)}
-.wcp .he{display:none;flex-basis:100%;margin:10px 0 2px;font-size:21px;font-weight:600;line-height:1.2}
+.wcp .hd>.he{display:none;flex:0 0 100%;margin:10px 0 2px;font-size:21px;font-weight:600;line-height:1.2}
 .wcp .hm .hd{background:linear-gradient(150deg,var(--c),var(--c2));color:var(--f);border:0;padding:16px 8px 18px 16px}.wcp .hm .hd small{color:inherit;opacity:.9}.wcp .hm .he{display:block}.wcp .hm .hd .av{box-shadow:0 0 0 2px var(--f)}
 .wcp .ib{display:flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border-radius:9px}.wcp .ib svg{width:18px;height:18px}
 .wcp .av{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:var(--c);color:var(--f);font-weight:600;font-size:14px}.wcp .av img{width:100%;height:100%;border-radius:50%;object-fit:cover}

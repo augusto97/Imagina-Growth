@@ -150,7 +150,8 @@ describe('chat de la web', () => {
         await vi.advanceTimersByTimeAsync(1000);
         expect(gets(calls)).toHaveLength(1);
         const q = gets(calls)[0]?.url.searchParams;
-        expect([q?.get('t'), q?.get('after'), q?.get('seen')]).toEqual(['tok_1', 'msg_1', '1']);
+        // `v=2`: las opciones aparte del texto y las tarjetas (chat-web.md §7.3); sin él, el hub manda el texto como antes.
+        expect([q?.get('t'), q?.get('after'), q?.get('seen'), q?.get('v')]).toEqual(['tok_1', 'msg_1', '1', '2']);
         expect(texts(root)).toEqual(['¡Hola! ¿En qué te ayudo?', 'Hola, ¿tienen envío a Cali?', 'Sí, enviamos a Cali en 2 días.']);
         // Ya no es el inicio: sin sugeridas ni la tarjeta de WhatsApp, y la hora en cada mensaje.
         expect($(root, '.p').classList.contains('hm')).toBe(false);

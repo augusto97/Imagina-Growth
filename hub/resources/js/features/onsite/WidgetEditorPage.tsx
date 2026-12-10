@@ -395,13 +395,29 @@ function Editor({ widget }: { widget: WidgetDetail }) {
 
 /**
  * El chat llega con el plugin 0.1.6 (docs/diseno/chat-web.md §3.5): los sitios con uno anterior no lo muestran. Con un
- * sitio elegido solo cuenta ese; para todos los sitios, cualquiera desactualizado.
+ * sitio elegido solo cuenta ese; para todos los sitios, cualquiera desactualizado. Desde la 0.26.0 (§7.8), los sitios con
+ * el 0.1.6 o el 0.1.7 muestran el chat de antes: un aviso más suave con el mismo botón de descarga.
  */
 function OutdatedPlugin({ options, siteId }: { options: OnsiteOptions | undefined; siteId: string | null }) {
     const { t } = useTranslation();
     const info = options?.web_chat;
-    const sites = (info?.outdated_sites ?? []).filter((s) => siteId === null || s.id === siteId);
-    if (!info || sites.length === 0) return null;
+    const mine = (s: { id: string }) => siteId === null || s.id === siteId;
+    const sites = (info?.outdated_sites ?? []).filter(mine);
+    const old = (info?.old_chat_sites ?? []).filter(mine);
+    if (!info) return null;
+    if (sites.length === 0 && old.length > 0) {
+        return (
+            <Callout tone="info" className="igr:mb-4" title={t('onsite.webChat.oldChat.title', { version: info.redesign_plugin })} action={<PluginDownloadButton size="sm" />}>
+                <p>{t('onsite.webChat.oldChat.body', { count: old.length })}</p>
+                <ul className="igr:mt-1 igr:list-disc igr:pl-4">
+                    {old.map((s) => (
+                        <li key={s.id}>{t('onsite.webChat.outdated.site', { name: s.name, version: s.plugin_version })}</li>
+                    ))}
+                </ul>
+            </Callout>
+        );
+    }
+    if (sites.length === 0) return null;
     return (
         <Callout tone="warning" className="igr:mb-4" title={t('onsite.webChat.outdated.title', { version: info.min_plugin })} action={<PluginDownloadButton size="sm" />}>
             <p>{t('onsite.webChat.outdated.body', { count: sites.length })}</p>

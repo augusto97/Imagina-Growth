@@ -88,6 +88,12 @@ final class WebChatRich
             $text = is_string($payload['text'] ?? null) ? $payload['text'] : '';
             preg_match_all('#https?://[^\s<>"\')\]]+#i', $text, $found);
             $sell = is_array($payload['sell'] ?? null) ? (string) ($payload['sell']['kind'] ?? '') : '';
+            // La tarjeta del enlace para comprar o pagar: «cart», o «payment» también para un pago pendiente. Una sola.
+            $sellCard = match ($sell) {
+                'cart' => 'cart',
+                'payment', 'pending_payment' => 'payment',
+                default => null,
+            };
             $list = [];
             foreach (array_unique($found[0]) as $url) {
                 $url = rtrim($url, '.,;:!?');
@@ -109,9 +115,9 @@ final class WebChatRich
                         'currency' => $product->currency !== null ? (string) $product->currency : null,
                         'out_of_stock' => $product->stock_status === 'outofstock' ? true : null,
                     ], fn ($v) => $v !== null);
-                } elseif (in_array($sell, ['cart', 'payment', 'pending_payment'], true) && ! in_array($sell, array_column($list, 'kind'), true)) {
+                } elseif ($sellCard !== null && ! in_array($sellCard, array_column($list, 'kind'), true)) {
                     // El enlace para comprar o pagar que armó el agente o el equipo.
-                    $list[] = ['kind' => $sell === 'cart' ? 'cart' : 'payment', 'url' => $url];
+                    $list[] = ['kind' => $sellCard, 'url' => $url];
                 }
                 if (count($list) >= self::MAX_CARDS) {
                     break;

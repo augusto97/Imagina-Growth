@@ -456,7 +456,16 @@ it('onsite/options avisa los sitios con un plugin anterior a la 0.1.6 y activar 
         ->and($options['outdated_sites'])->toBe([['id' => $this->site->publicId(), 'name' => 'tienda.co', 'plugin_version' => '0.1.5']])
         // 0.26.0: el nombre con el que responde (la vista previa) y si hay un WhatsApp para «Seguir por WhatsApp».
         ->and($options['agent_name'])->toBe(($this->in)(fn () => WebChat::agentName($this->ws)))
-        ->and($options['has_whatsapp'])->toBeBool();
+        ->and($options['has_whatsapp'])->toBeBool()
+        ->and($options['redesign_plugin'])->toBe('0.1.8')->and($options['old_chat_sites'])->toBe([]);
+
+    // Con el plugin 0.1.6 o 0.1.7 el sitio muestra el chat de antes; con el 0.1.8, el nuevo.
+    $this->site->forceFill(['plugin_version' => '0.1.7'])->save();
+    $options = $this->actingAs($this->owner)->getJson("{$this->api}/onsite/options")->assertOk()->json('web_chat');
+    expect($options['outdated_sites'])->toBe([])
+        ->and($options['old_chat_sites'])->toBe([['id' => $this->site->publicId(), 'name' => 'tienda.co', 'plugin_version' => '0.1.7']]);
+    $this->site->forceFill(['plugin_version' => '0.1.8'])->save();
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/onsite/options")->assertOk()->json('web_chat.old_chat_sites'))->toBe([]);
 
     // La cuenta del canal nace al activar el widget (beforeEach) y la bandeja la lista; Ajustes → Canales no.
     $account = ($this->in)(fn () => ChannelAccount::query()->where('provider', 'web')->sole());
@@ -494,7 +503,12 @@ it('las opciones van aparte del texto y los enlaces a productos del catálogo sa
             'options' => [['n' => 1, 'id' => 'size:s', 'title' => 'S'], ['n' => 2, 'id' => 'size:m', 'title' => 'M']]],
     ]));
 
-    $messages = webChatPoll($this, $token)->assertOk()->json('messages');
+    // El chat de antes (plugins 0.1.6 y 0.1.7) no pide `v=2`: recibe el texto completo, con la lista, y nada aparte.
+    $legacy = webChatPoll($this, $token)->assertOk()->json('messages');
+    expect(end($legacy)['text'])->toContain("1. S\n2. M")->and(end($legacy))->not->toHaveKey('options')
+        ->and(collect($legacy)->firstWhere('id', $reply->publicId()))->not->toHaveKey('cards');
+
+    $messages = webChatPoll($this, $token, ['v' => 2])->assertOk()->json('messages');
     $withCards = collect($messages)->firstWhere('id', $reply->publicId());
     $cards = $withCards['cards'];
     expect($cards)->toHaveCount(2)
@@ -521,7 +535,7 @@ it('el enlace para comprar o pagar sale como tarjeta de carrito', function () {
         'channel' => 'web', 'provider' => 'web', 'direction' => 'out', 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'sent', 'sent_at' => now(),
         'payload' => ['type' => 'text', 'text' => 'Tu carrito: https://tienda.co/?igr_cart=abc123', 'sell' => ['kind' => 'cart', 'cart_id' => 'x']],
     ]));
-    $last = collect(webChatPoll($this, $token)->assertOk()->json('messages'))->last();
+    $last = collect(webChatPoll($this, $token, ['v' => 2])->assertOk()->json('messages'))->last();
     expect($last['cards'])->toBe([['kind' => 'cart', 'url' => 'https://tienda.co/?igr_cart=abc123']]);
 });
 

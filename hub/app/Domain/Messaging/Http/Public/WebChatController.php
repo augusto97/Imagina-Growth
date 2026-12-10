@@ -61,7 +61,7 @@ final class WebChatController
         $after = $request->query('after');
         $page = is_string($request->query('page_url')) ? WebChat::page(['url' => $request->query('page_url'), 'title' => $request->query('page_title')]) : null;
         $body = $this->current->run($workspace, fn () => $this->chat->poll($workspace, $site, self::conversation($site, $token), is_string($after) && $after !== '' ? $after : null,
-            $request->query('seen') === '1', $page));
+            $request->query('seen') === '1', $page, $request->query('v') === '2'));
 
         return $body === null
             ? response()->json(['error' => 'chat_expired'], 401)->withHeaders($headers)

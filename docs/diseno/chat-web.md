@@ -1,4 +1,4 @@
-# Chat en la web con el mismo agente (0.21.0)
+# Chat en la web con el mismo agente (0.21.0, rediseñado en la 0.26.0)
 
 > Hoja de ruta: `docs/estrategia.md` §8 (0.21.0). Competencia: `docs/competencia.md` §2 («Chat en la web con el mismo
 > agente»: Rep AI e Intercom lo tienen; nosotros no). Este documento es el contrato entre el hub, el script del
@@ -26,7 +26,8 @@ Qué **no** es (por ahora): no reemplaza a WhatsApp (el chat ofrece seguir por W
 
 ## 2. Cómo se ve
 
-**En el sitio** (paquete `igr-w-chat.js`, ≤ 6 KB gzip, Shadow DOM):
+**En el sitio** (paquete `igr-w-chat.js`, Shadow DOM; desde la 0.26.0 el chat es otro, ver §7 —lo que sigue es el de la
+0.21.0, que muestran los sitios con el plugin 0.1.6 o 0.1.7—):
 - Burbuja flotante abajo a la derecha o a la izquierda, del color de la marca. Con mensajes sin leer, un número.
 - Al abrir: cabecera con el nombre del agente (o de la persona que tomó el chat) y «En línea» o «Te respondemos
   pronto», el saludo del negocio, la lista de mensajes, «escribiendo…» y la caja de texto. En el celular ocupa toda la
@@ -251,7 +252,7 @@ desconectado, `429` con `{"error":"rate_limited"}`. La forma exacta la fija
 ## 5. Navegador y plugin
 
 - `tracker/widgets/chat.ts` → `igr-w-chat.js` (`CHUNKS` del runtime: `web_chat` → `chat`; límite de `scripts/check.mjs`:
-  6 KB gzip). Usa el `Ctx` de siempre (`base`, `aid()`, `token()`, `get`/`post` con `text/plain` y `credentials:'omit'`,
+  6 KB gzip en la 0.21.0 y 12 KB desde la 0.26.0, §7.8). Usa el `Ctx` de siempre (`base`, `aid()`, `token()`, `get`/`post` con `text/plain` y `credentials:'omit'`,
   `track`).
 - Guarda en `localStorage` `{ token, cursor, unread }` por sitio. Sin `localStorage` (modo privado estricto) funciona
   mientras la página esté abierta.
@@ -275,3 +276,146 @@ desconectado, `429` con `{"error":"rate_limited"}`. La forma exacta la fija
   del widget con su vista previa.
 - **Recorrido:** en la tienda de prueba un visitante pregunta por un producto, el agente responde con el precio de la
   tienda, el visitante deja su WhatsApp, una persona toma el chat desde la bandeja y el visitante ve su respuesta.
+
+## 7. Rediseño (0.26.0)
+
+El pedido: «lo siento feito, básico e incompleto». El chat de la 0.21.0 era una caja de mensajes con texto plano: sin
+pantalla de inicio, sin forma de tocar una opción, con los productos como enlaces sueltos, sin tema oscuro y con un
+editor de cuatro textos. Los referentes (Intercom, Crisp, Tidio, Rep AI) abren con un inicio que invita a escribir,
+muestran productos y opciones como tarjetas y botones, piden los datos dentro de la conversación y preguntan cómo les fue
+al terminar. Lo que sigue es el contrato del chat nuevo; §1 a §6 siguen valiendo donde §7 no dice otra cosa.
+
+### 7.1 Cómo se ve
+El detalle de cada pieza (medidas, teclado, accesibilidad, lo que se guarda) está en `tracker/CLAUDE.md` §8. En resumen:
+- **Burbuja** de 60 px del color de la marca, o una píldora con texto (`launcher: label`, «¿Te ayudamos?»); el número de
+  no leídos; la X con el panel abierto. Separación del borde configurable (8 a 160 px) para no tapar otros botones.
+- **Panel** de 384×640 (pantalla completa en el celular, con el teclado bien manejado), tema claro, oscuro o el del
+  sistema (`mode`), cabecera con la foto o la inicial del agente, «en línea», el estado y el menú «Más opciones» (Seguir
+  por WhatsApp, Dejar mi WhatsApp o correo, Silenciar el sonido).
+- **Inicio** (sin conversación): la cabecera con el degradado de la marca y el título grande, el saludo, hasta 4
+  preguntas sugeridas que se envían al tocarlas y, con WhatsApp, la tarjeta «¿Prefieres WhatsApp?».
+- **Conversación:** separadores de día, nombre y foto al empezar cada grupo, hora de cada mensaje, «escribiendo»
+  animado, opciones como fichas (§7.3), productos y carrito como tarjetas (§7.3), la tarjeta para dejar los datos y la
+  calificación (§7.4).
+- **Con el panel cerrado:** la vista previa de la respuesta sobre la burbuja, el número en el título de la pestaña y un
+  tono corto (`sound`, se puede silenciar).
+
+### 7.2 Esquema del widget
+Lo nuevo del widget `web_chat` (`WidgetSchema::webChatExtras()` da los valores de fábrica, que reciben también los chats
+guardados antes de la 0.26.0 sin que nadie los edite; `WidgetValidator` los limpia):
+
+```jsonc
+"design": { "color": "#4f46e5", "position": "right",
+  "mode": "light",            // light | dark | auto (sigue el tema del sistema del visitante)
+  "launcher": "icon",         // icon | label (píldora con content.launcher_text)
+  "avatar_url": null,         // solo https; si no, la inicial del nombre del agente
+  "offset_bottom": 20, "offset_side": 20 },   // 8 a 160 px
+"content": { …lo de §3.5,
+  "launcher_text": "¿Te ayudamos?",           // hasta 30
+  "suggestions": ["¿Qué medios de pago aceptan?", "¿Cuáles son sus horarios?", "Quiero hablar con una persona"],
+                                              // hasta 4 de hasta 60, sin vacías ni repetidas; [] guardado a propósito se respeta
+  "contact": "handoff",       // handoff | early | off (§7.4)
+  "rating": true, "sound": true }
+```
+En `widgets.json`, `design` suma `mode`, `launcher`, `avatar` (la URL https o null), `offset_bottom` y `offset_side`; el
+contenido viaja como se guardó, con lo de fábrica si falta.
+
+### 7.3 Opciones y tarjetas
+La consulta (§4.3) con **`v=2`** (la pide el chat nuevo) trae en cada mensaje del agente o de una persona, además del
+texto:
+- **`options`** `[{n, title}]`: un saliente con opciones (agenda, preguntas de calificación de leads, confirmar una
+  acción; `payload.options` de `NumberedOptions`) va sin la lista numerada ni el «Responde con el número» en `text` y
+  con las opciones aparte. El chat las pinta como fichas debajo del último mensaje; tocar una envía su título, que el hub
+  traduce como siempre (`NumberedOptions::match` → `button_payload`).
+- **`cards`** (hasta 3 por mensaje, `WebChatRich::cards`, en lote): cada enlace del texto (ya rastreado, `/c/{código}`)
+  que lleva a un producto publicado del catálogo sincronizado sale como
+  `{kind: "product", url, title, image?, price, regular_price?, currency?, out_of_stock?}` (`image` solo https;
+  `regular_price` solo si está en oferta). El enlace para comprar o pagar de `payload.sell` sale como
+  `{kind: "cart" | "payment", url}`. La `url` es la misma rastreada del texto: el clic se cuenta y se atribuye igual. El
+  chat quita esa URL del texto para no repetirla.
+
+**Sin `v=2`** (el chat de los plugins 0.1.6 y 0.1.7) el hub responde como en la 0.21.0: el texto completo con la lista
+numerada y sin `options` ni `cards`, así un sitio que no ha actualizado no pierde las opciones.
+
+### 7.4 Datos de contacto y calificación
+- La consulta trae también **`known`** (la conversación ya tiene a quién escribirle: el contacto tiene correo o
+  teléfono, o dejó sus datos en este chat) y **`rated`** (el chat está cerrado y ya se calificó desde el último cierre).
+- **Dejar los datos** (§4.4) se ofrece como una tarjeta dentro de la conversación, una sola vez, según
+  `content.contact`: `handoff` cuando una persona toma el chat o no hay nadie que responda; `early` después de la
+  primera respuesta; `off` solo desde el menú. Nunca con `known`. Las casillas, como siempre, sin marcar.
+- **Calificar:** con `content.rating`, el chat cerrado (`status: closed`) y sin `rated`, «¿Cómo te atendimos?» con cinco
+  caras.
+
+```jsonc
+// POST /p/{public_key}/chat/rating
+{ "chat_token": "…", "aid": "…", "score": 5 }   // 1 a 5
+// 200 { "ok": true }
+```
+- Una por cierre: calificar otra vez el mismo cierre cambia el puntaje; si el chat se reabre y se vuelve a cerrar, se
+  puede calificar de nuevo. `409 {"ok": false, "error": "not_closed"}` si el chat no está cerrado (el chat quita la
+  tarjeta), `422 {"ok": false, "error": "invalid_request", "message"}` fuera de 1 a 5, `401 chat_expired`. Límites: 30 por
+  minuto por IP y 8 por navegador.
+- Deja el evento `visitor_rating` (actor `contact`, `data.score`) en la conversación: la bandeja lo pinta en la historia
+  del chat («Calificó la atención: 😍 5 de 5») y cuenta en los resultados (§7.6).
+
+### 7.5 Editor y vista previa (SPA)
+- **Editor** (`features/onsite/editors/WebChatEditor.tsx`) por secciones: **Apariencia** (colores sugeridos y uno propio,
+  tema, lado, botón con ícono o texto, foto del agente con su vista y error si no es https, separación del borde),
+  **Bienvenida** (título, subtítulo, saludo, texto de la caja y las preguntas sugeridas, cada una editable y con
+  «Quitar», «Agregar una pregunta» hasta 4 e «Ideas para empezar» de tienda o de servicios), **Durante la conversación**
+  (cuándo pedir los datos, calificación, sonido y WhatsApp; aviso si no hay un WhatsApp conectado,
+  `options.web_chat.has_whatsapp`) y **Apertura cuando duda**.
+- **Vista previa** (`ChatPreview.tsx`): el chat del sitio con los mismos colores, formas y textos, en cinco momentos
+  (inicio, conversación con tarjeta y opciones, con tu equipo, al terminar con la calificación y solo la burbuja), con
+  el nombre con el que responde (`options.web_chat.agent_name`: el de tu agente o el de tu negocio). En el inicio se
+  puede escribir: quien puede configurar el agente (`manageInbox`) recibe la respuesta del agente en borrador
+  (`POST agent/sandbox` con `config: draft` y `situation.channel = web`), como en «Pruébalo».
+- **Plugin viejo:** con un sitio en un plugin anterior a 0.1.6 el aviso de §3.5; con el 0.1.6 o el 0.1.7,
+  «Actualiza el plugin a la 0.1.8 para ver el chat nuevo» (`options.web_chat.redesign_plugin` y `old_chat_sites`), con
+  el botón de descarga: ese sitio sigue con el chat de antes, que funciona.
+
+### 7.6 Resultados
+En «Resultados» del widget, en lugar de vistas y envíos (un chat no los tiene): `GET onsite/widgets/{id}/stats?days=`
+de un `web_chat` responde (`Messaging\Queries\WebChatStats`)
+
+```jsonc
+{ "chat": { "range": { "from", "to" },
+            "totals": { "chats", "ai_only", "with_team", "handoffs", "contacts", "ai_rate", "contact_rate",
+                        "ratings", "rating_avg", "rating_happy", "orders", "revenue" },
+            "daily": [ { "date": "2026-12-01", "chats": 4 } ] },
+  "currency": "COP" }
+```
+- **Chats:** conversaciones del sitio del widget (o de todos si no tiene sitio) con un mensaje del visitante en el
+  periodo. **Solo la IA:** las que nadie del equipo respondió ni se pasaron a una persona; **con tu equipo**, las que sí.
+  **Datos dejados:** con el evento `contact_details`. Las tasas son fracciones (null sin chats).
+- **Calificación:** promedio y porcentaje de 4 y 5 de los `visitor_rating` del periodo.
+- **Ventas:** pedidos pagados del periodo atribuidos a un mensaje de estos chats o hechos con un carrito que armó la IA en
+  uno de ellos, en la moneda del espacio de trabajo. Para un negocio sin tienda, la SPA muestra los traspasos en su
+  lugar.
+- La SPA (`ChatStats.tsx`) lo pinta con tarjetas de cifras, la tendencia diaria y su tabla, y un estado vacío que lleva
+  a la bandeja.
+
+### 7.7 Lo que no cambia
+El contrato de eventos (sin `schema_version` nuevo), el `chat_token`, los límites de §4, la regla de no fusionar
+contactos (§4.4), que el chat nunca envía marketing y que el HTML del sitio es el mismo para todos.
+
+### 7.8 Plugin y tamaño
+- El chat nuevo llega con el plugin **0.1.8** (`PluginRelease::WEB_CHAT_REDESIGN`). No hace falta un mínimo nuevo: el
+  hub sigue sirviendo al chat de antes (§7.3 sin `v=2`) y los campos nuevos de `widgets.json` el chat de antes los
+  ignora.
+- El paquete pasa de 6 a **12 KB gzip** como máximo (`tracker/scripts/check.mjs`): es una aplicación de mensajería
+  completa, solo se descarga en los sitios con el chat activo y después de la página, y no pasa por el tracker, que sigue
+  en 6 KB.
+- El hub simulado del plugin (`connector/tests/fixtures/mock-hub.php`) acepta en `POST /_chat/reply` `options`, `cards` y
+  `close: true`, y sirve `POST /chat/rating`.
+
+### 7.9 Pruebas
+- **Hub (Pest, `WebChatTest`, `PublicEndpointsContractTest`):** opciones aparte y tarjetas de producto (oferta, agotado,
+  foto solo https) y de carrito con `v=2`; sin `v=2`, el texto completo; tocar una opción llega como su respuesta;
+  calificar solo cerrado, de 1 a 5, una por cierre, en la bandeja y en los resultados; `known` y `rated`; esquema nuevo
+  con los valores de fábrica y la limpieza de las preguntas; resultados del widget; `onsite/options` con
+  `agent_name`, `has_whatsapp` y los sitios con el chat de antes.
+- **Navegador (Vitest, `tracker/test/chat.test.ts`):** la consulta con `v=2`, preguntas sugeridas, opciones, tarjetas,
+  contacto y sus modos, calificación, tema, texto del botón, foto, separación y sonido.
+- **SPA (Vitest, `features/onsite/webChat.test.tsx`):** el editor por secciones, la vista previa en sus momentos y
+  escribiendo en ella, los resultados y su estado vacío, y los avisos del plugin.

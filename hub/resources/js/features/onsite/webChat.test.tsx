@@ -509,6 +509,18 @@ describe('el aviso del plugin desactualizado', () => {
         renderEditor();
         await screen.findByLabelText('Título');
         expect(screen.queryByText(/Actualiza el plugin del sitio/)).toBeNull();
+        expect(screen.queryByText(/para ver el chat nuevo/)).toBeNull();
+    });
+
+    it('con el plugin 0.1.6 o 0.1.7 dice que el sitio muestra el chat de antes', async () => {
+        const web_chat = { min_plugin: '0.1.6', outdated_sites: [], redesign_plugin: '0.1.8', old_chat_sites: [{ id: 'site_2', name: 'Tienda vieja', plugin_version: '0.1.7' }] };
+        vi.mocked(api.get).mockImplementation(answer(widget, { ...options, web_chat }));
+        renderEditor();
+        const title = await screen.findByText('Actualiza el plugin a la 0.1.8 para ver el chat nuevo');
+        const callout = title.closest('[role="status"]') as HTMLElement;
+        expect(within(callout).getByText(/sigue mostrando el chat de antes/)).toBeTruthy();
+        expect(within(callout).getByText('Tienda vieja (plugin 0.1.7)')).toBeTruthy();
+        expect(within(callout).getByRole('link', { name: /Descargar plugin/ })).toBeTruthy();
     });
 
     it('con un sitio elegido solo cuenta ese', async () => {

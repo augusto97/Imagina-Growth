@@ -758,6 +758,11 @@
                 "body_other": "Estos sitios tienen un plugin anterior y no muestran el chat hasta que lo actualices:",
                 "site": "{{name}} (plugin {{version}})",
                 "siteUnknown": "{{name}} (versión del plugin sin informar)"
+            },
+            "oldChat": {
+                "title": "Actualiza el plugin a la {{version}} para ver el chat nuevo",
+                "body_one": "Este sitio sigue mostrando el chat de antes: sin tema oscuro, preguntas sugeridas, tarjetas de productos ni calificación. Tus visitantes pueden escribir igual.",
+                "body_other": "Estos sitios siguen mostrando el chat de antes: sin tema oscuro, preguntas sugeridas, tarjetas de productos ni calificación. Tus visitantes pueden escribir igual."
             }
         },
         "chatStats": {

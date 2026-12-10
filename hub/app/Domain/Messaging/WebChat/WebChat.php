@@ -127,12 +127,14 @@ final class WebChat
     }
 
     /**
-     * GET /p/{clave}/chat/messages (§4.3). `null` si el token no sirve (401).
+     * GET /p/{clave}/chat/messages (§4.3). `null` si el token no sirve (401). Con `$rich` (el chat de la 0.26.0 pide
+     * `v=2`, §7.3) las opciones van aparte del texto y los enlaces traen sus tarjetas; sin él (el chat de los plugins
+     * 0.1.6 y 0.1.7) el texto va completo, con la lista numerada, como siempre.
      *
      * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
      * @return array<string, mixed>|null
      */
-    public function poll(Workspace $workspace, Site $site, ?Conversation $conversation, ?string $after, bool $seen, ?array $page): ?array
+    public function poll(Workspace $workspace, Site $site, ?Conversation $conversation, ?string $after, bool $seen, ?array $page, bool $rich = true): ?array
     {
         if ($conversation === null) {
             return null;
@@ -156,7 +158,7 @@ final class WebChat
         $maxId = $messages->max('id');
 
         return [
-            'messages' => $this->present($conversation, $messages, $agent),
+            'messages' => $this->present($conversation, $messages, $agent, $rich),
             'cursor' => is_string($maxId) && ($afterId === null || strcmp($maxId, $afterId) > 0) ? PrefixedId::encode(Message::ID_PREFIX, $maxId) : $after,
             'typing' => $typing,
             'status' => $conversation->status === 'closed' ? 'closed' : 'open',
@@ -459,7 +461,7 @@ final class WebChat
      * @param  array{name: string, kind: string}  $agent
      * @return list<array{id: string, from: string, name: string|null, text: string, at: string|null}>
      */
-    private function present(Conversation $conversation, Collection $messages, array $agent): array
+    private function present(Conversation $conversation, Collection $messages, array $agent, bool $rich): array
     {
         $publicIds = $messages->filter(fn (Message $m) => $m->direction === 'out')->map(fn (Message $m) => $m->publicId())->values()->all();
         $authors = [];
@@ -471,7 +473,7 @@ final class WebChat
         $userIds = array_values(array_unique(array_filter($authors, fn ($a) => ! in_array($a, ['ai', 'system'], true) && strlen((string) $a) === 26)));
         $names = $userIds === [] ? [] : User::query()->whereIn('id', $userIds)->pluck('name', 'id')->map(fn ($n) => self::firstName((string) $n))->all();
         $agentName = $agent['kind'] === 'ai' ? $agent['name'] : null;
-        $cards = WebChatRich::cards((string) $conversation->workspace_id, $messages);
+        $cards = $rich ? WebChatRich::cards((string) $conversation->workspace_id, $messages) : [];
         $out = [];
         foreach ($messages as $m) {
             $payload = (array) ($m->payload ?? []);
@@ -482,7 +484,7 @@ final class WebChat
             $author = $authors[$m->publicId()] ?? null;
             $person = $m->direction === 'out' && is_string($author) && isset($names[$author]) && $names[$author] !== '';
             // 0.26.0 (§7.3): las opciones para tocar van aparte del texto, y los productos y el carrito como tarjetas.
-            [$text, $options] = $m->direction === 'out' ? WebChatRich::options($payload, $text) : [$text, []];
+            [$text, $options] = $rich && $m->direction === 'out' ? WebChatRich::options($payload, $text) : [$text, []];
             $out[] = array_filter([
                 'id' => $m->publicId(),
                 'from' => $m->direction === 'in' ? 'visitor' : ($person ? 'person' : 'agent'),

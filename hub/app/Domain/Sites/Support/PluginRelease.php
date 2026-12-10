@@ -56,6 +56,12 @@ final class PluginRelease
     /** El plugin que trae el paquete del chat de la web (`igr-w-chat.js`, docs/diseno/chat-web.md §3.5). */
     public const WEB_CHAT_MIN = '0.1.6';
 
+    /**
+     * El plugin con el chat rediseñado (0.26.0, chat-web.md §7). Con el 0.1.6 o el 0.1.7 el sitio sigue mostrando el chat
+     * de antes (sin tema, preguntas sugeridas, tarjetas ni calificación); el hub le manda el texto como siempre.
+     */
+    public const WEB_CHAT_REDESIGN = '0.1.8';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

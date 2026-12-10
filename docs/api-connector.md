@@ -639,18 +639,22 @@ Sin tracker ni CORS: páginas Blade del hub, enlazadas desde el sitio con `[igr_
 El enlace es `https://tienda.co/?ref=CODIGO` (3 a 32 caracteres `[A-Za-z0-9_-]`). El tracker guarda el código en `_igr_src` (`referral_code` en el primer y el último contacto, v4) y lo manda en `context.referral_code` del evento de aterrizaje, también sin consentimiento de analítica: identifica a quien invita, no al visitante. El parámetro `?ref=` se queda en la URL (no es un dato personal y otros plugins de afiliados también lo leen). El plugin lo pasa en `last_touch` del pedido. Si la persona no está identificada, un widget `referral_welcome` le ofrece el regalo del amigo a cambio de su correo o WhatsApp.
 
 
-### 8.4 Chat en la web (0.21.0)
+### 8.4 Chat en la web (0.21.0; rediseñado en la 0.26.0)
 
 El chat con el agente dentro del sitio (`docs/diseno/chat-web.md`). Las mismas reglas de §8.3: sin firma, por la clave pública, CORS solo de los dominios del sitio, `POST` en `text/plain;charset=UTF-8` con JSON, `404 {"error": "unknown_site"}` con una clave desconocida o un sitio desconectado y `429 {"error": "rate_limited"}`. Todas responden `Cache-Control: no-store, private`. La forma exacta la fija `PublicEndpointsContractTest` y el hub simulado del plugin sirve las mismas formas.
 
 #### `widgets.json`: el tipo `web_chat`
-Flotante (`slot: null`), siempre con `trigger.type = immediate` (las páginas, los dispositivos y los visitantes sí aplican). Solo sale para un sitio con el plugin **0.1.6** o más nuevo (la versión que informa el sitio: el paquete `igr-w-chat.js` llega con esa versión). Si el chat ofrece WhatsApp y hay número, el `wa_widget` no sale (una sola burbuja).
+Flotante (`slot: null`), siempre con `trigger.type = immediate` (las páginas, los dispositivos y los visitantes sí aplican). Solo sale para un sitio con el plugin **0.1.6** o más nuevo (la versión que informa el sitio: el paquete `igr-w-chat.js` llega con esa versión; el chat rediseñado, con la **0.1.8**). Si el chat ofrece WhatsApp y hay número, el `wa_widget` no sale (una sola burbuja).
 
 ```jsonc
 { "kind": "web_chat",
-  "design": { …, "accent": "#4F46E5", "color": "#4F46E5", "position": "right|left" },     // las llaves de siempre más `color`
+  "design": { …, "accent": "#4F46E5", "color": "#4F46E5", "position": "right|left",     // las llaves de siempre más `color`
+              "mode": "light|dark|auto", "launcher": "icon|label", "avatar": "https://…" | null,
+              "offset_bottom": 20, "offset_side": 20 },                                     // desde la 0.26.0
   "content": { "title": "Chatea con nosotros", "subtitle": "…", "greeting": "¡Hola! ¿En qué te ayudo?", "placeholder": "Escribe tu mensaje…",
-               "whatsapp": true, "proactive": { "enabled": true, "delay": 30, "page_types": ["product", "cart"], "text": "¿Te ayudo a elegir?" } },
+               "whatsapp": true, "proactive": { "enabled": true, "delay": 30, "page_types": ["product", "cart"], "text": "¿Te ayudo a elegir?" },
+               "launcher_text": "¿Te ayudamos?", "suggestions": ["…"], "contact": "handoff|early|off",
+               "rating": true, "sound": true },                                             // desde la 0.26.0
   "chat": { "agent_name": "Sofía", "whatsapp_number": "573001234567" | null, "privacy_url": "https://…" | null,
             "consent": { "email": { "label": "…", "version": "v2" } | null, "whatsapp": { "label": "…", "version": "v3" } | null } } }
 ```
@@ -663,8 +667,10 @@ Flotante (`slot: null`), siempre con `trigger.type = immediate` (las páginas, l
 - **`401`** `{"error": "chat_expired"}` con un `chat_token` vencido, alterado, de otro sitio o de una conversación borrada; **`404`** `{"error": "unknown_widget"}` si `widget_id` no es un `web_chat` activo del sitio; **`422`** `{"error": "invalid_request", "message"}`.
 - Límites: 20 por minuto por IP (con hash), 8 por navegador y 300 mensajes del visitante por conversación en 24 horas.
 
-#### `GET /p/{public_key}/chat/messages?t=<chat_token>&after=<cursor>&seen=1&page_url=&page_title=`
-`{"messages": [{"id", "from": "visitor|agent|person", "name", "text", "at"}], "cursor", "typing", "status": "open|closed", "agent": {"name", "kind": "ai|person"}, "poll_ms"}`.
+#### `GET /p/{public_key}/chat/messages?t=<chat_token>&after=<cursor>&seen=1&page_url=&page_title=&v=2`
+`{"messages": [{"id", "from": "visitor|agent|person", "name", "text", "at", "options"?, "cards"?}], "cursor", "typing", "status": "open|closed", "agent": {"name", "kind": "ai|person"}, "poll_ms", "rated", "known"}`.
+- **`v=2`** (el chat de la 0.26.0, `docs/diseno/chat-web.md` §7.3): un saliente con opciones trae el texto sin la lista numerada y `options: [{n, title}]`; los enlaces a productos del catálogo o el enlace para comprar o pagar traen `cards` (`{kind: "product", url, title, image?, price, regular_price?, currency?, out_of_stock?}` o `{kind: "cart"|"payment", url}`, hasta 3, con la misma URL rastreada del texto). Sin `v=2`, el texto completo y sin `options` ni `cards`, como en la 0.21.0.
+- `rated` (cerrado y ya calificado desde el último cierre) y `known` (ya hay cómo escribirle) desde la 0.26.0.
 - Sin `after`, los últimos 50; con `after`, los posteriores y lo que el equipo envió y todavía no había llegado. Solo los mensajes del visitante y los enviados a él: nunca notas, eventos, instrucciones para la IA ni mensajes fallidos.
 - Lo recibido pasa a `delivered`, y a `read` con `seen=1` (el chat abierto y a la vista).
 - `poll_ms`: 2.000 mientras se espera una respuesta, 8.000 con el chat a la vista, 30.000 si no.
@@ -675,3 +681,7 @@ Flotante (`slot: null`), siempre con `trigger.type = immediate` (las páginas, l
 `{"chat_token", "aid", "name", "email", "phone", "consents": {"email": true, "whatsapp": false}}` → **`200`** `{"ok": true}`.
 - `CaptureContact` con origen `web_chat:wg_…` y la prueba de cada casilla. El correo o el teléfono se unen al contacto de la conversación **solo si no son de otro contacto**; si lo son, el dato y el consentimiento quedan en ese contacto y no se fusiona nada (la fusión la decide el equipo).
 - **`422`** `{"ok": false, "error": "invalid_request", "message"}` sin ningún dato o con uno inválido (teléfono en E.164 del país del negocio); **`401`** `{"ok": false, "error": "chat_expired"}`. Límites: 30 por minuto por IP y 8 por navegador.
+
+#### `POST /p/{public_key}/chat/rating` (0.26.0)
+`{"chat_token", "aid", "score": 1..5}` → **`200`** `{"ok": true}`. «¿Cómo te atendimos?» al cerrar el chat (`docs/diseno/chat-web.md` §7.4): una por cierre (calificar otra vez el mismo cierre cambia el puntaje) y queda como el evento `visitor_rating` de la conversación.
+- **`409`** `{"ok": false, "error": "not_closed"}` si el chat no está cerrado; **`422`** `{"ok": false, "error": "invalid_request", "message"}` fuera de 1 a 5; **`401`** `{"ok": false, "error": "chat_expired"}`. Límites: 30 por minuto por IP y 8 por navegador.

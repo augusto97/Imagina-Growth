@@ -27,6 +27,7 @@ use App\Support\Ids\PrefixedId;
 use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +76,7 @@ final class WidgetController
             ->orderBy('name')->limit(500)->get(['external_id', 'name'])->map(fn ($c) => ['id' => (string) $c->external_id, 'name' => (string) $c->name])->values();
         $brands = DB::table('products')->where('workspace_id', $ws->id)->whereNotNull('brand')->where('brand', '!=', '')
             ->distinct()->orderBy('brand')->limit(200)->pluck('brand')->values();
+        $connected = Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get();
 
         return response()->json([
             'kinds' => OnsiteWidget::KINDS,
@@ -91,15 +93,16 @@ final class WidgetController
             'workspace' => ['currency' => $ws->currency, 'country' => $ws->country, 'timezone' => $ws->timezone],
             // Chat de la web (0.21.0): el paquete llega con el plugin 0.1.6; los sitios conectados con uno anterior no lo
             // muestran hasta actualizar (docs/diseno/chat-web.md §3.5). Desde la 0.26.0, el nombre con el que responde (la
-            // vista previa) y si hay un WhatsApp para «Seguir por WhatsApp».
+            // vista previa), si hay un WhatsApp para «Seguir por WhatsApp» y los sitios que muestran el chat de antes
+            // (plugin 0.1.6 o 0.1.7, §7.8).
             'web_chat' => [
                 'agent_name' => WebChat::agentName($ws),
                 'has_whatsapp' => WhatsAppNumber::digits($ws, WhatsAppNumber::account(null)) !== null,
                 'min_plugin' => PluginRelease::WEB_CHAT_MIN,
-                'outdated_sites' => Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get()
-                    ->filter(fn (Site $s) => PluginRelease::older($s->getAttribute('plugin_version'), PluginRelease::WEB_CHAT_MIN))
-                    ->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => (string) ($s->getAttribute('name') ?: $s->getAttribute('host')), 'plugin_version' => $s->getAttribute('plugin_version')])
-                    ->values(),
+                'outdated_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::WEB_CHAT_MIN)),
+                'redesign_plugin' => PluginRelease::WEB_CHAT_REDESIGN,
+                'old_chat_sites' => self::chatSites($connected, fn (?string $v) => ! PluginRelease::older($v, PluginRelease::WEB_CHAT_MIN)
+                    && PluginRelease::older($v, PluginRelease::WEB_CHAT_REDESIGN)),
             ],
         ]);
     }
@@ -283,6 +286,27 @@ final class WidgetController
                 'captured_at' => $c->captured_at->toIso8601String(),
             ];
         })->values()]);
+    }
+
+    /**
+     * Los sitios conectados cuyo plugin cumple `$matches` (por su versión), como los lee el editor del chat.
+     *
+     * @param  Collection<int, Site>  $sites
+     * @param  callable(?string): bool  $matches
+     * @return list<array{id: string, name: string, plugin_version: string|null}>
+     */
+    private static function chatSites(Collection $sites, callable $matches): array
+    {
+        $out = [];
+        foreach ($sites as $site) {
+            $version = $site->getAttribute('plugin_version');
+            $version = is_string($version) && $version !== '' ? $version : null;
+            if ($matches($version)) {
+                $out[] = ['id' => $site->publicId(), 'name' => (string) ($site->getAttribute('name') ?: $site->getAttribute('host')), 'plugin_version' => $version];
+            }
+        }
+
+        return $out;
     }
 
     private function transition(ChangeWidgetStatus $status, OnsiteWidget $model, string $to): JsonResponse
