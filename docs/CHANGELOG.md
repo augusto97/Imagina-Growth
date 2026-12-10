@@ -1,5 +1,15 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-10 — Revisión de todos los módulos
+
+Después de rediseñar el chat con tu agente, se revisaron todos los módulos buscando lo mismo: lo que se ve básico, lo
+incompleto y lo que falta para vender más. La lista de trabajo, con prioridad, dónde está y estado, queda en
+[`revision-modulos-2026-12.md`](revision-modulos-2026-12.md): siete patrones que se repiten (el más importante, que el
+perfil, el lead, la cita y «Hoy» no abren el chat de la plataforma), 22 errores para corregir ya (cuatro P0: la bandeja
+solo muestra 30 chats y 50 mensajes, y campañas y automatizaciones se activan con plantillas de WhatsApp que Meta no
+aprobó), la nota de cada módulo, las mejoras por sección y un orden propuesto de la 0.26.1 a la 0.31.0. Queda una
+decisión de precio para el dueño: los planes de entrada no traen al agente.
+
 ## 2026-12-10 — Versión 0.26.0: el chat con tu agente, rediseñado
 
 Se instala con el botón de actualizar. Trae el plugin **0.1.8** (descárgalo desde Sitios e instálalo en el sitio): es el

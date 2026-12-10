@@ -45,6 +45,7 @@ imagina-growth/
 │   ├── competencia-experiencia.md ← la experiencia de la competencia (interfaz, bandeja, primera vez) con recomendaciones por versión
 │   ├── estrategia.md         ← orientación del producto, empaque y hoja de ruta después de la Fase 5
 │   ├── validacion-clientes.md ← guion de entrevistas y pruebas de uso con clientes reales
+│   ├── revision-modulos-2026-12.md ← revisión de todos los módulos: errores y mejoras priorizadas (lista de trabajo)
 │   └── CHANGELOG.md          ← historial de la especificación y cierre de fases
 ├── hub/                      ← app central: Laravel 13 + React (growth.imagina.cloud)
 │   └── CLAUDE.md
