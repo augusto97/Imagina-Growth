@@ -3,6 +3,8 @@
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
+use App\Domain\Strategies\StrategyRegistry;
+use App\Domain\Strategies\Support\StrategyPotential;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
@@ -139,6 +141,40 @@ it('calcula el potencial con los datos reales: carritos, contraentregas y client
         ->and($this->strategyIn($catalog, 'payment_pending')['potential'])->toBeNull()
         // Con contraentregas, el asistente recomienda confirmarlas en lugar del pago pendiente.
         ->and($catalog['recommended'])->toBe(['abandoned_cart', 'cod_confirm', 'second_purchase']);
+});
+
+it('cada potencial dice lo que hace su estrategia: ninguno habla de anuncios fuera de los anuncios (E16)', function () {
+    $this->strategyWorld();
+    $this->travelTo(now()->setDate(2026, 12, 10));
+    $order = fn (string $ref, string $status, bool $paid, $at) => DB::table('orders')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id,
+        'site_id' => $this->site->id, 'external_id' => $ref, 'status' => $status, 'is_paid' => $paid, 'paid_at' => $paid ? $at : null, 'currency' => 'COP',
+        'total' => 100000, 'total_ws' => 100000, 'created_at' => $at, 'updated_at' => now()]);
+    $order('e1', 'completed', true, now()->subDays(5));
+    $order('e2', 'completed', true, now()->subDays(8));
+    $order('p1', 'processing', true, now()->subDays(2));
+    // Clientes: uno que compró por primera vez un diciembre de antes (aniversario), uno de este año y uno con una cita cumplida.
+    $contact = fn (array $row) => tap(strtoupper((string) Str::ulid()), fn (string $id) => DB::table('contacts')->insert(['id' => $id, 'workspace_id' => $this->ws->id,
+        'created_at' => now(), 'updated_at' => now()] + $row));
+    $contact(['orders_count' => 2, 'first_order_at' => '2025-12-03 15:00:00', 'last_order_at' => now()->subDays(5)]);
+    $contact(['orders_count' => 1, 'first_order_at' => '2026-12-02 15:00:00', 'last_order_at' => now()->subDays(8)]);
+    $patient = $contact(['orders_count' => 0]);
+    DB::table('appointments')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => $patient,
+        'service_id' => strtoupper((string) Str::ulid()), 'status' => 'completed', 'starts_at' => now()->subDays(20), 'ends_at' => now()->subDays(20)->addHour(), 'created_at' => now(), 'updated_at' => now()]);
+
+    $potentials = $this->inWs(fn () => app(StrategyPotential::class)->forWorkspace($this->ws));
+    expect($potentials['delivered_orders']['summary'])->toBe('2 pedidos de los últimos 30 días ya se entregaron: pregúntales a tus clientes si llegaron bien.')
+        ->and($potentials['paid_orders']['summary'])->toBe('3 ventas por $300.000 en los últimos 30 días pueden enseñarle a tus anuncios.')
+        ->and($potentials['anniversaries']['summary'])->toBe('1 cliente cumple este mes un año más desde su primera compra.')
+        ->and($potentials['service_customers']['summary'])->toBe('3 clientes ya te compraron o se atendieron contigo: recuérdales su próximo control o mantenimiento.')
+        ->and($potentials['customers']['count'])->toBe(2);
+
+    // Ninguna estrategia que no es de anuncios usa un texto que hable de anuncios.
+    foreach (StrategyRegistry::all() as $definition) {
+        if ($definition->potential !== null && $definition->goal !== 'ads') {
+            expect(trans_choice('strategies.potential.'.$definition->potential, 2, ['count' => 2, 'value' => '$1', 'days' => 30]))
+                ->not->toContain('anuncios', $definition->key);
+        }
+    }
 });
 
 it('el resultado del mes sale de MoneyGenerated: el dinero de su flujo, sus metas y sus mensajes', function () {
