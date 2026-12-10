@@ -41,8 +41,46 @@ final class WidgetSchema
         'web_chat' => ['right', 'left'],
     ];
 
-    /** Chat de la web (0.21.0, docs/diseno/chat-web.md §3.5): largos de sus textos. */
-    public const WEB_CHAT_TEXTS = ['title' => 60, 'subtitle' => 80, 'greeting' => 300, 'placeholder' => 60];
+    /** Chat de la web (0.21.0, docs/diseno/chat-web.md §3.5): largos de sus textos (`launcher_text` desde la 0.26.0). */
+    public const WEB_CHAT_TEXTS = ['title' => 60, 'subtitle' => 80, 'greeting' => 300, 'placeholder' => 60, 'launcher_text' => 30];
+
+    /** Chat de la web (0.26.0, chat-web.md §7): tema del panel, forma del botón y cuándo ofrecer dejar el contacto. */
+    public const WEB_CHAT_MODES = ['light', 'dark', 'auto'];
+
+    public const WEB_CHAT_LAUNCHERS = ['icon', 'label'];
+
+    /** `handoff`: cuando una persona toma el chat o no hay nadie; `early`: después de la primera respuesta; `off`: solo en el menú. */
+    public const WEB_CHAT_CONTACT = ['handoff', 'early', 'off'];
+
+    /** Preguntas sugeridas de la pantalla de inicio: hasta 4, de hasta 60 caracteres. */
+    public const WEB_CHAT_SUGGESTIONS = 4;
+
+    public const WEB_CHAT_SUGGESTION_LENGTH = 60;
+
+    /** Separación de la burbuja con el borde de la pantalla, en px. */
+    public const WEB_CHAT_OFFSET = ['min' => 8, 'max' => 160, 'default' => 20];
+
+    /**
+     * Lo que el chat de la web usa cuando el widget se guardó antes de la 0.26.0 (sin esas llaves): un widget viejo se
+     * ve con el diseño nuevo sin que nadie lo edite. Una lista de sugerencias vacía guardada a propósito se respeta.
+     *
+     * @return array{design: array<string, mixed>, content: array<string, mixed>}
+     */
+    public static function webChatExtras(): array
+    {
+        return [
+            'design' => ['mode' => 'light', 'launcher' => 'icon', 'avatar_url' => null,
+                'offset_bottom' => self::WEB_CHAT_OFFSET['default'], 'offset_side' => self::WEB_CHAT_OFFSET['default']],
+            'content' => ['launcher_text' => __('¿Te ayudamos?'), 'suggestions' => self::webChatSuggestions(),
+                'contact' => 'handoff', 'rating' => true, 'sound' => true],
+        ];
+    }
+
+    /** @return list<string> las preguntas sugeridas de fábrica (sirven a una tienda y a un negocio de servicios) */
+    public static function webChatSuggestions(): array
+    {
+        return [__('¿Qué medios de pago aceptan?'), __('¿Cuáles son sus horarios?'), __('Quiero hablar con una persona')];
+    }
 
     /** @return array<string, mixed> */
     public static function defaults(string $kind, string $brand = ''): array
@@ -135,10 +173,11 @@ final class WidgetSchema
             // Chat con el agente (0.21.0): flotante, siempre visible (sin disparador) y sin formulario: el contacto lo deja
             // en el chat (`/p/{clave}/chat/contact`) con las casillas de consentimiento vigentes.
             'web_chat' => [
-                'design' => ['position' => 'right', 'color' => '#4F46E5'],
+                'design' => ['position' => 'right', 'color' => '#4F46E5'] + self::webChatExtras()['design'],
                 'content' => ['title' => __('Chatea con nosotros'), 'subtitle' => __('Respondemos al instante'), 'greeting' => __('¡Hola! ¿En qué te ayudo?'),
                     'placeholder' => __('Escribe tu mensaje…'), 'whatsapp' => true,
-                    'proactive' => ['enabled' => true, 'delay' => 30, 'page_types' => ['product', 'cart'], 'text' => __('¿Te ayudo a elegir?')]],
+                    'proactive' => ['enabled' => true, 'delay' => 30, 'page_types' => ['product', 'cart'], 'text' => __('¿Te ayudo a elegir?')]]
+                    + self::webChatExtras()['content'],
                 'consent' => ['channels' => [], 'double_opt_in' => false, 'template_id' => null],
                 'coupon' => ['enabled' => false] + $gift,
                 'targeting' => ['trigger' => ['type' => 'immediate', 'value' => null], 'hide_for_subscribers' => false, 'frequency' => ['max_views' => 0, 'cooldown_days' => 0]],

@@ -9,9 +9,12 @@ use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Loyalty\Support\ProgramRules;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Recommendations\Models\OnsiteBanner;
 use App\Domain\Reviews\Models\Review;
+use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Recommendations\Support\CommerceFixtures;
@@ -254,8 +257,11 @@ it('chat de la web (docs/diseno/chat-web.md §4): widgets.json, envío, consulta
     // widgets.json: el chat con su bloque `chat` (§3.5) y el color de la marca en `design`.
     $entry = collect($this->getJson("/p/{$this->key}/widgets.json?page_type=home&path=/")->json('widgets'))->firstWhere('kind', 'web_chat');
     expect($entry['id'])->toBe($chat)->and($entry['slot'])->toBeNull()
-        ->and(contractKeys($entry['design']))->toBe(['accent', 'accent_text', 'bg', 'color', 'display', 'image', 'image_layout', 'layout', 'position', 'text'])
-        ->and($entry['content'])->toHaveKeys(['title', 'subtitle', 'greeting', 'placeholder', 'whatsapp', 'proactive'])
+        ->and(contractKeys($entry['design']))->toBe(['accent', 'accent_text', 'avatar', 'bg', 'color', 'display', 'image', 'image_layout', 'launcher', 'layout', 'mode',
+            'offset_bottom', 'offset_side', 'position', 'text'])
+        ->and($entry['content'])->toHaveKeys(['title', 'subtitle', 'greeting', 'placeholder', 'whatsapp', 'proactive', 'launcher_text', 'suggestions', 'contact', 'rating', 'sound'])
+        ->and($entry['design']['mode'])->toBe('light')->and($entry['design']['launcher'])->toBe('icon')->and($entry['design']['avatar'])->toBeNull()
+        ->and($entry['content']['suggestions'])->toBeArray()->and($entry['content']['contact'])->toBe('handoff')->and($entry['content']['rating'])->toBeTrue()
         ->and(contractKeys($entry['content']['proactive']))->toBe(['delay', 'enabled', 'page_types', 'text'])
         ->and(contractKeys($entry['chat']))->toBe(['agent_name', 'consent', 'privacy_url', 'whatsapp_number'])
         ->and(contractKeys($entry['chat']['consent']))->toBe(['email', 'whatsapp']);
@@ -276,11 +282,12 @@ it('chat de la web (docs/diseno/chat-web.md §4): widgets.json, envío, consulta
 
     // §4.3 consultar.
     $poll = $this->call('GET', "/p/{$this->key}/chat/messages?t={$token}&seen=1", [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co'])->assertOk();
-    expect(contractKeys($poll->json()))->toBe(['agent', 'cursor', 'messages', 'poll_ms', 'status', 'typing'])
+    expect(contractKeys($poll->json()))->toBe(['agent', 'cursor', 'known', 'messages', 'poll_ms', 'rated', 'status', 'typing'])
         ->and(contractKeys($poll->json('messages.0')))->toBe(['at', 'from', 'id', 'name', 'text'])
         ->and(contractKeys($poll->json('agent')))->toBe(['kind', 'name'])
         ->and($poll->json('cursor'))->toBe($sent->json('cursor'))
         ->and($poll->json('status'))->toBe('open')->and($poll->json('typing'))->toBeFalse()->and($poll->json('poll_ms'))->toBeInt()
+        ->and($poll->json('rated'))->toBeFalse()->and($poll->json('known'))->toBeFalse()
         ->and($poll->headers->get('Cache-Control'))->toContain('no-store');
     $this->getJson("/p/{$this->key}/chat/messages?t=basura")->assertStatus(401)->assertExactJson(['error' => 'chat_expired']);
 
@@ -290,6 +297,17 @@ it('chat de la web (docs/diseno/chat-web.md §4): widgets.json, envío, consulta
     expect($ok->json())->toBe(['ok' => true]);
     $bad = contractPost($this, 'chat/contact', ['chat_token' => $token], '181.50.1.10')->assertStatus(422);
     expect(contractKeys($bad->json()))->toBe(['error', 'message', 'ok']);
+
+    // §7.4 calificar (0.26.0): solo con el chat cerrado, de 1 a 5.
+    expect(contractPost($this, 'chat/rating', ['chat_token' => $token, 'score' => 5], '181.50.1.14')->assertStatus(409)->json())->toBe(['ok' => false, 'error' => 'not_closed']);
+    $inbound = Message::query()->withoutGlobalScopes()->findOrFail(PrefixedId::decode(Message::ID_PREFIX, $sent->json('message.id')));
+    $conversation = Conversation::query()->withoutGlobalScopes()->findOrFail($inbound->conversation_id);
+    $conversation->forceFill(['status' => 'closed', 'resolved_at' => now()->subMinute()])->save();
+    expect(contractPost($this, 'chat/rating', ['chat_token' => $token, 'score' => 5], '181.50.1.15')->assertOk()->json())->toBe(['ok' => true]);
+    expect(contractKeys(contractPost($this, 'chat/rating', ['chat_token' => $token, 'score' => 9], '181.50.1.16')->assertStatus(422)->json()))->toBe(['error', 'message', 'ok']);
+    contractPost($this, 'chat/rating', ['chat_token' => 'basura', 'score' => 4], '181.50.1.17')->assertStatus(401)->assertExactJson(['ok' => false, 'error' => 'chat_expired']);
+    $closed = $this->call('GET', "/p/{$this->key}/chat/messages?t={$token}", [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co'])->assertOk();
+    expect($closed->json('status'))->toBe('closed')->and($closed->json('rated'))->toBeTrue()->and($closed->json('known'))->toBeTrue();
 
     // Errores: widget desconocido, cuerpo inválido y token vencido.
     contractPost($this, 'chat/messages', ['aid' => 'aid-chat-000001', 'widget_id' => 'wg_01JD3QG7Y2V8K6N4M5P9R0S1T2', 'client_id' => 'c0a8-0002-chat', 'text' => 'Hola'], '181.50.1.11')

@@ -6,6 +6,7 @@ namespace App\Domain\Onsite\Http;
 
 use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Queries\WebChatStats;
 use App\Domain\Onsite\Actions\ChangeWidgetStatus;
 use App\Domain\Onsite\Actions\CreateWidget;
 use App\Domain\Onsite\Models\OnsiteWidget;
@@ -233,11 +234,15 @@ final class WidgetController
     }
 
     /** GET onsite/widgets/{widget}/stats?days=30 | from=&to= */
-    public function stats(Request $request, string $widget, WidgetStats $stats): JsonResponse
+    public function stats(Request $request, string $widget, WidgetStats $stats, WebChatStats $chat): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
         $model = $this->find($widget);
         [$from, $to] = $this->range($request);
+        if ($model->kind === 'web_chat') {
+            // El chat no tiene vistas ni envíos que sirvan: sus resultados son los chats (chat-web.md §7.6).
+            return response()->json(['chat' => $chat->detail($this->current->get(), $model, $from, $to), 'currency' => $this->current->get()->currency]);
+        }
 
         return response()->json($stats->detail($this->current->get(), $model, $from, $to) + [
             'currency' => $this->current->get()->currency,

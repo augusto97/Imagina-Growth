@@ -18,7 +18,10 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\WebChat\ChatToken;
+use App\Domain\Messaging\WebChat\WebChatAccounts;
 use App\Domain\Messaging\WebChat\WebChatPresence;
+use App\Domain\Onsite\Models\OnsiteWidget;
+use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Sites\Models\Site;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -460,4 +463,197 @@ it('onsite/options avisa los sitios con un plugin anterior a la 0.1.6 y activar 
 it('el sitio desconectado no atiende el chat', function () {
     Site::query()->whereKey($this->site->id)->update(['status' => Site::STATUS_DISCONNECTED]);
     webChatSend($this, 'Hola')->assertNotFound();
+});
+
+/*
+ * 0.26.0 (docs/diseno/chat-web.md §7): el chat rediseñado. Opciones para tocar y tarjetas de producto o carrito en lo que
+ * consulta el navegador, la calificación al cerrar, «ya dejó sus datos», las opciones nuevas del widget y sus resultados.
+ */
+
+it('las opciones van aparte del texto y los enlaces a productos del catálogo salen como tarjeta con el enlace rastreado', function () {
+    $token = webChatSend($this, '¿Tienen la camisa de lino?')->assertCreated()->json('chat_token');
+    $conversation = webChatConversation($this, $token);
+    ($this->in)(function () {
+        foreach ([['p-1', 'Camisa de lino', 'https://tienda.co/producto/camisa-lino/', 'https://tienda.co/img/camisa.jpg', '89000', '120000', '89000', 'instock'],
+            ['p-2', 'Gorra', 'https://tienda.co/producto/gorra/', 'http://tienda.co/img/gorra.jpg', '30000', '30000', null, 'outofstock']] as [$ext, $name, $url, $img, $price, $regular, $sale, $stock]) {
+            DB::table('products')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => $ext,
+                'type' => 'simple', 'name' => $name, 'permalink' => $url, 'image_url' => $img, 'price' => $price, 'regular_price' => $regular, 'sale_price' => $sale,
+                'currency' => 'COP', 'stock_status' => $stock, 'status' => 'publish', 'content_hash' => md5($name), 'created_at' => now(), 'updated_at' => now()]);
+        }
+    });
+    webChatReply($this, $conversation->publicId(), 'Sí, mírala: https://tienda.co/producto/camisa-lino?utm_source=x y la gorra http://tienda.co/producto/gorra');
+    $reply = ($this->in)(fn () => Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')->latest('id')->firstOrFail());
+    ($this->in)(fn () => Message::query()->create([
+        'workspace_id' => $this->ws->id, 'contact_id' => $conversation->contact_id, 'channel_account_id' => $conversation->channel_account_id, 'conversation_id' => $conversation->id,
+        'channel' => 'web', 'provider' => 'web', 'direction' => 'out', 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'sent', 'sent_at' => now(),
+        'payload' => ['type' => 'text', 'text' => "¿Qué talla prefieres?\n\n1. S\n2. M\n\nResponde con el número de tu opción (1 a 2).",
+            'options' => [['n' => 1, 'id' => 'size:s', 'title' => 'S'], ['n' => 2, 'id' => 'size:m', 'title' => 'M']]],
+    ]));
+
+    $messages = webChatPoll($this, $token)->assertOk()->json('messages');
+    $withCards = collect($messages)->firstWhere('id', $reply->publicId());
+    $cards = $withCards['cards'];
+    expect($cards)->toHaveCount(2)
+        ->and($cards[0])->toMatchArray(['kind' => 'product', 'title' => 'Camisa de lino', 'image' => 'https://tienda.co/img/camisa.jpg', 'price' => '89000.00',
+            'regular_price' => '120000.00', 'currency' => 'COP'])
+        ->and($cards[0]['url'])->toContain('/c/')->and($withCards['text'])->toContain($cards[0]['url'])
+        ->and($cards[1])->toMatchArray(['kind' => 'product', 'title' => 'Gorra', 'out_of_stock' => true])
+        ->and($cards[1])->not->toHaveKey('image')->and($cards[1])->not->toHaveKey('regular_price')
+        ->and($messages[0])->not->toHaveKey('cards')->not->toHaveKey('options');
+    $asked = end($messages);
+    expect($asked['text'])->toBe('¿Qué talla prefieres?')->and($asked['options'])->toBe([['n' => 1, 'title' => 'S'], ['n' => 2, 'title' => 'M']]);
+
+    // Tocar una opción manda su título: el hub la reconoce como la respuesta del número.
+    $tap = webChatSend($this, 'M', ['chat_token' => $token])->assertCreated();
+    $chosen = ($this->in)(fn () => Message::query()->whereKey(substr($tap->json('message.id'), 4))->firstOrFail());
+    expect(($chosen->payload ?? [])['button_payload'] ?? null)->toBe('size:m');
+});
+
+it('el enlace para comprar o pagar sale como tarjeta de carrito', function () {
+    $token = webChatSend($this, 'Quiero comprar')->assertCreated()->json('chat_token');
+    $conversation = webChatConversation($this, $token);
+    ($this->in)(fn () => Message::query()->create([
+        'workspace_id' => $this->ws->id, 'contact_id' => $conversation->contact_id, 'channel_account_id' => $conversation->channel_account_id, 'conversation_id' => $conversation->id,
+        'channel' => 'web', 'provider' => 'web', 'direction' => 'out', 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'sent', 'sent_at' => now(),
+        'payload' => ['type' => 'text', 'text' => 'Tu carrito: https://tienda.co/?igr_cart=abc123', 'sell' => ['kind' => 'cart', 'cart_id' => 'x']],
+    ]));
+    $last = collect(webChatPoll($this, $token)->assertOk()->json('messages'))->last();
+    expect($last['cards'])->toBe([['kind' => 'cart', 'url' => 'https://tienda.co/?igr_cart=abc123']]);
+});
+
+it('calificar: solo con el chat cerrado, de 1 a 5, una por cierre; queda en la bandeja y en los resultados', function () {
+    $token = webChatSend($this, 'Gracias por todo')->assertCreated()->json('chat_token');
+    $conversation = webChatConversation($this, $token);
+    webChatPost($this, 'chat/rating', ['chat_token' => $token, 'score' => 5])->assertStatus(409)->assertJsonPath('error', 'not_closed');
+
+    $this->actingAs($this->owner)->patchJson("{$this->api}/inbox/conversations/{$conversation->publicId()}", ['status' => 'closed'])->assertOk();
+    expect(webChatPoll($this, $token)->json('rated'))->toBeFalse();
+    foreach ([0, 6, '5', null, 4.5] as $bad) {
+        webChatPost($this, 'chat/rating', ['chat_token' => $token, 'score' => $bad])->assertStatus(422)->assertJsonPath('message', 'Elige una calificación de 1 a 5.');
+    }
+    webChatPost($this, 'chat/rating', ['chat_token' => $token, 'score' => 2])->assertOk()->assertExactJson(['ok' => true]);
+    webChatPost($this, 'chat/rating', ['chat_token' => $token, 'score' => 4])->assertOk();
+    $events = fn () => ($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $conversation->id)->where('kind', 'visitor_rating')->get());
+    expect($events())->toHaveCount(1)->and($events()->first()->data)->toBe(['score' => 4])->and($events()->first()->actor)->toBe('contact')
+        ->and(webChatPoll($this, $token)->json('rated'))->toBeTrue()
+        ->and($conversation->refresh()->status)->toBe('closed');
+
+    // Vuelve a escribir: la conversación se reabre y el próximo cierre se puede calificar otra vez.
+    webChatSend($this, 'Una pregunta más', ['chat_token' => $token])->assertCreated();
+    $this->travel(1)->minutes();
+    $this->actingAs($this->owner)->patchJson("{$this->api}/inbox/conversations/{$conversation->publicId()}", ['status' => 'closed'])->assertOk();
+    expect(webChatPoll($this, $token)->json('rated'))->toBeFalse();
+    webChatPost($this, 'chat/rating', ['chat_token' => $token, 'score' => 5])->assertOk();
+    expect($events())->toHaveCount(2);
+
+    $history = $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$conversation->publicId()}")->assertOk()->getContent();
+    expect($history)->toContain('visitor_rating');
+});
+
+it('known: ya dejó cómo seguir la conversación (el contacto tiene correo o WhatsApp, o lo escribió en este chat)', function () {
+    $token = webChatSend($this, 'Hola')->assertCreated()->json('chat_token');
+    expect(webChatPoll($this, $token)->json('known'))->toBeFalse();
+    webChatPost($this, 'chat/contact', ['chat_token' => $token, 'aid' => 'aid-visita-0001', 'phone' => '300 111 2233', 'consents' => ['whatsapp' => false]])->assertOk();
+    expect(webChatPoll($this, $token)->json('known'))->toBeTrue();
+
+    // Un cliente con sesión en el sitio ya es conocido desde el primer mensaje.
+    ($this->in)(function () {
+        $ana = Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Ana', 'email' => 'ana@correo.co', 'email_bidx' => BlindIndex::email($this->ws->id, 'ana@correo.co')]);
+        ContactIdentity::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $ana->id, 'type' => 'customer_ref', 'value' => $this->site->id.':wc:88', 'site_id' => $this->site->id]);
+    });
+    $userToken = SiteToken::sign($this->secret, ['ref' => 'wc:88', 'site' => $this->site->publicId(), 'exp' => time() + 3600]);
+    $other = webChatSend($this, 'Hola, soy Ana', ['aid' => 'aid-ana-00000001', 'user_token' => $userToken], '181.50.9.1')->assertCreated()->json('chat_token');
+    expect(webChatPoll($this, $other, [], '181.50.9.1')->json('known'))->toBeTrue();
+});
+
+it('las opciones nuevas del widget se validan y un chat de antes recibe las de fábrica', function () {
+    $design = ['color' => '#0F766E', 'position' => 'left', 'mode' => 'dark', 'launcher' => 'label', 'avatar_url' => 'https://tienda.co/ana.jpg', 'offset_bottom' => 90, 'offset_side' => 12];
+    $content = ['title' => 'Hablemos', 'subtitle' => 'Respondemos al instante', 'greeting' => '¡Hola!', 'placeholder' => 'Escribe…', 'whatsapp' => false,
+        'launcher_text' => '¿Dudas?', 'suggestions' => ['¿Hacen envíos?', '  ', '¿HACEN ENVÍOS?', '¿Tienen garantía?'], 'contact' => 'early', 'rating' => false, 'sound' => false,
+        'proactive' => ['enabled' => false, 'delay' => 20, 'page_types' => ['product'], 'text' => '¿Te ayudo?']];
+    $patch = fn (array $d, array $c) => $this->actingAs($this->owner)->patchJson("{$this->api}/onsite/widgets/{$this->widget}", ['variants' => [['design' => $d, 'content' => $c]]]);
+    $ok = $patch($design, $content)->assertOk();
+    expect($ok->json('variants.0.design.mode'))->toBe('dark')->and($ok->json('variants.0.content.suggestions'))->toBe(['¿Hacen envíos?', '¿Tienen garantía?'])
+        ->and($ok->json('variants.0.content.contact'))->toBe('early')->and($ok->json('variants.0.content.rating'))->toBeFalse();
+    $entry = collect($this->getJson("/p/{$this->key}/widgets.json?page_type=home&path=/")->json('widgets'))->firstWhere('kind', 'web_chat');
+    expect($entry['design'])->toMatchArray(['mode' => 'dark', 'launcher' => 'label', 'avatar' => 'https://tienda.co/ana.jpg', 'offset_bottom' => 90, 'offset_side' => 12])
+        ->and($entry['content'])->toMatchArray(['launcher_text' => '¿Dudas?', 'contact' => 'early', 'sound' => false]);
+
+    // La foto sin https es un error claro; lo demás se recorta o vuelve a lo de fábrica, como en los otros widgets.
+    $patch(['avatar_url' => 'http://tienda.co/a.jpg'] + $design, $content)->assertStatus(422)->assertJsonValidationErrors(['design.avatar_url']);
+    $fixed = $patch(['mode' => 'neon', 'launcher' => 'grande', 'offset_bottom' => 400, 'offset_side' => -3] + $design,
+        ['contact' => 'siempre', 'suggestions' => ['1', '2', '3', '4', '5', str_repeat('a', 70)]] + $content)->assertOk();
+    expect($fixed->json('variants.0.design'))->toMatchArray(['mode' => 'light', 'launcher' => 'icon', 'offset_bottom' => 160, 'offset_side' => 8])
+        ->and($fixed->json('variants.0.content.contact'))->toBe('handoff')
+        ->and($fixed->json('variants.0.content.suggestions'))->toBe(['1', '2', '3', '4']);
+    expect($patch($design, ['suggestions' => [str_repeat('a', 70)]] + $content)->assertOk()->json('variants.0.content.suggestions.0'))->toHaveLength(60);
+
+    // Un widget guardado antes de la 0.26.0 (sin las llaves nuevas) sale con lo de fábrica.
+    ($this->in)(function () {
+        $widget = OnsiteWidget::query()->whereKey(substr($this->widget, 3))->firstOrFail();
+        $old = fn (array $content) => array_diff_key($content, array_flip(['suggestions', 'contact', 'rating', 'sound', 'launcher_text']));
+        $design = array_intersect_key((array) $widget->design, array_flip(['color', 'position']));
+        $variants = array_map(fn (array $v) => ['design' => $design, 'content' => $old((array) $v['content'])] + $v, (array) $widget->variants);
+        $widget->forceFill(['content' => $old((array) $widget->content), 'design' => $design, 'variants' => $variants])->save();
+    });
+    WidgetsCache::bump($this->ws->id);
+    $old = collect($this->getJson("/p/{$this->key}/widgets.json?page_type=home&path=/")->json('widgets'))->firstWhere('kind', 'web_chat');
+    expect($old['design'])->toMatchArray(['mode' => 'light', 'launcher' => 'icon', 'avatar' => null, 'offset_bottom' => 20, 'offset_side' => 20])
+        ->and($old['content'])->toMatchArray(['contact' => 'handoff', 'rating' => true, 'sound' => true])
+        ->and($old['content']['suggestions'])->toHaveCount(3);
+});
+
+it('resultados del chat: chats, solo la IA, con el equipo, traspasos, datos, calificaciones y ventas, sin mezclar espacios de trabajo', function () {
+    // Tres chats: uno lo atiende el equipo y deja sus datos; otro se pasa a una persona; otro solo la IA y califica.
+    $team = webChatSend($this, 'Hola, ¿hacen envíos?', [], '181.50.3.1')->assertCreated()->json('chat_token');
+    $teamConv = webChatConversation($this, $team);
+    webChatReply($this, $teamConv->publicId(), 'Sí, a todo el país.');
+    webChatPost($this, 'chat/contact', ['chat_token' => $team, 'aid' => 'aid-visita-0001', 'email' => 'luis@correo.co', 'consents' => ['email' => true]], '181.50.3.2')->assertOk();
+
+    $handed = webChatSend($this, 'Quiero hablar con alguien', ['aid' => 'aid-visita-0002'], '181.50.3.3')->assertCreated()->json('chat_token');
+    $handedConv = webChatConversation($this, $handed);
+    ($this->in)(fn () => ConversationEvent::record($this->ws->id, $handedConv->id, 'handoff', 'ai', ['reason' => 'asked_human']));
+
+    $ai = webChatSend($this, '¿Tienen garantía?', ['aid' => 'aid-visita-0003'], '181.50.3.4')->assertCreated()->json('chat_token');
+    $aiConv = webChatConversation($this, $ai);
+    $aiReply = ($this->in)(fn () => Message::query()->create([
+        'workspace_id' => $this->ws->id, 'contact_id' => $aiConv->contact_id, 'channel_account_id' => $aiConv->channel_account_id, 'conversation_id' => $aiConv->id,
+        'channel' => 'web', 'provider' => 'web', 'direction' => 'out', 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'sent', 'sent_at' => now(),
+        'payload' => ['type' => 'text', 'text' => 'Sí, de un año.'],
+    ]));
+    ($this->in)(fn () => ConversationEvent::record($this->ws->id, $aiConv->id, 'message', 'ai', ['message' => $aiReply->publicId(), 'type' => 'text']));
+    $this->actingAs($this->owner)->patchJson("{$this->api}/inbox/conversations/{$aiConv->publicId()}", ['status' => 'closed'])->assertOk();
+    webChatPost($this, 'chat/rating', ['chat_token' => $ai, 'score' => 5], '181.50.3.5')->assertOk();
+    $this->actingAs($this->owner)->patchJson("{$this->api}/inbox/conversations/{$teamConv->publicId()}", ['status' => 'closed'])->assertOk();
+    webChatPost($this, 'chat/rating', ['chat_token' => $team, 'score' => 3], '181.50.3.6')->assertOk();
+
+    // Un pedido pagado por el mensaje de la IA y otro que no viene del chat.
+    foreach ([[$aiReply->id, '150000'], [null, '99000']] as [$message, $total]) {
+        DB::table('orders')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => (string) Str::uuid(),
+            'contact_id' => $aiConv->contact_id, 'status' => 'processing', 'is_paid' => true, 'paid_at' => now(), 'currency' => 'COP', 'total' => $total, 'total_ws' => $total,
+            'attributed_message_id' => $message, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    // Otro espacio de trabajo con su propio chat no se cuenta.
+    $otherOwner = $this->userWith2fa();
+    $otherWs = $this->workspaceFor($otherOwner, 'Ferretería Dos');
+    [$otherSite] = $this->connectedSite($otherWs, 'dos.co');
+    app(CurrentWorkspace::class)->run($otherWs, function () use ($otherWs, $otherSite) {
+        $account = WebChatAccounts::forSite($otherSite);
+        $someone = Contact::query()->create(['workspace_id' => $otherWs->id, 'first_name' => 'Otra']);
+        $conv = Conversation::query()->create(['workspace_id' => $otherWs->id, 'contact_id' => $someone->id, 'channel_account_id' => $account->id, 'status' => 'open']);
+        Message::query()->create(['workspace_id' => $otherWs->id, 'contact_id' => $someone->id, 'channel_account_id' => $account->id, 'conversation_id' => $conv->id, 'channel' => 'web', 'provider' => 'web',
+            'direction' => 'in', 'kind' => 'service', 'source_type' => 'inbound', 'status' => 'received', 'payload' => ['type' => 'text', 'text' => 'Hola']]);
+    });
+
+    $stats = $this->actingAs($this->owner)->getJson("{$this->api}/onsite/widgets/{$this->widget}/stats?days=7")->assertOk();
+    expect($stats->json('chat.totals'))->toMatchArray([
+        'chats' => 3, 'ai_only' => 1, 'with_team' => 1, 'handoffs' => 1, 'contacts' => 1,
+        'ratings' => 2, 'rating_avg' => 4, 'rating_happy' => 0.5, 'orders' => 1, 'revenue' => '150000.00',
+    ])->and($stats->json('chat.daily'))->toHaveCount(7)->and(array_sum(array_column($stats->json('chat.daily'), 'chats')))->toBe(3)
+        ->and($stats->json('currency'))->toBe('COP')->and($stats->json())->not->toHaveKey('totals');
+
+    // Un popup sigue con sus resultados de siempre.
+    $popup = $this->actingAs($this->owner)->postJson("{$this->api}/onsite/widgets", ['name' => 'Popup', 'kind' => 'popup'])->assertCreated()->json('id');
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/onsite/widgets/{$popup}/stats")->assertOk()->json())->toHaveKey('totals')->not->toHaveKey('chat');
 });

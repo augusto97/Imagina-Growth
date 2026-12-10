@@ -19,6 +19,8 @@
  * `POST …/chat/contact`) con las mismas formas que el hub, una respuesta de prueba del agente (`chat.reply` en `/_config`;
  * `null` la apaga) y `POST /_chat/reply {text, name}` para que «una persona» responda la última conversación. Como el hub,
  * `widgets.json` no trae `web_chat` si el sitio informó un plugin anterior a 0.1.6.
+ * 0.26.0 (chat-web.md §7): `POST /_chat/reply` acepta `options` ([{n, title}]), `cards` y `close: true` (cierra la
+ * conversación); la consulta trae `rated` y `known`, y `POST …/chat/rating {chat_token, score}` responde como el hub.
  * Guarda agregados en `$MOCK_HUB_DATA/state.json` para que las pruebas los inspeccionen (`GET /_state`).
  * Como el hub, anuncia las versiones de la firma (`signature`, por defecto v1 y v2) y firma `coupon.create` en v2 si
  * el plugin es 0.1.4 o más nuevo. `/_state` cuenta las firmas por versión (`signature_versions`).
@@ -739,11 +741,12 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/quotes/(qc_[0-9A-Za-z]{26})(/esti
 
 // Chat de la web (docs/diseno/chat-web.md §4): la conversación vive en el estado con su token; solo ese token la lee.
 $chat_msg = static function ( array $m ): array {
-	return array( 'id' => $m['id'], 'from' => $m['from'], 'name' => $m['name'], 'text' => $m['text'], 'at' => $m['at'] );
+	return array( 'id' => $m['id'], 'from' => $m['from'], 'name' => $m['name'], 'text' => $m['text'], 'at' => $m['at'] )
+		+ array_filter( array( 'options' => $m['options'] ?? array(), 'cards' => $m['cards'] ?? array() ) );
 };
-$chat_add = static function ( string $token, string $from, ?string $name, string $text, ?string $client_id = null ) use ( &$state ): array {
+$chat_add = static function ( string $token, string $from, ?string $name, string $text, ?string $client_id = null, array $extra = array() ) use ( &$state ): array {
 	++$state['chat_seq'];
-	$msg = array( 'id' => sprintf( 'msg_%026d', $state['chat_seq'] ), 'from' => $from, 'name' => $name, 'text' => $text, 'at' => gmdate( 'Y-m-d\TH:i:s\Z' ), 'client_id' => $client_id );
+	$msg = array( 'id' => sprintf( 'msg_%026d', $state['chat_seq'] ), 'from' => $from, 'name' => $name, 'text' => $text, 'at' => gmdate( 'Y-m-d\TH:i:s\Z' ), 'client_id' => $client_id ) + $extra;
 	$state['chats'][ $token ]['messages'][] = $msg;
 	return $msg;
 };
@@ -756,10 +759,15 @@ if ( 'POST' === $method && '/_chat/reply' === $path ) {
 	}
 	$name                              = (string) ( $req['name'] ?? 'Carlos' );
 	$state['chats'][ $token ]['agent'] = array( 'name' => $name, 'kind' => 'person' );
-	$respond( 200, $chat_msg( $chat_add( (string) $token, 'person', $name, (string) ( $req['text'] ?? 'Hola, te atiende una persona del equipo.' ) ) ) );
+	if ( ! empty( $req['close'] ) ) {
+		$state['chats'][ $token ]['status'] = 'closed';
+		$state['chats'][ $token ]['rated']  = false;
+	}
+	$extra = array_filter( array( 'options' => (array) ( $req['options'] ?? array() ), 'cards' => (array) ( $req['cards'] ?? array() ) ) );
+	$respond( 200, $chat_msg( $chat_add( (string) $token, 'person', $name, (string) ( $req['text'] ?? 'Hola, te atiende una persona del equipo.' ), null, $extra ) ) );
 }
 
-if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/chat/(messages|contact)$#', (string) $path, $m ) ) {
+if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/chat/(messages|contact|rating)$#', (string) $path, $m ) ) {
 	if ( ! $pk_ok( $m[1] ) ) {
 		$respond( 404, array( 'error' => 'unknown_key' ) );
 	}
@@ -779,6 +787,21 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/chat/(messages|contact)$#', (stri
 			$respond( 422, array( 'ok' => false, 'message' => 'Escribe tu WhatsApp o tu correo.', 'errors' => array( 'phone' => array( 'Escribe tu WhatsApp o tu correo.' ) ) ) );
 		}
 		$state['chats'][ (string) $token ]['contacts'][] = array( 'name' => $req['name'] ?? null, 'email' => '' !== $email, 'phone' => '' !== $phone, 'consents' => $req['consents'] ?? array() );
+		$respond( 200, array( 'ok' => true ) );
+	}
+	if ( 'rating' === $m[2] && 'POST' === $method ) {
+		if ( null === $token ) {
+			$respond( 401, array( 'ok' => false, 'error' => 'chat_expired' ) );
+		}
+		$score = $req['score'] ?? null;
+		if ( ! is_int( $score ) || $score < 1 || $score > 5 ) {
+			$respond( 422, array( 'ok' => false, 'error' => 'invalid_request', 'message' => 'Elige una calificación de 1 a 5.' ) );
+		}
+		if ( 'closed' !== ( $state['chats'][ (string) $token ]['status'] ?? 'open' ) ) {
+			$respond( 409, array( 'ok' => false, 'error' => 'not_closed' ) );
+		}
+		$state['chats'][ (string) $token ]['rated']    = true;
+		$state['chats'][ (string) $token ]['scores'][] = $score;
 		$respond( 200, array( 'ok' => true ) );
 	}
 	if ( 'POST' === $method ) {
@@ -806,6 +829,7 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/chat/(messages|contact)$#', (stri
 			}
 		}
 		$state['chats'][ $token ]['pages'][] = $req['page'] ?? null;
+		$state['chats'][ $token ]['status']  = 'open';
 		$msg                                 = $chat_add( $token, 'visitor', null, $text, (string) $req['client_id'] );
 		$reply                               = array_key_exists( 'reply', (array) ( $state['overrides']['chat'] ?? array() ) ) ? $state['overrides']['chat']['reply'] : '¡Hola! Soy la respuesta de prueba del agente: *te ayudo con eso*.';
 		if ( is_string( $reply ) && 'person' !== $state['chats'][ $token ]['agent']['kind'] ) {
@@ -828,9 +852,11 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/chat/(messages|contact)$#', (stri
 				'messages' => array_map( $chat_msg, $list ),
 				'cursor'   => array() !== $list ? end( $list )['id'] : ( '' !== $after ? $after : null ),
 				'typing'   => false,
-				'status'   => 'open',
+				'status'   => $state['chats'][ (string) $token ]['status'] ?? 'open',
 				'agent'    => $state['chats'][ (string) $token ]['agent'],
 				'poll_ms'  => $wait ? 2000 : ( '1' === (string) ( $_GET['seen'] ?? '' ) ? 8000 : 30000 ),
+				'rated'    => (bool) ( $state['chats'][ (string) $token ]['rated'] ?? false ),
+				'known'    => array() !== ( $state['chats'][ (string) $token ]['contacts'] ?? array() ),
 			)
 		);
 	}

@@ -162,7 +162,62 @@ final class WebChat
             'status' => $conversation->status === 'closed' ? 'closed' : 'open',
             'agent' => $agent,
             'poll_ms' => $waiting ? self::POLL_WAITING : ($seen ? self::POLL_OPEN : self::POLL_CLOSED),
+            // 0.26.0 (§7.4): si ya calificó este cierre y si ya dejó cómo seguir la conversación (no se le vuelve a pedir).
+            'rated' => $conversation->status === 'closed' && self::rated($conversation),
+            'known' => self::known($conversation),
         ];
+    }
+
+    /**
+     * POST /p/{clave}/chat/rating (0.26.0, §7.4): «¿Cómo te atendimos?» de 1 a 5 al cerrar el chat. Una por cierre: la
+     * segunda del mismo cierre cambia la primera. Queda como evento de la conversación (la bandeja lo muestra) y cuenta en
+     * los resultados del chat; no reabre la conversación ni despierta a la IA.
+     *
+     * @param  array<string, mixed>  $body
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    public function rate(Workspace $workspace, Conversation $conversation, array $body): array
+    {
+        $score = $body['score'] ?? null;
+        if (! is_int($score) || $score < 1 || $score > 5) {
+            return [422, ['ok' => false, 'error' => 'invalid_request', 'message' => __('Elige una calificación de 1 a 5.')]];
+        }
+        if ($conversation->status !== 'closed') {
+            return [409, ['ok' => false, 'error' => 'not_closed']];
+        }
+        $previous = self::ratingEvent($conversation);
+        if ($previous !== null) {
+            $previous->forceFill(['data' => ['score' => $score]])->save();
+        } else {
+            ConversationEvent::record($workspace->id, $conversation->id, 'visitor_rating', 'contact', ['score' => $score]);
+        }
+        event(new InboxUpdated($workspace->id, $conversation->publicId(), 'rating', $conversation->assignee_id));
+
+        return [200, ['ok' => true]];
+    }
+
+    /** ¿Ya calificó desde el último cierre? */
+    private static function rated(Conversation $conversation): bool
+    {
+        return self::ratingEvent($conversation) !== null;
+    }
+
+    private static function ratingEvent(Conversation $conversation): ?ConversationEvent
+    {
+        $closedAt = $conversation->resolved_at;
+
+        return ConversationEvent::query()->where('conversation_id', $conversation->id)->where('kind', 'visitor_rating')
+            ->when($closedAt !== null, fn ($q) => $q->where('created_at', '>=', $closedAt))->latest('id')->first();
+    }
+
+    /**
+     * ¿Ya dejó cómo seguir la conversación? El contacto tiene correo o teléfono, o lo escribió en este chat (aunque el dato
+     * quedara en otro contacto, §4.4). Entonces no se le vuelve a ofrecer.
+     */
+    private static function known(Conversation $conversation): bool
+    {
+        return Contact::query()->whereKey($conversation->contact_id)->where(fn ($q) => $q->whereNotNull('email_bidx')->orWhereNotNull('phone_bidx'))->exists()
+            || ConversationEvent::query()->where('conversation_id', $conversation->id)->where('kind', 'contact_details')->exists();
     }
 
     /**
@@ -416,6 +471,7 @@ final class WebChat
         $userIds = array_values(array_unique(array_filter($authors, fn ($a) => ! in_array($a, ['ai', 'system'], true) && strlen((string) $a) === 26)));
         $names = $userIds === [] ? [] : User::query()->whereIn('id', $userIds)->pluck('name', 'id')->map(fn ($n) => self::firstName((string) $n))->all();
         $agentName = $agent['kind'] === 'ai' ? $agent['name'] : null;
+        $cards = WebChatRich::cards((string) $conversation->workspace_id, $messages);
         $out = [];
         foreach ($messages as $m) {
             $payload = (array) ($m->payload ?? []);
@@ -425,13 +481,17 @@ final class WebChat
             }
             $author = $authors[$m->publicId()] ?? null;
             $person = $m->direction === 'out' && is_string($author) && isset($names[$author]) && $names[$author] !== '';
-            $out[] = [
+            // 0.26.0 (§7.3): las opciones para tocar van aparte del texto, y los productos y el carrito como tarjetas.
+            [$text, $options] = $m->direction === 'out' ? WebChatRich::options($payload, $text) : [$text, []];
+            $out[] = array_filter([
                 'id' => $m->publicId(),
                 'from' => $m->direction === 'in' ? 'visitor' : ($person ? 'person' : 'agent'),
                 'name' => $m->direction === 'in' ? null : ($person ? $names[(string) $author] : ($agentName ?? self::agentName(Workspace::query()->findOrFail($conversation->workspace_id)))),
                 'text' => $text,
                 'at' => ($m->sent_at ?? $m->created_at)?->toIso8601String(),
-            ];
+                'options' => $options !== [] ? $options : null,
+                'cards' => $cards[$m->id] ?? null,
+            ], fn ($v, $k) => $v !== null || in_array($k, ['name', 'at'], true), ARRAY_FILTER_USE_BOTH);
         }
 
         return $out;

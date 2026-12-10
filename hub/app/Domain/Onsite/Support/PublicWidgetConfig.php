@@ -153,13 +153,18 @@ final class PublicWidgetConfig
     public static function design(OnsiteWidget $widget, array $design): array
     {
         if ($widget->kind === 'web_chat') {
-            // Chat de la web: un color de marca (`color`, también como `accent`) y el lado de la burbuja.
+            // Chat de la web: un color de marca (`color`, también como `accent`) y el lado de la burbuja; desde la 0.26.0
+            // el tema del panel (`mode`), la forma del botón, la foto del agente y la separación del borde (chat-web.md §7).
             $color = (string) ($design['color'] ?? '#4F46E5');
+            $extras = $design + WidgetSchema::webChatExtras()['design'];
 
             return [
                 'layout' => null, 'position' => (string) ($design['position'] ?? 'right'), 'display' => null,
                 'bg' => '#FFFFFF', 'text' => '#111827', 'accent' => $color, 'accent_text' => '#FFFFFF',
                 'image' => null, 'image_layout' => 'text_only', 'color' => $color,
+                'mode' => (string) $extras['mode'], 'launcher' => (string) $extras['launcher'],
+                'avatar' => is_string($extras['avatar_url']) && $extras['avatar_url'] !== '' ? $extras['avatar_url'] : null,
+                'offset_bottom' => (int) $extras['offset_bottom'], 'offset_side' => (int) $extras['offset_side'],
             ];
         }
         $theme = (array) ($design['theme'] ?? []);
@@ -287,6 +292,10 @@ final class PublicWidgetConfig
         if ($widget->kind === 'spin_wheel') {
             // Solo las etiquetas: las probabilidades y los cupones quedan en el hub.
             $content['slices'] = array_map(fn (array $p) => ['key' => (string) $p['key'], 'label' => (string) $p['label']], (array) ($widget->coupon_config['prizes'] ?? []));
+        }
+        if ($widget->kind === 'web_chat') {
+            // Un chat guardado antes de la 0.26.0 se ve con lo nuevo de fábrica (chat-web.md §7).
+            $content += WidgetSchema::webChatExtras()['content'];
         }
         unset($content['wa'], $content['step2']);
 

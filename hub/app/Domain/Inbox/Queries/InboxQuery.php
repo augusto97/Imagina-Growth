@@ -388,14 +388,14 @@ final class InboxQuery
     private function events(Conversation $c): array
     {
         // Ordenar el chat (0.24.0): las etiquetas y los datos del contacto solo cuando los puso la IA (lo de una persona
-        // ya se ve en su lugar).
+        // ya se ve en su lugar). La calificación del chat de la web (0.26.0, chat-web.md §7.4) va con su puntaje.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed'])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating'])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->orderByDesc('id')->limit(60)->get()->reverse()->values();
         $people = [];
         foreach ($rows as $e) {
-            if (! in_array($e->actor, ['ai', 'system', BusinessAppMessages::ACTOR], true)) {
+            if (! in_array($e->actor, ['ai', 'system', 'contact', BusinessAppMessages::ACTOR], true)) {
                 $people[] = $e->actor;
             }
             $user = PrefixedId::decode(User::ID_PREFIX, (string) ($e->data['user'] ?? ''));
@@ -417,6 +417,7 @@ final class InboxQuery
                     'ai' => ['kind' => 'ai', 'name' => null],
                     'system' => ['kind' => 'system', 'name' => null],
                     BusinessAppMessages::ACTOR => ['kind' => 'phone', 'name' => null],
+                    'contact' => ['kind' => 'contact', 'name' => null],
                     default => ['kind' => 'user', 'name' => $names[$e->actor] ?? null],
                 },
                 'data' => array_filter([
@@ -435,6 +436,7 @@ final class InboxQuery
                     // 0.24.0: `label {added}` y `contact_field {labels}` de la IA, en una línea cada uno.
                     'labels' => $e->kind === 'label' && ($data['added'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['added'])) : null,
                     'fields' => $e->kind === 'contact_field' && ($data['labels'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['labels'])) : null,
+                    'score' => $e->kind === 'visitor_rating' && is_int($data['score'] ?? null) ? $data['score'] : null,
                 ], fn ($v) => $v !== null),
             ];
         })->all());

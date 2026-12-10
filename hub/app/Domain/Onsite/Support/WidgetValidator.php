@@ -263,10 +263,21 @@ final class WidgetValidator
     {
         if ($kind === 'web_chat') {
             $color = $d['color'] ?? null;
+            $extras = WidgetSchema::webChatExtras()['design'];
+            $avatar = $d['avatar_url'] ?? null;
+            $offset = fn (mixed $v): int => max(WidgetSchema::WEB_CHAT_OFFSET['min'], min(WidgetSchema::WEB_CHAT_OFFSET['max'], is_numeric($v) ? (int) $v : WidgetSchema::WEB_CHAT_OFFSET['default']));
+            if (is_string($avatar) && $avatar !== '' && preg_match('#^https://#i', $avatar) !== 1) {
+                $this->error('design.avatar_url', __('La foto del agente debe ser un enlace que empiece por https://.'));
+            }
 
             return [
                 'position' => in_array($d['position'] ?? null, WidgetSchema::POSITIONS['web_chat'], true) ? $d['position'] : 'right',
                 'color' => is_string($color) && preg_match('/^#[0-9A-Fa-f]{6}$/', $color) === 1 ? strtoupper($color) : '#4F46E5',
+                'mode' => in_array($d['mode'] ?? null, WidgetSchema::WEB_CHAT_MODES, true) ? $d['mode'] : $extras['mode'],
+                'launcher' => in_array($d['launcher'] ?? null, WidgetSchema::WEB_CHAT_LAUNCHERS, true) ? $d['launcher'] : $extras['launcher'],
+                'avatar_url' => is_string($avatar) && preg_match('#^https://#i', $avatar) === 1 ? mb_substr($avatar, 0, 1000) : null,
+                'offset_bottom' => $offset($d['offset_bottom'] ?? null),
+                'offset_side' => $offset($d['offset_side'] ?? null),
             ];
         }
         $positions = WidgetSchema::POSITIONS[$kind] ?? WidgetSchema::POSITIONS['popup'];
@@ -356,6 +367,18 @@ final class WidgetValidator
         }
         $p = is_array($c['proactive'] ?? null) ? $c['proactive'] : [];
         $out['whatsapp'] = (bool) ($c['whatsapp'] ?? false);
+        // 0.26.0 (chat-web.md §7): preguntas sugeridas, cuándo ofrecer dejar el contacto, calificación y sonido.
+        $suggestions = [];
+        foreach ((array) ($c['suggestions'] ?? []) as $q) {
+            $q = is_string($q) ? $this->text($q, WidgetSchema::WEB_CHAT_SUGGESTION_LENGTH) : '';
+            if ($q !== '' && ! in_array(mb_strtolower($q), array_map('mb_strtolower', $suggestions), true)) {
+                $suggestions[] = $q;
+            }
+        }
+        $out['suggestions'] = array_slice($suggestions, 0, WidgetSchema::WEB_CHAT_SUGGESTIONS);
+        $out['contact'] = in_array($c['contact'] ?? null, WidgetSchema::WEB_CHAT_CONTACT, true) ? $c['contact'] : 'handoff';
+        $out['rating'] = (bool) ($c['rating'] ?? true);
+        $out['sound'] = (bool) ($c['sound'] ?? true);
         $out['proactive'] = [
             'enabled' => (bool) ($p['enabled'] ?? false),
             'delay' => max(5, min(600, (int) ($p['delay'] ?? 30))),
