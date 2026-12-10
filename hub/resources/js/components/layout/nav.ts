@@ -22,7 +22,6 @@ import {
     MessageSquareQuote,
     MessagesSquare,
     MousePointerClick,
-    Palette,
     PanelTop,
     RadioTower,
     Rocket,
@@ -131,8 +130,6 @@ export interface NavSection {
     shortcut?: string;
     /** Agencia y plataforma: van aparte, al final del menú. */
     admin?: boolean;
-    /** Solo para quien administra la plataforma (superadmin). */
-    platformOnly?: boolean;
     /** La página de entrada tiene detalles propios en su URL (`/estrategias/:clave` abre la hoja de una estrategia). */
     entryInside?: boolean;
     /**
@@ -563,16 +560,6 @@ export const SECTIONS: NavSection[] = [
         items: [],
         admin: true,
     },
-    {
-        key: 'styleguide',
-        to: 'guia-de-estilo',
-        icon: Palette,
-        tone: 'violet',
-        ability: 'platformAdmin',
-        items: [],
-        admin: true,
-        platformOnly: true,
-    },
 ];
 
 /** Lo que decide qué se ve y qué lleva candado: permisos del rol, plan, tipo de negocio y conexiones. */
@@ -739,16 +726,14 @@ export function itemLock(item: Pick<NavItem, 'module' | 'requires'>, ctx: NavCon
 }
 
 /** Las secciones con las entradas que aplican; una sección sin entradas visibles (y que las tenía) no se muestra. */
-export function visibleSections(ctx: NavContext, isPlatformAdmin = false, sections: readonly NavSection[] = SECTIONS): NavSection[] {
-    return sections
-        .filter((s) => !s.platformOnly || isPlatformAdmin)
-        .flatMap((s) => {
-            if (s.items.length === 0) {
-                return !s.ability || ctx.abilities.includes(s.ability) ? [s] : [];
-            }
-            const items = s.items.filter((i) => itemVisible(i, ctx));
-            return items.length > 0 ? [{ ...s, items }] : [];
-        });
+export function visibleSections(ctx: NavContext, sections: readonly NavSection[] = SECTIONS): NavSection[] {
+    return sections.flatMap((s) => {
+        if (s.items.length === 0) {
+            return !s.ability || ctx.abilities.includes(s.ability) ? [s] : [];
+        }
+        const items = s.items.filter((i) => itemVisible(i, ctx));
+        return items.length > 0 ? [{ ...s, items }] : [];
+    });
 }
 
 /** Un bloqueo común a toda la sección (todas sus entradas lo tienen), para la marca del menú y el aviso de la entrada. */

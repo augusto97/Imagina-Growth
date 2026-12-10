@@ -171,10 +171,10 @@ function NavEntry({
  */
 function NavSections({ base, iconsOnly }: { base: string; iconsOnly: boolean }) {
     const { t } = useTranslation();
-    const { workspace, me } = useWorkspace();
+    const { workspace } = useWorkspace();
     const { pathname } = useLocation();
     const ctx = useMemo(() => navContext(workspace), [workspace]);
-    const sections = useMemo(() => visibleSections(ctx, me.user.is_platform_admin), [ctx, me.user.is_platform_admin]);
+    const sections = useMemo(() => visibleSections(ctx), [ctx]);
     const location = locate(sections, pathname, base);
     const main = sections.filter((s) => !s.admin);
     const admin = sections.filter((s) => s.admin);

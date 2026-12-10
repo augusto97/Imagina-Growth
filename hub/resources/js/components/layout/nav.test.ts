@@ -74,7 +74,7 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
     });
 
     it('las URL de siempre siguen y cada una cae en su sección', () => {
-        const all = visibleSections({ abilities: [...ALL, 'viewAgency', 'platformAdmin'] }, true);
+        const all = visibleSections({ abilities: [...ALL, 'viewAgency', 'platformAdmin'] });
         const where = (path: string) => {
             const loc = locate(all, `${base}${path}`, base);
             return loc ? `${loc.section.key}/${loc.item?.key ?? '-'}${loc.isDetail ? '+' : ''}` : null;
@@ -103,7 +103,6 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         expect(where('/reportes')).toBe('results/reports');
         expect(where('/sitios/st_1')).toBe('settings/connections+');
         expect(where('/canales')).toBe('settings/connections');
-        expect(where('/guia-de-estilo')).toBe('styleguide/-');
         expect(where('/contactos-x')).toBeNull();
         expect(where('/estrategias/carritos')).toBe('strategies/-');
     });
@@ -116,7 +115,6 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         expect(all).toContain('quotes');
         expect(all).not.toContain('agency');
         expect(all).not.toContain('platform');
-        expect(all).not.toContain('styleguide');
         expect(SECTIONS.flatMap((s) => s.items).every((i) => itemLock(i, ctx) === null)).toBe(true);
     });
 
@@ -186,10 +184,6 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         expect(list.map((s) => s.key)).toEqual(['conversations', 'customers', 'settings']);
     });
 
-    it('la guía de estilo solo para quien administra la plataforma', () => {
-        expect(visibleSections({ abilities: [...ALL, 'platformAdmin'] }, false).map((s) => s.key)).not.toContain('styleguide');
-        expect(visibleSections({ abilities: [...ALL, 'platformAdmin'] }, true).map((s) => s.key)).toContain('styleguide');
-    });
 
     it('Conexiones es una sola pantalla: sin pantallas hermanas (tu web y los canales son tarjetas)', () => {
         const connections = item('connections');

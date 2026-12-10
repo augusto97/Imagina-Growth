@@ -116,7 +116,7 @@ describe('menú por secciones (rediseño v2 §3)', () => {
         expect(within(nav).getByRole('link', { name: 'Clientes' })).toBeInTheDocument();
     });
 
-    it('Agencia y Plataforma van aparte; la guía de estilo solo para quien administra la plataforma', () => {
+    it('Agencia y Plataforma van aparte, en su propio grupo', () => {
         const admin: Workspace = { ...workspace, abilities: [...workspace.abilities, 'viewAgency', 'platformAdmin'] };
         renderSidebar('fixed', admin);
         const group = screen.getByRole('group', { name: 'Administración' });

@@ -77,7 +77,7 @@ export function CommandPalette() {
         void navigate(path);
     };
     const nav = navContext(workspace);
-    const sections = visibleSections(nav, me.user.is_platform_admin);
+    const sections = visibleSections(nav);
     const searching = canSearchContacts && query.trim().length >= 2;
     // Las acciones de la pantalla (el chat abierto, 0.19.0) van primero, con su atajo.
     const screen = useCommandContext((s) => s.group);

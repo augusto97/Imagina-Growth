@@ -275,7 +275,6 @@
         "watches": "Avisos de stock y precio",
         "banners": "Banners personalizados",
         "predictions": "Predicciones",
-        "styleguide": "Guía de estilo",
         "sections": {
             "home": "Inicio",
             "strategies": "Estrategias",
@@ -287,7 +286,6 @@
             "settings": "Configuración",
             "agency": "Agencia",
             "platform": "Plataforma",
-            "styleguide": "Guía de estilo",
             "customers_health": "Pacientes",
             "customers_education": "Estudiantes"
         },

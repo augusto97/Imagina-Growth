@@ -32,9 +32,6 @@
         "platform": {
             "purpose": "Panel interno del equipo de Imagina"
         },
-        "styleguide": {
-            "purpose": "Colores, tipografía y componentes del panel"
-        },
         "items": {
             "contacts": "Cada persona que te compró o te dejó sus datos, con todo lo que ha hecho en tu tienda.",
             "segments": "Agrupa a tus clientes por lo que hacen para hablarle a cada uno a su manera. Se actualizan solos.",

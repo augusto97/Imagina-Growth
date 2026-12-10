@@ -129,12 +129,12 @@ export function WorkspaceLayout() {
             if (!workspace) {
                 return;
             }
-            const item = flattenNav(visibleSections(navContext(workspace), me?.user.is_platform_admin ?? false)).find((i) => i.shortcut === key);
+            const item = flattenNav(visibleSections(navContext(workspace))).find((i) => i.shortcut === key);
             if (item) {
                 void navigate(itemPath(`/w/${workspace.id}`, item));
             }
         },
-        [navigate, workspace, me],
+        [navigate, workspace],
     );
     // ⌘B / Ctrl+B: solo hay barra lateral que contraer en el escritorio.
     const onToggleSidebar = useCallback(() => setSidebarCollapsed(!useUi.getState().sidebarCollapsed), [setSidebarCollapsed]);
@@ -142,7 +142,7 @@ export function WorkspaceLayout() {
 
     const ctx = useMemo(() => (me && workspace ? { me, workspace } : null), [me, workspace]);
     const nav = useMemo(() => (me && workspace ? navContext(workspace) : null), [me, workspace]);
-    const sections = useMemo(() => (nav ? visibleSections(nav, me?.user.is_platform_admin ?? false) : []), [nav, me]);
+    const sections = useMemo(() => (nav ? visibleSections(nav) : []), [nav]);
     const base = `/w/${workspaceId}`;
     // Dónde está la persona: la sección (para la miga y la subnavegación) y si a la entrada le falta algo para servir.
     const located = useMemo(() => locate(sections, location.pathname, base), [sections, location.pathname, base]);

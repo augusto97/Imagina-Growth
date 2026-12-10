@@ -4,8 +4,9 @@
 > `hub/CLAUDE.md` §14 de los tokens. La arquitectura de información sigue siendo la de [`enfoque-v3.md`](enfoque-v3.md);
 > la plantilla de página, la tipografía, el diseño adaptable y los estados vacíos de v2 siguen vigentes.
 >
-> **Estado: implementado en la 0.25.0** (diciembre de 2026). La guía viva está en `/w/:ws/guia-de-estilo` (solo
-> superadmin) y el contraste de los tokens lo revisa `resources/js/lib/designTokens.test.ts`.
+> **Estado: implementado en la 0.25.0** (diciembre de 2026). El contraste de los tokens lo revisa
+> `resources/js/lib/designTokens.test.ts`. La guía de estilo que mostraba los componentes se quitó en la 0.26.1: no le
+> servía al dueño y los componentes están documentados en el código (`components/ui`, `ui.test.tsx`).
 
 ---
 

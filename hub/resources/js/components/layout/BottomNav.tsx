@@ -30,11 +30,11 @@ export function bottomSections(sections: readonly NavSection[]): NavSection[] {
  */
 export function BottomNav() {
     const { t } = useTranslation();
-    const { workspace, me } = useWorkspace();
+    const { workspace } = useWorkspace();
     const { pathname } = useLocation();
     const phone = useMedia(PHONE_QUERY);
     const ctx = useMemo(() => navContext(workspace), [workspace]);
-    const sections = useMemo(() => visibleSections(ctx, me.user.is_platform_admin), [ctx, me.user.is_platform_admin]);
+    const sections = useMemo(() => visibleSections(ctx), [ctx]);
     const count = inboxBadgeView(useInboxBadgeCounts(workspace));
     const openMenu = useUi((s) => s.setMobileMenuAt);
     const intent = useIntentPrefetch();
