@@ -7,6 +7,7 @@ import { Logo } from '@/components/layout/Logo';
 import { FullPageSkeleton, needsTwoFactor, NotFoundPage } from '@/components/layout/guards';
 import { Button } from '@/components/ui/button';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { useBrandSync } from '@/lib/brand';
 import { setLocale } from '@/lib/i18n';
 import { useUi } from '@/stores/ui';
 
@@ -30,6 +31,7 @@ export function OnboardingShell({ children, exitLabel, aside }: { children: (bas
             setLocale(workspace.locale);
         }
     }, [workspace, setLastWorkspace]);
+    useBrandSync(workspace ? (workspace.branding ?? null) : undefined);
 
     if (!me) {
         return <FullPageSkeleton />;

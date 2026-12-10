@@ -24,8 +24,11 @@
  * Paleta de gráficas (6 colores, `--chart-1…6`): orden fijo y validado para daltonismo con el validador del skill
  * dataviz (CVD ΔE ≥ 8 entre vecinos, visión normal ≥ 15), en claro y en oscuro. Nunca se reutiliza un color de
  * estado como serie.
+ *
+ * `.igr-theme-light` (como `.dark`) pinta en claro un trozo de la página aunque el panel esté en oscuro: la vista previa
+ * de Plataforma → Marca muestra los dos modos a la vez. Los colores de la marca los pone en línea (`themeVars`).
  */
-:root {
+:root, .igr-theme-light {
     /* Superficies: la página es gris lavanda muy claro, las tarjetas blancas y la barra lateral un tono más abajo. */
     --background: oklch(0.984 0.003 285);
     --foreground: oklch(0.22 0.018 285);

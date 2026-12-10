@@ -53,16 +53,20 @@ final class AgencyBranding implements Branding
             return $default;
         }
         $sender = is_string($b?->sender_email) && $b->sender_email !== '' && SenderDomain::verifiedFor($workspace->id, $b->sender_email);
+        $ownColor = is_string($b?->primary_color) && preg_match('/^#[0-9A-Fa-f]{6}$/', $b->primary_color) === 1 ? strtoupper($b->primary_color) : null;
 
         return new BrandingData(
             name: (string) ($b?->brand_name ?: $default->name),
             logoUrl: $b !== null ? self::logoUrl($b) : $default->logoUrl,
-            primaryColor: is_string($b?->primary_color) && preg_match('/^#[0-9A-Fa-f]{6}$/', $b->primary_color) === 1 ? strtoupper($b->primary_color) : $default->primaryColor,
+            primaryColor: $ownColor ?? $default->primaryColor,
             senderName: (string) ($b?->sender_name ?: ($b?->brand_name ?: $default->senderName)),
             senderEmail: $sender && $b !== null ? (string) $b->sender_email : $default->senderEmail,
             supportEmail: $b?->support_email ?: $default->supportEmail,
             panelUrl: is_string($panel) ? 'https://'.$panel : $default->panelUrl,
             whiteLabel: (bool) $b?->white_label,
+            fromAgency: $b !== null,
+            // Con marca blanca, el color de la agencia pinta el panel de sus clientes (BrandPalette, con AA).
+            panelColor: $b !== null && $b->white_label ? $ownColor : null,
         );
     }
 

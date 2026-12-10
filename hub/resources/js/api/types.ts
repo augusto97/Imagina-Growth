@@ -109,6 +109,10 @@ export interface WorkspaceBranding {
     logo_url: string | null;
     primary_color: string | null;
     white_label: boolean;
+    /** La marca es de la agencia (M22); si no, la de la plataforma (Plataforma → Marca, en `igrRuntime.brand`). */
+    agency?: boolean;
+    /** Con marca blanca, el color de la agencia que pinta el panel (lib/brand.ts deriva los tokens con AA). */
+    panel_color?: string | null;
 }
 
 export interface Me {

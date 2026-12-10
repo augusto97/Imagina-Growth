@@ -39,6 +39,7 @@ import { BackupsTab } from './BackupsTab';
 import { ClientDetailDialog, NewClientDialog } from './ClientsAdmin';
 import { DoctorTab } from './DoctorTab';
 import { FxTab } from './FxTab';
+import { PlatformBrandTab } from './PlatformBrandTab';
 import { PlansTab } from './PlansTab';
 import { SettingsTab } from './SettingsTab';
 import { UpdatesTab } from './UpdatesTab';
@@ -76,6 +77,7 @@ export function PlatformPage() {
                     <TabsTrigger value="health">{t('platform.tabs.health')}</TabsTrigger>
                     <TabsTrigger value="doctor">{t('platform.tabs.doctor')}</TabsTrigger>
                     <TabsTrigger value="ajustes">{t('platform.tabs.settings')}</TabsTrigger>
+                    <TabsTrigger value="marca">{t('platform.tabs.brand')}</TabsTrigger>
                     <TabsTrigger value="updates">{t('platform.tabs.updates')}</TabsTrigger>
                     <TabsTrigger value="backups">{t('platform.tabs.backups')}</TabsTrigger>
                     <TabsTrigger value="fx">{t('platform.tabs.fx')}</TabsTrigger>
@@ -96,6 +98,9 @@ export function PlatformPage() {
                 </TabsContent>
                 <TabsContent value="ajustes" className="igr:mt-4">
                     <SettingsTab />
+                </TabsContent>
+                <TabsContent value="marca" className="igr:mt-4">
+                    <PlatformBrandTab />
                 </TabsContent>
                 <TabsContent value="updates" className="igr:mt-4">
                     <UpdatesTab />

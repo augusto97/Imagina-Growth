@@ -1,0 +1,397 @@
+{
+    "_comment": "Paletas de la marca del panel: BrandPalette (PHP) y lib/brandPalette.ts dan lo mismo (tolerancia 0,006 en L y C, 1 grado en H).",
+    "cases": [
+        {
+            "primary": "#6051D9",
+            "accent": null,
+            "light": {
+                "primary": [0.53, 0.199, 282.1],
+                "primary-foreground": [0.99, 0.004, 282.1],
+                "brand-2": [0.55, 0.218, 300.1],
+                "brand-soft": [0.962, 0.018, 282.1],
+                "brand-soft-foreground": [0.45, 0.189, 282.1],
+                "ring": [0.56, 0.189, 282.1]
+            },
+            "dark": {
+                "primary": [0.72, 0.135, 282.1],
+                "primary-foreground": [0.17, 0.029, 282.1],
+                "brand-2": [0.71, 0.148, 305.1],
+                "brand-soft": [0.28, 0.055, 282.1],
+                "brand-soft-foreground": [0.86, 0.07, 282.1],
+                "ring": [0.67, 0.135, 282.1]
+            },
+            "adjusted": {
+                "primary": false,
+                "accent": false
+            },
+            "swatches": {
+                "primary": "#6051D9",
+                "accent": null
+            }
+        },
+        {
+            "primary": "#F97316",
+            "accent": null,
+            "light": {
+                "primary": [0.54, 0.148, 47.6],
+                "primary-foreground": [0.99, 0.004, 47.6],
+                "brand-2": [0.535, 0.119, 65.6],
+                "brand-soft": [0.962, 0.02, 47.6],
+                "brand-soft-foreground": [0.45, 0.123, 47.6],
+                "ring": [0.57, 0.14, 47.6]
+            },
+            "dark": {
+                "primary": [0.72, 0.126, 47.6],
+                "primary-foreground": [0.17, 0.028, 47.6],
+                "brand-2": [0.71, 0.138, 70.6],
+                "brand-soft": [0.28, 0.055, 47.6],
+                "brand-soft-foreground": [0.86, 0.08, 47.6],
+                "ring": [0.67, 0.126, 47.6]
+            },
+            "adjusted": {
+                "primary": true,
+                "accent": false
+            },
+            "swatches": {
+                "primary": "#B04D00",
+                "accent": null
+            }
+        },
+        {
+            "primary": "#FACC15",
+            "accent": null,
+            "light": {
+                "primary": [0.526, 0.107, 91.9],
+                "primary-foreground": [0.99, 0.004, 91.9],
+                "brand-2": [0.521, 0.113, 109.9],
+                "brand-soft": [0.962, 0.02, 91.9],
+                "brand-soft-foreground": [0.446, 0.091, 91.9],
+                "ring": [0.556, 0.101, 91.9]
+            },
+            "dark": {
+                "primary": [0.861, 0.117, 91.9],
+                "primary-foreground": [0.17, 0.025, 91.9],
+                "brand-2": [0.851, 0.128, 114.9],
+                "brand-soft": [0.28, 0.055, 91.9],
+                "brand-soft-foreground": [0.86, 0.08, 91.9],
+                "ring": [0.811, 0.117, 91.9]
+            },
+            "adjusted": {
+                "primary": true,
+                "accent": false
+            },
+            "swatches": {
+                "primary": "#816802",
+                "accent": null
+            }
+        },
+        {
+            "primary": "#22C55E",
+            "accent": null,
+            "light": {
+                "primary": [0.513, 0.142, 149.6],
+                "primary-foreground": [0.99, 0.004, 149.6],
+                "brand-2": [0.513, 0.104, 167.6],
+                "brand-soft": [0.962, 0.023, 149.6],
+                "brand-soft-foreground": [0.433, 0.12, 149.6],
+                "ring": [0.543, 0.134, 149.6]
+            },
+            "dark": {
+                "primary": [0.723, 0.13, 149.6],
+                "primary-foreground": [0.17, 0.028, 149.6],
+                "brand-2": [0.713, 0.137, 172.6],
+                "brand-soft": [0.28, 0.055, 149.6],
+                "brand-soft-foreground": [0.86, 0.08, 149.6],
+                "ring": [0.673, 0.13, 149.6]
+            },
+            "adjusted": {
+                "primary": true,
+                "accent": false
+            },
+            "swatches": {
+                "primary": "#027C36",
+                "accent": null
+            }
+        },
+        {
+            "primary": "#06B6D4",
+            "accent": null,
+            "light": {
+                "primary": [0.52, 0.092, 215.2],
+                "primary-foreground": [0.99, 0.004, 215.2],
+                "brand-2": [0.52, 0.101, 233.2],
+                "brand-soft": [0.962, 0.015, 215.2],
+                "brand-soft-foreground": [0.44, 0.077, 215.2],
+                "ring": [0.55, 0.087, 215.2]
+            },
+            "dark": {
+                "primary": [0.72, 0.085, 215.2],
+                "primary-foreground": [0.17, 0.018, 215.2],
+                "brand-2": [0.71, 0.093, 238.2],
+                "brand-soft": [0.28, 0.049, 215.2],
+                "brand-soft-foreground": [0.86, 0.075, 215.2],
+                "ring": [0.67, 0.085, 215.2]
+            },
+            "adjusted": {
+                "primary": true,
+                "accent": false
+            },
+            "swatches": {
+                "primary": "#00768A",
+                "accent": null
+            }
+        },
+        {
+            "primary": "#000000",
+            "accent": null,
+            "light": {
+                "primary": [0.0, 0.0, 0.0],
+                "primary-foreground": [0.99, 0.0, 0.0],
+                "brand-2": [0.02, 0.0, 18.0],
+                "brand-soft": [0.962, 0.0, 0.0],
+                "brand-soft-foreground": [0.0, 0.0, 0.0],
+                "ring": [0.03, 0.0, 0.0]
+            },
+            "dark": {
+                "primary": [0.72, 0.0, 0.0],
+                "primary-foreground": [0.17, 0.0, 0.0],
+                "brand-2": [0.71, 0.0, 23.0],
+                "brand-soft": [0.28, 0.0, 0.0],
+                "brand-soft-foreground": [0.86, 0.0, 0.0],
+                "ring": [0.67, 0.0, 0.0]
+            },
+            "adjusted": {
+                "primary": false,
+                "accent": false
+            },
+            "swatches": {
+                "primary": "#000000",
+                "accent": null
+            }
+        },
+        {
+            "primary": "#FFFFFF",
+            "accent": null,
+            "light": {
+                "primary": [0.525, 0.0, 0.0],
+                "primary-foreground": [0.99, 0.0, 0.0],
+                "brand-2": [0.525, 0.0, 18.0],
+                "brand-soft": [0.962, 0.0, 0.0],
+                "brand-soft-foreground": [0.445, 0.0, 0.0],
+                "ring": [0.555, 0.0, 0.0]
+            },
+            "dark": {
+                "primary": [1.0, 0.0, 0.0],
+                "primary-foreground": [0.17, 0.0, 0.0],
+                "brand-2": [0.99, 0.0, 23.0],
+                "brand-soft": [0.28, 0.0, 0.0],
+                "brand-soft-foreground": [0.86, 0.0, 0.0],
+                "ring": [0.95, 0.0, 0.0]
+            },
+            "adjusted": {
+                "primary": true,
+                "accent": false
+            },
+            "swatches": {
+                "primary": "#6A6A6A",
+                "accent": null
+            }
+        },
+        {
+            "primary": "#1E3A8A",
+            "accent": null,
+            "light": {
+                "primary": [0.379, 0.137, 265.5],
+                "primary-foreground": [0.99, 0.004, 265.5],
+                "brand-2": [0.399, 0.15, 283.5],
+                "brand-soft": [0.962, 0.016, 265.5],
+                "brand-soft-foreground": [0.299, 0.13, 265.5],
+                "ring": [0.409, 0.13, 265.5]
+            },
+            "dark": {
+                "primary": [0.72, 0.093, 265.5],
+                "primary-foreground": [0.17, 0.02, 265.5],
+                "brand-2": [0.71, 0.102, 288.5],
+                "brand-soft": [0.28, 0.055, 265.5],
+                "brand-soft-foreground": [0.86, 0.068, 265.5],
+                "ring": [0.67, 0.093, 265.5]
+            },
+            "adjusted": {
+                "primary": false,
+                "accent": false
+            },
+            "swatches": {
+                "primary": "#1E3A8A",
+                "accent": null
+            }
+        },
+        {
+            "primary": "#E11D48",
+            "accent": null,
+            "light": {
+                "primary": [0.556, 0.222, 17.6],
+                "primary-foreground": [0.99, 0.004, 17.6],
+                "brand-2": [0.546, 0.188, 35.6],
+                "brand-soft": [0.962, 0.018, 17.6],
+                "brand-soft-foreground": [0.45, 0.18, 17.6],
+                "ring": [0.586, 0.21, 17.6]
+            },
+            "dark": {
+                "primary": [0.72, 0.15, 17.6],
+                "primary-foreground": [0.17, 0.03, 17.6],
+                "brand-2": [0.71, 0.165, 40.6],
+                "brand-soft": [0.28, 0.055, 17.6],
+                "brand-soft-foreground": [0.86, 0.075, 17.6],
+                "ring": [0.67, 0.15, 17.6]
+            },
+            "adjusted": {
+                "primary": true,
+                "accent": false
+            },
+            "swatches": {
+                "primary": "#D6023F",
+                "accent": null
+            }
+        },
+        {
+            "primary": "#808080",
+            "accent": null,
+            "light": {
+                "primary": [0.525, 0.0, 0.0],
+                "primary-foreground": [0.99, 0.0, 0.0],
+                "brand-2": [0.525, 0.0, 18.0],
+                "brand-soft": [0.962, 0.0, 0.0],
+                "brand-soft-foreground": [0.445, 0.0, 0.0],
+                "ring": [0.555, 0.0, 0.0]
+            },
+            "dark": {
+                "primary": [0.72, 0.0, 0.0],
+                "primary-foreground": [0.17, 0.0, 0.0],
+                "brand-2": [0.71, 0.0, 23.0],
+                "brand-soft": [0.28, 0.0, 0.0],
+                "brand-soft-foreground": [0.86, 0.0, 0.0],
+                "ring": [0.67, 0.0, 0.0]
+            },
+            "adjusted": {
+                "primary": true,
+                "accent": false
+            },
+            "swatches": {
+                "primary": "#6A6A6A",
+                "accent": null
+            }
+        },
+        {
+            "primary": "#0EA5E9",
+            "accent": "#A855F7",
+            "light": {
+                "primary": [0.52, 0.114, 237.3],
+                "primary-foreground": [0.99, 0.004, 237.3],
+                "brand-2": [0.557, 0.232, 303.9],
+                "brand-soft": [0.962, 0.017, 237.3],
+                "brand-soft-foreground": [0.44, 0.096, 237.3],
+                "ring": [0.55, 0.108, 237.3]
+            },
+            "dark": {
+                "primary": [0.72, 0.1, 237.3],
+                "primary-foreground": [0.17, 0.022, 237.3],
+                "brand-2": [0.72, 0.158, 303.9],
+                "brand-soft": [0.28, 0.055, 237.3],
+                "brand-soft-foreground": [0.86, 0.079, 237.3],
+                "ring": [0.67, 0.1, 237.3]
+            },
+            "adjusted": {
+                "primary": true,
+                "accent": true
+            },
+            "swatches": {
+                "primary": "#0071A2",
+                "accent": "#933CDE"
+            }
+        },
+        {
+            "primary": "#16A34A",
+            "accent": "#FDE047",
+            "light": {
+                "primary": [0.512, 0.143, 149.2],
+                "primary-foreground": [0.99, 0.004, 149.2],
+                "brand-2": [0.525, 0.108, 98.1],
+                "brand-soft": [0.962, 0.02, 149.2],
+                "brand-soft-foreground": [0.432, 0.121, 149.2],
+                "ring": [0.542, 0.135, 149.2]
+            },
+            "dark": {
+                "primary": [0.72, 0.115, 149.2],
+                "primary-foreground": [0.17, 0.025, 149.2],
+                "brand-2": [0.905, 0.112, 98.1],
+                "brand-soft": [0.28, 0.055, 149.2],
+                "brand-soft-foreground": [0.86, 0.08, 149.2],
+                "ring": [0.67, 0.115, 149.2]
+            },
+            "adjusted": {
+                "primary": true,
+                "accent": true
+            },
+            "swatches": {
+                "primary": "#027C34",
+                "accent": "#7B6A02"
+            }
+        },
+        {
+            "primary": "#7C3AED",
+            "accent": "#EC4899",
+            "light": {
+                "primary": [0.541, 0.246, 293.0],
+                "primary-foreground": [0.99, 0.004, 293.0],
+                "brand-2": [0.556, 0.211, 354.3],
+                "brand-soft": [0.962, 0.019, 293.0],
+                "brand-soft-foreground": [0.45, 0.19, 293.0],
+                "ring": [0.571, 0.233, 293.0]
+            },
+            "dark": {
+                "primary": [0.72, 0.16, 293.0],
+                "primary-foreground": [0.17, 0.03, 293.0],
+                "brand-2": [0.72, 0.144, 354.3],
+                "brand-soft": [0.28, 0.055, 293.0],
+                "brand-soft-foreground": [0.86, 0.075, 293.0],
+                "ring": [0.67, 0.16, 293.0]
+            },
+            "adjusted": {
+                "primary": false,
+                "accent": true
+            },
+            "swatches": {
+                "primary": "#7C3AED",
+                "accent": "#C8207B"
+            }
+        },
+        {
+            "primary": "#EAB308",
+            "accent": "#111827",
+            "light": {
+                "primary": [0.53, 0.108, 86.0],
+                "primary-foreground": [0.99, 0.004, 86.0],
+                "brand-2": [0.21, 0.031, 264.7],
+                "brand-soft": [0.962, 0.019, 86.0],
+                "brand-soft-foreground": [0.45, 0.092, 86.0],
+                "ring": [0.56, 0.102, 86.0]
+            },
+            "dark": {
+                "primary": [0.795, 0.109, 86.0],
+                "primary-foreground": [0.17, 0.024, 86.0],
+                "brand-2": [0.72, 0.021, 264.7],
+                "brand-soft": [0.28, 0.055, 86.0],
+                "brand-soft-foreground": [0.86, 0.08, 86.0],
+                "ring": [0.745, 0.109, 86.0]
+            },
+            "adjusted": {
+                "primary": true,
+                "accent": false
+            },
+            "swatches": {
+                "primary": "#876602",
+                "accent": "#111827"
+            }
+        }
+    ]
+}

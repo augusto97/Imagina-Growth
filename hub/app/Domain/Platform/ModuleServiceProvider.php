@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Platform;
 
 use App\Domain\Billing\Http\EnsurePlatformAdmin;
+use App\Domain\Platform\Branding\PlatformBrandStore;
 use App\Domain\Platform\Http\PlatformAdminsController;
+use App\Domain\Platform\Http\PlatformBrandingController;
 use App\Domain\Platform\Http\PlatformHolidaysController;
 use App\Domain\Platform\Http\PlatformSettingsController;
 use App\Domain\Platform\Http\PlatformWaRatesController;
@@ -31,6 +33,8 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         $this->app->singleton(PlatformSettings::class);
         $this->app->singleton(PlatformSettingsRuntime::class);
+        // La marca de la plataforma (Plataforma → Marca): una lectura por petición o trabajo.
+        $this->app->scoped(PlatformBrandStore::class);
         // Antes de que arranque cualquier proveedor: las tareas programadas y los listeners ya leen los ajustes del panel.
         $this->app->booting(fn () => $this->app->make(PlatformSettingsRuntime::class)->boot());
     }
@@ -58,6 +62,11 @@ final class ModuleServiceProvider extends ServiceProvider
                     Route::get('admins', [PlatformAdminsController::class, 'index']);
                     Route::post('admins', [PlatformAdminsController::class, 'store'])->middleware('throttle:10,1');
                     Route::delete('admins/{user}', [PlatformAdminsController::class, 'destroy'])->middleware('throttle:10,1');
+                    Route::get('branding', [PlatformBrandingController::class, 'show']);
+                    Route::put('branding', [PlatformBrandingController::class, 'update'])->middleware('throttle:60,1');
+                    Route::post('branding/assets/{kind}', [PlatformBrandingController::class, 'upload'])->middleware('throttle:30,1');
+                    Route::delete('branding/assets/{kind}', [PlatformBrandingController::class, 'removeAsset'])->middleware('throttle:30,1');
+                    Route::post('branding/reset', [PlatformBrandingController::class, 'reset'])->middleware('throttle:6,1');
                 });
         }
     }

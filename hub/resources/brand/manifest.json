@@ -1,0 +1,18 @@
+{
+    "_comment": "La base de los manifiestos de la app instalada (/inbox.webmanifest, /inbox-light.webmanifest, /inbox-dark.webmanifest), que arma BrandManifest con el nombre y el ícono de la marca. «themes» son los fondos de app.css: el manifiesto de «Claro» y el de «Oscuro» los llevan como theme_color y background_color; el de «Sistema», ninguno (systemBars.ts y systemBars.test.ts).",
+    "themes": { "light": "#f9f9fc", "dark": "#0e0e12" },
+    "manifest": {
+        "id": "/",
+        "name": "Imagina Growth · Bandeja",
+        "short_name": "Bandeja",
+        "description": "Atiende WhatsApp con tu equipo desde el celular.",
+        "lang": "es-CO",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "icons": [
+            { "src": "/inbox-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+            { "src": "/inbox-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+        ]
+    }
+}

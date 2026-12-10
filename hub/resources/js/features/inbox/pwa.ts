@@ -5,14 +5,14 @@
  */
 
 import { INBOX_MANIFESTS } from '@/lib/systemBars';
-import { useUi } from '@/stores/ui';
+import { effectiveTheme, useUi } from '@/stores/ui';
 
 export function installPwa(): void {
     if (typeof document === 'undefined') return;
     if (!document.querySelector('link[rel="manifest"]')) {
         const link = document.createElement('link');
         link.rel = 'manifest';
-        link.href = INBOX_MANIFESTS[useUi.getState().theme];
+        link.href = INBOX_MANIFESTS[effectiveTheme(useUi.getState())];
         document.head.appendChild(link);
     }
     if ('serviceWorker' in navigator && window.isSecureContext) {

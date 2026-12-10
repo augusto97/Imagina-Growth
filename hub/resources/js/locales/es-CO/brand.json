@@ -1,0 +1,134 @@
+{
+    "platform": {
+        "tabs": {
+            "brand": "Marca"
+        }
+    },
+    "platformBrand": {
+        "title": "Marca de la plataforma",
+        "description": "El nombre, el logo, el ícono, el favicon y los colores del panel. Ves el resultado en claro y en oscuro antes de guardar.",
+        "factoryBadge": "De fábrica",
+        "customBadge": "Marca propia",
+        "save": "Guardar marca",
+        "discard": "Descartar",
+        "unsaved": "Tienes cambios sin guardar",
+        "unsavedLabel": "Cambios sin guardar",
+        "saved": "Marca guardada",
+        "savedHelp": "El panel ya se ve con ella; las demás personas la ven al abrirlo de nuevo.",
+        "saveError": "No se pudo guardar la marca",
+        "name": {
+            "title": "Nombre",
+            "help": "Cómo se llama la plataforma para tus clientes.",
+            "label": "Nombre de la plataforma",
+            "count": "{{count}}/{{max}}",
+            "where": "Sale en la pestaña del navegador, en el ingreso, en el menú si no hay logo, en la app instalada y en los correos y PDF del sistema. Vacío: el de fábrica."
+        },
+        "assets": {
+            "title": "Logo, ícono y favicon",
+            "help": "Arrastra un archivo a su cuadro o súbelo. Cada archivo nuevo reemplaza al anterior y se ve en el panel al instante.",
+            "upload": "Subir",
+            "replace": "Cambiar",
+            "remove": "Quitar",
+            "removeNamed": "Quitar {{what}}",
+            "removed": "Archivo quitado",
+            "uploaded": "{{what}} actualizado",
+            "noLogo": "Sin logo: se ve el ícono con el nombre",
+            "autoFavicon": "generado",
+            "svgIcon": "Para el celular, sube también un PNG de 512 px.",
+            "kinds": {
+                "logo_light": {
+                    "title": "Logo para fondo claro",
+                    "help": "PNG, WebP o SVG horizontal, hasta {{max}}. Va en el menú y en el ingreso."
+                },
+                "logo_dark": {
+                    "title": "Logo para fondo oscuro",
+                    "help": "La versión clara del logo, para el modo oscuro. Sin ella se usa la otra."
+                },
+                "icon": {
+                    "title": "Ícono",
+                    "help": "Cuadrado, de 512 px idealmente (mínimo 192), hasta {{max}}. Va en el menú contraído y en la app instalada."
+                },
+                "favicon": {
+                    "title": "Favicon",
+                    "help": "Cuadrado, ICO, PNG o SVG, hasta {{max}}. Sin uno propio se usa el ícono o uno generado con tu color."
+                }
+            },
+            "problems": {
+                "type": "Ese tipo de archivo no sirve aquí. Usa PNG, WebP o SVG (o ICO para el favicon).",
+                "size": "El archivo pesa más de {{max}}.",
+                "empty": "El archivo está vacío.",
+                "network": "No se pudo subir el archivo. Revisa la conexión e intenta de nuevo."
+            }
+        },
+        "colors": {
+            "title": "Colores",
+            "help": "Con un color se arman todos los del panel en claro y en oscuro. Si un tono no se lee bien, lo ajustamos y te mostramos cómo queda.",
+            "primary": "Color principal",
+            "primaryHelp": "Botones, enlaces, lo activo del menú y el foco de los campos. El texto de los botones (blanco u oscuro) se elige solo.",
+            "accent": "Color de acento (opcional)",
+            "accentHelp": "Para los degradados y las gráficas de apoyo. Vacío: se saca del principal.",
+            "factory": "Usar el de fábrica",
+            "noAccent": "Sin acento",
+            "none": "Ninguno",
+            "pick": "Elegir {{label}}",
+            "suggestions": "Colores sugeridos",
+            "invalid": "Escribe el color como #RRGGBB.",
+            "becomes": "queda como",
+            "adjustedTitle": "Ajustamos el tono para que se lea bien",
+            "adjusted": {
+                "primary": "Color principal:",
+                "accent": "Acento:"
+            },
+            "adjustedHelp": "El original no tenía contraste suficiente (4,5:1) sobre el fondo del panel. El panel usa el ajustado; en el modo oscuro se aclara."
+        },
+        "shape": {
+            "title": "Forma y tema",
+            "help": "Las esquinas de botones, campos y tarjetas, y el modo con el que abre el panel.",
+            "radius": "Esquinas",
+            "radii": {
+                "sharp": "Rectas",
+                "soft": "Suaves",
+                "round": "Redondas"
+            },
+            "theme": "Tema por defecto",
+            "themes": {
+                "light": "Claro",
+                "dark": "Oscuro",
+                "system": "Sistema"
+            },
+            "themeHelp": "Lo ve quien no ha elegido su tema. Cada persona puede cambiarlo en su menú."
+        },
+        "preview": {
+            "title": "Vista previa",
+            "help": "Así se ve el panel con tu marca.",
+            "unsaved": "Así se verá el panel cuando guardes.",
+            "scope": "Los widgets, el chat de la web y los mensajes que reciben los clientes de cada negocio no cambian. Una agencia con marca blanca sigue mostrando la suya a sus clientes.",
+            "light": "Claro",
+            "dark": "Oscuro",
+            "nav": {
+                "home": "Inicio",
+                "conversations": "Conversaciones",
+                "customers": "Clientes",
+                "results": "Resultados"
+            },
+            "cardTitle": "Campaña de bienvenida",
+            "cardText": "Le escribe a quien deja su WhatsApp",
+            "badge": "Activa",
+            "field": "Primer mensaje",
+            "fieldValue": "¡Hola! Gracias por escribirnos",
+            "save": "Guardar",
+            "test": "Probar",
+            "link": "Ver resultados",
+            "statLabel": "Ventas desde chats",
+            "statValue": "$ 4.280.000"
+        },
+        "reset": {
+            "title": "Volver a lo de fábrica",
+            "help": "Quita el nombre, los archivos, los colores y la forma: el panel vuelve a {{name}}.",
+            "action": "Volver a lo de fábrica",
+            "confirmTitle": "¿Volver a la marca de fábrica?",
+            "confirmText": "Se borran el nombre, los logos, el ícono, el favicon y los colores, y el panel vuelve a {{name}}. Para usarlos otra vez tendrás que subirlos de nuevo.",
+            "done": "La plataforma volvió a su marca de fábrica"
+        }
+    }
+}
