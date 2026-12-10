@@ -7,7 +7,7 @@ import type { ChannelCapabilities } from './capabilities';
 /* Canales de mensajería (M07). Rutas en hub/routes/api/messaging.php. */
 
 export type ChannelKind = 'email' | 'whatsapp' | 'sms' | 'messenger' | 'instagram';
-export type Provider = 'ses' | 'smtp' | 'meta_cloud' | 'zender' | 'imagina_whats' | 'twilio' | 'meta_messenger' | 'meta_instagram';
+export type Provider = 'ses' | 'smtp' | 'meta_cloud' | 'zender' | 'imagina_whats' | 'twilio' | 'meta_messenger' | 'meta_instagram' | 'demo';
 
 /** WhatsApp por WhatsApp Web (Zender, Imagina Whats): sin marketing y con topes fijos (cumplimiento.md §5.2). */
 export const UNOFFICIAL_PROVIDERS: readonly Provider[] = ['zender', 'imagina_whats'];

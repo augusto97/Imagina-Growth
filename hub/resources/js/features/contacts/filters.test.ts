@@ -4,13 +4,14 @@ import { DEFAULT_FILTERS, activeFilterCount, hasActiveFilters, quickActive, quic
 
 describe('filtros de la lista de contactos', () => {
     it('ida y vuelta por la URL', () => {
-        const filters = { ...DEFAULT_FILTERS, q: 'ana', stage: 'customer', consent: 'whatsapp' as const, buyers: '1' as const, sort: 'revenue' as const, page: 3 };
+        const filters = { ...DEFAULT_FILTERS, q: 'ana', stage: 'customer', reach: 'email' as const, consent: 'whatsapp' as const, buyers: '1' as const, sort: 'revenue' as const, page: 3 };
         expect(readFilters(writeFilters(filters))).toEqual(filters);
     });
 
     it('descarta valores que el hub no acepta', () => {
-        const read = readFilters(new URLSearchParams('consent=fax&buyers=2&sort=random&page=-4'));
+        const read = readFilters(new URLSearchParams('consent=fax&reach=sms&buyers=2&sort=random&page=-4'));
         expect(read.consent).toBe('');
+        expect(read.reach).toBe('');
         expect(read.buyers).toBe('');
         expect(read.sort).toBe('last_seen');
         expect(read.page).toBe(1);
@@ -43,6 +44,18 @@ describe('filtros de la lista de contactos', () => {
         expect(quickActive(hot, 'all')).toBe(false);
         expect(toggleQuick(hot, 'hot').temperature).toBe('');
         expect(toggleQuick({ ...hot, city: 'Cali' }, 'all')).toEqual({ ...DEFAULT_FILTERS, q: 'ana' });
+    });
+
+    it('«Con WhatsApp» es tener WhatsApp, no haber aceptado promociones (E17)', () => {
+        const wa = toggleQuick(DEFAULT_FILTERS, 'whatsapp');
+        expect(wa).toMatchObject({ reach: 'whatsapp', consent: '' });
+        expect(filtersToParams(wa).toString()).toBe('page=1&reach=whatsapp');
+        expect(quickActive(wa, 'whatsapp')).toBe(true);
+        // Quien aceptó promociones por WhatsApp es otro filtro: no prende el chip.
+        expect(quickActive({ ...DEFAULT_FILTERS, consent: 'whatsapp' }, 'whatsapp')).toBe(false);
+        expect(toggleQuick({ ...DEFAULT_FILTERS, consent: 'whatsapp' }, 'whatsapp')).toMatchObject({ reach: 'whatsapp', consent: 'whatsapp' });
+        expect(toggleQuick(DEFAULT_FILTERS, 'email').reach).toBe('email');
+        expect(activeFilterCount({ ...wa, consent: 'whatsapp' })).toBe(2);
     });
 
     it('las acciones masivas mandan las elegidas o los filtros, sin página ni orden', () => {

@@ -7,10 +7,12 @@ import type { ConnectCode } from '@/api/types';
 import { Logo } from '@/components/layout/Logo';
 import { FullPageSkeleton, needsTwoFactor } from '@/components/layout/guards';
 import { Button } from '@/components/ui/button';
+import { Avatar } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { ChoiceCard } from '@/components/ui/choice-card';
 import { api, isApiError } from '@/lib/api';
+import { connectableWorkspaces, connectWorkspaceState, initialConnectWorkspace, sameNameAsSite } from './logic';
 
 function hostOf(url: string | null): string | null {
     if (!url) {
@@ -27,6 +29,9 @@ function hostOf(url: string | null): string | null {
  * /connect: el plugin manda aquí a la persona (docs/api-connector.md §3.1).
  * Elige el espacio de trabajo, el hub crea un código de un solo uso y el
  * navegador vuelve al sitio con ?igr_code=…&igr_nonce=….
+ *
+ * Con más de un negocio no se elige ninguno por defecto (0.26.1, E13): la persona lo elige viendo el nombre de cada
+ * uno y si ya tiene una web, y «Conectar» espera a que lo haga.
  */
 export function ConnectPage() {
     const { t } = useTranslation();
@@ -41,9 +46,10 @@ export function ConnectPage() {
     const siteHost = hostOf(site);
     const returnHost = hostOf(returnUrl);
 
-    const eligible = useMemo(() => (me?.workspaces ?? []).filter((w) => w.abilities.includes('manageSites')), [me]);
-    const [workspaceId, setWorkspaceId] = useState<string>('');
-    const selected = eligible.find((w) => w.id === workspaceId) ?? eligible[0] ?? null;
+    const eligible = useMemo(() => connectableWorkspaces(me?.workspaces), [me]);
+    const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+    const chosenId = workspaceId ?? initialConnectWorkspace(eligible);
+    const selected = eligible.find((w) => w.id === chosenId) ?? null;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -117,15 +123,27 @@ export function ConnectPage() {
                             </div>
                         ) : (
                             <>
-                                <div className="igr:space-y-1.5">
-                                    <Label htmlFor="connect-ws">{t('connect.workspace')}</Label>
-                                    <Select id="connect-ws" value={selected?.id ?? ''} onChange={(e) => setWorkspaceId(e.target.value)}>
+                                <fieldset className="igr:space-y-2">
+                                    <legend className="igr:mb-1.5 igr:text-sm igr:font-medium">
+                                        {eligible.length > 1 ? t('connect.chooseWorkspace') : t('connect.workspace')}
+                                    </legend>
+                                    {eligible.length > 1 ? <p className="igr:text-support igr:text-muted-foreground">{t('connect.chooseHelp')}</p> : null}
+                                    <div className="igr:max-h-80 igr:space-y-2 igr:overflow-y-auto igr:p-0.5">
                                         {eligible.map((w) => (
-                                            <option key={w.id} value={w.id}>
-                                                {w.name}
-                                            </option>
+                                            <ChoiceCard
+                                                key={w.id}
+                                                name="connect-ws"
+                                                value={w.id}
+                                                size="sm"
+                                                checked={chosenId === w.id}
+                                                onChange={setWorkspaceId}
+                                                leading={<Avatar name={w.name} seed={w.id} size="md" />}
+                                                title={w.name}
+                                                description={t(`connect.state.${connectWorkspaceState(w)}`)}
+                                                badge={sameNameAsSite(w.name, name) ? <Badge variant="brand">{t('connect.sameName')}</Badge> : null}
+                                            />
                                         ))}
-                                    </Select>
+                                    </div>
                                     <p className="igr:text-xs igr:text-muted-foreground">
                                         {t('connect.orCreate')}{' '}
                                         <Link
@@ -135,7 +153,7 @@ export function ConnectPage() {
                                             {t('connect.createWorkspace')}
                                         </Link>
                                     </p>
-                                </div>
+                                </fieldset>
                                 <ul className="igr:space-y-1.5 igr:text-[13px] igr:text-muted-foreground">
                                     <li className="igr:flex igr:gap-2">
                                         <ShieldCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" />
@@ -156,8 +174,10 @@ export function ConnectPage() {
                     </CardContent>
                     {!invalid && eligible.length > 0 ? (
                         <CardFooter className="igr:justify-between">
-                            <span className="igr:text-xs igr:text-muted-foreground">{t('connect.returnTo', { host: returnHost })}</span>
-                            <Button onClick={() => void connect()} loading={busy}>
+                            <span className="igr:text-xs igr:text-muted-foreground">
+                                {selected ? t('connect.returnTo', { host: returnHost }) : t('connect.pickFirst')}
+                            </span>
+                            <Button onClick={() => void connect()} loading={busy} disabled={!selected}>
                                 {t('connect.submit')}
                                 <ArrowRight />
                             </Button>

@@ -17,6 +17,10 @@ describe('registro de actividad en palabras', () => {
         expect(changedFields(t, { currency: 'MXN', timezone: 'America/Mexico_City' })).toBe('Moneda, Zona horaria');
         expect(changedFields(t, { before: { a: 1 }, after: { enabled: true, mode: 'auto' } })).toBe('Encendido, Modo');
         expect(changedFields(t, null)).toBe('');
+        // Los datos internos del registro no son campos (E21): ni «kind» ni «from» ni «reason».
+        expect(changedFields(t, { kind: 'faq', from: 'agent', to: 'admin', reason: 'manual', name: 'Horario' })).toBe('Nombre');
+        expect(changedFields(t, { kind: 'faq', from: 'agent' })).toBe('');
+        expect(changedFields(t, { mode: 'auto', default_mode: 'assist' })).toBe('Modo');
         expect(dayOf('2026-11-18T04:30:00Z', 'America/Bogota')).toBe('2026-11-17');
     });
 });

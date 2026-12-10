@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import esCO from '@/locales/es-CO/billing.json';
 import type { PlanInfo } from './api';
-import { billingBanner, comparablePlans, meterState, meterWidth, planPrice, splitMeters } from './model';
+import { billingBanner, comparablePlans, limitCell, meterState, meterWidth, planPrice, splitMeters } from './model';
 
 const plan = (id: string, metric: 'orders' | 'contacts', usd: string, cop: string | null = null): PlanInfo => ({
     id,
@@ -72,6 +72,21 @@ describe('plan y facturación', () => {
         const all = [plan('pro', 'orders', '349'), plan('serv', 'contacts', '39'), plan('inicio', 'orders', '49')];
         expect(comparablePlans(all, all[2] ?? null).map((p) => p.id)).toEqual(['inicio', 'pro']);
         expect(comparablePlans(all, null).map((p) => p.id)).toEqual(['serv', 'inicio', 'pro']);
+    });
+
+    it('en «Comparar planes» dice «Sin límite» donde no hay tope, nunca «0» (E20)', () => {
+        expect(limitCell('included', 0)).toEqual({ kind: 'unlimited' });
+        expect(limitCell('included', 300)).toEqual({ kind: 'number', value: 300 });
+        expect(limitCell('users', undefined)).toEqual({ kind: 'unlimited' });
+        expect(limitCell('emails', undefined)).toEqual({ kind: 'unlimited' });
+        expect(limitCell('users', 3)).toEqual({ kind: 'number', value: 3 });
+        // Correos en 0: el plan no incluye envío por la plataforma.
+        expect(limitCell('emails', 0)).toEqual({ kind: 'notIncluded' });
+        // Sin clave, la IA y la API usan el valor de la plataforma.
+        expect(limitCell('ai_budget_usd', undefined)).toEqual({ kind: 'platform' });
+        expect(limitCell('api_requests_per_minute', undefined)).toEqual({ kind: 'platform' });
+        expect(limitCell('ai_budget_usd', 15)).toEqual({ kind: 'money', value: 15 });
+        expect(esCO.billing.compare.unlimited).toBe('Sin límite');
     });
 
     it('tiene texto para cada métrica, estado y módulo que manda el servidor', () => {

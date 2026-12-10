@@ -117,8 +117,10 @@ export function ContactsPage() {
                 return t(`stages.${value}`, { defaultValue: value });
             case 'rfm_segment':
                 return t(`contacts.rfm.${value}`, { defaultValue: value });
+            case 'reach':
+                return t(`contacts.filters.reach.${value}`);
             case 'consent':
-                return t('contacts.filters.consentTo', { channel: t(`contacts.consentChannels.${value}`) });
+                return t(`contacts.filters.acceptedPromos.${value}`);
             case 'buyers':
                 return t(value === '1' ? 'contacts.filters.buyersOnly' : 'contacts.filters.nonBuyers');
             case 'temperature':

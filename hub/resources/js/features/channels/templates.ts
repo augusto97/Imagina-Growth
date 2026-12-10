@@ -1,9 +1,22 @@
-import type { WaTemplate, WaTemplateComponent, WaTemplateForm } from './api';
+import type { ChannelAccount, WaTemplate, WaTemplateComponent, WaTemplateForm } from './api';
 
 /* Reglas del editor de plantillas de WhatsApp: las mismas que valida el hub (WaTemplateBuilder). */
 
 /** Palabras que delatan marketing en una plantilla de utilidad (cumplimiento.md §5.1). Igual que en el hub. */
 export const MARKETING_WORDS = ['descuento', 'oferta', 'promo', 'promoción', 'cupón', 'cupon', 'gratis', 'rebaja', 'aprovecha', 'compra ya', 'compra ahora', 'black friday', 'liquidación', '%', 'últimas unidades', '2x1', 'novedades', 'lanzamiento'];
+
+/**
+ * Los números con plantillas de WhatsApp: los oficiales (Meta Cloud) y el de demostración de la demo de validación
+ * (`provider = demo`, `igr:seed-demo --validacion`), que trae las plantillas de la biblioteca ya aprobadas (E22).
+ */
+export function templateNumbers(accounts: ChannelAccount[]): ChannelAccount[] {
+    return accounts.filter((a) => (a.provider === 'meta_cloud' || a.provider === 'demo') && a.status !== 'disconnected');
+}
+
+/** El número de demostración no habla con Meta: no se sincroniza ni se crean, editan o borran plantillas. */
+export function talksToMeta(account: Pick<ChannelAccount, 'provider'> | undefined): boolean {
+    return account?.provider === 'meta_cloud';
+}
 
 /** Variables {{n}} del texto, sin repetir y en orden. */
 export function variables(text: string): number[] {

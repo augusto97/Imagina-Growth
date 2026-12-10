@@ -4,6 +4,12 @@
         "aloneDescription": "Invita a quien vende, atiende el WhatsApp o lleva el marketing. Cada persona entra con su correo, su verificación en dos pasos y solo ve lo que su rol le permite.",
         "rolesTitle": "Qué puede hacer cada rol",
         "rolesDescription": "Elige el rol más pequeño que le sirva a cada persona. Lo puedes cambiar cuando quieras.",
+        "seats": "{{used}} de {{limit}} personas de tu plan",
+        "seatsFullTitle": "Llegaste al límite de personas de tu plan",
+        "seatsFull_one": "Tu plan permite {{count}} persona en el equipo y ya está ocupada, contando las invitaciones pendientes. Para sumar a alguien, quita a una persona o cancela una invitación.",
+        "seatsFull_other": "Tu plan permite {{count}} personas en el equipo y ya están todas, contando las invitaciones pendientes. Para sumar a alguien, quita a una persona o cancela una invitación.",
+        "seatsAskOwner": "Para tener más personas, pídele al dueño del negocio un plan más grande.",
+        "seatsUpgrade": "Ver planes",
         "removeHelp": "Deja de entrar a este negocio al instante. Lo que hizo (mensajes, notas, cambios) queda en el registro de actividad. Puedes invitarla otra vez cuando quieras."
     }
 }

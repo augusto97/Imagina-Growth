@@ -11,6 +11,7 @@ import { IconTile, type IconTone } from './icon-tile';
  *
  * - `icon` y `tone`: mosaico opcional; `badge`: una marca corta («Sugerida»).
  * - `size="sm"`: más compacta, para listas largas (las verticales).
+ * - `leading`: algo propio en lugar del mosaico (el avatar de un negocio al conectar un sitio).
  */
 export function ChoiceCard({
     name,
@@ -21,6 +22,7 @@ export function ChoiceCard({
     description,
     icon,
     tone = 'indigo',
+    leading,
     badge,
     size = 'md',
     disabled,
@@ -34,6 +36,7 @@ export function ChoiceCard({
     description?: ReactNode;
     icon?: LucideIcon;
     tone?: IconTone;
+    leading?: ReactNode;
     badge?: ReactNode;
     size?: 'sm' | 'md';
     disabled?: boolean;
@@ -51,7 +54,7 @@ export function ChoiceCard({
             )}
         >
             <input type="radio" name={name} value={value} checked={checked} disabled={disabled} onChange={() => onChange(value)} className="igr:sr-only" />
-            {icon ? <IconTile icon={icon} tone={tone} size={size === 'sm' ? 'sm' : 'md'} /> : null}
+            {leading ?? (icon ? <IconTile icon={icon} tone={tone} size={size === 'sm' ? 'sm' : 'md'} /> : null)}
             <span className="igr:min-w-0 igr:flex-1">
                 <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
                     <span className={cn('igr:font-semibold igr:text-foreground', size === 'sm' ? 'igr:text-[13px]' : 'igr:text-sm')}>{title}</span>

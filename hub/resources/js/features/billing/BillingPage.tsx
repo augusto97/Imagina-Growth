@@ -16,7 +16,7 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type BillingOverview, type Invoice, type PlanInfo, invoicePdfUrl, useBilling, useRefreshUsage, useRequestPlan } from './api';
-import { billingBanner, comparablePlans, planPrice, splitMeters } from './model';
+import { LIMIT_ROWS, type LimitCell, billingBanner, comparablePlans, limitCell, planPrice, splitMeters } from './model';
 import { formatMeterValue, UsageMeter } from './UsageMeter';
 
 export function BillingPage() {
@@ -286,8 +286,6 @@ function InvoicesCard({ invoices }: { invoices: Invoice[] }) {
     );
 }
 
-const LIMIT_ROWS = ['emails', 'ai_budget_usd', 'users', 'api_requests_per_minute'] as const;
-
 function ComparePlans({ data }: { data: BillingOverview }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -295,6 +293,20 @@ function ComparePlans({ data }: { data: BillingOverview }) {
     const plans = comparablePlans(data.plans, data.plan);
     if (plans.length === 0) return null;
     const n = (v: number) => formatNumber(v, workspace.locale);
+    const cell = (c: LimitCell): string => {
+        switch (c.kind) {
+            case 'unlimited':
+                return t('billing.compare.unlimited');
+            case 'notIncluded':
+                return t('billing.compare.notIncluded');
+            case 'platform':
+                return '—';
+            case 'money':
+                return formatMoney(c.value, 'USD', workspace.locale);
+            default:
+                return n(c.value);
+        }
+    };
 
     return (
         <section id="planes" aria-labelledby="planes-titulo" className="igr:scroll-mt-6 igr:space-y-4">
@@ -367,7 +379,7 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                             <TD className="igr:text-muted-foreground">{t(`billing.metric.${plans[0]?.metric ?? 'orders'}`)}</TD>
                             {plans.map((p) => (
                                 <TD key={p.id} className="igr:tabular-nums">
-                                    {n(p.included)}
+                                    {cell(limitCell('included', p.included))}
                                 </TD>
                             ))}
                         </TR>
@@ -376,7 +388,7 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                                 <TD className="igr:text-muted-foreground">{t(`billing.limit.${row}`)}</TD>
                                 {plans.map((p) => (
                                     <TD key={p.id} className="igr:tabular-nums">
-                                        {p.limits[row] !== undefined ? (row === 'ai_budget_usd' ? formatMoney(p.limits[row], 'USD', workspace.locale) : n(p.limits[row])) : '—'}
+                                        {cell(limitCell(row, p.limits[row]))}
                                     </TD>
                                 ))}
                             </TR>

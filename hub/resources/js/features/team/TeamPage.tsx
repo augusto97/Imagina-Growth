@@ -2,11 +2,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { MailPlus, ShieldCheck, ShieldOff, Trash2, UserPlus } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { keys, useMembers, wsPath } from '@/api/queries';
 import type { WorkspaceRole } from '@/api/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
@@ -19,6 +20,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api, isApiError } from '@/lib/api';
 import { formatDate, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
+import { isRevoking, seatsFull, seatsLabel } from './logic';
 
 const ROLES: WorkspaceRole[] = ['owner', 'admin', 'marketing', 'agent', 'viewer'];
 
@@ -131,8 +133,12 @@ export function TeamPage() {
     const qc = useQueryClient();
     const members = useMembers(workspace.id);
     const canManage = useCan('manageMembers');
+    const canBill = useCan('manageBilling');
     const [params, setParams] = useSearchParams();
-    const inviteOpen = canManage && params.get('invitar') === '1';
+    const seats = members.data?.seats;
+    const full = seatsFull(seats);
+    const seatsText = seatsLabel(seats);
+    const inviteOpen = canManage && !full && params.get('invitar') === '1';
     const setInviteOpen = (open: boolean) => {
         const p = new URLSearchParams(params);
         if (open) {
@@ -175,15 +181,32 @@ export function TeamPage() {
             <PageHeader
                 title={t('team.title')}
                 description={t('team.description')}
+                meta={seatsText !== null ? <Badge variant={full ? 'warning' : 'secondary'}>{t('teamPage.seats', seatsText)}</Badge> : undefined}
                 actions={
                     canManage ? (
-                        <Button onClick={() => setInviteOpen(true)}>
+                        <Button onClick={() => setInviteOpen(true)} disabled={full}>
                             <UserPlus />
                             {t('team.invite')}
                         </Button>
                     ) : undefined
                 }
             />
+            {canManage && full && seats?.limit != null ? (
+                <Callout
+                    tone="warning"
+                    className="igr:mb-4"
+                    title={t('teamPage.seatsFullTitle')}
+                    action={
+                        canBill ? (
+                            <Button asChild size="sm" variant="outline">
+                                <Link to={`/w/${workspace.id}/facturacion#planes`}>{t('teamPage.seatsUpgrade')}</Link>
+                            </Button>
+                        ) : undefined
+                    }
+                >
+                    {t('teamPage.seatsFull', { count: seats.limit })} {canBill ? null : t('teamPage.seatsAskOwner')}
+                </Callout>
+            ) : null}
             {members.isError ? (
                 <ErrorState error={members.error} onRetry={() => void members.refetch()} />
             ) : members.isPending ? (
@@ -285,7 +308,7 @@ export function TeamPage() {
                                             <span className="igr:min-w-0 igr:flex-1 igr:truncate">{inv.email}</span>
                                             <Badge variant="outline">{t(`roles.${inv.role}`)}</Badge>
                                             <span className="igr:text-xs igr:text-muted-foreground">{t('invitation.expires', { date: formatDate(inv.expires_at, workspace.locale, workspace.timezone) })}</span>
-                                            <Button variant="ghost" size="sm" loading={revoke.isPending} onClick={() => revoke.mutate(inv.id)}>
+                                            <Button variant="ghost" size="sm" loading={isRevoking(revoke.isPending, revoke.variables, inv.id)} onClick={() => revoke.mutate(inv.id)}>
                                                 {t('team.revoke')}
                                             </Button>
                                         </li>
@@ -294,7 +317,7 @@ export function TeamPage() {
                             </CardContent>
                         </Card>
                     ) : null}
-                    {canManage && members.data.members.length === 1 && members.data.invitations.length === 0 ? (
+                    {canManage && !full && members.data.members.length === 1 && members.data.invitations.length === 0 ? (
                         <EmptyState
                             illustration="customers"
                             size="compact"
