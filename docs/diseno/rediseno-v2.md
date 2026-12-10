@@ -306,6 +306,28 @@ lo que hay en juego, cómo funciona, la vista previa real, lo que necesita (cada
 prender o pausar con confirmación; si falta algo, el botón principal lleva a resolverlo. Después de prender: qué pasa
 ahora y dónde verlo.
 
+**Vista previa de lo que se activa (0.26.1):** el texto solo no dejaba ver qué se pone a funcionar antes de tocar
+«Activar» (sobre todo en Popups y formularios). Cada estrategia del catálogo y cada herramienta de «Herramientas» lleva
+una maqueta propia en miniatura en su tarjeta y en grande en el detalle, arriba de «Activar», con una línea que dice
+dónde pasa («Así se ve en tu web», «Así le llega por WhatsApp», «Así lo ve tu equipo»…). Reglas:
+
+- **Una escena por tipo**, no una imagen por estrategia: mensaje en el celular con su historia (qué pasó, cuándo y el
+  mensaje), popup, ruleta, botón y chat de WhatsApp, chat de la web, agente con IA, bandeja, puntos, referidos, reseñas,
+  NPS, flujo, campaña, calendario comercial, plantillas, copiloto, página de captura, QR, leads de anuncios, cotizador,
+  recomendados, avisos de stock, banner, anuncios y agenda, entre otras. Si una estrategia o herramienta no tiene la
+  suya, usa la de su objetivo o su grupo: nunca queda un hueco.
+- **Hechas con los tokens**, en claro y en oscuro, sin imágenes de afuera ni marcas reales (el celular imita los colores
+  de WhatsApp a propósito, como `MessageMock`). Los montos van en la moneda del negocio.
+- **Tienda o servicios:** la estrategia de un solo tipo se ve de ese tipo; la de los dos, según el negocio. A un negocio
+  de servicios nunca se le muestran carritos, pedidos, compras ni precios de productos (lo revisa una prueba).
+- **Ligeras:** el código de las escenas se baja aparte (perezoso) con un esqueleto del mismo tamaño y se precarga al
+  pasar el puntero por «Activar».
+- También en el asistente (paso de estrategias, al abrir la vista previa) y en las estrategias que sugieren
+  Conversaciones y Clientes.
+- En «Herramientas», «La usan» nombra una o dos estrategias; con más, dice cuántas y nombra dos de ejemplo («La usan 29
+  estrategias, como Carrito abandonado y Bienvenida»), en lugar de «… y 27 más», y cuenta solo las que le sirven al
+  negocio o ya están prendidas (revisión de módulos, E21).
+
 ## 7. Sistema visual
 
 > **Cambio 0.25.0:** el color, los campos, las superficies y los radios de esta sección los reemplaza
