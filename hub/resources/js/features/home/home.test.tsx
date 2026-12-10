@@ -68,7 +68,7 @@ const conversations = (patch: Partial<HomeConversations> = {}): HomeConversation
         store_total: '6000000.00',
         share_pct: 25,
         window_days: 5,
-        previous: { total: '1000000.00', orders: 4, from: '2026-11-01', to: '2026-11-30' },
+        previous: { total: '1000000.00', orders: 4, from: '2026-11-01', to: '2026-11-10' },
         change_pct: 50,
     },
     funnel: { chats: 120, attended: 90, resolved_alone: 60, bought: 6, revenue: '1500000.00' },
@@ -172,13 +172,14 @@ function server(data: Home) {
     return calls;
 }
 
-function wrap(node: ReactNode) {
+function wrap(node: ReactNode, platformAdmin = false) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const who = platformAdmin ? { ...me, user: { ...me.user, is_platform_admin: true } } : me;
     return (
         <QueryClientProvider client={client}>
             <TooltipProvider>
                 <MemoryRouter initialEntries={['/w/ws_1']}>
-                    <WorkspaceContext.Provider value={{ workspace, me }}>
+                    <WorkspaceContext.Provider value={{ workspace, me: who }}>
                         {node}
                         <Toaster />
                     </WorkspaceContext.Provider>
@@ -215,6 +216,12 @@ describe('lógica del Inicio de conversaciones', () => {
             leads: 10,
         });
         expect(salesSplit({ ai: { revenue: '0', orders: 0 }, team: { revenue: '0', orders: 0 }, leads: { revenue: '0', orders: 0 } })).toBeNull();
+        // Las partes siempre suman 100 y una en $ 0 queda en 0 (0,5% y 99,5% redondeaban a 101).
+        expect(salesSplit({ ai: { revenue: '1', orders: 1 }, team: { revenue: '199', orders: 1 }, leads: { revenue: '0', orders: 0 } })).toEqual({
+            ai: 1,
+            team: 99,
+            leads: 0,
+        });
     });
 });
 
@@ -244,12 +251,40 @@ describe('el Inicio (enfoque v3 §4)', () => {
 
         // Ventas desde conversaciones con la IA frente al equipo y el tiempo ahorrado con su supuesto.
         expect(screen.getByRole('heading', { name: 'Ventas desde conversaciones este mes' })).toBeInTheDocument();
-        expect(screen.getByText(/La cerró la IA · 60 %/)).toBeInTheDocument();
+        // El porcentaje con el formato de la app y la comparación con el mismo tramo del mes anterior (0.26.1).
+        expect(screen.getByText(/La cerró la IA · 60%/)).toBeInTheDocument();
+        expect(screen.getByText(/50% vs\. 1–10 nov\./)).toBeInTheDocument();
         expect(screen.getByText('4 h 30 min')).toBeInTheDocument();
         expect(screen.getByText(/135 respuestas de la IA este mes, a 2 min cada una/)).toBeInTheDocument();
 
         // «Tu agente necesita» lleva a cada parte de «Por revisar».
         expect(screen.getByRole('link', { name: '2 preguntas para ti' })).toHaveAttribute('href', '/w/ws_1/bandeja/agente?seccion=revisar&parte=preguntas');
+    });
+
+    it('sin IA el agente prendido no «atiende al instante» y el aviso dice el motivo con su acción solo a quien la resuelve (0.26.1)', async () => {
+        const noAi = home({
+            conversations: conversations({ agent: { enabled: true, mode: 'auto', on: true, when: 'always', ai_unavailable: 'disabled' } }),
+            alerts: [{ key: 'ai_off', to: 'plataforma?pestana=ajustes&seccion=ai' }],
+        });
+        server(noAi);
+        render(wrap(<HomePage />));
+
+        await screen.findByRole('heading', { name: 'Tus conversaciones hoy' });
+        expect(screen.getByText('Tu agente con IA está prendido, pero no puede responder: tu equipo responde todo.')).toBeInTheDocument();
+        expect(screen.queryByText(/atiende al instante/)).toBeNull();
+        const alert = screen.getByRole('alert');
+        expect(alert).toHaveTextContent('Tu agente con IA no puede responder');
+        expect(alert).toHaveTextContent('Pídele al administrador de la plataforma que la active.');
+        expect(alert.textContent).not.toMatch(/Anthropic|clave/);
+        expect(within(alert).queryByRole('link')).toBeNull();
+        cleanup();
+
+        // El administrador de la plataforma ve qué pasa y el botón a sus ajustes.
+        server(noAi);
+        render(wrap(<HomePage />, true));
+        const admin = await screen.findByRole('alert');
+        expect(admin).toHaveTextContent('La IA de la plataforma está apagada o le falta su clave.');
+        expect(within(admin).getByRole('link', { name: 'Ir a Plataforma → Ajustes → IA' })).toHaveAttribute('href', '/w/ws_1/plataforma?pestana=ajustes&seccion=ai');
     });
 
     it('cada cifra abre sus chats en una hoja lateral', async () => {

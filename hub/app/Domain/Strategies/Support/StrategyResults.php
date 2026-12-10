@@ -50,7 +50,7 @@ final class StrategyResults
      */
     public function forPeriod(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, bool $afterHoursOwnsAgent = false): array
     {
-        $key = 'strategies:results:'.$from->toDateString().':'.$to->toDateString().':'.($afterHoursOwnsAgent ? 'ah' : 'ag').':'.StrategyCache::version($workspace->id);
+        $key = 'strategies:results:'.MoneyGenerated::stretchKey($from, $to).':'.($afterHoursOwnsAgent ? 'ah' : 'ag').':'.StrategyCache::version($workspace->id);
 
         return MetricQueryRunner::remember($workspace, $key, fn () => $this->compute($workspace, $from, $to, $afterHoursOwnsAgent));
     }
@@ -137,7 +137,7 @@ final class StrategyResults
         $list = array_values($breakdown);
         usort($list, fn (array $a, array $b) => (float) $b['revenue'] <=> (float) $a['revenue']);
 
-        return ['month' => ['from' => $from->toDateString(), 'to' => $to->subDay()->toDateString()], 'strategies' => $results, 'breakdown' => $list];
+        return ['month' => ['from' => $from->toDateString(), 'to' => $to->subSecond()->toDateString()], 'strategies' => $results, 'breakdown' => $list];
     }
 
     /**

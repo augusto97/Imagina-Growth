@@ -122,7 +122,8 @@ export interface HomeConversations {
     /** Hay un canal de conversación conectado o chats del mes; si no, el Inicio invita a conectar WhatsApp. */
     available: boolean;
     channel: { connected: boolean; whatsapp: 'active' | 'down' | null };
-    agent: { enabled: boolean; mode: string; on: boolean; when: string };
+    /** `ai_unavailable` (0.26.1): prendido pero sin IA (`disabled`, `plan` o `budget`); null si puede responder. */
+    agent: { enabled: boolean; mode: string; on: boolean; when: string; ai_unavailable?: 'disabled' | 'plan' | 'budget' | null };
     waiting: { count: number; oldest_since: string | null; top: WaitingChat[] };
     today: { attended: number; resolved_alone: number; replies: number };
     sales: ConversationSales;
@@ -170,7 +171,7 @@ export interface FirstWeek {
 
 /** Lo que frena ventas ahora (WhatsApp caído, plantillas rechazadas, tope de IA). */
 export interface HomeAlert {
-    key: 'whatsapp_down' | 'templates_rejected' | 'ai_budget';
+    key: 'whatsapp_down' | 'templates_rejected' | 'ai_off' | 'ai_plan' | 'ai_budget';
     to: string;
     count?: number;
 }

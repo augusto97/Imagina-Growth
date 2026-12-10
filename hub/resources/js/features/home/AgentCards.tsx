@@ -207,6 +207,9 @@ export function FirstWeekCard({ week, base }: { week: FirstWeek; base: string })
 /** Lo que frena ventas ahora, arriba de todo y con el botón para resolverlo. */
 export function HomeAlerts({ alerts, base }: { alerts: HomeAlert[]; base: string }) {
     const { t } = useTranslation();
+    const { me } = useWorkspace();
+    // La IA apagada en la plataforma (0.26.1): solo su administrador la arregla; los demás leen a quién pedírselo.
+    const admin = me.user.is_platform_admin;
     if (alerts.length === 0) {
         return null;
     }
@@ -221,14 +224,16 @@ export function HomeAlerts({ alerts, base }: { alerts: HomeAlert[]; base: string
                     <TriangleAlert className="igr:size-4 igr:shrink-0 igr:text-destructive" aria-hidden />
                     <div className="igr:min-w-0 igr:flex-1 igr:basis-60">
                         <p className="igr:text-support igr:font-medium igr:text-foreground">{t(`home.alerts.${alert.key}.title`, { count: alert.count ?? 0 })}</p>
-                        <p className="igr:text-caption igr:text-muted-foreground">{t(`home.alerts.${alert.key}.body`)}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t(alert.key === 'ai_off' && admin ? 'home.alerts.ai_off.bodyAdmin' : `home.alerts.${alert.key}.body`)}</p>
                     </div>
-                    <Button asChild size="sm" variant="outline" className="igr:shrink-0">
-                        <Link to={`${base}/${alert.to}`}>
-                            {alert.key === 'whatsapp_down' ? <Inbox aria-hidden /> : null}
-                            {t(`home.alerts.${alert.key}.cta`)}
-                        </Link>
-                    </Button>
+                    {alert.key !== 'ai_off' || admin ? (
+                        <Button asChild size="sm" variant="outline" className="igr:shrink-0">
+                            <Link to={`${base}/${alert.to}`}>
+                                {alert.key === 'whatsapp_down' ? <Inbox aria-hidden /> : null}
+                                {t(`home.alerts.${alert.key}.cta`)}
+                            </Link>
+                        </Button>
+                    ) : null}
                 </div>
             ))}
         </section>

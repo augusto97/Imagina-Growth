@@ -26,3 +26,26 @@ export function monthName(ymd: string, locale: string, year = false): string {
     }
     return new Intl.DateTimeFormat(locale, { month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(date);
 }
+
+/**
+ * El tramo con el que se compara una cifra del mes (0.26.1): «1–10 nov.» (del 1 al mismo día del mes anterior), «1 nov.»
+ * si es un solo día y el nombre del mes si es el mes completo. `to` es el último día incluido (AAAA-MM-DD).
+ */
+export function stretchLabel(from: string, to: string, locale: string): string {
+    const start = new Date(`${from.slice(0, 10)}T12:00:00Z`);
+    const end = new Date(`${to.slice(0, 10)}T12:00:00Z`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+        return monthName(from, locale);
+    }
+    const short = (d: Date) => new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(d);
+    const lastDay = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+    const sameMonth = from.slice(0, 7) === to.slice(0, 7);
+    if (sameMonth && start.getUTCDate() === 1 && end.getUTCDate() === lastDay) {
+        return monthName(from, locale);
+    }
+    if (sameMonth) {
+        const days = start.getUTCDate() === end.getUTCDate() ? `${start.getUTCDate()}` : `${start.getUTCDate()}–${end.getUTCDate()}`;
+        return `${days} ${short(start)}`;
+    }
+    return `${start.getUTCDate()} ${short(start)} – ${end.getUTCDate()} ${short(end)}`;
+}

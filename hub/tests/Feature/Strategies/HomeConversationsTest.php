@@ -234,11 +234,42 @@ it('«Tu agente necesita», la primera semana del agente y lo que frena ventas',
     }
     expect(homeGet($this)['first_week'])->toBeNull();
 
-    // WhatsApp caído, una plantilla rechazada por Meta y el tope de IA del mes.
+    // WhatsApp caído, una plantilla rechazada por Meta y el cupo de IA del mes usado.
     DB::table('channel_accounts')->where('id', $this->wa)->update(['status' => 'disconnected']);
     $this->waTemplate('abandoned_cart_wa', 'REJECTED');
-    config(['igr-ai.monthly_budget_usd' => 0]);
+    config(['igr-ai.monthly_budget_usd' => 1]);
+    DB::table('ai_usage')->insert(['workspace_id' => $this->ws->id, 'date' => now()->toDateString(), 'feature' => 'sales_agent', 'model' => 'm',
+        'requests' => 1, 'tokens_in' => 1, 'tokens_out' => 1, 'cache_read' => 0, 'cache_write' => 0, 'cost_usd' => 2]);
     expect(collect(homeGet($this)['alerts'])->pluck('key')->all())->toBe(['whatsapp_down', 'templates_rejected', 'ai_budget']);
+});
+
+it('sin IA el agente prendido no sale como «atiende al instante»: el motivo con su acción y los chats esperan desde el primer minuto', function () {
+    homeAgentOn($this);
+    homeChat($this, 'Caro', ['awaiting_since' => now()->subMinute()]);                 // con IA, aún en su margen
+    $c = homeGet($this)['conversations'];
+    expect($c['agent']['ai_unavailable'])->toBeNull()->and($c['waiting']['count'])->toBe(0);
+
+    // El plan no incluye IA (tope del mes en 0): al plan.
+    config(['igr-ai.monthly_budget_usd' => 0]);
+    $res = homeGet($this);
+    expect($res['conversations']['agent']['ai_unavailable'])->toBe('plan')
+        ->and($res['conversations']['waiting']['count'])->toBe(1)
+        ->and(collect($res['alerts'])->firstWhere('key', 'ai_plan'))->toBe(['key' => 'ai_plan', 'to' => 'facturacion']);
+
+    // La IA de la plataforma apagada: a sus ajustes (la SPA solo ofrece el botón a su administrador).
+    config(['igr-ai.monthly_budget_usd' => 25, 'igr-ai.enabled' => false]);
+    FakeAiGateway::install()->enabled = false;
+    $res = homeGet($this);
+    expect($res['conversations']['agent']['ai_unavailable'])->toBe('disabled')
+        ->and(collect($res['alerts'])->firstWhere('key', 'ai_off'))->toBe(['key' => 'ai_off', 'to' => 'plataforma?pestana=ajustes&seccion=ai']);
+
+    // «Probar el agente» dice lo mismo.
+    $show = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/agent/settings")->assertOk();
+    expect($show->json('ai_available'))->toBeFalse()->and($show->json('ai_unavailable'))->toBe('disabled');
+
+    // Con el agente apagado no hay aviso.
+    $this->inWs(fn () => AgentSettings::query()->whereKey($this->ws->id)->update(['enabled' => false]));
+    expect(collect(homeGet($this)['alerts'])->pluck('key')->all())->not->toContain('ai_off');
 });
 
 it('las estrategias activas dicen cuánto cambiaron frente al mes anterior', function () {

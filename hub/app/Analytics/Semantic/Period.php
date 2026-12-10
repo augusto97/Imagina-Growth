@@ -39,6 +39,9 @@ final class Period
         $cmp = match ($compare) {
             'previous' => new self($start->subDays($days), $start, $tz, $gran),
             'year' => new self($start->subYear(), $end->subYear(), $tz, $gran),
+            // Los mismos días del mes anterior (del 1 al 10 de diciembre contra del 1 al 10 de noviembre), sin pisar el
+            // periodo: el 31 de marzo se compara con todo febrero.
+            'month' => new self($start->subMonthNoOverflow(), $start->subMonthNoOverflow()->addDays($days)->min($start), $tz, $gran),
             default => null,
         };
 

@@ -14,7 +14,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\ChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
-use App\Domain\Intelligence\Ai\Contracts\AiGateway;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -37,17 +37,20 @@ final class AgentSettingsController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    public function show(Request $request, AiGateway $ai, Entitlements $entitlements): JsonResponse
+    public function show(Request $request, AiAvailability $availability, Entitlements $entitlements): JsonResponse
     {
         Gate::authorize('ws.useInbox');
         $ws = $this->current->get();
         $published = AgentSettings::current($ws->id);
+        // Por qué no hay IA (0.26.1): `disabled`, `plan` o `budget` (AiAvailability), para decirlo con su acción.
+        $unavailable = $availability->reason($ws->id);
 
         return response()->json([
             'settings' => self::present($request->query('view') === 'draft' ? AgentConfig::overlay($published) : $published),
             // Lo que falta publicar (0.17.0): cuántos cambios y desde cuándo.
             'draft' => AgentConfigController::summary($ws->id, $published),
-            'ai_available' => $ai->available($ws->id),
+            'ai_available' => $unavailable === null,
+            'ai_unavailable' => $unavailable,
             'store_connected' => Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->exists(),
             'can_manage' => Gate::allows('ws.manageInbox'),
             // Dónde responde (las cuentas activas que conversan) y con qué horario pasa a las personas.

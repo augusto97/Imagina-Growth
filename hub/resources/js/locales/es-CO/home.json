@@ -11,7 +11,7 @@
             "eyebrow": "Dinero generado este mes",
             "help": "Ventas (o valor ganado, si no tienes tienda) que llegaron gracias a la plataforma: un mensaje, una automatización, una campaña, un formulario o un referido. Cada venta cuenta una sola vez.",
             "helpLabel": "Cómo se calcula el dinero generado",
-            "vs": "vs. {{month}}",
+            "vs": "vs. {{period}}",
             "byStrategy": "De dónde salió",
             "more_one": "Y {{count}} fuente más.",
             "more_other": "Y {{count}} fuentes más.",
@@ -79,8 +79,8 @@
             "suggested": "Te conviene prender",
             "activate": "Ver y prender",
             "fix": "Ver qué necesita",
-            "changeUp": "Sube {{pct}} frente al mes anterior",
-            "changeDown": "Baja {{pct}} frente al mes anterior"
+            "changeUp": "Sube {{pct}} frente al mismo tramo del mes anterior",
+            "changeDown": "Baja {{pct}} frente al mismo tramo del mes anterior"
         },
         "kpis": {
             "title": "Tu negocio este mes",
@@ -88,6 +88,7 @@
             "subtitleServices": "Contactos, respuesta, citas y cierres, contra el mismo tramo del mes anterior.",
             "more": "Ver resultados",
             "vsPrevious": "vs. mes anterior",
+            "vsPeriod": "vs. {{period}}",
             "minutes_one": "{{count}} min",
             "minutes_other": "{{count}} min",
             "hours_one": "{{count}} hora",
@@ -135,6 +136,7 @@
             "agentOn_no_reply": "Tu agente con IA atiende si tu equipo no responde",
             "agentOn_out_of_hours": "Tu agente con IA atiende fuera de tu horario",
             "agentOn_assist": "Tu agente con IA sugiere respuestas a tu equipo",
+            "agentNoAi": "Tu agente con IA está prendido, pero no puede responder: tu equipo responde todo.",
             "openInbox": "Abrir la bandeja",
             "nobodyWaiting": "Nadie está esperando",
             "nobodyWaitingAi": "Tu agente está al día. Si te pasa un chat, aparece aquí.",
@@ -266,6 +268,17 @@
                 "title_other": "Meta rechazó {{count}} plantillas de WhatsApp",
                 "body": "Los mensajes que las usan no están saliendo. Ajústalas y envíalas otra vez a revisión.",
                 "cta": "Ver plantillas"
+            },
+            "ai_off": {
+                "title": "Tu agente con IA no puede responder",
+                "body": "La IA no está disponible en este momento y tu equipo responde todo. Pídele al administrador de la plataforma que la active.",
+                "bodyAdmin": "La IA de la plataforma está apagada o le falta su clave. Mientras tanto, tu equipo responde todo.",
+                "cta": "Ir a Plataforma → Ajustes → IA"
+            },
+            "ai_plan": {
+                "title": "Tu agente con IA no puede responder",
+                "body": "Tu plan no incluye la IA. Mientras tanto, tu equipo responde todo.",
+                "cta": "Ver tu plan"
             },
             "ai_budget": {
                 "title": "Tu agente con IA llegó al tope del mes",

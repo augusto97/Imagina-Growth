@@ -8,7 +8,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatPercent } from '@/lib/format';
 import { heroMode, moneyTrend } from './api';
-import { monthName } from './greeting';
+import { stretchLabel } from './greeting';
 import type { Home } from './types';
 
 /*
@@ -39,7 +39,7 @@ function Trend({ home }: { home: Pick<Home, 'money' | 'period' | 'workspace'> })
         >
             <Arrow className="igr:size-3.5" aria-hidden />
             {trend === 'down' ? '−' : trend === 'up' ? '+' : ''}
-            {pct} {t('home.money.vs', { month: monthName(home.money.previous.from, workspace.locale) })}
+            {pct} {t('home.money.vs', { period: stretchLabel(home.money.previous.from, home.money.previous.to, workspace.locale) })}
         </span>
     );
 }
