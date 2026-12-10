@@ -6,7 +6,7 @@ const nbsp = (s: string) => s.replace(/\s/g, ' ');
 
 describe('costo y retorno de los mensajes', () => {
     it('muestra el costo en la moneda del espacio de trabajo y, sin tasa, en dólares con los centavos que hacen falta', () => {
-        expect(nbsp(formatCost({ cost: 614.75, cost_usd: 0.15 }, 'COP', 'es-CO'))).toBe('$ 615');
+        expect(nbsp(formatCost({ cost: 614.75, cost_usd: 0.15 }, 'COP', 'es-CO'))).toBe('$615');
         expect(nbsp(formatCost({ cost: null, cost_usd: 0.1501 }, 'COP', 'es-CO'))).toContain('0,1501');
         expect(nbsp(formatUsd(12.5, 'es-CO'))).toContain('12,50');
     });

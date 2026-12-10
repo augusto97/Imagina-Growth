@@ -3,6 +3,7 @@ import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useR
 import { useTranslation } from 'react-i18next';
 import { chatPieces } from '@/features/agent/chatText';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { tightCurrency } from '@/lib/format';
 import { type ChatTryMessage, useChatTry } from './api';
 import { useAudience } from './audience';
 import { type ChatSettings, chatInitial, chatProactive, chatSettings } from './model';
@@ -203,11 +204,13 @@ export function ChatPreview({ content, design, mobile, moment, agentName, live =
         });
     const money = (n: number) => {
         try {
-            return new Intl.NumberFormat(workspace.locale, {
-                style: 'currency',
-                currency: workspace.currency,
-                maximumFractionDigits: 0,
-            }).format(n);
+            return tightCurrency(
+                new Intl.NumberFormat(workspace.locale, {
+                    style: 'currency',
+                    currency: workspace.currency,
+                    maximumFractionDigits: 0,
+                }).format(n),
+            );
         } catch {
             return String(n);
         }

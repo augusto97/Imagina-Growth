@@ -1,3 +1,4 @@
+import { tightCurrency } from '@/lib/format';
 import type { CalculatorKind, QuoteDefinition, QuoteField } from './types';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -117,7 +118,7 @@ export function sampleAnswers(def: QuoteDefinition, current: Record<string, unkn
 
 /** «$686.000 – $839.000 COP» */
 export function formatRange(min: string, max: string, currency: string, locale = 'es-CO'): string {
-    const fmt = (v: string) => new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: currency === 'COP' ? 0 : 2 }).format(Number(v));
+    const fmt = (v: string) => tightCurrency(new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: currency === 'COP' ? 0 : 2 }).format(Number(v)));
     return min === max ? fmt(min) : `${fmt(min)} – ${fmt(max)}`;
 }
 

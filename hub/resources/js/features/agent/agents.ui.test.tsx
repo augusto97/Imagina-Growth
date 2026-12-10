@@ -235,7 +235,7 @@ describe('la sección «Agentes»', () => {
         // La tarjeta del principal también dice cómo le fue.
         expect(screen.getByText(/^50\s?%$/)).toBeTruthy();
         expect(screen.getAllByRole('definition').map((d) => d.textContent)).toContain('8');
-        expect(screen.getByText('$ 420.000')).toBeTruthy();
+        expect(screen.getByText('$420.000')).toBeTruthy();
         await user.click(screen.getByRole('button', { name: 'Pausar' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/agents/soporte/pause'));
         await waitFor(() => expect(toastTitles()).toContain('🧰 Soporte quedó en pausa: sus chats los atiende el principal'));

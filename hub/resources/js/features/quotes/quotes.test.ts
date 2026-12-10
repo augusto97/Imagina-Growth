@@ -25,7 +25,7 @@ describe('cotizador', () => {
     });
 
     it('muestra el rango en pesos', () => {
-        expect(formatRange('686000.00', '839000.00', 'COP').replace(/\s/g, ' ')).toBe('$ 686.000 – $ 839.000');
-        expect(formatRange('300000', '300000', 'COP').replace(/\s/g, ' ')).toBe('$ 300.000');
+        expect(formatRange('686000.00', '839000.00', 'COP').replace(/\s/g, ' ')).toBe('$686.000 – $839.000');
+        expect(formatRange('300000', '300000', 'COP').replace(/\s/g, ' ')).toBe('$300.000');
     });
 });

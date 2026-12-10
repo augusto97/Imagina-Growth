@@ -1,15 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateTime, formatMoney, formatNumber, formatRelative } from './format';
+import { formatDate, formatDateTime, formatMoney, formatNumber, formatRelative, tightCurrency } from './format';
 
 const SPACES = new RegExp('[' + String.fromCharCode(160, 8239) + ']', 'g');
 const nbsp = (s: string) => s.replace(SPACES, ' ');
 
 describe('formatos', () => {
     it('muestra COP sin decimales y MXN con dos', () => {
-        expect(nbsp(formatMoney('1532000000.00', 'COP', 'es-CO'))).toBe('$ 1.532.000.000');
-        expect(nbsp(formatMoney('282000.50', 'COP', 'es-CO'))).toBe('$ 282.001');
+        expect(nbsp(formatMoney('1532000000.00', 'COP', 'es-CO'))).toBe('$1.532.000.000');
+        expect(nbsp(formatMoney('282000.50', 'COP', 'es-CO'))).toBe('$282.001');
         expect(nbsp(formatMoney('1234.5', 'MXN', 'es-MX'))).toBe('$1,234.50');
         expect(nbsp(formatMoney(null, 'USD', 'es-CO'))).toContain('0,00');
+    });
+
+    it('pega el símbolo a la cifra, como el hub (E21)', () => {
+        const nb = String.fromCharCode(160);
+        expect(tightCurrency(`$${nb}954.273`)).toBe('$954.273');
+        expect(tightCurrency(`-$${nb}5.000`)).toBe('-$5.000');
+        expect(tightCurrency(`US$${nb}0,15`)).toBe('US$0,15');
+        expect(tightCurrency(`COP${nb}5.000`)).toBe(`COP${nb}5.000`);
+        expect(formatMoney('954273', 'COP', 'es-CO')).toBe('$954.273');
     });
 
     it('formatea números y fechas en español', () => {

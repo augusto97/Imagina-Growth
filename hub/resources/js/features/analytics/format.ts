@@ -1,13 +1,13 @@
 import { useMemo } from 'react';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { formatMoney, formatNumber, formatPercent, tightCurrency } from '@/lib/format';
 import type { Granularity, MetricUnit } from './api';
 
 /** Formatos de los tableros con la configuración regional y la moneda del espacio de trabajo. */
 export function makeFormatters(locale: string, currency: string) {
     const compact = (value: number, style: 'currency' | 'decimal') => {
         try {
-            return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1, ...(style === 'currency' ? { style, currency } : {}) }).format(value);
+            return tightCurrency(new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1, ...(style === 'currency' ? { style, currency } : {}) }).format(value));
         } catch {
             return formatNumber(value, locale);
         }

@@ -803,6 +803,24 @@ function matchPath(path: string, target: string): 'exact' | 'inside' | null {
 }
 
 /** La entrada más específica que coincide (en-el-sitio/cotizador gana a en-el-sitio; canales/plantillas-whatsapp a canales). */
+/**
+ * Dónde está una pantalla para la miga, el bloqueo y la subnavegación. Se busca entre todo lo que el rol puede abrir
+ * (aunque no aplique al tipo de negocio y no salga en el menú: el cotizador en una tienda se abre por su URL), así una
+ * pantalla fuera del menú no queda bajo la entrada de su carpeta («Estrategias › Popups y formularios» en
+ * `en-el-sitio/cotizador`, E21). La sección es la del menú (`visible`), para que la subnavegación no muestre lo oculto.
+ */
+export function locatePage(visible: readonly NavSection[], ctx: NavContext, pathname: string, base: string, sections: readonly NavSection[] = SECTIONS): NavLocation | null {
+    const reachable = sections.flatMap((s) => {
+        if (s.items.length === 0) return !s.ability || ctx.abilities.includes(s.ability) ? [s] : [];
+        const items = s.items.filter((i) => !i.ability || ctx.abilities.includes(i.ability));
+        return items.length > 0 ? [{ ...s, items }] : [];
+    });
+    const found = locate(reachable, pathname, base);
+    if (found === null) return locate(visible, pathname, base);
+    const section = visible.find((s) => s.key === found.section.key);
+    return section ? { ...found, section } : found;
+}
+
 export function locate(sections: readonly NavSection[], pathname: string, base: string): NavLocation | null {
     const path = pathname.replace(/\/+$/, '');
     const candidates: {

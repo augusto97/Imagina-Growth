@@ -12,6 +12,7 @@ import {
     itemInUse,
     itemLock,
     locate,
+    locatePage,
     menuItems,
     NAV_GROUPS,
     SECTIONS,
@@ -204,6 +205,22 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         const both = keys({ abilities: ALL, businessType: 'both' });
         expect(both).toContain('loyalty');
         expect(both).toContain('agenda');
+    });
+
+    it('una pantalla fuera del menú se ubica por su entrada, no por la carpeta (el cotizador en una tienda, E21)', () => {
+        const base = '/w/ws_1';
+        const ctx: NavContext = { abilities: ALL, businessType: 'store' };
+        const visible = visibleSections(ctx);
+        // Sin el cotizador en el menú, la URL caía en «Popups y formularios».
+        expect(locate(visible, `${base}/en-el-sitio/cotizador`, base)?.item?.key).not.toBe('quotes');
+        const page = locatePage(visible, ctx, `${base}/en-el-sitio/cotizador`, base);
+        expect(page?.item?.key).toBe('quotes');
+        // La sección es la del menú: su subnavegación no muestra lo que no aplica a una tienda.
+        expect(page?.section.items.some((i) => i.key === 'quotes')).toBe(false);
+        expect(locatePage(visible, ctx, `${base}/en-el-sitio/popups`, base)?.item?.key).toBe(locate(visible, `${base}/en-el-sitio/popups`, base)?.item?.key);
+        // Lo que el rol no puede abrir no se ubica.
+        const seller: NavContext = { abilities: ['viewWorkspace', 'useInbox'], businessType: 'store' };
+        expect(locatePage(visibleSections(seller), seller, `${base}/en-el-sitio/cotizador`, base)?.item?.key).not.toBe('quotes');
     });
 
     it('la sección de clientes usa la palabra de la vertical', () => {

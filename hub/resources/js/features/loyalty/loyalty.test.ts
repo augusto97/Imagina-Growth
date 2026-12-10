@@ -90,7 +90,7 @@ describe('libro de movimientos', () => {
         expect(reasonLabel(t, { reason: 'refund', kind: 'points', status: 'confirmed', delta: -100 })).toBe('Reembolso del pedido');
         expect(reasonLabel(t, { reason: 'algo_nuevo', kind: 'points', status: 'confirmed', delta: 1 })).toBe('algo_nuevo');
         expect(entryAmount({ kind: 'points', delta: -500 }, 'COP', 'es-CO')).toBe('−500');
-        expect(entryAmount({ kind: 'wallet', delta: '5000.00' }, 'COP', 'es-CO').replace(/\s/g, ' ')).toBe('+$ 5.000');
+        expect(entryAmount({ kind: 'wallet', delta: '5000.00' }, 'COP', 'es-CO').replace(/\s/g, ' ')).toBe('+$5.000');
         expect(statusTone('pending')).toBe('warning');
     });
 

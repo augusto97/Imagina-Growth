@@ -16,16 +16,27 @@ export function parseApiDate(value: string): Date {
 
 const ZERO_DECIMAL = new Set(['COP', 'CLP', 'PYG', 'JPY', 'VES']);
 
+/**
+ * «$ 954.273» → «$954.273»: el símbolo pegado a la cifra, como se escribe en Colombia y como escribe el hub
+ * (`Insights\Money::format`), así una tarjeta nunca mezcla los dos formatos (E21). Solo quita el espacio entre un
+ * símbolo que termina en «$» y la cifra (también «-$ 5.000» y «US$ 0,15»); un código («COP 5.000») queda igual.
+ */
+export function tightCurrency(formatted: string): string {
+    return formatted.replace(/\$[\s\u00a0\u202f]+(?=[\d-])/u, '$$');
+}
+
 export function formatMoney(value: string | number | null | undefined, currency: string, locale = 'es-CO'): string {
     const amount = typeof value === 'string' ? Number(value) : (value ?? 0);
     const digits = ZERO_DECIMAL.has(currency.toUpperCase()) ? 0 : 2;
     try {
-        return new Intl.NumberFormat(locale, {
-            style: 'currency',
-            currency,
-            minimumFractionDigits: digits,
-            maximumFractionDigits: digits,
-        }).format(Number.isFinite(amount) ? amount : 0);
+        return tightCurrency(
+            new Intl.NumberFormat(locale, {
+                style: 'currency',
+                currency,
+                minimumFractionDigits: digits,
+                maximumFractionDigits: digits,
+            }).format(Number.isFinite(amount) ? amount : 0),
+        );
     } catch {
         return `${currency} ${String(amount)}`;
     }

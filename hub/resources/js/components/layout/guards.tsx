@@ -17,7 +17,7 @@ import { LazyCommandPalette } from './commandPaletteLoader';
 import { LockedPage } from './LockedPage';
 import { LAYOUT_CLASS, pageLayout } from './pageLayout';
 import { PageContext, type PageContextValue } from './pageContext';
-import { flattenNav, itemLock, itemPath, locate, navContext, visibleSections, type NavLock } from './nav';
+import { flattenNav, itemLock, itemPath, locatePage, navContext, visibleSections, type NavLock } from './nav';
 import { MobileNav } from './MobileNav';
 import { SectionNav } from './SectionNav';
 import { Sidebar } from './Sidebar';
@@ -145,7 +145,7 @@ export function WorkspaceLayout() {
     const sections = useMemo(() => (nav ? visibleSections(nav) : []), [nav]);
     const base = `/w/${workspaceId}`;
     // Dónde está la persona: la sección (para la miga y la subnavegación) y si a la entrada le falta algo para servir.
-    const located = useMemo(() => locate(sections, location.pathname, base), [sections, location.pathname, base]);
+    const located = useMemo(() => (nav ? locatePage(sections, nav, location.pathname, base) : null), [sections, nav, location.pathname, base]);
     const vertical = workspace?.vertical ?? null;
     const page = useMemo<PageContextValue | null>(() => (located ? { ...located, base, vertical } : null), [located, base, vertical]);
     const lock = page?.item && nav ? itemLock(page.item, nav) : null;

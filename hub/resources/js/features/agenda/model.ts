@@ -1,3 +1,4 @@
+import { tightCurrency } from '@/lib/format';
 import type { Appointment, AppointmentAction, AppointmentStatus, AvailabilityException, AvailabilityRow } from './types';
 
 /** Fecha local (YYYY-MM-DD) de un instante en una zona horaria. */
@@ -166,9 +167,11 @@ export function fromWeek(week: DayHours[]): {
 export function money(amount: string | number | null, currency: string, locale = 'es-CO'): string {
     if (amount === null || amount === '') return '—';
     const value = typeof amount === 'string' ? Number(amount) : amount;
-    return new Intl.NumberFormat(locale, {
-        style: 'currency',
-        currency,
-        maximumFractionDigits: currency === 'COP' ? 0 : 2,
-    }).format(value);
+    return tightCurrency(
+        new Intl.NumberFormat(locale, {
+            style: 'currency',
+            currency,
+            maximumFractionDigits: currency === 'COP' ? 0 : 2,
+        }).format(value),
+    );
 }

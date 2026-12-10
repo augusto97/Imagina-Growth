@@ -126,7 +126,7 @@ describe('editor de horario', () => {
 });
 
 it('formatea precios en pesos sin decimales', () => {
-    expect(money('80000.00', 'COP').replace(/\s/g, ' ')).toBe('$ 80.000');
+    expect(money('80000.00', 'COP').replace(/\s/g, ' ')).toBe('$80.000');
     expect(money(null, 'COP')).toBe('—');
 });
 
