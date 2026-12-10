@@ -101,7 +101,11 @@ _{{ __('Escrito con IA a partir de tus cifras; cada número se verificó contra 
 {{ __('Hazlo ahora') }}
 </x-mail::button>
 
+@if ($kind === 'services')
+{{ __('Los contactos nuevos son las consultas que llegaron en la semana y los ganados, los que se cerraron como venta. Los impactos son estimaciones conservadoras con sus supuestos en el panel.') }}
+@else
 {{ __('Las cifras usan la misma definición de venta que WooCommerce (pedidos en estado pagado). Los impactos son estimaciones conservadoras con sus supuestos en el panel.') }}
+@endif
 
 [{{ __('Ver todos los tableros') }}]({{ $dashboardUrl }})
 </x-mail::message>

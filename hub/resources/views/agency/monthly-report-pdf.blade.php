@@ -102,7 +102,12 @@
                     <div class="value">{{ Money::number((int) (collect((array) ($facts['kpis'] ?? []))->firstWhere('clave', 'leads_nuevos')['valor'] ?? 0)) }}</div>
                 @else
                     <div class="label">{{ __('Valor futuro de los clientes (12 meses)') }}</div>
-                    <div class="value">{{ Money::format($facts['predicciones']['valor_futuro_12m'] ?? 0, $currency) }}</div>
+                    @if (is_numeric($facts['predicciones']['valor_futuro_12m'] ?? null))
+                        <div class="value">{{ Money::format($facts['predicciones']['valor_futuro_12m'], $currency) }}</div>
+                    @else
+                        <div class="value">—</div>
+                        <div class="muted" style="font-size: 8.5px;">{{ __('Todavía no hay predicciones: se calculan cada noche cuando hay compras suficientes.') }}</div>
+                    @endif
                 @endif
             </div>
         </td>

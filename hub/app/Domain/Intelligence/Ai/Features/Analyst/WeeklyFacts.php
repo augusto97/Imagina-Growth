@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Features\Analyst;
 
 use App\Analytics\Semantic\Catalog;
-use App\Analytics\Semantic\Filters;
-use App\Analytics\Semantic\MetricQuery;
-use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Intelligence\Models\Insight;
@@ -28,7 +25,6 @@ final class WeeklyFacts
 
     public function __construct(
         private readonly WeeklyReport $report,
-        private readonly MetricQueryRunner $runner,
         private readonly CurrentWorkspace $current,
     ) {}
 
@@ -42,19 +38,21 @@ final class WeeklyFacts
 
         return $this->current->run($workspace, function () use ($workspace, $weekStart, $base): array {
             $avgPeriod = Period::make($workspace->timezone, $weekStart->subWeeks(4)->toDateString(), $weekStart->subDay()->toDateString(), 'none', 'week');
-            $avg = $this->runner->run($workspace, new MetricQuery(WeeklyReport::METRICS, [], $avgPeriod, new Filters))['totals'];
+            // Las cifras del informe (las de una tienda, las de servicios o las dos, E18): nunca «Ventas $0» a quien no vende en línea.
+            $metrics = array_values(array_map(fn (array $n): string => (string) $n['metric'], (array) $base['numbers']));
+            $avg = $this->report->totals($workspace, $avgPeriod, $metrics);
 
             $kpis = [];
             foreach ((array) $base['numbers'] as $n) {
                 $metric = (string) $n['metric'];
-                $unit = Catalog::METRICS[$metric]['unit'] ?? 'count';
+                $unit = WeeklyReport::unit($metric);
                 $value = (float) $n['value'];
                 $previous = (float) $n['previous'];
                 // Las métricas de suma se promedian por semana; las razones (ticket, conversión) ya son del periodo.
                 $average = in_array($metric, ['aov', 'conversion_rate'], true) ? (float) ($avg[$metric] ?? 0) : (float) ($avg[$metric] ?? 0) / 4;
                 $kpis[] = [
                     'metrica' => $metric,
-                    'nombre' => Catalog::METRICS[$metric]['label'] ?? $metric,
+                    'nombre' => Catalog::METRICS[$metric]['label'] ?? WeeklyReport::label($metric),
                     'unidad' => $unit,
                     'semana' => self::round($value, $unit),
                     'semana_anterior' => self::round($previous, $unit),
@@ -66,6 +64,8 @@ final class WeeklyFacts
 
             return [
                 'negocio' => (string) $workspace->name,
+                // store, services o both: un negocio de servicios no tiene ventas en línea ni carritos (E18).
+                'tipo_de_negocio' => (string) ($base['kind'] ?? 'store'),
                 'moneda' => (string) $workspace->currency,
                 'semana' => ['desde' => $weekStart->toDateString(), 'hasta' => $weekStart->addDays(6)->toDateString()],
                 'indicadores' => $kpis,

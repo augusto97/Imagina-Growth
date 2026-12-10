@@ -2,10 +2,13 @@
 
 require_once __DIR__.'/LeadsHelpers.php';
 
+use App\Domain\Intelligence\Ai\Features\Models\AiReport;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
+use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Reports\Mail\WeeklyReportMail;
 use App\Domain\Reports\SendWeeklyReport;
+use App\Domain\Reports\WeeklyReport;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Queries\LeadFunnel;
@@ -122,6 +125,37 @@ it('va en el informe semanal por correo con dónde se cae la venta y por qué', 
     $html = $mail->render();
     expect($html)->toContain('Tu embudo de leads')->toContain('Dónde se cae la venta')->toContain('Propuesta')->toContain('precio (2)')
         ->toContain('Quietos más de 7 días');
+});
+
+it('E18: un negocio de servicios recibe sus cifras (contactos, citas, ganados), nunca «Ventas $0, Pedidos 0»', function () {
+    WorkspaceOnboarding::query()->create(['workspace_id' => $this->ws->id, 'business_type' => 'services']);
+    Mail::fake();
+    $this->ai->enabled = false;
+    expect(app(SendWeeklyReport::class)->handle($this->ws)['status'])->toBe('sent');
+    $mail = null;
+    Mail::assertQueued(WeeklyReportMail::class, function (WeeklyReportMail $m) use (&$mail) {
+        $mail = $m;
+
+        return true;
+    });
+
+    $values = array_column($mail->facts['numbers'], 'value', 'metric');
+    expect($mail->facts['kind'])->toBe('services')
+        ->and(array_keys($values))->toBe(WeeklyReport::SERVICES_METRICS)
+        ->and($values['leads'])->toBe(4.0)->and($values['won'])->toBe(1.0)->and($values['won_value'])->toBe(2000000.0)
+        ->and($mail->facts['action']['to'])->toBe('hoy');
+    expect($mail->envelope()->subject)->toBe('Tu semana en Asesorías Ruiz: 4 contactos nuevos');
+
+    $html = $mail->render();
+    expect($html)->toContain('Contactos nuevos')->toContain('Citas agendadas')->toContain('Valor ganado')->toContain('$2.000.000')
+        ->not->toContain('Ventas')->not->toContain('Ticket promedio')->not->toContain('Pedidos')->not->toContain('WooCommerce');
+
+    // El analista recibe el tipo de negocio y, sin IA, sus acciones son las de servicios (no el carrito abandonado).
+    $analysis = leadsRun($this, fn () => AiReport::query()->where('kind', 'weekly')->firstOrFail());
+    expect($analysis->facts['tipo_de_negocio'])->toBe('services')
+        ->and(array_column($analysis->facts['indicadores'], 'metrica'))->toBe(WeeklyReport::SERVICES_METRICS)
+        ->and(array_column($analysis->actions, 'ruta'))->toBe(['hoy', 'leads', 'hallazgos'])
+        ->and($analysis->body_markdown)->toContain('Contactos nuevos')->not->toContain('Ventas');
 });
 
 it('la conclusión sin IA se arma solo con los hechos', function () {

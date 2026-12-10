@@ -6,6 +6,7 @@ use App\Domain\Agency\Models\AccountBranding;
 use App\Domain\Agency\Models\MonthlyReport;
 use App\Domain\Agency\Reports\MonthlyReports;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
+use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -53,6 +54,23 @@ it('arma los hechos del mes: dinero por módulo, KPI frente al mes anterior, hal
         ->and($f['hallazgos'][0]['titulo'])->toBe('Clientes en riesgo sin campaña')
         ->and($f['predicciones'])->toHaveKeys(['clientes_en_riesgo_alto', 'valor_futuro_12m', 'compras_esperadas_30_dias'])
         ->and(json_encode($f))->not->toContain('@');
+});
+
+it('E18: sin predicciones el PDF no muestra «Valor futuro $0»: dice «—» con el motivo', function () {
+    FakeAiGateway::install()->failWith('provider');
+    $report = app(MonthlyReports::class)->generate($this->w->a, MonthlyReports::lastMonth($this->w->a));
+    $render = fn (MonthlyReport $r) => view('agency.monthly-report-pdf', ['report' => $r, 'facts' => (array) $r->facts,
+        'brand' => app(Branding::class)->for($this->w->a), 'logo' => null, 'barColor' => '#4F46E5'])->render();
+
+    expect($report->facts['predicciones']['valor_futuro_12m'])->toBeNull();
+    $html = $render($report);
+    expect($html)->toContain('Valor futuro de los clientes (12 meses)')->toContain('Todavía no hay predicciones')->not->toContain('$0');
+
+    // Con predicciones, la cifra.
+    DB::table('contacts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->w->a->id, 'predicted_clv_12m_ws' => 750000, 'created_at' => now(), 'updated_at' => now()]);
+    $report = app(MonthlyReports::class)->generate($this->w->a, MonthlyReports::lastMonth($this->w->a), force: true);
+    expect($report->facts['predicciones']['valor_futuro_12m'])->toEqual(750000)
+        ->and($render($report))->toContain('$750.000')->not->toContain('Todavía no hay predicciones');
 });
 
 it('en un sitio corporativo sin tienda el reporte habla de negocios cerrados con los leads ganados', function () {
