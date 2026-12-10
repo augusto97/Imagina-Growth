@@ -19,6 +19,7 @@ const chatCfg: WidgetCfg = {
         placeholder: 'Escribe tu mensaje…',
         whatsapp: true,
         proactive: { enabled: true, delay: 5, page_types: ['product', 'cart'], text: '¿Te ayudo a elegir?' },
+        suggestions: ['¿Qué medios de pago aceptan?', 'Quiero hablar con una persona'],
     },
     design: { color: '#4f46e5', position: 'right' },
     chat: {
@@ -43,6 +44,7 @@ const $ = <T extends Element = HTMLElement>(root: ShadowRoot, sel: string): T =>
 const gets = (calls: { url: URL; body: unknown }[]) => calls.filter((c) => c.body === null && c.url.pathname.endsWith('/chat/messages'));
 const posts = (calls: { url: URL; body: unknown }[]) => calls.filter((c) => c.body !== null);
 const stored = (): Record<string, unknown> => JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>;
+const texts = (root: ShadowRoot): (string | null)[] => Array.from(root.querySelectorAll('.ls .m .tx')).map((e) => e.textContent);
 
 function type(root: ShadowRoot, text: string): void {
     const ta = $<HTMLTextAreaElement>(root, 'textarea');
@@ -72,7 +74,7 @@ afterEach(() => {
 });
 
 describe('chat de la web', () => {
-    it('burbuja accesible: abre el panel con el saludo, enfoca la caja, Esc cierra y devuelve el foco', async () => {
+    it('burbuja accesible: abre el inicio con el saludo, las sugeridas y WhatsApp; enfoca la caja, Esc cierra y devuelve el foco', async () => {
         const pushed = fakeTracker(true);
         const calls = hubFetch({});
         const root = await mount();
@@ -88,10 +90,19 @@ describe('chat de la web', () => {
         expect(bubble.getAttribute('aria-expanded')).toBe('true');
         expect($(root, '.hd h2').textContent).toBe('Sofía');
         expect($(root, '.hd p').textContent).toBe('Respondemos al instante');
+        // Inicio: la cabecera alta con el título, el saludo con el nombre del agente, las preguntas sugeridas y WhatsApp.
+        expect(panel.classList.contains('hm')).toBe(true);
+        expect($(root, '.hd .he').textContent).toBe('Chatea con nosotros');
         expect($(root, '.ls').getAttribute('aria-live')).toBe('polite');
-        expect($(root, '.ls .m').textContent).toBe('¡Hola! ¿En qué te ayudo?');
+        expect($(root, '.ls .nm span:last-child').textContent).toBe('Sofía');
+        expect(texts(root)).toEqual(['¡Hola! ¿En qué te ayudo?']);
+        expect(Array.from(root.querySelectorAll('.ls .cp button')).map((b) => b.textContent)).toEqual(['¿Qué medios de pago aceptan?', 'Quiero hablar con una persona']);
+        expect($(root, '.ls .kc a.wg').textContent).toBe('Seguir por WhatsApp');
         expect(root.activeElement).toBe($(root, 'textarea'));
+        expect($<HTMLButtonElement>(root, 'button.sd').disabled).toBe(true);
         expect($<HTMLAnchorElement>(root, '.ft a').href).toBe('https://tienda.co/privacidad');
+        // Abrir y mirar el inicio no deja nada guardado en el navegador.
+        expect(localStorage.getItem(KEY)).toBeNull();
         // Abrir cuenta como clic una vez por página (cta.clicked personalizado, sin cambiar el contrato).
         bubble.click();
         bubble.click();
@@ -140,7 +151,12 @@ describe('chat de la web', () => {
         expect(gets(calls)).toHaveLength(1);
         const q = gets(calls)[0]?.url.searchParams;
         expect([q?.get('t'), q?.get('after'), q?.get('seen')]).toEqual(['tok_1', 'msg_1', '1']);
-        expect(Array.from(root.querySelectorAll('.ls .m')).map((e) => e.textContent)).toEqual(['¡Hola! ¿En qué te ayudo?', 'Hola, ¿tienen envío a Cali?', 'Sí, enviamos a Cali en 2 días.']);
+        expect(texts(root)).toEqual(['¡Hola! ¿En qué te ayudo?', 'Hola, ¿tienen envío a Cali?', 'Sí, enviamos a Cali en 2 días.']);
+        // Ya no es el inicio: sin sugeridas ni la tarjeta de WhatsApp, y la hora en cada mensaje.
+        expect($(root, '.p').classList.contains('hm')).toBe(false);
+        expect(root.querySelector('.ls .cp')).toBeNull();
+        expect(root.querySelector('.ls .kc')).toBeNull();
+        expect($(root, '.ls .m:last-of-type time').getAttribute('datetime')).toBe('2026-12-06T15:00:05Z');
         expect(stored()).toMatchObject({ cursor: 'msg_2', unread: 0 });
 
         // La siguiente, a los 4 s que pidió el hub.
@@ -176,6 +192,7 @@ describe('chat de la web', () => {
 
     it('cuenta los no leídos con el chat cerrado y los marca leídos al abrir', async () => {
         fakeTracker(true);
+        document.title = 'Tienda';
         localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
         const calls = hubFetch({
             '/chat/messages': () =>
@@ -195,14 +212,22 @@ describe('chat de la web', () => {
         expect($(root, '.n').textContent).toBe('1');
         expect(bubble.getAttribute('aria-label')).toBe('Chatea con nosotros, 1 mensaje nuevo');
         expect(stored()).toMatchObject({ unread: 1, cursor: 'msg_2' });
+        // La vista previa de la respuesta sobre la burbuja y el número en el título de la pestaña.
+        expect($(root, '.t .tt').textContent).toBe('Sí, la tenemos.');
+        expect($(root, '.t .tb b').textContent).toBe('Sofía');
+        expect(document.title).toBe('(1) Tienda');
 
         bubble.click();
         await vi.advanceTimersByTimeAsync(0);
         expect($(root, '.n').hidden).toBe(true);
+        expect(root.querySelector('.t')).toBeNull();
+        expect(document.title).toBe('Tienda');
         expect(stored()).toMatchObject({ unread: 0 });
         expect(gets(calls).at(-1)?.url.searchParams.get('seen')).toBe('1');
+        // El título que va al hub es el de la página, sin el número.
+        expect(gets(calls)[0]?.url.searchParams.get('page_title')).toBe('Tienda');
         // El historial no se repite.
-        expect(Array.from(root.querySelectorAll('.ls .m')).map((e) => e.textContent)).toEqual(['¡Hola! ¿En qué te ayudo?', '¿Tienen la talla M?', 'Sí, la tenemos.']);
+        expect(texts(root)).toEqual(['¡Hola! ¿En qué te ayudo?', '¿Tienen la talla M?', 'Sí, la tenemos.']);
     });
 
     it('tras un error de red reintenta con el mismo client_id', async () => {
@@ -240,8 +265,11 @@ describe('chat de la web', () => {
         const calls = hubFetch({ '/chat/messages': () => [401, { error: 'chat_expired' }] });
         const root = await mount();
         await vi.advanceTimersByTimeAsync(0);
-        expect(stored()).toEqual({ token: null, cursor: null, unread: 0 });
+        expect(localStorage.getItem(KEY)).toBeNull();
         expect($(root, '.n').hidden).toBe(true);
+        // De vuelta al inicio, con las sugeridas.
+        expect($(root, '.p').classList.contains('hm')).toBe(true);
+        expect(root.querySelector('.ls .cp')).not.toBeNull();
         await vi.advanceTimersByTimeAsync(60_000);
         expect(gets(calls)).toHaveLength(1);
 
@@ -262,7 +290,7 @@ describe('chat de la web', () => {
         expect(sent.map((c) => (c.body as Record<string, unknown>)['chat_token'])).toEqual(['tok_viejo', null]);
         expect((sent[1]?.body as Record<string, unknown>)['client_id']).toBe((sent[0]?.body as Record<string, unknown>)['client_id']);
         expect(stored()).toMatchObject({ token: 'tok_nuevo', cursor: 'msg_1' });
-        expect(Array.from(root2.querySelectorAll('.ls .m')).map((e) => e.textContent)).toEqual(['¡Hola! ¿En qué te ayudo?', '¿Siguen abiertos?']);
+        expect(texts(root2)).toEqual(['¡Hola! ¿En qué te ayudo?', '¿Siguen abiertos?']);
     });
 
     it('el texto nunca se pinta como HTML: negrita, cursiva y enlaces http(s) con nodos', async () => {
@@ -274,7 +302,7 @@ describe('chat de la web', () => {
         });
         const root = await mount();
         await vi.advanceTimersByTimeAsync(0);
-        const m = root.querySelectorAll('.ls .m')[1] as HTMLElement;
+        const m = root.querySelectorAll('.ls .m .tx')[1] as HTMLElement;
         expect(m.querySelector('img')).toBeNull();
         expect(m.textContent).toBe('<img src=x onerror="alert(1)"> Cuesta $150.000 y es nuevo. Mira https://tienda.co/p?a=1. javascript:alert(1)');
         expect(m.querySelector('strong')?.textContent).toBe('$150.000');
@@ -284,7 +312,7 @@ describe('chat de la web', () => {
         expect(links[0]?.getAttribute('rel')).toContain('noopener');
     });
 
-    it('una persona toma el chat: su nombre en la cabecera y el aviso para dejar el WhatsApp o el correo', async () => {
+    it('una persona toma el chat: su nombre en la cabecera y la tarjeta para dejar el WhatsApp o el correo', async () => {
         fakeTracker(true);
         document.cookie = '_igr_aid=aid-12345678; Path=/';
         localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
@@ -296,12 +324,14 @@ describe('chat de la web', () => {
         await vi.advanceTimersByTimeAsync(0);
         expect($(root, '.hd h2').textContent).toBe('Carlos');
         expect($(root, '.hd p').textContent).toBe('En línea');
-        expect($(root, '.ls .nm').textContent).toBe('Carlos');
-        expect($(root, '.ls .sy').textContent).toContain('déjanos tu WhatsApp o correo');
+        // La persona va con su inicial, no con la foto del agente.
+        expect($(root, '.hd .av').textContent).toBe('C');
+        expect(Array.from(root.querySelectorAll('.ls .nm span:last-child')).map((e) => e.textContent)).toEqual(['Sofía', 'Carlos']);
 
-        $<HTMLButtonElement>(root, 'button.b').click();
-        $<HTMLButtonElement>(root, '.ft .lk').click();
-        const form = $<HTMLFormElement>(root, 'form.k');
+        // Con «handoff» (de fábrica), la tarjeta sale sola en la conversación, una vez, con las casillas sin marcar.
+        const form = $<HTMLFormElement>(root, '.ls form.k');
+        expect(form.querySelector('b')?.textContent).toBe('¿Seguimos por WhatsApp o correo?');
+        expect(stored()).toMatchObject({ k: 1 });
         const boxes = Array.from(form.querySelectorAll<HTMLInputElement>('input[type=checkbox]'));
         expect(boxes.map((b) => b.checked)).toEqual([false, false]);
         expect(Array.from(form.querySelectorAll('.ck span')).map((s) => s.textContent)).toEqual(['Quiero recibir mensajes por WhatsApp.', 'Quiero recibir novedades por correo.']);
@@ -310,22 +340,73 @@ describe('chat de la web', () => {
         expect(form.querySelector('[role=alert]')?.textContent).toBe('Escribe tu WhatsApp o tu correo.');
         expect(calls.filter((c) => c.url.pathname.endsWith('/chat/contact'))).toHaveLength(0);
 
+        (form.querySelector('input[name=name]') as HTMLInputElement).value = 'Ana María';
         (form.querySelector('input[name=phone]') as HTMLInputElement).value = '300 123 4567';
         (form.querySelector('input[name=c_whatsapp]') as HTMLInputElement).click();
         form.dispatchEvent(new Event('submit', { cancelable: true }));
         await vi.advanceTimersByTimeAsync(0);
         const sent = calls.filter((c) => c.url.pathname.endsWith('/chat/contact'));
         expect(sent[0]?.url.href).toBe(BASE + 'chat/contact');
-        expect(sent[0]?.body).toEqual({ chat_token: 'tok_1', aid: 'aid-12345678', name: null, email: null, phone: '300 123 4567', consents: { email: false, whatsapp: true } });
-        expect(form.querySelector('[role=status]')?.textContent).toContain('¡Gracias!');
+        expect(sent[0]?.body).toEqual({ chat_token: 'tok_1', aid: 'aid-12345678', name: 'Ana María', email: null, phone: '300 123 4567', consents: { email: false, whatsapp: true } });
+        expect(form.querySelector('[role=status]')?.textContent).toBe('¡Gracias, Ana!');
+        // Ya la dejó: el menú no la vuelve a ofrecer.
+        expect(Array.from(root.querySelectorAll('.mu button:not([hidden])')).map((b) => b.textContent)).not.toContain('Dejar mi WhatsApp o correo');
+
+        // En otra página de la misma conversación no se vuelve a ofrecer sola.
+        document.body.innerHTML = '';
+        vi.resetModules();
+        const again = await mount();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(again.querySelector('form.k')).toBeNull();
+    });
+
+    it('cuándo ofrecer dejar el contacto: después de la primera respuesta, solo desde el menú o nunca si ya se conoce', async () => {
+        fakeTracker(true);
+        localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
+        const reply = poll([{ id: 'msg_2', from: 'agent', name: 'Sofía', text: 'Claro que sí.', at: '' }], 'msg_2');
+        hubFetch({ '/chat/messages': () => reply });
+        const early = await mount({ ...chatCfg, content: { ...chatCfg.content, contact: 'early' } });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(early.querySelector('.ls form.k')).not.toBeNull();
+
+        // `off`: no sale sola; desde «⋯» → «Dejar mi WhatsApp o correo», con el foco en el nombre. «Ahora no» la quita.
+        reset();
+        vi.resetModules();
+        fakeTracker(true);
+        localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
+        hubFetch({ '/chat/messages': () => poll([{ id: 'msg_2', from: 'person', name: 'Carlos', text: 'Hola.', at: '' }], 'msg_2', { agent: { name: 'Carlos', kind: 'person' } }) });
+        const off = await mount({ ...chatCfg, content: { ...chatCfg.content, contact: 'off' } });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(off.querySelector('form.k')).toBeNull();
+        $<HTMLButtonElement>(off, 'button.b').click();
+        const more = $<HTMLButtonElement>(off, '.hd button[aria-label="Más opciones"]');
+        more.click();
+        expect(more.getAttribute('aria-expanded')).toBe('true');
+        const item = Array.from(off.querySelectorAll<HTMLButtonElement>('.mu button')).find((b) => b.textContent === 'Dejar mi WhatsApp o correo');
+        item?.click();
+        expect($(off, '.mu').hidden).toBe(true);
+        expect(off.activeElement).toBe($(off, 'form.k input[name=name]'));
+        $<HTMLButtonElement>(off, 'form.k .ln').click();
+        expect(off.querySelector('form.k')).toBeNull();
+
+        // Si el hub dice que ya dejó cómo seguir la conversación, nunca se le pide.
+        reset();
+        vi.resetModules();
+        fakeTracker(true);
+        localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
+        hubFetch({ '/chat/messages': () => poll([], 'msg_1', { agent: { name: 'Carlos', kind: 'person' }, known: true }) });
+        const known = await mount();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(known.querySelector('form.k')).toBeNull();
+        expect(Array.from(known.querySelectorAll('.mu button')).find((b) => b.textContent === 'Dejar mi WhatsApp o correo')?.hasAttribute('hidden')).toBe(true);
     });
 
     it('«Seguir por WhatsApp» lleva la referencia de atribución y envía cta.clicked con wa_ref', async () => {
         const pushed = fakeTracker(true);
         hubFetch({});
         const root = await mount(chatCfg, 'home', { waRef: { enabled: false, widgets: true, format: '{text} (ref: {token})' } });
-        const a = $<HTMLAnchorElement>(root, '.hd a');
-        expect(a.getAttribute('aria-label')).toBe('Seguir por WhatsApp');
+        const a = $<HTMLAnchorElement>(root, '.mu a');
+        expect(a.textContent).toBe('Seguir por WhatsApp');
         a.addEventListener('click', (e) => e.preventDefault());
         a.click();
         const url = new URL(a.href);
@@ -340,7 +421,8 @@ describe('chat de la web', () => {
         vi.resetModules();
         fakeTracker(true);
         const root2 = await mount({ ...chatCfg, chat: { ...chatCfg.chat, whatsapp_number: null } });
-        expect(root2.querySelector('.hd a')).toBeNull();
+        expect(root2.querySelector('.mu a')).toBeNull();
+        expect(root2.querySelector('.ls .kc')).toBeNull();
     });
 
     it('apertura cuando duda: una vez por sesión, solo en los tipos de página elegidos y sin llamar al hub', async () => {
@@ -352,10 +434,11 @@ describe('chat de la web', () => {
         await vi.advanceTimersByTimeAsync(200);
         const teaser = $(root, '.t');
         expect(teaser.getAttribute('role')).toBe('status');
-        expect(teaser.querySelector('button')?.textContent).toBe('¿Te ayudo a elegir?');
+        expect(teaser.querySelector('.tt')?.textContent).toBe('¿Te ayudo a elegir?');
+        expect(teaser.querySelector('.tb b')?.textContent).toBe('Sofía');
         expect(calls).toHaveLength(0);
         expect(tracked(pushed)).toEqual([]);
-        (teaser.querySelector('button') as HTMLButtonElement).click();
+        (teaser.querySelector('.tb') as HTMLButtonElement).click();
         expect($(root, '.p').hidden).toBe(false);
         expect(root.querySelector('.t')).toBeNull();
 
@@ -391,5 +474,208 @@ describe('chat de la web', () => {
         expect(gets(calls)[0]?.url.searchParams.get('t')).toBe('tok_1');
         spy.mockRestore();
         vi.restoreAllMocks();
+    });
+
+    it('tocar una pregunta sugerida la envía y deja el inicio', async () => {
+        fakeTracker(true);
+        const calls = hubFetch({ '/chat/messages': (_u, b) => (b ? [201, { chat_token: 'tok_1', message: { id: 'msg_1' }, cursor: 'msg_1' }] : poll([], 'msg_1')) });
+        const root = await mount();
+        $<HTMLButtonElement>(root, 'button.b').click();
+        Array.from(root.querySelectorAll<HTMLButtonElement>('.ls .cp button'))[0]?.click();
+        await vi.advanceTimersByTimeAsync(0);
+        expect((posts(calls)[0]?.body as Record<string, unknown>)['text']).toBe('¿Qué medios de pago aceptan?');
+        expect(texts(root)).toEqual(['¡Hola! ¿En qué te ayudo?', '¿Qué medios de pago aceptan?']);
+        expect(root.querySelector('.ls .cp')).toBeNull();
+        expect(root.querySelector('.ls .kc')).toBeNull();
+        expect($(root, '.p').classList.contains('hm')).toBe(false);
+    });
+
+    it('las opciones del último mensaje se tocan: envían su título y desaparecen con la respuesta', async () => {
+        fakeTracker(true);
+        localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
+        let n = 0;
+        const calls = hubFetch({
+            '/chat/messages': (_u, b) =>
+                b
+                    ? [201, { chat_token: 'tok_1', message: { id: 'msg_3' }, cursor: 'msg_3' }]
+                    : n++ < 2
+                      ? poll([{ id: 'msg_2', from: 'agent', name: 'Sofía', text: '¿Qué talla buscas?', at: '', options: [{ n: 1, title: 'S' }, { n: 2, title: 'M' }, { n: 3, title: 'L' }] }], 'msg_2')
+                      : poll([{ id: 'msg_4', from: 'agent', name: 'Sofía', text: 'Listo, la M.', at: '', options: [{ n: 1, title: 'Agregar al carrito' }] }], 'msg_4'),
+        });
+        const root = await mount();
+        await vi.advanceTimersByTimeAsync(0);
+        $<HTMLButtonElement>(root, 'button.b').click();
+        await vi.advanceTimersByTimeAsync(0);
+        const chips = Array.from(root.querySelectorAll<HTMLButtonElement>('.ls .cp button'));
+        expect(chips.map((b) => b.textContent)).toEqual(['S', 'M', 'L']);
+        chips[1]?.click();
+        await vi.advanceTimersByTimeAsync(0);
+        expect((posts(calls)[0]?.body as Record<string, unknown>)['text']).toBe('M');
+        expect(texts(root)).toEqual(['¡Hola! ¿En qué te ayudo?', '¿Qué talla buscas?', 'M']);
+        expect(root.querySelectorAll('.ls .cp')).toHaveLength(0);
+        // Solo el último mensaje lleva opciones.
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(Array.from(root.querySelectorAll('.ls .cp button')).map((b) => b.textContent)).toEqual(['Agregar al carrito']);
+    });
+
+    it('productos y carrito como tarjetas, sin repetir el enlace en el texto', async () => {
+        fakeTracker(true);
+        localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
+        const camiseta = 'https://hub.test/c/abc12345';
+        const gorra = 'https://hub.test/c/def67890';
+        const carrito = 'https://hub.test/c/car11111';
+        hubFetch({
+            '/chat/messages': () =>
+                poll(
+                    [
+                        {
+                            id: 'msg_2',
+                            from: 'agent',
+                            name: 'Sofía',
+                            text: 'Te recomiendo estas: ' + camiseta + ' y ' + gorra,
+                            at: '',
+                            cards: [
+                                { kind: 'product', url: camiseta, title: 'Camiseta de algodón', image: 'https://tienda.co/camiseta.jpg', price: '45000', regular_price: '60000', currency: 'COP' },
+                                { kind: 'product', url: gorra, title: 'Gorra', image: 'http://tienda.co/gorra.jpg', price: '20000', out_of_stock: true },
+                                { kind: 'product', url: 'javascript:alert(1)', title: 'Mala', price: '1' },
+                            ],
+                        },
+                        { id: 'msg_3', from: 'agent', name: 'Sofía', text: 'Aquí tienes tu carrito: ' + carrito, at: '', cards: [{ kind: 'cart', url: carrito }] },
+                    ],
+                    'msg_3',
+                ),
+        });
+        const root = await mount();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(texts(root)).toEqual(['¡Hola! ¿En qué te ayudo?', 'Te recomiendo estas:  y', 'Aquí tienes tu carrito:']);
+        const [shirt, cap, cart] = Array.from(root.querySelectorAll<HTMLAnchorElement>('.ls .cs a.cd'));
+        expect(root.querySelectorAll('.ls .cs a.cd')).toHaveLength(3);
+        expect(shirt?.getAttribute('href')).toBe(camiseta);
+        expect(shirt?.hasAttribute('target')).toBe(false);
+        expect(shirt?.querySelector('img')?.getAttribute('src')).toBe('https://tienda.co/camiseta.jpg');
+        expect(shirt?.querySelector('b')?.textContent).toBe('Camiseta de algodón');
+        expect(shirt?.querySelector('.pr')?.textContent?.replace(/\s/g, ' ')).toMatch(/45\.000.*Antes.*60\.000/);
+        expect(shirt?.querySelector('.go')?.textContent).toBe('Ver producto');
+        // Una foto que no es https no se pide; agotado se dice.
+        expect(cap?.querySelector('img')).toBeNull();
+        expect(cap?.querySelector('.ag')?.textContent).toBe('Agotado');
+        expect(cart?.getAttribute('href')).toBe(carrito);
+        expect(cart?.classList.contains('kt')).toBe(true);
+        expect(cart?.querySelector('b')?.textContent).toBe('Tu carrito está listo');
+        expect(cart?.querySelector('.go')?.textContent).toBe('Ir a pagar');
+    });
+
+    it('«¿Cómo te atendimos?» al cerrar: cinco caras, una calificación por cierre', async () => {
+        fakeTracker(true);
+        localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
+        let status = 'closed';
+        const calls = hubFetch({
+            '/chat/messages': () => poll([], 'msg_1', { status, poll_ms: 2000 }),
+            '/chat/rating': (_u, b) => (b?.['score'] === 4 ? [200, { ok: true }] : [409, { ok: false, error: 'not_closed' }]),
+        });
+        const root = await mount();
+        await vi.advanceTimersByTimeAsync(0);
+        const faces = Array.from(root.querySelectorAll<HTMLButtonElement>('.ls .rt button'));
+        expect(faces.map((b) => b.getAttribute('aria-label'))).toEqual(['Muy mal', 'Mal', 'Regular', 'Bien', 'Excelente']);
+        faces[3]?.click();
+        await vi.advanceTimersByTimeAsync(0);
+        const rated = calls.filter((c) => c.url.pathname.endsWith('/chat/rating'));
+        expect(rated[0]?.url.href).toBe(BASE + 'chat/rating');
+        expect(rated[0]?.body).toEqual({ chat_token: 'tok_1', score: 4 });
+        expect($(root, '.ls .kc [role=status]').textContent).toBe('¡Gracias por contarnos!');
+        // Las consultas siguientes con el chat cerrado no la vuelven a pedir.
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(root.querySelectorAll('.ls .rt')).toHaveLength(0);
+
+        // Si el chat se reabre, se quita; un cierre nuevo la vuelve a pedir.
+        status = 'open';
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(root.querySelector('.ls .kc')).toBeNull();
+        status = 'closed';
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(root.querySelectorAll('.ls .rt button')).toHaveLength(5);
+
+        // Ya calificada en otra página, o apagada por el negocio: no sale.
+        reset();
+        vi.resetModules();
+        fakeTracker(true);
+        localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
+        hubFetch({ '/chat/messages': () => poll([], 'msg_1', { status: 'closed', rated: true }) });
+        const done = await mount();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(done.querySelector('.rt')).toBeNull();
+        reset();
+        vi.resetModules();
+        fakeTracker(true);
+        localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
+        hubFetch({ '/chat/messages': () => poll([], 'msg_1', { status: 'closed' }) });
+        const offRating = await mount({ ...chatCfg, content: { ...chatCfg.content, rating: false } });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(offRating.querySelector('.rt')).toBeNull();
+    });
+
+    it('tema oscuro, botón con texto, foto del agente y separación del borde', async () => {
+        fakeTracker(true);
+        hubFetch({});
+        const root = await mount({
+            ...chatCfg,
+            content: { ...chatCfg.content, launcher_text: '¿Hablamos?' },
+            design: { color: '#facc15', position: 'left', mode: 'dark', launcher: 'label', avatar: 'https://tienda.co/sofia.jpg', offset_bottom: 40, offset_side: 500 },
+        });
+        const wrap = root.querySelector('div.o') as HTMLElement;
+        expect(wrap.className).toBe('o l dk');
+        const style = wrap.getAttribute('style') ?? '';
+        // Amarillo: texto oscuro encima; la separación se limita a 160 px.
+        expect(style).toContain('--c:#facc15');
+        expect(style).toContain('--f:#111827');
+        expect(style).toContain('--ob:40px');
+        expect(style).toContain('--os:160px');
+        const bubble = $<HTMLButtonElement>(root, 'button.b');
+        expect(bubble.classList.contains('i')).toBe(false);
+        expect($(root, '.b .lb').textContent).toBe('¿Hablamos?');
+        expect(bubble.getAttribute('aria-label')).toBe('¿Hablamos?');
+        expect($(root, '.hd .av img').getAttribute('src')).toBe('https://tienda.co/sofia.jpg');
+
+        reset();
+        vi.resetModules();
+        fakeTracker(true);
+        const auto = await mount({ ...chatCfg, design: { color: 'rojo', mode: 'auto', avatar: 'http://tienda.co/sofia.jpg' } });
+        expect((auto.querySelector('div.o') as HTMLElement).className).toBe('o au');
+        expect(auto.querySelector('div.o')?.getAttribute('style')).toContain('--c:#4f46e5');
+        expect(auto.querySelector('.hd .av img')).toBeNull();
+        expect($(auto, '.hd .av').textContent).toBe('S');
+    });
+
+    it('suena con cada respuesta después de abrir el chat, y se puede silenciar', async () => {
+        fakeTracker(true);
+        const started: number[] = [];
+        class FakeAudio {
+            currentTime = 0;
+            destination = {};
+            resume = (): Promise<void> => Promise.resolve();
+            createOscillator() {
+                return { frequency: { setValueAtTime: () => undefined, exponentialRampToValueAtTime: () => undefined }, connect: () => undefined, start: () => started.push(1), stop: () => undefined };
+            }
+            createGain() {
+                return { gain: { setValueAtTime: () => undefined, exponentialRampToValueAtTime: () => undefined }, connect: () => undefined };
+            }
+        }
+        vi.stubGlobal('AudioContext', FakeAudio);
+        localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
+        let n = 1;
+        hubFetch({ '/chat/messages': () => (n++, poll([{ id: 'msg_' + n, from: 'agent', name: 'Sofía', text: 'Respuesta ' + n, at: '' }], 'msg_' + n, { poll_ms: 2000 })) });
+        const root = await mount();
+        await vi.advanceTimersByTimeAsync(0);
+        // Sin un toque del visitante el navegador no deja sonar.
+        expect(started).toHaveLength(0);
+        $<HTMLButtonElement>(root, 'button.b').click();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(started).toHaveLength(1);
+        const mute = Array.from(root.querySelectorAll<HTMLButtonElement>('.mu button')).find((b) => b.textContent === 'Silenciar el sonido');
+        mute?.click();
+        expect(stored()).toMatchObject({ mute: true });
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(started).toHaveLength(1);
+        expect(Array.from(root.querySelectorAll('.mu button')).map((b) => b.textContent)).toContain('Activar el sonido');
     });
 });

@@ -1,27 +1,49 @@
 /*
- * Chat de la web con el mismo agente (igr-w-chat.js, docs/diseno/chat-web.md §2, §4 y §5): burbuja y panel en Shadow
- * DOM (pantalla completa en el celular), mensajes por consulta al ritmo de `poll_ms` (nada con la pestaña oculta ni con
- * el chat cerrado y sin conversación), `{token, cursor, unread}` en `localStorage` (sin él, mientras la página esté
- * abierta), reintento con el mismo `client_id`, `401` → chat nuevo, «Seguir por WhatsApp» con la referencia de
- * atribución y «Déjanos tu WhatsApp o correo» con las casillas de consentimiento sin marcar. El texto se pinta con nodos
- * del DOM (nunca como HTML): `*negrita*`, `_cursiva_` y enlaces http(s), como en WhatsApp.
+ * Chat de la web con el mismo agente (igr-w-chat.js, docs/diseno/chat-web.md §2, §4, §5 y §7): burbuja y panel en
+ * Shadow DOM (pantalla completa en el celular), inicio con el saludo, las preguntas sugeridas y WhatsApp, mensajes
+ * agrupados con avatar, hora y «escribiendo», productos y carrito como tarjetas, opciones para tocar, la tarjeta para
+ * dejar el contacto, «¿Cómo te atendimos?» al cerrar, tema claro u oscuro y un sonido suave.
+ *
+ * Mensajes por consulta al ritmo de `poll_ms` (nada con la pestaña oculta ni sin conversación), `{token, cursor, unread}`
+ * en `localStorage` solo con conversación (sin él, mientras la página esté abierta), reintento con el mismo `client_id`
+ * y `401` → chat nuevo. El texto se pinta con nodos del DOM (nunca como HTML): `*negrita*`, `_cursiva_` y enlaces http(s).
  */
-import { h, overlayHost, register, safeUrl, uid } from './lib/dom';
+import { h, loc, money, overlayHost, register, safeUrl, uid } from './lib/dom';
 import type { ChatCfg, ConsentText } from './lib/types';
 import { waLink } from './lib/wa';
 
+interface Card {
+    kind: string;
+    url: string;
+    title?: string;
+    image?: string;
+    price?: string;
+    regular_price?: string;
+    currency?: string;
+    out_of_stock?: boolean;
+}
 interface Msg {
     id: string;
     from: string;
-    name?: string;
+    name?: string | null;
     text: string;
+    at?: string | null;
+    options?: { n: number; title: string }[];
+    cards?: Card[];
+}
+interface Agent {
+    name?: string;
+    kind?: string;
 }
 interface Poll {
     messages?: Msg[];
     cursor?: string;
     typing?: boolean;
-    agent?: { name?: string; kind?: string } | null;
+    status?: string;
+    agent?: Agent | null;
     poll_ms?: number;
+    rated?: boolean;
+    known?: boolean;
 }
 interface Sent {
     chat_token?: string;
@@ -33,34 +55,93 @@ const W = window as unknown as {
     igrConfig?: { siteId?: string };
     igrPage?: { objectId?: unknown; objectType?: string; product?: { id?: unknown } };
     igr?: { push: (...c: unknown[]) => number };
+    AudioContext?: typeof AudioContext;
+    webkitAudioContext?: typeof AudioContext;
 };
 const SEEN = 'igr_chat_p';
 
+const DK = '--bg:#1c1c21;--in:#2a2a31;--tx:#f4f4f5;--mt:#a7a7b1;--bd:#34343c;--ib:#74747e;--er:#fca5a5';
 const CSS =
-    // Base propia (más corta que la de lib/dom.ts): aísla del tema, hereda la fuente, foco visible y menos movimiento.
-    ':host{all:initial;font-family:inherit;font-size:15px;line-height:1.5;color:#111827}*{box-sizing:border-box}button,input,textarea{font:inherit}' +
-    'button{cursor:pointer;border-radius:8px;padding:8px 14px;border:1px solid #9ca3af;background:#fff;color:#111827}input{width:100%;padding:8px 10px;border:1px solid #6b7280;border-radius:8px}' +
-    ':focus-visible{outline:3px solid #2563eb;outline-offset:2px}[hidden]{display:none!important}h2,p{margin:0}' +
-    '.b{position:fixed;bottom:20px;right:20px;z-index:2147482999;width:58px;height:58px;padding:0;border:0;border-radius:50%;background:var(--c);color:var(--f);box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center}' +
-    '.b svg{width:28px;height:28px;fill:currentColor}.n{position:absolute;top:-4px;right:-4px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#b91c1c;color:#fff;font-size:12px;font-weight:700;line-height:22px}' +
-    '.t{position:fixed;bottom:88px;right:20px;z-index:2147482999;display:flex;max-width:260px;background:#fff;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.2)}.t button{border:0;text-align:left}' +
-    '.p{position:fixed;bottom:88px;right:20px;z-index:2147483000;display:flex;flex-direction:column;width:370px;max-width:calc(100vw - 40px);height:560px;max-height:calc(100vh - 110px);background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.3)}' +
-    '.l .b,.l .t,.l .p{right:auto;left:20px}.hd{display:flex;align-items:center;gap:6px;padding:12px 8px 12px 16px;background:var(--c);color:var(--f)}.hd div{flex:1;min-width:0}.hd h2{font-size:16px}.hd p{font-size:13px}' +
-    '.hd a{color:inherit;border:1px solid;border-radius:8px;padding:3px 9px;font-size:13px;text-decoration:none}.x{background:none;border:0;color:inherit;font-size:24px;line-height:1;padding:2px 8px}' +
-    '.ls{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:14px;background:#f3f4f6}.m{align-self:flex-start;max-width:85%;padding:8px 12px;border-radius:14px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere}' +
-    '.m a{color:#1d4ed8}.v{align-self:flex-end;background:var(--c);color:var(--f)}.v a{color:inherit}.f{opacity:.7}.nm,.sy,.ty,.ft{font-size:13px;color:#374151}.nm{margin:4px 0 -4px}.sy{text-align:center}' +
-    '.r,.lk{align-self:flex-end;background:none;border:0;padding:0;color:#b91c1c;font-size:13px;text-decoration:underline}.lk{color:inherit}.ty{margin:0 16px 6px}' +
-    '.w{display:flex;gap:8px;padding:10px;border-top:1px solid #e5e7eb}textarea{flex:1;min-height:42px;max-height:120px;resize:none;padding:9px 11px;border:1px solid #6b7280;border-radius:8px}' +
-    '.w button{background:var(--c);color:var(--f);border-color:var(--c)}.ft{display:flex;justify-content:space-between;gap:8px;padding:0 12px 10px}.ft a{color:inherit}' +
-    '.k{max-height:55%;overflow:auto;padding:12px 14px;border-top:1px solid #e5e7eb}.k input{margin:8px 0 0}.ck{display:flex;gap:8px;font-size:12px;margin:6px 0}.ck input{width:auto;margin:2px 0 0}.e{color:#b91c1c}' +
-    '@media (max-width:600px){.p{inset:0;width:auto;height:auto;max-width:none;max-height:none;border-radius:0}}' +
-    '@media (prefers-reduced-motion:no-preference){.ty{animation:igrb 1.2s infinite}@keyframes igrb{50%{opacity:.4}}}';
+    ':host{all:initial;font-family:inherit;font-size:15px;line-height:1.45}*{box-sizing:border-box}h2,p{margin:0}' +
+    'button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0}a{color:inherit}' +
+    ':focus-visible{outline:2px solid #2563eb;outline-offset:2px}textarea:focus-visible{outline:0}[hidden]{display:none!important}' +
+    '.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}' +
+    '.o{--bg:#fff;--in:#f0f0f3;--tx:#18181b;--mt:#5d5f6b;--bd:#e5e5ea;--ib:#8a8c97;--er:#b91c1c;color:var(--tx)}' +
+    '.dk{' +
+    DK +
+    '}@media (prefers-color-scheme:dark){.au{' +
+    DK +
+    '}}' +
+    // Burbuja: redonda o con texto; el ícono pasa a una X con el chat abierto.
+    '.b{position:fixed;bottom:var(--ob);right:var(--os);z-index:2147482999;display:flex;align-items:center;gap:8px;height:60px;min-width:60px;padding:0 20px 0 16px;border-radius:30px;background:var(--c);color:var(--f);font-weight:600;box-shadow:0 10px 28px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.12);transition:transform .2s}' +
+    '.b:hover{transform:scale(1.05)}.b svg{width:28px;height:28px;fill:currentColor;flex:none}.i,.on .b{width:60px;padding:0;justify-content:center}.c2,.on .c1,.on .lb{display:none}.on .c2{display:block}' +
+    '.n{position:absolute;top:-3px;right:-3px;min-width:22px;height:22px;padding:0 6px;border:2px solid #fff;border-radius:11px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}' +
+    '.p{position:fixed;bottom:calc(var(--ob) + 74px);right:var(--os);z-index:2147483000;display:flex;flex-direction:column;width:384px;max-width:calc(100vw - 24px);height:640px;max-height:calc(100vh - var(--ob) - 96px);background:var(--bg);color:var(--tx);border-radius:20px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.24),0 4px 14px rgba(0,0,0,.1);transform-origin:100% 100%}' +
+    '.l .b,.l .p,.l .t{right:auto;left:var(--os)}.l .p{transform-origin:0 100%}' +
+    // Cabecera: compacta en la conversación; alta, del color de la marca y con el título en el inicio.
+    '.hd{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 8px 12px 14px;border-bottom:1px solid var(--bd)}.hd>div{flex:1;min-width:0}' +
+    '.hd h2{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hd p{font-size:12.5px;color:var(--mt)}' +
+    '.he{display:none;flex-basis:100%;margin:12px 0 4px;font-size:24px;line-height:1.2}' +
+    '.hm .hd{background:var(--c);background:linear-gradient(150deg,var(--c),var(--c2));color:var(--f);border:0;padding:18px 8px 20px 20px}.hm .hd p{color:inherit}.hm .he{display:block}.hm .hd .av{box-shadow:0 0 0 2px var(--f)}' +
+    '.ib{display:flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border-radius:10px}.ib:hover{background:rgba(128,128,128,.16)}.ib svg{width:20px;height:20px;fill:currentColor}' +
+    '.av{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;background:var(--c);color:var(--f);font-weight:600}.av img{width:100%;height:100%;border-radius:50%;object-fit:cover}' +
+    '.dt{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border:2px solid var(--bg);border-radius:50%;background:#22c55e}' +
+    '.mu{position:absolute;top:60px;right:10px;z-index:3;min-width:230px;padding:6px;border:1px solid var(--bd);border-radius:14px;background:var(--bg);box-shadow:0 14px 36px rgba(0,0,0,.2)}' +
+    '.mu a,.mu button{display:block;width:100%;padding:10px 12px;border-radius:9px;text-align:left;text-decoration:none;font-size:14px}.mu a:hover,.mu button:hover,.cp button:hover{background:var(--in)}' +
+    // Conversación.
+    '.ls{flex:1;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px;padding:14px 14px 6px}.ls>*{flex-shrink:0}' +
+    '.dy{align-self:center;margin:10px 0 4px;font-size:12px;font-weight:500;color:var(--mt)}' +
+    '.nm{display:flex;align-items:center;gap:7px;margin:10px 0 2px;font-size:12.5px;color:var(--mt)}.nm .av{width:24px;height:24px;font-size:11px}' +
+    '.m{align-self:flex-start;max-width:84%;padding:9px 13px;border-radius:18px 18px 18px 6px;background:var(--in);font-size:14.5px;white-space:pre-wrap;overflow-wrap:anywhere}' +
+    '.v{align-self:flex-end;border-radius:18px 18px 6px 18px;background:var(--c);color:var(--f)}.tm{float:right;margin:7px 0 -3px 10px;font-size:11px;line-height:1;opacity:.75}.f{opacity:.6}' +
+    '.r{align-self:flex-end;font-size:12.5px;color:var(--er);text-decoration:underline}' +
+    '.ty{display:flex;gap:4px;align-self:flex-start;width:max-content;margin:2px 14px 6px;padding:13px 14px;border-radius:18px 18px 18px 6px;background:var(--in)}.ty i{width:7px;height:7px;border-radius:50%;background:var(--mt);opacity:.5}' +
+    '.cp{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin:6px 0 2px}.cp button{padding:7px 13px;border:1.5px solid var(--c);border-radius:18px;background:var(--bg);font-size:14px;line-height:1.3;text-align:left}' +
+    // Tarjetas de producto y de carrito o pago.
+    '.cs{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:4px -14px;padding:2px 14px 6px;scrollbar-width:none}' +
+    '.cd{position:relative;flex:none;display:flex;flex-direction:column;width:208px;border:1px solid var(--bd);border-radius:16px;overflow:hidden;background:var(--bg);text-decoration:none;scroll-snap-align:start}.cd:only-child{width:240px}' +
+    '.cd img,.ph{display:block;width:100%;height:150px;object-fit:cover;background:var(--in)}.cd b{margin:10px 12px 2px;font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
+    '.pr{margin:0 12px 10px;font-size:14px}.pr del{margin-left:6px;font-size:12.5px;color:var(--mt)}.ag{position:absolute;top:8px;left:8px;padding:2px 8px;border-radius:8px;background:#18181b;color:#fff;font-size:12px;font-weight:600}' +
+    '.go{margin:auto 12px 12px;padding:8px;border-radius:10px;background:var(--c);color:var(--f);font-size:14px;font-weight:600;text-align:center}' +
+    '.cd.kt{display:grid;grid-template-columns:auto 1fr;align-items:center;width:270px;padding-top:12px}.kt b{margin:0 12px 0 10px}.kt .pr{margin:0 12px 0 10px;font-size:13px;color:var(--mt)}.kt .go{grid-column:1/-1;margin-top:12px}' +
+    '.ki{grid-row:span 2;display:flex;align-items:center;justify-content:center;width:42px;height:42px;margin-left:12px;border-radius:12px;background:var(--in);font-size:22px}' +
+    // Tarjetas de contacto, WhatsApp y calificación.
+    '.kc{margin:8px 0;padding:14px;border:1px solid var(--bd);border-radius:16px;background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.06)}.kc>b{display:block;font-size:15px}.kc>p{margin:2px 0 6px;font-size:13.5px;color:var(--mt)}' +
+    '.kc input:not([type=checkbox]){display:block;width:100%;margin-top:8px;padding:9px 12px;border:1px solid var(--ib);border-radius:10px;background:var(--bg);color:var(--tx)}' +
+    '.ck{display:flex;gap:8px;margin:8px 0 2px;font-size:12.5px}.ck input{flex:none;margin:2px 0 0;accent-color:var(--c)}' +
+    '.bt{display:block;width:100%;margin-top:10px;padding:10px;border-radius:10px;background:var(--c);color:var(--f);font-weight:600;text-align:center;text-decoration:none}.bt:disabled{opacity:.6}.wg{background:#075e54;color:#fff}' +
+    '.ln{display:block;margin:8px auto 0;font-size:13px;color:var(--mt);text-decoration:underline}.e{margin-top:6px;font-size:13px;color:var(--er)}' +
+    '.rt{display:flex;justify-content:space-between;margin-top:6px}.rt button{width:46px;height:46px;border-radius:12px;font-size:26px;transition:transform .15s}.rt button:hover{background:var(--in);transform:scale(1.12)}' +
+    // Caja de texto.
+    '.w{display:flex;align-items:flex-end;gap:8px;margin:6px 12px 8px;padding:5px 5px 5px 14px;border:1px solid var(--ib);border-radius:24px;background:var(--bg)}.w:focus-within{border-color:var(--c);box-shadow:0 0 0 1px var(--c)}' +
+    'textarea{flex:1;min-height:36px;max-height:120px;padding:8px 0;border:0;resize:none;background:none;line-height:20px}' +
+    '.sd{display:flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--c);color:var(--f)}.sd:disabled{opacity:.35;cursor:default}.sd svg{width:18px;height:18px;fill:currentColor}' +
+    '.ft{padding:0 12px 10px;text-align:center;font-size:11.5px;color:var(--mt)}' +
+    // Vista previa sobre la burbuja (apertura cuando duda y mensajes con el chat cerrado).
+    '.t{position:fixed;bottom:calc(var(--ob) + 72px);right:var(--os);z-index:2147482999;display:flex;align-items:flex-start;gap:2px;width:300px;max-width:calc(100vw - 24px);padding:12px 6px 12px 12px;border-radius:16px;background:var(--bg);color:var(--tx);box-shadow:0 12px 36px rgba(0,0,0,.2)}' +
+    '.tb{flex:1;display:flex;gap:10px;min-width:0;text-align:left}.tb b{display:block;font-size:12.5px;font-weight:500;color:var(--mt)}.tt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px}.t .ib{width:28px;height:28px}' +
+    '@media (max-width:600px){.p{inset:0;width:auto;max-width:none;height:100%;height:100dvh;max-height:none;border-radius:0}.on .b{display:none}textarea{font-size:16px}.hd{padding-top:max(12px,env(safe-area-inset-top))}.p>:last-child{margin-bottom:max(8px,env(safe-area-inset-bottom))}}' +
+    '@media (prefers-reduced-motion:no-preference){.b{animation:igb .4s cubic-bezier(.2,.9,.3,1.3)}.p{animation:igp .24s cubic-bezier(.2,.9,.3,1.1)}.t{animation:igp .3s ease-out}.ty i{animation:igd 1.2s infinite}.ty i:nth-child(3){animation-delay:.15s}.ty i:nth-child(4){animation-delay:.3s}' +
+    '@keyframes igb{from{opacity:0;transform:scale(.4)}}@keyframes igp{from{opacity:0;transform:translateY(14px) scale(.97)}}@keyframes igd{30%{opacity:1;transform:translateY(-4px)}}}';
+
+const CHAT = 'M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z';
+const X = 'M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z';
+const MORE = 'M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z';
+const SEND = 'M3.4 20.4 20.9 12.9a1 1 0 0 0 0-1.8L3.4 3.6A1 1 0 0 0 2 4.5L2 9.1c0 .5.4.9.9 1L17 12 2.9 13.9c-.5.1-.9.5-.9 1v4.6a1 1 0 0 0 1.4.9z';
+const FACES = ['😞', '😕', '😐', '🙂', '😍'];
+const FACE_NAMES = ['Muy mal', 'Mal', 'Regular', 'Bien', 'Excelente'];
 
 /** Texto claro u oscuro sobre el color de la marca, el que tenga contraste AA. */
 function fg(hex: string): string {
     const n = parseInt(hex.slice(1), 16);
     const l = [n >> 16, (n >> 8) & 255, n & 255].map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
     return 1.05 / (0.2126 * (l[0] ?? 0) + 0.7152 * (l[1] ?? 0) + 0.0722 * (l[2] ?? 0) + 0.05) >= 4.5 ? '#fff' : '#111827';
+}
+
+/** El color hacia el negro (a < 0) o hacia el blanco (a > 0): el segundo tono del degradado, con más contraste aún. */
+function shade(hex: string, a: number): string {
+    const n = parseInt(hex.slice(1), 16);
+    return '#' + [16, 8, 0].map((s) => ((v: number) => Math.round(a < 0 ? v * (1 + a) : v + (255 - v) * a).toString(16).padStart(2, '0'))((n >> s) & 255)).join('');
 }
 
 /** `*negrita*`, `_cursiva_` y enlaces http(s) como en WhatsApp, con nodos del DOM (nunca HTML). */
@@ -104,35 +185,53 @@ function uuid(): string {
     }
 }
 
-const ico = (d: string): SVGSVGElement => {
+const ico = (d: string, cls?: string): SVGSVGElement => {
     const ns = 'http://www.w3.org/2000/svg';
     const s = document.createElementNS(ns, 'svg');
     const p = document.createElementNS(ns, 'path');
     s.setAttribute('viewBox', '0 0 24 24');
     s.setAttribute('aria-hidden', 'true');
+    if (cls) s.setAttribute('class', cls);
     p.setAttribute('d', d);
     s.append(p);
     return s;
 };
 
+/** «10:32 a. m.» y «Hoy», «Ayer» o «5 de diciembre», en el español de la página. */
+const clock = (t: Date): string => t.toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' });
+function dayLabel(t: Date): string {
+    const n = new Date();
+    const y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+    return t.toDateString() === n.toDateString() ? 'Hoy' : t.toDateString() === y.toDateString() ? 'Ayer' : t.toLocaleDateString(loc(), { day: 'numeric', month: 'long' });
+}
+
 register({
     web_chat: (_h, live, x) => {
         if (!live || document.querySelector('[data-igr-w=chat]')) throw new Error('chat');
         const c = live.content;
+        const d = live.design;
         const cfg: ChatCfg = live.raw.chat ?? {};
         const hex = /^#[0-9a-f]{6}$/i;
-        const color = [live.design.color, live.design.accent].filter((v): v is string => !!v && hex.test(v))[0] ?? '#4f46e5';
+        const color = [d.color, d.accent].filter((v): v is string => !!v && hex.test(v))[0] ?? '#4f46e5';
+        const f = fg(color);
         const title = c.title || 'Chatea con nosotros';
+        const label = d.launcher === 'label';
+        const name0 = label ? c.launcher_text || '¿Te ayudamos?' : title;
+        const agentName = cfg.agent_name || title;
+        const photo = typeof d.avatar === 'string' && /^https:\/\//i.test(d.avatar) ? d.avatar : null;
+        const off = (v: unknown): number => Math.min(160, Math.max(8, Number(v) || 20));
         const key = 'igr_chat:' + (W.igrConfig?.siteId || x.base);
-        let S = { token: null as string | null, cursor: null as string | null, unread: 0 };
+        let S: { token: string | null; cursor: string | null; unread: number; mute?: boolean; k?: number } = { token: null, cursor: null, unread: 0 };
         try {
             S = { ...S, ...(JSON.parse(localStorage.getItem(key) || '{}') as typeof S) };
         } catch {
             /* sin almacenamiento: vive mientras la página esté abierta */
         }
+        // Solo con conversación: abrir el chat o mirar el inicio no deja nada guardado.
         const save = (): void => {
             try {
-                localStorage.setItem(key, JSON.stringify(S));
+                if (S.token) localStorage.setItem(key, JSON.stringify(S));
+                else localStorage.removeItem(key);
             } catch {
                 /* modo privado estricto */
             }
@@ -141,30 +240,51 @@ register({
         const host = overlayHost('chat');
         const root = host.attachShadow({ mode: 'open' });
         root.append(h('style', null, CSS));
-        const wrap = h('div', { class: live.design.position === 'left' ? 'l' : null, style: '--c:' + color + ';--f:' + fg(color) });
+        const wrap = h('div', {
+            class: 'o' + (d.position === 'left' ? ' l' : '') + (d.mode === 'dark' ? ' dk' : d.mode === 'auto' ? ' au' : ''),
+            style: '--c:' + color + ';--c2:' + shade(color, f === '#fff' ? -0.25 : 0.25) + ';--f:' + f + ';--ob:' + off(d.offset_bottom) + 'px;--os:' + off(d.offset_side) + 'px',
+        });
+        const avatar = (name: string, img: string | null, dot?: boolean): HTMLElement =>
+            h('span', { class: 'av', 'aria-hidden': 'true' }, img ? h('img', { src: img, alt: '' }) : (name.trim()[0] || '?').toUpperCase(), dot ? h('i', { class: 'dt' }) : null);
+
         const pid = uid('c');
         const hid = uid('h');
         const badge = h('span', { class: 'n', 'aria-hidden': 'true', hidden: true });
-        const bubble = h('button', { type: 'button', class: 'b', 'aria-expanded': 'false', 'aria-controls': pid }, ico('M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z'), badge);
-        const who = h('h2', { id: hid }, cfg.agent_name || title);
-        const state = h('p', null, c.subtitle || 'En línea');
-        const close = h('button', { type: 'button', class: 'x', 'aria-label': 'Cerrar' }, '×');
+        const bubble = h('button', { type: 'button', class: label ? 'b' : 'b i', 'aria-expanded': 'false', 'aria-controls': pid }, ico(CHAT, 'c1'), ico(X, 'c2'), label ? h('span', { class: 'lb' }, name0) : null, badge);
+        let hav: HTMLElement = h('span');
+        const who = h('h2', { id: hid });
+        const state = h('p');
+        const more = h('button', { type: 'button', class: 'ib', 'aria-label': 'Más opciones', 'aria-expanded': 'false' }, ico(MORE));
+        const close = h('button', { type: 'button', class: 'ib', 'aria-label': 'Cerrar' }, ico(X));
         const num = String(cfg.whatsapp_number ?? '').replace(/\D/g, '');
-        const wa = c.whatsapp && num.length >= 8 && num.length <= 15 ? h('a', { href: 'https://wa.me/' + num, target: '_blank', rel: 'noopener', 'aria-label': 'Seguir por WhatsApp' }, 'WhatsApp') : null;
+        const waA = (cls: string | null): HTMLAnchorElement | null => {
+            if (!c.whatsapp || num.length < 8 || num.length > 15) return null;
+            const a = h('a', { href: 'https://wa.me/' + num, target: '_blank', rel: 'noopener', class: cls }, 'Seguir por WhatsApp');
+            a.addEventListener('click', () => {
+                a.setAttribute('href', waLink(x, num, 'Hola, vengo del chat de la web', 'Seguir por WhatsApp'));
+                x.flush();
+                menu(false);
+            });
+            return a;
+        };
+        const leave = h('button', { type: 'button' }, 'Dejar mi WhatsApp o correo');
+        const sound = c.sound !== false ? h('button', { type: 'button' }) : null;
+        const mu = h('div', { class: 'mu', hidden: true }, waA(null), leave, sound);
         const list = h('div', { class: 'ls', role: 'log', 'aria-live': 'polite', 'aria-labelledby': hid });
-        const typing = h('p', { class: 'ty', hidden: true }, 'escribiendo…');
+        const typing = h('div', { class: 'ty', role: 'status', hidden: true }, h('span', { class: 'sr' }, 'Escribiendo…'), h('i'), h('i'), h('i'));
         const ta = h('textarea', { rows: 1, maxlength: 1000, placeholder: c.placeholder || 'Escribe tu mensaje…', 'aria-label': c.placeholder || 'Escribe tu mensaje' });
-        const form = h('form', { class: 'w' }, ta, h('button', { type: 'submit' }, 'Enviar'));
-        const leave = h('button', { type: 'button', class: 'lk', hidden: !S.token }, 'Déjanos tu WhatsApp o correo');
+        const sendB = h('button', { type: 'submit', class: 'sd', 'aria-label': 'Enviar', disabled: true }, ico(SEND));
+        const form = h('form', { class: 'w' }, ta, sendB);
         const privacy = safeUrl(cfg.privacy_url);
         const panel = h(
             'div',
             { class: 'p', id: pid, role: 'dialog', 'aria-labelledby': hid, hidden: true },
-            h('div', { class: 'hd' }, h('div', null, who, state), wa, close),
+            h('div', { class: 'hd' }, hav, h('div', null, who, state), more, close, h('strong', { class: 'he' }, title)),
+            mu,
             list,
             typing,
             form,
-            h('div', { class: 'ft' }, leave, privacy ? h('a', { href: privacy, target: '_blank', rel: 'noopener' }, 'Política de privacidad') : null),
+            privacy ? h('p', { class: 'ft' }, h('a', { href: privacy, target: '_blank', rel: 'noopener' }, 'Política de privacidad')) : null,
         );
         wrap.append(panel, bubble);
         root.append(wrap);
@@ -173,47 +293,209 @@ register({
         let opened = false;
         let loaded = false;
         let inflight = false;
-        let noticed = false;
-        let lastName = cfg.agent_name || '';
+        let talked = false;
+        let known = false;
+        let replied = false;
+        let ratedNow = false;
+        let agentKey = '';
+        let lastKey = '';
+        let lastDay = '';
+        let title0: string | null = null;
         let timer: ReturnType<typeof setTimeout> | undefined;
         let teaser: HTMLElement | null = null;
+        let opts: HTMLElement | null = null;
         let kf: HTMLElement | null = null;
+        let rf: HTMLElement | null = null;
+        let extras: HTMLElement[] = [];
+        let ac: AudioContext | undefined;
         const seen: Record<string, 1> = {};
         const visible = (): boolean => !document.hidden;
+        const small = (): boolean => !!window.matchMedia?.('(max-width:600px)').matches;
         const down = (): void => void (list.scrollTop = list.scrollHeight);
 
+        /** Cabecera: foto (o inicial), nombre y una línea de estado según quién atiende. */
+        const setAgent = (ag: Agent | null): void => {
+            const name = ag?.name || agentName;
+            state.textContent = !ag ? 'Te respondemos pronto' : ag.kind === 'person' ? 'En línea' : c.subtitle || 'Responde al instante';
+            if (agentKey === name + ag?.kind) return;
+            agentKey = name + ag?.kind;
+            who.textContent = name;
+            const n = avatar(name, ag?.kind === 'person' ? null : photo, !!ag);
+            hav.replaceWith(n);
+            hav = n;
+        };
+        // Los no leídos también en el título de la pestaña («(2) Mi tienda»), y de vuelta al original.
+        const pageTitle = (): string => (title0 ?? document.title).slice(0, 200);
         const paint = (): void => {
-            badge.hidden = !S.unread;
-            badge.textContent = S.unread > 9 ? '9+' : String(S.unread);
-            bubble.setAttribute('aria-label', title + (S.unread ? ', ' + S.unread + (S.unread > 1 ? ' mensajes nuevos' : ' mensaje nuevo') : ''));
-            leave.hidden = !S.token;
+            const n = open ? 0 : S.unread;
+            badge.hidden = !n;
+            badge.textContent = n > 9 ? '9+' : String(n);
+            bubble.setAttribute('aria-label', name0 + (n ? ', ' + n + (n > 1 ? ' mensajes nuevos' : ' mensaje nuevo') : ''));
+            panel.classList.toggle('hm', !S.token && !talked);
+            leave.hidden = !S.token || known;
+            if (sound) sound.textContent = S.mute ? 'Activar el sonido' : 'Silenciar el sonido';
+            more.hidden = !mu.querySelector('a,button:not([hidden])');
+            if (n) {
+                title0 = title0 ?? document.title;
+                document.title = '(' + n + ') ' + title0;
+            } else if (title0 != null) {
+                document.title = title0;
+                title0 = null;
+            }
         };
-        const add = (m: Msg): void => {
+        const menu = (on: boolean): void => {
+            mu.hidden = !on;
+            more.setAttribute('aria-expanded', String(on));
+        };
+
+        /** Un sonido corto y suave (WebAudio, sin archivos): solo después de que el visitante tocó el chat. */
+        const unlock = (): void => {
+            if (!sound) return;
+            try {
+                const A = W.AudioContext || W.webkitAudioContext;
+                ac = ac || (A ? new A() : undefined);
+                void ac?.resume().catch(() => undefined);
+            } catch {
+                /* sin audio */
+            }
+        };
+        const ding = (): void => {
+            if (!ac || S.mute) return;
+            try {
+                const t = ac.currentTime;
+                const o = ac.createOscillator();
+                const g = ac.createGain();
+                o.frequency.setValueAtTime(660, t);
+                o.frequency.exponentialRampToValueAtTime(990, t + 0.09);
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.exponentialRampToValueAtTime(0.12, t + 0.02);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+                o.connect(g);
+                g.connect(ac.destination);
+                o.start(t);
+                o.stop(t + 0.32);
+            } catch {
+                /* sin audio */
+            }
+        };
+
+        /** Fichas para tocar: las preguntas sugeridas del inicio y las opciones del último mensaje. */
+        const chips = (items: string[]): HTMLElement => {
+            const box = h('div', { class: 'cp' });
+            for (const t of items) {
+                const b = h('button', { type: 'button' }, t);
+                b.addEventListener('click', () => {
+                    box.remove();
+                    say(t);
+                });
+                box.append(b);
+            }
+            return box;
+        };
+        const cards = (all: Card[]): HTMLElement => {
+            const box = h('div', { class: 'cs' });
+            for (const k of all) {
+                const url = safeUrl(k.url);
+                if (!url) continue;
+                const cur = k.currency || x.currency;
+                const cart = k.kind === 'cart';
+                // El mismo enlace rastreado del texto, en la misma pestaña: la tienda sigue con el chat abierto.
+                box.append(
+                    k.kind === 'product'
+                        ? h(
+                              'a',
+                              { class: 'cd', href: url },
+                              k.image && /^https:\/\//i.test(k.image) ? h('img', { src: k.image, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'ph' }),
+                              k.out_of_stock ? h('span', { class: 'ag' }, 'Agotado') : null,
+                              h('b', null, k.title || ''),
+                              h('span', { class: 'pr' }, money(k.price, cur), k.regular_price ? h('del', null, h('span', { class: 'sr' }, 'Antes '), money(k.regular_price, cur)) : null),
+                              h('span', { class: 'go' }, 'Ver producto'),
+                          )
+                        : h(
+                              'a',
+                              { class: 'cd kt', href: url },
+                              h('span', { class: 'ki', 'aria-hidden': 'true' }, cart ? '🛒' : '💳'),
+                              h('b', null, cart ? 'Tu carrito está listo' : 'Tu enlace de pago'),
+                              h('span', { class: 'pr' }, cart ? 'Tus productos ya están en el carrito.' : 'Paga de forma segura en la tienda.'),
+                              h('span', { class: 'go' }, cart ? 'Ir a pagar' : 'Pagar ahora'),
+                          ),
+                );
+            }
+            return box;
+        };
+
+        /** Un mensaje: separador del día, nombre y avatar al empezar un grupo, la burbuja con su hora, tarjetas y opciones. */
+        const add = (m: Msg): HTMLElement | null => {
+            opts?.remove();
+            opts = null;
             const v = m.from === 'visitor';
-            if (!v && m.name && m.name !== lastName) list.append(h('p', { class: 'nm' }, (lastName = m.name)));
-            list.append(h('div', { class: v ? 'm v' : 'm' }, ...rich(m.text)));
+            const at = m.at ? new Date(m.at) : null;
+            const ok = !!at && !isNaN(at.getTime());
+            if (at && ok) {
+                const day = at.toDateString();
+                if (lastDay ? day !== lastDay : day !== new Date().toDateString()) list.append(h('p', { class: 'dy' }, dayLabel(at)));
+                lastDay = day;
+            }
+            const name = m.name || agentName;
+            const k = v ? 'v' : m.from + name;
+            if (!v && k !== lastKey) list.append(h('p', { class: 'nm' }, avatar(name, m.from === 'person' ? null : photo), h('span', null, name)));
+            lastKey = k;
+            // La URL que ya va como tarjeta no se repite en el texto.
+            let text = m.text;
+            for (const cd of m.cards ?? []) text = text.split(cd.url).join('');
+            text = text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+            const el = text ? h('div', { class: v ? 'm v' : 'm' }, h('span', { class: 'tx' }, ...rich(text)), at && ok ? h('time', { class: 'tm', datetime: m.at }, clock(at)) : null) : null;
+            if (el) list.append(el);
+            if (m.cards?.length) list.append(cards(m.cards));
+            if (!v && m.options?.length) list.append((opts = chips(m.options.map((o) => o.title))));
+            return el;
         };
+        /** El saludo y, antes de la primera pregunta, las sugeridas y WhatsApp. */
         const greet = (): void => {
             list.replaceChildren();
+            lastKey = lastDay = '';
+            opts = kf = rf = null;
             if (c.greeting) add({ id: '', from: 'agent', text: c.greeting });
+            extras = [];
+            if (S.token || talked) return;
+            const sg = (Array.isArray(c.suggestions) ? c.suggestions : []).filter((s) => typeof s === 'string' && s.trim()).slice(0, 4);
+            if (sg.length) extras.push(chips(sg));
+            const wa = waA('bt wg');
+            if (wa) extras.push(h('div', { class: 'kc' }, h('b', null, '¿Prefieres WhatsApp?'), h('p', null, 'Escríbenos y seguimos la conversación por ahí.'), wa));
+            list.append(...extras);
         };
         const reset = (): void => {
-            S = { token: null, cursor: null, unread: 0 };
-            loaded = noticed = false;
+            S = { token: null, cursor: null, unread: 0, mute: S.mute };
+            loaded = known = replied = false;
             clearTimeout(timer);
             greet();
             save();
             paint();
         };
 
+        /** La vista previa sobre la burbuja: la apertura cuando duda o lo último que respondieron con el chat cerrado. */
+        const tease = (name: string, text: string, img: string | null): void => {
+            teaser?.remove();
+            const go = h('button', { type: 'button', class: 'tb' }, avatar(name, img), h('span', null, h('b', null, name), h('span', { class: 'tt' }, text)));
+            const x2 = h('button', { type: 'button', class: 'ib', 'aria-label': 'Cerrar' }, ico(X));
+            const t = (teaser = h('div', { class: 't', role: 'status' }, go, x2));
+            go.addEventListener('click', () => toggle(true));
+            x2.addEventListener('click', () => {
+                t.remove();
+                teaser = null;
+            });
+            wrap.append(t);
+        };
+
         const schedule = (ms: number): void => {
             clearTimeout(timer);
             if (S.token && visible()) timer = setTimeout(poll, ms);
         };
-        const apply = (d: Poll, first: boolean): void => {
-            const ms = d.messages ?? [];
+        const apply = (r: Poll, first: boolean): void => {
+            const ms = r.messages ?? [];
             const i = first && S.cursor ? ms.map((m) => m.id).indexOf(S.cursor) : -1;
             const fresh = first && S.cursor && i < 0 ? [] : ms.slice(i + 1);
+            let last: Msg | null = null;
             for (const m of ms) {
                 if (seen[m.id] || !m.id) continue;
                 seen[m.id] = 1;
@@ -221,22 +503,27 @@ register({
                 const mine = m.from === 'visitor' ? Array.from(list.querySelectorAll('[data-t]')).filter((e) => e.getAttribute('data-t') === m.text)[0] : null;
                 if (mine) mine.removeAttribute('data-t');
                 else add(m);
-                if (m.from !== 'visitor' && fresh.indexOf(m) >= 0 && !(open && visible())) S.unread++;
+                if (m.from === 'visitor') continue;
+                replied = true;
+                if (fresh.indexOf(m) < 0) continue;
+                last = m;
+                if (!(open && visible())) S.unread++;
             }
             loaded = true;
-            S.cursor = d.cursor || S.cursor;
-            typing.hidden = !d.typing;
-            const ag = d.agent;
-            if (ag?.name) who.textContent = ag.name;
-            state.textContent = ag ? 'En línea' : 'Te respondemos pronto';
-            // Una persona tomó el chat o no hay nadie: que pueda dejar cómo seguir la conversación si se va.
-            if ((!ag || ag.kind === 'person') && !noticed) {
-                noticed = true;
-                const b = h('button', { type: 'button', class: 'lk' }, 'Dejar mis datos');
-                b.addEventListener('click', contact);
-                list.append(h('p', { class: 'sy' }, 'Si te vas, déjanos tu WhatsApp o correo y seguimos la conversación. ', b));
+            S.cursor = r.cursor || S.cursor;
+            typing.hidden = !r.typing;
+            const ag = r.agent ?? null;
+            setAgent(ag);
+            known = known || !!r.known;
+            if (last) {
+                ding();
+                if (!open) tease(last.name || agentName, last.text.trim() || last.cards?.[0]?.title || '…', last.from === 'person' ? null : photo);
             }
-            if (ms.length) down();
+            // «Déjanos tu WhatsApp o correo» en la conversación, según lo que eligió el negocio (y una sola vez).
+            const mode = c.contact || 'handoff';
+            if (!known && !S.k && (mode === 'early' ? replied : mode === 'handoff' && (!ag || ag.kind === 'person'))) contact(true);
+            rating(r);
+            if (ms.length || r.typing) down();
             save();
             paint();
         };
@@ -244,7 +531,7 @@ register({
             if (!S.token || !visible() || inflight || !host.isConnected) return;
             inflight = true;
             const first = !loaded;
-            void x.get<Poll>('chat/messages', { t: S.token, after: first ? null : S.cursor, seen: open ? 1 : null, page_url: x.pageUrl().slice(0, 2048), page_title: document.title.slice(0, 200) }).then((r) => {
+            void x.get<Poll>('chat/messages', { t: S.token, after: first ? null : S.cursor, seen: open ? 1 : null, page_url: x.pageUrl().slice(0, 2048), page_title: pageTitle() }).then((r) => {
                 inflight = false;
                 if (r.status === 401) return reset();
                 if (r.status === 200) apply(r.data, first);
@@ -252,56 +539,94 @@ register({
             });
         }
 
-        const send = (text: string, cid: string, el?: HTMLElement): void => {
+        const send = (text: string, cid: string, el?: HTMLElement | null): void => {
             if (!el) {
-                el = h('div', { class: 'm v', 'data-t': text }, ...rich(text));
-                list.append(el);
+                el = add({ id: '', from: 'visitor', text, at: new Date().toISOString() });
+                el?.setAttribute('data-t', text);
                 down();
             }
-            el.className = 'm v';
+            const node = el as HTMLElement;
+            node.classList.remove('f');
             const pg = W.igrPage ?? {};
             const product = pg.product?.id ?? (pg.objectType === 'product' ? pg.objectId : null);
-            const page = { url: x.pageUrl().slice(0, 2048), title: document.title.slice(0, 200), type: x.pageType, product_id: product != null ? String(product) : null };
-            void x
-                .post<Sent>('chat/messages', { aid: x.aid(), widget_id: live.id, chat_token: S.token, user_token: x.token() ?? null, client_id: cid, text, page })
-                .then((r) => {
-                    const d = r.data;
-                    if (r.status === 401 && S.token) {
-                        // Token vencido, de otro sitio o de una conversación borrada: empieza un chat nuevo con este mensaje.
-                        reset();
-                        list.append(el as HTMLElement);
-                        return send(text, cid, el);
+            const page = { url: x.pageUrl().slice(0, 2048), title: pageTitle(), type: x.pageType, product_id: product != null ? String(product) : null };
+            void x.post<Sent>('chat/messages', { aid: x.aid(), widget_id: live.id, chat_token: S.token, user_token: x.token() ?? null, client_id: cid, text, page }).then((r) => {
+                const d2 = r.data;
+                if (r.status === 401 && S.token) {
+                    // Token vencido, de otro sitio o de una conversación borrada: empieza un chat nuevo con este mensaje.
+                    reset();
+                    list.append(node);
+                    return send(text, cid, node);
+                }
+                if (r.status === 200 || r.status === 201) {
+                    if (d2.message?.id) seen[d2.message.id] = 1;
+                    node.removeAttribute('data-t');
+                    if (!S.token) {
+                        S.cursor = d2.cursor || null;
+                        loaded = true;
                     }
-                    if (r.status === 200 || r.status === 201) {
-                        if (d.message?.id) seen[d.message.id] = 1;
-                        el?.removeAttribute('data-t');
-                        if (!S.token) {
-                            S.cursor = d.cursor || null;
-                            loaded = true;
-                        }
-                        S.token = d.chat_token || S.token;
-                        save();
-                        paint();
-                        return schedule(1000);
-                    }
-                    // Sin red o con un límite: el mismo mensaje se reintenta con el mismo client_id (no se duplica).
-                    const node = el as HTMLElement;
-                    node.className = 'm v f';
-                    const retry = h('button', { type: 'button', class: 'r' }, r.status === 429 ? 'Espera un momento y toca para reintentar' : 'No se envió. Toca para reintentar');
-                    retry.addEventListener('click', () => {
-                        retry.remove();
-                        send(text, cid, node);
-                    });
-                    node.after(retry);
+                    S.token = d2.chat_token || S.token;
+                    save();
+                    paint();
+                    return schedule(1000);
+                }
+                // Sin red o con un límite: el mismo mensaje se reintenta con el mismo client_id (no se duplica).
+                node.classList.add('f');
+                const retry = h('button', { type: 'button', class: 'r' }, r.status === 429 ? 'Espera un momento y toca para reintentar' : 'No se envió. Toca para reintentar');
+                retry.addEventListener('click', () => {
+                    retry.remove();
+                    send(text, cid, node);
                 });
+                node.after(retry);
+            });
+        };
+        const say = (text: string): void => {
+            unlock();
+            talked = true;
+            for (const e of extras) e.remove();
+            extras = [];
+            send(text, uuid());
+            paint();
+        };
+
+        // En el celular: el panel ocupa la pantalla visible (también con el teclado abierto) y la página no se desplaza detrás.
+        let overflow: string | null = null;
+        const vv = window.visualViewport;
+        const fit = (): void => {
+            const st = panel.style;
+            if (open && vv && small()) {
+                st.height = vv.height + 'px';
+                st.top = vv.offsetTop + 'px';
+            } else st.height = st.top = '';
+        };
+        vv?.addEventListener('resize', fit);
+        vv?.addEventListener('scroll', fit);
+        const lock = (on: boolean): void => {
+            const st = document.documentElement.style;
+            if (on && small()) {
+                overflow = overflow ?? st.overflow;
+                st.overflow = 'hidden';
+            } else if (!on && overflow != null) {
+                st.overflow = overflow;
+                overflow = null;
+            }
         };
 
         const toggle = (on: boolean): void => {
             open = on;
             panel.hidden = !on;
+            wrap.classList.toggle('on', on);
             bubble.setAttribute('aria-expanded', String(on));
             teaser?.remove();
-            if (!on) return bubble.focus();
+            teaser = null;
+            menu(false);
+            lock(on);
+            fit();
+            if (!on) {
+                paint();
+                return bubble.focus();
+            }
+            unlock();
             S.unread = 0;
             save();
             paint();
@@ -318,11 +643,13 @@ register({
             poll();
         };
 
-        /** «Déjanos tu WhatsApp o correo»: los datos y las casillas de cada canal, sin marcar. */
-        function contact(): void {
-            if (kf) return kf.querySelector('input')?.focus();
+        /** «Déjanos tu WhatsApp o correo»: una tarjeta en la conversación con los datos y las casillas de cada canal, sin marcar. */
+        function contact(auto?: boolean): void {
+            if (known || !S.token) return;
+            if (kf) return void kf.querySelector('input')?.focus();
+            S.k = 1;
             const lg = legal(cfg.consent);
-            const inp = (name: string, label: string, type: string): HTMLInputElement => h('input', { name, type, 'aria-label': label, placeholder: label, autocomplete: type === 'text' ? 'given-name' : type, maxlength: 200 });
+            const inp = (name: string, label2: string, type: string): HTMLInputElement => h('input', { name, type, 'aria-label': label2, placeholder: label2, autocomplete: type === 'text' ? 'given-name' : type, maxlength: 200 });
             const nm = inp('name', 'Tu nombre', 'text');
             const ph = inp('phone', 'Tu WhatsApp', 'tel');
             const em = inp('email', 'Tu correo', 'email');
@@ -331,50 +658,120 @@ register({
             const ce = box('email');
             const ck = (b: HTMLInputElement | null, ch: string): Node | null => (b ? h('label', { class: 'ck' }, b, h('span', null, lg[ch]?.label)) : null);
             const err = h('p', { class: 'e', role: 'alert' });
-            const ok = h('button', { type: 'submit' }, 'Enviar');
-            const no = h('button', { type: 'button' }, 'Cancelar');
-            const f = (kf = h('form', { class: 'k', 'aria-label': 'Déjanos tu WhatsApp o correo' }, h('p', null, 'Déjanos tu WhatsApp o correo y seguimos la conversación aunque te vayas.'), nm, ph, ck(cw, 'whatsapp'), em, ck(ce, 'email'), err, h('div', null, ok, ' ', no)));
+            const ok = h('button', { type: 'submit', class: 'bt' }, 'Enviar');
+            const no = h('button', { type: 'button', class: 'ln' }, 'Ahora no');
+            const fm = (kf = h(
+                'form',
+                { class: 'kc k', 'aria-label': 'Déjanos tu WhatsApp o correo' },
+                h('b', null, '¿Seguimos por WhatsApp o correo?'),
+                h('p', null, 'Déjanos tu dato y te respondemos aunque cierres esta página.'),
+                nm,
+                ph,
+                ck(cw, 'whatsapp'),
+                em,
+                ck(ce, 'email'),
+                err,
+                ok,
+                no,
+            ));
             no.addEventListener('click', () => {
-                f.remove();
+                fm.remove();
                 kf = null;
                 ta.focus();
             });
-            f.addEventListener('submit', (ev) => {
+            fm.addEventListener('submit', (ev) => {
                 ev.preventDefault();
                 const phone = ph.value.trim();
                 const email = em.value.trim();
                 if (phone.replace(/\D/g, '').length < 7 && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return void (err.textContent = 'Escribe tu WhatsApp o tu correo.');
                 ok.disabled = true;
-                void x.post<{ ok?: boolean; message?: string }>('chat/contact', { chat_token: S.token, aid: x.aid(), name: nm.value.trim() || null, email: email || null, phone: phone || null, consents: { email: !!ce?.checked, whatsapp: !!cw?.checked } }).then((r) => {
+                const name = nm.value.trim();
+                void x.post<{ ok?: boolean; message?: string }>('chat/contact', { chat_token: S.token, aid: x.aid(), name: name || null, email: email || null, phone: phone || null, consents: { email: !!ce?.checked, whatsapp: !!cw?.checked } }).then((r) => {
                     ok.disabled = false;
-                    if (r.status === 200) f.replaceChildren(h('p', { role: 'status' }, '¡Gracias! Si te vas, seguimos la conversación por ahí.'));
-                    else err.textContent = (r.status === 422 && r.data.message) || 'No pudimos guardarlo. Inténtalo de nuevo.';
+                    if (r.status !== 200) return void (err.textContent = (r.status === 422 && r.data.message) || 'No pudimos guardarlo. Inténtalo de nuevo.');
+                    known = true;
+                    fm.replaceChildren(h('b', { role: 'status' }, '¡Gracias' + (name ? ', ' + name.split(' ')[0] : '') + '!'), h('p', null, 'Si te vas, seguimos la conversación por ahí.'));
+                    paint();
                 });
             });
-            form.before(f);
-            nm.focus();
+            list.append(fm);
+            save();
+            down();
+            if (!auto) nm.focus();
         }
+
+        /** «¿Cómo te atendimos?» cuando el negocio cierra la conversación: cinco caras, una por cierre. */
+        const rating = (r: Poll): void => {
+            const closed = r.status === 'closed';
+            if (!closed) {
+                ratedNow = false;
+                rf?.remove();
+                rf = null;
+            }
+            if (!closed || rf || ratedNow || r.rated || c.rating === false) return;
+            const row = h('div', { class: 'rt', role: 'group', 'aria-label': '¿Cómo te atendimos?' });
+            const card = (rf = h('div', { class: 'kc' }, h('b', null, '¿Cómo te atendimos?'), h('p', null, 'La conversación terminó. Si necesitas algo más, escríbenos.'), row));
+            FACES.forEach((e, n) => {
+                const b = h('button', { type: 'button', 'aria-label': FACE_NAMES[n], title: FACE_NAMES[n] }, e);
+                b.addEventListener('click', () => {
+                    void x.post<{ ok?: boolean }>('chat/rating', { chat_token: S.token, score: n + 1 }).then((res) => {
+                        if (res.status === 200) {
+                            ratedNow = true;
+                            card.replaceChildren(h('b', { role: 'status' }, '¡Gracias por contarnos!'));
+                        } else if (res.status === 409) {
+                            card.remove();
+                            rf = null;
+                        }
+                    });
+                });
+                row.append(b);
+            });
+            list.append(card);
+        };
 
         bubble.addEventListener('click', () => toggle(!open));
         close.addEventListener('click', () => toggle(false));
-        leave.addEventListener('click', contact);
-        wa?.addEventListener('click', () => {
-            wa.setAttribute('href', waLink(x, num, 'Hola, vengo del chat de la web', 'Seguir por WhatsApp'));
-            x.flush();
+        more.addEventListener('click', () => {
+            menu(mu.hidden);
+            if (!mu.hidden) (mu.querySelector('a,button:not([hidden])') as HTMLElement | null)?.focus();
+        });
+        panel.addEventListener('click', (e) => {
+            if (!mu.hidden && !mu.contains(e.target as Node) && !more.contains(e.target as Node)) menu(false);
+        });
+        leave.addEventListener('click', () => {
+            menu(false);
+            contact();
+        });
+        sound?.addEventListener('click', () => {
+            S.mute = !S.mute || undefined;
+            menu(false);
+            save();
+            paint();
         });
         root.addEventListener('keydown', (ev) => {
-            const e = ev as KeyboardEvent;
-            if (e.key === 'Escape' && open) toggle(false);
+            if ((ev as KeyboardEvent).key !== 'Escape') return;
+            if (!mu.hidden) {
+                menu(false);
+                more.focus();
+            } else if (open) toggle(false);
         });
+        const grow = (): void => {
+            ta.style.height = '';
+            const s = ta.scrollHeight;
+            if (s) ta.style.height = Math.min(120, s) + 'px';
+            sendB.disabled = !ta.value.trim();
+        };
         const submit = (e: Event): void => {
             e.preventDefault();
             const text = ta.value.trim().slice(0, 1000);
             if (!text) return;
             ta.value = '';
-            send(text, uuid());
+            grow();
+            say(text);
         };
-        // Enter envía; Shift+Enter, una línea nueva.
-        ta.addEventListener('keydown', (e) => e.key === 'Enter' && !e.shiftKey && submit(e));
+        ta.addEventListener('input', grow);
+        // Enter envía; Shift+Enter, una línea nueva (y nada mientras se compone una palabra con el teclado del celular).
+        ta.addEventListener('keydown', (e) => e.key === 'Enter' && !e.shiftKey && !e.isComposing && submit(e));
         form.addEventListener('submit', submit);
         document.addEventListener('visibilitychange', () => (visible() ? poll() : clearTimeout(timer)));
 
@@ -388,22 +785,21 @@ register({
             /* sin sesión: se decide en esta página */
         }
         if (pr.enabled && pr.text && !once && x.pageType !== 'checkout' && types.indexOf(x.pageType) >= 0) {
-            setTimeout(() => {
-                if (open || S.token) return;
-                try {
-                    sessionStorage.setItem(SEEN, '1');
-                } catch {
-                    /* sin sesión */
-                }
-                const go = h('button', { type: 'button' }, pr.text);
-                const x2 = h('button', { type: 'button', class: 'x', 'aria-label': 'Cerrar' }, '×');
-                teaser = h('div', { class: 't', role: 'status' }, go, x2);
-                go.addEventListener('click', () => toggle(true));
-                x2.addEventListener('click', () => teaser?.remove());
-                wrap.append(teaser);
-            }, Math.max(0, Number(pr.delay ?? 30)) * 1000);
+            setTimeout(
+                () => {
+                    if (open || S.token) return;
+                    try {
+                        sessionStorage.setItem(SEEN, '1');
+                    } catch {
+                        /* sin sesión */
+                    }
+                    tease(agentName, String(pr.text), photo);
+                },
+                Math.max(0, Number(pr.delay ?? 30)) * 1000,
+            );
         }
 
+        setAgent({ name: agentName, kind: 'ai' });
         greet();
         paint();
         poll();

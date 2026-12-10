@@ -46,9 +46,18 @@ export interface Content {
     subtitle?: string;
     greeting?: string;
     placeholder?: string;
-    /** Botón «Seguir por WhatsApp» en la cabecera (con el número del canal de WhatsApp del negocio). */
+    /** «Seguir por WhatsApp» en el inicio y en el menú del chat (con el número del canal de WhatsApp del negocio). */
     whatsapp?: boolean;
     proactive?: { enabled?: boolean; delay?: number; page_types?: string[]; text?: string };
+    /** Chat de la web (0.26.0, chat-web.md §7): texto del botón con etiqueta y preguntas sugeridas del inicio. */
+    launcher_text?: string;
+    suggestions?: string[];
+    /** Cuándo ofrecer «Déjanos tu WhatsApp o correo»: al pasar a una persona, después de la primera respuesta o solo en el menú. */
+    contact?: 'handoff' | 'early' | 'off';
+    /** «¿Cómo te atendimos?» al cerrar la conversación. */
+    rating?: boolean;
+    /** Sonido suave con cada respuesta (el visitante lo puede silenciar). */
+    sound?: boolean;
 }
 
 export interface Design {
@@ -64,6 +73,12 @@ export interface Design {
     display?: 'popup' | 'embedded' | null;
     /** Chat de la web: el color de la marca. */
     color?: string;
+    /** Chat de la web (0.26.0): tema del panel, forma del botón, foto del agente (https) y separación del borde en px. */
+    mode?: 'light' | 'dark' | 'auto';
+    launcher?: 'icon' | 'label';
+    avatar?: string | null;
+    offset_bottom?: number;
+    offset_side?: number;
 }
 
 export interface Variant {
