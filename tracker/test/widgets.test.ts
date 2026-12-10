@@ -10,6 +10,9 @@ beforeEach(() => {
     reset();
     vi.resetModules();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    document.documentElement.removeAttribute('style');
+    delete (document as unknown as Record<string, unknown>)['elementsFromPoint'];
     setUrl('https://tienda.co/');
 });
 
@@ -155,6 +158,88 @@ describe('captación', () => {
         a.addEventListener('click', (e) => e.preventDefault());
         a.click();
         expect(tracked(pushed)).toEqual(['widget.submitted']);
+    });
+
+    it('barra de arriba (E6): colores del tema, empuja la página y corre el encabezado fijo; la X lo devuelve todo', async () => {
+        fakeTracker(true);
+        document.body.innerHTML = '<header id="hd" style="position:fixed;top:0;left:0;right:0">Menú</header>';
+        const hd = document.getElementById('hd') as HTMLElement;
+        Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [hd] });
+        const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+            return this.classList.contains('br') ? 44 : 64;
+        });
+        const bar: WidgetCfg = {
+            id: 'wg_b',
+            kind: 'bar',
+            content: { title: 'Envío gratis', body: 'desde $150.000', cta: 'Ver tienda', url: 'https://tienda.co/tienda/' },
+            design: { position: 'top', bg: '#111827', text: '#ffffff', accent: '#facc15', accent_text: '#111827' },
+        };
+        const x = await ctx([bar]);
+        await import('../widgets/capture');
+        renderer('bar')(null, x.live(bar), x, {});
+        const root = overlay('bar');
+        const box = root.querySelector('.br.top') as HTMLElement;
+        expect(['--b', '--t', '--a', '--at'].map((k) => box.style.getPropertyValue(k).trim())).toEqual(['#111827', '#ffffff', '#facc15', '#111827']);
+        // El texto del tema sobre el fondo del tema y el botón con el acento (como la vista previa del panel).
+        expect(root.querySelector('style')?.textContent).toContain('.br{position:fixed;left:0;right:0;z-index:2147483000;background:var(--b);color:var(--t)');
+        expect(root.querySelector('style')?.textContent).toContain('.br .go,.br .op{background:var(--a);color:var(--at)');
+        // Celular: una línea con el texto cortado.
+        expect(root.querySelector('style')?.textContent).toContain('@media (max-width:600px){.br{flex-wrap:nowrap');
+        const de = document.documentElement;
+        expect(de.style.getPropertyValue('margin-top')).toBe('44px');
+        expect(de.style.getPropertyPriority('margin-top')).toBe('important');
+        expect(hd.style.getPropertyValue('top')).toBe('44px');
+        expect(box.style.top).toBe('0px');
+
+        // Tocar el texto lo muestra completo.
+        (root.querySelector('p') as HTMLElement).click();
+        expect(box.classList.contains('o')).toBe(true);
+
+        (root.querySelector('button.x') as HTMLElement).click();
+        expect(de.style.getPropertyValue('margin-top')).toBe('');
+        // El encabezado vuelve a su `top` de antes (el del tema).
+        expect(hd.style.getPropertyValue('top')).toBe('0px');
+        expect(hd.style.getPropertyPriority('top')).toBe('');
+        expect(document.querySelector('[data-igr-w=bar]')).toBeNull();
+        tall.mockRestore();
+    });
+
+    it('barra con formulario: en el celular el botón abre el formulario; Esc también devuelve la página; abajo no empuja', async () => {
+        fakeTracker(true);
+        const bar: WidgetCfg = {
+            id: 'wg_b',
+            kind: 'bar',
+            content: { title: 'Envío gratis', fields: [{ key: 'email', type: 'email', required: true, label: 'Tu correo' }], cta: 'Quiero el 10%' },
+            design: { position: 'top' },
+        };
+        const x = await ctx([bar]);
+        await import('../widgets/capture');
+        renderer('bar')(null, x.live(bar), x, {});
+        const root = overlay('bar');
+        const op = root.querySelector('button.op') as HTMLButtonElement;
+        expect(op.textContent).toBe('Quiero el 10%');
+        expect(op.nextElementSibling?.tagName).toBe('FORM');
+        op.click();
+        expect(root.querySelector('.br')?.classList.contains('o')).toBe(true);
+        expect(document.documentElement.style.getPropertyValue('margin-top')).toBe('0px');
+        root.querySelector('.br')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+        expect(document.documentElement.style.getPropertyValue('margin-top')).toBe('');
+        expect(document.querySelector('[data-igr-w=bar]')).toBeNull();
+
+        renderer('bar')(null, x.live({ ...bar, design: { position: 'bottom' } }), x, {});
+        expect(overlay('bar').querySelector('.br.bottom')).not.toBeNull();
+        expect(document.documentElement.style.getPropertyValue('margin-top')).toBe('');
+    });
+
+    it('teaser (E7): el botón va con el acento de la marca y su texto legible', async () => {
+        fakeTracker(true);
+        const tz: WidgetCfg = { ...popupCfg, id: 'wg_t', kind: 'teaser', content: { ...popupCfg.content, teaser: '10% para ti' }, design: { accent: '#7a1f1f', accent_text: '#ffffff' } };
+        const x = await ctx([tz]);
+        await import('../widgets/capture');
+        renderer('teaser')(null, x.live(tz), x, {});
+        const tab = overlay('teaser').querySelector('button.tz') as HTMLButtonElement;
+        expect(tab.textContent).toBe('10% para ti');
+        expect([tab.style.getPropertyValue('--a').trim(), tab.style.getPropertyValue('--at').trim()]).toEqual(['#7a1f1f', '#ffffff']);
     });
 
     it('ruleta: el premio lo decide el hub y la ruleta gira hasta esa casilla', async () => {

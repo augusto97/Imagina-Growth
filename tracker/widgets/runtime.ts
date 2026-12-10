@@ -256,6 +256,34 @@ function visitor(): Promise<Visitor> {
     return visitorP;
 }
 
+/** Widgets con el disparador «al hacer clic en un elemento»: el selector guardado y el widget (un solo oyente, en `start`). */
+const clicks: [string, WidgetCfg][] = [];
+
+/**
+ * Botón flotante para un widget de clic sin selector ni un elemento con su `data-igr-open` en la página (el «Quiz de
+ * productos» de fábrica): con el acento del widget y su texto (legibles desde el hub), abajo a la izquierda o a la derecha.
+ */
+function launcher(w: WidgetCfg): void {
+    const { design: d, content: c } = x.live(w);
+    const host = document.createElement('igr-w');
+    const css = document.createElement('style');
+    const b = document.createElement('button');
+    css.textContent =
+        ':host{all:initial;font-family:inherit}button{position:fixed;bottom:16px;' +
+        (d.position === 'right' ? 'right' : 'left') +
+        ':16px;z-index:2147482999;max-width:calc(100% - 32px);padding:12px 20px;border:0;border-radius:99px;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25);background:' +
+        (d.accent || '#1d4ed8') +
+        ';color:' +
+        (d.accent_text || '#fff') +
+        '}button:focus-visible{outline:3px solid #2563eb;outline-offset:2px}';
+    b.textContent = c.teaser || c.title || 'Abrir';
+    b.setAttribute('aria-haspopup', 'dialog');
+    b.onclick = () => show(w, true);
+    host.setAttribute('data-igr-w', 'launcher');
+    host.attachShadow({ mode: 'open' }).append(css, b);
+    document.body.appendChild(host);
+}
+
 /** Disparadores: tiempo, scroll, intención de salida (escritorio) o de volver atrás (celular), inmediato o clic. */
 function arm(w: WidgetCfg, fire: () => void): void {
     const tr = w.targeting?.trigger ?? {};
@@ -267,7 +295,18 @@ function arm(w: WidgetCfg, fire: () => void): void {
             fire();
         }
     };
-    if (tr.type === 'click') return;
+    if (tr.type === 'click') {
+        const sel = typeof tr.value === 'string' ? tr.value.trim() : '';
+        if (sel) {
+            try {
+                document.querySelector(sel);
+                clicks.push([sel, w]);
+            } catch {
+                /* selector inválido: no se arma */
+            }
+        } else if (!Array.prototype.some.call(document.querySelectorAll('[data-igr-open]'), (e: Element) => e.getAttribute('data-igr-open') === w.id) && freqAllows(freqAll()[w.id], w.targeting, w.kind, Date.now())) launcher(w);
+        return;
+    }
     if (tr.type === 'time') setTimeout(go, val * 1000);
     else if (tr.type === 'scroll') {
         const onScroll = (): void => {
@@ -308,9 +347,9 @@ function arm(w: WidgetCfg, fire: () => void): void {
     } else setTimeout(go, 0);
 }
 
-/** Evalúa un widget flotante y, si aplica, arma su disparador. */
+/** Evalúa un widget flotante y, si aplica, arma su disparador (el de clic, sin frecuencia: lo pidió la persona). */
 export function consider(w: WidgetCfg, e: Env = env()): void {
-    if (!staticMatch(w, e) || !freqAllows(freqAll()[w.id], w.targeting, w.kind, Date.now())) return;
+    if (!staticMatch(w, e) || (w.targeting?.trigger?.type !== 'click' && !freqAllows(freqAll()[w.id], w.targeting, w.kind, Date.now()))) return;
     if (!needsVisitor(w)) arm(w, () => show(w));
     else
         void visitor().then((v) => {
@@ -369,11 +408,26 @@ export function start(): void {
     // Una sola burbuja: con el chat de la web y WhatsApp dentro, el botón de WhatsApp aparte no se muestra.
     const chatWa = floating.some((w) => w.kind === 'web_chat' && w.content?.whatsapp && w.chat?.whatsapp_number && staticMatch(w, e));
     for (const w of floating) if (!(chatWa && w.kind === 'wa_widget')) consider(w, e);
+    // Un solo oyente por carga: `data-igr-open="wg_…"` y los selectores del disparador de clic.
     document.addEventListener('click', (ev) => {
-        const t = ev.target instanceof Element ? ev.target.closest('[data-igr-open]') : null;
-        const w = t ? x.widget(t.getAttribute('data-igr-open') ?? '') : undefined;
+        const el = ev.target instanceof Element ? ev.target : null;
+        const t = el?.closest('[data-igr-open]');
+        let w = t ? x.widget(t.getAttribute('data-igr-open') ?? '') : undefined;
+        let stop = !!t;
+        if (!w && el) {
+            for (const [sel, cw] of clicks) {
+                const m = el.closest(sel);
+                if (m) {
+                    w = cw;
+                    // Un enlace que solo abre el widget («#», vacío o javascript:) no navega; un botón de la tienda (agregar al carrito) sigue haciendo lo suyo.
+                    const href = m.closest('a')?.getAttribute('href');
+                    stop = href != null && /^(#|javascript:|$)/i.test(href.trim());
+                    break;
+                }
+            }
+        }
         if (w && OVERLAY.indexOf(w.kind) >= 0) {
-            ev.preventDefault();
+            if (stop) ev.preventDefault();
             show(w, true);
         }
     });

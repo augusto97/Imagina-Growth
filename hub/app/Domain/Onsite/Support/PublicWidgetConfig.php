@@ -170,15 +170,19 @@ final class PublicWidgetConfig
         $theme = (array) ($design['theme'] ?? []);
         $position = (string) ($design['position'] ?? '');
         $overlay = in_array($position, ['center', 'corner', 'fullscreen'], true);
+        $bg = (string) ($theme['background'] ?? '#FFFFFF');
+        $accent = (string) ($theme['accent'] ?? '#4F46E5');
 
+        // El texto y el del botón van legibles (4,5:1) sobre su fondo: un acento amarillo con texto blanco sale con
+        // texto oscuro. Se corrige aquí y no en el navegador para no sumar peso a los paquetes (0.26.1, E6).
         return [
             'layout' => $overlay ? $position : null,
             'position' => $overlay ? ($position === 'corner' ? 'right' : null) : ($position !== '' ? $position : null),
             'display' => $widget->kind === 'quiz' ? ($design['display'] ?? 'popup') : null,
-            'bg' => (string) ($theme['background'] ?? '#FFFFFF'),
-            'text' => (string) ($theme['text'] ?? '#111827'),
-            'accent' => (string) ($theme['accent'] ?? '#4F46E5'),
-            'accent_text' => (string) ($theme['accent_text'] ?? '#FFFFFF'),
+            'bg' => $bg,
+            'text' => ReadableColor::on($bg, (string) ($theme['text'] ?? '#111827')),
+            'accent' => $accent,
+            'accent_text' => ReadableColor::on($accent, (string) ($theme['accent_text'] ?? '#FFFFFF')),
             'image' => $design['image_url'] ?? null,
             'image_layout' => (string) ($design['layout'] ?? 'text_only'),
         ];
