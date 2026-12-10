@@ -15,7 +15,10 @@
 
 **Cambia:**
 1. El menú pasa de ocho entradas a **seis**: Inicio, **Conversaciones**, Clientes, Resultados, **Estrategias** y
-   Configuración. Conversaciones queda arriba, debajo del Inicio.
+   Configuración. Conversaciones queda arriba, debajo del Inicio. Desde la 0.25.1 su entrada del menú abre la bandeja
+   directamente (no su página de entrada), con el número de chats sin leer o que esperan a una persona, y en el
+   celular y la tableta va, como «Chats», en una barra de abajo con Inicio, Clientes, Resultados y «Menú» (`rediseno-v4.md` §9). La
+   página de entrada `conversaciones` sigue en su URL, en la miga y en ⌘K.
 2. **Mensajes** y **En tu web** dejan de ser secciones: sus herramientas pasan a Estrategias, agrupadas por para qué
    sirven.
 3. **Lo que no se usa no aparece en el menú:** una herramienta sale en la subnavegación de Estrategias solo si se está

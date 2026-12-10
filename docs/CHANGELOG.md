@@ -1,5 +1,31 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-10 — Versión 0.25.1: el chat en el celular, más limpio, y Conversaciones a la vista
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide
+ajustes nuevos. Solo cambia el panel.
+
+El pedido, con capturas del celular en modo oscuro: la barra de la IA ocupaba demasiado en el chat, «Vender desde el
+chat» mostraba imágenes rotas, el perfil del contacto no llegaba hasta abajo, la nota interna se veía pegada, el texto
+del chat casi no se podía ajustar y Conversaciones —lo más importante de la app— estaba escondida en un submenú. Todo
+queda en [`diseno/rediseno-v4.md`](diseno/rediseno-v4.md) §9.
+
+Qué cambia:
+- **Barra de la IA en una línea:** qué pasa en pocas palabras y la acción que toca («Tomar» o «Devolver a la IA»); el
+  resto en «Más». El porqué, el agente y el resumen del traspaso se despliegan al tocar la línea. Antes ocupaba cerca de
+  un tercio de la pantalla del celular.
+- **Vender desde el chat:** si la imagen de un producto no carga, se ve el ícono del producto en lugar de la imagen
+  rota, y la imagen se pide de forma que las tiendas que bloquean imágenes enlazadas la dejen ver. Los nombres en dos
+  líneas y las acciones en su propia línea en el celular.
+- **Perfil del contacto:** en el celular y la tableta se abre como una hoja de arriba a abajo (antes, un recuadro que no
+  llegaba al final).
+- **Nota interna e instrucción para la IA:** pestañas en una sola fila y el cuadro solo teñido, sin bordes gruesos.
+- **Texto del chat:** tamaño de letra de 12 a 18 px, interlineado y espacio entre mensajes, con la vista previa en vivo
+  en «Apariencia del chat». Lo que cada persona había elegido se conserva.
+- **Conversaciones a la vista:** abre la bandeja directo (antes, una página intermedia) y muestra cuántos chats hay sin
+  leer o esperando a una persona. En el celular y la tableta, una barra abajo con Inicio, Chats, Clientes, Resultados
+  y «Menú»; se esconde con un chat abierto para dejarle el espacio al editor.
+
 ## 2026-12-10 — Versión 0.25.0: una interfaz más limpia, compacta y agradable
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin y no pide

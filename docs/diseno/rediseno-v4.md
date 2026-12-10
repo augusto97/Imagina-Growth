@@ -151,3 +151,32 @@ del texto. La pestaña activa pisa la línea de la lista (`-mb-px`), con 8 px me
   imita un campo), parte de `fieldClass`.
 - Una acción repetida por fila usa `soft` u `outline`, nunca un botón lleno por fila.
 - Dentro de una tarjeta no se dibuja otra caja con borde: fondo tenue.
+
+## 9. El chat en el celular (0.25.1)
+
+Lo que se ajustó después de usar la 0.25.0 en el celular, en modo oscuro (capturas de quien la usa):
+
+- **La barra de la IA era invasiva.** Un recuadro de dos o tres líneas con el porqué, el resumen y hasta tres botones
+  le quitaba cerca de un tercio de la pantalla a los mensajes. Ahora es **una sola línea de 36 px**: el ícono, qué pasa
+  en pocas palabras («La IA te pasó este chat», «IA en pausa · vuelve 3:40 p. m.», «La IA atiende este chat»), la
+  acción que toca a la vista («Tomar» o «Devolver», con la etiqueta corta en el celular) y el resto en «Más». Tocar la
+  línea despliega el detalle: la frase completa, qué agente atiende y el resumen que dejó la IA al pasar el chat. Los
+  avisos «La IA no respondió» y las instrucciones activas son franjas delgadas debajo, no recuadros.
+- **«Vender desde el chat» se veía roto.** Las imágenes que no cargaban dejaban el ícono de imagen rota del navegador y
+  los nombres se cortaban. Cada producto lleva una miniatura que, si no hay imagen o no carga, muestra el ícono del
+  producto; la imagen se pide sin el origen (`referrerPolicy="no-referrer"`), porque muchas tiendas la bloquean cuando la
+  pide otra página. El nombre va en dos líneas y en el celular las acciones bajan a su propia línea.
+- **El perfil del contacto no llegaba hasta abajo.** Se abría en un diálogo con alto máximo y margen arriba. Ahora es una
+  hoja lateral de arriba a abajo (a todo el ancho en el celular) que respeta la zona segura de arriba.
+- **La nota interna se veía pegada.** Las pestañas del editor eran píldoras con borde que se partían en dos líneas y el
+  cuadro de la nota tenía un borde ámbar grueso. Ahora son una fila de pestañas que se desplaza de lado y la nota (ámbar)
+  y la instrucción para la IA (violeta) solo tiñen el cuadro.
+- **El texto del chat casi no se podía ajustar.** Tres tamaños fijos y un interruptor de «compacto». Ahora hay
+  **tamaño de letra** de 12 a 18 px (barra y botones «A»), **interlineado** (compacto, normal, amplio) y **espacio entre
+  mensajes** (juntos, normal, separados), con la vista previa en vivo. Lo elegido antes se traduce solo.
+- **Conversaciones estaba escondida.** Era una sección con página de entrada: dos toques para llegar a la bandeja, y en
+  el celular dentro del menú. Ahora **Conversaciones lleva directo a la bandeja** y muestra el número de chats sin leer
+  (o, si no hay, de los que esperan a una persona, en el color de aviso) en la barra lateral, contraída o no. En el
+  celular y la tableta hay una **barra de abajo** con Inicio, Chats (Conversaciones: el nombre largo no cabe en un
+  quinto del ancho del celular), Clientes, Resultados y «Menú»; se esconde
+  con un chat abierto en el celular, para que el editor tenga todo el espacio.
