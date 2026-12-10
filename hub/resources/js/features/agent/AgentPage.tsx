@@ -1225,7 +1225,12 @@ function ReviewTab({ initialFilter = 'all' }: { initialFilter?: ReviewFilter }) 
                             help={t('agent.page.review.handoffHelp')}
                         />
                         {store ? (
-                            <StatCard label={t('agent.review.kpis.sales')} value={formatMoney(s.revenue, s.currency, locale)} hint={t('agent.review.kpis.orders', { count: s.orders })} />
+                            <StatCard
+                                label={t('agent.review.kpis.sales')}
+                                value={formatMoney(s.revenue, s.currency, locale)}
+                                hint={t('agent.review.kpis.orders', { count: s.orders })}
+                                help={t('agent.review.kpis.salesHelp')}
+                            />
                         ) : (
                             <StatCard label={t('agent.review.kpis.flagged')} value={s.flagged.toLocaleString(locale)} hint={t('agent.review.kpis.flaggedHint')} />
                         )}

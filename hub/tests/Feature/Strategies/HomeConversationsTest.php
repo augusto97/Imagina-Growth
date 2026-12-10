@@ -2,6 +2,7 @@
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
@@ -78,6 +79,52 @@ function homeGet($test, $user = null): array
     return $test->actingAs($user ?? $test->owner)->getJson("/api/w/{$test->ws->publicId()}/home")->assertOk()->json();
 }
 
+/*
+ * 0.26.1 (E10): una sola cifra de lo que vendió la IA. El Inicio («La cerró la IA»), el estudio del agente («Resumen» y
+ * «Por revisar») y las métricas de la bandeja salen de MoneyGenerated: con los mismos datos dicen lo mismo, y una venta por
+ * el enlace de un mensaje que escribió la IA es de la IA, no del equipo.
+ */
+it('el Inicio, el estudio del agente y las métricas de la bandeja dan la misma cifra de lo que vendió la IA', function () {
+    homeAgentOn($this);
+    $ana = homeChat($this, 'Ana');
+    $beto = homeChat($this, 'Beto');
+    homeAiSale($this, $ana, 70000);                                                    // carrito que armó la IA
+    $inboxMessage = function (string $conversation, string $actor) {
+        $id = strtoupper((string) Str::ulid());
+        DB::table('messages')->insert(['id' => $id, 'workspace_id' => $this->ws->id, 'conversation_id' => $conversation, 'channel' => 'whatsapp', 'kind' => 'service',
+            'source_type' => 'inbox', 'created_at' => now(), 'updated_at' => now()]);
+        $this->inWs(fn () => ConversationEvent::record($this->ws->id, $conversation, 'message', $actor, ['message' => 'msg_'.$id, 'type' => 'text']));
+
+        return $id;
+    };
+    $aiLink = $inboxMessage($beto, 'ai');                                              // enlace que mandó la IA
+    homeTurn($this, $beto, 'replied', ['reply_message_id' => $aiLink]);
+    homeOrder($this, 40000, ['attributed_message_id' => $aiLink]);
+    homeOrder($this, 30000, ['attributed_message_id' => $inboxMessage($beto, (string) $this->owner->id)]); // enlace de una persona
+    homeOrder($this, 900000);                                                          // venta de la tienda, no de un chat
+    // Un carrito del agente que se pagó por un flujo: lo explica el flujo (primero en el orden), no la IA.
+    homeAiSale($this, $ana, 25000);
+    DB::table('orders')->where('total_ws', 25000)->update(['attributed_flow_id' => strtoupper((string) Str::ulid())]);
+
+    $base = "/api/w/{$this->ws->publicId()}";
+    $home = homeGet($this)['conversations']['sales'];
+    $studio = $this->actingAs($this->owner)->getJson("{$base}/agent/performance?days=30")->assertOk()->json('sales');
+    $main = $this->actingAs($this->owner)->getJson("{$base}/agent/performance?days=30&agent=main")->assertOk()->json('sales');
+    $review = $this->actingAs($this->owner)->getJson("{$base}/agent/review?days=30")->assertOk()->json('summary');
+    $inbox = $this->actingAs($this->owner)->getJson("{$base}/inbox/metrics?days=30")->assertOk()->json();
+
+    $ai = ['revenue' => '110000.00', 'orders' => 2];
+    expect($home['ai'])->toBe($ai)
+        ->and($home['team'])->toBe(['revenue' => '30000.00', 'orders' => 1])
+        ->and(['revenue' => $studio['revenue'], 'orders' => $studio['orders']])->toBe($ai)
+        ->and(['revenue' => $main['revenue'], 'orders' => $main['orders']])->toBe($ai)
+        ->and(['revenue' => $review['revenue'], 'orders' => $review['orders']])->toBe($ai)
+        ->and($inbox['sales']['ai'])->toBe($ai)
+        // «Ventas desde la bandeja»: lo de la IA y lo del equipo, cada pedido una vez; el del equipo, por quien mandó el enlace.
+        ->and($inbox['sales'])->toMatchArray(['orders' => 3, 'revenue' => '140000.00'])
+        ->and(collect($inbox['agents'])->firstWhere('id', $this->owner->publicId()))->toMatchArray(['orders' => 1, 'revenue' => '30000.00']);
+});
+
 it('quién espera a una persona, lo que la IA atendió y resolvió hoy, las ventas desde conversaciones y el embudo', function () {
     homeAgentOn($this);
     $handoff = homeChat($this, 'Ana', ['ai_hold' => 'handoff', 'awaiting_since' => now()->subMinutes(30)]);
@@ -120,6 +167,30 @@ it('quién espera a una persona, lo que la IA atendió y resolvió hoy, las vent
     // Sin la IA, un chat espera desde el primer minuto.
     $this->inWs(fn () => AgentSettings::query()->whereKey($this->ws->id)->update(['enabled' => false]));
     expect(homeGet($this)['conversations']['waiting']['count'])->toBe(5);
+});
+
+it('«Esperan a una persona», «Para hoy» y «Necesitan a una persona» de la bandeja cuentan con la regla de la lista', function () {
+    homeAgentOn($this);
+    $handoff = homeChat($this, 'Ana', ['ai_hold' => 'handoff', 'awaiting_since' => now()->subMinutes(30)]);
+    $review = homeChat($this, 'Beto', ['ai_hold' => 'review', 'awaiting_since' => now()->subMinutes(20)]);
+    homeChat($this, 'Caro', ['awaiting_since' => now()->subMinutes(10)]);                             // sin respuesta: solo en el Inicio
+    homeChat($this, 'Dani', ['status' => 'pending', 'ai_hold' => 'handoff', 'awaiting_since' => now()->subHour()]); // en espera
+    homeChat($this, 'Eva', ['status' => 'closed', 'ai_hold' => 'handoff', 'awaiting_since' => now()->subDay()]);
+    $family = homeChat($this, 'Fer', ['ai_hold' => 'handoff', 'awaiting_since' => now()->subHour()]);
+    DB::table('contacts')->where('id', DB::table('conversations')->where('id', $family)->value('contact_id'))->update(['relationship' => 'personal']);
+
+    $home = homeGet($this);
+    $waiting = $home['conversations']['waiting']['count'];
+    $forToday = collect($home['today'])->firstWhere('kind', 'reply_conversations');
+    expect($waiting)->toBe(3)
+        ->and($forToday['count'])->toBe($waiting);
+
+    $inbox = "/api/w/{$this->ws->publicId()}/inbox";
+    $list = $this->actingAs($this->owner)->getJson("{$inbox}/conversations?view=needs_person")->assertOk()->json();
+    expect(collect($list['data'])->pluck('id')->sort()->values()->all())->toBe(collect(['cnv_'.$handoff, 'cnv_'.$review])->sort()->values()->all())
+        ->and($list['counts']['needs_person'])->toBe(count($list['data']))
+        ->and($list['counts']['ai_review'])->toBe(0);
+    expect($this->actingAs($this->owner)->getJson("{$inbox}/badge")->assertOk()->json('needs_person'))->toBe(2);
 });
 
 it('sin un canal de conversación invita a conectar WhatsApp y un negocio de servicios ve leads y citas de hoy', function () {

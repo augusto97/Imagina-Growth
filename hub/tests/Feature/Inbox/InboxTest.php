@@ -276,9 +276,10 @@ it('métricas: primera respuesta, resolución, mensajes por agente y ventas atri
     $this->travel(4)->minutes();
     $this->actingAs($this->agent)->patchJson("{$this->api}/conversations/{$c->publicId()}", ['status' => 'closed'])->assertOk();
     DB::table('orders')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => '5001', 'number' => '5001',
-        'contact_id' => $this->contact->id, 'status' => 'processing', 'is_paid' => true, 'currency' => 'COP', 'subtotal' => '250000.00', 'total' => '250000.00', 'total_ws' => '250000.00',
+        'contact_id' => $this->contact->id, 'status' => 'processing', 'is_paid' => true, 'paid_at' => now(), 'currency' => 'COP', 'subtotal' => '250000.00', 'total' => '250000.00', 'total_ws' => '250000.00',
         'attributed_message_id' => substr((string) $id, 4), 'created_at' => now(), 'updated_at' => now()]);
 
+    // Las ventas se cuentan como en el Inicio (0.26.1, E10): pedidos pagados en la ventana, por la fecha del pago.
     $this->actingAs($this->owner)->getJson("{$this->api}/metrics")->assertOk()->assertJsonPath('opened', 1);
     $m = $this->actingAs($this->owner)->getJson("{$this->api}/metrics?days=7")->assertOk();
     $agent = collect($m->json('agents'))->firstWhere('id', $this->agent->publicId());

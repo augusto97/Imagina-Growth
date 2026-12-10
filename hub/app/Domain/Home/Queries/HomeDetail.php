@@ -7,7 +7,6 @@ namespace App\Domain\Home\Queries;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Services\Leads\Models\Lead;
@@ -92,7 +91,7 @@ final class HomeDetail
     private function conversations(Workspace $workspace, string $metric, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $query = match ($metric) {
-            'waiting' => HomeConversations::waitingQuery($workspace->id, self::agentOn($workspace)),
+            'waiting' => HomeConversations::waitingQuery($workspace->id),
             'chats' => DB::table('conversations')->where('workspace_id', $workspace->id)->where('last_inbound_at', '>=', $from->utc()),
             default => DB::table('conversations')->where('workspace_id', $workspace->id)
                 ->whereIn('id', $this->performance->conversations($from, $to)[$metric === 'attended' ? 'attended' : 'alone']),
@@ -135,12 +134,5 @@ final class HomeDetail
         }
 
         return $out;
-    }
-
-    private static function agentOn(Workspace $workspace): bool
-    {
-        $settings = AgentSettings::current($workspace->id);
-
-        return $settings->enabled && $settings->default_mode !== 'off';
     }
 }

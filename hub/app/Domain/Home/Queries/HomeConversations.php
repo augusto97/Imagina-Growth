@@ -8,6 +8,7 @@ use App\Analytics\Semantic\MetricQueryRunner;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Queries\InboxQuery;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProposal;
@@ -144,16 +145,28 @@ final class HomeConversations
     }
 
     /**
-     * Los chats abiertos que esperan a una persona: los que la IA pasó al equipo y los que siguen sin respuesta (con la
-     * IA respondiendo sola, después de `AI_GRACE_MINUTES`). Lo usan el Inicio, «Mientras no estabas» y el resumen diario.
+     * Los chats abiertos que esperan a una persona: los que la IA pasó al equipo o esperan su aprobación y los que siguen
+     * sin respuesta (con la IA respondiendo sola, después de `AI_GRACE_MINUTES`). Es la regla de la bandeja
+     * (`Inbox\Support\WaitingChats`, 0.26.1): un chat «en espera» o de familia y amigos no cuenta. Lo usan el Inicio,
+     * «Para hoy», «Mientras no estabas», su detalle y el resumen diario; sin `$aiAnswers` lo decide `aiAnswers()`.
      */
-    public static function waitingQuery(string $workspaceId, bool $agentOn): Builder
+    public static function waitingQuery(string $workspaceId, ?bool $aiAnswers = null): Builder
     {
-        $cutoff = now()->subMinutes($agentOn ? self::AI_GRACE_MINUTES : 0);
+        $aiAnswers ??= self::aiAnswers($workspaceId);
 
-        return DB::table('conversations')->where('conversations.workspace_id', $workspaceId)->where('conversations.status', '!=', 'closed')
-            ->where(fn (Builder $q) => $q->where('conversations.ai_hold', 'handoff')
-                ->orWhere(fn (Builder $q) => $q->whereNotNull('conversations.awaiting_since')->where('conversations.awaiting_since', '<=', $cutoff)));
+        return WaitingChats::waiting(DB::table('conversations')->where('conversations.workspace_id', $workspaceId),
+            now()->subMinutes($aiAnswers ? self::AI_GRACE_MINUTES : 0));
+    }
+
+    /**
+     * La IA responde sola en este espacio de trabajo: el agente prendido y la IA disponible (`AiAvailability`, 0.26.1).
+     * Sin ella, un chat espera a una persona desde el primer minuto.
+     */
+    public static function aiAnswers(string $workspaceId): bool
+    {
+        $settings = AgentSettings::current($workspaceId);
+
+        return $settings->enabled && $settings->default_mode !== 'off' && app(AiAvailability::class)->reason($workspaceId) === null;
     }
 
     /** @return array{count: int, oldest_since: string|null, top: list<array<string, mixed>>} */
@@ -194,7 +207,6 @@ final class HomeConversations
             return null;
         }
         $from = $this->visit($workspace, (string) $user->getKey(), $tz);
-        $settings = AgentSettings::current($workspace->id);
         $ai = $this->performance->conversations($from);
         $sales = $this->money->fromConversations($workspace, $from, CarbonImmutable::now($tz)->addSecond());
 
@@ -203,7 +215,7 @@ final class HomeConversations
             'attended' => count($ai['attended']),
             'resolved_alone' => count($ai['alone']),
             'sales' => ['total' => $sales['total'], 'orders' => $sales['orders']],
-            'waiting' => self::waitingQuery($workspace->id, $settings->enabled && $settings->default_mode !== 'off')->count(),
+            'waiting' => self::waitingQuery($workspace->id)->count(),
             'new_chats' => DB::table('conversations')->where('workspace_id', $workspace->id)->where('created_at', '>=', $from->utc())->count(),
         ];
     }

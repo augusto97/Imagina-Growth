@@ -127,9 +127,10 @@
                 "handoffs_other": "{{count}} traspasos",
                 "flagged": "Marcados para revisar",
                 "flaggedHint": "cifras sin respaldo o marcados como error",
-                "sales": "Ventas desde sus carritos",
-                "orders_one": "{{count}} pedido",
-                "orders_other": "{{count}} pedidos"
+                "sales": "Ventas que cerró la IA",
+                "orders_one": "{{count}} pedido pagado con un carrito o un enlace de la IA",
+                "orders_other": "{{count}} pedidos pagados con un carrito o un enlace de la IA",
+                "salesHelp": "Pedidos pagados en estos días con un carrito que armó la IA o después de un clic en un enlace que mandó en el chat. Se cuentan igual que «La cerró la IA» en el Inicio y en las métricas de la bandeja."
             },
             "filter": "Mostrar",
             "filters": {
@@ -762,9 +763,9 @@
                 "resolved": "Resueltos sin tu equipo",
                 "resolvedHint_one": "{{count}} chat sin pasar a una persona",
                 "resolvedHint_other": "{{count}} chats sin pasar a una persona",
-                "sales": "Ventas del agente",
-                "orders_one": "{{count}} pedido pagado con su carrito",
-                "orders_other": "{{count}} pedidos pagados con sus carritos",
+                "sales": "Ventas que cerró la IA",
+                "orders_one": "{{count}} pedido pagado con un carrito o un enlace de la IA",
+                "orders_other": "{{count}} pedidos pagados con un carrito o un enlace de la IA",
                 "speed": "Tiempo de respuesta",
                 "speedHint": "Promedio desde que llega el mensaje",
                 "cost": "Costo de la IA: {{amount}}",

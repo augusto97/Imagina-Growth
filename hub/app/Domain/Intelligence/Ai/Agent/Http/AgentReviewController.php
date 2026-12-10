@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Http;
 
+use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Agent\Actions\SaveAgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
@@ -17,9 +18,9 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -33,7 +34,7 @@ final class AgentReviewController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, MoneyGenerated $money): JsonResponse
     {
         Gate::authorize('ws.useInbox');
         $ws = $this->current->get();
@@ -49,9 +50,8 @@ final class AgentReviewController
         $byStatus = (clone $live)->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status')->map(fn ($v) => (int) $v)->all();
         $conversations = (clone $live)->whereNotNull('conversation_id')->distinct()->count('conversation_id');
         $handoffConversations = (clone $live)->where('status', 'handoff')->whereNotNull('conversation_id')->distinct()->count('conversation_id');
-        $sales = DB::table('carts as c')->join('orders as o', 'o.id', '=', 'c.recovered_order_id')
-            ->where('c.workspace_id', $ws->id)->where('c.token', 'like', 'agent\_%')->where('c.created_at', '>=', $since)
-            ->selectRaw('count(*) as orders, coalesce(sum(o.total_ws), 0) as revenue')->first();
+        // Lo que vendió la IA (0.26.1, E10): la misma cifra del Inicio, del «Resumen» y de la bandeja.
+        $sales = $money->aiSales($ws, CarbonImmutable::instance($since), CarbonImmutable::now()->addSecond());
 
         $filter = $data['filter'] ?? 'all';
         $list = (clone $base)->when($filter === 'test', fn ($q) => $q->where('is_test', true), fn ($q) => $q->where('is_test', false))
@@ -68,7 +68,7 @@ final class AgentReviewController
                 'handoff' => $byStatus['handoff'] ?? 0, 'blocked' => $byStatus['blocked'] ?? 0, 'failed' => $byStatus['failed'] ?? 0,
                 'conversations' => $conversations, 'handoff_rate' => $conversations > 0 ? round($handoffConversations / $conversations, 4) : null,
                 'flagged' => (clone $live)->where(fn ($w) => $w->where('flagged', true)->orWhere('review_status', 'wrong'))->count(),
-                'orders' => (int) ($sales->orders ?? 0), 'revenue' => number_format((float) ($sales->revenue ?? 0), 2, '.', ''),
+                'orders' => $sales['orders'], 'revenue' => $sales['revenue'],
                 'currency' => $ws->currency, 'days' => (int) ($data['days'] ?? 30),
             ],
             'data' => array_map(fn (AgentTurn $t) => self::row($t, $contactNames), $list->items()),
