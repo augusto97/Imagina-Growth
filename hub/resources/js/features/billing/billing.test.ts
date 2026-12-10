@@ -74,6 +74,11 @@ describe('plan y facturación', () => {
         expect(comparablePlans(all, null).map((p) => p.id)).toEqual(['serv', 'inicio', 'pro']);
     });
 
+    it('el plan de entrada «Conversaciones» se compara también en una tienda (se mide por contactos)', () => {
+        const all = [plan('pro', 'orders', '349'), plan('conversaciones', 'contacts', '59'), plan('serv', 'contacts', '39'), plan('inicio', 'orders', '49')];
+        expect(comparablePlans(all, all[3] ?? null).map((p) => p.id)).toEqual(['inicio', 'conversaciones', 'pro']);
+    });
+
     it('en «Comparar planes» dice «Sin límite» donde no hay tope, nunca «0» (E20)', () => {
         expect(limitCell('included', 0)).toEqual({ kind: 'unlimited' });
         expect(limitCell('included', 300)).toEqual({ kind: 'number', value: 300 });

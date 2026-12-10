@@ -50,10 +50,17 @@ export function planPrice(plan: PlanInfo, currency: string): { amount: string; c
     return { amount: plan.price_usd, currency: 'USD' };
 }
 
-/** Planes comparables: los de la misma métrica (tiendas por pedidos, servicios por contactos), del más barato al más caro. */
+/** Planes de entrada para cualquier negocio (estrategia.md §6): se comparan aunque se midan distinto. */
+export const PLANS_FOR_EVERYONE = ['conversaciones'] as const;
+
+/**
+ * Planes comparables: los de la misma métrica (tiendas por pedidos, servicios por contactos) y los de entrada para
+ * cualquier negocio («Conversaciones»), del más barato al más caro.
+ */
 export function comparablePlans(plans: PlanInfo[], current: PlanInfo | null): PlanInfo[] {
     const metric = current?.metric;
-    const list = metric ? plans.filter((p) => p.metric === metric) : plans;
+    const forEveryone: readonly string[] = PLANS_FOR_EVERYONE;
+    const list = metric ? plans.filter((p) => p.metric === metric || forEveryone.includes(p.id)) : plans;
     return [...list].sort((a, b) => Number(a.price_usd) - Number(b.price_usd));
 }
 
