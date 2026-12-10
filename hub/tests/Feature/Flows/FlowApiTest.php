@@ -339,3 +339,46 @@ it('no se activa un flujo que envía por un canal sin conectar; la biblioteca lo
     DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->update(['status' => 'active']);
     $this->actingAs($this->owner)->postJson($this->api("/{$id}/activate"))->assertOk()->assertJsonPath('status', 'active');
 });
+
+it('no se publica ni se activa un flujo con una plantilla de WhatsApp que Meta no aprobó; el paso dice por qué (E4)', function () {
+    $template = function (string $name, ?string $status): string {
+        $id = strtoupper((string) Str::ulid());
+        DB::table('templates')->insert([
+            'id' => $id, 'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'name' => $name, 'category' => 'marketing', 'status' => 'ready',
+            'wa_template_id' => $status !== null ? $this->approvedWaTemplate(Str::slug($name, '_'), $status) : null, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return $id;
+    };
+    $graph = fn (string $tpl) => ['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []], ['id' => 'wa', 'type' => 'send_whatsapp', 'config' => ['template_id' => 'tpl_'.$tpl]]],
+        'edges' => [['from' => 'trigger', 'to' => 'wa']]];
+    $id = $this->actingAs($this->owner)->postJson($this->api(), ['name' => 'Promo'])->json('id');
+    $this->actingAs($this->owner)->patchJson($this->api("/{$id}"), ['trigger' => ['type' => 'event', 'event' => 'order.paid']])->assertOk();
+
+    // Por ID: existir no basta; pendiente, rechazada o sin enlazar dice el motivo en el paso y no se publica.
+    $saved = $this->actingAs($this->owner)->patchJson($this->api("/{$id}"), ['graph' => $graph($template('Promo de noviembre', 'PENDING'))])->assertOk();
+    expect($saved->json('issues.wa.0'))->toBe('Meta todavía está revisando la plantilla «Promo de noviembre». Suele tardar unos minutos; podrás seguir cuando la apruebe.');
+    $this->actingAs($this->owner)->postJson($this->api("/{$id}/publish"))->assertUnprocessable()->assertJsonValidationErrors(['graph.nodes.wa']);
+    $saved = $this->actingAs($this->owner)->patchJson($this->api("/{$id}"), ['graph' => $graph($template('Rechazada', 'REJECTED'))])->assertOk();
+    expect($saved->json('issues.wa.0'))->toContain('Meta rechazó la plantilla «Rechazada»');
+    $saved = $this->actingAs($this->owner)->patchJson($this->api("/{$id}"), ['graph' => $graph($template('Suelta', null))])->assertOk();
+    expect($saved->json('issues.wa.0'))->toContain('todavía no tiene su versión aprobada por Meta');
+
+    // Aprobada: se publica y se activa.
+    $approved = $template('Aprobada', 'APPROVED');
+    $this->actingAs($this->owner)->patchJson($this->api("/{$id}"), ['graph' => $graph($approved)])->assertOk()->assertJsonPath('issues', []);
+    $this->actingAs($this->owner)->postJson($this->api("/{$id}/publish"))->assertOk();
+    $this->actingAs($this->owner)->postJson($this->api("/{$id}/activate"))->assertOk()->assertJsonPath('status', 'active');
+
+    // Meta la pausa después: pausado, el flujo no se vuelve a activar hasta cambiarla, y el motivo va por paso.
+    $this->actingAs($this->owner)->postJson($this->api("/{$id}/pause"))->assertOk();
+    DB::table('wa_templates')->where('id', DB::table('templates')->where('id', $approved)->value('wa_template_id'))->update(['status' => 'PAUSED']);
+    $res = $this->actingAs($this->owner)->postJson($this->api("/{$id}/activate"))->assertUnprocessable()->assertJsonValidationErrors(['graph.nodes.wa']);
+    expect($res->json('errors')['graph.nodes.wa'][0])->toContain('Meta pausó la plantilla «Aprobada»');
+
+    // Por clave de la biblioteca: instalada pero en revisión, lo dice en lugar de «elige una plantilla».
+    DB::table('templates')->where('workspace_id', $this->ws->id)->where('library_key', 'wa_birthday')->update(['status' => 'draft']);
+    DB::table('wa_templates')->whereIn('id', DB::table('templates')->where('library_key', 'wa_birthday')->pluck('wa_template_id'))->update(['status' => 'PENDING']);
+    $byKey = ['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []], ['id' => 'wa', 'type' => 'send_whatsapp', 'config' => ['template_key' => 'wa_birthday']]], 'edges' => [['from' => 'trigger', 'to' => 'wa']]];
+    expect(flowGraphErrors($this, $byKey)['wa'])->toBe(['Meta todavía está revisando la plantilla «wa_birthday». Suele tardar unos minutos; podrás seguir cuando la apruebe.']);
+});

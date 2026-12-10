@@ -58,7 +58,7 @@ export function WeeklyReports() {
         return <Skeleton className="igr:h-60" />;
     }
     if (reports.data.length === 0) {
-        return <EmptyState illustration="results" title={t('intelligence.reports.empty')} description={t('intelligence.reports.emptyHelp')} action={generateButton ?? undefined} />;
+        return <EmptyState illustration="results" title={t('intelligence.reports.empty')} description={t(generateButton ? 'intelligence.reports.emptyHelp' : 'intelligence.reports.emptyHelpWait')} action={generateButton ?? undefined} />;
     }
     return (
         <div className="igr:space-y-3">

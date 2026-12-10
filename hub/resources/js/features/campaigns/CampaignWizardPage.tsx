@@ -23,6 +23,7 @@ import { toast } from '@/stores/toast';
 import { type CampaignPatch, useAudienceReach, useCampaign, useCampaignActions, useCampaignOptions, useSendWindow } from './api';
 import { StatusBadge } from './labels';
 import { describeWindow, type WindowSentence } from './sendWindow';
+import { TemplateIssues } from './TemplateIssues';
 import { isoToWall, wallToIso } from './time';
 import type { AbConfig, Audience, AudienceReach, AudienceRule, CampaignChannel, CampaignDetail, CampaignOptions, SendMode, Variant, VariantKey } from './types';
 
@@ -710,6 +711,7 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                     {t('campaigns.review.noChannel')}
                                 </Callout>
                             ) : null}
+                            <TemplateIssues issues={compliance.template_issues ?? []} workspaceId={workspace.id} />
                             <div className="igr:grid igr:grid-cols-2 igr:gap-3 igr:sm:grid-cols-4">
                                 <Tile label={t('campaigns.review.audience')} value={formatNumber(compliance.audience, workspace.locale)} />
                                 <Tile label={t('campaigns.review.willSend')} value={formatNumber(compliance.will_send, workspace.locale)} strong />
@@ -803,7 +805,7 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                             </Button>
                             <Button
                                 loading={actions.schedule.isPending}
-                                disabled={!compliance.channel_available || compliance.will_send + compliance.deferred.reduce((s, d) => s + d.count, 0) === 0}
+                                disabled={!compliance.channel_available || (compliance.template_issues ?? []).length > 0 || compliance.will_send + compliance.deferred.reduce((s, d) => s + d.count, 0) === 0}
                                 onClick={() =>
                                     actions.schedule.mutate(undefined, {
                                         onSuccess: () => {

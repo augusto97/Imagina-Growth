@@ -171,3 +171,51 @@ it('otro espacio de trabajo no ve ni toca las campañas', function () {
     $foreign = $this->template('whatsapp', 'Ajena', $otherWs);
     $this->actingAs($this->owner)->patchJson($this->api("/{$campaign->publicId()}"), ['template_id' => $foreign])->assertUnprocessable();
 });
+
+it('una campaña de WhatsApp no se aprueba con una plantilla que Meta no aprobó y la revisión dice por qué (E3)', function () {
+    $segment = $this->segmentOf('VIP', [$this->contact('Ana')]);
+    $campaign = $this->readyCampaign([$segment], ['send_mode' => 'scheduled', 'send_at' => now()->addDay()->toIso8601String()]);
+    $id = $campaign->publicId();
+
+    // Pendiente en Meta: la revisión lo dice en palabras y no se programa.
+    $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['template_id' => $this->template('whatsapp', 'Promo de noviembre', null, 'PENDING')])->assertOk();
+    $review = $this->actingAs($this->owner)->postJson($this->api("/$id/review"))->assertOk();
+    expect($review->json('compliance.template_issues'))->toHaveCount(1)
+        ->and($review->json('compliance.template_issues.0.code'))->toBe('pending')
+        ->and($review->json('compliance.template_issues.0.message'))->toContain('Meta todavía está revisando la plantilla «Promo de noviembre»');
+    $res = $this->actingAs($this->owner)->postJson($this->api("/$id/schedule"))->assertUnprocessable()->assertJsonValidationErrors('template_id');
+    expect($res->json('errors.template_id.0'))->toContain('Meta todavía está revisando');
+
+    // Rechazada: con el motivo de Meta en palabras.
+    $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['template_id' => $this->template('whatsapp', 'Otra', null, 'REJECTED', 'INCORRECT_CATEGORY')])->assertOk();
+    $res = $this->actingAs($this->owner)->postJson($this->api("/$id/schedule"))->assertUnprocessable();
+    expect($res->json('errors.template_id.0'))->toContain('Meta rechazó la plantilla «Otra» (la categoría no corresponde al contenido)');
+
+    // Sin plantilla de Meta enlazada tampoco.
+    $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['template_id' => $this->template('whatsapp', 'Suelta', null, null)])->assertOk();
+    $this->actingAs($this->owner)->postJson($this->api("/$id/schedule"))->assertUnprocessable()->assertJsonValidationErrors('template_id');
+
+    // Con A/B, basta una variante sin aprobar para frenar, y se dice cuál.
+    $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['variants' => [
+        ['key' => 'A', 'template_id' => $this->template('whatsapp', 'Buena'), 'weight' => 1],
+        ['key' => 'B', 'template_id' => $this->template('whatsapp', 'Pausada', null, 'PAUSED'), 'weight' => 1],
+    ]])->assertOk();
+    $review = $this->actingAs($this->owner)->postJson($this->api("/$id/review"))->assertOk();
+    expect($review->json('compliance.template_issues'))->toHaveCount(1)
+        ->and($review->json('compliance.template_issues.0.variant'))->toBe('B')
+        ->and($review->json('compliance.template_issues.0.code'))->toBe('paused');
+    $this->actingAs($this->owner)->postJson($this->api("/$id/schedule"))->assertUnprocessable()->assertJsonValidationErrors('template_id');
+
+    // Aprobada: se programa y la revisión no trae nada.
+    $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['variants' => null, 'template_id' => $this->template('whatsapp', 'Aprobada')])->assertOk();
+    $review = $this->actingAs($this->owner)->postJson($this->api("/$id/review"))->assertOk();
+    expect($review->json('compliance.template_issues'))->toBe([]);
+    $this->actingAs($this->owner)->postJson($this->api("/$id/schedule"))->assertOk()->assertJsonPath('status', 'scheduled');
+});
+
+it('el correo no revisa plantillas de Meta (E3)', function () {
+    $segment = $this->segmentOf('VIP', [$this->contact('Ana')]);
+    $campaign = $this->readyCampaign([$segment], ['send_mode' => 'scheduled', 'send_at' => now()->addDay()->toIso8601String()], 'email');
+    $review = $this->actingAs($this->owner)->postJson($this->api("/{$campaign->publicId()}/review"))->assertOk();
+    expect($review->json('compliance.template_issues'))->toBe([]);
+});

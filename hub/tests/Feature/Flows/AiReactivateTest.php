@@ -37,7 +37,8 @@ beforeEach(function () {
     $this->wa = ($this->in)(fn () => ChannelAccount::query()->where('channel', 'whatsapp')->firstOrFail());
     $this->template = strtoupper((string) Str::ulid());
     DB::table('templates')->insert(['id' => $this->template, 'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'name' => 'reactivacion',
-        'category' => 'marketing', 'library_key' => 'wa_reactivation', 'status' => 'ready', 'created_at' => now(), 'updated_at' => now()]);
+        'category' => 'marketing', 'library_key' => 'wa_reactivation', 'status' => 'ready', 'wa_template_id' => $this->approvedWaTemplate('reactivacion'),
+        'created_at' => now(), 'updated_at' => now()]);
     $this->stub = PolicyDispatcherStub::install();
 });
 
@@ -157,11 +158,16 @@ it('valida el nodo: canales, plantilla de marketing (no de utilidad), oferta y d
     $utility = strtoupper((string) Str::ulid());
     DB::table('templates')->insert(['id' => $utility, 'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'name' => 'aviso',
         'category' => 'utility', 'status' => 'ready', 'created_at' => now(), 'updated_at' => now()]);
+    $pending = strtoupper((string) Str::ulid());
+    DB::table('templates')->insert(['id' => $pending, 'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'name' => 'en revisión',
+        'category' => 'marketing', 'status' => 'ready', 'wa_template_id' => $this->approvedWaTemplate('en_revision', 'PENDING'), 'created_at' => now(), 'updated_at' => now()]);
     $errors = fn (array $config) => ($this->in)(fn () => app(GraphValidator::class)->validate(
         Graph::fromArray(['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []], ['id' => 'r', 'type' => 'ai_reactivate', 'config' => $config]], 'edges' => [['from' => 'trigger', 'to' => 'r']]]), $this->ws->id));
     expect($errors(['channels' => ['sms']])['r'])->toContain('Elige por qué canales sale el mensaje: WhatsApp, correo o los dos.')
         ->and($errors(['channels' => ['whatsapp'], 'template_id' => 'tpl_'.$utility])['r'])->toContain('Elige una plantilla de WhatsApp de marketing aprobada.')
         ->and($errors(['channels' => ['email'], 'lookback_days' => 2])['r'])->toContain('La última conversación se busca entre 7 y 730 días atrás.')
+        // «Aprobada» de verdad: una de marketing que Meta todavía revisa no pasa (E4).
+        ->and($errors(['channels' => ['whatsapp'], 'template_id' => 'tpl_'.$pending])['r'])->toContain('Meta todavía está revisando la plantilla «en revisión». Suele tardar unos minutos; podrás seguir cuando la apruebe.')
         ->and($errors(['channels' => ['whatsapp', 'email'], 'template_id' => 'tpl_'.$this->template, 'offer' => '10% con VUELVE10', 'lookback_days' => 180]))->toBe([]);
 
     $flow = reactivateFlow($this);

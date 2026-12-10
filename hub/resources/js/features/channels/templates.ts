@@ -92,6 +92,9 @@ export function formFromTemplate(t: WaTemplate, linksBase: string): WaTemplateFo
     };
 }
 
+/** Encabezados de archivo: Meta revisa un ejemplo (el hub lo sube con la carga reanudable al enviarla). */
+export const MEDIA_HEADERS: ReadonlyArray<WaTemplateForm['header']['format']> = ['IMAGE', 'VIDEO', 'DOCUMENT'];
+
 /** Errores del formulario antes de enviarlo a Meta (claves de i18n). */
 export function formErrors(form: WaTemplateForm, creating: boolean): Record<string, string> {
     const errors: Record<string, string> = {};
@@ -101,6 +104,7 @@ export function formErrors(form: WaTemplateForm, creating: boolean): Record<stri
     const missing = variables(form.body.text).some((n) => (form.body.examples[n - 1] ?? '').trim() === '');
     if (missing) errors['body.examples'] = 'channels.wa.errors.examples';
     if (form.header.format === 'TEXT' && form.header.text.length > 60) errors['header.text'] = 'channels.wa.errors.headerLong';
+    if (MEDIA_HEADERS.includes(form.header.format) && !/^https?:\/\//i.test(form.header.example.trim())) errors['header.example'] = 'channels.wa.errors.headerExample';
     if (form.footer.text.length > 60) errors['footer.text'] = 'channels.wa.errors.footerLong';
     if (form.buttons.filter((b) => b.type === 'URL').length > 2) errors['buttons'] = 'channels.wa.errors.tooManyUrls';
     form.buttons.forEach((b, i) => {

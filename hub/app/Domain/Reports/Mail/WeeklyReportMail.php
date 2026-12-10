@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Reports\Mail;
 
 use App\Domain\Intelligence\Insights\Money;
+use App\Domain\Reports\WeeklyReport;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -22,9 +23,18 @@ final class WeeklyReportMail extends Mailable implements ShouldBeEncrypted, Shou
 
     public function envelope(): Envelope
     {
+        $values = array_column((array) $this->facts['numbers'], 'value', 'metric');
+        // Un negocio de servicios no tiene «ventas» en la tienda: el asunto dice sus contactos nuevos (E18).
+        if (($this->facts['kind'] ?? 'store') === 'services') {
+            return new Envelope(subject: trans_choice('{0} Tu semana en :workspace|{1} Tu semana en :workspace: 1 contacto nuevo|[2,*] Tu semana en :workspace: :count contactos nuevos', (int) ($values['leads'] ?? 0), [
+                'workspace' => $this->facts['workspace']['name'],
+                'count' => Money::number((float) ($values['leads'] ?? 0)),
+            ]));
+        }
+
         return new Envelope(subject: __('Tu semana en :workspace: :revenue en ventas', [
             'workspace' => $this->facts['workspace']['name'],
-            'revenue' => Money::format($this->facts['numbers'][0]['value'] ?? 0, $this->facts['workspace']['currency']),
+            'revenue' => Money::format((float) ($values['revenue'] ?? 0), $this->facts['workspace']['currency']),
         ]));
     }
 
@@ -32,20 +42,21 @@ final class WeeklyReportMail extends Mailable implements ShouldBeEncrypted, Shou
     {
         $currency = (string) $this->facts['workspace']['currency'];
         $numbers = array_map(function (array $n) use ($currency): array {
-            $value = match ($n['metric']) {
-                'revenue', 'aov' => Money::format($n['value'], $currency),
-                'conversion_rate' => Money::percent((float) $n['value'], 2),
+            $value = match (WeeklyReport::unit((string) $n['metric'])) {
+                'money' => Money::format($n['value'], $currency),
+                'percent' => Money::percent((float) $n['value'], 2),
                 default => Money::number($n['value']),
             };
             $change = $n['change'] === null ? null : ($n['change'] >= 0 ? '▲ ' : '▼ ').Money::percent(abs((float) $n['change']));
 
-            return ['label' => __('report.metric.'.$n['metric']), 'value' => $value, 'change' => $change, 'up' => ($n['change'] ?? 0) >= 0];
+            return ['label' => WeeklyReport::label((string) $n['metric']), 'value' => $value, 'change' => $change, 'up' => ($n['change'] ?? 0) >= 0];
         }, $this->facts['numbers']);
 
         $base = rtrim((string) config('igr.urls.app'), '/').'/w/'.$this->facts['workspace']['id'].'/';
 
         return new Content(markdown: 'mail.weekly-report', with: [
             'name' => $this->recipientName,
+            'kind' => (string) ($this->facts['kind'] ?? 'store'),
             'workspace' => $this->facts['workspace']['name'],
             'period' => $this->facts['period'],
             'numbers' => $numbers,
@@ -62,7 +73,7 @@ final class WeeklyReportMail extends Mailable implements ShouldBeEncrypted, Shou
             'leadsUrl' => $base.'leads?tab=indicadores',
             'todayUrl' => $base.'hoy',
             'actionUrl' => $base.($this->facts['action']['to'] ?? ''),
-            'dashboardUrl' => $base.'analitica',
+            'dashboardUrl' => $base.(($this->facts['kind'] ?? 'store') === 'services' ? 'resultados' : 'analitica'),
         ]);
     }
 

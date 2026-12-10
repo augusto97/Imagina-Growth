@@ -32,6 +32,10 @@ use App\Domain\Strategies\Support\StrategyDefinition;
  * Las de la biblioteca ampliada (§11.4, flujos 21 a 35) se declaran con su FlowBlock aunque el flujo todavía no esté
  * en FlowLibrary: quedan `coming_soon` («Próximamente») y se activan solas cuando el flujo llega.
  *
+ * El potencial (`potential`) es el dato de StrategyPotential cuyo texto dice lo que hace **esa** estrategia: dos
+ * estrategias comparten uno solo si el mismo texto les sirve a las dos (los anuncios y «Pregunta si su pedido llegó
+ * bien» cuentan pedidos distintos con textos distintos, 0.26.1).
+ *
  * La clave es estable: la guarda `workspace_strategies` y la usa la SPA.
  */
 final class StrategyRegistry
@@ -75,7 +79,7 @@ final class StrategyRegistry
             new StrategyDefinition('winback', 'sell_again', 'store', [], ['store', 'history'], [new FlowBlock('winback')], 'at_risk'),
             new StrategyDefinition('ai_reactivate', 'sell_again', 'both', ['ai'], ['site', 'history', 'ai'], [new FlowBlock('ai_reactivate')], 'dormant'),
             new StrategyDefinition('back_in_stock', 'sell_again', 'store', [], ['store'], [new ProductWatchesBlock], 'watchers'),
-            new StrategyDefinition('periodic_service', 'sell_again', 'both', [], ['site'], [new FlowBlock('periodic_service')], 'customers',
+            new StrategyDefinition('periodic_service', 'sell_again', 'both', [], ['site'], [new FlowBlock('periodic_service')], 'service_customers',
                 verticals: ['health', 'automotive', 'store'], recommendedFor: ['health' => 3, 'automotive' => 2]),
             new StrategyDefinition('services_reactivation', 'sell_again', 'services', ['services'], ['site'], [new FlowBlock('services_reactivation')], null,
                 recommendedFor: ['professional' => 10, 'other' => 8]),
@@ -86,7 +90,7 @@ final class StrategyRegistry
             new StrategyDefinition('birthday', 'loyalty', 'store', [], ['store'], [new FlowBlock('birthday')], 'birthdays'),
             new StrategyDefinition('referrals', 'loyalty', 'store', ['referrals'], ['store'],
                 [new ReferralProgramBlock, new FlowBlock('referral_invite', true)], 'happy_customers', money: ['referrals']),
-            new StrategyDefinition('first_purchase_anniversary', 'loyalty', 'store', [], ['store', 'history'], [new FlowBlock('first_purchase_anniversary')], 'customers'),
+            new StrategyDefinition('first_purchase_anniversary', 'loyalty', 'store', [], ['store', 'history'], [new FlowBlock('first_purchase_anniversary')], 'anniversaries'),
             new StrategyDefinition('new_client_welcome', 'loyalty', 'services', ['services'], ['site'], [new FlowBlock('new_client_welcome')], null,
                 recommendedFor: ['professional' => 8, 'b2b' => 8]),
             // ── Captar contactos ─────────────────────────────────────────────
@@ -101,7 +105,7 @@ final class StrategyRegistry
             new StrategyDefinition('google_reviews', 'reputation', 'store', ['reviews'], ['store', 'google_url'], [new GoogleReviewsBlock], 'recent_customers'),
             new StrategyDefinition('post_service', 'reputation', 'services', ['services'], ['site'], [new FlowBlock('post_service')], null,
                 recommendedFor: ['health' => 6, 'hospitality' => 3, 'automotive' => 6]),
-            new StrategyDefinition('delivery_check', 'reputation', 'store', [], ['store'], [new FlowBlock('delivery_check')], 'paid_orders', recommendedFor: ['store' => 8]),
+            new StrategyDefinition('delivery_check', 'reputation', 'store', [], ['store'], [new FlowBlock('delivery_check')], 'delivered_orders', recommendedFor: ['store' => 8]),
             // ── Atención ─────────────────────────────────────────────────────
             new StrategyDefinition('ai_sales_agent', 'attention', 'both', ['inbox', 'ai_agent'], ['whatsapp', 'ai'], [new SalesAgentBlock(SalesAgentBlock::ALWAYS)], 'inbound',
                 ['manageInbox'], ['after_hours'], ['ai_agent'], recommendedFor: ['professional' => 5, 'health' => 7, 'hospitality' => 4, 'other' => 5]),

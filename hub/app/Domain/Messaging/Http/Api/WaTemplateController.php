@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Http\Api;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Messaging\Support\HeaderSampleFailed;
 use App\Domain\Messaging\Support\WaTemplateBuilder;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Illuminate\Http\JsonResponse;
@@ -57,6 +58,8 @@ final class WaTemplateController
         ]);
         try {
             [$metaId, $status] = $meta->submitTemplate($account, $template);
+        } catch (HeaderSampleFailed $e) {
+            throw ValidationException::withMessages(['header.example' => $e->getMessage()]);
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['name' => __('Meta no aceptó la plantilla: :msg', ['msg' => $e->getMessage()])]);
         }
@@ -77,6 +80,8 @@ final class WaTemplateController
         $this->guardCategory($data, $components);
         try {
             $meta->editTemplate($account, $model, $components);
+        } catch (HeaderSampleFailed $e) {
+            throw ValidationException::withMessages(['header.example' => $e->getMessage()]);
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['body.text' => __('Meta no aceptó el cambio: :msg', ['msg' => $e->getMessage()])]);
         }

@@ -25,7 +25,7 @@ final class WeeklyAnalyst
     public const MAX_WORDS = 250;
 
     /** Rutas del panel a las que puede llevar una acción. */
-    public const ROUTES = ['hallazgos', 'analitica', 'segmentos', 'flujos', 'campanas', 'contactos', 'en-el-sitio', 'fidelizacion', 'referidos', 'resenas', 'medicion', 'inteligencia'];
+    public const ROUTES = ['hallazgos', 'analitica', 'segmentos', 'flujos', 'campanas', 'contactos', 'en-el-sitio', 'fidelizacion', 'referidos', 'resenas', 'medicion', 'inteligencia', 'hoy', 'leads', 'resultados'];
 
     public function __construct(
         private readonly WeeklyFacts $facts,
@@ -77,7 +77,7 @@ final class WeeklyAnalyst
         $flows = implode(', ', self::libraryKeys());
 
         return <<<TXT
-        Eres el analista de datos de una tienda en línea de Latinoamérica. Escribes el resumen semanal para el dueño del negocio, en español neutro, claro y directo, de 250 palabras como máximo en total.
+        Eres el analista de datos de un negocio de Latinoamérica: una tienda en línea, un negocio de servicios o los dos (lo dice «tipo_de_negocio» en los hechos: store, services o both). Escribes el resumen semanal para el dueño del negocio, en español neutro, claro y directo, de 250 palabras como máximo en total.
 
         Reglas:
         1. Usa solo cifras que estén en los hechos, tal como están o redondeadas. Los cambios porcentuales ya vienen calculados (cambio_vs_anterior_pct, cambio_vs_promedio_pct): no calcules cifras nuevas ni inventes ninguna.
@@ -85,6 +85,7 @@ final class WeeklyAnalyst
         3. «por_que»: las causas solo si los hechos las respaldan (los hallazgos). Si no hay datos para saberlo, dilo sin especular.
         4. «acciones»: exactamente 3, concretas y ordenadas por impacto. Cada una con un botón: tipo «ruta» con una de estas rutas del panel ({$routes}), o tipo «flujo» con la clave de un flujo listo de la biblioteca ({$flows}).
         5. Dinero con el signo $ y puntos de miles ($1.234.567); porcentajes con coma decimal (12,5 %). No incluyas datos personales.
+        6. Un negocio de servicios no vende en línea: no hables de ventas en la tienda, pedidos ni carritos; sus cifras son personas nuevas, contactos, citas y ganados.
         TXT;
     }
 
@@ -179,7 +180,11 @@ final class WeeklyAnalyst
                 return $actions;
             }
         }
-        $defaults = [
+        $defaults = ($facts['tipo_de_negocio'] ?? 'store') === 'services' ? [
+            [__('Escríbele hoy a quien espera'), __('Los contactos que esperan respuesta y a quién conviene escribirle hoy.'), 'hoy'],
+            [__('Revisa tus contactos abiertos'), __('Dónde se quedan los contactos que todavía no deciden.'), 'leads'],
+            [__('Mira tus hallazgos'), __('Problemas y oportunidades detectados con su impacto estimado.'), 'hallazgos'],
+        ] : [
             [__('Revisa tus clientes en riesgo'), __('Prepara una campaña de recuperación para quienes dejaron de comprar.'), 'analitica/clientes'],
             [__('Activa el carrito abandonado'), __('Recupera ventas de quienes llenaron el carrito y no pagaron.'), 'flujos'],
             [__('Mira tus hallazgos'), __('Problemas y oportunidades detectados con su impacto estimado.'), 'hallazgos'],

@@ -158,14 +158,20 @@ final class MonthlyReportFacts
         ];
     }
 
-    /** @return array{clientes_en_riesgo_alto: int, valor_futuro_12m: float, compras_esperadas_30_dias: int} */
+    /**
+     * Sin predicciones de valor futuro (todavía no se calculan o no hay compras suficientes) va null, nunca «$0» (E18):
+     * el PDF dice «—» con el motivo y el resumen no tiene esa cifra.
+     *
+     * @return array{clientes_en_riesgo_alto: int, valor_futuro_12m: float|null, compras_esperadas_30_dias: int}
+     */
     private function predictions(Workspace $workspace): array
     {
         $base = DB::table('contacts')->where('workspace_id', $workspace->id)->whereNull('merged_into_id');
+        $clv = (clone $base)->whereNotNull('predicted_clv_12m_ws');
 
         return [
             'clientes_en_riesgo_alto' => (clone $base)->where('churn_band', 'high')->count(),
-            'valor_futuro_12m' => round((float) (clone $base)->sum('predicted_clv_12m_ws'), 0),
+            'valor_futuro_12m' => (clone $clv)->exists() ? round((float) $clv->sum('predicted_clv_12m_ws'), 0) : null,
             'compras_esperadas_30_dias' => (clone $base)->whereBetween('expected_next_order_at', [now(), now()->addDays(30)])->count(),
         ];
     }

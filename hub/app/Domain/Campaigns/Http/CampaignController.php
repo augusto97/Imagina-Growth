@@ -236,6 +236,10 @@ final class CampaignController
         if (! ($result['compliance']['channel_available'] ?? false)) {
             throw ValidationException::withMessages(['channel' => __('No hay una cuenta activa del canal: conéctala en Canales antes de enviar.')]);
         }
+        $issues = (array) ($result['compliance']['template_issues'] ?? []);
+        if ($issues !== []) {
+            throw ValidationException::withMessages(['template_id' => array_values(array_unique(array_map(fn (array $i): string => (string) $i['message'], $issues)))]);
+        }
         $model->refresh()->forceFill(['status' => Campaign::SCHEDULED])->save();
         $audit->handle('campaign.approved', $model, [
             'send_mode' => $model->send_mode, 'send_at' => $model->send_at?->toIso8601String(),

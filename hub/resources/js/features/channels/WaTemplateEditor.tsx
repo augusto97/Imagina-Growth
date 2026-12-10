@@ -128,7 +128,13 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase }
                             </Select>
                             {form.header.format === 'TEXT' && <Input aria-label={t('channels.wa_editor.headerFormat.TEXT')} maxLength={60} value={form.header.text} onChange={(e) => set({ header: { ...form.header, text: e.target.value } })} />}
                             {form.header.format !== 'NONE' && form.header.format !== 'TEXT' && (
-                                <Input aria-label={t('channels.wa_editor.headerExample')} placeholder={t('channels.wa_editor.headerExample')} type="url" value={form.header.example} onChange={(e) => set({ header: { ...form.header, example: e.target.value } })} />
+                                <>
+                                    <Input aria-label={t('channels.wa_editor.headerExample')} aria-describedby="tpl-header-example-help" placeholder={t('channels.wa_editor.headerExample')} type="url" value={form.header.example} onChange={(e) => set({ header: { ...form.header, example: e.target.value } })} />
+                                    <p id="tpl-header-example-help" className="igr:text-xs igr:text-muted-foreground">
+                                        {t(`channels.wa_editor.headerExampleHelp.${form.header.format}`)}
+                                    </p>
+                                    <FieldError message={err('header.example')} />
+                                </>
                             )}
                             <FieldError message={err('header.text')} />
                         </fieldset>

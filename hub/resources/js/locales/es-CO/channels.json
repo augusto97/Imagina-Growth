@@ -171,6 +171,7 @@
                 "order": "Las variables deben ir en orden: {{v1}}, {{v2}}, {{v3}}…",
                 "examples": "Escribe un ejemplo para cada variable: Meta lo pide para revisar.",
                 "headerLong": "Máximo 60 caracteres.",
+                "headerExample": "Pega la dirección (https) de un archivo de ejemplo: Meta lo pide para revisar la plantilla.",
                 "footerLong": "Máximo 60 caracteres.",
                 "tooManyUrls": "Máximo 2 botones de enlace.",
                 "buttonText": "Escribe el texto del botón.",
@@ -291,6 +292,11 @@
                 "DOCUMENT": "Documento"
             },
             "headerExample": "URL de ejemplo del archivo",
+            "headerExampleHelp": {
+                "IMAGE": "Una imagen JPG o PNG de hasta 5 MB en una dirección https. La subimos a Meta para que revise la plantilla; al enviar, cada mensaje lleva la imagen que elijas.",
+                "VIDEO": "Un video MP4 de hasta 16 MB en una dirección https. Lo subimos a Meta para que revise la plantilla; al enviar, cada mensaje lleva el video que elijas.",
+                "DOCUMENT": "Un PDF de hasta 16 MB en una dirección https. Lo subimos a Meta para que revise la plantilla; al enviar, cada mensaje lleva el documento que elijas."
+            },
             "body": "Mensaje",
             "bodyHelp": "Usa {{v1}}, {{v2}}… para los datos de cada cliente (nombre, producto, enlace).",
             "addVariable": "Agregar variable",

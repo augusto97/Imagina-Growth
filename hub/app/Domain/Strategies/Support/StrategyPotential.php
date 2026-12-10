@@ -80,6 +80,12 @@ final class StrategyPotential
         $out['happy_customers'] = $this->make('happy_customers', $currency, $contacts()->whereIn('rfm_segment', ['champions', 'loyal'])->count());
         $out['birthdays'] = $this->make('birthdays', $currency, $contacts()->whereNotNull('birthday')->whereRaw('MONTH(birthday) = ?', [(int) $now->setTimezone($workspace->timezone ?: 'America/Bogota')->month])->count());
         $out['customers'] = $this->make('customers', $currency, $contacts()->where('orders_count', '>', 0)->count());
+        // Recordatorio de controles y mantenimientos: quien ya compró o ya se atendió (cita cumplida).
+        $out['service_customers'] = $this->make('service_customers', $currency, $contacts()->where(fn ($q) => $q->where('orders_count', '>', 0)
+            ->orWhereExists(fn ($e) => $e->from('appointments as a')->where('a.workspace_id', $ws)->whereColumn('a.contact_id', 'contacts.id')->where('a.status', 'completed')))->count());
+        $local = $now->setTimezone($workspace->timezone ?: 'America/Bogota');
+        $out['anniversaries'] = $this->make('anniversaries', $currency, $contacts()->whereNotNull('first_order_at')
+            ->whereRaw('MONTH(first_order_at) = ? AND YEAR(first_order_at) < ?', [(int) $local->month, (int) $local->year])->count());
         $out['recent_customers'] = $this->make('recent_customers', $currency, $contacts()->where('last_order_at', '>=', $since)->count());
         $out['watchers'] = $this->make('watchers', $currency, DB::table('product_watches')->where('workspace_id', $ws)->where('status', 'active')->count());
 
@@ -88,6 +94,8 @@ final class StrategyPotential
             ->whereNotExists(fn ($q) => $q->from('reviews as r')->whereColumn('r.order_id', 'o.id')->where('r.workspace_id', $ws))->count(), null, null, null, ['days' => 60]);
         $row = self::sum(DB::table('orders')->where('workspace_id', $ws)->where('is_paid', true)->where('paid_at', '>=', $since), 'total_ws');
         $out['paid_orders'] = $this->make('paid_orders', $currency, $row['n'], $row['v']);
+        $out['delivered_orders'] = $this->make('delivered_orders', $currency, DB::table('orders')->where('workspace_id', $ws)->where('status', 'completed')
+            ->where('created_at', '>=', $since)->count());
 
         $inbound = DB::table('messages')->where('workspace_id', $ws)->where('direction', 'in')->where('created_at', '>=', $since);
         $out['inbound'] = $this->make('inbound', $currency, (clone $inbound)->count());

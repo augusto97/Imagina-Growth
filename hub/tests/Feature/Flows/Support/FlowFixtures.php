@@ -68,7 +68,10 @@ trait FlowFixtures
         });
     }
 
-    /** Una plantilla lista por cada `library_key` que usan los flujos (M08 las provee en producción). */
+    /**
+     * Una plantilla lista por cada `library_key` que usan los flujos (M08 las provee en producción). Las de WhatsApp,
+     * enlazadas con su aprobada de Meta, como quedan en la realidad (sin ella no salen: revisión E4).
+     */
     public function flowTemplates(): void
     {
         foreach (FlowLibrary::TEMPLATE_KEYS as $key) {
@@ -77,9 +80,22 @@ trait FlowFixtures
                 DB::table('templates')->insert([
                     'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'channel' => $channel, 'name' => $key,
                     'category' => 'marketing', 'library_key' => $key, 'status' => 'ready', 'created_at' => now(), 'updated_at' => now(),
+                    'wa_template_id' => $channel === 'whatsapp' ? $this->approvedWaTemplate($key) : null,
                 ]);
             }
         }
+    }
+
+    /** Una plantilla de Meta con ese estado (APPROVED por defecto); devuelve su ID para `templates.wa_template_id`. */
+    public function approvedWaTemplate(string $name, string $status = 'APPROVED'): string
+    {
+        $id = strtoupper((string) Str::ulid());
+        DB::table('wa_templates')->insert([
+            'id' => $id, 'workspace_id' => $this->ws->id, 'channel_account_id' => strtoupper((string) Str::ulid()), 'name' => $name.'_'.Str::lower(Str::random(5)),
+            'language' => 'es_CO', 'category' => 'MARKETING', 'status' => $status, 'components' => '[]', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return $id;
     }
 
     /** CouponIssuer de prueba: guarda el cupón como si el sitio lo hubiera creado. */

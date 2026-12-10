@@ -172,6 +172,8 @@
             "running": "Revisando consentimiento, horarios, frecuencia y costo…",
             "notReviewed": "La campaña aún no tiene revisión",
             "noChannel": "No hay una cuenta activa del canal. Conéctala en Canales antes de aprobar.",
+            "templateBlocked": "Esta campaña no se puede aprobar con su plantilla de WhatsApp",
+            "goTemplates": "Ver las plantillas",
             "audience": "En la audiencia",
             "willSend": "La recibirán",
             "excluded": "Quedan fuera",

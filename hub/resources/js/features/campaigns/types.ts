@@ -39,6 +39,14 @@ export interface PolicyBucket {
     count: number;
 }
 
+/** Una plantilla de WhatsApp que Meta no aprobó (0.26.1): la campaña no se aprueba con ella. */
+export interface TemplateIssue {
+    variant: string;
+    code: 'missing' | 'not_linked' | 'pending' | 'rejected' | 'paused' | 'disabled';
+    message: string;
+    name: string | null;
+}
+
 export interface ComplianceCheck {
     checked_at: string;
     checked: number;
@@ -52,6 +60,8 @@ export interface ComplianceCheck {
     last_send_at: string | null;
     holdout: number;
     audience: number;
+    /** Ausente en las revisiones guardadas antes de la 0.26.1. */
+    template_issues?: TemplateIssue[];
 }
 
 export interface CostEstimate {
