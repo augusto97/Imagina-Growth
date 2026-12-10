@@ -29,7 +29,8 @@ import { AddToGroupDialog } from '../list/AddToGroupDialog';
 import { RelationshipMenu } from '../RelationshipMenu';
 import { DataTab } from './DataTab';
 import { IdentitiesTab } from './IdentitiesTab';
-import { currentLead, whatsappDigits } from './insights';
+import { currentLead } from './insights';
+import { chatWithContactPath } from '@/features/inbox/newChat';
 import { MessagesTab } from './MessagesTab';
 import { MergeDialog } from './MergeDialog';
 import { NotesPanel } from './NotesPanel';
@@ -77,6 +78,7 @@ export function ProfilePage() {
     const canLeads = useCan('useLeads');
     const canMarket = useCan('manageMarketing');
     const canSeeAll = useCan('viewAllContacts');
+    const canInbox = useCan('useInbox');
     const business = useBusiness();
     const desktop = useMedia(DESKTOP_QUERY, true);
     const [params, setParams] = useSearchParams();
@@ -125,7 +127,6 @@ export function ProfilePage() {
     const p = profile.data;
     const lead = currentLead(services.data);
     const hasOpenLead = lead !== null && lead.stage_kind === 'open';
-    const wa = whatsappDigits(p.phone, p.pii_visible);
     const bookings = business.services && canLeads && (modules === null || modules.includes('bookings'));
     const canGroup = canMarket && canSeeAll;
     // Con las acciones de servicios a la vista, «Agregar a un grupo» pasa al menú (en el celular no caben cuatro botones).
@@ -142,12 +143,13 @@ export function ProfilePage() {
                         {t('contacts.actions.write', { channel: t(`contacts.chatChannels.${p.conversation.channel}`, { defaultValue: p.conversation.channel }) })}
                     </Link>
                 </Button>
-            ) : wa !== null ? (
+            ) : p.phone && canInbox ? (
+                // C1 (0.27.0): el chat empieza en la bandeja (queda en el historial y se atribuye), no en wa.me.
                 <Button asChild>
-                    <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">
+                    <Link to={chatWithContactPath(workspace.id, p.id)}>
                         <MessageCircle />
                         {t('contacts.actions.writeWhatsapp')}
-                    </a>
+                    </Link>
                 </Button>
             ) : null}
             {bookings ? (

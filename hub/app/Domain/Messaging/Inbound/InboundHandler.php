@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Inbound;
 use App\Analytics\Ch;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Contacts\Support\PhoneContact;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
@@ -25,12 +26,9 @@ use App\Domain\Messaging\Support\SocialIdentity;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use App\Support\Phone\Phone;
-use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use libphonenumber\NumberParseException;
-use libphonenumber\PhoneNumberUtil;
 use Throwable;
 
 /**
@@ -213,29 +211,7 @@ final class InboundHandler
 
     private function contact(Workspace $workspace, string $e164): Contact
     {
-        $bidx = BlindIndex::phone($workspace->id, $e164);
-        $contact = Contact::query()->where('phone_bidx', $bidx)->whereNull('merged_into_id')->first();
-        if ($contact === null) {
-            $owner = ContactIdentity::query()->where('type', 'phone_hash')->where('value', $bidx)->value('contact_id');
-            $contact = is_string($owner) ? Contact::query()->find($owner) : null;
-        }
-        if ($contact === null) {
-            $contact = Contact::query()->create([
-                'workspace_id' => $workspace->id,
-                'phone' => $e164,
-                'phone_bidx' => $bidx,
-                'country' => self::countryOf($e164),
-                'lifecycle_stage' => 'lead',
-                'first_seen_at' => now(),
-                'last_seen_at' => now(),
-            ]);
-            ContactIdentity::query()->insertOrIgnore([
-                'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $workspace->id, 'contact_id' => $contact->id,
-                'type' => 'phone_hash', 'value' => $bidx, 'first_seen_at' => now(), 'last_seen_at' => now(),
-            ]);
-        }
-
-        return $contact;
+        return PhoneContact::findOrCreate($workspace, $e164);
     }
 
     /**
@@ -393,17 +369,6 @@ final class InboundHandler
         }
 
         return null;
-    }
-
-    private static function countryOf(string $e164): ?string
-    {
-        try {
-            $util = PhoneNumberUtil::getInstance();
-
-            return $util->getRegionCodeForNumber($util->parse($e164)) ?: null;
-        } catch (NumberParseException) {
-            return null;
-        }
     }
 
     /** Token del sitio en el texto prellenado de WhatsApp: «(ref: K7Q2)». */

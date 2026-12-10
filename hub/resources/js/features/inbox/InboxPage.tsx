@@ -1,4 +1,4 @@
-import { Bell, BellOff, Bot, MessagesSquare, RefreshCw } from 'lucide-react';
+import { Bell, BellOff, Bot, Loader2, MessagesSquare, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +23,7 @@ import { ContactPanel } from './ContactPanel';
 import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
 import { accountsNeedingAttention } from './lib';
 import { MetricsTab } from './MetricsTab';
+import { NewChatButton, useContactParamChat } from './NewChat';
 import { SettingsTab } from './SettingsTab';
 import { PrefsDialog } from './PrefsDialog';
 import { useChatPrefs } from './prefs';
@@ -90,6 +91,8 @@ export function InboxPage() {
     const premium = useInboxPremium(conversation, list.data?.data, (id) => void navigate(id ? `/w/${workspace.id}/bandeja/${id}` : `/w/${workspace.id}/bandeja`), tab === 'conversaciones');
     const open = premium.open;
     const attention = accountsNeedingAttention(list.data?.accounts);
+    // `bandeja?contacto={id}` (C1, 0.27.0): abre o crea el chat de esa persona.
+    const openingContact = useContactParamChat();
 
     return (
         /*
@@ -108,6 +111,7 @@ export function InboxPage() {
                             <Availability />
                             <AlertsButton />
                             <AgentLink />
+                            <NewChatButton accounts={list.data?.accounts} />
                         </>
                     }
                 />
@@ -146,7 +150,7 @@ export function InboxPage() {
                             {conversation !== undefined ? (
                                 <ChatPane key={conversation} id={conversation} onBack={() => open(null)} onTogglePanel={togglePanel} aiAgents={list.data?.ai_agents} />
                             ) : (
-                                <PickConversation empty={list.data !== undefined && list.data.data.length === 0} />
+                                <PickConversation empty={list.data !== undefined && list.data.data.length === 0} opening={openingContact} />
                             )}
                         </div>
                         {conversation !== undefined && wide ? (
@@ -189,8 +193,16 @@ export function InboxPage() {
 }
 
 /** El panel del chat sin conversación elegida: qué hacer (o, sin ninguna, que los mensajes llegarán aquí). */
-function PickConversation({ empty }: { empty: boolean }) {
+function PickConversation({ empty, opening }: { empty: boolean; opening: boolean }) {
     const { t } = useTranslation();
+    if (opening) {
+        return (
+            <div className="igr:flex igr:flex-1 igr:items-center igr:justify-center igr:gap-2 igr:bg-muted/20 igr:p-8 igr:text-support igr:text-muted-foreground" role="status">
+                <Loader2 className="igr:size-4 igr:animate-spin" aria-hidden />
+                {t('inbox.newChat.opening')}
+            </div>
+        );
+    }
     return (
         <div className="igr:flex igr:flex-1 igr:flex-col igr:items-center igr:justify-center igr:gap-2 igr:bg-muted/20 igr:p-8 igr:text-center">
             <span className="igr:mb-1 igr:flex igr:size-12 igr:items-center igr:justify-center igr:rounded-2xl igr:bg-brand-soft igr:text-brand-soft-foreground">

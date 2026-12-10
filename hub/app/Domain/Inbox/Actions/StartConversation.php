@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Inbox\Actions;
+
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Support\PhoneContact;
+use App\Domain\Identity\IdentityResolver;
+use App\Domain\Inbox\Queries\InboxQuery;
+use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatTaken;
+use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+/**
+ * «Nuevo chat» y «Escribir» (C1, 0.27.0): **la** forma de abrir el chat de una persona desde el equipo. Encuentra su
+ * conversación o crea una vacía, sin enviar nada: el editor ya decide texto libre o plantilla según la ventana de 24 h
+ * (un número nuevo empieza con plantilla aprobada en el WhatsApp oficial y con texto en el no oficial).
+ *
+ * Sin cuenta elegida: el chat de WhatsApp más reciente en una cuenta activa; si no hay, uno nuevo en el WhatsApp por
+ * defecto (hace falta el teléfono); si no hay WhatsApp, el chat más reciente por otro canal activo. Solo WhatsApp puede
+ * empezar un chat: Messenger, Instagram y la web necesitan que la persona escriba primero.
+ *
+ * El chat nuevo queda abierto y asignado a quien lo empieza (así el rol agente lo ve). Un chat que ya existe y que
+ * quien lo pide no puede ver lanza {@see ChatTaken} sin revelar nada de él.
+ */
+final class StartConversation
+{
+    public function __construct(private readonly InboxQuery $query, private readonly RecordAuditLog $audit) {}
+
+    /**
+     * @param  Contact|null  $contact  la persona ya autorizada por quien llama, o null para buscarla o crearla por `$e164`
+     * @return array{conversation: Conversation, created: bool, contact_created: bool}
+     *
+     * @throws InvalidArgumentException con el motivo en palabras
+     * @throws ChatTaken
+     */
+    public function handle(Workspace $workspace, ?Contact $contact, ?string $e164, ?string $name, ?ChannelAccount $account, string $userId, bool $seesAll): array
+    {
+        if ($account !== null && ! $account->isActive()) {
+            throw new InvalidArgumentException(__('Ese número no está conectado. Revísalo en Configuración → Conexiones.'));
+        }
+
+        return DB::transaction(function () use ($workspace, $contact, $e164, $name, $account, $userId, $seesAll): array {
+            $contactCreated = false;
+            if ($contact === null) {
+                if ($e164 === null) {
+                    throw new InvalidArgumentException(__('Escribe un número de WhatsApp válido, con el indicativo del país.'));
+                }
+                $contact = PhoneContact::findOrCreate($workspace, $e164);
+                $contactCreated = $contact->wasRecentlyCreated;
+                self::nameIfMissing($contact, $name);
+            }
+            $hasPhone = trim((string) $contact->phone) !== '';
+
+            $existing = null;
+            if ($account !== null) {
+                $existing = Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->first();
+                if ($existing === null && $account->channel !== Channel::WhatsApp) {
+                    throw new InvalidArgumentException(__('Por ese canal solo puedes responder cuando la persona te escribe primero.'));
+                }
+            } else {
+                $existing = self::latest($contact, Channel::WhatsApp);
+                if ($existing === null) {
+                    $account = $hasPhone ? ChannelAccount::defaultFor(Channel::WhatsApp) : null;
+                    if ($account === null) {
+                        $existing = self::latest($contact, null);
+                    }
+                }
+            }
+
+            if ($existing !== null) {
+                if (! $this->query->visible(Conversation::query()->whereKey($existing->id), $userId, $seesAll)->exists()) {
+                    throw new ChatTaken;
+                }
+
+                return ['conversation' => $existing, 'created' => false, 'contact_created' => $contactCreated];
+            }
+            if (! $hasPhone) {
+                throw new InvalidArgumentException(__('Esta persona no tiene un WhatsApp guardado. Agrégalo en su perfil para escribirle.'));
+            }
+            if ($account === null) {
+                throw new InvalidArgumentException(__('Conecta un WhatsApp en Configuración → Conexiones para empezar chats.'));
+            }
+
+            $conversation = Conversation::query()->createOrFirst(
+                ['channel_account_id' => $account->id, 'contact_id' => $contact->id],
+                ['workspace_id' => $workspace->id, 'status' => 'open', 'assignee_id' => $userId],
+            );
+            $created = $conversation->wasRecentlyCreated;
+            if (! $created && ! $this->query->visible(Conversation::query()->whereKey($conversation->id), $userId, $seesAll)->exists()) {
+                throw new ChatTaken;
+            }
+            if ($created) {
+                $this->audit->handle('conversation.started', $conversation, ['contact_created' => $contactCreated, 'via' => 'inbox'], $workspace->id, null, $userId);
+                event(new InboxUpdated($workspace->id, $conversation->publicId(), 'started', $userId));
+            }
+
+            return ['conversation' => $conversation, 'created' => $created, 'contact_created' => $contactCreated];
+        });
+    }
+
+    /** El chat más reciente de la persona en una cuenta activa, del canal pedido o de cualquiera. */
+    private static function latest(Contact $contact, ?Channel $channel): ?Conversation
+    {
+        $accounts = ChannelAccount::query()->where('status', 'active')
+            ->when($channel !== null, fn ($q) => $q->where('channel', $channel?->value))
+            ->pluck('id');
+        if ($accounts->isEmpty()) {
+            return null;
+        }
+
+        return Conversation::query()->where('contact_id', $contact->id)->whereIn('channel_account_id', $accounts)
+            ->orderByDesc('last_message_at')->orderByDesc('id')->first();
+    }
+
+    /** El nombre que escribió el equipo, solo si la persona no tenía uno. */
+    private static function nameIfMissing(Contact $contact, ?string $name): void
+    {
+        $name = trim((string) preg_replace('/\s+/u', ' ', (string) $name));
+        if ($name === '' || trim((string) $contact->first_name) !== '') {
+            return;
+        }
+        $parts = explode(' ', $name, 2);
+        $contact->fill(['first_name' => mb_substr($parts[0], 0, 120), 'last_name' => isset($parts[1]) ? mb_substr($parts[1], 0, 120) : null]);
+        $contact->setAttribute('name_prefix_bidx', IdentityResolver::namePrefixes($contact->workspace_id, $name));
+        $contact->save();
+    }
+}

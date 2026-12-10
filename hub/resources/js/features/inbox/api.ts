@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { pollInterval } from '@/lib/realtime';
 import { useState } from 'react';
 import { addHistoryPage, type ChatHistory, eventTouchesList, mergeListPages, optimisticMessage, withOptimistic } from './lib';
+import type { StartChatBody } from './newChat';
 import type {
     AiMode,
     AiMemory,
@@ -201,6 +202,24 @@ export function useForgetAiMemory(ws: string, id: string) {
         mutationFn: (index: number | null) => api.delete<{ ai_memory: AiMemory | null }>(`${wsPath(ws)}/inbox/conversations/${id}/ai-memory${index === null ? '' : `?index=${index}`}`),
         onSuccess: () => void qc.invalidateQueries({ queryKey: inboxKeys.panel(ws, id) }),
     });
+}
+
+/**
+ * «Nuevo chat» y `bandeja?contacto=` (C1, 0.27.0): abre el chat de la persona o lo crea vacío (POST inbox/conversations,
+ * sin enviar nada). Responde el ID del chat; la lista se vuelve a pedir para que aparezca.
+ */
+export function useStartChat(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (body: StartChatBody) => api.post<StartChatResult>(`${wsPath(ws)}/inbox/conversations`, body),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: inboxKeys.lists(ws) }),
+    });
+}
+
+export interface StartChatResult {
+    conversation_id: string;
+    created: boolean;
+    contact_created: boolean;
 }
 
 export function useContactPanel(ws: string, id: string | undefined) {

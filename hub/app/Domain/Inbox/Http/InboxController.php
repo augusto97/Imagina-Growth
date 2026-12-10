@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Http;
 
+use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Actions\SendInboxMessage;
+use App\Domain\Inbox\Actions\StartConversation;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -33,6 +36,7 @@ use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
+use App\Support\Phone\Phone;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -88,6 +92,51 @@ final class InboxController
     public function peek(Request $request, string $conversation): JsonResponse
     {
         return response()->json($this->query->peek($this->find($request, $conversation)));
+    }
+
+    /**
+     * POST inbox/conversations {contact_id} o {phone, name?}, y `channel_account_id` opcional: abre el chat de esa
+     * persona o lo crea vacío, sin enviar nada (C1, 0.27.0; «Nuevo chat», `bandeja?contacto=` y «Escribir»).
+     */
+    public function start(Request $request, StartConversation $start): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+        $data = $request->validate([
+            'contact_id' => ['required_without:phone', 'nullable', 'string', 'max:40'],
+            'phone' => ['required_without:contact_id', 'nullable', 'string', 'max:40'],
+            'name' => ['nullable', 'string', 'max:120'],
+            'channel_account_id' => ['nullable', 'string', 'max:40'],
+        ]);
+        $workspace = $this->current->get();
+        $contact = is_string($data['contact_id'] ?? null) ? ContactAccess::find($data['contact_id']) : null;
+        $e164 = null;
+        if ($contact === null) {
+            $e164 = Phone::toE164((string) ($data['phone'] ?? ''), (string) ($workspace->country ?: 'CO'));
+            if ($e164 === null) {
+                $message = __('Escribe un número de WhatsApp válido, con el indicativo del país.');
+
+                return response()->json(['message' => $message, 'errors' => ['phone' => [$message]]], 422);
+            }
+        }
+        $account = null;
+        if (is_string($data['channel_account_id'] ?? null)) {
+            $accountId = PrefixedId::decode(ChannelAccount::ID_PREFIX, $data['channel_account_id']);
+            $account = $accountId !== null ? ChannelAccount::query()->find($accountId) : null;
+            abort_if($account === null, 404);
+        }
+        try {
+            $result = $start->handle($workspace, $contact, $e164, $data['name'] ?? null, $account, $this->userId($request), $this->seesAll());
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (ChatTaken) {
+            return response()->json(['message' => __('Este chat lo atiende otra persona del equipo. Pídele que te lo asigne.')], 403);
+        }
+
+        return response()->json([
+            'conversation_id' => $result['conversation']->publicId(),
+            'created' => $result['created'],
+            'contact_created' => $result['contact_created'],
+        ], $result['created'] ? 201 : 200);
     }
 
     /** GET inbox/conversations/{id} */
