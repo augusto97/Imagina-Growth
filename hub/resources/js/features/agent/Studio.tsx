@@ -317,7 +317,8 @@ export function Overview({
                     hint={
                         p.cost_usd !== null
                             ? t('agent.studio.overview.cost', {
-                                  amount: p.cost_usd.toFixed(2),
+                                  // En dólares con el formato de la app (0.26.1): «US$ 0,25», no «US$ 0.25».
+                                  amount: formatMoney(p.cost_usd, 'USD', workspace.locale),
                               })
                             : t('agent.studio.overview.speedHint')
                     }

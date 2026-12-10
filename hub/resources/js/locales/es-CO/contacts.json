@@ -60,6 +60,14 @@
             "hibernating": "Hibernando",
             "lost": "Perdidos"
         },
+        "chatChannels": {
+            "whatsapp": "WhatsApp",
+            "messenger": "Messenger",
+            "instagram": "Instagram",
+            "web": "el chat de la web",
+            "sms": "SMS",
+            "email": "correo"
+        },
         "consentChannels": {
             "whatsapp": "WhatsApp",
             "email": "Correo",

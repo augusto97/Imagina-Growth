@@ -767,7 +767,7 @@
                 "orders_other": "{{count}} pedidos pagados con sus carritos",
                 "speed": "Tiempo de respuesta",
                 "speedHint": "Promedio desde que llega el mensaje",
-                "cost": "Costo de la IA: US$ {{amount}}",
+                "cost": "Costo de la IA: {{amount}}",
                 "reasonsTitle": "Por qué pasó chats a tu equipo",
                 "reasonsHelp_one": "{{count}} chat pasado a una persona en el periodo.",
                 "reasonsHelp_other": "{{count}} chats pasados a una persona en el periodo.",
