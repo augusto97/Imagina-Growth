@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { nextFix } from './api';
 import { cardAction, statusBadge, strategyStyle } from './presentation';
+import { LazyStrategyShowcase } from './showcase/lazy';
 import type { StrategySummary } from './types';
 
 /** Lo que logró este mes (dinero o conversiones), o null si todavía nada. */
@@ -45,12 +46,19 @@ export function StrategyCard({ strategy, currency, to, showRecommended = true, c
         <Link
             to={to}
             className={cn(
-                'igr:group igr:flex igr:min-w-0 igr:flex-col igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:transition-[box-shadow,border-color] igr:duration-150 igr:sm:p-5',
+                'igr:group igr:flex igr:min-w-0 igr:flex-col igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:transition-[box-shadow,border-color] igr:duration-150 igr:sm:p-5',
                 'igr:hover:border-primary/30 igr:hover:shadow-md igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                 action === 'soon' && 'igr:bg-card/70',
                 className,
             )}
         >
+            {/* Lo que pone a funcionar, a la vista antes de abrirla (decorativo: el nombre y la promesa lo dicen en texto). */}
+            <div className={cn('igr:-mx-4 igr:-mt-4 igr:mb-4 igr:overflow-hidden igr:border-b igr:sm:-mx-5 igr:sm:-mt-5', action === 'soon' && 'igr:opacity-60 igr:grayscale')}>
+                <LazyStrategyShowcase
+                    strategy={strategy}
+                    className="igr:origin-bottom igr:transition-transform igr:duration-200 igr:ease-out igr:group-hover:scale-[1.025] igr:motion-reduce:transition-none igr:motion-reduce:group-hover:scale-100"
+                />
+            </div>
             <div className="igr:flex igr:items-start igr:gap-3">
                 <IconTile icon={icon} tone={action === 'soon' ? 'slate' : tone} />
                 <div className="igr:min-w-0 igr:flex-1">

@@ -20,6 +20,14 @@ describe('pestaña «Herramientas» del catálogo (enfoque v3 §2.1)', () => {
         expect(used.get('reviews')?.map((s) => s.key)).toEqual(['reviews']);
         expect(used.get('loyalty')).toBeUndefined();
 
+        // Solo cuentan las que le sirven a este negocio, salvo que ya estén prendidas (E21).
+        const fit = strategiesByTool([
+            { ...strategy('abandoned_cart', 'Recupera carritos', ['flows']), relevant: false, status: 'available' },
+            { ...strategy('cart_on', 'Prendida de antes', ['flows']), relevant: false, status: 'active' },
+            { ...strategy('lead_followup', 'Seguimiento de leads', ['flows']), relevant: true, status: 'available' },
+        ]);
+        expect(fit.get('flows')?.map((s) => s.key)).toEqual(['cart_on', 'lead_followup']);
+
         const ctx = { inUse: ['flows'], pins: ['reviews'] };
         expect(toolState({ key: 'flows', group: 'messages' }, ctx)).toBe('in_use');
         expect(toolState({ key: 'reviews', group: 'loyalty' }, ctx)).toBe('pinned');

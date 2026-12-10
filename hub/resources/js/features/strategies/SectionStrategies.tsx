@@ -6,6 +6,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { sectionSuggestions, useDismissSectionStrategy, useSectionStrategies } from './api';
 import { strategyStyle } from './presentation';
+import { preloadShowcase } from './showcase/lazy';
 import { StrategySheet } from './StrategySheet';
 import type { SectionStrategy, StrategySection } from './types';
 
@@ -80,7 +81,8 @@ function SuggestionCard({ strategy, onActivate, onLater }: { strategy: SectionSt
                 <Button size="sm" variant="ghost" onClick={onLater} aria-label={t('strategySteps.section.laterLabel', { name: strategy.name })}>
                     {t('strategySteps.section.later')}
                 </Button>
-                <Button size="sm" variant="outline" onClick={onActivate}>
+                {/* La hoja abre con la vista previa de lo que pone a funcionar: se baja antes, al acercarse. */}
+                <Button size="sm" variant="outline" onClick={onActivate} onPointerEnter={preloadShowcase} onFocus={preloadShowcase}>
                     {t('strategySteps.section.activate')}
                 </Button>
             </div>

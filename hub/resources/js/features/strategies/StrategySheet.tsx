@@ -20,6 +20,7 @@ import { toast } from '@/stores/toast';
 import { activationProblem, canActivate, canManage, isOn, nextFix, useActivateStrategy, usePauseStrategy, useStrategy } from './api';
 import { statusBadge, strategyStyle } from './presentation';
 import { ResultLine } from './StrategyCard';
+import { LazyStrategyShowcase } from './showcase/lazy';
 import { StrategyPreview } from './StrategyPreview';
 import type { ActivateInput, ActivateResponse, StrategyDetail, StrategyKey, StrategyRequirement, StrategySummary } from './types';
 
@@ -150,6 +151,14 @@ function SuccessView({ result, base, onClose }: { result: ActivateResponse; base
     );
 }
 
+/** El título del bloque de la vista previa real: ya no «Así se ve» (eso lo dice la maqueta de arriba), sino qué es. */
+function previewTitle(preview: StrategyDetail['preview']): string {
+    if (preview?.kind === 'messages') return 'strategies.detail.previewMessages';
+    if (preview?.kind === 'widget') return 'strategies.detail.previewWidget';
+    if (preview?.kind === 'summary') return 'strategies.detail.previewSummary';
+    return 'strategies.detail.preview';
+}
+
 function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: StrategySummary; detail: StrategyDetail | undefined; base: string; inputs: ActivateInput; setInputs: (i: ActivateInput) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -163,6 +172,8 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
                     {strategy.problems.map((p) => p.message).join(' ')}
                 </Callout>
             ) : null}
+            {/* Lo que pone a funcionar, antes de leer nada (pedido de clientes: «que se vea qué voy a activar»). */}
+            <LazyStrategyShowcase strategy={strategy} size="large" />
             {strategy.status === 'coming_soon' ? (
                 <Callout tone="neutral" title={t('strategies.status.coming_soon')}>
                     {t('strategies.detail.comingSoon')}
@@ -220,7 +231,7 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
                 )}
             </Block>
 
-            <Block title={t('strategies.detail.preview')}>{detail ? <StrategyPreview preview={detail.preview} /> : <Skeleton className="igr:h-36 igr:rounded-xl" />}</Block>
+            <Block title={t(previewTitle(detail?.preview ?? null))}>{detail ? <StrategyPreview preview={detail.preview} /> : <Skeleton className="igr:h-36 igr:rounded-xl" />}</Block>
 
             {strategy.requirements.length > 0 ? (
                 <Block title={t('strategies.detail.needs')}>

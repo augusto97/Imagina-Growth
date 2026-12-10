@@ -8,6 +8,7 @@ import { IconTile } from '@/components/ui/icon-tile';
 import { Switch } from '@/components/ui/switch';
 import { blockingRequirements, isOn } from '@/features/strategies/api';
 import { strategyStyle } from '@/features/strategies/presentation';
+import { LazyStrategyShowcase } from '@/features/strategies/showcase/lazy';
 import { RequirementList } from '@/features/strategies/StrategySheet';
 import { StrategyPreview } from '@/features/strategies/StrategyPreview';
 import type { StrategyKey, StrategyRequirement } from '@/features/strategies/types';
@@ -94,6 +95,7 @@ function Row({
                 </button>
                 {open ? (
                     <div id={`${id}-preview`} className="igr:mt-3 igr:grid igr:gap-4 igr:md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                        <LazyStrategyShowcase strategy={strategy} size="large" className="igr:md:col-span-2" />
                         <ol className="igr:space-y-2">
                             {strategy.steps.map((step, i) => (
                                 <li key={i} className="igr:flex igr:gap-2 igr:text-support">

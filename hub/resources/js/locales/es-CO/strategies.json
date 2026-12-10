@@ -117,6 +117,9 @@
             "potential": "Lo que hay en juego",
             "how": "Cómo funciona",
             "preview": "Así se ve",
+            "previewMessages": "Los mensajes que envía",
+            "previewWidget": "Los textos que verá",
+            "previewSummary": "En resumen",
             "needs": "Lo que necesita",
             "inputs": {
                 "google_review_url": "Enlace de tus reseñas en Google",
@@ -177,15 +180,446 @@
             "all": "Todas",
             "inUse": "En uso",
             "pinned": "Fijada",
-            "usedBy": "La usa:",
-            "usedBy_one": "La usa:",
-            "usedBy_other": "La usan:",
-            "usedByMore_one": "y {{count}} más.",
-            "usedByMore_other": "y {{count}} más.",
+            "usedBy_one": "La usa",
+            "usedBy_other": "La usan",
+            "usedMany": "La usan {{count}} estrategias, como",
+            "and": "y",
             "standalone": "Ninguna estrategia la usa todavía: puedes usarla sola.",
             "open": "Abrir",
             "pin": "Fijar en el menú",
             "unpin": "Quitar del menú"
+        },
+        "showcase": {
+            "place": {
+                "web": "En tu web",
+                "whatsapp": "Por WhatsApp",
+                "chats": "En tus chats",
+                "team": "Para tu equipo",
+                "ads": "En tus anuncios",
+                "panel": "En tu panel"
+            },
+            "caption": {
+                "web": "Así lo ven tus visitantes en tu web.",
+                "whatsapp": "Así le llega a tu cliente por WhatsApp.",
+                "chats": "Así atiende tus chats, también de noche.",
+                "team": "Así se reparte el trabajo en tu equipo.",
+                "ads": "Así llega la información a tus anuncios.",
+                "panel": "Así lo armas y lo sigues en tu panel."
+            },
+            "customer": "Laura",
+            "friend": "Camilo",
+            "agentA": "Ana",
+            "agentB": "Luis",
+            "people": {
+                "b": "Carlos",
+                "c": "Sofía",
+                "d": "Andrés"
+            },
+            "ai": "Escrito por la IA",
+            "aiReads": "La IA lee su última conversación",
+            "popup": {
+                "title": "10 % en tu primera compra",
+                "titleServices": "Recibe nuestra guía gratis",
+                "body": "Déjanos tu WhatsApp y te lo enviamos ya.",
+                "field": "Tu WhatsApp",
+                "cta": "Quiero mi descuento",
+                "ctaServices": "Quiero la guía"
+            },
+            "wheel": {
+                "title": "Gira la ruleta y gana",
+                "body": "Un premio seguro para tu primera compra.",
+                "cta": "Girar",
+                "bodyServices": "Un regalo seguro para tu primera cita."
+            },
+            "waButton": {
+                "greeting": "¿Te ayudamos? Escríbenos por aquí.",
+                "reply": "Responde en minutos"
+            },
+            "quiz": {
+                "step": "Pregunta 2 de 3",
+                "question": "¿Para quién es?",
+                "a": "Para mí",
+                "b": "Para regalar",
+                "c": "Para mi casa"
+            },
+            "webChat": {
+                "agent": "Tu asistente",
+                "online": "En línea",
+                "hello": "¡Hola! ¿En qué te ayudo?",
+                "ask": "¿Hacen envíos a Cali?",
+                "askServices": "¿Tienen citas mañana?",
+                "answer": "¡Sí! Te llega en 2 días hábiles.",
+                "answerServices": "Sí: a las 3:00 p. m. o a las 5:00 p. m.",
+                "input": "Escribe tu mensaje…"
+            },
+            "backInStock": {
+                "soldOut": "Agotado",
+                "title": "Avísame cuando llegue",
+                "cta": "Avísame",
+                "notice": "¡Ya llegó!",
+                "noticeBody": "Le escribimos apenas vuelve."
+            },
+            "rewards": {
+                "level": "Nivel Plata",
+                "points": "{{points}} puntos",
+                "next": "Te faltan {{points}} para Oro",
+                "reward": "Cupón de 10 %",
+                "redeem": "Canjear",
+                "earn": "Gana puntos en cada compra",
+                "launcher": "Mis puntos"
+            },
+            "referral": {
+                "title": "Invita a un amigo",
+                "body": "Tu amigo recibe 10 % y tú también.",
+                "copy": "Copiar"
+            },
+            "reviews": {
+                "title": "Lo que dicen",
+                "count_one": "{{formatted}} reseña",
+                "count_other": "{{formatted}} reseñas",
+                "verified": "Compra verificada",
+                "verifiedServices": "Cliente verificado"
+            },
+            "quote": {
+                "title": "Calcula tu cotización",
+                "optionA": "Casa",
+                "optionB": "Apartamento",
+                "size": "Área",
+                "result": "Tu cotización",
+                "cta": "Recibirla por WhatsApp"
+            },
+            "landing": {
+                "share": "Compártela donde quieras",
+                "whatsapp": "Por WhatsApp",
+                "social": "En tus redes",
+                "qr": "En un QR impreso",
+                "title": "Agenda tu primera visita",
+                "name": "Tu nombre",
+                "cta": "Quiero que me contacten"
+            },
+            "recommend": {
+                "title": "También te puede gustar"
+            },
+            "banner": {
+                "text": "Te faltan {{amount}} para el envío gratis"
+            },
+            "cards": {
+                "cartItems": "2 productos",
+                "order": "Pedido #1043",
+                "coupon": "15 % de descuento",
+                "code": "VUELVE15",
+                "rate": "Toca para calificar",
+                "month": "dic",
+                "when": "Jueves 18 · 10:00 a. m.",
+                "where": "Sede principal",
+                "property": "3 hab. · 2 baños · 85 m²",
+                "doc": "Documento.pdf",
+                "docMeta": "PDF · 2 páginas"
+            },
+            "stories": {
+                "abandoned_cart": {
+                    "trigger": "Dejó su carrito",
+                    "when": "Hace 1 hora",
+                    "message": "Hola, Laura. Guardamos tu carrito para que termines tu compra cuando quieras.",
+                    "cta": "Terminar mi compra"
+                },
+                "abandoned_checkout": {
+                    "trigger": "No terminó de pagar",
+                    "when": "Hace 30 minutos",
+                    "message": "Laura, tu pedido quedó a un paso. Si tuviste un problema con el pago, te ayudamos.",
+                    "cta": "Retomar mi pedido"
+                },
+                "payment_pending": {
+                    "trigger": "Pedido sin pagar",
+                    "when": "Pagará por transferencia",
+                    "message": "Laura, tu pedido está apartado. Aquí tienes el enlace para pagarlo.",
+                    "cta": "Pagar ahora"
+                },
+                "cod_confirm": {
+                    "trigger": "Pidió contraentrega",
+                    "when": "Antes de despachar",
+                    "message": "Hola, Laura. ¿Confirmas tu pedido contraentrega para mañana?",
+                    "b1": "Sí, confirmo",
+                    "b2": "Cambiar algo"
+                },
+                "browse_abandonment": {
+                    "trigger": "Miró un producto",
+                    "when": "Y se fue sin comprar",
+                    "message": "Laura, ¿te quedaste con ganas? Sigue disponible para ti.",
+                    "cta": "Ver producto"
+                },
+                "second_purchase": {
+                    "trigger": "Hizo su primera compra",
+                    "when": "Hace 15 días",
+                    "message": "Laura, esto combina perfecto con lo que compraste.",
+                    "cta": "Ver producto"
+                },
+                "replenishment": {
+                    "trigger": "Se le está acabando",
+                    "when": "Compró hace 28 días",
+                    "message": "Laura, ¿ya se te está acabando? Pídelo de nuevo en un toque.",
+                    "cta": "Volver a pedir"
+                },
+                "winback": {
+                    "trigger": "No compra hace 90 días",
+                    "when": "Cliente en riesgo",
+                    "message": "Laura, te extrañamos. Te dejamos un regalo para tu próxima compra.",
+                    "cta": "Usar mi cupón"
+                },
+                "ai_reactivate": {
+                    "trigger": "No escribe hace 60 días",
+                    "when": "Escrito para esta persona",
+                    "message": "Hola, Laura. La última vez preguntaste por el morral negro: volvió a llegar."
+                },
+                "ai_reactivate_services": {
+                    "trigger": "No escribe hace 60 días",
+                    "when": "Escrito para esta persona",
+                    "message": "Hola, Laura. La última vez hablamos de tu limpieza: esta semana hay espacio."
+                },
+                "periodic_service": {
+                    "trigger": "Le toca su servicio",
+                    "when": "Cada 6 meses",
+                    "message": "Laura, ya van 6 meses desde tu último mantenimiento. ¿Lo agendamos?",
+                    "b1": "Agendar",
+                    "b2": "Más adelante"
+                },
+                "services_reactivation": {
+                    "trigger": "No vuelve hace 6 meses",
+                    "when": "Cliente inactivo",
+                    "message": "Hola, Laura. Hace un tiempo no te vemos. ¿Te reservamos un espacio?",
+                    "b1": "Reservar"
+                },
+                "cross_sell": {
+                    "trigger": "Compró hace 7 días",
+                    "when": "Le recomendamos algo más",
+                    "message": "Laura, a quienes compraron lo mismo que tú también les encantó esto.",
+                    "cta": "Ver producto"
+                },
+                "birthday": {
+                    "trigger": "Cumple años hoy",
+                    "when": "Saludo con regalo",
+                    "message": "¡Feliz cumpleaños, Laura! Te dejamos un regalo para celebrar.",
+                    "cta": "Usar mi regalo"
+                },
+                "first_purchase_anniversary": {
+                    "trigger": "Un año de su primera compra",
+                    "when": "Aniversario",
+                    "message": "Laura, hoy cumplimos un año juntos. Gracias por elegirnos.",
+                    "cta": "Usar mi regalo"
+                },
+                "new_client_welcome": {
+                    "trigger": "Nuevo cliente",
+                    "when": "Después de su primera visita",
+                    "message": "Bienvenida, Laura. Aquí tienes lo que necesitas para tu próxima visita.",
+                    "b1": "Ver horarios",
+                    "b2": "Hablar con alguien"
+                },
+                "review_request": {
+                    "trigger": "Recibió su pedido",
+                    "when": "Hace 5 días",
+                    "message": "Laura, ¿qué tal tu compra? Tu opinión nos ayuda mucho.",
+                    "cta": "Dejar mi reseña"
+                },
+                "post_service": {
+                    "trigger": "Terminó su servicio",
+                    "when": "Hace 1 día",
+                    "message": "Laura, ¿cómo te fue con tu servicio? Califícanos en un toque.",
+                    "cta": "Calificar"
+                },
+                "delivery_check": {
+                    "trigger": "Su pedido llegó",
+                    "when": "Hoy",
+                    "message": "Laura, ¿recibiste tu pedido bien?",
+                    "b1": "Sí, todo bien",
+                    "b2": "Tengo un problema"
+                },
+                "service_lead": {
+                    "trigger": "Dejó sus datos",
+                    "when": "Hace 1 minuto",
+                    "message": "Hola, Laura. Recibimos tu solicitud. ¿Cuándo te llamamos?",
+                    "b1": "Hoy",
+                    "b2": "Mañana"
+                },
+                "lead_nurture": {
+                    "trigger": "Aún no decide",
+                    "when": "Día 3 de 10",
+                    "message": "Laura, te compartimos esta guía para que compares con calma.",
+                    "doc": "Guía de precios.pdf"
+                },
+                "quote_followup": {
+                    "trigger": "Recibió una cotización",
+                    "when": "Hace 2 días",
+                    "message": "Laura, ¿pudiste revisar la cotización? Si tienes dudas, te ayudamos.",
+                    "doc": "Cotización.pdf"
+                },
+                "appointment_reminders": {
+                    "trigger": "Tiene cita mañana",
+                    "when": "24 horas antes",
+                    "message": "Laura, te esperamos mañana a las 10:00 a. m. ¿Confirmas?",
+                    "b1": "Confirmar",
+                    "b2": "Reprogramar"
+                },
+                "appointment_confirmation": {
+                    "trigger": "Agendó una cita",
+                    "when": "En el momento",
+                    "message": "Listo, Laura. Tu cita quedó agendada."
+                },
+                "no_show_recovery": {
+                    "trigger": "No llegó a su cita",
+                    "when": "Hace 2 horas",
+                    "message": "Laura, te extrañamos hoy. ¿Buscamos otro horario?",
+                    "b1": "Elegir otro horario"
+                },
+                "event_registration": {
+                    "trigger": "Se inscribió al evento",
+                    "when": "Taller del jueves",
+                    "message": "¡Ya tienes tu cupo, Laura! Aquí están los detalles."
+                },
+                "enrollment_followup": {
+                    "trigger": "Preguntó por un curso",
+                    "when": "Hace 2 días",
+                    "message": "Laura, las inscripciones cierran el viernes. ¿Te guardamos un cupo?",
+                    "b1": "Quiero mi cupo"
+                },
+                "property_interest": {
+                    "trigger": "Vio un inmueble",
+                    "when": "Lo guardó en favoritos",
+                    "message": "Laura, el apartamento que te gustó sigue disponible. ¿Lo visitamos?",
+                    "cta": "Agendar visita"
+                },
+                "lost_lead_revival": {
+                    "trigger": "Lead perdido hace 3 meses",
+                    "when": "Escrito para esta persona",
+                    "message": "Hola, Laura. Hace unos meses querías remodelar tu cocina. ¿Sigue en pie?"
+                },
+                "renewal": {
+                    "trigger": "Su plan vence pronto",
+                    "when": "En 15 días",
+                    "message": "Laura, tu plan vence el 30. Renuévalo en un toque y sigue sin pausas.",
+                    "b1": "Renovar"
+                }
+            },
+            "nps": {
+                "trigger": "Compró hace 7 días",
+                "triggerServices": "Lo atendiste hace 7 días",
+                "when": "Encuesta de una pregunta",
+                "question": "Laura, del 0 al 10, ¿qué tanto nos recomendarías?",
+                "answer": "9"
+            },
+            "mapReviews": {
+                "write": "Escribir una reseña",
+                "message": "Laura, ¿nos ayudas con una reseña en el mapa? Toma un minuto.",
+                "cta": "Dejar mi reseña"
+            },
+            "campaign": {
+                "to": "Para",
+                "segment": "Clientes frecuentes",
+                "people_one": "{{formatted}} persona",
+                "people_other": "{{formatted}} personas",
+                "when": "Viernes, 10:00 a. m.",
+                "legal": "Dentro del horario permitido",
+                "message": "¡Llegó lo nuevo, Laura! Míralo antes que nadie.",
+                "messageServices": "Laura, abrimos la agenda de diciembre. Reserva antes que nadie.",
+                "cta": "Ver más"
+            },
+            "templates": {
+                "button": "Ver más",
+                "approved": "Aprobada",
+                "review": "En revisión"
+            },
+            "qr": {
+                "title": "Escanea y escríbenos",
+                "body": "Te atendemos por WhatsApp",
+                "message": "Hola, vengo de la vitrina del local.",
+                "reply": "¡Hola, Laura! Bienvenida. ¿Qué estás buscando?"
+            },
+            "aiChat": {
+                "agent": "Tu agente con IA",
+                "speed": "Responde en segundos, de día y de noche",
+                "skill": "Busca en tu catálogo",
+                "skillServices": "Agenda citas",
+                "handoff": "Te pasa el chat si hace falta",
+                "label": "Agente con IA",
+                "ask": "¿Tienen el morral negro?",
+                "askServices": "¿Tienen cita mañana en la tarde?",
+                "answer": "¡Sí! Quedan 4. Aquí lo tienes:",
+                "answerServices": "Sí. Tengo a las 3:00 p. m. o a las 5:00 p. m. ¿Cuál prefieres?",
+                "slotA": "3:00 p. m.",
+                "slotB": "5:00 p. m."
+            },
+            "afterHours": {
+                "closed": "Fuera de horario",
+                "time": "Escribió a las 11:48 p. m.",
+                "morning": "Mañana tu equipo lo ve",
+                "morningBody": "Con el resumen del chat",
+                "ask": "Hola, ¿siguen abiertos?",
+                "answer": "Ya cerramos, pero yo te ayudo. ¿Qué necesitas?"
+            },
+            "qualify": {
+                "title": "Lead calificado",
+                "hot": "Caliente",
+                "need": "Qué necesita: remodelación",
+                "when": "Para cuándo: este mes",
+                "zone": "Zona: norte",
+                "question": "¿Para cuándo lo necesitas?",
+                "optionA": "Esta semana",
+                "optionB": "Este mes"
+            },
+            "inbox": {
+                "title": "Conversaciones",
+                "rule": "Reparto por turnos",
+                "new": "Nuevo"
+            },
+            "flow": {
+                "title": "Automatización",
+                "on": "Activa",
+                "trigger": "Dejó su carrito",
+                "triggerServices": "Nuevo lead",
+                "wait": "Espera 1 h",
+                "send": "WhatsApp",
+                "goal": "Compró",
+                "goalServices": "Agendó",
+                "remind": "Correo"
+            },
+            "calendar": {
+                "month": "Diciembre",
+                "eventA": "Hoy",
+                "eventB": "Vacaciones",
+                "eventC": "Navidad"
+            },
+            "copilot": {
+                "title": "Copiloto",
+                "prompt": "Una campaña para fin de año",
+                "cta": "Crear",
+                "ready": "Propuesta lista para revisar",
+                "who": "Para tus clientes frecuentes",
+                "when": "El viernes a las 10:00 a. m.",
+                "channel": "Por WhatsApp",
+                "message": "Laura, cerramos el año con un regalo para ti."
+            },
+            "ads": {
+                "platform": "Tus anuncios",
+                "sale": "Compra en tu web",
+                "leadServices": "Nuevo lead",
+                "leadBody": "Desde tu formulario",
+                "server": "Se envía desde el servidor",
+                "received": "Venta recibida",
+                "receivedServices": "Lead recibido",
+                "learn": "Tus anuncios aprenden quién compra",
+                "learnServices": "Tus anuncios aprenden quién te contacta"
+            },
+            "audience": {
+                "segment": "Compraron 2 veces o más",
+                "cta": "Comprar",
+                "synced": "Audiencia al día"
+            },
+            "leadAd": {
+                "sponsored": "Patrocinado",
+                "cta": "Enviar",
+                "new": "Nuevo lead",
+                "from": "Desde tu anuncio",
+                "followUp": "Le escribimos en un minuto"
+            }
         }
     }
 }
