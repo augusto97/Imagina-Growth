@@ -86,7 +86,7 @@ final class PaymentMethodDetector implements Detector
                 ],
                 assumptions: [__('Pedidos sin pagar por encima de lo normal en 14 días; se recupera una parte al arreglar el método (supuesto editable).')],
                 formula: $formula,
-                action: self::action($workspace, $row, $title),
+                action: self::action($workspace, (string) $row->m, (string) ($row->site ?? ''), $title),
                 periodStart: $recentStart->toDateString(),
                 periodEnd: $recentEnd->toDateString(),
             );
@@ -101,15 +101,15 @@ final class PaymentMethodDetector implements Detector
      *
      * @return array{label: string, to?: string, url?: string}
      */
-    private static function action(Workspace $workspace, object $row, string $title): array
+    private static function action(Workspace $workspace, string $method, string $siteId, string $title): array
     {
         $label = __('Revisa la configuración de :method en WooCommerce y prueba un pago', ['method' => $title]);
-        $site = DB::table('sites')->where('workspace_id', $workspace->id)->where('id', (string) ($row->site ?? ''))->first(['id', 'url']);
+        $site = DB::table('sites')->where('workspace_id', $workspace->id)->where('id', $siteId)->first(['id', 'url']);
         $url = is_object($site) ? rtrim((string) $site->url, '/') : '';
         if (preg_match('#^https?://[^\s/?\#]+#i', $url) !== 1) {
             return ['label' => $label, 'to' => 'sitios'];
         }
 
-        return ['label' => $label, 'url' => $url.'/wp-admin/admin.php?'.http_build_query(['page' => 'wc-settings', 'tab' => 'checkout', 'section' => (string) $row->m])];
+        return ['label' => $label, 'url' => $url.'/wp-admin/admin.php?'.http_build_query(['page' => 'wc-settings', 'tab' => 'checkout', 'section' => $method])];
     }
 }

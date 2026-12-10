@@ -273,10 +273,10 @@ final class GraphValidator
         }
         $template = $c['template_id'] ?? null;
         if (is_string($template) && $template !== '') {
-            $issue = TemplateRef::resolve($workspaceId, 'whatsapp', $template, null) === null
-                ? __('Esa plantilla de WhatsApp no existe.')
-                : TemplateRef::whatsappIssue($workspaceId, $template, null);
-            if ($issue !== null) {
+            $issue = TemplateRef::whatsappIssue($workspaceId, $template, null);
+            if (TemplateRef::resolve($workspaceId, 'whatsapp', $template, null) === null) {
+                $this->add($id, __('Esa plantilla de WhatsApp no existe.'));
+            } elseif ($issue !== null) {
                 $this->add($id, $issue);
             }
         }
