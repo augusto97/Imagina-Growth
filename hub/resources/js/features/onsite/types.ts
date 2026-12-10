@@ -30,7 +30,18 @@ export interface WidgetDesign {
     display?: 'popup' | 'embedded';
     image_url?: string | null;
     theme: WidgetTheme;
+    /** Chat de la web (0.26.0, chat-web.md §7): tema del panel, forma del botón, foto del agente y separación del borde. */
+    mode?: ChatMode;
+    launcher?: ChatLauncher;
+    avatar_url?: string | null;
+    offset_bottom?: number;
+    offset_side?: number;
 }
+
+export type ChatMode = 'light' | 'dark' | 'auto';
+export type ChatLauncher = 'icon' | 'label';
+/** Cuándo ofrece el chat dejar el WhatsApp o el correo: al pasar a una persona o sin nadie, después de la primera respuesta o solo si lo pide. */
+export type ChatContactMode = 'handoff' | 'early' | 'off';
 
 export interface WidgetStep {
     title: string;
@@ -61,6 +72,12 @@ export interface WidgetContent {
     placeholder?: string;
     whatsapp?: boolean;
     proactive?: ChatProactive;
+    /** 0.26.0: el texto del botón con texto, las preguntas sugeridas del inicio, cuándo pedir los datos, calificar y sonido. */
+    launcher_text?: string;
+    suggestions?: string[];
+    contact?: ChatContactMode;
+    rating?: boolean;
+    sound?: boolean;
 }
 
 /** La apertura cuando duda del chat de la web: un globo sobre la burbuja a los `delay` s, una vez por sesión. */
@@ -217,7 +234,13 @@ export interface OnsiteOptions {
     brands: string[];
     workspace: { currency: string; country: string; timezone: string };
     /** El chat de la web llega con el plugin `min_plugin`: los sitios conectados con uno anterior no lo muestran (0.21.0). */
-    web_chat?: { min_plugin: string; outdated_sites: { id: string; name: string; plugin_version: string | null }[] };
+    web_chat?: {
+        min_plugin: string;
+        outdated_sites: { id: string; name: string; plugin_version: string | null }[];
+        /** 0.26.0: el nombre con el que responde el chat (el de tu agente o tu negocio) y si hay un WhatsApp conectado. */
+        agent_name?: string;
+        has_whatsapp?: boolean;
+    };
 }
 
 export interface AbResult {
@@ -262,4 +285,27 @@ export interface WidgetDraft {
     starts_at: string | null;
     ends_at: string | null;
     ab_auto_winner: boolean;
+}
+
+/** Resultados del chat de la web (0.26.0, `WebChatStats` del hub): `GET onsite/widgets/{id}/stats` de un `web_chat`. */
+export interface WebChatStatsDetail {
+    chat: {
+        range: { from: string; to: string };
+        totals: {
+            chats: number;
+            ai_only: number;
+            with_team: number;
+            handoffs: number;
+            contacts: number;
+            ai_rate: number | null;
+            contact_rate: number | null;
+            ratings: number;
+            rating_avg: number | null;
+            rating_happy: number | null;
+            orders: number;
+            revenue: string;
+        };
+        daily: { date: string; chats: number }[];
+    };
+    currency: string;
 }

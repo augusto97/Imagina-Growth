@@ -94,6 +94,8 @@ const files = new Map([BASE, ...OVERRIDES].map((locale) => [locale, localeFiles(
 const baseFiles = files.get(BASE) ?? new Map<string, Json>();
 const baseLeaves = new Map([...baseFiles].map(([name, tree]) => [name, leaves(tree)] as const));
 const base = new Set([...baseLeaves.values()].flatMap((l) => [...l.keys()]));
+/** Los arreglos de es-CO (`t(clave, { returnObjects: true })`), como las preguntas sugeridas de fábrica del chat. */
+const baseArrays = new Set([...baseFiles.values()].flatMap((tree) => [...arrays(tree).keys()]));
 const root = join(here, '..');
 
 /** Cada sobrescritura con el valor de es-CO en el archivo del mismo nombre (undefined si es huérfana). */
@@ -130,8 +132,8 @@ describe('traducciones', () => {
             const code = readFileSync(file, 'utf8');
             for (const match of code.matchAll(/\bt\(\s*'([a-zA-Z0-9_.]+)'/g)) {
                 const key = match[1] ?? '';
-                // Las claves con plural (count) existen como key_one / key_other.
-                if (!base.has(key) && !base.has(`${key}_one`)) {
+                // Las claves con plural (count) existen como key_one / key_other; un arreglo se pide entero.
+                if (!base.has(key) && !base.has(`${key}_one`) && !baseArrays.has(key)) {
                     missing.push(`${key} (${file.replace(root, '')})`);
                 }
             }

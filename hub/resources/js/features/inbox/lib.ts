@@ -197,6 +197,9 @@ export function handoffReasonKey(reason: string | null | undefined): string {
  * Una línea de la historia del chat (0.8.0), como clave de traducción y sus valores: quién tomó el chat, cuándo la IA lo
  * pasó a una persona o se pausó, cuándo se cerró. null: no se muestra.
  */
+/** Las caras de la calificación del chat de la web, de 1 a 5 (las mismas del navegador, `tracker/widgets/chat.ts`). */
+export const RATING_FACES = ['😞', '😕', '😐', '🙂', '😍'] as const;
+
 export function eventLine(e: ChatEvent): { key: string; values: Record<string, string> } | null {
     const who = e.actor.kind === 'phone' ? 'phone' : (e.actor.name ?? '');
     switch (e.kind) {
@@ -232,6 +235,12 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             return e.data.labels ? { key: 'inbox.timeline.aiLabels', values: { list: e.data.labels } } : null;
         case 'contact_field':
             return e.data.fields ? { key: 'inbox.timeline.aiFields', values: { list: e.data.fields } } : null;
+        // Chat de la web (0.26.0): la calificación del visitante, con la cara que eligió.
+        case 'visitor_rating': {
+            const score = e.data.score;
+            if (typeof score !== 'number' || score < 1 || score > 5) return null;
+            return { key: 'inbox.timeline.visitorRating', values: { score: String(score), face: RATING_FACES[score - 1] ?? '' } };
+        }
         // Acciones propias y revisor (0.22.0, aiReview.ts).
         case 'action':
             return actionEventLine(e);

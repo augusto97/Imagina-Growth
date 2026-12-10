@@ -4,16 +4,18 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
-import { chatColor, chatTextColor, payload } from './model';
+import { chatAvatar, chatColor, chatInitial, chatOffset, chatSettings, chatShade, chatTextColor, cleanSuggestions, payload } from './model';
 import { describeTargeting } from './rules';
 import { templatesFor } from './templates';
-import type { OnsiteOptions, Targeting, WidgetContent, WidgetDesign, WidgetDetail, WidgetDraft, WidgetTemplate } from './types';
+import { StatsPanel } from './StatsPanel';
+import type { OnsiteOptions, Targeting, WebChatStatsDetail, WidgetContent, WidgetDesign, WidgetDetail, WidgetDraft, WidgetTemplate } from './types';
 import { WidgetEditorPage } from './WidgetEditorPage';
 
-/* El chat con tu agente en «Popups y formularios» (0.21.0, docs/diseno/chat-web.md §3.5 y §6 «SPA»). */
+/* El chat con tu agente en «Popups y formularios» (0.21.0, rediseñado en la 0.26.0; docs/diseno/chat-web.md §3.5, §6 «SPA» y §7). */
 
 const workspace = {
     id: 'ws_1',
@@ -103,19 +105,19 @@ const options: OnsiteOptions = {
     categories: [],
     brands: [],
     workspace: { currency: 'COP', country: 'CO', timezone: 'America/Bogota' },
-    web_chat: { min_plugin: '0.1.6', outdated_sites: [{ id: 'site_2', name: 'Tienda vieja', plugin_version: '0.1.5' }] },
+    web_chat: { min_plugin: '0.1.6', outdated_sites: [{ id: 'site_2', name: 'Tienda vieja', plugin_version: '0.1.5' }], agent_name: 'Sofía', has_whatsapp: true },
 };
 
 function answer(w: WidgetDetail, o: OnsiteOptions) {
     return (path: string) => Promise.resolve(path.endsWith('/options') ? o : path.endsWith(`/widgets/${w.id}`) ? w : path.endsWith('/me') ? me : { data: [] });
 }
 
-function renderEditor() {
+function renderEditor(ws: Workspace = workspace) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
         <QueryClientProvider client={client}>
             <MemoryRouter initialEntries={[`/w/ws_1/en-el-sitio/${widget.id}`]}>
-                <WorkspaceContext.Provider value={{ workspace, me }}>
+                <WorkspaceContext.Provider value={{ workspace: ws, me }}>
                     <Routes>
                         <Route path="/w/:ws/en-el-sitio/:widgetId" element={<WidgetEditorPage />} />
                     </Routes>
@@ -144,9 +146,11 @@ describe('la lógica del chat con tu agente', () => {
         expect(summary.conditions).toContain('en todas las páginas');
     });
 
-    it('guardar no rompe sin campos (el chat no tiene formulario)', () => {
+    it('guardar no rompe sin campos y deja las preguntas sugeridas sin vacías ni repetidas', () => {
         const draft = { variants: [{ key: 'a', weight: 100, design, content }] } as unknown as WidgetDraft;
         expect(payload(draft).variants[0]?.content).toEqual(content);
+        const withQs = { variants: [{ key: 'a', weight: 100, design, content: { ...content, suggestions: [' ¿Envían? ', '', '¿envían?', 'Precios'] } }] } as unknown as WidgetDraft;
+        expect(payload(withQs).variants[0]?.content.suggestions).toEqual(['¿Envían?', 'Precios']);
     });
 
     it('la galería lo ofrece después del cupón por WhatsApp en una tienda y del formulario de contacto sin tienda', () => {
@@ -163,11 +167,52 @@ describe('la lógica del chat con tu agente', () => {
         expect(chatTextColor('#4f46e5')).toBe('#ffffff');
         expect(chatTextColor('#facc15')).toBe('#111827');
         expect(chatTextColor('#ffffff')).toBe('#111827');
+        // El segundo tono del degradado, igual que `shade()` del navegador.
+        expect(chatShade('#4f46e5', -0.25)).toBe('#3b35ac');
+        expect(chatShade('#facc15', 0.25)).toBe('#fbd950');
+    });
+
+    it('un chat guardado antes de la 0.26.0 sale con los valores de fábrica', () => {
+        const s = chatSettings(content, design, { launcherText: '¿Te ayudamos?', suggestions: ['A', 'B'] });
+        expect(s).toMatchObject({
+            mode: 'light',
+            launcher: 'icon',
+            launcherText: '¿Te ayudamos?',
+            avatar: null,
+            offsetBottom: 20,
+            offsetSide: 20,
+            suggestions: ['A', 'B'],
+            contact: 'handoff',
+            rating: true,
+            sound: true,
+            whatsapp: true,
+            fg: '#ffffff',
+        });
+        // Una lista vacía guardada a propósito se respeta.
+        expect(chatSettings({ ...content, suggestions: [] }, design, { launcherText: '', suggestions: ['A'] }).suggestions).toEqual([]);
+    });
+
+    it('la separación va de 8 a 160 px (vacía, 20) y la foto solo con https', () => {
+        expect(chatOffset(undefined)).toBe(20);
+        expect(chatOffset(0)).toBe(20);
+        expect(chatOffset('abc')).toBe(20);
+        expect(chatOffset(4)).toBe(8);
+        expect(chatOffset(500)).toBe(160);
+        expect(chatOffset(33.6)).toBe(34);
+        expect(chatAvatar('http://cdn.co/sofia.png')).toBeNull();
+        expect(chatAvatar('javascript:alert(1)')).toBeNull();
+        expect(chatAvatar(' https://cdn.co/sofia.png ')).toBe('https://cdn.co/sofia.png');
+        expect(chatInitial(' sofía')).toBe('S');
+    });
+
+    it('las preguntas sugeridas: sin vacías ni repetidas, recortadas a 60 y hasta 4', () => {
+        expect(cleanSuggestions(['  a ', 'A', '', 'b', 'c', 'd', 'e'])).toEqual(['a', 'b', 'c', 'd']);
+        expect(cleanSuggestions(['x'.repeat(80)])[0]).toHaveLength(60);
     });
 });
 
 describe('el editor del chat con tu agente', () => {
-    it('trae sus textos, WhatsApp dentro y la apertura cuando duda; sin consentimiento ni regalo', async () => {
+    it('trae la bienvenida, WhatsApp dentro y la apertura cuando duda; sin consentimiento ni regalo', async () => {
         renderEditor();
         expect(await screen.findByLabelText('Título')).toHaveProperty('value', 'Chatea con nosotros');
         expect(screen.getByLabelText('Subtítulo')).toHaveProperty('value', 'Respondemos al instante');
@@ -180,7 +225,11 @@ describe('el editor del chat con tu agente', () => {
         expect(screen.getByRole('checkbox', { name: 'Inicio' })).toHaveProperty('checked', false);
         // Nunca en el pago.
         expect(screen.queryByRole('checkbox', { name: /checkout|pago/i })).toBeNull();
-        expect(screen.getByLabelText('Posición')).toHaveProperty('value', 'right');
+        expect(screen.getByRole('radio', { name: 'Derecha' }).getAttribute('aria-checked')).toBe('true');
+        expect(screen.getByRole('radio', { name: 'Claro' }).getAttribute('aria-checked')).toBe('true');
+        expect(screen.getByRole('radio', { name: /Al pasar a tu equipo/ })).toHaveProperty('checked', true);
+        expect(screen.getByRole('checkbox', { name: /Pedir una calificación/ })).toHaveProperty('checked', true);
+        expect(screen.getByRole('checkbox', { name: /Sonido al llegar/ })).toHaveProperty('checked', true);
 
         expect(screen.queryByRole('tab', { name: 'Consentimiento' })).toBeNull();
         expect(screen.queryByRole('tab', { name: 'Regalo' })).toBeNull();
@@ -189,43 +238,168 @@ describe('el editor del chat con tu agente', () => {
         expect(screen.getByText(/Siempre visible en la esquina de la página/)).toBeTruthy();
     });
 
-    it('la vista previa muestra el chat abierto o solo la burbuja con el globo, y sigue lo que se escribe', async () => {
+    it('las preguntas sugeridas: las de fábrica, editar, quitar, sumar ideas y hasta 4', async () => {
+        renderEditor();
+        const preview = await screen.findByRole('complementary', { name: 'Vista previa' });
+        const chips = () => Array.from(preview.querySelectorAll('[data-chat-suggestions] button')).map((b) => b.textContent);
+        expect(screen.getByLabelText('Pregunta sugerida 1')).toHaveProperty('value', '¿Qué medios de pago aceptan?');
+        expect(chips()).toEqual(['¿Qué medios de pago aceptan?', '¿Cuáles son sus horarios?', 'Quiero hablar con una persona']);
+        // Las ideas no repiten las que ya están.
+        const ideas = () => screen.getByText('Ideas para empezar').closest('div') as HTMLElement;
+        expect(within(ideas()).queryByRole('button', { name: '¿Qué medios de pago aceptan?' })).toBeNull();
+
+        fireEvent.change(screen.getByLabelText('Pregunta sugerida 2'), { target: { value: '¿Abren los domingos?' } });
+        expect(chips()).toContain('¿Abren los domingos?');
+        fireEvent.click(screen.getByRole('button', { name: 'Quitar «Quiero hablar con una persona»' }));
+        expect(chips()).toHaveLength(2);
+
+        fireEvent.click(within(ideas()).getByRole('button', { name: '¿Hacen envíos a mi ciudad?' }));
+        fireEvent.click(within(ideas()).getByRole('button', { name: '¿Cuánto tarda el envío?' }));
+        expect(chips()).toEqual(['¿Qué medios de pago aceptan?', '¿Abren los domingos?', '¿Hacen envíos a mi ciudad?', '¿Cuánto tarda el envío?']);
+        expect(screen.getByRole('button', { name: 'Agregar una pregunta' })).toHaveProperty('disabled', true);
+        expect(within(ideas()).getByRole('button', { name: '¿Cómo hago un cambio?' })).toHaveProperty('disabled', true);
+    });
+
+    it('la vista previa pasa por cada momento del chat', async () => {
         renderEditor();
         const preview = await screen.findByRole('complementary', { name: 'Vista previa' });
         const panel = () => preview.querySelector('[data-chat-panel]');
-        expect(panel()).not.toBeNull();
-        expect(within(preview).getByText('¡Hola! ¿En qué te ayudo?')).toBeTruthy();
-        expect(within(preview).getByText('WhatsApp')).toBeTruthy();
-        expect(preview.querySelector('[data-chat-bubble]')?.getAttribute('style')).toContain('background: rgb(79, 70, 229)');
+        const state = within(preview).getByRole('combobox', { name: 'Momento de la vista previa' });
+        expect(
+            within(state)
+                .getAllByRole('option')
+                .map((o) => o.textContent),
+        ).toEqual(['Inicio', 'Conversación', 'Con tu equipo', 'Al terminar', 'Solo la burbuja']);
 
+        // Inicio: el título en grande, el saludo, las preguntas y la tarjeta de WhatsApp.
+        expect(within(preview).getByText('Chatea con nosotros')).toBeTruthy();
+        expect(within(preview).getByText('¡Hola! ¿En qué te ayudo?')).toBeTruthy();
+        expect(preview.querySelector('[data-chat-whatsapp]')).not.toBeNull();
         fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Habla con Sofía' } });
         expect(within(preview).getByText('Habla con Sofía')).toBeTruthy();
         fireEvent.click(screen.getByRole('checkbox', { name: /Seguir por WhatsApp/ }));
-        expect(within(preview).queryByText('WhatsApp')).toBeNull();
+        expect(preview.querySelector('[data-chat-whatsapp]')).toBeNull();
 
-        const state = within(preview).getByRole('combobox', { name: 'Momento de la vista previa' });
-        expect(within(state).getAllByRole('option').map((o) => o.textContent)).toEqual(['Chat abierto', 'Solo la burbuja']);
+        // Conversación de una tienda: tarjetas de producto y opciones; el contacto todavía no.
+        fireEvent.change(state, { target: { value: 'chat_conversation' } });
+        expect(preview.querySelectorAll('[data-chat-cards] .cd')).toHaveLength(2);
+        expect(within(preview).getAllByText('Ver producto')).toHaveLength(2);
+        expect(Array.from(preview.querySelectorAll('[data-chat-options] button')).map((b) => b.textContent)).toEqual(['Sí, agrégalos', 'Ver otra talla', 'Hablar con una persona']);
+        expect(within(preview).queryByText('¿Seguimos por WhatsApp o correo?')).toBeNull();
+
+        // Con tu equipo: la persona toma el chat y se pide el contacto (modo de fábrica).
+        fireEvent.change(state, { target: { value: 'chat_person' } });
+        expect(within(preview).getByText(/Hola, soy Carlos/)).toBeTruthy();
+        expect(within(preview).getByText('¿Seguimos por WhatsApp o correo?')).toBeTruthy();
+
+        // «Al empezar»: la tarjeta pasa a la conversación.
+        fireEvent.click(screen.getByRole('radio', { name: /Al empezar/ }));
+        expect(within(preview).queryByText('¿Seguimos por WhatsApp o correo?')).toBeNull();
+        fireEvent.change(state, { target: { value: 'chat_conversation' } });
+        expect(within(preview).getByText('¿Seguimos por WhatsApp o correo?')).toBeTruthy();
+
+        // Al terminar: las 5 caras, o la nota si la calificación está apagada.
+        fireEvent.change(state, { target: { value: 'chat_rating' } });
+        expect(preview.querySelectorAll('[data-chat-rating] .rt span')).toHaveLength(5);
+        fireEvent.click(screen.getByRole('checkbox', { name: /Pedir una calificación/ }));
+        expect(preview.querySelector('[data-chat-rating]')).toBeNull();
+        expect(within(preview).getByText(/La calificación está apagada/)).toBeTruthy();
+
+        // Solo la burbuja: la apertura cuando duda; sin ella, la burbuja sola.
         fireEvent.change(state, { target: { value: 'chat_closed' } });
         expect(panel()).toBeNull();
-        expect(preview.querySelector('[data-chat-teaser]')?.textContent).toBe('¿Te ayudo a elegir?');
-
-        // Sin la apertura cuando duda, la burbuja sola.
+        expect(preview.querySelector('[data-chat-teaser] p')?.textContent).toBe('¿Te ayudo a elegir?');
         fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar el globo' }));
         expect(preview.querySelector('[data-chat-teaser]')).toBeNull();
         expect(screen.queryByLabelText('Texto del globo')).toBeNull();
     });
 
-    it('el color y la posición cambian la burbuja', async () => {
+    it('la apariencia: color, tema, lado, botón con texto, foto y separación', async () => {
         renderEditor();
-        const color = await screen.findByLabelText('Color de la marca');
-        fireEvent.change(color, { target: { value: '#facc15' } });
-        const preview = screen.getByRole('complementary', { name: 'Vista previa' });
-        const bubble = () => preview.querySelector('[data-chat-bubble]');
+        const preview = await screen.findByRole('complementary', { name: 'Vista previa' });
+        const root = () => preview.querySelector('[data-chat-root]') as HTMLElement;
+        expect(root().style.getPropertyValue('--c')).toBe('#4f46e5');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Usar el color #0D9488' }));
+        expect(root().style.getPropertyValue('--c')).toBe('#0d9488');
+        fireEvent.change(screen.getByLabelText('Color de la marca'), { target: { value: '#facc15' } });
         // Amarillo: el texto va oscuro.
-        expect(bubble()?.getAttribute('style')).toContain('color: rgb(17, 24, 39)');
-        expect(screen.getByRole('button', { name: 'Volver al de siempre' })).toBeTruthy();
-        fireEvent.change(screen.getByLabelText('Posición'), { target: { value: 'left' } });
-        expect(bubble()?.className).toContain('igr:left-3');
+        expect(root().style.getPropertyValue('--f')).toBe('#111827');
+        fireEvent.click(screen.getByRole('button', { name: 'Volver al de siempre' }));
+        expect(root().style.getPropertyValue('--c')).toBe('#4f46e5');
+
+        fireEvent.click(screen.getByRole('radio', { name: 'Oscuro' }));
+        expect(root().className).toContain('dk');
+        fireEvent.click(screen.getByRole('radio', { name: 'Automático' }));
+        expect(root().className).toContain('au');
+        fireEvent.click(screen.getByRole('radio', { name: 'Izquierda' }));
+        expect(root().className.split(' ')).toContain('l');
+
+        fireEvent.change(screen.getByLabelText('Separación de abajo (px)'), { target: { value: '100' } });
+        expect(root().style.getPropertyValue('--ob')).toBe('75px');
+        fireEvent.change(screen.getByLabelText('Separación del lado (px)'), { target: { value: '900' } });
+        expect(screen.getByLabelText('Separación del lado (px)')).toHaveProperty('value', '160');
+
+        expect(screen.queryByLabelText('Texto del botón')).toBeNull();
+        fireEvent.click(screen.getByRole('radio', { name: 'Con texto' }));
+        expect(screen.getByLabelText('Texto del botón')).toHaveProperty('value', '¿Te ayudamos?');
+        fireEvent.change(within(preview).getByRole('combobox', { name: 'Momento de la vista previa' }), { target: { value: 'chat_closed' } });
+        expect(preview.querySelector('[data-chat-bubble]')?.textContent).toBe('¿Te ayudamos?');
+
+        const photo = screen.getByLabelText('Foto de tu agente');
+        fireEvent.change(photo, { target: { value: 'http://cdn.co/sofia.png' } });
+        expect(photo.getAttribute('aria-invalid')).toBe('true');
+        expect(screen.getByText('Tiene que ser un enlace que empiece por https://.')).toBeTruthy();
+        fireEvent.change(photo, { target: { value: 'https://cdn.co/sofia.png' } });
+        expect(photo.getAttribute('aria-invalid')).toBeNull();
+        expect(preview.querySelector('img[src="https://cdn.co/sofia.png"]')).not.toBeNull();
+    });
+
+    it('avisa si «Seguir por WhatsApp» está prendido sin un WhatsApp conectado', async () => {
+        vi.mocked(api.get).mockImplementation(answer(widget, { ...options, web_chat: { min_plugin: '0.1.6', outdated_sites: [], has_whatsapp: false } }));
+        renderEditor();
+        expect(await screen.findByText(/No tienes un número de WhatsApp conectado/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('checkbox', { name: /Seguir por WhatsApp/ }));
+        expect(screen.queryByText(/No tienes un número de WhatsApp conectado/)).toBeNull();
+    });
+
+    it('sin permiso de la bandeja, la vista previa no deja escribir', async () => {
+        renderEditor();
+        const preview = await screen.findByRole('complementary', { name: 'Vista previa' });
+        expect(within(preview).getByRole('textbox', { name: 'Escribe un mensaje de prueba' })).toHaveProperty('disabled', true);
+        expect(screen.getByText(/Los mensajes son de ejemplo/)).toBeTruthy();
+    });
+
+    it('con permiso, se escribe en la vista previa y responde el agente por el canal web', async () => {
+        const post = vi
+            .spyOn(api, 'post')
+            .mockResolvedValue({ id: 'turn_1', status: 'answered', reply: '¡Hola! Aceptamos *Nequi* y tarjeta.', handoff_reason: null, flagged: false, tool_calls: [] });
+        renderEditor({ ...workspace, abilities: [...workspace.abilities, 'manageInbox'] });
+        const preview = await screen.findByRole('complementary', { name: 'Vista previa' });
+        expect(screen.getByText(/te responde tu agente de verdad/)).toBeTruthy();
+
+        fireEvent.click(within(preview).getByRole('button', { name: '¿Qué medios de pago aceptan?' }));
+        expect(await within(preview).findByText('Nequi')).toBeTruthy();
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/sandbox', {
+            messages: [{ role: 'user', content: '¿Qué medios de pago aceptan?' }],
+            config: 'draft',
+            situation: { channel: 'web' },
+        });
+        // Ya conversando, las preguntas sugeridas se van.
+        expect(preview.querySelector('[data-chat-suggestions]')).toBeNull();
+
+        const box = within(preview).getByRole('textbox', { name: 'Escribe un mensaje de prueba' });
+        fireEvent.change(box, { target: { value: '¿Y contraentrega?' } });
+        fireEvent.keyDown(box, { key: 'Enter' });
+        await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+        expect((post.mock.calls[1]?.[1] as { messages: unknown[] }).messages).toEqual([
+            { role: 'user', content: '¿Qué medios de pago aceptan?' },
+            { role: 'assistant', content: '¡Hola! Aceptamos *Nequi* y tarjeta.' },
+            { role: 'user', content: '¿Y contraentrega?' },
+        ]);
+
+        fireEvent.click(await within(preview).findByRole('button', { name: 'Empezar de nuevo' }));
+        expect(preview.querySelector('[data-chat-suggestions]')).not.toBeNull();
     });
 
     it('la segmentación no ofrece disparador, frecuencia ni «ya suscrito»', async () => {
@@ -236,6 +410,88 @@ describe('el editor del chat con tu agente', () => {
         expect(screen.queryByText('Cuándo aparece')).toBeNull();
         expect(screen.queryByText('Frecuencia')).toBeNull();
         expect(screen.queryByText('No mostrar a quien ya está suscrito')).toBeNull();
+    });
+});
+
+describe('los resultados del chat', () => {
+    const stats = (totals: Partial<WebChatStatsDetail['chat']['totals']>): WebChatStatsDetail => ({
+        chat: {
+            range: { from: '2026-11-10T00:00:00-05:00', to: '2026-12-10T23:59:59-05:00' },
+            totals: {
+                chats: 40,
+                ai_only: 30,
+                with_team: 8,
+                handoffs: 6,
+                contacts: 12,
+                ai_rate: 0.75,
+                contact_rate: 0.3,
+                ratings: 10,
+                rating_avg: 4.6,
+                rating_happy: 0.9,
+                orders: 3,
+                revenue: '540000.00',
+                ...totals,
+            },
+            daily: [
+                { date: '2026-12-09', chats: 15 },
+                { date: '2026-12-10', chats: 25 },
+            ],
+        },
+        currency: 'COP',
+    });
+
+    function renderStats(detail: WebChatStatsDetail) {
+        vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(path.includes('/stats') ? detail : { data: [] }));
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        return render(
+            <QueryClientProvider client={client}>
+                <MemoryRouter>
+                    <WorkspaceContext.Provider value={{ workspace, me }}>
+                        <TooltipProvider>
+                            <StatsPanel widget={widget} />
+                        </TooltipProvider>
+                    </WorkspaceContext.Provider>
+                </MemoryRouter>
+            </QueryClientProvider>,
+        );
+    }
+
+    it('muestra chats, lo que resolvió la IA, el equipo, los datos, la calificación y las ventas', async () => {
+        renderStats(stats({}));
+        expect(await screen.findByText('Los resolvió la IA')).toBeTruthy();
+        expect(screen.getByText(/30 de 40 chats sin tu equipo/)).toBeTruthy();
+        expect(screen.getByText('6 pasaron a una persona')).toBeTruthy();
+        expect(screen.getByText('Dejaron sus datos')).toBeTruthy();
+        expect(screen.getByText('4,6 de 5')).toBeTruthy();
+        expect(screen.getByText(/10 calificaciones · 90\s?% contentos/)).toBeTruthy();
+        expect(screen.getByText('Ventas desde el chat')).toBeTruthy();
+        expect(screen.getByText('3 pedidos')).toBeTruthy();
+        expect(screen.getByText('Chats por día')).toBeTruthy();
+        // Sin las cifras de un popup.
+        expect(screen.queryByText('Vistas')).toBeNull();
+        expect(screen.queryByText('Por variante')).toBeNull();
+        expect(api.get).toHaveBeenCalledWith('/api/w/ws_1/onsite/widgets/wg_chat/stats?days=30', expect.anything());
+    });
+
+    it('sin chats, explica qué va a ver y lleva a la bandeja', async () => {
+        renderStats(
+            stats({
+                chats: 0,
+                ai_only: 0,
+                with_team: 0,
+                handoffs: 0,
+                contacts: 0,
+                ai_rate: null,
+                contact_rate: null,
+                ratings: 0,
+                rating_avg: null,
+                rating_happy: null,
+                orders: 0,
+                revenue: '0.00',
+            }),
+        );
+        expect(await screen.findByText('Todavía no hay chats en este periodo')).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Abrir la bandeja' }).getAttribute('href')).toBe('/w/ws_1/bandeja');
     });
 });
 

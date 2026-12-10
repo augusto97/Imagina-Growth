@@ -14,10 +14,16 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import { useWidgetCaptures, useWidgetStats } from './api';
 import { useAudience } from './audience';
+import { ChatStats } from './ChatStats';
 import type { WidgetDetail } from './types';
 
-/** Estadísticas del widget (skill dataviz): cifras clave, envíos por día con su tabla, variantes A/B y últimas capturas. */
+/** Resultados del widget: el chat con tu agente tiene los suyos (`ChatStats`); los demás, `WidgetStats`. */
 export function StatsPanel({ widget }: { widget: WidgetDetail }) {
+    return widget.kind === 'web_chat' ? <ChatStats widget={widget} /> : <WidgetStats widget={widget} />;
+}
+
+/** Estadísticas del widget (skill dataviz): cifras clave, envíos por día con su tabla, variantes A/B y últimas capturas. */
+function WidgetStats({ widget }: { widget: WidgetDetail }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { store } = useAudience();

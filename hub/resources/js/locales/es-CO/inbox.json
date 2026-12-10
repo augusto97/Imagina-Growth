@@ -586,7 +586,8 @@
             "closedAi": "La IA cerró el chat: cumplió su objetivo",
             "closedAiWhy": "La IA cerró el chat: {{why}}",
             "aiLabels": "La IA puso las etiquetas: {{list}}",
-            "aiFields": "La IA guardó en la ficha: {{list}}"
+            "aiFields": "La IA guardó en la ficha: {{list}}",
+            "visitorRating": "Calificó la atención: {{face}} {{score}} de 5"
         },
         "emoji": {
             "faces": "Caras",

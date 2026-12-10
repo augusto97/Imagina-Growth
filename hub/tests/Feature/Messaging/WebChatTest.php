@@ -18,6 +18,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\WebChat\ChatToken;
+use App\Domain\Messaging\WebChat\WebChat;
 use App\Domain\Messaging\WebChat\WebChatAccounts;
 use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Onsite\Models\OnsiteWidget;
@@ -452,7 +453,10 @@ it('onsite/options avisa los sitios con un plugin anterior a la 0.1.6 y activar 
     $this->site->forceFill(['plugin_version' => '0.1.5'])->save();
     $options = $this->actingAs($this->owner)->getJson("{$this->api}/onsite/options")->assertOk()->json('web_chat');
     expect($options['min_plugin'])->toBe('0.1.6')
-        ->and($options['outdated_sites'])->toBe([['id' => $this->site->publicId(), 'name' => 'tienda.co', 'plugin_version' => '0.1.5']]);
+        ->and($options['outdated_sites'])->toBe([['id' => $this->site->publicId(), 'name' => 'tienda.co', 'plugin_version' => '0.1.5']])
+        // 0.26.0: el nombre con el que responde (la vista previa) y si hay un WhatsApp para «Seguir por WhatsApp».
+        ->and($options['agent_name'])->toBe(($this->in)(fn () => WebChat::agentName($this->ws)))
+        ->and($options['has_whatsapp'])->toBeBool();
 
     // La cuenta del canal nace al activar el widget (beforeEach) y la bandeja la lista; Ajustes → Canales no.
     $account = ($this->in)(fn () => ChannelAccount::query()->where('provider', 'web')->sole());

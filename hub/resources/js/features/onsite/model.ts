@@ -1,4 +1,23 @@
-import type { ChatProactive, ConsentChannel, CouponConfig, Gift, OnsiteOptions, Prize, ProductRule, Quiz, QuizQuestion, WidgetContent, WidgetDetail, WidgetDraft, WidgetField, WidgetVariant } from './types';
+import type {
+    ChatContactMode,
+    ChatLauncher,
+    ChatMode,
+    ChatProactive,
+    ConsentChannel,
+    CouponConfig,
+    Gift,
+    OnsiteOptions,
+    Prize,
+    ProductRule,
+    Quiz,
+    QuizQuestion,
+    WidgetContent,
+    WidgetDesign,
+    WidgetDetail,
+    WidgetDraft,
+    WidgetField,
+    WidgetVariant,
+} from './types';
 
 /* Lógica pura del constructor de widgets (probada en onsite.test.ts). */
 
@@ -125,13 +144,19 @@ export function slugKey(label: string, fallback: string): string {
     return slug !== '' ? slug : fallback;
 }
 
-/** Quita lo que el hub no acepta antes de guardar (p. ej. el tipo de campo, que pone el hub). El chat de la web no tiene campos. */
+/**
+ * Quita lo que el hub no acepta antes de guardar (p. ej. el tipo de campo, que pone el hub). El chat de la web no tiene
+ * campos; sus preguntas sugeridas van sin vacías ni repetidas (`cleanSuggestions`, lo mismo que hace el hub).
+ */
 export function payload(draft: WidgetDraft): WidgetDraft {
     return {
         ...draft,
-        variants: draft.variants.map((v) =>
-            Array.isArray(v.content.fields) ? { ...v, content: { ...v.content, fields: v.content.fields.map(({ key, required, label }) => ({ key, required, label })) } } : v,
-        ),
+        variants: draft.variants.map((v) => {
+            let content = v.content;
+            if (Array.isArray(content.fields)) content = { ...content, fields: content.fields.map(({ key, required, label }) => ({ key, required, label })) };
+            if (Array.isArray(content.suggestions)) content = { ...content, suggestions: cleanSuggestions(content.suggestions) };
+            return content === v.content ? v : { ...v, content };
+        }),
     };
 }
 
@@ -156,4 +181,99 @@ export function chatTextColor(hex: string): '#ffffff' | '#111827' {
 export function chatProactive(content: WidgetContent): ChatProactive {
     const p = content.proactive;
     return { enabled: p?.enabled ?? false, delay: p?.delay ?? 30, page_types: p?.page_types ?? ['product', 'cart'], text: p?.text ?? '' };
+}
+
+/** Separación de la burbuja con el borde de la pantalla (px), como `WidgetSchema::WEB_CHAT_OFFSET` del hub. */
+export const CHAT_OFFSET = { min: 8, max: 160, default: 20 } as const;
+/** Preguntas sugeridas del inicio: hasta 4, de hasta 60 caracteres (`WidgetSchema::WEB_CHAT_SUGGESTIONS`). */
+export const CHAT_SUGGESTIONS = { max: 4, length: 60 } as const;
+/** Colores para elegir con un toque (el primero es el de siempre). */
+export const CHAT_SWATCHES = ['#4f46e5', '#2563eb', '#0d9488', '#16a34a', '#ea580c', '#e11d48', '#9333ea', '#111827'] as const;
+
+/** Lo que pinta el chat de la web, con los valores de fábrica de un widget guardado antes de la 0.26.0 (`WidgetSchema::webChatExtras`). */
+export interface ChatSettings {
+    color: string;
+    /** El texto sobre el color de la marca (blanco o casi negro, AA). */
+    fg: '#ffffff' | '#111827';
+    /** El segundo tono del degradado del inicio. */
+    shade: string;
+    position: 'left' | 'right';
+    mode: ChatMode;
+    launcher: ChatLauncher;
+    launcherText: string;
+    avatar: string | null;
+    offsetBottom: number;
+    offsetSide: number;
+    suggestions: string[];
+    contact: ChatContactMode;
+    rating: boolean;
+    sound: boolean;
+    whatsapp: boolean;
+}
+
+/** `defaults`: los textos de fábrica traducidos (el del botón y las preguntas sugeridas), los mismos del hub. */
+export function chatSettings(content: WidgetContent, design: WidgetDesign, defaults: { launcherText: string; suggestions: string[] }): ChatSettings {
+    const color = chatColor(design);
+    const fg = chatTextColor(color);
+    return {
+        color,
+        fg,
+        shade: chatShade(color, fg === '#ffffff' ? -0.25 : 0.25),
+        position: design.position === 'left' ? 'left' : 'right',
+        mode: design.mode === 'dark' || design.mode === 'auto' ? design.mode : 'light',
+        launcher: design.launcher === 'label' ? 'label' : 'icon',
+        launcherText: content.launcher_text ?? defaults.launcherText,
+        avatar: chatAvatar(design.avatar_url),
+        offsetBottom: chatOffset(design.offset_bottom),
+        offsetSide: chatOffset(design.offset_side),
+        // Una lista vacía guardada a propósito se respeta; sin la llave, las de fábrica.
+        suggestions: Array.isArray(content.suggestions) ? content.suggestions : defaults.suggestions,
+        contact: content.contact === 'early' || content.contact === 'off' ? content.contact : 'handoff',
+        rating: content.rating ?? true,
+        sound: content.sound ?? true,
+        whatsapp: content.whatsapp ?? false,
+    };
+}
+
+/** Separación válida (8 a 160 px); vacía o no numérica, 20. Igual que `off()` en `tracker/widgets/chat.ts`. */
+export function chatOffset(value: unknown): number {
+    const n = Number(value);
+    return Number.isFinite(n) && n !== 0 ? Math.min(CHAT_OFFSET.max, Math.max(CHAT_OFFSET.min, Math.round(n))) : CHAT_OFFSET.default;
+}
+
+/** La foto del agente solo si es https (el hub y el navegador no aceptan otra). */
+export function chatAvatar(url: string | null | undefined): string | null {
+    const v = (url ?? '').trim();
+    return /^https:\/\/\S+$/i.test(v) ? v : null;
+}
+
+/** El color hacia el negro (a < 0) o hacia el blanco (a > 0), como `shade()` del navegador: el segundo tono del degradado. */
+export function chatShade(hex: string, a: number): string {
+    const n = parseInt(hex.slice(1), 16);
+    return (
+        '#' +
+        [16, 8, 0]
+            .map((s) => {
+                const v = (n >> s) & 255;
+                return Math.round(a < 0 ? v * (1 + a) : v + (255 - v) * a)
+                    .toString(16)
+                    .padStart(2, '0');
+            })
+            .join('')
+    );
+}
+
+/** La inicial del nombre para el avatar sin foto («Sofía» → «S»). */
+export function chatInitial(name: string): string {
+    return (name.trim()[0] ?? '?').toUpperCase();
+}
+
+/** Las preguntas sugeridas para guardar: sin vacías ni repetidas (sin importar mayúsculas), recortadas y hasta 4. */
+export function cleanSuggestions(list: string[]): string[] {
+    const out: string[] = [];
+    for (const raw of list) {
+        const q = raw.trim().slice(0, CHAT_SUGGESTIONS.length);
+        if (q !== '' && !out.some((o) => o.toLowerCase() === q.toLowerCase())) out.push(q);
+    }
+    return out.slice(0, CHAT_SUGGESTIONS.max);
 }

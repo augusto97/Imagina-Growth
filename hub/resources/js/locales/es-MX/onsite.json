@@ -5,6 +5,15 @@
                 "waNumberHelp": "Con el código del país, sin espacios. Ej.: 525512345678.",
                 "waNumberPlaceholder": "525512345678"
             }
+        },
+        "preview": {
+            "chat": {
+                "example": {
+                    "store": {
+                        "q2": "Me gustan los primeros, ¿hacen envíos a Monterrey?"
+                    }
+                }
+            }
         }
     }
 }

@@ -28,7 +28,7 @@ import { KindLabel, StatusBadge } from './labels';
 import { draftFrom, isGift, payload } from './model';
 import { useAudience } from './audience';
 import { describeTargeting, rulesSentence } from './rules';
-import { Preview, type PreviewDevice, type PreviewState } from './Preview';
+import { CHAT_STATES, Preview, type PreviewDevice, type PreviewState } from './Preview';
 import { StatsPanel } from './StatsPanel';
 import type { OnsiteOptions, WidgetDetail, WidgetDraft } from './types';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
@@ -55,6 +55,8 @@ function Editor({ widget }: { widget: WidgetDetail }) {
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
     const canManage = useCan('manageMarketing') && widget.status !== 'archived';
+    // Escribirle a tu agente desde la vista previa del chat usa «Pruébalo» (configurar Conversaciones).
+    const canTryChat = useCan('manageInbox');
     const options = useOnsiteOptions(workspace.id);
     const actions = useWidgetActions(workspace.id, widget.id);
     const initial = useMemo(() => draftFrom(widget), [widget]);
@@ -70,7 +72,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
     const [device, setDevice] = useState<PreviewDevice>('desktop');
     // El chat de la web (0.21.0): su propio editor y vista previa, sin consentimiento en un formulario ni cupón.
     const chat = widget.kind === 'web_chat';
-    const [state, setState] = useState<PreviewState>(widget.kind === 'quiz' ? 'quiz' : chat ? 'chat_open' : 'form');
+    const [state, setState] = useState<PreviewState>(widget.kind === 'quiz' ? 'quiz' : chat ? 'chat_home' : 'form');
     const [confirmDelete, setConfirmDelete] = useState(false);
     const audience = useAudience();
     // Sin tienda no hay cupones (los crea WooCommerce): la pestaña solo se ve si el widget ya traía uno.
@@ -108,7 +110,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
               : widget.kind === 'wa_widget'
                 ? ['form']
                 : chat
-                  ? ['chat_open', 'chat_closed']
+                  ? CHAT_STATES
                   : ['form', 'success'];
 
     return (
@@ -375,9 +377,14 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                             options={options.data}
                             device={device}
                             state={states.includes(state) ? state : (states[0] ?? 'form')}
+                            chat={chat ? { agentName: options.data?.web_chat?.agent_name || workspace.name, live: true } : undefined}
                         />
                         <p className="igr:text-xs igr:text-muted-foreground">
-                            {chat ? t('onsite.preview.noteChat') : audience.store ? t('onsite.preview.note') : t('onsite.preview.noteServices')}
+                            {chat
+                                ? t(canTryChat ? 'onsite.preview.noteChat' : 'onsite.preview.noteChatNoTry')
+                                : audience.store
+                                  ? t('onsite.preview.note')
+                                  : t('onsite.preview.noteServices')}
                         </p>
                     </aside>
                 ) : null}

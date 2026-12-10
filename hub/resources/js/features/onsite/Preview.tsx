@@ -1,8 +1,9 @@
-import { MessageCircle, MessagesSquare, SendHorizontal, X } from 'lucide-react';
+import { MessageCircle, X } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
-import { chatColor, chatProactive, chatTextColor, consentsForFields, consentText, fillPlaceholders, isPrizes, nextQuestion } from './model';
+import { ChatPreview, type ChatMoment } from './ChatPreview';
+import { consentsForFields, consentText, fillPlaceholders, isPrizes, nextQuestion } from './model';
 import type { ConsentChannel, CouponConfig, OnsiteOptions, Quiz, WidgetContent, WidgetDesign, WidgetField, WidgetKind } from './types';
 
 /*
@@ -12,8 +13,21 @@ import type { ConsentChannel, CouponConfig, OnsiteOptions, Quiz, WidgetContent, 
  */
 
 export type PreviewDevice = 'desktop' | 'mobile';
-/** `chat_open` y `chat_closed`: el chat de la web abierto o solo la burbuja (con el globo de la apertura cuando duda). */
-export type PreviewState = 'form' | 'step2' | 'success' | 'quiz' | 'chat_open' | 'chat_closed';
+/**
+ * Los momentos del chat de la web (0.26.0): el inicio (se puede escribir), una conversación de ejemplo, el paso a tu
+ * equipo, al terminar (la calificación) y solo la burbuja (con la apertura cuando duda).
+ */
+export type PreviewState = 'form' | 'step2' | 'success' | 'quiz' | 'chat_home' | 'chat_conversation' | 'chat_person' | 'chat_rating' | 'chat_closed';
+
+export const CHAT_STATES: PreviewState[] = ['chat_home', 'chat_conversation', 'chat_person', 'chat_rating', 'chat_closed'];
+
+const CHAT_MOMENT: Partial<Record<PreviewState, ChatMoment>> = {
+    chat_home: 'home',
+    chat_conversation: 'conversation',
+    chat_person: 'person',
+    chat_rating: 'rating',
+    chat_closed: 'closed',
+};
 
 export interface PreviewProps {
     kind: WidgetKind;
@@ -25,11 +39,36 @@ export interface PreviewProps {
     options: OnsiteOptions | undefined;
     device: PreviewDevice;
     state: PreviewState;
+    /** Chat de la web: el nombre con el que responde y si se le puede escribir desde la vista previa (el editor). */
+    chat?: { agentName: string; live: boolean };
 }
 
 export function Preview(props: PreviewProps) {
     const { t } = useTranslation();
     const mobile = props.device === 'mobile';
+    if (props.kind === 'web_chat') {
+        // El chat se puede usar (escribirle a tu agente): un grupo con nombre, no una imagen.
+        return (
+            <div
+                className={cn(
+                    'igr:relative igr:mx-auto igr:overflow-hidden igr:rounded-lg igr:border igr:bg-background igr:shadow-sm',
+                    mobile ? 'igr:h-[580px] igr:w-[300px]' : 'igr:h-[600px] igr:w-full',
+                )}
+                role="group"
+                aria-label={t('onsite.preview.aria', { kind: t('onsite.kinds.web_chat.name') })}
+            >
+                <FakePage mobile={mobile} />
+                <ChatPreview
+                    content={props.content}
+                    design={props.design}
+                    mobile={mobile}
+                    moment={CHAT_MOMENT[props.state] ?? 'home'}
+                    agentName={props.chat?.agentName ?? t('onsite.preview.chat.title')}
+                    live={props.chat?.live ?? false}
+                />
+            </div>
+        );
+    }
     return (
         <div
             className={cn('igr:relative igr:mx-auto igr:overflow-hidden igr:rounded-lg igr:border igr:bg-background igr:shadow-sm', mobile ? 'igr:h-[580px] igr:w-[300px]' : 'igr:h-[480px] igr:w-full')}
@@ -69,8 +108,7 @@ function Placement(props: PreviewProps) {
     const { kind, design, device } = props;
     const mobile = device === 'mobile';
     const position = design.position ?? '';
-    // El chat de la web no trae `theme` (solo `color`): va antes de leerlo.
-    if (kind === 'web_chat') return <ChatPreview content={props.content} design={design} mobile={mobile} open={props.state !== 'chat_closed'} />;
+    // El chat de la web no trae `theme` (solo `color`): sale antes, en `Preview`.
     const theme = design.theme;
     const card: CSSProperties = { background: theme.background, color: theme.text };
 
@@ -262,55 +300,5 @@ function Wheel({ labels, accent, text }: { labels: string[]; accent: string; tex
             ))}
             <circle r={9} fill="#ffffff" stroke={accent} strokeWidth={2} />
         </svg>
-    );
-}
-
-/**
- * El chat de la web como lo pinta `tracker/widgets/chat.ts`: la burbuja del color de la marca y, abierto, la cabecera
- * con el título, el saludo del agente, «Seguir por WhatsApp» y la caja de texto. Cerrado, la burbuja con el globo de la
- * apertura cuando duda si está prendida. Es estático: no habla con el agente.
- */
-function ChatPreview({ content, design, mobile, open }: { content: WidgetContent; design: WidgetDesign; mobile: boolean; open: boolean }) {
-    const { t } = useTranslation();
-    const color = chatColor(design);
-    const brand: CSSProperties = { background: color, color: chatTextColor(color) };
-    const left = design.position === 'left';
-    const proactive = chatProactive(content);
-    const side = left ? 'igr:left-3' : 'igr:right-3';
-    return (
-        <>
-            {open ? (
-                <div
-                    className={cn('igr:absolute igr:bottom-[76px] igr:flex igr:flex-col igr:overflow-hidden igr:rounded-xl igr:bg-white igr:text-gray-900 igr:shadow-xl', side, mobile ? 'igr:top-3 igr:w-[calc(100%-24px)]' : 'igr:h-[360px] igr:w-[300px]')}
-                    data-chat-panel
-                >
-                    <div className="igr:flex igr:items-center igr:gap-2 igr:px-3 igr:py-2.5" style={brand}>
-                        <div className="igr:min-w-0 igr:flex-1">
-                            <p className="igr:truncate igr:text-sm igr:font-semibold">{content.title || t('onsite.preview.chat.title')}</p>
-                            <p className="igr:truncate igr:text-xs igr:opacity-90">{content.subtitle || t('onsite.preview.chat.online')}</p>
-                        </div>
-                        {content.whatsapp ? <span className="igr:rounded-full igr:border igr:border-current/40 igr:px-2 igr:py-0.5 igr:text-[11px] igr:font-medium">{t('onsite.preview.chat.whatsapp')}</span> : null}
-                        <X className="igr:size-4 igr:opacity-80" aria-hidden />
-                    </div>
-                    <div className="igr:flex-1 igr:space-y-2 igr:overflow-hidden igr:bg-gray-50 igr:p-3">
-                        <p className="igr:max-w-[85%] igr:rounded-xl igr:rounded-bl-sm igr:bg-white igr:px-3 igr:py-2 igr:text-xs igr:shadow-sm">{content.greeting || t('onsite.preview.chat.greeting')}</p>
-                    </div>
-                    <div className="igr:flex igr:items-center igr:gap-2 igr:border-t igr:p-2">
-                        <span className="igr:flex-1 igr:truncate igr:rounded-lg igr:border igr:px-2.5 igr:py-1.5 igr:text-xs igr:text-gray-400">{content.placeholder || t('onsite.preview.chat.placeholder')}</span>
-                        <span className="igr:flex igr:size-7 igr:items-center igr:justify-center igr:rounded-lg" style={brand}>
-                            <SendHorizontal className="igr:size-3.5" aria-hidden />
-                        </span>
-                    </div>
-                    <p className="igr:px-3 igr:pb-2 igr:text-[10px] igr:text-gray-500">{t('onsite.preview.chat.privacy')}</p>
-                </div>
-            ) : proactive.enabled && proactive.text.trim() !== '' ? (
-                <div className={cn('igr:absolute igr:bottom-[76px] igr:max-w-[220px] igr:rounded-xl igr:bg-white igr:px-3 igr:py-2 igr:text-xs igr:text-gray-900 igr:shadow-lg', side)} data-chat-teaser>
-                    {proactive.text}
-                </div>
-            ) : null}
-            <div className={cn('igr:absolute igr:bottom-3 igr:flex igr:size-12 igr:items-center igr:justify-center igr:rounded-full igr:shadow-lg', side)} style={brand} data-chat-bubble>
-                {open ? <X className="igr:size-5" aria-hidden /> : <MessagesSquare className="igr:size-6" aria-hidden />}
-            </div>
-        </>
     );
 }

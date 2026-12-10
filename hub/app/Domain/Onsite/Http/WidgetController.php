@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Onsite\Http;
 
+use App\Domain\Capture\Support\WhatsAppNumber;
 use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Queries\WebChatStats;
+use App\Domain\Messaging\WebChat\WebChat;
 use App\Domain\Onsite\Actions\ChangeWidgetStatus;
 use App\Domain\Onsite\Actions\CreateWidget;
 use App\Domain\Onsite\Models\OnsiteWidget;
@@ -88,8 +90,11 @@ final class WidgetController
             'brands' => $brands,
             'workspace' => ['currency' => $ws->currency, 'country' => $ws->country, 'timezone' => $ws->timezone],
             // Chat de la web (0.21.0): el paquete llega con el plugin 0.1.6; los sitios conectados con uno anterior no lo
-            // muestran hasta actualizar (docs/diseno/chat-web.md §3.5).
+            // muestran hasta actualizar (docs/diseno/chat-web.md §3.5). Desde la 0.26.0, el nombre con el que responde (la
+            // vista previa) y si hay un WhatsApp para «Seguir por WhatsApp».
             'web_chat' => [
+                'agent_name' => WebChat::agentName($ws),
+                'has_whatsapp' => WhatsAppNumber::digits($ws, WhatsAppNumber::account(null)) !== null,
                 'min_plugin' => PluginRelease::WEB_CHAT_MIN,
                 'outdated_sites' => Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get()
                     ->filter(fn (Site $s) => PluginRelease::older($s->getAttribute('plugin_version'), PluginRelease::WEB_CHAT_MIN))

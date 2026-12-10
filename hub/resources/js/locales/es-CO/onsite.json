@@ -220,16 +220,14 @@
                 }
             },
             "webChat": {
-                "texts": "Textos del chat",
-                "textsHelp": "Lo que ve el visitante al abrir el chat. Responde el mismo agente de la bandeja.",
                 "title": "Título",
                 "subtitle": "Subtítulo",
-                "subtitleHelp": "Debajo del título. Vacío, dice «En línea».",
+                "subtitleHelp": "Debajo del nombre de tu agente. Vacío, dice «Responde al instante».",
                 "greeting": "Saludo",
                 "greetingHelp": "El primer mensaje que ve el visitante. No se guarda hasta que escribe.",
                 "placeholder": "Texto de la caja",
                 "whatsapp": "Botón «Seguir por WhatsApp»",
-                "whatsappHelp": "Usa el número de tu canal de WhatsApp. Con el chat prendido, el botón de WhatsApp aparte no se muestra.",
+                "whatsappHelp": "Una tarjeta en el inicio y una opción en el menú del chat para seguir por tu WhatsApp. Con el chat prendido, el botón de WhatsApp aparte no se muestra.",
                 "proactive": {
                     "title": "Apertura cuando duda",
                     "help": "Un globo corto sobre la burbuja cuando alguien se queda un rato en una página sin escribir. Una vez por visita y nunca en el pago; tu agente no responde hasta que la persona escribe.",
@@ -242,7 +240,88 @@
                 },
                 "color": "Color de la marca",
                 "colorHelp": "De la burbuja y la cabecera. El texto va en blanco o en negro, el que mejor se lea.",
-                "colorReset": "Volver al de siempre"
+                "colorReset": "Volver al de siempre",
+                "defaults": {
+                    "launcherText": "¿Te ayudamos?",
+                    "suggestions": [
+                        "¿Qué medios de pago aceptan?",
+                        "¿Cuáles son sus horarios?",
+                        "Quiero hablar con una persona"
+                    ]
+                },
+                "appearance": "Apariencia",
+                "appearanceHelp": "Cómo se ven la burbuja y el chat en tu web.",
+                "swatch": "Usar el color {{color}}",
+                "mode": "Tema",
+                "modeHelp": "Automático sigue el modo claro u oscuro del dispositivo del visitante.",
+                "modes": {
+                    "light": "Claro",
+                    "dark": "Oscuro",
+                    "auto": "Automático"
+                },
+                "side": "Lado de la pantalla",
+                "launcher": "Botón",
+                "launchers": {
+                    "icon": "Solo el ícono",
+                    "label": "Con texto"
+                },
+                "launcherText": "Texto del botón",
+                "avatar": "Foto de tu agente",
+                "avatarHelp": "Enlace https de una imagen cuadrada. Sin foto, va la inicial del nombre de tu agente.",
+                "avatarInvalid": "Tiene que ser un enlace que empiece por https://.",
+                "offsetBottom": "Separación de abajo (px)",
+                "offsetSide": "Separación del lado (px)",
+                "offsetHelp": "Súbela si la burbuja tapa otro botón de tu web, como el de subir o el de las cookies. De 8 a 160 px.",
+                "welcome": "Bienvenida",
+                "welcomeHelp": "Lo primero que ve el visitante al abrir el chat, antes de escribir.",
+                "titleHelp": "En grande, sobre el color de tu marca.",
+                "suggestions": "Preguntas sugeridas",
+                "suggestionsHelp": "Hasta {{count}}. El visitante las toca y se envían como su primer mensaje: pon las que más te hacen.",
+                "suggestionN": "Pregunta sugerida {{n}}",
+                "removeSuggestion": "Quitar «{{text}}»",
+                "addSuggestion": "Agregar una pregunta",
+                "ideasTitle": "Ideas para empezar",
+                "ideas": {
+                    "store": [
+                        "¿Hacen envíos a mi ciudad?",
+                        "¿Cuánto tarda el envío?",
+                        "¿Qué medios de pago aceptan?",
+                        "¿Lo tienen en otra talla o color?",
+                        "¿Cómo hago un cambio?",
+                        "Quiero hablar con una persona"
+                    ],
+                    "services": [
+                        "¿Cuánto cuesta?",
+                        "Quiero agendar una cita",
+                        "¿Cuáles son sus horarios?",
+                        "¿Dónde están ubicados?",
+                        "¿Qué medios de pago aceptan?",
+                        "Quiero hablar con una persona"
+                    ]
+                },
+                "during": "Durante la conversación",
+                "duringHelp": "Lo que hace el chat mientras atiende tu agente.",
+                "contact": "Cuándo pedir el WhatsApp o el correo",
+                "contactHelp": "Una tarjeta dentro del chat para que el visitante deje cómo seguir hablando aunque cierre la página. Las casillas de permiso van sin marcar y, si ya tienes cómo escribirle, no se pide.",
+                "contactModes": {
+                    "handoff": {
+                        "title": "Al pasar a tu equipo",
+                        "help": "Cuando una persona toma el chat o nadie puede responder. Lo recomendado."
+                    },
+                    "early": {
+                        "title": "Al empezar",
+                        "help": "Después de la primera respuesta. Captas más datos, pero interrumpe más."
+                    },
+                    "off": {
+                        "title": "Solo si lo pide",
+                        "help": "No sale sola: el visitante la abre desde el menú del chat."
+                    }
+                },
+                "rating": "Pedir una calificación al terminar",
+                "ratingHelp": "Cuando se cierra el chat, el visitante elige una de 5 caras. La ves en la bandeja y en Resultados.",
+                "sound": "Sonido al llegar una respuesta",
+                "soundHelp": "Un tono corto si el chat está cerrado. El visitante lo puede silenciar.",
+                "whatsappMissing": "No tienes un número de WhatsApp conectado: la tarjeta no se muestra hasta que conectes uno en Configuración → Conexiones."
             }
         },
         "targeting": {
@@ -413,7 +492,10 @@
                 "step2": "Segundo paso",
                 "success": "Éxito",
                 "quiz": "Preguntas",
-                "chat_open": "Chat abierto",
+                "chat_home": "Inicio",
+                "chat_conversation": "Conversación",
+                "chat_person": "Con tu equipo",
+                "chat_rating": "Al terminar",
                 "chat_closed": "Solo la burbuja"
             },
             "thanks": "¡Gracias!",
@@ -422,15 +504,72 @@
             "nextIs": "Siguiente: {{text}}",
             "note": "Aproximación: en tu tienda usa la tipografía del sitio. El código del cupón es de ejemplo.",
             "noteServices": "Aproximación: en tu web usa la tipografía del sitio.",
-            "noteChat": "Aproximación: en tu web usa la tipografía del sitio y el nombre de tu agente.",
+            "noteChat": "En el inicio puedes escribir: te responde tu agente de verdad, con lo que sabe hoy (la prueba no queda en la bandeja). Los otros momentos son de ejemplo.",
             "chat": {
                 "title": "Chatea con nosotros",
+                "instant": "Responde al instante",
                 "online": "En línea",
-                "greeting": "¡Hola! ¿En qué te ayudo?",
+                "person": "Carlos",
                 "placeholder": "Escribe tu mensaje…",
-                "whatsapp": "WhatsApp",
-                "privacy": "Política de privacidad"
-            }
+                "tryLabel": "Escribe un mensaje de prueba",
+                "send": "Enviar",
+                "privacy": "Política de privacidad",
+                "typing": "Escribiendo…",
+                "today": "Hoy",
+                "restart": "Empezar de nuevo",
+                "tryFailed": "No pudimos hablar con tu agente. Inténtalo de nuevo en un momento.",
+                "tryHandoff": "Aquí tu agente pasaría el chat a tu equipo.",
+                "tryEmpty": "Tu agente no respondió nada a este mensaje.",
+                "waTitle": "¿Prefieres WhatsApp?",
+                "waBody": "Escríbenos y seguimos la conversación por ahí.",
+                "waButton": "Seguir por WhatsApp",
+                "seeProduct": "Ver producto",
+                "contactTitle": "¿Seguimos por WhatsApp o correo?",
+                "contactBody": "Déjanos tu dato y te respondemos aunque cierres esta página.",
+                "contactName": "Tu nombre",
+                "contactPhone": "Tu WhatsApp",
+                "contactConsent": "Acepto recibir mensajes por WhatsApp",
+                "contactSend": "Enviar",
+                "contactLater": "Ahora no",
+                "rateTitle": "¿Cómo te atendimos?",
+                "rateBody": "La conversación terminó. Si necesitas algo más, escríbenos.",
+                "rateOff": "La calificación está apagada: al cerrarse el chat no se pide.",
+                "example": {
+                    "store": {
+                        "q1": "Hola, busco unos tenis para correr",
+                        "a1": "¡Hola! Te muestro dos que se están vendiendo mucho 👟",
+                        "product": "Tenis para correr {{n}}",
+                        "q2": "Me gustan los primeros, ¿hacen envíos a Pereira?",
+                        "a2": "Sí, llegan en 2 a 3 días hábiles. ¿Te los agrego al carrito?",
+                        "options": [
+                            "Sí, agrégalos",
+                            "Ver otra talla",
+                            "Hablar con una persona"
+                        ]
+                    },
+                    "services": {
+                        "q1": "Hola, ¿cuánto cuesta una limpieza dental?",
+                        "a1": "¡Hola! La limpieza incluye la valoración y dura unos 40 minutos.",
+                        "q2": "¿Tienen citas esta semana?",
+                        "a2": "Sí, tengo espacio el jueves y el viernes. ¿Cuál te sirve?",
+                        "options": [
+                            "Jueves en la mañana",
+                            "Viernes en la tarde",
+                            "Otro día"
+                        ]
+                    },
+                    "person": {
+                        "q1": "Quiero hacer un pedido para una empresa",
+                        "a1": "¡Claro! Te paso con alguien del equipo para darte el mejor precio.",
+                        "a2": "Hola, soy {{name}}. Cuéntame cuántas unidades necesitas y te armo la cotización."
+                    },
+                    "rating": {
+                        "q1": "Perfecto, muchas gracias",
+                        "a1": "¡Con gusto! Que tengas un excelente día."
+                    }
+                }
+            },
+            "noteChatNoTry": "Los mensajes son de ejemplo. En tu web responde tu agente y el chat usa la tipografía del sitio."
         },
         "stats": {
             "range": "Periodo",
@@ -619,6 +758,43 @@
                 "body_other": "Estos sitios tienen un plugin anterior y no muestran el chat hasta que lo actualices:",
                 "site": "{{name}} (plugin {{version}})",
                 "siteUnknown": "{{name}} (versión del plugin sin informar)"
+            }
+        },
+        "chatStats": {
+            "about": "Chats que empezaron en este periodo en el sitio del widget. Ventas: pedidos pagados que salieron de estos chats.",
+            "aboutServices": "Chats que empezaron en este periodo en el sitio del widget.",
+            "chats": "Chats",
+            "chatsHelp": "Conversaciones en las que el visitante escribió al menos un mensaje en el periodo.",
+            "aiOnly": "Los resolvió la IA",
+            "aiOnlyHint": "{{value}} de {{total}} chats sin tu equipo",
+            "aiOnlyHelp": "Chats que nadie de tu equipo respondió ni se pasaron a una persona.",
+            "withTeam": "Con tu equipo",
+            "withTeamHelp": "Chats en los que alguien de tu equipo escribió.",
+            "handoffs_one": "{{value}} pasó a una persona",
+            "handoffs_other": "{{value}} pasaron a una persona",
+            "handoffsTitle": "Pasaron a una persona",
+            "handoffsHelp": "Chats que tu agente pasó a tu equipo.",
+            "contacts": "Dejaron sus datos",
+            "contactRate": "{{value}} de los chats",
+            "contactsHelp": "Chats en los que el visitante dejó su WhatsApp o su correo en la tarjeta del chat.",
+            "rating": "Calificación",
+            "ratingValue": "{{value}} de 5",
+            "ratingHint_one": "{{value}} calificación · {{happy}} contentos",
+            "ratingHint_other": "{{value}} calificaciones · {{happy}} contentos",
+            "noRatings": "Todavía sin calificaciones",
+            "ratingHelp": "El promedio de las caras que eligieron los visitantes al cerrarse el chat (1 a 5). Contentos: los que eligieron 4 o 5.",
+            "revenue": "Ventas desde el chat",
+            "revenueHelp": "Pedidos pagados en el periodo que vinieron de un enlace de estos chats o de un carrito que armó tu agente, menos reembolsos.",
+            "orders_one": "{{value}} pedido",
+            "orders_other": "{{value}} pedidos",
+            "daily": "Chats por día",
+            "dailyHelp": "Cuántas conversaciones empezaron cada día.",
+            "salesNote": "Las ventas también cuentan en el dinero generado del Inicio, dentro de Conversaciones.",
+            "openInbox": "Abrir la bandeja",
+            "empty": {
+                "title": "Todavía no hay chats en este periodo",
+                "active": "El chat está prendido: cuando alguien escriba desde tu web, aquí vas a ver cuántos resolvió tu agente, cuántos dejaron sus datos y cuánto vendieron.",
+                "paused": "Prende el chat para que tus visitantes puedan escribirle a tu agente desde la web."
             }
         }
     }

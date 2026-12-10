@@ -313,7 +313,9 @@ export interface ChatEvent {
         | 'agent_changed'
         // Ordenar el chat (0.24.0): las etiquetas y los datos del contacto que puso la IA (lo de una persona no llega).
         | 'label'
-        | 'contact_field';
+        | 'contact_field'
+        // Chat de la web (0.26.0): el visitante calificó la atención con 1 a 5 caras al cerrarse el chat.
+        | 'visitor_rating';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -342,6 +344,8 @@ export interface ChatEvent {
         /** Varios agentes (0.23.0): `agent_routed` {to, rule, topic}, `agent_transferred` {from, to, reason}, `agent_changed` {from, to}. */
         from?: string | null;
         rule?: number | null;
+        /** 0.26.0 (`visitor_rating`): la calificación del visitante, de 1 a 5. */
+        score?: number | null;
     };
 }
 

@@ -10,8 +10,8 @@ import i18n from '@/lib/i18n';
 import { Composer } from './Composer';
 import { ContactPanel, WebVisitorSection } from './ContactPanel';
 import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
-import { composerMode, INBOX_CHANNELS, visitorPresence } from './lib';
-import type { ContactPanelData, ConversationDetail, ConversationList, ConversationSummary } from './types';
+import { composerMode, eventLine, INBOX_CHANNELS, visitorPresence } from './lib';
+import type { ChatEvent, ContactPanelData, ConversationDetail, ConversationList, ConversationSummary } from './types';
 
 /* El chat de la web en la bandeja (0.21.0, docs/diseno/chat-web.md §2 y §6 «SPA»). */
 
@@ -133,6 +133,21 @@ describe('el canal «Web» en la lógica de la bandeja', () => {
         expect(visitorPresence({ online: false, last_seen_at: '2026-12-06 12:00:00' }, NOW)).toMatchObject({ state: 'left', hours: 3 });
         expect(visitorPresence({ online: false, last_seen_at: null }, NOW)).toEqual({ state: 'unknown' });
         expect(visitorPresence(null, NOW)).toEqual({ state: 'unknown' });
+    });
+
+    it('la calificación del visitante sale en la historia del chat con su cara (0.26.0)', () => {
+        const rating = (score: unknown): ChatEvent => ({
+            id: 9,
+            kind: 'visitor_rating',
+            at: '2026-12-06T15:00:00Z',
+            actor: { kind: 'contact', name: null },
+            data: { score } as ChatEvent['data'],
+        });
+        expect(eventLine(rating(5))).toEqual({ key: 'inbox.timeline.visitorRating', values: { score: '5', face: '😍' } });
+        expect(eventLine(rating(1))).toEqual({ key: 'inbox.timeline.visitorRating', values: { score: '1', face: '😞' } });
+        expect(i18n.t('inbox.timeline.visitorRating', { score: '4', face: '🙂' })).toBe('Calificó la atención: 🙂 4 de 5');
+        expect(eventLine(rating(0))).toBeNull();
+        expect(eventLine(rating(null))).toBeNull();
     });
 });
 
