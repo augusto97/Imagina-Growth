@@ -8,6 +8,7 @@ use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Support\InvalidFlow;
+use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Triggers\TriggerIndex;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -40,6 +41,11 @@ final class ChangeFlowStatus
                 // Activo sin canal, cada envío salía denegado (`channel_unavailable`) sin que nadie lo notara.
                 throw new InvalidFlow(['channel' => __('Conecta :channels en Canales antes de activar este flujo.', ['channels' => implode(' y ', $missing)])]);
             }
+            $templates = $this->templateIssues($flow);
+            if ($templates !== []) {
+                // Una plantilla de WhatsApp que Meta no aprobó (o pausó después de publicar): cada envío fallaba (E4).
+                throw new InvalidFlow($templates);
+            }
             $flow->forceFill(['status' => Flow::ACTIVE, 'activated_at' => $flow->activated_at ?? now()])->save();
         } elseif ($status === Flow::PAUSED) {
             $flow->forceFill(['status' => Flow::PAUSED])->save();
@@ -57,6 +63,37 @@ final class ChangeFlowStatus
         }, $flow, [], $flow->workspace_id);
 
         return $flow;
+    }
+
+    /**
+     * Las plantillas de WhatsApp de la versión publicada que no se pueden enviar, por nodo (`graph.nodes.{id}`), con
+     * el motivo en palabras (TemplateRef::whatsappIssue). Al publicar, cada clave ya quedó fijada como ID.
+     *
+     * @return array<string, string>
+     */
+    private function templateIssues(Flow $flow): array
+    {
+        $graph = $flow->currentVersion()->graph ?? [];
+        $issues = [];
+        foreach ((array) ($graph['nodes'] ?? []) as $node) {
+            $type = (string) ($node['type'] ?? '');
+            $config = (array) ($node['config'] ?? []);
+            [$id, $key] = match (true) {
+                $type === NodeTypes::SEND_WHATSAPP => [$config['template_id'] ?? null, $config['template_key'] ?? null],
+                $type === NodeTypes::NOTIFY_TEAM && ($config['channel'] ?? 'email') === 'whatsapp' => [$config['template_id'] ?? null, $config['template_key'] ?? TemplateRef::TEAM_ALERT],
+                in_array($type, [NodeTypes::LEAD_FOLLOWUP, NodeTypes::AI_REACTIVATE], true) => [$config['template_id'] ?? null, null],
+                default => [null, null],
+            };
+            if ($id === null && $key === null) {
+                continue;
+            }
+            $issue = TemplateRef::whatsappIssue($flow->workspace_id, $id, $key);
+            if ($issue !== null) {
+                $issues['graph.nodes.'.(string) ($node['id'] ?? '')] = $issue;
+            }
+        }
+
+        return $issues;
     }
 
     /**

@@ -84,12 +84,24 @@ trait CampaignFixtures
         }, $ws);
     }
 
-    /** Plantilla de la tabla `templates` (la gestiona M08); devuelve el ID público. */
-    public function template(string $channel = 'whatsapp', string $name = 'Oferta', ?Workspace $ws = null): string
+    /**
+     * Plantilla de la tabla `templates` (la gestiona M08); devuelve el ID público. Una de WhatsApp queda enlazada a
+     * una plantilla de Meta con `$metaStatus` (null: sin enlazar), como en la realidad: sin la aprobada no sale.
+     */
+    public function template(string $channel = 'whatsapp', string $name = 'Oferta', ?Workspace $ws = null, ?string $metaStatus = 'APPROVED', ?string $rejectedReason = null): string
     {
+        $ws ??= $this->ws;
         $id = strtoupper((string) Str::ulid());
+        $waId = null;
+        if ($channel === 'whatsapp' && $metaStatus !== null) {
+            $waId = strtoupper((string) Str::ulid());
+            DB::table('wa_templates')->insert([
+                'id' => $waId, 'workspace_id' => $ws->id, 'channel_account_id' => strtoupper((string) Str::ulid()), 'name' => Str::slug($name, '_').'_'.Str::lower(Str::random(4)),
+                'language' => 'es_CO', 'category' => 'MARKETING', 'status' => $metaStatus, 'rejected_reason' => $rejectedReason, 'components' => '[]', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
         DB::table('templates')->insert([
-            'id' => $id, 'workspace_id' => ($ws ?? $this->ws)->id, 'channel' => $channel, 'name' => $name,
+            'id' => $id, 'workspace_id' => $ws->id, 'channel' => $channel, 'name' => $name, 'wa_template_id' => $waId,
             'category' => 'marketing', 'status' => 'ready', 'body_text' => 'Hola {{ contacto.nombre }}', 'created_at' => now(), 'updated_at' => now(),
         ]);
 

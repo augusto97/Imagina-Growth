@@ -272,8 +272,13 @@ final class GraphValidator
             $this->add($id, __('Elige por qué canales sale el seguimiento: WhatsApp, correo o los dos.'));
         }
         $template = $c['template_id'] ?? null;
-        if (is_string($template) && $template !== '' && TemplateRef::resolve($workspaceId, 'whatsapp', $template, null) === null) {
-            $this->add($id, __('Esa plantilla de WhatsApp no existe.'));
+        if (is_string($template) && $template !== '') {
+            $issue = TemplateRef::resolve($workspaceId, 'whatsapp', $template, null) === null
+                ? __('Esa plantilla de WhatsApp no existe.')
+                : TemplateRef::whatsappIssue($workspaceId, $template, null);
+            if ($issue !== null) {
+                $this->add($id, $issue);
+            }
         }
         $step = $c['step'] ?? 1;
         if (! is_int($step) || $step < 1 || $step > 10) {
@@ -294,6 +299,9 @@ final class GraphValidator
             // Fuera de la ventana de 24 h el mensaje es una plantilla de marketing: no se disfraza de utilidad.
             if ($found === null || DB::table('templates')->where('workspace_id', $workspaceId)->where('id', $found)->value('category') !== 'marketing') {
                 $this->add($id, __('Elige una plantilla de WhatsApp de marketing aprobada.'));
+            } elseif (($issue = TemplateRef::whatsappIssue($workspaceId, $template, null)) !== null) {
+                // «Aprobada» de verdad: la de Meta enlazada, no solo que exista (revisión E4).
+                $this->add($id, $issue);
             }
         }
         if (mb_strlen(trim((string) ($c['offer'] ?? ''))) > 200) {
@@ -417,7 +425,11 @@ final class GraphValidator
     private function sendConfig(string $id, string $channel, array $c, string $workspaceId): void
     {
         $template = TemplateRef::resolve($workspaceId, $channel, $c['template_id'] ?? null, $c['template_key'] ?? null);
-        if ($template === null) {
+        $issue = $channel === 'whatsapp' ? TemplateRef::whatsappIssue($workspaceId, $c['template_id'] ?? null, $c['template_key'] ?? null) : null;
+        if ($issue !== null) {
+            // Pendiente, rechazada o pausada en Meta: activo, cada envío quedaba `template_error` (revisión E4).
+            $this->add($id, $issue);
+        } elseif ($template === null) {
             $this->add($id, __('Elige una plantilla de :channel para este envío.', ['channel' => match ($channel) {
                 'whatsapp' => 'WhatsApp', 'sms' => 'SMS', default => __('correo'),
             }]));
@@ -484,7 +496,10 @@ final class GraphValidator
         if ($text === '' || mb_strlen($text) > 500) {
             $this->add($id, __('Escribe el aviso (máximo 500 caracteres).'));
         }
-        if (TemplateRef::resolve($workspaceId, (string) $channel, $c['template_id'] ?? null, $c['template_key'] ?? TemplateRef::TEAM_ALERT) === null) {
+        $issue = $channel === 'whatsapp' ? TemplateRef::whatsappIssue($workspaceId, $c['template_id'] ?? null, $c['template_key'] ?? TemplateRef::TEAM_ALERT) : null;
+        if ($issue !== null) {
+            $this->add($id, $issue);
+        } elseif (TemplateRef::resolve($workspaceId, (string) $channel, $c['template_id'] ?? null, $c['template_key'] ?? TemplateRef::TEAM_ALERT) === null) {
             $this->add($id, __('Falta la plantilla de avisos al equipo (:key).', ['key' => TemplateRef::TEAM_ALERT]));
         }
     }

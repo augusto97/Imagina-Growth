@@ -15,6 +15,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\ExchangeRates;
 use Carbon\CarbonImmutable;
@@ -55,6 +56,7 @@ final class ReviewCampaign
         unset($compliance['allowed_ratio']);
         $compliance['holdout'] = $holdout;
         $compliance['audience'] = $total;
+        $compliance['template_issues'] = self::templateIssues($campaign);
 
         $campaign->forceFill(['cost_estimate' => $cost, 'compliance_check' => $compliance])->save();
 
@@ -111,6 +113,31 @@ final class ReviewCampaign
             'last_send_at' => $lastSend?->toIso8601String(),
             'allowed_ratio' => $checked > 0 ? ($allowed + array_sum($deferred)) / $checked : 0.0,
         ];
+    }
+
+    /**
+     * Las plantillas de WhatsApp que Meta no aprobó (0.26.1, revisión E3): con una así cada envío quedaba
+     * `template_error`. La revisión lo dice en palabras y `schedule` no aprueba la campaña. Vacío en los otros canales.
+     *
+     * @return list<array{variant: string, code: string, message: string, name: string|null}>
+     */
+    public static function templateIssues(Campaign $campaign): array
+    {
+        if ($campaign->channel !== Channel::WhatsApp->value) {
+            return [];
+        }
+        $issues = [];
+        foreach ($campaign->variantList() as $variant) {
+            if ($variant['template_id'] === null) {
+                continue;
+            }
+            $issue = WhatsAppApproval::issue((string) $campaign->workspace_id, $variant['template_id']);
+            if ($issue !== null) {
+                $issues[] = ['variant' => $variant['key']] + $issue;
+            }
+        }
+
+        return $issues;
     }
 
     /**
