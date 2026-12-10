@@ -72,7 +72,10 @@ it('#2 detecta un método de pago que deja pedidos sin pagar, con el supuesto de
     insightsRun($this, ['payment_method']);
     $insight = insightsOf($this)->firstWhere('detector_key', 'payment_method');
     expect($insight)->not->toBeNull()->and($insight->facts['payment_method'])->toBe('pse')->and($insight->severity)->toBe('critical')
-        ->and($insight->facts['payment_recovery_rate'])->toBe(0.3);
+        ->and($insight->facts['payment_recovery_rate'])->toBe(0.3)
+        // E19: lleva a los ajustes de pago de WooCommerce del sitio, en ese método (no al embudo).
+        ->and($insight->recommended_action)->not->toHaveKey('to')
+        ->and($insight->recommended_action['url'])->toBe(rtrim((string) $this->site->url, '/').'/wp-admin/admin.php?page=wc-settings&tab=checkout&section=pse');
 });
 
 it('#2 sin un método con fallas de más no dice nada', function () {

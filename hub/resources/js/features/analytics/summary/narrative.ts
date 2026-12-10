@@ -46,11 +46,12 @@ export function storeNarrative(data: SummaryData, fmt: Formatters, channelName: 
     const top = [...data.by_strategy].sort((a, b) => b.revenue - a.revenue)[0];
     const channel = [...data.by_channel].sort((a, b) => b.revenue - a.revenue)[0];
     if (top && top.revenue > 0) {
-        out.push(
-            channel && channel.channel !== 'other'
-                ? { key: 'topVia', values: { name: top.name, amount: fmt.money(top.revenue), channel: channelName(channel.channel) } }
-                : { key: 'top', values: { name: top.name, amount: fmt.money(top.revenue) } },
-        );
+        out.push({ key: 'top', values: { name: top.name, amount: fmt.money(top.revenue) } });
+    }
+    // El canal va en su propia frase (0.26.1, E19): `by_channel` es lo de todo el periodo mostrado, no lo de la estrategia
+    // de arriba; decir «“Carritos” … sobre todo por WhatsApp» era falso si esa estrategia vendió por correo.
+    if (channel && channel.revenue > 0 && channel.channel !== 'other') {
+        out.push({ key: 'topChannel', values: { channel: channelName(channel.channel), amount: fmt.money(channel.revenue) } });
     }
     const generatedChange = changeOf(g.total, g.previous?.total);
     if (generatedChange !== null) {

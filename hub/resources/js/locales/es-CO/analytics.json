@@ -672,7 +672,7 @@
                 "salesFlat": "Vendiste {{amount}}, casi lo mismo que en el periodo anterior.",
                 "generatedNone": "La plataforma todavía no ayudó a cerrar ventas en este periodo: prende una estrategia para que empiece a vender por ti.",
                 "generated": "La plataforma ayudó a vender {{amount}} ({{share}} de tus ventas).",
-                "topVia": "Lo que más aportó fue «{{name}}» ({{amount}}), sobre todo por {{channel}}.",
+                "topChannel": "En este periodo, el canal que más generó fue {{channel}} ({{amount}}).",
                 "top": "Lo que más aportó fue «{{name}}» ({{amount}}).",
                 "generatedUp": "Es {{change}} más que en el periodo anterior.",
                 "generatedDown": "Es {{change}} menos que en el periodo anterior.",

@@ -41,7 +41,7 @@ final class PaymentMethodDetector implements Detector
             ->where('created_at', '>=', $baseStart->utc())->where('created_at', '<', $recentEnd->utc())
             ->whereNotNull('payment_method_id')
             ->groupBy('payment_method_id')
-            ->selectRaw('payment_method_id AS m, MAX(payment_method_title) AS title,
+            ->selectRaw('payment_method_id AS m, MAX(payment_method_title) AS title, MAX(site_id) AS site,
                 SUM(created_at < ?) AS b_n, SUM(created_at < ? AND is_paid = 0 AND status <> \'refunded\') AS b_bad,
                 SUM(created_at >= ?) AS r_n, SUM(created_at >= ? AND is_paid = 0 AND status <> \'refunded\') AS r_bad', array_fill(0, 4, $recentStart->utc()))
             ->get();
@@ -86,12 +86,30 @@ final class PaymentMethodDetector implements Detector
                 ],
                 assumptions: [__('Pedidos sin pagar por encima de lo normal en 14 días; se recupera una parte al arreglar el método (supuesto editable).')],
                 formula: $formula,
-                action: ['label' => __('Revisa la configuración de :method en WooCommerce y prueba un pago', ['method' => $title]), 'to' => 'analitica/embudo'],
+                action: self::action($workspace, $row, $title),
                 periodStart: $recentStart->toDateString(),
                 periodEnd: $recentEnd->toDateString(),
             );
         }
 
         return $out;
+    }
+
+    /**
+     * La acción lleva a donde se arregla (0.26.1, E19): los ajustes de pago de WooCommerce del sitio, en ese método; si el
+     * sitio no tiene una dirección válida, a la página del sitio en el panel. Nunca al embudo, que no resuelve nada.
+     *
+     * @return array{label: string, to?: string, url?: string}
+     */
+    private static function action(Workspace $workspace, object $row, string $title): array
+    {
+        $label = __('Revisa la configuración de :method en WooCommerce y prueba un pago', ['method' => $title]);
+        $site = DB::table('sites')->where('workspace_id', $workspace->id)->where('id', (string) ($row->site ?? ''))->first(['id', 'url']);
+        $url = is_object($site) ? rtrim((string) $site->url, '/') : '';
+        if (preg_match('#^https?://[^\s/?\#]+#i', $url) !== 1) {
+            return ['label' => $label, 'to' => 'sitios'];
+        }
+
+        return ['label' => $label, 'url' => $url.'/wp-admin/admin.php?'.http_build_query(['page' => 'wc-settings', 'tab' => 'checkout', 'section' => (string) $row->m])];
     }
 }

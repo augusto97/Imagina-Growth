@@ -27,12 +27,27 @@ function summary(patch: Partial<SummaryData> = {}): SummaryData {
 describe('Resumen de Resultados: la frase que lo explica', () => {
     it('dice cuánto vendiste frente al periodo anterior, cuánto generó la plataforma y con qué', () => {
         const items = storeNarrative(summary(), fmt, (c) => t(`analytics.summary.channels.${c}`));
-        expect(items.map((i) => i.key)).toEqual(['salesDown', 'generated', 'topVia']);
+        expect(items.map((i) => i.key)).toEqual(['salesDown', 'generated', 'top', 'topChannel']);
         const text = items.map((i) => t(`analytics.summary.say.${i.key}`, i.values)).join(' ');
         expect(text).toContain('menos que en el periodo anterior');
         expect(text).toContain('«Recupera carritos abandonados»');
         expect(text).toContain('WhatsApp');
         expect(text).not.toMatch(/analytics\./);
+    });
+
+    it('E19: el canal que más generó va en su propia frase, sin atribuírselo a la estrategia de arriba', () => {
+        const data = summary({
+            by_strategy: [{ key: 'welcome', strategy: 'welcome', bucket: 'other_flows', name: 'Bienvenida por correo', revenue: 900_000, orders: 1, previous: 0, conversions: null, messages: 0 }],
+            by_channel: [
+                { channel: 'email', revenue: 400_000, orders: 1, previous: 0 },
+                { channel: 'whatsapp', revenue: 1_364_900, orders: 2, previous: 0 },
+            ],
+        });
+        const items = storeNarrative(data, fmt, (c) => t(`analytics.summary.channels.${c}`));
+        const text = items.map((i) => t(`analytics.summary.say.${i.key}`, i.values)).join(' ');
+        expect(text).toContain('Lo que más aportó fue «Bienvenida por correo»');
+        expect(text).not.toContain('sobre todo por');
+        expect(text).toMatch(/el canal que más generó fue WhatsApp \(\$\s?1\.364\.900\)/);
     });
 
     it('sin dinero generado invita a prender una estrategia y sin comparación no inventa el cambio', () => {
