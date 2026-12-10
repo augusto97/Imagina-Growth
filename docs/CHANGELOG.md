@@ -1,5 +1,42 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-10 — Versión 0.26.1: los errores de la revisión, la marca de la plataforma y estrategias que se ven
+
+Se instala con el botón de actualizar. Trae dos migraciones (el plan «Conversaciones» y la marca de la plataforma) y el
+plugin **0.1.9** (descárgalo desde Sitios e instálalo en el sitio): es el que trae los widgets de la tienda con los
+colores de tu marca. No cambia el contrato de eventos.
+
+Resuelve los 22 errores de la [revisión de módulos](revision-modulos-2026-12.md) §2 y suma tres pedidos del dueño.
+
+Lo que se arregló:
+- **La bandeja muestra todos los chats y toda la conversación:** la lista carga de a 50 a medida que bajas y cada chat
+  trae los mensajes anteriores con «Ver mensajes anteriores» (antes, 30 chats y 50 mensajes).
+- **Ninguna campaña ni automatización sale con una plantilla de WhatsApp que Meta no aprobó:** se dice el motivo en
+  palabras en el paso que la usa. El ejemplo de imagen, video o documento de una plantilla ahora sí se sube a Meta.
+- **Una sola cifra de lo que vendió la IA** en el Inicio, el estudio del agente y las métricas de la bandeja, y los
+  chats que esperan a una persona se cuentan igual en la lista, el menú, «Para hoy» y el resumen diario.
+- **El mes se compara contra el mismo tramo del mes anterior** (del 1 al 10 de diciembre contra el 1 al 10 de
+  noviembre), no contra el mes completo.
+- **Sin IA disponible, el Inicio lo dice** (apagada, fuera del plan o sin cupo) y a quién pedírsela, en lugar de
+  mostrar al agente «atendiendo».
+- **Festivos:** con «Solo fuera de tu horario», un festivo cuenta como fuera de horario todo el día.
+- **«Última compra: Hoy» y «hace 1 días»:** los días se cuentan en la zona del negocio y con plurales.
+- **Servicios:** el informe semanal ya no dice «Ventas $0»: da personas nuevas, citas, ganados y valor ganado.
+- **En la tienda (plugin 0.1.9):** los widgets se abren también con un clic en un elemento, la barra de envío gratis
+  no tapa el menú y todo toma el color de tu marca con texto legible.
+- **Formatos y textos:** el dinero siempre como «$954.273», los canales con su nombre, la miga del cotizador en una
+  tienda, el registro de actividad sin campos internos y otros textos.
+
+Lo nuevo:
+- **Plan «Conversaciones»** (USD 59 / COP 239.000): el plan de entrada con la bandeja, el agente con IA, servicios y la
+  agenda, para vivir la promesa central desde el primer día.
+- **Estrategias que se ven antes de prender:** cada estrategia y cada herramienta muestran una maqueta de lo que ponen
+  a funcionar (el popup sobre tu web, el mensaje como le llega por WhatsApp…), en la tarjeta y en grande en el detalle.
+- **Marca de la plataforma** (Plataforma → Marca): nombre, logos claro y oscuro, ícono, favicon, color principal y de
+  acento con contraste garantizado, esquinas y tema por defecto, con vista previa y «Volver a lo de fábrica». La marca
+  blanca de una agencia sigue mandando en sus clientes.
+- **Se quitó la guía de estilo**, que solo mostraba componentes y no permitía cambiar nada.
+
 ## 2026-12-10 — Revisión de todos los módulos
 
 Después de rediseñar el chat con tu agente, se revisaron todos los módulos buscando lo mismo: lo que se ve básico, lo
