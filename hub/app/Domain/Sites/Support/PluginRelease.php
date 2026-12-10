@@ -62,6 +62,14 @@ final class PluginRelease
      */
     public const WEB_CHAT_REDESIGN = '0.1.8';
 
+    /**
+     * El plugin con los widgets de la tienda de la 0.26.1: el disparador «al hacer clic en un elemento» (y el botón
+     * flotante del quiz de fábrica, que no trae selector), la barra de arriba que no tapa el encabezado del sitio y es de
+     * una línea en el celular, y el color de la marca en el teaser, la ruleta y el banner. Con uno anterior los widgets
+     * salen como antes y el editor lo avisa.
+     */
+    public const STORE_WIDGETS = '0.1.9';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

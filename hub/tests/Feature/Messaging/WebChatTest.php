@@ -465,7 +465,12 @@ it('onsite/options avisa los sitios con un plugin anterior a la 0.1.6 y activar 
     expect($options['outdated_sites'])->toBe([])
         ->and($options['old_chat_sites'])->toBe([['id' => $this->site->publicId(), 'name' => 'tienda.co', 'plugin_version' => '0.1.7']]);
     $this->site->forceFill(['plugin_version' => '0.1.8'])->save();
-    expect($this->actingAs($this->owner)->getJson("{$this->api}/onsite/options")->assertOk()->json('web_chat.old_chat_sites'))->toBe([]);
+    $all = $this->actingAs($this->owner)->getJson("{$this->api}/onsite/options")->assertOk();
+    expect($all->json('web_chat.old_chat_sites'))->toBe([])
+        // 0.26.1: los widgets de la tienda nuevos (clic en un elemento, barra, colores de la marca) llegan con el 0.1.9.
+        ->and($all->json('store_widgets'))->toBe(['plugin' => '0.1.9', 'old_sites' => [['id' => $this->site->publicId(), 'name' => 'tienda.co', 'plugin_version' => '0.1.8']]]);
+    $this->site->forceFill(['plugin_version' => '0.1.9'])->save();
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/onsite/options")->assertOk()->json('store_widgets.old_sites'))->toBe([]);
 
     // La cuenta del canal nace al activar el widget (beforeEach) y la bandeja la lista; Ajustes → Canales no.
     $account = ($this->in)(fn () => ChannelAccount::query()->where('provider', 'web')->sole());

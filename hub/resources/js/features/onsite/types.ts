@@ -244,6 +244,11 @@ export interface OnsiteOptions {
         redesign_plugin?: string;
         old_chat_sites?: { id: string; name: string; plugin_version: string | null }[];
     };
+    /** 0.26.1: el plugin con los widgets de la tienda nuevos (clic en un elemento, barra, colores de la marca) y los sitios con uno anterior. */
+    store_widgets?: {
+        plugin: string;
+        old_sites: { id: string; name: string; plugin_version: string | null }[];
+    };
 }
 
 export interface AbResult {

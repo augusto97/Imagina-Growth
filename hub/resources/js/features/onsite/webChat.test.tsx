@@ -523,6 +523,37 @@ describe('el aviso del plugin desactualizado', () => {
         expect(within(callout).getByRole('link', { name: /Descargar plugin/ })).toBeTruthy();
     });
 
+    it('0.26.1: un widget de la tienda avisa los sitios con un plugin anterior a la 0.1.9; el chat no', async () => {
+        const store_widgets = { plugin: '0.1.9', old_sites: [{ id: 'site_2', name: 'Tienda vieja', plugin_version: '0.1.8' }] };
+        const bar: WidgetDetail = {
+            ...widget,
+            kind: 'bar',
+            name: 'Barra de envío gratis',
+            variants: [
+                {
+                    key: 'a',
+                    weight: 100,
+                    design: { position: 'top', theme: { background: '#111827', text: '#FFFFFF', accent: '#FACC15', accent_text: '#111827' } },
+                    content: { title: 'Envío gratis', body: '', fields: [], cta: 'Ver tienda', url: 'https://tienda.co/tienda/', success: '', footer: '' },
+                },
+            ],
+        };
+        vi.mocked(api.get).mockImplementation(answer(bar, { ...options, store_widgets }));
+        renderEditor();
+        const title = await screen.findByText('Actualiza el plugin a la 0.1.9 para ver este widget como lo dejas aquí');
+        const callout = title.closest('[role="status"]') as HTMLElement;
+        expect(within(callout).getByText(/el clic en un elemento no abre el widget/)).toBeTruthy();
+        expect(within(callout).getByText('Tienda vieja (plugin 0.1.8)')).toBeTruthy();
+        expect(within(callout).getByRole('link', { name: /Descargar plugin/ })).toBeTruthy();
+        expect(screen.queryByText(/Actualiza el plugin del sitio/)).toBeNull();
+
+        cleanup();
+        vi.mocked(api.get).mockImplementation(answer(widget, { ...options, store_widgets }));
+        renderEditor();
+        await screen.findByText('Actualiza el plugin del sitio a la 0.1.6');
+        expect(screen.queryByText(/para ver este widget como lo dejas aquí/)).toBeNull();
+    });
+
     it('con un sitio elegido solo cuenta ese', async () => {
         vi.mocked(api.get).mockImplementation(answer({ ...widget, site_id: 'site_1' }, options));
         renderEditor();
