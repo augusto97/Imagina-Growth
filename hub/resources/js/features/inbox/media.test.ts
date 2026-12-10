@@ -14,6 +14,9 @@ import {
     OPTIMISTIC_PREFIX,
     optimisticMessage,
     parseChatPrefs,
+    clampFontSize,
+    FONT_SIZE,
+    messageTextStyle,
     previewKind,
     sendsOnKey,
     splitName,
@@ -113,12 +116,33 @@ describe('personalización', () => {
         expect(parseChatPrefs(null)).toEqual(DEFAULT_CHAT_PREFS);
         expect(parseChatPrefs('no es json')).toEqual(DEFAULT_CHAT_PREFS);
         expect(parseChatPrefs('[1,2]')).toEqual(DEFAULT_CHAT_PREFS);
-        expect(parseChatPrefs(JSON.stringify({ wallpaper: 'warm', bubble: 'rojo', size: 'lg', enterSends: false, sound: 'sí' }))).toEqual({
+        expect(parseChatPrefs(JSON.stringify({ wallpaper: 'warm', bubble: 'rojo', fontSize: 16, lineHeight: 'doble', enterSends: false, sound: 'sí' }))).toEqual({
             ...DEFAULT_CHAT_PREFS,
             wallpaper: 'warm',
-            size: 'lg',
+            fontSize: 16,
             enterSends: false,
         });
+    });
+
+    it('tamaño de la letra entre 12 y 18 px, entero; interlineado y separación de una lista (0.25.1)', () => {
+        expect(DEFAULT_CHAT_PREFS).toMatchObject({ fontSize: 14, lineHeight: 'normal', spacing: 'normal' });
+        expect(parseChatPrefs(JSON.stringify({ fontSize: 40 })).fontSize).toBe(FONT_SIZE.max);
+        expect(parseChatPrefs(JSON.stringify({ fontSize: 3 })).fontSize).toBe(FONT_SIZE.min);
+        expect(parseChatPrefs(JSON.stringify({ fontSize: 15.6 })).fontSize).toBe(16);
+        expect(parseChatPrefs(JSON.stringify({ fontSize: '15' })).fontSize).toBe(14);
+        expect(parseChatPrefs(JSON.stringify({ lineHeight: 'relaxed', spacing: 'roomy' }))).toMatchObject({ lineHeight: 'relaxed', spacing: 'roomy' });
+        expect(clampFontSize(Number.NaN)).toBe(14);
+        expect(messageTextStyle({ fontSize: 17, lineHeight: 'tight' })).toEqual({ fontSize: '17px', lineHeight: 1.3 });
+    });
+
+    it('lo guardado hasta la 0.25.0 se traduce: los tres tamaños a px y «Mensajes más juntos» a «Juntos»', () => {
+        expect(parseChatPrefs(JSON.stringify({ size: 'sm', compact: true }))).toMatchObject({ fontSize: 13, spacing: 'compact' });
+        expect(parseChatPrefs(JSON.stringify({ size: 'md', compact: false }))).toMatchObject({ fontSize: 14, spacing: 'normal' });
+        expect(parseChatPrefs(JSON.stringify({ size: 'lg' })).fontSize).toBe(16);
+        // Lo nuevo manda sobre lo viejo si están los dos.
+        expect(parseChatPrefs(JSON.stringify({ size: 'lg', fontSize: 12, compact: true, spacing: 'roomy' }))).toMatchObject({ fontSize: 12, spacing: 'roomy' });
+        expect(parseChatPrefs(JSON.stringify({ size: 'lg' }))).not.toHaveProperty('size');
+        expect(parseChatPrefs(JSON.stringify({ compact: true }))).not.toHaveProperty('compact');
     });
 
     it('Enter o Ctrl+Enter envía según la preferencia; Shift y los acentos nunca', () => {

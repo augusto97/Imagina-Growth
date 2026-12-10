@@ -8,7 +8,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/cn';
 import { useNoticeCenter } from '@/features/notices/model';
-import { BUBBLES, type ChatPrefs, TEXT_SIZES, WALLPAPERS } from './lib';
+import { BUBBLES, type ChatPrefs, clampFontSize, FONT_SIZE, LINE_HEIGHTS, MESSAGE_SPACINGS, messageTextStyle, SPACING_CLASS, WALLPAPERS } from './lib';
 import { useChatPrefs } from './prefs';
 import { playChime, unlockSound } from './sound';
 import { usePush } from './usePush';
@@ -29,16 +29,11 @@ export const BUBBLE_CLASS: Record<ChatPrefs['bubble'], string> = {
     blue: 'igr-bubble-blue',
     neutral: 'igr-bubble-neutral',
 };
-export const TEXT_CLASS: Record<ChatPrefs['size'], string> = {
-    sm: 'igr:text-[12.5px] igr:leading-[1.15rem]',
-    md: 'igr:text-[13.5px] igr:leading-5',
-    lg: 'igr:text-[15px] igr:leading-6',
-};
 
 /**
  * «Avisos y apariencia» de la bandeja (0.9.0), por navegador: cómo te enteras de un mensaje (sonido, aviso del sistema,
  * número en la pestaña, push con la app cerrada y, en «Mis avisos», correo o WhatsApp) y cómo se ve el chat (fondo,
- * color de las burbujas, tamaño del texto, burbujas juntas, Enter para enviar).
+ * color de las burbujas, tamaño de la letra, interlineado y espacio entre mensajes —0.25.1— y Enter para enviar).
  */
 export function PrefsDialog({ open, onOpenChange, initialTab = 'alerts' }: { open: boolean; onOpenChange: (open: boolean) => void; initialTab?: PrefsTab }) {
     const { t } = useTranslation();
@@ -198,16 +193,27 @@ function LookPrefs() {
                     ))}
                 </div>
             </fieldset>
-            <div className="igr:space-y-2">
-                <p className="igr:text-support igr:font-medium">{t('inbox.prefs.size')}</p>
-                <SegmentedControl
-                    label={t('inbox.prefs.size')}
-                    value={prefs.size}
-                    onChange={(size) => prefs.set({ size })}
-                    options={TEXT_SIZES.map((s) => ({ value: s, label: t(`inbox.prefs.sizes.${s}`) }))}
-                />
+            <FontSizeControl value={prefs.fontSize} onChange={(fontSize) => prefs.set({ fontSize })} />
+            <div className="igr:grid igr:gap-4 igr:sm:grid-cols-2">
+                <div className="igr:min-w-0 igr:space-y-2">
+                    <p className="igr:text-support igr:font-medium">{t('inbox.prefs.lineHeight')}</p>
+                    <SegmentedControl
+                        label={t('inbox.prefs.lineHeight')}
+                        value={prefs.lineHeight}
+                        onChange={(lineHeight) => prefs.set({ lineHeight })}
+                        options={LINE_HEIGHTS.map((v) => ({ value: v, label: t(`inbox.prefs.lineHeights.${v}`) }))}
+                    />
+                </div>
+                <div className="igr:min-w-0 igr:space-y-2">
+                    <p className="igr:text-support igr:font-medium">{t('inbox.prefs.spacing')}</p>
+                    <SegmentedControl
+                        label={t('inbox.prefs.spacing')}
+                        value={prefs.spacing}
+                        onChange={(spacing) => prefs.set({ spacing })}
+                        options={MESSAGE_SPACINGS.map((v) => ({ value: v, label: t(`inbox.prefs.spacings.${v}`) }))}
+                    />
+                </div>
             </div>
-            <Switch checked={prefs.compact} onCheckedChange={(compact) => prefs.set({ compact })} label={t('inbox.prefs.compact')} description={t('inbox.prefs.compactHelp')} />
             <Switch
                 checked={prefs.enterSends}
                 onCheckedChange={(enterSends) => prefs.set({ enterSends })}
@@ -222,17 +228,70 @@ function LookPrefs() {
     );
 }
 
-/** Así se ve el chat con lo elegido. */
+/**
+ * El tamaño de la letra de los mensajes (0.25.1): de 12 a 18 px, de a uno, con una barra y los botones «A» a los lados
+ * (en el celular es más fácil tocar que arrastrar).
+ */
+function FontSizeControl({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+    const { t } = useTranslation();
+    const set = (next: number) => onChange(clampFontSize(next, value));
+    return (
+        <div className="igr:space-y-2">
+            <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
+                <label htmlFor="inbox-font-size" className="igr:text-support igr:font-medium">
+                    {t('inbox.prefs.fontSize')}
+                </label>
+                <span className="igr:text-xs igr:text-muted-foreground igr:tabular-nums">{t('inbox.prefs.fontSizeValue', { size: value })}</span>
+            </div>
+            <div className="igr:flex igr:items-center igr:gap-3">
+                <Button size="icon" variant="outline" className="igr:size-8 igr:shrink-0" onClick={() => set(value - 1)} disabled={value <= FONT_SIZE.min} aria-label={t('inbox.prefs.smaller')}>
+                    <span className="igr:text-xs igr:font-semibold" aria-hidden>
+                        A
+                    </span>
+                </Button>
+                <input
+                    id="inbox-font-size"
+                    type="range"
+                    min={FONT_SIZE.min}
+                    max={FONT_SIZE.max}
+                    step={1}
+                    value={value}
+                    onChange={(e) => set(Number(e.target.value))}
+                    aria-valuetext={t('inbox.prefs.fontSizeValue', { size: value })}
+                    className="igr:h-1.5 igr:min-w-0 igr:flex-1 igr:cursor-pointer igr:accent-primary"
+                />
+                <Button size="icon" variant="outline" className="igr:size-8 igr:shrink-0" onClick={() => set(value + 1)} disabled={value >= FONT_SIZE.max} aria-label={t('inbox.prefs.bigger')}>
+                    <span className="igr:text-base igr:font-semibold" aria-hidden>
+                        A
+                    </span>
+                </Button>
+            </div>
+        </div>
+    );
+}
+
+/** Así se ve el chat con lo elegido: dos mensajes del cliente seguidos y la respuesta de tu equipo. */
 function ChatPreview() {
     const { t } = useTranslation();
     const prefs = useChatPrefs();
+    const text = messageTextStyle(prefs);
+    const spacing = SPACING_CLASS[prefs.spacing];
     return (
-        <div className={cn('igr:space-y-1.5 igr:rounded-xl igr:border igr:p-3', WALLPAPER_CLASS[prefs.wallpaper])} aria-hidden>
+        <div className={cn('igr:flex igr:flex-col igr:rounded-xl igr:border igr:p-3', spacing.list, WALLPAPER_CLASS[prefs.wallpaper])} aria-hidden>
             <div className="igr:flex">
-                <p className={cn('igr:max-w-[75%] igr:rounded-2xl igr:rounded-bl-md igr:border igr:bg-card igr:px-3 igr:py-1.5 igr:shadow-xs', TEXT_CLASS[prefs.size])}>{t('inbox.prefs.previewIn')}</p>
+                <p style={text} className={cn('igr:max-w-[80%] igr:rounded-2xl igr:rounded-bl-md igr:border igr:bg-card igr:shadow-xs', spacing.bubble)}>
+                    {t('inbox.prefs.previewIn')}
+                </p>
             </div>
-            <div className={cn('igr:flex igr:justify-end', prefs.compact ? 'igr:mt-0.5' : 'igr:mt-1.5')}>
-                <p className={cn('igr:max-w-[75%] igr:rounded-2xl igr:rounded-br-md igr:px-3 igr:py-1.5 igr:shadow-xs', BUBBLE_CLASS[prefs.bubble], TEXT_CLASS[prefs.size])}>{t('inbox.prefs.previewOut')}</p>
+            <div className="igr:flex">
+                <p style={text} className={cn('igr:max-w-[80%] igr:rounded-2xl igr:rounded-bl-md igr:border igr:bg-card igr:shadow-xs', spacing.bubble)}>
+                    {t('inbox.prefs.previewIn2')}
+                </p>
+            </div>
+            <div className={cn('igr:flex igr:justify-end', spacing.author)}>
+                <p style={text} className={cn('igr:max-w-[80%] igr:rounded-2xl igr:rounded-br-md igr:shadow-xs', spacing.bubble, BUBBLE_CLASS[prefs.bubble])}>
+                    {t('inbox.prefs.previewOut')}
+                </p>
             </div>
         </div>
     );

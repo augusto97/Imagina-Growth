@@ -434,20 +434,27 @@ function MaybePersonalBanner({ c }: { c: ConversationDetail }) {
     );
 }
 
-const BAR_TONE: Record<Exclude<AiChatState, 'agent_off'>, { box: string; icon: string; Icon: typeof Bot }> = {
-    handoff: { box: 'igr:border-warning/30 igr:bg-warning/8', icon: 'igr:bg-warning/15 igr:text-warning', Icon: Hand },
-    team: { box: 'igr:border-border igr:bg-muted/50', icon: 'igr:bg-muted igr:text-muted-foreground', Icon: Pause },
-    auto: { box: 'igr:border-primary/20 igr:bg-brand-soft/60', icon: 'igr:bg-primary igr:text-primary-foreground', Icon: Bot },
-    assist: { box: 'igr:border-primary/15 igr:bg-brand-soft/40', icon: 'igr:bg-brand-soft igr:text-primary', Icon: Sparkles },
-    off: { box: 'igr:border-border igr:bg-card', icon: 'igr:bg-muted igr:text-muted-foreground', Icon: BotOff },
+/** Un fragmento como frase: con la primera letra en mayúscula. */
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+const BAR_TONE: Record<Exclude<AiChatState, 'agent_off'>, { strip: string; icon: string; Icon: typeof Bot }> = {
+    handoff: { strip: 'igr:bg-warning/8', icon: 'igr:text-warning', Icon: Hand },
+    team: { strip: 'igr:bg-muted/50', icon: 'igr:text-muted-foreground', Icon: Pause },
+    auto: { strip: 'igr:bg-brand-soft/50', icon: 'igr:text-primary', Icon: Bot },
+    assist: { strip: 'igr:bg-brand-soft/30', icon: 'igr:text-primary', Icon: Sparkles },
+    off: { strip: '', icon: 'igr:text-muted-foreground', Icon: BotOff },
 };
 
+/** Los botones de la barra de la IA: bajos, para que la barra sea una sola línea delgada (0.25.1). */
+const BAR_BUTTON = 'igr:h-7 igr:gap-1 igr:px-2.5 igr:text-xs igr:[&_svg]:size-3.5';
+
 /**
- * Qué hace la IA en este chat, en palabras, con lo que se puede hacer (0.8.0): la IA lo atiende (y si espera a tu
- * equipo, hasta qué hora), te sugiere respuestas, te lo pasó (con el motivo y su resumen), está en pausa porque tu
- * equipo escribe (y cuándo vuelve) o no lo atiende. «Tomar el chat» y «Devolver a la IA» a un clic.
+ * Qué hace la IA en este chat, en una sola línea delgada (0.25.1; antes, un recuadro de dos o tres líneas que en el
+ * celular le quitaba un tercio de la pantalla a los mensajes): el ícono, qué pasa en pocas palabras (en el escritorio,
+ * también el porqué) y la acción que toca —«Tomar», «Devolver a la IA»— con el resto en «Más». Tocar el texto despliega
+ * el detalle: por qué, hasta cuándo, qué agente atiende y el resumen que dejó la IA al pasar el chat.
  */
-function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn: boolean; aiAgents?: InboxAiAgent[] }) {
+export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn: boolean; aiAgents?: InboxAiAgent[] }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const me = useMe().data?.user.id;
@@ -462,12 +469,11 @@ function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn: boole
     const state = aiChatState(c, agentOn);
     const time = (iso: string) => new Date(iso).toLocaleTimeString(workspace.locale, { hour: 'numeric', minute: '2-digit', timeZone: workspace.timezone });
     const busy = undoable.busy || actions.take.isPending;
-    // El resumen que dejó la IA va plegado en una línea: el chat necesita el alto (0.9.0).
-    const [summaryOpen, setSummaryOpen] = useState(false);
+    const [open, setOpen] = useState(false);
 
     if (state === 'agent_off') {
         return (
-            <p className="igr:flex igr:items-center igr:gap-1.5 igr:border-b igr:px-3 igr:py-1.5 igr:text-xs igr:text-muted-foreground igr:md:px-4">
+            <p className="igr:flex igr:min-h-9 igr:items-center igr:gap-1.5 igr:border-b igr:px-3 igr:py-1 igr:text-xs igr:text-muted-foreground igr:md:px-4">
                 <BotOff className="igr:size-3.5" aria-hidden />
                 {t('inbox.aiBar.agentOff')}
                 <Link to={`/w/${workspace.id}/bandeja/agente`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
@@ -477,14 +483,31 @@ function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn: boole
         );
     }
     const tone = BAR_TONE[state];
-    const reason = handoffReasonKey(c.handoff_reason);
-    const subtitle = (() => {
+    const keeps = aiKeepsAfterHandoff(c);
+    const why = t(`inbox.handoff.reasons.${handoffReasonKey(c.handoff_reason)}`, { defaultValue: t('inbox.handoff.reasons.other') });
+    // Lo que se lee en la línea: corto, para que quepa con el botón en un celular.
+    const line = (() => {
         switch (state) {
-            case 'handoff': {
-                const why = t(`inbox.handoff.reasons.${reason}`, { defaultValue: t('inbox.handoff.reasons.other') });
-                // 0.24.1: por una falla suya, la IA sigue respondiendo mientras alguien del equipo lo toma.
-                return aiKeepsAfterHandoff(c) ? `${why}. ${t('inbox.aiBar.handoffKeeps')}` : why;
-            }
+            case 'handoff':
+                return t(keeps ? 'inbox.aiBar.line.handoffKeeps' : 'inbox.aiBar.handoff');
+            case 'team':
+                return c.ai_resume_at ? t('inbox.aiBar.line.teamBack', { time: time(c.ai_resume_at) }) : t('inbox.aiBar.line.teamBackOnClose');
+            case 'auto':
+                if (c.ai_status?.reply_at) return t('inbox.aiBar.line.autoWaits', { time: time(c.ai_status.reply_at) });
+                return t(c.ai_status?.team_hours ? 'inbox.aiBar.line.autoTeamHours' : 'inbox.aiBar.line.auto');
+            case 'assist':
+                return t('inbox.aiBar.line.assist');
+            default:
+                return t('inbox.aiBar.off');
+        }
+    })();
+    // El detalle: el porqué y hasta cuándo, en una frase completa.
+    const detail = (() => {
+        switch (state) {
+            case 'handoff':
+                // 0.24.1: por una falla suya, la IA sigue respondiendo mientras alguien del equipo lo toma. El motivo es un
+                // fragmento («necesita a una persona»): aquí va solo, como frase.
+                return keeps ? `${sentence(why)}. ${t('inbox.aiBar.handoffKeeps')}` : sentence(why);
             case 'team':
                 return c.ai_resume_at ? t('inbox.aiBar.teamBack', { time: time(c.ai_resume_at) }) : t('inbox.aiBar.teamBackOnClose');
             case 'auto':
@@ -496,100 +519,110 @@ function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn: boole
                 return c.ai_hold === 'person' ? t('inbox.aiBar.offPerson') : t('inbox.aiBar.offSettings');
         }
     })();
-    const giveBack = agentOn ? (
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => setMode('auto')} {...keyHint('giveBack')}>
-            <Bot aria-hidden />
-            {t('inbox.aiBar.giveBack')}
-        </Button>
-    ) : null;
-    const takeButton = (
-        <Button size="sm" variant={state === 'handoff' ? 'default' : 'outline'} disabled={busy} onClick={take} {...keyHint('take')}>
-            <Hand aria-hidden />
-            {t('inbox.aiBar.take')}
-        </Button>
+    const summary = state === 'handoff' ? c.handoff_summary : null;
+    const detailsId = `ai-bar-${c.id}`;
+    const showTake = (state === 'handoff' && c.assignee?.id !== me) || state === 'auto';
+    // En el celular, con «Tomar» a la vista, «Devolver a la IA» del traspaso pasa a «Más».
+    const giveBackInMenu = state === 'handoff' && showTake;
+    const twoLabels = (full: string, short: string) => (
+        <>
+            <span className="igr:sm:hidden">{short}</span>
+            <span className="igr:max-sm:hidden">{full}</span>
+        </>
     );
+    const giveBack =
+        agentOn && (state === 'handoff' || state === 'team') ? (
+            <Button
+                size="sm"
+                variant={state === 'team' ? 'soft' : 'ghost'}
+                className={cn(BAR_BUTTON, giveBackInMenu && 'igr:max-sm:hidden')}
+                disabled={busy}
+                onClick={() => setMode('auto')}
+                aria-label={t('inbox.aiBar.giveBack')}
+                {...keyHint('giveBack')}
+            >
+                <Bot aria-hidden />
+                {twoLabels(t('inbox.aiBar.giveBack'), t('inbox.aiBar.giveBackShort'))}
+            </Button>
+        ) : null;
 
     return (
-        <div className="igr:border-b igr:px-3 igr:py-1.5 igr:md:px-4">
-            <div className={cn('igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1.5 igr:rounded-xl igr:border igr:px-3 igr:py-1.5', tone.box)} role="status">
-                <span className={cn('igr:flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg', tone.icon)}>
-                    <tone.Icon className="igr:size-4" aria-hidden />
-                </span>
-                {/* En el celular el texto ocupa la línea y los botones bajan a la siguiente. */}
-                <div className="igr:min-w-0 igr:flex-1 igr:max-sm:basis-[calc(100%-2.5rem)]">
-                    <p className="igr:text-support igr:leading-tight igr:font-medium igr:text-foreground">{t(`inbox.aiBar.${state}`)}</p>
-                    <p className="igr:text-xs igr:text-muted-foreground">{subtitle}</p>
-                    {c.ai_agent ? <AgentSwitch c={c} aiAgents={aiAgents} /> : null}
-                </div>
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-                    {state === 'handoff' ? (
-                        <>
-                            {c.assignee?.id !== me ? takeButton : null}
-                            {giveBack}
-                        </>
-                    ) : null}
-                    {state === 'team' ? giveBack : null}
-                    {state === 'auto' ? takeButton : null}
-                    {state === 'assist' ? (
-                        <Button size="sm" variant="outline" disabled={busy} onClick={() => setMode('auto')}>
-                            <Bot aria-hidden />
-                            {t('inbox.aiBar.letItReply')}
-                        </Button>
-                    ) : null}
-                    {state === 'off' ? (
-                        <Button size="sm" variant="outline" disabled={busy} onClick={() => setMode('auto')}>
-                            <Bot aria-hidden />
-                            {t('inbox.aiBar.turnOnHere')}
-                        </Button>
-                    ) : null}
-                    {state !== 'handoff' && state !== 'team' ? (
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button size="icon" variant="ghost" className="igr:size-8" aria-label={t('inbox.aiBar.more')}>
-                                    <MoreHorizontal aria-hidden />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="igr:w-64">
-                                {(['auto', 'assist', 'off'] as const)
-                                    .filter((m) => m !== c.ai_mode)
-                                    .map((m) => (
-                                        <DropdownMenuItem key={m} onSelect={() => setMode(m)} className="igr:items-start">
-                                            {m === 'auto' ? <Bot className="igr:mt-0.5" aria-hidden /> : m === 'assist' ? <Sparkles className="igr:mt-0.5" aria-hidden /> : <BotOff className="igr:mt-0.5" aria-hidden />}
-                                            <span>
-                                                <span className="igr:block igr:font-medium">{t(`inbox.aiBar.mode.${m}`)}</span>
-                                                <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(`inbox.aiBar.modeHelp.${m}`)}</span>
-                                            </span>
-                                        </DropdownMenuItem>
-                                    ))}
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem asChild>
-                                    <Link to={`/w/${workspace.id}/bandeja/agente`}>
-                                        <Settings2 aria-hidden />
-                                        {t('inbox.ai.configure')}
-                                    </Link>
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    ) : null}
-                </div>
-                <NoReplyNotice c={c} />
-                <ActiveInstructions c={c} />
-                {state === 'handoff' && c.handoff_summary ? (
-                    <button
-                        type="button"
-                        onClick={() => setSummaryOpen((v) => !v)}
-                        aria-expanded={summaryOpen}
-                        className="igr:flex igr:w-full igr:items-start igr:gap-1.5 igr:rounded-lg igr:border igr:border-warning/20 igr:bg-card igr:px-3 igr:py-1.5 igr:text-left igr:text-xs igr:leading-relaxed igr:text-foreground igr:outline-none igr:hover:bg-card/70 igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-                    >
-                        <Bot className="igr:mt-0.5 igr:size-3 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
-                        <span className={cn('igr:min-w-0 igr:flex-1', !summaryOpen && 'igr:truncate')}>
-                            <span className="igr:font-medium igr:text-muted-foreground">{t('inbox.aiBar.summary')}: </span>
-                            {c.handoff_summary}
-                        </span>
-                        <ChevronDown className={cn('igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground igr:transition-transform', summaryOpen && 'igr:rotate-180')} aria-hidden />
-                    </button>
+        <div className={cn('igr:border-b', tone.strip)}>
+            <div className="igr:flex igr:min-h-9 igr:items-center igr:gap-1.5 igr:px-3 igr:py-1 igr:md:px-4" role="status">
+                <tone.Icon className={cn('igr:size-4 igr:shrink-0', tone.icon)} aria-hidden />
+                <button
+                    type="button"
+                    onClick={() => setOpen((v) => !v)}
+                    aria-expanded={open}
+                    aria-controls={detailsId}
+                    className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-1 igr:rounded-md igr:py-1 igr:text-left igr:text-xs igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                >
+                    <span className="igr:min-w-0 igr:truncate">
+                        <span className="igr:font-medium igr:text-foreground">{line}</span>
+                        <span className="igr:text-muted-foreground igr:max-lg:hidden"> · {state === 'handoff' ? why : detail}</span>
+                    </span>
+                    {summary ? <span className="igr:shrink-0 igr:font-medium igr:text-primary igr:max-sm:hidden">{t('inbox.aiBar.seeSummary')}</span> : null}
+                    <ChevronDown className={cn('igr:size-3.5 igr:shrink-0 igr:text-muted-foreground igr:transition-transform', open && 'igr:rotate-180')} aria-hidden />
+                </button>
+                {showTake ? (
+                    <Button size="sm" variant={state === 'handoff' ? 'default' : 'ghost'} className={BAR_BUTTON} disabled={busy} onClick={take} aria-label={t('inbox.aiBar.take')} {...keyHint('take')}>
+                        <Hand aria-hidden />
+                        {twoLabels(t('inbox.aiBar.take'), t('inbox.aiBar.takeShort'))}
+                    </Button>
                 ) : null}
+                {giveBack}
+                {state === 'assist' || state === 'off' ? (
+                    <Button size="sm" variant="soft" className={BAR_BUTTON} disabled={busy} onClick={() => setMode('auto')}>
+                        <Bot aria-hidden />
+                        {t(state === 'assist' ? 'inbox.aiBar.letItReply' : 'inbox.aiBar.turnOnHere')}
+                    </Button>
+                ) : null}
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button size="icon" variant="ghost" className="igr:size-7 igr:shrink-0" aria-label={t('inbox.aiBar.more')}>
+                            <MoreHorizontal aria-hidden />
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="igr:w-64">
+                        {(['auto', 'assist', 'off'] as const)
+                            .filter((m) => m !== state)
+                            .map((m) => (
+                                <DropdownMenuItem
+                                    key={m}
+                                    onSelect={() => setMode(m)}
+                                    className={cn('igr:items-start', m === 'auto' && giveBackInMenu && 'igr:sm:hidden')}
+                                >
+                                    {m === 'auto' ? <Bot className="igr:mt-0.5" aria-hidden /> : m === 'assist' ? <Sparkles className="igr:mt-0.5" aria-hidden /> : <BotOff className="igr:mt-0.5" aria-hidden />}
+                                    <span>
+                                        <span className="igr:block igr:font-medium">{m === 'auto' && (state === 'handoff' || state === 'team') ? t('inbox.aiBar.giveBack') : t(`inbox.aiBar.mode.${m}`)}</span>
+                                        <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(`inbox.aiBar.modeHelp.${m}`)}</span>
+                                    </span>
+                                </DropdownMenuItem>
+                            ))}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem asChild>
+                            <Link to={`/w/${workspace.id}/bandeja/agente`}>
+                                <Settings2 aria-hidden />
+                                {t('inbox.ai.configure')}
+                            </Link>
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
             </div>
+            {open ? (
+                <div id={detailsId} className="igr:space-y-1.5 igr:px-3 igr:pb-2 igr:pl-[2.125rem] igr:text-xs igr:md:pr-4 igr:md:pl-[2.375rem]">
+                    <p className="igr:text-pretty igr:text-muted-foreground">{detail}</p>
+                    {c.ai_agent ? <AgentSwitch c={c} aiAgents={aiAgents} /> : null}
+                    {summary ? (
+                        <p className="igr:rounded-lg igr:bg-card igr:px-2.5 igr:py-1.5 igr:leading-relaxed igr:text-foreground">
+                            <span className="igr:font-medium igr:text-muted-foreground">{t('inbox.aiBar.summary')}: </span>
+                            {summary}
+                        </p>
+                    ) : null}
+                </div>
+            ) : null}
+            <NoReplyNotice c={c} showTake={!showTake} />
+            <ActiveInstructions c={c} />
         </div>
     );
 }

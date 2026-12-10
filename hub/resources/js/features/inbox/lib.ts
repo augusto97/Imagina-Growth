@@ -358,12 +358,22 @@ export function attachmentView(kind: string, mime: string | null): 'image' | 'st
 
 export const WALLPAPERS = ['plain', 'dots', 'grid', 'lines', 'warm'] as const;
 export const BUBBLES = ['brand', 'green', 'blue', 'neutral'] as const;
-export const TEXT_SIZES = ['sm', 'md', 'lg'] as const;
+/** Tamaño de la letra de los mensajes en px (0.25.1: de 12 a 18, de a 1; antes solo tres tamaños). */
+export const FONT_SIZE = { min: 12, max: 18, default: 14 } as const;
+/** Interlineado de los mensajes. */
+export const LINE_HEIGHTS = ['tight', 'normal', 'relaxed'] as const;
+/** Espacio entre un mensaje y el siguiente. */
+export const MESSAGE_SPACINGS = ['compact', 'normal', 'roomy'] as const;
+/** Los tres tamaños de antes (hasta la 0.25.0), para no perder lo que cada quien eligió. */
+const LEGACY_SIZES: Record<string, number> = { sm: 13, md: 14, lg: 16 };
 
 export interface ChatPrefs {
     wallpaper: (typeof WALLPAPERS)[number];
     bubble: (typeof BUBBLES)[number];
-    size: (typeof TEXT_SIZES)[number];
+    /** Tamaño de la letra de los mensajes, en px. */
+    fontSize: number;
+    lineHeight: (typeof LINE_HEIGHTS)[number];
+    spacing: (typeof MESSAGE_SPACINGS)[number];
     /** Enter envía (Shift+Enter, nueva línea); si no, Ctrl/⌘+Enter envía. */
     enterSends: boolean;
     /** Sonido al llegar un mensaje o un chat que la IA pasa a una persona. */
@@ -372,13 +382,30 @@ export interface ChatPrefs {
     desktop: boolean;
     /** El número de chats sin leer en la pestaña del navegador. */
     titleCount: boolean;
-    /** Burbujas más juntas. */
-    compact: boolean;
 }
 
-export const DEFAULT_CHAT_PREFS: ChatPrefs = { wallpaper: 'dots', bubble: 'brand', size: 'md', enterSends: true, sound: true, desktop: true, titleCount: true, compact: false };
+export const DEFAULT_CHAT_PREFS: ChatPrefs = {
+    wallpaper: 'dots',
+    bubble: 'brand',
+    fontSize: FONT_SIZE.default,
+    lineHeight: 'normal',
+    spacing: 'normal',
+    enterSends: true,
+    sound: true,
+    desktop: true,
+    titleCount: true,
+};
 
-/** Las preferencias guardadas, con lo que falte o no valga en su valor de fábrica. */
+/** Un tamaño de letra válido: entero entre el mínimo y el máximo. */
+export function clampFontSize(value: unknown, fallback: number = FONT_SIZE.default): number {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+    return Math.min(FONT_SIZE.max, Math.max(FONT_SIZE.min, Math.round(value)));
+}
+
+/**
+ * Las preferencias guardadas, con lo que falte o no valga en su valor de fábrica. Lo guardado antes de la 0.25.1 se
+ * traduce: `size` (sm, md, lg) a su tamaño en px y `compact` a la separación «Juntos».
+ */
 export function parseChatPrefs(raw: string | null): ChatPrefs {
     let data: Record<string, unknown> = {};
     try {
@@ -390,17 +417,38 @@ export function parseChatPrefs(raw: string | null): ChatPrefs {
     const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => (typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback);
     const bool = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback);
     const d = DEFAULT_CHAT_PREFS;
+    const legacySize = typeof data.size === 'string' ? LEGACY_SIZES[data.size] : undefined;
+    const legacySpacing = data.compact === true ? 'compact' : undefined;
     return {
         wallpaper: pick(data.wallpaper, WALLPAPERS, d.wallpaper),
         bubble: pick(data.bubble, BUBBLES, d.bubble),
-        size: pick(data.size, TEXT_SIZES, d.size),
+        fontSize: clampFontSize(data.fontSize, legacySize ?? d.fontSize),
+        lineHeight: pick(data.lineHeight, LINE_HEIGHTS, d.lineHeight),
+        spacing: pick(data.spacing, MESSAGE_SPACINGS, legacySpacing ?? d.spacing),
         enterSends: bool(data.enterSends, d.enterSends),
         sound: bool(data.sound, d.sound),
         desktop: bool(data.desktop, d.desktop),
         titleCount: bool(data.titleCount, d.titleCount),
-        compact: bool(data.compact, d.compact),
     };
 }
+
+/** Interlineado de cada opción (relativo al tamaño de la letra). */
+export const LINE_HEIGHT_VALUE: Record<ChatPrefs['lineHeight'], number> = { tight: 1.3, normal: 1.45, relaxed: 1.65 };
+
+/** El estilo del texto de una burbuja: tamaño e interlineado elegidos. */
+export function messageTextStyle(prefs: Pick<ChatPrefs, 'fontSize' | 'lineHeight'>): { fontSize: string; lineHeight: number } {
+    return { fontSize: `${clampFontSize(prefs.fontSize)}px`, lineHeight: LINE_HEIGHT_VALUE[prefs.lineHeight] };
+}
+
+/**
+ * Las clases de la separación entre mensajes: el espacio entre burbujas, el aire antes de un mensaje con autor (cambia
+ * quién escribe) y el relleno de la burbuja.
+ */
+export const SPACING_CLASS: Record<ChatPrefs['spacing'], { list: string; author: string; bubble: string }> = {
+    compact: { list: 'igr:gap-0.5', author: 'igr:mt-1', bubble: 'igr:px-3 igr:py-1.5' },
+    normal: { list: 'igr:gap-1.5', author: 'igr:mt-2.5', bubble: 'igr:px-3.5 igr:py-2' },
+    roomy: { list: 'igr:gap-3', author: 'igr:mt-4', bubble: 'igr:px-4 igr:py-2.5' },
+};
 
 /** ¿Esa tecla envía el mensaje? (Enter o Ctrl/⌘+Enter según la preferencia; nunca con Shift ni mientras se compone un acento). */
 export function sendsOnKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; isComposing?: boolean }, enterSends: boolean): boolean {
@@ -436,11 +484,8 @@ export function titleWithCount(title: string, count: number): string {
     return `(${count > 99 ? '99+' : count}) ${base}`;
 }
 
-/** El chat abierto en la ruta (`/w/…/bandeja/cnv_…`), o null. */
-export function conversationInPath(pathname: string): string | null {
-    const match = /\/bandeja\/(cnv_[0-9A-Z]{26})/.exec(pathname);
-    return match?.[1] ?? null;
-}
+/** El chat abierto en la ruta (`/w/…/bandeja/cnv_…`), o null; vive con el menú, que también lo necesita (0.25.1). */
+export { conversationInPath } from '@/components/layout/inboxBadge';
 
 /**
  * El nombre que se muestra, partido en nombre y apellido para editarlo («Ana María Restrepo» → «Ana María», «Restrepo»).

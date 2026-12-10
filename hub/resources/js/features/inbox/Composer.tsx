@@ -261,8 +261,10 @@ export function Composer({
         }
     };
 
+    // Las pestañas en una sola línea, sin cortes (0.25.1): «Solo la ve tu equipo» va en el texto del campo y, en el
+    // escritorio, al final de la línea; ya no se parte en dos ni se pega a las pestañas en el celular.
     const tabs = (
-        <div className="igr:flex igr:items-center igr:gap-1 igr:px-1.5 igr:pt-1.5" role="tablist" aria-label={t('inbox.composer.modeLabel')}>
+        <div className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:overflow-x-auto igr:px-1.5 igr:pt-1.5 igr:scrollbar-none" role="tablist" aria-label={t('inbox.composer.modeLabel')}>
             <ModeTab active={!note} onClick={() => setNote(false)} icon={MessageSquareText} label={t('inbox.composer.reply')} />
             <ModeTab active={note} onClick={() => setNote(true)} icon={StickyNote} label={t('inbox.composer.note')} tone="note" />
             {note && agentOn ? (
@@ -272,25 +274,25 @@ export function Composer({
                     onClick={() => setForAi((v) => !v)}
                     title={t('inbox.instructions.toggleHelp')}
                     className={cn(
-                        'igr:ml-1 igr:inline-flex igr:h-6 igr:items-center igr:gap-1 igr:rounded-full igr:border igr:px-2 igr:text-[11px] igr:font-medium igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                        'igr:ml-0.5 igr:inline-flex igr:h-7 igr:shrink-0 igr:items-center igr:gap-1 igr:rounded-md igr:px-2 igr:text-xs igr:font-medium igr:whitespace-nowrap igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                         forAi
-                            ? 'igr:border-violet-300 igr:bg-violet-100 igr:text-violet-900 igr:dark:border-violet-400/40 igr:dark:bg-violet-400/15 igr:dark:text-violet-100'
-                            : 'igr:border-border igr:text-muted-foreground igr:hover:bg-muted',
+                            ? 'igr:bg-violet-100 igr:text-violet-900 igr:dark:bg-violet-400/15 igr:dark:text-violet-100'
+                            : 'igr:text-muted-foreground igr:hover:bg-muted/60 igr:hover:text-foreground',
                     )}
                 >
-                    <Sparkles className="igr:size-3" aria-hidden />
+                    <Sparkles className="igr:size-3.5" aria-hidden />
                     {t('inbox.instructions.toggle')}
                 </button>
             ) : null}
             {note ? (
                 <span
                     className={cn(
-                        'igr:ml-1 igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:truncate igr:text-[11px]',
-                        instruction ? 'igr:text-violet-700 igr:dark:text-violet-300' : 'igr:text-amber-700 igr:dark:text-amber-300',
+                        'igr:ml-auto igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:pr-1.5 igr:pl-2 igr:text-[11px] igr:max-md:hidden',
+                        instruction ? 'igr:text-violet-700 igr:dark:text-violet-300' : 'igr:text-muted-foreground',
                     )}
                 >
-                    <Lock className="igr:size-3" aria-hidden />
-                    {t(instruction ? 'inbox.instructions.help' : 'inbox.composer.noteHelp')}
+                    <Lock className="igr:size-3 igr:shrink-0" aria-hidden />
+                    <span className="igr:truncate">{t(instruction ? 'inbox.instructions.help' : 'inbox.composer.noteHelp')}</span>
                 </span>
             ) : null}
         </div>
@@ -391,9 +393,10 @@ export function Composer({
                 className={cn(
                     'igr:relative igr:rounded-xl igr:border igr:transition-shadow igr:focus-within:ring-2',
                     instruction
-                        ? 'igr:border-violet-300/70 igr:bg-violet-50/70 igr:focus-within:ring-violet-400/50 igr:dark:border-violet-400/30 igr:dark:bg-violet-400/5'
+                        ? 'igr:border-violet-300/50 igr:bg-violet-50/50 igr:focus-within:ring-violet-400/25 igr:dark:border-violet-400/20 igr:dark:bg-violet-400/[0.04]'
                         : note
-                          ? 'igr:border-amber-300/70 igr:bg-amber-50/70 igr:focus-within:ring-amber-400/50 igr:dark:border-amber-400/30 igr:dark:bg-amber-400/5'
+                          ? // Nota interna: un tinte cálido, sin el borde amarillo grueso de antes (0.25.1).
+                            'igr:border-amber-300/45 igr:bg-amber-50/45 igr:focus-within:ring-amber-400/20 igr:dark:border-amber-300/15 igr:dark:bg-amber-300/[0.04]'
                           : 'igr:border-input igr:bg-background igr:focus-within:ring-ring/60',
                     dragging && 'igr:ring-2 igr:ring-primary',
                 )}
@@ -605,10 +608,10 @@ function ModeTab({ active, onClick, icon: Icon, label, tone }: { active: boolean
             aria-selected={active}
             onClick={onClick}
             className={cn(
-                'igr:inline-flex igr:h-7 igr:items-center igr:gap-1.5 igr:rounded-md igr:px-2.5 igr:text-xs igr:font-medium igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                'igr:inline-flex igr:h-7 igr:shrink-0 igr:items-center igr:gap-1.5 igr:rounded-md igr:px-2.5 igr:text-xs igr:font-medium igr:whitespace-nowrap igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                 active
                     ? tone === 'note'
-                        ? 'igr:bg-amber-100 igr:text-amber-900 igr:dark:bg-amber-400/15 igr:dark:text-amber-100'
+                        ? 'igr:bg-amber-100/80 igr:text-amber-900 igr:dark:bg-amber-300/12 igr:dark:text-amber-100'
                         : 'igr:bg-muted igr:text-foreground'
                     : 'igr:text-muted-foreground igr:hover:bg-muted/60 igr:hover:text-foreground',
             )}

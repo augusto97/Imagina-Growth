@@ -6,13 +6,13 @@ import { inboxQualityFilter } from '@/features/agent/quality';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAgentSettings } from '@/features/agent/api';
 import { PHONE_QUERY, useMedia, XL_QUERY } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/cn';
 import { usePrivateChannel } from '@/lib/realtime';
 import { invalidateConversations, type ListFilters, useConversations, usePresence } from './api';
@@ -154,21 +154,24 @@ export function InboxPage() {
                             </aside>
                         ) : null}
                     </div>
-                    <Dialog open={sheetOpen} onOpenChange={(o) => setPanelFor(o && conversation !== undefined ? conversation : null)}>
-                        <DialogContent
+                    {/* Perfil del contacto por debajo de xl: cajón a todo el alto (0.25.1; antes era un diálogo que en el
+                        celular quedaba corto y en la tableta empezaba a mitad de pantalla). */}
+                    <Sheet open={sheetOpen} onOpenChange={(o) => setPanelFor(o && conversation !== undefined ? conversation : null)}>
+                        <SheetContent
+                            side="right"
                             aria-describedby={undefined}
                             onCloseAutoFocus={(e) => {
                                 e.preventDefault();
                                 panelOpener.current?.focus();
                             }}
-                            className="igr:top-0 igr:right-0 igr:left-auto igr:flex igr:h-dvh igr:w-full igr:max-w-sm igr:translate-x-0 igr:flex-col igr:rounded-none igr:border-y-0 igr:border-r-0 igr:p-0"
+                            className="igr:max-w-sm igr:overflow-hidden igr:max-sm:max-w-none igr:max-sm:rounded-none igr:max-sm:border-l-0"
                         >
-                            <div className="igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:border-b igr:pr-10 igr:pl-4">
-                                <DialogTitle className="igr:text-sm">{t('inbox.panel.title')}</DialogTitle>
+                            <div className="igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:border-b igr:pr-12 igr:pl-4">
+                                <SheetTitle className="igr:text-sm">{t('inbox.panel.title')}</SheetTitle>
                             </div>
-                            <div className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto">{conversation !== undefined ? <ContactPanel id={conversation} /> : null}</div>
-                        </DialogContent>
-                    </Dialog>
+                            <div className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:overscroll-contain">{conversation !== undefined ? <ContactPanel id={conversation} /> : null}</div>
+                        </SheetContent>
+                    </Sheet>
                     {premium.sheet}
                 </TabsContent>
                 <TabsContent value="metricas" className="igr:pb-6 igr:max-md:px-3 igr:md:pt-4">

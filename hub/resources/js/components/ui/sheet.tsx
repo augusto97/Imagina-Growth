@@ -14,8 +14,8 @@ export const SheetTrigger = DialogPrimitive.Trigger;
 export const SheetClose = DialogPrimitive.Close;
 
 const SIDES = {
-    right: 'igr:inset-y-0 igr:right-0 igr:h-dvh igr:w-full igr:max-w-md igr:border-l igr:sm:rounded-l-2xl',
-    left: 'igr:inset-y-0 igr:left-0 igr:h-dvh igr:w-full igr:max-w-sm igr:border-r igr:sm:rounded-r-2xl',
+    right: 'igr:inset-y-0 igr:right-0 igr:h-dvh igr:w-full igr:max-w-md igr:border-l igr:pt-[env(safe-area-inset-top)] igr:sm:rounded-l-2xl',
+    left: 'igr:inset-y-0 igr:left-0 igr:h-dvh igr:w-full igr:max-w-sm igr:border-r igr:pt-[env(safe-area-inset-top)] igr:sm:rounded-r-2xl',
     bottom: 'igr:inset-x-0 igr:bottom-0 igr:max-h-[85dvh] igr:w-full igr:rounded-t-2xl igr:border-t',
 } as const;
 
@@ -35,7 +35,11 @@ export function SheetContent({ side = 'right', className, children, ...props }: 
             >
                 {children}
                 <DialogPrimitive.Close
-                    className="igr:absolute igr:top-3.5 igr:right-3.5 igr:rounded-md igr:p-1.5 igr:text-muted-foreground igr:transition-colors igr:hover:bg-accent igr:hover:text-foreground"
+                    // A los lados el cajón llega detrás de la barra de estado: la X baja con la zona segura.
+                    className={cn(
+                        'igr:absolute igr:right-3.5 igr:rounded-md igr:p-1.5 igr:text-muted-foreground igr:transition-colors igr:hover:bg-accent igr:hover:text-foreground',
+                        side === 'bottom' ? 'igr:top-3.5' : 'igr:top-[calc(0.875rem+env(safe-area-inset-top))]',
+                    )}
                     aria-label={t('common.close')}
                 >
                     <X className="igr:size-4" aria-hidden />

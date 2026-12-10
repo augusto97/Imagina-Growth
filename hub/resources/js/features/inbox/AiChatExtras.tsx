@@ -17,8 +17,11 @@ import { headerCart, noReplyFix, sourcesLine, waitingMinutes } from './understan
  * una sugerencia («Según: …»).
  */
 
-/** El cliente escribió y la IA no respondió (`ai_status.no_reply`): por qué, desde cuándo y qué hacer. */
-export function NoReplyNotice({ c }: { c: ConversationDetail }) {
+/**
+ * El cliente escribió y la IA no respondió (`ai_status.no_reply`): por qué, desde cuándo y qué hacer, en una franja
+ * delgada bajo la barra de la IA (0.25.1). `showTake` en falso cuando la barra ya ofrece «Tomar el chat».
+ */
+export function NoReplyNotice({ c, showTake = true }: { c: ConversationDetail; showTake?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const actions = useConversationActions(workspace.id, c.id);
@@ -26,32 +29,41 @@ export function NoReplyNotice({ c }: { c: ConversationDetail }) {
     if (!noReply) return null;
     const fix = noReplyFix(noReply.reason);
     const minutes = waitingMinutes(noReply.since);
+    const reason = t(`inbox.noReply.reasons.${noReply.reason}`);
     return (
-        <div className="igr:flex igr:w-full igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1.5 igr:rounded-lg igr:border igr:border-warning/30 igr:bg-warning/8 igr:px-3 igr:py-1.5" role="alert">
+        <div className="igr:flex igr:min-h-9 igr:items-center igr:gap-1.5 igr:border-t igr:border-warning/20 igr:bg-warning/8 igr:px-3 igr:py-1 igr:text-xs igr:md:px-4" role="alert">
             <AlertTriangle className="igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden />
-            <div className="igr:min-w-0 igr:flex-1 igr:text-xs">
-                <p className="igr:font-medium igr:text-foreground">
-                    {t('inbox.noReply.title')}
-                    {minutes > 0 ? <span className="igr:font-normal igr:text-muted-foreground"> · {t('inbox.noReply.waiting', { count: minutes })}</span> : null}
+            <div className="igr:min-w-0 igr:flex-1">
+                <p className="igr:truncate">
+                    <span className="igr:font-medium igr:text-foreground">{t('inbox.noReply.title')}</span>
+                    {minutes > 0 ? <span className="igr:text-muted-foreground"> · {t('inbox.noReply.waiting', { count: minutes })}</span> : null}
+                    <span className="igr:text-muted-foreground igr:max-lg:hidden"> · {reason}</span>
                 </p>
-                <p className="igr:text-muted-foreground">{t(`inbox.noReply.reasons.${noReply.reason}`)}</p>
+                <p className="igr:truncate igr:text-muted-foreground igr:lg:hidden" title={reason}>
+                    {reason}
+                </p>
             </div>
-            <div className="igr:flex igr:flex-wrap igr:gap-1.5">
-                <Button size="sm" disabled={actions.take.isPending} onClick={() => actions.take.mutate(undefined, { onError: (e) => toast.error(errorMessage(e, t)) })}>
+            {fix ? (
+                <Button size="sm" variant="ghost" className="igr:h-7 igr:px-2 igr:text-xs" asChild>
+                    <Link to={`/w/${workspace.id}/${fix === 'billing' ? 'facturacion' : 'bandeja/agente'}`}>{t(`inbox.noReply.fix.${fix}`)}</Link>
+                </Button>
+            ) : null}
+            {showTake ? (
+                <Button
+                    size="sm"
+                    className="igr:h-7 igr:gap-1 igr:px-2.5 igr:text-xs igr:[&_svg]:size-3.5"
+                    disabled={actions.take.isPending}
+                    onClick={() => actions.take.mutate(undefined, { onError: (e) => toast.error(errorMessage(e, t)) })}
+                >
                     <Hand aria-hidden />
                     {t('inbox.aiBar.take')}
                 </Button>
-                {fix ? (
-                    <Button size="sm" variant="outline" asChild>
-                        <Link to={`/w/${workspace.id}/${fix === 'billing' ? 'facturacion' : 'bandeja/agente'}`}>{t(`inbox.noReply.fix.${fix}`)}</Link>
-                    </Button>
-                ) : null}
-            </div>
+            ) : null}
         </div>
     );
 }
 
-/** Las instrucciones para la IA que rigen en este chat, cada una con «Quitar». */
+/** Las instrucciones para la IA que rigen en este chat, una por línea delgada con su «Quitar» (0.25.1). */
 export function ActiveInstructions({ c }: { c: ConversationDetail }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -59,11 +71,11 @@ export function ActiveInstructions({ c }: { c: ConversationDetail }) {
     const list = c.ai_instructions ?? [];
     if (list.length === 0) return null;
     return (
-        <ul className="igr:w-full igr:space-y-1" aria-label={t('inbox.instructions.listLabel')}>
+        <ul className="igr:border-t igr:border-violet-300/40 igr:bg-violet-50/60 igr:dark:border-violet-400/20 igr:dark:bg-violet-500/8" aria-label={t('inbox.instructions.listLabel')}>
             {list.map((i) => (
-                <li key={i.id} className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:border-violet-300/50 igr:bg-card igr:px-2.5 igr:py-1.5 igr:text-xs igr:dark:border-violet-400/25">
-                    <Sparkles className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-violet-600 igr:dark:text-violet-300" aria-hidden />
-                    <p className="igr:min-w-0 igr:flex-1 igr:break-words">
+                <li key={i.id} className="igr:flex igr:min-h-8 igr:items-center igr:gap-1.5 igr:px-3 igr:text-xs igr:md:px-4">
+                    <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-violet-600 igr:dark:text-violet-300" aria-hidden />
+                    <p className="igr:min-w-0 igr:flex-1 igr:truncate" title={i.body}>
                         <span className="igr:font-medium igr:text-muted-foreground">{t('inbox.instructions.label')} </span>
                         {i.body}
                     </p>

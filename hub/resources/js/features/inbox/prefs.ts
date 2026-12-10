@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 import { type ChatPrefs, DEFAULT_CHAT_PREFS, parseChatPrefs } from './lib';
 
 /*
- * Cómo se ve y se comporta la bandeja en este navegador (0.9.0): fondo del chat, color de las burbujas, tamaño del texto,
+ * Cómo se ve y se comporta la bandeja en este navegador (0.9.0): fondo del chat, color de las burbujas, tamaño de la letra, interlineado y separación de los mensajes (0.25.1),
  * Enter para enviar, sonido, avisos del sistema y el número en la pestaña. Solo preferencias, nunca datos de clientes.
  */
 
@@ -21,17 +21,21 @@ export const useChatPrefs = create<ChatPrefsState>()(
         }),
         {
             name: 'igr-inbox-prefs',
-            version: 1,
+            // 2 (0.25.1): tamaño de letra en px, interlineado y separación en lugar de `size` y `compact`.
+            version: 2,
             partialize: (s): ChatPrefs => ({
                 wallpaper: s.wallpaper,
                 bubble: s.bubble,
-                size: s.size,
+                fontSize: s.fontSize,
+                lineHeight: s.lineHeight,
+                spacing: s.spacing,
                 enterSends: s.enterSends,
                 sound: s.sound,
                 desktop: s.desktop,
                 titleCount: s.titleCount,
-                compact: s.compact,
             }),
+            // Lo de la versión anterior se traduce en `parseChatPrefs`, igual que en `merge`.
+            migrate: (persisted) => parseChatPrefs(JSON.stringify(persisted ?? {})),
             // Lo guardado pasa por la misma limpieza que un valor nuevo (un valor viejo o roto vuelve al de fábrica).
             merge: (persisted, current) => ({ ...current, ...parseChatPrefs(JSON.stringify(persisted ?? {})) }),
         },

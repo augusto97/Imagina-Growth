@@ -1,4 +1,4 @@
-import { ChevronDown, Minus, Plus, Search } from 'lucide-react';
+import { ChevronDown, Minus, Package, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -112,13 +112,14 @@ export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="igr:max-w-lg">
-                <DialogHeader>
+            {/* En columna: la lista es lo único que se desplaza y el total y los botones quedan a la vista (0.25.1). */}
+            <DialogContent className="igr:flex igr:max-w-lg igr:flex-col igr:gap-3 igr:max-sm:p-4">
+                <DialogHeader className="igr:mb-0">
                     <DialogTitle>{t('inbox.product.title')}</DialogTitle>
                     <DialogDescription>{t('inbox.product.description')}</DialogDescription>
                 </DialogHeader>
-                <div className="igr:relative">
-                    <Search className="igr:pointer-events-none igr:absolute igr:left-2 igr:top-2 igr:size-4 igr:text-muted-foreground" aria-hidden />
+                <div className="igr:relative igr:shrink-0">
+                    <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2.5 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
                     <Input
                         className="igr:pl-8"
                         placeholder={t('inbox.product.search')}
@@ -127,60 +128,59 @@ export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId
                         onChange={(e) => setSearch(e.target.value)}
                     />
                 </div>
-                <ul className="igr:max-h-72 igr:space-y-1 igr:overflow-y-auto" aria-label={t('inbox.product.results')}>
+                <ul className="igr:-mx-1 igr:min-h-24 igr:flex-1 igr:space-y-1.5 igr:overflow-y-auto igr:px-1 igr:sm:max-h-80" aria-label={t('inbox.product.results')}>
                     {(products.data?.data ?? []).map((p) => (
-                        <li key={p.id} className={cn('igr:rounded-md igr:border igr:p-2', !p.in_stock && 'igr:bg-muted/40')}>
-                            <div className="igr:flex igr:items-center igr:gap-2">
-                                {p.image ? (
-                                    <img src={p.image} alt="" className="igr:size-10 igr:rounded igr:object-cover" loading="lazy" />
-                                ) : (
-                                    <div className="igr:size-10 igr:rounded igr:bg-muted" aria-hidden />
-                                )}
-                                <div className="igr:min-w-0 igr:flex-1">
-                                    <p className="igr:truncate igr:text-[13px] igr:font-medium">{p.name}</p>
-                                    <p className="igr:text-xs igr:text-muted-foreground">
+                        <li key={p.id} className={cn('igr:rounded-xl igr:bg-muted/50 igr:p-2', !p.in_stock && 'igr:opacity-80')}>
+                            {/* En el celular el nombre ocupa su línea (hasta dos) y los botones bajan a la siguiente. */}
+                            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2.5 igr:gap-y-1.5">
+                                <ProductThumb src={p.image} />
+                                <div className="igr:min-w-0 igr:flex-1 igr:basis-[calc(100%-3.25rem)] igr:sm:basis-0">
+                                    <p className="igr:line-clamp-2 igr:text-[13px] igr:leading-snug igr:font-medium" title={p.name}>
+                                        {p.name}
+                                    </p>
+                                    <p className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground igr:tabular-nums">
                                         {p.price !== null ? formatMoney(p.price, p.currency ?? workspace.currency, workspace.locale) : '—'}
-                                        {!p.in_stock ? (
-                                            <Badge variant="warning" className="igr:ml-1.5">
-                                                {t('inbox.product.outOfStock')}
-                                            </Badge>
-                                        ) : null}
+                                        {!p.in_stock ? <Badge variant="warning">{t('inbox.product.outOfStock')}</Badge> : null}
                                     </p>
                                 </div>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    loading={busy}
-                                    onClick={() =>
-                                        onSend({
-                                            type: 'product',
-                                            product_id: p.id,
-                                        })
-                                    }
-                                >
-                                    {t('inbox.product.sendCard')}
-                                </Button>
-                                {p.variable ? (
+                                <div className="igr:flex igr:items-center igr:gap-1 igr:max-sm:w-full igr:max-sm:justify-end igr:max-sm:pl-[3.25rem]">
                                     <Button
                                         size="sm"
-                                        variant={choosing === p.id ? 'secondary' : 'ghost'}
-                                        aria-expanded={choosing === p.id}
-                                        onClick={() => setChoosing((x) => (x === p.id ? null : p.id))}
-                                        disabled={!p.in_stock}
-                                        title={!p.in_stock ? t('inbox.product.outOfStockHelp') : undefined}
+                                        variant="ghost"
+                                        className="igr:h-8 igr:px-2.5 igr:text-xs igr:max-sm:mr-auto igr:max-sm:-ml-2.5"
+                                        loading={busy}
+                                        onClick={() =>
+                                            onSend({
+                                                type: 'product',
+                                                product_id: p.id,
+                                            })
+                                        }
                                     >
-                                        {productQty(cart, p.id) > 0 ? t('inbox.product.optionsCount', { count: productQty(cart, p.id) }) : t('inbox.product.chooseOption')}
-                                        <ChevronDown aria-hidden className={cn('igr:transition-transform', choosing === p.id && 'igr:rotate-180')} />
+                                        {t('inbox.product.sendCard')}
                                     </Button>
-                                ) : (
-                                    <QtyControls
-                                        name={p.name}
-                                        qty={cart[lineKey(p.id)]?.qty ?? 0}
-                                        onLess={() => add(p, null, -1)}
-                                        onMore={() => add(p, null, 1)}
-                                        canAdd={p.in_stock}
-                                    />
-                                )}
+                                    {p.variable ? (
+                                        <Button
+                                            size="sm"
+                                            variant={choosing === p.id ? 'secondary' : 'soft'}
+                                            className="igr:h-8 igr:px-2.5 igr:text-xs"
+                                            aria-expanded={choosing === p.id}
+                                            onClick={() => setChoosing((x) => (x === p.id ? null : p.id))}
+                                            disabled={!p.in_stock}
+                                            title={!p.in_stock ? t('inbox.product.outOfStockHelp') : undefined}
+                                        >
+                                            {productQty(cart, p.id) > 0 ? t('inbox.product.optionsCount', { count: productQty(cart, p.id) }) : t('inbox.product.chooseOption')}
+                                            <ChevronDown aria-hidden className={cn('igr:transition-transform', choosing === p.id && 'igr:rotate-180')} />
+                                        </Button>
+                                    ) : (
+                                        <QtyControls
+                                            name={p.name}
+                                            qty={cart[lineKey(p.id)]?.qty ?? 0}
+                                            onLess={() => add(p, null, -1)}
+                                            onMore={() => add(p, null, 1)}
+                                            canAdd={p.in_stock}
+                                        />
+                                    )}
+                                </div>
                             </div>
                             {p.variable && choosing === p.id ? (
                                 <ProductOptions conversationId={conversationId} product={p} cart={cart} onChange={(option, delta) => add(p, option, delta)} />
@@ -191,14 +191,14 @@ export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId
                         <li className="igr:p-3 igr:text-center igr:text-xs igr:text-muted-foreground">{t('inbox.product.none')}</li>
                     ) : null}
                 </ul>
-                <p className="igr:text-xs igr:text-muted-foreground">
+                <p className="igr:shrink-0 igr:text-xs igr:text-muted-foreground">
                     {lines.length === 0
                         ? t('inbox.product.cartEmpty')
                         : t('inbox.product.cartCount', {
                               count: lines.reduce((n, l) => n + l.qty, 0),
                           })}
                 </p>
-                <DialogFooter>
+                <DialogFooter className="igr:mt-0 igr:shrink-0">
                     <Button variant="outline" disabled={lines.length === 0} loading={busy} onClick={() => onSend({ type: 'payment_link', items: payload })}>
                         {t('inbox.product.sendPayment')}
                     </Button>
@@ -211,18 +211,35 @@ export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId
     );
 }
 
+/**
+ * La foto del producto, o un paquete si no hay o no carga (0.25.1): la URL viene de la tienda y puede estar vencida,
+ * bloquear el enlace desde otro dominio o ser http.
+ */
+export function ProductThumb({ src }: { src: string | null | undefined }) {
+    const [failed, setFailed] = useState<string | null>(null);
+    if (!src || failed === src) {
+        return (
+            <span className="igr:flex igr:size-10 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-card igr:text-muted-foreground" aria-hidden>
+                <Package className="igr:size-4.5" />
+            </span>
+        );
+    }
+    return <img src={src} alt="" className="igr:size-10 igr:shrink-0 igr:rounded-lg igr:bg-card igr:object-cover" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(src)} />;
+}
+
 /** Quitar y agregar unidades de una línea del carrito. */
 function QtyControls({ name, qty, onLess, onMore, canAdd }: { name: string; qty: number; onLess: () => void; onMore: () => void; canAdd: boolean }) {
     const { t } = useTranslation();
     return (
-        <div className="igr:flex igr:items-center igr:gap-1">
-            <Button size="icon" variant="ghost" aria-label={t('inbox.product.less', { name })} onClick={onLess} disabled={qty === 0}>
+        <div className="igr:flex igr:items-center igr:gap-0.5 igr:rounded-lg igr:bg-card igr:p-0.5 igr:shadow-xs">
+            <Button size="icon" variant="ghost" className="igr:size-7" aria-label={t('inbox.product.less', { name })} onClick={onLess} disabled={qty === 0}>
                 <Minus aria-hidden />
             </Button>
-            <span className="igr:w-4 igr:text-center igr:text-xs igr:tabular-nums">{qty}</span>
+            <span className="igr:w-5 igr:text-center igr:text-xs igr:font-medium igr:tabular-nums">{qty}</span>
             <Button
                 size="icon"
                 variant="ghost"
+                className="igr:size-7"
                 aria-label={t('inbox.product.more', { name })}
                 onClick={onMore}
                 disabled={!canAdd}
@@ -260,7 +277,7 @@ function ProductOptions({
             ) : null}
             {options.isSuccess && list.length === 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.product.noOptions')}</p> : null}
             {list.map((o) => (
-                <div key={o.id} className="igr:flex igr:items-center igr:gap-2 igr:pl-12">
+                <div key={o.id} className="igr:flex igr:items-center igr:gap-2 igr:sm:pl-[3.25rem]">
                     <div className="igr:min-w-0 igr:flex-1">
                         <p className="igr:truncate igr:text-xs igr:font-medium">{o.label}</p>
                         <p className="igr:text-xs igr:text-muted-foreground">

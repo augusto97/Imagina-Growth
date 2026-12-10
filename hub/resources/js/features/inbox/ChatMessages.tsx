@@ -14,8 +14,8 @@ import { toast } from '@/stores/toast';
 import { agentNames, inboxAgentOptions } from './aiAgents';
 import { attachmentUrl, useConversationActions } from './api';
 import { LONG_PRESS_ATTR, useLongPress } from './gestures';
-import { attachmentView, dayKey, emptyBubbleLabel, eventLine, formatBytes, mapsUrl, timeline, waMeUrl } from './lib';
-import { BUBBLE_CLASS, TEXT_CLASS, WALLPAPER_CLASS } from './PrefsDialog';
+import { attachmentView, dayKey, emptyBubbleLabel, eventLine, formatBytes, mapsUrl, messageTextStyle, SPACING_CLASS, timeline, waMeUrl } from './lib';
+import { BUBBLE_CLASS, WALLPAPER_CLASS } from './PrefsDialog';
 import { useChatPrefs } from './prefs';
 import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, InboxAiAgent, MediaProblem, SharedContact, SharedLocation } from './types';
 import { MediaUnderstood, SellBadge } from './Understanding';
@@ -103,7 +103,7 @@ export function ChatMessages({
             {...longPress}
         >
             {c.messages.length === 0 ? <p className="igr:py-8 igr:text-center igr:text-xs igr:text-muted-foreground">{t('inbox.chat.noMessages')}</p> : null}
-            <div ref={content} className={cn('igr:mx-auto igr:flex igr:max-w-3xl igr:flex-col', prefs.compact ? 'igr:gap-0.5' : 'igr:gap-1')}>
+            <div ref={content} className={cn('igr:mx-auto igr:flex igr:max-w-3xl igr:flex-col', SPACING_CLASS[prefs.spacing].list)}>
                 {items.map((item, i) => {
                     const day = dayKey(item.at || null, workspace.timezone);
                     const newDay = day !== '' && day !== dayKey(items[i - 1]?.at ?? null, workspace.timezone);
@@ -146,16 +146,17 @@ export function ChatMessages({
                                 className={cn(
                                     'igr:group igr:flex igr:items-center igr:gap-1',
                                     m.direction === 'out' ? 'igr:justify-end' : 'igr:justify-start',
-                                    showAuthor && !prefs.compact && 'igr:mt-2',
+                                    showAuthor && SPACING_CLASS[prefs.spacing].author,
                                     m.reaction && 'igr:mb-3',
                                 )}
                             >
                                 <div
                                     {...(onSuggest && m.direction === 'in' ? { [LONG_PRESS_ATTR]: m.id } : {})}
+                                    // Tamaño e interlineado elegidos en «Apariencia del chat» (0.25.1).
+                                    style={messageTextStyle(prefs)}
                                     className={cn(
                                         'igr:relative igr:max-w-[85%] igr:rounded-2xl igr:shadow-xs igr:sm:max-w-[72%]',
-                                        media ? 'igr:p-1.5' : 'igr:px-3.5 igr:py-2',
-                                        TEXT_CLASS[prefs.size],
+                                        media ? 'igr:p-1.5' : SPACING_CLASS[prefs.spacing].bubble,
                                         m.direction === 'in' && 'igr:rounded-bl-md igr:border igr:bg-card',
                                         m.direction === 'out' && !ai && cn('igr:rounded-br-md', BUBBLE_CLASS[prefs.bubble]),
                                         ai && 'igr:rounded-br-md igr:border igr:border-violet-200 igr:bg-violet-50 igr:text-foreground igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10',
@@ -466,10 +467,11 @@ function FailedAttachment({ label, id, problem, conversationId }: { label: strin
 /** Una nota interna entre los mensajes: solo la ve el equipo (el cliente nunca). */
 function NoteBubble({ n, time }: { n: ConversationNote; time: string }) {
     const { t } = useTranslation();
+    const text = messageTextStyle(useChatPrefs());
     if (n.for_ai) return <InstructionBubble n={n} time={time} />;
     return (
         <div className="igr:my-1 igr:flex igr:justify-center">
-            <div className="igr:w-full igr:max-w-[85%] igr:rounded-xl igr:border igr:border-amber-300/60 igr:bg-amber-50 igr:px-3.5 igr:py-2 igr:text-[13px] igr:leading-5 igr:text-amber-950 igr:shadow-xs igr:sm:max-w-[72%] igr:dark:border-amber-400/25 igr:dark:bg-amber-400/10 igr:dark:text-amber-50">
+            <div style={text} className="igr:w-full igr:max-w-[85%] igr:rounded-xl igr:border igr:border-amber-300/60 igr:bg-amber-50 igr:px-3.5 igr:py-2 igr:text-amber-950 igr:shadow-xs igr:sm:max-w-[72%] igr:dark:border-amber-400/25 igr:dark:bg-amber-400/10 igr:dark:text-amber-50">
                 <p className="igr:mb-0.5 igr:flex igr:items-center igr:gap-1 igr:text-[11px] igr:font-medium igr:text-amber-800 igr:dark:text-amber-200">
                     {n.by_ai ? <Bot className="igr:size-3" aria-hidden /> : <StickyNote className="igr:size-3" aria-hidden />}
                     {n.by_ai ? t('inbox.notes.byAi') : (n.author ?? t('inbox.notes.team'))}
@@ -488,11 +490,13 @@ function NoteBubble({ n, time }: { n: ConversationNote; time: string }) {
 /** Una instrucción para la IA en este chat (0.16.0): quién la dejó y si sigue rigiendo o ya no (la quitaron o se cerró el chat). */
 function InstructionBubble({ n, time }: { n: ConversationNote; time: string }) {
     const { t } = useTranslation();
+    const text = messageTextStyle(useChatPrefs());
     return (
         <div className="igr:my-1 igr:flex igr:justify-center">
             <div
+                style={text}
                 className={cn(
-                    'igr:w-full igr:max-w-[85%] igr:rounded-xl igr:border igr:px-3.5 igr:py-2 igr:text-[13px] igr:leading-5 igr:shadow-xs igr:sm:max-w-[72%]',
+                    'igr:w-full igr:max-w-[85%] igr:rounded-xl igr:border igr:px-3.5 igr:py-2 igr:shadow-xs igr:sm:max-w-[72%]',
                     n.active
                         ? 'igr:border-violet-300/70 igr:bg-violet-50 igr:text-violet-950 igr:dark:border-violet-400/30 igr:dark:bg-violet-400/10 igr:dark:text-violet-50'
                         : 'igr:border-dashed igr:border-border igr:bg-card/80 igr:text-muted-foreground',

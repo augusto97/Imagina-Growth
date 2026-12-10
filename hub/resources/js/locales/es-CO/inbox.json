@@ -510,11 +510,14 @@
             "offPerson": "Alguien del equipo la apagó en este chat.",
             "offSettings": "Así lo dicen los ajustes del agente (por ejemplo, solo atiende contactos nuevos).",
             "giveBack": "Devolver a la IA",
+            "giveBackShort": "Devolver",
             "take": "Tomar el chat",
+            "takeShort": "Tomar",
             "letItReply": "Que responda sola",
             "turnOnHere": "Que la IA lo atienda",
             "more": "Más opciones de la IA en este chat",
             "summary": "Resumen de la IA para tu equipo",
+            "seeSummary": "Ver resumen",
             "mode": {
                 "auto": "Que responda sola",
                 "assist": "Solo sugerir respuestas",
@@ -524,6 +527,15 @@
                 "auto": "Contesta por ti y te pasa el chat cuando haga falta.",
                 "assist": "Te propone cada respuesta; tú decides si la envías.",
                 "off": "Respondes tú. Queda así en este chat hasta que la vuelvas a prender."
+            },
+            "line": {
+                "handoffKeeps": "La IA pidió ayuda y sigue respondiendo",
+                "teamBack": "IA en pausa · vuelve {{time}}",
+                "teamBackOnClose": "IA en pausa hasta que cierres el chat",
+                "auto": "La IA atiende este chat",
+                "autoWaits": "La IA responde a las {{time}} si nadie lo hace",
+                "autoTeamHours": "Atiende tu equipo; la IA, fuera de horario",
+                "assist": "La IA te sugiere respuestas"
             }
         },
         "timeline": {
@@ -641,19 +653,28 @@
                 "blue": "Azul",
                 "neutral": "Blanco"
             },
-            "size": "Tamaño del texto",
-            "sizes": {
-                "sm": "Pequeño",
-                "md": "Normal",
-                "lg": "Grande"
+            "fontSize": "Tamaño de la letra",
+            "fontSizeValue": "{{size}} px",
+            "smaller": "Letra más pequeña",
+            "bigger": "Letra más grande",
+            "lineHeight": "Interlineado",
+            "lineHeights": {
+                "tight": "Compacto",
+                "normal": "Normal",
+                "relaxed": "Amplio"
             },
-            "compact": "Mensajes más juntos",
-            "compactHelp": "Caben más mensajes en la pantalla.",
+            "spacing": "Espacio entre mensajes",
+            "spacings": {
+                "compact": "Juntos",
+                "normal": "Normal",
+                "roomy": "Separados"
+            },
             "enterSends": "Enter envía el mensaje",
             "enterSendsOn": "Enter envía; Shift+Enter hace una línea nueva.",
             "enterSendsOff": "Enter hace una línea nueva; Ctrl+Enter (⌘+Enter en Mac) envía.",
             "reset": "Volver a como venía",
             "previewIn": "Hola, ¿tienen disponible la talla M?",
+            "previewIn2": "Es para un regalo 🎁",
             "previewOut": "¡Sí! Te la separo. ¿A qué dirección te la enviamos?"
         },
         "shared": {
