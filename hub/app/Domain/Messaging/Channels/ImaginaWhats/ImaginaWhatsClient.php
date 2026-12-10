@@ -59,9 +59,11 @@ final class ImaginaWhatsClient
      *
      * @return array<string, mixed>
      */
-    public function sendText(int $waAccountId, string $to, string $body, string $reference, string $idempotencyKey): array
+    public function sendText(int $waAccountId, string $to, string $body, string $reference, string $idempotencyKey, ?int $replyTo = null): array
     {
-        return $this->data('POST', '/messages/whatsapp', ['type' => 'text', 'to' => $to, 'body' => $body, 'wa_account_id' => $waAccountId, 'reference' => $reference], $idempotencyKey);
+        return $this->data('POST', '/messages/whatsapp', array_filter([
+            'type' => 'text', 'to' => $to, 'body' => $body, 'wa_account_id' => $waAccountId, 'reference' => $reference, 'reply_to_message_id' => $replyTo,
+        ], fn ($v) => $v !== null), $idempotencyKey);
     }
 
     /**
@@ -69,10 +71,11 @@ final class ImaginaWhatsClient
      *
      * @return array<string, mixed>
      */
-    public function sendMedia(int $waAccountId, string $to, string $url, ?string $caption, string $reference, string $idempotencyKey): array
+    public function sendMedia(int $waAccountId, string $to, string $url, ?string $caption, string $reference, string $idempotencyKey, ?int $replyTo = null): array
     {
         return $this->data('POST', '/messages/whatsapp', array_filter([
             'type' => 'media', 'to' => $to, 'media_url' => $url, 'body' => $caption, 'wa_account_id' => $waAccountId, 'reference' => $reference,
+            'reply_to_message_id' => $replyTo,
         ], fn ($v) => $v !== null && $v !== ''), $idempotencyKey);
     }
 

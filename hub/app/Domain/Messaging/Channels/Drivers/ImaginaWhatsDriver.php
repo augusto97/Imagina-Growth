@@ -60,9 +60,11 @@ final class ImaginaWhatsDriver implements ChannelDriver
         try {
             // Con archivo (el encabezado de una plantilla compuesta): un solo mensaje con el texto como pie (Imagina Whats no
             // acepta pie en un audio; las plantillas de Meta tampoco llevan audio en el encabezado).
+            // «Responder a este mensaje» (0.27.0): Imagina Whats cita por su ID numérico del mensaje.
+            $replyTo = $message->replyTo !== null && ctype_digit($message->replyTo) ? (int) $message->replyTo : null;
             $data = $message->media !== null
-                ? $client->sendMedia((int) $number, $message->to, $message->media['url'], $message->media['type'] === 'audio' ? null : mb_substr($body, 0, 4096), $message->messageId, 'igr-'.$message->messageId)
-                : $client->sendText((int) $number, $message->to, mb_substr($body, 0, 4096), $message->messageId, 'igr-'.$message->messageId);
+                ? $client->sendMedia((int) $number, $message->to, $message->media['url'], $message->media['type'] === 'audio' ? null : mb_substr($body, 0, 4096), $message->messageId, 'igr-'.$message->messageId, $replyTo)
+                : $client->sendText((int) $number, $message->to, mb_substr($body, 0, 4096), $message->messageId, 'igr-'.$message->messageId, $replyTo);
         } catch (ImaginaWhatsError $e) {
             $until = self::blockedUntil($e);
             if ($until !== null) {
@@ -158,7 +160,7 @@ final class ImaginaWhatsDriver implements ChannelDriver
         return new ChannelCapabilities(
             official: false, marketing: false, templates: false, freeText: true, buttons: false, lists: false,
             templateButtons: false, templateMediaHeader: false, media: ['image', 'video', 'document', 'audio'], location: false,
-            contactCard: false, reactions: false, window24h: false, maxText: 4096, ratePerSecond: 1,
+            contactCard: false, reactions: false, window24h: false, maxText: 4096, ratePerSecond: 1, replies: true,
         );
     }
 

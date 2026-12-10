@@ -60,3 +60,39 @@ export function useComposerText(conversation: string, handler: (text: string) =>
         };
     }, [conversation]);
 }
+
+/*
+ * «Responder a este mensaje» (0.27.0): la burbuja le pasa al editor el mensaje que se cita; el editor lo muestra arriba
+ * del texto y lo manda como `reply_to`.
+ */
+export interface ComposerQuote {
+    id: string;
+    direction: 'in' | 'out';
+    text: string | null;
+    type: string;
+}
+
+const quoteListeners = new Map<string, (quote: ComposerQuote) => void>();
+
+/** Cita ese mensaje en el editor de ese chat. false si no hay editor montado (p. ej. con la ventana cerrada). */
+export function sendQuoteToComposer(conversation: string, quote: ComposerQuote): boolean {
+    const listener = quoteListeners.get(conversation);
+    if (!listener) return false;
+    listener(quote);
+    return true;
+}
+
+/** El editor recibe las citas mientras está montado. */
+export function useComposerQuoteListener(conversation: string, handler: (quote: ComposerQuote) => void): void {
+    const ref = useRef(handler);
+    useEffect(() => {
+        ref.current = handler;
+    });
+    useEffect(() => {
+        const listener = (quote: ComposerQuote) => ref.current(quote);
+        quoteListeners.set(conversation, listener);
+        return () => {
+            if (quoteListeners.get(conversation) === listener) quoteListeners.delete(conversation);
+        };
+    }, [conversation]);
+}

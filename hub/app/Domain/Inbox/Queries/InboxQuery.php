@@ -36,6 +36,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\WebChat\WebChatPresence;
+use App\Domain\Messaging\WebChat\WebChatRich;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -215,7 +216,7 @@ final class InboxQuery
             // Meta, la plantilla sale como texto (ChannelCapabilities).
             'account' => $account === null || $caps === null ? null : [
                 'name' => (string) $account->display_name, 'provider' => (string) $account->provider, 'official' => $caps->official,
-                'templates' => $caps->templates, 'buttons' => $caps->buttons, 'media' => $caps->media !== [], 'media_types' => $caps->media, 'options_as' => $caps->optionsAs(),
+                'templates' => $caps->templates, 'buttons' => $caps->buttons, 'media' => $caps->media !== [], 'media_types' => $caps->media, 'options_as' => $caps->optionsAs(), 'replies' => $caps->replies,
             ],
             'messages' => $this->messageRows($c, $page['messages']),
             'has_more' => $page['has_more'],
@@ -295,8 +296,11 @@ final class InboxQuery
         $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->get()->groupBy('message_id');
         // Enlaces para comprar o pagar que salieron por el chat (0.16.0): enviado, abierto o pagado.
         $sells = SellStatus::forMessages($messages);
+        // Lo que ve el cliente (0.27.0): tarjetas de producto, carrito o pago (las mismas del chat de la web) y la cita.
+        $cards = WebChatRich::cards($c->workspace_id, $messages);
+        $quotes = $this->quotes($c, $messages);
 
-        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells): array {
+        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes): array {
             $payload = (array) $m->payload;
             $author = $authors[$m->publicId()] ?? null;
             // Coexistencia: lo que el negocio escribió en la app del celular (en el momento o en el historial copiado).
@@ -327,6 +331,8 @@ final class InboxQuery
                 'transcript' => self::understood($payload['transcript'] ?? null, ['text', 'language', 'duration', 'provider']),
                 'vision' => self::understood($payload['vision'] ?? null, ['kind', 'description', 'receipt']),
                 'sell' => $sells[$m->id] ?? null,
+                'cards' => $cards[$m->id] ?? [],
+                'quoted' => $quotes[$m->id] ?? null,
                 // El archivo se ve en el chat por `GET inbox/attachments/{id}` cuando ya está guardado (`ready`, 0.9.0).
                 'attachments' => ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
                     'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
@@ -346,6 +352,67 @@ final class InboxQuery
                 'read_at' => $m->getAttribute('read_at')?->toIso8601String(),
             ];
         })->all());
+    }
+
+    /**
+     * El mensaje citado de cada burbuja (0.27.0), en lote: el saliente guarda el `msg_…` que se citó (`payload.reply_to`)
+     * y el entrante el ID del proveedor (`payload.context_id`, `InboundHandler`), que se busca en la misma cuenta. Si no
+     * está (anterior a la copia, borrado), la cita va sin texto y la burbuja dice «Responde a un mensaje anterior».
+     *
+     * @param  Collection<int, Message>  $messages
+     * @return array<string, array{id: string|null, direction: string|null, type: string|null, text: string|null}>
+     */
+    private function quotes(Conversation $c, $messages): array
+    {
+        $wanted = [];
+        foreach ($messages as $m) {
+            $payload = (array) $m->payload;
+            if ($m->direction === 'in' && ($payload['type'] ?? null) === 'reaction') {
+                continue;
+            }
+            $own = is_string($payload['reply_to'] ?? null) ? PrefixedId::decode(Message::ID_PREFIX, $payload['reply_to']) : null;
+            $provider = is_string($payload['context_id'] ?? null) && $payload['context_id'] !== '' ? $payload['context_id'] : null;
+            // Un botón tocado también trae `context_id` (el mensaje de las opciones): eso no es una cita.
+            if ($own === null && ($provider === null || ! empty($payload['button_payload']) || ! empty($payload['option_reply']))) {
+                continue;
+            }
+            $wanted[$m->id] = [$own, $provider];
+        }
+        if ($wanted === []) {
+            return [];
+        }
+        $own = array_values(array_filter(array_column($wanted, 0)));
+        $provider = array_values(array_filter(array_column($wanted, 1)));
+        $found = collect();
+        if ($own !== []) {
+            $found = $found->merge(Message::query()->where('conversation_id', $c->id)->whereIn('id', $own)->get(['id', 'direction', 'payload', 'provider_message_id']));
+        }
+        if ($provider !== [] && $c->channel_account_id !== null) {
+            $found = $found->merge(Message::query()->where('channel_account_id', $c->channel_account_id)->whereIn('provider_message_id', $provider)
+                ->where('contact_id', $c->contact_id)->get(['id', 'direction', 'payload', 'provider_message_id']));
+        }
+        $byId = $found->keyBy('id');
+        $byProvider = $found->filter(fn (Message $q) => $q->provider_message_id !== null)->keyBy('provider_message_id');
+
+        $out = [];
+        foreach ($wanted as $messageId => [$ownId, $providerId]) {
+            $q = ($ownId !== null ? $byId->get($ownId) : null) ?? ($providerId !== null ? $byProvider->get($providerId) : null);
+            if ($q === null) {
+                $out[$messageId] = ['id' => null, 'direction' => null, 'type' => null, 'text' => null];
+
+                continue;
+            }
+            $qp = (array) $q->payload;
+            $text = is_string($qp['text'] ?? null) ? trim($qp['text']) : '';
+            $out[$messageId] = [
+                'id' => $q->publicId(),
+                'direction' => $q->direction,
+                'type' => (string) ($qp['type'] ?? (is_array($qp['wa'] ?? null) ? 'template' : 'text')),
+                'text' => $text === '' ? null : mb_substr($text, 0, 280),
+            ];
+        }
+
+        return $out;
     }
 
     /**

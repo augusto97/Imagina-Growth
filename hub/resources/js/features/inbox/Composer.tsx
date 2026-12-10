@@ -15,6 +15,7 @@ import { SuggestionSources } from './AiChatExtras';
 import { useComposerReview } from './AiReview';
 import { isReviewSuggestion } from './aiReview';
 import { useConversationActions, useInboxTemplates, useQuickReplies } from './api';
+import { QuoteBar, useComposerQuote } from './Bubble';
 import { startSendPerf, useComposerPremium } from './ChatPremium';
 import { signalTyping } from './chatPresence';
 import { EMOJI_GROUPS, insertAt } from './emoji';
@@ -36,6 +37,7 @@ import {
 import { useChatPrefs } from './prefs';
 import { ImproveMenu, TypingNotice } from './Premium';
 import { CouponDialog, ProductDialog, TemplateDialog } from './SellDialogs';
+import { sendsPhotos } from './sellPhotos';
 import type { AiSuggestion, ConversationDetail, InboxUpload, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
 
@@ -98,6 +100,11 @@ export function Composer({
     const [dragging, setDragging] = useState(false);
     const textRef = useRef<HTMLTextAreaElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
+    // «Responder a este mensaje» (0.27.0): la cita llega de la burbuja y sale con el siguiente texto o archivo.
+    const quote = useComposerQuote(c.id, () => {
+        setNote(false);
+        window.requestAnimationFrame(() => textRef.current?.focus());
+    });
     // La sugerencia de la IA que se descartó (por su id): no vuelve a aparecer para ese mensaje.
     const [dismissed, setDismissed] = useState<string | null>(null);
     const suggestion = picked ?? (c.ai_suggestion && c.ai_suggestion.id !== dismissed ? c.ai_suggestion : null);
@@ -196,9 +203,10 @@ export function Composer({
             return;
         }
         if (pending) {
-            send({ type: 'media', upload_id: pending.upload.id, text: value === '' ? undefined : value }, () => {
+            send({ type: 'media', upload_id: pending.upload.id, text: value === '' ? undefined : value, ...quote.body() }, () => {
                 setText('');
                 clearPending();
+                quote.clear();
             });
             return;
         }
@@ -207,8 +215,11 @@ export function Composer({
         if (review.submit(value, () => setText(''))) return;
         // El texto se ve en el chat apenas se envía y el editor queda vacío; si el servidor lo rechaza, vuelve al editor.
         setText('');
-        send({ type: 'text', text: value }, undefined, () => {
+        const quoted = quote.quote;
+        quote.clear();
+        send({ type: 'text', text: value, ...(quoted ? { reply_to: quoted.id } : {}) }, undefined, () => {
             if (latestText.current.trim() === '') setText(value);
+            if (quoted) quote.set(quoted);
         });
     };
     const suggest = () =>
@@ -438,6 +449,7 @@ export function Composer({
                     </ul>
                 ) : null}
                 {tabs}
+                {quote.quote && !note ? <QuoteBar quote={quote.quote} replies={c.account?.replies ?? false} onCancel={quote.clear} /> : null}
                 {pending && !note ? <PendingFile pending={pending} onRemove={clearPending} /> : null}
                 {actions.upload.isPending ? <p className="igr:px-3 igr:pt-2 igr:text-xs igr:text-muted-foreground">{t('inbox.composer.uploading')}</p> : null}
                 <label htmlFor={`inbox-composer-${c.id}`} className="igr:sr-only">
@@ -592,7 +604,7 @@ export function Composer({
             />
             {store ? (
                 <>
-                    <ProductDialog conversationId={c.id} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />
+                    <ProductDialog conversationId={c.id} photos={sendsPhotos(c.account)} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />
                     <CouponDialog open={dialog === 'coupon'} onOpenChange={(v) => setDialog(v ? 'coupon' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />
                 </>
             ) : null}

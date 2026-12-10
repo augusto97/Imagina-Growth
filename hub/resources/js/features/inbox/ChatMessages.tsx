@@ -15,6 +15,7 @@ import { agentNames, inboxAgentOptions } from './aiAgents';
 import { attachmentUrl, useChatHistory, useConversationActions } from './api';
 import { LONG_PRESS_ATTR, useLongPress } from './gestures';
 import { attachmentView, dayKey, emptyBubbleLabel, eventLine, formatBytes, mapsUrl, messageTextStyle, SPACING_CLASS, timeline, type TimelineItem, waMeUrl, withHistory } from './lib';
+import { BubbleCards, BubbleText, QuotedBlock, ReplyButton } from './Bubble';
 import { BUBBLE_CLASS, WALLPAPER_CLASS } from './PrefsDialog';
 import { useChatPrefs } from './prefs';
 import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, InboxAiAgent, MediaProblem, SharedContact, SharedLocation } from './types';
@@ -194,7 +195,9 @@ export function ChatMessages({
                                     m.reaction && 'igr:mb-3',
                                 )}
                             >
+                                {m.direction === 'out' ? <ReplyButton m={m} conversationId={c.id} /> : null}
                                 <div
+                                    id={`msg-${m.id}`}
                                     {...(onSuggest && m.direction === 'in' ? { [LONG_PRESS_ATTR]: m.id } : {})}
                                     // Tamaño e interlineado elegidos en «Apariencia del chat» (0.25.1).
                                     style={messageTextStyle(prefs)}
@@ -220,6 +223,7 @@ export function ChatMessages({
                                             {m.author.kind === 'phone' ? t('inbox.chat.fromPhone') : ai ? t('inbox.chat.fromAi') : m.author.name}
                                         </p>
                                     ) : null}
+                                    {m.quoted ? <QuotedBlock quoted={m.quoted} /> : null}
                                     {m.attachments.map((a, k) => (
                                         <Attachment key={a.id ?? k} a={a} at={m.at} onZoom={setZoom} conversationId={c.id} />
                                     ))}
@@ -240,7 +244,9 @@ export function ChatMessages({
                                                 {t('inbox.chat.openAttachment')}
                                             </a>
                                         ) : null}
-                                        {m.text ? <p className="igr:whitespace-pre-wrap igr:break-words">{m.text}</p> : null}
+                                        {/* Como lo ve el cliente (0.27.0): formato de WhatsApp, enlaces y tarjetas. */}
+                                        {m.text ? <BubbleText text={m.text} /> : null}
+                                        {m.direction === 'out' ? <BubbleCards cards={m.cards} /> : null}
                                         <MediaUnderstood m={m} conversationId={c.id} />
                                         {m.direction === 'out' && m.sell ? <SellBadge sell={m.sell} /> : null}
                                         <p className="igr:mt-0.5 igr:flex igr:items-center igr:justify-end igr:gap-1 igr:text-[10px] igr:tabular-nums igr:opacity-60">
@@ -277,6 +283,7 @@ export function ChatMessages({
                                         </span>
                                     ) : null}
                                 </div>
+                                {m.direction === 'in' ? <ReplyButton m={m} conversationId={c.id} /> : null}
                                 {onSuggest && m.direction === 'in' ? (
                                     <button
                                         type="button"

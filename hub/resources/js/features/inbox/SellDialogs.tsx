@@ -1,4 +1,4 @@
-import { ChevronDown, Minus, Package, Plus, Search } from 'lucide-react';
+import { ChevronDown, Image as ImageIcon, Minus, Package, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +12,7 @@ import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
 import { useInboxProducts, useInboxTemplates, useProductOptions } from './api';
 import { cartPayload, changeLine, lineKey, productQty, type SellCart } from './sellCart';
+import { MAX_PHOTOS, productsBody, togglePick } from './sellPhotos';
 import { TemplateAsTextNote } from '@/features/channels/CapabilityNotes';
 import type { ConversationAccount, InboxProduct, InboxProductOption, SendBody } from './types';
 
@@ -96,8 +97,12 @@ export function TemplateDialog({ open, onOpenChange, onSend, busy, initialId, ac
     );
 }
 
-/** Buscar productos y enviar la ficha (precio y stock en vivo), un carrito listo o un enlace de pago. */
-export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId }: DialogProps & { conversationId: string }) {
+/**
+ * Buscar productos y enviar la ficha (precio y stock en vivo), un carrito listo o un enlace de pago. Con `photos` (el canal
+ * manda imágenes, 0.27.0) cada producto sale como foto con su nombre, precio y enlace, y se pueden elegir hasta 3 para
+ * mandarlos juntos.
+ */
+export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId, photos = false }: DialogProps & { conversationId: string; photos?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [search, setSearch] = useState('');
@@ -109,6 +114,12 @@ export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId
     const lines = Object.values(cart);
     const add = (p: InboxProduct, option: InboxProductOption | null, delta: number) => setCart((c) => changeLine(c, p, option, delta));
     const payload = cartPayload(cart);
+    // Los productos elegidos para mandar juntos (0.27.0), en el orden en que se eligieron; siguen elegidos al buscar otro.
+    const [picked, setPicked] = useState<string[]>([]);
+    const sendProducts = (ids: string[]) => {
+        const body = productsBody(ids, photos);
+        if (body) onSend(body);
+    };
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -133,6 +144,15 @@ export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId
                         <li key={p.id} className={cn('igr:rounded-xl igr:bg-muted/50 igr:p-2', !p.in_stock && 'igr:opacity-80')}>
                             {/* En el celular el nombre ocupa su línea (hasta dos) y los botones bajan a la siguiente. */}
                             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2.5 igr:gap-y-1.5">
+                                <input
+                                    type="checkbox"
+                                    className="igr:shrink-0"
+                                    checked={picked.includes(p.id)}
+                                    disabled={!picked.includes(p.id) && picked.length >= MAX_PHOTOS}
+                                    onChange={() => setPicked((x) => togglePick(x, p.id))}
+                                    aria-label={t('inbox.sellPhotos.pick', { name: p.name })}
+                                    title={!picked.includes(p.id) && picked.length >= MAX_PHOTOS ? t('inbox.sellPhotos.max') : undefined}
+                                />
                                 <ProductThumb src={p.image} />
                                 <div className="igr:min-w-0 igr:flex-1 igr:basis-[calc(100%-3.25rem)] igr:sm:basis-0">
                                     <p className="igr:line-clamp-2 igr:text-[13px] igr:leading-snug igr:font-medium" title={p.name}>
@@ -143,20 +163,15 @@ export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId
                                         {!p.in_stock ? <Badge variant="warning">{t('inbox.product.outOfStock')}</Badge> : null}
                                     </p>
                                 </div>
-                                <div className="igr:flex igr:items-center igr:gap-1 igr:max-sm:w-full igr:max-sm:justify-end igr:max-sm:pl-[3.25rem]">
+                                <div className="igr:flex igr:items-center igr:gap-1 igr:max-sm:w-full igr:max-sm:justify-end igr:max-sm:pl-[4.5rem]">
                                     <Button
                                         size="sm"
                                         variant="ghost"
                                         className="igr:h-8 igr:px-2.5 igr:text-xs igr:max-sm:mr-auto igr:max-sm:-ml-2.5"
                                         loading={busy}
-                                        onClick={() =>
-                                            onSend({
-                                                type: 'product',
-                                                product_id: p.id,
-                                            })
-                                        }
+                                        onClick={() => sendProducts([p.id])}
                                     >
-                                        {t('inbox.product.sendCard')}
+                                        {photos ? t('inbox.sellPhotos.sendOne') : t('inbox.product.sendCard')}
                                     </Button>
                                     {p.variable ? (
                                         <Button
@@ -191,6 +206,23 @@ export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId
                         <li className="igr:p-3 igr:text-center igr:text-xs igr:text-muted-foreground">{t('inbox.product.none')}</li>
                     ) : null}
                 </ul>
+                {picked.length > 0 ? (
+                    <div className="igr:flex igr:shrink-0 igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:px-2.5 igr:py-2" role="group" aria-label={t('inbox.sellPhotos.group')}>
+                        <ImageIcon className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                        <div className="igr:min-w-0 igr:flex-1 igr:text-xs">
+                            <p className="igr:font-medium">
+                                {t('inbox.sellPhotos.picked', { count: picked.length })} · {t('inbox.sellPhotos.max')}
+                            </p>
+                            <p className="igr:text-muted-foreground">{photos ? t('inbox.sellPhotos.hintPhotos') : t('inbox.sellPhotos.hintText')}</p>
+                        </div>
+                        <Button size="sm" variant="ghost" className="igr:h-8 igr:text-xs" onClick={() => setPicked([])}>
+                            {t('inbox.sellPhotos.clear')}
+                        </Button>
+                        <Button size="sm" className="igr:h-8 igr:text-xs" loading={busy} onClick={() => sendProducts(picked)}>
+                            {photos ? t('inbox.sellPhotos.send', { count: picked.length }) : t('inbox.sellPhotos.sendText', { count: picked.length })}
+                        </Button>
+                    </div>
+                ) : null}
                 <p className="igr:shrink-0 igr:text-xs igr:text-muted-foreground">
                     {lines.length === 0
                         ? t('inbox.product.cartEmpty')

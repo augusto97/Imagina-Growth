@@ -1,0 +1,236 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Workspace } from '@/api/types';
+import { chatPieces } from '@/features/agent/chatText';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { api } from '@/lib/api';
+import i18n from '@/lib/i18n';
+import { QuoteBar, ReplyButton, useComposerQuote } from './Bubble';
+import { quoteAuthor, quotePreview, safeHref, toComposerQuote, visibleCards } from './bubble';
+import { ChatMessages } from './ChatMessages';
+import type { ChatMessage, ConversationDetail } from './types';
+
+/* El chat como lo ve el cliente (0.27.0, C2): formato de WhatsApp, enlaces seguros, tarjetas, la cita arriba de la
+ * burbuja y «Responder a este mensaje» que lleva la cita al editor. */
+
+const workspace = {
+    id: 'ws_1',
+    name: 'Envíos La 14',
+    slug: 'envios',
+    account_id: 'acc_1',
+    country: 'CO',
+    timezone: 'America/Bogota',
+    currency: 'COP',
+    locale: 'es-CO',
+    settings: {},
+    status: 'active',
+    role: 'owner',
+    abilities: ['viewWorkspace', 'useInbox', 'manageInbox'],
+    capabilities: { store: true, services: false },
+    requires_two_factor: false,
+} as unknown as Workspace;
+
+const scrollIntoView = vi.fn();
+
+const me = {
+    user: { id: 'usr_1', name: 'Dueño', email: 'dueno@imagina.co', locale: 'es-CO', two_factor_enabled: true, two_factor_pending: false, is_platform_admin: false },
+    workspaces: [workspace],
+    require_two_factor: false,
+};
+
+function message(over: Partial<ChatMessage>): ChatMessage {
+    return {
+        id: 'msg_1',
+        direction: 'in',
+        kind: 'service',
+        source: 'inbound',
+        type: 'text',
+        text: 'Hola',
+        edited: false,
+        template: null,
+        status: 'received',
+        author: null,
+        attachments: [],
+        failed_reason: null,
+        media_url: null,
+        at: new Date().toISOString(),
+        delivered_at: null,
+        read_at: null,
+        ...over,
+    };
+}
+
+function chat(messages: ChatMessage[]): ConversationDetail {
+    return {
+        id: 'cnv_1',
+        contact: { id: 'cnt_1', name: 'Laura Gómez', relationship: null },
+        channel: 'whatsapp',
+        window_state: 'open',
+        status: 'open',
+        assignee: null,
+        labels: [],
+        ai_mode: 'auto',
+        ai_hold: null,
+        unread_count: 0,
+        last_message_at: new Date().toISOString(),
+        window_open: true,
+        messages,
+        has_more: false,
+        notes: [],
+    } as unknown as ConversationDetail;
+}
+
+function wrap(node: ReactNode) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    return (
+        <QueryClientProvider client={client}>
+            <MemoryRouter>
+                <WorkspaceContext.Provider value={{ workspace, me }}>{node}</WorkspaceContext.Provider>
+            </MemoryRouter>
+        </QueryClientProvider>
+    );
+}
+
+beforeEach(async () => {
+    await i18n.changeLanguage('es-CO');
+    Element.prototype.scrollIntoView = scrollIntoView;
+    vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path === '/api/me' ? me : {}));
+});
+
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
+
+describe('lógica de la burbuja', () => {
+    it('lee el formato de WhatsApp también en monoespaciado, sin tocar lo que está adentro', () => {
+        expect(chatPieces('Tu código: ```AB *12*``` y `ref_9`')).toEqual([
+            { kind: 'text', text: 'Tu código: ' },
+            { kind: 'mono', text: 'AB *12*' },
+            { kind: 'text', text: ' y ' },
+            { kind: 'mono', text: 'ref_9' },
+        ]);
+        expect(chatPieces('*Hola* _tú_ ~no~')).toEqual([
+            { kind: 'bold', text: 'Hola' },
+            { kind: 'text', text: ' ' },
+            { kind: 'italic', text: 'tú' },
+            { kind: 'text', text: ' ' },
+            { kind: 'strike', text: 'no' },
+        ]);
+    });
+
+    it('solo deja enlaces http y https', () => {
+        expect(safeHref('https://tienda.co/p?a=1')).toBe('https://tienda.co/p?a=1');
+        expect(safeHref('http://tienda.co')).toBe('http://tienda.co/');
+        expect(safeHref('javascript:alert(1)')).toBeNull();
+        expect(safeHref('data:text/html,hola')).toBeNull();
+        expect(safeHref('no es url')).toBeNull();
+        expect(safeHref(null)).toBeNull();
+    });
+
+    it('las tarjetas sin enlace seguro no salen y la foto que no es https se cambia por el ícono', () => {
+        expect(
+            visibleCards([
+                { kind: 'product', url: 'https://go.test/c/abc', title: 'Camisa', price: '89000', image: 'http://tienda.co/a.jpg' },
+                { kind: 'cart', url: 'javascript:alert(1)' },
+                { kind: 'payment', url: 'https://go.test/c/pay' },
+            ]),
+        ).toEqual([
+            { kind: 'product', url: 'https://go.test/c/abc', title: 'Camisa', price: '89000', image: undefined },
+            { kind: 'payment', url: 'https://go.test/c/pay' },
+        ]);
+        expect(visibleCards(undefined)).toEqual([]);
+    });
+
+    it('qué se puede citar y cómo se resume', () => {
+        expect(toComposerQuote(message({ id: 'msg_9', text: 'Hola' }))).toEqual({ id: 'msg_9', direction: 'in', text: 'Hola', type: 'text' });
+        expect(toComposerQuote(message({ id: 'tmp_1' }))).toBeNull();
+        expect(toComposerQuote(message({ type: 'revoked' }))).toBeNull();
+        expect(toComposerQuote(message({ status: 'failed', direction: 'out' }))).toBeNull();
+        expect(quotePreview({ text: '  Hola\n\nmundo ' })).toBe('Hola mundo');
+        expect(quotePreview({ text: 'a'.repeat(200) }, 10)).toBe(`${'a'.repeat(9)}…`);
+        expect(quotePreview({ text: null })).toBeNull();
+        expect(quoteAuthor({ id: 'msg_1', direction: 'in' })).toBe('customer');
+        expect(quoteAuthor({ id: 'msg_1', direction: 'out' })).toBe('business');
+        expect(quoteAuthor({ id: null, direction: null })).toBe('missing');
+    });
+});
+
+describe('la burbuja como la ve el cliente', () => {
+    it('pinta la cita arriba, el formato, los enlaces que se tocan y la tarjeta del producto', () => {
+        render(
+            wrap(
+                <ChatMessages
+                    c={chat([
+                        message({ id: 'msg_1', text: '¿Tienen la camisa *azul*?' }),
+                        message({
+                            id: 'msg_2',
+                            direction: 'out',
+                            source: 'inbox',
+                            status: 'sent',
+                            text: 'Sí, mírala: https://go.test/c/abc123',
+                            quoted: { id: 'msg_1', direction: 'in', type: 'text', text: '¿Tienen la camisa *azul*?' },
+                            cards: [{ kind: 'product', url: 'https://go.test/c/abc123', title: 'Camisa de lino', price: '89000', regular_price: '120000', image: 'https://tienda.co/a.jpg', out_of_stock: true }],
+                        }),
+                        message({ id: 'msg_3', text: '¿Y esto?', quoted: { id: null, direction: null, type: null, text: null } }),
+                    ])}
+                />,
+            ),
+        );
+
+        expect(screen.getByText('azul').tagName).toBe('STRONG');
+        const quote = screen.getByRole('button', { name: /Ir al mensaje citado/ });
+        expect(quote.textContent).toContain('Cliente');
+        quote.click();
+        expect(scrollIntoView).toHaveBeenCalled();
+
+        const link = screen.getByRole('link', { name: 'https://go.test/c/abc123' });
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer nofollow');
+        expect(link.getAttribute('target')).toBe('_blank');
+
+        const card = screen.getByRole('link', { name: /Camisa de lino/ });
+        expect(card.textContent).toContain('$89.000');
+        expect(card.textContent).toContain('$120.000');
+        expect(card.textContent).toContain('Agotado');
+        expect(screen.getByText('Responde a un mensaje anterior')).toBeTruthy();
+    });
+
+    it('«Responder a este mensaje» lleva la cita al editor, que avisa si el canal no la muestra', async () => {
+        const user = userEvent.setup();
+        function Editor({ replies }: { replies: boolean }) {
+            const quote = useComposerQuote('cnv_1');
+            return quote.quote ? <QuoteBar quote={quote.quote} replies={replies} onCancel={quote.clear} /> : <p>sin cita</p>;
+        }
+        const m = message({ id: 'msg_7', text: 'Quiero la azul' });
+        const { rerender } = render(
+            wrap(
+                <>
+                    <ReplyButton m={m} conversationId="cnv_1" />
+                    <Editor replies />
+                </>,
+            ),
+        );
+
+        await user.click(screen.getByRole('button', { name: 'Responder a este mensaje' }));
+        expect(screen.getByText('Quiero la azul')).toBeTruthy();
+        expect(screen.queryByText(/no muestra la cita/)).toBeNull();
+
+        rerender(
+            wrap(
+                <>
+                    <ReplyButton m={m} conversationId="cnv_1" />
+                    <Editor replies={false} />
+                </>,
+            ),
+        );
+        await user.click(screen.getByRole('button', { name: 'Responder a este mensaje' }));
+        expect(screen.getByText('Este canal no muestra la cita: al cliente le llega solo tu respuesta.')).toBeTruthy();
+
+        await user.click(screen.getByRole('button', { name: 'Quitar la cita' }));
+        expect(screen.getByText('sin cita')).toBeTruthy();
+    });
+});

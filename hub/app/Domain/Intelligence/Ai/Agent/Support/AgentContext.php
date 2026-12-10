@@ -25,7 +25,7 @@ use Carbon\CarbonImmutable;
  *
  * Desde la 0.16.0, si mandó un comprobante (nunca se confirma) o la foto de un producto (se busca en el catálogo), y la
  * instrucción del equipo para este chat (`chatInstructions`). Desde la 0.22.0, las acciones propias del chat en las
- * últimas 24 h (`RecentActions`).
+ * últimas 24 h (`RecentActions`). Desde la 0.27.0, el mensaje que la persona citó al responder (`AgentRun::$quoted`).
  */
 final class AgentContext
 {
@@ -72,6 +72,13 @@ final class AgentContext
         array_push($lines, ...self::guides($run, $channel, $now));
         // Las acciones propias de este chat en las últimas 24 h (0.22.0): que no repita ni diga lo contrario.
         array_push($lines, ...RecentActions::lines($run));
+        // «Responder a este mensaje» (0.27.0): lo que citó, como dato y entre comillas, para que entienda «ese» o «eso».
+        if ($run->quoted !== null) {
+            $lines[] = ($run->quoted['from'] === 'business'
+                ? 'La persona respondió citando este mensaje que le envió el negocio: «'
+                : 'La persona respondió citando un mensaje suyo anterior: «')
+                .$run->quoted['text'].'». Cuando dice «ese», «eso» o «lo que me dijiste», se refiere a lo citado.';
+        }
         if ($run->hasReceipt) {
             $lines[] = 'El cliente envió un comprobante de pago. No lo confirmes ni digas que el pago llegó, entró o quedó aprobado: '
                 .'agradécele y dile que el equipo lo verifica y le confirma. Si citas el monto, es lo que se lee en la imagen, no un pago confirmado.';

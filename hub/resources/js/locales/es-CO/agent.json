@@ -71,6 +71,7 @@
         "tools": {
             "search_products": "Buscar productos",
             "get_product": "Precio y stock en vivo",
+            "send_product_photos": "Enviar productos con foto",
             "get_order_status": "Estado del pedido",
             "create_checkout_link": "Enlace para comprar",
             "get_policies": "Políticas",

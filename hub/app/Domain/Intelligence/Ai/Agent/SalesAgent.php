@@ -15,6 +15,7 @@ use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
+use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Actions\ApplyChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Actions\HoldAgentReply;
@@ -328,6 +329,7 @@ final class SalesAgent implements ConversationAgent
             $run->memory = AgentMemory::for($contact, $settings);
             $run->chatInstructions = ChatInstructions::texts($conversation);
             self::readMedia($run, $conversation, $inbound);
+            $run->quoted = self::quoteOf($conversation, $inbound);
             $turn = $this->respond($run, $history, $mode, $inbound, false, $watchNewer ? (string) $inbound->id : null);
             if (! $multi || $turn->status !== 'transferred' || $run->transferRequest === null || $hop > TransferConversationAgent::MAX_PER_MESSAGE) {
                 break;
@@ -368,6 +370,15 @@ final class SalesAgent implements ConversationAgent
         // Lo que el negocio ya le dijo en este chat (0.24.1: la IA, que pasó esta misma revisión, y el equipo): repetir esas
         // cifras, como el precio que ya le dio, no es inventarlas.
         $said = array_values(array_map(fn (array $m) => (string) $m['content'], array_filter($history, fn (array $m) => $m['role'] === 'assistant')));
+        // Lo que citó (0.27.0): si es un mensaje del negocio, sus cifras ya se dijeron; si es suyo, son de la persona.
+        if ($run->quoted !== null) {
+            if ($run->quoted['from'] === 'business') {
+                $said[] = $run->quoted['text'];
+            } else {
+                $customerTexts[] = $run->quoted['text'];
+                $run->customerTexts = $customerTexts;
+            }
+        }
 
         // Escucha y ve (0.16.0): mandó una nota de voz, una foto o un PDF que no se pudo entender y nada más: le pide que lo
         // escriba o pasa el chat (`handoff_rules.unreadable_media`), sin gastar una llamada al modelo.
@@ -579,6 +590,9 @@ final class SalesAgent implements ConversationAgent
         }
 
         $sent = $this->send($run, $turn, $reply);
+        if ($sent) {
+            $this->sendPhotos($run, $turn);
+        }
         $status = $sent ? null : $this->handoff($run, $turn, $mode, 'send_denied');
         $this->organized($run, $turn, $sent);
 
@@ -721,6 +735,31 @@ final class SalesAgent implements ConversationAgent
     }
 
     /**
+     * El mensaje que la persona citó (0.27.0): WhatsApp manda el ID del proveedor del mensaje citado (`payload.context_id`,
+     * `InboundHandler`); se busca en la misma cuenta y del mismo contacto. Un botón tocado también trae ese ID y no es
+     * una cita.
+     *
+     * @return array{from: 'business'|'customer', text: string}|null
+     */
+    private static function quoteOf(Conversation $conversation, Message $inbound): ?array
+    {
+        $payload = (array) $inbound->payload;
+        $context = $payload['context_id'] ?? null;
+        if (! is_string($context) || $context === '' || ! empty($payload['button_payload']) || ! empty($payload['option_reply']) || $conversation->channel_account_id === null) {
+            return null;
+        }
+        $quoted = Message::query()->where('channel_account_id', $conversation->channel_account_id)->where('provider_message_id', $context)
+            ->where('contact_id', $conversation->contact_id)->first(['id', 'direction', 'payload']);
+        if ($quoted === null) {
+            return null;
+        }
+        $text = SharedContent::describe((array) $quoted->payload);
+        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
+
+        return $text === '' ? null : ['from' => $quoted->direction === 'out' ? 'business' : 'customer', 'text' => mb_substr($text, 0, 400)];
+    }
+
+    /**
      * La última corrección de las cifras (0.24.1): sin lo que no puede respaldar, que responda lo demás.
      *
      * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int}  $check
@@ -771,7 +810,31 @@ final class SalesAgent implements ConversationAgent
         return 'handoff';
     }
 
-    private function send(AgentRun $run, AgentTurn $turn, string $text, string $keySuffix = ''): bool
+    /**
+     * Productos con foto (0.27.0, `send_product_photos`): después de la respuesta, cada uno con su foto y su pie
+     * (`ProductPhotos`: nombre, precio y enlace rastreado), con la clave `agent:{turno}:photo:{n}`. Si uno no sale, los
+     * siguientes tampoco. Lo que salió queda en `validation.photos`.
+     */
+    private function sendPhotos(AgentRun $run, AgentTurn $turn): void
+    {
+        if ($run->productPhotos === [] || $run->site === null) {
+            return;
+        }
+        $currency = (string) ($run->site->currency ?: $run->workspace->currency);
+        $sent = [];
+        foreach (ProductPhotos::messages(true, $run->productPhotos, $currency) as $n => $context) {
+            if (! $this->send($run, $turn, $context['text'], ':photo:'.($n + 1), $context['media'] ?? null)) {
+                break;
+            }
+            $sent[] = (string) ($run->productPhotos[$n]['name'] ?? '');
+        }
+        $turn->forceFill(['validation' => [...(array) ($turn->validation ?? []), 'photos' => $sent]]);
+    }
+
+    /**
+     * @param  array{type: string, url: string}|null  $media  una foto con el texto como pie (productos con foto, 0.27.0)
+     */
+    private function send(AgentRun $run, AgentTurn $turn, string $text, string $keySuffix = '', ?array $media = null): bool
     {
         $conversation = $run->conversation;
         if ($conversation === null) {
@@ -779,7 +842,7 @@ final class SalesAgent implements ConversationAgent
         }
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         $channel = $account !== null ? $account->channel : Channel::WhatsApp;
-        $context = ['text' => $text];
+        $context = $media !== null ? ['text' => $text, 'media' => $media] : ['text' => $text];
         // Horarios para elegir (agenda): botones o lista con la respuesta como cuerpo; el texto lleva las opciones. En un
         // canal sin botones (no oficial, Messenger, Instagram) el despachador las numera (ChannelCapabilities).
         if ($keySuffix === '' && $run->interactive !== null) {
@@ -806,7 +869,7 @@ final class SalesAgent implements ConversationAgent
         }
         // La bandeja lo muestra como de la IA (0.8.0) y el chat deja de esperar: el cliente ya tiene respuesta.
         $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
-        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text']);
+        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => $media !== null ? 'products' : 'text']);
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
         if ($turn->reply_message_id === null) {
             $turn->forceFill(['reply_message_id' => $result->messageId]);

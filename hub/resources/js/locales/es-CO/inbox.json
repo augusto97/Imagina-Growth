@@ -339,6 +339,21 @@
             "optionsError": "La tienda no respondió. Intenta de nuevo en un momento.",
             "noOptions": "Este producto no tiene opciones disponibles ahora."
         },
+        "sellPhotos": {
+            "pick": "Elegir {{name}} para enviarlo con otros",
+            "group": "Productos elegidos para enviar juntos",
+            "picked_one": "{{count}} elegido",
+            "picked_other": "{{count}} elegidos",
+            "max": "hasta 3 a la vez",
+            "sendOne": "Enviar con foto",
+            "send_one": "Enviar con foto",
+            "send_other": "Enviar {{count}} con foto",
+            "sendText_one": "Enviar ficha",
+            "sendText_other": "Enviar {{count}} fichas",
+            "clear": "Quitar",
+            "hintPhotos": "Cada producto sale como foto con su nombre, precio y enlace.",
+            "hintText": "Este canal no manda fotos: salen en un mensaje con el nombre, el precio y el enlace de cada uno."
+        },
         "coupon": {
             "title": "Enviar un cupón",
             "description": "Cupón único para este contacto. Máximo 50% de descuento.",
@@ -949,6 +964,21 @@
             "changeHelp": "El agente nuevo sigue el chat desde el próximo mensaje del cliente.",
             "changed": "Ahora atiende {{name}}",
             "gone": "un agente que ya no está"
+        },
+        "bubble": {
+            "reply": "Responder a este mensaje",
+            "replyingTo": "Respondes a",
+            "cancelReply": "Quitar la cita",
+            "noQuoteHere": "Este canal no muestra la cita: al cliente le llega solo tu respuesta.",
+            "quotedCustomer": "Cliente",
+            "quotedYou": "Tu negocio",
+            "quotedMissing": "Responde a un mensaje anterior",
+            "quotedEmpty": "Archivo o mensaje sin texto",
+            "goToQuoted": "Ir al mensaje citado",
+            "outOfStock": "Agotado",
+            "cartCard": "Enlace para comprar",
+            "paymentCard": "Enlace para pagar",
+            "openLink": "Abrir"
         }
     }
 }

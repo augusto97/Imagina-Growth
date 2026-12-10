@@ -10,6 +10,7 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Commerce\Support\CartRestoreLink;
+use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
@@ -21,7 +22,9 @@ use App\Domain\Knowledge\Data\KnowledgeHit;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Loyalty\Contracts\LoyaltyLedger;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
+use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Services\Leads\Qualification\QualificationAgentTools;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Support\Money\Decimal;
@@ -48,6 +51,8 @@ use RuntimeException;
  *   trozos con su fuente y sus cifras cuentan como hechos del turno. La ficha del negocio ya va en el system.
  * - Acciones propias (`ActionTools`, 0.22.0): `action_<key>` por cada acción activa; las que cambian algo esperan la
  *   confirmación del cliente. Revisor (`ReviewTools`): `request_review` con los temas delicados encendidos.
+ * - Productos con foto (`send_product_photos`, 0.27.0): solo si el canal manda imágenes y la IA atiende sola (o en
+ *   «Pruébalo»); los deja en `AgentRun::$productPhotos` y `SalesAgent` los manda después de la respuesta.
  * - Varios agentes (0.23.0): un agente con `actions` solo ve esas acciones, y `transfer_to_agent` (`TransferTools`) va
  *   antes de pasar a una persona si hay a quién pasar el chat. `get_order_status` devuelve el `pay_url` de un pedido de
  *   ese contacto que espera pago (Cobranza).
@@ -73,6 +78,7 @@ final class AgentToolbox
         private readonly ReviewTools $reviews,
         private readonly TransferTools $transfers,
         private readonly OrganizeTools $organize,
+        private readonly DriverRegistry $drivers,
     ) {}
 
     /**
@@ -86,6 +92,7 @@ final class AgentToolbox
         $tools = [
             $this->searchProducts($run),
             $this->getProduct($run),
+            ...$this->productPhotos($run),
             $this->getOrderStatus($run),
             $this->createCheckoutLink($run),
             $this->getLoyaltyBalance($run),
@@ -266,6 +273,61 @@ final class AgentToolbox
 
                 return ['products' => $products, 'currency' => $site->currency ?: $run->workspace->currency, 'found' => $products !== []];
             });
+    }
+
+    /**
+     * Productos con foto (0.27.0, revisión de módulos C3): hasta 3 por respuesta, del catálogo sincronizado. Solo si hay
+     * tienda, la IA atiende sola (`AgentRun::$organizing`: no en una sugerencia ni en un seguimiento) y el canal manda
+     * imágenes (`ChannelCapabilities::sends('image')`); sin eso, el agente escribe el producto con su enlace como antes.
+     * La herramienta no envía: deja los productos en `AgentRun::$productPhotos` y `SalesAgent` los manda después de la
+     * respuesta, cada uno con su foto y su pie (`ProductPhotos`).
+     *
+     * @return list<AiTool>
+     */
+    private function productPhotos(AgentRun $run): array
+    {
+        if ($run->site === null || ! $run->organizing) {
+            return [];
+        }
+        if ($run->conversation !== null) {
+            $account = ChannelAccount::query()->find($run->conversation->channel_account_id);
+            if ($account === null || ! $this->drivers->capabilitiesOf($account)->sends('image')) {
+                return [];
+            }
+        }
+
+        return [new AiTool('send_product_photos',
+            'Manda hasta 3 productos como foto, cada uno con su nombre, precio y enlace, justo después de tu respuesta. Úsala cuando la persona quiere ver un producto o elegir entre pocos. En tu respuesta no repitas los enlaces: basta con algo breve como «Te mando las fotos».',
+            self::schema(['product_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Los product_id de search_products, hasta 3']]),
+            function (array $in) use ($run): array {
+                $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
+                $ids = array_values(array_unique(array_filter(array_map(fn ($id) => trim((string) $id), (array) ($in['product_ids'] ?? [])), fn ($id) => $id !== '')));
+                if ($ids === []) {
+                    throw new InvalidArgumentException('Indica los product_id.');
+                }
+                $already = array_map(fn (array $p) => (string) ($p['id'] ?? ''), $run->productPhotos);
+                $room = ProductPhotos::MAX - count($already);
+                $wanted = array_slice(array_values(array_diff($ids, $already)), 0, max(0, $room));
+                $rows = $wanted === [] ? collect() : Product::query()->where('site_id', $site->id)->whereNull('deleted_at')->where('status', 'publish')
+                    ->whereIn('external_id', $wanted)->get(['external_id', 'name', 'price', 'regular_price', 'sale_price', 'stock_status', 'permalink', 'image_url'])
+                    ->keyBy(fn (Product $p) => (string) $p->external_id);
+                $queued = [];
+                foreach ($wanted as $id) {
+                    $product = $rows->get($id);
+                    if ($product instanceof Product) {
+                        $photo = ProductPhotos::fromCatalog($product);
+                        $run->productPhotos[] = $photo;
+                        $queued[] = ['product_id' => $id, 'name' => (string) $photo['name'], 'with_photo' => ProductPhotos::image($photo) !== null];
+                    }
+                }
+
+                return array_filter([
+                    'queued' => $queued,
+                    'not_found' => array_values(array_diff($wanted, array_column($queued, 'product_id'))) ?: null,
+                    'skipped' => count($ids) > count($wanted) ? 'Solo van 3 fotos por respuesta.' : null,
+                    'note' => $queued !== [] ? 'Las fotos salen después de tu respuesta, cada una con su nombre, precio y enlace.' : null,
+                ], fn ($v) => $v !== null);
+            })];
     }
 
     /**

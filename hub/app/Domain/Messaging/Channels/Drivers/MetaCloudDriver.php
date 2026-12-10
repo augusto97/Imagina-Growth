@@ -100,6 +100,10 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             $body['type'] = 'text';
             $body['text'] = ['body' => (string) $message->text, 'preview_url' => true];
         }
+        // «Responder a este mensaje» (0.27.0): la cita va con el ID de Meta del mensaje citado (no en las plantillas de marketing).
+        if ($message->replyTo !== null && $body['type'] !== 'template') {
+            $body['context'] = ['message_id' => $message->replyTo];
+        }
         $path = $message->isMarketing && $message->waTemplateName !== null ? 'marketing_messages' : 'messages';
 
         try {
@@ -485,7 +489,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         return new ChannelCapabilities(
             official: true, marketing: true, templates: true, freeText: true, buttons: true, lists: true,
             templateButtons: true, templateMediaHeader: true, media: ['image', 'video', 'document', 'audio'], location: false, contactCard: false, reactions: false,
-            window24h: true, maxText: 4096, ratePerSecond: (int) config('igr-messaging.meta.rate_per_second', 50),
+            window24h: true, maxText: 4096, ratePerSecond: (int) config('igr-messaging.meta.rate_per_second', 50), replies: true,
         );
     }
 

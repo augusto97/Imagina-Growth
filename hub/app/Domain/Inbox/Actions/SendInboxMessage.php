@@ -14,6 +14,7 @@ use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
@@ -29,7 +30,6 @@ use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Models\Template;
 use App\Support\Ids\PrefixedId;
-use App\Support\Money\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -47,6 +47,10 @@ use RuntimeException;
  *   categoría); funciona también fuera de la ventana. Las variables que escribe el
  *   agente llegan a la plantilla como `bandeja.<clave>`.
  * - `product`: precio y stock **en vivo** (`product.lookup`) con el enlace.
+ * - `products` (0.27.0): de 1 a 3 productos (`product_ids`) con precio y stock en vivo. Si el proveedor manda imágenes,
+ *   cada uno sale como su foto con el pie (nombre, precio y enlace rastreado; `ProductPhotos`), con la clave
+ *   `inbox:{conversación}:{uuid}:{n}`; si no, un solo texto con todos (clave `…:1`). La política de envío y la ventana
+ *   de 24 h son las de siempre (el despachador las revisa en cada mensaje).
  * - `cart_link`: carrito restaurable con los productos elegidos (y un cupón).
  * - `payment_link`: pedido pendiente en WooCommerce con su enlace de pago
  *   (`order.create_payment_link`).
@@ -71,7 +75,7 @@ final class SendInboxMessage
 
     /**
      * @param  array<string, mixed>  $input  type, client_id y lo propio de cada tipo
-     * @return array{status: string, message_id: string|null, until: string|null, reason: string|null, text: string|null}
+     * @return array{status: string, message_id: string|null, until: string|null, reason: string|null, text: string|null, sent?: int}
      */
     public function handle(Conversation $conversation, array $input, string $actor): array
     {
@@ -85,6 +89,9 @@ final class SendInboxMessage
         }
         $clientId = (string) ($input['client_id'] ?? Str::uuid());
         $key = 'inbox:'.$conversation->id.':'.$clientId;
+        if ($type === 'products') {
+            return $this->products($conversation, $account, $channel, $input, $actor, $key);
+        }
         $existing = Message::query()->where('idempotency_key', $key)->first();
         if ($existing !== null) {
             return ['status' => DispatchResult::DUPLICATE, 'message_id' => $existing->publicId(), 'until' => null, 'reason' => null, 'text' => null];
@@ -109,6 +116,10 @@ final class SendInboxMessage
             $context = ['text' => (string) $text];
             if ($upload !== null) {
                 $context['media'] = ['type' => $upload['kind'], 'url' => InboxMedia::publicUrl($upload['path'], $upload['name']), 'filename' => $upload['name']];
+            }
+            $quote = $this->quoteOf($conversation, $input['reply_to'] ?? null);
+            if ($quote !== null) {
+                $context['reply_to'] = $quote;
             }
         }
 
@@ -155,6 +166,75 @@ final class SendInboxMessage
             'until' => $result->until?->toIso8601String(),
             'reason' => $result->reason,
             'text' => $text,
+        ];
+    }
+
+    /**
+     * Productos con foto (0.27.0, C3): un mensaje por producto si el canal manda imágenes, o uno con todos si no. Cada uno
+     * con su clave (`…:{n}`): un reintento con el mismo `client_id` no repite los que ya salieron y manda los que falten.
+     * Si uno no sale (aplazado o negado), los siguientes tampoco y se responde con ese motivo.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{status: string, message_id: string|null, until: string|null, reason: string|null, text: string|null, sent: int}
+     */
+    private function products(Conversation $conversation, ?ChannelAccount $account, Channel $channel, array $input, string $actor, string $key): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(fn ($id) => trim((string) $id), (array) ($input['product_ids'] ?? [])), fn ($id) => $id !== '')));
+        if ($ids === [] || count($ids) > ProductPhotos::MAX) {
+            throw new InvalidArgumentException(__('Elige de 1 a :max productos.', ['max' => ProductPhotos::MAX]));
+        }
+        $products = $this->lookupMany($conversation, $ids);
+        $currency = (string) ($this->siteFor($conversation)->currency ?: 'COP');
+        $images = $account !== null && $this->drivers->capabilitiesOf($account)->sends('image');
+        $quote = $this->quoteOf($conversation, $input['reply_to'] ?? null);
+        $first = null;
+        $sent = 0;
+        $recorded = false;
+        foreach (ProductPhotos::messages($images, $products, $currency, is_string($input['note'] ?? null) ? $input['note'] : null) as $n => $context) {
+            if ($n === 0 && $quote !== null) {
+                $context['reply_to'] = $quote;
+            }
+            $result = $this->dispatcher->dispatch(new OutboundMessage(
+                workspaceId: $conversation->workspace_id,
+                contactId: $conversation->contact_id,
+                channel: $channel,
+                kind: MessageKind::Service,
+                sourceType: 'inbox',
+                sourceId: $conversation->id,
+                context: $context,
+                idempotencyKey: $key.':'.($n + 1),
+                channelAccountId: $conversation->channel_account_id,
+                humanAgent: ! in_array($actor, ['ai', 'system'], true),
+            ));
+            $first ??= ['result' => $result, 'text' => $context['text']];
+            if (! $result->sent()) {
+                break;
+            }
+            $sent++;
+            if ($result->status !== DispatchResult::QUEUED || $result->messageId === null) {
+                continue;
+            }
+            if (! $recorded) {
+                $recorded = true;
+                $this->record($conversation, $result->messageId, 'products', $actor, ! empty($input['keep_ai']));
+            } else {
+                // Las fotos siguientes: en el chat y en la historia, sin repetir la pausa de la IA ni los avisos.
+                Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
+                ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', $actor, ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'products']);
+            }
+        }
+        if ($first === null) {
+            throw new InvalidArgumentException(__('Ese producto ya no está publicado en la tienda.'));
+        }
+        $result = $first['result'];
+
+        return [
+            'status' => $result->status,
+            'message_id' => $result->messageId !== null ? PrefixedId::encode(Message::ID_PREFIX, $result->messageId) : null,
+            'until' => $result->until?->toIso8601String(),
+            'reason' => $result->reason,
+            'text' => $first['text'],
+            'sent' => $sent,
         ];
     }
 
@@ -249,6 +329,30 @@ final class SendInboxMessage
         return [$kind, $template->id, ['bandeja' => $vars], null];
     }
 
+    /**
+     * «Responder a este mensaje» (0.27.0): el mensaje citado debe ser de este chat. Se guarda su ID público y el del
+     * proveedor; el despachador lo pone en `payload.reply_to`/`context_id` y el driver que sabe citar lo manda.
+     *
+     * @return array{id: string, provider_id: ?string}|null
+     */
+    private function quoteOf(Conversation $conversation, mixed $replyTo): ?array
+    {
+        if (! is_string($replyTo) || $replyTo === '') {
+            return null;
+        }
+        $id = PrefixedId::decode(Message::ID_PREFIX, $replyTo);
+        $quoted = $id === null ? null : Message::query()
+            ->where('conversation_id', $conversation->id)
+            ->whereKey($id)
+            ->first(['id', 'provider_message_id']);
+        if ($quoted === null) {
+            throw new InvalidArgumentException(__('El mensaje que quieres citar ya no está en este chat.'));
+        }
+        $provider = is_string($quoted->provider_message_id) && $quoted->provider_message_id !== '' ? $quoted->provider_message_id : null;
+
+        return ['id' => $quoted->publicId(), 'provider_id' => $provider];
+    }
+
     private function productText(Conversation $conversation, string $productId, mixed $note): string
     {
         $product = $this->lookup($conversation, $productId);
@@ -267,6 +371,44 @@ final class SendInboxMessage
         }
 
         return implode("\n", array_filter($lines, fn ($l) => $l !== ''));
+    }
+
+    /**
+     * Varios productos con precio y stock en vivo en una sola consulta a la tienda (0.27.0), en el orden pedido. Los que
+     * ya no están publicados se saltan; si no queda ninguno, el error de siempre.
+     *
+     * @param  list<string>  $ids
+     * @return list<array<string, mixed>>
+     */
+    public function lookupMany(Conversation $conversation, array $ids): array
+    {
+        foreach ($ids as $id) {
+            if (preg_match('/^\d{1,20}$/', $id) !== 1) {
+                throw new InvalidArgumentException(__('Elige un producto.'));
+            }
+        }
+        try {
+            $data = $this->site->handle($this->siteFor($conversation), 'product.lookup', ['ids' => $ids, 'limit' => count($ids)], timeout: 8);
+        } catch (RuntimeException $e) {
+            throw new InvalidArgumentException(__('La tienda no respondió: :msg', ['msg' => $e->getMessage()]), 0, $e);
+        }
+        $byId = [];
+        foreach ((array) ($data['products'] ?? []) as $p) {
+            if (is_array($p) && isset($p['id'])) {
+                $byId[(string) $p['id']] = $p;
+            }
+        }
+        $out = [];
+        foreach ($ids as $id) {
+            if (isset($byId[$id])) {
+                $out[] = $byId[$id];
+            }
+        }
+        if ($out === []) {
+            throw new InvalidArgumentException(__('Ese producto ya no está publicado en la tienda.'));
+        }
+
+        return $out;
     }
 
     /** @return array<string, mixed> el producto, con precio y stock en vivo */
@@ -488,8 +630,6 @@ final class SendInboxMessage
 
     private static function money(string $amount, string $currency): string
     {
-        $decimals = in_array($currency, ['COP', 'CLP'], true) ? 0 : 2;
-
-        return '$'.number_format((float) Decimal::of($amount), $decimals, ',', '.').($currency !== 'COP' ? ' '.$currency : '');
+        return ProductPhotos::money($amount, $currency);
     }
 }
