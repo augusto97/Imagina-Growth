@@ -3,6 +3,7 @@
  * (vuelve a tener stock o baja de precio), «Gana N puntos» y el banner por segmento.
  * Cada slot ya trae su espacio reservado; si no hay nada que mostrar, se recoge.
  */
+import { ink, siteColor } from './lib/color';
 import { CARDS_CSS, collapse, h, overlayHost, productCard, register, safeUrl, shadow, uid } from './lib/dom';
 import type { ConsentText, Ctx, Product } from './lib/types';
 
@@ -11,8 +12,8 @@ const CSS =
     '.bs{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.bs .f{flex:1 1 220px}.l{display:block;font-weight:600;font-size:14px;margin-bottom:4px}' +
     '.ck{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0 0}.ck input{margin-top:3px}.ok{color:#047857;font-weight:600}' +
     '.pts{margin:6px 0;color:#92400e;font-weight:600}.pts:before{content:"★ ";color:#b45309}' +
-    '.bn{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center;padding:12px 16px;border-radius:10px;background:var(--a);color:#fff}.bn p{margin:0}' +
-    '.bn a{color:inherit;font-weight:700}.bn.vip{background:#111827}.bn.warning{background:#b45309}.bn.info{background:#1e40af}.bn.success{background:#047857}' +
+    '.bn{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center;padding:12px 16px;border-radius:10px;background:var(--a);color:var(--at)}.bn p{margin:0}' +
+    '.bn a{color:inherit;font-weight:700}.bn.vip{background:#111827;color:#fff}.bn.warning{background:#b45309;color:#fff}.bn.info{background:#1e40af;color:#fff}.bn.success{background:#047857;color:#fff}' +
     '.top{position:fixed;top:0;left:0;right:0;z-index:2147482999;border-radius:0;padding-right:52px}.x{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:inherit;font-size:22px;padding:4px 10px}';
 
 const TITLES: Record<string, string> = {
@@ -116,9 +117,16 @@ export function banner(host: HTMLElement | null, x: Ctx, ctx: Record<string, unk
     void x.get<{ banner?: { text?: string; cta?: string; url?: string; style?: string } | null }>('banner', { placement, aid: x.aid(), token: x.token() }).then((r) => {
         const b = r.status === 200 ? r.data.banner : null;
         if (!b || !b.text) return collapse(host);
-        const style = ['vip', 'warning', 'info', 'success'].indexOf(String(b.style)) >= 0 ? ' ' + String(b.style) : '';
+        const style = ['vip', 'warning', 'info', 'success'].indexOf(String(b.style)) >= 0 ? String(b.style) : 'brand';
         const url = safeUrl(b.url);
-        const box = h('div', { class: 'bn' + style + (placement === 'top' ? ' top' : ''), role: 'region', 'aria-label': 'Aviso' }, h('p', null, b.text), url ? h('a', { href: url }, b.cta || 'Ver más') : null);
+        // «Marca» (y cualquier estilo que no se conoce): el color de la marca del sitio con su texto legible.
+        const brand = style === 'brand' ? siteColor() : null;
+        const box = h(
+            'div',
+            { class: 'bn ' + style + (placement === 'top' ? ' top' : ''), role: 'region', 'aria-label': 'Aviso', style: brand ? '--a:' + brand + ';--at:' + ink(brand) : null },
+            h('p', null, b.text),
+            url ? h('a', { href: url }, b.cta || 'Ver más') : null,
+        );
         if (placement === 'top') {
             // Arriba va flotante (sin empujar la página) y se puede cerrar.
             collapse(host);

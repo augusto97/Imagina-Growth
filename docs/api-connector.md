@@ -499,7 +499,7 @@ Público, en caché de CDN 5 min, y el mismo para todos los visitantes. Trae los
     "variants": [{ "key": "a", "weight": 50, "design": {…}, "content": {…} }, { "key": "b", … }],
     "design": {…}, "content": {…},                  // los de la primera variante
     "targeting": {
-      "trigger": { "type": "exit_intent|time|scroll|immediate|click", "value": 8 },
+      "trigger": { "type": "exit_intent|time|scroll|immediate|click", "value": 8 },   // click: value = selector CSS o null
       "pages": { "include": ["/", "/tienda/*"], "exclude": ["/carrito*"] }, "page_types": ["home", "product"],
       "devices": ["mobile", "desktop"], "new_visitors": null, "utm": { "source": "instagram" }, "referral": false,
       "countries": ["CO"], "segments": ["sg_…"], "cart_value_min": "100000.00",
@@ -512,13 +512,14 @@ Público, en caché de CDN 5 min, y el mismo para todos los visitantes. Trae los
                { "channel": "email", "label": "…", "version": "v2" }] }
 ```
 
-- **`design`:** `layout` (`center`, `corner` o `fullscreen` en los popups; `null` si no es popup), `position` (el borde o lado: `top`/`bottom` en la barra, `left`/`right` en el teaser, el botón de WhatsApp y la esquina), `display` (solo quiz: `popup` o `embedded`), colores planos `bg`, `text`, `accent` y `accent_text`, `image` (URL o `null`) e `image_layout` (`text_only`, `image_top` o `image_left`).
+- **`design`:** `layout` (`center`, `corner` o `fullscreen` en los popups; `null` si no es popup), `position` (el borde o lado: `top`/`bottom` en la barra, `left`/`right` en el teaser, el botón de WhatsApp y la esquina), `display` (solo quiz: `popup` o `embedded`), colores planos `bg`, `text`, `accent` y `accent_text` (`#RRGGBB`; desde la 0.26.1 `text` y `accent_text` llegan legibles sobre `bg` y `accent`, contraste de 4,5:1: si el tema no lo cumple, el hub manda casi negro o blanco, `ReadableColor`), `image` (URL o `null`) e `image_layout` (`text_only`, `image_top` o `image_left`).
 - **`content`:** `title`, `body`, `fields` (`[{key, type, required, label}]` con `key` en `email`, `phone`, `first_name`, `last_name`; `type` `email`, `tel` o `text`), `consents` (`[{channel, label, version}]`: las casillas del widget con el texto legal vigente, sin marcar), `cta`, `success` (puede llevar `{{codigo}}` y `{{premio}}`; el hub ya lo resuelve en `message`) y `footer` (letra pequeña debajo del formulario). Según el tipo:
   - `two_step`: `steps` (2 pasos, cada uno con `title`, `body`, `fields`, `consents` (la de correo con el correo; las de WhatsApp y SMS con el celular), `cta` y `success`; el segundo trae `no`, el botón para saltárselo, que muestra el resultado del primero).
   - `spin_wheel`: `slices` (`[{key, label}]`, **sin probabilidades**) y `lose`.
   - `bar`: `url` (sin campos, el botón lleva ahí). `teaser`: `teaser` (texto de la pestaña).
   - `quiz`: `start` y `contact_optional` (con `true`, los campos llegan con `required: false` y la persona puede ver su resultado sin dejar datos).
 - **`consents` de primer nivel:** los textos vigentes de cada canal con la misma forma que las casillas de los widgets. Los usan los formularios que no son widgets, como «avísame» (M16).
+- **`targeting.trigger` de clic** (`type: click`): `value` es el selector CSS del elemento de la tienda que abre el widget (hasta 200 caracteres) o `null`. Con el plugin **0.1.9** el navegador escucha los clics en ese selector (un solo oyente por carga, sin frecuencia: lo pidió la persona); un enlace que solo abre el widget (`#`, vacío o `javascript:`) no navega y un botón de la tienda sigue haciendo lo suyo. Sin selector ni un elemento con `data-igr-open="wg_…"` en la página (el «Quiz de productos» de fábrica), pinta un botón flotante con `content.teaser` o el título, mientras la frecuencia lo permita. Con un plugin anterior, solo `data-igr-open` abre el widget.
 - **`targeting.referral`:** `true` exige un código de referido en la visita; `false` o `null` es «sin condición». `referral_welcome` siempre lo exige y además que el visitante no sea conocido (`visitor.json`).
 
 El tracker elige la variante de forma determinista con el `anonymous_id`, evalúa en el navegador el disparador, la página, el dispositivo, las UTM, el valor del carrito y la frecuencia, y pide `visitor.json` solo si algún widget usa país, segmento, `hide_for_subscribers`, `new_visitors` o es `referral_welcome`. **Nunca se muestra un widget durante el checkout.**
@@ -586,7 +587,7 @@ Público, caché 5 min: `{"points": 150, "label": "Gana 150 Puntos Pintor"}`, co
 Público, caché 5 min: la página explicativa del programa: `{"active": true, "currency_name", "explainer", "tiers": [{"name", "benefits"}], "rewards": [{"id", "name", "points", "kind"}]}`, o `{"active": false}`.
 
 #### `GET /p/{public_key}/banner?placement=top|account&aid=&token=`
-Privado y sin caché: `{"banner": {"id", "text", "cta", "url", "style": "brand|info|success|warning"} | null}`. Los datos sensibles, como los puntos o el nombre, solo aparecen con `token`; sin él se usa el texto público del banner.
+Privado y sin caché: `{"banner": {"id", "text", "cta", "url", "style": "brand|info|success|warning"} | null}`. `brand` (y un estilo que el navegador no conoce) va con el color de la marca del sitio (las variables del tema o `theme-color`) y el texto que se lee sobre él (plugin 0.1.9; antes, el índigo de siempre). Los datos sensibles, como los puntos o el nombre, solo aparecen con `token`; sin él se usa el texto público del banner.
 
 #### `GET /p/{public_key}/quotes/{calculator_id}` (Fase 5)
 Público, en caché de CDN 5 min. Solo calculadoras `active` (y del sitio, si tienen uno). Sin notas internas; si el precio se da a cambio del contacto (`capture.required`), tampoco trae precios ni multiplicadores:

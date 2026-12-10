@@ -132,6 +132,19 @@ it('widgets.json publica los widgets activos con la encuesta, sin probabilidades
     expect($thanks)->toContain('hdyhau_survey', 'spin_wheel')->not->toContain('popup');
 });
 
+it('widgets.json manda el texto y el del botón legibles sobre su fondo (0.26.1, E6)', function () {
+    $bar = onsiteWidget($this, 'bar', ['variants' => [['design' => ['position' => 'top', 'theme' => [
+        'background' => '#FFFFFF', 'text' => '#FFFFFF', 'accent' => '#FACC15', 'accent_text' => '#FFFFFF',
+    ]], 'content' => ['title' => 'Envío gratis desde $150.000', 'cta' => 'Ver tienda', 'url' => 'https://tienda.co/tienda/', 'fields' => []]]]]);
+    $popup = onsiteWidget($this, 'popup');
+
+    $w = collect($this->getJson("/p/{$this->key}/widgets.json?page_type=home&path=/")->assertOk()->json('widgets'))->keyBy('id');
+    expect($w[$bar]['design'])->toMatchArray(['bg' => '#FFFFFF', 'text' => '#111827', 'accent' => '#FACC15', 'accent_text' => '#111827'])
+        ->and($w[$bar]['variants'][0]['design']['accent_text'])->toBe('#111827')
+        // Los colores que ya se leen pasan tal cual.
+        ->and($w[$popup]['design'])->toMatchArray(['text' => '#111827', 'accent' => '#4F46E5', 'accent_text' => '#FFFFFF']);
+});
+
 it('widgets.json queda en caché y se renueva al guardar o borrar lo que lo arma (R11)', function () {
     $popup = onsiteWidget($this, 'popup');
     $url = "/p/{$this->key}/widgets.json?page_type=home&path=/";

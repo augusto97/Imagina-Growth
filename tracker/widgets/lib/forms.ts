@@ -4,7 +4,7 @@
  * de consentimiento sin marcar con el texto y la versión del hub, envío y mensaje final.
  */
 import { copyButton, h, loc, overlayHost, shadow, uid } from './dom';
-import type { ConsentText, Ctx, Field, Live, Res, Step, SubmitResult } from './types';
+import type { ConsentText, Ctx, Design, Field, Live, Res, Step, SubmitResult } from './types';
 
 export const FORM_CSS =
     '.bd{position:fixed;inset:0;z-index:2147483000;background:rgba(17,24,39,.55);display:flex;align-items:center;justify-content:center;padding:16px}' +
@@ -25,12 +25,20 @@ export interface Frame {
     submitted: boolean;
 }
 
+/**
+ * Variables del diseño del widget: fondo, texto, acento y el texto sobre el acento (`accent_text`: el texto de los
+ * botones). El hub ya los manda legibles (4,5:1, `PublicWidgetConfig::design`).
+ */
+export function designVars(d: Design): string {
+    return (d.bg ? '--b:' + d.bg + ';' : '') + (d.text ? '--t:' + d.text + ';' : '') + (d.accent ? '--a:' + d.accent + ';' : '') + (d.accent_text ? '--at:' + d.accent_text + ';' : '');
+}
+
 /** Contenedor del widget: modal (centro o pantalla completa), esquina, barra o incrustado en un slot. */
 export function frame(live: Live, x: Ctx, layout: string, slot: HTMLElement | null, css = ''): Frame {
     const host = slot ?? overlayHost(live.kind);
     const root = shadow(host, FORM_CSS + css);
     const d = live.design;
-    const vars = (d.bg ? '--b:' + d.bg + ';' : '') + (d.text ? '--t:' + d.text + ';' : '') + (d.accent ? '--a:' + d.accent + ';' : '');
+    const vars = designVars(d);
     const title = uid('t');
     const prev = document.activeElement as HTMLElement | null;
     const modal = layout === 'center' || layout === 'fullscreen';

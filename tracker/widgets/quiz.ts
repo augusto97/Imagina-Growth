@@ -7,7 +7,8 @@ import { capture, frame, head, send, sent, success, type Frame } from './lib/for
 import type { Ctx, Live, Question, SubmitResult } from './lib/types';
 
 const CSS =
-    '.qo{display:grid;gap:8px;margin:12px 0}.qo button{background:#fff;color:#111827;border-color:#9ca3af;text-align:left}.qo button:hover{border-color:var(--a)}' +
+    // Las opciones con el estilo del botón secundario (`s`): siguen el fondo y el texto del tema.
+    '.qo{display:grid;gap:8px;margin:12px 0}.qo button{text-align:left}.qo button:hover{border-color:var(--a)}' +
     CARDS_CSS;
 
 /** Productos del resultado del quiz. */
@@ -25,7 +26,7 @@ function quiz(f: Frame, live: Live, x: Ctx): void {
     const title = (): Node[] => (live.content.title ? [h('h2', { id: f.box.getAttribute('data-title') ?? '' }, live.content.title)] : []);
     const finish = (): void => {
         const c = live.content;
-        if ((c.fields ?? []).length || (c.steps ?? []).length) {
+        if (c.fields?.length || c.steps?.length) {
             // Las respuestas viajan con el formulario final.
             capture(f, live, x, { answers, products: products(x) });
             return;
@@ -48,7 +49,7 @@ function quiz(f: Frame, live: Live, x: Ctx): void {
         const tid = uid('q');
         const opts = h('div', { class: 'qo', role: 'group', 'aria-labelledby': tid });
         for (const o of q.options) {
-            const b = h('button', { type: 'button' }, o.label);
+            const b = h('button', { type: 'button', class: 's' }, o.label);
             b.addEventListener('click', () => {
                 answers[q.id] = o.key;
                 path.push(q.id);

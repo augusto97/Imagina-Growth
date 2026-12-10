@@ -339,7 +339,7 @@
                 "seconds": "Segundos",
                 "percent": "Porcentaje de la página",
                 "selector": "Selector del elemento",
-                "selectorHelp": "Selector CSS del botón o enlace que lo abre."
+                "selectorHelp": "Selector CSS del botón o enlace de tu web que lo abre, por ejemplo .abrir-quiz. Si lo dejas vacío, aparece un botón flotante con el texto del widget."
             },
             "pages": {
                 "title": "Dónde aparece",
@@ -750,6 +750,11 @@
             "frequencyTotal_one": "Máximo {{count}} vez por persona",
             "frequencyTotal_other": "Máximo {{count}} veces por persona",
             "change": "Cambiar las reglas"
+        },
+        "storePlugin": {
+            "title": "Actualiza el plugin a la {{version}} para ver este widget como lo dejas aquí",
+            "body_one": "Este sitio tiene un plugin anterior: el clic en un elemento no abre el widget, la barra de arriba puede tapar el menú de tu web y la ruleta no usa tu color. Lo demás funciona igual.",
+            "body_other": "Estos sitios tienen un plugin anterior: el clic en un elemento no abre el widget, la barra de arriba puede tapar el menú de tu web y la ruleta no usa tu color. Lo demás funciona igual."
         },
         "webChat": {
             "outdated": {

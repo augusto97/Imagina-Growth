@@ -171,3 +171,91 @@ describe('runtime de widgets', () => {
         expect(rt.CHUNKS['web_chat']).toBe('chat');
     });
 });
+
+describe('disparador «al hacer clic en un elemento» (0.26.1, E5)', () => {
+    const clickEv = (el: Element): MouseEvent => {
+        const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
+        el.dispatchEvent(ev);
+        return ev;
+    };
+    const rt = (): { mark: (w: unknown, what: string) => void } => (W['__igrW'] as { x: { mark: (w: unknown, what: string) => void } }).x;
+
+    it('el selector guardado abre el widget; un enlace «#» no navega y un botón de la tienda sigue con lo suyo', async () => {
+        fakeTracker(true);
+        document.body.innerHTML = '<a class="abrir-quiz" href="#"><span>Haz el quiz</span></a><button class="abrir-quiz" id="b">Agregar</button><a class="abrir-quiz" id="l" href="/tienda/">Ver</a>';
+        const quiz = vi.fn();
+        await boot([{ id: 'wg_q', kind: 'quiz', targeting: { trigger: { type: 'click', value: '.abrir-quiz' } } }], { quiz });
+        await tick(10);
+        expect(quiz).not.toHaveBeenCalled();
+        // Sin botón flotante: la tienda ya tiene dónde hacer clic.
+        expect(document.querySelector('[data-igr-w=launcher]')).toBeNull();
+
+        const ev = clickEv(document.querySelector('a.abrir-quiz span') as Element);
+        await tick(10);
+        expect(quiz).toHaveBeenCalledTimes(1);
+        expect(ev.defaultPrevented).toBe(true);
+
+        // Cerrado el primero, otro clic lo vuelve a abrir (el disparador de clic no mira la frecuencia).
+        rt().mark({ id: 'wg_q', kind: 'quiz', variant: null }, 'close');
+        const ev2 = clickEv(document.getElementById('b') as Element);
+        await tick(10);
+        expect(quiz).toHaveBeenCalledTimes(2);
+        expect(ev2.defaultPrevented).toBe(false);
+
+        rt().mark({ id: 'wg_q', kind: 'quiz', variant: null }, 'close');
+        const ev3 = clickEv(document.getElementById('l') as Element);
+        await tick(10);
+        expect(quiz).toHaveBeenCalledTimes(3);
+        expect(ev3.defaultPrevented).toBe(false);
+    });
+
+    it('funciona aunque la frecuencia lo esconda y un selector inválido no rompe la página', async () => {
+        fakeTracker(true);
+        localStorage.setItem('_igr_wf', JSON.stringify({ wg_p: { v: 1, c: Date.now() }, wg_x: { v: 1, c: Date.now() } }));
+        document.body.innerHTML = '<button data-promo>Promo</button>';
+        const popup = vi.fn();
+        await boot(
+            [
+                { id: 'wg_p', kind: 'popup', targeting: { trigger: { type: 'click', value: '[data-promo]' } } },
+                { id: 'wg_x', kind: 'popup', targeting: { trigger: { type: 'click', value: '[[nada' } } },
+            ],
+            { popup },
+        );
+        await tick(10);
+        clickEv(document.querySelector('[data-promo]') as Element);
+        await tick(10);
+        expect(popup.mock.calls.map((c) => (c[1] as { id: string }).id)).toEqual(['wg_p']);
+    });
+
+    it('el quiz de fábrica (clic sin selector) muestra un botón flotante con el color del widget', async () => {
+        fakeTracker(true);
+        const quiz = vi.fn();
+        const w = { id: 'wg_q', kind: 'quiz', content: { title: '¿Qué producto es para ti?' }, design: { accent: '#7a1f1f', accent_text: '#ffffff' }, targeting: { trigger: { type: 'click', value: null } } };
+        await boot([w], { quiz });
+        await tick(10);
+        const host = document.querySelector('[data-igr-w=launcher]') as HTMLElement;
+        const b = host.shadowRoot?.querySelector('button') as HTMLButtonElement;
+        expect(b.textContent).toBe('¿Qué producto es para ti?');
+        expect(b.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(host.shadowRoot?.querySelector('style')?.textContent).toContain('background:#7a1f1f;color:#ffffff');
+        expect(quiz).not.toHaveBeenCalled();
+        b.click();
+        await tick(10);
+        expect(quiz).toHaveBeenCalledTimes(1);
+
+        // Con un elemento propio `data-igr-open` no hace falta el botón; tampoco si la persona ya respondió.
+        const setups = [
+            (): void => void (document.body.innerHTML = '<a data-igr-open="wg_q" href="#">Quiz</a>'),
+            (): void => localStorage.setItem('_igr_wf', JSON.stringify({ wg_q: { v: 1, s: Date.now() } })),
+        ];
+        for (const setup of setups) {
+            reset();
+            vi.resetModules();
+            fakeTracker(true);
+            setup();
+            await boot([w], { quiz: vi.fn() });
+            await tick(10);
+            expect(document.querySelector('[data-igr-w=launcher]')).toBeNull();
+        }
+    });
+});

@@ -180,7 +180,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                     <FieldError message={errorMessage(error, t)} />
                 </div>
             ) : null}
-            {chat ? <OutdatedPlugin options={options.data} siteId={draft.site_id} /> : null}
+            {chat ? <OutdatedPlugin options={options.data} siteId={draft.site_id} /> : widget.kind !== 'wa_widget' ? <OldStorePlugin options={options.data} siteId={draft.site_id} /> : null}
             <Callout
                 tone="neutral"
                 icon={CalendarClock}
@@ -398,6 +398,24 @@ function Editor({ widget }: { widget: WidgetDetail }) {
  * sitio elegido solo cuenta ese; para todos los sitios, cualquiera desactualizado. Desde la 0.26.0 (§7.8), los sitios con
  * el 0.1.6 o el 0.1.7 muestran el chat de antes: un aviso más suave con el mismo botón de descarga.
  */
+/** Los widgets de la tienda de la 0.26.1 (clic en un elemento, barra que no tapa el menú, colores de la marca) llegan con el plugin 0.1.9. */
+function OldStorePlugin({ options, siteId }: { options: OnsiteOptions | undefined; siteId: string | null }) {
+    const { t } = useTranslation();
+    const info = options?.store_widgets;
+    const sites = (info?.old_sites ?? []).filter((s) => siteId === null || s.id === siteId);
+    if (!info || sites.length === 0) return null;
+    return (
+        <Callout tone="info" className="igr:mb-4" title={t('onsite.storePlugin.title', { version: info.plugin })} action={<PluginDownloadButton size="sm" />}>
+            <p>{t('onsite.storePlugin.body', { count: sites.length })}</p>
+            <ul className="igr:mt-1 igr:list-disc igr:pl-4">
+                {sites.map((s) => (
+                    <li key={s.id}>{s.plugin_version ? t('onsite.webChat.outdated.site', { name: s.name, version: s.plugin_version }) : t('onsite.webChat.outdated.siteUnknown', { name: s.name })}</li>
+                ))}
+            </ul>
+        </Callout>
+    );
+}
+
 function OutdatedPlugin({ options, siteId }: { options: OnsiteOptions | undefined; siteId: string | null }) {
     const { t } = useTranslation();
     const info = options?.web_chat;

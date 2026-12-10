@@ -89,7 +89,8 @@ export interface Variant {
 }
 
 export interface Targeting {
-    trigger?: { type?: 'exit_intent' | 'time' | 'scroll' | 'immediate' | 'click'; value?: number };
+    /** `value`: segundos (time), porcentaje (scroll) o el selector CSS del elemento que lo abre (click). */
+    trigger?: { type?: 'exit_intent' | 'time' | 'scroll' | 'immediate' | 'click'; value?: number | string | null };
     pages?: { include?: string[]; exclude?: string[] };
     page_types?: string[];
     devices?: string[];

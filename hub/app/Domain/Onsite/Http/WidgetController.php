@@ -104,6 +104,12 @@ final class WidgetController
                 'old_chat_sites' => self::chatSites($connected, fn (?string $v) => ! PluginRelease::older($v, PluginRelease::WEB_CHAT_MIN)
                     && PluginRelease::older($v, PluginRelease::WEB_CHAT_REDESIGN)),
             ],
+            // Widgets de la tienda (0.26.1): con un plugin anterior al 0.1.9 el clic en un elemento no abre nada, la barra
+            // de arriba tapa el encabezado y la ruleta no usa el color de la marca.
+            'store_widgets' => [
+                'plugin' => PluginRelease::STORE_WIDGETS,
+                'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS)),
+            ],
         ]);
     }
 

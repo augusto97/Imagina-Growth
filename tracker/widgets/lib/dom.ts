@@ -26,9 +26,9 @@ export const uid = (p = ''): string => 'igr' + p + ++seq;
  * fuente. Contraste AA, foco visible y sin animaciones si se pide menos movimiento.
  */
 export const BASE =
-    ':host{all:initial;display:block;font-family:inherit;font-size:15px;line-height:1.5;color:#111827;--a:#1d4ed8;--b:#fff;--t:#111827}' +
+    ':host{all:initial;display:block;font-family:inherit;font-size:15px;line-height:1.5;color:#111827;--a:#1d4ed8;--at:#fff;--b:#fff;--t:#111827}' +
     '*{box-sizing:border-box}h2,h3,p{margin:0 0 8px}h2{font-size:20px;line-height:1.25}h3{font-size:16px}' +
-    'button,input,select{font:inherit}button{cursor:pointer;border-radius:8px;padding:9px 16px;border:1px solid var(--a);background:var(--a);color:#fff}' +
+    'button,input,select{font:inherit}button{cursor:pointer;border-radius:8px;padding:9px 16px;border:1px solid var(--a);background:var(--a);color:var(--at)}' +
     'button.s{background:transparent;color:inherit;border-color:#9ca3af}button:disabled{opacity:.6;cursor:default}' +
     'input,select{width:100%;padding:9px 11px;border:1px solid #6b7280;border-radius:8px;background:#fff;color:#111827}' +
     'input[type=checkbox],input[type=radio]{width:auto;accent-color:var(--a)}label{display:block}' +
