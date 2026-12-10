@@ -211,11 +211,11 @@ final class HomeOverview
                     ['name' => $this->catalog->texts($definition->key, $ctx)['name']], ['strategy' => $definition->key, 'why' => __('strategies.problems.'.$problem)]);
             }
         }
-        // Conversaciones que esperan respuesta.
-        $waiting = DB::table('conversations')->where('workspace_id', $workspace->id)->whereNotNull('awaiting_since')->where('status', '!=', 'closed');
+        // Conversaciones que esperan a una persona, con la misma regla de la tarjeta del Inicio y de la bandeja (0.26.1, E11).
+        $waiting = HomeConversations::waitingQuery($workspace->id);
         $count = (clone $waiting)->count();
         if ($count > 0) {
-            $oldest = $waiting->min('awaiting_since');
+            $oldest = $waiting->min(DB::raw('COALESCE(conversations.awaiting_since, conversations.last_inbound_at)'));
             $items[] = $this->item('reply_conversations', 'conversations', 85, 'bandeja', ['count' => $count], ['count' => $count,
                 'since' => $oldest !== null ? CarbonImmutable::parse((string) $oldest, 'UTC')->toIso8601String() : null]);
         }

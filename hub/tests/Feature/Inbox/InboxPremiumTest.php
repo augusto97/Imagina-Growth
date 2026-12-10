@@ -9,6 +9,7 @@ use App\Domain\Inbox\Push\FakePushNotifier;
 use App\Domain\Inbox\Push\WebPushNotifier;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\InboxAlerts;
+use App\Domain\Intelligence\Ai\Features\Summaries\ProfileSummary;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -388,4 +389,32 @@ it('el resumen sin IA dice hoy, ayer o hace N días, nunca «hace 0 días»', fu
     expect($line(0))->toBe('El último contacto fue hoy.')
         ->and($line(1))->toBe('El último contacto fue ayer.')
         ->and($line(9))->toBe('El último contacto fue hace 9 días.');
+});
+
+/*
+ * 0.26.1 (E15): «Última compra» cuenta días de calendario en la zona del negocio. Un pedido de ayer a las 8 de la noche,
+ * visto hoy a las 10 de la mañana (Bogotá), es de ayer, no de hoy; y el resumen sin IA nunca dice «hace 0 días» ni
+ * «hace 1 días».
+ */
+it('«Última compra» de ayer en la noche dice ayer, no hoy, y el resumen sin IA dice hoy, ayer o hace N días', function () {
+    $this->ws->forceFill(['timezone' => 'America/Bogota'])->save();
+    // Ahora: 2 de diciembre, 10:00 en Bogotá (15:00 UTC). La compra fue el 1 de diciembre a las 20:00 en Bogotá: hace 14 horas.
+    $yesterday = CarbonImmutable::parse('2026-12-01 20:00:00', 'America/Bogota');
+    ($this->in)(fn () => $this->contact->forceFill(['orders_count' => 2, 'revenue_total_ws' => '180000', 'last_order_at' => $yesterday])->save());
+
+    $days = fn () => collect($this->actingAs($this->owner)->getJson("{$this->chat}/highlights")->assertOk()->json('items'))->keyBy('key')['last_order']['value']['days'];
+    expect($days())->toBe(1)
+        ->and(($this->in)(fn () => ProfileSummary::facts($this->ws->fresh(), $this->contact->fresh()))['dias_desde_ultimo_pedido'])->toBe(1);
+
+    // Esta mañana a las 8:00 es hoy, y el 30 de noviembre a las 23:30 fue hace 2 días.
+    ($this->in)(fn () => $this->contact->forceFill(['last_order_at' => CarbonImmutable::parse('2026-12-02 08:00:00', 'America/Bogota')])->save());
+    expect($days())->toBe(0);
+    ($this->in)(fn () => $this->contact->forceFill(['last_order_at' => CarbonImmutable::parse('2026-11-30 23:30:00', 'America/Bogota')])->save());
+    expect($days())->toBe(2);
+
+    $text = fn (int $d) => ProfileSummary::template(['nombre' => 'Laura', 'pedidos' => 2, 'gasto_total' => 180000, 'dias_desde_ultimo_pedido' => $d], 'COP');
+    expect($text(0))->toEndWith('Su último pedido fue hoy.')
+        ->and($text(1))->toEndWith('Su último pedido fue ayer.')
+        ->and($text(2))->toEndWith('Su último pedido fue hace 2 días.')
+        ->and($text(0).$text(1))->not->toContain('hace 0')->not->toContain('hace 1 día');
 });

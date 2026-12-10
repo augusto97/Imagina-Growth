@@ -110,7 +110,12 @@ export function MetricsTab() {
                                         <StatCard label={t('inbox.metrics.aiMessages')} value={n(m.data.ai.messages)} hint={t('inbox.metrics.aiMessagesHint')} />
                                     )}
                                     {store ? (
-                                        <StatCard label={t('inbox.metrics.aiSales')} value={money(m.data.sales.ai.revenue)} hint={t('inbox.metrics.orders', { count: m.data.sales.ai.orders })} />
+                                        <StatCard
+                                            label={t('inbox.metrics.aiSales')}
+                                            value={money(m.data.sales.ai.revenue)}
+                                            hint={t('inbox.metrics.orders', { count: m.data.sales.ai.orders })}
+                                            help={t('inbox.metrics.aiSalesHelp')}
+                                        />
                                     ) : (
                                         <StatCard label={t('inbox.metrics.aiHandoffs')} value={n(m.data.ai.handoffs)} hint={t('inbox.metrics.aiHandoffsHint')} />
                                     )}

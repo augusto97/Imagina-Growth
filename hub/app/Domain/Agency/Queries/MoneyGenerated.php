@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Agency\Queries;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
+use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -35,14 +37,20 @@ use Illuminate\Support\Facades\DB;
  *
  * **Ventas desde conversaciones** (0.15.0, la métrica que guía, docs/estrategia.md §5 e inteligencia.md §1):
  * `fromConversations` suma, con la misma regla de una sola vez por venta, las que explica un chat: el agente de IA
- * (`ai_agent`: armó el carrito en el chat y se pagó), el equipo desde la bandeja (`inbox`: el cliente tocó un enlace
- * de un mensaje de la bandeja dentro de la ventana de atribución, `attribution.click_days`) y, en servicios, los leads
+ * (`ai_agent`: armó el carrito en el chat y se pagó, o el cliente tocó un enlace de un mensaje que escribió la IA —el
+ * evento `message` con actor `ai`, 0.26.1—), el equipo desde la bandeja (`inbox`: el cliente tocó un enlace de un
+ * mensaje que escribió una persona dentro de la ventana de atribución, `attribution.click_days`) y, en servicios, los leads
  * ganados que llegaron por WhatsApp, Messenger o Instagram. Una venta que ya explica una automatización o una campaña
  * (que va antes en el orden) no cuenta aquí: sale en su estrategia. `listSales` da las ventas que forman la cifra.
  *
  * Varios agentes (0.23.0, docs/diseno/varios-agentes.md §3.6): `fromConversations` reparte las ventas de la IA por agente
  * (`agents`: clave → {revenue, orders}; `main` para el principal) con el agente del turno que armó el carrito (el último
- * turno con ese carrito, `ai_agent_turns.ai_agent_id`); los de antes de la 0.23.0 son del principal.
+ * turno con ese carrito, `ai_agent_turns.ai_agent_id`) o que envió el mensaje (`reply_message_id`); los de antes de la
+ * 0.23.0 son del principal.
+ *
+ * **Una sola cifra de lo que vendió la IA** (0.26.1, E10): el Inicio («La cerró la IA»), el estudio del agente («Ventas
+ * del agente», `AgentPerformance` y «Por revisar») y las métricas de la bandeja salen de aquí (`aiSales` y `listSales`);
+ * no la vuelvas a contar con los carritos del agente.
  */
 final class MoneyGenerated
 {
@@ -224,11 +232,26 @@ final class MoneyGenerated
     }
 
     /**
+     * Lo que vendió la IA en el periodo, todos los agentes o uno (`$agent`: su clave o `main`), con la regla de
+     * `fromConversations`: la misma cifra del Inicio, del estudio y de la bandeja (0.26.1, E10).
+     *
+     * @return array{revenue: string, orders: int}
+     */
+    public function aiSales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, ?string $agent = null): array
+    {
+        $sales = $this->fromConversations($workspace, $from, $to);
+
+        return $agent === null ? $sales['ai'] : ($sales['agents'][$agent] ?? ['revenue' => '0.00', 'orders' => 0]);
+    }
+
+    /**
      * Las ventas que forman una cifra del Inicio (0.15.0, «abrir cada número»): las de conversaciones (`conversations`,
      * o solo las de la IA `ai` o del equipo `team`) o todo el dinero generado (`generated`), de la más reciente a la más
      * vieja, hasta `limit`. Cada una dice qué la explica (`by`: ai | team | leads, o el módulo) y de quién es.
      *
-     * @return array{rows: list<array{kind: string, id: string, number: string|null, amount: string, at: string|null, by: string, contact_id: string|null}>, total: int}
+     * `message` es el ID interno del mensaje que se atribuyó el pedido (las métricas de la bandeja lo reparten por persona).
+     *
+     * @return array{rows: list<array{kind: string, id: string, number: string|null, amount: string, at: string|null, by: string, contact_id: string|null, message: string|null}>, total: int}
      */
     public function listSales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, string $scope, int $limit = 100): array
     {
@@ -242,7 +265,8 @@ final class MoneyGenerated
             if ($by === null) {
                 continue;
             }
-            $rows[] = ['kind' => $sale['kind'], 'id' => $sale['id'], 'number' => $sale['number'], 'amount' => $sale['amount'], 'at' => $sale['at'], 'by' => $by, 'contact_id' => $sale['contact_id']];
+            $rows[] = ['kind' => $sale['kind'], 'id' => $sale['id'], 'number' => $sale['number'], 'amount' => $sale['amount'], 'at' => $sale['at'], 'by' => $by,
+                'contact_id' => $sale['contact_id'], 'message' => $sale['message']];
         }
         usort($rows, fn (array $a, array $b) => strcmp((string) $b['at'], (string) $a['at']));
 
@@ -261,9 +285,10 @@ final class MoneyGenerated
      * Cada venta del periodo (pedidos pagados y leads ganados) con el módulo que la explica (null si ninguno), el canal
      * por el que llegó (`byChannel`), en flujos, campañas y widgets el ID interno de esa fuente, si salió de una
      * conversación (`conversation`: ai | team | leads, o null) y, en las de la IA, el agente (`agent`: el ID interno del
-     * agente del último turno con ese carrito; null = el principal, 0.23.0).
+     * agente del último turno con ese carrito o del turno que envió el mensaje de la IA; null = el principal, 0.23.0) y el
+     * mensaje que se atribuyó el pedido (`message`, su ID interno).
      *
-     * @return \Generator<int, array{kind: string, id: string, number: string|null, contact_id: string|null, at: string|null, amount: string, module: string|null, source: string|null, channel: string, conversation: string|null, agent: string|null}>
+     * @return \Generator<int, array{kind: string, id: string, number: string|null, contact_id: string|null, at: string|null, amount: string, module: string|null, source: string|null, channel: string, conversation: string|null, agent: string|null, message: string|null}>
      */
     private function sales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): \Generator
     {
@@ -283,13 +308,18 @@ final class MoneyGenerated
             ->where('o.paid_at', '>=', $from->utc())->where('o.paid_at', '<', $to->utc())
             ->get(['o.id', 'o.number', 'o.contact_id', 'o.paid_at', 'o.total_ws', 'o.attributed_affiliate_id', 'o.attributed_referral_id', 'o.attributed_flow_id', 'o.attributed_campaign_id',
                 'o.attributed_widget_id', 'o.attributed_message_id', 'm.source_type as msg_source', 'm.channel as msg_channel']);
+        // Los mensajes de la bandeja que escribió la IA (0.26.1): un pedido por su enlace lo cerró la IA, no el equipo.
+        $aiMessages = self::aiMessages($ws, array_values($rows->filter(fn ($r) => $r->attributed_message_id !== null && $r->msg_source === 'inbox')
+            ->map(fn ($r) => (string) $r->attributed_message_id)->unique()->all()));
         foreach ($rows as $r) {
+            $message = $r->attributed_message_id !== null ? (string) $r->attributed_message_id : null;
+            $byAiMessage = $message !== null && $r->msg_source === 'inbox' && isset($aiMessages[$message]);
             $key = match (true) {
                 $r->attributed_affiliate_id !== null => 'affiliates',
                 $r->attributed_referral_id !== null => 'referrals',
                 $r->attributed_flow_id !== null => 'flows',
                 $r->attributed_campaign_id !== null => 'campaigns',
-                isset($agentOrders[(string) $r->id]) => 'ai_agent',
+                isset($agentOrders[(string) $r->id]) || $byAiMessage => 'ai_agent',
                 $r->attributed_message_id !== null && $r->msg_source === 'inbox' => 'inbox',
                 $r->attributed_widget_id !== null => 'widgets',
                 isset($recovered[(string) $r->id]) => 'recovered_carts',
@@ -304,7 +334,7 @@ final class MoneyGenerated
             };
             $channel = match ($key) {
                 'affiliates', 'referrals' => 'referrals',
-                'ai_agent' => 'chats',
+                'ai_agent' => isset($agentOrders[(string) $r->id]) ? 'chats' : self::MESSAGE_CHANNELS[(string) ($r->msg_channel ?? '')] ?? 'other',
                 'widgets', 'recovered_carts' => 'web',
                 default => self::MESSAGE_CHANNELS[(string) ($r->msg_channel ?? '')] ?? 'other',
             };
@@ -314,7 +344,8 @@ final class MoneyGenerated
                 'conversation' => match ($key) {
                     'ai_agent' => 'ai', 'inbox' => 'team', default => null,
                 },
-                'agent' => $key === 'ai_agent' && ($agentOrders[(string) $r->id] ?? '') !== '' ? $agentOrders[(string) $r->id] : null];
+                'agent' => $key === 'ai_agent' ? self::nonEmpty($agentOrders[(string) $r->id] ?? ($byAiMessage ? $aiMessages[(string) $message] : null)) : null,
+                'message' => $message];
         }
 
         $won = DB::table('leads')->where('workspace_id', $ws)->where('stage', 'won')->whereNotNull('won_at')
@@ -325,8 +356,46 @@ final class MoneyGenerated
                 'at' => self::iso($lead->won_at), 'amount' => Decimal::of((string) ($lead->value_ws ?? '0')),
                 'module' => self::LEAD_ORIGINS[(string) $lead->origin] ?? null, 'source' => null,
                 'channel' => self::LEAD_CHANNELS[(string) $lead->origin] ?? 'other',
-                'conversation' => in_array((string) $lead->origin, self::CHAT_ORIGINS, true) ? 'leads' : null, 'agent' => null];
+                'conversation' => in_array((string) $lead->origin, self::CHAT_ORIGINS, true) ? 'leads' : null, 'agent' => null, 'message' => null];
         }
+    }
+
+    /**
+     * De estos mensajes, los que escribió la IA (el evento `message` con actor `ai` del chat, o el `reply_message_id` de
+     * un turno), con el agente que lo envió ('' = el principal o no se sabe).
+     *
+     * @param  list<string>  $ids  IDs internos de mensajes
+     * @return array<string, string>
+     */
+    private static function aiMessages(string $workspaceId, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $out = [];
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $public = [];
+            foreach ($chunk as $id) {
+                $public[PrefixedId::encode(Message::ID_PREFIX, $id)] = $id;
+            }
+            foreach (DB::table('conversation_events')->where('workspace_id', $workspaceId)->where('kind', 'message')->where('actor', 'ai')
+                ->whereIn('data->message', array_keys($public))->pluck('data') as $data) {
+                $id = $public[(string) (json_decode((string) $data, true)['message'] ?? '')] ?? null;
+                if ($id !== null) {
+                    $out[$id] = '';
+                }
+            }
+            foreach (DB::table('ai_agent_turns')->where('workspace_id', $workspaceId)->whereIn('reply_message_id', $chunk)->get(['reply_message_id', 'ai_agent_id']) as $turn) {
+                $out[(string) $turn->reply_message_id] = (string) ($turn->ai_agent_id ?? '');
+            }
+        }
+
+        return $out;
+    }
+
+    private static function nonEmpty(?string $value): ?string
+    {
+        return $value === null || $value === '' ? null : $value;
     }
 
     private static function iso(mixed $value): ?string

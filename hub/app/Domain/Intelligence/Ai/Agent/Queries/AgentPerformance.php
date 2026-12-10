@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Queries;
 
+use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
@@ -15,11 +16,12 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
-use Illuminate\Support\Facades\DB;
 
 /**
  * El desempeño del agente con IA en el estudio (0.10.0, «Resumen»): cuántos chats atendió, cuántos resolvió sin pasar
- * a una persona, por qué pasó los demás, cuánto vendió (carritos que armó y se pagaron), cuánto tardó, cuánto costó y qué
+ * a una persona, por qué pasó los demás, cuánto vendió (`sales`: los pedidos pagados en el periodo que cerró la IA
+ * —carritos que armó o enlaces de sus mensajes—, la misma cifra del Inicio y de la bandeja, `MoneyGenerated::aiSales`,
+ * 0.26.1), cuánto tardó, cuánto costó y qué
  * falta enseñarle (respuestas marcadas y preguntas sin responder). Solo turnos reales (sin «Pruébalo»). Desde la 0.12.0,
  * lo que aprendió (`learning`: lecciones activas, por aprobar y nuevas del periodo); desde la 0.13.0, las preguntas que le
  * hizo al dueño y esperan respuesta (`learning.questions`). Desde la 0.17.0, los procedimientos que más usó en el periodo
@@ -32,7 +34,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class AgentPerformance
 {
-    public function __construct(private readonly AgentBreakdown $breakdown) {}
+    public function __construct(private readonly AgentBreakdown $breakdown, private readonly MoneyGenerated $money) {}
 
     /**
      * Los chats que atendió la IA en el periodo (respondió, sugirió o pasó a una persona; sin «Pruébalo»), los que pasó
@@ -94,10 +96,8 @@ final class AgentPerformance
             $reasons[$reason] = ($reasons[$reason] ?? 0) + 1;
         }
         arsort($reasons);
-        $sales = DB::table('carts as c')->join('orders as o', 'o.id', '=', 'c.recovered_order_id')
-            ->where('c.workspace_id', $workspace->id)->where('c.token', 'like', 'agent\_%')->where('c.created_at', '>=', $from)
-            ->when($agentId !== false, fn ($q) => $q->whereIn('c.id', $live()->whereNotNull('cart_id')->select('cart_id')))
-            ->selectRaw('count(*) as orders, coalesce(sum(o.total_ws), 0) as revenue')->first();
+        // Lo que vendió la IA (0.26.1, E10): la misma cifra del Inicio y de la bandeja, nunca otra cuenta con los carritos.
+        $sales = $this->money->aiSales($workspace, CarbonImmutable::instance($from), CarbonImmutable::now()->addSecond(), $agent);
         $stats = $live()->toBase()->selectRaw('coalesce(sum(cost_usd), 0) as cost, avg(case when status = \'replied\' then latency_ms end) as latency, sum(flagged) as flagged')->first();
         $reviews = $live()->whereNotNull('review_status')->selectRaw('review_status, count(*) as c')->groupBy('review_status')->pluck('c', 'review_status')->map(fn ($v) => (int) $v)->all();
         // El revisor (0.22.0): las respuestas que esperaron la aprobación de una persona y cómo terminaron.
@@ -119,7 +119,7 @@ final class AgentPerformance
             'suggestions' => $byStatus['suggested'] ?? 0,
             'failed' => ($byStatus['failed'] ?? 0) + ($byStatus['blocked'] ?? 0),
             'follow_ups' => $followUps,
-            'sales' => ['orders' => (int) ($sales->orders ?? 0), 'revenue' => number_format((float) ($sales->revenue ?? 0), 2, '.', ''), 'currency' => $workspace->currency],
+            'sales' => ['orders' => $sales['orders'], 'revenue' => $sales['revenue'], 'currency' => $workspace->currency],
             'avg_latency_ms' => $stats?->latency !== null ? (int) round((float) $stats->latency) : null,
             'cost_usd' => round((float) ($stats->cost ?? 0), 4),
             'flagged' => (int) ($stats->flagged ?? 0),

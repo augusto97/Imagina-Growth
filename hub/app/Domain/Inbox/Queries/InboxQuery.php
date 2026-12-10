@@ -17,6 +17,7 @@ use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\InboxCursor;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Intelligence\Ai\Agent\Actions\ResolveAgentReview;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -85,7 +86,7 @@ final class InboxQuery
             'unassigned' => $query->whereNull('assignee_id'),
             'ai' => $query->whereIn('ai_mode', ['assist', 'auto']),
             // La IA los pasó a una persona y nadie los ha tomado (0.8.0), o una respuesta espera su aprobación (0.22.0).
-            'needs_person' => $query->whereIn('ai_hold', ['handoff', 'review']),
+            'needs_person' => $query->whereIn('ai_hold', WaitingChats::HOLDS),
             default => null,
         };
         $status = $f['status'] ?? 'open';
@@ -165,8 +166,9 @@ final class InboxQuery
             'mine' => $base()->where('status', 'open')->where('assignee_id', $userId)->count(),
             'unassigned' => $base()->where('status', 'open')->whereNull('assignee_id')->count(),
             'unread' => $base()->where('status', 'open')->where('unread_count', '>', 0)->count(),
-            'needs_person' => $base()->where('status', '!=', 'closed')->whereIn('ai_hold', ['handoff', 'review'])->count(),
-            'ai_review' => $base()->where('status', '!=', 'closed')->whereNotNull('ai_review_turn_id')->count(),
+            // Con la regla de la lista (abiertos; un chat «en espera» no espera a nadie): WaitingChats (0.26.1, E11).
+            'needs_person' => WaitingChats::needsPerson($base())->count(),
+            'ai_review' => $base()->where('status', 'open')->whereNotNull('ai_review_turn_id')->count(),
             'personal' => $personal()->where('status', 'open')->where('unread_count', '>', 0)->count(),
         ];
 
@@ -583,9 +585,10 @@ final class InboxQuery
     public function badge(string $userId, bool $seesAll): array
     {
         $base = fn (): Builder => $this->visible(Conversation::query(), $userId, $seesAll)
-            ->whereNotIn('contact_id', ContactRelationship::nonBusinessIds())->where('status', '!=', 'closed');
+            ->whereNotIn('contact_id', ContactRelationship::nonBusinessIds());
 
-        return ['unread' => $base()->where('unread_count', '>', 0)->count(), 'needs_person' => $base()->whereIn('ai_hold', ['handoff', 'review'])->count()];
+        // Los mismos números de la lista (`counts`): solo los abiertos (0.26.1, E11).
+        return ['unread' => $base()->where('status', 'open')->where('unread_count', '>', 0)->count(), 'needs_person' => WaitingChats::needsPerson($base())->count()];
     }
 
     /**

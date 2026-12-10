@@ -7,7 +7,6 @@ namespace App\Domain\Home\Support;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Home\Queries\HomeConversations;
-use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
@@ -92,13 +91,12 @@ final class DailySummary
         $from = $now->subDay();
         $ai = $this->performance->conversations($from, $now);
         $sales = $this->money->fromConversations($workspace, $from, $now);
-        $settings = AgentSettings::current($workspace->id);
         $facts = [
             'attended' => count($ai['attended']),
             'resolved_alone' => count($ai['alone']),
             'sales_total' => $sales['total'],
             'sales_orders' => $sales['orders'],
-            'waiting' => HomeConversations::waitingQuery($workspace->id, $settings->enabled && $settings->default_mode !== 'off')->count(),
+            'waiting' => HomeConversations::waitingQuery($workspace->id)->count(),
         ];
 
         return $facts['attended'] + $facts['sales_orders'] + $facts['waiting'] > 0 ? $facts : null;

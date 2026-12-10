@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Dates\CalendarDays;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
@@ -63,7 +64,8 @@ final class ProfileSummary
             'gasto_total' => round((float) $contact->getAttribute('revenue_total_ws')),
             'ticket_promedio' => round((float) $contact->getAttribute('aov_ws')),
             'primer_pedido' => $date('first_order_at')?->toDateString(),
-            'dias_desde_ultimo_pedido' => $last !== null ? (int) $last->diffInDays(now()) : null,
+            // Días de calendario en la zona del negocio (0.26.1, E15): 0 = hoy, 1 = ayer.
+            'dias_desde_ultimo_pedido' => $last !== null ? CalendarDays::since($last, $workspace->timezone) : null,
             'dias_promedio_entre_pedidos' => $contact->getAttribute('avg_days_between_orders') !== null ? round((float) $contact->getAttribute('avg_days_between_orders')) : null,
             'segmento_rfm' => $contact->getAttribute('rfm_segment'),
             'riesgo_de_abandono' => $contact->getAttribute('churn_band'),
@@ -92,9 +94,19 @@ final class ProfileSummary
             'name' => $name, 'count' => $orders, 'total' => Money::format($facts['gasto_total'] ?? 0, $currency),
         ]);
         if (isset($facts['dias_desde_ultimo_pedido'])) {
-            $text .= ' '.__('Su último pedido fue hace :days días.', ['days' => $facts['dias_desde_ultimo_pedido']]);
+            $text .= ' '.self::lastOrder((int) $facts['dias_desde_ultimo_pedido']);
         }
 
         return $text;
+    }
+
+    /** «Hoy», «ayer» o «hace N días» (con su plural), nunca «hace 0 días» ni «hace 1 días» (0.26.1, E15). */
+    public static function lastOrder(int $days): string
+    {
+        return match (true) {
+            $days <= 0 => __('Su último pedido fue hoy.'),
+            $days === 1 => __('Su último pedido fue ayer.'),
+            default => trans_choice('Su último pedido fue hace :count día.|Su último pedido fue hace :count días.', $days),
+        };
     }
 }
