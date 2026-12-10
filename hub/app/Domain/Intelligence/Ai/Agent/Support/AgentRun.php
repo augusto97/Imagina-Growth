@@ -80,6 +80,14 @@ final class AgentRun
     /** Lo que se ve en la foto de un producto que mandó el cliente (0.16.0): se busca en el catálogo. */
     public ?string $productPhoto = null;
 
+    /**
+     * El mensaje que la persona citó al escribir (0.27.0, «Responder a este mensaje» en WhatsApp): quién lo escribió y su
+     * texto, para que entienda «ese» o «eso». Va en `AgentContext`, nunca en el system.
+     *
+     * @var array{from: 'business'|'customer', text: string}|null
+     */
+    public ?array $quoted = null;
+
     /** El turno que se está preparando (0.22.0): las ejecuciones de las acciones propias quedan ligadas a él. */
     public ?string $turnId = null;
 

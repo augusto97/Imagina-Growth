@@ -153,6 +153,10 @@ export interface ChatMessage {
     vision?: MediaVision | null;
     /** Un enlace para comprar o pagar que salió por el chat (0.16.0): enviado, abierto o pagado. */
     sell?: SellInfo | null;
+    /** Lo que ve el cliente (0.27.0): las tarjetas de producto, carrito o pago, las mismas del chat de la web. */
+    cards?: ChatCard[];
+    /** El mensaje que cita (0.27.0); `id` null: no está en la bandeja (anterior o borrado). */
+    quoted?: ChatQuoted | null;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;
@@ -189,6 +193,27 @@ export interface MediaVision {
     kind?: VisionKind;
     description?: string;
     receipt?: ReceiptInfo | null;
+}
+
+/** Una tarjeta de la burbuja (0.27.0, `WebChatRich::cards` del hub): un producto con su foto o el enlace de compra o pago. */
+export type ChatCard =
+    | {
+          kind: 'product';
+          url: string;
+          title: string;
+          image?: string;
+          price: string;
+          regular_price?: string;
+          currency?: string;
+          out_of_stock?: boolean;
+      }
+    | { kind: 'cart' | 'payment'; url: string };
+
+export interface ChatQuoted {
+    id: string | null;
+    direction: 'in' | 'out' | null;
+    type: string | null;
+    text: string | null;
 }
 
 export interface SellInfo {
@@ -368,6 +393,8 @@ export interface ConversationAccount {
     /** Los tipos de archivo que manda el número (WhatsApp oficial e Imagina Whats: imagen, video, documento, audio). */
     media_types?: ('image' | 'video' | 'document' | 'audio')[];
     options_as: 'buttons' | 'numbered';
+    /** «Responder a este mensaje» (0.27.0): el número le muestra la cita al cliente (WhatsApp oficial e Imagina Whats). */
+    replies?: boolean;
 }
 
 export interface ConversationDetail extends ConversationSummary {
@@ -496,6 +523,8 @@ export interface SendBody {
     order_id?: string;
     /** «Responder yo» (0.16.0): la respuesta del equipo no pausa la IA en este chat. */
     keep_ai?: boolean;
+    /** «Responder a este mensaje» (0.27.0): el `msg_…` que se cita. */
+    reply_to?: string;
 }
 
 export interface SendResult {

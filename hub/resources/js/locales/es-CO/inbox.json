@@ -929,6 +929,21 @@
             "changeHelp": "El agente nuevo sigue el chat desde el próximo mensaje del cliente.",
             "changed": "Ahora atiende {{name}}",
             "gone": "un agente que ya no está"
+        },
+        "bubble": {
+            "reply": "Responder a este mensaje",
+            "replyingTo": "Respondes a",
+            "cancelReply": "Quitar la cita",
+            "noQuoteHere": "Este canal no muestra la cita: al cliente le llega solo tu respuesta.",
+            "quotedCustomer": "Cliente",
+            "quotedYou": "Tu negocio",
+            "quotedMissing": "Responde a un mensaje anterior",
+            "quotedEmpty": "Archivo o mensaje sin texto",
+            "goToQuoted": "Ir al mensaje citado",
+            "outOfStock": "Agotado",
+            "cartCard": "Enlace para comprar",
+            "paymentCard": "Enlace para pagar",
+            "openLink": "Abrir"
         }
     }
 }

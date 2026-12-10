@@ -192,6 +192,8 @@ final class InboxController
             // El enlace para pagar un pedido pendiente (0.16.0) y «Responder yo» sin apagar la IA.
             'order_id' => ['required_if:type,pending_payment', 'nullable', 'string', 'max:40'],
             'keep_ai' => ['sometimes', 'boolean'],
+            // «Responder a este mensaje» (0.27.0): el `msg_…` citado, de este chat.
+            'reply_to' => ['sometimes', 'nullable', 'string', 'max:40'],
         ]);
         try {
             $result = $send->handle($c, $data, $this->userId($request));

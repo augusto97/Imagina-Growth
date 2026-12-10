@@ -1155,6 +1155,12 @@ function ChatText({ text }: { text: string }) {
                         return <em key={i}>{p.text}</em>;
                     case 'strike':
                         return <s key={i}>{p.text}</s>;
+                    case 'mono':
+                        return (
+                            <code key={i} className="igr:whitespace-pre-wrap igr:font-mono igr:text-[0.92em]">
+                                {p.text}
+                            </code>
+                        );
                     case 'link':
                         return (
                             <a key={i} href={p.text} target="_blank" rel="noreferrer noopener" className="igr:break-all igr:text-primary igr:underline">

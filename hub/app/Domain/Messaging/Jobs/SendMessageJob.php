@@ -159,6 +159,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 isset($payload['messaging_tag']) ? (string) $payload['messaging_tag'] : null,
                 WhatsAppInteractive::valid($payload['interactive'] ?? null) ? (array) $payload['interactive'] : null,
                 self::media($payload['media'] ?? null),
+                is_string($payload['context_id'] ?? null) && $payload['context_id'] !== '' ? $payload['context_id'] : null,
             ));
         } catch (Throwable $e) {
             // Una excepción del driver dejaba el mensaje en `sending` para siempre (F9): queda fallido con el motivo.

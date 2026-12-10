@@ -42,6 +42,9 @@ final class ChannelCapabilities
         public readonly bool $window24h,
         public readonly int $maxText,
         public readonly int $ratePerSecond,
+        // «Responder a este mensaje» (0.27.0): el proveedor cita el mensaje (Meta `context.message_id`, Imagina Whats
+        // `reply_to_message_id`). Sin esto, la respuesta sale sin cita y sin error.
+        public readonly bool $replies = false,
     ) {}
 
     /** Correo y SMS: sin conversación, sin botones de WhatsApp. */
@@ -92,6 +95,7 @@ final class ChannelCapabilities
             'max_text' => $this->maxText,
             'options_as' => $this->optionsAs(),
             'rate_per_second' => $this->ratePerSecond,
+            'replies' => $this->replies,
         ];
     }
 }

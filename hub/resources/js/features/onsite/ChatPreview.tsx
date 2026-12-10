@@ -119,6 +119,8 @@ function Rich({ text }: { text: string }) {
                     <i key={i}>{p.text}</i>
                 ) : p.kind === 'strike' ? (
                     <s key={i}>{p.text}</s>
+                ) : p.kind === 'mono' ? (
+                    <code key={i}>{p.text}</code>
                 ) : p.kind === 'link' ? (
                     <a key={i} href={p.text} target="_blank" rel="noopener noreferrer nofollow">
                         {p.text}

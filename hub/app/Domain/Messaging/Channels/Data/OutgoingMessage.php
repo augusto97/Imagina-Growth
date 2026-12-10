@@ -13,6 +13,8 @@ namespace App\Domain\Messaging\Channels\Data;
  * `media` es un archivo suelto ({type: image|video|document|audio, url, filename?}) que va con
  * `text` como pie: el despachador solo lo pone si el proveedor lo manda (ChannelCapabilities). Los
  * archivos que manda el equipo desde la bandeja (0.9.0) llevan el nombre con el que los ve el cliente.
+ * `replyTo` (0.27.0) es el ID del proveedor del mensaje que se cita («Responder a este mensaje»): Meta Cloud lo manda en
+ * `context.message_id` e Imagina Whats en `reply_to_message_id`; los demás lo ignoran y el mensaje sale sin cita.
  */
 final class OutgoingMessage
 {
@@ -36,5 +38,6 @@ final class OutgoingMessage
         public readonly ?string $messagingTag = null, // Fase 5: Messenger fuera de la ventana de 24 h (`HUMAN_AGENT`, solo personas)
         public readonly ?array $interactive = null,
         public readonly ?array $media = null,
+        public readonly ?string $replyTo = null,
     ) {}
 }

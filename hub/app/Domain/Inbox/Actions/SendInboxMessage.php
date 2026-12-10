@@ -110,6 +110,10 @@ final class SendInboxMessage
             if ($upload !== null) {
                 $context['media'] = ['type' => $upload['kind'], 'url' => InboxMedia::publicUrl($upload['path'], $upload['name']), 'filename' => $upload['name']];
             }
+            $quote = $this->quoteOf($conversation, $input['reply_to'] ?? null);
+            if ($quote !== null) {
+                $context['reply_to'] = $quote;
+            }
         }
 
         $result = $this->dispatcher->dispatch(new OutboundMessage(
@@ -247,6 +251,30 @@ final class SendInboxMessage
         };
 
         return [$kind, $template->id, ['bandeja' => $vars], null];
+    }
+
+    /**
+     * «Responder a este mensaje» (0.27.0): el mensaje citado debe ser de este chat. Se guarda su ID público y el del
+     * proveedor; el despachador lo pone en `payload.reply_to`/`context_id` y el driver que sabe citar lo manda.
+     *
+     * @return array{id: string, provider_id: ?string}|null
+     */
+    private function quoteOf(Conversation $conversation, mixed $replyTo): ?array
+    {
+        if (! is_string($replyTo) || $replyTo === '') {
+            return null;
+        }
+        $id = PrefixedId::decode(Message::ID_PREFIX, $replyTo);
+        $quoted = $id === null ? null : Message::query()
+            ->where('conversation_id', $conversation->id)
+            ->whereKey($id)
+            ->first(['id', 'provider_message_id']);
+        if ($quoted === null) {
+            throw new InvalidArgumentException(__('El mensaje que quieres citar ya no está en este chat.'));
+        }
+        $provider = is_string($quoted->provider_message_id) && $quoted->provider_message_id !== '' ? $quoted->provider_message_id : null;
+
+        return ['id' => $quoted->publicId(), 'provider_id' => $provider];
     }
 
     private function productText(Conversation $conversation, string $productId, mixed $note): string

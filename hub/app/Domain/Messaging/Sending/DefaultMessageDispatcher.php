@@ -186,6 +186,16 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     && self::sendableMedia(['type' => $file['type'], 'url' => $file['url']])) {
                     $payload['media'] = ['type' => $file['type'], 'url' => $file['url']] + (is_string($file['filename'] ?? null) ? ['filename' => mb_substr($file['filename'], 0, 120)] : []);
                 }
+                // «Responder a este mensaje» (0.27.0): `context.reply_to` = {id, provider_id}. Se guarda el mensaje citado (la
+                // bandeja lo pinta arriba de la burbuja) y su ID del proveedor (`context_id`, el mismo campo que guardan
+                // los entrantes); el job lo pasa como `OutgoingMessage::replyTo` y solo Meta Cloud e Imagina Whats lo usan.
+                $quote = $message->templateId === null && is_array($message->context['reply_to'] ?? null) ? (array) $message->context['reply_to'] : null;
+                if ($quote !== null && is_string($quote['id'] ?? null) && $quote['id'] !== '') {
+                    $payload['reply_to'] = mb_substr($quote['id'], 0, 40);
+                    if (is_string($quote['provider_id'] ?? null) && $quote['provider_id'] !== '') {
+                        $payload['context_id'] = mb_substr($quote['provider_id'], 0, 191);
+                    }
+                }
                 // Messenger fuera de las 24 h: SendPolicy ya comprobó que lo escribe una persona y que no pasaron 7 días.
                 if ($message->channel === Channel::Messenger && $message->humanAgent && $contact !== null
                     && ConversationWindow::forContact($workspace->id, $contact->id, $account, $now) === ConversationWindow::HUMAN_AGENT) {

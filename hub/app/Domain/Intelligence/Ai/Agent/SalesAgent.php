@@ -328,6 +328,7 @@ final class SalesAgent implements ConversationAgent
             $run->memory = AgentMemory::for($contact, $settings);
             $run->chatInstructions = ChatInstructions::texts($conversation);
             self::readMedia($run, $conversation, $inbound);
+            $run->quoted = self::quoteOf($conversation, $inbound);
             $turn = $this->respond($run, $history, $mode, $inbound, false, $watchNewer ? (string) $inbound->id : null);
             if (! $multi || $turn->status !== 'transferred' || $run->transferRequest === null || $hop > TransferConversationAgent::MAX_PER_MESSAGE) {
                 break;
@@ -368,6 +369,15 @@ final class SalesAgent implements ConversationAgent
         // Lo que el negocio ya le dijo en este chat (0.24.1: la IA, que pasó esta misma revisión, y el equipo): repetir esas
         // cifras, como el precio que ya le dio, no es inventarlas.
         $said = array_values(array_map(fn (array $m) => (string) $m['content'], array_filter($history, fn (array $m) => $m['role'] === 'assistant')));
+        // Lo que citó (0.27.0): si es un mensaje del negocio, sus cifras ya se dijeron; si es suyo, son de la persona.
+        if ($run->quoted !== null) {
+            if ($run->quoted['from'] === 'business') {
+                $said[] = $run->quoted['text'];
+            } else {
+                $customerTexts[] = $run->quoted['text'];
+                $run->customerTexts = $customerTexts;
+            }
+        }
 
         // Escucha y ve (0.16.0): mandó una nota de voz, una foto o un PDF que no se pudo entender y nada más: le pide que lo
         // escriba o pasa el chat (`handoff_rules.unreadable_media`), sin gastar una llamada al modelo.
@@ -718,6 +728,31 @@ final class SalesAgent implements ConversationAgent
                 $run->productPhoto = mb_substr($vision['description'], 0, 300);
             }
         }
+    }
+
+    /**
+     * El mensaje que la persona citó (0.27.0): WhatsApp manda el ID del proveedor del mensaje citado (`payload.context_id`,
+     * `InboundHandler`); se busca en la misma cuenta y del mismo contacto. Un botón tocado también trae ese ID y no es
+     * una cita.
+     *
+     * @return array{from: 'business'|'customer', text: string}|null
+     */
+    private static function quoteOf(Conversation $conversation, Message $inbound): ?array
+    {
+        $payload = (array) $inbound->payload;
+        $context = $payload['context_id'] ?? null;
+        if (! is_string($context) || $context === '' || ! empty($payload['button_payload']) || ! empty($payload['option_reply']) || $conversation->channel_account_id === null) {
+            return null;
+        }
+        $quoted = Message::query()->where('channel_account_id', $conversation->channel_account_id)->where('provider_message_id', $context)
+            ->where('contact_id', $conversation->contact_id)->first(['id', 'direction', 'payload']);
+        if ($quoted === null) {
+            return null;
+        }
+        $text = SharedContent::describe((array) $quoted->payload);
+        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
+
+        return $text === '' ? null : ['from' => $quoted->direction === 'out' ? 'business' : 'customer', 'text' => mb_substr($text, 0, 400)];
     }
 
     /**
