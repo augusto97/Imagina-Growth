@@ -9,6 +9,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -20,6 +21,9 @@ use Throwable;
 final class InboxCursor
 {
     public const MAX_LENGTH = 80;
+
+    /** Las columnas que se pueden ordenar de forma ascendente, con los null al final. */
+    private const NULLS_LAST = ['awaiting_since' => 'awaiting_since IS NULL'];
 
     /** @param  CarbonInterface|null  $at  la fecha del último elemento de la página */
     public static function encode(?CarbonInterface $at, string $publicId): string
@@ -59,31 +63,54 @@ final class InboxCursor
     }
 
     /**
-     * Lo que va después del cursor en un orden `fecha DESC, id DESC` (los null de la fecha al final, como en MariaDB).
+     * Lo que va después del cursor en un orden `fecha DESC, id DESC` (el de siempre) o, con `$ascending`, `fecha ASC, id
+     * ASC` (C8, 0.27.0: «Quién lleva más esperando» por `awaiting_since`); en los dos, los null de la fecha al final.
      *
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query
      * @param  array{at: CarbonImmutable|null, id: string|null}  $cursor
      */
-    public static function after(Builder $query, array $cursor, string $column): void
+    public static function after(Builder $query, array $cursor, string $column, bool $ascending = false): void
     {
         $at = $cursor['at'];
         $id = $cursor['id'];
+        $op = $ascending ? '>' : '<';
         if ($id === null) {
             // Cursor de antes (solo la fecha).
-            $query->where($column, '<', $at);
+            $query->where($column, $op, $at);
 
             return;
         }
         $key = $query->getModel()->getQualifiedKeyName();
         if ($at === null) {
-            $query->whereNull($column)->where($key, '<', $id);
+            $query->whereNull($column)->where($key, $op, $id);
 
             return;
         }
-        $query->where(fn (Builder $q) => $q->where($column, '<', $at)
-            ->orWhere(fn (Builder $q) => $q->where($column, $at)->where($key, '<', $id))
+        $query->where(fn (Builder $q) => $q->where($column, $op, $at)
+            ->orWhere(fn (Builder $q) => $q->where($column, $at)->where($key, $op, $id))
             ->orWhereNull($column));
+    }
+
+    /**
+     * El orden que sigue `after`: `fecha DESC, id DESC` o `fecha ASC, id ASC`, con los null de la fecha al final.
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    public static function order(Builder $query, string $column, bool $ascending = false): Builder
+    {
+        $key = $query->getModel()->getQualifiedKeyName();
+        if ($ascending) {
+            // En MariaDB los null van primero en un orden ascendente: se mandan al final.
+            $nullsLast = self::NULLS_LAST[$column] ?? throw new InvalidArgumentException("Sin orden ascendente para {$column}");
+
+            return $query->orderByRaw($nullsLast)->orderBy($column)->orderBy($key);
+        }
+
+        return $query->orderByDesc($column)->orderByDesc($key);
     }
 }

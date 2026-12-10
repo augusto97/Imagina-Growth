@@ -76,6 +76,8 @@ final class InboxController
             'ai_review' => ['nullable', 'boolean'],
             // El agente que atiende (0.23.0): una clave o `main`.
             'ai_agent' => ['nullable', 'string', 'regex:'.AgentProfile::KEY],
+            // El orden (C8, 0.27.0): lo más reciente primero o quién lleva más esperando.
+            'sort' => ['nullable', Rule::in(['recent', 'waiting'])],
         ]);
 
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));

@@ -8,7 +8,7 @@ import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
-import { type ConversationListQuery, type ListFilters } from './api';
+import { type ConversationListQuery, type ListFilters, listQuery } from './api';
 import { CalmCenter } from './Calm';
 import { activeFilterCount, centerState, narrowed } from './calm';
 import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
@@ -113,6 +113,32 @@ describe('el panel sin chat elegido', () => {
         expect(screen.getByText('Nadie está esperando')).toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', { name: 'Ver las 2 sin asignar' }));
         expect(onView).toHaveBeenCalledWith('unassigned');
+    });
+});
+
+describe('el orden «Quién lleva más esperando»', () => {
+    it('va a la API solo si no es el de siempre y cuenta en el número de filtros', () => {
+        expect(listQuery({ ...DEFAULT_FILTERS, sort: 'waiting' }, 'x|cnv_1')).toBe('?status=open&sort=waiting&before=x%7Ccnv_1');
+        expect(listQuery(DEFAULT_FILTERS)).toBe('?status=open');
+        expect(activeFilterCount({ ...DEFAULT_FILTERS, sort: 'waiting' })).toBe(1);
+        expect(narrowed({ ...DEFAULT_FILTERS, sort: 'waiting' })).toBe(false);
+    });
+
+    it('se elige en los filtros de la lista', async () => {
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path === '/api/me' ? me : { data: [] }));
+        let last: ListFilters = DEFAULT_FILTERS;
+        function Pane() {
+            const [filters, setFilters] = useState<ListFilters>(DEFAULT_FILTERS);
+            last = filters;
+            const q: ConversationListQuery = { data: list(['cnv_a']), isPending: false, isError: false, error: null, refetch: () => undefined };
+            return <ConversationListPane selected={undefined} onSelect={() => undefined} list={q} filters={filters} onFiltersChange={setFilters} />;
+        }
+        render(wrap(<Pane />));
+        await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
+        await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Orden' }), 'Quién lleva más esperando');
+        await waitFor(() => expect(last.sort).toBe('waiting'));
+        await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Orden' }), 'Lo más reciente primero');
+        await waitFor(() => expect(last.sort).toBeUndefined());
     });
 });
 

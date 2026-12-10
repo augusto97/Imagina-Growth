@@ -65,3 +65,38 @@ it('da las etiquetas de los chats que la persona ve, las más usadas primero, y 
     $this->actingAs($this->owner)->getJson("{$this->api}/conversations?label=vip")->assertOk()->assertJsonCount(2, 'data');
     $this->actingAs($this->owner)->getJson("{$this->api}/conversations?label=garantia&status=all")->assertOk()->assertJsonCount(1, 'data');
 });
+
+it('ordena por quién lleva más esperando, por páginas, sin saltarse ni repetir chats', function () {
+    // 10 que esperan desde horas distintas, 25 desde el mismo segundo (el corte de la primera página cae entre ellos) y
+    // 30 que no esperan (el corte de la segunda también): 65 chats en páginas de 30.
+    $chats = [];
+    for ($i = 0; $i < 10; $i++) {
+        $chats[] = calmChat($this, ['awaiting_since' => $this->now->subMinutes(100 - $i)]);
+    }
+    for ($i = 0; $i < 25; $i++) {
+        $chats[] = calmChat($this, ['awaiting_since' => $this->now->subMinutes(50)]);
+    }
+    for ($i = 0; $i < 30; $i++) {
+        $chats[] = calmChat($this, ['last_message_at' => $this->now->subSeconds($i)]);
+    }
+    $expected = collect($chats)
+        ->sortBy(fn (Conversation $c) => [$c->awaiting_since === null ? 1 : 0, $c->awaiting_since?->getTimestamp() ?? 0, $c->id])
+        ->map(fn (Conversation $c) => $c->publicId())->values()->all();
+
+    $seen = [];
+    $before = null;
+    $pages = 0;
+    do {
+        $res = $this->actingAs($this->owner)->getJson("{$this->api}/conversations?sort=waiting".($before !== null ? '&before='.urlencode($before) : ''))->assertOk();
+        $seen = array_merge($seen, array_column($res->json('data'), 'id'));
+        $before = $res->json('next_before');
+        $pages++;
+    } while ($before !== null && $pages < 5);
+
+    expect($pages)->toBe(3)->and($seen)->toBe($expected);
+
+    // El orden de siempre no cambia: lo más reciente primero.
+    $recent = $this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk();
+    expect($recent->json('data.0.id'))->toBe($chats[35]->publicId());
+    $this->actingAs($this->owner)->getJson("{$this->api}/conversations?sort=raro")->assertUnprocessable();
+});

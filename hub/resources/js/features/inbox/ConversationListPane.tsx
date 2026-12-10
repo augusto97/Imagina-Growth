@@ -220,6 +220,15 @@ export function ConversationListPane({
                         <option value="low">{t('inbox.list.lowQuality')}</option>
                     </Select>
                     <LabelFilter value={filters.label} onChange={(label) => set({ label })} enabled={showFilters || filters.label !== ''} />
+                    <Select
+                        value={filters.sort ?? ''}
+                        onChange={(e) => set({ sort: e.target.value === 'waiting' ? 'waiting' : undefined })}
+                        aria-label={t('inbox.calm.sort')}
+                        className="igr:h-8 igr:text-xs"
+                    >
+                        <option value="">{t('inbox.calm.sortRecent')}</option>
+                        <option value="waiting">{t('inbox.calm.sortWaiting')}</option>
+                    </Select>
                     {agentOptions.length > 1 || filters.ai_agent ? (
                         <Select value={filters.ai_agent ?? ''} onChange={(e) => set({ ai_agent: e.target.value || undefined })} aria-label={t('inbox.agents.filter')} className="igr:h-8 igr:text-xs">
                             <option value="">{t('inbox.agents.anyAgent')}</option>

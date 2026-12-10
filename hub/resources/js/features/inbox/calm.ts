@@ -21,7 +21,7 @@ export function narrowed(f: ListFilters): boolean {
     );
 }
 
-/** Cuántos filtros de la hoja (o del panel plegado) están puestos: el número del botón «Filtros». */
+/** Cuántos filtros de la hoja (o del panel plegado) están puestos, con el orden si no es el de siempre: el número del botón «Filtros». */
 export function activeFilterCount(f: ListFilters): number {
     return (
         (f.status !== 'open' ? 1 : 0) +
@@ -29,7 +29,8 @@ export function activeFilterCount(f: ListFilters): number {
         (f.channel !== '' ? 1 : 0) +
         (f.label !== '' ? 1 : 0) +
         (f.quality === 'low' ? 1 : 0) +
-        (f.ai_agent ? 1 : 0)
+        (f.ai_agent ? 1 : 0) +
+        (f.sort === 'waiting' ? 1 : 0)
     );
 }
 

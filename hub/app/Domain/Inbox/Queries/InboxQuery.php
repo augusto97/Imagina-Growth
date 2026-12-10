@@ -72,7 +72,7 @@ final class InboxQuery
     private const LABEL_SAMPLE = 1000;
 
     /**
-     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null}  $f
+     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null, sort?: string|null}  $f
      * @return array{data: list<array<string, mixed>>, next_before: string|null, counts: array<string, int>, next_waiting: string|null, accounts: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents: list<array{key: string, name: string, avatar: string|null}>}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
@@ -128,25 +128,29 @@ final class InboxQuery
         if ($q !== '') {
             $query->whereIn('contact_id', $this->searchContacts($workspace, $q));
         }
-        // La página siguiente (E1, 0.26.1): fecha del último mensaje + id de desempate (`InboxCursor`).
+        // El orden (C8, 0.27.0): lo más reciente primero (el de siempre) o «Quién lleva más esperando» (`awaiting_since`
+        // ascendente, los que no esperan al final). La página siguiente (E1, 0.26.1) sigue ese orden: fecha + id de
+        // desempate (`InboxCursor`).
+        $waitingFirst = ($f['sort'] ?? null) === 'waiting';
+        $column = $waitingFirst ? 'awaiting_since' : 'last_message_at';
         $before = (string) ($f['before'] ?? '');
         $cursor = InboxCursor::decode($before, Conversation::ID_PREFIX);
         if ($cursor !== null) {
-            InboxCursor::after($query, $cursor, 'last_message_at');
+            InboxCursor::after($query, $cursor, $column, $waitingFirst);
         } else {
             $before = '';
         }
         // En «Por atender», las revisiones pendientes van primero (todas en la primera página) y después lo demás.
         $pending = null;
         if ($view === 'needs_person') {
-            $pending = $before === '' ? (clone $query)->whereNotNull('ai_review_turn_id')->orderByDesc('last_message_at')->orderByDesc('id')->limit($limit)->get() : null;
+            $pending = $before === '' ? InboxCursor::order((clone $query)->whereNotNull('ai_review_turn_id'), $column, $waitingFirst)->limit($limit)->get() : null;
             $query->whereNull('ai_review_turn_id');
         }
-        $rows = $query->orderByDesc('last_message_at')->orderByDesc('id')->limit($limit + 1)->get();
+        $rows = InboxCursor::order($query, $column, $waitingFirst)->limit($limit + 1)->get();
         $more = $rows->count() > $limit;
         $rows = $rows->take($limit);
         $tail = $rows->last();
-        $next = $more && $tail !== null ? InboxCursor::encode($tail->last_message_at, $tail->publicId()) : null;
+        $next = $more && $tail !== null ? InboxCursor::encode($waitingFirst ? $tail->awaiting_since : $tail->last_message_at, $tail->publicId()) : null;
         if ($pending !== null && $pending->isNotEmpty()) {
             $rows = $pending->concat($rows);
         }
