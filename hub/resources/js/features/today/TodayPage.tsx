@@ -1,4 +1,4 @@
-import { AlarmClock, CalendarClock, Check, ChevronDown, ExternalLink, Flame, ListTodo, MessageCircleReply, Phone, Send, Snail, Sparkles } from 'lucide-react';
+import { AlarmClock, CalendarCheck, CalendarClock, CalendarX, Check, ChevronDown, ExternalLink, Flame, ListTodo, MessageCircle, MessageCircleReply, Phone, Send, Snail, Sparkles } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -14,13 +14,13 @@ import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
+import { formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useTeam } from '@/features/leads/api';
 import { temperatureTone } from '@/features/leads/logic';
 import { useDoneToday, useSendToday, useSnoozeToday, useSuggestion, useToday } from './api';
-import { AUTO_SUGGEST, GROUP_PAGE, canSend, groupByKind, hoursSince, totalItems } from './logic';
+import { AUTO_SUGGEST, GROUP_PAGE, canSend, chatLink, groupByKind, hoursSince, kindLabelKey, lastMessageLine, telLink, timeOf, totalItems } from './logic';
 import { TODAY_KINDS, type TodayItem, type TodayKind } from './types';
 
 const KIND: Record<TodayKind, { icon: typeof Flame; tone: IconTone }> = {
@@ -29,13 +29,17 @@ const KIND: Record<TodayKind, { icon: typeof Flame; tone: IconTone }> = {
     task: { icon: ListTodo, tone: 'sky' },
     next_step: { icon: CalendarClock, tone: 'violet' },
     stale: { icon: Snail, tone: 'amber' },
+    confirm_booking: { icon: CalendarCheck, tone: 'sky' },
+    no_show: { icon: CalendarX, tone: 'amber' },
 };
 
 /**
  * «Hoy», el asistente del vendedor (M18): a quién escribirle hoy y qué decirle, en orden de urgencia. Cada ítem trae el
  * mensaje que sugiere la IA (con los datos del lead) y se envía con un clic por el despachador (ventana de 24 h,
  * plantillas, consentimiento y horario legal); también se marca hecho o se pospone. Los chips filtran por motivo y cada
- * grupo muestra los primeros (el resto con «Ver más»), así la lista se recorre rápido en el celular.
+ * grupo muestra los primeros (el resto con «Ver más»), así la lista se recorre rápido en el celular. Desde la 0.27.0 (K3)
+ * cada ítem dice lo último que escribió el cliente y lleva «Abrir chat» y «Llamar»; la agenda suma las citas de hoy sin
+ * confirmar y quien no asistió ayer.
  */
 export function TodayPage() {
     const { t } = useTranslation();
@@ -102,9 +106,9 @@ export function TodayPage() {
                             <Chip pressed={kind === 'all'} onClick={() => setKind('all')} count={formatNumber(total, workspace.locale)}>
                                 {t('today.all')}
                             </Chip>
-                            {TODAY_KINDS.filter((k) => today.data.counts[k] > 0).map((k) => (
-                                <Chip key={k} pressed={kind === k} icon={KIND[k].icon} onClick={() => setKind(k)} count={formatNumber(today.data.counts[k], workspace.locale)}>
-                                    {t(`today.kinds.${k}`)}
+                            {TODAY_KINDS.filter((k) => (today.data.counts[k] ?? 0) > 0).map((k) => (
+                                <Chip key={k} pressed={kind === k} icon={KIND[k].icon} onClick={() => setKind(k)} count={formatNumber(today.data.counts[k] ?? 0, workspace.locale)}>
+                                    {t(kindLabelKey(k))}
                                 </Chip>
                             ))}
                         </ChipGroup>
@@ -117,8 +121,8 @@ export function TodayPage() {
                             return (
                                 <section key={group.kind} aria-labelledby={`today-${group.kind}`} className="igr:space-y-3">
                                     <h2 id={`today-${group.kind}`} className="igr:flex igr:items-center igr:gap-2 igr:text-section igr:font-semibold igr:tracking-tight">
-                                        {t(`today.kinds.${group.kind}`)}
-                                        <span className="igr:text-support igr:font-normal igr:text-muted-foreground igr:tabular-nums">{formatNumber(today.data.counts[group.kind], workspace.locale)}</span>
+                                        {t(kindLabelKey(group.kind))}
+                                        <span className="igr:text-support igr:font-normal igr:text-muted-foreground igr:tabular-nums">{formatNumber(today.data.counts[group.kind] ?? 0, workspace.locale)}</span>
                                     </h2>
                                     {group.items.slice(0, limit).map((item) => (
                                         <ItemCard
@@ -161,6 +165,8 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     const temperature = item.lead ? (item.lead.brief_temperature === 'hot' ? 'hot' : item.lead.temperature) : null;
     const messageId = `today-msg-${item.key}`;
+    const name = item.contact?.name ?? item.lead?.name ?? null;
+    const tel = telLink(item.contact?.phone);
 
     return (
         <Card className="igr:p-4">
@@ -169,7 +175,7 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                 <div className="igr:min-w-0 igr:flex-1 igr:space-y-3">
                     <div>
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
-                            <span className="igr:font-semibold">{item.lead?.name ?? t('today.noName')}</span>
+                            <span className="igr:font-semibold">{name ?? t('today.noName')}</span>
                             {item.lead ? <Badge variant="outline">{item.lead.stage_label}</Badge> : null}
                             {temperature ? <Badge variant={temperatureTone(temperature)}>{t(`leads.temperature.${temperature}`)}</Badge> : null}
                         </div>
@@ -187,6 +193,7 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                         <p className="igr:mt-1.5 igr:text-body">
                             <Reason item={item} staleDays={staleDays} />
                         </p>
+                        <LastMessage item={item} />
                     </div>
 
                     {item.lead ? (
@@ -240,6 +247,22 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                                 {channel ? t('today.sendBy', { channel: t(`today.channels.${channel}`) }) : t('today.send')}
                             </Button>
                         ) : null}
+                        {item.contact ? (
+                            <Button asChild size="sm" variant={item.lead ? 'outline' : 'default'}>
+                                <Link to={chatLink(workspace.id, item.contact.id)}>
+                                    <MessageCircle aria-hidden />
+                                    {t('today.chat.open')}
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {tel ? (
+                            <Button asChild size="sm" variant="outline">
+                                <a href={tel} aria-label={name ? t('today.chat.callTo', { name }) : undefined}>
+                                    <Phone aria-hidden />
+                                    {t('today.chat.call')}
+                                </a>
+                            </Button>
+                        ) : null}
                         <Button variant="outline" size="sm" disabled={done.isPending} onClick={() => done.mutate(item.key, { onSuccess: () => toast.success(t('today.doneToast')), onError: fail })}>
                             <Check aria-hidden />
                             {t('today.done')}
@@ -285,6 +308,24 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
     );
 }
 
+/** Lo último que escribió el cliente (K3), recortado por el hub: se responde sabiendo de qué se habla. */
+function LastMessage({ item }: { item: TodayItem }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const line = lastMessageLine(item.last_message);
+    if (!line || !item.last_message) return null;
+    return (
+        <div className="igr:mt-2 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2">
+            <p className="igr:text-caption igr:text-muted-foreground">{t('today.chat.wrote', { when: formatRelative(item.last_message.at, workspace.locale) })}</p>
+            {'text' in line ? (
+                <blockquote className="igr:mt-0.5 igr:line-clamp-3 igr:text-support igr:break-words">«{line.text}»</blockquote>
+            ) : (
+                <p className="igr:mt-0.5 igr:text-support igr:italic">{t(`today.chat.media.${line.media}`)}</p>
+            )}
+        </div>
+    );
+}
+
 function Reason({ item, staleDays }: { item: TodayItem; staleDays: number }): ReactNode {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -313,5 +354,18 @@ function Reason({ item, staleDays }: { item: TodayItem; staleDays: number }): Re
             );
         case 'stale':
             return t('today.reasons.stale', { count: item.days ?? staleDays, stage: item.lead?.stage_label ?? '' });
+        case 'confirm_booking':
+        case 'no_show': {
+            const a = item.appointment;
+            if (!a) return null;
+            const time = timeOf(a.starts_at, workspace.locale, workspace.timezone);
+            const key = item.kind === 'no_show' ? 'today.chat.reasons.noShow' : 'today.chat.reasons.confirmBooking';
+            return (
+                <>
+                    {a.service ? t(key, { time, service: a.service }) : t(`${key}NoService`, { time })}
+                    {a.staff ? <span className="igr:text-muted-foreground"> · {t('today.chat.reasons.with', { staff: a.staff })}</span> : null}
+                </>
+            );
+        }
     }
 }

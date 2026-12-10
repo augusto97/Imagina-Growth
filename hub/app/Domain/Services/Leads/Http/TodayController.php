@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Http;
 
+use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -170,6 +172,15 @@ final class TodayController
 
             return [$kind, $lead, $task];
         }
+        if (in_array($kind, ['book', 'noshow'], true)) {
+            // Una cita de «Hoy» (K3): de quien la atiende o del dueño de su lead; no tiene mensaje sugerido.
+            $appointment = Appointment::findByPublicId($parts[1] ?? null) ?? abort(404);
+            if (! $seesAll && ! self::appointmentIsMine($appointment, $me)) {
+                abort(404);
+            }
+
+            return [$kind, null, null];
+        }
         if (! in_array($kind, ['reply', 'hot', 'next', 'stale'], true)) {
             abort(422, __('Ítem desconocido.'));
         }
@@ -179,6 +190,14 @@ final class TodayController
         }
 
         return [$kind, $lead, null];
+    }
+
+    private static function appointmentIsMine(Appointment $appointment, string $me): bool
+    {
+        $staff = $appointment->staff_id !== null ? BookingStaff::query()->whereKey($appointment->staff_id)->value('user_id') : null;
+        $owner = $appointment->lead_id !== null ? Lead::query()->whereKey($appointment->lead_id)->value('owner_id') : null;
+
+        return in_array($me, [$staff, $owner], true);
     }
 
     private static function denied(string $reason, ?string $channel): string
