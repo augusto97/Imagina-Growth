@@ -14,6 +14,7 @@ use App\Domain\Inbox\Actions\StartConversation;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Queries\ContactChats;
 use App\Domain\Inbox\Queries\InboxMetrics;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Realtime\InboxUpdated;
@@ -140,6 +141,18 @@ final class InboxController
     }
 
     /** GET inbox/conversations/{id} */
+    /**
+     * GET inbox/contacts/{contact}/chat — el chat de una persona visto desde otro módulo (la cita; K2, 0.27.0): el más
+     * reciente que quien mira puede abrir y sus últimos 3 mensajes, o si lo atiende otra persona o se puede empezar.
+     */
+    public function contactChat(Request $request, string $contact, ContactChats $chats): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+        $model = ContactAccess::find($contact);
+
+        return response()->json($chats->peek([(string) $model->id], $this->userId($request), $this->seesAll())[(string) $model->id]);
+    }
+
     public function show(Request $request, string $conversation): JsonResponse
     {
         $c = $this->find($request, $conversation);

@@ -505,6 +505,21 @@
                 "unclear_intent": "La intención de compra no es segura.",
                 "from_phonebook": "Viene de la libreta del celular (WhatsApp Business) y nunca ha comprado."
             }
+        },
+        "chat": {
+            "title": "Conversación",
+            "open": "Abrir chat",
+            "start": "Escribirle",
+            "them": "Cliente",
+            "you": "Tu negocio",
+            "file": "Archivo adjunto",
+            "empty": "El chat está abierto, pero aún no tiene mensajes.",
+            "taken": "Lo atiende otra persona del equipo. Pídele que te lo asigne para verlo.",
+            "startHelp": "Aún no hay chat con esta persona. Escríbele por WhatsApp: si no te ha escrito en las últimas 24 horas, el primer mensaje va con una plantilla aprobada.",
+            "none": "Aún no hay chat con esta persona y no tiene un WhatsApp guardado para escribirle.",
+            "loading": "Cargando el chat…",
+            "error": "No pudimos cargar el chat. Ábrelo desde la bandeja.",
+            "openFor": "Abrir el chat de {{name}}"
         }
     }
 }

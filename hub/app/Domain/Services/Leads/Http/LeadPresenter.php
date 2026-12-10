@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Http;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Queries\ContactChats;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
@@ -27,8 +28,11 @@ final class LeadPresenter
         $list = collect($leads);
         $contacts = Contact::query()->whereIn('id', $list->pluck('contact_id')->unique()->values()->all())->get()->keyBy('id');
         $users = User::query()->whereIn('id', $list->pluck('owner_id')->filter()->unique()->values()->all())->get(['id', 'name'])->keyBy('id');
+        // K2 (0.27.0): la tarjeta dice el último mensaje del chat y lleva «Abrir chat», con los permisos de la bandeja.
+        $chats = app(ContactChats::class)->forViewer($list->pluck('contact_id')->map(fn ($id) => (string) $id)->unique()->values()->all(), 1);
 
-        return array_values($list->map(fn (Lead $l) => self::row($workspace, $l, $contacts->get($l->contact_id), $l->owner_id !== null ? $users->get($l->owner_id) : null))->all());
+        return array_values($list->map(fn (Lead $l) => self::row($workspace, $l, $contacts->get($l->contact_id), $l->owner_id !== null ? $users->get($l->owner_id) : null)
+            + ['chat' => $chats[(string) $l->contact_id] ?? null])->all());
     }
 
     /** @return array<string, mixed> */
@@ -103,6 +107,8 @@ final class LeadPresenter
         $source = (array) ($l->source ?? []);
 
         return self::row($workspace, $l, $contact, $owner) + [
+            // K2 (0.27.0): «Abrir chat» y los últimos mensajes en el panel del lead (null sin la bandeja).
+            'chat' => app(ContactChats::class)->forViewer([(string) $l->contact_id])[(string) $l->contact_id] ?? null,
             'pipeline_stages' => Pipelines::for($l)->stages,
             'email' => $contact?->email,
             'phone' => $contact?->phone,

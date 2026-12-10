@@ -1,4 +1,5 @@
 /* Leads (M18): tipos de la API. Las cifras de dinero llegan como texto decimal. */
+import type { ContactChat } from "@/features/inbox/chatPeek";
 import type { LeadQualification } from "./qualification";
 
 export type Temperature = "cold" | "warm" | "hot";
@@ -52,6 +53,11 @@ export interface LeadRow {
     lost_at: string | null;
     lost_reason: string | null;
     created_at: string | null;
+    /**
+     * El chat de la persona con los permisos de la bandeja (K2, 0.27.0): en la lista y el tablero solo el último
+     * mensaje; en el detalle, los últimos 3. Sin la bandeja, null.
+     */
+    chat?: ContactChat | null;
 }
 
 export interface ScoreReason {

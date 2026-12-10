@@ -17,6 +17,7 @@ import { useContactServices } from '@/features/contacts/api';
 import { errorMessage } from '@/features/contacts/errors';
 import type { NonBusiness } from '@/features/contacts/relationship';
 import { APPOINTMENT_TONE } from '@/features/contacts/profile/ServicesTab';
+import { ChatPeek } from '@/features/inbox/ChatPeek';
 import { useAddNote, useLead, useLeadReviewActions, useMoveLead, useTeam, useUpdateLead } from './api';
 import { useLeadNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
@@ -171,6 +172,9 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                         />
                     ) : null}
                 </div>
+
+                {/* K2 (0.27.0): los últimos mensajes y «Abrir chat», con los permisos de la bandeja. */}
+                {lead.contact ? <ChatPeek chat={lead.chat} contactId={lead.contact.id} ns="leads.chat" /> : null}
 
                 <section className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                     <div className="igr:space-y-1">

@@ -1,4 +1,4 @@
-import { Bell, Check, ChevronLeft, ChevronRight, MoreHorizontal, Plus, RefreshCw, UserX } from 'lucide-react';
+import { Bell, Check, ChevronLeft, ChevronRight, MessageSquare, MoreHorizontal, Plus, RefreshCw, UserX } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -16,13 +16,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { wsPath } from '@/api/queries';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { cn } from '@/lib/cn';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useAppointmentNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
+import { ContactChatPeek } from '@/features/inbox/ChatPeek';
 import { useAgendaMutations, useAppointments } from './api';
 import { actionsFor, addDays, groupByDay, localDate, localTime, statusTone, viewRange } from './model';
 import { SlotPicker } from './SlotPicker';
@@ -61,6 +62,8 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
     const asked = params.get('fecha') ?? '';
     const [date, setDate] = useState(/^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today);
     const [noticesFor, setNoticesFor] = useState<string | null>(params.get('cita'));
+    // K2 (0.27.0): «Ver el chat» de la persona de la cita (sus últimos mensajes y «Abrir chat»).
+    const [chatFor, setChatFor] = useState<Appointment | null>(null);
     const [staff, setStaff] = useState('');
     const [status, setStatus] = useState<StatusFilter | 'all'>('all');
     const [booking, setBooking] = useState(false);
@@ -196,7 +199,7 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
                     <ul className="igr:space-y-2">
                         {(grouped[date] ?? []).map((a) => (
                             <li key={a.id}>
-                                <AppointmentCard appointment={a} tz={tz} staff={staffName(a.staff_id)} onAction={(action) => act(a, action)} onNotices={() => setNoticesFor(a.id)} wide />
+                                <AppointmentCard appointment={a} tz={tz} staff={staffName(a.staff_id)} onAction={(action) => act(a, action)} onNotices={() => setNoticesFor(a.id)} onChat={() => setChatFor(a)} wide />
                             </li>
                         ))}
                     </ul>
@@ -223,7 +226,7 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
                                 <ul className="igr:space-y-2">
                                     {(grouped[d] ?? []).map((a) => (
                                         <li key={a.id}>
-                                            <AppointmentCard appointment={a} tz={tz} staff={staffName(a.staff_id)} onAction={(action) => act(a, action)} onNotices={() => setNoticesFor(a.id)} />
+                                            <AppointmentCard appointment={a} tz={tz} staff={staffName(a.staff_id)} onAction={(action) => act(a, action)} onNotices={() => setNoticesFor(a.id)} onChat={() => setChatFor(a)} />
                                         </li>
                                     ))}
                                 </ul>
@@ -246,6 +249,7 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
             ) : null}
             {moving ? <RescheduleDialog data={data} tz={tz} today={today} appointment={moving} onClose={() => setMoving(null)} /> : null}
             {noticesFor !== null ? <NoticesDialog appointmentId={noticesFor} onClose={() => setNoticesFor(null)} /> : null}
+            {chatFor?.contact ? <ChatDialog contact={chatFor.contact} onClose={() => setChatFor(null)} /> : null}
         </div>
     );
 }
@@ -265,6 +269,7 @@ function AppointmentCard({
     staff,
     onAction,
     onNotices,
+    onChat,
     wide = false,
 }: {
     appointment: Appointment;
@@ -272,10 +277,12 @@ function AppointmentCard({
     staff: string | null;
     onAction: (action: AppointmentAction) => void;
     onNotices: () => void;
+    onChat: () => void;
     wide?: boolean;
 }) {
     const { t, i18n } = useTranslation();
     const { workspace } = useWorkspace();
+    const canInbox = useCan('useInbox');
     const actions = actionsFor(a);
     // A la mano lo de todos los días (confirmar, asistió, no asistió); reagendar y cancelar en el menú.
     const isQuick = (x: AppointmentAction) => x === 'confirm' || x === 'complete' || x === 'no-show';
@@ -318,6 +325,12 @@ function AppointmentCard({
                             <Bell />
                             {t('notices.appointment.action')}
                         </DropdownMenuItem>
+                        {a.contact && canInbox ? (
+                            <DropdownMenuItem onSelect={onChat}>
+                                <MessageSquare />
+                                {t('agenda.chat.view')}
+                            </DropdownMenuItem>
+                        ) : null}
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
@@ -567,6 +580,22 @@ function RescheduleDialog({ data, tz, today, appointment, onClose }: { data: Boo
 }
 
 /** «Avisos de esta cita» (lote 0.4.0): qué se le envió al cliente y al equipo y, si algo no salió, por qué. */
+/** «Ver el chat» de una cita (K2): los últimos mensajes con la persona y «Abrir chat», con los permisos de la bandeja. */
+function ChatDialog({ contact, onClose }: { contact: NonNullable<Appointment['contact']>; onClose: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <Dialog open onOpenChange={(o) => !o && onClose()}>
+            <DialogContent className="igr:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>{t('agenda.chat.dialogTitle', { name: contact.name ?? contact.phone ?? contact.email ?? '' })}</DialogTitle>
+                    <DialogDescription>{t('agenda.chat.dialogHelp')}</DialogDescription>
+                </DialogHeader>
+                <ContactChatPeek contactId={contact.id} ns="agenda.chat" />
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 function NoticesDialog({ appointmentId, onClose }: { appointmentId: string; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();

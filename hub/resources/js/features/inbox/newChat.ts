@@ -1,5 +1,3 @@
-import type { InboxAccount } from './types';
-
 /*
  * «Nuevo chat» (C1, 0.27.0): lógica pura con pruebas (newChat.test.ts). Las piezas están en NewChat.tsx.
  */
@@ -51,7 +49,10 @@ export function startChatBody(input: { contactId?: string | null; phone?: string
     return body;
 }
 
-/** Los WhatsApp conectados con los que se puede empezar un chat (si hay más de uno, se elige cuál). */
-export function startableAccounts(accounts: InboxAccount[] | undefined): InboxAccount[] {
+/**
+ * Los WhatsApp conectados con los que se puede empezar un chat (si hay más de uno, se elige cuál). Genérico a propósito:
+ * este archivo no importa los tipos de la bandeja, así Leads y la Agenda no cargan sus textos.
+ */
+export function startableAccounts<A extends { channel: string; status: string }>(accounts: A[] | undefined): A[] {
     return (accounts ?? []).filter((a) => a.channel === 'whatsapp' && a.status === 'active');
 }

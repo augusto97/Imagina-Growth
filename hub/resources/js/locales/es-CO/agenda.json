@@ -243,6 +243,23 @@
             "completed": "Asistieron",
             "no_show": "No asistieron",
             "cancelled": "Canceladas"
+        },
+        "chat": {
+            "title": "Conversación",
+            "open": "Abrir chat",
+            "start": "Escribirle",
+            "them": "Cliente",
+            "you": "Tu negocio",
+            "file": "Archivo adjunto",
+            "empty": "El chat está abierto, pero aún no tiene mensajes.",
+            "taken": "Lo atiende otra persona del equipo. Pídele que te lo asigne para verlo.",
+            "startHelp": "Aún no hay chat con esta persona. Escríbele por WhatsApp: si no te ha escrito en las últimas 24 horas, el primer mensaje va con una plantilla aprobada.",
+            "none": "Aún no hay chat con esta persona y no tiene un WhatsApp guardado para escribirle.",
+            "loading": "Cargando el chat…",
+            "error": "No pudimos cargar el chat. Ábrelo desde la bandeja.",
+            "view": "Ver el chat",
+            "dialogTitle": "Chat con {{name}}",
+            "dialogHelp": "Los últimos mensajes con esta persona. Ábrelo en la bandeja para responder."
         }
     }
 }

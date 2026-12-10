@@ -3,12 +3,13 @@
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\Message;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 
 /*
  * «Nuevo chat» (C1, 0.27.0, hub/CLAUDE.md §4): empezar un chat nunca toca a la persona, la cuenta ni la conversación de
- * otro espacio de trabajo, ni por su ID ni por su número.
+ * otro espacio de trabajo, ni por su ID ni por su número; tampoco ver su chat desde la cita o el lead (K2).
  */
 
 beforeEach(function () {
@@ -50,4 +51,17 @@ it('no abre ni crea chats con la persona o la cuenta de otro espacio de trabajo'
         ->and($chat->channel_account_id)->toBe($this->b->account->id)
         ->and(Contact::withoutGlobalScopes()->findOrFail($chat->contact_id)->workspace_id)->toBe($this->b->ws->id)
         ->and(Conversation::withoutGlobalScopes()->where('workspace_id', $this->a->ws->id)->count())->toBe(1);
+});
+
+it('el chat de una persona desde la cita o el lead no muestra nada de otro espacio de trabajo (K2)', function () {
+    app(CurrentWorkspace::class)->run($this->a->ws, fn () => Message::query()->create(['workspace_id' => $this->a->ws->id, 'contact_id' => $this->a->contact->id,
+        'conversation_id' => $this->a->chat->id, 'channel_account_id' => $this->a->account->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud',
+        'direction' => 'in', 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'received', 'payload' => ['type' => 'text', 'text' => 'Mensaje de A']]));
+    $b = "/api/w/{$this->b->ws->publicId()}/inbox/contacts";
+
+    $this->actingAs($this->b->owner)->getJson("{$b}/{$this->a->contact->publicId()}/chat")->assertNotFound();
+    $this->actingAs($this->a->owner)->getJson("{$b}/{$this->b->contact->publicId()}/chat")->assertNotFound();
+    // La misma persona (mismo número) en B solo ve su propio chat, vacío.
+    $this->actingAs($this->b->owner)->getJson("{$b}/{$this->b->contact->publicId()}/chat")
+        ->assertOk()->assertJson(['conversation_id' => $this->b->chat->publicId(), 'messages' => []]);
 });

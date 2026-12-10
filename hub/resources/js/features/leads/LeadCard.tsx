@@ -7,6 +7,7 @@ import {
     Hourglass,
     Megaphone,
     MessageCircle,
+    MessageSquare,
     MessagesSquare,
     MoreHorizontal,
     PanelTop,
@@ -16,11 +17,14 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { canOpenChat, lastLine, lineText } from '@/features/inbox/chatPeek';
+import { chatWithContactPath } from '@/features/inbox/newChat';
 import { cn } from '@/lib/cn';
 import { formatDate, formatMoney, formatRelative } from '@/lib/format';
 import { temperatureTone, waitingFor } from './logic';
@@ -67,6 +71,8 @@ export function LeadCard({
     const waiting = waitingFor(lead, now);
     const overdue = lead.next_step_at !== null && Date.parse(lead.next_step_at) < now;
     const open = lead.won_at === null && lead.lost_at === null;
+    // K2 (0.27.0): el último mensaje del chat y «Abrir chat» (con los permisos de la bandeja; sin ella, nada).
+    const last = lastLine(lead.chat);
 
     return (
         <div
@@ -84,6 +90,13 @@ export function LeadCard({
                     <span className="igr:block igr:truncate">{lead.contact?.name ?? t('leads.noName')}</span>
                 </button>
                 <div className="igr:relative igr:z-10 igr:flex igr:shrink-0 igr:items-center igr:gap-1">
+                    {lead.contact && canOpenChat(lead.chat) ? (
+                        <Button variant="ghost" size="icon" className="igr:-mt-1 igr:size-7" asChild>
+                            <Link to={chatWithContactPath(workspace.id, lead.contact.id)} aria-label={t('leads.chat.openFor', { name: lead.contact.name ?? t('leads.noName') })} title={t('leads.chat.open')}>
+                                <MessageSquare />
+                            </Link>
+                        </Button>
+                    ) : null}
                     {open ? (
                         <Badge variant={temperatureTone(lead.temperature)} title={t('leads.card.score', { score: lead.score })}>
                             {t(`leads.temperature.${lead.temperature}`)}
@@ -133,6 +146,12 @@ export function LeadCard({
                             ? t('leads.card.nextOn', { step: lead.next_step, date: formatDate(lead.next_step_at, workspace.locale, workspace.timezone) })
                             : t('leads.card.next', { step: lead.next_step })}
                     </span>
+                </p>
+            ) : null}
+
+            {last ? (
+                <p className="igr:mt-2 igr:line-clamp-2 igr:rounded-md igr:bg-muted/60 igr:px-2 igr:py-1 igr:text-caption igr:text-muted-foreground">
+                    <span className="igr:font-medium igr:text-foreground">{t(last.direction === 'in' ? 'leads.chat.them' : 'leads.chat.you')}:</span> {lineText(last) ?? t('leads.chat.file')}
                 </p>
             ) : null}
 
