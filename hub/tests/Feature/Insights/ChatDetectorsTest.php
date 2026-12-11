@@ -45,7 +45,7 @@ function chatSale($test, string $contactId, CarbonImmutable $paidAt, float $tota
  * Un chat: escribe la persona y, si `$replyAfter` no es null, se le responde esos segundos después; con `$sale` compra
  * desde esa respuesta al día siguiente.
  */
-function chatWith($test, CarbonImmutable $askedAt, ?int $replyAfter, ?float $sale = null): string
+function cdtChatWith($test, CarbonImmutable $askedAt, ?int $replyAfter, ?float $sale = null): string
 {
     $contact = insightsContact($test);
     $conversation = strtoupper((string) Str::ulid());
@@ -64,18 +64,18 @@ describe('#25 los chats que esperaron', function () {
     it('compara la compra de los atendidos rápido con los que esperaron y estima con la venta del chat', function () {
         $at = $this->now->subDays(10);
         for ($i = 0; $i < 20; $i++) {
-            chatWith($this, $at->subMinutes($i), 120, $i < 8 ? 200000 : null);
+            cdtChatWith($this, $at->subMinutes($i), 120, $i < 8 ? 200000 : null);
         }
         for ($i = 0; $i < 19; $i++) {
-            $who = chatWith($this, $at->subMinutes($i), null);
+            $who = cdtChatWith($this, $at->subMinutes($i), null);
             if ($i === 0) {
                 // Compró por una campaña: no es una venta desde conversaciones y no cuenta.
                 chatSale($this, $who, $at->addDay(), 500000, ['attributed_campaign_id' => 'CMP1']);
             }
         }
-        chatWith($this, $at, 7200, 200000);            // esperó dos horas y compró
+        cdtChatWith($this, $at, 7200, 200000);            // esperó dos horas y compró
         for ($i = 0; $i < 5; $i++) {
-            chatWith($this, $at->subMinutes($i), 1200); // ni rápido ni lento: no cuenta
+            cdtChatWith($this, $at->subMinutes($i), 1200); // ni rápido ni lento: no cuenta
         }
 
         $i = chatInsight($this, 'chats_waited');
@@ -93,10 +93,10 @@ describe('#25 los chats que esperaron', function () {
     it('calla si los que esperaron compran igual o si hay pocos chats', function (int $fast, int $fastBuyers, int $slowBuyers) {
         $at = $this->now->subDays(10);
         for ($i = 0; $i < $fast; $i++) {
-            chatWith($this, $at->subMinutes($i), 120, $i < $fastBuyers ? 100000 : null);
+            cdtChatWith($this, $at->subMinutes($i), 120, $i < $fastBuyers ? 100000 : null);
         }
         for ($i = 0; $i < 20; $i++) {
-            chatWith($this, $at->subMinutes($i), 7200, $i < $slowBuyers ? 100000 : null);
+            cdtChatWith($this, $at->subMinutes($i), 7200, $i < $slowBuyers ? 100000 : null);
         }
 
         expect(chatInsight($this, 'chats_waited'))->toBeNull();
