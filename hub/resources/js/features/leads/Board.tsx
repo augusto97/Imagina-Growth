@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, CircleCheck, CircleX } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -14,14 +14,16 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { leadKeys, useBoard, useMoveLead } from './api';
 import { LeadCard } from './LeadCard';
-import { BOARD_PAGE, firstBusyStage, moveCard, moveNeeds } from './logic';
+import { BOARD_PAGE, closingZones, firstBusyStage, moveCard, moveNeeds } from './logic';
 import { MoveDialog } from './MoveDialog';
 import type { BoardColumn, BoardResponse, LeadFilters, LeadRow, Stage } from './types';
 
 /**
  * Tablero por etapas del embudo del negocio (las etapas vienen del API: la clínica tiene el de salud). En el escritorio,
  * columnas con arrastrar y soltar; en el celular, una etapa a la vista (chips con su conteo) y «Mover a» en cada tarjeta.
- * Ganado pide el valor y perdido el motivo; el cambio se ve al instante y se deshace si el servidor lo rechaza.
+ * Ganado pide el valor y perdido el motivo; el cambio se ve al instante y se deshace si el servidor lo rechaza. Mientras se
+ * arrastra, Ganado y Perdido aparecen abajo como zonas para soltar (0.33.0, K9): con muchas etapas sus columnas quedan
+ * fuera de la pantalla.
  */
 export function Board({ filters, onOpen, onSeeAll }: { filters: LeadFilters; onOpen: (id: string) => void; onSeeAll: (stage: string) => void }) {
     const { t } = useTranslation();
@@ -71,8 +73,9 @@ export function Board({ filters, onOpen, onSeeAll }: { filters: LeadFilters; onO
         if (moveNeeds(stage) !== null) setPending({ lead, stage });
         else commit(lead, stage);
     };
+    const dragged = dragId === null ? null : (data.columns.flatMap((c) => c.leads).find((l) => l.id === dragId) ?? null);
     const drop = (stage: Stage) => {
-        const lead = data.columns.flatMap((c) => c.leads).find((l) => l.id === dragId);
+        const lead = dragged;
         setDragId(null);
         setOver(null);
         if (lead) request(lead, stage);
@@ -219,6 +222,39 @@ export function Board({ filters, onOpen, onSeeAll }: { filters: LeadFilters; onO
                     </section>
                 ))}
             </div>
+            {dragged ? (
+                <div role="group" aria-label={t('leads.board.closeZones')} className="igr:pointer-events-none igr:fixed igr:inset-x-0 igr:bottom-6 igr:z-40 igr:flex igr:justify-center igr:gap-3 igr:px-4">
+                    {closingZones(stages, dragged.stage).map((stage) => {
+                        const won = stage.kind === 'won';
+                        const Icon = won ? CircleCheck : CircleX;
+                        const zone = `zone:${stage.key}`;
+                        return (
+                            <div
+                                key={stage.key}
+                                data-testid={`drop-${stage.key}`}
+                                aria-label={t(won ? 'leads.board.dropWon' : 'leads.board.dropLost', { stage: stage.label })}
+                                onDragOver={(e) => {
+                                    e.preventDefault();
+                                    setOver(zone);
+                                }}
+                                onDragLeave={() => setOver((o) => (o === zone ? null : o))}
+                                onDrop={(e) => {
+                                    e.preventDefault();
+                                    drop(stage);
+                                }}
+                                className={cn(
+                                    'igr:pointer-events-auto igr:flex igr:h-16 igr:w-60 igr:items-center igr:justify-center igr:gap-2 igr:rounded-xl igr:border-2 igr:border-dashed igr:bg-background igr:text-[15px] igr:font-semibold igr:shadow-lg igr:transition-colors',
+                                    won ? 'igr:border-success/60 igr:text-success' : 'igr:border-destructive/50 igr:text-destructive',
+                                    over === zone && (won ? 'igr:bg-success igr:text-white' : 'igr:bg-destructive igr:text-white'),
+                                )}
+                            >
+                                <Icon aria-hidden className="igr:size-5" />
+                                {stage.label}
+                            </div>
+                        );
+                    })}
+                </div>
+            ) : null}
             {dialog}
         </>
     );

@@ -31,6 +31,15 @@ export function moveNeeds(stage: Stage | undefined): 'value' | 'reason' | null {
     return stage.kind === 'won' ? 'value' : stage.kind === 'lost' ? 'reason' : null;
 }
 
+/**
+ * Las zonas de cierre que aparecen abajo mientras se arrastra una tarjeta (0.33.0, K9): las etapas ganadas y perdidas
+ * del embudo, en su orden y sin la etapa donde ya está la tarjeta. Así se cierra un lead aunque esas columnas queden
+ * fuera de la pantalla.
+ */
+export function closingZones<S extends Pick<Stage, 'key' | 'kind'>>(stages: S[], from: string | null): S[] {
+    return stages.filter((s) => (s.kind === 'won' || s.kind === 'lost') && s.key !== from);
+}
+
 export function temperatureTone(t: Temperature): 'destructive' | 'warning' | 'secondary' {
     return t === 'hot' ? 'destructive' : t === 'warm' ? 'warning' : 'secondary';
 }

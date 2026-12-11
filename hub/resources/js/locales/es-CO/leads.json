@@ -90,7 +90,10 @@
             "seeAll_other": "Ver los {{count}} en la lista",
             "emptyStep1": "Llegan solos de tus formularios, WhatsApp, la agenda y los anuncios de Facebook y Google.",
             "emptyStep2": "Cada uno trae qué tan interesado está y de dónde vino.",
-            "emptyStep3": "Muévelos de etapa hasta ganarlos; «Hoy» te dice a quién escribir."
+            "emptyStep3": "Muévelos de etapa hasta ganarlos; «Hoy» te dice a quién escribir.",
+            "closeZones": "Suelta aquí para cerrar el lead",
+            "dropWon": "Soltar para marcar como «{{stage}}»",
+            "dropLost": "Soltar para marcar como «{{stage}}»"
         },
         "move": {
             "done": "Lead movido a «{{stage}}»",
