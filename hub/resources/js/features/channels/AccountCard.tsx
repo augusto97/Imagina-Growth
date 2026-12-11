@@ -1,5 +1,5 @@
 import { Camera, CheckCircle2, Globe, Mail, MessageCircle, MessagesSquare, MoreHorizontal, Phone, ShieldAlert } from 'lucide-react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,9 @@ import { QualityBadge, StatusBadge } from './shared';
 
 const ICONS = { email: Mail, whatsapp: MessageCircle, sms: Phone, messenger: MessagesSquare, instagram: Camera } as const;
 
+// Perfil de WhatsApp Business y preguntas sugeridas (0.32.0, C11): se descarga al abrirse.
+const WhatsAppProfileDialog = lazy(() => import('./dialogs/WhatsAppProfileDialog'));
+
 export function AccountCard({ account, onTest, onDns }: { account: ChannelAccount; onTest: () => void; onDns: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -32,6 +35,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const sync = useSyncChannel(workspace.id);
     const disconnect = useDisconnectChannel(workspace.id);
     const [confirm, setConfirm] = useState(false);
+    const [profile, setProfile] = useState(false);
     const Icon = ICONS[account.channel];
     const fail = (error: unknown) => toast.error(t('channels.toast.updated'), isApiError(error) ? error.message : undefined);
     const warmup = account.warmup;
@@ -99,6 +103,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                                     {t('channels.actions.sync')}
                                 </DropdownMenuItem>
                             )}
+                            {account.provider === 'meta_cloud' && canManage && <DropdownMenuItem onSelect={() => setProfile(true)}>{t('channels.actions.profile')}</DropdownMenuItem>}
                             {canManage && account.status === 'active' && !account.is_default && !UNOFFICIAL_PROVIDERS.includes(account.provider) && (
                                 <DropdownMenuItem onSelect={() => update.mutate({ id: account.id, is_default: true }, { onSuccess: () => toast.success(t('channels.toast.updated')), onError: fail })}>
                                     {t('channels.actions.makeDefault')}
@@ -153,6 +158,12 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                 </div>
             )}
             {account.last_error && <p className="igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">{account.last_error}</p>}
+
+            {profile ? (
+                <Suspense fallback={null}>
+                    <WhatsAppProfileDialog account={account} onClose={() => setProfile(false)} />
+                </Suspense>
+            ) : null}
 
             <Dialog open={confirm} onOpenChange={setConfirm}>
                 <DialogContent>

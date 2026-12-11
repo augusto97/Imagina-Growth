@@ -93,7 +93,8 @@
             "more": "Más acciones",
             "connectMessenger": "Conectar Messenger",
             "connectInstagram": "Conectar Instagram",
-            "check": "Comprobar conexión"
+            "check": "Comprobar conexión",
+            "profile": "Perfil y preguntas sugeridas"
         },
         "toast": {
             "connected": "Canal conectado",
@@ -409,6 +410,81 @@
                 "rules": "Solo conversaciones: respondes dentro de las 24 horas desde el último mensaje del cliente. Después, la ventana se cierra hasta que vuelva a escribir. Nunca se envía marketing por Instagram."
             },
             "webhook": "En la app de Meta, suscribe el objeto «{{object}}» al webhook {{url}} con estos campos:"
+        },
+        "waProfile": {
+            "title": "Perfil de WhatsApp de {{name}}",
+            "description": "Lo que ven tus clientes al abrir el chat con tu número: foto, descripción, dirección, web y las preguntas que pueden tocar para empezar. Se guarda en WhatsApp al momento.",
+            "loadFailed": "No pudimos leer el perfil de este número en WhatsApp",
+            "about": "Frase corta (lo que aparece debajo del nombre)",
+            "descriptionField": "Descripción del negocio",
+            "address": "Dirección",
+            "email": "Correo de contacto",
+            "website": "Sitio web {{n}}",
+            "vertical": "Categoría",
+            "noVertical": "Sin cambiar",
+            "count": "{{count}}/{{max}}",
+            "addHours": "Agregar el horario de tu negocio",
+            "hoursHelp": "WhatsApp no tiene un campo para el horario: lo agregamos al final de la descripción como «{{line}}».",
+            "noHours": "Define el horario en Configuración › Tu negocio para agregarlo aquí con un toque.",
+            "hoursNoRoom": "El horario no cabe en la descripción: acórtala un poco y vuelve a intentarlo.",
+            "hoursLine": "Horario: {{days}}, de {{start}} a {{end}}",
+            "everyDay": "todos los días",
+            "dayRange": "{{from}} a {{to}}",
+            "dayList": "{{list}} y {{last}}",
+            "days": {
+                "1": "lunes",
+                "2": "martes",
+                "3": "miércoles",
+                "4": "jueves",
+                "5": "viernes",
+                "6": "sábado",
+                "7": "domingo"
+            },
+            "photo": {
+                "current": "Foto actual del perfil",
+                "change": "Cambiar foto",
+                "help": "JPG o PNG cuadrada, de al menos {{min}} px (mejor 640 × 640).",
+                "saved": "Foto actualizada. Puede tardar unos minutos en verse en WhatsApp.",
+                "failed": "No se pudo cambiar la foto",
+                "type": "La foto debe ser JPG o PNG.",
+                "size": "La foto pesa más de {{mb}} MB."
+            },
+            "prompts": {
+                "title": "Preguntas sugeridas al abrir el chat",
+                "help": "Hasta {{max}}. Tu cliente las ve la primera vez que abre el chat; al tocar una llega como su primer mensaje y el agente o tu equipo la responden como cualquier otra.",
+                "label": "Pregunta {{n}}",
+                "example1": "¿Hacen envíos a mi ciudad?",
+                "example2": "¿Cuánto cuesta?",
+                "example3": "¿Qué horario tienen?",
+                "example4": "Quiero hablar con una persona",
+                "preview": "Así las ve tu cliente"
+            },
+            "problem": {
+                "required": "Escribe una frase corta sobre tu negocio.",
+                "tooLong": "Es más largo de lo que permite WhatsApp.",
+                "url": "Escribe la dirección completa, con https://",
+                "email": "Revisa el correo."
+            },
+            "verticals": {
+                "OTHER": "Otra",
+                "APPAREL": "Ropa y accesorios",
+                "AUTO": "Vehículos",
+                "BEAUTY": "Belleza, spa y salón",
+                "EDU": "Educación",
+                "ENTERTAIN": "Entretenimiento",
+                "EVENT_PLAN": "Eventos",
+                "FINANCE": "Finanzas y banca",
+                "GROCERY": "Mercado y víveres",
+                "HEALTH": "Salud",
+                "HOTEL": "Hoteles y alojamiento",
+                "NONPROFIT": "Sin ánimo de lucro",
+                "PROF_SERVICES": "Servicios profesionales",
+                "RESTAURANT": "Restaurante",
+                "RETAIL": "Tienda",
+                "TRAVEL": "Viajes y turismo"
+            },
+            "save": "Guardar en WhatsApp",
+            "saved": "Perfil guardado en WhatsApp"
         }
     }
 }

@@ -7,9 +7,7 @@ namespace App\Domain\Messaging\Support;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Support\Net\SafeHttp;
 use App\Support\Net\UnsafeUrl;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /**
@@ -21,7 +19,8 @@ use Throwable;
  * 2. `POST /{upload:…}` con `file_offset: 0` y los bytes → `{"h": "…"}`.
  * 3. `example.header_handle = ["<h>"]` en lo que va a Meta.
  *
- * El token va en el encabezado `Authorization: OAuth …` (nunca en la URL). Guía de Meta:
+ * La carga es `MetaResumableUpload` (compartida con la foto del perfil de WhatsApp). El token va en el encabezado
+ * `Authorization: OAuth …` (nunca en la URL). Guía de Meta:
  * https://developers.facebook.com/docs/graph-api/guides/upload
  */
 final class MetaHeaderSample
@@ -80,33 +79,18 @@ final class MetaHeaderSample
     /** @throws HeaderSampleFailed */
     public static function upload(ChannelAccount $account, string $url, string $format): string
     {
-        $appId = trim((string) (config('igr-messaging.meta.app_id') ?: config('igr-connections.meta.app_id')));
-        if ($appId === '') {
+        if (MetaResumableUpload::appId() === '') {
             throw new HeaderSampleFailed(__('La plataforma no tiene el ID de la app de Meta (Plataforma → Ajustes): sin él no se puede subir el archivo de ejemplo del encabezado.'));
         }
         [$bytes, $type] = self::download($url, $format);
-        $token = (string) $account->credential('access_token');
-        $name = self::fileName($url, $type);
 
         try {
-            $session = Http::withToken($token, 'OAuth')->asForm()->acceptJson()->timeout(20)
-                ->withQueryParameters(['file_name' => $name, 'file_length' => strlen($bytes), 'file_type' => $type])
-                ->post(self::url($appId.'/uploads'));
-            $id = $session->json('id');
-            if (! $session->successful() || ! is_string($id) || ! str_starts_with($id, 'upload:')) {
-                throw new HeaderSampleFailed(self::metaFailed($session));
-            }
-            $upload = Http::withHeaders(['Authorization' => 'OAuth '.$token, 'file_offset' => '0'])->acceptJson()->timeout(60)
-                ->withBody($bytes, $type)->post(self::url($id));
-            $handle = $upload->json('h');
-            if (! $upload->successful() || ! is_string($handle) || $handle === '') {
-                throw new HeaderSampleFailed(self::metaFailed($upload));
-            }
-        } catch (ConnectionException) {
-            throw new HeaderSampleFailed(__('No se pudo subir el archivo de ejemplo del encabezado a Meta: no respondió. Vuelve a intentarlo en un momento.'));
+            return MetaResumableUpload::handle((string) $account->credential('access_token'), $bytes, $type, self::fileName($url, $type));
+        } catch (MetaUploadFailed $e) {
+            throw new HeaderSampleFailed($e->reason === MetaUploadFailed::CONNECTION
+                ? __('No se pudo subir el archivo de ejemplo del encabezado a Meta: no respondió. Vuelve a intentarlo en un momento.')
+                : __('No se pudo subir el archivo de ejemplo del encabezado a Meta: :msg', ['msg' => $e->getMessage()]));
         }
-
-        return $handle;
     }
 
     /**
@@ -189,19 +173,5 @@ final class MetaHeaderSample
         }
 
         return mb_substr($base, 0, 100);
-    }
-
-    private static function metaFailed(Response $response): string
-    {
-        $message = $response->json('error.message');
-
-        return __('No se pudo subir el archivo de ejemplo del encabezado a Meta: :msg', [
-            'msg' => is_string($message) && $message !== '' ? $message : __('Meta respondió :status', ['status' => $response->status()]),
-        ]);
-    }
-
-    private static function url(string $path): string
-    {
-        return rtrim((string) config('igr-messaging.meta.graph_url'), '/').'/'.config('igr-messaging.meta.graph_version').'/'.ltrim($path, '/');
     }
 }

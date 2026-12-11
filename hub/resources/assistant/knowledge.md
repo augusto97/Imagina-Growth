@@ -32,6 +32,9 @@ cuánto dinero generó.
 3. Conecta un canal para escribirles a tus clientes:
    - WhatsApp oficial con un clic desde Meta [connections_whatsapp]. Puedes seguir usando la app de WhatsApp Business
      en el celular (lo que respondas allá también llega a la bandeja). Meta cobra los mensajes de plantilla a tu cuenta.
+     En el menú del número, «Perfil y preguntas sugeridas» cambia la foto, la descripción, la dirección, el correo y
+     los sitios web del perfil, y deja hasta 4 preguntas que el cliente ve al abrir el chat (el horario se puede agregar a
+     la descripción).
    - WhatsApp no oficial (Zender o Imagina Whats): solo texto, sin campañas ni automatizaciones de marketing, con topes
      de 30 mensajes por hora y 200 al día (las respuestas en un chat donde el cliente escribió en las últimas 24 horas
      no cuentan) y riesgo de bloqueo del número. Sirve para responder y para avisos.
