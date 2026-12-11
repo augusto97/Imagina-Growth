@@ -1,0 +1,287 @@
+import { Bell, Clock, Send, X } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Checkbox, Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
+import { formatDateTime } from '@/lib/format';
+import { toast } from '@/stores/toast';
+import { errorMessage } from '@/features/contacts/errors';
+import {
+    customRange,
+    hasLater,
+    LATER_PRESETS,
+    type LaterPresetKey,
+    type LaterRefusal,
+    type LaterWhen,
+    REMINDER_NOTE_MAX,
+    refusalOf,
+    reminderBody,
+    scheduleBody,
+    scheduledWhat,
+    useLater,
+    useLaterActions,
+    whenBody,
+} from './later';
+import type { ConversationDetail } from './types';
+
+/**
+ * «Recuérdame» y «Enviar más tarde» (0.32.0, C7). `LaterBar` va sobre el editor con lo programado en el chat (de todos)
+ * y los recordatorios propios, con «Enviar ahora» y «Cancelar»; `LaterDialog` elige la hora (sugeridas o una propia, en la
+ * hora del negocio). Si a esa hora la ventana de 24 h de WhatsApp ya estará cerrada, el hub lo rechaza y se ofrece una
+ * plantilla (`onOfferTemplate`, con la misma hora).
+ */
+export function LaterBar({ c }: { c: ConversationDetail }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const later = useLater(workspace.id, c.id);
+    const actions = useLaterActions(workspace.id, c.id);
+    const data = later.data;
+    if (!data || !hasLater(data)) return null;
+    const when = (iso: string) => formatDateTime(iso, workspace.locale, workspace.timezone);
+    const fail = (e: unknown) => toast.error(refusalOf(e)?.message ?? errorMessage(e, t));
+
+    return (
+        <div className="igr:space-y-1 igr:border-t igr:bg-muted/30 igr:px-3 igr:py-2 igr:md:px-4" aria-label={t('inbox.later.barLabel')}>
+            {data.scheduled.map((s) => {
+                const what = scheduledWhat(s);
+                return (
+                    <div key={s.id} className="igr:flex igr:items-center igr:gap-2 igr:text-xs">
+                        <Clock className="igr:size-3.5 igr:shrink-0 igr:text-primary" aria-hidden />
+                        <span className="igr:min-w-0 igr:flex-1 igr:truncate">
+                            <span className="igr:font-medium">{t(s.status === 'sending' ? 'inbox.later.sending' : 'inbox.later.scheduledAt', { when: when(s.at) })}</span>
+                            <span className="igr:text-muted-foreground"> · {t(what.key, what.values)}</span>
+                            {s.waiting ? <span className="igr:text-muted-foreground"> · {t('inbox.later.waiting')}</span> : null}
+                            {!s.mine && s.by.name ? <span className="igr:text-muted-foreground"> · {t('inbox.later.by', { name: s.by.name })}</span> : null}
+                        </span>
+                        {s.status === 'scheduled' ? (
+                            <>
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="igr:h-7 igr:px-2"
+                                    disabled={actions.sendNow.isPending}
+                                    onClick={() =>
+                                        actions.sendNow.mutate(s.id, {
+                                            onSuccess: (r) => (r.message ? toast.info(r.message) : toast.success(t('inbox.later.sentNow'))),
+                                            onError: fail,
+                                        })
+                                    }
+                                >
+                                    <Send aria-hidden />
+                                    {t('inbox.later.sendNow')}
+                                </Button>
+                                <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="igr:size-7"
+                                    aria-label={t('inbox.later.cancel')}
+                                    title={t('inbox.later.cancel')}
+                                    disabled={actions.cancel.isPending}
+                                    onClick={() => actions.cancel.mutate(s.id, { onSuccess: () => toast.success(t('inbox.later.cancelled')), onError: fail })}
+                                >
+                                    <X aria-hidden />
+                                </Button>
+                            </>
+                        ) : null}
+                    </div>
+                );
+            })}
+            {data.reminders.map((r) => (
+                <div key={r.id} className="igr:flex igr:items-center igr:gap-2 igr:text-xs">
+                    <Bell className="igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
+                    <span className="igr:min-w-0 igr:flex-1 igr:truncate">
+                        <span className="igr:font-medium">{t('inbox.later.remindAt', { when: when(r.at) })}</span>
+                        {r.note ? <span className="igr:text-muted-foreground"> · {r.note}</span> : null}
+                        {r.cancel_on_reply ? <span className="igr:text-muted-foreground"> · {t('inbox.later.onReplyBadge')}</span> : null}
+                    </span>
+                    <Button
+                        size="icon"
+                        variant="ghost"
+                        className="igr:size-7"
+                        aria-label={t('inbox.later.remove')}
+                        title={t('inbox.later.remove')}
+                        disabled={actions.forget.isPending}
+                        onClick={() => actions.forget.mutate(r.id, { onSuccess: () => toast.success(t('inbox.later.removed')), onError: fail })}
+                    >
+                        <X aria-hidden />
+                    </Button>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+export type LaterMode = 'remind' | 'schedule';
+
+/**
+ * Elegir la hora y programar. Solo se monta abierto. En `schedule` manda lo del editor (`draft`); `onScheduled` lo
+ * vacía. `onOfferTemplate` abre las plantillas para la misma hora cuando la ventana estará cerrada.
+ */
+export function LaterDialog({
+    c,
+    mode,
+    draft,
+    onClose,
+    onScheduled,
+    onOfferTemplate,
+}: {
+    c: ConversationDetail;
+    mode: LaterMode;
+    draft?: { text: string; uploadId: string | null; fileName: string | null; keepAi: boolean };
+    onClose: () => void;
+    onScheduled?: () => void;
+    onOfferTemplate?: (when: LaterWhen) => void;
+}) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const later = useLater(workspace.id, c.id);
+    const actions = useLaterActions(workspace.id, c.id);
+    const [choice, setChoice] = useState<LaterPresetKey | 'custom'>('in_1h');
+    const [custom, setCustom] = useState('');
+    const [cancelOnReply, setCancelOnReply] = useState(true);
+    const [note, setNote] = useState('');
+    const [refusal, setRefusal] = useState<LaterRefusal | null>(null);
+    const data = later.data;
+    const timeZone = data?.timezone ?? workspace.timezone;
+    const range = customRange(new Date(), timeZone, data?.max_days ?? 30);
+    const when = whenBody(choice, custom);
+    const body = mode === 'schedule' && draft && when ? scheduleBody(draft, when) : null;
+    const pending = actions.remind.isPending || actions.schedule.isPending;
+    const ready = when !== null && (mode === 'remind' || body !== null);
+
+    const fail = (e: unknown) => {
+        const r = refusalOf(e);
+        if (r) setRefusal(r);
+        else toast.error(errorMessage(e, t));
+    };
+    const submit = () => {
+        if (!when || !ready) return;
+        setRefusal(null);
+        if (mode === 'remind') {
+            actions.remind.mutate(reminderBody(when, cancelOnReply, note), {
+                onSuccess: (r) => {
+                    toast.success(t('inbox.later.saved', { when: formatDateTime(r.at, workspace.locale, timeZone) }));
+                    onClose();
+                },
+                onError: fail,
+            });
+            return;
+        }
+        if (!body) return;
+        actions.schedule.mutate(body, {
+            onSuccess: (r) => {
+                toast.success(t('inbox.later.scheduled'), r.message);
+                onScheduled?.();
+                onClose();
+            },
+            onError: fail,
+        });
+    };
+
+    return (
+        <Dialog open onOpenChange={(o) => (o ? null : onClose())}>
+            <DialogContent className="igr:sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>{t(mode === 'remind' ? 'inbox.later.remindTitle' : 'inbox.later.scheduleTitle')}</DialogTitle>
+                    <DialogDescription>{t(mode === 'remind' ? 'inbox.later.remindHelp' : 'inbox.later.scheduleHelp')}</DialogDescription>
+                </DialogHeader>
+                <form
+                    className="igr:space-y-3"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        submit();
+                    }}
+                >
+                    {mode === 'schedule' && draft ? (
+                        <p className="igr:line-clamp-3 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2 igr:text-support">
+                            {draft.fileName ? <span className="igr:font-medium">{draft.fileName} · </span> : null}
+                            {draft.text.trim()}
+                        </p>
+                    ) : null}
+                    <fieldset className="igr:space-y-1.5">
+                        <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('inbox.later.pickWhen')}</legend>
+                        <div className="igr:grid igr:grid-cols-2 igr:gap-1.5">
+                            {LATER_PRESETS.map((key) => {
+                                const preset = data?.presets.find((p) => p.key === key);
+                                return (
+                                    <ChoiceButton key={key} active={choice === key} onClick={() => setChoice(key)}>
+                                        <span className="igr:block igr:font-medium">{t(`inbox.later.presets.${key}`)}</span>
+                                        {preset ? <span className="igr:block igr:text-[11px] igr:text-muted-foreground">{formatDateTime(preset.at, workspace.locale, timeZone)}</span> : null}
+                                    </ChoiceButton>
+                                );
+                            })}
+                            <ChoiceButton active={choice === 'custom'} onClick={() => setChoice('custom')}>
+                                <span className="igr:block igr:font-medium">{t('inbox.later.presets.custom')}</span>
+                                <span className="igr:block igr:text-[11px] igr:text-muted-foreground">{t('inbox.later.maxDays', { count: data?.max_days ?? 30 })}</span>
+                            </ChoiceButton>
+                        </div>
+                        {choice === 'custom' ? (
+                            <div className="igr:space-y-1 igr:pt-1">
+                                <Label htmlFor={`later-at-${c.id}`}>{t('inbox.later.customLabel')}</Label>
+                                <Input id={`later-at-${c.id}`} type="datetime-local" value={custom} min={range.min} max={range.max} onChange={(e) => setCustom(e.target.value)} />
+                            </div>
+                        ) : null}
+                    </fieldset>
+                    {mode === 'remind' ? (
+                        <>
+                            <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
+                                <Checkbox checked={cancelOnReply} onChange={(e) => setCancelOnReply(e.target.checked)} />
+                                {t('inbox.later.cancelOnReply')}
+                            </label>
+                            <div className="igr:space-y-1">
+                                <Label htmlFor={`later-note-${c.id}`}>{t('inbox.later.note')}</Label>
+                                <Input id={`later-note-${c.id}`} value={note} maxLength={REMINDER_NOTE_MAX} placeholder={t('inbox.later.notePlaceholder')} onChange={(e) => setNote(e.target.value)} />
+                            </div>
+                        </>
+                    ) : null}
+                    {refusal ? (
+                        <Callout tone="warning">
+                            <p>{refusal.message}</p>
+                            {refusal.offer_template && onOfferTemplate && when ? (
+                                <Button type="button" size="sm" variant="outline" className="igr:mt-2" onClick={() => onOfferTemplate(when)}>
+                                    {t('inbox.later.useTemplate')}
+                                </Button>
+                            ) : null}
+                        </Callout>
+                    ) : null}
+                    <DialogFooter>
+                        <Button type="button" variant="ghost" onClick={onClose}>
+                            {t('common.cancel')}
+                        </Button>
+                        <Button type="submit" disabled={!ready} loading={pending}>
+                            {mode === 'remind' ? <Bell aria-hidden /> : <Clock aria-hidden />}
+                            {t(mode === 'remind' ? 'inbox.later.save' : 'inbox.later.program')}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function ChoiceButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+    return (
+        <button
+            type="button"
+            aria-pressed={active}
+            onClick={onClick}
+            className={cn(
+                'igr:rounded-lg igr:border igr:px-3 igr:py-2 igr:text-left igr:text-support igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                active ? 'igr:border-primary/50 igr:bg-brand-soft' : 'igr:border-border igr:hover:bg-muted/60',
+            )}
+        >
+            {children}
+        </button>
+    );
+}
+
+/** «Recuérdame» desde el menú del chat: `open()` y el diálogo para montar al lado del menú. */
+export function useRemindDialog(c: ConversationDetail) {
+    const [open, setOpen] = useState(false);
+    return { open: () => setOpen(true), dialog: open ? <LaterDialog c={c} mode="remind" onClose={() => setOpen(false)} /> : null };
+}

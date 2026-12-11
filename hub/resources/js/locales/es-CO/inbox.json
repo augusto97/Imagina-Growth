@@ -181,6 +181,7 @@
             "degraded_header_media": "Sin la imagen del encabezado: este número no manda archivos.",
             "degraded_button": "Un botón de la plantilla no tiene equivalente en texto y no salió.",
             "fromAi": "Agente con IA",
+            "fromAuto": "Respuesta automática",
             "you": "Tú",
             "team": "Equipo",
             "assignMe": "Asignármelo",
@@ -518,6 +519,34 @@
             "quickRepliesIdeas": "Ideas para empezar: /horario con tu horario de atención, /precios con tus precios más consultados, /ubicacion con tu dirección y cómo llegar.",
             "shortcutPlaceholder": "horario"
         },
+        "autoReply": {
+            "title": "Respuesta automática cuando la IA no responde",
+            "help": "Si la IA está apagada, solo sugiere o se quedó sin servicio, el cliente recibe un mensaje según tu horario y sabe cuándo le responden. Nunca sale si la IA ya responde, ni dos veces seguidas en el mismo chat (una vez cada 12 horas).",
+            "welcome": {
+                "label": "Bienvenida en tu horario",
+                "help": "Cuando te escriben en horario de atención y nadie responde al instante.",
+                "text": "Texto de la bienvenida"
+            },
+            "away": {
+                "label": "Ausencia fuera de horario y en festivos",
+                "help": "Cuando te escriben de noche, un fin de semana o un festivo: dice cuándo vuelve el equipo.",
+                "text": "Texto de la ausencia"
+            },
+            "preview": "Así le llega al cliente",
+            "missing": "Agrega {{word}} para que el cliente sepa cuándo le responden.",
+            "minutes": "Tiempo de respuesta esperado",
+            "minutesHelp": "Lo que dice la bienvenida en {{tiempo}}. No cuenta como respuesta: el chat sigue esperando a una persona.",
+            "words": "{{tiempo}} es el tiempo de respuesta y {{regreso}} cuándo vuelve el equipo según tu horario y los festivos.",
+            "hours": "Cambiar el horario",
+            "save": "Guardar la respuesta automática",
+            "saved": "Respuesta automática guardada",
+            "wait": {
+                "minutes": "unos {{count}} minutos",
+                "hour": "una hora",
+                "hours": "unas {{count}} horas",
+                "day": "un día"
+            }
+        },
         "channel": {
             "whatsapp": "WhatsApp",
             "messenger": "Messenger",
@@ -654,7 +683,10 @@
             "closedAiWhy": "La IA cerró el chat: {{why}}",
             "aiLabels": "La IA puso las etiquetas: {{list}}",
             "aiFields": "La IA guardó en la ficha: {{list}}",
-            "visitorRating": "Calificó la atención: {{face}} {{score}} de 5"
+            "visitorRating": "Calificó la atención: {{face}} {{score}} de 5",
+            "paymentConfirmed": "{{name}} confirmó el pago del pedido #{{number}}",
+            "scheduled": "{{name}} programó un mensaje para el {{when}}",
+            "scheduledFailed": "Un mensaje programado no salió"
         },
         "emoji": {
             "faces": "Caras",
@@ -1003,6 +1035,74 @@
             "cartCard": "Enlace para comprar",
             "paymentCard": "Enlace para pagar",
             "openLink": "Abrir"
+        },
+        "payment": {
+            "open": "Confirmar pago",
+            "title": "Confirmar el pago",
+            "help": "El pedido pasa a «Procesando» en tu tienda, con una nota de quién lo confirmó. Revisa antes que el dinero sí llegó a tu cuenta: la IA nunca confirma pagos.",
+            "receipt": "Comprobante del chat: {{detail}}",
+            "loading": "Buscando sus pedidos…",
+            "noOrders": "Esta persona no tiene pedidos esperando pago.",
+            "order": "Pedido",
+            "notify": "Avisarle al cliente que recibimos su pago",
+            "message": "Mensaje para el cliente",
+            "notifyHelp": "Sale por este chat como mensaje de atención. Si la ventana de 24 h de WhatsApp está cerrada, el pago queda confirmado y te decimos por qué no salió.",
+            "cancel": "Cancelar",
+            "confirm": "Confirmar pago",
+            "defaultMessage": "¡Recibimos tu pago del pedido #{{number}}! Ya lo estamos preparando. Gracias por tu compra.",
+            "confirmed": "Pago del pedido #{{number}} confirmado",
+            "confirmedNotified": "Pago del pedido #{{number}} confirmado y le avisamos al cliente",
+            "confirmedNotNotified": "Pago del pedido #{{number}} confirmado, pero el aviso al cliente no salió",
+            "already": "El pedido #{{number}} ya estaba pagado",
+            "alreadyNotified": "El pedido #{{number}} ya estaba pagado; le avisamos al cliente",
+            "alreadyNotNotified": "El pedido #{{number}} ya estaba pagado; el aviso al cliente no salió",
+            "blocked": {
+                "plugin_old": "Actualiza el plugin de tu sitio a la 0.1.11 para confirmar pagos desde el chat.",
+                "site_off": "El sitio de este pedido no está conectado: confírmalo en WooCommerce."
+            }
+        },
+        "later": {
+            "remind": "Recuérdame",
+            "remindTitle": "Recuérdame este chat",
+            "remindHelp": "A la hora elegida el chat sube en la lista y te llega un aviso. Solo tú lo ves.",
+            "schedule": "Enviar más tarde",
+            "scheduleTitle": "Enviar más tarde",
+            "scheduleHelp": "Sale solo a la hora elegida, con las mismas reglas de un mensaje escrito en ese momento: la ventana de 24 horas y el horario legal del contacto.",
+            "pickWhen": "¿Cuándo?",
+            "presets": {
+                "in_1h": "En una hora",
+                "tomorrow_9": "Mañana a las 9",
+                "monday_9": "El lunes a las 9",
+                "custom": "Otra fecha y hora"
+            },
+            "maxDays_one": "Hasta {{count}} día",
+            "maxDays_other": "Hasta {{count}} días",
+            "customLabel": "Fecha y hora (en la hora del negocio)",
+            "cancelOnReply": "Quitarlo si el cliente escribe antes",
+            "note": "Nota para ti (opcional)",
+            "notePlaceholder": "Por ejemplo: confirmar la cotización",
+            "save": "Recordarme",
+            "saved": "Listo: te lo recuerdo el {{when}}",
+            "program": "Programar",
+            "scheduled": "Mensaje programado",
+            "useTemplate": "Elegir una plantilla para esa hora",
+            "barLabel": "Programado en este chat",
+            "scheduledAt": "Sale el {{when}}",
+            "sending": "Enviándose ({{when}})",
+            "remindAt": "Te lo recuerdo el {{when}}",
+            "whatText": "{{text}}",
+            "whatFile": "Archivo: {{name}}",
+            "whatFileText": "Archivo: {{name}} · {{text}}",
+            "whatTemplate": "Plantilla «{{name}}»",
+            "waiting": "espera el horario legal del contacto",
+            "by": "lo programó {{name}}",
+            "onReplyBadge": "se quita si escribe",
+            "sendNow": "Enviar ahora",
+            "sentNow": "Mensaje enviado",
+            "cancel": "Cancelar el mensaje programado",
+            "cancelled": "Se canceló el mensaje programado",
+            "remove": "Quitar el recordatorio",
+            "removed": "Se quitó el recordatorio"
         }
     }
 }

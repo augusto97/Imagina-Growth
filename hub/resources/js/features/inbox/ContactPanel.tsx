@@ -1,4 +1,4 @@
-import { Brain, CreditCard, ExternalLink, Megaphone, MessageCircle, X } from 'lucide-react';
+import { BadgeCheck, Brain, CreditCard, ExternalLink, Megaphone, MessageCircle, X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -20,6 +20,8 @@ import { useHighlights } from '@/features/contacts/highlightsApi';
 import { cn } from '@/lib/cn';
 import { useContactPanel, useConversationActions, useConversationSnapshot, useForgetAiMemory } from './api';
 import { ChannelIcon } from './ChannelIcon';
+import { confirmState } from './chatPayment';
+import { ConfirmPaymentDialog } from './ConfirmPaymentDialog';
 import { ContactSuggestions } from './Premium';
 import { initials, newClientId, sellsOnline, visitorPresence } from './lib';
 import { RenameContact } from './RenameContact';
@@ -36,6 +38,8 @@ export function ContactPanel({ id }: { id: string }) {
     const conversation = useConversationSnapshot(workspace.id, id);
     const actions = useConversationActions(workspace.id, id);
     const money = (v: string, currency?: string | null) => formatMoney(v, currency ?? workspace.currency, workspace.locale);
+    // «Confirmar pago» (0.32.0, C4): el pedido elegido para el diálogo.
+    const [confirming, setConfirming] = useState<string | null>(null);
     // «Enviar enlace de pago» (0.16.0): el enlace «pagar este pedido» de WooCommerce de un pedido pendiente, por el chat.
     const sendPayLink = (orderId: string) =>
         actions.send.mutate(
@@ -159,6 +163,18 @@ export function ContactPanel({ id }: { id: string }) {
                                         </span>
                                         <span className="igr:tabular-nums">{money(o.total, o.currency)}</span>
                                     </div>
+                                    {confirmState(o) !== 'hidden' ? (
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="igr:h-7 igr:w-full"
+                                            title={confirmState(o) === 'ready' ? undefined : t(`inbox.payment.blocked.${confirmState(o)}`)}
+                                            onClick={() => setConfirming(o.id)}
+                                        >
+                                            <BadgeCheck aria-hidden />
+                                            {t('inbox.payment.open')}
+                                        </Button>
+                                    ) : null}
                                     {o.can_pay ? (
                                         <Button
                                             size="sm"
@@ -176,6 +192,7 @@ export function ContactPanel({ id }: { id: string }) {
                             ))}
                         </ul>
                     )}
+                    {confirming ? <ConfirmPaymentDialog conversationId={id} orderId={confirming} onClose={() => setConfirming(null)} /> : null}
                 </Section>
                 <Section title={t('inbox.panel.lastViewed')}>
                     <p className={d.last_product_viewed ? '' : 'igr:text-muted-foreground'}>

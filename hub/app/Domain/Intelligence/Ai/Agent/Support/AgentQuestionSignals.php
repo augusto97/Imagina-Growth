@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
@@ -165,7 +166,7 @@ final class AgentQuestionSignals
 
         return Message::query()->where('conversation_id', $turn->conversation_id)->where('direction', 'out')
             ->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])->where('id', '>', (string) $turn->inbound_message_id)
-            ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere('idempotency_key', 'not like', 'agent:%'))
+            ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere(fn ($q) => $q->where('idempotency_key', 'not like', 'agent:%')->where('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%')))
             ->orderBy('id')->limit(3)->get()
             ->map(fn (Message $m) => trim(SharedContent::describe((array) $m->payload)))->filter()->implode(' / ');
     }

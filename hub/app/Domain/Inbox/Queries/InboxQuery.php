@@ -15,7 +15,9 @@ use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ChatInstructions;
+use App\Domain\Inbox\Support\ChatPayments;
 use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Intelligence\Ai\Agent\Actions\ResolveAgentReview;
@@ -38,6 +40,7 @@ use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Messaging\WebChat\WebChatRich;
 use App\Domain\Privacy\Actions\ExportContactData;
+use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -365,6 +368,8 @@ final class InboxQuery
                     $fromPhone => ['kind' => 'phone', 'name' => __('Desde la app de WhatsApp')],
                     $author === null => null,
                     $author === 'ai' => ['kind' => 'ai', 'name' => __('Asistente IA')],
+                    // Bienvenida y ausencia sin IA (0.32.0, C10).
+                    $author === AutoReply::ACTOR => ['kind' => 'auto', 'name' => __('Respuesta automática')],
                     default => ['kind' => 'user', 'name' => $names[$author] ?? __('Equipo')],
                 },
                 'media_url' => is_string($payload['media']['url'] ?? null) ? (string) $payload['media']['url'] : null,
@@ -591,8 +596,9 @@ final class InboxQuery
     {
         // Ordenar el chat (0.24.0): las etiquetas y los datos del contacto solo cuando los puso la IA (lo de una persona
         // ya se ve en su lugar). La calificación del chat de la web (0.26.0, chat-web.md §7.4) va con su puntaje.
+        // «Enviar más tarde» (0.32.0, C7): `scheduled {at}` y `scheduled_failed {reason}`; el recordatorio es de una persona.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating'])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed'])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -634,6 +640,7 @@ final class InboxQuery
                     'rule' => isset($data['rule']) && is_numeric($data['rule']) ? (int) $data['rule'] : null,
                     'topic' => isset($data['topic']) ? (string) $data['topic'] : null,
                     'what' => isset($data['what']) ? (string) $data['what'] : null,
+                    'send_at' => $e->kind === 'scheduled' && isset($data['at']) ? (string) $data['at'] : null,
                     // 0.24.1: la IA pasó el chat por una falla suya y sigue respondiendo mientras nadie lo toma.
                     'ai_keeps' => $e->kind === 'handoff' && ($data['ai_keeps'] ?? false) === true ? 1 : null,
                     'user' => $user !== null ? ($names[$user] ?? null) : null,
@@ -641,6 +648,8 @@ final class InboxQuery
                     'labels' => $e->kind === 'label' && ($data['added'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['added'])) : null,
                     'fields' => $e->kind === 'contact_field' && ($data['labels'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['labels'])) : null,
                     'score' => $e->kind === 'visitor_rating' && is_int($data['score'] ?? null) ? $data['score'] : null,
+                    // 0.32.0 (C4): `payment_confirmed {order, number}`, «Laura confirmó el pago del pedido #1042».
+                    'number' => isset($data['number']) ? (string) $data['number'] : null,
                 ], fn ($v) => $v !== null),
             ];
         })->all());
@@ -736,6 +745,8 @@ final class InboxQuery
         }
         $ids = ExportContactData::contactIds($contact);
         $orders = Order::query()->whereIn('contact_id', $ids)->latest('created_at')->limit(5)->get();
+        // «Confirmar pago» (0.32.0, C4): el sitio de cada pedido, una consulta.
+        $sites = Site::query()->whereIn('id', $orders->pluck('site_id')->unique()->values()->all())->get()->keyBy('id');
         $cart = Cart::query()->whereIn('contact_id', $ids)->whereIn('status', ['active', 'abandoned'])->latest('last_activity_at')->first();
         $tier = $contact->getAttribute('tier_id') !== null ? DB::table('loyalty_tiers')->where('id', $contact->getAttribute('tier_id'))->value('name') : null;
         $segments = DB::table('segment_memberships as m')->join('segments as s', 's.id', '=', 'm.segment_id')
@@ -760,7 +771,11 @@ final class InboxQuery
             'orders' => $orders->map(fn (Order $o) => ['id' => $o->publicId(), 'number' => $o->getAttribute('number'), 'status' => $o->status, 'total' => (string) $o->total,
                 'currency' => $o->getAttribute('currency'), 'created_at' => $o->created_at?->toIso8601String(),
                 // Pendiente de pago con su enlace de WooCommerce (0.16.0): el chat ofrece «Enviar enlace de pago».
-                'can_pay' => ! $o->is_paid && $o->pay_url !== null])->all(),
+                'can_pay' => ! $o->is_paid && $o->pay_url !== null,
+                // Confirmar el pago de una transferencia desde el chat (0.32.0, C4): `confirm_blocked` dice por qué el
+                // sitio no lo deja (`plugin_old`, `site_off`) para que el botón lo explique en vez de fallar.
+                'can_confirm' => ChatPayments::confirmable($o),
+                'confirm_blocked' => ChatPayments::confirmable($o) ? ChatPayments::blocked($sites->get($o->site_id)) : null])->all(),
             'cart' => $cart === null ? null : [
                 'status' => $cart->status, 'items_count' => (int) $cart->getAttribute('items_count'), 'subtotal' => (string) $cart->getAttribute('subtotal'),
                 'currency' => $cart->getAttribute('currency'), 'items' => array_values(array_map(fn ($i) => ['name' => is_array($i) ? ($i['name'] ?? null) : null, 'qty' => is_array($i) ? ($i['qty'] ?? 1) : 1], array_slice((array) $cart->items, 0, 5))),

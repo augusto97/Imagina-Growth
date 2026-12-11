@@ -8,6 +8,7 @@ use App\Analytics\Ch;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Inbox\Actions\ScheduledMessages;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
@@ -119,6 +120,9 @@ final class DeleteContactData
             $counts['conversation_notes'] = 0;
             foreach (array_chunk($conversationIds, 500) as $chunk) {
                 $counts['conversation_notes'] += $ws('conversation_notes')->whereIn('conversation_id', $chunk)->delete();
+                // «Recuérdame» y «Enviar más tarde» (0.32.0): lo pendiente de sus chats se va (el texto programado es suyo).
+                $ws('inbox_reminders')->whereIn('conversation_id', $chunk)->delete();
+                ScheduledMessages::purge($workspace->id, $chunk);
                 $ws('conversation_events')->whereIn('conversation_id', $chunk)->delete();
                 $ws('notices')->where('subject_type', 'conversation')->whereIn('subject_id', $chunk)->delete();
             }

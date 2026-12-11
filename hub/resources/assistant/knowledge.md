@@ -121,8 +121,20 @@ saber dónde quedó cada cosa.
   siempre «sin verificar» (la IA nunca confirma un pago: lo verifica tu equipo). Si no puede escuchar o ver, le pide al
   cliente que lo escriba o te pasa el chat (en «Avisos y traspasos»). En «Nota interna», «Para la IA» deja una
   instrucción solo para ese chat (hasta 500 caracteres) que se quita con «Quitar» o al cerrar el chat. Desde el chat
-  se manda el enlace de pago de un pedido pendiente y cada enlace muestra si lo abrió o pagó. Si la IA no respondió,
+  se manda el enlace de pago de un pedido pendiente y cada enlace muestra si lo abrió o pagó. Cuando el cliente pagó
+  por transferencia, «Confirmar pago» (en el pedido del perfil o junto al comprobante) pasa el pedido a «Procesando» en
+  la tienda con una nota de quién lo confirmó y, si quieres, le avisa «Recibimos tu pago» (necesita el plugin 0.1.11;
+  revisa antes que el dinero llegó: solo una persona confirma pagos). Si la IA no respondió,
   la barra dice por qué con «Tomar el chat»; «La IA sigue» te deja responder sin pausarla.
+  «Recuérdame» (en «Más» del chat) te avisa a la hora que elijas y sube el chat; si marcas «Quitarlo si el cliente
+  escribe antes», no suena si el cliente ya escribió. «Enviar más tarde» (el reloj junto a «Enviar») programa el
+  mensaje: sale solo a su hora con las mismas reglas de un mensaje escrito en ese momento (ventana de 24 h y horario
+  legal); si a esa hora la ventana ya estará cerrada, se programa una plantilla. Lo programado se ve sobre el editor
+  con «Enviar ahora» y «Cancelar».
+  En los ajustes de la bandeja [inbox], «Respuesta automática cuando la IA no responde»: si la IA está apagada, solo
+  sugiere o se quedó sin servicio, el cliente recibe la bienvenida en tu horario («Te respondemos en unos 30 minutos»)
+  o la ausencia fuera de él y en festivos («te respondemos mañana a las 8:00 a. m.»). Nunca sale si la IA ya responde,
+  ni dos veces en 12 horas en el mismo chat, y no cuenta como respuesta: el chat sigue esperando a una persona.
   En «Desempeño» [agent_quality] cada chat atendido tiene una nota de 1 a 5 con su motivo, quién lo resolvió (la IA
   sola, tu equipo o nadie) y su tema: la nota promedio, cuánto resolvió la IA, las notas bajas, lo vendido desde
   chats, «Qué cambió esta semana» y los temas de los que te hablan con su tendencia. Cada cifra abre sus chats en la

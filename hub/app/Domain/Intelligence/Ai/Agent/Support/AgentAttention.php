@@ -161,7 +161,7 @@ final class AgentAttention
      */
     public static function outOfHours(Workspace $workspace, AgentSettings $settings, ?CarbonInterface $now = null): bool
     {
-        $hours = BusinessHours::of($workspace) ?? array_replace(BusinessHours::DEFAULT, array_intersect_key((array) (($settings->handoff_rules ?? [])['hours'] ?? []), BusinessHours::DEFAULT));
+        $hours = self::teamHours($workspace, $settings);
         $local = CarbonImmutable::instance($now ?? now())->setTimezone($workspace->timezone ?: 'America/Bogota');
         if (Holidays::isHoliday((string) ($workspace->country ?: 'CO'), $local)) {
             return true;
@@ -170,6 +170,17 @@ final class AgentAttention
         $time = $local->format('H:i');
 
         return ! (in_array($local->dayOfWeekIso, $days, true) && $time >= (string) $hours['start'] && $time < (string) $hours['end']);
+    }
+
+    /**
+     * El horario del equipo: el de Tu negocio o, sin él, el que guardaba el agente (lo usa también la respuesta automática
+     * de la bandeja para decir cuándo vuelve el equipo, 0.32.0).
+     *
+     * @return array{days: list<int>, start: string, end: string}
+     */
+    public static function teamHours(Workspace $workspace, AgentSettings $settings): array
+    {
+        return BusinessHours::of($workspace) ?? BusinessHours::normalize(array_replace(BusinessHours::DEFAULT, array_intersect_key((array) (($settings->handoff_rules ?? [])['hours'] ?? []), BusinessHours::DEFAULT)));
     }
 
     private static function deadline(Conversation $conversation, int $minutes, CarbonImmutable $now): CarbonImmutable

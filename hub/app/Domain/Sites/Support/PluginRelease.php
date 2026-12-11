@@ -77,6 +77,13 @@ final class PluginRelease
      */
     public const STORE_WIDGETS_V2 = '0.1.10';
 
+    /**
+     * El plugin con `order.mark_paid` (0.32.0, revisión de módulos C4): «Confirmar pago» desde el chat da por pagado un
+     * pedido en espera o pendiente. Con uno anterior el botón lo dice («Actualiza el plugin a la 0.1.11…») en lugar de
+     * fallar.
+     */
+    public const CHAT_PAYMENTS = '0.1.11';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

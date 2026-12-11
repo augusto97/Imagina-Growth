@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Jobs;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Contracts\ConversationAgent;
+use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\Conversation;
@@ -117,7 +118,7 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
     {
         $person = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')
             ->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])->where('id', '>', $inbound->id)
-            ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere('idempotency_key', 'not like', 'agent:%'))->exists();
+            ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere(fn ($q) => $q->where('idempotency_key', 'not like', 'agent:%')->where('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%')))->exists();
 
         return $person || DB::table('ai_agent_turns')->where('conversation_id', $conversation->id)->where('inbound_message_id', '>=', $inbound->id)
             ->whereNotNull('reply_message_id')->exists();

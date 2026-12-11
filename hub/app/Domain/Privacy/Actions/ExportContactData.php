@@ -15,6 +15,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Messaging\Models\Message;
@@ -86,6 +87,11 @@ final class ExportContactData
                 ->orderBy('created_at')->get()
                 ->map(fn (AgentActionRun $r) => ['action' => $r->action_name, 'status' => $r->status, 'input' => (array) ($r->input ?? []), 'output' => (array) ($r->output ?? []),
                     'created_at' => $r->created_at?->toIso8601String()])->all(),
+            // «Enviar más tarde» (0.32.0, C7): los mensajes que el negocio le programó y aún no salen o no salieron.
+            'scheduled_messages' => ScheduledInboxMessage::query()->whereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id'))
+                ->whereIn('status', ['scheduled', 'sending', 'failed'])->orderBy('send_at')->get()
+                ->map(fn (ScheduledInboxMessage $s) => ['type' => $s->type, 'status' => $s->status, 'send_at' => $s->send_at->toIso8601String(),
+                    'text' => (string) (((array) $s->payload)['text'] ?? ''), 'file' => ((array) $s->payload)['upload']['name'] ?? null])->all(),
             // Escucha y ve (0.16.0): lo que se entendió de sus notas de voz, fotos y PDF.
             'media_understood' => self::mediaUnderstood($ids),
             'loyalty' => [

@@ -6,6 +6,9 @@ namespace App\Domain\Inbox\Http;
 
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Models\PushSubscription;
+use App\Domain\Inbox\Support\AutoReply;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -17,7 +20,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Ajustes de la bandeja (`settings.inbox` del espacio de trabajo: asignación
- * automática y reglas) y las suscripciones push de la PWA.
+ * automática y reglas; desde la 0.32.0 la bienvenida y la ausencia sin IA, `auto_reply`) y las suscripciones push de
+ * la PWA.
  */
 final class InboxSettingsController
 {
@@ -32,7 +36,49 @@ final class InboxSettingsController
             'auto_assign' => $ws->setting('inbox.auto_assign', true) !== false,
             'rules' => array_values((array) $ws->setting('inbox.rules', [])),
             'push_public_key' => config('services.webpush.public_key'),
+            'auto_reply' => $this->autoReplyData(),
         ]);
+    }
+
+    /** PUT inbox/auto-reply {welcome: {enabled, text}, away: {enabled, text}, reply_minutes} (0.32.0, C10). */
+    public function autoReply(Request $request, RecordAuditLog $audit): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $data = $request->validate([
+            'welcome.enabled' => ['required', 'boolean'],
+            'welcome.text' => ['nullable', 'string', 'max:'.AutoReply::TEXT_MAX],
+            'away.enabled' => ['required', 'boolean'],
+            'away.text' => ['nullable', 'string', 'max:'.AutoReply::TEXT_MAX],
+            'reply_minutes' => ['required', 'integer', 'min:'.AutoReply::MINUTES_MIN, 'max:'.AutoReply::MINUTES_MAX],
+        ]);
+        $value = AutoReply::normalize($data);
+        foreach (AutoReply::KINDS as $kind) {
+            // El texto de fábrica no se guarda: así cambia con el idioma y con las versiones.
+            if ($value[$kind]['text'] !== null && $value[$kind]['text'] === AutoReply::defaultText($kind)) {
+                $value[$kind]['text'] = null;
+            }
+        }
+        $ws = $this->current->get();
+        $settings = (array) ($ws->settings ?? []);
+        $settings['inbox'] = array_replace((array) ($settings['inbox'] ?? []), ['auto_reply' => $value]);
+        $ws->forceFill(['settings' => $settings])->save();
+        $audit->handle('inbox.auto_reply_saved', $ws, ['welcome' => $value['welcome']['enabled'], 'away' => $value['away']['enabled'], 'reply_minutes' => $value['reply_minutes']], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
+
+        return response()->json(['auto_reply' => $this->autoReplyData()]);
+    }
+
+    /** @return array<string, mixed> */
+    private function autoReplyData(): array
+    {
+        $ws = $this->current->get();
+        $agent = AgentSettings::current($ws->id);
+
+        return AutoReply::of($ws) + [
+            'defaults' => ['welcome' => AutoReply::defaultText('welcome'), 'away' => AutoReply::defaultText('away')],
+            'preview' => ['welcome' => AutoReply::text($ws, $agent, 'welcome'), 'away' => AutoReply::text($ws, $agent, 'away')],
+            'back_words' => AutoReply::backWords($ws, $agent),
+            'text_max' => AutoReply::TEXT_MAX,
+        ];
     }
 
     public function update(Request $request): JsonResponse
@@ -59,7 +105,8 @@ final class InboxSettingsController
         }
         $ws = $this->current->get();
         $settings = (array) ($ws->settings ?? []);
-        $settings['inbox'] = ['auto_assign' => (bool) $data['auto_assign'], 'rules' => $rules];
+        // Lo demás de la bandeja (la bienvenida y la ausencia, 0.32.0) se queda como estaba.
+        $settings['inbox'] = array_replace((array) ($settings['inbox'] ?? []), ['auto_assign' => (bool) $data['auto_assign'], 'rules' => $rules]);
         $ws->forceFill(['settings' => $settings])->save();
 
         return $this->show();

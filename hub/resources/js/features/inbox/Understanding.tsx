@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useConversationActions } from './api';
+import { ReceiptConfirmButton } from './ConfirmPaymentDialog';
 import type { ChatMessage, SellInfo } from './types';
 import { type UnderstandingView, durationLabel, mediaLost, receiptChip, retryTarget, sellStep, transcriptPreview, transcriptView, visionView } from './understanding';
 
@@ -85,6 +86,14 @@ function VisionBlock({ view, m, conversationId }: { view: NonNullable<Understand
                     {receipt.amount ? <span className="igr:tabular-nums">· {receipt.amount}</span> : null}
                     <span className="igr:font-normal igr:text-muted-foreground">· {t('inbox.understanding.unverified')}</span>
                 </p>
+            ) : null}
+            {receipt ? (
+                <ReceiptConfirmButton
+                    conversationId={conversationId}
+                    messageId={m.id}
+                    direction={m.direction}
+                    label={[receipt.amount, receipt.bank].filter(Boolean).join(' · ') || null}
+                />
             ) : null}
             <p className="igr:flex igr:items-start igr:gap-1.5 igr:rounded-lg igr:bg-muted/70 igr:px-2.5 igr:py-1.5 igr:text-[12.5px] igr:leading-5 igr:dark:bg-white/5">
                 <Eye className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-primary" aria-hidden />

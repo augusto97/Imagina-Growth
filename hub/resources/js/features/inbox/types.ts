@@ -132,7 +132,8 @@ export interface ChatMessage {
     template: string | null;
     status: string;
     /** `phone`: lo escribió el negocio desde la app de WhatsApp Business del celular (coexistencia). */
-    author: { kind: 'ai' | 'user' | 'phone'; name: string } | null;
+    /** `auto`: la bienvenida o la ausencia que sale sola cuando la IA no responde (0.32.0). */
+    author: { kind: 'ai' | 'user' | 'phone' | 'auto'; name: string } | null;
     /** Lo que se mandó con el mensaje; `ready`: el archivo está guardado y se ve en `inbox/attachments/{id}` (0.9.0). */
     attachments: ChatAttachment[];
     failed_reason: string | null;
@@ -342,7 +343,12 @@ export interface ChatEvent {
         | 'label'
         | 'contact_field'
         // Chat de la web (0.26.0): el visitante calificó la atención con 1 a 5 caras al cerrarse el chat.
-        | 'visitor_rating';
+        | 'visitor_rating'
+        // 0.32.0 (C4): alguien del equipo confirmó el pago de un pedido desde el chat.
+        | 'payment_confirmed'
+        // 0.32.0 (C7): alguien programó un mensaje («Enviar más tarde») o un programado no salió.
+        | 'scheduled'
+        | 'scheduled_failed';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -373,6 +379,10 @@ export interface ChatEvent {
         rule?: number | null;
         /** 0.26.0 (`visitor_rating`): la calificación del visitante, de 1 a 5. */
         score?: number | null;
+        /** 0.32.0 (`payment_confirmed`): el número del pedido. */
+        number?: string | null;
+        /** 0.32.0 (`scheduled`): cuándo sale el mensaje programado (ISO). */
+        send_at?: string | null;
     };
 }
 
@@ -459,6 +469,10 @@ export interface ContactPanelData {
         created_at: string | null;
         /** Pendiente de pago con su enlace de la tienda (0.16.0): se puede «Enviar enlace de pago». */
         can_pay?: boolean;
+        /** Espera un pago (en espera o pendiente, no contraentrega): se puede «Confirmar pago» (0.32.0, C4). */
+        can_confirm?: boolean;
+        /** Por qué el sitio no deja confirmarlo todavía: un plugin anterior a la 0.1.11 o el sitio sin conexión. */
+        confirm_blocked?: 'plugin_old' | 'site_off' | null;
     }[];
     cart: {
         status: string;
@@ -587,6 +601,27 @@ export interface InboxSettings {
     auto_assign: boolean;
     rules: { intent?: Intent; label?: string; user: string }[];
     push_public_key: string | null;
+    auto_reply: AutoReplySettings;
+}
+
+export type AutoReplyKind = 'welcome' | 'away';
+
+export interface AutoReplyPart {
+    enabled: boolean;
+    /** null: el texto de fábrica (`defaults`). */
+    text: string | null;
+}
+
+/** Bienvenida y ausencia sin IA (0.32.0, C10): lo guardado, los textos de fábrica y cómo sale hoy. */
+export interface AutoReplySettings {
+    welcome: AutoReplyPart;
+    away: AutoReplyPart;
+    reply_minutes: number;
+    defaults: Record<AutoReplyKind, string>;
+    preview: Record<AutoReplyKind, string>;
+    /** Cuándo vuelve el equipo, en palabras («mañana a las 8:00 a. m.»), para la vista previa. */
+    back_words: string;
+    text_max: number;
 }
 
 export interface Seconds {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox;
 
+use App\Domain\Inbox\Console\InboxLaterCommand;
 use App\Domain\Inbox\Console\VapidKeysCommand;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
@@ -17,6 +18,7 @@ use App\Domain\Inbox\Understanding\Transcription\ConfiguredTranscriber;
 use App\Domain\Inbox\Understanding\Transcription\VoiceTranscriber;
 use App\Domain\Intelligence\Ai\Features\Classifiers\AiInboundClassifier;
 use App\Domain\Intelligence\Ai\Features\Classifiers\ClassifyInboundMessage;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -39,7 +41,11 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(InboundMessageReceived::class, OnInboundMessage::class);
         Event::listen(InboundMessageReceived::class, ClassifyInboundMessage::class);
         if ($this->app->runningInConsole()) {
-            $this->commands([VapidKeysCommand::class]);
+            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class]);
         }
+        // «Recuérdame» y «Enviar más tarde» (0.32.0, C7).
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command('igr:inbox:later')->everyMinute()->withoutOverlapping()->onOneServer();
+        });
     }
 }
