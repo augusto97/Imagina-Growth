@@ -1,5 +1,41 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-11 — Versión 0.33.0: clientes y resultados
+
+Se instala con el botón de actualizar. Trae una migración (las parejas que alguien marcó como «No es la misma persona»).
+El plugin no cambia (sigue en la **0.1.11**).
+
+El resto de Clientes y de Resultados de la [revisión de módulos](revision-modulos-2026-12.md): el agente ya vendía,
+pero no cotizaba; los leads y la agenda no cabían en el celular, y las cifras decían cuánto, pero no por qué ni qué
+hacer. Resuelve K6, K9, K10, K14, K15, R6 y R9 a R13.
+
+- **El agente cotiza con tu cotizador:** responde el rango que calcula el cotizador del negocio (nunca un precio
+  inventado) y deja registrados la cotización y el lead. Sin cotizador, sigue pasando el chat a una persona.
+- **Leads:** al arrastrar una tarjeta aparecen abajo Ganado y Perdido; se busca por nombre, WhatsApp o correo y, en el
+  celular, los filtros van en una hoja.
+- **Una agenda que parece agenda:** rejilla por horas con la línea de la hora actual; tocar una hora libre crea la
+  cita.
+- **Clientes:** «¿Es la misma persona?» en el perfil con «Fusionar» y «No es la misma»; importar desde Excel y desde
+  los contactos del celular (.vcf); «Descríbelo con tus palabras» arma un grupo nuevo con la IA para revisarlo antes
+  de guardarlo; quitar personas de un grupo fijo y «Usar en anuncios»; el cartel con el QR listo para imprimir.
+- **Abrir cada cifra de Resultados** con la misma hoja del Inicio, ahora con las fechas del periodo.
+- **Gráficas que explican el cambio:** columnas por día, el periodo anterior punteado, las fechas en que se prendió una
+  estrategia o salió una campaña y la mayor caída junto a la cifra.
+- **«Mientras dormías»** en el Inicio: lo que atendió y vendió la IA fuera del horario del equipo. El tiempo ahorrado
+  se calcula con lo que tarda de verdad el equipo en responder (o con el supuesto de 1 minuto, dicho como supuesto).
+- **Recomendaciones que resuelven:** diez dejan de mandar a «Revisar en Analítica» y proponen la acción (prender la
+  estrategia, crear el grupo, bajar el límite de promociones), y cada una atendida dice lo que vendió después.
+- **Predicciones desde el primer día:** las básicas se calculan al terminar la importación, cada una dice cuándo
+  estará lista y trae el botón de la estrategia que la usa.
+- **Pulido:** cifras sin dato como «—» con «Falta el seguimiento de la web», estimados redondos («unos $2,3 M»), un
+  Inicio sin ceros sueltos, Anuncios sin jerga ni pestañas vacías, la encuesta con el aviso de salud de la web y dos
+  nombres para la IA.
+
+Pendiente: las exportaciones programadas de Resultados (M05) y cinco recomendaciones que aún llevan a otra pantalla
+porque su arreglo está fuera de la plataforma (calidad de WhatsApp, reputación del correo, conversiones con fallas,
+cierre de leads por fuente y cambios en los datos). Los posibles duplicados se ven en el perfil de cada persona, no en
+una lista de todo el negocio.
+
 ## 2026-12-11 — Versión 0.32.0: el chat completo
 
 Se instala con el botón de actualizar. Trae dos migraciones (los recordatorios y los mensajes para enviar más tarde, y
