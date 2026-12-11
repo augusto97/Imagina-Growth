@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Campaigns\Console;
 
 use App\Domain\Campaigns\Actions\CampaignSender;
+use App\Domain\Campaigns\Actions\ReleaseAwaitingCampaigns;
 use App\Domain\Campaigns\Jobs\SendCampaignBatch;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\SendSchedule;
@@ -17,7 +18,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Cada minuto (hub/CLAUDE.md §15): materializa las campañas programadas que ya
  * empiezan, encola los lotes vencidos, elige el ganador del A/B y cierra las
- * terminadas. Con --sync despacha los lotes aquí mismo (pruebas y recorridos).
+ * terminadas. Con --sync despacha los lotes aquí mismo (pruebas y recorridos). Antes revisa las que esperan a Meta
+ * (0.28.0), por si el aviso de la plantilla no llegó.
  */
 final class CampaignsTickCommand extends Command
 {
@@ -28,6 +30,12 @@ final class CampaignsTickCommand extends Command
     public function handle(CampaignSender $sender, CurrentWorkspace $current): int
     {
         $now = CarbonImmutable::now()->utc();
+        foreach (DB::table('campaigns')->where('status', Campaign::AWAITING_META)->distinct()->pluck('workspace_id') as $workspaceId) {
+            $workspace = Workspace::query()->find((string) $workspaceId);
+            if ($workspace !== null) {
+                $current->run($workspace, fn () => app(ReleaseAwaitingCampaigns::class)->handle($workspace));
+            }
+        }
         $rows = DB::table('campaigns')->whereIn('status', [Campaign::SCHEDULED, Campaign::SENDING])->get(['id', 'workspace_id']);
         foreach ($rows->groupBy('workspace_id') as $workspaceId => $campaigns) {
             $workspace = Workspace::query()->find($workspaceId);

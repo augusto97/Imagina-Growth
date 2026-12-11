@@ -530,7 +530,7 @@
     - **Permisos:** proponer y redactar, `useAi`; aplicar y aprender el tono, además `manageMarketing`. Sin IA disponible, los botones dicen por qué y el asistente sigue funcionando a mano.
 
 **Implementación (Fase 2):**
-- **Estados:** `draft` → `scheduled` (aprobada) → `sending` → `sent`, más `paused` y `cancelled`. La aprobación exige el permiso `manageMarketing`, una cuenta activa del canal y una revisión hecha en ese momento; queda en la auditoría. Editar una campaña aprobada que aún no empieza la devuelve a borrador.
+- **Estados:** `draft` → `scheduled` (aprobada) → `sending` → `sent`, más `paused` y `cancelled`; una de WhatsApp puede quedar `awaiting_meta` (0.28.0, abajo). La aprobación exige el permiso `manageMarketing`, una cuenta activa del canal y una revisión hecha en ese momento; queda en la auditoría. Editar una campaña aprobada que aún no empieza la devuelve a borrador.
 - **Audiencia:** segmentos incluidos (o «todos los contactos») y excluidos, sobre la membresía ya calculada, más reglas.
   - Para excluir: «compró en los últimos N días» y «recibió un mensaje en los últimos N días».
   - Para incluir: «tiene consentimiento del canal» y «nunca compró».
@@ -542,6 +542,7 @@
   - Despacha por lotes de 500 con la clave `campaign:{id}:{contacto}`. Lo aplazado se reintenta en la hora que indica la política; lo negado queda con su motivo.
   - **A/B:** la muestra (20% por defecto) recibe las variantes y, pasadas las horas de espera (4 por defecto), el resto recibe la de más clics o ingresos por enviado.
 - **Incremento:** compara la conversión (pedido pagado) en los días de la ventana de atribución (`attribution.click_days`, 5 por defecto) entre los destinatarios y el grupo de control, por intención de tratar, con intervalo de confianza del 95%.
+- **Esperar a Meta (0.28.0, revisión de módulos M5):** una campaña de WhatsApp cuya plantilla ya se envió a Meta y sigue en revisión se puede dejar con «Programar cuando Meta la apruebe» (`POST campaigns/{id}/wait-for-meta`, `manageMarketing`): queda `awaiting_meta` con la revisión hecha (audiencia, canal activo y fecha en el futuro). Cuando Meta aprueba todas sus plantillas (aviso de Meta o sincronización, y como respaldo `igr:campaigns:tick` cada minuto) se aprueba sola con la misma regla que «Aprobar» (revisión recién hecha; si la fecha elegida ya pasó, sale apenas se pueda dentro de la ventana legal) y avisa a quien la dejó esperando y a quien la creó. Si Meta rechaza, pausa o desactiva una, vuelve a borrador con el motivo en palabras y el consejo para corregirla (`meta_wait`) y el mismo aviso. Editarla mientras espera la devuelve a borrador. Nunca sale nada con una plantilla que Meta no aprobó. Una plantilla que no se ha enviado a Meta no puede esperar: primero «Enviar a Meta».
 - **Calendario comercial:** las fechas se calculan con reglas por año. Hot Sale, Buen Fin y los CyberLunes de Colombia usan la regla de los últimos años **[verificar cada año]**.
 
 ---

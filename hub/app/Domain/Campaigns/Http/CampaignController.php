@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Http;
 
+use App\Domain\Campaigns\Actions\ApproveCampaign;
 use App\Domain\Campaigns\Actions\CampaignSender;
 use App\Domain\Campaigns\Actions\ReviewCampaign;
+use App\Domain\Campaigns\Actions\WaitForMetaApproval;
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Audience\AudienceReach;
-use App\Domain\Campaigns\Jobs\SendCampaignBatch;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Queries\CampaignReport;
 use App\Domain\Campaigns\Support\CommercialCalendar;
@@ -143,7 +144,10 @@ final class CampaignController
         }
         // Cambiar algo invalida la revisión anterior.
         $model->fill($data)->forceFill(['cost_estimate' => null, 'compliance_check' => null]);
-        if ($model->status === Campaign::SCHEDULED) {
+        if ($model->status === Campaign::AWAITING_META || array_intersect(['channel', 'template_id', 'variants'], array_keys($data)) !== []) {
+            $model->meta_wait = null; // deja de esperar a Meta, o cambió el contenido que Meta rechazó
+        }
+        if (in_array($model->status, [Campaign::SCHEDULED, Campaign::AWAITING_META], true)) {
             $model->status = Campaign::DRAFT; // otra aprobación con la revisión nueva
         }
         $model->save();
@@ -214,43 +218,33 @@ final class CampaignController
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($campaign);
-        $this->assertReady($model);
+        ApproveCampaign::assertReady($model);
 
         return response()->json($review->handle($this->current->get(), $model) + ['campaign' => CampaignPresenter::make($model->refresh(), true)]);
     }
 
     /** POST campaigns/{campaign}/schedule: aprueba y programa (o envía ya). */
-    public function schedule(string $campaign, ReviewCampaign $review, RecordAuditLog $audit): JsonResponse
+    public function schedule(string $campaign, ApproveCampaign $approve): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($campaign);
         if ($model->status !== Campaign::DRAFT) {
             throw ValidationException::withMessages(['status' => __('Solo se aprueba una campaña en borrador.')]);
         }
-        $this->assertReady($model);
-        if ($model->send_mode !== 'now' && ($model->send_at === null || ($model->send_mode === 'scheduled' && $model->send_at->isPast()))) {
-            throw ValidationException::withMessages(['send_at' => __('Elige una fecha de envío en el futuro.')]);
-        }
-        // La aprobación siempre usa una revisión recién hecha.
-        $result = $review->handle($this->current->get(), $model);
-        if (! ($result['compliance']['channel_available'] ?? false)) {
-            throw ValidationException::withMessages(['channel' => __('No hay una cuenta activa del canal: conéctala en Canales antes de enviar.')]);
-        }
-        $issues = (array) ($result['compliance']['template_issues'] ?? []);
-        if ($issues !== []) {
-            throw ValidationException::withMessages(['template_id' => array_values(array_unique(array_map(fn (array $i): string => (string) $i['message'], $issues)))]);
-        }
-        $model->refresh()->forceFill(['status' => Campaign::SCHEDULED])->save();
-        $audit->handle('campaign.approved', $model, [
-            'send_mode' => $model->send_mode, 'send_at' => $model->send_at?->toIso8601String(),
-            'will_send' => $result['compliance']['will_send'] ?? 0, 'cost_usd' => $result['cost']['total_usd'] ?? 0,
-        ], $this->current->id());
-        if ($model->send_mode === 'now') {
-            app(CampaignSender::class)->materialize($this->current->get(), $model);
-            SendCampaignBatch::dispatch($this->current->id(), $model->id);
-        }
 
-        return response()->json(CampaignPresenter::make($model->refresh(), true));
+        return response()->json(CampaignPresenter::make($approve->handle($this->current->get(), $model, auth()->id() !== null ? (string) auth()->id() : null), true));
+    }
+
+    /**
+     * POST campaigns/{campaign}/wait-for-meta: «Programar cuando Meta la apruebe» (0.28.0, M5). La campaña de WhatsApp
+     * queda esperando y se programa sola cuando Meta aprueba su plantilla; si la rechaza, vuelve a borrador con el motivo.
+     */
+    public function waitForMeta(string $campaign, WaitForMetaApproval $wait): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $model = $this->find($campaign);
+
+        return response()->json(CampaignPresenter::make($wait->handle($this->current->get(), $model, auth()->id() !== null ? (string) auth()->id() : null), true));
     }
 
     /** POST campaigns/{campaign}/pause | resume | cancel */
@@ -350,25 +344,6 @@ final class CampaignController
         $audit->handle('campaign.'.($action === 'pause' ? 'paused' : ($action === 'resume' ? 'resumed' : 'cancelled')), $model, [], $this->current->id());
 
         return response()->json(CampaignPresenter::make($model->refresh(), true));
-    }
-
-    private function assertReady(Campaign $campaign): void
-    {
-        $errors = [];
-        if (! AudienceQuery::isDefined($campaign->audience ?? [])) {
-            $errors['audience'] = __('Elige al menos un segmento o «todos los contactos».');
-        }
-        foreach ($campaign->variantList() as $v) {
-            if ($v['template_id'] === null) {
-                $errors['template_id'] = __('Elige el contenido de la campaña.');
-            }
-        }
-        if ($campaign->send_mode !== 'now' && $campaign->send_at === null) {
-            $errors['send_at'] = __('Elige cuándo enviar.');
-        }
-        if ($errors !== []) {
-            throw ValidationException::withMessages($errors);
-        }
     }
 
     private function templateKey(?string $id, string $channel, string $field): ?string
