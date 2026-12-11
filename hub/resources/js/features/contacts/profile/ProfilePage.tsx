@@ -34,6 +34,7 @@ import { currentLead } from './insights';
 import { chatWithContactPath } from '@/features/inbox/newChat';
 import { MessagesTab } from './MessagesTab';
 import { MergeDialog } from './MergeDialog';
+import { PossibleDuplicates } from './PossibleDuplicates';
 import { NotesPanel } from './NotesPanel';
 import { OrdersTab } from './OrdersTab';
 import { PrivacyTab } from './PrivacyTab';
@@ -237,6 +238,7 @@ export function ProfilePage() {
         <>
             {back}
             <ProfileHeader profile={p} business={business} services={services.data} servicesLoading={services.isPending && services.fetchStatus !== 'idle'} actions={actions} />
+            {can.merge ? <PossibleDuplicates profile={p} /> : null}
             <div className="igr:grid igr:grid-cols-1 igr:items-start igr:gap-5 igr:lg:grid-cols-[minmax(0,1fr)_340px]">
                 <Tabs
                     value={tab}

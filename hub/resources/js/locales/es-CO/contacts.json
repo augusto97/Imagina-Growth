@@ -468,6 +468,18 @@
             "confirm": "Fusionar",
             "done": "Contactos fusionados"
         },
+        "duplicates": {
+            "title_one": "¿Es la misma persona? Hay otra con el mismo nombre",
+            "title_other": "¿Es la misma persona? Hay {{count}} con el mismo nombre",
+            "help": "Pasa cuando alguien escribe por WhatsApp y compra con su correo. Si es la misma, fusiónalas para ver todo en un solo perfil.",
+            "list": "Posibles duplicados",
+            "sameCity": "Misma ciudad",
+            "merge": "Fusionar",
+            "mergeWith": "Fusionar con {{name}}",
+            "notSame": "No es la misma",
+            "notSameAs": "{{name}} no es la misma persona",
+            "dismissed": "Listo: no volveremos a sugerir a {{name}}"
+        },
         "privacy": {
             "consents": "Consentimientos de marketing",
             "consentsHelp": "Un canal sin consentimiento solo recibe mensajes transaccionales. Cada cambio guarda la constancia.",

@@ -2,6 +2,7 @@
 
 use App\Domain\Contacts\Http\ContactBulkController;
 use App\Domain\Contacts\Http\ContactFieldController;
+use App\Domain\Contacts\Http\DuplicateController;
 use App\Domain\Contacts\Http\ImportController;
 use App\Domain\Contacts\Http\ManualContactController;
 use App\Domain\Contacts\Http\ProfileController;
@@ -47,4 +48,7 @@ Route::get('contacts/{contact}/notes', [ProfileController::class, 'notes']);
 Route::post('contacts/{contact}/notes', [ProfileController::class, 'addNote']);
 Route::delete('notes/{note}', [ProfileController::class, 'deleteNote']);
 Route::post('contacts/{contact}/merge', [ProfileController::class, 'merge']);
+// Posibles duplicados (0.33.0, K15).
+Route::get('contacts/{contact}/duplicates', [DuplicateController::class, 'index']);
+Route::post('contacts/{contact}/duplicates/dismiss', [DuplicateController::class, 'dismiss']);
 Route::post('merges/{merge}/revert', [ProfileController::class, 'revert']);
