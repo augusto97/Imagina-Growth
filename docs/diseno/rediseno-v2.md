@@ -188,7 +188,9 @@ pide la web); con la web conectada y sin formularios, por poner uno de contacto.
   cada una con su estado en palabras, qué permite y su botón; el detalle se abre en una hoja lateral para no perder el
   contexto. Sitios y Canales dejaron de ser pantallas: sus URL abren la tarjeta. La lista de supresión pasó a
   Privacidad y consentimiento (es una regla de privacidad, no un canal). El resumen de arriba cuenta solo lo esencial
-  (web, WhatsApp, correo y Meta) para no castigar lo opcional.
+  (web, WhatsApp, correo y Meta) para no castigar lo opcional. Desde 0.34.0 (revisión de módulos A12) lo esencial
+  depende del tipo de negocio (sin la web en un negocio de servicios sin sitio), las conversaciones van primero y
+  debajo del resumen aparece el siguiente paso con su botón.
 - **Un WhatsApp desconectado con historial no bloquea la bandeja**, igual que una web desconectada: se lee todo y un
   aviso lleva a reconectarlo (antes la clínica de la demo, con 74 conversaciones, veía el bloqueo).
 - **El agente con IA** es una sola pestaña «Configurar y probar» con la prueba en vivo al lado (en el celular, debajo)

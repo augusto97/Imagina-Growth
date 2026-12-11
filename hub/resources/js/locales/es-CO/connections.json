@@ -183,8 +183,14 @@
             "summary": {
                 "progress": "Tienes {{on}} de {{total}} conexiones esenciales funcionando",
                 "allSet": "Tus conexiones esenciales están funcionando",
-                "help": "Las esenciales son tu web, WhatsApp, tu correo y los anuncios de Meta. Con ellas la plataforma sabe quién te compra, le escribe y mide lo que generó.",
-                "label": "Conexiones esenciales funcionando"
+                "help": "Lo esencial para tu negocio: {{list}}. Con eso la plataforma atiende y le escribe a tus clientes, sabe quién te compra y mide lo que generó.",
+                "label": "Conexiones esenciales funcionando",
+                "helpList": {
+                    "whatsapp": "WhatsApp",
+                    "web": "tu web",
+                    "email": "tu correo",
+                    "meta": "los anuncios de Meta"
+                }
             },
             "groups": {
                 "web": {
@@ -453,6 +459,31 @@
                     "count_other": "{{count}} personas conectaron su calendario.",
                     "none": "Nadie ha conectado su calendario todavía.",
                     "go": "Conectar mi calendario"
+                }
+            },
+            "next": {
+                "title": "Siguiente: {{what}}",
+                "connect": {
+                    "whatsapp": "conecta tu WhatsApp",
+                    "web": "conecta tu web",
+                    "email": "conecta tu correo",
+                    "meta": "conecta tus anuncios de Meta"
+                },
+                "fix": {
+                    "whatsapp": "revisa tu WhatsApp",
+                    "web": "revisa tu web",
+                    "email": "revisa tu correo",
+                    "meta": "revisa tus anuncios de Meta"
+                },
+                "why": {
+                    "whatsapp": "Para que el agente atienda y el equipo responda desde la plataforma.",
+                    "web": "Para saber quién te compra y qué mira en tu tienda.",
+                    "email": "Para enviar los correos de tus automatizaciones y campañas.",
+                    "meta": "Para medir lo que vendieron tus anuncios y armar audiencias."
+                },
+                "button": {
+                    "connect": "Conectar",
+                    "fix": "Revisar"
                 }
             }
         }

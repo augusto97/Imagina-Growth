@@ -25,9 +25,10 @@ export interface CardStatus {
     detail?: string | null;
 }
 
+/** Las conversaciones van primero (0.34.0, A12): WhatsApp es lo primero que se conecta. */
 export const GROUPS: { key: GroupKey; cards: CardKey[] }[] = [
-    { key: 'web', cards: ['web', 'capture'] },
     { key: 'conversations', cards: ['whatsapp', 'messenger', 'instagram'] },
+    { key: 'web', cards: ['web', 'capture'] },
     { key: 'email', cards: ['email', 'sms'] },
     { key: 'ads', cards: ['meta', 'google', 'tiktok'] },
     { key: 'agenda', cards: ['calendar'] },
@@ -156,4 +157,32 @@ export function summarize(statuses: Partial<Record<CardKey, CardStatus>>, keys: 
         if (s?.tone === 'attention') attention.push(key);
     }
     return { on, total: keys.length, attention };
+}
+
+/* Conexiones con el siguiente paso (0.34.0, revisión de módulos A12). */
+
+export type BusinessType = 'store' | 'services' | 'both' | null | undefined;
+export type SiteState = 'connected' | 'disconnected' | 'pending' | 'none' | null | undefined;
+
+/**
+ * Lo esencial según el tipo de negocio, **WhatsApp primero** (es el centro del producto, enfoque-v3.md): una tienda
+ * necesita su web; un negocio de servicios sin WordPress no (capta con la página de captura y el QR) y puede llegar a
+ * completo. La web cuenta si es tienda, si ya empezó a conectarla o si no se sabe el tipo y hay un sitio. Sin permiso
+ * para ver los sitios, la web no cuenta.
+ */
+export function essentialsFor(ctx: { businessType: BusinessType; site: SiteState; canSeeSites: boolean }): CardKey[] {
+    const hasSite = ctx.site !== undefined && ctx.site !== null && ctx.site !== 'none';
+    const needsWeb = ctx.canSeeSites && (ctx.businessType === 'store' || ctx.businessType === 'both' || hasSite);
+    return needsWeb ? ['whatsapp', 'web', 'email', 'meta'] : ['whatsapp', 'email', 'meta'];
+}
+
+/**
+ * El siguiente paso: primero lo esencial que pide atención (está conectado pero falla) y, si no hay, lo esencial sin
+ * conectar, en el orden de `essentialsFor`. `null`: todo lo esencial funciona (o todavía no se sabe el estado).
+ */
+export function nextStep(statuses: Partial<Record<CardKey, CardStatus>>, essentials: readonly CardKey[]): { card: CardKey; action: 'fix' | 'connect' } | null {
+    const broken = essentials.find((k) => statuses[k]?.tone === 'attention');
+    if (broken) return { card: broken, action: 'fix' };
+    const missing = essentials.find((k) => statuses[k]?.tone === 'off');
+    return missing ? { card: missing, action: 'connect' } : null;
 }
