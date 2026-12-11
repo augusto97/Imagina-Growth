@@ -41,6 +41,12 @@ final class WidgetSchema
         'web_chat' => ['right', 'left'],
     ];
 
+    /** Popup al nivel de Privy (0.30.0, W4): los diálogos con «No, gracias», que cierra y respeta la frecuencia. */
+    public const DECLINE_KINDS = ['popup', 'two_step', 'referral_welcome', 'spin_wheel', 'teaser'];
+
+    /** «Recíbelo por WhatsApp» (0.30.0, W3): solo los que dan cupón o premio. */
+    public const CLAIM_KINDS = ['popup', 'teaser', 'spin_wheel'];
+
     /** Chat de la web (0.21.0, docs/diseno/chat-web.md §3.5): largos de sus textos (`launcher_text` desde la 0.26.0). */
     public const WEB_CHAT_TEXTS = ['title' => 60, 'subtitle' => 80, 'greeting' => 300, 'placeholder' => 60, 'launcher_text' => 30];
 
@@ -102,7 +108,8 @@ final class WidgetSchema
             'popup' => [
                 'design' => ['position' => 'center', 'layout' => 'image_left', 'image_url' => null, 'theme' => $theme],
                 'content' => ['title' => __('10% en tu primera compra'), 'body' => __('Déjanos tu WhatsApp y te enviamos el cupón al instante.'),
-                    'fields' => [$name, $phone], 'cta' => __('Quiero mi cupón'), 'success' => __('¡Listo! Tu cupón es {{codigo}}'), 'footer' => ''],
+                    'fields' => [$name, $phone], 'cta' => __('Quiero mi cupón'), 'success' => __('¡Listo! Tu cupón es {{codigo}}'), 'footer' => '',
+                    'decline' => __('No, gracias'), 'whatsapp_claim' => self::claimDefaults('popup')],
                 'consent' => ['channels' => ['whatsapp'], 'double_opt_in' => false, 'template_id' => null],
                 'coupon' => $gift,
             ],
@@ -126,7 +133,8 @@ final class WidgetSchema
                 'design' => ['position' => 'center', 'theme' => $theme],
                 'content' => ['title' => __('Gira la ruleta y gana'), 'body' => __('Escribe tu WhatsApp, gira y descubre tu premio.'),
                     'fields' => [$phone], 'cta' => __('Girar'), 'success' => __('¡Ganaste {{premio}}! Tu cupón es {{codigo}}'),
-                    'lose' => __('Esta vez no hubo premio. ¡Gracias por participar!'), 'footer' => ''],
+                    'lose' => __('Esta vez no hubo premio. ¡Gracias por participar!'), 'footer' => '',
+                    'decline' => __('No, gracias'), 'whatsapp_claim' => self::claimDefaults('spin_wheel')],
                 'consent' => ['channels' => ['whatsapp'], 'double_opt_in' => false, 'template_id' => null],
                 'coupon' => ['prizes' => [
                     ['key' => 'p5', 'label' => '5%', 'weight' => 50, 'coupon' => ['kind' => 'percent', 'amount' => '5', 'expires_in_days' => 3, 'prefix' => 'RULETA', 'minimum_amount' => null]],
@@ -139,7 +147,8 @@ final class WidgetSchema
             'teaser' => [
                 'design' => ['position' => 'left', 'theme' => $theme],
                 'content' => ['title' => __('¿Quieres 10%?'), 'body' => __('Déjanos tu correo y te lo enviamos.'),
-                    'fields' => [$email], 'cta' => __('Lo quiero'), 'success' => __('Tu cupón: {{codigo}}'), 'footer' => '', 'teaser' => __('10% de regalo')],
+                    'fields' => [$email], 'cta' => __('Lo quiero'), 'success' => __('Tu cupón: {{codigo}}'), 'footer' => '', 'teaser' => __('10% de regalo'),
+                    'decline' => __('No, gracias'), 'whatsapp_claim' => self::claimDefaults('teaser')],
                 'consent' => ['channels' => ['email'], 'double_opt_in' => false, 'template_id' => null],
                 'coupon' => $gift,
                 'targeting' => ['trigger' => ['type' => 'immediate', 'value' => null]],
@@ -147,7 +156,7 @@ final class WidgetSchema
             'two_step' => [
                 'design' => ['position' => 'center', 'layout' => 'image_left', 'image_url' => null, 'theme' => $theme],
                 'content' => ['title' => __('10% en tu primera compra'), 'body' => __('Escribe tu correo para recibir el cupón.'),
-                    'fields' => [$email], 'cta' => __('Continuar'), 'success' => __('Tu cupón es {{codigo}}'), 'footer' => '',
+                    'fields' => [$email], 'cta' => __('Continuar'), 'success' => __('Tu cupón es {{codigo}}'), 'footer' => '', 'decline' => __('No, gracias'),
                     'step2' => ['title' => __('¿Te lo enviamos también por WhatsApp?'), 'body' => __('Te avisamos de ofertas y del estado de tus pedidos.'),
                         'fields' => [$phone], 'cta' => __('Sí, por WhatsApp'), 'success' => __('¡Listo! Ya estás en la lista.'), 'skip' => __('No, gracias')]],
                 'consent' => ['channels' => ['email', 'whatsapp'], 'double_opt_in' => false, 'template_id' => null],
@@ -185,7 +194,8 @@ final class WidgetSchema
             'referral_welcome' => [
                 'design' => ['position' => 'center', 'layout' => 'text_only', 'image_url' => null, 'theme' => $theme],
                 'content' => ['title' => __('Tu amigo te regaló un descuento'), 'body' => __('Déjanos tu WhatsApp y te enviamos el regalo para tu primera compra.'),
-                    'fields' => [$name, $phone], 'cta' => __('Recibir mi regalo'), 'success' => __('¡Listo! Tu cupón es {{codigo}}'), 'footer' => ''],
+                    'fields' => [$name, $phone], 'cta' => __('Recibir mi regalo'), 'success' => __('¡Listo! Tu cupón es {{codigo}}'), 'footer' => '',
+                    'decline' => __('No, gracias')],
                 'consent' => ['channels' => ['whatsapp'], 'double_opt_in' => false, 'template_id' => null],
                 'coupon' => ['enabled' => false] + $gift,
                 'targeting' => ['trigger' => ['type' => 'time', 'value' => 3], 'referral' => true, 'new_visitors' => null, 'hide_for_subscribers' => true],
@@ -240,6 +250,34 @@ final class WidgetSchema
         }
 
         return (bool) ($config['enabled'] ?? false);
+    }
+
+    /**
+     * «Recíbelo por WhatsApp» de fábrica (0.30.0, W3): el botón y el mensaje prellenado, al que el navegador suma
+     * «(ref: W…)».
+     *
+     * @return array{enabled: bool, label: string, text: string}
+     */
+    public static function claimDefaults(string $kind): array
+    {
+        return $kind === 'spin_wheel'
+            ? ['enabled' => true, 'label' => __('Recibe tu premio por WhatsApp'), 'text' => __('Hola, quiero girar la ruleta')]
+            : ['enabled' => true, 'label' => __('Recíbelo por WhatsApp'), 'text' => __('Hola, quiero mi cupón')];
+    }
+
+    /** ¿Alguna variante ofrece «Recíbelo por WhatsApp»? Solo en los tipos que lo llevan y si el widget da cupón o premio. */
+    public static function claimEnabled(OnsiteWidget $widget): bool
+    {
+        if (! in_array($widget->kind, self::CLAIM_KINDS, true) || ! self::givesCoupon($widget)) {
+            return false;
+        }
+        foreach (self::variants($widget) as $variant) {
+            if ((bool) ($variant['content']['whatsapp_claim']['enabled'] ?? false)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

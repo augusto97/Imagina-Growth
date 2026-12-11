@@ -9,6 +9,7 @@ use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Loyalty\Support\ProgramRules;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
@@ -151,6 +152,15 @@ it('widgets.json: la forma de cada widget, las casillas con texto legal y nada s
         ->and($byKind['teaser']['content'])->toHaveKey('teaser')
         ->and($byKind['referral_welcome']['targeting']['referral'])->toBeTrue()
         ->and($byKind['popup']['targeting']['referral'])->toBeFalse();
+    // Popup al nivel de Privy (0.30.0, W4): «No, gracias» en los diálogos; sin WhatsApp conectado, sin «Recíbelo por
+    // WhatsApp» (y nunca la configuración interna `whatsapp_claim`).
+    foreach (['popup', 'two_step', 'referral_welcome', 'spin_wheel', 'teaser'] as $kind) {
+        expect($byKind[$kind]['content']['decline'])->toBe('No, gracias');
+    }
+    foreach ($byKind as $w) {
+        expect($w['content'])->not->toHaveKey('whatsapp_claim')->not->toHaveKey('claim');
+    }
+    expect($byKind['bar']['content'])->not->toHaveKey('decline');
     // Dos pasos: cada paso con sus casillas y «No, gracias» solo en el segundo.
     $steps = $byKind['two_step']['content']['steps'];
     expect($steps)->toHaveCount(2)
@@ -198,8 +208,9 @@ it('submit: 200, 409, 422 y 404 con la forma que lee el tracker', function () {
         'fields' => ['phone' => '300 765 4321', 'first_name' => 'Marta'], 'consents' => ['whatsapp' => true]])->assertOk();
     expect(array_diff(array_keys($ok->json()), ['ok', 'message', 'coupon', 'referral_coupon', 'prize', 'products', 'double_opt_in', 'next_step']))->toBe([])
         ->and($ok->json('ok'))->toBeTrue()->and($ok->json('double_opt_in'))->toBeFalse()->and($ok->json('message'))->toBeString()
-        ->and(contractKeys($ok->json('coupon')))->toBe(['code', 'description', 'expires_at'])
+        ->and(contractKeys($ok->json('coupon')))->toBe(['code', 'description', 'expires_at', 'expires_in'])
         ->and($ok->json('coupon.expires_at'))->toMatch('/^\d{4}-\d{2}-\d{2}$/')
+        ->and($ok->json('coupon.expires_in'))->toBeInt()->toBeGreaterThan(0)
         ->and($ok->headers->get('Cache-Control'))->toContain('no-store')
         ->and($ok->headers->get('Access-Control-Allow-Origin'))->toBe('https://tienda.co');
 
@@ -225,6 +236,28 @@ it('submit: 200, 409, 422 y 404 con la forma que lee el tracker', function () {
     foreach ($res->json('products') ?? [] as $p) {
         expect(contractKeys($p))->toBe(CONTRACT_CARD);
     }
+});
+
+it('«Recíbelo por WhatsApp» (0.30.0, W3): `content.claim` en widgets.json y el aviso del toque con 202, 409, 422 y 404', function () {
+    $this->commerceRun(fn () => ChannelAccount::query()->create([
+        'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'WhatsApp', 'status' => 'active',
+        'is_default' => true, 'external_id' => '1111', 'identity' => '+57 300 0000000', 'config' => ['waba_id' => '2222', 'phone_number_id' => '1111', 'access_token' => 'x'],
+    ]));
+    $this->actingAs($this->owner)->patchJson("{$this->api}/onsite/widgets/{$this->widgets['popup']}", ['name' => 'Popup'])->assertOk(); // renueva la caché
+    $byKind = collect($this->getJson("/p/{$this->key}/widgets.json?page_type=home&path=/")->json('widgets'))->keyBy('kind');
+    foreach (['popup', 'spin_wheel', 'teaser'] as $kind) {
+        expect(contractKeys($byKind[$kind]['content']['claim']))->toBe(['label', 'number', 'text'])
+            ->and($byKind[$kind]['content']['claim']['number'])->toBe('573000000000');
+    }
+    expect($byKind['two_step']['content'])->not->toHaveKey('claim')->and($byKind['referral_welcome']['content'])->not->toHaveKey('claim');
+
+    $ok = contractPost($this, "widgets/{$this->widgets['popup']}/whatsapp", ['code' => 'WACDEF34', 'anonymous_id' => 'aid-wa-1', 'variant' => 'a',
+        'page_url' => 'https://tienda.co/', 'referral_code' => null])->assertStatus(202);
+    expect($ok->json())->toBe(['ok' => true])->and($ok->headers->get('Cache-Control'))->toContain('no-store')
+        ->and($ok->headers->get('Access-Control-Allow-Origin'))->toBe('https://tienda.co');
+    expect(contractPost($this, "widgets/{$this->widgets['spin_wheel']}/whatsapp", ['code' => 'WACDEF34'])->assertStatus(409)->json())->toBe(['ok' => false, 'error' => 'code_taken'])
+        ->and(contractPost($this, "widgets/{$this->widgets['popup']}/whatsapp", ['code' => 'nope'])->assertStatus(422)->json())->toBe(['ok' => false, 'error' => 'invalid_code'])
+        ->and(contractPost($this, "widgets/{$this->widgets['bar']}/whatsapp", ['code' => 'WACDEF39'])->assertNotFound()->json())->toBe(['ok' => false, 'error' => 'unknown_widget']);
 });
 
 it('reco: tarjetas de producto, fallback y caché según el tipo', function () {

@@ -173,7 +173,10 @@
                 "teaser": "Texto de la pestaña",
                 "teaserHelp": "Lo que se ve cerrado en la esquina; al tocarlo se abre el formulario.",
                 "url": "Enlace del botón",
-                "urlHelp": "Si la barra no pide datos, el botón lleva a este enlace (https o una ruta del sitio, como /ofertas)."
+                "urlHelp": "Si la barra no pide datos, el botón lleva a este enlace (https o una ruta del sitio, como /ofertas).",
+                "decline": "Texto para no aceptar",
+                "declineHelp": "Un enlace debajo del botón que cierra el popup y no lo vuelve a mostrar hasta que toque según la frecuencia. Déjalo vacío para no mostrarlo.",
+                "declinePlaceholder": "No, gracias"
             },
             "step2": {
                 "title": "Segundo paso",
@@ -322,6 +325,24 @@
                 "sound": "Sonido al llegar una respuesta",
                 "soundHelp": "Un tono corto si el chat está cerrado. El visitante lo puede silenciar.",
                 "whatsappMissing": "No tienes un número de WhatsApp conectado: la tarjeta no se muestra hasta que conectes uno en Configuración → Conexiones."
+            },
+            "claim": {
+                "title": "Recíbelo por WhatsApp",
+                "help": "Un segundo botón que abre WhatsApp con un mensaje listo. Cuando la persona lo envía, le llega el cupón en el chat y queda en tus contactos con la conversación abierta.",
+                "enable": "Ofrecer recibirlo por WhatsApp",
+                "enableHelp": "Solo le escribiremos promociones si acepta en ese chat; si no, recibe el cupón y nada más.",
+                "label": "Texto del botón de WhatsApp",
+                "text": "Mensaje que se escribe solo",
+                "textHelp": "Al final va un código corto para saber de qué popup vino. Tu agente con IA no responde ese mensaje: lo atiende el cupón.",
+                "defaultLabel": "Recíbelo por WhatsApp",
+                "defaultLabelWheel": "Recibe tu premio por WhatsApp",
+                "defaultText": "Hola, quiero mi cupón",
+                "defaultTextWheel": "Hola, quiero girar la ruleta",
+                "noCoupon": "Activa el cupón en la pestaña «Regalo» para ofrecerlo: por WhatsApp se entrega el cupón.",
+                "noPrize": "Agrega al menos un premio con cupón en la pestaña «Premios» para ofrecerlo: por WhatsApp se entrega el premio.",
+                "noWhatsappTitle": "Conecta tu WhatsApp para ofrecerlo",
+                "noWhatsapp": "El cupón se entrega en el chat, así que hace falta un número de WhatsApp conectado a la plataforma.",
+                "connect": "Conectar WhatsApp"
             }
         },
         "targeting": {
@@ -580,6 +601,7 @@
             "visitors": "{{value}} visitantes",
             "submissions": "Envíos",
             "newContacts": "{{value}} contactos nuevos",
+            "newContactsWhatsapp": "{{value}} contactos nuevos · {{whatsapp}} por WhatsApp",
             "newShort": "Nuevos",
             "submitRate": "Tasa de envío",
             "submitRateHelp": "Envíos divididos entre vistas.",
@@ -755,6 +777,11 @@
             "title": "Actualiza el plugin a la {{version}} para ver este widget como lo dejas aquí",
             "body_one": "Este sitio tiene un plugin anterior: el clic en un elemento no abre el widget, la barra de arriba puede tapar el menú de tu web y la ruleta no usa tu color. Lo demás funciona igual.",
             "body_other": "Estos sitios tienen un plugin anterior: el clic en un elemento no abre el widget, la barra de arriba puede tapar el menú de tu web y la ruleta no usa tu color. Lo demás funciona igual."
+        },
+        "popupPlugin": {
+            "title": "Actualiza el plugin a la {{version}} para ver este popup como lo dejas aquí",
+            "body_one": "Este sitio tiene un plugin anterior: el popup sale como antes, sin «No, gracias», sin la hoja de abajo en el celular, sin «Aplicar a mi carrito» y sin «Recíbelo por WhatsApp». Lo demás funciona igual.",
+            "body_other": "Estos sitios tienen un plugin anterior: el popup sale como antes, sin «No, gracias», sin la hoja de abajo en el celular, sin «Aplicar a mi carrito» y sin «Recíbelo por WhatsApp». Lo demás funciona igual."
         },
         "webChat": {
             "outdated": {

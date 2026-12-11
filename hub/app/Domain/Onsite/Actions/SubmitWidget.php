@@ -177,18 +177,7 @@ final class SubmitWidget
         $couponFailed = false;
         if ($couponSpec !== null) {
             try {
-                $coupon = $this->coupons->issue(new CouponSpec(
-                    kind: (string) ($couponSpec['kind'] ?? 'percent'),
-                    amount: (string) ($couponSpec['amount'] ?? '0'),
-                    sourceType: 'widget',
-                    sourceId: $widget->publicId(),
-                    contactId: $contact->id,
-                    expiresInDays: (int) ($couponSpec['expires_in_days'] ?? 7),
-                    prefix: (string) ($couponSpec['prefix'] ?? 'IGR'),
-                    minimumAmount: isset($couponSpec['minimum_amount']) ? (string) $couponSpec['minimum_amount'] : null,
-                    siteId: $site->id,
-                    description: __('Widget «:name»', ['name' => $widget->name]),
-                ));
+                $coupon = $this->issue($site, $widget, $couponSpec, $contact->id);
             } catch (CouponIssueException) {
                 // La captura queda; el cupón (o el giro de la ruleta) se puede pedir otra vez.
                 $couponFailed = true;
@@ -246,6 +235,104 @@ final class SubmitWidget
             'double_opt_in' => $doubleOptIn,
             'next_step' => $widget->kind === 'two_step' && $step === 1 ? 2 : null,
         ], fn ($v) => $v !== null)];
+    }
+
+    /**
+     * «Recíbelo por WhatsApp» (0.30.0, W3): la persona escribió al WhatsApp del negocio con el código del widget. El
+     * mismo cupón (uno por persona), premio de la ruleta, regalo del referido, registro y candado que el formulario, sin
+     * casillas: el consentimiento se pregunta en el chat. `text` es lo que se le responde (el `success` del widget con el
+     * código, qué da, el vencimiento y dónde usarlo). Si el cupón no se pudo crear no queda la captura (se reintenta).
+     * Debe correr dentro del contexto del espacio de trabajo.
+     *
+     * @return array{status: 'delivered'|'already'|'failed', coupon: CouponIssued|null, text: string}
+     */
+    public function viaWhatsApp(Site $site, OnsiteWidget $widget, Contact $contact, ?string $variantKey, ?string $anonymousId, ?string $referralCode, bool $wasKnown): array
+    {
+        return Cache::lock('igr-onsite:submit:'.$widget->id.':'.$contact->id, 20)->block(10, function () use ($site, $widget, $contact, $variantKey, $anonymousId, $referralCode, $wasKnown): array {
+            $variant = WidgetSchema::variant($widget, $variantKey);
+            $existing = WidgetCapture::query()->where('widget_id', $widget->id)
+                ->whereIn('contact_id', ExportContactData::contactIds($contact))->orderBy('id')->first();
+            $prize = null;
+            $spec = null;
+            if ($widget->kind === 'spin_wheel') {
+                if ($existing?->prize !== null) {
+                    return $this->already($site, $existing);
+                }
+                $prize = $this->draw((array) ($widget->coupon_config['prizes'] ?? []));
+                $spec = is_array($prize['coupon'] ?? null) ? $prize['coupon'] : null;
+            } elseif ((bool) ($widget->coupon_config['enabled'] ?? false)) {
+                if ($existing?->coupon_id !== null) {
+                    return $this->already($site, $existing);
+                }
+                $spec = (array) $widget->coupon_config;
+            }
+            $coupon = null;
+            if ($spec !== null) {
+                try {
+                    $coupon = $this->issue($site, $widget, $spec, $contact->id);
+                } catch (CouponIssueException) {
+                    Log::warning('igr.onsite.coupon_failed', ['widget' => $widget->id, 'site' => $site->id, 'via' => 'whatsapp']);
+
+                    return ['status' => 'failed', 'coupon' => null, 'text' => ''];
+                }
+            }
+            if ($referralCode !== null) {
+                try {
+                    $this->referrals->onFriendCaptured($contact->id, $referralCode, $anonymousId, $wasKnown, $site->id, null);
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            }
+            $this->record($widget, $variant['key'], $contact, $anonymousId, $existing, $coupon, $prize, [], $wasKnown, CarbonImmutable::now(), 'whatsapp');
+            $text = $this->message($variant['content'], $widget, $coupon, $prize, null, false);
+
+            return ['status' => 'delivered', 'coupon' => $coupon, 'text' => $coupon !== null ? $this->chatCoupon($text, $coupon, $site) : $text];
+        });
+    }
+
+    /** @return array{status: 'already', coupon: CouponIssued|null, text: string} */
+    private function already(Site $site, WidgetCapture $existing): array
+    {
+        $coupon = $existing->coupon_id !== null ? CouponIssued::query()->find($existing->coupon_id) : null;
+        $text = $coupon !== null
+            ? $this->chatCoupon(__('Ya tenías el cupón de esta promoción: *:code*', ['code' => $coupon->code]), $coupon, $site)
+            : __('Ya participaste en esta promoción. ¡Gracias!');
+
+        return ['status' => 'already', 'coupon' => $coupon, 'text' => $text];
+    }
+
+    /** El cupón en el chat: el texto, qué da, el vencimiento y dónde usarlo. */
+    private function chatCoupon(string $text, CouponIssued $coupon, Site $site): string
+    {
+        $out = $this->couponOut($coupon, $site);
+        $lines = [str_contains($text, $coupon->code) ? $text : trim($text.' '.__('Tu código: *:code*', ['code' => $coupon->code]))];
+        $date = $coupon->expires_at !== null ? CarbonImmutable::instance($coupon->expires_at)->setTimezone($site->timezone ?: 'America/Bogota')->isoFormat('D [de] MMMM') : null;
+        $lines[] = trim($out['description'].'. '.($date !== null ? __('Vence el :date.', ['date' => $date]) : ''));
+        $url = (string) $site->getAttribute('url');
+        if (preg_match('#^https?://#i', $url) === 1) {
+            $lines[] = __('Úsalo en :url', ['url' => rtrim($url, '/')]);
+        }
+
+        return implode("\n", array_filter($lines, fn (string $l) => $l !== ''));
+    }
+
+    /**
+     * @param  array<string, mixed>  $spec
+     */
+    private function issue(Site $site, OnsiteWidget $widget, array $spec, string $contactId): CouponIssued
+    {
+        return $this->coupons->issue(new CouponSpec(
+            kind: (string) ($spec['kind'] ?? 'percent'),
+            amount: (string) ($spec['amount'] ?? '0'),
+            sourceType: 'widget',
+            sourceId: $widget->publicId(),
+            contactId: $contactId,
+            expiresInDays: (int) ($spec['expires_in_days'] ?? 7),
+            prefix: (string) ($spec['prefix'] ?? 'IGR'),
+            minimumAmount: isset($spec['minimum_amount']) ? (string) $spec['minimum_amount'] : null,
+            siteId: $site->id,
+            description: __('Widget «:name»', ['name' => $widget->name]),
+        ));
     }
 
     /**
@@ -392,10 +479,11 @@ final class SubmitWidget
      * @param  array<string, mixed>|null  $prize
      * @param  array<string, string>  $answers
      */
-    private function record(OnsiteWidget $widget, string $variant, Contact $contact, ?string $anonymousId, ?WidgetCapture $existing, ?CouponIssued $coupon, ?array $prize, array $answers, bool $wasKnown, CarbonImmutable $now): void
+    private function record(OnsiteWidget $widget, string $variant, Contact $contact, ?string $anonymousId, ?WidgetCapture $existing, ?CouponIssued $coupon, ?array $prize, array $answers, bool $wasKnown, CarbonImmutable $now, string $via = 'form'): void
     {
         if ($existing === null) {
             WidgetCapture::query()->create([
+                'via' => $via,
                 'widget_id' => $widget->id,
                 'variant' => mb_substr($variant, 0, 8),
                 'contact_id' => $contact->id,
@@ -443,13 +531,18 @@ final class SubmitWidget
         return $text !== '' ? $text : __('¡Gracias! Ya quedaste registrado.');
     }
 
-    /** @return array{code: string, description: string, expires_at: string|null} */
+    /**
+     * `expires_in` (0.30.0, W4): los segundos que le quedan, para la cuenta regresiva del popup cuando vence pronto.
+     *
+     * @return array{code: string, description: string, expires_at: string|null, expires_in: int|null}
+     */
     private function couponOut(CouponIssued $coupon, Site $site): array
     {
         return [
             'code' => $coupon->code,
             'description' => self::describe($coupon->kind, $coupon->amount, (string) ($site->getAttribute('currency') ?: 'COP'), $coupon->rules['minimum_amount'] ?? null),
             'expires_at' => $coupon->expires_at?->setTimezone($site->timezone ?: 'America/Bogota')->toDateString(),
+            'expires_in' => $coupon->expires_at !== null ? max(0, (int) now()->diffInSeconds($coupon->expires_at, false)) : null,
         ];
     }
 

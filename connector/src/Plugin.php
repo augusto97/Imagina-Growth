@@ -19,6 +19,7 @@ use ImaginaGrowth\Connector\Onsite\Account;
 use ImaginaGrowth\Connector\Onsite\Blocks;
 use ImaginaGrowth\Connector\Onsite\CartRestore;
 use ImaginaGrowth\Connector\Onsite\Elementor\Registrar as ElementorWidgets;
+use ImaginaGrowth\Connector\Onsite\PendingCoupon;
 use ImaginaGrowth\Connector\Onsite\ServiceSlots;
 use ImaginaGrowth\Connector\Onsite\Shortcodes;
 use ImaginaGrowth\Connector\Onsite\Store;
@@ -143,6 +144,7 @@ final class Plugin {
 			Store::register();
 			Account::register();
 			Wallet::register();
+			PendingCoupon::register();
 			add_action( 'woocommerce_thankyou', array( CartCollector::class, 'reset_token' ), 5, 0 );
 		};
 		// WooCommerce suele cargar después (orden alfabético), pero no siempre.

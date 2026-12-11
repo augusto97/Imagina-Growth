@@ -110,6 +110,12 @@ final class WidgetController
                 'plugin' => PluginRelease::STORE_WIDGETS,
                 'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS)),
             ],
+            // Popup al nivel de Privy (0.30.0, W2 a W4): con un plugin anterior al 0.1.10 el popup no toma la marca ni la
+            // hoja inferior en el celular, y no muestra «No, gracias», el vencimiento ni «Recíbelo por WhatsApp».
+            'popup_widgets' => [
+                'plugin' => PluginRelease::STORE_WIDGETS_V2,
+                'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS_V2)),
+            ],
         ]);
     }
 

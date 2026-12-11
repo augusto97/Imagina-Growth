@@ -118,6 +118,8 @@ final class ExportContactData
                     'answers' => ((array) ($l->data ?? []))['answers'] ?? [], 'consents' => $l->consents, 'received_at' => $l->received_at->toIso8601String()])->all(),
             'whatsapp_links' => DB::table('whatsapp_link_hits')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
                 ->get(['created_at', 'consent_asked_at', 'consent_granted_at'])->map(fn ($r) => (array) $r)->all(),
+            'widget_whatsapp_claims' => DB::table('widget_wa_claims')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
+                ->get(['created_at', 'status', 'page_url', 'claimed_at', 'consent_asked_at', 'consent_granted_at'])->map(fn ($r) => (array) $r)->all(),
             'appointments' => DB::table('appointments as a')->leftJoin('booking_services as s', 's.id', '=', 'a.service_id')
                 ->where('a.workspace_id', $workspace->id)->whereIn('a.contact_id', $ids)->orderBy('a.starts_at')
                 ->get(['s.name as service', 'a.starts_at', 'a.ends_at', 'a.status', 'a.channel', 'a.created_at'])->map(fn ($r) => (array) $r)->all(),

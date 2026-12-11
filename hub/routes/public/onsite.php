@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Capture\Http\Public\WidgetClaimController;
 use App\Domain\Onsite\Http\Public\OnsitePublicController;
 use Illuminate\Support\Facades\Route;
 
@@ -13,3 +14,6 @@ use Illuminate\Support\Facades\Route;
 Route::get('p/{publicKey}/visitor.json', [OnsitePublicController::class, 'visitor']);
 Route::post('p/{publicKey}/widgets/{widgetId}/submit', [OnsitePublicController::class, 'submit']);
 Route::get('p/{publicKey}/confirmar/{token}', [OnsitePublicController::class, 'confirm'])->where('token', '[A-Za-z0-9_\-]+\.[a-f0-9]{32}');
+
+// «Recíbelo por WhatsApp» (0.30.0, W3): el toque del botón con el código del mensaje prellenado.
+Route::post('p/{publicKey}/widgets/{widgetId}/whatsapp', WidgetClaimController::class);

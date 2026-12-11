@@ -21,6 +21,8 @@
  * `widgets.json` no trae `web_chat` si el sitio informó un plugin anterior a 0.1.6.
  * 0.26.0 (chat-web.md §7): `POST /_chat/reply` acepta `options` ([{n, title}]), `cards` y `close: true` (cierra la
  * conversación); la consulta trae `rated` y `known`, y `POST …/chat/rating {chat_token, score}` responde como el hub.
+ * 0.30.0: el cupón del envío trae `expires_in` (segundos) y `POST /p/{pk}/widgets/{id}/whatsapp {code}` («Recíbelo por
+ * WhatsApp») responde 202 y guarda el toque en `wa_claims`.
  * Guarda agregados en `$MOCK_HUB_DATA/state.json` para que las pruebas los inspeccionen (`GET /_state`).
  * Como el hub, anuncia las versiones de la firma (`signature`, por defecto v1 y v2) y firma `coupon.create` en v2 si
  * el plugin es 0.1.4 o más nuevo. `/_state` cuenta las firmas por versión (`signature_versions`).
@@ -75,7 +77,7 @@ $state = is_array( $state ) ? $state : array(
 	'overrides'    => array(),
 );
 $state += array( 'browser' => array(), 'browser_batches' => 0, 'identified' => array(), 'bad_tokens' => 0, 'survey_answers' => array(), 'privacy' => array(), 'overrides' => array() );
-$state += array( 'submits' => array(), 'watches' => array(), 'redeems' => array(), 'shares' => array(), 'wallet_redeems' => array(), 'public_requests' => array() );
+$state += array( 'submits' => array(), 'watches' => array(), 'redeems' => array(), 'shares' => array(), 'wallet_redeems' => array(), 'public_requests' => array(), 'wa_claims' => array() );
 $state += array( 'quotes' => array() );
 $state += array( 'signature_versions' => array(), 'sig_nonces' => array() );
 $state += array( 'chats' => array(), 'chat_seq' => 0 );
@@ -666,7 +668,7 @@ if ( 'POST' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/widgets/([A
 		$out['next_step'] = 2;
 	}
 	if ( in_array( $widget['kind'], array( 'popup', 'embedded_form', 'spin_wheel', 'two_step', 'referral_welcome', 'bar', 'teaser' ), true ) && '' !== $contact && 1 === $step ) {
-		$out['coupon'] = array( 'code' => 'BIENV-' . strtoupper( substr( hash( 'sha256', $contact . $m[2] ), 0, 6 ) ), 'description' => '10% en tu primera compra', 'expires_at' => gmdate( 'Y-m-d', time() + 14 * 86400 ) );
+		$out['coupon'] = array( 'code' => 'BIENV-' . strtoupper( substr( hash( 'sha256', $contact . $m[2] ), 0, 6 ) ), 'description' => '10% en tu primera compra', 'expires_at' => gmdate( 'Y-m-d', time() + 14 * 86400 ), 'expires_in' => 14 * 86400 );
 	}
 	if ( 'spin_wheel' === $widget['kind'] ) {
 		$slices       = $content['slices'] ?? array( array( 'key' => '10', 'label' => '10%' ) );
@@ -680,6 +682,24 @@ if ( 'POST' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/widgets/([A
 	// Como el hub: `message` es el texto de éxito ya resuelto.
 	$out['message'] = $out['message'] ?? strtr( (string) ( $content['success'] ?? '¡Listo!' ), array( '{{codigo}}' => $out['coupon']['code'] ?? '', '{{premio}}' => $out['prize']['label'] ?? '' ) );
 	$respond( 200, $out );
+}
+
+// «Recíbelo por WhatsApp» (0.30.0): el hub guarda el código del toque y responde 202; el cupón sale en el chat.
+if ( 'POST' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/widgets/([A-Za-z0-9_-]+)/whatsapp$#', (string) $path, $m ) ) {
+	if ( ! $pk_ok( $m[1] ) ) {
+		$respond( 404, array( 'error' => 'unknown_site' ) );
+	}
+	$req  = $public_body();
+	$code = (string) ( $req['code'] ?? '' );
+	if ( 1 !== preg_match( '/^W[ACDEFGHJKMNPQRTUVWXY34679]{7}$/', $code ) ) {
+		$respond( 422, array( 'error' => 'invalid_code' ) );
+	}
+	$state['wa_claims'][] = array(
+		'widget_id'    => $m[2],
+		'code'         => $code,
+		'anonymous_id' => $req['anonymous_id'] ?? null,
+	);
+	$respond( 202, array( 'ok' => true ) );
 }
 
 // Cotizador (M18): la definición pública (sin precios si pide el contacto) y el cálculo en el hub.

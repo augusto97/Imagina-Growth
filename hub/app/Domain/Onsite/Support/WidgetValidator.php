@@ -343,6 +343,20 @@ final class WidgetValidator
             $out['start'] = $this->text($c['start'] ?? '', 60);
             $out['contact_optional'] = (bool) ($c['contact_optional'] ?? false);
         }
+        // Popup al nivel de Privy (0.30.0, W4 y W3): «No, gracias» (vacío a propósito: sin el enlace; sin la llave, el
+        // de fábrica) y «Recíbelo por WhatsApp» (sin la llave, apagado: un widget de antes no cambia solo).
+        if (in_array($kind, WidgetSchema::DECLINE_KINDS, true)) {
+            $out['decline'] = array_key_exists('decline', $c) ? $this->text($c['decline'], 60) : __('No, gracias');
+        }
+        if (in_array($kind, WidgetSchema::CLAIM_KINDS, true)) {
+            $claim = is_array($c['whatsapp_claim'] ?? null) ? $c['whatsapp_claim'] : [];
+            $defaults = WidgetSchema::claimDefaults($kind);
+            $out['whatsapp_claim'] = [
+                'enabled' => (bool) ($claim['enabled'] ?? false),
+                'label' => $this->text($claim['label'] ?? '', 40) ?: $defaults['label'],
+                'text' => $this->text($claim['text'] ?? '', 200) ?: $defaults['text'],
+            ];
+        }
         if ($kind === 'wa_widget') {
             $wa = is_array($c['wa'] ?? null) ? $c['wa'] : [];
             $number = preg_replace('/\D+/', '', (string) ($wa['number'] ?? '')) ?? '';

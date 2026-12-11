@@ -100,11 +100,12 @@ final class PublicWidgetConfig
     public function entry(Workspace $workspace, OnsiteWidget $widget): array
     {
         $consents = $this->consents($workspace, $widget);
+        $claim = self::claimNumber($workspace, $widget);
         $variants = array_map(fn (array $v) => [
             'key' => $v['key'],
             'weight' => $v['weight'],
             'design' => self::design($widget, $v['design']),
-            'content' => $this->content($widget, $v['content'], $consents),
+            'content' => $this->content($widget, $v['content'], $consents, $claim),
         ], WidgetSchema::variants($widget));
         $targeting = $widget->targeting ?? WidgetSchema::defaults($widget->kind)['targeting'];
         $targeting['utm'] = (object) ($targeting['utm'] ?? []);
@@ -274,9 +275,20 @@ final class PublicWidgetConfig
      * @param  list<array{channel: string, label: string, version: string}>  $consents
      * @return array<string, mixed>
      */
-    private function content(OnsiteWidget $widget, array $content, array $consents): array
+    private function content(OnsiteWidget $widget, array $content, array $consents, ?string $claimNumber = null): array
     {
         $content['consents'] = $consents;
+        // Popup al nivel de Privy (0.30.0, W4 y W3): «No, gracias» (un widget guardado antes lo recibe de fábrica) y
+        // «Recíbelo por WhatsApp» con el número que recibe los mensajes en el hub; sin número no se ofrece.
+        if (in_array($widget->kind, WidgetSchema::DECLINE_KINDS, true) && ! array_key_exists('decline', $content)) {
+            $content['decline'] = __('No, gracias');
+        }
+        $claim = (array) ($content['whatsapp_claim'] ?? []);
+        if ($claimNumber !== null && (bool) ($claim['enabled'] ?? false)) {
+            $defaults = WidgetSchema::claimDefaults($widget->kind);
+            $content['claim'] = ['number' => $claimNumber, 'label' => (string) ($claim['label'] ?? '') ?: $defaults['label'], 'text' => (string) ($claim['text'] ?? '') ?: $defaults['text']];
+        }
+        unset($content['whatsapp_claim']);
         if ($widget->kind === 'two_step' && is_array($content['step2'] ?? null)) {
             // Pasos del formulario como los recorre el tracker: los campos, textos y casillas de cada
             // paso (la de correo junto al correo y las de WhatsApp o SMS junto al celular). `no` es el
@@ -304,6 +316,20 @@ final class PublicWidgetConfig
         unset($content['wa'], $content['step2']);
 
         return $content;
+    }
+
+    /**
+     * El WhatsApp de «Recíbelo por WhatsApp» (solo dígitos): el de la cuenta conectada por defecto, la que recibe los
+     * mensajes en el hub (sin ella el mensaje no llegaría y nadie entregaría el cupón). Null si el widget no lo lleva.
+     */
+    private static function claimNumber(Workspace $workspace, OnsiteWidget $widget): ?string
+    {
+        if (! WidgetSchema::claimEnabled($widget)) {
+            return null;
+        }
+        $account = WhatsAppNumber::account(null);
+
+        return $account !== null ? WhatsAppNumber::digits($workspace, $account) : null;
     }
 
     /**

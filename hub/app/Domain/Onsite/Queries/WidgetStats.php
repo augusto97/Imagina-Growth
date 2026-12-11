@@ -16,9 +16,10 @@ use Throwable;
  * ClickHouse), envíos y contactos nuevos (`widget_captures`), y pedidos, compradores
  * e ingresos atribuidos (`orders.attributed_widget_id`, paso 4 de la atribución).
  * Con dos o más variantes compara la tasa de envío con una prueba de dos
- * proporciones. Debe correr dentro del contexto del espacio de trabajo.
+ * proporciones. `whatsapp` (0.30.0, W3) son los envíos que llegaron por «Recíbelo por WhatsApp» (también cuentan en
+ * `submissions`). Debe correr dentro del contexto del espacio de trabajo.
  *
- * @phpstan-type Row array{views: int, visitors: int, submissions: int, new_contacts: int, known_contacts: int, orders: int, buyers: int, revenue: string, submit_rate: float|null, conversion_rate: float|null}
+ * @phpstan-type Row array{views: int, visitors: int, submissions: int, whatsapp: int, new_contacts: int, known_contacts: int, orders: int, buyers: int, revenue: string, submit_rate: float|null, conversion_rate: float|null}
  */
 final class WidgetStats
 {
@@ -134,10 +135,11 @@ final class WidgetStats
         }
         $captures = DB::table('widget_captures')->where('workspace_id', $workspace->id)->whereIn('widget_id', $widgetIds)
             ->whereBetween('captured_at', [$from, $to])->groupBy('widget_id', 'variant')
-            ->selectRaw('widget_id, variant, COUNT(*) AS n, SUM(CASE WHEN was_known = 0 THEN 1 ELSE 0 END) AS fresh')->get();
+            ->selectRaw("widget_id, variant, COUNT(*) AS n, SUM(CASE WHEN was_known = 0 THEN 1 ELSE 0 END) AS fresh, SUM(CASE WHEN via = 'whatsapp' THEN 1 ELSE 0 END) AS wa")->get();
         foreach ($captures as $row) {
             $v = $slot((string) $row->widget_id, $row->variant !== null ? (string) $row->variant : null);
             $out[(string) $row->widget_id][$v]['submissions'] = (int) $row->n;
+            $out[(string) $row->widget_id][$v]['whatsapp'] = (int) $row->wa;
             $out[(string) $row->widget_id][$v]['new_contacts'] = (int) $row->fresh;
             $out[(string) $row->widget_id][$v]['known_contacts'] = (int) $row->n - (int) $row->fresh;
         }
@@ -227,7 +229,7 @@ final class WidgetStats
     /** @return array<string, int|string> */
     private function empty(): array
     {
-        return ['views' => 0, 'visitors' => 0, 'submissions' => 0, 'new_contacts' => 0, 'known_contacts' => 0, 'orders' => 0, 'buyers' => 0, 'revenue' => '0.00'];
+        return ['views' => 0, 'visitors' => 0, 'submissions' => 0, 'whatsapp' => 0, 'new_contacts' => 0, 'known_contacts' => 0, 'orders' => 0, 'buyers' => 0, 'revenue' => '0.00'];
     }
 
     /**
@@ -259,6 +261,7 @@ final class WidgetStats
             'views' => $views,
             'visitors' => (int) $row['visitors'],
             'submissions' => $subs,
+            'whatsapp' => (int) $row['whatsapp'],
             'new_contacts' => (int) $row['new_contacts'],
             'known_contacts' => (int) $row['known_contacts'],
             'orders' => (int) $row['orders'],

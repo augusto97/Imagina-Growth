@@ -78,6 +78,16 @@ export interface WidgetContent {
     contact?: ChatContactMode;
     rating?: boolean;
     sound?: boolean;
+    /** 0.30.0 (W4): el enlace para no aceptar («No, gracias»; vacío, sin enlace) y «Recíbelo por WhatsApp» (W3). */
+    decline?: string;
+    whatsapp_claim?: WhatsAppClaim;
+}
+
+/** «Recíbelo por WhatsApp» del popup, el teaser y la ruleta: el botón y el mensaje que se escribe solo. */
+export interface WhatsAppClaim {
+    enabled: boolean;
+    label: string;
+    text: string;
 }
 
 /** La apertura cuando duda del chat de la web: un globo sobre la burbuja a los `delay` s, una vez por sesión. */
@@ -183,6 +193,8 @@ export interface WidgetStatsRow {
     revenue: string;
     submit_rate: number | null;
     conversion_rate: number | null;
+    /** 0.30.0: de los envíos, los que llegaron por «Recíbelo por WhatsApp». */
+    whatsapp?: number;
 }
 
 export interface WidgetSummary {
@@ -246,6 +258,11 @@ export interface OnsiteOptions {
     };
     /** 0.26.1: el plugin con los widgets de la tienda nuevos (clic en un elemento, barra, colores de la marca) y los sitios con uno anterior. */
     store_widgets?: {
+        plugin: string;
+        old_sites: { id: string; name: string; plugin_version: string | null }[];
+    };
+    /** 0.30.0: el plugin con el popup nuevo («No, gracias», hoja inferior, aplicar al carrito, «Recíbelo por WhatsApp»). */
+    popup_widgets?: {
         plugin: string;
         old_sites: { id: string; name: string; plugin_version: string | null }[];
     };
