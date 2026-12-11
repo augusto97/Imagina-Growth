@@ -67,6 +67,7 @@
             "description": "Lo que aceptan tus clientes, cómo se respeta su consentimiento, sus solicitudes de datos (habeas data) y quiénes no reciben mensajes.",
             "tabs": {
                 "consentimiento": "Consentimiento",
+                "envios": "Reglas de envío",
                 "solicitudes": "Solicitudes de datos",
                 "supresion": "No reciben mensajes"
             },
@@ -74,6 +75,81 @@
             "rulesDescription": "Cómo se mide a los visitantes antes de que acepten y dónde está tu política de privacidad.",
             "saveMode": "Guardar el modo",
             "savePolicy": "Guardar la política"
+        },
+        "sending": {
+            "days": {
+                "1": "Lunes",
+                "2": "Martes",
+                "3": "Miércoles",
+                "4": "Jueves",
+                "5": "Viernes",
+                "6": "Sábado",
+                "7": "Domingo"
+            },
+            "dayRange": "{{from}} a {{to}}",
+            "hours": "{{from}} a {{to}}",
+            "noSend": "No se envía",
+            "holidaysRow": "Festivos",
+            "holidays": "Próximos festivos",
+            "noHolidays": "No hay festivos en los próximos 90 días.",
+            "country": {
+                "title": "Horario legal en {{country}}",
+                "main": "El de tu negocio. Cada mensaje sale en la hora local de la persona.",
+                "contacts_one": "{{n}} contacto vive aquí.",
+                "contacts_other": "{{n}} contactos viven aquí.",
+                "standard": "Sin una ley propia de horarios: usamos el estándar de Colombia.",
+                "openNow": "Ahora se puede enviar",
+                "nextOpen": "Las promociones vuelven a salir el {{when}}."
+            },
+            "closed": {
+                "sunday": "Hoy no: domingo",
+                "holiday": "Hoy no: festivo",
+                "outside_hours": "Ahora no: fuera del horario"
+            },
+            "frequency": {
+                "title": "Cuántas promociones recibe cada persona",
+                "description": "Lo que pasa el límite no se pierde: sale el siguiente día o la siguiente semana. Las confirmaciones de pedido, los recordatorios de cita y las respuestas del chat no cuentan.",
+                "perDay": "Por día",
+                "perDayHelp": "Sumando WhatsApp, correo y SMS. Es lo que permite la ley en Colombia y lo usamos en todos los países; no se puede subir.",
+                "perDayValue_one": "{{count}} al día",
+                "perDayValue_other": "{{count}} al día",
+                "perWeek": "Por semana",
+                "perWeekHelp": "De 1 a {{max}}: uno al día y nunca los domingos. Recomendamos {{recommended}} para que no se cansen.",
+                "perWeekOption_one": "{{count}} por semana",
+                "perWeekOption_other": "{{count}} por semana",
+                "recommended": "recomendado",
+                "oneChannel": "Un solo canal por semana",
+                "oneChannelHelp": "Si ya le escribiste por WhatsApp esta semana, no le llega un correo de promoción hasta la siguiente (y al revés).",
+                "save": "Guardar los límites",
+                "saved": "Listo: los límites nuevos valen desde ya"
+            },
+            "week": {
+                "title": "Lo aplazado esta semana",
+                "description": "Promociones que esperaron porque era fuera del horario, festivo o la persona ya había recibido su límite. Salen solas cuando se puede.",
+                "none": "Esta semana no se aplazó nada.",
+                "total_one": "{{n}} mensaje se aplazó esta semana.",
+                "total_other": "{{n}} mensajes se aplazaron esta semana.",
+                "lastWeek_one": "La semana pasada: {{n}}.",
+                "lastWeek_other": "La semana pasada: {{n}}."
+            },
+            "reasons": {
+                "outside_hours": "Fuera del horario legal",
+                "sunday": "Era domingo",
+                "holiday": "Era festivo",
+                "frequency_day": "Ya había recibido una promoción ese día",
+                "frequency_week": "Ya había recibido su límite de la semana",
+                "frequency_channel_week": "Ya le habías escrito por otro canal esa semana",
+                "frequency_preference": "Pidió recibir menos mensajes",
+                "account_cap": "Se llenó el tope de envíos de tu número o tu correo",
+                "other": "Otro motivo"
+            },
+            "waiting": {
+                "none": "Ahora no hay nada esperando para salir.",
+                "some_one": "{{n}} mensaje espera para salir.",
+                "some_other": "{{n}} mensajes esperan para salir.",
+                "someAt_one": "{{n}} mensaje espera para salir; lo primero sale el {{when}}.",
+                "someAt_other": "{{n}} mensajes esperan para salir; lo primero sale el {{when}}."
+            }
         }
     }
 }

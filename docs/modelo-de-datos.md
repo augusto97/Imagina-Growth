@@ -256,6 +256,7 @@ Migración `2026_11_20_000100_create_phase2_tables`. Diferencias con §3 a §5, 
   - `contact_preferences`: temas y frecuencia del centro de preferencias.
   - `holiday_overrides`: excepciones de festivos que edita el admin de la plataforma en Plataforma → Ajustes → Festivos (cumplimiento.md §4.2).
   - `conversations`: se adelanta de la Fase 4 porque la ventana de 24 h de WhatsApp la necesita SendPolicy.
+- `send_deferral_days` (`2027_01_04_340100`, 0.34.0, revisión de módulos M10, modulos.md M20): id, workspace_id, day (el día en la zona del negocio), reason (`outside_hours`, `sunday`, `holiday`, `frequency_day`, `frequency_week`, `frequency_channel_week`, `frequency_preference` o `account_cap`), n; única (`workspace_id`, `day`, `reason`). Cuenta cada aplazamiento del despachador y de `SendMessageJob` (sin las pruebas) para «Lo que se aplazó esta semana» de Reglas de envío: el mensaje aplazado por SendPolicy no crea fila en `messages` y el paso de una automatización se sobrescribe al reintentar, así que sin este conteo no queda historia. Sin datos de personas; se purga a los 180 días (`igr:retention:purge`).
 
 ## 13. Tablas y columnas de la Fase 3
 

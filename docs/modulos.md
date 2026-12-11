@@ -1281,6 +1281,11 @@ Especificación completa en `docs/cumplimiento.md`. Incluye:
 - Integración con banners de cookies y Consent Mode v2.
 - Plantillas de cláusulas para la política de privacidad del cliente y contrato de encargo del tratamiento.
 
+**Reglas de envío a la vista y ajustables (0.34.0, revisión de módulos M10):** Configuración → Consentimiento → «Reglas de envío» (`?seccion=envios`).
+- `GET consent/sending-rules` (`Consent\Queries\SendingRules`; cualquier miembro): el horario legal de cada país con contactos (el del negocio primero y hasta tres más, por cantidad; `own_rules` dice si tiene franjas propias o usa el estándar de Colombia), si ahora se puede enviar y cuándo vuelve, los próximos festivos (90 días, hasta 6 por país), los límites (`per_day`, `per_week`, `one_channel_per_week`, `max_per_week`, `default_per_week`), lo aplazado esta semana por motivo (`week`, de lunes a hoy en la hora del negocio, con el total de la semana pasada) y lo que espera ahora para salir (`waiting`: mensajes, destinatarios de campañas y recorridos detenidos en un paso aplazado, con lo primero que sale).
+- `PUT consent/sending-rules {marketing_per_week, one_channel_per_week}` (`manageMarketing`; `Consent\Actions\UpdateSendingRules`): solo dentro de la ley. Uno al día por persona sumando canales es fijo; por semana de 1 a 6 (uno al día y nunca los domingos). Guarda en `settings.frequency`, la misma configuración que lee `SendPolicy` y que baja la recomendación «Bajar el límite» (`workspace.frequency_limited`). Auditoría `workspace.sending_rules_updated` con lo de antes y lo de después. El horario legal y los festivos no se cambian.
+- **Lo aplazado se cuenta** en `send_deferral_days` (espacio de trabajo, día local y motivo, sin datos de las personas; `Consent\Support\DeferralLog`): el despachador cuando la política aplaza un envío real (no las pruebas ni lo programado con `not_before`) y el job de envío cuando la ventana legal o el tope de la cuenta lo frenan justo antes de salir. Motivos: `outside_hours`, `sunday`, `holiday`, `frequency_day`, `frequency_week`, `frequency_channel_week`, `frequency_preference` y `account_cap`. Contar nunca frena un envío.
+
 ---
 
 ## M21 — Planes, uso y facturación · Fase 5

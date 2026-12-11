@@ -9,6 +9,7 @@ use App\Domain\Billing\Support\PlatformSending;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
+use App\Domain\Consent\Support\DeferralLog;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
@@ -112,6 +113,10 @@ final class DefaultMessageDispatcher implements MessageDispatcher
         $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->sourceType, $account, $now, $message->isTest, $message->to !== null, $message->humanAgent);
         $decision = $this->policy->checkAndReserve($request);
         if ($decision->deferred()) {
+            if (! $message->isTest) {
+                DeferralLog::record($workspace, $decision->reason, $now);
+            }
+
             return DispatchResult::deferred($decision->until ?? $now->addHour(), (string) $decision->reason);
         }
         if ($decision->denied()) {

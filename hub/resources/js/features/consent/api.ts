@@ -76,3 +76,48 @@ export function useEarlyCapture(ws: string) {
         onSuccess: (settings) => qc.setQueryData(key(ws), settings),
     });
 }
+
+/* Reglas de envío a la vista y ajustables (0.34.0, revisión de módulos M10; `GET|PUT consent/sending-rules`). */
+
+export interface SendingDay {
+    /** 1 = lunes … 7 = domingo. */
+    day: number;
+    from: string | null;
+    to: string | null;
+}
+
+export interface SendingCountry {
+    country: string;
+    /** Colombia y México tienen sus franjas; los demás usan el estándar de Colombia. */
+    own_rules: boolean;
+    timezone: string;
+    contacts: number;
+    days: SendingDay[];
+    open_now: boolean;
+    closed_reason: string | null;
+    next_open: string | null;
+    holidays: { date: string; name: string }[];
+}
+
+export interface SendingRules {
+    country: string;
+    timezone: string;
+    countries: SendingCountry[];
+    frequency: { per_day: number; per_week: number; one_channel_per_week: boolean; max_per_week: number; default_per_week: number };
+    week: { from: string; to: string; total: number; reasons: { reason: string; n: number }[]; last_week_total: number };
+    waiting: { total: number; messages: number; campaigns: number; flows: number; next_at: string | null };
+}
+
+const rulesKey = (ws: string) => ['ws', ws, 'sending-rules'] as const;
+
+export function useSendingRules(ws: string, enabled = true) {
+    return useQuery({ queryKey: rulesKey(ws), queryFn: ({ signal }) => api.get<SendingRules>(`${wsPath(ws)}/consent/sending-rules`, signal), enabled });
+}
+
+export function useUpdateSendingRules(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (data: { marketing_per_week?: number; one_channel_per_week?: boolean }) => api.put<SendingRules>(`${wsPath(ws)}/consent/sending-rules`, data),
+        onSuccess: (rules) => qc.setQueryData(rulesKey(ws), rules),
+    });
+}

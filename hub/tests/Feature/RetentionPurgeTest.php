@@ -54,6 +54,10 @@ beforeEach(function () {
         ['id' => $id(), 'workspace_id' => $ws, 'conversation_id' => $id(), 'mode' => 'auto', 'status' => 'replied', 'created_at' => $old, 'updated_at' => $old],
         ['id' => $id(), 'workspace_id' => $ws, 'conversation_id' => $id(), 'mode' => 'auto', 'status' => 'replied', 'created_at' => $recent, 'updated_at' => $recent],
     ]);
+    DB::table('send_deferral_days')->insert([
+        ['workspace_id' => $ws, 'day' => now()->subDays(181)->toDateString(), 'reason' => 'sunday', 'n' => 4],
+        ['workspace_id' => $ws, 'day' => now()->subDays(3)->toDateString(), 'reason' => 'outside_hours', 'n' => 2],
+    ]);
 });
 
 it('con --dry-run solo cuenta', function () {
@@ -70,7 +74,8 @@ it('borra lo vencido de cada tabla y deja lo reciente y lo que sigue en uso', fu
         ->and(DB::table('site_connect_codes')->count())->toBe(1)
         ->and(DB::table('workspace_invitations')->orderBy('email')->pluck('email')->all())->toBe(['aceptada@cliente.co', 'vigente@cliente.co'])
         ->and(DB::table('password_reset_tokens')->pluck('email')->all())->toBe(['nueva@cliente.co'])
-        ->and(DB::table('ai_agent_turns')->count())->toBe(1);
+        ->and(DB::table('ai_agent_turns')->count())->toBe(1)
+        ->and(DB::table('send_deferral_days')->pluck('reason')->all())->toBe(['outside_hours']);
     // Del recorrido terminado se va el paso viejo; del que sigue esperando no se toca nada.
     expect(DB::table('flow_run_steps')->where('run_id', $this->doneRun)->count())->toBe(1)
         ->and(DB::table('flow_run_steps')->where('run_id', $this->liveRun)->count())->toBe(1);

@@ -22,6 +22,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { DataRequestsTable } from '@/features/privacy/DataRequestsTable';
 import { useDataRequests } from '@/features/privacy/api';
+import { SendingRulesTab } from './SendingRulesTab';
 import {
     type ConsentMode,
     type ConsentText,
@@ -35,11 +36,12 @@ import {
     usePublishConsentText,
 } from './api';
 
-const SECTIONS = ['consentimiento', 'solicitudes', 'supresion'] as const;
+const SECTIONS = ['consentimiento', 'envios', 'solicitudes', 'supresion'] as const;
 type Section = (typeof SECTIONS)[number];
 
 /**
- * Privacidad y consentimiento (cumplimiento.md §2, §3 y §9), en tres pestañas: lo que aceptan tus clientes (textos, modo,
+ * Privacidad y consentimiento (cumplimiento.md §2, §3 y §9), en pestañas. Desde la 0.34.0 (M10) también «Reglas de
+ * envío» (`?seccion=envios`, `SendingRulesTab`): el horario legal, los festivos, los límites y lo aplazado. Las demás: lo que aceptan tus clientes (textos, modo,
  * política y, si vendes en línea, la captura temprana del checkout), las solicitudes de sus datos y la lista de quienes
  * no reciben mensajes (bajas, rebotes, quejas y registros de exclusión; antes en Canales). `?seccion=` abre una.
  */
@@ -119,6 +121,9 @@ export function ConsentPage() {
                             </section>
                         </div>
                     )}
+                </TabsContent>
+                <TabsContent value="envios" className="igr:mt-5">
+                    <SendingRulesTab />
                 </TabsContent>
                 {canExport ? (
                     <TabsContent value="solicitudes" className="igr:mt-5">

@@ -133,6 +133,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
    | Tope semanal | configurable, por defecto 3 |
 
    **[validar]** el alcance exacto de la frecuencia para mensajes comerciales.
+
+   **A la vista (0.34.0, M10):** Configuración → Consentimiento → «Reglas de envío» muestra el horario legal de cada país con contactos, los próximos festivos, los límites y lo aplazado esta semana con su motivo. El negocio ajusta el tope semanal de 1 a 6 y «Un canal por semana»; uno al día es fijo, y el horario y los festivos no se cambian (docs/modulos.md M20).
 4. **Solo canales autorizados** con consentimiento `granted` para `marketing`.
 5. **Registro de Números Excluidos (RNE) de la CRC:** antes de cada envío comercial se cruza contra la lista importada en `suppressions` (reason `rne`). Como no tenemos confirmado un mecanismo de consulta masiva por API, la v1 importa el archivo que el cliente descarga **[validar el mecanismo vigente]**.
 6. **Pruebas obligatorias:** suite `SendPolicyColombiaTest` con domingos, festivos, sábados a las 15:01, cambio de día y reintentos.
