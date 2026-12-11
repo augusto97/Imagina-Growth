@@ -289,13 +289,16 @@ final class WidgetValidator
             $colors[$key] = is_string($v) && preg_match('/^#[0-9A-Fa-f]{6}$/', $v) ? strtoupper($v) : $default;
         }
         $image = $d['image_url'] ?? null;
-        $image = is_string($image) && preg_match('#^https://#i', $image) ? mb_substr($image, 0, 1000) : null;
+        // Una imagen subida al hub (0.34.0, W11, `WidgetImages`) vale aunque el hub de pruebas no tenga https.
+        $image = is_string($image) && (preg_match('#^https://#i', $image) === 1 || WidgetImages::isOwnUrl($image)) ? mb_substr($image, 0, 1000) : null;
 
         return array_filter([
             'position' => in_array($d['position'] ?? null, $positions, true) ? $d['position'] : $positions[0],
             'layout' => in_array($d['layout'] ?? null, ['image_left', 'image_top', 'text_only'], true) ? $d['layout'] : 'text_only',
             'display' => $kind === 'quiz' ? (($d['display'] ?? 'popup') === 'embedded' ? 'embedded' : 'popup') : null,
             'image_url' => $image,
+            // 0.34.0 (W11): el estilo solo en los tipos que lo usan; el clásico no se guarda.
+            'style' => in_array($kind, WidgetSchema::STYLE_KINDS, true) && in_array($d['style'] ?? null, WidgetSchema::STYLES, true) && $d['style'] !== 'classic' ? $d['style'] : null,
             'theme' => $colors,
         ], fn ($v) => $v !== null);
     }

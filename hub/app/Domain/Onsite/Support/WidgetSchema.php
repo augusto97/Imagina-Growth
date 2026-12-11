@@ -41,6 +41,35 @@ final class WidgetSchema
         'web_chat' => ['right', 'left'],
     ];
 
+    /**
+     * Estilos de diseño (0.34.0, revisión de módulos W11): la forma de los diálogos y formularios. `classic` es la de
+     * siempre (no se guarda ni se publica); los demás llegan al navegador como variables CSS fijas (`styleVars`).
+     */
+    public const STYLES = ['classic', 'rounded', 'square', 'bold'];
+
+    /** Los que llevan imagen (`design.layout` e `image_url`); se puede subir desde el editor (0.34.0, W11). */
+    public const IMAGE_KINDS = ['popup', 'two_step', 'referral_welcome', 'embedded_form'];
+
+    /** Los tipos que se pintan con el formulario compartido del navegador (tracker/widgets/lib/forms.ts). */
+    public const STYLE_KINDS = ['popup', 'two_step', 'referral_welcome', 'spin_wheel', 'quiz', 'embedded_form'];
+
+    /**
+     * Las variables CSS de un estilo, tal como las lee `forms.ts`: radio del cuadro (`--r`), del botón (`--br`) y de los
+     * campos (`--ir`), sombra (`--sh`), franja de arriba (`--bt`) y el texto del botón (`--tt`, `--fw`). Salen de esta
+     * tabla, nunca de lo que escribe el cliente.
+     *
+     * @return array<string, string>
+     */
+    public static function styleVars(?string $style): array
+    {
+        return match ($style) {
+            'rounded' => ['--r' => '24px', '--br' => '999px', '--ir' => '999px'],
+            'square' => ['--r' => '0', '--br' => '0', '--ir' => '0', '--sh' => 'none'],
+            'bold' => ['--r' => '6px', '--br' => '6px', '--ir' => '6px', '--bt' => '6px solid var(--a)', '--tt' => 'uppercase', '--fw' => '800'],
+            default => [],
+        };
+    }
+
     /** Popup al nivel de Privy (0.30.0, W4): los diálogos con «No, gracias», que cierra y respeta la frecuencia. */
     public const DECLINE_KINDS = ['popup', 'two_step', 'referral_welcome', 'spin_wheel', 'teaser'];
 

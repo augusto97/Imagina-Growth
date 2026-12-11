@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
+import { postMultipart } from '@/features/contacts/api';
 import type { OnsiteOptions, WebChatStatsDetail, WidgetCaptureRow, WidgetDetail, WidgetDraft, WidgetKind, WidgetStatsDetail, WidgetSummary } from './types';
 
 export const onsiteKeys = {
@@ -11,6 +12,7 @@ export const onsiteKeys = {
     chatStats: (ws: string, id: string, days: number) => ['ws', ws, 'onsite', 'widget', id, 'chat-stats', days] as const,
     captures: (ws: string, id: string) => ['ws', ws, 'onsite', 'widget', id, 'captures'] as const,
     options: (ws: string) => ['ws', ws, 'onsite', 'options'] as const,
+    templatePreview: (ws: string, key: string) => ['ws', ws, 'onsite', 'template-preview', key] as const,
 };
 
 const base = (ws: string) => `${wsPath(ws)}/onsite`;
@@ -142,5 +144,27 @@ export function useChatTry(ws: string) {
             }),
         // La prueba queda en el registro de turnos del agente, como la de «Pruébalo».
         onSuccess: () => void qc.invalidateQueries({ queryKey: ['ws', ws, 'agent'] }),
+    });
+}
+
+/** La miniatura real de una plantilla de la galería (0.34.0, W11): el widget que crearía «Usar», pintado por el hub. */
+export function useTemplatePreview(ws: string, key: string, enabled: boolean) {
+    return useQuery({
+        queryKey: onsiteKeys.templatePreview(ws, key),
+        queryFn: ({ signal }) => api.get<{ html: string | null; reason: 'bundles_missing' | 'not_available' | null }>(`${base(ws)}/templates/${encodeURIComponent(key)}/preview`, signal),
+        enabled,
+        staleTime: 5 * 60_000,
+        retry: false,
+    });
+}
+
+/** Subir la imagen de un popup o formulario (0.34.0, W11): devuelve la URL pública que va en `design.image_url`. */
+export function useUploadWidgetImage(ws: string, id: string) {
+    return useMutation({
+        mutationFn: (file: File) => {
+            const form = new FormData();
+            form.append('file', file);
+            return postMultipart<{ url: string }>(`${one(ws, id)}/images`, form);
+        },
     });
 }

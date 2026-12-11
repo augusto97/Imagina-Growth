@@ -2,6 +2,8 @@
 
 use App\Domain\Capture\Http\Public\WidgetClaimController;
 use App\Domain\Onsite\Http\Public\OnsitePublicController;
+use App\Domain\Onsite\Http\Public\WidgetImageController;
+use App\Domain\Onsite\Support\WidgetImages;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -17,3 +19,6 @@ Route::get('p/{publicKey}/confirmar/{token}', [OnsitePublicController::class, 'c
 
 // «Recíbelo por WhatsApp» (0.30.0, W3): el toque del botón con el código del mensaje prellenado.
 Route::post('p/{publicKey}/widgets/{widgetId}/whatsapp', WidgetClaimController::class);
+
+// La imagen subida desde el editor de un widget (0.34.0, W11): pública como el widget, con caché larga.
+Route::get('p/wi/{widget}/{name}', WidgetImageController::class)->where('widget', 'wg_[0-9A-Za-z]{26}')->where('name', WidgetImages::NAME)->middleware('throttle:600,1');

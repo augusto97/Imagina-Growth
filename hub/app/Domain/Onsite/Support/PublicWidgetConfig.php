@@ -250,7 +250,7 @@ final class PublicWidgetConfig
             'accent_text' => ReadableColor::on($accent, (string) ($theme['accent_text'] ?? '#FFFFFF')),
             'image' => $design['image_url'] ?? null,
             'image_layout' => (string) ($design['layout'] ?? 'text_only'),
-        ];
+        ] + (($vars = WidgetSchema::styleVars(is_string($design['style'] ?? null) ? $design['style'] : null)) !== [] ? ['vars' => $vars] : []);
     }
 
     /**

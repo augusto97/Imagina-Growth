@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Onsite\Http;
 
+use App\Domain\Onsite\Actions\CreateWidget;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Preview\WidgetBundles;
 use App\Domain\Onsite\Preview\WidgetPreview;
+use App\Domain\Onsite\Support\WidgetTemplates;
 use App\Domain\Onsite\Support\WidgetValidator;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +22,9 @@ use Illuminate\Validation\ValidationException;
  * guardar pintado con el paquete del plugin (W1, 0.30.0), como HTML para el `srcdoc` del editor. Valida igual que
  * guardar (422 con el motivo) y no guarda nada. Quien ve el widget puede verlo (viewDashboards). Sin los paquetes en el
  * servidor responde `html: null` con `reason: bundles_missing`.
+ *
+ * GET onsite/templates/{key}/preview (0.34.0, W11): la miniatura real de una plantilla de la galería, el widget que
+ * crearía «Usar» pintado igual (sin guardar nada). El chat de la web no tiene miniatura (`reason: not_available`).
  */
 final class WidgetPreviewController
 {
@@ -41,5 +46,24 @@ final class WidgetPreviewController
             'html' => $preview->html($current->get(), $model, $attributes, max(0, min(9, $request->integer('variant')))),
             'reason' => null,
         ]);
+    }
+
+    public function template(string $key, WidgetPreview $preview, CreateWidget $create, CurrentWorkspace $current): JsonResponse
+    {
+        Gate::authorize('ws.viewDashboards');
+        $kind = WidgetTemplates::kind($key);
+        abort_if($kind === null, 404);
+        if ($kind === 'web_chat') {
+            return response()->json(['html' => null, 'reason' => 'not_available']);
+        }
+        if (! WidgetBundles::available()) {
+            return response()->json(['html' => null, 'reason' => 'bundles_missing']);
+        }
+        $workspace = $current->get();
+
+        return response()->json([
+            'html' => $preview->template($workspace, $kind, $key, $create->build($kind, WidgetTemplates::overrides($key, $workspace))),
+            'reason' => null,
+        ])->header('Cache-Control', 'private, max-age=300');
     }
 }

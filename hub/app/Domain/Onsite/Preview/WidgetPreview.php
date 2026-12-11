@@ -87,6 +87,24 @@ final class WidgetPreview
     }
 
     /**
+     * La miniatura real de una plantilla de la galería (0.34.0, W11): el widget que crearía «Usar» (los mismos valores de
+     * `CreateWidget::build`, con el color del kit de marca) sin guardarlo, pintado igual que el editor.
+     *
+     * @param  array{targeting: array<string, mixed>, design: array<string, mixed>, content: array<string, mixed>, variants: list<array<string, mixed>>, consent_config: array<string, mixed>, coupon_config: array<string, mixed>, quiz: array<string, mixed>|null}  $built
+     */
+    public function template(Workspace $workspace, string $kind, string $name, array $built): string
+    {
+        $quiz = $built['quiz'];
+        unset($built['quiz']);
+        $widget = (new OnsiteWidget)->forceFill(['id' => (string) Str::ulid(), 'workspace_id' => $workspace->id, 'site_id' => null, 'name' => $name, 'kind' => $kind] + $built);
+        if ($kind === 'quiz') {
+            $widget->setRelation('quiz', is_array($quiz) ? (new Quiz)->forceFill($quiz) : null);
+        }
+
+        return $this->html($workspace, $widget, []);
+    }
+
+    /**
      * El borrador como un widget sin guardar: la variante elegida, reglas neutras y el quiz del borrador.
      *
      * @param  array<string, mixed>  $attributes

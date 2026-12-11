@@ -29,6 +29,8 @@ export interface WidgetDesign {
     layout?: 'image_left' | 'image_top' | 'text_only';
     display?: 'popup' | 'embedded';
     image_url?: string | null;
+    /** Estilo de diseño (0.34.0, W11): la forma del cuadro, del botón y de los campos; sin valor es el clásico. */
+    style?: WidgetStyle;
     theme: WidgetTheme;
     /** Chat de la web (0.26.0, chat-web.md §7): tema del panel, forma del botón, foto del agente y separación del borde. */
     mode?: ChatMode;
@@ -37,6 +39,8 @@ export interface WidgetDesign {
     offset_bottom?: number;
     offset_side?: number;
 }
+
+export type WidgetStyle = 'classic' | 'rounded' | 'square' | 'bold';
 
 export type ChatMode = 'light' | 'dark' | 'auto';
 export type ChatLauncher = 'icon' | 'label';
@@ -281,6 +285,14 @@ export interface OnsiteOptions {
     };
     /** 0.30.0: el plugin con el popup nuevo («No, gracias», hoja inferior, aplicar al carrito, «Recíbelo por WhatsApp»). */
     popup_widgets?: {
+        plugin: string;
+        old_sites: { id: string; name: string; plugin_version: string | null }[];
+    };
+    /** 0.34.0 (W11): los estilos de diseño, los tipos que los usan y los que llevan imagen, y los sitios con un plugin anterior al `plugin`. */
+    design_styles?: {
+        styles: WidgetStyle[];
+        kinds: WidgetKind[];
+        image_kinds: WidgetKind[];
         plugin: string;
         old_sites: { id: string; name: string; plugin_version: string | null }[];
     };

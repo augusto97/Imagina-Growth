@@ -75,6 +75,8 @@ export interface Design {
     image_layout?: 'text_only' | 'image_top' | 'image_left';
     /** Solo el quiz: popup o incrustado. */
     display?: 'popup' | 'embedded' | null;
+    /** 0.34.0 (W11): el estilo de diseño como variables CSS fijas del hub (`--r`, `--br`, `--ir`, `--sh`, `--bt`, `--tt`, `--fw`). */
+    vars?: Record<string, string>;
     /** Chat de la web: el color de la marca. */
     color?: string;
     /** Chat de la web (0.26.0): tema del panel, forma del botón, foto del agente (https) y separación del borde en px. */

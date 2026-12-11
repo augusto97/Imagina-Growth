@@ -213,13 +213,35 @@
                     "image_top": "Imagen arriba",
                     "image_left": "Imagen a la izquierda"
                 },
-                "image": "Imagen (URL https)",
-                "imageHelp": "Usa una imagen liviana (menos de 100 KB) para no hacer lenta la tienda.",
+                "image": "Imagen",
+                "imageHelp": "Pega un enlace https o súbela desde tu computador (JPG, PNG o WebP de hasta 5 MB): la dejamos liviana para que la tienda no se ponga lenta.",
                 "colors": {
                     "background": "Fondo",
                     "text": "Texto",
                     "accent": "Botón",
                     "accent_text": "Texto del botón"
+                },
+                "upload": "Subir imagen",
+                "uploading": "Subiendo…",
+                "uploaded": "Imagen lista. Guarda los cambios para usarla en tu tienda.",
+                "imageRemove": "Quitar la imagen",
+                "imageProblem": {
+                    "type": "Sube una imagen JPG, PNG o WebP.",
+                    "size": "La imagen pesa más de 5 MB."
+                },
+                "style": "Estilo",
+                "styleHelp": "La forma del cuadro, del botón y de los campos. Los colores los eliges abajo.",
+                "styleSample": "Quiero",
+                "styles": {
+                    "classic": "Clásico",
+                    "rounded": "Redondeado",
+                    "square": "Recto",
+                    "bold": "Llamativo"
+                },
+                "styleOld": {
+                    "title": "El estilo llega con el plugin {{version}}",
+                    "body_one": "{{sites}} tiene un plugin anterior: ahí el widget se ve con la forma clásica hasta que lo actualices (los colores, la imagen y los textos sí cambian).",
+                    "body_other": "{{sites}} tienen un plugin anterior: ahí el widget se ve con la forma clásica hasta que los actualices (los colores, la imagen y los textos sí cambian)."
                 }
             },
             "webChat": {
@@ -669,7 +691,8 @@
             "use": "Usar esta plantilla",
             "created": "Plantilla lista",
             "createdBody": "Revisa los textos en la vista previa y préndela cuando quieras.",
-            "blank": "O empieza en blanco con un tipo de widget"
+            "blank": "O empieza en blanco con un tipo de widget",
+            "thumbAria": "Así se ve «{{name}}» en tu tienda"
         },
         "templates": {
             "whatsapp_coupon": {

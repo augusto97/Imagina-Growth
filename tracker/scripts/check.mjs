@@ -12,8 +12,10 @@ const limits = {
     // Popup al nivel de Privy (0.30.0, W2–W4): hoja inferior en el celular, imagen al lado, «No, gracias», cuenta
     // regresiva, aplicar el cupón al carrito y «Recíbelo por WhatsApp». Solo cargan cuando un widget de captación aplica
     // y después de la página; el quiz comparte el formulario y la hoja inferior, sin lo demás (lib/popup.ts).
-    'igr-w-capture.js': 8192,
-    'igr-w-wheel.js': 8192,
+    // 0.34.0 (W11): +256 por los estilos de diseño (redondeado, recto, llamativo) en el formulario compartido; las formas
+    // van como variables CSS del hub y el paquete solo las aplica.
+    'igr-w-capture.js': 8448,
+    'igr-w-wheel.js': 8448,
     'igr-w-quiz.js': 7168,
     'igr-w-wa.js': 3072,
     'igr-w-commerce.js': 6656, // 0.34.0 (W8): «Agregar al carrito» en cada tarjeta y «Llévalos juntos» con el total; solo carga donde hay un slot de comercio

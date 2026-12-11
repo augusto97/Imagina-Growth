@@ -194,6 +194,19 @@ it('widgets.json: `theme` con el color de la tienda solo si el negocio tiene col
         ->and($res->json('theme'))->toBe(['accent' => '#7A1F1F', 'accent_text' => '#FFFFFF']);
 });
 
+it('widgets.json: `design.vars` solo con un estilo de diseño, y solo variables CSS (0.34.0, W11)', function () {
+    $id = $this->widgets['popup'];
+    $variants = $this->actingAs($this->owner)->getJson("{$this->api}/onsite/widgets/{$id}")->assertOk()->json('variants');
+    $variants[0]['design']['style'] = 'square';
+    $this->actingAs($this->owner)->patchJson("{$this->api}/onsite/widgets/{$id}", ['variants' => $variants])->assertOk();
+    $popup = collect($this->getJson("/p/{$this->key}/widgets.json?page_type=home")->json('widgets'))->firstWhere('kind', 'popup');
+    expect(contractKeys($popup['design']))->toBe(['accent', 'accent_text', 'bg', 'display', 'image', 'image_layout', 'layout', 'position', 'text', 'vars'])
+        ->and(contractKeys($popup['variants'][0]['design']))->toContain('vars');
+    foreach ($popup['design']['vars'] as $name => $value) {
+        expect($name)->toMatch('/^--[a-z]{1,4}$/')->and($value)->toBeString()->not->toContain(';')->not->toContain('}');
+    }
+});
+
 it('quiz con el contacto opcional: los campos no son obligatorios', function () {
     $id = $this->widgets['quiz'];
     $this->actingAs($this->owner)->patchJson("{$this->api}/onsite/widgets/{$id}", ['variants' => [['content' => ['title' => 'Tu producto ideal', 'cta' => 'Ver', 'fields' => [['key' => 'email', 'type' => 'email', 'required' => true, 'label' => 'Tu correo']], 'contact_optional' => true]]]])->assertOk();

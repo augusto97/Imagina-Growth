@@ -9,3 +9,5 @@ use Illuminate\Support\Facades\Route;
  */
 
 Route::post('onsite/widgets/{widget}/preview', WidgetPreviewController::class);
+// La miniatura real de cada plantilla de la galería (0.34.0, W11).
+Route::get('onsite/templates/{key}/preview', [WidgetPreviewController::class, 'template'])->where('key', '[a-z_]{1,40}')->middleware('throttle:120,1');

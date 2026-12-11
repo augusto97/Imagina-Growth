@@ -7,6 +7,8 @@ import { addVariant, removeVariant } from '../model';
 import type { FieldKey, OnsiteOptions, WaContent, WidgetContent, WidgetDesign, WidgetDraft, WidgetField, WidgetKind, WidgetStep, WidgetTheme } from '../types';
 import { Check, Field, Section } from './fields';
 import { ClaimSection, DeclineField } from './PopupExtras';
+import { ImageField, StylePicker } from './DesignStyle';
+import { usesImage, usesStyle, withStyle } from '../design';
 import { WaButtonEditor } from './WaButtonEditor';
 
 const FIELD_KEYS: FieldKey[] = ['email', 'phone', 'first_name', 'last_name'];
@@ -31,10 +33,14 @@ interface Props {
     hasWhatsapp?: boolean;
     /** El botón de WhatsApp usa el horario y los colores de las opciones (0.30.0, W9). */
     options?: OnsiteOptions;
+    /** 0.34.0 (W11): el widget al que se sube la imagen; sin él, solo el enlace. */
+    widgetId?: string;
+    /** Quien puede cambiar el widget sube imágenes (manageMarketing). */
+    canManage?: boolean;
 }
 
 /** Textos, campos y diseño de cada variante, con las variantes A/B. */
-export function ContentEditor({ kind, draft, variant, onVariant, onChange, hasWhatsapp, options }: Props) {
+export function ContentEditor({ kind, draft, variant, onVariant, onChange, hasWhatsapp, options, widgetId, canManage = false }: Props) {
     const { t } = useTranslation();
     const current = draft.variants[variant] ?? draft.variants[0];
     if (!current) return null;
@@ -209,12 +215,18 @@ export function ContentEditor({ kind, draft, variant, onVariant, onChange, hasWh
                                     </Select>
                                 )}
                             </Field>
-                            <Field label={t('onsite.editor.design.image')} help={t('onsite.editor.design.imageHelp')} className="igr:sm:col-span-2">
-                                {(id) => <Input id={id} type="url" value={current.design.image_url ?? ''} placeholder="https://" onChange={(e) => setDesign({ image_url: e.target.value || null })} />}
-                            </Field>
+                            {usesImage(kind, options) ? <ImageField value={current.design.image_url} onChange={(image_url) => setDesign({ image_url })} widgetId={widgetId} canUpload={canManage} /> : null}
                         </>
                     ) : null}
                 </div>
+                {usesStyle(kind, options) ? (
+                    <StylePicker
+                        design={current.design}
+                        options={options}
+                        siteId={draft.site_id}
+                        onChange={(style) => onChange({ ...draft, variants: draft.variants.map((v, i) => (i === variant ? { ...v, design: withStyle(v.design, style) } : v)) })}
+                    />
+                ) : null}
                 {/* El botón de WhatsApp no usa estos colores: va con el verde de WhatsApp o tu marca (arriba). */}
                 {kind !== 'wa_widget' ? (
                 <div className="igr:grid igr:grid-cols-2 igr:gap-3 igr:sm:grid-cols-4">

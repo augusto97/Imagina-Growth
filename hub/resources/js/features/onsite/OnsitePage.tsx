@@ -22,6 +22,7 @@ import { toast } from '@/stores/toast';
 import { useCreateWidget, useOnsiteOptions, useWidgetActions, useWidgets } from './api';
 import { useAudience } from './audience';
 import { KIND_ICON, KindLabel, StatusBadge } from './labels';
+import { TemplateThumb } from './TemplateThumb';
 import { templatesFor, type TemplateObjective } from './templates';
 import type { WidgetKind, WidgetSummary, WidgetTemplate } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
@@ -182,7 +183,10 @@ function Totals({ widgets, store }: { widgets: WidgetSummary[]; store: boolean }
 
 const OBJECTIVES: ('all' | TemplateObjective)[] = ['all', 'capture', 'exit', 'quiz', 'survey', 'contact', 'announce'];
 
-/** Galería de plantillas por objetivo: una tarjeta por plantilla con lo que logra y «Usar», que la crea en borrador. */
+/**
+ * Galería de plantillas por objetivo: una tarjeta por plantilla con su miniatura real (0.34.0, W11), lo que logra y
+ * «Usar», que la crea en borrador.
+ */
 function Gallery({ canManage }: { canManage: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -237,10 +241,8 @@ function Gallery({ canManage }: { canManage: boolean }) {
                             key={tpl.key}
                             className="igr:flex igr:min-w-0 igr:flex-col igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:transition-[border-color,box-shadow] igr:hover:border-primary/25 igr:hover:shadow-sm"
                         >
-                            <div className="igr:flex igr:items-start igr:gap-3">
-                                <span className="igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-brand-soft igr:text-brand-soft-foreground">
-                                    <Icon className="igr:size-4.5" aria-hidden />
-                                </span>
+                            <TemplateThumb templateKey={tpl.key} name={t(`onsite.templates.${tpl.key}.name`)} icon={Icon} />
+                            <div className="igr:mt-3 igr:flex igr:items-start igr:gap-3">
                                 <div className="igr:min-w-0 igr:flex-1">
                                     <h3 className="igr:text-[14px] igr:font-semibold igr:leading-snug">{t(`onsite.templates.${tpl.key}.name`)}</h3>
                                     <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t(`onsite.gallery.objectives.${tpl.objective}`)}</p>
