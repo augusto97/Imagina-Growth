@@ -98,6 +98,8 @@ export function useCampaignActions(ws: string, id: string) {
         update: useMutation({ mutationFn: (data: CampaignPatch) => api.patch<CampaignDetail>(one(ws, id), data), onSuccess: refresh }),
         review: useMutation({ mutationFn: () => api.post<ReviewResponse>(`${one(ws, id)}/review`), onSuccess: (r) => refresh(r.campaign) }),
         schedule: useMutation({ mutationFn: () => api.post<CampaignDetail>(`${one(ws, id)}/schedule`), onSuccess: refresh }),
+        /** M5: queda esperando a que Meta apruebe la plantilla y se programa sola. */
+        waitForMeta: useMutation({ mutationFn: () => api.post<CampaignDetail>(`${one(ws, id)}/wait-for-meta`), onSuccess: refresh }),
         pause: useMutation({ mutationFn: () => api.post<CampaignDetail>(`${one(ws, id)}/pause`), onSuccess: refresh }),
         resume: useMutation({ mutationFn: () => api.post<CampaignDetail>(`${one(ws, id)}/resume`), onSuccess: refresh }),
         cancel: useMutation({ mutationFn: () => api.post<CampaignDetail>(`${one(ws, id)}/cancel`), onSuccess: refresh }),

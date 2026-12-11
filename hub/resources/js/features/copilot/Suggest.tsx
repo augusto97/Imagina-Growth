@@ -1,14 +1,14 @@
-import { Copy, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { AiBadge } from './AiBadge';
-import { useSuggestSubjects, useSuggestVariants, useSuggestWhatsapp } from './api';
+import { useSuggestSubjects, useSuggestVariants } from './api';
 import { copilotError } from './CopilotDialog';
 
 /** Botones «Sugerir» del redactor (inteligencia.md §6.5) para los editores de plantillas. */
@@ -132,64 +132,6 @@ export function SuggestVariantsButton({ text, kind, onPick }: { text: string; ki
                                 </li>
                             ))}
                         </ul>
-                    ) : null}
-                </div>
-            )}
-        </SuggestShell>
-    );
-}
-
-/** Texto para una plantilla nueva de WhatsApp que se envía a aprobación de Meta. */
-export function SuggestWhatsappButton() {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const suggest = useSuggestWhatsapp(workspace.id);
-    const [goal, setGoal] = useState('');
-    const [offer, setOffer] = useState('');
-    const [category, setCategory] = useState<'marketing' | 'utility'>('marketing');
-    const [copied, setCopied] = useState(false);
-
-    return (
-        <SuggestShell label={t('copilot.suggest.whatsapp')} title={t('copilot.suggest.whatsappTitle')} description={t('copilot.suggest.whatsappHelp')}>
-            {() => (
-                <div className="igr:space-y-3">
-                    <BriefFields goal={goal} offer={offer} setGoal={setGoal} setOffer={setOffer} idPrefix="sg-wa" />
-                    <div>
-                        <Label htmlFor="sg-wa-cat">{t('copilot.suggest.category')}</Label>
-                        <Select id="sg-wa-cat" value={category} onChange={(e) => setCategory(e.target.value === 'utility' ? 'utility' : 'marketing')}>
-                            <option value="marketing">{t('copilot.suggest.categories.marketing')}</option>
-                            <option value="utility">{t('copilot.suggest.categories.utility')}</option>
-                        </Select>
-                    </div>
-                    <Button type="button" size="sm" loading={suggest.isPending} disabled={goal.trim().length < 3} onClick={() => suggest.mutate({ goal, offer: offer || null, category })}>
-                        <Sparkles />
-                        {t('copilot.suggest.generate')}
-                    </Button>
-                    <FieldError message={suggest.isError ? copilotError(suggest.error, t('copilot.errors.generic')) : undefined} />
-                    {suggest.data ? (
-                        <div className="igr:space-y-2">
-                            <div className="igr:flex igr:items-center igr:justify-between">
-                                <AiBadge />
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => {
-                                        void navigator.clipboard.writeText(suggest.data.body).then(() => setCopied(true));
-                                    }}
-                                >
-                                    <Copy />
-                                    {copied ? t('copilot.suggest.copied') : t('copilot.suggest.copy')}
-                                </Button>
-                            </div>
-                            <Textarea readOnly rows={5} value={suggest.data.body} aria-label={t('copilot.suggest.whatsappBody')} />
-                            <ul className="igr:text-xs igr:text-muted-foreground">
-                                {suggest.data.variables.map((v) => (
-                                    <li key={v.index}>{t('copilot.suggest.variable', { n: v.index, meaning: v.meaning, example: v.example })}</li>
-                                ))}
-                            </ul>
-                            {suggest.data.problems.length > 0 ? <FieldError message={suggest.data.problems.join(' ')} /> : <p className="igr:text-xs igr:text-success">{t('copilot.suggest.rulesOk')}</p>}
-                        </div>
                     ) : null}
                 </div>
             )}

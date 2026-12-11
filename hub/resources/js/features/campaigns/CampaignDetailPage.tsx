@@ -179,7 +179,7 @@ function Overview({ campaign, report }: { campaign: CampaignDetail; report: Camp
     const locale = workspace.locale;
     const d = report.delivery;
     const recipients = report.recipients.total - report.recipients.holdout;
-    const notStarted = campaign.status === 'draft' || (campaign.status === 'scheduled' && report.recipients.total === 0);
+    const notStarted = campaign.status === 'draft' || campaign.status === 'awaiting_meta' || (campaign.status === 'scheduled' && report.recipients.total === 0);
 
     if (notStarted) {
         return (
@@ -187,12 +187,14 @@ function Overview({ campaign, report }: { campaign: CampaignDetail; report: Camp
                 <CardHeader>
                     <CardTitle>{t('campaigns.detail.notStarted')}</CardTitle>
                     <CardDescription>
-                        {campaign.status === 'draft'
-                            ? t('campaigns.detail.draftHelp')
-                            : t('campaigns.detail.scheduledHelp', {
-                                  count: campaign.compliance_check?.will_send ?? 0,
-                                  when: formatDateTime(campaign.send_at, locale, workspace.timezone),
-                              })}
+                        {campaign.status === 'awaiting_meta'
+                            ? t('campaigns.waCompose.awaitingHelp')
+                            : campaign.status === 'draft'
+                              ? t('campaigns.detail.draftHelp')
+                              : t('campaigns.detail.scheduledHelp', {
+                                    count: campaign.compliance_check?.will_send ?? 0,
+                                    when: formatDateTime(campaign.send_at, locale, workspace.timezone),
+                                })}
                     </CardDescription>
                 </CardHeader>
             </Card>

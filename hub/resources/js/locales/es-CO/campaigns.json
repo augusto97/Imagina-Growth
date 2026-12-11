@@ -50,7 +50,8 @@
             "sending": "Enviando",
             "sent": "Enviada",
             "paused": "Pausada",
-            "cancelled": "Cancelada"
+            "cancelled": "Cancelada",
+            "awaiting_meta": "Esperando a Meta"
         },
         "channel": {
             "email": "Correo",
@@ -377,6 +378,30 @@
             "reconnect": "Volver a conectar WhatsApp",
             "noChannelLine": "Sin canal para enviarla",
             "everyone": "Todos tus contactos que aceptaron recibir mensajes"
+        },
+        "waCompose": {
+            "modeLabel": "Mensaje de WhatsApp",
+            "modeApproved": "Usar uno aprobado",
+            "modeWrite": "Escribir uno nuevo",
+            "noApproved": "Aún no tienes mensajes de WhatsApp aprobados por Meta. Escribe uno nuevo aquí mismo y envíalo a Meta.",
+            "templateName": "WhatsApp · {{name}}",
+            "intro": "Escribe el mensaje y envíalo a Meta. Meta suele aprobarlo en minutos y puede tardar hasta 24 horas.",
+            "pendingHint": "Mientras Meta lo revisa, termina la campaña: en «Revisar» elige «Programar cuando Meta la apruebe» y saldrá sola.",
+            "save": "Guardar mensaje",
+            "saved": "Mensaje guardado",
+            "send": "Enviar a Meta",
+            "resend": "Enviar de nuevo a Meta",
+            "test": "Enviarme una prueba",
+            "waitTitle": "Solo falta que Meta apruebe el mensaje",
+            "waitHelp": "Puedes dejarla lista: la campaña se programa sola en cuanto Meta lo apruebe. Si Meta lo rechaza, vuelve a borrador con el motivo y te avisamos.",
+            "waitButton": "Programar cuando Meta la apruebe",
+            "waitingToast": "Lista: se programa sola cuando Meta apruebe el mensaje",
+            "awaitingTitle": "Esperando a que Meta apruebe el mensaje",
+            "awaitingHelp": "La campaña se programa sola cuando Meta apruebe el mensaje. Si Meta lo rechaza, vuelve a borrador con el motivo y te avisamos.",
+            "awaitingSince": "Desde el {{when}}. Se programa sola cuando Meta apruebe el mensaje; si lo rechaza, vuelve a borrador con el motivo.",
+            "stopWaiting": "Dejar de esperar",
+            "rejectedTitle": "Meta no aprobó el mensaje «{{name}}»",
+            "fix": "Corregir el mensaje"
         }
     }
 }

@@ -19,6 +19,7 @@ Route::post('campaigns/{campaign}/duplicate', [CampaignController::class, 'dupli
 Route::post('campaigns/{campaign}/audience-count', [CampaignController::class, 'audienceCount']);
 Route::post('campaigns/{campaign}/review', [CampaignController::class, 'review']);
 Route::post('campaigns/{campaign}/schedule', [CampaignController::class, 'schedule']);
+Route::post('campaigns/{campaign}/wait-for-meta', [CampaignController::class, 'waitForMeta']);
 Route::post('campaigns/{campaign}/pause', [CampaignController::class, 'pause']);
 Route::post('campaigns/{campaign}/resume', [CampaignController::class, 'resume']);
 Route::post('campaigns/{campaign}/cancel', [CampaignController::class, 'cancel']);

@@ -1,11 +1,12 @@
-import { Eye, Mail, MessageCircle, MessageSquareText, Save, Send } from 'lucide-react';
+import { ArrowLeft, Eye, Mail, MessageCircle, MessageSquareText, Save, Send } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useBlocker, useParams } from 'react-router';
+import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,7 +18,7 @@ import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { useBusiness } from '@/features/contacts/business';
 import { errorMessage } from '@/features/contacts/errors';
-import { SuggestSubjectButton, SuggestVariantsButton, SuggestWhatsappButton } from '@/features/copilot/Suggest';
+import { SuggestSubjectButton, SuggestVariantsButton } from '@/features/copilot/Suggest';
 import {
     CATEGORIES,
     type PreviewResult,
@@ -25,6 +26,7 @@ import {
     type TemplateDetail,
     type TemplateInput,
     type TestSendResult,
+    type WaCompose,
     type WaVariables,
     usePreviewDraft,
     useTemplate,
@@ -33,8 +35,14 @@ import {
     useWaSources,
 } from './api';
 import { insertAt, liveChecks, missingWaSlots, waBodyOf } from './content';
+import { safeReturn } from './returnTo';
 import { UnofficialWaNote } from './UnofficialWaNote';
-import { WaProposalPreview, WaStatusCallout } from './WaStatus';
+import { notifyOwnSubmission, WaStatusCallout, WaStatusText } from './WaStatus';
+import { useSubmitWhatsApp } from './wa/api';
+import { EMPTY_COMPOSE, WaComposer } from './wa/WaComposer';
+import { WaMappingEditor } from './wa/WaMapping';
+import { WaRejection } from './wa/WaRejection';
+import { WaTestDialog } from './wa/WaTestDialog';
 import { ChecksList } from './editor/ChecksList';
 import type { EmailCanvasHandle, EmailOutput } from './editor/EmailCanvas';
 import { PreviewContactPicker, PreviewView } from './editor/PreviewPanel';
@@ -58,7 +66,11 @@ interface Draft {
     editor_state: string | null;
     wa_template_id: string | null;
     variables: WaVariables;
+    wa_compose: WaCompose;
 }
+
+/** WhatsApp: escribir el mensaje (y enviarlo a Meta desde aquí) o usar una plantilla que ya está aprobada en Meta. */
+type WaMode = 'write' | 'approved';
 
 function toDraft(t: TemplateDetail): Draft {
     return {
@@ -73,17 +85,23 @@ function toDraft(t: TemplateDetail): Draft {
         editor_state: t.editor_state,
         wa_template_id: t.wa_template_id,
         variables: Array.isArray(t.variables) ? {} : t.variables,
+        wa_compose: t.wa_compose ?? EMPTY_COMPOSE,
     };
 }
 
-function toInput(d: Draft, channel: TemplateDetail['channel']): TemplateInput {
+function toInput(d: Draft, channel: TemplateDetail['channel'], waMode: WaMode): TemplateInput {
     const common = { name: d.name, category: d.category };
     if (channel === 'email') return { ...common, subject: d.subject, preheader: d.preheader, body_mjml: d.body_mjml, body_html: d.body_html, editor_state: d.editor_state };
     if (channel === 'sms') return { ...common, body_text: d.body_text, sms_allow_multipart: d.sms_allow_multipart };
-    return { ...common, wa_template_id: d.wa_template_id, variables: d.variables };
+    if (waMode === 'approved') return { ...common, body_text: null, wa_template_id: d.wa_template_id, variables: d.variables };
+    return { ...common, body_text: d.body_text, wa_compose: d.wa_compose, wa_template_id: d.wa_template_id, variables: d.variables };
 }
 
-/** Editor de una plantilla: correo (arrastrar y soltar), SMS o WhatsApp (mapeo de variables). */
+function initialWaMode(t: TemplateDetail): WaMode {
+    return t.wa_template_id !== null && (t.body_text ?? '').trim() === '' ? 'approved' : 'write';
+}
+
+/** Editor de una plantilla: correo (arrastrar y soltar), SMS o WhatsApp (el mensaje con su burbuja y el envío a Meta). */
 export function TemplateEditorPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -123,17 +141,28 @@ export function TemplateEditorPage() {
 function Editor({ template }: { template: TemplateDetail }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const navigate = useNavigate();
+    const [params] = useSearchParams();
+    const back = safeReturn(params.get('volver'));
     const canEdit = useCan('manageMarketing') && template.status !== 'archived';
     const update = useUpdateTemplate(workspace.id, template.id);
+    const submitWa = useSubmitWhatsApp(workspace.id);
     const [draft, setDraft] = useState<Draft>(() => toDraft(template));
     const [saved, setSaved] = useState<Draft>(() => toDraft(template));
     const [serverChecks, setServerChecks] = useState(template.checks);
     const [previewOpen, setPreviewOpen] = useState(false);
     const [testOpen, setTestOpen] = useState(false);
+    const [leaveTo, setLeaveTo] = useState<string | null>(null);
+    const [categoryWarning, setCategoryWarning] = useState<string | null>(null);
+    const isWa = template.channel === 'whatsapp';
+    const [waMode, setWaMode] = useState<WaMode>(() => initialWaMode(template));
     const canvas = useRef<EmailCanvasHandle>(null);
     const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
     const set = useCallback((patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch })), []);
     const Icon = CHANNEL_ICON[template.channel];
+    const numbers = template.wa_numbers ?? { official: false, text_only: false };
+    const connected = workspace.connections?.channels.includes('whatsapp') ?? false;
+    const metaPending = template.wa_status === 'PENDING' || template.wa_status === 'IN_APPEAL';
 
     const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
     useEffect(() => {
@@ -143,10 +172,15 @@ function Editor({ template }: { template: TemplateDetail }) {
         window.addEventListener('beforeunload', onBeforeUnload);
         return () => window.removeEventListener('beforeunload', onBeforeUnload);
     }, [dirty]);
+    // Volver a donde vino (`?volver=`) cuando ya no hay cambios sin guardar: el bloqueo de salida no lo detiene.
+    useEffect(() => {
+        if (leaveTo !== null && !dirty) void navigate(leaveTo);
+    }, [leaveTo, dirty, navigate]);
 
-    const waSources = useWaSources(workspace.id, template.channel === 'whatsapp');
+    const waSources = useWaSources(workspace.id, isWa && waMode === 'approved');
     const live = useMemo(() => {
         if (template.channel === 'whatsapp') {
+            if (waMode === 'write') return [];
             const source = waSources.data?.find((s) => s.id === draft.wa_template_id);
             if (!source) return [{ level: 'error' as const, code: 'wa_template_missing', message: '' }];
             return missingWaSlots(source.slots, draft.variables).length > 0 ? [{ level: 'error' as const, code: 'wa_variables_missing', message: '' }] : [];
@@ -162,6 +196,7 @@ function Editor({ template }: { template: TemplateDetail }) {
         });
     }, [
         template.channel,
+        waMode,
         waSources.data,
         draft.wa_template_id,
         draft.variables,
@@ -175,40 +210,102 @@ function Editor({ template }: { template: TemplateDetail }) {
         draft.body_mjml,
     ]);
 
-    const save = (status?: 'draft' | 'ready') => {
+    const apply = (result: TemplateDetail) => {
+        const next = toDraft(result);
+        setDraft(next);
+        setSaved(next);
+        setServerChecks(result.checks);
+    };
+
+    const persist = async (status?: 'draft' | 'ready'): Promise<TemplateDetail> => {
         let current = draft;
         if (template.channel === 'email') {
             const out = canvas.current?.output();
             if (out) current = { ...draft, body_mjml: out.mjml, body_html: out.html, editor_state: out.state };
         }
-        update.mutate(
-            { ...toInput(current, template.channel), ...(status ? { status } : {}) },
-            {
-                onSuccess: (result) => {
-                    const next = toDraft(result);
-                    setDraft(next);
-                    setSaved(next);
-                    setServerChecks(result.checks);
-                    toast.success(status === 'ready' ? t('templates.editor.markedReady') : t('templates.editor.saved'));
-                },
-                onError: (error) => toast.error(errorMessage(error, t)),
+        const result = await update.mutateAsync({ ...toInput(current, template.channel, waMode), ...(status ? { status } : {}) });
+        apply(result);
+        return result;
+    };
+
+    const save = (status?: 'draft' | 'ready', leave = true) => {
+        persist(status).then(
+            () => {
+                toast.success(status === 'ready' ? t('templates.editor.markedReady') : t('templates.editor.saved'));
+                if (leave && back) setLeaveTo(back);
             },
+            (error: unknown) => toast.error(errorMessage(error, t)),
         );
+    };
+
+    /** «Enviar a Meta» (o, con solo WhatsApp no oficial, dejarla lista): guarda primero si hay cambios. */
+    const sendToMeta = async (acknowledge = false) => {
+        try {
+            if (dirty) await persist();
+            const res = await submitWa.mutateAsync({ id: template.id, acknowledge });
+            apply(res);
+            notifyOwnSubmission(t, res.whatsapp_submission);
+            if (back && res.whatsapp_submission.status !== 'failed') setLeaveTo(back);
+        } catch (error) {
+            if (isApiError(error) && error.fieldErrors.category) {
+                setCategoryWarning(error.fieldErrors.category);
+                return;
+            }
+            toast.error(errorMessage(error, t));
+        }
     };
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
                 e.preventDefault();
-                if (canEdit && !update.isPending) save();
+                if (canEdit && !update.isPending) save(undefined, false);
             }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     });
 
-    const fieldErrors = isApiError(update.error) ? update.error.fieldErrors : {};
+    const fieldErrors = isApiError(update.error) ? update.error.fieldErrors : isApiError(submitWa.error) ? submitWa.error.fieldErrors : {};
     const status = update.data?.status ?? template.status;
+    const busy = update.isPending || submitWa.isPending;
+
+    const waTop = isWa ? (
+        <div className="igr:space-y-3">
+            {template.wa_status === 'REJECTED' ? (
+                <WaRejection template={template} bodyText={draft.body_text} category={draft.category} canEdit={canEdit && waMode === 'write'} onFix={(text) => set({ body_text: text })} />
+            ) : numbers.text_only ? (
+                <Callout tone="info" title={t('templates.wa.editor.textOnlyTitle')}>
+                    {t('templates.wa.editor.textOnlyHelp')}
+                </Callout>
+            ) : template.wa_template_id !== null || waMode === 'write' ? (
+                <WaStatusCallout template={template} hideAction />
+            ) : null}
+            {!numbers.text_only ? <UnofficialWaNote /> : null}
+            {canEdit && waMode === 'write' && template.wa_template_id === null && !numbers.text_only ? (
+                <p className="igr:text-support igr:text-muted-foreground">
+                    {t('templates.wa.editor.haveApproved')}{' '}
+                    <button type="button" className="igr:font-medium igr:text-primary igr:underline-offset-4 hover:igr:underline" onClick={() => setWaMode('approved')}>
+                        {t('templates.wa.editor.useApproved')}
+                    </button>
+                </p>
+            ) : null}
+            {canEdit && waMode === 'approved' ? (
+                <p className="igr:text-support igr:text-muted-foreground">
+                    <button
+                        type="button"
+                        className="igr:font-medium igr:text-primary igr:underline-offset-4 hover:igr:underline"
+                        onClick={() => {
+                            setWaMode('write');
+                            set({ wa_template_id: null, variables: {} });
+                        }}
+                    >
+                        {t('templates.wa.editor.writeNew')}
+                    </button>
+                </p>
+            ) : null}
+        </div>
+    ) : null;
 
     return (
         <div className="igr:space-y-4">
@@ -245,21 +342,36 @@ function Editor({ template }: { template: TemplateDetail }) {
                                     </option>
                                 ))}
                             </Select>
-                            <Badge variant={status === 'ready' ? 'success' : status === 'archived' ? 'outline' : 'secondary'}>{t(`templates.statuses.${status}`)}</Badge>
+                            {/* WhatsApp tiene un solo estado: el de Meta (o «lista para usar» sin número oficial). */}
+                            {isWa ? (
+                                <WaStatusText template={template} connected={connected} textOnly={numbers.text_only} />
+                            ) : (
+                                <Badge variant={status === 'ready' ? 'success' : status === 'archived' ? 'outline' : 'secondary'}>{t(`templates.statuses.${status}`)}</Badge>
+                            )}
                             {template.library_key && <Badge variant="outline">{t('templates.fromLibrary')}</Badge>}
                             {dirty && <span className="igr:text-warning">{t('templates.editor.unsaved')}</span>}
                         </div>
                     </div>
                 </div>
                 <div className="igr:flex igr:flex-wrap igr:gap-2">
-                    <Button type="button" variant="outline" onClick={() => setPreviewOpen(true)}>
-                        <Eye className="igr:size-4" />
-                        {t('templates.preview.open')}
-                    </Button>
-                    {template.channel === 'email' && canEdit ? (
+                    {back ? (
+                        <Button asChild variant="ghost">
+                            <Link to={back}>
+                                <ArrowLeft className="igr:size-4" />
+                                {t('templates.wa.editor.back')}
+                            </Link>
+                        </Button>
+                    ) : null}
+                    {!(isWa && waMode === 'write') ? (
+                        <Button type="button" variant="outline" onClick={() => setPreviewOpen(true)}>
+                            <Eye className="igr:size-4" />
+                            {t('templates.preview.open')}
+                        </Button>
+                    ) : null}
+                    {(template.channel === 'email' || isWa) && canEdit ? (
                         <Button type="button" variant="outline" onClick={() => setTestOpen(true)}>
                             <Send className="igr:size-4" />
-                            {t('templates.testSend.open')}
+                            {isWa ? t('templates.wa.editor.testMe') : t('templates.testSend.open')}
                         </Button>
                     ) : null}
                     {canEdit && (
@@ -268,18 +380,30 @@ function Editor({ template }: { template: TemplateDetail }) {
                                 type="button"
                                 variant="outline"
                                 onClick={() => save()}
-                                loading={update.isPending}
-                                disabled={!dirty && status !== 'archived'}
+                                loading={update.isPending && !submitWa.isPending}
+                                disabled={(!dirty && status !== 'archived') || busy}
                                 title={t('templates.editor.saveShortcut')}
                             >
                                 <Save className="igr:size-4" />
                                 {t('common.save')}
                             </Button>
-                            {status !== 'ready' && (
+                            {!isWa && status !== 'ready' && (
                                 <Button type="button" onClick={() => save('ready')} loading={update.isPending}>
                                     {t('templates.editor.markReady')}
                                 </Button>
                             )}
+                            {isWa && waMode === 'write' && (numbers.official || numbers.text_only) ? (
+                                <Button
+                                    type="button"
+                                    onClick={() => void sendToMeta()}
+                                    loading={submitWa.isPending}
+                                    disabled={busy || draft.body_text.trim() === '' || (numbers.official && !numbers.text_only && metaPending)}
+                                    title={metaPending ? t('templates.wa.editor.pendingTitle') : undefined}
+                                >
+                                    <Send className="igr:size-4" />
+                                    {numbers.text_only ? t('templates.wa.editor.saveReady') : t('templates.wa.editor.submit')}
+                                </Button>
+                            ) : null}
                         </>
                     )}
                 </div>
@@ -298,21 +422,54 @@ function Editor({ template }: { template: TemplateDetail }) {
                     onChange={set}
                 />
             )}
-            {template.channel === 'whatsapp' ? <WaStatusCallout template={template} /> : null}
-            {template.channel === 'whatsapp' ? <UnofficialWaNote /> : null}
-            {template.channel === 'whatsapp' && template.wa_template_id === null && template.library_key?.startsWith('wa_') ? <WaProposalPreview libraryKey={template.library_key} /> : null}
-            {template.channel === 'whatsapp' && <WhatsAppEditor draft={draft} set={set} canEdit={canEdit} />}
+            {isWa && waMode === 'write' ? (
+                <WaComposer value={{ body_text: draft.body_text, category: draft.category, wa_compose: draft.wa_compose }} onChange={set} disabled={!canEdit} errors={fieldErrors} top={waTop} />
+            ) : null}
+            {isWa && waMode === 'approved' ? (
+                <>
+                    {waTop}
+                    <WaMappingEditor value={draft} onChange={set} canEdit={canEdit} />
+                </>
+            ) : null}
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>{t('templates.checks.title')}</CardTitle>
-                    <CardDescription>{dirty ? t('templates.checks.liveHelp') : t('templates.checks.help')}</CardDescription>
-                </CardHeader>
-                <CardContent>{dirty ? <ChecksList checks={live} live /> : <ChecksList checks={serverChecks} />}</CardContent>
-            </Card>
+            {!(isWa && waMode === 'write' && dirty) ? (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t('templates.checks.title')}</CardTitle>
+                        <CardDescription>{dirty ? t('templates.checks.liveHelp') : t('templates.checks.help')}</CardDescription>
+                    </CardHeader>
+                    <CardContent>{dirty ? <ChecksList checks={live} live /> : <ChecksList checks={serverChecks} />}</CardContent>
+                </Card>
+            ) : null}
 
-            <PreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} channel={template.channel} draft={draft} canvas={canvas} />
+            {!(isWa && waMode === 'write') ? <PreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} channel={template.channel} draft={draft} canvas={canvas} /> : null}
             {template.channel === 'email' ? <TestSendDialog open={testOpen} onOpenChange={setTestOpen} draft={draft} canvas={canvas} /> : null}
+            {isWa ? <WaTestDialog templateId={template.id} open={testOpen} onOpenChange={setTestOpen} {...(dirty ? { beforeSend: () => persist() } : {})} /> : null}
+
+            <ConfirmDialog
+                open={categoryWarning !== null}
+                onOpenChange={(open) => !open && setCategoryWarning(null)}
+                title={t('templates.wa.editor.categoryTitle')}
+                description={categoryWarning}
+                confirmLabel={t('templates.wa.editor.sendAnyway')}
+                loading={submitWa.isPending}
+                onConfirm={() => {
+                    setCategoryWarning(null);
+                    void sendToMeta(true);
+                }}
+            >
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                        set({ category: 'marketing' });
+                        setCategoryWarning(null);
+                    }}
+                >
+                    {t('templates.wa.editor.makeMarketing')}
+                </Button>
+            </ConfirmDialog>
 
             <Dialog open={blocker.state === 'blocked'} onOpenChange={(open) => !open && blocker.reset?.()}>
                 <DialogContent>
@@ -490,148 +647,6 @@ function EmailEditor({ draft, set, canEdit, canvas, errors }: EditorProps & { ca
 }
 
 
-function WhatsAppEditor({ draft, set, canEdit }: EditorProps) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const sources = useWaSources(workspace.id);
-    const source = sources.data?.find((s) => s.id === draft.wa_template_id);
-    const missing = source ? missingWaSlots(source.slots, draft.variables) : [];
-    const setVar = (part: 'header' | 'body' | 'buttons', key: string, value: string) =>
-        set({ variables: { ...draft.variables, [part]: { ...(draft.variables[part] ?? {}), [key]: value } } });
-
-    return (
-        <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_360px]">
-            <Card>
-                <CardHeader>
-                    <CardTitle>{t('templates.wa.title')}</CardTitle>
-                    <CardDescription>{t('templates.wa.help')}</CardDescription>
-                </CardHeader>
-                <CardContent className="igr:space-y-4">
-                    {canEdit ? (
-                        <div className="igr:flex igr:justify-end">
-                            <SuggestWhatsappButton />
-                        </div>
-                    ) : null}
-                    {sources.isPending ? (
-                        <Skeleton className="igr:h-9" />
-                    ) : (sources.data ?? []).length === 0 ? (
-                        <EmptyState icon={MessageCircle} title={t('templates.wa.noneTitle')} description={t('templates.wa.noneHelp')} />
-                    ) : (
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor="tpl-wa-source">{t('templates.wa.source')}</Label>
-                            <Select
-                                id="tpl-wa-source"
-                                value={draft.wa_template_id ?? ''}
-                                disabled={!canEdit}
-                                onChange={(e) => set({ wa_template_id: e.target.value || null, variables: {} })}
-                            >
-                                <option value="">{t('templates.wa.choose')}</option>
-                                {(sources.data ?? []).map((s) => (
-                                    <option key={s.id} value={s.id}>
-                                        {s.name} · {s.language} · {t(`templates.wa.status.${s.status}`, { defaultValue: s.status })}
-                                    </option>
-                                ))}
-                            </Select>
-                        </div>
-                    )}
-                    {source && (
-                        <div className="igr:space-y-3">
-                            {source.slots.header_media && (
-                                <MappingRow
-                                    label={t('templates.wa.headerMedia', { kind: t(`templates.wa.media.${source.slots.header_media}`) })}
-                                    value={draft.variables.header_media ?? ''}
-                                    onChange={(v) => set({ variables: { ...draft.variables, header_media: v } })}
-                                    disabled={!canEdit}
-                                    missing={missing.includes('header_media')}
-                                />
-                            )}
-                            {source.slots.header.map((k) => (
-                                <MappingRow
-                                    key={`h${k}`}
-                                    label={t('templates.wa.headerParam', { key: k })}
-                                    value={draft.variables.header?.[k] ?? ''}
-                                    onChange={(v) => setVar('header', k, v)}
-                                    disabled={!canEdit}
-                                    missing={missing.includes(`header.${k}`)}
-                                />
-                            ))}
-                            {source.slots.body.map((k) => (
-                                <MappingRow
-                                    key={`b${k}`}
-                                    label={t('templates.wa.bodyParam', { key: k })}
-                                    value={draft.variables.body?.[k] ?? ''}
-                                    onChange={(v) => setVar('body', k, v)}
-                                    disabled={!canEdit}
-                                    missing={missing.includes(`body.${k}`)}
-                                />
-                            ))}
-                            {source.slots.buttons.map((b) =>
-                                b.needs_value || b.type === 'quick_reply' ? (
-                                    <MappingRow
-                                        key={`btn${b.index}`}
-                                        label={t(
-                                            b.type === 'quick_reply' ? 'templates.wa.buttonPayload' : b.type === 'copy_code' ? 'templates.wa.buttonCode' : 'templates.wa.buttonUrl',
-                                            { text: b.text },
-                                        )}
-                                        value={draft.variables.buttons?.[String(b.index)] ?? ''}
-                                        onChange={(v) => setVar('buttons', String(b.index), v)}
-                                        disabled={!canEdit}
-                                        missing={missing.includes(`buttons.${b.index}`)}
-                                    />
-                                ) : null,
-                            )}
-                            {source.slots.header.length + source.slots.body.length + source.slots.buttons.length === 0 && !source.slots.header_media && (
-                                <p className="igr:text-[13px] igr:text-muted-foreground">{t('templates.wa.noParams')}</p>
-                            )}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-            {source && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t('templates.wa.approvedText')}</CardTitle>
-                        <CardDescription>{t('templates.wa.approvedHelp')}</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="igr:whitespace-pre-wrap igr:rounded-md igr:bg-muted/50 igr:p-3 igr:text-[13px]">{waBodyOf(source)?.body}</p>
-                    </CardContent>
-                </Card>
-            )}
-        </div>
-    );
-}
-
-function MappingRow({ label, value, onChange, disabled, missing }: { label: string; value: string; onChange: (v: string) => void; disabled: boolean; missing: boolean }) {
-    const { t } = useTranslation();
-    const id = `wa-${label.replace(/\W+/g, '-')}`;
-    return (
-        <div className="igr:space-y-1.5">
-            <Label htmlFor={id}>{label}</Label>
-            <div className="igr:flex igr:gap-2">
-                <Input
-                    id={id}
-                    value={value}
-                    onChange={(e) => onChange(e.target.value)}
-                    disabled={disabled}
-                    placeholder={t('templates.wa.placeholder')}
-                    aria-invalid={missing ? true : undefined}
-                />
-                <VariablePicker
-                    size="icon"
-                    disabled={disabled}
-                    onPick={(expr) => {
-                        const el = fieldById(id);
-                        const r = insertAt(value, el?.selectionStart ?? value.length, el?.selectionEnd ?? value.length, expr);
-                        onChange(r.value);
-                    }}
-                />
-            </div>
-            {missing && <p className="igr:text-xs igr:text-destructive">{t('templates.wa.missing')}</p>}
-        </div>
-    );
-}
-
 function PreviewDialog({
     open,
     onOpenChange,
@@ -663,7 +678,8 @@ function PreviewDialog({
                 subject: draft.subject,
                 preheader: draft.preheader,
                 body_html: out?.html ?? draft.body_html,
-                body_text: draft.body_text,
+                // WhatsApp aquí es siempre una aprobada en Meta con su mapeo (lo escrito se ve en la burbuja del editor).
+                body_text: channel === 'whatsapp' ? '' : draft.body_text,
                 wa_template_id: draft.wa_template_id,
                 variables: draft.variables,
                 contact_id: contact?.id ?? null,

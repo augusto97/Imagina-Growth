@@ -33,6 +33,11 @@ export interface TemplateSummary {
     /** Estado de la revisión de Meta de la plantilla enlazada; null si no está enlazada. */
     wa_status: WaApprovalStatus | null;
     wa_rejected_reason: string | null;
+    /** El rechazo de Meta en palabras y qué cambiar (0.28.0). */
+    wa_rejected_text?: string | null;
+    wa_rejected_advice?: string | null;
+    /** En cuántas automatizaciones y campañas se usa (solo en la lista). */
+    usage?: { flows: number; campaigns: number } | null;
     created_at: string | null;
     updated_at: string | null;
 }
@@ -57,13 +62,29 @@ export interface TemplateDetail extends TemplateSummary {
     editor_state: string | null;
     wa_template_id: string | null;
     variables: WaVariables;
+    /** Pie y botones del WhatsApp escrito en el editor (0.28.0). */
+    wa_compose: WaCompose | null;
+    /** ¿Hay número oficial (se envía a Meta) o solo uno no oficial (el texto sale tal cual)? */
+    wa_numbers: { official: boolean; text_only: boolean } | null;
     checks: TemplateCheck[];
+}
+
+export interface WaButton {
+    type: 'URL' | 'QUICK_REPLY';
+    text: string;
+    url?: string;
+    payload?: string;
+}
+
+export interface WaCompose {
+    footer: string | null;
+    buttons: WaButton[];
 }
 
 export type TemplateInput = Partial<
     Pick<
         TemplateDetail,
-        'name' | 'category' | 'subject' | 'preheader' | 'body_mjml' | 'body_html' | 'body_text' | 'sms_allow_multipart' | 'editor_state' | 'wa_template_id' | 'variables'
+        'name' | 'category' | 'subject' | 'preheader' | 'body_mjml' | 'body_html' | 'body_text' | 'sms_allow_multipart' | 'editor_state' | 'wa_template_id' | 'variables' | 'wa_compose'
     >
 > & { status?: 'draft' | 'ready'; channel?: TemplateChannel };
 
@@ -84,6 +105,8 @@ export interface PreviewResult {
     sms: { encoding: 'GSM-7' | 'UCS-2'; length: number; segments: number } | null;
     checks: TemplateCheck[];
     contact: { id: string; name: string } | null;
+    /** WhatsApp escrito en el editor: pie y botones para la burbuja. */
+    wa_compose?: WaCompose | null;
 }
 
 export interface LibraryEntry {
@@ -160,7 +183,7 @@ export function useTemplates(ws: string, filters: { channel?: TemplateChannel | 
     const qs = params.toString();
     return useQuery({
         queryKey: keys.list(ws, filters),
-        queryFn: ({ signal }) => api.get<{ data: TemplateSummary[]; meta?: { whatsapp_connected: boolean } }>(`${base(ws)}${qs ? `?${qs}` : ''}`, signal),
+        queryFn: ({ signal }) => api.get<{ data: TemplateSummary[]; meta?: { whatsapp_connected: boolean; whatsapp_text_only?: boolean } }>(`${base(ws)}${qs ? `?${qs}` : ''}`, signal),
         placeholderData: keepPreviousData,
     });
 }
@@ -230,7 +253,7 @@ export function usePreviewTemplate(ws: string, id: string) {
 /** Vista previa de lo que hay en el editor, sin guardar. */
 export function usePreviewDraft(ws: string) {
     return useMutation({
-        mutationFn: (draft: TemplateInput & { channel: TemplateChannel; contact_id?: string | null }) => api.post<PreviewResult>(`${base(ws)}/preview`, draft),
+        mutationFn: (draft: TemplateInput & { channel: TemplateChannel; contact_id?: string | null; real?: boolean }) => api.post<PreviewResult>(`${base(ws)}/preview`, draft),
     });
 }
 

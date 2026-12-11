@@ -198,3 +198,29 @@ it('sin IA el copiloto lo dice y el asistente sigue funcionando; permisos y aisl
     $this->actingAs($other)->getJson("/api/w/{$ws2->publicId()}/copilot/drafts/{$id}")->assertNotFound();
     expect($this->actingAs($other)->getJson("/api/w/{$ws2->publicId()}/copilot/drafts")->json('data'))->toBe([]);
 });
+
+it('sin ninguna aprobada, el copiloto propone un WhatsApp nuevo que queda como borrador para enviar a Meta (M5)', function () {
+    DB::table('wa_templates')->update(['status' => 'PENDING']);
+    $wa = ['template_id' => null, 'intro' => 'Hola {{ contacto.nombre }}, este Black Friday tienes 20% en toda la tienda.'];
+    // Una cifra que no está en el pedido se pide corregir una vez.
+    FakeAiGateway::install()
+        ->replyJson(copilotProposal($this, ['channels' => [0 => ['template_id' => null, 'intro' => 'Hola, hoy 35% en toda la tienda.']]]))
+        ->replyJson(copilotProposal($this, ['channels' => [0 => $wa]]));
+    $res = $this->actingAs($this->owner)->postJson(copilotApi($this, '/campaigns'), ['prompt' => 'Campaña de Black Friday para VIP con 20%'])->assertCreated();
+    $p = $res->json('proposal');
+    expect(array_column($p['channels'], 'channel'))->toBe(['whatsapp', 'email'])
+        ->and($p['channels'][0]['template']['mode'])->toBe('whatsapp_new')
+        ->and($p['channels'][0]['template']['copy']['intro'])->toBe($wa['intro'])
+        ->and(implode(' ', $p['warnings']))->toContain('envíalo a Meta');
+
+    $this->actingAs($this->owner)->postJson(copilotApi($this, '/drafts/'.$res->json('id').'/apply'))->assertOk();
+    $this->inWs(function () use ($wa) {
+        $campaign = Campaign::query()->where('channel', 'whatsapp')->firstOrFail();
+        $template = Template::query()->findOrFail($campaign->template_id);
+        expect($campaign->status)->toBe(Campaign::DRAFT)
+            ->and($template->channel)->toBe('whatsapp')->and($template->status)->toBe('draft')
+            ->and($template->wa_template_id)->toBeNull()->and($template->body_text)->toBe($wa['intro'])
+            ->and($template->wa_compose['footer'] ?? null)->toContain('BAJA');
+    });
+    expect(DB::table('messages')->count())->toBe(0);
+});

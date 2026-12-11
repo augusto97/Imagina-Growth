@@ -12,7 +12,9 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Envío puntual a una audiencia (modulos.md M10, modelo-de-datos.md §5).
  *
- * Estados: draft → scheduled (aprobada) → sending → sent; paused y cancelled.
+ * Estados: draft → scheduled (aprobada) → sending → sent; paused y cancelled. Una de WhatsApp puede quedar en
+ * awaiting_meta (0.28.0): espera que Meta apruebe su plantilla y se programa sola (`ReleaseAwaitingCampaigns`).
+ * `meta_wait`: {since, by} mientras espera; {rejected_at, template, code, message, advice} si volvió a borrador.
  * `audience`: {segments_include[], segments_exclude[], all_contacts, rules_include[], rules_exclude[]}
  * `variants`: [{key: A|B|C|D, template_id, weight}] (A/B); sin variantes usa `template_id`.
  * `ab_config`: {sample_pct, metric: clicks|revenue, wait_hours}.
@@ -32,6 +34,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $send_mode
  * @property array<string, mixed>|null $cost_estimate
  * @property array<string, mixed>|null $compliance_check
+ * @property array<string, mixed>|null $meta_wait
  * @property array<string, mixed>|null $stats
  * @property string|null $created_by
  * @property CarbonInterface|null $started_at
@@ -57,13 +60,16 @@ class Campaign extends Model
 
     public const CANCELLED = 'cancelled';
 
+    /** Espera que Meta apruebe la plantilla de WhatsApp para programarse sola (0.28.0). */
+    public const AWAITING_META = 'awaiting_meta';
+
     public const CHANNELS = ['email', 'whatsapp', 'sms'];
 
     public const SEND_MODES = ['now', 'scheduled', 'contact_timezone', 'best_time'];
 
     protected $fillable = [
         'workspace_id', 'name', 'channel', 'status', 'audience', 'template_id', 'variants', 'ab_config', 'winner_variant',
-        'holdout_pct', 'send_at', 'send_mode', 'cost_estimate', 'compliance_check', 'stats', 'created_by', 'started_at', 'finished_at',
+        'holdout_pct', 'send_at', 'send_mode', 'cost_estimate', 'compliance_check', 'meta_wait', 'stats', 'created_by', 'started_at', 'finished_at',
     ];
 
     protected $attributes = ['status' => self::DRAFT, 'send_mode' => 'now', 'holdout_pct' => 0, 'audience' => '{}'];
@@ -76,6 +82,7 @@ class Campaign extends Model
             'ab_config' => 'array',
             'cost_estimate' => 'array',
             'compliance_check' => 'array',
+            'meta_wait' => 'array',
             'stats' => 'array',
             'holdout_pct' => 'integer',
             'send_at' => 'datetime',
@@ -86,7 +93,7 @@ class Campaign extends Model
 
     public function isEditable(): bool
     {
-        return in_array($this->status, [self::DRAFT, self::SCHEDULED], true) && $this->started_at === null;
+        return in_array($this->status, [self::DRAFT, self::SCHEDULED, self::AWAITING_META], true) && $this->started_at === null;
     }
 
     /** ¿Tiene A/B con muestra (el resto espera al ganador)? */

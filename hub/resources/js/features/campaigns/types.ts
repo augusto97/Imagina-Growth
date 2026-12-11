@@ -3,7 +3,22 @@ import type { CampaignMoney, MonthMoney, ReplySalesResult } from './money';
 /* Formas JSON de la API de campañas (hub/routes/api/campaigns.php, modulos.md M10). */
 
 export type CampaignChannel = 'email' | 'whatsapp' | 'sms';
-export type CampaignStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'paused' | 'cancelled';
+export type CampaignStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'paused' | 'cancelled' | 'awaiting_meta';
+
+/**
+ * Espera de Meta (M5): mientras espera, cuándo y quién la dejó esperando; si Meta rechazó
+ * la plantilla, la campaña vuelve a borrador con el motivo y el consejo.
+ */
+export interface MetaWait {
+    since?: string;
+    by?: number | null;
+    rejected_at?: string;
+    template?: string | null;
+    code?: string;
+    reason?: string | null;
+    message?: string;
+    advice?: string | null;
+}
 export type SendMode = 'now' | 'scheduled' | 'contact_timezone' | 'best_time';
 export type RuleType = 'purchased_within_days' | 'messaged_within_days' | 'has_consent' | 'never_purchased';
 export type VariantKey = 'A' | 'B' | 'C' | 'D';
@@ -114,12 +129,22 @@ export interface CampaignDetail extends CampaignSummary {
     ab_config: AbConfig | null;
     cost_estimate: CostEstimate | null;
     compliance_check: ComplianceCheck | null;
+    meta_wait?: MetaWait | null;
     editable: boolean;
 }
 
 export interface CampaignOptions {
     segments: { id: string; name: string; member_count: number; is_system: boolean; folder: string | null }[];
-    templates: { id: string; name: string; channel: CampaignChannel; category: string; subject: string | null; status: string }[];
+    templates: {
+        id: string;
+        name: string;
+        channel: CampaignChannel;
+        category: string;
+        subject: string | null;
+        status: string;
+        /** Estado en Meta de una plantilla de WhatsApp (APPROVED, PENDING, REJECTED…), o null si no se ha enviado. */
+        wa_status?: string | null;
+    }[];
     active_channels: CampaignChannel[];
     /** Canales conectados que no mandan marketing (un WhatsApp no oficial): la campaña dice por qué. */
     marketing_blocked?: CampaignChannel[];

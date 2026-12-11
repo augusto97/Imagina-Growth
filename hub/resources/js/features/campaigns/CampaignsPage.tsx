@@ -233,7 +233,7 @@ function CampaignRow({ campaign: c, base, currency, store }: { campaign: Campaig
     const navigate = useNavigate();
     const canManage = useCan('manageMarketing');
     const actions = useCampaignActions(workspace.id, c.id);
-    const to = c.status === 'draft' ? `${base}/${c.id}/editar` : `${base}/${c.id}`;
+    const to = c.status === 'draft' || c.status === 'awaiting_meta' ? `${base}/${c.id}/editar` : `${base}/${c.id}`;
     const when = c.started_at ?? c.send_at;
 
     return (

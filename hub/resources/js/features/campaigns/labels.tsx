@@ -12,6 +12,7 @@ const STATUS_VARIANT: Record<CampaignStatus, NonNullable<BadgeProps['variant']>>
     sent: 'success',
     paused: 'secondary',
     cancelled: 'outline',
+    awaiting_meta: 'warning',
 };
 
 export function statusVariant(status: CampaignStatus): NonNullable<BadgeProps['variant']> {

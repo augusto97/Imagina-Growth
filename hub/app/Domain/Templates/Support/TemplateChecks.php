@@ -129,8 +129,16 @@ final class TemplateChecks
         $wa = $template->wa_template_id !== null
             ? DB::table('wa_templates')->where('workspace_id', $workspace->id)->where('id', $template->wa_template_id)->first()
             : null;
+        if ($wa === null && trim((string) $template->body_text) !== '') {
+            // Escrita en el editor (0.28.0): con solo WhatsApp no oficial ya se puede usar; con el oficial falta Meta.
+            if (WhatsAppApproval::textOnly($workspace->id)) {
+                return [];
+            }
+
+            return [self::item('error', 'wa_not_submitted', __('Envíala a Meta: se puede usar cuando la apruebe.'))];
+        }
         if ($wa === null) {
-            return [self::item('error', 'wa_template_missing', __('Elige una plantilla aprobada de WhatsApp.'))];
+            return [self::item('error', 'wa_template_missing', __('Escribe el mensaje o elige una plantilla aprobada de WhatsApp.'))];
         }
         $out = [];
         if (strtoupper((string) $wa->status) !== 'APPROVED') {

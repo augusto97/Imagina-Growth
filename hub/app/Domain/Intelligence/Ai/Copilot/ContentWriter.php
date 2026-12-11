@@ -56,31 +56,83 @@ final class ContentWriter
     /**
      * Cuerpo de una plantilla de WhatsApp para enviar a aprobación de Meta.
      *
-     * @param  array{goal: string, offer?: string|null, audience?: string|null}  $brief
-     * @return array{draft: AiDraft, body: string, variables: list<array{index: int, meaning: string, example: string}>, category: string, problems: list<string>}
+     * Con `$sources` (los datos del catálogo de variables, 0.28.0, M2) cada variable dice de qué dato sale (`source`,
+     * una de esas expresiones) y la respuesta trae `text`: el mismo cuerpo con las expresiones en lugar de `{{n}}`,
+     * listo para el editor (null si alguna variable no tiene un dato válido). Con `fix_text` y `fix_reason` en el pedido
+     * corrige un texto que Meta rechazó: los datos y las cifras del texto pasan a los hechos, así no inventa otros.
+     *
+     * @param  array{goal: string, offer?: string|null, audience?: string|null, fix_text?: string|null, fix_reason?: string|null}  $brief
+     * @param  list<array{expr: string, label: string}>  $sources
+     * @return array{draft: AiDraft, body: string, variables: list<array{index: int, meaning: string, example: string, source?: string|null}>, category: string, problems: list<string>, text?: string|null}
      */
-    public function whatsapp(Workspace $workspace, ?string $userId, array $brief, string $category = 'marketing'): array
+    public function whatsapp(Workspace $workspace, ?string $userId, array $brief, string $category = 'marketing', array $sources = []): array
     {
         $category = in_array($category, ['marketing', 'utility'], true) ? $category : 'marketing';
+        $exprs = array_values(array_unique(array_map(fn (array $s) => $s['expr'], $sources)));
+        $item = ['index' => ['type' => 'integer'], 'meaning' => ['type' => 'string'], 'example' => ['type' => 'string']];
+        $required = ['index', 'meaning', 'example'];
+        if ($exprs !== []) {
+            $item['source'] = ['type' => 'string', 'enum' => $exprs];
+            $required[] = 'source';
+        }
         $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => ['body', 'variables'], 'properties' => [
             'body' => ['type' => 'string'],
-            'variables' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['index', 'meaning', 'example'],
-                'properties' => ['index' => ['type' => 'integer'], 'meaning' => ['type' => 'string'], 'example' => ['type' => 'string']]]],
+            'variables' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => false, 'required' => $required, 'properties' => $item]],
         ]];
         $instructions = 'Escribe el cuerpo de una plantilla de WhatsApp de categoría '.($category === 'utility' ? 'utilidad (informativa, sin promoción)' : 'marketing')
             .'. Reglas de Meta: máximo 1.024 caracteres, variables numeradas {{1}}, {{2}}… seguidas, el texto no empieza ni termina con una variable, nunca dos variables pegadas, pocas variables, sin acortadores de enlaces, sin contenido prohibido. Explica cada variable con un ejemplo.';
+        if ($exprs !== []) {
+            $instructions .= "\nCada variable sale de uno de estos datos (en `source`, la expresión exacta); usa solo estos:\n"
+                .implode("\n", array_map(fn (array $s) => '- '.$s['expr'].' → '.$s['label'], $sources));
+        }
+        if (trim((string) ($brief['fix_text'] ?? '')) !== '') {
+            $instructions .= "\nMeta rechazó el texto de `fix_text` por el motivo de `fix_reason`. Corrígelo para que lo apruebe: conserva la intención, los datos y las cifras del texto, y cambia solo lo necesario.";
+        }
         $json = $this->generate($workspace, $instructions, $brief, $schema, fn (array $j) => WhatsAppTemplateRules::check((string) ($j['body'] ?? '')));
         $body = trim((string) ($json['body'] ?? ''));
         $variables = [];
         foreach ((array) ($json['variables'] ?? []) as $v) {
             if (is_array($v)) {
-                $variables[] = ['index' => (int) ($v['index'] ?? 0), 'meaning' => mb_substr((string) ($v['meaning'] ?? ''), 0, 120), 'example' => mb_substr((string) ($v['example'] ?? ''), 0, 120)];
+                $variable = ['index' => (int) ($v['index'] ?? 0), 'meaning' => mb_substr((string) ($v['meaning'] ?? ''), 0, 120), 'example' => mb_substr((string) ($v['example'] ?? ''), 0, 120)];
+                if ($exprs !== []) {
+                    $variable['source'] = in_array($v['source'] ?? null, $exprs, true) ? (string) $v['source'] : null;
+                }
+                $variables[] = $variable;
             }
         }
         $problems = WhatsAppTemplateRules::check($body);
         $result = ['body' => $body, 'variables' => $variables, 'category' => $category, 'problems' => $problems];
+        if ($exprs !== []) {
+            $result['text'] = self::liquidText($body, $variables);
+        }
 
         return ['draft' => $this->store($workspace, $userId, 'whatsapp', $brief + ['category' => $category], $result)] + $result;
+    }
+
+    /**
+     * El cuerpo con `{{n}}` y la expresión de cada variable en lugar del número; null si a alguna le falta el dato.
+     *
+     * @param  list<array{index: int, meaning: string, example: string, source?: string|null}>  $variables
+     */
+    public static function liquidText(string $body, array $variables): ?string
+    {
+        $by = [];
+        foreach ($variables as $v) {
+            $by[$v['index']] = $v['source'] ?? null;
+        }
+        $missing = false;
+        $text = (string) preg_replace_callback('/\{\{\s*(\d+)\s*\}\}/', function (array $m) use ($by, &$missing): string {
+            $source = $by[(int) $m[1]] ?? null;
+            if ($source === null || $source === '') {
+                $missing = true;
+
+                return $m[0];
+            }
+
+            return $source;
+        }, $body);
+
+        return $missing ? null : $text;
     }
 
     /**

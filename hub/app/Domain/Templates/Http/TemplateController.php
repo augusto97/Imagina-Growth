@@ -14,6 +14,7 @@ use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Services\Verticals\VerticalCatalog;
+use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
 use App\Domain\Templates\Data\RenderContext;
 use App\Domain\Templates\Exceptions\TemplateRenderException;
 use App\Domain\Templates\Library\InstallLibraryTemplate;
@@ -21,6 +22,7 @@ use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Templates\Library\WhatsAppLibrary;
 use App\Domain\Templates\Liquid\LiquidSandbox;
 use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Queries\TemplateUsage;
 use App\Domain\Templates\Rendering\LiquidTemplateRenderer;
 use App\Domain\Templates\Rendering\SampleData;
 use App\Domain\Templates\Rendering\TemplateVariables;
@@ -29,6 +31,7 @@ use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Templates\Support\SmsEstimate;
 use App\Domain\Templates\Support\TemplateChecks;
 use App\Domain\Templates\Support\VariableCatalog;
+use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -68,15 +71,16 @@ final class TemplateController
             ->orderByDesc('updated_at')
             ->get(['id', 'workspace_id', 'channel', 'name', 'category', 'subject', 'body_text', 'status', 'library_key', 'wa_template_id', 'created_at', 'updated_at']);
         $wa = DB::table('wa_templates')->where('workspace_id', $this->current->id())
-            ->whereIn('id', $templates->pluck('wa_template_id')->filter()->all())->get(['id', 'name', 'status', 'rejected_reason'])
-            ->mapWithKeys(fn ($r) => [(string) $r->id => ['name' => (string) $r->name, 'status' => (string) $r->status, 'rejected_reason' => $r->rejected_reason !== null ? (string) $r->rejected_reason : null]]);
+            ->whereIn('id', $templates->pluck('wa_template_id')->filter()->all())->get(['id', 'name', 'status', 'rejected_reason', 'components'])
+            ->mapWithKeys(fn ($r) => [(string) $r->id => TemplatePresenter::waRow($r)]);
         // ¿Hay un número oficial de WhatsApp activo? Sin él, las de WhatsApp en borrador no se pueden enviar a Meta.
         $connected = DB::table('channel_accounts')->where('workspace_id', $this->current->id())->where('channel', 'whatsapp')
             ->where('provider', 'meta_cloud')->where('status', 'active')->exists();
+        $usage = TemplateUsage::for($this->current->id(), $templates->map(fn (Template $t) => ['id' => (string) $t->id, 'library_key' => $t->library_key])->values()->all());
 
         return response()->json([
-            'data' => $templates->map(fn (Template $t) => TemplatePresenter::summary($t, $wa->get((string) $t->wa_template_id), false))->values(),
-            'meta' => ['whatsapp_connected' => $connected],
+            'data' => $templates->map(fn (Template $t) => TemplatePresenter::summary($t, $wa->get((string) $t->wa_template_id), false, $usage[(string) $t->id] ?? null))->values(),
+            'meta' => ['whatsapp_connected' => $connected, 'whatsapp_text_only' => WhatsAppApproval::textOnly($this->current->id())],
         ]);
     }
 
@@ -171,8 +175,9 @@ final class TemplateController
             'body_text' => ['nullable', 'string', 'max:5000'],
             'wa_template_id' => ['nullable', 'string', 'max:40'],
             'variables' => ['nullable', 'array'],
+            'wa_compose' => ['nullable', 'array'],
         ]);
-        $draft = new Template(['workspace_id' => $this->current->id(), 'category' => $data['category'] ?? 'marketing'] + array_intersect_key($data, array_flip(['channel', 'subject', 'preheader', 'body_html', 'body_text', 'variables'])));
+        $draft = new Template(['workspace_id' => $this->current->id(), 'category' => $data['category'] ?? 'marketing'] + array_intersect_key($data, array_flip(['channel', 'subject', 'preheader', 'body_html', 'body_text', 'variables', 'wa_compose'])));
         $draft->wa_template_id = $this->waTemplateId($data['wa_template_id'] ?? null);
 
         return $this->renderPreview($draft, $request);
@@ -402,19 +407,31 @@ final class TemplateController
 
     private function renderPreview(Template $template, Request $request): JsonResponse
     {
-        $data = $request->validate(['contact_id' => ['nullable', 'string', 'max:40']]);
+        $data = $request->validate(['contact_id' => ['nullable', 'string', 'max:40'], 'real' => ['sometimes', 'boolean']]);
         $workspace = $this->current->get();
         $contact = null;
         if (! empty($data['contact_id'])) {
             Gate::authorize('ws.viewAllContacts');
             $contact = ContactAccess::find((string) $data['contact_id']);
+        } elseif (($data['real'] ?? false) && Gate::allows('ws.viewAllContacts')) {
+            // La burbuja del editor de WhatsApp (0.28.0, M9): con los datos de un cliente real si hay alguno con nombre.
+            $query = Contact::query()->whereNotNull('first_name')->orderByDesc('updated_at');
+            ContactAccess::scope($query);
+            $contact = $query->first();
         }
         $sample = SampleData::forWorkspace($workspace, (string) (TemplateVariables::store($workspace)['url'] ?? ''));
         if ($contact instanceof Contact) {
             unset($sample['contacto']);
         }
+        // Un WhatsApp escrito en el editor se ve con su texto, aunque Meta aún no lo apruebe (lo que saldrá tal cual).
+        $written = $template->channel === 'whatsapp' && trim((string) $template->body_text) !== '';
+        $source = $template;
+        if ($written) {
+            $source = $template->replicate();
+            $source->channel = 'sms';
+        }
         try {
-            $rendered = $this->renderer->renderTemplate($template, new RenderContext($workspace, $contact, $sample));
+            $rendered = $this->renderer->renderTemplate($source, new RenderContext($workspace, $contact, $sample));
         } catch (TemplateRenderException $e) {
             return response()->json(['ok' => false, 'message' => $e->getMessage(), 'checks' => TemplateChecks::run($template, $workspace)], 422);
         }
@@ -431,6 +448,7 @@ final class TemplateController
                 'components' => $rendered->waComponents,
             ],
             'sms' => $template->channel === 'sms' ? TemplateChecks::smsSegments((string) $rendered->text) : null,
+            'wa_compose' => $written ? SubmitWhatsAppTemplate::compose($template) : null,
             'checks' => TemplateChecks::run($template, $workspace),
             'contact' => $contact === null ? null : ['id' => $contact->publicId(), 'name' => $contact->displayName()],
         ]);
@@ -463,7 +481,31 @@ final class TemplateController
             'variables.buttons' => ['sometimes', 'array'],
             'variables.buttons.*' => ['nullable', 'string', 'max:500'],
             'variables.header_media' => ['sometimes', 'nullable', 'string', 'max:500'],
+            // Pie y botones de un WhatsApp escrito en el editor (0.28.0): viajan a Meta con el texto.
+            'wa_compose' => ['sometimes', 'nullable', 'array'],
+            'wa_compose.footer' => ['nullable', 'string', 'max:60'],
+            'wa_compose.buttons' => ['sometimes', 'array', 'max:3'],
+            'wa_compose.buttons.*.type' => ['required', Rule::in(['URL', 'QUICK_REPLY'])],
+            'wa_compose.buttons.*.text' => ['required', 'string', 'max:25'],
+            'wa_compose.buttons.*.url' => ['nullable', 'required_if:wa_compose.buttons.*.type,URL', 'string', 'max:500'],
+            'wa_compose.buttons.*.payload' => ['nullable', 'string', 'max:64'],
         ]);
+        if (array_key_exists('wa_compose', $data) && is_array($data['wa_compose'])) {
+            $data['wa_compose'] = [
+                'footer' => trim((string) ($data['wa_compose']['footer'] ?? '')),
+                'buttons' => array_values(array_map(fn (array $b) => array_filter([
+                    'type' => (string) $b['type'],
+                    'text' => trim((string) $b['text']),
+                    'url' => $b['type'] === 'URL' ? trim((string) ($b['url'] ?? '')) : null,
+                    'payload' => $b['type'] === 'QUICK_REPLY' && is_string($b['payload'] ?? null) && $b['payload'] !== '' ? $b['payload'] : null,
+                ], fn ($v) => $v !== null), (array) ($data['wa_compose']['buttons'] ?? []))),
+            ];
+            // Una de la biblioteca cuyo pie y botones no se tocaron sigue con los de su entrada (y su nombre en Meta).
+            $given = ['footer' => $data['wa_compose']['footer'] !== '' ? $data['wa_compose']['footer'] : null, 'buttons' => $data['wa_compose']['buttons']];
+            if ($model !== null && $model->wa_compose === null && $given == SubmitWhatsAppTemplate::compose($model)) {
+                unset($data['wa_compose']);
+            }
+        }
         if (array_key_exists('wa_template_id', $data)) {
             $data['wa_template_id'] = $this->waTemplateId($data['wa_template_id']);
         }

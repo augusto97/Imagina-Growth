@@ -30,6 +30,7 @@ final class CampaignPresenter
             'recipients_estimate' => $c->compliance_check['will_send'] ?? null,
             'cost_estimate_usd' => $c->cost_estimate['total_usd'] ?? null,
             'summary' => $c->stats['summary'] ?? null,
+            'meta_wait' => $c->meta_wait,
             'created_at' => $c->created_at?->toIso8601String(),
             'updated_at' => $c->updated_at?->toIso8601String(),
         ];

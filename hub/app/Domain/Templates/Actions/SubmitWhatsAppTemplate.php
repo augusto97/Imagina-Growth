@@ -1,0 +1,223 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Templates\Actions;
+
+use App\Domain\Intelligence\Ai\Copilot\Support\WhatsAppTemplateRules;
+use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
+use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Messaging\Support\HeaderSampleFailed;
+use App\Domain\Messaging\Support\WaTemplateBuilder;
+use App\Domain\Templates\Library\TemplateLibrary;
+use App\Domain\Templates\Library\WhatsAppLibrary;
+use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Support\WhatsAppApproval;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+
+/**
+ * «Enviar a Meta» desde el editor de Plantillas (0.28.0, revisión M2): una sola pantalla para escribir una plantilla de
+ * WhatsApp y mandarla a revisión. El texto con variables (`body_text`, Liquid) se compila como las de la biblioteca
+ * (`WhatsAppLibrary::compile`: una `{{n}}` por expresión con su ejemplo) y el pie y los botones salen de `wa_compose`
+ * (o, en una de la biblioteca que no se tocó, de su entrada en library.json).
+ *
+ * - Sin plantilla de Meta enlazada: se crea en el número oficial (el elegido o el principal) con el nombre `igr_…`
+ *   (libre en ese número) y queda enlazada con su mapeo de variables.
+ * - Enlazada y con el texto cambiado: se edita en Meta y vuelve a revisión (Meta no deja editar mientras revisa).
+ * - Sin número oficial: si el negocio solo tiene WhatsApp no oficial (Imagina Whats, Zender) no hay nada que enviar:
+ *   el texto queda listo para usar (`WhatsAppApproval::textOnly`). Si no hay ningún WhatsApp, se pide conectarlo.
+ *
+ * Nunca se envía ni se activa nada con una plantilla que Meta no aprobó: esto solo la manda a revisión.
+ */
+final class SubmitWhatsAppTemplate
+{
+    public function __construct(private readonly MetaCloudDriver $meta, private readonly RecordAuditLog $audit) {}
+
+    /**
+     * @return array{status: string, message: string, wa_template_id?: string, wa_status?: string}
+     */
+    public function handle(Workspace $workspace, Template $template, ?string $accountId = null, bool $acknowledgeCategory = false): array
+    {
+        if ($template->channel !== 'whatsapp') {
+            throw new \InvalidArgumentException('Solo las plantillas de WhatsApp se envían a Meta.');
+        }
+        $text = trim((string) $template->body_text);
+        if ($text === '') {
+            throw ValidationException::withMessages(['body_text' => __('Escribe el texto del mensaje antes de enviarlo a Meta.')]);
+        }
+        if (str_contains($text, '{%')) {
+            throw ValidationException::withMessages(['body_text' => __('Meta no acepta listas en una plantilla (como los productos del carrito): usa datos sueltos, como el total o el enlace del carrito.')]);
+        }
+        $compiled = WhatsAppLibrary::compile($this->entry($template), $text);
+        $problems = WhatsAppTemplateRules::check($compiled['body']);
+        if ($problems !== []) {
+            throw ValidationException::withMessages(['body_text' => implode(' ', array_map(fn (string $p) => self::inWords($p), $problems))]);
+        }
+        $components = WhatsAppLibrary::components($compiled);
+        $words = WaTemplateBuilder::marketingWords($compiled['category'], $components);
+        if ($words !== [] && ! $acknowledgeCategory) {
+            throw ValidationException::withMessages(['category' => __('Esta plantilla parece de marketing (:words). Disfrazar marketing de utilidad está prohibido por Meta y puede bloquear el número. Confirma que es una plantilla de utilidad o cámbiala a marketing.', ['words' => implode(', ', $words)])]);
+        }
+
+        $account = $this->account($accountId);
+        if ($account === null) {
+            if (! WhatsAppApproval::textOnly($workspace->id)) {
+                return ['status' => 'not_connected', 'message' => __('Conecta un número de WhatsApp oficial para enviarla a revisión de Meta.')];
+            }
+            // Sin Meta de por medio queda lista: las automatizaciones la toman por su clave (`TemplateRef::usableWhatsapp`).
+            if ($template->status === 'draft') {
+                $template->forceFill(['status' => 'ready'])->save();
+            }
+
+            return ['status' => 'text_only', 'message' => __('Tu WhatsApp no es el oficial de Meta: no hace falta aprobación. El texto ya está listo para usar.')];
+        }
+
+        $linked = $template->wa_template_id !== null ? WaTemplate::query()->find($template->wa_template_id) : null;
+        if ($linked !== null && $linked->channel_account_id === $account->id) {
+            return $this->resubmit($workspace, $template, $account, $linked, $components, $compiled['variables']);
+        }
+
+        $wa = new WaTemplate([
+            'workspace_id' => $workspace->id, 'channel_account_id' => $account->id, 'name' => $this->freeName($account, $compiled['name'], WhatsAppLibrary::language($workspace->country)),
+            'language' => WhatsAppLibrary::language($workspace->country), 'category' => $compiled['category'], 'status' => 'PENDING', 'components' => $components,
+        ]);
+        try {
+            [$metaId, $status] = $this->meta->submitTemplate($account, $wa);
+        } catch (HeaderSampleFailed|RuntimeException $e) {
+            return ['status' => 'failed', 'message' => __('Meta no aceptó la plantilla: :msg', ['msg' => mb_substr($e->getMessage(), 0, 300)])];
+        }
+        $wa->fill(['meta_template_id' => $metaId, 'status' => $status, 'synced_at' => now()])->save();
+        $template->forceFill(['wa_template_id' => $wa->id, 'variables' => $compiled['variables']])->save();
+        $this->audit->handle('wa_template.submitted', $wa, ['name' => $wa->name, 'category' => $wa->category, 'source' => 'editor'], $workspace->id);
+
+        return ['status' => 'submitted', 'message' => __('Enviada a Meta. Suele revisarla en minutos; te avisamos aquí cuando la apruebe.'), 'wa_template_id' => $wa->publicId(), 'wa_status' => $wa->status];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $components
+     * @param  array{body: array<int, string>, buttons: array<int, string>}  $variables
+     * @return array{status: string, message: string, wa_template_id: string, wa_status: string}
+     */
+    private function resubmit(Workspace $workspace, Template $template, ChannelAccount $account, WaTemplate $linked, array $components, array $variables): array
+    {
+        if ($linked->components === $components) {
+            $template->forceFill(['variables' => $variables])->save();
+
+            return ['status' => 'unchanged', 'message' => __('Meta ya tiene este mismo texto.'), 'wa_template_id' => $linked->publicId(), 'wa_status' => $linked->status];
+        }
+        if (in_array(strtoupper($linked->status), ['PENDING', 'IN_APPEAL'], true)) {
+            throw ValidationException::withMessages(['body_text' => __('Meta todavía está revisando la versión anterior: espera su respuesta para cambiarla.')]);
+        }
+        try {
+            $this->meta->editTemplate($account, $linked, $components);
+        } catch (HeaderSampleFailed|RuntimeException $e) {
+            return ['status' => 'failed', 'message' => __('Meta no aceptó el cambio: :msg', ['msg' => mb_substr($e->getMessage(), 0, 300)]), 'wa_template_id' => $linked->publicId(), 'wa_status' => $linked->status];
+        }
+        $linked->forceFill(['components' => $components, 'status' => 'PENDING', 'rejected_reason' => null, 'synced_at' => now()])->save();
+        $template->forceFill(['variables' => $variables])->save();
+        $this->audit->handle('wa_template.edited', $linked, ['name' => $linked->name, 'source' => 'editor'], $workspace->id);
+
+        return ['status' => 'resubmitted', 'message' => __('Enviamos el cambio a Meta: la revisa de nuevo y te avisamos aquí cuando la apruebe.'), 'wa_template_id' => $linked->publicId(), 'wa_status' => 'PENDING'];
+    }
+
+    /**
+     * La «entrada» que compila: la de la biblioteca (nombre `igr_<clave>`, pie y botones de library.json) si es una de la
+     * biblioteca que no se tocó; si no, el nombre sale del de la plantilla y el pie y los botones de `wa_compose`.
+     *
+     * @return array<string, mixed>
+     */
+    private function entry(Template $template): array
+    {
+        $library = $template->library_key !== null ? TemplateLibrary::entry($template->library_key) : null;
+        $category = in_array($template->category, ['utility', 'transactional'], true) ? 'utility' : 'marketing';
+        if ($library !== null && $library['channel'] === 'whatsapp' && $template->wa_compose === null) {
+            return ['category' => $category] + $library;
+        }
+        $compose = self::compose($template);
+        $slug = trim((string) preg_replace('/[^a-z0-9]+/', '_', Str::ascii(mb_strtolower($template->name))), '_');
+
+        return [
+            'key' => 'wa_'.($slug !== '' ? mb_substr($slug, 0, 40) : 'mensaje'),
+            'category' => $category,
+            'whatsapp' => [
+                'name' => 'igr_'.($slug !== '' ? mb_substr($slug, 0, 40) : 'mensaje'),
+                'footer' => $compose['footer'],
+                'buttons' => array_map(fn (array $b) => array_filter([
+                    'type' => $b['type'], 'text' => $b['text'],
+                    'value' => $b['type'] === 'URL' ? ($b['url'] ?? null) : null,
+                    'payload' => $b['type'] === 'QUICK_REPLY' ? ($b['payload'] ?? null) : null,
+                ], fn ($v) => $v !== null), $compose['buttons']),
+            ],
+        ];
+    }
+
+    /**
+     * Pie y botones de una de WhatsApp (los del editor o, si nunca se tocaron, los de su entrada de la biblioteca).
+     *
+     * @return array{footer: string|null, buttons: list<array{type: string, text: string, url?: string, payload?: string}>}
+     */
+    public static function compose(Template $template): array
+    {
+        $raw = $template->wa_compose;
+        if ($raw === null && $template->library_key !== null && ($entry = TemplateLibrary::entry($template->library_key)) !== null && $entry['channel'] === 'whatsapp') {
+            $spec = (array) ($entry['whatsapp'] ?? []);
+            $raw = ['footer' => $spec['footer'] ?? null, 'buttons' => array_map(fn ($b) => array_filter([
+                'type' => strtoupper((string) (((array) $b)['type'] ?? 'QUICK_REPLY')), 'text' => (string) (((array) $b)['text'] ?? ''),
+                'url' => is_string(((array) $b)['value'] ?? null) ? ((array) $b)['value'] : null,
+                'payload' => is_string(((array) $b)['payload'] ?? null) ? ((array) $b)['payload'] : null,
+            ], fn ($v) => $v !== null), (array) ($spec['buttons'] ?? []))];
+        }
+        $buttons = [];
+        foreach (array_slice((array) ($raw['buttons'] ?? []), 0, 3) as $b) {
+            $b = (array) $b;
+            $type = strtoupper((string) ($b['type'] ?? '')) === 'URL' ? 'URL' : 'QUICK_REPLY';
+            $text = mb_substr(trim((string) ($b['text'] ?? '')), 0, 25);
+            if ($text === '') {
+                continue;
+            }
+            $buttons[] = array_filter(['type' => $type, 'text' => $text, 'url' => $type === 'URL' ? trim((string) ($b['url'] ?? '')) : null,
+                'payload' => $type === 'QUICK_REPLY' && is_string($b['payload'] ?? null) ? $b['payload'] : null], fn ($v) => $v !== null);
+        }
+        $footer = trim((string) ($raw['footer'] ?? ''));
+
+        return ['footer' => $footer !== '' ? mb_substr($footer, 0, 60) : null, 'buttons' => $buttons];
+    }
+
+    private function account(?string $accountId): ?ChannelAccount
+    {
+        if ($accountId !== null) {
+            $account = ChannelAccount::findByPublicId($accountId);
+            if ($account === null || $account->provider !== 'meta_cloud' || ! $account->isActive()) {
+                throw ValidationException::withMessages(['account' => __('Elige un número de WhatsApp oficial activo.')]);
+            }
+
+            return $account;
+        }
+
+        return ChannelAccount::query()->where('channel', 'whatsapp')->where('provider', 'meta_cloud')->where('status', 'active')
+            ->orderByDesc('is_default')->orderBy('created_at')->first();
+    }
+
+    /** Un nombre libre en ese número (Meta no deja dos con el mismo nombre e idioma). */
+    private function freeName(ChannelAccount $account, string $name, string $language): string
+    {
+        $base = mb_substr($name, 0, 480);
+        $candidate = $base;
+        for ($i = 2; WaTemplate::query()->where('channel_account_id', $account->id)->where('name', $candidate)->where('language', $language)->exists(); $i++) {
+            $candidate = $base.'_'.$i;
+        }
+
+        return $candidate;
+    }
+
+    /** Las reglas de Meta hablan de `{{1}}`; en el editor las variables son datos con nombre. */
+    private static function inWords(string $problem): string
+    {
+        return str_replace(['{{1}}', 'variables numeradas, como'], [__('un dato'), __('datos del selector, como')], $problem);
+    }
+}
