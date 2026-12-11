@@ -8,6 +8,7 @@ use App\Domain\Billing\Models\BillingInvoice;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Support\WorkspaceClosure;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -73,7 +74,8 @@ final class IssueInvoice
         if ($plan === null) {
             return [];
         }
-        $workspaces = max(1, DB::table('workspaces')->where('account_id', $account->id)->count());
+        // Un negocio cerrado (0.34.0, A14) ya no se factura.
+        $workspaces = max(1, DB::table('workspaces')->where('account_id', $account->id)->where('status', '!=', WorkspaceClosure::STATUS)->count());
         $price = self::currencyFor($account) === 'COP' && $plan->price_cop !== null ? (string) $plan->price_cop : (string) $plan->price_usd;
 
         return [['concept' => __('Plan :plan', ['plan' => $plan->name]), 'quantity' => $workspaces, 'unit_price' => $price]];

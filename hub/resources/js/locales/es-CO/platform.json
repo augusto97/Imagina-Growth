@@ -15,6 +15,25 @@
             "settings": "Ajustes",
             "fx": "Tasas de cambio"
         },
+        "summary": {
+            "title": "Resumen del negocio",
+            "clients": "Clientes",
+            "clientsHint": "Agencias: {{agencies}} · directos: {{direct}} · nuevos este mes: {{fresh}}",
+            "billing": "Clientes al día",
+            "billingHint": "En prueba: {{trial}} · en gracia: {{grace}} · suspendidos: {{suspended}}",
+            "monthly": "Se factura al mes",
+            "monthlyHelp": "El precio del plan por cada negocio abierto de los clientes activos o en gracia, igual que la factura sugerida. Los clientes en prueba, los suspendidos y los negocios cerrados no cuentan.",
+            "monthlyHint_one": "De {{count}} cliente que paga",
+            "monthlyHint_other": "De {{count}} clientes que pagan",
+            "pending": "Por cobrar",
+            "nothingPending": "Nada",
+            "pendingHint_one": "{{count}} factura abierta · vencidas: {{overdue}}",
+            "pendingHint_other": "{{count}} facturas abiertas · vencidas: {{overdue}}",
+            "footer": "Negocios abiertos: {{open}} · cerrados: {{closed}} · cobrado en {{month}}: {{paid}}",
+            "nothingPaid": "nada todavía",
+            "withoutPlan_one": "{{count}} cliente sin plan",
+            "withoutPlan_other": "{{count}} clientes sin plan"
+        },
         "accounts": {
             "empty": "Todavía no hay clientes.",
             "account": "Cliente",
