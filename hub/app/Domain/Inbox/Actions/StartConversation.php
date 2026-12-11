@@ -27,8 +27,10 @@ use InvalidArgumentException;
  * defecto (hace falta el teléfono); si no hay WhatsApp, el chat más reciente por otro canal activo. Solo WhatsApp puede
  * empezar un chat: Messenger, Instagram y la web necesitan que la persona escriba primero.
  *
- * El chat nuevo queda abierto y asignado a quien lo empieza (así el rol agente lo ve). Un chat que ya existe y que
- * quien lo pide no puede ver lanza {@see ChatTaken} sin revelar nada de él.
+ * El chat nuevo queda abierto y asignado a quien lo empieza (así el rol agente lo ve). Sin cuenta elegida, si el chat
+ * más reciente de la persona lo atiende otra persona del equipo pero hay otro que quien lo pide sí ve (C8, 0.27.0), se
+ * abre el más reciente de esos (de WhatsApp primero); si no ve ninguno, o pidió una cuenta y ese chat no lo ve, lanza
+ * {@see ChatTaken} sin revelar nada de él.
  */
 final class StartConversation
 {
@@ -60,6 +62,7 @@ final class StartConversation
             $hasPhone = trim((string) $contact->phone) !== '';
 
             $existing = null;
+            $chosen = $account !== null;
             if ($account !== null) {
                 $existing = Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->first();
                 if ($existing === null && $account->channel !== Channel::WhatsApp) {
@@ -77,7 +80,10 @@ final class StartConversation
 
             if ($existing !== null) {
                 if (! $this->query->visible(Conversation::query()->whereKey($existing->id), $userId, $seesAll)->exists()) {
-                    throw new ChatTaken;
+                    $existing = $chosen ? null : ($this->latestVisible($contact, Channel::WhatsApp, $userId, $seesAll) ?? $this->latestVisible($contact, null, $userId, $seesAll));
+                    if ($existing === null) {
+                        throw new ChatTaken;
+                    }
                 }
 
                 return ['conversation' => $existing, 'created' => false, 'contact_created' => $contactCreated];
@@ -118,6 +124,20 @@ final class StartConversation
 
         return Conversation::query()->where('contact_id', $contact->id)->whereIn('channel_account_id', $accounts)
             ->orderByDesc('last_message_at')->orderByDesc('id')->first();
+    }
+
+    /** El chat más reciente de la persona que quien lo pide puede ver (`InboxQuery::visible`), en una cuenta activa. */
+    private function latestVisible(Contact $contact, ?Channel $channel, string $userId, bool $seesAll): ?Conversation
+    {
+        $accounts = ChannelAccount::query()->where('status', 'active')
+            ->when($channel !== null, fn ($q) => $q->where('channel', $channel?->value))
+            ->pluck('id');
+        if ($accounts->isEmpty()) {
+            return null;
+        }
+        $query = Conversation::query()->where('contact_id', $contact->id)->whereIn('channel_account_id', $accounts);
+
+        return $this->query->visible($query, $userId, $seesAll)->orderByDesc('last_message_at')->orderByDesc('id')->first();
     }
 
     /** El nombre que escribió el equipo, solo si la persona no tenía uno. */
