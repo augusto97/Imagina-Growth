@@ -275,7 +275,7 @@ final class FlowLibrary
             ->node('wa', 'send_whatsapp', self::send('wa_second_purchase'))
             ->chain('trigger', 'em', 'w1', 'wa');
 
-        return self::flow(9, 'second_purchase', 'Segunda compra', 'Clientes con un pedido que ya superaron el tiempo mediano hasta la segunda compra: recomendación del siguiente producto.',
+        return self::flow(9, 'second_purchase', 'Segunda compra', 'Clientes con un solo pedido que ya llevan sin volver lo normal en tu tienda: recomendación del siguiente producto.',
             ['type' => 'date', 'attribute' => 'second_purchase_due', 'offset_days' => 0, 'hour' => 10],
             ['event' => 'order.paid'], ['mode' => 'once'], $g);
     }

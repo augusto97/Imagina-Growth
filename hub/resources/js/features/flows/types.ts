@@ -145,6 +145,8 @@ export interface FlowOptions {
     segments: { id: string; name: string; is_system: boolean }[];
     flows: { id: string; name: string }[];
     date_attributes: string[];
+    /** Lo normal en la tienda entre la primera y la segunda compra (`measured` = false: 45 días, pocos datos). */
+    second_purchase?: { days: number; measured: boolean };
     threshold_metrics: string[];
     /** Para asignar, crear tareas y mover la etapa del lead. */
     team?: { id: string; name: string }[];

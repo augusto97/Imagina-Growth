@@ -7,6 +7,7 @@ namespace App\Domain\Flows\Console;
 use App\Domain\Flows\Actions\EnterFlow;
 use App\Domain\Flows\Jobs\AdvanceFlowRun;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Flows\Support\SecondPurchaseDays;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -105,7 +106,7 @@ final class DateTriggersCommand extends Command
             'renewal_at' => $base->whereNotNull('renewal_at')->whereNull('deleted_at')
                 ->whereRaw('DATE(renewal_at) = ?', [$local->subDays($offset)->toDateString()]),
             'second_purchase_due' => $base->where('orders_count', 1)->whereNotNull('first_order_at')
-                ->whereRaw('DATE(first_order_at) = ?', [$local->subDays($this->medianDaysToSecond($workspace->id) - $offset)->toDateString()]),
+                ->whereRaw('DATE(first_order_at) = ?', [$local->subDays(SecondPurchaseDays::for($workspace->id)['days'] - $offset)->toDateString()]),
             default => null,
         };
         if ($query === null) {
@@ -113,20 +114,5 @@ final class DateTriggersCommand extends Command
         }
 
         return array_values(array_map(fn ($id) => [(string) $id, 'date:'.$id.':'.$today], $query->limit(self::PER_FLOW)->pluck('id')->all()));
-    }
-
-    /** Mediana de días entre la primera y la segunda compra (45 si hay pocos datos). */
-    private function medianDaysToSecond(string $workspaceId): int
-    {
-        $days = DB::table('orders as o2')
-            ->join('orders as o1', fn ($j) => $j->on('o1.contact_id', '=', 'o2.contact_id')->where('o1.order_index', 1))
-            ->where('o2.workspace_id', $workspaceId)->where('o2.order_index', 2)->where('o2.is_paid', true)
-            ->selectRaw('DATEDIFF(o2.created_at, o1.created_at) AS d')->limit(2000)->pluck('d')
-            ->map(fn ($d) => (int) $d)->sort()->values();
-        if ($days->count() < 20) {
-            return 45;
-        }
-
-        return max(7, (int) $days[intdiv($days->count(), 2)]);
     }
 }

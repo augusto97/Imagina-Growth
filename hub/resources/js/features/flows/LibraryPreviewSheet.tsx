@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { EmailMock, PhoneMock, SmsBubble, WaBubble } from '@/features/templates/editor/MessageMock';
 import { useFlowOptions, useLibraryFlowPreview } from './api';
-import { eventLabel, triggerText } from './catalog';
+import { eventLabel, templateKeyName, triggerText } from './catalog';
 import { FlowOutlineList } from './builder/MobileFlowView';
 import { useRunLibraryFlow } from './LibraryGallery';
 import type { FlowOptions, GraphNode, LibraryFlow, LibraryMessage, ReentryPolicy } from './types';
@@ -36,7 +36,7 @@ export function LibraryPreviewSheet({ flow, onClose }: { flow: LibraryFlow | nul
                   ...options.data.templates,
                   ...(data?.messages ?? [])
                       .filter((m) => m.name !== null && !options.data.templates.some((tpl) => tpl.library_key === m.template_key))
-                      .map((m) => ({ id: `lib:${m.template_key}`, name: m.name ?? m.template_key, channel: m.channel, category: m.kind, library_key: m.template_key, status: 'ready' })),
+                      .map((m) => ({ id: `lib:${m.template_key}`, name: m.name ?? templateKeyName(t, m.template_key), channel: m.channel, category: m.kind, library_key: m.template_key, status: 'ready' })),
               ],
           }
         : undefined;

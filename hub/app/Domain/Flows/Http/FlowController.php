@@ -24,6 +24,7 @@ use App\Domain\Flows\Queries\FlowAnalytics;
 use App\Domain\Flows\Queries\FlowListResults;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
+use App\Domain\Flows\Support\SecondPurchaseDays;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
@@ -362,6 +363,8 @@ final class FlowController
                 ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'is_system' => $s->is_system])->values(),
             'flows' => Flow::query()->where('status', '!=', Flow::ARCHIVED)->orderBy('name')->get(['id', 'name'])->map(fn (Flow $f) => ['id' => $f->publicId(), 'name' => $f->name])->values(),
             'date_attributes' => FlowRules::DATE_ATTRIBUTES,
+            // Lo normal en la tienda entre la primera y la segunda compra: el disparador `second_purchase_due` en palabras.
+            'second_purchase' => SecondPurchaseDays::cached($workspaceId),
             'threshold_metrics' => DateTriggersCommand::METRICS,
             // Para «Asignar a una persona», «Crear tarea» y «Mover etapa del lead».
             'team' => $this->current->get()->users()->orderBy('name')->get(['users.id', 'users.name'])->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name])->values(),
