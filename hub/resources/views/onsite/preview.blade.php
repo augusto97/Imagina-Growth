@@ -166,6 +166,8 @@
             try { body = JSON.parse((init && init.body) || '{}'); } catch (e) {}
             return reply(200, result(body), S.delay);
         }
+        // «Recíbelo por WhatsApp» (popup 0.30.0): en la tienda avisa al hub del toque; aquí no sale nada.
+        if (/\/whatsapp$/.test(url)) return reply(202, {});
         return reply(404, {});
     };
 
