@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Templates\Support;
 
+use App\Domain\Messaging\Models\ChannelAccount;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -39,11 +40,15 @@ final class WhatsAppApproval
     public static function issue(string $workspaceId, string $templateId): ?array
     {
         $id = self::decode($templateId);
-        $template = DB::table('templates')->where('workspace_id', $workspaceId)->where('id', $id)->first(['name', 'channel', 'wa_template_id']);
+        $template = DB::table('templates')->where('workspace_id', $workspaceId)->where('id', $id)->first(['name', 'channel', 'wa_template_id', 'body_text']);
         if ($template === null || (string) $template->channel !== 'whatsapp') {
             return ['code' => self::MISSING, 'message' => __('Esa plantilla de WhatsApp no existe.'), 'name' => null];
         }
         $name = (string) $template->name;
+        if ($template->wa_template_id === null && trim((string) $template->body_text) !== '' && self::textOnly($workspaceId)) {
+            // Solo WhatsApp no oficial: sin Meta de por medio, el texto escrito en el editor ya se puede enviar (0.28.0).
+            return null;
+        }
         $wa = $template->wa_template_id !== null
             ? DB::table('wa_templates')->where('workspace_id', $workspaceId)->where('id', $template->wa_template_id)->first(['name', 'status', 'rejected_reason'])
             : null;
@@ -92,6 +97,40 @@ final class WhatsAppApproval
         };
     }
 
+    /**
+     * ¿El negocio solo escribe por un WhatsApp no oficial (Imagina Whats, Zender)? Tiene uno activo y ningún número
+     * oficial de Meta: entonces una plantilla de WhatsApp escrita en el editor sale como texto sin pasar por Meta
+     * (`LiquidTemplateRenderer` la compone con `body_text`). Con un número oficial, siempre hace falta la aprobada.
+     */
+    public static function textOnly(string $workspaceId): bool
+    {
+        $providers = DB::table('channel_accounts')->where('workspace_id', $workspaceId)->where('channel', 'whatsapp')->where('status', 'active')
+            ->distinct()->pluck('provider')->map(fn ($p) => (string) $p)->all();
+
+        return $providers !== [] && array_diff($providers, ChannelAccount::UNOFFICIAL) === [];
+    }
+
+    /**
+     * Qué cambiar para que Meta la apruebe, según el motivo del rechazo (0.28.0, M2); null si no hay un consejo.
+     */
+    public static function advice(?string $code): ?string
+    {
+        $advice = self::adviceFor(strtoupper((string) $code));
+
+        return $advice !== '' ? $advice : null;
+    }
+
+    private static function adviceFor(string $code): string
+    {
+        return match ($code) {
+            'INCORRECT_CATEGORY', 'TAG_CONTENT_MISMATCH' => __('Si el mensaje invita a comprar, elige «Marketing»; si solo informa algo que la persona pidió (su pedido, su cita), quita lo promocional y déjala en «Utilidad».'),
+            'PROMOTIONAL' => __('Quita descuentos, ofertas y llamados a comprar, o cámbiala a «Marketing».'),
+            'INVALID_FORMAT' => __('Revisa que no empiece ni termine con un dato, que no haya dos datos seguidos y que no tenga demasiados datos para lo corto del texto.'),
+            'ABUSIVE_CONTENT', 'SCAM' => __('Escribe el mensaje más claro y directo: quién escribe, por qué y qué puede hacer la persona, sin promesas exageradas.'),
+            default => '',
+        };
+    }
+
     /** El motivo de rechazo de Meta en palabras (los códigos más comunes; el resto, tal cual). */
     public static function reason(string $code): string
     {
@@ -102,6 +141,8 @@ final class WhatsAppApproval
             'PROMOTIONAL' => __('tiene contenido promocional en una plantilla que no es de marketing'),
             'TAG_CONTENT_MISMATCH' => __('el contenido no coincide con la categoría'),
             'SCAM' => __('Meta lo consideró engañoso'),
+            'INVALID_MEDIA', 'INVALID_HEADER' => __('el encabezado no es válido'),
+            'NONE', '' => __('Meta no dio el motivo'),
             default => $code,
         };
     }

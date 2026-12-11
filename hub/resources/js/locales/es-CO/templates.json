@@ -238,7 +238,126 @@
             "noParams": "Esta plantilla no tiene parámetros: se envía tal cual.",
             "approvedText": "Texto aprobado",
             "approvedHelp": "Así lo aprobó Meta. Para cambiarlo, edítalo en Canales y espera la nueva aprobación.",
-            "placeholder": "Elige una variable con { } o escribe Liquid"
+            "placeholder": "Elige una variable con { } o escribe Liquid",
+            "compose": {
+                "friendly": {
+                    "name": "Nombre del cliente"
+                },
+                "title": "El mensaje",
+                "help": "Escríbelo como le hablarías a tu cliente. Los datos de cada persona van como fichas: «Nombre del cliente», «Total del carrito»…",
+                "body": "Texto del mensaje",
+                "addData": "Agregar un dato",
+                "noLists": "Meta no acepta listas en una plantilla (como los productos del carrito): usa un dato suelto, como el total o el enlace.",
+                "placeholder": "Hola [Nombre del cliente], …",
+                "usedData": "Datos que usa",
+                "noData": "Sin datos de cada cliente: sale igual para todos.",
+                "count": "{{count}} de {{max}}",
+                "issues": {
+                    "long": "Pasa de 1.024 caracteres: Meta no lo acepta.",
+                    "starts": "No empieces con un dato: Meta rechaza los mensajes que empiezan con uno.",
+                    "ends": "No termines con un dato: agrega una palabra o un signo después.",
+                    "adjacent": "Hay dos datos seguidos: sepáralos con una palabra.",
+                    "loop": "Tiene una lista (como los productos del carrito): Meta no la acepta."
+                },
+                "extrasTitle": "Pie y botones (opcional)",
+                "extrasHelp": "Una línea pequeña al final y hasta 3 botones: respuestas rápidas o un enlace.",
+                "footer": "Pie",
+                "footerPlaceholder": "Responde BAJA si no quieres recibir más mensajes",
+                "buttonType": "Tipo de botón",
+                "buttonReply": "Respuesta rápida",
+                "buttonLink": "Enlace",
+                "buttonText": "Texto del botón {{n}}",
+                "buttonTextPlaceholder": "Ver mi carrito",
+                "buttonUrl": "Enlace del botón {{n}}",
+                "removeButton": "Quitar el botón {{n}}",
+                "addButton": "Agregar un botón",
+                "previewEmpty": "Escribe el mensaje y aquí lo ves como le llega a tu cliente.",
+                "previewError": "No pudimos armarlo con datos reales: se ve con datos de ejemplo.",
+                "previewReal": "Con los datos de {{name}}, un cliente real",
+                "previewSample": "Con datos de ejemplo",
+                "aiPick": "Listo. Revisa lo que quedó entre [corchetes] y elige ese dato con «Agregar un dato».",
+                "aiDone": "La IA escribió el mensaje: revísalo antes de enviarlo",
+                "aiWrite": "Escribir con IA",
+                "aiTitle": "Escribir el mensaje con IA",
+                "aiHelp": "Dile qué quieres lograr. El texto llega al editor con los datos de cada cliente; la IA no inventa precios ni cifras.",
+                "aiGoal": "¿Qué quieres lograr?",
+                "aiGoalPlaceholder": "Que vuelvan a comprar antes del fin de semana",
+                "aiOffer": "Oferta (opcional)",
+                "aiOfferPlaceholder": "10 % de descuento con el cupón VUELVE10",
+                "aiCategory": "Tipo de mensaje",
+                "aiFailed": "La IA no pudo escribirlo. Intenta otra vez en un momento.",
+                "aiGo": "Escribir"
+            },
+            "test": {
+                "title": "Enviarme una prueba",
+                "help": "Te llega por WhatsApp con datos de ejemplo. No cuenta como mensaje de marketing.",
+                "to": "Tu número de WhatsApp",
+                "placeholder": "300 123 4567",
+                "sent": "Enviada a {{to}}",
+                "notSent": "Todavía no se puede enviar",
+                "send": "Enviar prueba"
+            },
+            "rejection": {
+                "noReason": "Meta no dio el motivo",
+                "goal": "Corregir el mensaje para que Meta lo apruebe",
+                "fixed": "La IA corrigió el texto: revísalo y envíalo otra vez a Meta",
+                "title": "Meta la rechazó: {{reason}}",
+                "fix": "Corregir con IA",
+                "generic": "Cambia el texto y vuelve a enviarla. Si no sabes qué cambiar, pídeselo a la IA."
+            },
+            "state": {
+                "write": "Falta escribir el mensaje",
+                "writeHelp": "Escríbelo o pídeselo a la IA. Luego envíalo a Meta: cuando lo apruebe, tus automatizaciones y campañas lo usan solas.",
+                "text_only": "Lista para usar",
+                "text_onlyHelp": "Tu WhatsApp no es el oficial: el mensaje sale tal cual, sin la aprobación de Meta."
+            },
+            "editor": {
+                "back": "Volver",
+                "testMe": "Enviarme una prueba",
+                "submit": "Enviar a Meta",
+                "saveReady": "Guardar y dejar lista",
+                "pendingTitle": "Meta la está revisando: espera su respuesta para cambiarla",
+                "textOnlyTitle": "Tu WhatsApp no necesita la aprobación de Meta",
+                "textOnlyHelp": "Con un WhatsApp no oficial (como Imagina Whats) el mensaje sale tal cual por tu número. Guárdalo y queda listo para tus automatizaciones y campañas.",
+                "haveApproved": "¿Ya tienes una plantilla aprobada en Meta?",
+                "useApproved": "Usarla",
+                "writeNew": "Escribir un mensaje nuevo en lugar de usar una aprobada",
+                "noApproved": "Cuando Meta apruebe una plantilla de tu número, aparece aquí.",
+                "approvedHelp": "Así la aprobó Meta. Para cambiar el texto, escribe un mensaje nuevo y envíalo a Meta.",
+                "categoryTitle": "Parece un mensaje de marketing",
+                "sendAnyway": "Enviar igual",
+                "makeMarketing": "Cambiar a marketing",
+                "newHelp": "Escribe el mensaje (o pídeselo a la IA), míralo como en el celular y envíalo a Meta desde el editor.",
+                "toast": {
+                    "submitted": "Enviada a Meta: tus automatizaciones y campañas la usan solas cuando la apruebe",
+                    "textOnly": "Guardada y lista para usar"
+                }
+            },
+            "usage": {
+                "in": "Se usa en {{list}}",
+                "none": "Sin usar todavía",
+                "flows_one": "{{count}} automatización",
+                "flows_other": "{{count}} automatizaciones",
+                "campaigns_one": "{{count}} campaña",
+                "campaigns_other": "{{count}} campañas"
+            },
+            "meta": {
+                "title": "Plantillas que ya están en Meta",
+                "help": "Las de tu número oficial. Usa una aprobada en tus mensajes, o tráelas de Meta si creaste alguna allá.",
+                "sync": "Traer de Meta",
+                "advanced": "Crear en Meta (avanzado)",
+                "empty": "Tu número todavía no tiene plantillas en Meta.",
+                "use": "Usar"
+            },
+            "newName": {
+                "email": "Correo nuevo",
+                "sms": "SMS nuevo",
+                "whatsapp": "WhatsApp nuevo"
+            },
+            "newRoute": {
+                "creating": "Creando la plantilla…",
+                "noPermission": "Tu rol no puede crear plantillas. Pídeselo a quien administra el negocio."
+            }
         },
         "blocks": {
             "categories": {

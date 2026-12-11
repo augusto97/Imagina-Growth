@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Templates\Http;
 
+use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Support\SmsEstimate;
+use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 
@@ -16,15 +18,20 @@ final class TemplatePresenter
      * `$wa` es la plantilla de Meta enlazada (nombre, estado de la revisión y motivo del rechazo) para decir en
      * palabras en qué va la aprobación; sin ella se busca (en la lista llega ya leída en una sola consulta).
      *
-     * @param  array{name: string, status: string, rejected_reason: string|null}|null  $wa
+     * `$usage` dice en cuántas automatizaciones y campañas se usa (`TemplateUsage`, solo en la lista).
+     *
+     * @param  array{name: string, status: string, rejected_reason: string|null, body?: string|null}|null  $wa
+     * @param  array{flows: int, campaigns: int}|null  $usage
      * @return array<string, mixed>
      */
-    public static function summary(Template $t, ?array $wa = null, bool $lookup = true): array
+    public static function summary(Template $t, ?array $wa = null, bool $lookup = true, ?array $usage = null): array
     {
         if ($wa === null && $lookup && $t->wa_template_id !== null) {
-            $row = DB::table('wa_templates')->where('workspace_id', $t->workspace_id)->where('id', $t->wa_template_id)->first(['name', 'status', 'rejected_reason']);
-            $wa = $row === null ? null : ['name' => (string) $row->name, 'status' => (string) $row->status, 'rejected_reason' => $row->rejected_reason !== null ? (string) $row->rejected_reason : null];
+            $row = DB::table('wa_templates')->where('workspace_id', $t->workspace_id)->where('id', $t->wa_template_id)->first(['name', 'status', 'rejected_reason', 'components']);
+            $wa = $row === null ? null : self::waRow($row);
         }
+        $reason = $wa['rejected_reason'] ?? null;
+        $rejected = $wa !== null && strtoupper($wa['status']) === 'REJECTED';
 
         return [
             'id' => $t->publicId(),
@@ -32,17 +39,58 @@ final class TemplatePresenter
             'name' => $t->name,
             'category' => $t->category,
             'subject' => $t->subject,
-            // Lo que se ve bajo el nombre en la lista: el asunto o el inicio del SMS.
-            'excerpt' => $t->channel === 'sms' ? mb_substr(trim((string) $t->body_text), 0, 120) : $t->subject,
+            // Lo que se ve bajo el nombre en la lista: el asunto, el inicio del SMS o la primera línea del WhatsApp.
+            'excerpt' => match ($t->channel) {
+                'sms' => mb_substr(trim((string) $t->body_text), 0, 120),
+                'whatsapp' => self::firstLine(trim((string) $t->body_text) !== '' ? (string) $t->body_text : (string) ($wa['body'] ?? '')),
+                default => $t->subject,
+            },
             'status' => $t->status,
             'library_key' => $t->library_key,
             'wa_template_name' => $wa['name'] ?? null,
             // APPROVED, PENDING, REJECTED, PAUSED o DISABLED (Meta); null si no está enlazada.
             'wa_status' => $wa !== null ? strtoupper($wa['status']) : null,
-            'wa_rejected_reason' => $wa['rejected_reason'] ?? null,
+            'wa_rejected_reason' => $reason,
+            // El rechazo en palabras y qué cambiar (0.28.0, M2).
+            'wa_rejected_text' => $rejected ? WhatsAppApproval::reason((string) $reason) : null,
+            'wa_rejected_advice' => $rejected ? WhatsAppApproval::advice($reason) : null,
+            'usage' => $usage,
             'created_at' => $t->created_at?->toIso8601String(),
             'updated_at' => $t->updated_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Una fila de `wa_templates` para `summary` (con el cuerpo, para la primera línea de la lista).
+     *
+     * @return array{name: string, status: string, rejected_reason: string|null, body: string|null}
+     */
+    public static function waRow(\stdClass $row): array
+    {
+        $body = null;
+        foreach ((array) json_decode((string) ($row->components ?? '[]'), true) as $component) {
+            if (is_array($component) && strtoupper((string) ($component['type'] ?? '')) === 'BODY') {
+                $body = (string) ($component['text'] ?? '');
+            }
+        }
+
+        return [
+            'name' => (string) $row->name,
+            'status' => (string) $row->status,
+            'rejected_reason' => $row->rejected_reason !== null ? (string) $row->rejected_reason : null,
+            'body' => $body,
+        ];
+    }
+
+    private static function firstLine(string $text): ?string
+    {
+        foreach (preg_split('/\R/u', trim($text)) ?: [] as $line) {
+            if (trim($line) !== '') {
+                return mb_substr(trim($line), 0, 120);
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -65,6 +113,14 @@ final class TemplatePresenter
             'editor_state' => $t->editor_state,
             'wa_template_id' => $t->wa_template_id,
             'variables' => $t->variables ?? (object) [],
+            // Pie y botones del WhatsApp escrito en el editor (0.28.0); de la biblioteca si no se han tocado.
+            'wa_compose' => $t->channel === 'whatsapp' ? SubmitWhatsAppTemplate::compose($t) : null,
+            // ¿Hay número oficial (se envía a Meta) o solo uno no oficial (el texto sale tal cual)?
+            'wa_numbers' => $t->channel === 'whatsapp' ? [
+                'official' => DB::table('channel_accounts')->where('workspace_id', $t->workspace_id)->where('channel', 'whatsapp')
+                    ->where('provider', 'meta_cloud')->where('status', 'active')->exists(),
+                'text_only' => WhatsAppApproval::textOnly((string) $t->workspace_id),
+            ] : null,
             'checks' => $checks,
         ];
     }

@@ -42,6 +42,7 @@ import { BLANK_EMAIL_MJML, humanizeLiquid } from './content';
 import { PhoneMock, WaBubble } from './editor/MessageMock';
 import { PreviewView } from './editor/PreviewPanel';
 import { notifySubmission, WaStatusAction, WaStatusText } from './WaStatus';
+import { MetaTemplatesSection } from './wa/MetaTemplatesSection';
 
 const CHANNEL_ICON = { email: Mail, sms: MessageSquareText, whatsapp: MessageCircle } as const;
 
@@ -151,7 +152,9 @@ function MyTemplates({ onGoGallery }: { onGoGallery: () => void }) {
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
     const canEdit = useCan('manageMarketing');
-    const [channel, setChannel] = useState<TemplateChannel | ''>('');
+    const [params] = useSearchParams();
+    // `?canal=whatsapp` (también desde la ruta de antes de Canales) abre la lista filtrada.
+    const [channel, setChannel] = useState<TemplateChannel | ''>(() => (CHANNELS.includes(params.get('canal') as TemplateChannel) ? (params.get('canal') as TemplateChannel) : ''));
     const [status, setStatus] = useState<TemplateStatus | ''>('');
     const [q, setQ] = useState('');
     const [debounced, setDebounced] = useState('');
@@ -169,6 +172,7 @@ function MyTemplates({ onGoGallery }: { onGoGallery: () => void }) {
     const rows = channel === '' ? all : all.filter((tpl) => tpl.channel === channel);
     const counts = { '': all.length, whatsapp: all.filter((x) => x.channel === 'whatsapp').length, email: all.filter((x) => x.channel === 'email').length, sms: all.filter((x) => x.channel === 'sms').length };
     const connected = list.data?.meta?.whatsapp_connected ?? false;
+    const textOnly = list.data?.meta?.whatsapp_text_only ?? false;
     const filtered = channel !== '' || status !== '' || debounced !== '';
 
     return (
@@ -214,6 +218,7 @@ function MyTemplates({ onGoGallery }: { onGoGallery: () => void }) {
                                 key={tpl.id}
                                 tpl={tpl}
                                 connected={connected}
+                                textOnly={textOnly}
                                 canEdit={canEdit}
                                 onOpen={() => open(tpl.id)}
                                 onDuplicate={() => duplicate.mutate(tpl.id, { onSuccess: (c) => (toast.success(t('templates.duplicated')), open(c.id)), onError: (e) => toast.error(errorMessage(e, t)) })}
@@ -224,8 +229,20 @@ function MyTemplates({ onGoGallery }: { onGoGallery: () => void }) {
                     </ul>
                 </Card>
             )}
+            {channel === 'whatsapp' && !textOnly ? <MetaTemplatesSection /> : null}
         </div>
     );
+}
+
+/** «Se usa en 2 automatizaciones · 1 campaña» (0.28.0): dónde se usa cada plantilla. */
+function UsageLine({ usage }: { usage: TemplateSummary['usage'] }) {
+    const { t } = useTranslation();
+    if (!usage) return null;
+    const parts = [
+        usage.flows > 0 ? t('templates.wa.usage.flows', { count: usage.flows }) : null,
+        usage.campaigns > 0 ? t('templates.wa.usage.campaigns', { count: usage.campaigns }) : null,
+    ].filter((p): p is string => p !== null);
+    return <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{parts.length === 0 ? t('templates.wa.usage.none') : t('templates.wa.usage.in', { list: parts.join(' · ') })}</p>;
 }
 
 /** El estado de una plantilla de correo o SMS en palabras. */
@@ -241,6 +258,7 @@ function PlainStatus({ tpl }: { tpl: TemplateSummary }) {
 function TemplateRow({
     tpl,
     connected,
+    textOnly,
     canEdit,
     onOpen,
     onDuplicate,
@@ -249,6 +267,7 @@ function TemplateRow({
 }: {
     tpl: TemplateSummary;
     connected: boolean;
+    textOnly: boolean;
     canEdit: boolean;
     onOpen: () => void;
     onDuplicate: () => void;
@@ -258,7 +277,12 @@ function TemplateRow({
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const Icon = CHANNEL_ICON[tpl.channel];
-    const excerpt = tpl.channel === 'whatsapp' ? tpl.wa_template_name : tpl.excerpt ? humanizeLiquid(tpl.excerpt, workspace.name) : null;
+    // WhatsApp: la primera línea del mensaje (0.28.0), no el nombre técnico de Meta; los {{1}} de una de Meta, como «…».
+    const excerpt = tpl.excerpt
+        ? humanizeLiquid(tpl.excerpt, workspace.name).replace(/\{\{\s*\d+\s*\}\}/g, '…')
+        : tpl.channel === 'whatsapp' && tpl.wa_template_name
+          ? tpl.wa_template_name
+          : null;
     return (
         <li className="igr:relative igr:grid igr:cursor-pointer igr:gap-2 igr:py-3 igr:pr-12 igr:pl-4 igr:md:pr-4 igr:transition-colors igr:hover:bg-accent/40 igr:md:grid-cols-[minmax(0,1fr)_minmax(0,300px)_110px_40px] igr:md:items-center igr:md:gap-4" onClick={onOpen}>
             <div className="igr:flex igr:min-w-0 igr:items-start igr:gap-3">
@@ -276,13 +300,14 @@ function TemplateRow({
                         {t(`templates.channels.${tpl.channel}`)}
                         {excerpt ? ` · ${excerpt}` : ''}
                     </p>
+                    <UsageLine usage={tpl.usage} />
                 </div>
             </div>
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:pl-11 igr:md:pl-0" onClick={(e) => e.stopPropagation()}>
                 {tpl.channel === 'whatsapp' && tpl.status !== 'archived' ? (
                     <>
-                        <WaStatusText template={tpl} connected={connected} />
-                        <WaStatusAction template={tpl} connected={connected} />
+                        <WaStatusText template={tpl} connected={connected} textOnly={textOnly} />
+                        <WaStatusAction template={tpl} connected={connected} textOnly={textOnly} />
                     </>
                 ) : (
                     <PlainStatus tpl={tpl} />
@@ -580,7 +605,7 @@ function NewTemplateDialog({ channel, onClose }: { channel: TemplateChannel | nu
                 >
                     <DialogHeader>
                         <DialogTitle>{channel ? t('templates.newTitle', { channel: t(`templates.channels.${channel}`) }) : ''}</DialogTitle>
-                        <DialogDescription>{channel === 'whatsapp' ? t('templates.wa.newHelp') : t('templates.newHelp')}</DialogDescription>
+                        <DialogDescription>{channel === 'whatsapp' ? t('templates.wa.editor.newHelp') : t('templates.newHelp')}</DialogDescription>
                     </DialogHeader>
                     <div className="igr:space-y-1.5">
                         <Label htmlFor="new-tpl-name">{t('templates.fields.name')}</Label>

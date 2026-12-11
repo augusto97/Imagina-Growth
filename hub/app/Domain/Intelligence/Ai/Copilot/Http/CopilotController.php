@@ -13,6 +13,7 @@ use App\Domain\Intelligence\Ai\Copilot\Support\BrandTone;
 use App\Domain\Intelligence\Ai\Copilot\Support\CopilotFailed;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Templates\Support\BusinessProfile;
+use App\Domain\Templates\Support\VariableCatalog;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -160,15 +161,40 @@ final class CopilotController
         });
     }
 
-    /** POST copilot/content/whatsapp {goal, offer?, audience?, category?} */
+    /**
+     * POST copilot/content/whatsapp {goal, offer?, audience?, category?, with_sources?, fix_text?, fix_reason?}. Con
+     * `with_sources` (el editor de Plantillas, 0.28.0) cada variable dice de qué dato sale y la respuesta trae `text`
+     * con las expresiones; con `fix_text` y `fix_reason` corrige un texto que Meta rechazó («Corregir con IA»).
+     */
     public function whatsapp(Request $request, ContentWriter $writer): JsonResponse
     {
         Gate::authorize('ws.useAi');
         $brief = $this->brief($request);
-        $category = (string) ($request->validate(['category' => ['sometimes', Rule::in(['marketing', 'utility'])]])['category'] ?? 'marketing');
+        $extra = $request->validate([
+            'category' => ['sometimes', Rule::in(['marketing', 'utility'])],
+            'with_sources' => ['sometimes', 'boolean'],
+            'fix_text' => ['sometimes', 'nullable', 'string', 'max:1100'],
+            'fix_reason' => ['sometimes', 'nullable', 'string', 'max:300'],
+        ]);
+        $category = (string) ($extra['category'] ?? 'marketing');
+        foreach (['fix_text', 'fix_reason'] as $key) {
+            if (trim((string) ($extra[$key] ?? '')) !== '') {
+                $brief[$key] = (string) $extra[$key];
+            }
+        }
+        $sources = [];
+        if ((bool) ($extra['with_sources'] ?? false)) {
+            foreach (VariableCatalog::groups($this->current->get()) as $group) {
+                foreach ($group['items'] as $item) {
+                    if (! str_contains($item['expr'], '{%')) {
+                        $sources[] = ['expr' => $item['expr'], 'label' => $group['label'].': '.$item['label']];
+                    }
+                }
+            }
+        }
 
-        return $this->guard(function () use ($writer, $request, $brief, $category) {
-            $r = $writer->whatsapp($this->current->get(), $this->userId($request), $brief, $category);
+        return $this->guard(function () use ($writer, $request, $brief, $category, $sources) {
+            $r = $writer->whatsapp($this->current->get(), $this->userId($request), $brief, $category, $sources);
 
             return response()->json(['id' => $r['draft']->publicId()] + array_diff_key($r, ['draft' => true]));
         });

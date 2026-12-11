@@ -10,6 +10,7 @@ use App\Domain\Templates\Data\RenderedMessage;
 use App\Domain\Templates\Exceptions\TemplateRenderException;
 use App\Domain\Templates\Liquid\LiquidSandbox;
 use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Facades\DB;
 
@@ -77,6 +78,13 @@ final class LiquidTemplateRenderer implements TemplateRenderer
         $wa = $template->wa_template_id !== null
             ? DB::table('wa_templates')->where('workspace_id', $context->workspace->id)->where('id', $template->wa_template_id)->first()
             : null;
+        if ($wa === null && trim((string) $template->body_text) !== '' && WhatsAppApproval::textOnly($context->workspace->id)) {
+            // Solo WhatsApp no oficial (0.28.0): el texto del editor sale tal cual, con sus datos, sin plantilla de Meta.
+            $text = $this->plain((string) $template->body_text, $context, __('el texto de WhatsApp'));
+            $footer = trim((string) ($template->wa_compose['footer'] ?? ''));
+
+            return new RenderedMessage(text: $footer !== '' ? $text."\n\n".$footer : $text);
+        }
         if ($wa === null) {
             throw new TemplateRenderException(__('Elige una plantilla aprobada de WhatsApp.'));
         }

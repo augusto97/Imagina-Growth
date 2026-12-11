@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Templates\Http\TemplateController;
+use App\Domain\Templates\Http\WhatsAppComposeController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -25,3 +26,6 @@ Route::patch('templates/{template}', [TemplateController::class, 'update']);
 Route::delete('templates/{template}', [TemplateController::class, 'destroy']);
 Route::post('templates/{template}/duplicate', [TemplateController::class, 'duplicate']);
 Route::post('templates/{template}/preview', [TemplateController::class, 'preview']);
+// El WhatsApp en una sola pantalla (0.28.0, M2 y M9).
+Route::post('templates/{template}/whatsapp/submit', [WhatsAppComposeController::class, 'submit'])->middleware('throttle:20,1');
+Route::post('templates/{template}/test-whatsapp', [WhatsAppComposeController::class, 'test'])->middleware('throttle:10,1');

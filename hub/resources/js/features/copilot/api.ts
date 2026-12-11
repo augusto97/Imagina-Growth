@@ -81,13 +81,6 @@ export function useSuggestSubjects(ws: string) {
     });
 }
 
-export function useSuggestWhatsapp(ws: string) {
-    return useMutation({
-        mutationFn: (v: Brief & { category?: 'marketing' | 'utility' }) =>
-            api.post<{ id: string; body: string; variables: { index: number; meaning: string; example: string }[]; category: string; problems: string[] }>(`${base(ws)}/content/whatsapp`, v),
-    });
-}
-
 export function useSuggestVariants(ws: string) {
     return useMutation({
         mutationFn: (v: { text: string; kind?: 'subject' | 'body' | 'whatsapp' | 'sms'; count?: number }) => api.post<{ id: string; variants: string[] }>(`${base(ws)}/content/variants`, v),

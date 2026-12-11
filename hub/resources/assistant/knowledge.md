@@ -167,6 +167,10 @@ saber dónde quedó cada cosa.
 - Los mensajes de servicio (confirmaciones, recordatorios de citas, respuestas) no necesitan consentimiento de marketing.
 - En WhatsApp, fuera de las 24 horas del último mensaje del cliente solo se puede escribir con una plantilla aprobada
   por Meta.
+- Un WhatsApp nuevo se escribe en Plantillas [templates] (o con «Escribir con IA»), se ve como en el celular con los
+  datos de un cliente real y se envía con «Enviar a Meta»; ahí mismo se ven el estado de Meta, el motivo de un rechazo
+  con «Corregir con IA» y «Enviarme una prueba». Con un WhatsApp no oficial (Imagina Whats) no hace falta la
+  aprobación: el texto sale tal cual.
 - La IA no inventa cifras: todo número sale de tus datos.
 - Un familiar, un amigo, alguien del equipo o un proveedor que escribe por WhatsApp no es un lead: se marca con
   «¿Quién es?» en la conversación de la bandeja [inbox], en su perfil [contacts] o con «No es un lead» en Leads [leads]
