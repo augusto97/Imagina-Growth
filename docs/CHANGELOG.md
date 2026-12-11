@@ -1,5 +1,34 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-11 — Versión 0.29.0: las ventas del chat en todas partes
+
+Se instala con el botón de actualizar. Trae dos migraciones (la revisión del reporte mensual y los chats que llegan de
+anuncios). No cambia el plugin (sigue el 0.1.9) ni el contrato de eventos. Los chats de anuncios de antes se cuentan
+solos la primera noche después de actualizar.
+
+El tercer patrón de la [revisión de módulos](revision-modulos-2026-12.md) §1: la métrica que guía (ventas cerradas
+desde conversaciones) estaba en el Inicio, pero no en Resultados, los informes, el reporte de la agencia ni
+«Pregúntale a tus datos». Resuelve R1 a R5, R7, R8, A2 y A5.
+
+- **Resultados empieza por las conversaciones:** lo vendido desde los chats (la IA, el equipo y los leads ganados por
+  chat) frente al periodo anterior, el embudo de chats → respondidos → enlaces → ventas y la nota promedio de los
+  chats. Abre en «Este mes» o en el último periodo que elegiste.
+- **Una sola cifra de dinero del mes:** «Tu dinero del mes» en el Inicio se parte en la IA, el equipo, los leads, las
+  automatizaciones, las campañas y lo demás; cada parte abre la lista de sus ventas y suma lo mismo que el total.
+- **En el celular,** la primera pantalla dice lo vendido por los chats, cuántos esperan y «Atender» al que más espera.
+- **Informes con la métrica que guía:** el correo del lunes y el reporte mensual empiezan por lo vendido por chat, los
+  chats, los que atendió y resolvió sola la IA y el tiempo ahorrado, con las cifras del Inicio. Sin chats, el informe
+  de siempre, sin bloques vacíos.
+- **La agencia revisa antes de enviar:** vista previa del PDF, una nota propia en el reporte de cada cliente y «Enviar
+  todos» con el estado de cada uno; el reporte dice lo que devolvió la plataforma frente a lo que cuesta.
+- **«Lo que te devolvió la plataforma»** en Plan y facturación: lo generado en el mes frente al precio del plan.
+- **Del anuncio al chat y a la venta:** en Anuncios, la primera pestaña dice por campaña y por anuncio de Meta lo que
+  gastaste, los chats que llegaron del anuncio, lo que vendieron y el retorno.
+- **Recomendaciones sobre los chats:** los que esperaron y compraron menos, los temas que la IA pasa a tu equipo, los
+  enlaces de pago sin pagar y los chats de anuncios sin respuesta, con el dinero en juego.
+- **«Pregúntale a tus datos» sabe de los chats:** «¿cuánto vendieron mis chats?», «¿cuántos leads gané?», «¿cuántas
+  citas no llegaron?», por día, semana o mes, con las mismas cifras del Inicio. También en la API y el MCP.
+
 ## 2026-12-11 — Versión 0.28.0: WhatsApp de punta a punta en los mensajes
 
 Se instala con el botón de actualizar. Trae tres migraciones (el WhatsApp de cada plantilla, la campaña que espera a

@@ -9,6 +9,7 @@ use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Money\ExchangeRates;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -76,6 +77,28 @@ it('cuenta los chats de anuncios de antes con el comando, sin repetir', function
             ->and(AdChatArrival::query()->value('message_id'))->toBe($old->id)
             ->and(AdChatArrival::query()->value('ad_id'))->toBeNull();
     });
+});
+
+it('la primera noche cuenta solos los chats de antes de cada negocio y después no repite el trabajo', function () {
+    $this->setUpMessaging();
+    $this->ws->forceFill(['settings' => ['otro' => 'se queda']])->save();
+    $message = fn (string $clid) => app(CurrentWorkspace::class)->run($this->ws, fn () => (new Message)->forceFill(['workspace_id' => $this->ws->id,
+        'contact_id' => $this->contact->id, 'channel_account_id' => $this->wa->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'direction' => 'in',
+        'kind' => 'service', 'source_type' => 'inbox', 'status' => 'received', 'payload' => ['type' => 'text', 'text' => 'Hola', 'ctwa_clid' => $clid, 'referral_source' => 'ad']])->save());
+    $message('ARA1');
+
+    Artisan::call('igr:ads:chat-arrivals', ['--pending' => true]);
+    $this->ws->refresh();
+    expect($this->ws->setting('ad_chats_counted_at'))->not->toBeNull()->and($this->ws->setting('otro'))->toBe('se queda');
+
+    // Un mensaje viejo que no pasó por el registro en vivo ya no se cuenta en la noche siguiente: el trabajo se hizo una vez.
+    $message('ARA2');
+    Artisan::call('igr:ads:chat-arrivals', ['--pending' => true]);
+    app(CurrentWorkspace::class)->run($this->ws, fn () => expect(AdChatArrival::query()->count())->toBe(1));
+
+    // El programador lo corre cada noche.
+    $events = collect(app(Schedule::class)->events())->map(fn ($e) => (string) $e->command);
+    expect($events->contains(fn (string $c) => str_contains($c, 'igr:ads:chat-arrivals --pending')))->toBeTrue();
 });
 
 describe('la tabla del anuncio a la venta', function () {

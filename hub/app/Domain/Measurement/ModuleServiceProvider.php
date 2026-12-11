@@ -38,6 +38,8 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:ad-spend:import --days=3')->dailyAt('05:17')->withoutOverlapping()->onOneServer();
             // Pedidos importados o que llegaron sin atribución.
             $schedule->command('igr:attribution:backfill')->dailyAt('04:23')->withoutOverlapping()->onOneServer();
+            // Los chats de anuncios de antes de la 0.29.0: una vez por espacio de trabajo, la primera noche.
+            $schedule->command('igr:ads:chat-arrivals --pending')->dailyAt('04:41')->withoutOverlapping()->onOneServer();
         });
     }
 }
