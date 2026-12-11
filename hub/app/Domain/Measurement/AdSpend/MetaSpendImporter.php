@@ -32,7 +32,7 @@ final class MetaSpendImporter implements SpendImporter
             'level' => 'ad',
             'time_increment' => 1,
             'time_range' => json_encode(['since' => $from->toDateString(), 'until' => $to->toDateString()]),
-            'fields' => 'campaign_id,campaign_name,adset_id,ad_id,spend,impressions,clicks,account_currency',
+            'fields' => 'campaign_id,campaign_name,adset_id,ad_id,ad_name,spend,impressions,clicks,account_currency',
             'limit' => 500,
         ];
         $token = (string) ($destination->credential('ads_access_token') ?? $destination->credential('access_token'));
@@ -56,6 +56,7 @@ final class MetaSpendImporter implements SpendImporter
                     strtoupper((string) ($r['account_currency'] ?? 'USD')),
                     (int) ($r['impressions'] ?? 0),
                     (int) ($r['clicks'] ?? 0),
+                    isset($r['ad_name']) ? (string) $r['ad_name'] : null,
                 );
             }
             $next = $response->json('paging.next');

@@ -10,6 +10,7 @@ use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Support\PhoneContact;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Measurement\AdChats\AdChatOrigin;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -104,7 +105,8 @@ final class InboundHandler
                     'transcript' => $in->transcript !== null && trim($in->transcript) !== ''
                         ? ['status' => 'done', 'text' => mb_substr(trim($in->transcript), 0, 4000), 'provider' => $account->provider, 'at' => now()->toIso8601String()] : null,
                     'ctwa_clid' => $in->ctwaClid, 'referral_source' => $in->referralSourceType,
-                    'referral_id' => $account->channel->isSocial() ? $in->referralSourceId : null], fn ($v) => $v !== null),
+                    // El anuncio (0.29.0, R4): en WhatsApp el `source_id` del clic; en Messenger e Instagram el del `referral`.
+                    'referral_id' => $in->referralSourceId], fn ($v) => $v !== null),
                 'queued_at' => $in->at,
             ]);
             if ($account->channel->isConversational()) {
@@ -112,6 +114,8 @@ final class InboundHandler
                 $conversation->fill(['workspace_id' => $workspace->id, 'status' => 'open', 'last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
                 $message->forceFill(['conversation_id' => $conversation->id])->save();
             }
+            // Del anuncio al chat y a la venta (0.29.0, R4): el chat que llegó de un anuncio queda contado.
+            AdChatOrigin::record($message);
 
             $keyword = self::unsubscribeKeyword($in->text);
             $this->markReplied($workspace, $contact, $in, $keyword);

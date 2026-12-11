@@ -17,5 +17,7 @@ final class SpendRow
         public readonly string $currency,
         public readonly int $impressions,
         public readonly int $clicks,
+        /** El nombre del anuncio (0.29.0, R4: la tabla «Del anuncio a la venta» no muestra IDs). */
+        public readonly ?string $adName = null,
     ) {}
 }

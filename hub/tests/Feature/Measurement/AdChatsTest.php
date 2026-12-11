@@ -1,0 +1,181 @@
+<?php
+
+use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Measurement\Models\AdChatArrival;
+use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Message;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Support\Money\ExchangeRates;
+use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Tests\Feature\Messaging\Support\MessagingFixtures;
+
+/*
+ * Del anuncio al chat y a la venta (0.29.0, revisión de módulos R4): el chat que llega de un anuncio queda contado con
+ * su anuncio, y la pantalla de anuncios da por campaña y por anuncio el gasto, los chats, las ventas de esos chats (la
+ * regla de MoneyGenerated, dentro de la ventana de atribución) y el retorno.
+ */
+
+uses(MessagingFixtures::class);
+
+function adChatsWebhook($test, array $referral, string $id): void
+{
+    $payload = ['object' => 'whatsapp_business_account', 'entry' => [['id' => '2222', 'changes' => [['field' => 'messages', 'value' => [
+        'messaging_product' => 'whatsapp', 'metadata' => ['phone_number_id' => '1111'],
+        'contacts' => [['wa_id' => '573001234567', 'profile' => ['name' => 'Ana']]],
+        'messages' => [array_filter(['from' => '573001234567', 'id' => $id, 'timestamp' => (string) now()->getTimestamp(), 'type' => 'text',
+            'text' => ['body' => 'Hola, vi el anuncio'], 'referral' => $referral ?: null])],
+    ]]]]]];
+    $body = (string) json_encode($payload);
+    $test->call('POST', '/webhooks/meta', [], [], [], ['CONTENT_TYPE' => 'application/json',
+        'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, 'meta-app-secret')], $body)->assertOk();
+}
+
+it('cuenta el chat que llega de un anuncio de WhatsApp con su anuncio, una sola vez', function () {
+    $this->setUpMessaging();
+    Http::fake(['graph.test/*' => Http::response(['messages' => [['id' => 'wamid.OK']]])]);
+
+    adChatsWebhook($this, ['source_type' => 'ad', 'source_id' => '120208', 'ctwa_clid' => 'ARAkLkA8'], 'wamid.AD1');
+    adChatsWebhook($this, ['source_type' => 'ad', 'source_id' => '120208', 'ctwa_clid' => 'ARAkLkA8'], 'wamid.AD1');
+    adChatsWebhook($this, [], 'wamid.PLAIN');
+
+    app(CurrentWorkspace::class)->run($this->ws, function () {
+        $rows = AdChatArrival::query()->get();
+        expect($rows)->toHaveCount(1)
+            ->and($rows[0]->ad_id)->toBe('120208')
+            ->and($rows[0]->has_click_id)->toBeTrue()
+            ->and($rows[0]->channel)->toBe('whatsapp')
+            ->and($rows[0]->conversation_id)->not->toBeNull()
+            ->and($rows[0]->contact_id)->toBe($this->contact->id);
+        $message = Message::query()->where('provider_message_id', 'wamid.AD1')->firstOrFail();
+        expect($message->payload['referral_id'])->toBe('120208');
+    });
+});
+
+it('cuenta los chats de anuncios de antes con el comando, sin repetir', function () {
+    $this->setUpMessaging();
+    $old = app(CurrentWorkspace::class)->run($this->ws, function () {
+        $m = new Message;
+        $m->forceFill(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'channel_account_id' => $this->wa->id, 'channel' => 'whatsapp',
+            'provider' => 'meta_cloud', 'direction' => 'in', 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'received',
+            'payload' => ['type' => 'text', 'text' => 'Hola', 'ctwa_clid' => 'ARAk', 'referral_source' => 'ad'], 'queued_at' => now()->subDays(3)])->save();
+
+        return $m;
+    });
+
+    Artisan::call('igr:ads:chat-arrivals', ['--days' => 30]);
+    Artisan::call('igr:ads:chat-arrivals', ['--days' => 30]);
+
+    app(CurrentWorkspace::class)->run($this->ws, function () use ($old) {
+        expect(AdChatArrival::query()->count())->toBe(1)
+            ->and(AdChatArrival::query()->value('message_id'))->toBe($old->id)
+            ->and(AdChatArrival::query()->value('ad_id'))->toBeNull();
+    });
+});
+
+describe('la tabla del anuncio a la venta', function () {
+    beforeEach(function () {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-15 15:00:00', 'UTC'));
+        $this->owner = $this->userWith2fa();
+        $this->ws = $this->workspaceFor($this->owner);
+        $this->ws->forceFill(['country' => 'CO', 'timezone' => 'America/Bogota', 'currency' => 'COP'])->save();
+        $ws = $this->ws;
+        [$this->account, $people] = app(CurrentWorkspace::class)->run($ws, fn () => [
+            ChannelAccount::query()->create(['workspace_id' => $ws->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'WA', 'status' => 'active', 'is_default' => true]),
+            collect(['ana', 'beto', 'caro', 'dani', 'eva'])->mapWithKeys(fn ($n) => [$n => Contact::query()->create(['workspace_id' => $ws->id, 'first_name' => ucfirst($n)])]),
+        ]);
+        $this->people = $people;
+        $arrive = fn (string $who, ?string $ad, string $at) => DB::table('ad_chat_arrivals')->insert(['workspace_id' => $ws->id, 'contact_id' => $people[$who]->id,
+            'conversation_id' => 'CV'.strtoupper($who), 'message_id' => strtoupper((string) Str::ulid()), 'channel' => 'whatsapp', 'platform' => 'meta',
+            'source_type' => 'ad', 'ad_id' => $ad, 'has_click_id' => true, 'arrived_at' => $at]);
+        // Ana y Beto del anuncio 1, Caro del 2, Dani de uno que no se sabe y Eva del 1, pero hace más de la ventana.
+        $arrive('ana', 'AD1', '2026-12-10 14:00:00');
+        $arrive('beto', 'AD1', '2026-12-11 14:00:00');
+        $arrive('caro', 'AD2', '2026-12-12 14:00:00');
+        $arrive('dani', null, '2026-12-12 15:00:00');
+        $arrive('eva', 'AD1', '2026-11-10 14:00:00');
+
+        $spend = fn (string $campaign, string $name, string $ad, ?string $adName, string $date, float $amount, string $currency = 'COP', string $platform = 'meta') => DB::table('ad_spend_daily')->insert([
+            'workspace_id' => $ws->id, 'platform' => $platform, 'date' => $date, 'campaign_id' => $campaign, 'campaign_name' => $name, 'adset_id' => 'S',
+            'ad_id' => $ad, 'ad_name' => $adName, 'spend' => $amount, 'currency' => $currency, 'impressions' => 100, 'clicks' => 5, 'created_at' => now(), 'updated_at' => now()]);
+        $spend('C1', 'Navidad', 'AD1', 'Video del sofá', '2026-12-10', 100000);
+        $spend('C1', 'Navidad', 'AD1', 'Video del sofá', '2026-12-11', 50000);
+        $spend('C1', 'Navidad', 'AD2', 'Foto de la mesa', '2026-12-12', 80000);
+        $spend('C2', 'Remarketing', 'AD3', null, '2026-12-12', 10, 'USD');
+        $spend('G1', 'Búsqueda', 'GAD', null, '2026-12-12', 999999, 'COP', 'google');
+        ExchangeRates::store('2026-12-01', ['COP' => 4000.0], 'test');
+
+        $team = function (string $who, string $at) use ($ws, $people): string {
+            $id = strtoupper((string) Str::ulid());
+            DB::table('messages')->insert(['id' => $id, 'workspace_id' => $ws->id, 'contact_id' => $people[$who]->id, 'channel_account_id' => $this->account->id,
+                'channel' => 'whatsapp', 'direction' => 'out', 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'delivered',
+                'sent_at' => $at, 'created_at' => $at, 'updated_at' => $at]);
+
+            return $id;
+        };
+        $order = fn (string $who, float $total, string $paidAt, array $cols) => DB::table('orders')->insert($cols + ['id' => strtoupper((string) Str::ulid()),
+            'workspace_id' => $ws->id, 'site_id' => 'S1', 'external_id' => (string) random_int(1, 999_999_999), 'contact_id' => $people[$who]->id,
+            'status' => 'processing', 'is_paid' => true, 'paid_at' => $paidAt, 'currency' => 'COP', 'total' => $total, 'total_ws' => $total,
+            'created_at' => $paidAt, 'updated_at' => $paidAt]);
+        $order('ana', 300000, '2026-12-11 16:00:00', ['attributed_message_id' => $team('ana', '2026-12-11 15:00:00')]);
+        $order('ana', 70000, '2026-12-09 16:00:00', ['attributed_message_id' => $team('ana', '2026-12-09 15:00:00')]); // antes del anuncio
+        $order('caro', 90000, '2026-12-13 16:00:00', ['attributed_message_id' => $team('caro', '2026-12-13 15:00:00')]);
+        $order('beto', 120000, '2026-12-12 16:00:00', ['attributed_campaign_id' => 'CMPX']); // no es del chat
+        $order('dani', 50000, '2026-12-13 16:00:00', ['attributed_message_id' => $team('dani', '2026-12-13 15:00:00')]);
+        $order('eva', 60000, '2026-12-12 16:00:00', ['attributed_message_id' => $team('eva', '2026-12-12 15:00:00')]); // fuera de la ventana
+    });
+
+    afterEach(fn () => CarbonImmutable::setTestNow());
+
+    it('da por campaña y por anuncio el gasto, los chats, las ventas y el retorno', function () {
+        $res = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/measurement/ad-chats")->assertOk();
+
+        expect($res->json('currency'))->toBe('COP')
+            ->and($res->json('window_days'))->toBe(5)
+            ->and($res->json('has_spend'))->toBeTrue()
+            ->and($res->json('missing_rate'))->toBeFalse()
+            ->and($res->json('totals'))->toBe(['spend' => '270000.00', 'chats' => 4, 'sales' => ['revenue' => '440000.00', 'orders' => 3], 'return' => 1.63])
+            ->and($res->json('unidentified'))->toBe(['chats' => 1, 'sales' => ['revenue' => '50000.00', 'orders' => 1]]);
+
+        $campaigns = $res->json('campaigns');
+        expect($campaigns)->toHaveCount(2)
+            ->and($campaigns[0])->toMatchArray(['id' => 'C1', 'name' => 'Navidad', 'spend' => '230000.00', 'chats' => 3, 'sales' => ['revenue' => '390000.00', 'orders' => 2], 'return' => 1.7])
+            ->and($campaigns[0]['ads'])->toBe([
+                ['id' => 'AD1', 'name' => 'Video del sofá', 'spend' => '150000.00', 'chats' => 2, 'sales' => ['revenue' => '300000.00', 'orders' => 1], 'return' => 2],
+                ['id' => 'AD2', 'name' => 'Foto de la mesa', 'spend' => '80000.00', 'chats' => 1, 'sales' => ['revenue' => '90000.00', 'orders' => 1], 'return' => 1.13],
+            ])
+            // El gasto en dólares pasa a pesos con la tasa del día; la campaña de Google no está (no trae chats).
+            ->and($campaigns[1])->toMatchArray(['id' => 'C2', 'name' => 'Remarketing', 'spend' => '40000.00', 'chats' => 0, 'return' => 0.0]);
+    });
+
+    it('cada venta de la tabla es una venta desde conversaciones de MoneyGenerated', function () {
+        $tz = 'America/Bogota';
+        $to = CarbonImmutable::now($tz)->startOfDay()->addDay();
+        $from = $to->subDays(30);
+        $all = app(MoneyGenerated::class)->fromConversations($this->ws, $from, $to);
+        $res = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/measurement/ad-chats")->assertOk();
+
+        // 570.000 en conversaciones: la tabla toma solo las de quienes llegaron de un anuncio dentro de la ventana.
+        expect($all['total'])->toBe('570000.00')
+            ->and((float) $res->json('totals.sales.revenue'))->toBeLessThan((float) $all['total']);
+    });
+
+    it('un anuncio con chats sin gasto en el periodo toma su campaña de lo importado antes', function () {
+        DB::table('ad_spend_daily')->where('workspace_id', $this->ws->id)->where('ad_id', 'AD2')->update(['date' => '2026-10-01']);
+
+        $res = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/measurement/ad-chats")->assertOk();
+        $ad2 = collect($res->json('campaigns.0.ads'))->firstWhere('id', 'AD2');
+
+        expect($ad2)->toMatchArray(['name' => 'Foto de la mesa', 'spend' => '0.00', 'chats' => 1, 'return' => null]);
+    });
+
+    it('pide ver los tableros', function () {
+        $agent = $this->addMember($this->ws, WorkspaceRole::Agent, true);
+        $this->actingAs($agent)->getJson("/api/w/{$this->ws->publicId()}/measurement/ad-chats")->assertForbidden();
+    });
+});

@@ -111,7 +111,8 @@ Convenciones para MariaDB:
 | Tabla | Columnas clave |
 |---|---|
 | `ad_destinations` | id, workspace_id, platform (`meta`, `google`, `tiktok`, `pinterest`), config (cifrado: pixel o dataset id, tokens, cuenta de Data Manager, ids de conversión), events_enabled (json), status, last_error? |
-| `ad_spend_daily` | workspace_id, platform, date, campaign_id, campaign_name, adset_id?, ad_id?, spend, currency, impressions, clicks |
+| `ad_spend_daily` | workspace_id, platform, date, campaign_id, campaign_name, adset_id?, ad_id?, ad_name? (0.29.0), spend, currency, impressions, clicks |
+| `ad_chat_arrivals` (0.29.0) | id, workspace_id, contact_id, conversation_id?, message_id (único), channel (`whatsapp`, `messenger`, `instagram`), platform (`meta`), source_type? (`ad`, `post`…), ad_id?, has_click_id, arrived_at; índices (workspace_id, arrived_at) y (workspace_id, contact_id, arrived_at). Un chat que llegó de un anuncio; la fusión lo pasa al ganador y el borrado de datos lo borra |
 | `audience_syncs` | id, workspace_id, segment_id, platform, external_audience_id, status, last_synced_at, uploaded, matched? |
 | `integrations` | id, workspace_id, kind (`imagina_base`, `imagina_crm`, `imagina_search`, `imagina_reports`, `google_calendar`, `clarity`, `webhook`), config (cifrado), status |
 | `webhook_subscriptions` | id, workspace_id, url, events (json), secret (cifrado), status |

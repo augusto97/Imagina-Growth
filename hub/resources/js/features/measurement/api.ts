@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { periodDates } from './adChats';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 
@@ -101,6 +102,38 @@ export interface SpendResponse {
     daily: { date: string; platform: Platform; currency: string; spend: string }[];
 }
 
+/** Lo que vendieron los chats de un anuncio o una campaña (GET measurement/ad-chats, `AdChatsReport`). */
+export interface AdChatsSales {
+    revenue: string;
+    orders: number;
+}
+
+export interface AdChatsRow {
+    id: string | null;
+    name: string | null;
+    spend: string;
+    chats: number;
+    sales: AdChatsSales;
+    /** Ventas ÷ gasto; null sin gasto. */
+    return: number | null;
+}
+
+export interface AdChatsCampaign extends AdChatsRow {
+    ads: AdChatsRow[];
+}
+
+export interface AdChatsResponse {
+    currency: string;
+    from: string;
+    to: string;
+    window_days: number;
+    has_spend: boolean;
+    missing_rate: boolean;
+    totals: { spend: string; chats: number; sales: AdChatsSales; return: number | null };
+    campaigns: AdChatsCampaign[];
+    unidentified: { chats: number; sales: AdChatsSales };
+}
+
 export interface DestinationInput {
     platform?: Platform;
     name?: string | null;
@@ -123,6 +156,7 @@ export const measurementKeys = {
     quality: (ws: string, days: number) => ['ws', ws, 'measurement', 'quality', days] as const,
     deliveries: (ws: string, filters: DeliveryFilters) => ['ws', ws, 'measurement', 'deliveries', filters] as const,
     spend: (ws: string, days: number) => ['ws', ws, 'measurement', 'spend', days] as const,
+    adChats: (ws: string, days: number) => ['ws', ws, 'measurement', 'ad-chats', days] as const,
 };
 
 export interface DeliveryFilters {
@@ -156,6 +190,15 @@ export function useDeliveries(ws: string, filters: DeliveryFilters) {
     return useQuery({
         queryKey: measurementKeys.deliveries(ws, filters),
         queryFn: ({ signal }) => api.get<DeliveriesResponse>(`${m(ws)}/deliveries${query({ ...filters })}`, signal),
+        placeholderData: keepPreviousData,
+    });
+}
+
+/** Del anuncio al chat y a la venta: los últimos `days` días hasta hoy (en la zona del negocio, la arma el hub). */
+export function useAdChats(ws: string, days: number) {
+    return useQuery({
+        queryKey: measurementKeys.adChats(ws, days),
+        queryFn: ({ signal }) => api.get<AdChatsResponse>(`${m(ws)}/ad-chats${query({ ...periodDates(days) })}`, signal),
         placeholderData: keepPreviousData,
     });
 }

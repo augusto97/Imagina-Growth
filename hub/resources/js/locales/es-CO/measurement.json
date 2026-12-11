@@ -3,6 +3,7 @@
         "title": "Anuncios y conversiones",
         "description": "Tus ventas y contactos llegan a Meta, Google y TikTok desde el servidor, para que tus anuncios aprendan a quién mostrarse aunque el navegador bloquee el píxel.",
         "tabs": {
+            "ventas": "Chats y ventas",
             "destinos": "Plataformas",
             "entregas": "Envíos",
             "calidad": "Calidad de los datos",
@@ -22,12 +23,12 @@
             "with_pixel": {
                 "short": "Con píxel existente",
                 "title": "Con un píxel que ya tienes",
-                "help": "Ya usas otro píxel (por ejemplo PixelYourSite). La compra se deduplica si ese plugin usa el ID de evento de Imagina Growth."
+                "help": "Ya usas otro píxel (por ejemplo PixelYourSite). Cada compra cuenta una sola vez si ese plugin usa el ID de evento de Imagina Growth."
             },
             "full": {
                 "short": "Completo",
                 "title": "Completo (recomendado)",
-                "help": "Nuestro script carga el píxel con tu consentimiento y comparte el ID de cada evento con el servidor: la plataforma deduplica todo."
+                "help": "Nuestro script carga el píxel con tu consentimiento y comparte el ID de cada evento con el servidor: la plataforma cuenta cada venta una sola vez."
             }
         },
         "status": {
@@ -154,7 +155,7 @@
             "destination": "Destino",
             "conversion": "Conversión",
             "status": "Estado",
-            "signal": "Datos coincidentes",
+            "signal": "Datos para reconocer a la persona",
             "detail": "Detalle",
             "attempt": "Intento {{n}}"
         },
@@ -162,7 +163,7 @@
             "email": "correo",
             "phone": "teléfono",
             "external_id": "ID de cliente",
-            "click_id": "click ID",
+            "click_id": "clic del anuncio",
             "browser_id": "cookie del navegador",
             "ip": "IP",
             "name": "nombre",
@@ -173,7 +174,7 @@
             "noData": "Todavía no hay entregas en este periodo.",
             "email_rate": "Con correo",
             "phone_rate": "Con teléfono",
-            "click_id_rate": "Con click ID",
+            "click_id_rate": "Con el clic del anuncio",
             "browser_id_rate": "Con cookie del navegador",
             "external_id_rate": "Con ID de cliente",
             "lastErrors": "Últimos errores"
@@ -181,7 +182,7 @@
         "spend": {
             "help": "Gasto importado cada día de tus cuentas publicitarias, por campaña.",
             "emptyTitle": "Aún no hay gasto importado",
-            "emptyHelp": "Agrega la cuenta publicitaria y un token de informes en el destino para traer el gasto diario y calcular el ROAS.",
+            "emptyHelp": "Agrega la cuenta publicitaria y un token de informes en la plataforma para traer el gasto de cada día y calcular cuánto te devolvió cada anuncio.",
             "clicks_one": "{{n}} clic",
             "clicks_other": "{{n}} clics",
             "campaigns": "Campañas",
@@ -231,6 +232,48 @@
                 "meta": "Cuando alguien toca WhatsApp, llamar o escribir en tu web, se envía a Meta como «Contact». Sirve si tus clientes te compran por chat o por teléfono.",
                 "google": "Cuando alguien toca WhatsApp, llamar o escribir en tu web, se envía como «contact» a GA4 y a la acción de conversión de contacto de Google Ads.",
                 "tiktok": "Cuando alguien toca WhatsApp, llamar o escribir en tu web, se envía a TikTok como «Contact». Sirve si tus clientes te compran por chat o por teléfono."
+            }
+        },
+        "adChats": {
+            "help_one": "De tus anuncios de Meta: lo que gastaste, los chats que llegaron y lo que vendieron esos chats. Una venta cuenta para el anuncio si la persona compró hasta {{count}} día después de escribir.",
+            "help_other": "De tus anuncios de Meta: lo que gastaste, los chats que llegaron y lo que vendieron esos chats. Una venta cuenta para el anuncio si la persona compró hasta {{count}} días después de escribir.",
+            "spend": "Gasto en anuncios",
+            "spendHelp": "Lo que gastaste en Meta en el periodo, en la moneda de tu negocio con la tasa de cada día.",
+            "chats": "Chats que llegaron",
+            "chatsHelp": "Conversaciones que empezaron tocando un anuncio de Meta (WhatsApp, Messenger o Instagram).",
+            "sales": "Ventas de esos chats",
+            "salesHelp_one": "Ventas cerradas desde esas conversaciones (las mismas del Inicio), hasta {{count}} día después de que la persona escribió desde el anuncio.",
+            "salesHelp_other": "Ventas cerradas desde esas conversaciones (las mismas del Inicio), hasta {{count}} días después de que la persona escribió desde el anuncio.",
+            "return": "Retorno",
+            "returnHelp": "Cuántas veces volvió lo que gastaste: ventas de esos chats ÷ gasto. «2 veces» es que por cada peso en anuncios vendiste dos.",
+            "times": "{{n}} veces",
+            "noReturn": "—",
+            "orders_one": "{{n}} venta",
+            "orders_other": "{{n}} ventas",
+            "col": {
+                "ad": "Campaña y anuncio",
+                "spend": "Gasto",
+                "chats": "Chats",
+                "sales": "Ventas de esos chats",
+                "return": "Retorno"
+            },
+            "unnamedCampaign": "Campaña sin nombre",
+            "noCampaign": "Anuncios sin campaña conocida",
+            "unnamedAd": "Anuncio sin nombre",
+            "wholeCampaign": "Toda la campaña",
+            "unidentified": "Chats de anuncios sin identificar",
+            "unidentifiedHelp": "Llegaron desde un anuncio, pero WhatsApp no dijo de cuál.",
+            "missingRate": "Falta la tasa de cambio de algunos días para pasar el gasto a {{currency}}: esos días cuentan en cero hasta que la plataforma tenga la tasa.",
+            "noSpendTitle": "Aún no vemos lo que gastaste",
+            "noPlatformTitle": "Conecta Meta para ver el retorno",
+            "noSpend": "Ya ves los chats y las ventas que llegaron de tus anuncios. Conecta tu cuenta de anuncios de Meta con un token de informes y aquí verás lo que gastaste en cada uno y cuánto te devolvió.",
+            "connect": "Conectar Meta",
+            "empty": {
+                "title": "Mira cuánto venden los chats de tus anuncios",
+                "description": "Cuando alguien te escribe tocando un anuncio de Meta, guardamos de qué anuncio llegó. Aquí verás lo que gastaste, los chats que llegaron y lo que vendieron.",
+                "step1": "Publicas un anuncio de Meta que abre un chat de WhatsApp, Messenger o Instagram.",
+                "step2": "La persona escribe y la atiendes tú o el agente con IA.",
+                "step3": "Si compra, la venta cuenta para ese anuncio y ves el retorno de lo que gastaste."
             }
         }
     }

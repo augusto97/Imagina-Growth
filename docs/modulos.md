@@ -255,9 +255,22 @@
   `Contact` del navegador en WhatsApp. En el panel se prende o se apaga por plataforma en Resultados → Anuncios y conversiones
   («Clics que valen»), que también dice en palabras el estado de cada plataforma y qué se envía. **[verificar]** con cuentas reales el nombre en GA4 y la categoría de la acción en
   Google Ads.
-- **Calidad de la señal:** se envían los datos coincidentes con hash (§7 de `eventos.md`), `fbp`, `fbc`, IP y user agent en tránsito. El panel muestra el porcentaje de eventos con correo, teléfono o click ID, el estado de entrega, los errores y los reintentos.
+- **Calidad de la señal:** se envían los datos coincidentes con hash (§7 de `eventos.md`), `fbp`, `fbc`, IP y user agent en tránsito. El panel muestra el porcentaje de eventos con correo, teléfono o el clic del anuncio (click ID), el estado de entrega, los errores y los reintentos.
 - **Modos:** «solo servidor», compatible con un píxel ya instalado (PixelYourSite u otro) con deduplicación por `event_id` cuando es posible, o «completo», donde el tracker carga los píxeles con IDs compartidos.
 - **Gasto en anuncios:** importación diaria desde Meta Marketing API, Google Ads API y TikTok, por campaña.
+- **Del anuncio al chat y a la venta (0.29.0, revisión de módulos R4):** la primera pestaña de Resultados → Anuncios y
+  conversiones es «Chats y ventas»: por campaña y por anuncio de Meta, lo que se gastó (en la moneda del negocio con la
+  tasa de cada día), los chats que llegaron tocando el anuncio (click-to-WhatsApp, Messenger e Instagram), lo que vendieron
+  esos chats y el retorno (ventas ÷ gasto, «1,6 veces»). Las ventas son **las mismas** ventas desde conversaciones del
+  Inicio (`MoneyGenerated::listSales`, fuente `conversations`), repartidas por anuncio: cada venta cuenta para el último
+  anuncio por el que esa persona escribió antes de comprar, dentro de la ventana de clic de la atribución (5 días por
+  defecto); por eso la suma de la pantalla nunca pasa de la cifra del Inicio. Cada entrante que llega de un anuncio
+  (`ctwa_clid` o un `referral` que no es de una historia) deja una fila en `ad_chat_arrivals` con el anuncio
+  (`referral.source_id`), y el gasto trae el nombre del anuncio (`ad_spend_daily.ad_name`). Los chats de antes de la
+  0.29.0 se cuentan con `php artisan igr:ads:chat-arrivals --days=90`; los que no dicen de qué anuncio llegaron salen como
+  «Chats de anuncios sin identificar». Sin plataformas conectadas la pantalla no muestra pestañas vacías: el estado vacío
+  de conectar y, si ya llegan chats de anuncios, lo que vendieron. Sin jerga: «el clic del anuncio», «datos para
+  reconocer a la persona», «cuenta una sola vez» y «el retorno».
 - **Atribución:**
   - Agrupación de canales fija y documentada (`inteligencia.md` §2).
   - Modelos de último clic, primer clic, lineal y por posición, con ventanas configurables.
