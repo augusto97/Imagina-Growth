@@ -217,6 +217,9 @@ Implementación (Fase 2, `Onsite\CartRestore`, api-connector.md §6.1):
   (una sola burbuja). **0.1.8 (hub 0.26.0, chat-web.md §7):** trae el chat rediseñado (≤ 12 KB gzip: inicio con preguntas
   sugeridas, opciones y tarjetas, tema oscuro, calificación, sonido); con el 0.1.6 o el 0.1.7 el sitio sigue con el chat
   de antes, que el hub atiende igual, y el editor avisa «Actualiza el plugin a la 0.1.8 para ver el chat nuevo».
+  **0.1.11 (hub 0.32.0, revisión de módulos C9, `PluginRelease::WEB_CHAT_MEDIA`; sin cambios en PHP, solo el paquete):**
+  el chat muestra las fotos y los PDF que manda el negocio (consulta `v=3`); con el 0.1.8 al 0.1.10 llegan como enlace
+  en el texto y el editor avisa «Actualiza el plugin a la 0.1.11» (`onsite/options` → `web_chat.no_media_sites`).
 - **Widgets de la tienda 0.1.9** (hub 0.26.1, `PluginRelease::STORE_WIDGETS`; sin cambios en PHP, solo los paquetes de
   `assets/`): el disparador «Al hacer clic en un elemento» abre el widget con el selector guardado (y el «Quiz de
   productos» de fábrica, sin selector, sale como un botón flotante); la barra de arriba empuja la página y corre el menú

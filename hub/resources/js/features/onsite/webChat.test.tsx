@@ -523,6 +523,25 @@ describe('el aviso del plugin desactualizado', () => {
         expect(within(callout).getByRole('link', { name: /Descargar plugin/ })).toBeTruthy();
     });
 
+    it('0.32.0: con el chat nuevo pero un plugin anterior a la 0.1.11 dice que las fotos y los PDF llegan como enlace', async () => {
+        const web_chat = {
+            min_plugin: '0.1.6',
+            outdated_sites: [],
+            redesign_plugin: '0.1.8',
+            old_chat_sites: [],
+            media_plugin: '0.1.11',
+            no_media_sites: [{ id: 'site_2', name: 'Tienda vieja', plugin_version: '0.1.10' }],
+        };
+        vi.mocked(api.get).mockImplementation(answer(widget, { ...options, web_chat }));
+        renderEditor();
+        const title = await screen.findByText('Actualiza el plugin a la 0.1.11 para que el chat muestre fotos y PDF');
+        const callout = title.closest('[role="status"]') as HTMLElement;
+        expect(within(callout).getByText(/llegan como un enlace dentro del mensaje/)).toBeTruthy();
+        expect(within(callout).getByText('Tienda vieja (plugin 0.1.10)')).toBeTruthy();
+        expect(within(callout).getByRole('link', { name: /Descargar plugin/ })).toBeTruthy();
+        expect(screen.queryByText(/para ver el chat nuevo/)).toBeNull();
+    });
+
     it('0.26.1: un widget de la tienda avisa los sitios con un plugin anterior a la 0.1.9; el chat no', async () => {
         const store_widgets = { plugin: '0.1.9', old_sites: [{ id: 'site_2', name: 'Tienda vieja', plugin_version: '0.1.8' }] };
         const bar: WidgetDetail = {

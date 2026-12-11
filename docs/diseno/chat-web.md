@@ -337,6 +337,12 @@ texto:
 **Sin `v=2`** (el chat de los plugins 0.1.6 y 0.1.7) el hub responde como en la 0.21.0: el texto completo con la lista
 numerada y sin `options` ni `cards`, así un sitio que no ha actualizado no pierde las opciones.
 
+**Fotos y PDF (hub 0.32.0, plugin 0.1.11, revisión de módulos C9):** la bandeja manda por el chat de la web fotos (JPG,
+PNG, WebP) y PDF. Con **`v=3`** cada mensaje trae `media` (`{type: image|document, url, name}`, api-connector.md §8.4):
+el chat pinta la foto (se abre en otra pestaña al tocarla) o el documento con su nombre, y en la vista previa de la
+burbuja dice «📷» o «📄 nombre.pdf». Solo URLs https. Un sitio con el chat de la 0.1.8 a la 0.1.10 recibe el enlace
+al final del texto y el editor del widget avisa «Actualiza el plugin a la 0.1.11».
+
 ### 7.4 Datos de contacto y calificación
 - La consulta trae también **`known`** (la conversación ya tiene a quién escribirle: el contacto tiene correo o
   teléfono, o dejó sus datos en este chat) y **`rated`** (el chat está cerrado y ya se calificó desde el último cierre).

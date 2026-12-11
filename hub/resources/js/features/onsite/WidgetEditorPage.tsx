@@ -423,7 +423,20 @@ function OutdatedPlugin({ options, siteId }: { options: OnsiteOptions | undefine
     const mine = (s: { id: string }) => siteId === null || s.id === siteId;
     const sites = (info?.outdated_sites ?? []).filter(mine);
     const old = (info?.old_chat_sites ?? []).filter(mine);
+    const noMedia = (info?.no_media_sites ?? []).filter(mine);
     if (!info) return null;
+    if (sites.length === 0 && old.length === 0 && noMedia.length > 0) {
+        return (
+            <Callout tone="info" className="igr:mb-4" title={t('onsite.webChat.noMedia.title', { version: info.media_plugin })} action={<PluginDownloadButton size="sm" />}>
+                <p>{t('onsite.webChat.noMedia.body', { count: noMedia.length })}</p>
+                <ul className="igr:mt-1 igr:list-disc igr:pl-4">
+                    {noMedia.map((s) => (
+                        <li key={s.id}>{t('onsite.webChat.outdated.site', { name: s.name, version: s.plugin_version })}</li>
+                    ))}
+                </ul>
+            </Callout>
+        );
+    }
     if (sites.length === 0 && old.length > 0) {
         return (
             <Callout tone="info" className="igr:mb-4" title={t('onsite.webChat.oldChat.title', { version: info.redesign_plugin })} action={<PluginDownloadButton size="sm" />}>

@@ -129,12 +129,14 @@ final class WebChat
     /**
      * GET /p/{clave}/chat/messages (§4.3). `null` si el token no sirve (401). Con `$rich` (el chat de la 0.26.0 pide
      * `v=2`, §7.3) las opciones van aparte del texto y los enlaces traen sus tarjetas; sin él (el chat de los plugins
-     * 0.1.6 y 0.1.7) el texto va completo, con la lista numerada, como siempre.
+     * 0.1.6 y 0.1.7) el texto va completo, con la lista numerada, como siempre. Con `$media` (el chat del plugin 0.1.11
+     * pide `v=3`, 0.32.0) la foto o el PDF que mandó el negocio va en `media` con un enlace firmado; sin él, el enlace va
+     * en el texto.
      *
      * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
      * @return array<string, mixed>|null
      */
-    public function poll(Workspace $workspace, Site $site, ?Conversation $conversation, ?string $after, bool $seen, ?array $page, bool $rich = true): ?array
+    public function poll(Workspace $workspace, Site $site, ?Conversation $conversation, ?string $after, bool $seen, ?array $page, bool $rich = true, bool $media = false): ?array
     {
         if ($conversation === null) {
             return null;
@@ -158,7 +160,7 @@ final class WebChat
         $maxId = $messages->max('id');
 
         return [
-            'messages' => $this->present($conversation, $messages, $agent, $rich),
+            'messages' => $this->present($conversation, $messages, $agent, $rich, $media),
             'cursor' => is_string($maxId) && ($afterId === null || strcmp($maxId, $afterId) > 0) ? PrefixedId::encode(Message::ID_PREFIX, $maxId) : $after,
             'typing' => $typing,
             'status' => $conversation->status === 'closed' ? 'closed' : 'open',
@@ -461,7 +463,7 @@ final class WebChat
      * @param  array{name: string, kind: string}  $agent
      * @return list<array{id: string, from: string, name: string|null, text: string, at: string|null}>
      */
-    private function present(Conversation $conversation, Collection $messages, array $agent, bool $rich): array
+    private function present(Conversation $conversation, Collection $messages, array $agent, bool $rich, bool $withMedia = false): array
     {
         $publicIds = $messages->filter(fn (Message $m) => $m->direction === 'out')->map(fn (Message $m) => $m->publicId())->values()->all();
         $authors = [];
@@ -474,11 +476,18 @@ final class WebChat
         $names = $userIds === [] ? [] : User::query()->whereIn('id', $userIds)->pluck('name', 'id')->map(fn ($n) => self::firstName((string) $n))->all();
         $agentName = $agent['kind'] === 'ai' ? $agent['name'] : null;
         $cards = $rich ? WebChatRich::cards((string) $conversation->workspace_id, $messages) : [];
+        $files = WebChatMedia::files($messages);
         $out = [];
         foreach ($messages as $m) {
             $payload = (array) ($m->payload ?? []);
             $text = is_string($payload['text'] ?? null) ? $payload['text'] : '';
-            if ($text === '') {
+            // 0.32.0 (C9): la foto o el PDF del negocio. La foto de un producto que ya va en su tarjeta no se repite.
+            $media = WebChatMedia::of($m, $files[$m->id] ?? null, $cards[$m->id] ?? []);
+            if ($media !== null && ! $withMedia) {
+                $text = WebChatMedia::asText($text, $media);
+                $media = null;
+            }
+            if ($text === '' && $media === null) {
                 continue;
             }
             $author = $authors[$m->publicId()] ?? null;
@@ -493,6 +502,7 @@ final class WebChat
                 'at' => ($m->sent_at ?? $m->created_at)?->toIso8601String(),
                 'options' => $options !== [] ? $options : null,
                 'cards' => $cards[$m->id] ?? null,
+                'media' => $media,
             ], fn ($v, $k) => $v !== null || in_array($k, ['name', 'at'], true), ARRAY_FILTER_USE_BOTH);
         }
 

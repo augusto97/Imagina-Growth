@@ -150,8 +150,9 @@ describe('chat de la web', () => {
         await vi.advanceTimersByTimeAsync(1000);
         expect(gets(calls)).toHaveLength(1);
         const q = gets(calls)[0]?.url.searchParams;
-        // `v=2`: las opciones aparte del texto y las tarjetas (chat-web.md §7.3); sin él, el hub manda el texto como antes.
-        expect([q?.get('t'), q?.get('after'), q?.get('seen'), q?.get('v')]).toEqual(['tok_1', 'msg_1', '1', '2']);
+        // `v=3`: las opciones aparte del texto, las tarjetas (chat-web.md §7.3) y, desde la 0.32.0, las fotos y los PDF del
+        // negocio en `media`; sin él, el hub manda el texto como antes (con el enlace del archivo dentro).
+        expect([q?.get('t'), q?.get('after'), q?.get('seen'), q?.get('v')]).toEqual(['tok_1', 'msg_1', '1', '3']);
         expect(texts(root)).toEqual(['¡Hola! ¿En qué te ayudo?', 'Hola, ¿tienen envío a Cali?', 'Sí, enviamos a Cali en 2 días.']);
         // Ya no es el inicio: sin sugeridas ni la tarjeta de WhatsApp, y la hora en cada mensaje.
         expect($(root, '.p').classList.contains('hm')).toBe(false);
@@ -564,6 +565,40 @@ describe('chat de la web', () => {
         expect(cart?.classList.contains('kt')).toBe(true);
         expect(cart?.querySelector('b')?.textContent).toBe('Tu carrito está listo');
         expect(cart?.querySelector('.go')?.textContent).toBe('Ir a pagar');
+    });
+
+    it('la foto y el PDF del negocio: la foto se ve y se abre aparte, el PDF con su nombre; nada que no sea https', async () => {
+        fakeTracker(true);
+        localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
+        const foto = 'https://hub.test/m/tok1/foto.jpg?signature=abc';
+        const pdf = 'https://hub.test/m/tok2/catalogo.pdf?signature=def';
+        hubFetch({
+            '/chat/messages': () =>
+                poll(
+                    [
+                        { id: 'msg_2', from: 'person', name: 'Ana', text: 'Así queda el sofá:', at: '', media: { type: 'image', url: foto } },
+                        { id: 'msg_3', from: 'person', name: 'Ana', text: '', at: '', media: { type: 'document', url: pdf, name: 'catalogo.pdf' } },
+                        { id: 'msg_4', from: 'person', name: 'Ana', text: '', at: '', media: { type: 'image', url: 'http://hub.test/m/x/y.jpg' } },
+                        { id: 'msg_5', from: 'person', name: 'Ana', text: '', at: '', media: { type: 'image', url: 'javascript:alert(1)' } },
+                    ],
+                    'msg_5',
+                ),
+        });
+        const root = await mount();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(texts(root)).toEqual(['¡Hola! ¿En qué te ayudo?', 'Así queda el sofá:']);
+        const photos = root.querySelectorAll<HTMLAnchorElement>('.ls a.mi');
+        expect(photos).toHaveLength(1);
+        expect(photos[0]?.getAttribute('href')).toBe(foto);
+        expect(photos[0]?.getAttribute('target')).toBe('_blank');
+        expect(photos[0]?.getAttribute('rel')).toBe('noopener');
+        expect(photos[0]?.querySelector('img')?.getAttribute('src')).toBe(foto);
+        const files = root.querySelectorAll<HTMLAnchorElement>('.ls a.fl');
+        expect(files).toHaveLength(1);
+        expect(files[0]?.getAttribute('href')).toBe(pdf);
+        expect(files[0]?.querySelector('b')?.textContent).toBe('catalogo.pdf');
+        // Lo que no es https (o no es un enlace) no se pinta ni se pide.
+        expect(root.querySelectorAll('.ls img')).toHaveLength(1);
     });
 
     it('«¿Cómo te atendimos?» al cerrar: cinco caras, una calificación por cierre', async () => {

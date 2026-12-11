@@ -335,6 +335,17 @@ it('chat de la web (docs/diseno/chat-web.md §4): widgets.json, envío, consulta
         ->and($poll->headers->get('Cache-Control'))->toContain('no-store');
     $this->getJson("/p/{$this->key}/chat/messages?t=basura")->assertStatus(401)->assertExactJson(['error' => 'chat_expired']);
 
+    // §4.3 con `v=3` (0.32.0, C9): la foto o el PDF que mandó el negocio va aparte, en `media`.
+    $first = Message::query()->withoutGlobalScopes()->findOrFail(PrefixedId::decode(Message::ID_PREFIX, $sent->json('message.id')));
+    $this->commerceRun(fn () => Message::query()->create([
+        'workspace_id' => $this->ws->id, 'contact_id' => $first->contact_id, 'channel_account_id' => $first->channel_account_id, 'conversation_id' => $first->conversation_id,
+        'channel' => 'web', 'provider' => 'web', 'direction' => 'out', 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'sent', 'sent_at' => now(),
+        'payload' => ['type' => 'document', 'text' => 'Te comparto la lista', 'media' => ['type' => 'document', 'url' => 'https://tienda.co/lista.pdf', 'filename' => 'lista.pdf']],
+    ]));
+    $withMedia = collect($this->call('GET', "/p/{$this->key}/chat/messages?t={$token}&v=3", [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co'])->assertOk()->json('messages'))->last();
+    expect(contractKeys($withMedia))->toBe(['at', 'from', 'id', 'media', 'name', 'text'])
+        ->and($withMedia['media'])->toBe(['type' => 'document', 'url' => 'https://tienda.co/lista.pdf', 'name' => 'lista.pdf']);
+
     // §4.4 dejar WhatsApp o correo.
     $ok = contractPost($this, 'chat/contact', ['chat_token' => $token, 'aid' => 'aid-chat-000001', 'name' => 'Paola', 'email' => 'paola.chat@correo.co', 'phone' => '+573001112233',
         'consents' => ['email' => true, 'whatsapp' => false]], '181.50.1.9')->assertOk();

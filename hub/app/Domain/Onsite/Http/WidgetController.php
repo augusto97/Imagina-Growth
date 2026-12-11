@@ -105,6 +105,10 @@ final class WidgetController
                 'redesign_plugin' => PluginRelease::WEB_CHAT_REDESIGN,
                 'old_chat_sites' => self::chatSites($connected, fn (?string $v) => ! PluginRelease::older($v, PluginRelease::WEB_CHAT_MIN)
                     && PluginRelease::older($v, PluginRelease::WEB_CHAT_REDESIGN)),
+                // 0.32.0 (C9): los sitios con el chat rediseñado pero sin fotos ni PDF del negocio (reciben el enlace).
+                'media_plugin' => PluginRelease::WEB_CHAT_MEDIA,
+                'no_media_sites' => self::chatSites($connected, fn (?string $v) => ! PluginRelease::older($v, PluginRelease::WEB_CHAT_REDESIGN)
+                    && PluginRelease::older($v, PluginRelease::WEB_CHAT_MEDIA)),
             ],
             // Widgets de la tienda (0.26.1): con un plugin anterior al 0.1.9 el clic en un elemento no abre nada, la barra
             // de arriba tapa el encabezado y la ruleta no usa el color de la marca.

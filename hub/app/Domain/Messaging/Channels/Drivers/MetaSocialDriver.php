@@ -20,6 +20,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Base de Messenger e Instagram Direct (M11, Fase 5): la misma app de Meta, la
@@ -31,9 +32,11 @@ use Illuminate\Support\Facades\Http;
  *   página) se ignoran.
  * - Recibos: `delivery` con los `mids` y `read` (Messenger manda una marca de
  *   tiempo: se marcan leídos los salientes enviados hasta ese momento).
- * - Salientes: solo texto. Dentro de la ventana de 24 h van como `RESPONSE`; en
- *   Messenger, fuera de ella, solo una persona puede responder con la etiqueta
- *   `HUMAN_AGENT` (hasta 7 días). Nunca marketing.
+ * - Salientes: texto y, desde la 0.32.0 (C9), un archivo por URL (`attachment {type, payload {url, is_reusable}}`): la
+ *   Send API no lleva texto y archivo en el mismo mensaje, así que el archivo sale primero y el pie después, como otro
+ *   mensaje (el ID que queda es el del archivo). Qué tipos manda cada canal: `mediaTypes()`. Dentro de la ventana de 24 h
+ *   van como `RESPONSE`; en Messenger, fuera de ella, solo una persona puede responder con la etiqueta `HUMAN_AGENT`
+ *   (hasta 7 días). Nunca marketing.
  */
 abstract class MetaSocialDriver implements ChannelDriver
 {
@@ -84,21 +87,60 @@ abstract class MetaSocialDriver implements ChannelDriver
             return SendResult::failed(__('Este canal no acepta la etiqueta :tag.', ['tag' => $message->messagingTag]), 'tag_not_supported');
         }
         $text = trim((string) $message->text);
-        if ($text === '') {
+        $media = $message->media;
+        if ($text === '' && $media === null) {
             return SendResult::failed(__('El mensaje está vacío.'), 'empty');
         }
         if (mb_strlen($text) > $this->maxTextLength()) {
             return SendResult::failed(__('El mensaje supera los :max caracteres que permite el canal.', ['max' => $this->maxTextLength()]), 'too_long');
         }
-        $body = array_filter([
+        if ($media !== null && (! in_array($media['type'], $this->mediaTypes(), true) || ! str_starts_with(strtolower($media['url']), 'https://'))) {
+            return SendResult::failed(__('Este canal no permite enviar ese tipo de archivo.'), 'media_not_supported');
+        }
+        $envelope = array_filter([
             'recipient' => ['id' => $message->to],
             'messaging_type' => $message->messagingTag !== null ? 'MESSAGE_TAG' : 'RESPONSE',
             'tag' => $message->messagingTag,
-            'message' => ['text' => $text],
         ], fn ($v) => $v !== null);
 
+        if ($media === null) {
+            return $this->post($pageId, $token, $envelope + ['message' => ['text' => $text]]);
+        }
+        $sent = $this->post($pageId, $token, $envelope + ['message' => ['attachment' => [
+            'type' => self::ATTACHMENT_TYPES[$media['type']],
+            'payload' => ['url' => $media['url'], 'is_reusable' => false],
+        ]]]);
+        if (! $sent->ok || $text === '') {
+            return $sent;
+        }
+        // El pie va aparte. Si no sale, el archivo ya salió: no se reintenta (se duplicaría) y queda en el registro.
+        $caption = $this->post($pageId, $token, $envelope + ['message' => ['text' => $text]]);
+        if (! $caption->ok) {
+            Log::warning('igr.messaging.meta_social_caption_failed', ['provider' => $this->provider(), 'code' => $caption->errorCode]);
+        }
+
+        return $sent;
+    }
+
+    /** Tipo de archivo del hub → tipo de adjunto de la Send API. */
+    private const ATTACHMENT_TYPES = ['image' => 'image', 'video' => 'video', 'audio' => 'audio', 'document' => 'file'];
+
+    /**
+     * Los archivos que manda este canal por URL (Send API) **[verificar]** con la documentación vigente de Meta.
+     *
+     * @return list<'image'|'video'|'document'|'audio'>
+     */
+    abstract protected function mediaTypes(): array;
+
+    /**
+     * Un mensaje a `POST /{page-id}/messages` (también la respuesta privada a un comentario, con `recipient.comment_id`).
+     *
+     * @param  array<string, mixed>  $body
+     */
+    protected function post(string $pageId, string $token, array $body): SendResult
+    {
         try {
-            $response = Http::withToken($token)->timeout(15)->acceptJson()->post($this->url($pageId.'/messages'), $body);
+            $response = Http::withToken($token)->timeout(20)->acceptJson()->post($this->url($pageId.'/messages'), $body);
         } catch (ConnectionException $e) {
             return SendResult::failed(__('Sin conexión con Meta: :msg', ['msg' => $e->getMessage()]), 'connection', true);
         }
@@ -107,6 +149,38 @@ abstract class MetaSocialDriver implements ChannelDriver
         }
 
         return $this->error($response);
+    }
+
+    /**
+     * La respuesta privada a un comentario (0.32.0, C12): `recipient {comment_id}` por la Send API de la página, sin
+     * ventana abierta. Meta deja una por comentario y hasta 7 días después, y devuelve en `recipient_id` el PSID o IGSID de
+     * quien comentó **[verificar]** con la app real; sin él, quien llama usa el ID del comentario.
+     *
+     * @return array{result: SendResult, recipient: string|null}
+     */
+    public function privateReply(ChannelAccount $account, string $commentId, string $text): array
+    {
+        $pageId = $account->credential('page_id');
+        $token = $account->credential('page_access_token');
+        if ($pageId === null || $token === null) {
+            return ['result' => SendResult::failed(__('Falta la página o el token en la cuenta.'), 'not_configured'), 'recipient' => null];
+        }
+        $text = mb_substr(trim($text), 0, $this->maxTextLength());
+        try {
+            $response = Http::withToken($token)->timeout(20)->acceptJson()->post($this->url($pageId.'/messages'), [
+                'recipient' => ['comment_id' => $commentId], 'message' => ['text' => $text],
+            ]);
+        } catch (ConnectionException $e) {
+            return ['result' => SendResult::failed(__('Sin conexión con Meta: :msg', ['msg' => $e->getMessage()]), 'connection', true), 'recipient' => null];
+        }
+        if ($response->successful() && is_string($response->json('message_id'))) {
+            $recipient = $response->json('recipient_id');
+
+            return ['result' => SendResult::sent((string) $response->json('message_id')),
+                'recipient' => is_scalar($recipient) && preg_match('/^\d{1,40}$/', (string) $recipient) === 1 ? (string) $recipient : null];
+        }
+
+        return ['result' => $this->error($response), 'recipient' => null];
     }
 
     public function handleWebhook(Request $request, ?ChannelAccount $account): WebhookBatch
@@ -281,13 +355,18 @@ abstract class MetaSocialDriver implements ChannelDriver
     /** Las reacciones que Meta manda por nombre cuando no trae el emoji. */
     private const REACTIONS = ['like' => '👍', 'love' => '❤️', 'smile' => '😆', 'wow' => '😮', 'sad' => '😢', 'angry' => '😠', 'dislike' => '👎'];
 
-    /** Suscribe la app a los eventos de mensajes de la página [verificar] campos con la app real. */
-    public function subscribePage(string $pageId, string $token): ?string
+    /**
+     * Suscribe la app a los eventos de mensajes de la página [verificar] campos con la app real. `$extra`: campos que
+     * pide otra función, como `feed` para los comentarios de Facebook (0.32.0, C12, `CommentRepliesController`).
+     *
+     * @param  list<string>  $extra
+     */
+    public function subscribePage(string $pageId, string $token, array $extra = []): ?string
     {
         // La suscripción reemplaza la lista de campos: se conservan los que la app ya tenía en la página (p. ej. `leadgen`
         // de Meta Lead Ads, app/Domain/Capture/LeadAds).
         $fields = array_values(array_unique(array_merge($this->subscribedFields($pageId, $token),
-            ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals', 'message_reactions'])));
+            ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals', 'message_reactions'], $extra)));
         try {
             $response = Http::withToken($token)->timeout(15)->acceptJson()->post($this->url($pageId.'/subscribed_apps'), [
                 'subscribed_fields' => implode(',', $fields),
@@ -328,15 +407,16 @@ abstract class MetaSocialDriver implements ChannelDriver
     }
 
     /**
-     * Messenger e Instagram (Send API): texto dentro de las 24 h (Messenger, con HUMAN_AGENT, una persona hasta 7 días).
-     * El hub no manda botones ni archivos por aquí: las opciones salen numeradas. Messenger corta a 2.000 caracteres e
-     * Instagram a 1.000 (`maxText`).
+     * Messenger e Instagram (Send API): texto dentro de las 24 h (Messenger, con HUMAN_AGENT, una persona hasta 7 días) y,
+     * desde la 0.32.0, los archivos de `mediaTypes()` (la bandeja, `ProductPhotos` y el agente los usan solos). El hub no
+     * manda botones por aquí: las opciones salen numeradas. Messenger corta a 2.000 caracteres e Instagram a 1.000
+     * (`maxText`).
      */
     public function capabilities(): ChannelCapabilities
     {
         return new ChannelCapabilities(
             official: true, marketing: false, templates: false, freeText: true, buttons: false, lists: false,
-            templateButtons: false, templateMediaHeader: false, media: [], location: false, contactCard: false, reactions: false,
+            templateButtons: false, templateMediaHeader: false, media: $this->mediaTypes(), location: false, contactCard: false, reactions: false,
             window24h: true, maxText: $this->maxText(), ratePerSecond: 20,
         );
     }

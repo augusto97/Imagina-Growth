@@ -32,12 +32,18 @@ cuánto dinero generó.
 3. Conecta un canal para escribirles a tus clientes:
    - WhatsApp oficial con un clic desde Meta [connections_whatsapp]. Puedes seguir usando la app de WhatsApp Business
      en el celular (lo que respondas allá también llega a la bandeja). Meta cobra los mensajes de plantilla a tu cuenta.
+     En el menú del número, «Perfil y preguntas sugeridas» cambia la foto, la descripción, la dirección, el correo y
+     los sitios web del perfil, y deja hasta 4 preguntas que el cliente ve al abrir el chat (el horario se puede agregar a
+     la descripción).
    - WhatsApp no oficial (Zender o Imagina Whats): solo texto, sin campañas ni automatizaciones de marketing, con topes
      de 30 mensajes por hora y 200 al día (las respuestas en un chat donde el cliente escribió en las últimas 24 horas
      no cuentan) y riesgo de bloqueo del número. Sirve para responder y para avisos.
    - Correo con tu dominio [connections_email] (se verifica con registros DNS) o tu propio servidor SMTP.
    - SMS con tu cuenta de Twilio [connections_sms].
    - Messenger [connections_messenger] e Instagram [connections_instagram] para atenderlos en la bandeja.
+     En el menú de la página o de la cuenta, «Comentarios al chat»: quien comenta una palabra clave (por ejemplo
+     «PRECIO») en una publicación recibe tu mensaje por privado y el chat entra a la bandeja con el agente. Hasta 5
+     reglas, una respuesta por comentario y una por persona y publicación al día; solo comentarios de los últimos 7 días.
 4. Prende las estrategias recomendadas [strategies]: cada una arma por ti las automatizaciones, formularios o
    programas que necesita y dice qué le falta. Se pausan cuando quieras.
 5. Si haces anuncios, conecta Meta [connections_meta], Google [connections_google] o TikTok [connections_tiktok]

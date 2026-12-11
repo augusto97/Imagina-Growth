@@ -686,7 +686,8 @@
             "visitorRating": "Calificó la atención: {{face}} {{score}} de 5",
             "paymentConfirmed": "{{name}} confirmó el pago del pedido #{{number}}",
             "scheduled": "{{name}} programó un mensaje para el {{when}}",
-            "scheduledFailed": "Un mensaje programado no salió"
+            "scheduledFailed": "Un mensaje programado no salió",
+            "commentReply": "Comentó «{{keyword}}» en una publicación de {{network}} y le escribimos por privado"
         },
         "emoji": {
             "faces": "Caras",

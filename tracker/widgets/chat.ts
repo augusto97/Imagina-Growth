@@ -1,8 +1,9 @@
 /*
  * Chat de la web con el mismo agente (igr-w-chat.js, docs/diseno/chat-web.md §2, §4, §5 y §7): burbuja y panel en
  * Shadow DOM (pantalla completa en el celular), inicio con el saludo, las preguntas sugeridas y WhatsApp, mensajes
- * agrupados con avatar, hora y «escribiendo», productos y carrito como tarjetas, opciones para tocar, la tarjeta para
- * dejar el contacto, «¿Cómo te atendimos?» al cerrar, tema claro u oscuro y un sonido suave.
+ * agrupados con avatar, hora y «escribiendo», productos y carrito como tarjetas, opciones para tocar, las fotos y los PDF
+ * que manda el negocio (0.32.0, `v=3`), la tarjeta para dejar el contacto, «¿Cómo te atendimos?» al cerrar, tema claro u
+ * oscuro y un sonido suave.
  *
  * Mensajes por consulta al ritmo de `poll_ms` (nada con la pestaña oculta ni sin conversación), `{token, cursor, unread}`
  * en `localStorage` solo con conversación (sin él, mientras la página esté abierta), reintento con el mismo `client_id`
@@ -30,6 +31,8 @@ interface Msg {
     at?: string | null;
     options?: { n: number; title: string }[];
     cards?: Card[];
+    /** 0.32.0: la foto o el PDF que mandó el negocio, con un enlace firmado del hub. */
+    media?: { type: string; url: string; name?: string | null };
 }
 interface Agent {
     name?: string;
@@ -94,6 +97,8 @@ const CSS =
     '.nm{display:flex;align-items:center;gap:7px;margin:10px 0 2px;font-size:12.5px;color:var(--mt)}.nm .av{width:24px;height:24px;font-size:11px}' +
     '.m{align-self:flex-start;max-width:84%;padding:9px 13px;border-radius:18px 18px 18px 6px;background:var(--in);font-size:14.5px;white-space:pre-wrap;overflow-wrap:anywhere}' +
     '.v{align-self:flex-end;border-radius:18px 18px 6px 18px;background:var(--c);color:var(--f)}.tm{float:right;margin:7px 0 -3px 10px;font-size:11px;line-height:1;opacity:.75}.f{opacity:.6}' +
+    '.mi{display:block;align-self:flex-start;max-width:72%;border-radius:16px;overflow:hidden;background:var(--in)}.mi img{display:block;max-width:100%;max-height:260px;object-fit:cover}' +
+    '.fl{align-self:flex-start;display:flex;align-items:center;gap:8px;max-width:84%;padding:10px 14px;border:1px solid var(--bd);border-radius:14px;font-size:14px;text-decoration:none}.fl b{font-weight:500;overflow-wrap:anywhere}' +
     '.r{align-self:flex-end;font-size:12.5px;color:var(--er);text-decoration:underline}' +
     '.ty{display:flex;gap:4px;align-self:flex-start;width:max-content;margin:2px 14px 6px;padding:13px 14px;border-radius:18px 18px 18px 6px;background:var(--in)}.ty i{width:7px;height:7px;border-radius:50%;background:var(--mt);opacity:.5}' +
     '.cp{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin:6px 0 2px}.cp button{padding:7px 13px;border:1.5px solid var(--c);border-radius:18px;background:var(--bg);font-size:14px;line-height:1.3;text-align:left}' +
@@ -424,6 +429,17 @@ register({
             return box;
         };
 
+        /** La foto (se abre grande en otra pestaña) o el PDF del negocio; solo enlaces https del hub. */
+        const media = (f: NonNullable<Msg['media']>): HTMLElement[] => {
+            const url = safeUrl(f.url);
+            if (!url || !/^https:/i.test(url)) return [];
+            const a = { href: url, target: '_blank', rel: 'noopener' };
+            return [
+                f.type === 'image'
+                    ? h('a', { class: 'mi', ...a }, h('img', { src: url, alt: 'Foto', loading: 'lazy', decoding: 'async' }))
+                    : h('a', { class: 'fl', ...a }, h('span', { 'aria-hidden': 'true' }, '📄'), h('b', null, f.name || 'Archivo')),
+            ];
+        };
         /** Un mensaje: separador del día, nombre y avatar al empezar un grupo, la burbuja con su hora, tarjetas y opciones. */
         const add = (m: Msg): HTMLElement | null => {
             opts?.remove();
@@ -446,6 +462,7 @@ register({
             text = text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
             const el = text ? h('div', { class: v ? 'm v' : 'm' }, h('span', { class: 'tx' }, ...rich(text)), at && ok ? h('time', { class: 'tm', datetime: m.at }, clock(at)) : null) : null;
             if (el) list.append(el);
+            if (m.media) list.append(...media(m.media));
             if (m.cards?.length) list.append(cards(m.cards));
             if (!v && m.options?.length) list.append((opts = chips(m.options.map((o) => o.title))));
             return el;
@@ -517,7 +534,7 @@ register({
             known = known || !!r.known;
             if (last) {
                 ding();
-                if (!open) tease(last.name || agentName, last.text.trim() || last.cards?.[0]?.title || '…', last.from === 'person' ? null : photo);
+                if (!open) tease(last.name || agentName, last.text.trim() || last.cards?.[0]?.title || (last.media ? (last.media.type === 'image' ? '📷' : '📄 ' + (last.media.name || '')) : '…'), last.from === 'person' ? null : photo);
             }
             // «Déjanos tu WhatsApp o correo» en la conversación, según lo que eligió el negocio (y una sola vez).
             const mode = c.contact || 'handoff';
@@ -531,7 +548,7 @@ register({
             if (!S.token || !visible() || inflight || !host.isConnected) return;
             inflight = true;
             const first = !loaded;
-            void x.get<Poll>('chat/messages', { t: S.token, v: 2, after: first ? null : S.cursor, seen: open ? 1 : null, page_url: x.pageUrl().slice(0, 2048), page_title: pageTitle() }).then((r) => {
+            void x.get<Poll>('chat/messages', { t: S.token, v: 3, after: first ? null : S.cursor, seen: open ? 1 : null, page_url: x.pageUrl().slice(0, 2048), page_title: pageTitle() }).then((r) => {
                 inflight = false;
                 if (r.status === 401) return reset();
                 if (r.status === 200) apply(r.data, first);

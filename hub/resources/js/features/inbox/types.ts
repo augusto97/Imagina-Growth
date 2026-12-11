@@ -348,7 +348,9 @@ export interface ChatEvent {
         | 'payment_confirmed'
         // 0.32.0 (C7): alguien programó un mensaje («Enviar más tarde») o un programado no salió.
         | 'scheduled'
-        | 'scheduled_failed';
+        | 'scheduled_failed'
+        // Comentarios al chat (0.32.0, C12): comentó una palabra de las reglas y se le escribió por privado.
+        | 'comment_reply';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -383,6 +385,9 @@ export interface ChatEvent {
         number?: string | null;
         /** 0.32.0 (`scheduled`): cuándo sale el mensaje programado (ISO). */
         send_at?: string | null;
+        /** 0.32.0 (`comment_reply`): la palabra de la regla que comentó y la red (`facebook` | `instagram`). */
+        keyword?: string;
+        network?: string;
     };
 }
 

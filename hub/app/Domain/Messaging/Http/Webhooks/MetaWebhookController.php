@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Http\Webhooks;
 
 use App\Domain\Capture\LeadAds\MetaLeadgenWebhook;
 use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Comments\MetaCommentWebhook;
 use App\Domain\Messaging\Sending\WebhookProcessor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -16,7 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
  * firmados con X-Hub-Signature-256 (POST). El campo `object` dice de dónde vienen:
  * `whatsapp_business_account` (Cloud API), `page` (Messenger, y los clientes
  * potenciales de Meta Lead Ads en el campo `leadgen`) o `instagram`
- * (Instagram Direct, Fase 5).
+ * (Instagram Direct, Fase 5). Los comentarios (`feed` de la página y `comments` de Instagram, 0.32.0, C12) los mira
+ * `MetaCommentWebhook`.
  */
 final class MetaWebhookController
 {
@@ -30,7 +32,7 @@ final class MetaWebhookController
         return response('', 403);
     }
 
-    public function handle(Request $request, DriverRegistry $drivers, WebhookProcessor $processor, MetaLeadgenWebhook $leadgen): Response
+    public function handle(Request $request, DriverRegistry $drivers, WebhookProcessor $processor, MetaLeadgenWebhook $leadgen, MetaCommentWebhook $comments): Response
     {
         if (! self::validSignature($request)) {
             Log::warning('igr.messaging.meta_bad_signature');
@@ -39,6 +41,8 @@ final class MetaWebhookController
         }
         // Meta Lead Ads: los cambios `leadgen` de una página llegan por aquí con el resto del objeto `page`.
         $leadgen->handle($request->all());
+        // Comentarios con una palabra de las reglas (0.32.0, C12): se encola el mensaje privado.
+        $comments->handle($request->all());
         $provider = match ($request->input('object')) {
             'page' => 'meta_messenger',
             'instagram' => 'meta_instagram',

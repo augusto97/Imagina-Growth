@@ -270,6 +270,9 @@ export interface OnsiteOptions {
         /** 0.26.0: el plugin con el chat rediseñado y los sitios con el 0.1.6 o el 0.1.7, que muestran el chat de antes. */
         redesign_plugin?: string;
         old_chat_sites?: { id: string; name: string; plugin_version: string | null }[];
+        /** 0.32.0: el plugin con las fotos y los PDF del negocio en el chat y los sitios con el chat nuevo sin eso. */
+        media_plugin?: string;
+        no_media_sites?: { id: string; name: string; plugin_version: string | null }[];
     };
     /** 0.26.1: el plugin con los widgets de la tienda nuevos (clic en un elemento, barra, colores de la marca) y los sitios con uno anterior. */
     store_widgets?: {

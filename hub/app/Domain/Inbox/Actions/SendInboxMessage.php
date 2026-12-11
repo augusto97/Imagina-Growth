@@ -56,8 +56,9 @@ use RuntimeException;
  *   (`order.create_payment_link`).
  * - `coupon`: cupón único para el contacto (`CouponIssuer`, origen `inbox`).
  * - `media` (0.9.0): un archivo subido antes (`InboxMedia::upload`, `upload_id`) con el texto como pie. Solo en los
- *   canales que mandan ese tipo de archivo (WhatsApp oficial e Imagina Whats); el proveedor lo baja de una URL pública
- *   firmada y queda en `message_attachments` para verlo en el chat.
+ *   canales que mandan ese tipo de archivo (`ChannelCapabilities::$media`: WhatsApp oficial e Imagina Whats y, desde
+ *   la 0.32.0, Messenger, Instagram sin audio y el chat de la web con fotos y PDF); el proveedor lo baja de una URL
+ *   pública firmada y queda en `message_attachments` para verlo en el chat.
  *
  * El enviado queda en la conversación (`conversation_id`), con su autor en
  * `conversation_events` (para las métricas por agente) y, si es la primera

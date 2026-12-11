@@ -46,7 +46,7 @@ final class WebChatController
         return response()->json($payload, $status)->withHeaders($headers);
     }
 
-    /** GET /p/{publicKey}/chat/messages?t=&after=&seen=1 (y, opcionales, page_url y page_title) */
+    /** GET /p/{publicKey}/chat/messages?t=&after=&seen=1&v= (y, opcionales, page_url y page_title; `v=2` 0.26.0, `v=3` 0.32.0) */
     public function poll(Request $request, string $publicKey): JsonResponse
     {
         [$site, $workspace] = $this->sites->resolve($publicKey) ?? [null, null];
@@ -61,7 +61,7 @@ final class WebChatController
         $after = $request->query('after');
         $page = is_string($request->query('page_url')) ? WebChat::page(['url' => $request->query('page_url'), 'title' => $request->query('page_title')]) : null;
         $body = $this->current->run($workspace, fn () => $this->chat->poll($workspace, $site, self::conversation($site, $token), is_string($after) && $after !== '' ? $after : null,
-            $request->query('seen') === '1', $page, $request->query('v') === '2'));
+            $request->query('seen') === '1', $page, in_array($request->query('v'), ['2', '3'], true), $request->query('v') === '3'));
 
         return $body === null
             ? response()->json(['error' => 'chat_expired'], 401)->withHeaders($headers)
