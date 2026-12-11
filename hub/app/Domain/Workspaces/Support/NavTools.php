@@ -25,14 +25,16 @@ use Illuminate\Support\Facades\DB;
  * 2. **La usa una estrategia activa o en pausa** (`workspace_strategies`, por los bloques de su definición).
  * 3. **Alguien la fijó** con «Fijar en el menú» (por persona: `pins`, en la SPA).
  *
- * El calendario y el copiloto siguen a las automatizaciones y campañas (sirven para ellas) y las plantillas también.
+ * El calendario sigue a las campañas y las plantillas a las automatizaciones y campañas (sirven para ellas). «Crear con IA»
+ * (`copiloto`) ya no es una herramienta del menú (0.34.0, revisión de módulos M13): se abre desde Plantillas y desde los
+ * botones de cada pantalla.
  * Todo en lote para cualquier cantidad de espacios de trabajo: una consulta con UNION ALL y la de las estrategias.
  */
 final class NavTools
 {
     /** Las herramientas, en el orden de la subnavegación (los grupos de enfoque-v3.md §2.1). */
     public const KEYS = [
-        'flows', 'campaigns', 'calendar', 'templates', 'copilot',
+        'flows', 'campaigns', 'calendar', 'templates',
         'onsite', 'capturePages', 'whatsappLinks', 'leadAds', 'quotes',
         'recommendations', 'watches', 'banners',
         'loyalty', 'referrals', 'reviews',
@@ -55,7 +57,6 @@ final class NavTools
     /** Herramientas que sirven a otras: salen si la otra se usa. */
     private const FOLLOWS = [
         'calendar' => ['campaigns'],
-        'copilot' => ['flows', 'campaigns'],
         'templates' => ['flows', 'campaigns'],
     ];
 

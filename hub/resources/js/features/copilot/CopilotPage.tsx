@@ -1,4 +1,4 @@
-import { History, Megaphone, Sparkles, Workflow } from 'lucide-react';
+import { BarChart3, History, Megaphone, Sparkles, Workflow } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -144,14 +144,20 @@ function ExampleList({ kind, disabled, onPick }: { kind: 'campaign' | 'flow'; di
             </div>
             <ul className="igr:mt-3 igr:space-y-1.5">
                 {examples.map((ex) => (
-                    <li key={ex}>
+                    <li key={ex.text}>
                         <button
                             type="button"
                             disabled={disabled}
-                            onClick={() => onPick(ex)}
+                            onClick={() => onPick(ex.text)}
                             className="igr:w-full igr:rounded-lg igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-left igr:text-support igr:text-foreground igr:transition-colors igr:hover:border-primary/40 igr:hover:bg-brand-soft/40 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:cursor-not-allowed igr:disabled:opacity-60"
                         >
-                            «{ex}»
+                            «{ex.text}»
+                            {ex.fromData ? (
+                                <span className="igr:mt-1 igr:flex igr:items-center igr:gap-1 igr:text-xs igr:text-muted-foreground">
+                                    <BarChart3 className="igr:size-3 igr:text-primary" aria-hidden="true" />
+                                    {t('copilot.ideas.fromData')}
+                                </span>
+                            ) : null}
                         </button>
                     </li>
                 ))}

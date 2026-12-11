@@ -230,6 +230,23 @@
             "whatsappBody": "Texto sugerido",
             "variable": "Variable {{n}}: {{meaning}} (p. ej. {{example}})",
             "rulesOk": "Cumple las reglas de Meta que revisamos."
+        },
+        "ideas": {
+            "fromData": "Con tus números",
+            "moment_zero": "Una campaña para {{moment}}, que es hoy: lo ideal es enviarla ya.",
+            "moment_one": "Una campaña para {{moment}}: falta {{count}} día y lo ideal es enviarla el {{date}}.",
+            "moment_other": "Una campaña para {{moment}}: faltan {{count}} días y lo ideal es enviarla el {{date}}.",
+            "at_risk": "Recupera a tus {{n}} clientes en riesgo de irse con una oferta para que vuelvan a comprar.",
+            "champions": "Agradece a tus {{n}} mejores clientes con un beneficio solo para ellos.",
+            "hibernating": "Despierta a los {{n}} clientes que llevan tiempo sin comprar con una oferta de regreso.",
+            "second_purchase": "Automatiza la segunda compra: {{n}} clientes compraron una sola vez y no han vuelto en más de 60 días.",
+            "abandoned_cart": "Recupera los carritos abandonados: {{n}} personas dejaron uno en los últimos 7 días.",
+            "vip_quiet": "Avísame y escríbeles cuando un cliente VIP lleve 90 días sin comprar: hoy son {{n}}.",
+            "leads_open": "Haz seguimiento a tus {{n}} interesados que todavía no se deciden.",
+            "no_show": "Invita a reagendar a las {{n}} personas que no llegaron a su cita y no han vuelto a agendar.",
+            "lost_leads": "Vuelve a intentarlo con una novedad o un beneficio con los {{n}} interesados que no continuaron hace más de 90 días.",
+            "attended": "Después de cada cita, pide una reseña o que te recomienden: ya atendiste a {{n}} personas.",
+            "hot_leads": "Escríbeles rápido a los interesados calientes apenas lleguen: hoy tienes {{n}}."
         }
     }
 }

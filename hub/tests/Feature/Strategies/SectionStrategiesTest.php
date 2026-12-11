@@ -79,6 +79,29 @@ it('no repite las activas ni lo que ya está en «Para hoy»: pasa a la siguient
     expect(collect(sectionStrategies($this, 'customers')['data'])->pluck('key', 'slot')->all())->toBe(['buy_again' => 'second_purchase']);
 });
 
+it('en Automatizaciones, tres sugeridas con lo que está en juego: recuperar, que vuelvan a comprar y cuidar (0.34.0 M8)', function () {
+    $res = sectionStrategies($this, 'automations');
+    expect($res['section'])->toBe('automations')
+        ->and(collect($res['data'])->pluck('slot')->all())->toBe(['recover', 'buy_again', 'keep'])
+        ->and(collect($res['data'])->pluck('key', 'slot')->all())->toMatchArray(['recover' => 'abandoned_cart', 'buy_again' => 'second_purchase'])
+        ->and($res['data'][0])->toHaveKeys(['name', 'promise', 'status', 'potential']);
+
+    // Aquí sí se sugiere lo que está en «Para hoy»: esta pantalla es donde se prende.
+    DB::table('insights')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'detector_key' => 'essential_flow_inactive', 'severity' => 'warning',
+        'title' => 'Sin carritos', 'facts' => json_encode([]), 'estimated_impact_ws' => 300000, 'status' => 'new',
+        'recommended_action' => json_encode(['kind' => 'activate_flow', 'payload' => ['library_key' => 'abandoned_cart'], 'to' => 'flujos']), 'created_at' => now(), 'updated_at' => now()]);
+    expect(collect(sectionStrategies($this, 'automations')['data'])->pluck('key', 'slot')->all())->toMatchArray(['recover' => 'abandoned_cart']);
+
+    // Prendida o descartada, pasa a la siguiente del puesto.
+    sectionActivate($this, 'abandoned_cart');
+    expect(collect(sectionStrategies($this, 'automations')['data'])->pluck('key', 'slot')->all())->not->toMatchArray(['recover' => 'abandoned_cart']);
+    $recover = collect(sectionStrategies($this, 'automations')['data'])->firstWhere('slot', 'recover')['key'];
+    $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/sections/automations/strategies/{$recover}/dismiss")->assertOk();
+    expect(collect(sectionStrategies($this, 'automations')['data'])->pluck('key'))->not->toContain($recover)->not->toContain('abandoned_cart');
+    $this->actingAs($this->owner)->deleteJson("/api/w/{$this->ws->publicId()}/sections/automations/strategies/{$recover}/dismiss")->assertOk();
+    expect(collect(sectionStrategies($this, 'automations')['data'])->pluck('key'))->toContain($recover);
+});
+
 it('«Ahora no» es por persona y por 30 días, y «Deshacer» la devuelve', function () {
     $api = "/api/w/{$this->ws->publicId()}/sections/customers/strategies/replenishment/dismiss";
     $res = $this->actingAs($this->owner)->postJson($api)->assertOk()->json();

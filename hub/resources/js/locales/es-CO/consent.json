@@ -67,6 +67,7 @@
             "description": "Lo que aceptan tus clientes, cómo se respeta su consentimiento, sus solicitudes de datos (habeas data) y quiénes no reciben mensajes.",
             "tabs": {
                 "consentimiento": "Consentimiento",
+                "envios": "Reglas de envío",
                 "solicitudes": "Solicitudes de datos",
                 "supresion": "No reciben mensajes"
             },
@@ -74,6 +75,251 @@
             "rulesDescription": "Cómo se mide a los visitantes antes de que acepten y dónde está tu política de privacidad.",
             "saveMode": "Guardar el modo",
             "savePolicy": "Guardar la política"
+        },
+        "sending": {
+            "days": {
+                "1": "Lunes",
+                "2": "Martes",
+                "3": "Miércoles",
+                "4": "Jueves",
+                "5": "Viernes",
+                "6": "Sábado",
+                "7": "Domingo"
+            },
+            "dayRange": "{{from}} a {{to}}",
+            "hours": "{{from}} a {{to}}",
+            "noSend": "No se envía",
+            "holidaysRow": "Festivos",
+            "holidays": "Próximos festivos",
+            "noHolidays": "No hay festivos en los próximos 90 días.",
+            "country": {
+                "title": "Horario legal en {{country}}",
+                "main": "El de tu negocio. Cada mensaje sale en la hora local de la persona.",
+                "contacts_one": "{{n}} contacto vive aquí.",
+                "contacts_other": "{{n}} contactos viven aquí.",
+                "standard": "Sin una ley propia de horarios: usamos el estándar de Colombia.",
+                "openNow": "Ahora se puede enviar",
+                "nextOpen": "Las promociones vuelven a salir el {{when}}."
+            },
+            "closed": {
+                "sunday": "Hoy no: domingo",
+                "holiday": "Hoy no: festivo",
+                "outside_hours": "Ahora no: fuera del horario"
+            },
+            "frequency": {
+                "title": "Cuántas promociones recibe cada persona",
+                "description": "Lo que pasa el límite no se pierde: sale el siguiente día o la siguiente semana. Las confirmaciones de pedido, los recordatorios de cita y las respuestas del chat no cuentan.",
+                "perDay": "Por día",
+                "perDayHelp": "Sumando WhatsApp, correo y SMS. Es lo que permite la ley en Colombia y lo usamos en todos los países; no se puede subir.",
+                "perDayValue_one": "{{count}} al día",
+                "perDayValue_other": "{{count}} al día",
+                "perWeek": "Por semana",
+                "perWeekHelp": "De 1 a {{max}}: uno al día y nunca los domingos. Recomendamos {{recommended}} para que no se cansen.",
+                "perWeekOption_one": "{{count}} por semana",
+                "perWeekOption_other": "{{count}} por semana",
+                "recommended": "recomendado",
+                "oneChannel": "Un solo canal por semana",
+                "oneChannelHelp": "Si ya le escribiste por WhatsApp esta semana, no le llega un correo de promoción hasta la siguiente (y al revés).",
+                "save": "Guardar los límites",
+                "saved": "Listo: los límites nuevos valen desde ya"
+            },
+            "week": {
+                "title": "Lo aplazado esta semana",
+                "description": "Promociones que esperaron porque era fuera del horario, festivo o la persona ya había recibido su límite. Salen solas cuando se puede.",
+                "none": "Esta semana no se aplazó nada.",
+                "total_one": "{{n}} mensaje se aplazó esta semana.",
+                "total_other": "{{n}} mensajes se aplazaron esta semana.",
+                "lastWeek_one": "La semana pasada: {{n}}.",
+                "lastWeek_other": "La semana pasada: {{n}}."
+            },
+            "reasons": {
+                "outside_hours": "Fuera del horario legal",
+                "sunday": "Era domingo",
+                "holiday": "Era festivo",
+                "frequency_day": "Ya había recibido una promoción ese día",
+                "frequency_week": "Ya había recibido su límite de la semana",
+                "frequency_channel_week": "Ya le habías escrito por otro canal esa semana",
+                "frequency_preference": "Pidió recibir menos mensajes",
+                "account_cap": "Se llenó el tope de envíos de tu número o tu correo",
+                "other": "Otro motivo"
+            },
+            "waiting": {
+                "none": "Ahora no hay nada esperando para salir.",
+                "some_one": "{{n}} mensaje espera para salir.",
+                "some_other": "{{n}} mensajes esperan para salir.",
+                "someAt_one": "{{n}} mensaje espera para salir; lo primero sale el {{when}}.",
+                "someAt_other": "{{n}} mensajes esperan para salir; lo primero sale el {{when}}."
+            }
+        },
+        "reach": {
+            "title": "Cuántos te dejan escribirles",
+            "description": "Las personas que te dieron permiso para mandarles promociones, por canal. Sin permiso solo reciben mensajes de servicio: su pedido, su cita y las respuestas a lo que te escriben.",
+            "ofTotal_one": "({{pct}} %) de tu {{total}} contacto",
+            "ofTotal_other": "({{pct}} %) de tus {{total}} contactos",
+            "notConnected": "sin conectar",
+            "noContacts": "Todavía no tienes contactos. Cuando lleguen por tu sitio, tus chats o una importación, aquí verás cuántos te dejan escribirles.",
+            "change": {
+                "none": "Sin altas ni bajas en los últimos 30 días.",
+                "line": "En 30 días: {{added}} y {{removed}}.",
+                "added_one": "{{n}} nuevo",
+                "added_other": "{{n}} nuevos",
+                "removed_one": "{{n}} se dio de baja",
+                "removed_other": "{{n}} se dieron de baja"
+            },
+            "weeksLabel": "Altas (verde) y bajas (rojo) de las últimas ocho semanas",
+            "weekTitle": "Semana del {{date}}: {{added}} altas y {{removed}} bajas",
+            "missingPhone_one": "{{n}} persona tiene su número y nunca se le pidió permiso.",
+            "missingPhone_other": "{{n}} personas tienen su número y nunca se les pidió permiso.",
+            "missingEmail_one": "{{n}} persona tiene su correo y nunca se le pidió permiso.",
+            "missingEmail_other": "{{n}} personas tienen su correo y nunca se les pidió permiso.",
+            "pending_one": "{{n}} falta por confirmar desde su correo.",
+            "pending_other": "{{n}} faltan por confirmar desde su correo.",
+            "sourcesTitle": "De dónde llegan",
+            "sources": {
+                "checkout": "Casilla del checkout",
+                "form": "Formularios del sitio",
+                "widget": "Popups y formularios de Imagina",
+                "landing": "Páginas de captura",
+                "web_chat": "Chat de la web",
+                "whatsapp": "Respondieron que sí por WhatsApp",
+                "import": "Listas importadas",
+                "admin": "Registrado por el equipo",
+                "manual": "Registrado por el equipo",
+                "api": "Otras aplicaciones (API)",
+                "preference_center": "Centro de preferencias",
+                "lead_ads": "Formularios de anuncios",
+                "other": "Otros"
+            },
+            "tipsTitle": "Cómo subirlo",
+            "tips": {
+                "ask_in_chat": {
+                    "text_one": "{{n}} persona con WhatsApp nunca te ha dado permiso. Pídeselo cuando te escriba: en el chat, «Pedir permiso».",
+                    "text_other": "{{n}} personas con WhatsApp nunca te han dado permiso. Pídeselo cuando te escriban: en el chat, «Pedir permiso».",
+                    "action": "Ir a Conversaciones"
+                },
+                "capture_widget": {
+                    "text": "Activa un popup que pida el WhatsApp o el correo a cambio de un cupón: es la forma más rápida de sumar permisos desde tu sitio.",
+                    "action": "Crear un popup"
+                },
+                "whatsapp_link": {
+                    "text": "Pon un QR o un enlace de WhatsApp en tu local, tus redes o tus empaques: quien te escribe por ahí te da permiso con un toque.",
+                    "action": "Crear un QR"
+                },
+                "import": {
+                    "text": "¿Ya tenías clientes que te dieron permiso por otro medio? Súbelos con la constancia de cómo lo aceptaron.",
+                    "action": "Importar una lista"
+                },
+                "connect_email": {
+                    "text_one": "{{n}} persona te deja escribirle por correo, pero no tienes el correo conectado.",
+                    "text_other": "{{n}} personas te dejan escribirles por correo, pero no tienes el correo conectado.",
+                    "action": "Conectar el correo"
+                }
+            }
+        },
+        "policyGuide": {
+            "open": "Armar la política con una guía",
+            "title": "Arma tu política de privacidad",
+            "description": "Responde tres cosas y te damos un texto base con lo que hace la plataforma con los datos de tus clientes. Revísalo con tu abogado, publícalo en tu sitio y pega aquí el enlace.",
+            "lawyerTitle": "Borrador para revisar con un abogado",
+            "lawyer": "No es asesoría legal. El texto describe lo que hace la plataforma con los datos; tu abogado debe adaptarlo a tu negocio antes de publicarlo.",
+            "business": "Nombre o razón social del responsable",
+            "businessMissing": "Escribe el nombre de tu negocio o su razón social.",
+            "contact": "Correo o WhatsApp para temas de datos personales",
+            "contactHelp": "Ahí te escribirán tus clientes para pedir, corregir o borrar sus datos.",
+            "contactInvalid": "Escribe un correo o un número de teléfono.",
+            "purposesTitle": "¿Para qué usas los datos de tus clientes?",
+            "purposesHelp": "Marca solo lo que usas: el texto nombra esas finalidades y los proveedores que intervienen.",
+            "purpose": {
+                "whatsapp": "Ofertas y novedades por WhatsApp",
+                "email": "Ofertas y novedades por correo",
+                "sms": "Ofertas y novedades por SMS",
+                "analytics": "Medir el uso del sitio y de los mensajes",
+                "ads": "Anuncios en Meta, Google o TikTok",
+                "ai": "Atender con un asistente de IA"
+            },
+            "preview": "Así queda",
+            "copy": "Copiar el texto",
+            "copied": "Texto copiado. Revísalo con tu abogado antes de publicarlo.",
+            "fillFirst": "Completa el nombre y el contacto para ver el texto.",
+            "docTitle": {
+                "CO": "Política de tratamiento de datos personales",
+                "MX": "Aviso de privacidad",
+                "other": "Política de privacidad"
+            },
+            "outside": {
+                "CO": "fuera de Colombia",
+                "MX": "fuera de México",
+                "VE": "fuera de Venezuela",
+                "other": "fuera del país"
+            },
+            "processor": {
+                "hetzner": "Hetzner: alojamiento y copias de seguridad (Unión Europea o Estados Unidos).",
+                "meta": "Meta Platforms: WhatsApp y, si autorizas anuncios, Facebook e Instagram (Estados Unidos).",
+                "amazon_ses": "Amazon Web Services: envío de correos (Estados Unidos).",
+                "twilio": "Twilio: envío de mensajes de texto (Estados Unidos).",
+                "anthropic": "Anthropic: el asistente de inteligencia artificial (Estados Unidos).",
+                "google": "Google: anuncios y medición (Estados Unidos).",
+                "tiktok": "TikTok: anuncios y medición."
+            },
+            "section": {
+                "responsible": {
+                    "title": "Quién es el responsable",
+                    "body": "{{business}} es responsable del tratamiento de tus datos personales. Para cualquier tema sobre tus datos, escríbenos a {{contact}}."
+                },
+                "data": {
+                    "title": "Qué datos tratamos",
+                    "base": "Los datos que nos das: tu nombre, tu correo y tu número de WhatsApp o celular.",
+                    "orders": "Tus compras, pedidos y citas, y las conversaciones que tienes con nosotros.",
+                    "browsing": "Lo que haces en nuestro sitio: las páginas que ves, lo que buscas y lo que agregas al carrito. No guardamos tu dirección IP completa.",
+                    "none": "No pedimos datos sensibles ni números de documento."
+                },
+                "purposes": {
+                    "title": "Para qué los usamos",
+                    "primary": "Atender tus compras, pedidos, citas y preguntas, y avisarte sobre ellos (por ejemplo, el estado de tu pedido o el recordatorio de una cita).",
+                    "whatsapp": "Enviarte ofertas y novedades por WhatsApp, solo si lo autorizas.",
+                    "email": "Enviarte ofertas y novedades por correo, solo si lo autorizas.",
+                    "sms": "Enviarte ofertas y novedades por mensaje de texto (SMS), solo si lo autorizas.",
+                    "analytics": "Medir cómo se usan nuestro sitio y nuestros mensajes, para mejorarlos y saber qué ventas generan.",
+                    "ads": "Mostrarte anuncios en Meta (Facebook e Instagram), Google o TikTok y medir sus resultados. Para eso les enviamos tu correo o tu teléfono cifrados de forma que no se pueden leer, solo si lo autorizas.",
+                    "ai": "Responder tus mensajes con un asistente de inteligencia artificial, que te pasa con una persona cuando hace falta. El asistente no toma decisiones con efectos legales sobre ti.",
+                    "secondaryMX": "Las finalidades de ofertas, medición y anuncios son secundarias: puedes negarte a ellas en cualquier momento sin que eso afecte tus compras."
+                },
+                "consent": {
+                    "title": "Tu autorización y cómo retirarla",
+                    "body": "Te pedimos autorización por separado para cada canal, con casillas sin marcar. Puedes retirarla cuando quieras: con el enlace de baja de cada correo, respondiendo «BAJA» por WhatsApp o escribiéndonos a {{contact}}. Dejamos constancia de cada autorización y de cada retiro.",
+                    "hoursCO": "Cumplimos la Ley 2300 de 2023: no enviamos mensajes comerciales los domingos ni los festivos, ni fuera de los horarios que permite la ley."
+                },
+                "processors": {
+                    "title": "Quién nos ayuda a tratar tus datos",
+                    "body": "Usamos la plataforma {{platform}}, operada por Imagina La Web S.A.S. (Colombia), como encargada del tratamiento: trata tus datos solo por nuestra cuenta y siguiendo nuestras instrucciones. Para prestar el servicio usa estos proveedores:"
+                },
+                "transfer": {
+                    "title": "Transferencia internacional",
+                    "body": "Algunos de estos proveedores guardan o procesan datos {{where}}, en países como Estados Unidos o los de la Unión Europea. Lo hacen bajo contratos que les exigen proteger tus datos con un nivel igual o mayor al que pide nuestra ley."
+                },
+                "rights": {
+                    "title": "Tus derechos",
+                    "CO": "Según la Ley 1581 de 2012 y el Decreto 1377 de 2013, puedes conocer, actualizar y rectificar tus datos; pedir prueba de tu autorización; saber cómo los usamos; revocar tu autorización o pedir que los borremos; consultarlos gratis y presentar quejas ante la Superintendencia de Industria y Comercio.",
+                    "MX": "Según la Ley Federal de Protección de Datos Personales en Posesión de los Particulares, puedes acceder a tus datos, rectificarlos, cancelarlos u oponerte a su uso (derechos ARCO), revocar tu consentimiento y limitar el uso de tus datos.",
+                    "VE": "Según el artículo 28 de la Constitución, puedes acceder a tus datos, saber para qué los usamos y pedir que los actualicemos, rectifiquemos o destruyamos si son erróneos o afectan tus derechos.",
+                    "other": "Puedes acceder a tus datos, corregirlos, pedir que los borremos y retirar tu autorización en cualquier momento."
+                },
+                "exercise": {
+                    "title": "Cómo ejercer tus derechos",
+                    "body": "Escríbenos a {{contact}} con tu nombre, el dato que nos diste (correo o teléfono) y lo que necesitas.",
+                    "CO": "Respondemos las consultas en máximo 10 días hábiles y los reclamos en máximo 15 días hábiles.",
+                    "MX": "Te respondemos en los plazos que fija la ley.",
+                    "other": "Te respondemos en máximo 15 días hábiles."
+                },
+                "retention": {
+                    "title": "Cuánto tiempo y cómo los cuidamos",
+                    "body": "Guardamos tus datos mientras tengamos una relación contigo o lo exija la ley, y los borramos cuando nos lo pides si no hay una obligación de conservarlos. Tus datos de contacto se guardan cifrados y solo los ve el equipo autorizado."
+                },
+                "validity": {
+                    "title": "Vigencia",
+                    "body": "Vigente desde el {{date}}. Si la cambiamos, lo publicaremos en esta misma página."
+                }
+            }
         }
     }
 }

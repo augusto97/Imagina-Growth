@@ -33,6 +33,7 @@ use Throwable;
  * | las corridas de los casos de prueba del agente (`ai_agent_test_runs` y `ai_agent_test_results`, con la conversación simulada) | 180 |
  * | lo que hicieron las acciones propias del agente (`ai_agent_action_runs`, 0.22.0: lo que se mandó y lo que volvió) | 180 |
  * | `ai_conversation_scores` (la calificación de cada chat), igual que los mensajes | 730 |
+ * | `send_deferral_days` (cuántos mensajes se aplazaron por día y motivo, 0.34.0; la pantalla mira dos semanas) | 180 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
@@ -82,6 +83,8 @@ final class RetentionPurgeCommand extends Command
                 ->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             // Acciones propias (0.22.0): lo que se mandó a los sistemas del negocio y lo que volvió, como los turnos.
             'ai_agent_action_runs' => $this->purge(DB::table('ai_agent_action_runs')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
+            // Reglas de envío (0.34.0, M10): el conteo de aplazamientos por día; «Reglas de envío» mira esta semana y la anterior.
+            'send_deferral_days' => $this->purge(DB::table('send_deferral_days')->where('day', '<', $now->copy()->subDays($days('send_deferral_days', 180))->toDateString())),
         ];
         try {
             $results += $messages->handle((bool) $this->option('dry-run'));

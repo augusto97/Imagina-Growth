@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { IconTile } from '@/components/ui/icon-tile';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { sectionSuggestions, useDismissSectionStrategy, useSectionStrategies } from './api';
 import { strategyStyle } from './presentation';
@@ -19,15 +20,34 @@ import type { SectionStrategy, StrategySection } from './types';
  * Qué se sugiere lo decide el hub (`App\Domain\Strategies\Queries\SectionStrategies`): sin las prendidas, las de «Para
  * hoy» ni las descartadas. Aquí solo se quitan las que la persona no puede activar y la que ya propone «Empieza por
  * aquí». Si no queda ninguna, no se pinta nada (lo que no se usa no aparece).
+ *
+ * Desde la 0.34.0 (revisión de módulos M8) también en Automatizaciones, debajo de la lista: hasta tres (recuperar ventas,
+ * que vuelvan a comprar y cuidar al cliente), en columnas con los botones abajo.
  */
-export function SectionStrategies({ section, sectionName, nextTo }: { section: StrategySection; sectionName: string; nextTo: string | null }) {
+export function SectionStrategies({
+    section,
+    sectionName,
+    nextTo,
+    max = 2,
+    title,
+    className = 'igr:mb-8',
+}: {
+    section: StrategySection;
+    sectionName: string;
+    nextTo: string | null;
+    /** Cuántas como máximo; con 3 van en tres columnas. */
+    max?: number;
+    title?: string;
+    className?: string;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const allowed = workspace.abilities.includes('manageMarketing');
     const query = useSectionStrategies(workspace.id, section, allowed);
     const { dismiss, undo } = useDismissSectionStrategy(workspace.id, section);
     const [open, setOpen] = useState<SectionStrategy | null>(null);
-    const items = allowed && query.data ? sectionSuggestions(query.data.data, workspace.abilities, nextTo) : [];
+    const items = allowed && query.data ? sectionSuggestions(query.data.data, workspace.abilities, nextTo, max) : [];
+    const stacked = max >= 3;
 
     const later = (strategy: SectionStrategy) =>
         dismiss.mutate(strategy.key, {
@@ -38,11 +58,11 @@ export function SectionStrategies({ section, sectionName, nextTo }: { section: S
     return (
         <>
             {items.length > 0 ? (
-                <section aria-label={t('strategySteps.section.label', { section: sectionName })} className="igr:mb-8">
-                    <h2 className="igr:mb-2 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('strategySteps.section.title')}</h2>
-                    <ul className="igr:grid igr:gap-3 igr:lg:grid-cols-2">
+                <section aria-label={t('strategySteps.section.label', { section: sectionName })} className={className}>
+                    <h2 className="igr:mb-2 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{title ?? t('strategySteps.section.title')}</h2>
+                    <ul className={stacked ? 'igr:grid igr:gap-3 igr:md:grid-cols-3' : 'igr:grid igr:gap-3 igr:lg:grid-cols-2'}>
                         {items.map((strategy) => (
-                            <SuggestionCard key={strategy.key} strategy={strategy} onActivate={() => setOpen(strategy)} onLater={() => later(strategy)} />
+                            <SuggestionCard key={strategy.key} strategy={strategy} stacked={stacked} onActivate={() => setOpen(strategy)} onLater={() => later(strategy)} />
                         ))}
                     </ul>
                 </section>
@@ -63,12 +83,17 @@ export function SectionStrategies({ section, sectionName, nextTo }: { section: S
 }
 
 /** Una tarjeta compacta: para qué sirve en esta sección, el nombre, lo que hay en juego (o su promesa) y los dos botones. */
-function SuggestionCard({ strategy, onActivate, onLater }: { strategy: SectionStrategy; onActivate: () => void; onLater: () => void }) {
+function SuggestionCard({ strategy, stacked, onActivate, onLater }: { strategy: SectionStrategy; stacked: boolean; onActivate: () => void; onLater: () => void }) {
     const { t } = useTranslation();
     const { icon, tone } = strategyStyle(strategy);
     const effect = strategy.potential?.summary ?? strategy.promise;
     return (
-        <li className="igr:flex igr:min-w-0 igr:flex-col igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:sm:flex-row igr:sm:items-center">
+        <li
+            className={cn(
+                'igr:flex igr:min-w-0 igr:flex-col igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs',
+                !stacked && 'igr:sm:flex-row igr:sm:items-center',
+            )}
+        >
             <div className="igr:flex igr:min-w-0 igr:flex-1 igr:items-start igr:gap-3">
                 <IconTile icon={icon} tone={tone} size="sm" className="igr:mt-0.5" />
                 <div className="igr:min-w-0">
@@ -77,7 +102,7 @@ function SuggestionCard({ strategy, onActivate, onLater }: { strategy: SectionSt
                     <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{effect}</p>
                 </div>
             </div>
-            <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-2 igr:max-sm:pl-10">
+            <div className={cn('igr:flex igr:shrink-0 igr:items-center igr:gap-2 igr:pl-10', stacked ? 'igr:mt-auto igr:justify-end' : 'igr:sm:pl-0')}>
                 <Button size="sm" variant="ghost" onClick={onLater} aria-label={t('strategySteps.section.laterLabel', { name: strategy.name })}>
                     {t('strategySteps.section.later')}
                 </Button>

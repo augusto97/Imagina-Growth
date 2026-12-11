@@ -16,8 +16,8 @@ Route::post('strategies/{key}/activate', [StrategyController::class, 'activate']
 Route::post('strategies/{key}/pause', [StrategyController::class, 'pause'])->where('key', '[a-z_]+')->middleware('throttle:60,1');
 
 // Las estrategias que más ayudan en una sección y «Ahora no» (0.20.0, docs/diseno/enfoque-v3.md §2.2).
-Route::get('sections/{section}/strategies', [SectionStrategyController::class, 'index'])->where('section', 'conversations|customers');
+Route::get('sections/{section}/strategies', [SectionStrategyController::class, 'index'])->where('section', 'conversations|customers|automations');
 Route::post('sections/{section}/strategies/{key}/dismiss', [SectionStrategyController::class, 'dismiss'])
-    ->where(['section' => 'conversations|customers', 'key' => '[a-z_]+'])->middleware('throttle:60,1');
+    ->where(['section' => 'conversations|customers|automations', 'key' => '[a-z_]+'])->middleware('throttle:60,1');
 Route::delete('sections/{section}/strategies/{key}/dismiss', [SectionStrategyController::class, 'undo'])
-    ->where(['section' => 'conversations|customers', 'key' => '[a-z_]+'])->middleware('throttle:60,1');
+    ->where(['section' => 'conversations|customers|automations', 'key' => '[a-z_]+'])->middleware('throttle:60,1');

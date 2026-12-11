@@ -76,6 +76,12 @@ Requisitos que se convierten en funciones:
   Contactos → Importar («Historial importado por el plugin», `POST contacts/imports/history`) con la misma
   declaración; se registra con su evidencia (`scope: history`) solo para los contactos de los pedidos y clientes
   importados de ese sitio que tienen la dirección del canal, con las mismas exclusiones.
+- **Cuántos te dejan escribirles (0.34.0, revisión de módulos M11):** arriba de Configuración → Consentimiento, por
+  canal, cuántas personas tienen permiso de marketing (número y %), cuántas tienen el dato y nunca se les pidió, cómo
+  cambia (altas y bajas de 30 días y ocho semanas) y de dónde llegan, más lo que puede hacer el negocio para subirlo:
+  pedirlo en el chat, un popup, un QR de WhatsApp, importar con constancia o conectar el correo. Son solo cifras: ningún
+  dato de una persona, y cada sugerencia usa las capturas de esta sección, con su texto legal y su prueba
+  (docs/modulos.md M20).
 
 ### 3.2 Captura temprana del checkout (correo o teléfono antes de pagar)
 - Viene **desactivada por defecto**.
@@ -133,6 +139,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
    | Tope semanal | configurable, por defecto 3 |
 
    **[validar]** el alcance exacto de la frecuencia para mensajes comerciales.
+
+   **A la vista (0.34.0, M10):** Configuración → Consentimiento → «Reglas de envío» muestra el horario legal de cada país con contactos, los próximos festivos, los límites y lo aplazado esta semana con su motivo. El negocio ajusta el tope semanal de 1 a 6 y «Un canal por semana»; uno al día es fijo, y el horario y los festivos no se cambian (docs/modulos.md M20).
 4. **Solo canales autorizados** con consentimiento `granted` para `marketing`.
 5. **Registro de Números Excluidos (RNE) de la CRC:** antes de cada envío comercial se cruza contra la lista importada en `suppressions` (reason `rne`). Como no tenemos confirmado un mecanismo de consulta masiva por API, la v1 importa el archivo que el cliente descarga **[validar el mecanismo vigente]**.
 6. **Pruebas obligatorias:** suite `SendPolicyColombiaTest` con domingos, festivos, sábados a las 15:01, cambio de día y reintentos.
@@ -290,7 +298,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 1. Términos y condiciones de Imagina Growth.
 2. Política de privacidad de Imagina Growth (para los usuarios del panel).
 3. **Contrato de transmisión y encargo del tratamiento** (Imagina ↔ cliente).
-4. **Generador de cláusulas** para la política de privacidad del cliente: finalidades de marketing por WhatsApp y correo, analítica, publicidad, encargado (Imagina Growth) y transferencia internacional.
+4. **Generador de cláusulas** para la política de privacidad del cliente: finalidades de marketing por WhatsApp y correo, analítica, publicidad, encargado (Imagina Growth) y transferencia internacional. **Primera versión en el producto (0.34.0, revisión de módulos M13):** Configuración → Consentimiento → «Armar la política con una guía» arma el texto base por país (Colombia, México, Venezuela u otro) con las finalidades y los subencargados de §1 según lo que el negocio usa, siempre marcado como borrador para revisar con un abogado (docs/modulos.md M20). **[validar con el abogado los textos de `consent.policyGuide.*`]**
 5. Textos por defecto de consentimiento (checkout, widgets, WhatsApp) en `es-CO` y `es-MX`.
 6. Aviso de riesgo de Zender.
 7. Política de uso aceptable (prohíbe spam, listas compradas, contenido ilegal).

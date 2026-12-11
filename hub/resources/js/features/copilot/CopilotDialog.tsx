@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react';
+import { BarChart3, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -11,23 +11,27 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { businessKind } from '@/features/flows/business';
 import { isApiError } from '@/lib/api';
-import { useApplyDraft, useCopilotStatus, useDiscardDraft, usePropose } from './api';
+import { useApplyDraft, useCopilotIdeas, useCopilotStatus, useDiscardDraft, usePropose } from './api';
+import { ideaPrompts, mergeExamples, type ExampleItem } from './ideas';
 import { CampaignProposalView, FlowProposalView } from './ProposalViews';
 import type { Draft } from './types';
 
 /**
- * Ejemplos de pedidos para el tipo de negocio: los de su vertical (`copilot.examples.campaign_health`), los de
- * servicios en general (`_services`) o los de tienda.
+ * Ejemplos de pedidos para el tipo de negocio: primero las ideas con sus números (M13, `GET copilot/ideas`: el tamaño
+ * de sus grupos y la próxima fecha comercial) y después los fijos de su vertical (`copilot.examples.campaign_health`),
+ * de servicios en general (`_services`) o de tienda, hasta `MAX_EXAMPLES`.
  */
-export function useExamples(kind: 'campaign' | 'flow'): string[] {
+export function useExamples(kind: 'campaign' | 'flow'): ExampleItem[] {
     const { t, i18n } = useTranslation();
     const { workspace } = useWorkspace();
+    const canUse = useCan('useAi');
+    const ideas = useCopilotIdeas(workspace.id, canUse);
     const business = businessKind(workspace);
     const vertical = workspace.vertical ?? null;
     const context =
         vertical !== null && vertical !== 'store' && i18n.exists(`copilot.examples.${kind}_${vertical}`) ? vertical : business === 'services' ? 'services' : undefined;
     const list = t(`copilot.examples.${kind}`, { returnObjects: true, context });
-    return Array.isArray(list) ? (list as string[]) : [];
+    return mergeExamples(ideaPrompts(t, ideas.data, kind, workspace.locale), Array.isArray(list) ? (list as string[]) : []);
 }
 
 /** «Crear con IA» en Campañas y Flujos: pedido → propuesta revisable → borrador (nunca envía ni activa). */
@@ -120,19 +124,21 @@ export function CopilotDialog({ kind, onClose, initial, initialPrompt = '' }: { 
                                 required
                                 autoFocus
                                 disabled={propose.isPending}
-                                placeholder={examples[0]}
+                                placeholder={examples[0]?.text}
                                 onChange={(e) => setPrompt(e.target.value)}
                             />
                         </div>
                         <div className="igr:flex igr:flex-wrap igr:gap-1.5">
                             {examples.map((ex) => (
                                 <button
-                                    key={ex}
+                                    key={ex.text}
                                     type="button"
-                                    className="igr:rounded-full igr:border igr:px-2 igr:py-0.5 igr:text-[11px] igr:text-muted-foreground igr:hover:text-foreground igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-                                    onClick={() => setPrompt(ex)}
+                                    className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-full igr:border igr:px-2 igr:py-0.5 igr:text-left igr:text-[11px] igr:text-muted-foreground igr:hover:text-foreground igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                                    title={ex.fromData ? t('copilot.ideas.fromData') : undefined}
+                                    onClick={() => setPrompt(ex.text)}
                                 >
-                                    {ex}
+                                    {ex.fromData ? <BarChart3 className="igr:size-3 igr:shrink-0 igr:text-primary" aria-hidden="true" /> : null}
+                                    {ex.text}
                                 </button>
                             ))}
                         </div>

@@ -22,6 +22,9 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { DataRequestsTable } from '@/features/privacy/DataRequestsTable';
 import { useDataRequests } from '@/features/privacy/api';
+import { ConsentReachSection } from './ConsentReachSection';
+import { PrivacyPolicyGuide } from './PrivacyPolicyGuide';
+import { SendingRulesTab } from './SendingRulesTab';
 import {
     type ConsentMode,
     type ConsentText,
@@ -35,13 +38,15 @@ import {
     usePublishConsentText,
 } from './api';
 
-const SECTIONS = ['consentimiento', 'solicitudes', 'supresion'] as const;
+const SECTIONS = ['consentimiento', 'envios', 'solicitudes', 'supresion'] as const;
 type Section = (typeof SECTIONS)[number];
 
 /**
- * Privacidad y consentimiento (cumplimiento.md §2, §3 y §9), en tres pestañas: lo que aceptan tus clientes (textos, modo,
- * política y, si vendes en línea, la captura temprana del checkout), las solicitudes de sus datos y la lista de quienes
- * no reciben mensajes (bajas, rebotes, quejas y registros de exclusión; antes en Canales). `?seccion=` abre una.
+ * Privacidad y consentimiento (cumplimiento.md §2, §3 y §9), en pestañas: lo que aceptan tus clientes (desde la 0.34.0,
+ * M11, arriba «Cuántos te dejan escribirles», `ConsentReachSection`; luego textos, modo, política y, si vendes en línea,
+ * la captura temprana del checkout), «Reglas de envío» (0.34.0, M10, `?seccion=envios`, `SendingRulesTab`: el horario
+ * legal, los festivos, los límites y lo aplazado), las solicitudes de sus datos y la lista de quienes no reciben
+ * mensajes (bajas, rebotes, quejas y registros de exclusión; antes en Canales). `?seccion=` abre una.
  */
 export function ConsentPage() {
     const { t } = useTranslation();
@@ -93,6 +98,7 @@ export function ConsentPage() {
                     ) : (
                         <div className="igr:space-y-8">
                             {!canManage && <Callout tone="neutral" title={t('consent.readOnly')} />}
+                            <ConsentReachSection />
                             <section aria-labelledby="consent-texts">
                                 <h2 id="consent-texts" className="igr:text-section igr:font-semibold igr:tracking-tight">
                                     {t('consent.texts.title')}
@@ -119,6 +125,9 @@ export function ConsentPage() {
                             </section>
                         </div>
                     )}
+                </TabsContent>
+                <TabsContent value="envios" className="igr:mt-5">
+                    <SendingRulesTab />
                 </TabsContent>
                 {canExport ? (
                     <TabsContent value="solicitudes" className="igr:mt-5">
@@ -472,6 +481,10 @@ function PolicyCard({ current, canManage }: { current: string | null; canManage:
                 <FieldError message={update.isError ? errorMessage(update.error, t) : undefined} />
                 {!current && <p className="igr:text-xs igr:text-warning">{t('consent.policy.missing')}</p>}
                 <p className="igr:text-xs igr:text-muted-foreground">{t('consent.policy.help')}</p>
+                {/* Sin política publicada, una guía arma el texto base (0.34.0, M13). */}
+                <div className="igr:pt-1">
+                    <PrivacyPolicyGuide emphasize={!current} />
+                </div>
             </CardContent>
             {canManage && (
                 <CardFooter className="igr:justify-end">

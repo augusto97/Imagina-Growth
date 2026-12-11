@@ -223,6 +223,14 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         expect(locatePage(visibleSections(seller), seller, `${base}/en-el-sitio/cotizador`, base)?.item?.key).not.toBe('quotes');
     });
 
+    it('«Crear con IA» no es una entrada del menú, pero su página se ubica en Plantillas (0.34.0, M13)', () => {
+        const ctx: NavContext = { abilities: ALL, businessType: 'store', modules: null };
+        expect(SECTIONS.flatMap((s) => s.items).some((i) => i.key === 'copilot' || i.to === 'copiloto')).toBe(false);
+        expect(toolItems().map((i) => i.key)).not.toContain('copilot');
+        const page = locatePage(visibleSections(ctx), ctx, `${base}/copiloto`, base);
+        expect(page?.item?.key).toBe('templates');
+    });
+
     it('la sección de clientes usa la palabra de la vertical', () => {
         expect(sectionName(i18n.t, 'customers', 'health')).toBe('Pacientes');
         expect(sectionName(i18n.t, 'customers', 'education')).toBe('Estudiantes');

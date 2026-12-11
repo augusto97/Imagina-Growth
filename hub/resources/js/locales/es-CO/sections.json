@@ -45,7 +45,6 @@
             "campaigns": "Envíos puntuales a un grupo de clientes, con el costo revisado antes de aprobar y lo que vendieron.",
             "calendar": "Las fechas que mueven ventas y consultas en tu país, con la campaña lista para crear en un clic.",
             "templates": "Los correos y mensajes de WhatsApp que usan tus automatizaciones y campañas.",
-            "copilot": "Propuestas de campañas y automatizaciones hechas con IA en el tono de tu marca.",
             "onsite": "Popups, formularios, quiz y botón de WhatsApp para que tus visitantes te dejen sus datos.",
             "reviews": "Pide reseñas a tus clientes, modéralas y muéstralas en tu web y en Google.",
             "loyalty": "Puntos por cada compra, niveles VIP y recompensas para que tus clientes vuelvan.",
@@ -90,7 +89,6 @@
             "watches": "Quien pide «avísame» en un producto recibe un mensaje cuando vuelve o baja de precio.",
             "banners": "Un mensaje arriba de tu tienda según quién la visita: VIP, carrito pendiente o en riesgo.",
             "quotes": "Calculadoras de precio en tu web: la persona responde, deja su contacto y ve un precio estimado.",
-            "copilot": "La IA te propone campañas y automatizaciones con el tono de tu marca; todo queda en borrador hasta que lo apruebes.",
             "today": "Cada mañana, la lista de personas a las que conviene escribirles hoy con el mensaje sugerido.",
             "leads": "Cada persona que pidió algo, con su origen, su interés y quién la atiende, en un tablero.",
             "agenda": "Tus clientes reservan solos en tu página de citas y reciben recordatorios por WhatsApp."

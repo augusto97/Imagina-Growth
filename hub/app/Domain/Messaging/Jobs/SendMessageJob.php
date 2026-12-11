@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Jobs;
 use App\Domain\Billing\Usage\UsageActivity;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
+use App\Domain\Consent\Support\DeferralLog;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
@@ -104,6 +105,9 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $window = $policy->windowAllows($request);
         if (! $window->allowed()) {
             $message->forceFill(['status' => 'deferred', 'deferred_until' => $window->until, 'policy_reason' => $window->reason])->save();
+            if (! $request->isTest) {
+                DeferralLog::record($workspace, $window->reason);
+            }
             ChatPulse::delivery($message);
 
             return;
@@ -120,6 +124,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $capUntil = $capped ? SendCaps::reserve($account) : null;
         if ($capUntil !== null) {
             $message->forceFill(['status' => 'deferred', 'deferred_until' => $capUntil, 'policy_reason' => 'account_cap'])->save();
+            DeferralLog::record($workspace, 'account_cap');
             ChatPulse::delivery($message);
 
             return;

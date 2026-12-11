@@ -1,0 +1,275 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Ability, Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { api } from '@/lib/api';
+import i18n from '@/lib/i18n';
+import { useToasts } from '@/stores/toast';
+import type { SectionSlot, SectionStrategy, StrategyKey } from '@/features/strategies/types';
+import { FlowsPage, QUICK_HOLDOUT_PCT } from './FlowsPage';
+import type { FlowSummary } from './types';
+
+/*
+ * Mensajes → Automatizaciones (0.34.0, revisión de módulos M8): el recorrido del mes en personas en cada fila, «Medir con
+ * grupo de control» en un clic y tres automatizaciones sugeridas debajo de la lista.
+ */
+
+const OWNER: Ability[] = ['viewWorkspace', 'viewDashboards', 'manageMarketing', 'manageSites'];
+
+function wrap(node: ReactNode, abilities: Ability[] = OWNER) {
+    const workspace = {
+        id: 'ws_1',
+        name: 'Tienda Café',
+        slug: 'cafe',
+        account_id: 'acc_1',
+        country: 'CO',
+        timezone: 'America/Bogota',
+        currency: 'COP',
+        locale: 'es-CO',
+        settings: {},
+        status: 'active',
+        role: 'owner',
+        abilities,
+        requires_two_factor: false,
+        onboarding: { business: 'store' },
+    } as unknown as Workspace;
+    const me = {
+        user: {
+            id: 'usr_1',
+            name: 'Dueña',
+            email: 'duena@cafe.co',
+            locale: 'es-CO',
+        },
+        workspaces: [workspace],
+        require_two_factor: false,
+    };
+    const client = new QueryClient({
+        defaultOptions: {
+            queries: { retry: false },
+            mutations: { retry: false },
+        },
+    });
+    return (
+        <QueryClientProvider client={client}>
+            <MemoryRouter>
+                <TooltipProvider>
+                    <WorkspaceContext.Provider value={{ workspace, me } as never}>{node}</WorkspaceContext.Provider>
+                </TooltipProvider>
+            </MemoryRouter>
+        </QueryClientProvider>
+    );
+}
+
+function flow(patch: Partial<FlowSummary> = {}): FlowSummary {
+    return {
+        id: 'flw_1',
+        name: 'Carrito abandonado',
+        description: 'Le escribe a quien deja el carrito.',
+        status: 'active',
+        template_key: 'abandoned_cart',
+        trigger: { type: 'event', event: 'cart.abandoned' },
+        goal: { event: 'order.paid', within_hours: 72 },
+        holdout_pct: 0,
+        has_published: true,
+        activated_at: '2026-11-01T10:00:00Z',
+        updated_at: '2026-11-01T10:00:00Z',
+        stats: {} as FlowSummary['stats'],
+        strategy: 'abandoned_cart',
+        month: {
+            revenue: '0.00',
+            orders: 0,
+            conversions: 1,
+            messages: 4,
+            entered: 3,
+            received: 2,
+            converted: 1,
+            replied: 0,
+            chat_sales: { revenue: '0.00', orders: 0 },
+            control: {
+                treatment_n: 3,
+                treatment_converted: 1,
+                holdout_n: 0,
+                holdout_converted: 0,
+                enough: false,
+                difference: null,
+            },
+        },
+        ...patch,
+    } as FlowSummary;
+}
+
+function suggestion(key: StrategyKey, slot: SectionSlot, name: string): SectionStrategy {
+    return {
+        key,
+        slot,
+        goal: 'recover_sales',
+        audience: 'store',
+        business_types: ['store'],
+        verticals: 'all',
+        relevant: true,
+        recommended: false,
+        recommended_rank: null,
+        available: true,
+        unavailable_reason: null,
+        name,
+        promise: 'Lo que promete.',
+        status: 'available',
+        problems: [],
+        modules: [],
+        tools: ['flows'],
+        plans: [],
+        requirements: [],
+        abilities: ['manageMarketing'],
+        potential: null,
+        result: null,
+        manage_to: null,
+        activated_at: null,
+        paused_at: null,
+    };
+}
+
+/** El hub de mentira: la lista de automatizaciones, las sugeridas de la sección; lo demás se queda cargando. */
+function mockHub(flows: FlowSummary[]) {
+    const suggested = [
+        suggestion('payment_pending', 'recover', 'Cobra los pagos pendientes'),
+        suggestion('second_purchase', 'buy_again', 'La segunda compra'),
+        suggestion('birthday', 'keep', 'Feliz cumpleaños'),
+    ];
+    return vi.spyOn(api, 'get').mockImplementation((path: string) => {
+        if (path === '/api/w/ws_1/flows') {
+            return Promise.resolve({
+                data: flows,
+                archived_count: 0,
+                meta: {
+                    month: { from: '2026-11-01', to: '2026-11-30' },
+                    currency: 'COP',
+                    control_days: 90,
+                    min_group: 30,
+                    totals: {
+                        revenue: '0.00',
+                        orders: 0,
+                        replied: 0,
+                        chat_sales: { revenue: '0.00', orders: 0 },
+                    },
+                    window_days: 5,
+                },
+            });
+        }
+        if (path === '/api/w/ws_1/sections/automations/strategies') {
+            return Promise.resolve({
+                section: 'automations',
+                currency: 'COP',
+                data: suggested,
+            });
+        }
+        return new Promise(() => undefined);
+    });
+}
+
+beforeEach(async () => {
+    await i18n.changeLanguage('es-CO');
+    useToasts.setState({ toasts: [] });
+});
+
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
+
+describe('Automatizaciones (M8)', () => {
+    it('cada fila dice el recorrido del mes en personas: entraron → recibieron → compraron', async () => {
+        mockHub([flow()]);
+        render(wrap(<FlowsPage />));
+        const funnel = await screen.findByLabelText('3 entraron, 2 recibieron, 1 compró');
+        expect(funnel).toHaveTextContent('3 entraron');
+        expect(funnel).toHaveTextContent('2 recibieron');
+        expect(funnel).toHaveTextContent('1 compró');
+    });
+
+    it('sin nadie que entrara este mes no pinta el recorrido', async () => {
+        const base = flow().month;
+        if (!base) throw new Error('sin mes');
+        mockHub([
+            flow({
+                month: {
+                    ...base,
+                    entered: 0,
+                    received: 0,
+                    converted: 0,
+                    conversions: 0,
+                },
+            }),
+        ]);
+        render(wrap(<FlowsPage />));
+        await screen.findByText('Carrito abandonado');
+        expect(screen.queryByText(/entraron/)).not.toBeInTheDocument();
+    });
+
+    it('«Medir con grupo de control» lo prende en un clic con el 10 %, sin abrir la automatización', async () => {
+        const user = userEvent.setup();
+        mockHub([flow()]);
+        const patch = vi.spyOn(api, 'patch').mockResolvedValue({
+            ...flow({ holdout_pct: QUICK_HOLDOUT_PCT }),
+            graph: { nodes: [], edges: [] },
+        });
+        render(wrap(<FlowsPage />));
+
+        await user.click(
+            await screen.findByRole('button', {
+                name: 'Medir con grupo de control',
+            }),
+        );
+        expect(patch).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1', {
+            holdout_pct: 10,
+        });
+        await waitFor(() => expect(useToasts.getState().toasts.at(-1)?.title).toContain('el 10 %'));
+        // Sigue en la lista: el clic no abre el constructor.
+        expect(screen.getByRole('heading', { name: 'Automatizaciones' })).toBeInTheDocument();
+    });
+
+    it('con grupo de control, o sin permiso para cambiarlo, no ofrece el botón', async () => {
+        mockHub([flow({ holdout_pct: 10 })]);
+        const withControl = render(wrap(<FlowsPage />));
+        await screen.findByText('Carrito abandonado');
+        expect(
+            screen.queryByRole('button', {
+                name: 'Medir con grupo de control',
+            }),
+        ).not.toBeInTheDocument();
+        withControl.unmount();
+
+        mockHub([flow()]);
+        render(wrap(<FlowsPage />, ['viewWorkspace', 'viewDashboards']));
+        await screen.findByText('Carrito abandonado');
+        expect(screen.getByText('Sin grupo de control')).toBeInTheDocument();
+        expect(
+            screen.queryByRole('button', {
+                name: 'Medir con grupo de control',
+            }),
+        ).not.toBeInTheDocument();
+    });
+
+    it('debajo de la lista, tres sugeridas con «Activar», en columnas', async () => {
+        const get = mockHub([flow()]);
+        render(wrap(<FlowsPage />));
+        const strip = await screen.findByRole('region', {
+            name: 'Estrategias sugeridas para Automatizaciones',
+        });
+        expect(get).toHaveBeenCalledWith('/api/w/ws_1/sections/automations/strategies', expect.anything());
+        expect(
+            within(strip).getByRole('heading', {
+                name: 'Automatizaciones que te ayudan',
+            }),
+        ).toBeInTheDocument();
+        expect(within(strip).getAllByRole('listitem')).toHaveLength(3);
+        expect(within(strip).getByText('Recuperar ventas')).toBeInTheDocument();
+        expect(within(strip).getByText('Cuidar al cliente')).toBeInTheDocument();
+        expect(within(strip).getAllByRole('button', { name: 'Activar' })).toHaveLength(3);
+        expect(within(strip).getByRole('list').className).toContain('igr:md:grid-cols-3');
+    });
+});

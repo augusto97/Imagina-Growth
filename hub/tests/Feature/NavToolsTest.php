@@ -41,7 +41,7 @@ it('una automatización saca las automatizaciones y lo que sirve a ellas; una ar
     expect(navWorkspace($this, $this->owner, $this->ws->publicId())['in_use'])->toBe([]);
 
     DB::table('flows')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $this->ws->id, 'name' => 'Carrito abandonado', 'status' => 'active', 'trigger' => '{}', 'created_at' => now(), 'updated_at' => now()]);
-    expect(navWorkspace($this, $this->owner, $this->ws->publicId())['in_use'])->toBe(['flows', 'templates', 'copilot']);
+    expect(navWorkspace($this, $this->owner, $this->ws->publicId())['in_use'])->toBe(['flows', 'templates']);
 });
 
 it('una estrategia activa saca las herramientas de sus bloques', function () {
@@ -68,7 +68,7 @@ it('no se contagia entre espacios de trabajo', function () {
     $other = $this->workspaceFor($this->owner, 'Otra tienda');
     DB::table('flows')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $other->id, 'name' => 'Bienvenida', 'status' => 'paused', 'trigger' => '{}', 'created_at' => now(), 'updated_at' => now()]);
 
-    expect(navWorkspace($this, $this->owner, $other->publicId())['in_use'])->toBe(['flows', 'templates', 'copilot'])
+    expect(navWorkspace($this, $this->owner, $other->publicId())['in_use'])->toBe(['flows', 'templates'])
         ->and(navWorkspace($this, $this->owner, $this->ws->publicId())['in_use'])->toBe([]);
 });
 

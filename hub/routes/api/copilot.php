@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
  * límite por persona.
  */
 Route::get('copilot/status', [CopilotController::class, 'status']);
+Route::get('copilot/ideas', [CopilotController::class, 'ideas']);
 Route::get('copilot/drafts', [CopilotController::class, 'index']);
 Route::get('copilot/drafts/{draft}', [CopilotController::class, 'show']);
 Route::patch('copilot/drafts/{draft}', [CopilotController::class, 'update']);

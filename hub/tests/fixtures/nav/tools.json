@@ -1,13 +1,13 @@
 {
   "_comment": "Las herramientas de Estrategias (0.15.0, docs/diseno/enfoque-v3.md §2.1), en el orden de la subnavegación. La misma lista en App\\Domain\\Workspaces\\Support\\NavTools::KEYS y en las entradas de la sección «strategies» de resources/js/components/layout/nav.ts: lo revisan tests/Feature/NavToolsTest.php y resources/js/components/layout/nav.test.ts.",
   "tools": [
-    "flows", "campaigns", "calendar", "templates", "copilot",
+    "flows", "campaigns", "calendar", "templates",
     "onsite", "capturePages", "whatsappLinks", "leadAds", "quotes",
     "recommendations", "watches", "banners",
     "loyalty", "referrals", "reviews"
   ],
   "groups": {
-    "messages": ["flows", "campaigns", "calendar", "templates", "copilot"],
+    "messages": ["flows", "campaigns", "calendar", "templates"],
     "capture": ["onsite", "capturePages", "whatsappLinks", "leadAds", "quotes"],
     "sell": ["recommendations", "watches", "banners"],
     "loyalty": ["loyalty", "referrals", "reviews"]

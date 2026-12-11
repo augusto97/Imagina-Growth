@@ -191,6 +191,6 @@ export function activationProblem(error: unknown): { kind: 'needs_setup'; body: 
  * Las sugeridas que se muestran en la sección (hasta 2): solo las que la persona puede activar y nunca la misma que ya
  * propone «Empieza por aquí» (`nextTo`, p. ej. `estrategias/payment_pending`).
  */
-export function sectionSuggestions(data: readonly SectionStrategy[], abilities: readonly Ability[], nextTo: string | null): SectionStrategy[] {
-    return data.filter((s) => canManage(s, abilities) && nextTo !== `estrategias/${s.key}`).slice(0, 2);
+export function sectionSuggestions(data: readonly SectionStrategy[], abilities: readonly Ability[], nextTo: string | null, max = 2): SectionStrategy[] {
+    return data.filter((s) => canManage(s, abilities) && nextTo !== `estrategias/${s.key}`).slice(0, max);
 }

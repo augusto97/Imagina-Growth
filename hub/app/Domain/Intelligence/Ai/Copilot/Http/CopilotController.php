@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Copilot\Models\AiDraft;
 use App\Domain\Intelligence\Ai\Copilot\SegmentCopilot;
 use App\Domain\Intelligence\Ai\Copilot\Support\BrandTone;
 use App\Domain\Intelligence\Ai\Copilot\Support\CopilotFailed;
+use App\Domain\Intelligence\Ai\Copilot\Support\CopilotIdeas;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Templates\Support\VariableCatalog;
@@ -40,6 +41,17 @@ final class CopilotController
         $ws = $this->current->get();
 
         return response()->json(['available' => $ai->available($ws->id), 'tone' => $tone->cached($ws)]);
+    }
+
+    /**
+     * GET copilot/ideas: pedidos para empezar armados con los números del negocio (0.34.0, M13): el tamaño de sus grupos
+     * del sistema y la próxima fecha del calendario comercial. Solo cifras, sin IA ni datos de personas.
+     */
+    public function ideas(): JsonResponse
+    {
+        Gate::authorize('ws.useAi');
+
+        return response()->json(['data' => CopilotIdeas::for($this->current->get())]);
     }
 
     /** POST copilot/campaigns {prompt} */

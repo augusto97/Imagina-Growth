@@ -61,6 +61,13 @@ export interface FlowMonthResult {
     /** Cuántos lograron la meta este mes (compraron, agendaron, avanzaron…), sin el grupo de control. */
     conversions: number;
     messages: number;
+    /**
+     * El recorrido del mes en personas (0.34.0 M8): entraron (sin el grupo de control ni las pruebas), les llegó al menos
+     * un mensaje y lograron la meta. Quien entra dos veces cuenta una.
+     */
+    entered?: number;
+    received?: number;
+    converted?: number;
     /** Quiénes respondieron en su chat este mes y lo que se vendió después ahí (M6). */
     replied?: number;
     chat_sales?: SalesSum;

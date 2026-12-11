@@ -1,0 +1,226 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Ability, Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { api } from '@/lib/api';
+import i18n from '@/lib/i18n';
+import { useToasts } from '@/stores/toast';
+import { QUICK_HOLDOUT_PCT } from '../FlowsPage';
+import type { FlowAnalytics, FlowDetail, FlowOptions } from '../types';
+import { MobileFlowView } from './MobileFlowView';
+
+/*
+ * Automatizaciones en el celular (0.34.0, revisión de módulos M12): pausar o activar, ver los resultados y medir con grupo
+ * de control en un toque; los pasos siguen en solo lectura.
+ */
+
+const OWNER: Ability[] = ['viewWorkspace', 'viewDashboards', 'manageMarketing'];
+const VIEWER: Ability[] = ['viewWorkspace', 'viewDashboards'];
+
+const options: FlowOptions = {
+    nodes: [],
+    events: ['cart.abandoned', 'order.paid'],
+    templates: [],
+    segments: [],
+    flows: [],
+    date_attributes: [],
+    threshold_metrics: [],
+};
+
+function flowOf(over: Partial<FlowDetail> = {}): FlowDetail {
+    return {
+        id: 'flw_1',
+        name: 'Carrito abandonado',
+        description: null,
+        status: 'active',
+        template_key: null,
+        trigger: { type: 'event', event: 'cart.abandoned', filters: [] },
+        goal: { event: 'order.paid' },
+        holdout_pct: 0,
+        has_published: true,
+        activated_at: '2026-11-01T10:00:00Z',
+        waiting: null,
+        updated_at: '2026-11-01T10:00:00Z',
+        stats: { entered: 0, live: 0, converted: 0 },
+        reentry_policy: 'once',
+        exclusions: [],
+        graph: { nodes: [{ id: 'trigger', type: 'trigger', config: {} }], edges: [] },
+        has_draft: false,
+        draft_version: null,
+        current_version: { id: 'fv_1', version: 2, published_at: '2026-11-01T10:00:00Z' },
+        versions: [],
+        issues: {},
+        webhook: null,
+        webhook_secret: null,
+        ...over,
+    } as FlowDetail;
+}
+
+function analyticsOf(over: Partial<FlowAnalytics> = {}): FlowAnalytics {
+    const group: FlowAnalytics['holdout'] = {
+        entered: 0,
+        live: 0,
+        converted: 0,
+        finished: 0,
+        filtered: 0,
+        rate: null,
+        revenue: '0',
+        revenue_per_contact: null,
+    };
+    return {
+        summary: {
+            entered: 1240,
+            live: 30,
+            converted: 96,
+            conversion_rate: 0.0774,
+            goal_revenue: '4800000',
+            attributed_orders: 40,
+            attributed_revenue: '3200000',
+            replied: 84,
+            chat_sales: { orders: 12, revenue: '960000' },
+            window_days: 5,
+            cost: null,
+            cost_usd: 0,
+            roi: null,
+            cost_per_sale: null,
+        },
+        cost_meta: { currency: 'COP', estimated: true, fx: { rate: null, date: null, source: null, manual: false, stale: false }, attribution_url: null },
+        treatment: group,
+        holdout: group,
+        uplift: { available: false, reason: 'no_holdout' },
+        nodes: {},
+        ...over,
+    };
+}
+
+function wrap(node: ReactNode, abilities: Ability[] = OWNER) {
+    const workspace = {
+        id: 'ws_1',
+        name: 'Tienda Café',
+        slug: 'cafe',
+        account_id: 'acc_1',
+        country: 'CO',
+        timezone: 'America/Bogota',
+        currency: 'COP',
+        locale: 'es-CO',
+        settings: {},
+        status: 'active',
+        role: 'owner',
+        abilities,
+        requires_two_factor: false,
+        onboarding: { business: 'store' },
+    } as unknown as Workspace;
+    const me = { user: { id: 'usr_1', name: 'Dueña', email: 'duena@cafe.co', locale: 'es-CO' }, workspaces: [workspace], require_two_factor: false };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    return (
+        <QueryClientProvider client={client}>
+            <MemoryRouter>
+                <TooltipProvider>
+                    <WorkspaceContext.Provider value={{ workspace, me } as never}>{node}</WorkspaceContext.Provider>
+                </TooltipProvider>
+            </MemoryRouter>
+        </QueryClientProvider>
+    );
+}
+
+beforeEach(async () => {
+    await i18n.changeLanguage('es-CO');
+    useToasts.setState({ toasts: [] });
+});
+
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
+
+describe('automatización en el celular', () => {
+    it('una activa se pausa desde el celular y lo dice', async () => {
+        const flow = flowOf();
+        vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ ...flow, status: 'paused' });
+        render(wrap(<MobileFlowView flow={flow} options={options} />));
+
+        const status = screen.getByRole('region', { name: 'Estado de la automatización' });
+        expect(within(status).getByTestId('mobile-status-help')).toHaveTextContent('no entra nadie nuevo');
+        await userEvent.click(within(status).getByRole('button', { name: 'Pausar' }));
+
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1/pause'));
+        await waitFor(() =>
+            expect(useToasts.getState().toasts.map((x) => x.title)).toContain('Automatización pausada: cada persona queda en el paso donde iba'),
+        );
+    });
+
+    it('una pausada se activa; sin versión publicada pide hacerlo en la computadora', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        const post = vi.spyOn(api, 'post').mockResolvedValue(flowOf());
+        const { unmount } = render(wrap(<MobileFlowView flow={flowOf({ status: 'paused' })} options={options} />));
+        await userEvent.click(screen.getByRole('button', { name: 'Activar' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1/activate'));
+        unmount();
+
+        render(wrap(<MobileFlowView flow={flowOf({ status: 'draft', current_version: null, has_published: false })} options={options} />));
+        expect(screen.queryByRole('button', { name: 'Activar' })).not.toBeInTheDocument();
+        expect(screen.getByTestId('mobile-status-help')).toHaveTextContent('publícala desde una computadora');
+        expect(screen.getByText('Los resultados aparecen cuando la automatización esté publicada y activa.')).toBeInTheDocument();
+    });
+
+    it('la que espera a Meta no se activa a mano: dice que se activa sola', () => {
+        vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        render(wrap(<MobileFlowView flow={flowOf({ status: 'draft', waiting: { since: '2026-11-01T10:00:00Z', reason: null } })} options={options} />));
+        expect(screen.queryByRole('button', { name: 'Activar' })).not.toBeInTheDocument();
+        expect(screen.getByTestId('mobile-status-help')).toHaveTextContent('Se activa sola cuando los apruebe');
+    });
+
+    it('muestra los resultados del periodo y cambia de periodo', async () => {
+        const get = vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        render(wrap(<MobileFlowView flow={flowOf()} options={options} />));
+
+        expect(await screen.findByTestId('mobile-entered')).toHaveTextContent('1.240');
+        expect(screen.getByTestId('mobile-converted')).toHaveTextContent('96');
+        expect(screen.getByTestId('mobile-revenue')).toHaveTextContent('3.200.000');
+        expect(screen.getByTestId('mobile-replied')).toHaveTextContent('84');
+        expect(screen.getByTestId('mobile-replied')).toHaveTextContent('12 ventas en el chat');
+        expect(get).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1/analytics?days=30', expect.anything());
+
+        await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Periodo' }), '90');
+        await waitFor(() => expect(get).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1/analytics?days=90', expect.anything()));
+    });
+
+    it('sin grupo de control, «Medir con grupo de control» lo prende en un toque', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        const patch = vi.spyOn(api, 'patch').mockResolvedValue(flowOf({ holdout_pct: QUICK_HOLDOUT_PCT }));
+        render(wrap(<MobileFlowView flow={flowOf()} options={options} />));
+
+        const control = await screen.findByTestId('mobile-control');
+        expect(control).toHaveTextContent('Sin grupo de control');
+        await userEvent.click(within(control).getByRole('button', { name: 'Medir con grupo de control' }));
+        await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1', { holdout_pct: QUICK_HOLDOUT_PCT }));
+    });
+
+    it('con grupo de control dice el incremento frente a quienes no recibieron mensajes', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(
+            analyticsOf({
+                uplift: { available: true, difference: 0.042, ci_low: 0.01, ci_high: 0.074, significant: true, treatment_n: 900, holdout_n: 100 },
+            }),
+        );
+        render(wrap(<MobileFlowView flow={flowOf({ holdout_pct: 10 })} options={options} />));
+        const control = await screen.findByTestId('mobile-control');
+        expect(control).toHaveTextContent('+4,2 puntos');
+        expect(control).toHaveTextContent('Significativo');
+        expect(within(control).queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('quien solo ve no tiene botones para pausar ni para medir', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        render(wrap(<MobileFlowView flow={flowOf()} options={options} />, VIEWER));
+        expect(await screen.findByTestId('mobile-entered')).toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'Estado de la automatización' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Pausar' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Medir con grupo de control' })).not.toBeInTheDocument();
+    });
+});

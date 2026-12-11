@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { BrandTone, CampaignEdits, Draft, DraftKind, DraftSummary } from './types';
+import type { BrandTone, CampaignEdits, CopilotIdea, Draft, DraftKind, DraftSummary } from './types';
 
 export const copilotKeys = {
     status: (ws: string) => ['ws', ws, 'copilot', 'status'] as const,
     drafts: (ws: string, kind?: DraftKind) => ['ws', ws, 'copilot', 'drafts', kind ?? 'all'] as const,
     draft: (ws: string, id: string) => ['ws', ws, 'copilot', 'draft', id] as const,
+    ideas: (ws: string) => ['ws', ws, 'copilot', 'ideas'] as const,
 };
 
 const base = (ws: string) => `${wsPath(ws)}/copilot`;
@@ -16,6 +17,16 @@ export function useCopilotStatus(ws: string, enabled = true) {
         queryKey: copilotKeys.status(ws),
         queryFn: ({ signal }) => api.get<{ available: boolean; tone: BrandTone | null }>(`${base(ws)}/status`, signal),
         staleTime: 60_000,
+        enabled,
+    });
+}
+
+/** Ideas con los números del negocio (M13): cuántos hay en sus grupos y la próxima fecha comercial. Solo con `useAi`. */
+export function useCopilotIdeas(ws: string, enabled = true) {
+    return useQuery({
+        queryKey: copilotKeys.ideas(ws),
+        queryFn: async ({ signal }) => (await api.get<{ data: CopilotIdea[] }>(`${base(ws)}/ideas`, signal)).data,
+        staleTime: 10 * 60_000,
         enabled,
     });
 }

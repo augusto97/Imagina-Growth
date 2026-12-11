@@ -362,7 +362,27 @@
             "createdHelp": "Revísala y apruébala para programarla.",
             "sendAsap": "Envíala cuanto antes (lo ideal era el {{date}})",
             "heroLate_one": "Falta {{count}} día y ya pasó el día ideal para enviarla: créala y envíala cuanto antes.",
-            "heroLate_other": "Faltan {{count}} días y ya pasó el día ideal para enviarla: créala y envíala cuanto antes."
+            "heroLate_other": "Faltan {{count}} días y ya pasó el día ideal para enviarla: créala y envíala cuanto antes.",
+            "view": {
+                "label": "Ver el calendario como",
+                "list": "Lista",
+                "month": "Mes"
+            },
+            "month": {
+                "prev": "Mes anterior",
+                "next": "Mes siguiente",
+                "today": "Volver a este mes",
+                "isToday": "(hoy)",
+                "legend": "Qué hay en el calendario",
+                "legendMoment": "Fecha comercial",
+                "legendSend": "Día ideal para enviar",
+                "legendCampaign": "Tu campaña",
+                "sendDay": "Enviar: {{name}}",
+                "createFor": "Crear la campaña de {{name}}",
+                "more_one": "+{{count}} más",
+                "more_other": "+{{count}} más",
+                "empty": "Este mes no hay fechas comerciales ni campañas."
+            }
         },
         "calendarWa": {
             "emailTitle": "Estas campañas salen por correo",
