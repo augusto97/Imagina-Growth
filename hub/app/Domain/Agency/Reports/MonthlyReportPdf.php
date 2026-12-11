@@ -6,6 +6,7 @@ namespace App\Domain\Agency\Reports;
 
 use App\Domain\Agency\Models\AccountBranding as BrandingModel;
 use App\Domain\Agency\Models\MonthlyReport;
+use App\Domain\Agency\Models\MonthlyReportReview;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\WorkspaceLocale;
@@ -14,7 +15,8 @@ use Spatie\LaravelPdf\Facades\Pdf;
 
 /**
  * El PDF del reporte mensual con la marca de la agencia (dompdf, sin Chromium).
- * Se guarda en el disco local privado: `agency/reports/<espacio>/<AAAA-MM>.pdf`.
+ * Se guarda en el disco local privado: `agency/reports/<espacio>/<AAAA-MM>.pdf`. Lleva la nota de la agencia del mes
+ * (`MonthlyReportReview`, 0.29.0) si la hay.
  */
 final class MonthlyReportPdf
 {
@@ -25,19 +27,30 @@ final class MonthlyReportPdf
     public function render(Workspace $workspace, MonthlyReport $report): string
     {
         $path = 'agency/reports/'.$workspace->id.'/'.$report->period->format('Y-m').'.pdf';
+        Storage::disk('local')->put($path, $this->bytes($workspace, $report));
+
+        return $path;
+    }
+
+    /**
+     * El PDF sin guardarlo (la vista previa de la agencia, 0.29.0) con la nota de la agencia de ese mes, si la hay.
+     */
+    public function bytes(Workspace $workspace, MonthlyReport $report): string
+    {
         $brand = $this->branding->for($workspace);
+        $note = MonthlyReportReview::withoutWorkspaceScope()->where('workspace_id', $workspace->id)
+            ->whereDate('period', $report->period->toDateString())->first()?->note;
+
         // En el idioma del espacio de trabajo, como el correo que lo lleva adjunto.
-        $bytes = WorkspaceLocale::run($workspace, fn (): string => Pdf::view('agency.monthly-report-pdf', [
+        return WorkspaceLocale::run($workspace, fn (): string => Pdf::view('agency.monthly-report-pdf', [
             'report' => $report,
             'facts' => (array) $report->facts,
             'brand' => $brand,
+            'note' => $note,
             'logo' => self::logoDataUri((string) $workspace->account_id),
             'barColor' => self::barColor($brand->primaryColor),
             'lang' => str_replace('_', '-', WorkspaceLocale::of($workspace)),
         ])->format('a4')->generatePdfContent());
-        Storage::disk('local')->put($path, $bytes);
-
-        return $path;
     }
 
     /**

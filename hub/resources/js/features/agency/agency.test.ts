@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import type { AgencyClient } from './api';
-import { filterClients, formatDelta, needsAttention, normalizeHost, previousMonth, shareWidth, sortClients } from './model';
+import type { AgencyClient, AgencyReportRow, ReportReview } from './api';
+import {
+    filterClients,
+    formatDelta,
+    needsAttention,
+    normalizeHost,
+    noteChanged,
+    noteLeft,
+    pendingSends,
+    previousMonth,
+    REPORT_NOTE_MAX,
+    reviewBadge,
+    sendAllParts,
+    shareWidth,
+    sortClients,
+} from './model';
 
 const client = (over: Partial<AgencyClient> & { name: string }): AgencyClient => ({
     id: `ws_${over.name}`,
@@ -45,5 +59,45 @@ describe('panel de agencia', () => {
         expect(shareWidth(50, 100)).toBe(50);
         expect(previousMonth(new Date(2026, 0, 15))).toBe('2025-12');
         expect(normalizeHost(' https://Panel.Agencia.co/login ')).toBe('panel.agencia.co');
+    });
+});
+
+describe('revisar antes de enviar (0.29.0)', () => {
+    const review = (over: Partial<ReportReview> = {}): ReportReview => ({ status: 'pending', error: null, note: null, note_at: null, editable: true, ...over });
+    const row = (name: string, r: Partial<ReportReview>, owners = 1): AgencyReportRow => ({
+        workspace_id: `ws_${name}`,
+        workspace: name,
+        period: '2026-11',
+        owners,
+        report: null,
+        review: review(r),
+    });
+
+    it('dice en qué va cada reporte', () => {
+        expect(reviewBadge(review({ status: 'sent', editable: false }))).toEqual({ tone: 'success', key: 'agency.monthly.status.sent' });
+        expect(reviewBadge(review({ status: 'queued' })).tone).toBe('info');
+        expect(reviewBadge(review({ status: 'failed', error: 'no_recipients' })).key).toBe('agency.monthly.status.failed_no_recipients');
+        expect(reviewBadge(review({ status: 'failed', error: 'error' })).key).toBe('agency.monthly.status.failed');
+        expect(reviewBadge(review({ status: 'ready' })).key).toBe('agency.monthly.status.ready');
+        expect(reviewBadge(undefined).key).toBe('agency.monthly.status.pending');
+    });
+
+    it('cuenta los que faltan por enviar: ni los enviados, ni los que están en cola, ni los que no tienen a quién', () => {
+        const rows = [row('A', { status: 'sent' }), row('B', { status: 'queued' }), row('C', { status: 'failed' }), row('D', { status: 'ready' }), row('E', { status: 'pending' }, 0)];
+        expect(pendingSends(rows)).toBe(2);
+        expect(pendingSends([])).toBe(0);
+    });
+
+    it('la nota: lo que queda, si cambió y el aviso del envío', () => {
+        expect(noteLeft('')).toBe(REPORT_NOTE_MAX);
+        expect(noteLeft('x'.repeat(REPORT_NOTE_MAX + 5))).toBe(0);
+        expect(noteChanged(null, '   ')).toBe(false);
+        expect(noteChanged('Hola', ' Hola ')).toBe(false);
+        expect(noteChanged('Hola', '')).toBe(true);
+        expect(sendAllParts({ queued: 3, already_sent: 0, already_queued: 1 })).toEqual([
+            { key: 'agency.monthly.sendAll.queued', count: 3 },
+            { key: 'agency.monthly.sendAll.already_queued', count: 1 },
+        ]);
+        expect(sendAllParts({ queued: 0, already_sent: 0, already_queued: 0 })).toEqual([]);
     });
 });

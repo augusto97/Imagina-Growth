@@ -376,6 +376,7 @@ La base es la migración `2026_11_23_000100_create_phase5_tables` (más `2026_11
 - `custom_domains` (nueva): dominios propios del panel, de los enlaces, de la página de reservas o de seguimiento, con su verificación (los atiende Caddy con TLS bajo demanda).
 - `agency_templates` (nueva): las plantillas maestras de la agencia (flujos, segmentos, widgets, plantillas y campañas) en forma portable.
 - `monthly_reports` (nueva): el reporte mensual con marca (hechos, resumen, PDF y envío).
+- `monthly_report_reviews` (0.29.0): por cliente y mes (único por `workspace_id`, `period`), la nota de la agencia que va en el PDF (`note`, cifrada; `note_by`, `note_at`) y el estado de «Enviar a todos» (`send_status` `queued`|`failed`, `send_queued_at`, `send_queued_by`, `send_error`).
 - `support_sessions` (nueva): cada entrada de soporte o de la agencia a un espacio de trabajo, con su motivo; además queda en `audit_logs`.
 
 **Planes, uso y facturación (M21)**

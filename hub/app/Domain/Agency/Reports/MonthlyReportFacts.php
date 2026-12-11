@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Agency\Reports;
 
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Billing\Queries\PlatformReturn;
 use App\Domain\Intelligence\Insights\Queries\TopInsights;
 use App\Domain\Reports\Queries\ChatResults;
 use App\Domain\Workspaces\Models\Workspace;
@@ -26,10 +27,18 @@ use Illuminate\Support\Facades\Schema;
  * `conversaciones` (0.29.0, R3): la métrica que guía, lo vendido desde los chats (la IA y el equipo), los chats, los que
  * atendió y resolvió sola la IA y el tiempo ahorrado, con el mes anterior (`ChatResults`, las cifras del Inicio). No va
  * si el negocio no tiene chats.
+ *
+ * `retorno` (0.29.0, A5): lo generado frente al precio del plan y las veces que lo devolvió, con el mes anterior
+ * (`PlatformReturn`, la misma cuenta de «Plan y facturación»). Sin precio (plan gratuito o de la plataforma) va lo
+ * generado sin las veces; sin nada generado ni precio, no va.
  */
 final class MonthlyReportFacts
 {
-    public function __construct(private readonly MoneyGenerated $money, private readonly ChatResults $chats) {}
+    public function __construct(
+        private readonly MoneyGenerated $money,
+        private readonly ChatResults $chats,
+        private readonly PlatformReturn $return,
+    ) {}
 
     /** @return array<string, string> */
     public static function moduleLabels(): array
@@ -108,7 +117,10 @@ final class MonthlyReportFacts
             'kpis' => $kpis,
             'hallazgos' => $insights,
             'predicciones' => $this->predictions($workspace),
-        ] + array_filter(['conversaciones' => $this->conversations($workspace, $from, $to, $prevFrom, $prevTo)]);
+        ] + array_filter([
+            'conversaciones' => $this->conversations($workspace, $from, $to, $prevFrom, $prevTo),
+            'retorno' => $this->platformReturn($workspace, $money, $previous),
+        ]);
     }
 
     /**
@@ -121,6 +133,31 @@ final class MonthlyReportFacts
         $c = $this->chats->compare($workspace, $from, $to, $prevFrom, $prevTo);
 
         return $c === null ? null : ['mes' => $c['actual'], 'mes_anterior' => $c['anterior'], 'cambio_vendido_pct' => $c['cambio_vendido_pct']];
+    }
+
+    /**
+     * Lo que devolvió la plataforma frente al precio del plan, con las claves que lee el resumen. Null sin nada generado
+     * ni precio.
+     *
+     * @param  array{currency: string, from: string, to: string, total: string, orders: int, modules: list<array{key: string, revenue: string, orders: int}>}  $money
+     * @param  array{currency: string, from: string, to: string, total: string, orders: int, modules: list<array{key: string, revenue: string, orders: int}>}  $previous
+     * @return array<string, mixed>|null
+     */
+    private function platformReturn(Workspace $workspace, array $money, array $previous): ?array
+    {
+        $r = $this->return->fromMoney($workspace, $money, $previous);
+        if ($r['price'] === null && $r['current']['generated'] <= 0) {
+            return null;
+        }
+
+        return [
+            'generado' => $r['current']['generated'],
+            'precio_plan' => $r['price'],
+            'plan' => $r['plan']['name'] ?? null,
+            'veces' => $r['current']['ratio'],
+            'mes_anterior' => ['generado' => $r['previous']['generated'], 'veces' => $r['previous']['ratio']],
+            'sin_precio' => $r['reason'],
+        ];
     }
 
     /** «tienda» con un sitio WooCommerce o algún pedido; si no, «servicios» (sitio corporativo). */

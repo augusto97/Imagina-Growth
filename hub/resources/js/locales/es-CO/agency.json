@@ -185,6 +185,47 @@
             "doneTitle": "Cliente creado",
             "doneHelp": "Le enviamos la invitación por correo. Si no le llega, cópiale este enlace.",
             "done": "Listo"
+        },
+        "monthly": {
+            "intro": "Antes de enviar, revisa el PDF de cada cliente y agrégale una nota tuya: va en el reporte, antes del dinero por módulo.",
+            "preview": "Revisar",
+            "status": {
+                "sent": "Enviado",
+                "queued": "En cola",
+                "failed": "No salió",
+                "failed_no_recipients": "No salió: sin dueños",
+                "ready": "Listo, sin enviar",
+                "pending": "Sin generar"
+            },
+            "note": {
+                "add": "Nota",
+                "edit": "Editar nota",
+                "badge": "Con nota",
+                "title": "Nota para {{client}}",
+                "help": "Cuéntale al cliente lo que hiciste este mes y lo que viene. Va en el PDF con tu marca. Se puede cambiar hasta que el reporte salga.",
+                "locked": "Este reporte ya se envió: la nota ya no se puede cambiar.",
+                "placeholder": "Ej.: Este mes lanzamos la campaña de temporada y conectamos el agente con IA en WhatsApp.",
+                "left_one": "Queda {{count}} carácter",
+                "left_other": "Quedan {{count}} caracteres",
+                "save": "Guardar nota",
+                "saved": "Nota guardada",
+                "removed": "Nota quitada"
+            },
+            "sendAll": {
+                "button": "Enviar a todos",
+                "confirmTitle_one": "¿Enviar el reporte a {{count}} cliente?",
+                "confirmTitle_other": "¿Enviar el reporte a {{count}} clientes?",
+                "confirmBody": "Se envía uno por cliente a sus dueños, con la nota que dejaste. Los que ya salieron no se reenvían y puedes ver en qué va cada uno en esta lista.",
+                "confirm_one": "Enviar a {{count}} cliente",
+                "confirm_other": "Enviar a {{count}} clientes",
+                "done": "Envío en marcha",
+                "queued_one": "{{count}} en cola",
+                "queued_other": "{{count}} en cola",
+                "already_sent_one": "{{count}} ya enviado",
+                "already_sent_other": "{{count}} ya enviados",
+                "already_queued_one": "{{count}} ya estaba en cola",
+                "already_queued_other": "{{count}} ya estaban en cola"
+            }
         }
     },
     "client_reports": {
