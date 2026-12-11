@@ -1,4 +1,4 @@
-import { Download, ExternalLink, MessageCircle, Printer } from 'lucide-react';
+import { Download, ExternalLink, FileImage, MessageCircle, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -6,11 +6,12 @@ import { CopyField } from '@/components/ui/copy-field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 import { qrDownloadUrl } from './api';
+import { QrPosterDialog } from './QrPoster';
 
 /**
  * Compartir una página o un chat: el enlace para copiar o mandar por WhatsApp y el QR para imprimir (SVG para la
- * imprenta, PNG para redes o un documento). El QR apunta a su propia URL (con `utm_source=qr`), así sus visitas y sus
- * chats cuentan aparte.
+ * imprenta, PNG para redes o un documento, y desde la 0.33.0 un cartel listo para imprimir con `QrPosterDialog`). El QR
+ * apunta a su propia URL (con `utm_source=qr`), así sus visitas y sus chats cuentan aparte.
  */
 export function QrShare({
     url,
@@ -18,6 +19,8 @@ export function QrShare({
     name,
     linkLabel,
     shareText,
+    posterTitle,
+    posterHint,
     className,
 }: {
     url: string;
@@ -26,9 +29,13 @@ export function QrShare({
     linkLabel: string;
     /** Texto del mensaje de WhatsApp para compartir el enlace (el enlace va al final). */
     shareText?: string;
+    /** Título del cartel para imprimir (lo puede cambiar la persona); por defecto, «Escanea y escríbenos». */
+    posterTitle?: string;
+    posterHint?: string;
     className?: string;
 }) {
     const { t } = useTranslation();
+    const [poster, setPoster] = useState(false);
     const [loaded, setLoaded] = useState(false);
     const [failed, setFailed] = useState(false);
     const wa = `https://wa.me/?text=${encodeURIComponent(`${shareText ? `${shareText} ` : ''}${url}`)}`;
@@ -85,9 +92,14 @@ export function QrShare({
                                 {t('capture.share.png')}
                             </a>
                         </Button>
+                        <Button variant="outline" onClick={() => setPoster(true)}>
+                            <FileImage aria-hidden />
+                            {t('capture.poster.open')}
+                        </Button>
                     </div>
                 </div>
             </div>
+            <QrPosterDialog open={poster} onOpenChange={setPoster} url={url} qrSrc={qr.svg} name={name} defaultTitle={posterTitle} defaultHint={posterHint} />
         </div>
     );
 }

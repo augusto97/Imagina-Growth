@@ -42,7 +42,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     referrals: ['analytics', 'referrals', 'strategy-steps'],
     reviews: ['analytics', 'contacts', 'intelligence', 'reviews', 'strategy-steps'],
     sections: ['section-entry', 'strategies', 'strategy-steps'],
-    segments: ['contacts', 'qualification', 'segments', 'today'],
+    segments: ['audiences', 'contacts', 'qualification', 'segments', 'today'],
     settings: ['agent', 'business'],
     sites: ['connections', 'contacts'],
     strategies: ['strategies', 'strategy-steps'],

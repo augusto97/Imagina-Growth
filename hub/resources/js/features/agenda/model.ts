@@ -82,6 +82,95 @@ export function groupByDay(items: Appointment[], tz: string): Record<string, App
     return out;
 }
 
+/** Minutos desde la medianoche local de un instante (9:30 a. m. = 570). */
+export function minutesOfDay(iso: string, tz: string): number {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(iso));
+    const n = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    return n('hour') * 60 + n('minute');
+}
+
+/** Instante UTC (ISO con Z) de una hora local entera de un día: el hueco de la rejilla que se toca (0.33.0, K10). */
+export function slotStartUtc(date: string, hour: number, tz: string): string {
+    const guess = new Date(`${date}T${String(hour).padStart(2, '0')}:00:00Z`);
+    const offset = tzOffsetMinutes(tz, guess);
+    return new Date(guess.getTime() - offset * 60000).toISOString().replace('.000Z', 'Z');
+}
+
+/** Horas de fábrica de la rejilla cuando nada pide más: de 8 a 19. */
+export const GRID_HOURS = { start: 8, end: 19 } as const;
+
+/**
+ * Las horas que muestra la rejilla (0.33.0, K10): de 8 a 19 o más, para que quepan el horario de atención y las citas
+ * de los días a la vista. `end` es exclusiva (19 = la última fila es de 6 a 7 p. m.).
+ */
+export function gridHours(items: Pick<Appointment, 'starts_at' | 'ends_at'>[], availability: Pick<AvailabilityRow, 'start' | 'end'>[], tz: string): { start: number; end: number } {
+    let start: number = GRID_HOURS.start;
+    let end: number = GRID_HOURS.end;
+    const hhmm = (v: string) => {
+        const [h, m] = v.split(':').map(Number);
+        return (h ?? 0) * 60 + (m ?? 0);
+    };
+    const widen = (from: number, to: number) => {
+        start = Math.min(start, Math.floor(from / 60));
+        end = Math.max(end, Math.ceil(to / 60));
+    };
+    for (const r of availability) widen(hhmm(r.start), hhmm(r.end));
+    for (const a of items) {
+        const from = minutesOfDay(a.starts_at, tz);
+        const sameDay = localDate(a.starts_at, tz) === localDate(a.ends_at, tz);
+        widen(from, sameDay ? Math.max(from + 15, minutesOfDay(a.ends_at, tz)) : 24 * 60);
+    }
+    return { start: Math.max(0, start), end: Math.min(24, Math.max(end, start + 1)) };
+}
+
+export interface PlacedAppointment {
+    appointment: Appointment;
+    /** Minutos desde el comienzo de la rejilla. */
+    top: number;
+    /** Minutos de alto (al menos 20, para que se pueda tocar). */
+    height: number;
+    /** Carril dentro de un grupo de citas que se cruzan, y cuántos carriles tiene ese grupo. */
+    lane: number;
+    lanes: number;
+}
+
+/**
+ * Dónde va cada cita de un día en la rejilla (0.33.0, K10): arriba y alto en minutos desde `startHour`, y las que se
+ * cruzan lado a lado en carriles.
+ */
+export function placeDay(items: Appointment[], tz: string, startHour: number): PlacedAppointment[] {
+    const sorted = [...items].sort((x, y) => x.starts_at.localeCompare(y.starts_at) || x.ends_at.localeCompare(y.ends_at));
+    const placed: PlacedAppointment[] = [];
+    let group: PlacedAppointment[] = [];
+    let laneEnds: number[] = [];
+    let groupEnd = -1;
+    const close = () => {
+        for (const p of group) p.lanes = laneEnds.length;
+        group = [];
+        laneEnds = [];
+    };
+    for (const a of sorted) {
+        const from = minutesOfDay(a.starts_at, tz);
+        const sameDay = localDate(a.starts_at, tz) === localDate(a.ends_at, tz);
+        const to = sameDay ? Math.max(from, minutesOfDay(a.ends_at, tz)) : 24 * 60;
+        const bottom = Math.max(to, from + 20);
+        if (from >= groupEnd) close();
+        let lane = laneEnds.findIndex((e) => e <= from);
+        if (lane === -1) {
+            lane = laneEnds.length;
+            laneEnds.push(bottom);
+        } else {
+            laneEnds[lane] = bottom;
+        }
+        groupEnd = Math.max(groupEnd, bottom);
+        const p: PlacedAppointment = { appointment: a, top: from - startHour * 60, height: bottom - from, lane, lanes: 1 };
+        group.push(p);
+        placed.push(p);
+    }
+    close();
+    return placed;
+}
+
 const ACTIVE: AppointmentStatus[] = ['booked', 'confirmed', 'rescheduled'];
 
 /** Qué se puede hacer con una cita según su estado y si ya pasó. */

@@ -84,7 +84,7 @@ const principal = {
         { key: 'general', title: 'General', body: 'Saluda por el nombre.', conditions: null, shared: false },
         { key: 'marca', title: 'Marca', body: 'Nunca prometas tiempos de entrega.', conditions: null, shared: true },
     ],
-    skills: { products: true, cart: true, orders: true, loyalty: false, booking: false, qualification: false, knowledge: true },
+    skills: { products: true, cart: true, orders: true, loyalty: false, booking: false, qualification: false, quotes: false, knowledge: true },
     discount_rules: { enabled: false, coupon_code: null, min_subtotal: null, description: null },
     follow_up: { enabled: false },
     max_steps: 6,

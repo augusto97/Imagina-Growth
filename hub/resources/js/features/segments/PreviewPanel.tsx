@@ -1,6 +1,7 @@
-import { Clock, Mail, MessageCircle, TriangleAlert, Users } from 'lucide-react';
+import { Clock, Mail, MessageCircle, TriangleAlert, UserMinus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
@@ -122,7 +123,21 @@ function Stat({ icon: Icon, label, value }: { icon?: typeof Mail; label: string;
 }
 
 /** La muestra de personas: con tienda, sus compras y su valor; sin tienda, solo quién es y dónde está. */
-export function SampleTable({ rows, dense = true, commerce = true }: { rows: SegmentContact[]; dense?: boolean; commerce?: boolean }) {
+/** `onRemove` (grupo fijo, 0.33.0, K15) agrega al final de cada fila «Quitar del grupo». */
+export function SampleTable({
+    rows,
+    dense = true,
+    commerce = true,
+    onRemove,
+    removing,
+}: {
+    rows: SegmentContact[];
+    dense?: boolean;
+    commerce?: boolean;
+    onRemove?: (row: SegmentContact) => void;
+    /** La persona que se está quitando (su botón queda deshabilitado). */
+    removing?: string | null;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     if (rows.length === 0) {
@@ -137,6 +152,7 @@ export function SampleTable({ rows, dense = true, commerce = true }: { rows: Seg
                     {commerce ? <TH className="igr:text-right">{t('segments.members.orders')}</TH> : null}
                     {commerce ? <TH className="igr:text-right">{t('segments.members.revenue')}</TH> : null}
                     {dense ? null : <TH>{t('segments.members.lastSeen')}</TH>}
+                    {onRemove ? <TH className="igr:w-0"><span className="igr:sr-only">{t('segments.members.actions')}</span></TH> : null}
                 </TR>
             </THead>
             <TBody>
@@ -152,6 +168,20 @@ export function SampleTable({ rows, dense = true, commerce = true }: { rows: Seg
                         {commerce ? <TD className="igr:text-right igr:tabular-nums">{formatNumber(c.orders_count, workspace.locale)}</TD> : null}
                         {commerce ? <TD className="igr:text-right igr:tabular-nums">{formatMoney(c.revenue_total_ws, workspace.currency, workspace.locale)}</TD> : null}
                         {dense ? null : <TD className="igr:text-xs igr:text-muted-foreground">{formatRelative(c.last_seen_at, workspace.locale)}</TD>}
+                        {onRemove ? (
+                            <TD className="igr:text-right">
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={t('segments.members.remove', { name: c.name })}
+                                    title={t('segments.members.removeShort')}
+                                    disabled={removing === c.id}
+                                    onClick={() => onRemove(c)}
+                                >
+                                    <UserMinus />
+                                </Button>
+                            </TD>
+                        ) : null}
                     </TR>
                 ))}
             </TBody>

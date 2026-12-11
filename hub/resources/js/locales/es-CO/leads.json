@@ -74,12 +74,24 @@
             "source": "Fuente",
             "anySource": "Cualquier fuente",
             "service": "Servicio",
-            "servicePlaceholder": "Buscar servicio…"
+            "servicePlaceholder": "Buscar servicio…",
+            "open": "Filtros",
+            "title": "Filtrar leads",
+            "help": "Cada cambio se aplica al momento.",
+            "clear": "Quitar filtros",
+            "done": "Listo"
+        },
+        "search": {
+            "label": "Buscar leads",
+            "placeholder": "Nombre, WhatsApp o correo",
+            "help": "Busca por el comienzo del nombre o del apellido, el número de WhatsApp completo o el correo.",
+            "emptyTitle": "Nadie con «{{q}}»",
+            "emptyHelp": "Prueba con el comienzo del nombre o del apellido, el número de WhatsApp completo o el correo exacto."
         },
         "board": {
             "label": "Tablero de leads por etapa",
             "emptyTitle": "Todavía no hay leads",
-            "emptyDescription": "Llegan solos cuando alguien envía un formulario del sitio o escribe por WhatsApp con intención de compra. También puedes crearlos desde el perfil de un contacto.",
+            "emptyDescription": "Llegan solos cuando alguien envía un formulario del sitio o escribe por WhatsApp con intención de compra. También puedes crearlos con «Nuevo lead» o desde el perfil de un contacto.",
             "more_one": "y {{count}} más",
             "more_other": "y {{count}} más",
             "stages": "Etapas del embudo",
@@ -90,7 +102,10 @@
             "seeAll_other": "Ver los {{count}} en la lista",
             "emptyStep1": "Llegan solos de tus formularios, WhatsApp, la agenda y los anuncios de Facebook y Google.",
             "emptyStep2": "Cada uno trae qué tan interesado está y de dónde vino.",
-            "emptyStep3": "Muévelos de etapa hasta ganarlos; «Hoy» te dice a quién escribir."
+            "emptyStep3": "Muévelos de etapa hasta ganarlos; «Hoy» te dice a quién escribir.",
+            "closeZones": "Suelta aquí para cerrar el lead",
+            "dropWon": "Soltar para marcar como «{{stage}}»",
+            "dropLost": "Soltar para marcar como «{{stage}}»"
         },
         "move": {
             "done": "Lead movido a «{{stage}}»",

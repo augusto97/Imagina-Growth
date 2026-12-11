@@ -112,11 +112,11 @@ return [
             'name' => 'Cotizar un servicio',
             'trigger' => 'La persona pide una cotización o un presupuesto.',
             'steps' => "1. Pregunta qué necesita, para cuándo y dónde.\n"
-                ."2. Haz las preguntas pendientes con get_qualification, una o dos por mensaje, y guarda cada respuesta.\n"
-                ."3. Si el servicio tiene un precio «desde» en la ficha, dilo como referencia.\n"
-                .'4. Explica que el equipo le manda la cotización en [tiempo de respuesta].',
-            'cautions' => 'No des un precio final: la cotización la prepara el equipo. Puedes decir los precios «desde» de la ficha.',
-            'handoff' => 'Con lo que necesita, resume el pedido y pasa el chat a una persona para que prepare la cotización.',
+                ."2. Si el servicio tiene cotizador (list_quote_calculators), haz sus preguntas, una o dos por mensaje, y calcula con calculate_quote. Dile el rango tal cual y que es un estimado que el equipo confirma.\n"
+                ."3. Si no tiene cotizador, haz las preguntas pendientes con get_qualification y guarda cada respuesta; si el servicio tiene un precio «desde» en la ficha, dilo como referencia.\n"
+                .'4. Explica que el equipo le manda la cotización final en [tiempo de respuesta].',
+            'cautions' => 'Nunca calcules ni inventes un precio: solo el rango de calculate_quote o los precios «desde» de la ficha. El precio final lo confirma el equipo.',
+            'handoff' => 'Si no hay cotizador para lo que pide o quiere cerrar, resume el pedido y pasa el chat a una persona para que prepare la cotización.',
             'example' => '¿Cuánto me cobran por el servicio completo?',
         ],
         'precios' => [

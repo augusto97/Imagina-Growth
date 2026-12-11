@@ -546,6 +546,30 @@ export function useMergeContact(ws: string, id: string) {
     });
 }
 
+/** Posibles duplicados del perfil (0.33.0, K15): el mismo nombre con otro dato; `same_city` los pone primero. */
+export type DuplicateRow = ContactListRow & { same_city: boolean };
+
+export function usePossibleDuplicates(ws: string, id: string, enabled: boolean) {
+    return useQuery({
+        queryKey: contactKeys.part(ws, id, 'duplicates'),
+        queryFn: () => api.get<{ data: DuplicateRow[] }>(`${contact(ws, id)}/duplicates`),
+        enabled,
+        staleTime: 60_000,
+    });
+}
+
+/** «No es la misma persona»: no se vuelve a sugerir desde ninguno de los dos perfiles. */
+export function useDismissDuplicate(ws: string, id: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (otherId: string) => api.post<{ ok: boolean }>(`${contact(ws, id)}/duplicates/dismiss`, { other_id: otherId }),
+        onSuccess: (_data, otherId) => {
+            qc.setQueryData<{ data: DuplicateRow[] }>(contactKeys.part(ws, id, 'duplicates'), (prev) => (prev ? { data: prev.data.filter((r) => r.id !== otherId) } : prev));
+            void qc.invalidateQueries({ queryKey: contactKeys.part(ws, otherId, 'duplicates') });
+        },
+    });
+}
+
 export function useRevertMerge(ws: string, id: string) {
     const invalidate = useInvalidateProfile(ws);
     return useMutation({
@@ -566,7 +590,7 @@ export function useRecordConsent(ws: string, id: string) {
     });
 }
 
-/* Importación CSV ------------------------------------------------------- */
+/* Importación (CSV, Excel o .vcf) ----------------------------------------- */
 
 export type ImportField =
     | 'email'
@@ -590,6 +614,12 @@ export interface ImportPreview {
     rows: string[][];
     suggested: Record<string, ImportField>;
     fields: ImportField[];
+    /** 0.33.0 (K15): el tipo de archivo; el hub convierte el Excel y el .vcf a CSV. */
+    kind?: 'csv' | 'xlsx' | 'vcf';
+    /** Contactos del .vcf sin teléfono ni correo, que no se importan. */
+    dropped?: number;
+    /** El archivo pasó del tope de filas: se importan las primeras. */
+    truncated?: boolean;
 }
 
 /** Cómo se obtuvo la autorización (ConsentDeclaration::LEGAL_BASES del hub, cumplimiento.md §3.1). */

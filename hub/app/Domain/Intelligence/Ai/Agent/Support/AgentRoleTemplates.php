@@ -25,7 +25,7 @@ final class AgentRoleTemplates
 
     /** @var array<string, list<string>> las habilidades que prende cada plantilla (las demás, apagadas) */
     private const SKILLS = [
-        'sales' => ['products', 'cart', 'knowledge', 'qualification'],
+        'sales' => ['products', 'cart', 'knowledge', 'qualification', 'quotes'],
         'support' => ['orders', 'knowledge', 'actions'],
         'collections' => ['orders', 'knowledge'],
         'booking' => ['booking', 'knowledge', 'qualification'],

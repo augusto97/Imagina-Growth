@@ -87,6 +87,8 @@
             "cancel_appointment": "Cancelar una cita",
             "get_qualification": "Preguntas para calificar",
             "save_qualification_answer": "Guardar respuestas",
+            "list_quote_calculators": "Ver los cotizadores",
+            "calculate_quote": "Calcular una cotización",
             "add_label": "Poner una etiqueta",
             "save_contact_field": "Guardar un dato del contacto",
             "add_note": "Dejar una nota",
@@ -957,6 +959,10 @@
                     "qualification": {
                         "title": "Calificar leads",
                         "help": "Hace tus preguntas de calificación de forma natural y guarda las respuestas."
+                    },
+                    "quotes": {
+                        "title": "Cotizar con tu cotizador",
+                        "help": "Hace las preguntas de tu cotizador y responde el rango que calcula la plataforma; la cotización queda en el lead."
                     },
                     "knowledge": {
                         "title": "Buscar en tus documentos",

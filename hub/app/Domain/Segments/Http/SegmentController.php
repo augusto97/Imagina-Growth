@@ -20,6 +20,7 @@ use App\Domain\Segments\Support\DependencyIndex;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Csv;
+use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -188,6 +189,27 @@ final class SegmentController
         $static = $create->snapshot($model, $data['name'] ?? __('Foto de :name', ['name' => $model->name]), $user);
 
         return response()->json(SegmentPresenter::make($static), 201);
+    }
+
+    /**
+     * POST segments/{segment}/members/remove {contact_ids[]} — quita personas de un grupo fijo propio (0.33.0, K15). Para
+     * volver a ponerlas, `POST contacts/group` con el mismo grupo. Pide ver toda la base, como la lista de miembros.
+     */
+    public function removeMembers(Request $request, string $segment, CreateStaticSegment $create): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        Gate::authorize('ws.viewAllContacts');
+        $model = $this->find($segment);
+        if ($model->isDynamic() || $model->is_system) {
+            throw ValidationException::withMessages(['segment' => __('Este grupo se arma solo con sus condiciones: para sacar a alguien, cambia las condiciones.')]);
+        }
+        $data = $request->validate(['contact_ids' => ['required', 'array', 'min:1', 'max:500'], 'contact_ids.*' => ['string', 'max:40']]);
+        $ids = array_values(array_filter(array_map(fn ($id) => PrefixedId::decode(Contact::ID_PREFIX, (string) $id), $data['contact_ids'])));
+        /** @var User $user */
+        $user = $request->user();
+        $removed = $ids === [] ? 0 : $create->remove($model, $ids, $user);
+
+        return response()->json(['removed' => $removed, 'segment' => SegmentPresenter::make($model->refresh())]);
     }
 
     /** POST segments/static — estático desde correos o teléfonos (CSV leído en el navegador). */

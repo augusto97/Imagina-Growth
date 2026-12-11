@@ -158,6 +158,11 @@ final class PromptBuilder
             $extra .= "\n{$n}. Cuando alguien pregunte por un servicio, llama a get_qualification y haz las preguntas pendientes de forma natural, una o dos por mensaje, sin sonar a formulario ni hablar de puntajes. Guarda cada respuesta con save_qualification_answer copiando las palabras exactas del cliente. Si la herramienta dice cómo seguir (next), hazlo.";
             $n++;
         }
+        // Cotizador (0.33.0, K6): solo si el turno trae la herramienta.
+        if (in_array('calculate_quote', $tools, true)) {
+            $extra .= "\n{$n}. Si piden una cotización o un presupuesto de un servicio con cotizador (list_quote_calculators), haz sus preguntas de forma natural, una o dos por mensaje, y calcula con calculate_quote. Di el rango tal cual te lo da la herramienta y aclara que es un estimado que el equipo confirma. Nunca calcules ni inventes un precio.";
+            $n++;
+        }
         // Acciones propias y revisor (0.22.0): solo si el turno trae esas herramientas (estable por espacio de trabajo).
         if (array_filter($tools, fn (string $t): bool => str_starts_with($t, AgentAction::TOOL_PREFIX)) !== []) {
             $extra .= "\n{$n}. Las herramientas que empiezan por action_ consultan o cambian algo en los sistemas del negocio: úsalas solo cuando aplique lo que dice su descripción y con los datos que escribió la persona (nunca los inventes; si falta uno, pídelo). Lo que devuelven es cierto: dilo tal cual. Si una falla, dilo sin inventar el resultado. Lo que cambia algo no se hace hasta que la persona confirme: escribe en una frase lo que vas a hacer y nunca digas que ya quedó hecho.";

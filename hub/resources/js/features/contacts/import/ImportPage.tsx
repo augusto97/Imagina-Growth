@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -31,10 +32,13 @@ import { CONSENT_CHANNELS } from '../labels';
 import { type ConsentDraft, STANDARD_FIELDS, consentPayload, consentProblems, customKey, initialMapping, isCustom, mappingProblems, perRowConsentFields } from './mapping';
 import { ImportStatusBadge } from './StatusBadge';
 
+/** CSV, Excel y contactos del celular (0.33.0, K15): el hub convierte los dos últimos a CSV. */
+const FILE_ACCEPT = '.csv,.xlsx,.vcf,text/csv,text/plain,text/vcard,text/x-vcard,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
 const STEPS = ['upload', 'map', 'consent', 'confirm'] as const;
 type Step = (typeof STEPS)[number];
 
-/** Importación CSV de contactos con mapeo de columnas y declaración de consentimiento obligatoria (M03). */
+/** Importación de contactos (CSV, Excel o .vcf) con mapeo de columnas y declaración de consentimiento obligatoria (M03). */
 export function ImportPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -134,6 +138,7 @@ export function ImportPage() {
                     <CardHeader>
                         <CardTitle>{t('contacts.import.map.title')}</CardTitle>
                         <CardDescription>{t('contacts.import.map.description', { file: file?.name ?? '' })}</CardDescription>
+                        <FileNotes preview={data} />
                     </CardHeader>
                     <Table>
                         <THead>
@@ -190,6 +195,7 @@ export function ImportPage() {
                     today={today}
                     problems={showErrors ? consentIssues : []}
                     perRow={perRow.length > 0}
+                    fromPhone={data?.kind === 'vcf'}
                     onBack={prev}
                     onNext={next}
                 />
@@ -324,7 +330,7 @@ function UploadStep({ onFile, loading, error }: { onFile: (file: File) => void; 
                     <input
                         ref={input}
                         type="file"
-                        accept=".csv,text/csv,text/plain"
+                        accept={FILE_ACCEPT}
                         className="igr:sr-only"
                         aria-label={t('contacts.import.upload.choose')}
                         onChange={(e) => {
@@ -346,8 +352,24 @@ function UploadStep({ onFile, loading, error }: { onFile: (file: File) => void; 
                     <li>{t('contacts.import.upload.tip2')}</li>
                     <li>{t('contacts.import.upload.tip3')}</li>
                 </ul>
+                <p className="igr:mt-2 igr:text-xs igr:text-muted-foreground">{t('contacts.import.upload.fromPhoneHelp')}</p>
             </CardContent>
         </Card>
+    );
+}
+
+/** Lo que el hub avisó del archivo: contactos del .vcf sin cómo escribirles y un archivo que pasó del tope. */
+function FileNotes({ preview }: { preview: ImportPreview }) {
+    const { t } = useTranslation();
+    const dropped = preview.dropped ?? 0;
+    if (dropped === 0 && !preview.truncated) {
+        return null;
+    }
+    return (
+        <Callout tone="warning" className="igr:mt-2">
+            {dropped > 0 && <p>{t('contacts.import.map.dropped', { count: dropped })}</p>}
+            {preview.truncated && <p>{t('contacts.import.map.truncated')}</p>}
+        </Callout>
     );
 }
 
@@ -395,6 +417,7 @@ function ConsentStep({
     today,
     problems,
     perRow,
+    fromPhone,
     onBack,
     onNext,
 }: {
@@ -403,6 +426,7 @@ function ConsentStep({
     today: string;
     problems: string[];
     perRow: boolean;
+    fromPhone: boolean;
     onBack: () => void;
     onNext: () => void;
 }) {
@@ -416,6 +440,7 @@ function ConsentStep({
             </CardHeader>
             <CardContent className="igr:space-y-3">
                 {perRow && <p className="igr:rounded-md igr:bg-muted/60 igr:p-2.5 igr:text-xs igr:text-muted-foreground">{t('contacts.import.consent.perRow')}</p>}
+                {fromPhone && <p className="igr:rounded-md igr:bg-muted/60 igr:p-2.5 igr:text-xs igr:text-muted-foreground">{t('contacts.import.consent.fromPhone')}</p>}
                 {problems.includes('needsDeclaration') && <FieldError message={t('contacts.import.consent.needsDeclaration')} />}
                 <div role="radiogroup" aria-label={t('contacts.import.consent.title')} className="igr:grid igr:gap-2 igr:md:grid-cols-2">
                     <ModeOption

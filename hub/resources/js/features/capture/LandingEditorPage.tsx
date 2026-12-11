@@ -189,7 +189,14 @@ function Editor({ page }: { page: LandingPageDetail }) {
                                 <CardDescription>{t('capture.share.description')}</CardDescription>
                             </CardHeader>
                             <CardContent>
-                                <QrShare url={page.url} qr={page.qr} name={page.name} linkLabel={t('capture.share.link')} shareText={draft.content.title} />
+                                <QrShare
+                                    url={page.url}
+                                    qr={page.qr}
+                                    name={page.name}
+                                    linkLabel={t('capture.share.link')}
+                                    shareText={draft.content.title}
+                                    posterTitle={draft.content.title || undefined}
+                                />
                             </CardContent>
                         </Card>
                     ) : (

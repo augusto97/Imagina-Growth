@@ -138,6 +138,25 @@ export function useSegmentAction(ws: string, id: string) {
     };
 }
 
+/**
+ * Quitar personas de un grupo fijo (0.33.0, K15) y volver a ponerlas («Deshacer») con el mismo `POST contacts/group` de
+ * la lista de Clientes.
+ */
+export function useStaticMembers(ws: string, id: string) {
+    const qc = useQueryClient();
+    const refresh = () => void qc.invalidateQueries({ queryKey: segmentKeys.all(ws) });
+    return {
+        remove: useMutation({
+            mutationFn: (contactIds: string[]) => api.post<{ removed: number; segment: SegmentSummary }>(`${base(ws)}/${encodeURIComponent(id)}/members/remove`, { contact_ids: contactIds }),
+            onSuccess: refresh,
+        }),
+        restore: useMutation({
+            mutationFn: (contactIds: string[]) => api.post<{ added: number }>(`${wsPath(ws)}/contacts/group`, { ids: contactIds, segment_id: id }),
+            onSuccess: refresh,
+        }),
+    };
+}
+
 export function useCreateStatic(ws: string) {
     const qc = useQueryClient();
     return useMutation({
@@ -158,4 +177,18 @@ export function useFromTemplate(ws: string) {
 
 export function exportUrl(ws: string, id: string): string {
     return `${base(ws)}/${encodeURIComponent(id)}/export`;
+}
+
+/** «Descríbelo con tus palabras» (0.33.0, K15): el nombre y el árbol que armó la IA, para revisarlos; no guarda nada. */
+export interface DescribedGroup {
+    name: string;
+    definition: Group;
+    /** Lo que pidió y no se pudo armar con las condiciones que hay. */
+    left_out: string[];
+}
+
+export function useDescribeGroup(ws: string) {
+    return useMutation({
+        mutationFn: (text: string) => api.post<DescribedGroup>(`${wsPath(ws)}/copilot/segments`, { text }),
+    });
 }

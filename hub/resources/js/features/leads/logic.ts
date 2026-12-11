@@ -31,6 +31,30 @@ export function moveNeeds(stage: Stage | undefined): 'value' | 'reason' | null {
     return stage.kind === 'won' ? 'value' : stage.kind === 'lost' ? 'reason' : null;
 }
 
+/**
+ * Lo que se busca mientras se escribe (0.33.0, K14): vacío limpia la búsqueda y desde 2 letras busca (el hub busca por
+ * el comienzo de las palabras del nombre, el teléfono completo o el correo). Con 1 letra, null: todavía no.
+ */
+export function leadSearchTerm(text: string): string | null {
+    const v = text.trim().replace(/\s+/g, ' ');
+    if (v === '') return '';
+    return v.length >= 2 ? v.slice(0, 120) : null;
+}
+
+/** Cuántos filtros de la hoja del celular están puestos (la búsqueda va aparte, siempre a la vista). */
+export function activeLeadFilters(f: LeadFilters): number {
+    return (['pipeline', 'owner', 'temperature', 'source', 'service'] as const).filter((k) => (f[k] ?? '') !== '').length;
+}
+
+/**
+ * Las zonas de cierre que aparecen abajo mientras se arrastra una tarjeta (0.33.0, K9): las etapas ganadas y perdidas
+ * del embudo, en su orden y sin la etapa donde ya está la tarjeta. Así se cierra un lead aunque esas columnas queden
+ * fuera de la pantalla.
+ */
+export function closingZones<S extends Pick<Stage, 'key' | 'kind'>>(stages: S[], from: string | null): S[] {
+    return stages.filter((s) => (s.kind === 'won' || s.kind === 'lost') && s.key !== from);
+}
+
 export function temperatureTone(t: Temperature): 'destructive' | 'warning' | 'secondary' {
     return t === 'hot' ? 'destructive' : t === 'warm' ? 'warning' : 'secondary';
 }

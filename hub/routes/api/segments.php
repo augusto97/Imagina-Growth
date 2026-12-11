@@ -25,6 +25,7 @@ Route::get('segments/{segment}/members', [SegmentController::class, 'members']);
 Route::get('segments/{segment}/export', [SegmentController::class, 'export']);
 Route::post('segments/{segment}/recompute', [SegmentController::class, 'recompute']);
 Route::post('segments/{segment}/snapshot', [SegmentController::class, 'snapshot']);
+Route::post('segments/{segment}/members/remove', [SegmentController::class, 'removeMembers'])->middleware('throttle:60,1');
 
 // «Escribirles uno por uno» desde un grupo (0.27.0, K4): la lista por páginas, el mensaje sugerido y enviar de a uno.
 Route::get('one-by-one', [OneByOneController::class, 'index']);

@@ -334,7 +334,7 @@ export function visibleSkills(ctx: { store: boolean; services: boolean; bookings
     return SKILLS.filter((skill) => {
         if (skill === 'products' || skill === 'cart' || skill === 'orders' || skill === 'loyalty') return ctx.store;
         if (skill === 'booking') return ctx.bookings;
-        if (skill === 'qualification') return ctx.services;
+        if (skill === 'qualification' || skill === 'quotes') return ctx.services;
         return true;
     });
 }

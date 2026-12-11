@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Copilot\CampaignCopilot;
 use App\Domain\Intelligence\Ai\Copilot\ContentWriter;
 use App\Domain\Intelligence\Ai\Copilot\FlowCopilot;
 use App\Domain\Intelligence\Ai\Copilot\Models\AiDraft;
+use App\Domain\Intelligence\Ai\Copilot\SegmentCopilot;
 use App\Domain\Intelligence\Ai\Copilot\Support\BrandTone;
 use App\Domain\Intelligence\Ai\Copilot\Support\CopilotFailed;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
@@ -57,6 +58,19 @@ final class CopilotController
         $prompt = $this->prompt($request);
 
         return $this->guard(fn () => response()->json(DraftPresenter::make($copilot->propose($this->current->get(), $this->userId($request), $prompt)), 201));
+    }
+
+    /**
+     * POST copilot/segments {text}: «Descríbelo con tus palabras» (0.33.0, K15). Devuelve el nombre y el árbol de un
+     * grupo para que el constructor lo muestre; no guarda nada (guardar es `POST segments`, como siempre).
+     */
+    public function segment(Request $request, SegmentCopilot $copilot): JsonResponse
+    {
+        Gate::authorize('ws.useAi');
+        Gate::authorize('ws.manageMarketing');
+        $text = trim((string) $request->validate(['text' => ['required', 'string', 'min:8', 'max:500']])['text']);
+
+        return $this->guard(fn () => response()->json($copilot->describe($this->current->get(), $text)));
     }
 
     /** GET copilot/drafts?kind= */

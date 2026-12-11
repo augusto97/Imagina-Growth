@@ -9,7 +9,9 @@ use App\Domain\Consent\Support\ConsentDeclaration;
 use App\Domain\Contacts\Jobs\DeclareHistoryConsent;
 use App\Domain\Contacts\Jobs\ImportContacts;
 use App\Domain\Contacts\Models\ContactImport;
+use App\Domain\Contacts\Support\ContactFile;
 use App\Domain\Contacts\Support\CsvReader;
+use App\Domain\Contacts\Support\UnreadableContactFile;
 use App\Domain\Sites\Models\Site;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -20,7 +22,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
-/** Importación CSV de contactos (modulos.md M03). */
+/** Importación de contactos desde un CSV, un Excel (.xlsx) o los contactos del celular (.vcf) (modulos.md M03). */
 final class ImportController
 {
     /** `consent_*`: la columna dice, fila por fila, si esa persona aceptó el canal (sí/no). */
@@ -32,8 +34,8 @@ final class ImportController
     public function preview(Request $request): JsonResponse
     {
         Gate::authorize('ws.editContacts');
-        $file = $this->file($request);
-        $csv = CsvReader::read((string) file_get_contents($file->getRealPath()));
+        $read = $this->file($request);
+        $csv = CsvReader::read($read['csv']);
         $rows = [];
         foreach ($csv['rows'] as $row) {
             $rows[] = $row;
@@ -47,6 +49,11 @@ final class ImportController
             'rows' => $rows,
             'suggested' => array_combine($csv['headers'], array_map([CsvReader::class, 'suggest'], $csv['headers'])) ?: [],
             'fields' => self::FIELDS,
+            // 0.33.0 (K15): de qué tipo era el archivo, cuántos contactos del .vcf no traen teléfono ni correo y si un
+            // archivo pasó del tope de filas (se importan las primeras).
+            'kind' => $read['kind'],
+            'dropped' => $read['dropped'],
+            'truncated' => $read['truncated'],
         ]);
     }
 
@@ -59,7 +66,8 @@ final class ImportController
             // 402 como `plan_required` (la SPA muestra `message`); 423 lo reserva Laravel para confirmar la contraseña.
             return response()->json(['error' => 'billing_suspended', 'message' => __('La cuenta está suspendida por facturación: las importaciones se reanudan al regularizarla.')], 402);
         }
-        $file = $this->file($request);
+        $file = $request->file('file');
+        $read = $this->file($request);
         $mapping = json_decode((string) $request->input('mapping', '{}'), true);
         $consent = $request->filled('consent') ? json_decode((string) $request->input('consent'), true) : null;
         if (! is_array($mapping) || $mapping === []) {
@@ -84,11 +92,11 @@ final class ImportController
 
         $workspace = $this->current->get();
         $import = ContactImport::query()->create([
-            'workspace_id' => $workspace->id, 'user_id' => auth()->id(), 'filename' => mb_substr($file->getClientOriginalName(), 0, 255),
+            'workspace_id' => $workspace->id, 'user_id' => auth()->id(), 'filename' => mb_substr($file instanceof UploadedFile ? $file->getClientOriginalName() : '', 0, 255),
             'mapping' => $mapping, 'consent' => $consent, 'status' => 'queued',
         ]);
         $path = "imports/{$workspace->id}/{$import->id}.csv.enc";
-        Storage::disk('local')->put($path, Crypt::encryptString((string) file_get_contents($file->getRealPath())));
+        Storage::disk('local')->put($path, Crypt::encryptString($read['csv']));
         $import->forceFill(['path' => $path])->save();
         ImportContacts::dispatch($workspace->id, $import->id);
 
@@ -134,12 +142,27 @@ final class ImportController
         return response()->json($this->present(ContactImport::findByPublicId($import) ?? abort(404)));
     }
 
-    private function file(Request $request): UploadedFile
+    /**
+     * El archivo como CSV: un CSV tal cual, un Excel o un .vcf convertidos (`ContactFile`).
+     *
+     * @return array{kind: 'csv'|'xlsx'|'vcf', csv: string, dropped: int, truncated: bool}
+     */
+    private function file(Request $request): array
     {
-        $request->validate(['file' => ['required', 'file', 'max:20480', 'mimes:csv,txt']]);
+        $request->validate(['file' => ['required', 'file', 'max:20480']]);
         $file = $request->file('file');
-
-        return $file instanceof UploadedFile ? $file : throw ValidationException::withMessages(['file' => __('Sube un archivo CSV.')]);
+        if (! $file instanceof UploadedFile) {
+            throw ValidationException::withMessages(['file' => __('Sube un archivo CSV, de Excel (.xlsx) o los contactos de tu celular (.vcf).')]);
+        }
+        try {
+            return ContactFile::read($file);
+        } catch (UnreadableContactFile $e) {
+            throw ValidationException::withMessages(['file' => match ($e->reason) {
+                'type' => __('Sube un archivo CSV, de Excel (.xlsx) o los contactos de tu celular (.vcf).'),
+                'too_large' => __('El archivo de Excel es demasiado grande. Divídelo en partes o guárdalo como CSV.'),
+                default => __('No pudimos leer el archivo. Ábrelo y guárdalo otra vez como .xlsx, o expórtalo como CSV.'),
+            }]);
+        }
     }
 
     /** @return array<string, mixed> */

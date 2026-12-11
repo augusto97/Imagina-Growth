@@ -197,6 +197,8 @@ function Editor({ calc, canManage, sites, currency, back }: { calc: Calculator; 
                                     name={calc.name}
                                     linkLabel={t('quotes.share.link')}
                                     shareText={t('quotes.share.whatsappText', { name: calc.name })}
+                                    posterTitle={t('quotes.share.posterTitle')}
+                                    posterHint={t('quotes.share.posterHint')}
                                 />
                             ) : (
                                 <Callout tone="neutral" title={t('quotes.share.notActive')}>

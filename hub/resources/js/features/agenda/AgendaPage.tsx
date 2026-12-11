@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { Card } from '@/components/ui/card';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
@@ -26,7 +27,7 @@ export function AgendaPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const bookings = useBookings(workspace.id);
-    // En el celular las métricas van en dos columnas: sin el ícono, el nombre cabe entero.
+    // En el celular las cuatro cifras van en una sola franja compacta (K10): la agenda queda a la vista sin desplazarse.
     const phone = useMedia(PHONE_QUERY);
     const metrics = useBookingMetrics(workspace.id);
     const [params, setParams] = useSearchParams();
@@ -126,19 +127,35 @@ export function AgendaPage() {
                     {t('agenda.setup.body')}
                 </Callout>
             ) : null}
-            <StatGrid className="igr:mb-6 igr:grid-cols-2">
-                {kpis.map((k) => (
-                    <StatCard
-                        key={k.key}
-                        icon={phone ? undefined : k.icon}
-                        tone={k.tone}
-                        label={t(`agenda.kpi.${k.key}`, { days: m?.days ?? 30 })}
-                        help={t(`agenda.kpiHelp.${k.key}`, { days: m?.days ?? 30 })}
-                        loading={m === undefined}
-                        value={k.value ?? '—'}
-                    />
-                ))}
-            </StatGrid>
+            {phone ? (
+                <Card className="igr:mb-4 igr:grid igr:grid-cols-4 igr:py-2.5">
+                    <ul className="igr:contents" aria-label={t('agenda.kpiShort.label')}>
+                        {kpis.map((k) => (
+                            <li key={k.key} className="igr:min-w-0 igr:px-1.5 igr:text-center igr:not-first:border-l">
+                                <p className="igr:text-[17px]/6 igr:font-semibold igr:tabular-nums">{m === undefined ? '…' : (k.value ?? '—')}</p>
+                                <p aria-hidden className="igr:text-caption/4 igr:text-muted-foreground">
+                                    {t(`agenda.kpiShort.${k.key}`, { days: m?.days ?? 30 })}
+                                </p>
+                                <span className="igr:sr-only">{t(`agenda.kpi.${k.key}`, { days: m?.days ?? 30 })}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </Card>
+            ) : (
+                <StatGrid className="igr:mb-6 igr:grid-cols-2">
+                    {kpis.map((k) => (
+                        <StatCard
+                            key={k.key}
+                            icon={k.icon}
+                            tone={k.tone}
+                            label={t(`agenda.kpi.${k.key}`, { days: m?.days ?? 30 })}
+                            help={t(`agenda.kpiHelp.${k.key}`, { days: m?.days ?? 30 })}
+                            loading={m === undefined}
+                            value={k.value ?? '—'}
+                        />
+                    ))}
+                </StatGrid>
+            )}
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList>
                     {TABS.map((key) => (

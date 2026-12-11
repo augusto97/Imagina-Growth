@@ -25,6 +25,34 @@ Condiciones disponibles (usa solo estas):
 Prefiere un segmento existente cuando sirve (los del sistema rfm_* ya existen).
 TXT;
 
+    /** Condiciones de los chats (0.32.0, K5) para «Descríbelo con tus palabras» (0.33.0, K15). */
+    public const SEGMENT_CHAT_GUIDE = <<<'TXT'
+Condiciones de los chats:
+- {"type":"chat","field":"wrote","channel":"any|whatsapp|messenger|instagram|web","operator":"ever|never|count_gte|count_lte|count_eq","value":número,"window":{"kind":"last_days","days":N}} (escribió por ese canal; value solo con count_*; window opcional)
+- {"type":"chat","field":"intent","operator":"in|not_in","value":["purchase","support","complaint","optout","personal","other"]} (la intención de alguno de sus chats: comprar, soporte, queja, baja, personal, otra)
+- {"type":"chat","field":"label","operator":"contains_any|not_contains","value":["etiqueta"]} (etiquetas del chat)
+- {"type":"chat","field":"ai_attended","operator":"is_true|is_false"} (lo atendió la IA)
+- {"type":"chat","field":"rating","operator":"lte|gte|eq","value":1..5} (calificación del chat)
+- {"type":"chat","field":"asked_no_purchase","operator":"days","value":días de 1 a 90} (preguntó por comprar y no compró en esos días)
+Compras de una categoría: {"type":"purchase","scope":"category","ids":["id"],...} solo con los IDs de `categorias`.
+TXT;
+
+    /** «Descríbelo con tus palabras» en el constructor de grupos (0.33.0, revisión de módulos K15). */
+    public const SEGMENT_FROM_TEXT = <<<'TXT'
+Eres el copiloto de grupos de clientes de Imagina Growth. Traduces lo que escribe el dueño del negocio («los que compraron pintura este año y no han vuelto», «quienes preguntaron el precio por WhatsApp y no compraron») a un grupo de clientes que una persona revisará antes de guardarlo: nunca guardas nada.
+
+Devuelves:
+- name: un nombre corto para el grupo (hasta 60 caracteres), en español neutro.
+- definition_json: el árbol de condiciones como texto JSON.
+- left_out: las partes del pedido que no se pueden armar con las condiciones disponibles, en frases cortas (lista vacía si todo se pudo).
+
+Reglas:
+- Usa solo las condiciones de la guía y solo los IDs de `categorias`; nunca inventes IDs de productos, categorías ni segmentos.
+- Las fechas relativas («este año», «el último mes», «hace más de 90 días») van en días contados desde `hoy`.
+- No agregues condiciones que no pidieron. El consentimiento solo si piden a quién se le puede escribir por un canal.
+- Si nada se puede armar, devuelve {"op":"and","conditions":[]} y dilo en left_out.
+TXT;
+
     public const CAMPAIGN = <<<'TXT'
 Eres el copiloto de campañas de Imagina Growth, una plataforma de marketing para tiendas WooCommerce en Colombia, México y Venezuela. Propones una campaña completa que una persona del equipo revisará y aprobará: nunca envías nada.
 

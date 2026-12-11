@@ -15,12 +15,25 @@ import { type ContactListRow, type ContactProfile, useContactList, useMergeConta
 import { errorMessage } from '../errors';
 import { DEFAULT_FILTERS } from '../filters';
 
-/** Fusión manual: el perfil abierto gana y el elegido se une a él (reversible desde Identidades). */
-export function MergeDialog({ profile, open, onOpenChange }: { profile: ContactProfile; open: boolean; onOpenChange: (open: boolean) => void }) {
+/**
+ * Fusión manual: el perfil abierto gana y el elegido se une a él (reversible desde Identidades). Con `preset` (un
+ * posible duplicado, 0.33.0) abre directo en la confirmación.
+ */
+export function MergeDialog({
+    profile,
+    open,
+    onOpenChange,
+    preset = null,
+}: {
+    profile: ContactProfile;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    preset?: ContactListRow | null;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [query, setQuery] = useState('');
-    const [picked, setPicked] = useState<ContactListRow | null>(null);
+    const [picked, setPicked] = useState<ContactListRow | null>(preset);
     const q = useDebounced(query.trim(), 250);
     const results = useContactList(workspace.id, { ...DEFAULT_FILTERS, q }, open && q !== '');
     const merge = useMergeContact(workspace.id, profile.id);

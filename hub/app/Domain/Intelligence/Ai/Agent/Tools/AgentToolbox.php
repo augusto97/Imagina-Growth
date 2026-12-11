@@ -25,6 +25,7 @@ use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Quotes\Chat\QuoteAgentTools;
 use App\Domain\Services\Leads\Qualification\QualificationAgentTools;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Support\Money\Decimal;
@@ -47,6 +48,8 @@ use RuntimeException;
  * - El carrito solo lleva cupón si las reglas de descuento lo permiten.
  * - Agenda (BookingAgentTools): ofrece horarios para tocar; la cita la hace el toque.
  * - Calificación (QualificationAgentTools): las preguntas del dueño y la derivación.
+ * - Cotizador (QuoteAgentTools, 0.33.0): las preguntas del cotizador y el rango calculado en el hub; registra la
+ *   cotización y el lead.
  * - Biblioteca (`search_knowledge`, 0.5.0): solo si el espacio de trabajo tiene alguna fuente lista; devuelve los
  *   trozos con su fuente y sus cifras cuentan como hechos del turno. La ficha del negocio ya va en el system.
  * - Acciones propias (`ActionTools`, 0.22.0): `action_<key>` por cada acción activa; las que cambian algo esperan la
@@ -79,6 +82,7 @@ final class AgentToolbox
         private readonly TransferTools $transfers,
         private readonly OrganizeTools $organize,
         private readonly DriverRegistry $drivers,
+        private readonly QuoteAgentTools $quotes,
     ) {}
 
     /**
@@ -98,6 +102,7 @@ final class AgentToolbox
             $this->getLoyaltyBalance($run),
             ...$this->bookings->for($run),
             ...$this->qualification->for($run),
+            ...$this->quotes->for($run),
             ...$this->searchKnowledge($run),
             ...$this->notifyTeam($run),
             // Acciones propias y revisor (0.22.0): una herramienta por acción activa y `request_review` con el revisor encendido.

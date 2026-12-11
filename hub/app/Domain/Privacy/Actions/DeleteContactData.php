@@ -76,6 +76,7 @@ final class DeleteContactData
             $counts['surveys'] = DB::table('survey_responses')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->delete();
             $counts['segment_memberships'] = DB::table('segment_memberships')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->delete();
             DB::table('contact_merges')->where('workspace_id', $workspace->id)->where(fn ($q) => $q->whereIn('winner_id', $ids)->orWhereIn('loser_id', $ids))->delete();
+            DB::table('contact_not_duplicates')->where('workspace_id', $workspace->id)->where(fn ($q) => $q->whereIn('contact_id', $ids)->orWhereIn('other_id', $ids))->delete();
             DB::table('data_requests')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->update(['contact_id' => null]);
             // Fases 2 y 3: mensajes, conversaciones, flujos, preferencias, fidelización,
             // referidos, solicitudes, avisos y capturas se borran; lo que sirve a las cifras del
