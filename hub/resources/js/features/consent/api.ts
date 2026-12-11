@@ -121,3 +121,59 @@ export function useUpdateSendingRules(ws: string) {
         onSuccess: (rules) => qc.setQueryData(rulesKey(ws), rules),
     });
 }
+
+/* «Cuántos te dejan escribirles» (0.34.0, revisión de módulos M11; `GET consent/reach`). Solo cifras. */
+
+export type ReachChannel = 'whatsapp' | 'email' | 'sms';
+
+export interface ConsentReachChannel {
+    channel: ReachChannel;
+    /** Hay una cuenta activa de ese canal. */
+    connected: boolean;
+    granted: number;
+    /** Del total de personas que cuentan. */
+    pct: number;
+    /** Personas con el dato (número o correo). */
+    reachable: number;
+    /** Tienen el dato y nunca se les pidió (no aceptaron, no dijeron que no ni están por confirmar). */
+    missing: number;
+    pending: number;
+    granted_30d: number;
+    revoked_30d: number;
+    /** Ocho semanas, la más vieja primero. */
+    weeks: { from: string; granted: number; revoked: number }[];
+    /** Familia del origen (`form`, `checkout`, `whatsapp`…; `other` el resto), de más a menos. */
+    sources: { source: string; n: number }[];
+}
+
+export type ReachTipKey = 'ask_in_chat' | 'capture_widget' | 'whatsapp_link' | 'import' | 'connect_email';
+
+export interface ConsentReach {
+    total: number;
+    channels: ConsentReachChannel[];
+    tips: { key: ReachTipKey; channel: ReachChannel | null; n: number | null }[];
+}
+
+export function useConsentReach(ws: string) {
+    return useQuery({ queryKey: ['ws', ws, 'consent-reach'] as const, queryFn: ({ signal }) => api.get<ConsentReach>(`${wsPath(ws)}/consent/reach`, signal) });
+}
+
+/** Los canales que se muestran: WhatsApp y correo siempre; SMS solo si está conectado o ya hay permisos. */
+export function visibleReachChannels(channels: ConsentReachChannel[]): ConsentReachChannel[] {
+    return channels.filter((c) => c.channel !== 'sms' || c.connected || c.granted > 0);
+}
+
+/** A dónde lleva cada sugerencia, dentro del espacio de trabajo. */
+export const REACH_TIP_PATHS: Record<ReachTipKey, string> = {
+    ask_in_chat: 'bandeja',
+    capture_widget: 'en-el-sitio',
+    whatsapp_link: 'whatsapp-qr',
+    import: 'contactos/importar',
+    connect_email: 'conexiones?tarjeta=email',
+};
+
+/** Las barras de las semanas, en proporción a la semana con más movimiento (0 a 100). */
+export function weekBars(weeks: ConsentReachChannel['weeks']): { from: string; granted: number; revoked: number }[] {
+    const max = Math.max(1, ...weeks.map((w) => Math.max(w.granted, w.revoked)));
+    return weeks.map((w) => ({ from: w.from, granted: Math.round((w.granted * 100) / max), revoked: Math.round((w.revoked * 100) / max) }));
+}

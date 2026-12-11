@@ -22,6 +22,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { DataRequestsTable } from '@/features/privacy/DataRequestsTable';
 import { useDataRequests } from '@/features/privacy/api';
+import { ConsentReachSection } from './ConsentReachSection';
 import { SendingRulesTab } from './SendingRulesTab';
 import {
     type ConsentMode,
@@ -40,10 +41,11 @@ const SECTIONS = ['consentimiento', 'envios', 'solicitudes', 'supresion'] as con
 type Section = (typeof SECTIONS)[number];
 
 /**
- * Privacidad y consentimiento (cumplimiento.md §2, §3 y §9), en pestañas. Desde la 0.34.0 (M10) también «Reglas de
- * envío» (`?seccion=envios`, `SendingRulesTab`): el horario legal, los festivos, los límites y lo aplazado. Las demás: lo que aceptan tus clientes (textos, modo,
- * política y, si vendes en línea, la captura temprana del checkout), las solicitudes de sus datos y la lista de quienes
- * no reciben mensajes (bajas, rebotes, quejas y registros de exclusión; antes en Canales). `?seccion=` abre una.
+ * Privacidad y consentimiento (cumplimiento.md §2, §3 y §9), en pestañas: lo que aceptan tus clientes (desde la 0.34.0,
+ * M11, arriba «Cuántos te dejan escribirles», `ConsentReachSection`; luego textos, modo, política y, si vendes en línea,
+ * la captura temprana del checkout), «Reglas de envío» (0.34.0, M10, `?seccion=envios`, `SendingRulesTab`: el horario
+ * legal, los festivos, los límites y lo aplazado), las solicitudes de sus datos y la lista de quienes no reciben
+ * mensajes (bajas, rebotes, quejas y registros de exclusión; antes en Canales). `?seccion=` abre una.
  */
 export function ConsentPage() {
     const { t } = useTranslation();
@@ -95,6 +97,7 @@ export function ConsentPage() {
                     ) : (
                         <div className="igr:space-y-8">
                             {!canManage && <Callout tone="neutral" title={t('consent.readOnly')} />}
+                            <ConsentReachSection />
                             <section aria-labelledby="consent-texts">
                                 <h2 id="consent-texts" className="igr:text-section igr:font-semibold igr:tracking-tight">
                                     {t('consent.texts.title')}

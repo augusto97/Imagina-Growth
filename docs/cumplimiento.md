@@ -76,6 +76,12 @@ Requisitos que se convierten en funciones:
   Contactos → Importar («Historial importado por el plugin», `POST contacts/imports/history`) con la misma
   declaración; se registra con su evidencia (`scope: history`) solo para los contactos de los pedidos y clientes
   importados de ese sitio que tienen la dirección del canal, con las mismas exclusiones.
+- **Cuántos te dejan escribirles (0.34.0, revisión de módulos M11):** arriba de Configuración → Consentimiento, por
+  canal, cuántas personas tienen permiso de marketing (número y %), cuántas tienen el dato y nunca se les pidió, cómo
+  cambia (altas y bajas de 30 días y ocho semanas) y de dónde llegan, más lo que puede hacer el negocio para subirlo:
+  pedirlo en el chat, un popup, un QR de WhatsApp, importar con constancia o conectar el correo. Son solo cifras: ningún
+  dato de una persona, y cada sugerencia usa las capturas de esta sección, con su texto legal y su prueba
+  (docs/modulos.md M20).
 
 ### 3.2 Captura temprana del checkout (correo o teléfono antes de pagar)
 - Viene **desactivada por defecto**.

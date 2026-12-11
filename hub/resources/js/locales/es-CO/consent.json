@@ -150,6 +150,71 @@
                 "someAt_one": "{{n}} mensaje espera para salir; lo primero sale el {{when}}.",
                 "someAt_other": "{{n}} mensajes esperan para salir; lo primero sale el {{when}}."
             }
+        },
+        "reach": {
+            "title": "Cuántos te dejan escribirles",
+            "description": "Las personas que te dieron permiso para mandarles promociones, por canal. Sin permiso solo reciben mensajes de servicio: su pedido, su cita y las respuestas a lo que te escriben.",
+            "ofTotal_one": "({{pct}} %) de tu {{total}} contacto",
+            "ofTotal_other": "({{pct}} %) de tus {{total}} contactos",
+            "notConnected": "sin conectar",
+            "noContacts": "Todavía no tienes contactos. Cuando lleguen por tu sitio, tus chats o una importación, aquí verás cuántos te dejan escribirles.",
+            "change": {
+                "none": "Sin altas ni bajas en los últimos 30 días.",
+                "line": "En 30 días: {{added}} y {{removed}}.",
+                "added_one": "{{n}} nuevo",
+                "added_other": "{{n}} nuevos",
+                "removed_one": "{{n}} se dio de baja",
+                "removed_other": "{{n}} se dieron de baja"
+            },
+            "weeksLabel": "Altas (verde) y bajas (rojo) de las últimas ocho semanas",
+            "weekTitle": "Semana del {{date}}: {{added}} altas y {{removed}} bajas",
+            "missingPhone_one": "{{n}} persona tiene su número y nunca se le pidió permiso.",
+            "missingPhone_other": "{{n}} personas tienen su número y nunca se les pidió permiso.",
+            "missingEmail_one": "{{n}} persona tiene su correo y nunca se le pidió permiso.",
+            "missingEmail_other": "{{n}} personas tienen su correo y nunca se les pidió permiso.",
+            "pending_one": "{{n}} falta por confirmar desde su correo.",
+            "pending_other": "{{n}} faltan por confirmar desde su correo.",
+            "sourcesTitle": "De dónde llegan",
+            "sources": {
+                "checkout": "Casilla del checkout",
+                "form": "Formularios del sitio",
+                "widget": "Popups y formularios de Imagina",
+                "landing": "Páginas de captura",
+                "web_chat": "Chat de la web",
+                "whatsapp": "Respondieron que sí por WhatsApp",
+                "import": "Listas importadas",
+                "admin": "Registrado por el equipo",
+                "manual": "Registrado por el equipo",
+                "api": "Otras aplicaciones (API)",
+                "preference_center": "Centro de preferencias",
+                "lead_ads": "Formularios de anuncios",
+                "other": "Otros"
+            },
+            "tipsTitle": "Cómo subirlo",
+            "tips": {
+                "ask_in_chat": {
+                    "text_one": "{{n}} persona con WhatsApp nunca te ha dado permiso. Pídeselo cuando te escriba: en el chat, «Pedir permiso».",
+                    "text_other": "{{n}} personas con WhatsApp nunca te han dado permiso. Pídeselo cuando te escriban: en el chat, «Pedir permiso».",
+                    "action": "Ir a Conversaciones"
+                },
+                "capture_widget": {
+                    "text": "Activa un popup que pida el WhatsApp o el correo a cambio de un cupón: es la forma más rápida de sumar permisos desde tu sitio.",
+                    "action": "Crear un popup"
+                },
+                "whatsapp_link": {
+                    "text": "Pon un QR o un enlace de WhatsApp en tu local, tus redes o tus empaques: quien te escribe por ahí te da permiso con un toque.",
+                    "action": "Crear un QR"
+                },
+                "import": {
+                    "text": "¿Ya tenías clientes que te dieron permiso por otro medio? Súbelos con la constancia de cómo lo aceptaron.",
+                    "action": "Importar una lista"
+                },
+                "connect_email": {
+                    "text_one": "{{n}} persona te deja escribirle por correo, pero no tienes el correo conectado.",
+                    "text_other": "{{n}} personas te dejan escribirles por correo, pero no tienes el correo conectado.",
+                    "action": "Conectar el correo"
+                }
+            }
         }
     }
 }
