@@ -236,7 +236,7 @@ final class HomeOverview
             $strategy = ($action['kind'] ?? null) === 'activate_flow' && is_string($action['payload']['library_key'] ?? null) ? StrategyRegistry::forFlow($action['payload']['library_key']) : null;
             // Un hallazgo que pide prender una estrategia que ya está prendida no es para hoy (se resuelve solo en la noche).
             $definition = $strategy !== null ? StrategyRegistry::find($strategy) : null;
-            if ($shown >= 3 || ($definition !== null && in_array($this->catalog->evaluate($definition, $ctx)['status'], ['active', 'attention'], true))) {
+            if ($shown >= 3 || ($definition !== null && in_array($this->catalog->evaluate($definition, $ctx)['status'], StrategyCatalog::ON, true))) {
                 continue;
             }
             $shown++;
@@ -313,7 +313,7 @@ final class HomeOverview
     {
         $active = [];
         foreach (StrategyRegistry::all() as $definition) {
-            if (in_array($this->catalog->evaluate($definition, $ctx)['status'], ['active', 'attention'], true)) {
+            if (in_array($this->catalog->evaluate($definition, $ctx)['status'], StrategyCatalog::ON, true)) {
                 $now = (float) ($results[$definition->key]['revenue'] ?? 0);
                 $before = (float) ($previous[$definition->key]['revenue'] ?? 0);
                 $active[] = $this->catalog->present($definition, $ctx, $potentials, $results) + [

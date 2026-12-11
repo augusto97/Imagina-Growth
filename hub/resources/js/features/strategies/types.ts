@@ -12,7 +12,8 @@ export type BusinessType = 'store' | 'services' | 'both';
 export type Vertical = 'store' | 'professional' | 'health' | 'education' | 'real_estate' | 'hospitality' | 'automotive' | 'b2b' | 'other';
 
 /** `coming_soon`: declarada pero su flujo de la biblioteca todavía no existe (se activa sola al llegar). */
-export type StrategyStatus = 'available' | 'needs_setup' | 'active' | 'paused' | 'attention' | 'not_in_plan' | 'coming_soon';
+/** `waiting`: prendida, esperando que Meta apruebe sus textos de WhatsApp; se activa sola (0.28.0, revisión M1). */
+export type StrategyStatus = 'available' | 'needs_setup' | 'active' | 'waiting' | 'paused' | 'attention' | 'not_in_plan' | 'coming_soon';
 
 export type StrategyKey =
     | 'abandoned_cart'
@@ -170,7 +171,7 @@ export type StrategyPreview =
           kind: 'messages';
           messages: (
               | { channel: 'email'; template: string; subject?: string; preheader?: string; headline?: string; intro?: string; cta?: string }
-              | { channel: 'whatsapp'; template: string; template_status: string | null; text: string }
+              | { channel: 'whatsapp'; template: string; template_status: string | null; text: string; /** Solo un WhatsApp no oficial: este recordatorio de marketing no sale (0.28.0). */ blocked?: 'unofficial' }
               | { channel: 'ai'; template: null; text: string }
           )[];
       }

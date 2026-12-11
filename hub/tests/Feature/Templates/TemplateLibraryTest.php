@@ -60,8 +60,8 @@ it('trae las plantillas que necesitan los 35 flujos, con la copia de la industri
     sort($flows);
     expect($flows)->toBe(range(1, 35))
         ->and(array_diff(FlowLibrary::EMAIL_KEYS, TemplateLibrary::keys()))->toBe([])
-        // Las de WhatsApp de los flujos 21 a 35 traen su texto propuesto para Meta.
-        ->and(array_diff(array_slice(FlowLibrary::WHATSAPP_KEYS, array_search('wa_quote_followup_1', FlowLibrary::WHATSAPP_KEYS, true)), TemplateLibrary::keys()))->toBe([])
+        // Todas las de WhatsApp de los flujos traen su texto propuesto para Meta (0.28.0, revisión M1).
+        ->and(array_diff(FlowLibrary::WHATSAPP_KEYS, TemplateLibrary::keys()))->toBe([])
         ->and(TemplateLibrary::keys())->toContain('welcome_1', 'abandoned_cart_1', 'abandoned_cart_2', 'abandoned_checkout', 'browse_abandonment', 'payment_pending_1', 'post_purchase', 'review_request', 'replenishment', 'winback_1', 'birthday', 'sms_abandoned_cart');
 
     $pets = TemplateLibrary::attributes('replenishment', 'mascotas');

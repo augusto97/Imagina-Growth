@@ -30,7 +30,6 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Strategies\Blocks\FlowBlock;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Templates\Library\WhatsAppLibrary;
-use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -67,32 +66,6 @@ final class DemoValidationSeeder
 
     /** Ventas que se atribuyen en el mes pasado y en lo que va de este. */
     private const SALES = ['last' => ['ai' => 6, 'team' => 3, 'flow' => 8], 'this' => ['ai' => 3, 'team' => 1, 'flow' => 4]];
-
-    /**
-     * Texto de las plantillas de WhatsApp de los flujos de la Fase 2, que la biblioteca no trae (cada negocio enlaza la
-     * suya aprobada en Meta): [categoría, texto con las variables de las plantillas].
-     *
-     * @var array<string, array{0: string, 1: string}>
-     */
-    private const WA_TEXTS = [
-        'wa_welcome_coupon' => ['marketing', "Hola {{ contacto.nombre | default: 'hola' }}, gracias por unirte a {{ tienda.nombre }}. Tu cupón de bienvenida es {{ cupon.codigo }}: úsalo en tu primera compra."],
-        'wa_abandoned_cart_1' => ['marketing', "Hola {{ contacto.nombre | default: 'hola' }}, dejaste productos en tu carrito de {{ tienda.nombre }}. Los guardamos para ti: termina tu compra aquí {{ carrito.url_restaurar }}"],
-        'wa_abandoned_cart_coupon' => ['marketing', "{{ contacto.nombre | default: 'Hola' }}, tu carrito de {{ tienda.nombre }} sigue esperando y ahora con {{ cupon.descuento }} de descuento con el cupón {{ cupon.codigo }}. Vence pronto: {{ carrito.url_restaurar }}"],
-        'wa_abandoned_checkout' => ['marketing', "Hola {{ contacto.nombre | default: 'hola' }}, vimos que no terminaste tu pago en {{ tienda.nombre }}. ¿Te ayudamos con algo? Puedes retomarlo aquí: {{ carrito.url_restaurar }}"],
-        'wa_payment_pending_1' => ['utility', "Hola {{ contacto.nombre | default: 'hola' }}, tu pedido #{{ pedido.numero }} de {{ tienda.nombre }} está esperando el pago. Puedes pagarlo aquí: {{ pedido.url_pago }}"],
-        'wa_payment_pending_2' => ['utility', "{{ contacto.nombre | default: 'Hola' }}, tu pedido #{{ pedido.numero }} sigue reservado, pero se libera pronto si no recibimos el pago: {{ pedido.url_pago }}"],
-        'wa_cod_confirm' => ['utility', "Hola {{ contacto.nombre | default: 'hola' }}, recibimos tu pedido #{{ pedido.numero }} de {{ tienda.nombre }} con pago contra entrega. ¿Nos confirmas para despacharlo?"],
-        'wa_second_purchase' => ['marketing', "Hola {{ contacto.nombre | default: 'hola' }}, ¿cómo te fue con tu compra en {{ tienda.nombre }}? Tenemos algo que combina con lo que llevaste: {{ tienda.url }}"],
-        'wa_replenishment' => ['marketing', "Hola {{ contacto.nombre | default: 'hola' }}, ya debe estar por acabarse {{ producto.nombre | default: 'tu producto' }}. Pídelo de nuevo aquí: {{ producto.url }}"],
-        'wa_winback_coupon' => ['marketing', "{{ contacto.nombre | default: 'Hola' }}, te extrañamos en {{ tienda.nombre }}. Vuelve con {{ cupon.descuento }} de descuento usando el cupón {{ cupon.codigo }}."],
-        'wa_birthday' => ['marketing', "¡Feliz cumpleaños, {{ contacto.nombre | default: 'amigo' }}! En {{ tienda.nombre }} te regalamos el cupón {{ cupon.codigo }} para celebrarlo."],
-        'wa_vip_welcome' => ['marketing', "{{ contacto.nombre | default: 'Hola' }}, ahora eres cliente VIP de {{ tienda.nombre }}. Desde hoy tienes beneficios especiales en tus compras."],
-        'wa_points_expiring' => ['marketing', "Hola {{ contacto.nombre | default: 'hola' }}, tienes {{ contacto.puntos }} puntos en {{ tienda.nombre }} que vencen pronto. Úsalos en tu próxima compra: {{ tienda.url }}"],
-        'wa_referral_invite' => ['marketing', "{{ contacto.nombre | default: 'Hola' }}, invita a tus amigos a {{ tienda.nombre }}: ellos reciben un descuento y tú ganas un premio. Comparte tu enlace: {{ enlaces.referido }}"],
-        'wa_lead_reply' => ['utility', "Hola {{ contacto.nombre | default: 'hola' }}, gracias por escribirnos a {{ tienda.nombre }}. Recibimos tu solicitud de {{ lead.servicio | default: 'información' }} y te respondemos en breve."],
-        'wa_renewal_reminder' => ['utility', "Hola {{ contacto.nombre | default: 'hola' }}, tu {{ lead.servicio | default: 'servicio' }} con {{ tienda.nombre }} está por vencer. ¿Quieres renovarlo? Respóndenos por aquí."],
-        'wa_lead_followup' => ['marketing', "Hola {{ contacto.nombre | default: 'hola' }}, te escribimos de {{ tienda.nombre }} para saber si sigues interesado en {{ lead.servicio | default: 'lo que nos preguntaste' }}. ¿Te ayudamos?"],
-    ];
 
     private Randomizer $rng;
 
@@ -185,18 +158,11 @@ final class DemoValidationSeeder
         $language = WhatsAppLibrary::language($workspace->country);
         foreach (array_values(array_unique($keys)) as $key) {
             $entry = TemplateLibrary::entry($key);
-            if ($entry !== null && $entry['channel'] === 'whatsapp') {
-                $template = TemplateLibrary::install($workspace, $key, null, $this->ownerId !== '' ? $this->ownerId : null);
-            } elseif (isset(self::WA_TEXTS[$key])) {
-                // Las de los flujos de la Fase 2 no traen texto en la biblioteca: cada negocio enlaza la que aprobó en Meta.
-                [$category, $text] = self::WA_TEXTS[$key];
-                $entry = ['key' => $key, 'category' => $category];
-                $template = Template::query()->where('library_key', $key)->where('status', '!=', 'archived')->first()
-                    ?? Template::query()->create(['workspace_id' => $workspace->id, 'channel' => 'whatsapp', 'name' => $key, 'category' => $category,
-                        'library_key' => $key, 'status' => 'draft', 'body_text' => $text, 'created_by' => $this->ownerId !== '' ? $this->ownerId : null]);
-            } else {
+            if ($entry === null || $entry['channel'] !== 'whatsapp') {
                 continue;
             }
+            // Todas vienen de la biblioteca (0.28.0, revisión M1), con el mismo texto que se envía a Meta al prender.
+            $template = TemplateLibrary::install($workspace, $key, null, $this->ownerId !== '' ? $this->ownerId : null);
             $compiled = WhatsAppLibrary::compile($entry, (string) $template->body_text);
             $approved = WaTemplate::query()->firstOrNew(['channel_account_id' => $wa->id, 'name' => $compiled['name'], 'language' => $language]);
             $approved->forceFill(['workspace_id' => $workspace->id, 'category' => $compiled['category'], 'status' => 'APPROVED',

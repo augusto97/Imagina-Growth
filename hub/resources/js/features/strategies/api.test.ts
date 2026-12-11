@@ -45,6 +45,7 @@ describe('estrategias', () => {
     it('prendida es activa o en atención; se puede activar si no está prendida ni fuera del plan', () => {
         expect(isOn('active')).toBe(true);
         expect(isOn('attention')).toBe(true);
+        expect(isOn('waiting')).toBe(true);
         expect(isOn('paused')).toBe(false);
         expect(canActivate(strategy({ status: 'paused' }))).toBe(true);
         expect(canActivate(strategy({ status: 'not_in_plan' }))).toBe(false);

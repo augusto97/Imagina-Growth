@@ -46,11 +46,12 @@ export type CampaignAudience = 'store' | 'services' | Vertical;
 
 export interface SuggestedCampaign {
     for: CampaignAudience;
-    channel: CampaignChannel;
-    /** Clave de la galería (gal_promotion, gal_seasonal…). */
+    /** El canal del espacio de trabajo (CalendarChannel, 0.28.0): null si no hay WhatsApp oficial ni correo conectado. */
+    channel: CampaignChannel | null;
+    /** Clave de la galería (gal_promotion, wa_gal_promotion…). */
     template_key: string;
     template_name: string | null;
-    /** Asunto propuesto (con variables Liquid). */
+    /** Asunto propuesto (con variables Liquid); solo por correo. */
     subject: string | null;
     /** Segmento del sistema (rfm_…) o null para todos los que aceptaron correo. */
     segment_key: string | null;
@@ -77,10 +78,23 @@ export interface CalendarMoment {
     campaign_id: string | null;
 }
 
+/**
+ * Por qué no sale por WhatsApp: el número oficial no tiene completa la conexión con Meta, solo hay un WhatsApp no
+ * oficial (no manda campañas) o no hay WhatsApp.
+ */
+export type CalendarNotice = 'official_incomplete' | 'unofficial' | 'no_whatsapp';
+
+/** Por qué canal salen las campañas del calendario (CalendarChannel en el hub, revisión de módulos M7). */
+export interface CalendarSending {
+    channel: 'whatsapp' | 'email' | null;
+    notice: CalendarNotice | null;
+}
+
 export interface CalendarResponse {
     country: CalendarCountry;
     business_type: BusinessType;
     vertical: Vertical;
+    sending: CalendarSending;
     data: CalendarMoment[];
 }
 

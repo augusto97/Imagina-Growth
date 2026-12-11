@@ -9,16 +9,20 @@ import type { StrategyPreview as Preview } from './types';
  * Los textos vienen del servidor con los datos de ejemplo del país del negocio.
  */
 
-function WhatsAppBubble({ text, status }: { text: string; status: string | null }) {
+function WhatsAppBubble({ text, status, blocked }: { text: string; status: string | null; blocked?: 'unofficial' }) {
     const { t } = useTranslation();
     return (
         <figure className="igr:min-w-0">
             <figcaption className="igr:mb-1.5 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
                 <MessageCircle className="igr:size-3.5 igr:text-success" aria-hidden />
                 {t('strategies.preview.whatsapp')}
-                {status && status !== 'APPROVED' ? <span className="igr:font-normal">· {t('strategies.preview.waPending')}</span> : null}
+                {blocked ? (
+                    <span className="igr:font-medium igr:text-warning">· {t('strategies.preview.waUnofficial')}</span>
+                ) : status && status !== 'APPROVED' ? (
+                    <span className="igr:font-normal">· {t('strategies.preview.waPending')}</span>
+                ) : null}
             </figcaption>
-            <div className="igr:rounded-xl igr:bg-muted/60 igr:p-3">
+            <div className={cn('igr:rounded-xl igr:bg-muted/60 igr:p-3', blocked && 'igr:opacity-60')}>
                 <p className="igr:max-w-[92%] igr:rounded-lg igr:rounded-tl-sm igr:bg-success/12 igr:px-3 igr:py-2 igr:text-support igr:whitespace-pre-line igr:text-foreground igr:shadow-xs">
                     {text}
                 </p>
@@ -75,7 +79,7 @@ export function StrategyPreview({ preview, compact = false, className }: { previ
             <div className={cn('igr:space-y-4', className)}>
                 {messages.map((m, i) =>
                     m.channel === 'whatsapp' ? (
-                        <WhatsAppBubble key={i} text={m.text} status={m.template_status} />
+                        <WhatsAppBubble key={i} text={m.text} status={m.template_status} blocked={m.blocked} />
                     ) : m.channel === 'ai' ? (
                         <AiBubble key={i} text={m.text} />
                     ) : (

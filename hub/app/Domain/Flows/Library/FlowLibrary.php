@@ -13,16 +13,18 @@ namespace App\Domain\Flows\Library;
  *
  * Las plantillas se nombran por `template_key` = `library_key`: las de correo
  * son las de la biblioteca de M08 (EMAIL_KEYS, se instalan al crear el flujo) y
- * las de WhatsApp (WHATSAPP_KEYS) las elige el cliente entre las aprobadas por
- * Meta. Sin WhatsApp conectado, LibraryAdapter quita los pasos de WhatsApp.
+ * las de WhatsApp (WHATSAPP_KEYS) también: el texto propuesto está en la
+ * biblioteca y, al crear el flujo, se envía a revisión de Meta con el número
+ * oficial o queda listo con uno no oficial (0.28.0, revisión M1). Sin WhatsApp
+ * conectado, LibraryAdapter quita los pasos de WhatsApp.
  */
 final class FlowLibrary
 {
     /**
-     * Plantillas de WhatsApp que piden los flujos listos. Las de WhatsApp las
-     * aprueba Meta en la cuenta de cada cliente, así que no vienen en la
-     * biblioteca de M08: el flujo las pide por `library_key` y, si el espacio de
-     * trabajo no tiene una, el constructor pide elegir la plantilla aprobada.
+     * Plantillas de WhatsApp que piden los flujos listos, por `library_key`. Todas
+     * tienen su texto en la biblioteca de M08 (prueba en TemplateLibraryTest): al
+     * crear el flujo se instalan y, con el número oficial, se envían a revisión de
+     * Meta; el flujo espera su aprobación y se activa solo (WaitingForMeta).
      */
     public const WHATSAPP_KEYS = [
         'wa_welcome_coupon', 'wa_abandoned_cart_1', 'wa_abandoned_cart_coupon', 'wa_abandoned_checkout',
@@ -32,8 +34,7 @@ final class FlowLibrary
         'wa_lead_reply', 'wa_renewal_reminder',
         // Seguimiento de leads fuera de la ventana de 24 h (opcional: sin ella sale por correo).
         'wa_lead_followup',
-        // Flujos 21 a 35 (rediseño v2 §11.4): el texto propuesto está en la biblioteca de M08 (galería) y se envía
-        // a revisión de Meta desde ahí; el flujo los usa cuando la plantilla está aprobada.
+        // Flujos 21 a 35 (rediseño v2 §11.4).
         'wa_quote_followup_1', 'wa_quote_followup_last', 'wa_appointment_confirm', 'wa_no_show_recovery', 'wa_post_service',
         'wa_periodic_service', 'wa_event_confirmation', 'wa_event_reminder', 'wa_enrollment_info', 'wa_enrollment_deadline',
         'wa_property_interest', 'wa_property_visit', 'wa_lost_lead_revival', 'wa_new_client_welcome', 'wa_services_reactivation',
@@ -274,7 +275,7 @@ final class FlowLibrary
             ->node('wa', 'send_whatsapp', self::send('wa_second_purchase'))
             ->chain('trigger', 'em', 'w1', 'wa');
 
-        return self::flow(9, 'second_purchase', 'Segunda compra', 'Clientes con un pedido que ya superaron el tiempo mediano hasta la segunda compra: recomendación del siguiente producto.',
+        return self::flow(9, 'second_purchase', 'Segunda compra', 'Clientes con un solo pedido que ya llevan sin volver lo normal en tu tienda: recomendación del siguiente producto.',
             ['type' => 'date', 'attribute' => 'second_purchase_due', 'offset_days' => 0, 'hour' => 10],
             ['event' => 'order.paid'], ['mode' => 'once'], $g);
     }

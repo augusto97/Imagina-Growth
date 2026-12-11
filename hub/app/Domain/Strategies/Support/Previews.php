@@ -27,15 +27,25 @@ final class Previews
      */
     public static function flow(StrategyContext $ctx, array $definition, bool $whatsapp): array
     {
-        $definition = LibraryAdapter::forWorkspace($definition, $ctx->id(), $whatsapp, $ctx->hasChannel('email'));
+        // Con solo un WhatsApp no oficial, sus recordatorios de marketing se ven marcados «No sale por Imagina Whats»
+        // (`blocked`), en su lugar, y no forman parte del flujo que se crea (LibraryAdapter).
+        $blocked = $whatsapp && $ctx->waMarketingBlocked();
+        $original = (array) ($definition['graph']['nodes'] ?? []);
+        $definition = LibraryAdapter::forWorkspace($definition, $ctx->id(), $whatsapp, $ctx->hasChannel('email'), ! $blocked);
+        $kept = array_flip(array_map(fn ($n) => (string) ($n['id'] ?? ''), (array) ($definition['graph']['nodes'] ?? [])));
+        $nodes = $blocked
+            ? array_filter($original, fn ($n) => is_array($n) && (isset($kept[(string) ($n['id'] ?? '')]) || LibraryAdapter::isMarketingWhatsapp($n)))
+            : (array) ($definition['graph']['nodes'] ?? []);
         $messages = [];
-        foreach ((array) ($definition['graph']['nodes'] ?? []) as $node) {
+        foreach ($nodes as $node) {
             $type = (string) ($node['type'] ?? '');
             $key = $node['config']['template_key'] ?? null;
             if (count($messages) >= self::MAX_MESSAGES) {
                 break;
             }
-            if ($type === 'send_whatsapp' && is_string($key)) {
+            if ($blocked && is_string($key) && ! isset($kept[(string) ($node['id'] ?? '')])) {
+                $messages[] = self::whatsapp($ctx, $key) + ['blocked' => 'unofficial'];
+            } elseif ($type === 'send_whatsapp' && is_string($key)) {
                 $messages[] = self::whatsapp($ctx, $key);
             } elseif ($type === 'send_email' && is_string($key)) {
                 $messages[] = self::email($ctx, $key);
@@ -65,7 +75,7 @@ final class Previews
         return $out;
     }
 
-    /** @return array<string, mixed> el texto de la plantilla de WhatsApp enlazada (o cuál falta) */
+    /** @return array<string, mixed> el texto de la plantilla de WhatsApp enlazada, el de la biblioteca o cuál falta */
     public static function whatsapp(StrategyContext $ctx, string $key): array
     {
         $status = $ctx->waTemplates()[$key] ?? null;
@@ -79,8 +89,21 @@ final class Previews
             }
         }
 
+        // Sin plantilla enlazada: el texto de la biblioteca con los ejemplos del negocio (0.28.0, revisión M1), que es el
+        // que se envía a Meta al prender la estrategia.
+        $entry = TemplateLibrary::entry($key);
+        if ($entry !== null && $entry['channel'] === 'whatsapp') {
+            $industry = $ctx->workspace->getAttribute('industry');
+            $copy = TemplateLibrary::copy($entry, is_string($industry) ? $industry : null);
+            $library = self::render($ctx, (string) ($copy['text'] ?? ''), self::vars($ctx));
+            if ($library !== '' && ($text === null || str_contains($text, '{{'))) {
+                $text = $library;
+            }
+        }
+
         return [
             'channel' => 'whatsapp', 'template' => $key, 'template_status' => $status,
+            'name' => is_string($entry['name'] ?? null) ? $entry['name'] : null,
             'text' => $text ?? __('strategies.preview.wa_template_needed'),
         ];
     }

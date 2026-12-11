@@ -500,7 +500,7 @@ final class GraphValidator
         if ($issue !== null) {
             $this->add($id, $issue);
         } elseif (TemplateRef::resolve($workspaceId, (string) $channel, $c['template_id'] ?? null, $c['template_key'] ?? TemplateRef::TEAM_ALERT) === null) {
-            $this->add($id, __('Falta la plantilla de avisos al equipo (:key).', ['key' => TemplateRef::TEAM_ALERT]));
+            $this->add($id, __('Falta el correo de aviso al equipo de la biblioteca: vuelve a crear la automatización desde la biblioteca o elige otra plantilla.'));
         }
     }
 

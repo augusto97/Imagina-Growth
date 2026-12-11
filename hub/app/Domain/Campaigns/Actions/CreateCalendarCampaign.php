@@ -6,6 +6,7 @@ namespace App\Domain\Campaigns\Actions;
 
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Support\CalendarChannel;
 use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Verticals\VerticalCatalog;
@@ -24,6 +25,9 @@ use Illuminate\Validation\ValidationException;
  * ya con los textos del momento, su grupo de clientes (o todos los contactos; el consentimiento se revisa al enviar)
  * y programada para el día sugerido a las 10:00 (nunca sale sin que la persona la revise y la apruebe). Idempotente por
  * momento y año: la segunda vez devuelve la misma (`settings.calendar_campaigns`), salvo que se haya cancelado.
+ * El canal sale de `CalendarChannel` (0.28.0, M7): por WhatsApp, la plantilla de WhatsApp de la galería con
+ * `InstallLibraryTemplate` (a revisión de Meta la primera vez); por correo, la de la galería con los textos del momento;
+ * sin canal para enviarla, no crea nada y dice qué conectar.
  */
 final class CreateCalendarCampaign
 {
@@ -78,8 +82,12 @@ final class CreateCalendarCampaign
         if ($existing !== null && $existing->status !== Campaign::CANCELLED) {
             return ['campaign' => $existing, 'created' => false];
         }
+        $choice = CalendarChannel::for((string) $workspace->id);
+        if ($choice['channel'] === null) {
+            throw ValidationException::withMessages(['channel' => CalendarChannel::missingMessage($choice['notice'])]);
+        }
         /** @var array{for: string, template: string, channel: string, segment: string|null, copy: array<string, string>} $suggested */
-        $suggested = $moment['campaign'];
+        $suggested = CalendarChannel::apply($moment['campaign'], $choice);
         $name = mb_substr($moment['name'].' '.$moment['year'], 0, 160);
         $template = $suggested['channel'] === 'email'
             ? TemplateLibrary::install($workspace, $suggested['template'], null, $userId, true, $suggested['copy'], $name.' · '.__('correo'))

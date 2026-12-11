@@ -1,4 +1,4 @@
-import { CalendarHeart, ChevronDown, Lightbulb, Mail, MessageCircle, Smartphone, Users } from 'lucide-react';
+import { CalendarHeart, ChevronDown, Lightbulb, Mail, MessageCircle, PlugZap, Smartphone, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +10,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { useCreateCalendarCampaign } from './api';
+import { campaignAudienceLine, campaignChannelLine } from './channel';
 import type { CalendarMoment } from './types';
 
 const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: Smartphone } as const;
@@ -59,7 +60,7 @@ export function MomentCard({ moment: m, compact = false }: { moment: CalendarMom
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
     const { run, pending, key } = useCreateMomentCampaign();
-    const Icon = CHANNEL_ICON[m.campaign.channel];
+    const Icon = m.campaign.channel === null ? PlugZap : CHANNEL_ICON[m.campaign.channel];
     const range = m.ends !== m.date ? t('campaigns.moments.range', { from: momentDate(m.date, workspace.locale), to: momentDate(m.ends, workspace.locale) }) : momentDate(m.date, workspace.locale, true);
     const soon = m.days_left <= 14;
 
@@ -83,15 +84,12 @@ export function MomentCard({ moment: m, compact = false }: { moment: CalendarMom
                 <div className="igr:flex igr:items-start igr:gap-2">
                     <dt className="igr:sr-only">{t('campaigns.moments.channelLabel')}</dt>
                     <Icon className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
-                    <dd className="igr:min-w-0 igr:text-muted-foreground">
-                        {t(`campaigns.channel.${m.campaign.channel}`)}
-                        {m.campaign.template_name ? ` · ${m.campaign.template_name}` : ''}
-                    </dd>
+                    <dd className="igr:min-w-0 igr:text-muted-foreground">{campaignChannelLine(t, m.campaign)}</dd>
                 </div>
                 <div className="igr:flex igr:items-start igr:gap-2">
                     <dt className="igr:sr-only">{t('campaigns.moments.audienceLabel')}</dt>
                     <Users className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
-                    <dd className="igr:min-w-0 igr:text-muted-foreground">{m.campaign.segment_name ?? t(`campaigns.moments.everyone_${m.campaign.channel}`)}</dd>
+                    <dd className="igr:min-w-0 igr:text-muted-foreground">{campaignAudienceLine(t, m.campaign)}</dd>
                 </div>
             </dl>
             {!compact && m.ideas.length > 0 ? (
@@ -112,6 +110,10 @@ export function MomentCard({ moment: m, compact = false }: { moment: CalendarMom
                 {m.campaign_id ? (
                     <Button asChild size="sm" variant="outline">
                         <Link to={`/w/${workspace.id}/campanas/${m.campaign_id}`}>{t('campaigns.moments.open')}</Link>
+                    </Button>
+                ) : canManage && m.campaign.channel === null ? (
+                    <Button asChild size="sm" variant="outline">
+                        <Link to={`/w/${workspace.id}/conexiones`}>{t('campaigns.calendarWa.connect')}</Link>
                     </Button>
                 ) : canManage ? (
                     <Button size="sm" loading={pending && key === m.key} onClick={() => run(m)}>

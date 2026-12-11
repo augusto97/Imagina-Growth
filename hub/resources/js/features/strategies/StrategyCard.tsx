@@ -1,4 +1,4 @@
-import { ArrowRight, CircleAlert, Lock, TrendingUp } from 'lucide-react';
+import { ArrowRight, CircleAlert, Clock, Lock, TrendingUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -6,7 +6,7 @@ import { IconTile } from '@/components/ui/icon-tile';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
-import { nextFix } from './api';
+import { isOn, nextFix } from './api';
 import { cardAction, statusBadge, strategyStyle } from './presentation';
 import { LazyStrategyShowcase } from './showcase/lazy';
 import type { StrategySummary } from './types';
@@ -41,7 +41,7 @@ export function StrategyCard({ strategy, currency, to, showRecommended = true, c
     const { icon, tone } = strategyStyle(strategy);
     const action = cardAction(strategy);
     const fix = action === 'fix' ? nextFix(strategy) : null;
-    const on = strategy.status === 'active' || strategy.status === 'attention';
+    const on = isOn(strategy.status);
     return (
         <Link
             to={to}
@@ -78,11 +78,15 @@ export function StrategyCard({ strategy, currency, to, showRecommended = true, c
                         <span className="igr:inline-flex igr:items-center igr:gap-1 igr:font-medium igr:text-foreground igr:tabular-nums">
                             {strategy.status === 'attention' ? (
                                 <CircleAlert className="igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
+                            ) : strategy.status === 'waiting' ? (
+                                <Clock className="igr:size-3.5 igr:shrink-0 igr:text-info" aria-hidden />
                             ) : (
                                 <TrendingUp className="igr:size-3.5 igr:shrink-0 igr:text-success" aria-hidden />
                             )}
                             {strategy.status === 'attention' && strategy.problems[0] ? (
                                 <span className="igr:line-clamp-2 igr:font-normal">{strategy.problems[0].message}</span>
+                            ) : strategy.status === 'waiting' ? (
+                                <span className="igr:line-clamp-2 igr:font-normal">{t('strategies.waTemplates.waitingLine')}</span>
                             ) : (
                                 <ResultLine strategy={strategy} currency={currency} />
                             )}

@@ -169,7 +169,7 @@ export function summarize(t: TFunction, node: GraphNode, options: FlowOptions | 
         case 'send_email':
         case 'send_sms': {
             const template = options?.templates.find((tpl) => tpl.id === c.template_id || (tpl.library_key !== null && tpl.library_key === c.template_key));
-            const name = template?.name ?? (typeof c.template_key === 'string' ? c.template_key : null);
+            const name = template?.name ?? (typeof c.template_key === 'string' ? templateKeyName(t, c.template_key) : null);
             // El tipo (marketing, utilidad) lo dice el detalle del paso (describe.ts), no se repite aquí.
             return name ?? t('flows.summary.noTemplate');
         }
@@ -243,6 +243,21 @@ export function eventLabel(t: TFunction, event: string): string {
     return t(`flows.events.${event.replace(/\./g, '_')}`, { defaultValue: event });
 }
 
+/**
+ * «Segunda compra» en palabras con el número real de la tienda (revisión M4): el disparador busca a quien hizo su
+ * primera compra hace (lo normal − el desfase) días, igual que `DateTriggersCommand`. Sin el dato, sin número.
+ */
+export function secondPurchaseText(t: TFunction, offsetDays: number | undefined, hour: string, normal: FlowOptions['second_purchase']): string {
+    if (!normal) return t('flows.triggerText.secondPurchaseUnknown', { hour });
+    const count = Math.max(1, normal.days - (offsetDays ?? 0));
+    return t(normal.measured ? 'flows.triggerText.secondPurchase' : 'flows.triggerText.secondPurchaseEstimate', { count, hour });
+}
+
+/** El nombre legible de un texto de la biblioteca por su clave («Carrito abandonado · recordatorio por WhatsApp»), nunca la clave. */
+export function templateKeyName(t: TFunction, key: string): string {
+    return t(`flows.templateKeys.${key}`, { defaultValue: t('flows.summary.libraryText') });
+}
+
 export function triggerText(t: TFunction, trigger: Trigger, options?: FlowOptions): string {
     switch (trigger.type) {
         case 'event':
@@ -252,6 +267,9 @@ export function triggerText(t: TFunction, trigger: Trigger, options?: FlowOption
             return t(trigger.on === 'exited' ? 'flows.triggerText.segmentExited' : 'flows.triggerText.segmentEntered', { name: segment?.name ?? '…' });
         }
         case 'date':
+            if (trigger.attribute === 'second_purchase_due') {
+                return secondPurchaseText(t, trigger.offset_days, String(trigger.hour).padStart(2, '0'), options?.second_purchase);
+            }
             return trigger.attribute
                 ? t('flows.triggerText.date', { attribute: t(`flows.dateAttributes.${trigger.attribute}`), offset: offsetText(t, trigger.offset_days), hour: String(trigger.hour).padStart(2, '0') })
                 : t('flows.triggerText.pick');

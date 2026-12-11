@@ -9,8 +9,12 @@ use App\Domain\Flows\Library\LibraryAdapter;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\TemplateRef;
+use App\Domain\Flows\Support\WaitingForMeta;
+use App\Domain\Templates\Library\InstallLibraryTemplate;
 use App\Domain\Templates\Library\TemplateLibrary;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
+use Throwable;
 
 /**
  * Crea un flujo de la biblioteca (modulos.md M09: «activar en 1 clic»). Antes
@@ -21,6 +25,11 @@ use App\Support\Tenancy\CurrentWorkspace;
  * en borrador con los pendientes. Con `whatsapp = false` se crea sin los pasos de
  * WhatsApp aunque haya un número conectado (las estrategias lo piden así cuando
  * Meta todavía no aprobó las plantillas y el correo puede hacer el trabajo).
+ *
+ * Los textos de WhatsApp de los pasos también salen de la biblioteca (0.28.0, revisión M1): con un número oficial se
+ * envían a revisión de Meta (InstallLibraryTemplate) y, si se pidió activar, el flujo queda esperando
+ * (`waiting_since`) y se activa solo cuando Meta los aprueba (ActivateWaitingFlows); con un WhatsApp no oficial
+ * (Imagina Whats, Zender) quedan listos al instante y el flujo se activa de una vez.
  */
 final class CreateFlowFromLibrary
 {
@@ -41,10 +50,13 @@ final class CreateFlowFromLibrary
         private readonly PublishFlow $publish,
         private readonly ChangeFlowStatus $status,
         private readonly CurrentWorkspace $current,
+        private readonly InstallLibraryTemplate $installWhatsapp,
     ) {}
 
     /**
-     * @return array{flow: Flow, issues: array<string, list<string>>, activated: bool}
+     * `waiting`: no se activó porque Meta todavía revisa sus textos de WhatsApp; se activa solo cuando los aprueba.
+     *
+     * @return array{flow: Flow, issues: array<string, list<string>>, activated: bool, waiting: bool}
      *
      * @throws InvalidFlow
      */
@@ -61,6 +73,8 @@ final class CreateFlowFromLibrary
             $channel = $node['type'] === 'send_email' ? 'email' : ($node['type'] === 'send_sms' ? 'sms' : ($node['type'] === 'notify_team' ? (string) ($node['config']['channel'] ?? 'email') : null));
             if (is_string($key) && $channel !== null && LibraryAdapter::installable($key) && TemplateRef::resolve($workspace->id, $channel, null, $key) === null) {
                 TemplateLibrary::install($workspace, $key, null, $userId);
+            } elseif (is_string($key) && $node['type'] === 'send_whatsapp') {
+                $this->whatsapp($workspace, $key, $userId);
             }
         }
         $result = $this->save->handle(null, [
@@ -75,7 +89,16 @@ final class CreateFlowFromLibrary
         $flow = $result['flow'];
         $this->excludeSiblings($flow);
         $activated = false;
+        $waiting = false;
         $issues = $result['issues'];
+        if ($activate && $issues !== []) {
+            // Solo falta que Meta apruebe los textos de WhatsApp: queda esperando y se activa solo.
+            $check = WaitingForMeta::check($workspace->id, (array) $definition['graph']);
+            if ($check['pending'] !== [] && $check['blocked'] === []) {
+                $flow->forceFill(['waiting_since' => now(), 'waiting_reason' => null])->save();
+                $waiting = true;
+            }
+        }
         if ($activate && $issues === []) {
             $this->publish->handle($flow, $userId);
             try {
@@ -87,7 +110,25 @@ final class CreateFlowFromLibrary
             }
         }
 
-        return ['flow' => $flow->refresh(), 'issues' => $issues, 'activated' => $activated];
+        return ['flow' => $flow->refresh(), 'issues' => $issues, 'activated' => $activated, 'waiting' => $waiting];
+    }
+
+    /**
+     * El texto de WhatsApp de un paso, de la biblioteca, si el espacio de trabajo no tiene uno listo: con número oficial
+     * se envía a revisión de Meta; con uno no oficial queda listo. Una falla de Meta no impide crear el flujo: el paso
+     * lo sigue pidiendo con el motivo.
+     */
+    private function whatsapp(Workspace $workspace, string $key, ?string $userId): void
+    {
+        $entry = TemplateLibrary::entry($key);
+        if ($entry === null || $entry['channel'] !== 'whatsapp' || TemplateRef::resolve($workspace->id, 'whatsapp', null, $key) !== null) {
+            return;
+        }
+        try {
+            $this->installWhatsapp->handle($workspace, $key, null, $userId);
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /**

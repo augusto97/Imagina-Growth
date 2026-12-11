@@ -362,6 +362,21 @@
             "sendAsap": "Envíala cuanto antes (lo ideal era el {{date}})",
             "heroLate_one": "Falta {{count}} día y ya pasó el día ideal para enviarla: créala y envíala cuanto antes.",
             "heroLate_other": "Faltan {{count}} días y ya pasó el día ideal para enviarla: créala y envíala cuanto antes."
+        },
+        "calendarWa": {
+            "emailTitle": "Estas campañas salen por correo",
+            "email_no_whatsapp": "Conecta tu WhatsApp oficial y las fechas del calendario te proponen la campaña por WhatsApp, donde tus clientes sí leen.",
+            "email_unofficial": "Tu WhatsApp conectado no envía campañas: WhatsApp puede bloquear el número. Con un número oficial, las fechas del calendario salen por WhatsApp.",
+            "email_official_incomplete": "Tu número oficial de WhatsApp no tiene completa la conexión con Meta. Vuelve a conectarlo y las fechas del calendario salen por WhatsApp.",
+            "noneTitle": "Aún no tienes por dónde enviar estas campañas",
+            "none_no_whatsapp": "Conecta WhatsApp o un correo y cada fecha te deja la campaña lista en un clic.",
+            "none_unofficial": "Tu WhatsApp conectado no envía campañas (WhatsApp puede bloquear el número) y no tienes un correo conectado. Conecta un número oficial de WhatsApp o un correo.",
+            "none_official_incomplete": "Tu número oficial de WhatsApp no tiene completa la conexión con Meta y no tienes un correo conectado. Vuelve a conectar el número o conecta un correo.",
+            "connect": "Conectar un canal",
+            "connectWhatsapp": "Conectar WhatsApp",
+            "reconnect": "Volver a conectar WhatsApp",
+            "noChannelLine": "Sin canal para enviarla",
+            "everyone": "Todos tus contactos que aceptaron recibir mensajes"
         }
     }
 }

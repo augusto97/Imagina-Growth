@@ -4,13 +4,16 @@ use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Intelligence\Insights\InsightEngine;
 use App\Domain\Intelligence\Models\Insight;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 /*
  * Calendario comercial por país (rediseño v2 §11.5, modulos.md M10): fechas por año y país, a quién aplica cada momento,
@@ -22,7 +25,16 @@ beforeEach(function () {
     $this->owner = $this->userWith2fa();
     $this->ws = $this->workspaceFor($this->owner, 'Clínica Sonrisa');
     $this->ws->forceFill(['country' => 'CO', 'timezone' => 'America/Bogota', 'vertical' => 'health', 'industry' => 'salud_bienestar'])->save();
+    $this->email = calendarAccount($this, 'email', 'smtp');
 });
+
+function calendarAccount($test, string $channel, string $provider, array $config = []): ChannelAccount
+{
+    return app(CurrentWorkspace::class)->run($test->ws, fn () => ChannelAccount::query()->create([
+        'workspace_id' => $test->ws->id, 'channel' => $channel, 'provider' => $provider, 'display_name' => 'Cuenta '.$provider,
+        'status' => 'active', 'is_default' => true, 'external_id' => (string) random_int(1000, 999999), 'config' => $config,
+    ]));
+}
 
 function calendarDates(int $year, string $country): array
 {
@@ -178,4 +190,57 @@ it('aislamiento y permisos: otro espacio de trabajo no ve el calendario ni crea 
     $this->actingAs($stranger)->getJson("/api/w/{$this->ws->publicId()}/calendar")->assertNotFound();
     $this->actingAs($stranger)->postJson("/api/w/{$this->ws->publicId()}/calendar/dia_madre/campaign")->assertNotFound();
     expect(DB::table('campaigns')->where('workspace_id', $this->ws->id)->count())->toBe(0);
+});
+
+it('con un número oficial de WhatsApp las fechas proponen WhatsApp y la campaña sale con el texto de la galería a revisión de Meta (M7)', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-04-20 09:00:00', 'America/Bogota'));
+    config(['igr-messaging.meta.graph_url' => 'https://graph.test']);
+    Http::fake(['graph.test/*' => fn (HttpRequest $r) => $r->method() === 'POST' && str_contains($r->url(), '/message_templates')
+        ? Http::response(['id' => '9911', 'status' => 'PENDING', 'category' => 'MARKETING'])
+        : Http::response(['data' => []])]);
+    calendarAccount($this, 'whatsapp', 'meta_cloud', ['waba_id' => '2222', 'phone_number_id' => '1111', 'access_token' => 'token-de-prueba']);
+
+    $res = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/calendar?days=120")->assertOk();
+    $mother = collect($res->json('data'))->firstWhere('key', 'dia_madre');
+    expect($res->json('sending'))->toBe(['channel' => 'whatsapp', 'notice' => null])
+        ->and($mother['campaign'])->toMatchArray(['channel' => 'whatsapp', 'template_key' => 'wa_gal_promotion', 'template_name' => 'Galería · promoción (WhatsApp)', 'subject' => null]);
+
+    $created = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/calendar/dia_madre/campaign")->assertCreated();
+    expect($created->json())->toMatchArray(['channel' => 'whatsapp', 'status' => 'draft', 'created' => true]);
+    [$template, $wa] = app(CurrentWorkspace::class)->run($this->ws, function () {
+        $t = Template::query()->findOrFail(Campaign::query()->sole()->template_id);
+
+        return [$t, DB::table('wa_templates')->where('id', $t->wa_template_id)->first()];
+    });
+    expect($template->library_key)->toBe('wa_gal_promotion')->and($wa?->status)->toBe('PENDING')->and($wa?->name)->toBe('igr_gal_promotion');
+    Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'graph.test') && str_contains($r->url(), '/message_templates'));
+});
+
+it('un WhatsApp no oficial no manda campañas: correo si está conectado y, sin canal, lo dice y no crea nada (M7)', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-04-15 03:00:00', 'America/Bogota'));
+    calendarAccount($this, 'whatsapp', 'imagina_whats', ['api_key' => 'clave']);
+    $url = "/api/w/{$this->ws->publicId()}/calendar?days=120";
+    $res = $this->actingAs($this->owner)->getJson($url)->assertOk();
+    expect($res->json('sending'))->toBe(['channel' => 'email', 'notice' => 'unofficial'])
+        ->and(collect($res->json('data'))->firstWhere('key', 'dia_madre')['campaign'])->toMatchArray(['channel' => 'email', 'template_key' => 'gal_promotion']);
+
+    // Sin correo: sin canal, con el motivo; la campaña no se crea y el aviso lleva a Conexiones.
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $this->email->forceFill(['status' => 'disconnected'])->save());
+    $res = $this->actingAs($this->owner)->getJson($url)->assertOk();
+    expect($res->json('sending'))->toBe(['channel' => null, 'notice' => 'unofficial'])
+        ->and(collect($res->json('data'))->firstWhere('key', 'dia_madre')['campaign']['channel'])->toBeNull();
+    $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/calendar/dia_madre/campaign")
+        ->assertUnprocessable()->assertJsonPath('errors.channel.0', fn (string $m) => str_contains($m, 'número oficial de WhatsApp o un correo'));
+    expect(DB::table('campaigns')->where('workspace_id', $this->ws->id)->count())->toBe(0);
+
+    app(InsightEngine::class)->run($this->ws, CarbonImmutable::now(), only: ['commercial_moment']);
+    $insight = app(CurrentWorkspace::class)->run($this->ws, fn () => Insight::query()->where('fingerprint', 'commercial_moment:dia_madre:2026')->sole());
+    expect($insight->title)->toContain('conecta WhatsApp o un correo')
+        ->and($insight->facts['channel'])->toBeNull()
+        ->and($insight->recommended_action)->toMatchArray(['to' => 'conexiones?tarjeta=whatsapp'])
+        ->and($insight->recommended_action)->not->toHaveKey('kind');
+
+    // Sin WhatsApp ni correo: lo mismo, con el motivo de que no hay WhatsApp.
+    app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->where('channel', 'whatsapp')->update(['status' => 'disconnected']));
+    expect($this->actingAs($this->owner)->getJson($url)->json('sending'))->toBe(['channel' => null, 'notice' => 'no_whatsapp']);
 });

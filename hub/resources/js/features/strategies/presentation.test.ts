@@ -59,6 +59,10 @@ describe('presentación de las estrategias', () => {
         expect(cardAction({ status: 'needs_setup' })).toBe('fix');
         expect(cardAction({ status: 'paused' })).toBe('resume');
         expect(cardAction({ status: 'coming_soon' })).toBe('soon');
+        // Esperando que Meta apruebe sus mensajes de WhatsApp: está prendida y se ve, no se prende otra vez.
+        expect(statusBadge('waiting')).toBe('info');
+        expect(statusGroup('waiting')).toBe('on');
+        expect(cardAction({ status: 'waiting' })).toBe('view');
     });
 
     it('el ícono es el de la estrategia y el color el de su objetivo', () => {

@@ -109,8 +109,12 @@ function SuccessView({ result, base, onClose }: { result: ActivateResponse; base
         <div className="igr:space-y-5">
             <div className="igr:flex igr:flex-col igr:items-center igr:text-center">
                 <Illustration name="celebration" className="igr:w-36" />
-                <p className="igr:mt-2 igr:text-section igr:font-semibold igr:text-foreground">{t('strategies.success.title', { name: result.name })}</p>
-                <p className="igr:mt-1 igr:max-w-sm igr:text-support igr:text-muted-foreground">{t('strategies.success.body')}</p>
+                <p className="igr:mt-2 igr:text-section igr:font-semibold igr:text-foreground">
+                    {t(result.status === 'waiting' ? 'strategies.waTemplates.successTitle' : 'strategies.success.title', { name: result.name })}
+                </p>
+                <p className="igr:mt-1 igr:max-w-sm igr:text-support igr:text-muted-foreground">
+                    {t(result.status === 'waiting' ? 'strategies.waTemplates.waitingBody' : 'strategies.success.body')}
+                </p>
             </div>
             <Block title={t('strategies.success.now')}>
                 <ol className="igr:space-y-2">
@@ -170,6 +174,11 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
             {strategy.status === 'attention' && strategy.problems.length > 0 ? (
                 <Callout tone="warning" title={t('strategies.detail.attention')}>
                     {strategy.problems.map((p) => p.message).join(' ')}
+                </Callout>
+            ) : null}
+            {strategy.status === 'waiting' ? (
+                <Callout tone="info" title={t('strategies.waTemplates.waitingTitle')}>
+                    {t('strategies.waTemplates.waitingBody')}
                 </Callout>
             ) : null}
             {/* Lo que pone a funcionar, antes de leer nada (pedido de clientes: «que se vea qué voy a activar»). */}
@@ -367,7 +376,7 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
                                 <div className="igr:min-w-0 igr:flex-1">
                                     <SheetTitle className="igr:leading-6">{strategy.name}</SheetTitle>
                                     <div className="igr:mt-1.5">
-                                        <Badge variant={statusBadge(done ? 'active' : strategy.status)}>{t(`strategies.status.${done ? 'active' : strategy.status}`)}</Badge>
+                                        <Badge variant={statusBadge(done ? done.status : strategy.status)}>{t(`strategies.status.${done ? done.status : strategy.status}`)}</Badge>
                                     </div>
                                 </div>
                             </div>

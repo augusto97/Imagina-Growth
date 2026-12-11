@@ -30,7 +30,7 @@ final class PauseStrategy
 
         return Cache::lock('ws:'.$workspace->id.':strategy:'.$key, 60)->block(15, function () use ($workspace, $definition, $userId): array {
             $ctx = StrategyContext::for($workspace);
-            if (! in_array($this->catalog->evaluate($definition, $ctx)['status'], ['active', 'attention'], true)) {
+            if (! in_array($this->catalog->evaluate($definition, $ctx)['status'], StrategyCatalog::ON, true)) {
                 return ['paused' => false, 'detail' => $this->catalog->detail($workspace, $definition->key) ?? []];
             }
             $settings = [];

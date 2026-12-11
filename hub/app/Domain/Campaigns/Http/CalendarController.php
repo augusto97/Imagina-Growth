@@ -6,6 +6,7 @@ namespace App\Domain\Campaigns\Http;
 
 use App\Domain\Campaigns\Actions\CreateCalendarCampaign;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Support\CalendarChannel;
 use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Verticals\VerticalCatalog;
@@ -22,7 +23,9 @@ use Illuminate\Support\Facades\Gate;
  * Calendario comercial del espacio de trabajo (rediseño v2 §11.5): los próximos momentos de su país que aplican a su
  * tipo de negocio y vertical, cada uno con la campaña sugerida (plantilla de la galería, canal, grupo de clientes,
  * cuándo enviarla y desde cuándo se avisa) y, si ya la creó, su ID. `POST calendar/{clave}/campaign` la deja lista en
- * borrador (CreateCalendarCampaign, idempotente).
+ * borrador (CreateCalendarCampaign, idempotente). El canal lo decide `CalendarChannel` (0.28.0, M7): WhatsApp con un
+ * número oficial, correo si no y solo si está conectado, o ninguno (`sending.channel` null) con el motivo en
+ * `sending.notice` para que la pantalla diga qué conectar.
  */
 final class CalendarController
 {
@@ -41,14 +44,17 @@ final class CalendarController
         $created = (array) ($ws->setting('calendar_campaigns') ?? []);
         $campaigns = Campaign::query()->whereIn('id', array_values(array_filter($created, 'is_string')))->get(['id', 'status'])->keyBy('id');
         $segments = Segment::query()->whereNotNull('system_key')->pluck('name', 'system_key');
+        $sending = CalendarChannel::for((string) $ws->id);
 
         return response()->json([
             'country' => $country,
             'business_type' => $profile['business_type'],
             'vertical' => $profile['vertical'],
-            'data' => array_map(function (array $m) use ($today, $created, $campaigns, $segments): array {
+            'sending' => $sending,
+            'data' => array_map(function (array $m) use ($today, $created, $campaigns, $segments, $sending): array {
                 $id = $created[$m['key'].':'.$m['year']] ?? null;
                 $campaign = is_string($id) ? $campaigns->get($id) : null;
+                $m['campaign'] = CalendarChannel::apply($m['campaign'], $sending);
                 $entry = TemplateLibrary::entry($m['campaign']['template']);
 
                 return [
@@ -64,10 +70,10 @@ final class CalendarController
                     'overridden' => $m['overridden'],
                     'campaign' => [
                         'for' => $m['campaign']['for'],
-                        'channel' => $m['campaign']['channel'],
+                        'channel' => $sending['channel'] === null ? null : $m['campaign']['channel'],
                         'template_key' => $m['campaign']['template'],
                         'template_name' => $entry['name'] ?? null,
-                        'subject' => $m['campaign']['copy']['subject'] ?? null,
+                        'subject' => $m['campaign']['channel'] === 'email' ? ($m['campaign']['copy']['subject'] ?? null) : null,
                         'segment_key' => $m['campaign']['segment'],
                         'segment_name' => $m['campaign']['segment'] !== null ? ($segments[$m['campaign']['segment']] ?? null) : null,
                     ],

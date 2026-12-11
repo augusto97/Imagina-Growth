@@ -955,6 +955,470 @@
       }
     },
     {
+      "key": "wa_welcome_coupon",
+      "name": "Bienvenida · cupón por WhatsApp",
+      "flow": 1,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 1, al suscribirse: el cupón de bienvenida por WhatsApp.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_welcome_coupon",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Ir a la tienda",
+            "tracked": true,
+            "value": "{{ tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, gracias por unirte a {{ tienda.nombre }}. Tu cupón de bienvenida es {{ cupon.codigo }} y te da {{ cupon.descuento | default: 'un descuento' }} en tu primera compra."
+        }
+      }
+    },
+    {
+      "key": "wa_abandoned_cart_1",
+      "name": "Carrito abandonado · recordatorio por WhatsApp",
+      "flow": 2,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 2, a la hora: recordatorio del carrito con el enlace para terminar la compra.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_abandoned_cart_1",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Terminar compra",
+            "tracked": true,
+            "value": "{{ carrito.url_restaurar }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, dejaste productos en tu carrito de {{ tienda.nombre }}. Los guardamos para ti: termina tu compra con el botón de abajo. ¿Te ayudamos con algo?"
+        }
+      }
+    },
+    {
+      "key": "wa_abandoned_cart_coupon",
+      "name": "Carrito abandonado · cupón por WhatsApp",
+      "flow": 2,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 2, al día siguiente: el carrito con un cupón que vence pronto.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_abandoned_cart_coupon",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Usar mi cupón",
+            "tracked": true,
+            "value": "{{ carrito.url_restaurar }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, tu carrito de {{ tienda.nombre }} sigue esperando y ahora tiene {{ cupon.descuento | default: 'un descuento' }} con el cupón {{ cupon.codigo }}. El cupón vence pronto."
+        }
+      }
+    },
+    {
+      "key": "wa_abandoned_checkout",
+      "name": "Pago sin terminar · recordatorio por WhatsApp",
+      "flow": 3,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 3, a la hora: quien llegó al pago y no terminó.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_abandoned_checkout",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Retomar compra",
+            "tracked": true,
+            "value": "{{ carrito.url_restaurar }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, vimos que no terminaste tu compra en {{ tienda.nombre }}. ¿Tuviste algún problema con el pago? Respóndenos y te ayudamos, o retómala con el botón de abajo."
+        }
+      }
+    },
+    {
+      "key": "wa_payment_pending_1",
+      "name": "Pago pendiente · recordatorio por WhatsApp",
+      "flow": 5,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Flujo 5, a las 2 h: el pedido espera el pago (utilidad: estado del pedido).",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_payment_pending_1",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Pagar pedido",
+            "tracked": true,
+            "value": "{{ pedido.url_pago | default: tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, tu pedido #{{ pedido.numero }} de {{ tienda.nombre }} está esperando el pago. Puedes pagarlo con el botón de abajo o escribirnos si necesitas otro medio de pago."
+        }
+      }
+    },
+    {
+      "key": "wa_payment_pending_2",
+      "name": "Pago pendiente · último aviso por WhatsApp",
+      "flow": 5,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Flujo 5, al día siguiente: el pedido se libera si no llega el pago (utilidad).",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_payment_pending_2",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Pagar pedido",
+            "tracked": true,
+            "value": "{{ pedido.url_pago | default: tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, tu pedido #{{ pedido.numero }} de {{ tienda.nombre }} sigue reservado, pero se libera pronto si no recibimos el pago. Puedes completarlo con el botón de abajo."
+        }
+      }
+    },
+    {
+      "key": "wa_cod_confirm",
+      "name": "Contraentrega · confirmar el pedido",
+      "flow": 6,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Flujo 6, al instante: confirmar un pedido contraentrega antes de despacharlo (utilidad).",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_cod_confirm",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Sí, confirmo",
+            "payload": "cod_confirm"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Cancelar pedido",
+            "payload": "cod_cancel"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, recibimos tu pedido #{{ pedido.numero }} de {{ tienda.nombre }} con pago contra entrega. ¿Nos confirmas para despacharlo?"
+        }
+      }
+    },
+    {
+      "key": "wa_second_purchase",
+      "name": "Segunda compra · recomendación por WhatsApp",
+      "flow": 9,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 9: invita a la segunda compra con lo que combina.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_second_purchase",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Ver recomendados",
+            "tracked": true,
+            "value": "{{ tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, ¿cómo te fue con tu compra en {{ tienda.nombre }}? Tenemos productos que combinan con lo que llevaste y queremos mostrártelos."
+        }
+      }
+    },
+    {
+      "key": "wa_replenishment",
+      "name": "Reposición · ya se te está acabando",
+      "flow": 10,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 10: cuando el producto debería estar por acabarse.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_replenishment",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Pedir de nuevo",
+            "tracked": true,
+            "value": "{{ producto.url | default: tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, ya debe estar por acabarse {{ producto.nombre | default: 'tu producto' }}. Pídelo de nuevo en un minuto y te lo enviamos."
+        }
+      }
+    },
+    {
+      "key": "wa_winback_coupon",
+      "name": "Recuperar clientes · cupón por WhatsApp",
+      "flow": 11,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 11: quien dejó de comprar, con un cupón para volver.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_winback_coupon",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Ir a la tienda",
+            "tracked": true,
+            "value": "{{ tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, te extrañamos en {{ tienda.nombre }}. Vuelve con {{ cupon.descuento | default: 'un descuento' }} usando el cupón {{ cupon.codigo }} en tu próxima compra."
+        }
+      }
+    },
+    {
+      "key": "wa_vip_welcome",
+      "name": "Cliente VIP · bienvenida por WhatsApp",
+      "flow": 12,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 12: al subir a VIP.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_vip_welcome",
+        "footer": "Responde BAJA si no quieres recibir más mensajes."
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, ahora eres cliente VIP de {{ tienda.nombre }}. Desde hoy tienes beneficios especiales en tus compras; responde a este mensaje si quieres conocerlos."
+        }
+      }
+    },
+    {
+      "key": "wa_birthday",
+      "name": "Cumpleaños · regalo por WhatsApp",
+      "flow": 13,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 13: el día del cumpleaños, con un cupón de regalo.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_birthday",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Usar mi regalo",
+            "tracked": true,
+            "value": "{{ tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, ¡feliz cumpleaños! En {{ tienda.nombre }} te regalamos el cupón {{ cupon.codigo }} para que lo celebres con nosotros."
+        }
+      }
+    },
+    {
+      "key": "wa_points_expiring",
+      "name": "Puntos por vencer · aviso por WhatsApp",
+      "flow": 15,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 15: los puntos vencen pronto.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_points_expiring",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Usar mis puntos",
+            "tracked": true,
+            "value": "{{ tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, tienes {{ contacto.puntos }} puntos en {{ tienda.nombre }} que vencen pronto. Úsalos en tu próxima compra antes de que se pierdan."
+        }
+      }
+    },
+    {
+      "key": "wa_referral_invite",
+      "name": "Referidos · invitación por WhatsApp",
+      "flow": 16,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 16: invitar a referir a un amigo con el enlace personal.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_referral_invite",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Mi enlace",
+            "tracked": true,
+            "value": "{{ enlaces.referido | default: tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, invita a tus amigos a {{ tienda.nombre }}: ellos reciben un descuento en su primera compra y tú ganas un premio. Comparte tu enlace personal con el botón de abajo."
+        }
+      }
+    },
+    {
+      "key": "wa_lead_reply",
+      "name": "Lead de servicios · respuesta inmediata por WhatsApp",
+      "flow": 18,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Flujo 18, al instante: confirma que llegó la solicitud (utilidad: respuesta a lo que pidió).",
+      "verticals": [
+        "professional",
+        "health",
+        "education",
+        "real_estate",
+        "hospitality",
+        "automotive",
+        "b2b",
+        "other"
+      ],
+      "whatsapp": {
+        "name": "igr_lead_reply"
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, gracias por escribirnos a {{ tienda.nombre }}. Recibimos tu solicitud de {{ lead.servicio | default: 'información' }} y te respondemos en breve por aquí."
+        }
+      }
+    },
+    {
+      "key": "wa_lead_followup",
+      "name": "Lead de servicios · seguimiento por WhatsApp",
+      "flow": 18,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 18, fuera de la ventana de 24 h: el seguimiento del lead (sin ella sale por correo).",
+      "verticals": [
+        "professional",
+        "health",
+        "education",
+        "real_estate",
+        "hospitality",
+        "automotive",
+        "b2b",
+        "other"
+      ],
+      "whatsapp": {
+        "name": "igr_lead_followup",
+        "footer": "Responde BAJA si no quieres recibir más mensajes."
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, te escribimos de {{ tienda.nombre }} para saber si todavía te interesa {{ lead.servicio | default: 'lo que nos preguntaste' }}. ¿Te ayudamos con algo más?"
+        }
+      }
+    },
+    {
+      "key": "wa_renewal_reminder",
+      "name": "Renovación · recordatorio por WhatsApp",
+      "flow": 20,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Flujo 20, antes del vencimiento: recordar la renovación del servicio contratado (utilidad).",
+      "verticals": [
+        "professional",
+        "health",
+        "education",
+        "real_estate",
+        "hospitality",
+        "automotive",
+        "b2b",
+        "other"
+      ],
+      "whatsapp": {
+        "name": "igr_renewal_reminder"
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, tu {{ lead.servicio | default: 'servicio' }} con {{ tienda.nombre }} está por vencer. ¿Quieres renovarlo? Respóndenos por aquí y lo dejamos listo."
+        }
+      }
+    },
+    {
       "key": "wa_quote_followup_1",
       "name": "Cotización · ¿pudiste revisarla?",
       "flow": 22,

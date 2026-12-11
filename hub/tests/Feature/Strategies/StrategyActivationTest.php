@@ -93,11 +93,14 @@ it('activa, pausa y reanuda con su flujo de la biblioteca sin duplicarlo', funct
         ->and($this->inWs(fn () => WorkspaceStrategy::query()->where('strategy_key', $key)->first())->refList('flows'))->toBe([$flows[0]->id]);
 })->with('estrategias de flujos');
 
-it('con WhatsApp sin plantillas aprobadas activa solo por correo; con ellas, con WhatsApp', function () {
+it('con WhatsApp oficial sin la conexión completa con Meta y con correo, activa solo por correo; con los textos aprobados, con WhatsApp', function () {
     $this->channel('whatsapp');
     $detail = $this->actingAs($this->owner)->getJson($this->strategies('/abandoned_cart'))->assertOk()->json();
+    // Los textos están en la biblioteca, pero el número no puede enviarlos a Meta: mientras tanto, por correo.
     $templates = collect($detail['requirements'])->firstWhere('key', 'wa_templates');
-    expect($templates['met'])->toBeFalse()->and($templates['required'])->toBeFalse()->and($detail['status'])->toBe('available');
+    expect($templates['met'])->toBeFalse()->and($templates['required'])->toBeFalse()
+        ->and($templates['hint'])->toContain('salen por correo')->toContain('Carrito abandonado · recordatorio por WhatsApp')
+        ->and($detail['status'])->toBe('available');
 
     strategyActivate($this, 'abandoned_cart');
     $graph = $this->inWs(fn () => FlowVersion::query()->whereKey(Flow::query()->where('template_key', 'abandoned_cart')->value('current_version_id'))->value('graph'));
@@ -109,14 +112,23 @@ it('con WhatsApp sin plantillas aprobadas activa solo por correo; con ellas, con
     expect(collect($graph['nodes'])->pluck('type')->all())->toContain('send_whatsapp');
 });
 
-it('solo con WhatsApp y sin la plantilla aprobada pide configurarla en lugar de activar', function () {
+it('solo con WhatsApp oficial sin la conexión completa con Meta, dice por qué y no crea nada', function () {
     DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->delete();
     $this->channel('whatsapp');
     $res = strategyActivate($this, 'abandoned_cart', [], 422);
     expect($res['error'])->toBe('needs_setup')
-        ->and(collect($res['requirements'])->pluck('key')->all())->toContain('wa_templates')
         ->and($res['to'])->toBe('canales/plantillas-whatsapp')
         ->and($this->inWs(fn () => Flow::query()->count()))->toBe(0);
+});
+
+it('un texto que Meta rechazó no tiene arreglo automático: sin correo, pide corregirlo con su nombre legible', function () {
+    DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->delete();
+    $this->channel('whatsapp');
+    $this->waTemplate('wa_abandoned_cart_1', 'REJECTED');
+    $res = strategyActivate($this, 'abandoned_cart', [], 422);
+    $requirement = collect($res['requirements'])->firstWhere('key', 'wa_templates');
+    expect($requirement)->not->toBeNull()
+        ->and($requirement['hint'] ?? json_encode($requirement))->toContain('Carrito abandonado · recordatorio por WhatsApp')->not->toContain('wa_abandoned_cart_1');
 });
 
 it('solo con WhatsApp y sus plantillas aprobadas prende los carritos abandonados sin pedir el correo (0.23.2)', function () {
