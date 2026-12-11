@@ -14,6 +14,7 @@ const t = i18n.getFixedT('es-CO');
 function summary(patch: Partial<SummaryData> = {}): SummaryData {
     return {
         business_type: 'store',
+        conversations: null,
         sales: { totals: { revenue: 143_435_100, orders: 273 }, compare: { revenue: 178_900_000, orders: 354 } },
         series: [],
         generated: { total: 1_764_900, orders: 3, store_total: 143_435_100, store_orders: 273, share_pct: 1.2, previous: { total: 0, orders: 0, share_pct: 0 }, change_pct: null },

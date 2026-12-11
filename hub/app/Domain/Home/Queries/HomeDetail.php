@@ -31,11 +31,13 @@ final class HomeDetail
 
     public const CHAT_METRICS = ['waiting', 'chats', 'attended', 'resolved_alone'];
 
-    public const SALES_METRICS = ['conversation_sales', 'ai_sales', 'team_sales', 'lead_sales', 'generated'];
+    /** Desde la 0.29.0 (R2) también cada parte de «Tu dinero del mes»: automatizaciones, campañas y lo demás. */
+    public const SALES_METRICS = ['conversation_sales', 'ai_sales', 'team_sales', 'lead_sales', 'generated', 'flow_sales', 'campaign_sales', 'other_sales'];
 
     public const PERIODS = ['month', 'today', 'away'];
 
-    private const SALES_SCOPE = ['conversation_sales' => 'conversations', 'ai_sales' => 'ai', 'team_sales' => 'team', 'lead_sales' => 'leads', 'generated' => 'generated'];
+    private const SALES_SCOPE = ['conversation_sales' => 'conversations', 'ai_sales' => 'ai', 'team_sales' => 'team', 'lead_sales' => 'leads', 'generated' => 'generated',
+        'flow_sales' => 'flows', 'campaign_sales' => 'campaigns', 'other_sales' => 'other'];
 
     public function __construct(private readonly MoneyGenerated $money, private readonly AgentPerformance $performance) {}
 

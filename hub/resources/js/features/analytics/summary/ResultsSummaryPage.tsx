@@ -28,6 +28,7 @@ import { makeFormatters, type Formatters } from '../format';
 import { useAnalyticsParams } from '../params';
 import { resultsAudience, visibleDashboards } from '../results';
 import { useConclusion, useLabels } from '../dashboards/shared';
+import { ConversationsSummary } from './ConversationsSummary';
 import { leadSourceName, servicesDrop, servicesNarrative, storeNarrative } from './narrative';
 
 /*
@@ -44,7 +45,7 @@ export function ResultsSummaryPage() {
     const section = SECTIONS.find((s) => s.key === 'results');
     // Sin la web conectada (o fuera del plan), toda la sección espera lo mismo: se explica en lugar de mostrar ceros.
     const lock = section ? sectionLock(section, navContext(workspace)) : null;
-    const { params, update, search } = useAnalyticsParams(workspace.timezone);
+    const { params, update, search } = useAnalyticsParams(workspace.timezone, workspace.id);
     const summary = useSummary(workspace.id, `from=${params.from}&to=${params.to}&compare=${params.compare}`, canView && lock === null);
     const services = useServicesResults(workspace.id, { from: params.from, to: params.to }, canView && lock === null && audience.services);
     const base = `/w/${workspace.id}`;
@@ -112,6 +113,7 @@ export function ResultsSummaryPage() {
                 <SummarySkeleton />
             ) : (
                 <div className={cn('igr:space-y-6 igr:transition-opacity', summary.isFetching && summary.isPlaceholderData && 'igr:opacity-60')} aria-busy={summary.isFetching}>
+                    {summary.data.data.conversations ? <ConversationsSummary data={summary.data.data.conversations} fmt={fmt} base={base} compare={params.compare} /> : null}
                     {audience.store || !showServices ? <StoreSummary data={summary.data.data} granularity={summary.data.period.granularity} fmt={fmt} base={base} compare={params.compare} /> : null}
                     {showServices && services.data ? <ServicesSummary results={services.data} fmt={fmt} base={base} standalone={!audience.store} /> : null}
                     {services.isError && showServices ? <ErrorState error={services.error} onRetry={() => void services.refetch()} /> : null}

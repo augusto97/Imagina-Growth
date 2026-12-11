@@ -19,6 +19,9 @@ use App\Domain\Workspaces\Models\Workspace;
  * `MoneyGenerated` (cada venta una sola vez) y el desglose por estrategia de `StrategyResults`, igual que el Inicio,
  * pero con el periodo de los tableros. No usa los filtros de sitio, canal, dispositivo ni ciudad: el dinero generado
  * no se puede partir así sin contar dos veces. Un negocio sin tienda lee además `GET services/results`.
+ *
+ * Desde la 0.29.0 (R1) va primero `conversations`, las ventas desde conversaciones del periodo con su embudo y la nota
+ * promedio de los chats (`ConversationResults`, con `MoneyGenerated::fromConversations`).
  */
 final class SummaryDashboard extends Dashboard
 {
@@ -28,6 +31,7 @@ final class SummaryDashboard extends Dashboard
         private readonly MetricQueryRunner $runner,
         private readonly MoneyGenerated $money,
         private readonly StrategyCatalog $catalog,
+        private readonly ConversationResults $conversations,
     ) {}
 
     public function handle(Workspace $workspace, Period $period, Filters $filters): array
@@ -45,6 +49,7 @@ final class SummaryDashboard extends Dashboard
 
         return [
             'business_type' => $ctx->businessType(),
+            'conversations' => $this->conversations->handle($workspace, $period),
             'sales' => ['totals' => $kpis['totals'], 'compare' => $kpis['compare_totals']],
             'series' => $series['rows'],
             'generated' => [

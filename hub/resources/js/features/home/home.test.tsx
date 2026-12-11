@@ -8,7 +8,7 @@ import type { Workspace } from '@/api/types';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { agentNeedRows, awayHasNews, conversationsMode, firstWeekOpen, funnelSteps, salesSplit, savedTime } from './api';
+import { agentNeedRows, awayHasNews, compactMoney, conversationsMode, firstWeekOpen, funnelSteps, mobileStrip, salesSplit, savedTime, visibleToday } from './api';
 import { HomePage } from './HomePage';
 import type { Home, HomeConversations } from './types';
 
@@ -104,6 +104,18 @@ const home = (patch: Partial<Home> = {}): Home => ({
         previous: { total: '0.00', orders: 0, share_pct: 0, from: '2026-11-01', to: '2026-11-30' },
         change_pct: null,
         breakdown: [],
+        parts: {
+            chats: {
+                revenue: '1500000.00',
+                orders: 6,
+                ai: { revenue: '900000.00', orders: 4 },
+                team: { revenue: '450000.00', orders: 1 },
+                leads: { revenue: '150000.00', orders: 1 },
+            },
+            flows: { revenue: '400000.00', orders: 2 },
+            campaigns: { revenue: '0.00', orders: 0 },
+            other: { revenue: '100000.00', orders: 1 },
+        },
         low: false,
     },
     potential: null,
@@ -225,6 +237,53 @@ describe('lógica del Inicio de conversaciones', () => {
     });
 });
 
+describe('el Inicio en el celular (0.29.0, R5)', () => {
+    it('la franja dice lo vendido por los chats, cuántos esperan y abre el que más espera', () => {
+        const conv = conversations();
+        expect(mobileStrip(conv, true)).toEqual({ sold: '1500000.00', waiting: 4, next: conv.waiting.top[0] });
+        // Sin permiso de la bandeja no hay «Atender»; sin ventas, nada de «$0».
+        expect(mobileStrip(conv, false).next).toBeNull();
+        const quiet = conversations({ waiting: { count: 0, oldest_since: null, top: [] }, sales: { ...conv.sales, total: '0.00', orders: 0 } });
+        expect(mobileStrip(quiet, true)).toEqual({ sold: null, waiting: 0, next: null });
+        expect(compactMoney('2190000.00', 'COP', 'es-CO')).toBe('$2,19\u00a0M');
+        expect(compactMoney(850000, 'COP', 'es-CO')).toMatch(/^\$850/);
+    });
+
+    it('los que esperan se dicen una vez: «Para hoy» y «Mientras no estabas» no los repiten', () => {
+        const reply = { kind: 'reply_conversations', key: 'reply', group: 'conversations', title: 'Responde 4 chats', why: '', action: 'Responder', to: 'bandeja', priority: 85, strategy: null } as const;
+        expect(visibleToday([reply], true)).toEqual([]);
+        expect(visibleToday([reply], false)).toEqual([reply]);
+        const away = { from: 'x', attended: 0, resolved_alone: 0, sales: { total: '0', orders: 0 }, waiting: 2, new_chats: 0 };
+        expect(awayHasNews(away, false)).toBe(false);
+        expect(awayHasNews(away)).toBe(true);
+    });
+
+    it('arriba va la franja en lugar del saludo, con «Atender» al chat que más espera', async () => {
+        server(home());
+        render(wrap(<HomePage />));
+
+        const strip = await screen.findByRole('region', { name: /, Ana$/ });
+        expect(strip).toHaveTextContent(/\$1,5\s?M.*vendidos por chats este mes · 4 esperan/);
+        expect(within(strip).getByRole('link', { name: 'Atender el chat de Laura Pérez, el que más espera' })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_1');
+        // El saludo y sus dos botones quedan para el escritorio.
+        const header = screen.getAllByRole('heading', { level: 1 }).find((h) => !strip.contains(h));
+        expect(header?.closest('header')).toHaveClass('igr:max-lg:hidden');
+        // «Mientras no estabas» ya no dice cuántos esperan: lo dice el bloque de conversaciones.
+        const away = screen.getByRole('heading', { name: /^Mientras no estabas/ }).closest('section');
+        expect(away).not.toHaveTextContent('espera a una persona');
+        // El conteo del bloque de conversaciones queda en el escritorio; en el celular lo dice la franja.
+        expect(screen.getByText('chats esperan a una persona').closest('p')).toHaveClass('igr:max-lg:hidden');
+    });
+
+    it('sin nada hoy, una frase en lugar de ceros sueltos', async () => {
+        server(home({ conversations: conversations({ today: { attended: 0, resolved_alone: 0, replies: 0 } }) }));
+        render(wrap(<HomePage />));
+
+        expect(await screen.findByText(/Hoy la IA todavía no atendió chats/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Ver los chats que atendió la IA hoy/ })).toBeNull();
+    });
+});
+
 describe('el Inicio (enfoque v3 §4)', () => {
     it('pone primero lo que frena ventas y las conversaciones, con «Atender» y las ventas desde conversaciones', async () => {
         server(home());
@@ -234,12 +293,14 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect(screen.getByRole('alert')).toHaveTextContent('Meta rechazó 2 plantillas de WhatsApp');
         expect(screen.getByRole('heading', { name: /^Mientras no estabas/ })).toBeInTheDocument();
 
-        // El orden: conversaciones, lo que necesita el agente, las ventas desde chats y después el dinero generado.
+        // El orden: conversaciones, «Tu dinero del mes», tus chats y después «Para hoy».
         const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
         const at = (name: string) => headings.indexOf(name);
         expect(at('Tus conversaciones hoy')).toBeGreaterThan(-1);
-        expect(at('Tus conversaciones hoy')).toBeLessThan(at('Ventas desde conversaciones este mes'));
-        expect(at('Ventas desde conversaciones este mes')).toBeLessThan(at('Para hoy'));
+        expect(at('Tus conversaciones hoy')).toBeLessThan(at('Tus chats este mes'));
+        expect(at('Tus chats este mes')).toBeLessThan(at('Para hoy'));
+        const eyebrow = screen.getByText('Tu dinero del mes');
+        expect(eyebrow.compareDocumentPosition(screen.getByRole('heading', { name: 'Tus chats este mes' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(headings).toContain('Tu agente necesita');
         expect(headings).toContain('La primera semana de tu agente');
 
@@ -249,10 +310,20 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect(screen.getByText(/^Chat de la web/)).toBeTruthy();
         expect(screen.getByText('Te la pasó la IA')).toBeInTheDocument();
 
-        // Ventas desde conversaciones con la IA frente al equipo y el tiempo ahorrado con su supuesto.
-        expect(screen.getByRole('heading', { name: 'Ventas desde conversaciones este mes' })).toBeInTheDocument();
-        // El porcentaje con el formato de la app y la comparación con el mismo tramo del mes anterior (0.26.1).
-        expect(screen.getByText(/La cerró la IA · 60%/)).toBeInTheDocument();
+        // «Tu dinero del mes» en sus partes (0.29.0, R2): los chats con la IA y el equipo debajo, las automatizaciones y
+        // lo demás; sin campañas que vendieran, no aparecen. Cada cifra abre sus ventas.
+        expect(screen.getAllByText('Desde tus chats').length).toBeGreaterThan(0);
+        expect(screen.getAllByRole('button', { name: /\$\s?1\.500\.000.*Ver las ventas desde conversaciones/ }).length).toBeGreaterThan(0);
+        expect(screen.getAllByRole('button', { name: /\$\s?900\.000.*Ver las ventas que cerró la IA/ }).length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Automatizaciones').length).toBeGreaterThan(0);
+        expect(screen.queryByText('Campañas')).toBeNull();
+        expect(screen.getByRole('button', { name: /\$\s?2\.000\.000.*Ver todo el dinero generado este mes/ })).toBeInTheDocument();
+
+        // «Tus chats este mes» no repite el dinero: cuántas ventas, la comparación con el mismo tramo del mes anterior
+        // (0.26.1) y el tiempo ahorrado con su supuesto.
+        expect(screen.getByRole('heading', { name: 'Tus chats este mes' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /6 ventas desde tus chats/ })).toBeInTheDocument();
+        expect(screen.getByText(/el 25% de tus ventas del mes/)).toBeInTheDocument();
         expect(screen.getByText(/50% vs\. 1–10 nov\./)).toBeInTheDocument();
         expect(screen.getByText('4 h 30 min')).toBeInTheDocument();
         expect(screen.getByText(/135 respuestas de la IA este mes, a 2 min cada una/)).toBeInTheDocument();
@@ -304,7 +375,7 @@ describe('el Inicio (enfoque v3 §4)', () => {
 
         await screen.findByRole('heading', { name: 'Tus conversaciones hoy' });
         expect(screen.queryByRole('button', { name: /Ver los chats que atendió la IA hoy/ })).toBeNull();
-        expect(screen.getByRole('button', { name: /Ver las ventas que cerró la IA/ })).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: /Ver las ventas que cerró la IA/ }).length).toBeGreaterThan(0);
         expect(screen.queryByRole('link', { name: /Atender/ })).toBeNull();
         expect(screen.queryByRole('heading', { name: 'Tu agente necesita' })).toBeNull();
     });

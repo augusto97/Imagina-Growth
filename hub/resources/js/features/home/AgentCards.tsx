@@ -31,7 +31,7 @@ import type { AgentNeeds, FirstWeek, HomeAlert, HomeAway } from './types';
  */
 
 /** «Mientras no estabas»: lo que pasó desde tu visita anterior, cada cifra abre sus chats o sus ventas. */
-export function AwayCard({ away, currency }: { away: HomeAway; currency: string }) {
+export function AwayCard({ away, currency, withWaiting = true }: { away: HomeAway; currency: string; withWaiting?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const num = (n: number) => formatNumber(n, workspace.locale);
@@ -65,7 +65,8 @@ export function AwayCard({ away, currency }: { away: HomeAway; currency: string 
         },
         {
             key: 'waiting',
-            show: away.waiting > 0,
+            // Con el bloque de conversaciones a la vista, los que esperan ya salen allí con «Atender» (R5).
+            show: withWaiting && away.waiting > 0,
             value: (
                 <Figure metric="waiting" period="away" label={t('home.detail.open.waiting')} className="igr:font-semibold igr:text-warning">
                     {num(away.waiting)}

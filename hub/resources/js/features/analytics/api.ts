@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import type { CostFields, CostMeta } from './cost';
+import type { ConversationResults } from './summary/conversations';
 
 /* Tipos y consultas de Analítica (M05). Rutas en hub/routes/api/analytics.php. */
 
@@ -317,6 +318,8 @@ export interface SummaryStrategyRow {
 
 export interface SummaryData {
     business_type: 'store' | 'services' | 'both';
+    /** Ventas desde conversaciones del periodo (0.29.0, R1); null sin la bandeja en el plan. */
+    conversations: ConversationResults | null;
     sales: { totals: Record<string, number>; compare: Record<string, number> | null };
     series: { date: string; revenue: number; orders: number }[];
     generated: {

@@ -7,14 +7,35 @@
         },
         "subtitle": "{{workspace}} · {{month}}",
         "openResults": "Ver resultados",
+        "strip": {
+            "sold": "vendidos por chats este mes",
+            "waiting_one": "{{count}} espera",
+            "waiting_other": "{{count}} esperan",
+            "waitingLong_one": "{{count}} chat espera a una persona",
+            "waitingLong_other": "{{count}} chats esperan a una persona",
+            "nobodyWaiting": "nadie espera",
+            "allClear": "Todo al día: nadie espera a una persona.",
+            "attend": "Atender",
+            "attendWho": "Atender el chat de {{name}}, el que más espera",
+            "openInbox": "Ver chats"
+        },
         "money": {
-            "eyebrow": "Dinero generado este mes",
-            "help": "Ventas (o valor ganado, si no tienes tienda) que llegaron gracias a la plataforma: un mensaje, una automatización, una campaña, un formulario o un referido. Cada venta cuenta una sola vez.",
+            "eyebrow": "Tu dinero del mes",
+            "help": "Ventas (o valor ganado, si no tienes tienda) que llegaron gracias a la plataforma: un chat que atendió la IA o tu equipo, una automatización, una campaña, un formulario o un referido. Cada venta cuenta una sola vez y es la misma cifra de Resultados con «Este mes».",
             "helpLabel": "Cómo se calcula el dinero generado",
             "vs": "vs. {{period}}",
-            "byStrategy": "De dónde salió",
-            "more_one": "Y {{count}} fuente más.",
-            "more_other": "Y {{count}} fuentes más.",
+            "byPart": "De dónde salió",
+            "parts": {
+                "chats": "Desde tus chats",
+                "flows": "Automatizaciones",
+                "campaigns": "Campañas",
+                "other": "Lo demás",
+                "sub": {
+                    "ai": "La IA",
+                    "team": "Tu equipo",
+                    "leads": "Clientes ganados"
+                }
+            },
             "share": "Es el {{pct}} de tus {{total}} en ventas de este mes.",
             "shareServices": "Es el {{pct}} de los {{total}} que ganaste este mes.",
             "details": "Ver el detalle"
@@ -155,7 +176,9 @@
             "leadsToday_one": "contacto nuevo hoy",
             "leadsToday_other": "contactos nuevos hoy",
             "appointmentsToday_one": "cita hoy",
-            "appointmentsToday_other": "citas hoy"
+            "appointmentsToday_other": "citas hoy",
+            "quietToday": "Hoy la IA todavía no atendió chats: aquí verás lo que atienda y lo que resuelva sola.",
+            "quietTodayServices": "Hoy todavía no hay chats atendidos, contactos ni citas nuevas: aquí los verás."
         },
         "channels": {
             "whatsapp": "WhatsApp",
@@ -178,19 +201,16 @@
             }
         },
         "sales": {
-            "title": "Ventas desde conversaciones este mes",
+            "title": "Tus chats este mes",
             "howLabel": "Cómo contamos las ventas desde conversaciones",
             "how": "Cómo lo contamos: una venta cuenta si la persona escribió por WhatsApp, Messenger o Instagram y compró en los {{days}} días siguientes, o si cerró como cliente ganado un contacto que llegó por un chat. Si la cerró la IA, es de la IA; si respondió tu equipo, de tu equipo. Cada venta cuenta una sola vez.",
-            "summary_one": "{{count}} venta · el {{pct}} de tus {{total}} en ventas del mes.",
-            "summary_other": "{{count}} ventas · el {{pct}} de tus {{total}} en ventas del mes.",
-            "summaryServices_one": "{{count}} cierre · el {{pct}} de los {{total}} que ganaste este mes.",
-            "summaryServices_other": "{{count}} cierres · el {{pct}} de los {{total}} que ganaste este mes.",
+            "ordersCount_one": "{{orders}} venta desde tus chats",
+            "ordersCount_other": "{{orders}} ventas desde tus chats",
+            "closesCount_one": "{{orders}} cierre desde tus chats",
+            "closesCount_other": "{{orders}} cierres desde tus chats",
+            "share": "· el {{pct}} de tus ventas del mes.",
+            "shareServices": "· el {{pct}} de lo que ganaste este mes.",
             "none": "Todavía no hay ventas desde conversaciones este mes. Aquí verás cada una, con quién la cerró.",
-            "by": {
-                "ai": "La cerró la IA",
-                "team": "La cerró tu equipo",
-                "leads": "Clientes ganados por chat"
-            },
             "byAgent": "Por agente",
             "mainAgent": "{{name}} (principal)",
             "mainWord": "Principal",
@@ -301,7 +321,11 @@
                 "funnel_chats": "Ver los chats del mes",
                 "funnel_attended": "Ver los chats que atendió la IA este mes",
                 "funnel_resolved_alone": "Ver los chats que la IA resolvió sola este mes",
-                "funnel_bought": "Ver las ventas desde conversaciones"
+                "funnel_bought": "Ver las ventas desde conversaciones",
+                "generated": "Ver todo el dinero generado este mes",
+                "flow_sales": "Ver las ventas de tus automatizaciones",
+                "campaign_sales": "Ver las ventas de tus campañas",
+                "other_sales": "Ver lo demás que generó la plataforma"
             },
             "title": {
                 "waiting": "Chats que esperan a una persona",
@@ -312,7 +336,10 @@
                 "ai_sales": "Ventas que cerró la IA",
                 "team_sales": "Ventas que cerró tu equipo",
                 "lead_sales": "Clientes ganados por chat",
-                "generated": "Dinero generado"
+                "generated": "Dinero generado",
+                "flow_sales": "Ventas de tus automatizaciones",
+                "campaign_sales": "Ventas de tus campañas",
+                "other_sales": "Lo demás que generó la plataforma"
             },
             "period": {
                 "month": "Este mes",

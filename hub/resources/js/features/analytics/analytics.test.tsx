@@ -7,7 +7,7 @@ import { slugFromPath, DASHBOARD_PATHS } from './paths';
 import { StatTile } from './components/StatTile';
 import { csvFilename, toCsv } from './csv';
 import { delta, makeFormatters } from './format';
-import { apiQuery, CHANNELS, COMPARE_MODES, DEVICES, presetRange, RANGE_PRESETS, readParams } from './params';
+import { apiQuery, CHANNELS, COMPARE_MODES, DEFAULT_RANGE, DEVICES, presetRange, RANGE_PRESETS, readParams, saveRange, savedRange } from './params';
 
 type Tree = { [key: string]: string | Tree };
 
@@ -82,8 +82,25 @@ describe('Analítica: rango de fechas en la zona del negocio', () => {
         const p = readParams(new URLSearchParams('range=custom&from=2026-01-01&to=2026-01-31&compare=year&channel=paid_meta&device=watch'), 'America/Bogota', now);
         expect(p).toMatchObject({ range: 'custom', from: '2026-01-01', to: '2026-01-31', compare: 'year', channel: 'paid_meta', device: '' });
         expect(apiQuery(p)).toBe('from=2026-01-01&to=2026-01-31&compare=year&channel=paid_meta');
-        // Un rango personalizado inválido vuelve a los últimos 30 días.
-        expect(readParams(new URLSearchParams('range=custom&from=2026-02-01&to=2026-01-01'), 'America/Bogota', now).range).toBe('30d');
+        // Un rango personalizado inválido vuelve al periodo por defecto: «Este mes».
+        expect(readParams(new URLSearchParams('range=custom&from=2026-02-01&to=2026-01-01'), 'America/Bogota', now).range).toBe('month');
+    });
+
+    it('sin periodo en la URL abre en «Este mes» o en el último que eligió la persona', () => {
+        expect(DEFAULT_RANGE).toBe('month');
+        expect(readParams(new URLSearchParams(''), 'America/Bogota', now)).toMatchObject({ range: 'month', from: '2026-11-01', to: '2026-11-17' });
+        expect(readParams(new URLSearchParams(''), 'America/Bogota', now, '90d').range).toBe('90d');
+        // La URL siempre gana.
+        expect(readParams(new URLSearchParams('range=7d'), 'America/Bogota', now, '90d').range).toBe('7d');
+
+        window.localStorage.clear();
+        expect(savedRange('ws_a')).toBeNull();
+        saveRange('ws_a', '12m');
+        saveRange('ws_a', 'custom');
+        expect(savedRange('ws_a')).toBe('12m');
+        expect(savedRange('ws_b')).toBeNull();
+        window.localStorage.setItem('igr:results:range:ws_b', 'hack');
+        expect(savedRange('ws_b')).toBeNull();
     });
 });
 

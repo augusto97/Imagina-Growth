@@ -82,6 +82,29 @@ it('cuenta cada pedido una sola vez, en el primer módulo que lo explica', funct
     expect((float) app(MoneyGenerated::class)->forWorkspace($this->w->a, $prevFrom, $prevTo)['total'])->toBe(100000.0);
 });
 
+it('parte el mismo dinero generado en chats, automatizaciones, campañas y lo demás (0.29.0, R2)', function () {
+    [$from, $to] = MoneyGenerated::month($this->w->a);
+    $money = app(MoneyGenerated::class);
+    $p = $money->parts($this->w->a, $from, $to);
+    $revenue = array_map(fn (array $x) => (float) $x['revenue'], $p['parts']);
+
+    expect(array_keys($p['parts']))->toBe(MoneyGenerated::PARTS)
+        ->and((float) $p['total'])->toBe(570000.0)
+        ->and($p['orders'])->toBe(8)
+        ->and($revenue)->toBe(['ai' => 70000.0, 'team' => 30000.0, 'leads' => 0.0, 'flows' => 200000.0, 'campaigns' => 50000.0, 'other' => 220000.0])
+        ->and(array_sum($revenue))->toBe((float) $money->forWorkspace($this->w->a, $from, $to)['total'])
+        ->and($revenue['ai'] + $revenue['team'] + $revenue['leads'])->toBe((float) $money->fromConversations($this->w->a, $from, $to)['total']);
+
+    // La lista de cada parte (la hoja de detalle del Inicio) suma su parte.
+    foreach (['flows', 'campaigns', 'other'] as $scope) {
+        $list = $money->listSales($this->w->a, $from, $to, $scope, 100);
+        expect(array_sum(array_map(fn ($r) => (float) $r['amount'], $list['rows'])))->toBe($revenue[$scope]);
+    }
+    expect(MoneyGenerated::partOf(null, null))->toBeNull()
+        ->and(MoneyGenerated::partOf('flows', 'ai'))->toBe('ai')
+        ->and(MoneyGenerated::partOf('quotes', null))->toBe('other');
+});
+
 it('reparte el mismo dinero generado por el canal por el que llegó cada venta', function () {
     [$from, $to] = MoneyGenerated::month($this->w->a);
     $money = app(MoneyGenerated::class);

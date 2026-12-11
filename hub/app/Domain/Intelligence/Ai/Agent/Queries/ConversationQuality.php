@@ -66,6 +66,19 @@ final class ConversationQuality
     }
 
     /**
+     * La nota promedio de los chats calificados en un periodo (0.29.0, R1: el bloque de ventas desde conversaciones de
+     * Resultados), con la misma cuenta de «Desempeño». `to` excluido.
+     *
+     * @return array{scored: int, average: float|null}
+     */
+    public function average(string $workspaceId, CarbonInterface $from, CarbonInterface $to): array
+    {
+        $cur = self::totals(ConversationScore::query()->where('workspace_id', $workspaceId)->where('scored_at', '>=', $from)->where('scored_at', '<', $to));
+
+        return ['scored' => $cur['n'], 'average' => $cur['average']];
+    }
+
+    /**
      * Los temas de los últimos 7 días frente a los 7 anteriores (o de la semana que empieza en `$weekStart`): chats, cuánto
      * resolvió la IA, la nota promedio, las ventas y el cambio. Los más conversados primero.
      *
