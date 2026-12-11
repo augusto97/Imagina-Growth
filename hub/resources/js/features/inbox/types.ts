@@ -529,7 +529,7 @@ export interface PanelLead {
     can_open: boolean;
 }
 
-export type SendType = 'text' | 'template' | 'product' | 'products' | 'cart_link' | 'payment_link' | 'pending_payment' | 'coupon' | 'media';
+export type SendType = 'text' | 'template' | 'product' | 'products' | 'cart_link' | 'payment_link' | 'pending_payment' | 'coupon' | 'media' | 'location';
 
 export interface SendBody {
     type: SendType;
@@ -553,6 +553,8 @@ export interface SendBody {
     keep_ai?: boolean;
     /** «Responder a este mensaje» (0.27.0): el `msg_…` que se cita. */
     reply_to?: string;
+    /** `location` (0.32.0): la ubicación del local de una respuesta rápida. */
+    location?: QuickReplyPlace;
 }
 
 export interface SendResult {
@@ -566,11 +568,37 @@ export interface SendResult {
     message?: string;
 }
 
+/** La ubicación del local de una respuesta rápida (0.32.0, C6). */
+export interface QuickReplyPlace {
+    lat: number;
+    lng: number;
+    name?: string | null;
+    address?: string | null;
+}
+
 export interface QuickReply {
     id: string;
     shortcut: string;
     title: string;
+    /** Puede llevar `{{ contacto.nombre }}` y los demás datos de `meta.variables` (0.32.0). */
     body: string;
+    attachment?: { name: string; kind: InboxUpload['kind']; size: number } | null;
+    location?: QuickReplyPlace | null;
+}
+
+/** Lo que devuelve «usar» una respuesta rápida en un chat (0.32.0): el texto con los datos de esa persona. */
+export interface QuickReplyUse {
+    text: string;
+    upload: InboxUpload | null;
+    /** El archivo no se mandó: el canal no manda ese tipo (`channel`) o ya no está (`missing`). */
+    attachment_blocked: 'channel' | 'missing' | null;
+    /** Solo si el canal manda ubicaciones; si no, ya va como texto con el enlace de mapas. */
+    location: QuickReplyPlace | null;
+}
+
+export interface QuickRepliesMeta {
+    variables: string[];
+    max_bytes: number;
 }
 
 export interface InboxProduct {

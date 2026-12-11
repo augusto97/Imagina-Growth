@@ -502,7 +502,7 @@
             "save": "Guardar el reparto",
             "saved": "Ajustes guardados",
             "quickReplies": "Respuestas rápidas",
-            "quickRepliesHelp": "Lo que respondes todos los días, guardado una vez: en el chat, toca el rayo o escribe / y el atajo.",
+            "quickRepliesHelp": "Lo que respondes todos los días, guardado una vez: con el nombre de cada cliente, el PDF del catálogo o el QR de pago y la ubicación del local. En el chat, toca el rayo o escribe / y el atajo.",
             "shortcut": "Atajo",
             "replyTitle": "Título",
             "replyBody": "Texto",
@@ -1107,6 +1107,48 @@
             "cancelled": "Se canceló el mensaje programado",
             "remove": "Quitar el recordatorio",
             "removed": "Se quitó el recordatorio"
+        },
+        "quickReplies": {
+            "variables": "Datos de la persona",
+            "vars": {
+                "contacto_nombre": "Nombre",
+                "contacto_apellido": "Apellido",
+                "contacto_nombre_completo": "Nombre completo",
+                "contacto_ciudad": "Ciudad",
+                "contacto_pedidos": "Pedidos",
+                "contacto_puntos": "Puntos",
+                "contacto_nivel": "Nivel",
+                "tienda_nombre": "Tu negocio",
+                "tienda_url": "Tu web",
+                "tienda_direccion": "Tu dirección",
+                "tienda_whatsapp_url": "Tu WhatsApp"
+            },
+            "preview": "Así lo ve Laura",
+            "file": "Archivo",
+            "addFile": "Agregar un archivo",
+            "changeFile": "Cambiar el archivo",
+            "removeFile": "Quitar el archivo",
+            "fileHelp": "Una imagen (JPG, PNG o WebP), un PDF, un video MP4 o un audio, hasta 16 MB. Sale con la respuesta en los canales que mandan ese tipo de archivo.",
+            "place": "Agregar la ubicación del local",
+            "placeLink": "Enlace de Google Maps o coordenadas",
+            "placeLinkHelp": "Abre tu local en Google Maps en el computador y copia el enlace de la barra (o escribe «5.0689, -75.5174»). Los enlaces cortos de «Compartir» no traen el punto.",
+            "placeFound": "Punto: {{latitude}}, {{longitude}}",
+            "placeInvalid": "No encontramos el punto en ese enlace. Copia el de la barra del navegador o escribe las coordenadas.",
+            "placeName": "Nombre del lugar",
+            "placeAddress": "Dirección",
+            "placeHelp": "Por WhatsApp oficial sale como ubicación en el mapa; en los demás canales, como texto con el enlace de Google Maps.",
+            "placePending": "Ubicación del local: sale después del mensaje",
+            "removePlace": "Quitar la ubicación",
+            "edit": "Editar /{{shortcut}}",
+            "editing": "Editar respuesta rápida",
+            "editingNamed": "Editando /{{shortcut}}",
+            "saveChanges": "Guardar cambios",
+            "cancel": "Cancelar",
+            "saved": "Respuesta rápida guardada",
+            "blocked": {
+                "channel": "Este canal no manda ese tipo de archivo: el texto quedó listo sin el archivo.",
+                "missing": "El archivo de esta respuesta ya no está. Vuelve a subirlo en Ajustes de la bandeja."
+            }
         }
     }
 }

@@ -88,8 +88,12 @@ saber dónde quedó cada cosa.
   persona que pidió algo, su etapa y quién la atiende) y Agenda [agenda] (citas, horarios, recordatorios y la página
   para que reserven solos).
 - Conversaciones (la primera del menú): bandeja [inbox] para WhatsApp, Messenger e Instagram con tu equipo, y el agente con IA [agent] que
-  responde por ti con los datos reales del negocio y pasa a una persona cuando hace falta. Su estudio tiene nueve
-  secciones: Resumen, Desempeño, Por revisar, Lo que sabe, Cómo atiende, Cómo aprende, Pruébalo, Historial y Revisión. En «Lo que sabe»
+  responde por ti con los datos reales del negocio y pasa a una persona cuando hace falta. Su estudio tiene siete
+  secciones: Resumen (con «General» y «Desempeño»), Por revisar (con «Sus respuestas» para corregir y enseñarle), Lo
+  que sabe, Cómo atiende, Agentes, Cómo aprende y Pruébalo (con los casos de prueba y el «Historial»). Arriba, «Hoy»
+  dice cuántos chats atendió la IA hoy, cuántos esperan a una persona y cuánto vendió hoy, y cada cifra abre esos
+  chats en la bandeja; la primera vez (sin prenderlo nunca o sin nada en lo que sabe) muestra qué hace el agente. En
+  «General» cada cifra se compara con los días anteriores del mismo largo y abre sus chats. En «Lo que sabe»
   está la ficha del negocio (lo esencial, con precios «desde», que lee en cada respuesta), la biblioteca (preguntas y
   respuestas, textos, PDF, Word y páginas de tu web, que busca solo cuando hace falta) y las preguntas que no supo
   responder, para completarlas. Busca en la biblioteca por palabras y por significado (entiende lo que el cliente dice
@@ -146,6 +150,14 @@ saber dónde quedó cada cosa.
   sugiere o se quedó sin servicio, el cliente recibe la bienvenida en tu horario («Te respondemos en unos 30 minutos»)
   o la ausencia fuera de él y en festivos («te respondemos mañana a las 8:00 a. m.»). Nunca sale si la IA ya responde,
   ni dos veces en 12 horas en el mismo chat, y no cuenta como respuesta: el chat sigue esperando a una persona.
+  También en los ajustes de la bandeja [inbox], «Respuestas rápidas»: lo que respondes todos los días, guardado una
+  vez. El texto puede llevar datos de la persona con un toque («Hola {{ contacto.nombre }}»: nombre, ciudad, pedidos,
+  puntos, nivel, y los de tu negocio), con una vista previa; en el chat sale con los datos de esa persona, nunca con su
+  correo ni su teléfono. Puede llevar un archivo (el PDF del catálogo, el QR de Nequi; hasta 16 MB), que queda listo
+  para enviar en los canales que mandan ese tipo de archivo (si no, el texto queda listo y te avisa), y la ubicación
+  del local (pega el enlace de Google Maps de la barra del navegador o las coordenadas): por WhatsApp oficial llega
+  como ubicación en el mapa; en los demás canales, como texto con el enlace. En el chat se usan con el rayo o
+  escribiendo / y el atajo.
   En «Desempeño» [agent_quality] cada chat atendido tiene una nota de 1 a 5 con su motivo, quién lo resolvió (la IA
   sola, tu equipo o nadie) y su tema: la nota promedio, cuánto resolvió la IA, las notas bajas, lo vendido desde
   chats, «Qué cambió esta semana» y los temas de los que te hablan con su tendencia. Cada cifra abre sus chats en la

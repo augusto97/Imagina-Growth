@@ -52,7 +52,7 @@ import { agentKeys, useAgentReview, useAgentSettings, useAgentTurn, useReviewTur
 import { KnowledgeTab } from './KnowledgeTab';
 import { LearningSection, RulesPanel } from './Learning';
 import { HistorySection } from './History';
-import { QualitySection } from './Quality';
+import { AgentIntro, SummarySection, TodayOrIntro, TodayStrip } from './Summary';
 import { KnowledgeHealth, ReviewKnowledgeButton, ReviewSection, useReviewCounts } from './Review';
 import { aiUnavailableNotice } from './aiUnavailable';
 import { TestCasesPart } from './TestCases';
@@ -67,7 +67,6 @@ import {
     KNOW_PARTS,
     reasonKey,
     REVIEW_PARTS,
-    type ReviewCounts,
     reviewTotal,
     SALE_CHOICES,
     saleChoice,
@@ -81,6 +80,7 @@ import {
     studioParams,
     studioPart,
     studioSection,
+    studioTarget,
     TEST_PARTS,
     VIEWER_SECTIONS,
 } from './logic';
@@ -91,7 +91,7 @@ import { useProcedures } from './proceduresApi';
 import { PublishBar } from './Publish';
 import { ReviewerSection } from './Reviewer';
 import { SectionsEditor } from './Sections';
-import { FollowUpSection, Overview, PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioNav } from './Studio';
+import { FollowUpSection, PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioNav } from './Studio';
 import { type AgentSettings, type AgentSettingsResponse, type AiFailure, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { AgentPart, AgentSaveBar, AgentSelector, SharedNotice, useAgentEditor } from './AgentParts';
@@ -100,12 +100,13 @@ import { type AgentLookup, agentLabel, MAIN_AGENT, partScope, ROUTE_AGENT, sandb
 import { useAgents } from './agentsApi';
 
 /**
- * El estudio del agente con IA (0.10.0, ordenado en 0.14.0; inteligencia.md §6.7 a §6.11, modulos.md M11): arriba su
- * identidad y si está atendiendo; a la izquierda siete secciones: el resumen, «Por revisar» (todo lo que espera tu
- * respuesta en una sola bandeja), «Lo que sabe» (ficha y biblioteca, reglas, instrucciones), «Cómo atiende»
- * (personalidad, horario, avisos y traspasos, habilidades, seguimiento), «Cómo aprende», la prueba en vivo y la revisión
- * con «Corregir y enseñar». Los cambios de los ajustes se guardan juntos con la barra de abajo, en cualquier sección.
- * Quien no administra la bandeja ve el resumen y la revisión.
+ * El estudio del agente con IA (0.10.0, ordenado en 0.14.0 y en 0.32.0; inteligencia.md §6.7 a §6.11, modulos.md M11):
+ * arriba su identidad, si está atendiendo y «Lo de hoy» (la primera vez, qué hace); a la izquierda siete secciones: el
+ * resumen (con su desempeño), «Por revisar» (todo lo que espera tu respuesta y la revisión de sus respuestas con
+ * «Corregir y enseñar»), «Lo que sabe» (ficha y biblioteca, reglas, instrucciones), «Cómo atiende» (personalidad,
+ * horario, avisos y traspasos, habilidades, seguimiento), los agentes, «Cómo aprende» y la prueba en vivo (con los casos
+ * y el historial). Los cambios de los ajustes se guardan juntos con la barra de abajo, en cualquier sección. Quien no
+ * administra la bandeja ve lo de hoy, el resumen y la revisión de las respuestas.
  */
 export function AgentPage() {
     const { t } = useTranslation();
@@ -123,9 +124,11 @@ export function AgentPage() {
         if (agent) next.set('agente', agent);
         return next;
     };
+    // Los errores marcados y los chats que pasó abren «Por revisar» → «Sus respuestas» con ese filtro (0.32.0).
     const go = (next: StudioSection, sub?: string) => {
-        if (next === 'revision' && (sub === 'flagged' || sub === 'handoff')) setReviewFilter(sub);
-        setParams(keepAgent(studioParams(next, next === 'revision' ? null : sub)));
+        const target = studioTarget(next, sub);
+        if (target.filter) setReviewFilter(target.filter);
+        setParams(keepAgent(target.params));
         window.scrollTo({ top: 0 });
     };
     // «Probar este procedimiento»: «Pruébalo» con la situación del procedimiento (`?procedimiento=`).
@@ -180,21 +183,24 @@ export function AgentPage() {
                     <div className="igr:grid igr:items-start igr:gap-6 igr:lg:grid-cols-[230px_minmax(0,1fr)]">
                         <StudioNav sections={allowed} value={section} onChange={(next) => go(next)} />
                         <div className="igr:min-w-0">
-                            {section === 'resumen' ? <OverviewFor onGo={go} /> : null}
-                            {section === 'calidad' ? <QualitySection onGo={go} /> : null}
-                            {section === 'revision' ? <ReviewTab key={reviewFilter} initialFilter={reviewFilter} /> : null}
+                            {section === 'resumen' ? (
+                                <>
+                                    <TodayStrip className="igr:mb-5" />
+                                    <SummarySection params={params} onGo={go} />
+                                </>
+                            ) : null}
+                            {section === 'revisar' ? (
+                                <>
+                                    <SectionHeader section="revisar" />
+                                    <ReviewTab key={reviewFilter} initialFilter={reviewFilter} />
+                                </>
+                            ) : null}
                         </div>
                     </div>
                 </>
             ) : null}
         </>
     );
-}
-
-/** El resumen con su periodo. */
-function OverviewFor({ onGo, review }: { onGo: (s: StudioSection, sub?: string) => void; review?: ReviewCounts | null }) {
-    const [days, setDays] = useState<7 | 30 | 90>(30);
-    return <Overview days={days} onDays={setDays} onGo={onGo} review={review} />;
 }
 
 /** Para quien no administra la bandeja: el estado del agente en una línea. */
@@ -345,15 +351,8 @@ function SettingsStudio({
                                     {s.default_mode === 'assist' ? t('agent.attention.summary.assist') : attentionSummary(t, attention)}
                                 </p>
                             ) : null}
-                            <p className="igr:mt-3 igr:text-body igr:text-muted-foreground">{t(store ? 'agent.page.what' : 'agent.page.whatServices')}</p>
-                            <ul className="igr:mt-3 igr:space-y-1.5 igr:text-support">
-                                {(['answers', store ? 'sells' : 'books', 'handoff'] as const).map((k) => (
-                                    <li key={k} className="igr:flex igr:gap-2">
-                                        <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" aria-hidden />
-                                        <span>{t(`agent.page.does.${k}`)}</span>
-                                    </li>
-                                ))}
-                            </ul>
+                            {/* La primera vez, qué hace el agente; después, lo de hoy (0.32.0, C5). */}
+                            <TodayOrIntro intro={<AgentIntro store={store} />} />
                             <p className="igr:mt-4 igr:flex igr:items-start igr:gap-2 igr:text-support igr:text-muted-foreground">
                                 <MessagesSquare className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
                                 {(data.channels ?? []).length > 0
@@ -424,10 +423,17 @@ function SettingsStudio({
                         </div>
                     ) : null}
                     {hasAgents && (scope === 'shared' || section === 'revisar' || section === 'aprendizaje') ? <SharedNotice className="igr:mb-4" /> : null}
-                    {section === 'resumen' ? <OverviewFor onGo={onSection} review={review} /> : null}
-                    {section === 'calidad' ? <QualitySection onGo={onSection} /> : null}
+                    {section === 'resumen' ? <SummarySection params={params} onGo={onSection} review={review} /> : null}
                     {section === 'agentes' ? <AgentsSection lookup={lookup} onConfigure={(key) => onAgent(key, 'atiende')} /> : null}
-                    {section === 'revisar' ? <ReviewSection s={s} part={studioPart(params, REVIEW_PARTS)} onPart={(p) => onSection('revisar', p === 'todo' ? undefined : p)} onGo={onSection} /> : null}
+                    {section === 'revisar' ? (
+                        <ReviewSection
+                            s={s}
+                            part={studioPart(params, REVIEW_PARTS)}
+                            onPart={(p) => onSection('revisar', p === 'todo' ? undefined : p)}
+                            onGo={onSection}
+                            responses={<ReviewTab key={reviewFilter} initialFilter={reviewFilter} />}
+                        />
+                    ) : null}
                     {section === 'conocimiento' ? (
                         <>
                             <SectionHeader section="conocimiento">
@@ -651,16 +657,9 @@ function SettingsStudio({
                                         agentKey={agentKey}
                                     />
                                 </div>
-                            ) : (
-                                <TestCasesPart />
-                            )}
-                        </>
-                    ) : null}
-                    {section === 'versiones' ? <HistorySection onGo={onSection} /> : null}
-                    {section === 'revision' ? (
-                        <>
-                            <SectionHeader section="revision" />
-                            <ReviewTab key={reviewFilter} initialFilter={reviewFilter} />
+                            ) : null}
+                            {testPart === 'casos' ? <TestCasesPart /> : null}
+                            {testPart === 'versiones' ? <HistorySection onGo={onSection} /> : null}
                         </>
                     ) : null}
                 </div>

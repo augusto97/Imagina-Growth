@@ -52,3 +52,9 @@ Route::get('inbox/quick-replies', [QuickReplyController::class, 'index']);
 Route::post('inbox/quick-replies', [QuickReplyController::class, 'store']);
 Route::put('inbox/quick-replies/{reply}', [QuickReplyController::class, 'update'])->where('reply', 'qr_[0-9A-Z]{26}');
 Route::delete('inbox/quick-replies/{reply}', [QuickReplyController::class, 'destroy'])->where('reply', 'qr_[0-9A-Z]{26}');
+// Respuestas rápidas completas (0.32.0, C6): el archivo de la respuesta y usarla en un chat (con los datos de su contacto).
+Route::post('inbox/quick-replies/{reply}/file', [QuickReplyController::class, 'attach'])->where('reply', 'qr_[0-9A-Z]{26}')->middleware('throttle:30,1');
+Route::delete('inbox/quick-replies/{reply}/file', [QuickReplyController::class, 'detach'])->where('reply', 'qr_[0-9A-Z]{26}');
+Route::get('inbox/quick-replies/{reply}/file', [QuickReplyController::class, 'file'])->where('reply', 'qr_[0-9A-Z]{26}');
+Route::post('inbox/conversations/{conversation}/quick-replies/{reply}/use', [QuickReplyController::class, 'use'])
+    ->where(['conversation' => 'cnv_[0-9A-Z]{26}', 'reply' => 'qr_[0-9A-Z]{26}'])->middleware('throttle:120,1');

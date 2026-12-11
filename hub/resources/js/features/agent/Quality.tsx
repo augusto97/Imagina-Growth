@@ -10,7 +10,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
-import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatGrid } from '@/components/ui/stat-card';
 import { Switch } from '@/components/ui/switch';
@@ -32,7 +31,7 @@ import { type ChatScore, type QualityTopic, type TestCaseInput, distributionRows
 import { useDraftTestFromChat, useExperience, useMergeTopic, useQuality, useQualitySettings, useQualityTrends, useResolveExperience } from './qualityApi';
 import { ApprovalFigures } from './Reviewer';
 import { ScoreBadge } from './ScoreBadge';
-import { SectionHeader, StudioCard } from './Studio';
+import { StudioCard } from './Studio';
 import { TestCaseDialog } from './TestCases';
 
 /*
@@ -84,11 +83,13 @@ function ByAgentTable({ rows, onPick }: { rows: AgentPerformanceRow[]; onPick: (
     );
 }
 
-/** La sección «Desempeño» del estudio. */
-export function QualitySection({ onGo }: { onGo: (section: StudioSection, part?: string) => void }) {
+/**
+ * «Desempeño»: desde la 0.32.0, una parte del resumen (antes una sección aparte), con el periodo del resumen (`days`;
+ * sin él, 30 días).
+ */
+export function QualitySection({ onGo, days = 30 }: { onGo: (section: StudioSection, part?: string) => void; days?: 7 | 30 | 90 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const [days, setDays] = useState<7 | 30 | 90>(30);
     // Varios agentes (0.23.0): «Todos / Principal / …» filtra todo; sin agentes no se ve.
     const agentsList = useAgents(workspace.id, 'published');
     const agentOptions = (agentsList.data?.agents ?? []).filter((a) => !a.is_new);
@@ -98,26 +99,22 @@ export function QualitySection({ onGo }: { onGo: (section: StudioSection, part?:
     const scored = quality.data?.overview.scored ?? 0;
     const trends = useQualityTrends(workspace.id, scored > 0);
     const settings = useQualitySettings(workspace.id);
-    const periods = ([7, 30, 90] as const).map((d) => ({ value: String(d) as '7' | '30' | '90', label: t('agent.quality.days', { count: d }) }));
 
     return (
         <>
-            <SectionHeader section="calidad">
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                    {agentOptions.length > 0 ? (
-                        <Select aria-label={t('agent.agents.quality.filter')} className="igr:h-8 igr:w-auto igr:min-w-40" value={agent} onChange={(e) => setAgent(e.target.value)}>
-                            <option value="all">{t('agent.agents.quality.all')}</option>
-                            <option value={MAIN_AGENT}>{t('agent.agents.main')}</option>
-                            {agentOptions.map((a) => (
-                                <option key={a.key} value={a.key}>
-                                    {agentLabel(a)}
-                                </option>
-                            ))}
-                        </Select>
-                    ) : null}
-                    <SegmentedControl label={t('agent.quality.period')} value={String(days) as '7' | '30' | '90'} options={periods} onChange={(v) => setDays(Number(v) as 7 | 30 | 90)} size="sm" />
+            {agentOptions.length > 0 ? (
+                <div className="igr:mb-4 igr:flex igr:justify-end">
+                    <Select aria-label={t('agent.agents.quality.filter')} className="igr:h-8 igr:w-auto igr:min-w-40" value={agent} onChange={(e) => setAgent(e.target.value)}>
+                        <option value="all">{t('agent.agents.quality.all')}</option>
+                        <option value={MAIN_AGENT}>{t('agent.agents.main')}</option>
+                        {agentOptions.map((a) => (
+                            <option key={a.key} value={a.key}>
+                                {agentLabel(a)}
+                            </option>
+                        ))}
+                    </Select>
                 </div>
-            </SectionHeader>
+            ) : null}
             {quality.isError ? <ErrorState error={quality.error} onRetry={() => void quality.refetch()} /> : null}
             {quality.isPending ? (
                 <div className="igr:space-y-4">
@@ -492,7 +489,7 @@ export function ExperiencePart({ onGo }: { onGo?: (section: StudioSection, part?
                 description={t('agent.experience.emptyBody')}
                 secondary={
                     onGo ? (
-                        <Button type="button" variant="outline" onClick={() => onGo('calidad')}>
+                        <Button type="button" variant="outline" onClick={() => onGo('resumen', 'desempeno')}>
                             {t('agent.experience.goQuality')}
                         </Button>
                     ) : undefined

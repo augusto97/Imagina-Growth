@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
+use App\Domain\Intelligence\Ai\Agent\Queries\AgentToday;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Http\KnowledgeController;
 use App\Domain\Knowledge\Support\KnowledgeLimits;
@@ -89,6 +90,17 @@ final class AgentReviewController
         }
 
         return response()->json($data);
+    }
+
+    /**
+     * GET agent/today: «Lo de hoy» arriba del estudio (0.32.0, C5): los chats que atendió la IA, los que esperan a una
+     * persona (los que esta persona ve, el número de la bandeja), lo que vendió la IA y si es la primera vez del agente.
+     */
+    public function today(Request $request, AgentToday $today): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+
+        return response()->json($today->handle($this->current->get(), (string) $request->user()?->getAuthIdentifier(), Gate::allows('ws.viewAllContacts')));
     }
 
     /**

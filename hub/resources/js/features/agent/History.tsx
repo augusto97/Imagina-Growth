@@ -19,7 +19,6 @@ import { changeText } from './procedures';
 import { ChangeSide, changeName } from './Publish';
 import { type AgentVersionRow, type VersionChange, undoMinutesLeft } from './quality';
 import { useRestoreVersion, useUndoVersion, useVersion, useVersions } from './qualityApi';
-import { SectionHeader } from './Studio';
 
 /*
  * «Historial» (0.18.0, #35): cada publicación queda como una versión con quién la hizo, cuándo y qué cambió. «Volver a
@@ -27,7 +26,7 @@ import { SectionHeader } from './Studio';
  * primeros minutos.
  */
 
-/** La sección «Historial» del estudio. */
+/** El historial de versiones: desde la 0.32.0, una parte de «Pruébalo» (antes una sección aparte). */
 export function HistorySection({ onGo }: { onGo: (section: StudioSection, part?: string) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -36,7 +35,6 @@ export function HistorySection({ onGo }: { onGo: (section: StudioSection, part?:
 
     return (
         <>
-            <SectionHeader section="versiones" />
             {versions.isError ? <ErrorState error={versions.error} onRetry={() => void versions.refetch()} /> : null}
             {versions.isPending ? <Skeleton className="igr:h-64 igr:rounded-xl" /> : null}
             {versions.data && versions.data.versions.length === 0 ? (

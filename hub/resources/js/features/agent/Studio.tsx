@@ -1,4 +1,5 @@
 import {
+    ArrowUpRight,
     BarChart3,
     BookOpen,
     Bot,
@@ -18,6 +19,7 @@ import {
     ListChecks,
     MessageCircleQuestion,
     MessagesSquare,
+    Minus,
     Palette,
     PenLine,
     Plug,
@@ -27,6 +29,8 @@ import {
     Sparkles,
     Tags,
     Timer,
+    TrendingDown,
+    TrendingUp,
     Truck,
     UserRoundCheck,
     UsersRound,
@@ -34,6 +38,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { ScrollArrows } from '@/components/ui/hscroll';
@@ -48,22 +53,19 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { useAgentPerformance } from './api';
-import { AVATARS, type ReviewCounts, type StudioSection, personalityPreview, reasonKey, reviewTotal, secondsLabel, visibleSkills } from './logic';
+import { AVATARS, type ReviewCounts, type StudioSection, agentInboxLink, periodChange, personalityPreview, reasonKey, reviewTotal, secondsLabel, visibleSkills } from './logic';
 import { type AgentPersonality, type AgentSettings, type AgentSkill } from './types';
 
 /* El estudio del agente con IA (0.10.0): navegación por secciones y las secciones nuevas. */
 
 const SECTION_ICON: Record<StudioSection, LucideIcon> = {
     resumen: BarChart3,
-    calidad: Gauge,
     revisar: Inbox,
     conocimiento: BookOpen,
     atiende: MessagesSquare,
     agentes: UsersRound,
     aprendizaje: GraduationCap,
     probar: FlaskConical,
-    versiones: History,
-    revision: MessageCircleQuestion,
 };
 
 /** Los íconos de las partes de cada sección (0.14.0). */
@@ -86,6 +88,10 @@ export const PART_ICON: Record<string, LucideIcon> = {
     experiencia: MessageSquareWarning,
     chat: MessagesSquare,
     casos: FlaskConical,
+    general: BarChart3,
+    desempeno: Gauge,
+    respuestas: MessageCircleQuestion,
+    versiones: History,
 };
 
 /** La navegación del estudio: columna en el escritorio, píldoras que se desplazan en el celular. */
@@ -205,28 +211,78 @@ export function StudioCard({ title, description, children, className }: { title?
 
 /* ---- Resumen: el desempeño ---- */
 
-function Metric({ icon: Icon, label, value, hint, tone = 'default' }: { icon: LucideIcon; label: string; value: ReactNode; hint?: ReactNode; tone?: 'default' | 'success' | 'warning' }) {
-    return (
-        <div className="igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs">
+function Metric({
+    icon: Icon,
+    label,
+    value,
+    hint,
+    tone = 'default',
+    to,
+    change,
+}: {
+    icon: LucideIcon;
+    label: string;
+    value: ReactNode;
+    hint?: ReactNode;
+    tone?: 'default' | 'success' | 'warning';
+    /** La bandeja con los chats de la cifra (0.32.0, C5): la cifra se abre. */
+    to?: string;
+    /** Frente al periodo anterior (0.32.0, C5). */
+    change?: ReactNode;
+}) {
+    const body = (
+        <>
             <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-muted-foreground">
                 <Icon className="igr:size-3.5" aria-hidden />
                 {label}
+                {to ? <ArrowUpRight className="igr:ml-auto igr:size-3.5 igr:opacity-60" aria-hidden /> : null}
             </p>
             <p className={cn('igr:mt-1.5 igr:text-2xl igr:font-semibold igr:tracking-tight igr:tabular-nums', tone === 'success' && 'igr:text-success', tone === 'warning' && 'igr:text-warning')}>{value}</p>
             {hint ? <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{hint}</p> : null}
-        </div>
+            {change}
+        </>
+    );
+    const box = 'igr:block igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs';
+    if (to) {
+        return (
+            <Link to={to} className={cn(box, 'igr:transition-colors igr:hover:border-primary/40 igr:hover:bg-accent/40 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring')}>
+                {body}
+            </Link>
+        );
+    }
+    return <div className={box}>{body}</div>;
+}
+
+/** «+12 % vs. los 30 días anteriores» debajo de una cifra del resumen (0.32.0, C5); sin nada que comparar, nada. */
+export function ChangeLine({ current, previous, days }: { current: number; previous: number | null | undefined; days: number }) {
+    const { t } = useTranslation();
+    const c = periodChange(current, previous);
+    if (c.direction === 'none') return null;
+    const Icon = c.direction === 'up' ? TrendingUp : c.direction === 'down' ? TrendingDown : Minus;
+    return (
+        <p
+            className={cn(
+                'igr:mt-1.5 igr:flex igr:items-center igr:gap-1 igr:text-xs igr:font-medium',
+                c.direction === 'up' || c.direction === 'new' ? 'igr:text-success' : c.direction === 'down' ? 'igr:text-warning' : 'igr:text-muted-foreground',
+            )}
+        >
+            <Icon className="igr:size-3.5 igr:shrink-0" aria-hidden />
+            {t(`agent.studio.compare.${c.direction}`, { pct: Math.abs(c.pct ?? 0), days })}
+        </p>
     );
 }
 
-/** «Resumen»: qué hizo el agente, cuánto resolvió solo, por qué pasó chats, cuánto vendió y qué falta enseñarle. */
+/**
+ * «Resumen» → «General»: qué hizo el agente, cuánto resolvió solo, por qué pasó chats, cuánto vendió y qué falta
+ * enseñarle. Desde la 0.32.0 (C5) el periodo lo elige el resumen (`Summary.tsx`), cada cifra se compara con el periodo
+ * anterior (`previous`) y las de chats y ventas abren la bandeja.
+ */
 export function Overview({
     days,
-    onDays,
     onGo,
     review,
 }: {
     days: 7 | 30 | 90;
-    onDays: (d: 7 | 30 | 90) => void;
     /** La sección y su parte (o el filtro de la revisión). */
     onGo: (s: StudioSection, sub?: string) => void;
     /** Lo que espera tu respuesta (solo quien administra la bandeja, 0.14.0). */
@@ -235,44 +291,25 @@ export function Overview({
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const perf = useAgentPerformance(workspace.id, days);
-    const period = (
-        <SegmentedControl
-            size="sm"
-            label={t('agent.studio.overview.period')}
-            value={String(days) as '7' | '30' | '90'}
-            onChange={(v) => onDays(Number(v) as 7 | 30 | 90)}
-            options={(['7', '30', '90'] as const).map((d) => ({
-                value: d,
-                label: t('agent.studio.overview.days', { count: Number(d) }),
-            }))}
-        />
-    );
+    const base = `/w/${workspace.id}/`;
     if (perf.isError) {
-        return (
-            <>
-                <SectionHeader section="resumen">{period}</SectionHeader>
-                <ErrorState error={perf.error} onRetry={() => void perf.refetch()} />
-            </>
-        );
+        return <ErrorState error={perf.error} onRetry={() => void perf.refetch()} />;
     }
     if (perf.isPending) {
         return (
-            <>
-                <SectionHeader section="resumen">{period}</SectionHeader>
-                <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:xl:grid-cols-4">
-                    {[0, 1, 2, 3].map((i) => (
-                        <Skeleton key={i} className="igr:h-28 igr:rounded-xl" />
-                    ))}
-                </div>
-            </>
+            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:xl:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="igr:h-28 igr:rounded-xl" />
+                ))}
+            </div>
         );
     }
     const p = perf.data;
     const maxReason = Math.max(1, ...p.handoff_reasons.map((r) => r.count));
     const rate = p.resolved_rate === null ? '—' : `${Math.round(p.resolved_rate * 100)} %`;
+    const prev = p.previous;
     return (
         <>
-            <SectionHeader section="resumen">{period}</SectionHeader>
             {p.conversations === 0 ? (
                 <div className="igr:mb-4 igr:rounded-xl igr:border igr:border-dashed igr:bg-muted/30 igr:p-5 igr:text-center">
                     <Bot className="igr:mx-auto igr:size-6 igr:text-muted-foreground" aria-hidden />
@@ -292,6 +329,8 @@ export function Overview({
                     hint={t('agent.studio.overview.replies', {
                         count: p.replies,
                     })}
+                    to={base + agentInboxLink('attended')}
+                    change={<ChangeLine current={p.conversations} previous={prev?.conversations} days={days} />}
                 />
                 <Metric
                     icon={UserRoundCheck}
@@ -301,6 +340,7 @@ export function Overview({
                         count: p.resolved_alone,
                     })}
                     tone={p.resolved_rate !== null && p.resolved_rate >= 0.6 ? 'success' : 'default'}
+                    change={<ChangeLine current={p.resolved_alone} previous={prev?.resolved_alone} days={days} />}
                 />
                 <Metric
                     icon={ShoppingCart}
@@ -309,6 +349,8 @@ export function Overview({
                     hint={t('agent.studio.overview.orders', {
                         count: p.sales.orders,
                     })}
+                    to={base + agentInboxLink('sales')}
+                    change={<ChangeLine current={Number(p.sales.revenue)} previous={prev ? Number(prev.sales.revenue) : null} days={days} />}
                 />
                 <Metric
                     icon={Timer}
@@ -392,7 +434,7 @@ export function Overview({
                                 count: review?.vacios ?? p.gaps_open,
                             })}
                             action={t('agent.studio.overview.answer')}
-                            onClick={() => onGo(review ? 'revisar' : 'revision', review ? 'vacios' : undefined)}
+                            onClick={() => onGo('revisar', review ? 'vacios' : 'respuestas')}
                         />
                         <ImproveRow
                             icon={PenLine}
@@ -401,7 +443,7 @@ export function Overview({
                                 count: p.flagged,
                             })}
                             action={t('agent.studio.overview.review')}
-                            onClick={() => onGo('revision', 'flagged')}
+                            onClick={() => onGo('revisar', 'flagged')}
                         />
                         {p.learning ? (
                             <ImproveRow

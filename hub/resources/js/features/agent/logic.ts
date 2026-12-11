@@ -174,32 +174,43 @@ export function attentionSummary(t: TFunction, a: AgentAttention): string {
 /* ---- El estudio del agente (0.10.0; ordenado en 0.14.0) ---- */
 
 /**
- * Las secciones del estudio (0.14.0): el resumen, lo que espera tu respuesta («Por revisar»), lo que sabe (ficha,
+ * Las secciones del estudio (0.14.0; siete desde la 0.32.0, C5): el resumen (con su desempeño: la nota de cada chat y
+ * los temas), lo que espera tu respuesta («Por revisar», con la revisión de sus respuestas), lo que sabe (ficha,
  * biblioteca, reglas e instrucciones), cómo atiende (personalidad, horario, avisos y traspasos, habilidades y
- * seguimiento), cómo aprende, la prueba en vivo y la revisión de sus respuestas. Desde la 0.18.0, también su desempeño
- * (la nota de cada chat y los temas) y el historial de versiones.
+ * seguimiento), los agentes por función (0.23.0, solo quien administra el agente), cómo aprende y la prueba en vivo (con
+ * los casos de prueba y el historial de versiones).
  */
-/** «Agentes» (0.23.0): los agentes por función y a quién va cada chat; solo quien administra el agente la ve. */
-export const STUDIO_SECTIONS = ['resumen', 'calidad', 'revisar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar', 'versiones', 'revision'] as const;
+export const STUDIO_SECTIONS = ['resumen', 'revisar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar'] as const;
 export type StudioSection = (typeof STUDIO_SECTIONS)[number];
 
-/** Lo que ve quien no administra la bandeja: el resumen, el desempeño (sus chats) y la revisión. */
-export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'calidad', 'revision'];
+/** Lo que ve quien no administra la bandeja: el resumen (con el desempeño de sus chats) y la revisión de las respuestas. */
+export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'revisar'];
 
-/** Las partes de cada sección (`?parte=`). La primera es la que abre. */
-export const REVIEW_PARTS = ['todo', 'preguntas', 'orden', 'reglas', 'procedimientos', 'experiencia', 'vacios'] as const;
+/* Las partes de cada sección (`?parte=`). La primera es la que abre. */
+
+/** «Resumen» (0.32.0): lo general y el desempeño (antes una sección aparte, «Desempeño»). */
+export const SUMMARY_PARTS = ['general', 'desempeno'] as const;
+export type SummaryPart = (typeof SUMMARY_PARTS)[number];
+/** «Por revisar»: desde la 0.32.0 también la revisión de sus respuestas (`respuestas`, antes «Revisión y entrenamiento»). */
+export const REVIEW_PARTS = ['todo', 'preguntas', 'orden', 'reglas', 'procedimientos', 'experiencia', 'vacios', 'respuestas'] as const;
 export type ReviewPart = (typeof REVIEW_PARTS)[number];
+/** Lo que ve en «Por revisar» quien no administra la bandeja: solo la revisión de las respuestas. */
+export const VIEWER_REVIEW_PARTS: readonly ReviewPart[] = ['respuestas'];
 export const KNOW_PARTS = ['biblioteca', 'reglas', 'instrucciones', 'procedimientos'] as const;
 export type KnowPart = (typeof KNOW_PARTS)[number];
 /** «Cómo atiende»: desde la 0.22.0, también las acciones propias (las llamadas a los sistemas del negocio). */
 export const ATTEND_PARTS = ['personalidad', 'horario', 'avisos', 'habilidades', 'acciones', 'ordenar', 'seguimiento'] as const;
 export type AttendPart = (typeof ATTEND_PARTS)[number];
-/** «Pruébalo» (0.18.0): el chat en vivo y los casos de prueba. */
-export const TEST_PARTS = ['chat', 'casos'] as const;
+/** «Pruébalo» (0.18.0): el chat en vivo, los casos de prueba y, desde la 0.32.0, el historial de versiones. */
+export const TEST_PARTS = ['chat', 'casos', 'versiones'] as const;
 export type TestPart = (typeof TEST_PARTS)[number];
 
-/** Las secciones de antes (0.10.0 a 0.13.0) y dónde quedaron: los enlaces y los avisos viejos siguen sirviendo. */
-const LEGACY_SECTIONS: Record<string, { section: StudioSection; part?: string }> = {
+/**
+ * Las secciones de antes (0.10.0 a 0.31.0) y dónde quedaron: los enlaces, los correos y los avisos viejos siguen
+ * sirviendo. Desde la 0.32.0, «Desempeño» es una parte del resumen, «Revisión y entrenamiento» una de «Por revisar» y
+ * el historial una de «Pruébalo».
+ */
+export const LEGACY_SECTIONS: Record<string, { section: StudioSection; part?: string }> = {
     preguntas: { section: 'revisar', part: 'preguntas' },
     personalidad: { section: 'atiende', part: 'personalidad' },
     atencion: { section: 'atiende', part: 'horario' },
@@ -209,16 +220,19 @@ const LEGACY_SECTIONS: Record<string, { section: StudioSection; part?: string }>
     sabe: { section: 'conocimiento' },
     ajustes: { section: 'atiende' },
     configurar: { section: 'atiende' },
-    desempeno: { section: 'calidad' },
-    historial: { section: 'versiones' },
+    calidad: { section: 'resumen', part: 'desempeno' },
+    desempeno: { section: 'resumen', part: 'desempeno' },
+    revision: { section: 'revisar', part: 'respuestas' },
+    versiones: { section: 'probar', part: 'versiones' },
+    historial: { section: 'probar', part: 'versiones' },
     casos: { section: 'probar', part: 'casos' },
     experiencia: { section: 'revisar', part: 'experiencia' },
 };
 
 /**
  * La sección de la URL (`?seccion=`). Las de antes siguen sirviendo: `?seccion=preguntas` abre «Por revisar»,
- * `?seccion=personalidad` «Cómo atiende», `?tab=sabe` «Lo que sabe», `?tab=revision` la revisión y `?tab=probar` la
- * prueba. Sin sección, el resumen.
+ * `?seccion=personalidad` «Cómo atiende», `?seccion=calidad` el desempeño del resumen, `?tab=sabe` «Lo que sabe»,
+ * `?tab=revision` la revisión de las respuestas y `?tab=probar` la prueba. Sin sección, el resumen.
  */
 export function studioSection(params: URLSearchParams, allowed: readonly StudioSection[]): StudioSection {
     const raw = params.get('seccion') ?? '';
@@ -231,14 +245,46 @@ export function studioSection(params: URLSearchParams, allowed: readonly StudioS
 
 /** La parte de la sección (`?parte=`, o la que traía una sección de antes); si no es de la lista, la primera. */
 export function studioPart<T extends string>(params: URLSearchParams, parts: readonly T[]): T {
-    const raw = params.get('parte') ?? LEGACY_SECTIONS[params.get('seccion') ?? '']?.part ?? '';
+    const raw = params.get('parte') ?? LEGACY_SECTIONS[params.get('seccion') ?? '']?.part ?? LEGACY_SECTIONS[params.get('tab') ?? '']?.part ?? '';
     return (parts as readonly string[]).includes(raw) ? (raw as T) : (parts[0] as T);
 }
 
-/** La URL de una sección y su parte (el resumen va sin nada). */
+/** La URL de una sección y su parte (el resumen general va sin nada; su desempeño, con su parte). */
 export function studioParams(section: StudioSection, part?: string | null): URLSearchParams {
+    if (section === 'resumen' && (part === 'desempeno' || part === 'general')) return new URLSearchParams(part === 'desempeno' ? { seccion: 'resumen', parte: part } : {});
     if (section === 'resumen') return new URLSearchParams();
     return new URLSearchParams(part ? { seccion: section, parte: part } : { seccion: section });
+}
+
+/**
+ * Adónde lleva «ir a» desde una cifra o un botón del estudio (0.32.0): los errores marcados (`flagged`) y los chats que
+ * pasó (`handoff`) abren «Por revisar» → «Sus respuestas» con ese filtro; lo demás, la sección y su parte.
+ */
+export function studioTarget(section: StudioSection, sub?: string | null): { params: URLSearchParams; filter: 'flagged' | 'handoff' | null } {
+    const filter = section === 'revisar' && (sub === 'flagged' || sub === 'handoff') ? sub : null;
+    return { params: studioParams(section, filter ? 'respuestas' : sub), filter };
+}
+
+/**
+ * Cómo cambió una cifra frente al periodo anterior (0.32.0, C5): el porcentaje redondeado y hacia dónde. Sin nada
+ * antes y algo ahora es `new` (sin porcentaje); sin nada en los dos, `none` (no se muestra).
+ */
+export function periodChange(current: number, previous: number | null | undefined): { pct: number | null; direction: 'up' | 'down' | 'same' | 'new' | 'none' } {
+    if (previous === null || previous === undefined || !Number.isFinite(previous) || !Number.isFinite(current)) return { pct: null, direction: 'none' };
+    if (previous === 0) return current > 0 ? { pct: null, direction: 'new' } : { pct: null, direction: 'none' };
+    const pct = Math.round(((current - previous) / previous) * 100);
+    return { pct, direction: pct > 0 ? 'up' : pct < 0 ? 'down' : 'same' };
+}
+
+/**
+ * La bandeja con los chats de una cifra del estudio (0.32.0, C5), con el filtro que la lista entiende
+ * (`inboxQualityFilter` de `quality.ts`): los que atiende la IA, los que esperan a una persona («Por atender», la regla
+ * de `WaitingChats::needsPerson`, la misma del número de «Lo de hoy») y lo vendido en las métricas de la bandeja.
+ */
+export function agentInboxLink(kind: 'attending' | 'attended' | 'waiting' | 'sales'): string {
+    if (kind === 'sales') return 'bandeja?tab=metricas';
+    if (kind === 'waiting') return 'bandeja?vista=por-atender';
+    return kind === 'attended' ? 'bandeja?vista=ia&estado=todos' : 'bandeja?vista=ia';
 }
 
 /**

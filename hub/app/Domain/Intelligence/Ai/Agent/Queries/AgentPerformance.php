@@ -31,6 +31,9 @@ use DateTimeInterface;
  * Varios agentes (0.23.0): `agent` (clave o `main`) filtra lo que sale de los turnos y de los traspasos (chats, respuestas,
  * motivos, ventas, revisiones, el día a día); lo demás (lo que aprendió, las preguntas, los procedimientos) es del negocio.
  * `by_agent` reparte el periodo por agente (`AgentBreakdown`; vacío sin agentes además del principal).
+ *
+ * Desde la 0.32.0 (C5), `previous` trae el periodo anterior del mismo largo (chats, resueltos solos, traspasos y ventas)
+ * para comparar cada cifra, con las mismas reglas (`conversations` y `MoneyGenerated::aiSales`).
  */
 final class AgentPerformance
 {
@@ -105,6 +108,7 @@ final class AgentPerformance
         $daily = $live()->toBase()->selectRaw("DATE(created_at) as d, sum(status = 'replied') as replied, sum(status = 'handoff') as handoffs")
             ->groupBy('d')->orderBy('d')->get()->map(fn ($r) => ['date' => (string) $r->d, 'replied' => (int) $r->replied, 'handoffs' => (int) $r->handoffs])->values()->all();
         $personal = ContactRelationship::nonBusinessIds();
+        $previous = $this->previous($workspace, CarbonImmutable::instance($from), $days, $agent, $agentId);
         $followUps = ConversationEvent::query()->where('kind', 'follow_up')->where('created_at', '>=', $from)
             ->whereNotIn('conversation_id', Conversation::query()->whereIn('contact_id', $personal)->select('id'))->count();
 
@@ -137,6 +141,29 @@ final class AgentPerformance
             'daily' => $daily,
             'agent' => $agent,
             'by_agent' => $this->breakdown->rows($workspace, CarbonImmutable::instance($from)),
+            'previous' => $previous,
+        ];
+    }
+
+    /**
+     * El periodo anterior del mismo largo (`[$from - $days días, $from)`), con las reglas del actual: los chats de
+     * `conversations` y las ventas de `MoneyGenerated::aiSales`.
+     *
+     * @return array{conversations: int, resolved_alone: int, resolved_rate: float|null, handoffs: int, sales: array{orders: int, revenue: string}}
+     */
+    private function previous(Workspace $workspace, CarbonImmutable $from, int $days, ?string $agent, string|false|null $agentId): array
+    {
+        $prevFrom = $from->subDays($days);
+        $chats = $this->conversations($prevFrom, $from, $agent, $agentId);
+        $sales = $this->money->aiSales($workspace, $prevFrom, $from, $agent);
+        $attended = count($chats['attended']);
+
+        return [
+            'conversations' => $attended,
+            'resolved_alone' => count($chats['alone']),
+            'resolved_rate' => $attended > 0 ? round(count($chats['alone']) / $attended, 4) : null,
+            'handoffs' => count($chats['handed']),
+            'sales' => ['orders' => $sales['orders'], 'revenue' => $sales['revenue']],
         ];
     }
 

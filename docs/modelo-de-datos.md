@@ -85,7 +85,7 @@ Convenciones para MariaDB:
 | `tracked_links` | code, workspace_id, message_id, contact_id, url, created_at |
 | `conversations` | id, workspace_id, contact_id, channel_account_id, status (`open`, `pending`, `closed`), assignee_id?, labels (json), ai_mode (`off`, `assist`, `auto`), window_expires_at, last_inbound_at, last_outbound_at, first_response_seconds? |
 | `conversation_messages` | se reutiliza `messages` con `conversation_id`; los adjuntos van en `message_attachments` |
-| `quick_replies` | id, workspace_id, shortcut, body |
+| `quick_replies` | id, workspace_id, shortcut, title, body (puede llevar `{{ contacto.* }}` y `{{ tienda.* }}`), attachment (json: path en el disco privado, name, kind, mime, size; 0.32.0), location (json: lat, lng, name?, address?; 0.32.0) |
 
 ## 6. Captación, fidelización y reseñas
 

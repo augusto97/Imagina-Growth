@@ -643,13 +643,13 @@
             "sections": {
                 "resumen": {
                     "title": "Resumen",
-                    "hint": "Cómo le va",
-                    "description": "Lo que hizo tu agente: cuántos chats atendió, cuántos resolvió sin tu equipo, por qué pasó los demás y cuánto vendió."
+                    "hint": "Cómo le va y la nota de sus chats",
+                    "description": "Lo que hizo tu agente: cuántos chats atendió, cuántos resolvió sin tu equipo, por qué pasó los demás y cuánto vendió, frente al periodo anterior. En «Desempeño», la nota de cada chat y de qué se habló. Toca una cifra para ver sus chats."
                 },
                 "revisar": {
                     "title": "Por revisar",
                     "hint": "Lo que espera tu respuesta",
-                    "description": "Todo lo que tu agente necesita de ti para mejorar, en un solo lugar: lo que propone ordenar en lo que sabe, lo que te pregunta, las reglas nuevas que aprendió y lo que tus clientes preguntaron y no supo responder. Lo más importante va primero."
+                    "description": "Todo lo que tu agente necesita de ti para mejorar, en un solo lugar: lo que propone ordenar en lo que sabe, lo que te pregunta, las reglas nuevas que aprendió, lo que tus clientes preguntaron y no supo responder y, en «Sus respuestas», lo que respondió en los chats para que lo corrijas y le enseñes. Lo más importante va primero."
                 },
                 "conocimiento": {
                     "title": "Lo que sabe",
@@ -668,8 +668,8 @@
                 },
                 "probar": {
                     "title": "Pruébalo",
-                    "hint": "Chatea con tu agente",
-                    "description": "Escríbele como si fueras un cliente y mira qué respondería, qué consultó y cuándo pasaría el chat a tu equipo. No se envía nada a nadie."
+                    "hint": "Chat en vivo, casos e historial",
+                    "description": "Escríbele como si fueras un cliente y mira qué respondería, qué consultó y cuándo pasaría el chat a tu equipo. No se envía nada a nadie. Aquí también están los casos de prueba y el historial de versiones."
                 },
                 "revision": {
                     "title": "Revisión y entrenamiento",
@@ -718,6 +718,11 @@
                 }
             },
             "parts": {
+                "resumen": {
+                    "label": "Qué ver del resumen",
+                    "general": "General",
+                    "desempeno": "Desempeño"
+                },
                 "revisar": {
                     "label": "Qué ver",
                     "todo": "Todo",
@@ -726,7 +731,8 @@
                     "reglas": "Reglas nuevas",
                     "vacios": "Sin respuesta",
                     "procedimientos": "Procedimientos",
-                    "experiencia": "Experiencia"
+                    "experiencia": "Experiencia",
+                    "respuestas": "Sus respuestas"
                 },
                 "conocimiento": {
                     "label": "Partes de lo que sabe",
@@ -748,7 +754,8 @@
                 "probar": {
                     "label": "Qué probar",
                     "chat": "Chat en vivo",
-                    "casos": "Casos de prueba"
+                    "casos": "Casos de prueba",
+                    "versiones": "Historial"
                 }
             },
             "overview": {
@@ -801,6 +808,24 @@
                 "procedure": "Procedimiento",
                 "procedureSales": "Ventas",
                 "seeProcedures": "Ver procedimientos"
+            },
+            "today": {
+                "title": "Hoy",
+                "attending_one": "Chat que atendió la IA",
+                "attending_other": "Chats que atendió la IA",
+                "waiting_one": "Espera a una persona",
+                "waiting_other": "Esperan a una persona",
+                "sold_one": "Vendido · {{count}} pedido",
+                "sold_other": "Vendido · {{count}} pedidos",
+                "openAttending": "Ver en la bandeja los chats que atiende la IA",
+                "openWaiting": "Ver en la bandeja los chats que esperan a una persona",
+                "openSold": "Ver lo vendido en las métricas de la bandeja"
+            },
+            "compare": {
+                "up": "{{pct}} % más que los {{days}} días anteriores",
+                "down": "{{pct}} % menos que los {{days}} días anteriores",
+                "same": "Igual que los {{days}} días anteriores",
+                "new": "Nuevo: nada en los {{days}} días anteriores"
             },
             "personality": {
                 "identityTitle": "Identidad",

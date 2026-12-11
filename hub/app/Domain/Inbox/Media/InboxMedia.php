@@ -196,6 +196,64 @@ final class InboxMedia
     }
 
     /**
+     * El archivo de una respuesta rápida (0.32.0, C6): los mismos tipos y el mismo tope que un archivo del chat, en el
+     * disco privado bajo `inbox/{espacio}/quick/`. Se guarda mientras exista la respuesta.
+     *
+     * @return array{path: string, name: string, kind: string, mime: string, size: int}
+     */
+    public static function storeQuickReplyFile(string $workspaceId, UploadedFile $file): array
+    {
+        $mime = strtolower((string) $file->getMimeType());
+        $kind = self::SENDABLE[$mime] ?? throw new \InvalidArgumentException(__('Ese tipo de archivo no se puede enviar. Usa una imagen (JPG, PNG o WebP), un PDF, un video MP4 o un audio.'));
+        if ((int) $file->getSize() > self::MAX_BYTES) {
+            throw new \InvalidArgumentException(__('El archivo pesa más de 16 MB.'));
+        }
+        $path = self::quickPrefix($workspaceId).strtolower((string) Str::ulid()).self::extension($mime);
+        Storage::disk(self::DISK)->putFileAs(dirname($path), $file, basename($path));
+
+        return ['path' => $path, 'name' => self::safeName($file->getClientOriginalName(), $mime), 'kind' => $kind, 'mime' => $mime, 'size' => (int) $file->getSize()];
+    }
+
+    /**
+     * Una copia del archivo de una respuesta rápida queda a la espera del envío en ese chat (una hora), como si la persona
+     * lo hubiera adjuntado: el mensaje guarda su propia copia, así borrar un mensaje nunca borra el de la respuesta.
+     * Null si el archivo ya no está o no es de este espacio de trabajo.
+     *
+     * @param  array<string, mixed>  $file  lo que guardó `storeQuickReplyFile`
+     * @return array{id: string, name: string, kind: string, mime: string, size: int}|null
+     */
+    public static function stageQuickReplyFile(string $workspaceId, string $conversationId, array $file): ?array
+    {
+        $source = $file['path'] ?? null;
+        $mime = self::bare(is_string($file['mime'] ?? null) ? $file['mime'] : '');
+        $kind = self::SENDABLE[$mime] ?? null;
+        if (! is_string($source) || $kind === null || ! str_starts_with($source, self::quickPrefix($workspaceId)) || ! Storage::disk(self::DISK)->exists($source)) {
+            return null;
+        }
+        $id = strtolower((string) Str::ulid());
+        $path = 'inbox/'.$workspaceId.'/out/'.now()->format('Y/m').'/'.$id.self::extension($mime);
+        Storage::disk(self::DISK)->copy($source, $path);
+        $upload = ['id' => $id, 'name' => (string) ($file['name'] ?? 'archivo'), 'kind' => $kind, 'mime' => $mime, 'size' => (int) ($file['size'] ?? 0)];
+        Cache::put(self::uploadKey($workspaceId, $conversationId, $id), $upload + ['path' => $path], now()->addHour());
+
+        return $upload;
+    }
+
+    /** Borra el archivo de una respuesta rápida (al cambiarlo, quitarlo o borrar la respuesta). */
+    public static function deleteQuickReplyFile(string $workspaceId, mixed $file): void
+    {
+        $path = is_array($file) ? ($file['path'] ?? null) : null;
+        if (is_string($path) && str_starts_with($path, self::quickPrefix($workspaceId))) {
+            Storage::disk(self::DISK)->delete($path);
+        }
+    }
+
+    private static function quickPrefix(string $workspaceId): string
+    {
+        return 'inbox/'.$workspaceId.'/quick/';
+    }
+
+    /**
      * URL pública firmada (un día) para que el proveedor descargue un archivo que manda el equipo. La ruta va cifrada
      * (en base64 para URL, sin `/`), así que no dice de qué espacio de trabajo es.
      */

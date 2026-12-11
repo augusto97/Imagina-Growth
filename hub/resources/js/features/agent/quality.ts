@@ -305,8 +305,8 @@ export function inboxFilterUrl(filter: { topic?: string; topicName?: string; qua
 }
 
 /** El filtro de calidad de la URL de la bandeja (`?nota=baja`, `?tema=act_…`) para la API. */
-export function inboxQualityFilter(params: URLSearchParams): { quality?: 'low'; topic?: string; topicName?: string } {
-    const out: { quality?: 'low'; topic?: string; topicName?: string } = {};
+export function inboxQualityFilter(params: URLSearchParams): { quality?: 'low'; topic?: string; topicName?: string; view?: 'ai' | 'needs_person'; status?: 'all' } {
+    const out: { quality?: 'low'; topic?: string; topicName?: string; view?: 'ai' | 'needs_person'; status?: 'all' } = {};
     if (params.get('nota') === 'baja') out.quality = 'low';
     const topic = params.get('tema');
     if (topic && /^act_[0-9A-Z]{26}$/.test(topic)) {
@@ -314,5 +314,10 @@ export function inboxQualityFilter(params: URLSearchParams): { quality?: 'low'; 
         const name = params.get('tema_nombre')?.trim();
         if (name) out.topicName = name.slice(0, 60);
     }
+    // Las cifras del estudio (0.32.0, C5, `agentInboxLink`): los que atiende la IA y los que esperan a una persona.
+    const view = params.get('vista');
+    if (view === 'ia') out.view = 'ai';
+    if (view === 'por-atender') out.view = 'needs_person';
+    if (params.get('estado') === 'todos') out.status = 'all';
     return out;
 }
