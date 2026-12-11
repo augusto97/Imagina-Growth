@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { Adjustment, ContactLoyalty, LedgerEntry, LoyaltyOverview, LoyaltyStats, Member, Paged, Reward } from './types';
+import type { Adjustment, ContactLoyalty, LedgerEntry, LoyaltyOverview, LoyaltyStats, Member, Paged, Reward, Storefront } from './types';
 
 export const loyaltyKeys = {
     all: (ws: string) => ['ws', ws, 'loyalty'] as const,
@@ -57,6 +57,7 @@ export function useLoyaltyMutations(ws: string) {
         createReward: useMutation({ mutationFn: (data: unknown) => api.post<Reward>(`${base(ws)}/rewards`, data), onSuccess: () => done() }),
         updateReward: useMutation({ mutationFn: ({ id, data }: { id: string; data: unknown }) => api.patch<Reward>(`${base(ws)}/rewards/${encodeURIComponent(id)}`, data), onSuccess: () => done() }),
         archiveReward: useMutation({ mutationFn: (id: string) => api.delete<{ ok: boolean }>(`${base(ws)}/rewards/${encodeURIComponent(id)}`), onSuccess: () => done() }),
+        saveStorefront: useMutation({ mutationFn: (data: Storefront) => api.put<LoyaltyOverview>(`${base(ws)}/storefront`, data), onSuccess: done }),
     };
 }
 
