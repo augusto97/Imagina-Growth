@@ -514,7 +514,7 @@ Público, en caché de CDN 5 min, y el mismo para todos los visitantes. Trae los
       "countries": ["CO"], "segments": ["sg_…"], "cart_value_min": "100000.00",
       "hide_for_subscribers": true, "frequency": { "max_views": 2, "cooldown_days": 7 }
     },
-    "quiz": { "questions": [{ "id": "q1", "text": "…", "options": [{ "key": "a", "label": "…", "next": "q2" }] }] },   // solo quiz
+    "quiz": { "questions": [{ "id": "q1", "text": "…", "options": [{ "key": "a", "label": "…", "next": "q2", "image": "https://…" }] }] },   // solo quiz; image desde la 0.34.0
     "wa": { "number": "573001234567", "text": "Hola, quiero información", "position": "right",                    // solo wa_widget
             "bg": "#13803A", "fg": "#FFFFFF", "hours": { "tz": "America/Bogota", "days": [1,2,3,4,5], "start": 480, "end": 1080,
             "off": ["2026-12-08"], "open": "Te respondemos en minutos", "closed": ["Te respondemos hoy a las 8:00", "…mañana…", "…el {d}…"] },
@@ -529,7 +529,7 @@ Público, en caché de CDN 5 min, y el mismo para todos los visitantes. Trae los
   - `two_step`: `steps` (2 pasos, cada uno con `title`, `body`, `fields`, `consents` (la de correo con el correo; las de WhatsApp y SMS con el celular), `cta` y `success`; el segundo trae `no`, el botón para saltárselo, que muestra el resultado del primero).
   - `spin_wheel`: `slices` (`[{key, label}]`, **sin probabilidades**) y `lose`.
   - `bar`: `url` (sin campos, el botón lleva ahí). `teaser`: `teaser` (texto de la pestaña).
-  - `quiz`: `start` y `contact_optional` (con `true`, los campos llegan con `required: false` y la persona puede ver su resultado sin dejar datos).
+  - `quiz`: `start` y `contact_optional` (con `true`, los campos llegan con `required: false` y la persona puede ver su resultado sin dejar datos). Desde la 0.34.0 (revisión de módulos W12) cada opción de `quiz.questions[].options` puede traer `image` (https o la imagen subida al hub, `/p/wi/…`; sin foto no viene la llave): con alguna foto en la pregunta, el plugin 0.1.12 pinta las respuestas como tarjetas con su foto; uno anterior la ignora y muestra la lista de siempre.
   - **Popup al nivel de Privy** (0.30.0, plugin 0.1.10): `decline` en `popup`, `two_step`, `referral_welcome`, `spin_wheel` y `teaser` (el texto de «No, gracias», que cierra como la X y respeta la frecuencia; vacío = sin el enlace; un widget guardado antes lo recibe con su valor de fábrica) y `claim` en `popup`, `teaser` y `spin_wheel` (`{"number": "573000000000", "label": "Recíbelo por WhatsApp", "text": "Hola, quiero mi cupón"}`: solo si el widget da cupón o premio, el comerciante lo dejó encendido y el espacio de trabajo tiene un WhatsApp conectado, el que recibe los mensajes en el hub; `number` en dígitos). La configuración interna (`whatsapp_claim`) nunca viaja.
 - **`consents` de primer nivel:** los textos vigentes de cada canal con la misma forma que las casillas de los widgets. Los usan los formularios que no son widgets, como «avísame» (M16).
 - **`theme` de primer nivel** (0.30.0, opcional): `{"accent": "#7A1F1F", "accent_text": "#FFFFFF"}`, el color de la marca del negocio y el texto que se lee encima (4,5:1). Solo viene si el negocio tiene color de marca. Lo usan los espacios de la tienda (`reco`, `bis`, `banner` y `loyalty`) para sus botones, enlaces y el banner de estilo `brand`; sin él, el navegador toma el color del tema del sitio.

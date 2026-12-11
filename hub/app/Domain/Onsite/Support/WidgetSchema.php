@@ -50,6 +50,9 @@ final class WidgetSchema
     /** Los que llevan imagen (`design.layout` e `image_url`); se puede subir desde el editor (0.34.0, W11). */
     public const IMAGE_KINDS = ['popup', 'two_step', 'referral_welcome', 'embedded_form'];
 
+    /** Los que suben imágenes desde el editor: los de arriba y el quiz, por las fotos de sus opciones (0.34.0, W12). */
+    public const UPLOAD_KINDS = [...self::IMAGE_KINDS, 'quiz'];
+
     /** Los tipos que se pintan con el formulario compartido del navegador (tracker/widgets/lib/forms.ts). */
     public const STYLE_KINDS = ['popup', 'two_step', 'referral_welcome', 'spin_wheel', 'quiz', 'embedded_form'];
 

@@ -288,9 +288,7 @@ final class WidgetValidator
             $v = $theme[$key] ?? null;
             $colors[$key] = is_string($v) && preg_match('/^#[0-9A-Fa-f]{6}$/', $v) ? strtoupper($v) : $default;
         }
-        $image = $d['image_url'] ?? null;
-        // Una imagen subida al hub (0.34.0, W11, `WidgetImages`) vale aunque el hub de pruebas no tenga https.
-        $image = is_string($image) && (preg_match('#^https://#i', $image) === 1 || WidgetImages::isOwnUrl($image)) ? mb_substr($image, 0, 1000) : null;
+        $image = self::imageUrl($d['image_url'] ?? null);
 
         return array_filter([
             'position' => in_array($d['position'] ?? null, $positions, true) ? $d['position'] : $positions[0],
@@ -532,6 +530,12 @@ final class WidgetValidator
         return ['prizes' => $out];
     }
 
+    /** Una imagen https, o una subida al hub (0.34.0, W11, `WidgetImages`), que vale aunque el hub de pruebas no tenga https. */
+    private static function imageUrl(mixed $url): ?string
+    {
+        return is_string($url) && strlen($url) <= 1000 && (preg_match('#^https://#i', $url) === 1 || WidgetImages::isOwnUrl($url)) ? $url : null;
+    }
+
     /**
      * @param  array<string, mixed>  $q
      * @return array{questions: list<array<string, mixed>>, outcomes: array<string, mixed>}
@@ -562,6 +566,8 @@ final class WidgetValidator
                     'label' => $this->text($option['label'] ?? '', 120),
                     'next' => is_string($option['next'] ?? null) && $option['next'] !== '' ? $option['next'] : null,
                     'attributes' => $attributes !== [] ? $attributes : null,
+                    // La foto de la opción (0.34.0, W12): https o una subida al hub, como la imagen del diseño.
+                    'image' => self::imageUrl($option['image'] ?? null),
                 ], fn ($v) => $v !== null);
             }
             if (count($options) < 2) {

@@ -174,6 +174,8 @@ it('widgets.json: la forma de cada widget, las casillas con texto legal y nada s
         ->and($byKind['spin_wheel']['content'])->toHaveKey('lose')
         ->and(contractKeys($byKind['quiz']['quiz']['questions'][0]))->toBe(['id', 'options', 'text'])
         ->and($byKind['quiz']['quiz']['questions'][0]['options'][0])->toHaveKeys(['key', 'label'])
+        // 0.34.0 (W12): una opción solo trae estas llaves; `image` solo si tiene foto.
+        ->and(array_diff(array_keys($byKind['quiz']['quiz']['questions'][0]['options'][0]), ['image', 'key', 'label', 'next']))->toBe([])
         ->and($byKind['quiz']['content'])->toHaveKeys(['start', 'contact_optional'])
         // 0.30.0 (W9): el color ya legible y, con el saludo o el texto de la ficha encendidos, el horario y la plantilla.
         ->and($byKind['wa_widget']['wa'])->toBe(['number' => '573001234567', 'text' => 'Hola', 'position' => 'right', 'bg' => '#13803A', 'fg' => '#FFFFFF', 'hours' => null, 'product' => null]);

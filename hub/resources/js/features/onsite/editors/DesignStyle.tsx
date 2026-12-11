@@ -103,6 +103,26 @@ export function ImageField({ value, onChange, widgetId, canUpload }: { value: st
     );
 }
 
+/**
+ * La foto de una opción del quiz (0.34.0, W12): enlace o subida, en una línea debajo de la opción. Con fotos, el quiz
+ * muestra las opciones en tarjetas.
+ */
+export function OptionImage({ value, onChange, label, widgetId, canUpload }: { value: string | undefined; onChange: (url: string | undefined) => void; label: string; widgetId?: string; canUpload: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+            {value && /^https?:\/\//i.test(value) ? <img src={value} alt="" className="igr:size-9 igr:rounded igr:border igr:object-cover" /> : null}
+            <Input type="url" className="igr:min-w-0 igr:flex-1" value={value ?? ''} placeholder="https://" aria-label={label} onChange={(e) => onChange(e.target.value || undefined)} />
+            {canUpload && widgetId ? <UploadButton widgetId={widgetId} onUploaded={onChange} /> : null}
+            {value ? (
+                <Button type="button" variant="ghost" size="icon" aria-label={t('onsite.editor.design.imageRemove')} onClick={() => onChange(undefined)}>
+                    <Trash2 aria-hidden />
+                </Button>
+            ) : null}
+        </div>
+    );
+}
+
 function UploadButton({ widgetId, onUploaded }: { widgetId: string; onUploaded: (url: string) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();

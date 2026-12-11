@@ -22,7 +22,8 @@
             "window": "Últimos 30 días. Los ingresos son los pedidos pagados de quienes dejaron sus datos en el widget en los 7 días anteriores.",
             "showArchived": "Ver archivados",
             "hideArchived": "Ver activos y borradores",
-            "windowServices": "Últimos 30 días. Envíos: personas que dejaron sus datos en el widget."
+            "windowServices": "Últimos 30 días. Envíos: personas que dejaron sus datos en el widget.",
+            "mobile": "Tus widgets"
         },
         "status": {
             "draft": "Borrador",
@@ -486,6 +487,8 @@
             "end": "Terminar y ver resultado",
             "addOption": "Agregar respuesta",
             "removeOption": "Quitar respuesta",
+            "optionImage": "Foto de la respuesta {{n}}",
+            "optionImageHelp": "Con foto, las respuestas salen en tarjetas (plugin 0.1.12). Pega un enlace https o sube una imagen.",
             "addQuestion": "Agregar pregunta",
             "removeQuestion": "Quitar pregunta",
             "outcomes": "Resultados",
@@ -512,7 +515,8 @@
                 "ids": "IDs de producto",
                 "idsHelp": "Los de la tienda, separados por coma.",
                 "maxPrice": "Precio máximo"
-            }
+            },
+            "optionImageUrl": "Enlace de la foto de la respuesta {{n}}"
         },
         "schedule": {
             "title": "Programación",
@@ -901,6 +905,19 @@
                 "title": "Todavía no hay chats en este periodo",
                 "active": "El chat está prendido: cuando alguien escriba desde tu web, aquí vas a ver cuántos resolvió tu agente, cuántos dejaron sus datos y cuánto vendieron.",
                 "paused": "Prende el chat para que tus visitantes puedan escribirle a tu agente desde la web."
+            }
+        },
+        "where": {
+            "title": "Dónde aparece en tu tienda",
+            "required": "Este widget solo se ve donde pongas su código: pégalo en la página o la entrada que quieras.",
+            "optional": "Como popup se abre solo. Si también lo quieres dentro de una página, pega este código donde quieras que aparezca.",
+            "code": {
+                "form": "Código del formulario",
+                "quiz": "Código del quiz"
+            },
+            "block": {
+                "form": "También sirve el bloque «Formulario de Imagina Growth» del editor de WordPress o el widget de Elementor con el mismo nombre: pega ahí el ID {{id}}.",
+                "quiz": "También sirve el bloque «Quiz de Imagina Growth» del editor de WordPress o el widget de Elementor con el mismo nombre: pega ahí el ID {{id}}."
             }
         }
     }

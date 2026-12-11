@@ -156,6 +156,8 @@ export interface QuizOption {
     label: string;
     next?: string;
     attributes?: Record<string, string>;
+    /** La foto de la opción (0.34.0, W12): https o subida al hub. */
+    image?: string;
 }
 
 export interface QuizQuestion {

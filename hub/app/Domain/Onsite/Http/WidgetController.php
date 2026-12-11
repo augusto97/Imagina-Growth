@@ -364,7 +364,7 @@ final class WidgetController
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($widget);
-        if (! in_array($model->kind, WidgetSchema::IMAGE_KINDS, true)) {
+        if (! in_array($model->kind, WidgetSchema::UPLOAD_KINDS, true)) {
             throw ValidationException::withMessages(['file' => __('Este tipo de widget no lleva imagen.')]);
         }
         $request->validate(['file' => ['required', 'file', 'max:'.(int) config('igr-capture.images.max_kb', 5120)]]);

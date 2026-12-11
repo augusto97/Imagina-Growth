@@ -19,7 +19,8 @@ use RuntimeException;
  * con un nombre al azar en el disco `igr-capture.disk` (`onsite/{espacio}/{widget}/{nombre}`) y se sirve por
  * `/p/wi/{wg_…}/{nombre}` mientras el widget exista (también archivado: su copia usa la misma URL). La URL va en `design.image_url` como cualquier
  * otra, así el plugin no cambia. Al subir una, se borran las que ya no usa ninguna variante y tienen más de
- * `UNUSED_HOURS` (las recién subidas de un borrador sin guardar se respetan).
+ * `UNUSED_HOURS` (las recién subidas de un borrador sin guardar se respetan). El quiz también sube la foto de cada opción
+ * (0.34.0, W12; `WidgetSchema::UPLOAD_KINDS`).
  */
 final class WidgetImages
 {
@@ -49,6 +50,28 @@ final class WidgetImages
         return preg_match('#^'.preg_quote(rtrim(url('/'), '/'), '#').'/p/wi/wg_[0-9A-Za-z]{26}/'.self::NAME.'$#', $url) === 1;
     }
 
+    /**
+     * Las imágenes que usa el widget: la del diseño de cada variante y, en el quiz, la de cada opción (0.34.0, W12).
+     *
+     * @return list<string>
+     */
+    public static function usedUrls(OnsiteWidget $widget): array
+    {
+        $urls = [];
+        foreach ((array) ($widget->variants ?? []) as $variant) {
+            $urls[] = is_array($variant) ? ($variant['design']['image_url'] ?? null) : null;
+        }
+        if ($widget->kind === 'quiz') {
+            foreach ((array) ($widget->quiz->questions ?? []) as $question) {
+                foreach ((array) (is_array($question) ? ($question['options'] ?? []) : []) as $option) {
+                    $urls[] = is_array($option) ? ($option['image'] ?? null) : null;
+                }
+            }
+        }
+
+        return array_values(array_filter($urls, 'is_string'));
+    }
+
     public static function validName(string $name): bool
     {
         return preg_match('#^'.self::NAME.'$#', $name) === 1;
@@ -72,15 +95,12 @@ final class WidgetImages
         return self::url($widget, $name);
     }
 
-    /** Borra las imágenes del widget que ninguna variante usa y tienen más de `UNUSED_HOURS`. */
+    /** Borra las imágenes del widget que ni sus variantes ni las opciones de su quiz usan y tienen más de `UNUSED_HOURS`. */
     public function prune(OnsiteWidget $widget, ?string $keep = null): int
     {
         $used = [];
-        foreach ((array) ($widget->variants ?? []) as $variant) {
-            $url = is_array($variant) ? ($variant['design']['image_url'] ?? null) : null;
-            if (is_string($url)) {
-                $used[basename($url)] = true;
-            }
+        foreach (self::usedUrls($widget) as $url) {
+            $used[basename($url)] = true;
         }
         $limit = now()->subHours(self::UNUSED_HOURS)->getTimestamp();
         $removed = 0;

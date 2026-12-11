@@ -132,6 +132,8 @@ final class PublicWidgetConfig
                 'text' => (string) ($q['text'] ?? ''),
                 'options' => array_map(fn (array $o) => array_filter([
                     'key' => (string) $o['key'], 'label' => (string) ($o['label'] ?? ''), 'next' => $o['next'] ?? null,
+                    // La foto de la opción (0.34.0, W12); un plugin anterior a la 0.1.12 la ignora.
+                    'image' => isset($o['image']) && is_string($o['image']) ? $o['image'] : null,
                 ], fn ($v) => $v !== null), (array) ($q['options'] ?? [])),
             ], (array) ($widget->quiz->questions ?? []))];
         }

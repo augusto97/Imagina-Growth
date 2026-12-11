@@ -296,7 +296,15 @@
             "editNamed": "Editar «{{name}}»",
             "deleteNamed": "Eliminar «{{name}}»",
             "deleteBody": "Deja de mostrarse en tu tienda al instante. Puedes crear otro cuando quieras.",
-            "noStoreColor": "Tu negocio aún no tiene color de marca: en tu web, «Marca» usa el color de tu tema si lo encontramos y, si no, este azul."
+            "noStoreColor": "Tu negocio aún no tiene color de marca: en tu web, «Marca» usa el color de tu tema si lo encontramos y, si no, este azul.",
+            "where": {
+                "title": "Dónde aparecen en tu tienda",
+                "description": "«Arriba de la página» sale solo en toda la tienda y «Mi cuenta», en la pestaña de Recompensas. Con estos códigos los pones en otra página.",
+                "codes": {
+                    "account": "Banner de «Mi cuenta» en cualquier página",
+                    "top": "Banner de arriba, si tu tema no lo muestra solo"
+                }
+            }
         },
         "results": {
             "title": "Lo que vendieron",

@@ -199,3 +199,34 @@ it('las opciones dicen los estilos, qué tipos los llevan y qué sitios necesita
         ->and($styles['plugin'])->toBe(PluginRelease::STORE_WIDGETS_V3)
         ->and($styles['old_sites'])->toHaveCount(1);
 });
+
+it('el quiz guarda la foto de cada opción, la publica y la sube desde el editor (W12)', function () {
+    $q = galleryWidget($this, 'quiz');
+    $url = $this->actingAs($this->owner)->post("{$this->base}/widgets/{$q['id']}/images", ['file' => UploadedFile::fake()->image('opcion.jpg', 800, 600)])->assertCreated()->json('url');
+
+    $quiz = $q['quiz'];
+    $quiz['questions'][0]['options'][0]['image'] = $url;
+    $quiz['questions'][0]['options'][1]['image'] = 'https://cdn.tienda.co/exterior.jpg';
+    if (isset($quiz['questions'][0]['options'][2])) {
+        $quiz['questions'][0]['options'][2]['image'] = 'javascript:alert(1)';
+    }
+    $saved = $this->actingAs($this->owner)->patchJson("{$this->base}/widgets/{$q['id']}", ['quiz' => $quiz])->assertOk()->json('quiz.questions.0.options');
+    expect($saved[0]['image'])->toBe($url)->and($saved[1]['image'])->toBe('https://cdn.tienda.co/exterior.jpg');
+    if (isset($saved[2])) {
+        expect($saved[2])->not->toHaveKey('image');
+    }
+    $this->actingAs($this->owner)->postJson("{$this->base}/widgets/{$q['id']}/activate")->assertOk();
+
+    $public = collect($this->getJson("/p/{$this->key}/widgets.json?page_type=home&path=/")->assertOk()->json('widgets'))->firstWhere('id', $q['id']);
+    expect($public['quiz']['questions'][0]['options'][0]['image'])->toBe($url)
+        ->and($public['quiz']['questions'][0]['options'][1]['image'])->toBe('https://cdn.tienda.co/exterior.jpg');
+    // Una opción sin foto no lleva la llave.
+    expect($public['quiz']['questions'][1]['options'][0] ?? [])->not->toHaveKey('image');
+
+    // La limpieza respeta las fotos de las opciones.
+    $model = OnsiteWidget::withoutWorkspaceScope()->with('quiz')->get()->first(fn ($m) => $m->publicId() === $q['id']);
+    expect(WidgetImages::usedUrls($model))->toContain($url);
+    touch(Storage::disk('local')->path(WidgetImages::dir($model).'/'.basename($url)), now()->subDays(3)->getTimestamp());
+    expect(app(WidgetImages::class)->prune($model))->toBe(0)
+        ->and(Storage::disk('local')->exists(WidgetImages::dir($model).'/'.basename($url)))->toBeTrue();
+});

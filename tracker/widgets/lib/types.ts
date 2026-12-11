@@ -113,7 +113,8 @@ export interface Targeting {
 export interface Question {
     id: string;
     text: string;
-    options: { key: string; label: string; next?: string | null }[];
+    /** `image`: la foto de la opción (0.34.0, W12; https o subida al hub). */
+    options: { key: string; label: string; next?: string | null; image?: string | null }[];
 }
 
 export interface WidgetCfg {
