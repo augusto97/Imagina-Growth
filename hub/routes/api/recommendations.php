@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Recommendations\Http\Api\BannersController;
+use App\Domain\Recommendations\Http\Api\OnsiteCommerceStatsController;
 use App\Domain\Recommendations\Http\Api\RecommendationsController;
 use App\Domain\Recommendations\Http\Api\WatchesController;
 use Illuminate\Support\Facades\Route;
@@ -11,6 +12,9 @@ use Illuminate\Support\Facades\Route;
  */
 Route::prefix('onsite-commerce')->group(function (): void {
     Route::get('recommendations', [RecommendationsController::class, 'overview']);
+    // Vistas, clics, agregados al carrito y ventas (0.30.0, W5).
+    Route::get('recommendations/stats', [OnsiteCommerceStatsController::class, 'recommendations']);
+    Route::get('banners/stats', [OnsiteCommerceStatsController::class, 'banners']);
     Route::patch('recommendations/settings', [RecommendationsController::class, 'updateSettings']);
     Route::get('recommendations/preview', [RecommendationsController::class, 'preview']);
     Route::get('recommendations/associations', [RecommendationsController::class, 'associations']);

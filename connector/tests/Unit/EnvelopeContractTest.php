@@ -143,6 +143,24 @@ final class EnvelopeContractTest extends TestCase {
 		$this->assertSame( array(), Schema::errors( $form ) );
 	}
 
+	public function test_el_contrato_v9_del_hub_sigue_aceptando_la_version_del_plugin(): void {
+		// La v9 (0.30.0) suma cuatro eventos del navegador que envía el tracker (`recommendation.viewed`,
+		// `recommendation.clicked`, `banner.viewed` y `banner.clicked`). El plugin no los envía desde el servidor: sigue en
+		// la 6 y su sobre sigue siendo válido. El tracker compilado que lleva el plugin sale con la 9.
+		$dir      = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
+		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
+		$versions = $schema['properties']['schema_version']['enum'];
+		$this->assertContains( 9, $versions );
+		$this->assertContains( EventFactory::SCHEMA_VERSION, $versions );
+		foreach ( array( 'recommendation.viewed', 'recommendation.clicked', 'banner.viewed', 'banner.clicked' ) as $event ) {
+			$this->assertFileExists( $dir . '/' . $event . '.json' );
+		}
+		$tracker = (string) file_get_contents( dirname( __DIR__, 2 ) . '/assets/tracker.min.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local compilado.
+		$this->assertStringContainsString( 'schema_version:9', $tracker );
+		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.0' );
+		$this->assertSame( array(), Schema::errors( $factory->make( 'custom.igr_test', array() ) ) );
+	}
+
 	public function test_el_validador_detecta_un_objeto_vacio_mal_codificado(): void {
 		$factory              = new EventFactory( self::SITE, 'woocommerce', '0.1.0' );
 		$envelope             = $factory->make( 'custom.x', array( 'a' => 1 ) );

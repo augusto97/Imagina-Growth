@@ -90,7 +90,7 @@ function context(): Record<string, unknown> {
     return ctx;
 }
 
-/** Construye el sobre (eventos.md §2, schema_version 4) y lo encola. */
+/** Construye el sobre (eventos.md §2, schema_version 9) y lo encola. */
 function track(name: string, props: Props = {}): Envelope | undefined {
     // Una instancia reemplazada (script cargado dos veces) no envía nada.
     // Modo estricto sin consentimiento de analítica: solo page.viewed agregado, sin identificadores.
@@ -103,7 +103,7 @@ function track(name: string, props: Props = {}): Envelope | undefined {
         touchSession(sid, cfg.cookieDomain);
     }
     const e: Envelope = {
-        schema_version: 4,
+        schema_version: 9,
         event_id: uuid7(),
         event: name,
         occurred_at: new Date().toISOString(),
@@ -305,7 +305,7 @@ function loadScript(src: string): void {
 /**
  * Widgets (api-connector.md §8.3): `widgets.json` (caché de CDN, igual para todos) en
  * toda página que no sea el checkout; el paquete de widgets se carga solo si trae
- * alguno o si la página tiene un slot.
+ * alguno o el botón de recompensas, o si la página tiene un slot.
  */
 function widgets(): void {
     const t = pageType();
@@ -313,8 +313,8 @@ function widgets(): void {
     fetch(cfg.widgetsUrl + '?page_type=' + t + '&path=' + encodeURIComponent(location.pathname), { credentials: 'omit' })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null)
-        .then((data: { widgets?: unknown[] } | null) => {
-            if ((data && data.widgets && data.widgets.length) || document.querySelector('[data-igr-slot]')) {
+        .then((data: { widgets?: unknown[]; rewards?: unknown } | null) => {
+            if ((data && ((data.widgets && data.widgets.length) || (data.rewards && cfg.account))) || document.querySelector('[data-igr-slot]')) {
                 W.__igrWidgets = data || { widgets: [] };
                 loadScript(cfg.widgetsJs as string);
             }

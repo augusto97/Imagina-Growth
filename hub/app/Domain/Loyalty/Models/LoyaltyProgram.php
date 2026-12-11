@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $expiry_policy
  * @property int $pending_days
  * @property array<string, mixed>|null $wallet_rules
+ * @property array<string, mixed>|null $storefront
  */
 class LoyaltyProgram extends Model
 {
@@ -32,7 +33,7 @@ class LoyaltyProgram extends Model
 
     public const STATUSES = ['draft', 'active', 'paused'];
 
-    protected $fillable = ['workspace_id', 'status', 'currency_name', 'earn_rules', 'redeem_rules', 'expiry_policy', 'pending_days', 'wallet_rules'];
+    protected $fillable = ['workspace_id', 'status', 'currency_name', 'earn_rules', 'redeem_rules', 'expiry_policy', 'pending_days', 'wallet_rules', 'storefront'];
 
     protected function casts(): array
     {
@@ -41,6 +42,7 @@ class LoyaltyProgram extends Model
             'redeem_rules' => 'array',
             'expiry_policy' => 'array',
             'wallet_rules' => 'array',
+            'storefront' => 'array',
             'pending_days' => 'integer',
         ];
     }

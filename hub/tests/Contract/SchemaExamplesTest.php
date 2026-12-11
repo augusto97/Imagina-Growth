@@ -1,5 +1,6 @@
 <?php
 
+use App\Ingest\Schema\BrowserEvents;
 use App\Ingest\Schema\SchemaRegistry;
 
 /*
@@ -53,7 +54,7 @@ it('el sobre rechaza campos desconocidos, versión distinta e IDs mal formados',
     data_set($example, $path, $value);
     expect(app(SchemaRegistry::class)->validateEnvelope(json_decode(json_encode($example))))->not->toBeNull();
 })->with([
-    ['schema_version', 9],
+    ['schema_version', 10],
     ['event_id', 'no-es-uuid'],
     ['source.site_id', 'st_123'],
     ['source.type', 'otro'],
@@ -83,3 +84,22 @@ it('v8: lead.created acepta los orígenes de la captación sin tienda y un sobre
         expect($registry->validateEnvelope(json_decode(json_encode($example))))->toBeNull("el sobre v{$version} debe valer");
     }
 })->with(['landing', 'meta_lead_ads', 'google_lead_form']);
+
+it('v9: el navegador puede contar lo que se ve y se toca de las recomendaciones y los banners', function () {
+    $registry = app(SchemaRegistry::class);
+    foreach (['recommendation.viewed', 'recommendation.clicked', 'banner.viewed', 'banner.clicked'] as $event) {
+        expect($registry->isKnownEvent($event))->toBeTrue()
+            ->and(BrowserEvents::allows($event))->toBeTrue();
+    }
+    expect($registry->validateProperties('recommendation.clicked', (object) ['kind' => 'trending', 'product_id' => '88', 'position' => 1]))->toBeNull()
+        ->and($registry->validateProperties('recommendation.clicked', (object) ['kind' => 'trending', 'product_id' => '88', 'position' => 0]))->not->toBeNull()
+        ->and($registry->validateProperties('banner.viewed', (object) ['banner_id' => 'bn_01JG2M7Q', 'placement' => 'top']))->toBeNull()
+        ->and($registry->validateProperties('banner.viewed', (object) ['banner_id' => '01JG2M7Q', 'placement' => 'top']))->not->toBeNull();
+
+    // El tracker de la 0.30.0 envía la 9; un sobre de la 8 o anterior sigue valiendo.
+    foreach ([4, 8, 9] as $version) {
+        $example = json_decode(file_get_contents(resource_path('schemas/events/_envelope.example.json')), true);
+        $example['schema_version'] = $version;
+        expect($registry->validateEnvelope(json_decode(json_encode($example))))->toBeNull("el sobre v{$version} debe valer");
+    }
+});

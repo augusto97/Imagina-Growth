@@ -1,7 +1,7 @@
 # Contrato de eventos y datos que se recogen
 
 > Fuente de verdad del dato. El hub valida cada evento contra su JSON Schema en `hub/resources/schemas/events/<evento>.json`. El connector y el tracker tienen pruebas de contrato contra esos mismos esquemas.
-> `schema_version` actual: **8** (el hub acepta de la 1 a la 8; ver §8)
+> `schema_version` actual: **9** (el hub acepta de la 1 a la 9; ver §8)
 
 ---
 
@@ -103,7 +103,8 @@ Para orientar bien las estrategias, cada espacio de trabajo debe responder estas
 
 **Qué acepta `/v1/b`:** la clave pública está en el HTML de cada página, así que el navegador solo informa navegación:
 los eventos de §4.1 (`page.viewed`, `page.engaged`, `product.viewed`, `category.viewed`, `search.performed`,
-`cta.clicked`, `widget.shown`, `widget.submitted`, `widget.closed`, `identify`) y `custom.*`. Cualquier otro se rechaza
+`cta.clicked`, `widget.shown`, `widget.submitted`, `widget.closed`, `recommendation.viewed`, `recommendation.clicked`,
+`banner.viewed`, `banner.clicked`, `identify`) y `custom.*`. Cualquier otro se rechaza
 con `not_allowed`, también en el worker si ya estaba en el stream (`App\Ingest\Schema\BrowserEvents`). Pedidos,
 carritos, clientes, formularios, reseñas y catálogo solo llegan firmados por `/v1/s`. `checkout.contact_captured`
 (v6) también: lo envía el plugin desde el servidor con el dato en `identity` (§4.2).
@@ -129,6 +130,10 @@ Convenciones: `objeto.acción` en inglés y en pasado. Montos en la moneda del p
 | `search.performed` | búsqueda en el sitio (`?s=` o Imagina Search) | `query`, `results_count?`, `engine` (`wp`, `wc`, `imagina_search`) |
 | `cta.clicked` | clic en `tel:`, `mailto:`, `wa.me`, `api.whatsapp.com`, `whatsapp://`, descargas (pdf, doc, xls, zip) o un elemento con `data-igr-cta` | `kind` (`whatsapp`, `phone`, `email`, `download`, `custom`), `target`, `label`, `wa_ref?` (token de atribución, ver §6) |
 | `widget.shown` / `widget.submitted` / `widget.closed` | popups, formularios, quiz y barras del hub | `widget_id`, `variant`, `kind` |
+| `recommendation.viewed` (v9) | un bloque de recomendaciones de la tienda (M16) se vio de verdad: la mitad o más en la pantalla; una vez por bloque y por carga | `kind` (`para_ti`, `bought_together`, `recently_viewed`, `best_sellers_category`, `trending`, `complete_cart`), `product_ids[]` (los que se mostraron, 1 a 12) |
+| `recommendation.clicked` (v9) | clic en un producto de ese bloque, antes de navegar | `kind`, `product_id`, `position` (1 a 12) |
+| `banner.viewed` (v9) | un banner del hub (M16) se vio de verdad, una vez por carga | `banner_id` (`bn_…`), `placement` (`top`, `account`) |
+| `banner.clicked` (v9) | clic en el botón del banner, antes de navegar | `banner_id`, `placement` |
 | `identify` | llamada explícita (login detectado, enlace con `_igr`) | `method` (`login`, `link_token`, `form`), `token?` (v2: token firmado por el sitio, `api-connector.md` §7) |
 
 ### 4.2 Comercio (connector, servidor)
@@ -326,6 +331,7 @@ Según la especificación de Meta y Google, se aplica SHA-256 en minúsculas y s
 | 6 | 2026-11-25 | Captura temprana del checkout (auditoría F4): `checkout.contact_captured` pasa a ser un evento del plugin, firmado por `/v1/s`, con el correo o el teléfono en `identity` y los opcionales `cart_token` y `checkout`. Ya no viaja cifrado desde el navegador (`encrypted` queda obsoleto). El connector envía la 6 en todos sus eventos; el tracker sigue en la 4. Un evento v5 o anterior sigue siendo válido. |
 | 7 | 2026-11-26 | Leads desde Messenger e Instagram (lote 4): `lead.created.origin` acepta `messenger` e `instagram` (el canal del chat que creó el lead; `channel` lleva el mismo valor). Solo cambia un evento del hub: ningún sitio envía nada nuevo, el connector sigue en la 6 y el tracker en la 4, y un evento v6 o anterior sigue siendo válido. |
 | 8 | 2026-11-28 | Negocios sin tienda (rediseño v2 §11.3 y §11.4). **Captación:** `lead.created.origin` acepta `landing` (página de captura alojada en el hub, `/p/{slug}`), `meta_lead_ads` (formularios de clientes potenciales de Meta, Facebook e Instagram) y `google_lead_form` (formularios de clientes potenciales de Google Ads por webhook); `form_id` lleva `landing:lp_…`, `meta:<formulario>` o `google:<formulario>`; las páginas de captura emiten además `form.submitted` desde el hub (`source.type = hub`, `form_plugin = igr_landing`), sin cambiar su esquema. **Eventos nuevos del hub:** `appointment.confirmed` (la cita quedó confirmada) y `quote.sent` (el negocio envió una cotización, una propuesta o una oferta: el cotizador o la etapa del lead). Ningún sitio envía nada nuevo: el connector sigue en la 6 y el tracker en la 4, y un evento v7 o anterior sigue siendo válido. |
+| 9 | 2026-12-11 | Recomendaciones y banners medidos (0.30.0, revisión de módulos W5; modulos.md M16): cuatro eventos del navegador, `recommendation.viewed`, `recommendation.clicked`, `banner.viewed` y `banner.clicked` (§4.1), que el hub usa para las vistas, los clics, lo agregado al carrito y las ventas de cada tipo de recomendación y de cada banner. El tracker del plugin 0.1.10 envía la 9 en todos sus eventos; el connector sigue en la 6. Un evento v8 o anterior sigue siendo válido. |
 
 **Regla de identidad para el navegador (v2):** en eventos con `source.type = browser`, el hub **ignora** `identity.customer_ref` salvo en un `identify` con `token` válido. Así nadie puede atribuirse la identidad de otro cliente desde el navegador.
 

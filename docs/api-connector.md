@@ -414,7 +414,7 @@ Nunca dependen del visitante en páginas cacheables (`connector/CLAUDE.md` §9).
 
 | Variable | Dónde | Contenido |
 |---|---|---|
-| `window.igrConfig` | todas | `{ siteKey: "pk_…", siteId: "st_…", platform: "woocommerce", currency: "COP", endpoint: "<ingest_browser>", consentMode: "strict", consent: {analytics, marketing, source}, cookieDomain, pingUrl: "/?igr_ping=1", waRef: {enabled, format: "{text} (ref: {token})", numbers: ["573001234567"], widgets}, widgetsUrl: "<hub>/p/pk_…/widgets.json", widgetsJs, pixelsJs, pixels: {meta, tiktok, google}, banner }`. `siteId` y `platform` llenan `source` de cada evento; `widgetsJs`, `pixelsJs` y `banner` son los paquetes que se cargan solo cuando hacen falta |
+| `window.igrConfig` | todas | `{ siteKey: "pk_…", siteId: "st_…", platform: "woocommerce", currency: "COP", endpoint: "<ingest_browser>", consentMode: "strict", consent: {analytics, marketing, source}, cookieDomain, pingUrl: "/?igr_ping=1", waRef: {enabled, format: "{text} (ref: {token})", numbers: ["573001234567"], widgets}, widgetsUrl: "<hub>/p/pk_…/widgets.json", widgetsJs, pixelsJs, pixels: {meta, tiktok, google}, banner, account: {url, rewards, register, ajax} }`. `siteId` y `platform` llenan `source` de cada evento; `widgetsJs`, `pixelsJs` y `banner` son los paquetes que se cargan solo cuando hacen falta. `account` (plugin 0.1.10, solo con «Mis recompensas» encendido y WooCommerce) dice dónde está Mi cuenta (`url`), «Mis recompensas» (`rewards`), si la tienda deja crear cuentas (`register`) y la URL de `admin-ajax.php` (`ajax`) para pedir el token de la sesión (§7.1); es igual para todos |
 | `window.igrPage` | todas | `{ type: "product", objectId: "88", product: {id, sku, name, price, currency, categories: ["12"], inStock} }` |
 | `window.igrUser` | **solo** páginas no cacheables (Mi cuenta, checkout, gracias) con sesión | `{ ref: "wc:77", token }` |
 | `window.igrOrder` | página de gracias | `{ eventId, orderId: "1234", value: "282000.00", currency: "COP", paid: true, token }`. El píxel de compra del navegador solo se dispara con `paid: true`; un pedido pendiente (PSE, contraentrega) lo cuenta después el servidor al pagarse |
@@ -429,12 +429,15 @@ Nunca dependen del visitante en páginas cacheables (`connector/CLAUDE.md` §9).
 | `reviews` | `{"productId"?, "layout": "carousel\|gallery\|list\|badge"}` | reseñas (`[igr_reviews]`) |
 | `bis` | `{"productId": "88", "kind": "back_in_stock\|price_drop"}` | ficha del producto: agotado (automático) o «Avísame si baja» |
 | `points` | `{"productId"?, "price"?, "cartTotal"?}` | ficha y carrito: «Gana N puntos» |
-| `loyalty` | `{}` | Mi cuenta → «Mis recompensas» (usa `igrUser.token`) |
+| `loyalty` | `{}` | Mi cuenta → «Mis recompensas» (usa `igrUser.token`) y `[igr_loyalty]` en cualquier página (0.1.10: el token por `admin-ajax.php`, §7.1; sin sesión, el programa con «Crear mi cuenta» e «Iniciar sesión») |
+| `program` | `{}` | la página del programa de puntos (0.1.10, `[igr_program]`, bloque `imagina-growth/program`, widget de Elementor «Programa de recompensas»; reserva 420 px): `/program` con los botones de la cuenta; se recoge si el programa no está activo |
 | `banner` | `{"placement": "top\|account"}` | banner personalizado por segmento |
 | `wallet` | `{}` | checkout: «Usar saldo» (el clic llama al plugin, que llama a §5.5) |
 | `quote` | `{"calculatorId": "qc_…"}` | cotizador (Fase 5, `[igr_quote id=""]`, bloque `imagina-growth/quote`, widget de Elementor «Cotizador»; reserva 420 px) |
 
 `window.igrUser` (§7.1) también se imprime en Mi cuenta → «Mis recompensas» para que el tracker pida los datos del programa.
+
+**El token en páginas en caché** (plugin 0.1.10, hub 0.30.0): `GET <account.ajax>?action=igr_token` (mismo origen, con la cookie de sesión de WordPress) responde `{"token": "<igrUser.token>"|null}` con `Cache-Control: no-store` y sin llamar al hub. El tracker lo pide una vez por página y solo cuando lo necesita (el botón de recompensas al abrirse, o un slot `loyalty`/`program` sin `igrUser`). El token es el mismo de `igrUser` (1 hora).
 
 `waRef.widgets` es el interruptor de atribución de WhatsApp del plugin: con él, el widget `wa_widget` del hub agrega la referencia corta aunque su número no esté en la lista local `numbers`.
 
@@ -520,6 +523,8 @@ Público, en caché de CDN 5 min, y el mismo para todos los visitantes. Trae los
   - `quiz`: `start` y `contact_optional` (con `true`, los campos llegan con `required: false` y la persona puede ver su resultado sin dejar datos).
   - **Popup al nivel de Privy** (0.30.0, plugin 0.1.10): `decline` en `popup`, `two_step`, `referral_welcome`, `spin_wheel` y `teaser` (el texto de «No, gracias», que cierra como la X y respeta la frecuencia; vacío = sin el enlace; un widget guardado antes lo recibe con su valor de fábrica) y `claim` en `popup`, `teaser` y `spin_wheel` (`{"number": "573000000000", "label": "Recíbelo por WhatsApp", "text": "Hola, quiero mi cupón"}`: solo si el widget da cupón o premio, el comerciante lo dejó encendido y el espacio de trabajo tiene un WhatsApp conectado, el que recibe los mensajes en el hub; `number` en dígitos). La configuración interna (`whatsapp_claim`) nunca viaja.
 - **`consents` de primer nivel:** los textos vigentes de cada canal con la misma forma que las casillas de los widgets. Los usan los formularios que no son widgets, como «avísame» (M16).
+- **`theme` de primer nivel** (0.30.0, opcional): `{"accent": "#7A1F1F", "accent_text": "#FFFFFF"}`, el color de la marca del negocio y el texto que se lee encima (4,5:1). Solo viene si el negocio tiene color de marca. Lo usan los espacios de la tienda (`reco`, `bis`, `banner` y `loyalty`) para sus botones, enlaces y el banner de estilo `brand`; sin él, el navegador toma el color del tema del sitio.
+- **`rewards` de primer nivel** (0.30.0, opcional): `{"position": "left|right", "label": "Mis recompensas", "currency_name": "Puntos Pintor"}`, el botón flotante de recompensas. Solo viene con el programa de puntos activo y el botón encendido en el panel. Con el plugin 0.1.10 el navegador lo pinta en todas las páginas (salvo el checkout) y abre un panel con «Mis recompensas» (con sesión) o el programa con «Crear cuenta» e «Iniciar sesión» (sin ella).
 - **`targeting.trigger` de clic** (`type: click`): `value` es el selector CSS del elemento de la tienda que abre el widget (hasta 200 caracteres) o `null`. Con el plugin **0.1.9** el navegador escucha los clics en ese selector (un solo oyente por carga, sin frecuencia: lo pidió la persona); un enlace que solo abre el widget (`#`, vacío o `javascript:`) no navega y un botón de la tienda sigue haciendo lo suyo. Sin selector ni un elemento con `data-igr-open="wg_…"` en la página (el «Quiz de productos» de fábrica), pinta un botón flotante con `content.teaser` o el título, mientras la frecuencia lo permita. Con un plugin anterior, solo `data-igr-open` abre el widget.
 - **`targeting.referral`:** `true` exige un código de referido en la visita; `false` o `null` es «sin condición». `referral_welcome` siempre lo exige y además que el visitante no sea conocido (`visitor.json`).
 
@@ -572,10 +577,12 @@ Mis recompensas (M13 y M14). Privado, sin caché y **solo con un token válido**
   "tier": { "name": "Plata", "next_name": "Oro", "progress_pct": 64, "benefits": ["Envío gratis"] },
   "wallet": { "balance": "35000.00", "currency": "COP" },
   "rewards": [{ "id": "rw_…", "name": "$20.000 de descuento", "points": 500, "kind": "coupon_fixed|coupon_percent|free_shipping|free_product|wallet", "affordable": true }],
+  "history": [{ "date": "2026-12-08", "points": 282, "label": "Tu compra", "state": "pending|confirmed|reversed|expired" }],
+  "ways_to_earn": ["Gana 1 Puntos Pintor por cada $ 1.000 en tus compras.", "Deja una reseña: 50 Puntos Pintor."],
   "referral": { "code": "ANA7K2", "link": "https://tienda.co/?ref=ANA7K2", "share_text": "Te regalo 10% en Pinturas La 14: https://tienda.co/?ref=ANA7K2", "friend_reward": "10% en tu primera compra", "referrer_reward": "$20.000 de saldo" } }
 ```
 
-`expiring` y `tier` pueden ser `null`. `referral` solo viene con el programa de referidos activo (lo aporta M14 con `MeSection`). `share_text` ya trae el enlace cuando el texto del programa usa `{enlace}`; si no, el tracker lo agrega al final.
+`expiring` y `tier` pueden ser `null`. `history` (0.30.0) son los últimos 10 movimientos de puntos, del más nuevo al más viejo, con la fecha en la zona de la tienda y qué fue en palabras; una compra pendiente y su confirmación son una sola línea. `ways_to_earn` (0.30.0) son las frases de «Cómo ganar» de la página del programa (vacío con el programa inactivo). `referral` solo viene con el programa de referidos activo (lo aporta M14 con `MeSection`). `share_text` ya trae el enlace cuando el texto del programa usa `{enlace}`; si no, el tracker lo agrega al final.
 
 - `POST /p/{public_key}/me/redeem` `{"token", "reward_id"}`:
   - **`200`** con cupón: `{"ok": true, "balance": 1032, "coupon": {"code", "description", "expires_at": "2027-01-31"}}`; con una recompensa de saldo: `{"ok": true, "balance": 1032, "wallet": {"balance": "45000.00", "currency": "COP"}}`.
@@ -597,7 +604,7 @@ Público, caché 5 min: `{"points": 150, "label": "Gana 150 Puntos Pintor"}`, co
 Público, caché 5 min: la página explicativa del programa: `{"active": true, "currency_name", "explainer", "tiers": [{"name", "benefits"}], "rewards": [{"id", "name", "points", "kind"}]}`, o `{"active": false}`.
 
 #### `GET /p/{public_key}/banner?placement=top|account&aid=&token=`
-Privado y sin caché: `{"banner": {"id", "text", "cta", "url", "style": "brand|info|success|warning"} | null}`. `brand` (y un estilo que el navegador no conoce) va con el color de la marca del sitio (las variables del tema o `theme-color`) y el texto que se lee sobre él (plugin 0.1.9; antes, el índigo de siempre). Los datos sensibles, como los puntos o el nombre, solo aparecen con `token`; sin él se usa el texto público del banner.
+Privado y sin caché: `{"banner": {"id", "text", "cta", "url", "style": "brand|info|success|warning"} | null}`. `brand` (y un estilo que el navegador no conoce) va con el color de la tienda y el texto que se lee sobre él: desde el plugin 0.1.10, el de la marca del negocio (`theme` de `widgets.json`) y, sin él, el del tema del sitio (las variables del tema o `theme-color`; plugin 0.1.9; antes, el índigo de siempre). `info`, `success` y `warning` van sólidos (azul, verde y ámbar oscuros) con texto blanco. Los datos sensibles, como los puntos o el nombre, solo aparecen con `token`; sin él se usa el texto público del banner.
 
 #### `GET /p/{public_key}/quotes/{calculator_id}` (Fase 5)
 Público, en caché de CDN 5 min. Solo calculadoras `active` (y del sitio, si tienen uno). Sin notas internas; si el precio se da a cambio del contacto (`capture.required`), tampoco trae precios ni multiplicadores:

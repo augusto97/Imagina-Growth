@@ -68,6 +68,11 @@
 			icon: 'awards',
 			fields: [],
 		},
+		'imagina-growth/program': {
+			title: __( 'Programa de recompensas', 'imagina-growth' ),
+			icon: 'tickets-alt',
+			fields: [ number( __( 'Altura reservada (px)', 'imagina-growth' ), 'height' ) ],
+		},
 	};
 	Object.keys( blocks ).forEach( function ( name ) {
 		var b = blocks[ name ];

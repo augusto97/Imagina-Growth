@@ -158,6 +158,31 @@ final class PageDataTest extends WpTestCase {
 		$this->assertStringNotContainsString( 'igrUser', $this->inline() );
 	}
 
+	public function test_la_cuenta_para_el_programa_va_igual_para_todos_y_solo_con_mis_recompensas(): void {
+		$this->go_to( home_url( '/' ) );
+		$this->assertArrayNotHasKey( 'account', (array) $this->js_var( $this->inline(), 'igrConfig' ), 'sin fidelización en el hub' );
+
+		update_option( RemoteConfig::OPTION, array( 'onsite' => array( 'loyalty' => true ) ), false );
+		RemoteConfig::reset();
+		TrackerConfig::rebuild();
+		$a       = $this->inline();
+		$user    = self::factory()->user->create( array( 'role' => 'customer' ) );
+		$_COOKIE = array( 'wordpress_logged_in_x' => '1' );
+		wp_set_current_user( $user );
+		$b = $this->inline();
+		$this->assertSame( $a, $b, 'la página en caché no cambia con la sesión: el token llega por admin-ajax' );
+		$account = $this->js_var( $a, 'igrConfig' )['account'] ?? null;
+		$this->assertIsArray( $account );
+		$this->assertSame( (string) wc_get_page_permalink( 'myaccount' ), $account['url'] );
+		$this->assertStringEndsWith( 'admin-ajax.php', $account['ajax'] );
+		$this->assertIsBool( $account['register'] );
+		$this->assertStringNotContainsString( 'igrUser', $b );
+
+		Settings::save( array( 'rewards' => false ) );
+		TrackerConfig::rebuild();
+		$this->assertArrayNotHasKey( 'account', (array) $this->js_var( $this->inline(), 'igrConfig' ), '«Mis recompensas» apagado en el sitio' );
+	}
+
 	public function test_formato_del_token_igual_al_del_hub(): void {
 		$token             = PageToken::sign(
 			array(

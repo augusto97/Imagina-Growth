@@ -194,6 +194,12 @@ export interface Res<T> {
     data: T;
 }
 
+/** El color de la marca del negocio y su texto legible (4,5:1), ya calculados en el hub. */
+export interface StoreTheme {
+    accent?: string;
+    accent_text?: string;
+}
+
 /** Lo que el runtime comparte con cada paquete de widgets. */
 export interface Ctx {
     base: string;
@@ -211,6 +217,8 @@ export interface Ctx {
     widget(id: string): WidgetCfg | undefined;
     live(w: WidgetCfg): Live;
     consents: ConsentText[];
+    /** El color de la tienda (`theme` de `widgets.json`, W2): solo si el negocio tiene color de marca. */
+    theme?: StoreTheme;
     /** `widgets`: el comerciante dejó activa la atribución de WhatsApp (aunque no haya números locales). */
     waRef?: { enabled?: boolean; format?: string; widgets?: boolean };
     flush(): void;

@@ -53,6 +53,8 @@ final class MonthlyReportFacts
             'widgets' => __('Captación en el sitio'),
             'recovered_carts' => __('Carritos recuperados'),
             'messages' => __('Otros mensajes'),
+            'recommendations' => __('Recomendaciones en tu web'),
+            'banners' => __('Banners en tu web'),
             'leads' => __('Leads ganados'),
             'bookings' => __('Citas agendadas'),
             'quotes' => __('Cotizador'),

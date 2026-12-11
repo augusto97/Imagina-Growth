@@ -66,6 +66,20 @@ export interface Explainer {
     sections: { key: string; title: string; items: string[] }[];
 }
 
+export type LauncherPosition = 'left' | 'right';
+
+/** El programa en la tienda (0.30.0, W6): el botón flotante de recompensas. */
+export interface Storefront {
+    launcher: boolean;
+    position: LauncherPosition;
+}
+
+/** Los sitios con un plugin anterior al que muestra el programa fuera de Mi cuenta (`PluginRelease::STORE_WIDGETS_V2`). */
+export interface StorePlugin {
+    version: string;
+    old_sites: { id: string; name: string; plugin_version: string | null }[];
+}
+
 export interface LoyaltyOverview {
     program: Program;
     tiers: Tier[];
@@ -73,6 +87,8 @@ export interface LoyaltyOverview {
     categories: { id: string; name: string }[];
     currency: string;
     explainer: Explainer | null;
+    storefront: Storefront;
+    plugin: StorePlugin;
 }
 
 export interface MonthlyStat {

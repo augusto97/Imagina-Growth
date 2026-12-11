@@ -33,7 +33,7 @@ final class SectionSummary
     private const MONEY = [
         'conversations' => ['inbox', 'ai_agent'],
         'messages' => ['flows', 'campaigns', 'messages', 'recovered_carts'],
-        'onsite' => ['widgets', 'referrals', 'affiliates', 'quotes'],
+        'onsite' => ['widgets', 'referrals', 'affiliates', 'quotes', 'recommendations', 'banners'],
     ];
 
     public function __construct(private readonly MoneyGenerated $money) {}

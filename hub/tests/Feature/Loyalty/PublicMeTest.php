@@ -3,6 +3,8 @@
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Identity\SiteToken;
 use App\Domain\Loyalty\Contracts\MeSection;
+use App\Domain\Loyalty\Ledger\DatabaseLoyaltyLedger;
+use App\Domain\Loyalty\Models\LedgerEntry;
 use App\Domain\Sites\Models\Site;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Client\Request;
@@ -62,10 +64,32 @@ it('responde Mis recompensas solo con un token válido', function () {
     $this->getJson('/p/pk_'.str_repeat('0', 32).'/me?token='.$this->token)->assertNotFound();
 });
 
+it('trae los últimos movimientos en palabras y las formas de ganar (W6)', function () {
+    $res = $this->getJson("/p/{$this->site->public_key}/me?token={$this->token}")->assertOk();
+    // La compra queda pendiente y el bono confirmado; el saldo a favor no es un movimiento de puntos.
+    expect($res->json('history'))->toHaveCount(2)
+        ->and($res->json('history.0'))->toMatchArray(['points' => 700, 'label' => 'Puntos extra', 'state' => 'confirmed'])
+        ->and($res->json('history.1'))->toMatchArray(['points' => 270, 'label' => 'Tu compra', 'state' => 'pending'])
+        ->and($res->json('history.1.date'))->toMatch('/^\d{4}-\d{2}-\d{2}$/')
+        ->and($res->json('ways_to_earn.0'))->toBe('Gana 1 Puntos Pintor por cada $ 1.000 en tus compras.');
+
+    // Al confirmarse, la compra sigue siendo una sola línea; si se anula, queda «reversed».
+    $order = loyaltyIn($this->ws, fn () => LedgerEntry::query()->where('reason', 'order')->firstOrFail());
+    loyaltyIn($this->ws, fn ($ledger) => $ledger->settle((string) $order->ref_type, (string) $order->ref_id, true));
+    $res = $this->getJson("/p/{$this->site->public_key}/me?token={$this->token}")->assertOk();
+    expect($res->json('history'))->toHaveCount(2)->and($res->json('history.1'))->toMatchArray(['points' => 270, 'state' => 'confirmed']);
+
+    // Con el programa en pausa no hay formas de ganar.
+    $this->program->forceFill(['status' => 'paused'])->save();
+    loyaltyIn($this->ws, fn () => app(DatabaseLoyaltyLedger::class)->forgetProgram());
+    expect($this->getJson("/p/{$this->site->public_key}/me?token={$this->token}")->json('ways_to_earn'))->toBe([]);
+});
+
 it('una cuenta que aún no está en el hub ve el programa en cero', function () {
     $token = SiteToken::sign($this->secret, ['ref' => 'wc:555', 'site' => $this->site->publicId(), 'exp' => time() + 3600]);
     $res = $this->getJson("/p/{$this->site->public_key}/me?token={$token}")->assertOk();
-    expect($res->json('points.balance'))->toBe(0)->and($res->json('wallet.balance'))->toBe('0.00')->and($res->json('rewards.0.affordable'))->toBeFalse();
+    expect($res->json('points.balance'))->toBe(0)->and($res->json('wallet.balance'))->toBe('0.00')->and($res->json('rewards.0.affordable'))->toBeFalse()
+        ->and($res->json('history'))->toBe([])->and($res->json('ways_to_earn'))->not->toBe([]);
 });
 
 it('otros módulos agregan su sección sin tocar el controlador', function () {

@@ -17,7 +17,7 @@ describe('tracker', () => {
         expect(events.map((e) => e.event)).toEqual(['page.viewed', 'product.viewed']);
         for (const e of events) expect(contractErrors(e)).toEqual([]);
         const [pv] = events;
-        expect(pv?.schema_version).toBe(4);
+        expect(pv?.schema_version).toBe(9);
         expect(pv?.source).toMatchObject({ type: 'browser', site_id: 'st_01JD3QG7Y2V8K6N4M5P9R0S1T2', sdk: 'tracker/0.1.0' });
         expect(pv?.identity['anonymous_id']).toMatch(/^[0-9a-f-]{36}$/);
         expect(pv?.context['utm']).toEqual({ source: 'facebook', medium: 'paid_social' });
@@ -168,6 +168,26 @@ describe('tracker', () => {
         await new Promise((r) => setTimeout(r, 20));
         expect(fetchMock.mock.calls[0]?.[0]).toBe('https://hub.test/p/pk_x/widgets.json?page_type=category&path=%2Ftienda%2F');
         expect(document.head.querySelector('script[src*="igr-widgets.js"]')).not.toBeNull();
+
+        // Solo el botón de recompensas (W6) también carga el runtime, si el plugin tiene Mi cuenta (`account`).
+        const rewardsOnly = (): Promise<Response> => Promise.resolve(new Response(JSON.stringify({ widgets: [], rewards: { position: 'left' } }), { status: 200 }));
+        reset();
+        vi.stubGlobal('fetch', vi.fn(rewardsOnly));
+        beacons();
+        setUrl('https://tienda.co/contacto/');
+        await boot({ widgetsUrl: 'https://hub.test/p/pk_x/widgets.json', widgetsJs: 'https://tienda.co/a/igr-widgets.js?ver=1', account: { url: 'https://tienda.co/mi-cuenta/' } }, { type: 'landing' });
+        await settle();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(document.head.querySelector('script[src*="igr-widgets.js"]')).not.toBeNull();
+
+        reset();
+        vi.stubGlobal('fetch', vi.fn(rewardsOnly));
+        beacons();
+        setUrl('https://tienda.co/contacto/');
+        await boot({ widgetsUrl: 'https://hub.test/p/pk_x/widgets.json', widgetsJs: 'https://tienda.co/a/igr-widgets.js?ver=1' }, { type: 'landing' });
+        await settle();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(document.head.querySelector('script[src*="igr-widgets.js"]')).toBeNull();
 
         // Sin widgets ni slots no se carga nada.
         reset();

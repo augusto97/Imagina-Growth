@@ -13,6 +13,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
+use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Recommendations\Models\OnsiteBanner;
 use App\Domain\Reviews\Models\Review;
 use App\Support\Ids\PrefixedId;
@@ -180,6 +181,15 @@ it('widgets.json: la forma de cada widget, las casillas con texto legal y nada s
     // El checkout nunca trae widgets; la página de gracias suma la encuesta.
     expect($this->getJson("/p/{$this->key}/widgets.json?page_type=checkout")->json('widgets'))->toBe([]);
     $this->getJson('/p/pk_'.str_repeat('0', 32).'/widgets.json')->assertNotFound();
+});
+
+it('widgets.json: `theme` con el color de la tienda solo si el negocio tiene color de marca (W2)', function () {
+    $this->ws->forceFill(['brand_kit' => ['color' => '#7a1f1f']])->save();
+    WidgetsCache::bump($this->ws->id);
+    $res = $this->getJson("/p/{$this->key}/widgets.json?page_type=product&path=/p/88")->assertOk();
+    expect(contractKeys($res->json()))->toBe(['consents', 'theme', 'widgets'])
+        ->and(contractKeys($res->json('theme')))->toBe(['accent', 'accent_text'])
+        ->and($res->json('theme'))->toBe(['accent' => '#7A1F1F', 'accent_text' => '#FFFFFF']);
 });
 
 it('quiz con el contacto opcional: los campos no son obligatorios', function () {
@@ -367,7 +377,9 @@ it('me: 401 sin token válido; con token, la forma completa con la sección de r
         expect($res->json())->toBe(['ok' => false, 'error' => ['code' => 'invalid_token']]);
     }
     $me = $this->getJson("/p/{$this->key}/me?token={$this->token}")->assertOk();
-    expect(contractKeys($me->json()))->toBe(['points', 'program', 'referral', 'rewards', 'tier', 'wallet'])
+    expect(contractKeys($me->json()))->toBe(['history', 'points', 'program', 'referral', 'rewards', 'tier', 'wallet', 'ways_to_earn'])
+        ->and($me->json('ways_to_earn'))->each->toBeString()
+        ->and(array_map(contractKeys(...), $me->json('history')))->each->toBe(['date', 'label', 'points', 'state'])
         ->and(contractKeys($me->json('program')))->toBe(['active', 'currency_name'])
         ->and(contractKeys($me->json('points')))->toBe(['balance', 'currency_name', 'expiring', 'pending'])
         ->and($me->json('points.balance'))->toBeInt()

@@ -95,7 +95,7 @@ Convenciones para MariaDB:
 | `quizzes` | id, workspace_id, widget_id, questions (json con lógica), outcomes (json → reglas de productos y atributos que se guardan) |
 | `survey_definitions` | id, workspace_id, kind (`hdyhau`, `nps`, `csat`, `custom`), questions (json), trigger (json) |
 | `survey_responses` | id, workspace_id, survey_id, contact_id, order_id?, answers (json), score?, created_at |
-| `loyalty_programs` | id, workspace_id, status, currency_name («Puntos Pintor»), earn_rules (json), redeem_rules (json), expiry_policy (json), pending_days (días antes de confirmar los puntos) |
+| `loyalty_programs` | id, workspace_id, status, currency_name («Puntos Pintor»), earn_rules (json), redeem_rules (json), expiry_policy (json), pending_days (días antes de confirmar los puntos), storefront (json: botón de recompensas en la tienda, 0.30.0) |
 | `loyalty_tiers` | id, program_id, name, rank, threshold_type (`spend_12m`, `points_12m`, `orders_12m`), threshold, benefits (json) |
 | `loyalty_ledger` | id, workspace_id, contact_id, kind (`points`, `wallet`), delta, balance_after, status (`pending`, `confirmed`, `reversed`, `expired`), reason, ref_type, ref_id, expires_at?, created_at. **Solo inserción** |
 | `referral_programs` | id, workspace_id, referrer_reward (json), friend_reward (json), rules (json: compra mínima, límites, antifraude) |
@@ -266,9 +266,10 @@ La base es la migración `2026_11_21_000100_create_phase3_tables`; cada módulo 
 - `orders.attributed_widget_id` y `attributed_widget_variant` (`2026_11_21_100100`): el widget y la variante del paso 4 de la atribución; los leen las estadísticas del widget.
 - `widget_captures.via` (`2026_12_25_510100`, 0.30.0): por dónde dejó sus datos, `form` o `whatsapp` («Recíbelo por WhatsApp»); null en las capturas de antes (formulario). Las estadísticas del widget cuentan `whatsapp` aparte.
 - `widget_wa_claims` (`2026_12_25_510100`, 0.30.0, modulos.md M12): id, workspace_id, widget_id, site_id, variant?, code (`W` + 7, el de «(ref: …)»; único por (workspace_id, code)), anonymous_id?, page_url? (solo http(s), hasta 500), referral_code?, status (`pending`, `delivered`, `already` —ya tenía el cupón—, `failed` —no se pudo generar— o `expired` —el widget ya no está—), contact_id?, message_id? (el mensaje que llegó), coupon_id?, consent_asked_at?, consent_granted_at?, claimed_at?, created_at. Índices (workspace_id, widget_id, created_at) y (workspace_id, contact_id). Un toque a «Recíbelo por WhatsApp»; la supresión los borra (también los del navegador que aún no escribió) y el acceso los exporta.
+- `orders.attributed_reco_kind` (string 32) y `attributed_banner_id` (char 26, índice `orders_attributed_banner` con `workspace_id`) (`2026_12_24_330100`, 0.30.0): el tipo de recomendación y el banner de la tienda que la persona tocó antes de comprar (paso 5 de la atribución, hub/CLAUDE.md §9); `MoneyGenerated` los cuenta al final del orden.
 
 **Fidelización (M13)**
-- `loyalty_programs`: uno por espacio de trabajo, con `wallet_rules` (cashback y vencimiento del saldo).
+- `loyalty_programs`: uno por espacio de trabajo, con `wallet_rules` (cashback y vencimiento del saldo). Desde la 0.30.0 (W6), `storefront` (json, nulo = lo de fábrica): `{launcher: bool, position: left|right}`, el botón flotante de recompensas en la tienda (`Loyalty\Support\Storefront`).
 - `loyalty_tiers`: `wc_role`, el rol de WooCommerce del nivel para los precios VIP con el comando `customer.set_tier`.
 - `loyalty_rewards`: el catálogo de canje (cupón fijo o porcentual, envío gratis, producto gratis o saldo) con su costo en puntos.
 - `loyalty_ledger`:

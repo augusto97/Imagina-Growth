@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/banner.viewed.json",
+  "title": "banner.viewed",
+  "description": "Esquema de `properties` del evento banner.viewed (docs/eventos.md §4.1, v9): un banner por segmento que el visitante de verdad vio, una vez por carga.",
+  "type": "object",
+  "required": [
+    "banner_id",
+    "placement"
+  ],
+  "properties": {
+    "banner_id": {
+      "type": "string",
+      "pattern": "^bn_[A-Za-z0-9]{1,40}$",
+      "maxLength": 44
+    },
+    "placement": {
+      "type": "string",
+      "enum": [
+        "top",
+        "account"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "banner_id": "bn_01JFZ3K8Q2W4E6R8T0Y2U4I6O8",
+      "placement": "top"
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "placement": "top"
+    },
+    {
+      "banner_id": "wg_01",
+      "placement": "top"
+    },
+    {
+      "banner_id": "bn_01",
+      "placement": "popup"
+    }
+  ]
+}

@@ -1,9 +1,14 @@
 /*
- * Mis recompensas (igr-w-loyalty.js, M13 y M14): puntos, nivel, saldo a favor,
- * recompensas para canjear y el enlace para invitar amigos. Solo con `igrUser.token`
- * (Mi cuenta, página que no se cachea).
+ * Mis recompensas y el programa en la tienda (igr-w-loyalty.js, M13 y M14; 0.30.0, W6):
+ * - slot `loyalty`: con sesión, puntos, nivel, saldo, canje, formas de ganar, invitar amigos y los últimos movimientos;
+ *   sin sesión, el programa con «Crear mi cuenta» e «Iniciar sesión».
+ * - slot `program` (`[igr_program]`): la página del programa (`GET /program`) con los mismos botones.
+ * - `rewards` de `widgets.json`: el botón flotante que abre un panel con lo mismo que el slot `loyalty`.
+ * La sesión es `igrUser.token` (Mi cuenta y checkout) o, en una página en caché, el token que da el plugin por
+ * admin-ajax (`igrConfig.account.ajax`, mismo origen, una vez por carga y solo cuando hace falta): el HTML no cambia.
  */
-import { copyButton, h, loc, money, register, shadow, uid } from './lib/dom';
+import { storeCss } from './lib/color';
+import { collapse, copyButton, h, loc, money, overlayHost, register, safeUrl, shadow, uid } from './lib/dom';
 import type { Coupon, Ctx } from './lib/types';
 
 interface Me {
@@ -12,15 +17,42 @@ interface Me {
     wallet?: { balance?: string; currency?: string } | null;
     referral?: { code?: string; link?: string; share_text?: string; friend_reward?: string; referrer_reward?: string } | null;
     rewards?: { id: string; name: string; points: number; kind?: string }[];
+    history?: { date?: string; points?: number; label?: string; state?: string }[];
+    ways_to_earn?: string[];
+}
+
+interface Program {
+    active?: boolean;
+    explainer?: { title?: string; intro?: string; sections?: { title?: string; items?: string[] }[] } | null;
+}
+
+/** `igrConfig.account` (plugin 0.1.10): Mi cuenta, «Mis recompensas», si se pueden crear cuentas y admin-ajax. */
+interface Account {
+    url?: string;
+    rewards?: string;
+    register?: boolean;
+    ajax?: string;
 }
 
 const CSS =
     '.lc{display:grid;gap:16px}.cd{border:1px solid #e5e7eb;border-radius:12px;padding:16px}.big{font-size:32px;font-weight:700;line-height:1.1;margin:0}' +
     '.sm{font-size:13px;color:#4b5563}.pg{height:10px;border-radius:5px;background:#e5e7eb;overflow:hidden;margin:8px 0}.pg i{display:block;height:100%;background:var(--a)}' +
-    '.rw{list-style:none;margin:0;padding:0}.rw li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #e5e7eb;padding:10px 0}' +
+    '.rw,.hs{list-style:none;margin:0;padding:0}.rw li,.hs li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #e5e7eb;padding:10px 0}' +
     '.cp{display:flex;gap:8px;align-items:center;border:2px dashed var(--a);border-radius:8px;padding:6px 10px;width:100%}.cp strong{letter-spacing:1px}' +
     '.lk{display:flex;gap:8px}.lk input{flex:1}.wa{display:inline-block;margin-top:8px;padding:9px 16px;border-radius:8px;background:#128c3a;color:#fff;text-decoration:none;font-weight:600}' +
-    'ul.bn{margin:6px 0 0;padding-left:18px}';
+    'ul.bn{margin:6px 0 0;padding-left:18px}.ng{color:#b91c1c}del{color:#6b7280}.ac{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
+    '.bt{display:inline-block;padding:9px 16px;border-radius:8px;border:1px solid var(--a);background:var(--a);color:var(--at);text-decoration:none;font-weight:600}.bt.s{background:transparent;color:var(--a)}' +
+    // El botón flotante y su panel (a la izquierda por defecto: a la derecha suelen estar el chat y WhatsApp).
+    '.lb{position:fixed;bottom:16px;z-index:2147482998;display:inline-flex;align-items:center;gap:8px;max-width:calc(100% - 32px);padding:12px 18px;border:0;border-radius:99px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25)}' +
+    '.lb svg{width:20px;height:20px}.L{left:16px}.R{right:16px}[hidden]{display:none!important}' +
+    '.pn{position:fixed;bottom:76px;z-index:2147482999;width:min(400px,calc(100% - 32px));max-height:min(640px,calc(100% - 100px));overflow:auto;background:#fff;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:0 16px 16px}' +
+    '.ph{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;background:#fff;padding:12px 0;z-index:1}.x{padding:2px 12px;font-size:20px;line-height:1.2}' +
+    '@media (max-width:480px){.pn{left:0;right:0;bottom:0;width:100%;max-height:85vh;border-radius:16px 16px 0 0}}';
+
+const GIFT =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg>';
+
+const STATE: Record<string, string> = { pending: 'por confirmar', reversed: 'anulados', expired: 'vencidos' };
 
 function date(iso?: string): string {
     const d = iso ? new Date(iso + (iso.length === 10 ? 'T12:00:00' : '')) : null;
@@ -28,27 +60,67 @@ function date(iso?: string): string {
 }
 
 const num = (n: number): string => n.toLocaleString(loc());
+const acct = (): Account => (window as unknown as { igrConfig?: { account?: Account } }).igrConfig?.account ?? {};
+const say = (box: HTMLElement, t: string): void => box.replaceChildren(h('p', { role: 'status' }, t));
+const list = (items: string[]): HTMLElement => h('ul', { class: 'bn' }, ...items.map((i) => h('li', null, i)));
 
-export function loyalty(host: HTMLElement | null, x: Ctx): void {
-    if (!host) return;
-    const root = shadow(host, CSS);
-    const token = x.token();
-    const say = (t: string): void => {
-        root.replaceChildren(root.firstChild as Node, h('p', { role: 'status' }, t));
-    };
-    if (!token) return say('Inicia sesión para ver tus recompensas.');
+let tk: Promise<string | null> | undefined;
+
+/** El token de la persona: el de la página o el que da el plugin a quien tiene sesión (null sin sesión). */
+function session(x: Ctx): Promise<string | null> {
+    const t = x.token();
+    const a = safeUrl(acct().ajax);
+    if (t || !a) return Promise.resolve(t ?? null);
+    return (tk =
+        tk ??
+        fetch(a + (a.indexOf('?') < 0 ? '?' : '&') + 'action=igr_token', { credentials: 'same-origin', cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then(
+                (d: { token?: unknown } | null) => (d && typeof d.token === 'string' && /^[\w-]+\.[0-9a-f]{64}$/.test(d.token) ? d.token : null),
+                () => null,
+            ));
+}
+
+/** Los botones de la cuenta: «Ver mis recompensas» con sesión; «Crear mi cuenta» e «Iniciar sesión» sin ella. */
+function cta(logged: boolean): HTMLElement | null {
+    const a = acct();
+    const url = safeUrl(a.url);
+    if (logged) {
+        const to = safeUrl(a.rewards) ?? url;
+        return to ? h('p', { class: 'ac' }, h('a', { class: 'bt', href: to }, 'Ver mis recompensas')) : null;
+    }
+    if (!url) return h('p', null, 'Inicia sesión en tu cuenta de la tienda para ver tus recompensas.');
+    return h('p', { class: 'ac' }, a.register ? h('a', { class: 'bt', href: url }, 'Crear mi cuenta') : null, h('a', { class: a.register ? 'bt s' : 'bt', href: url }, 'Iniciar sesión'));
+}
+
+/** El programa (`GET /program`) con los botones de la cuenta. Sin programa: el slot `program` se recoge. */
+function explain(box: HTMLElement, x: Ctx, logged: boolean, host: HTMLElement | null): void {
+    void x.get<Program>('program').then((r) => {
+        const e = r.data.explainer;
+        if (r.status !== 200 || !r.data.active || !e) return host ? collapse(host) : say(box, 'Inicia sesión para ver tus recompensas.');
+        const id = uid('p');
+        const parts = (e.sections ?? []).filter((s) => s && s.items && s.items.length);
+        box.replaceChildren(
+            h('div', null, h('h2', { id }, e.title || 'Programa de recompensas'), e.intro ? h('p', null, e.intro) : null, cta(logged)),
+            ...parts.map((s) => h('section', { class: 'cd' }, h('h3', null, s.title || ''), list(s.items as string[]))),
+        );
+        box.setAttribute('aria-labelledby', id);
+    });
+}
+
+/** «Mis recompensas» completo de la persona con sesión. */
+function mine(box: HTMLElement, x: Ctx, token: string): void {
     const syncs: (() => void)[] = [];
     void x.get<Me>('me', { token }).then((r) => {
-        if (r.status === 401) return say('Tu sesión venció. Recarga la página para ver tus recompensas.');
-        if (r.status !== 200) return say('No pudimos cargar tus recompensas. Inténtalo más tarde.');
+        if (r.status === 401) return say(box, 'Tu sesión venció. Recarga la página para ver tus recompensas.');
+        if (r.status !== 200) return say(box, 'No pudimos cargar tus recompensas. Inténtalo más tarde.');
         const me = r.data;
         const pts = me.points ?? {};
         const name = pts.currency_name || 'puntos';
         let balance = Number(pts.balance) || 0;
         const id = uid('l');
         const bal = h('p', { class: 'big' }, num(balance));
-        const out = h('div', { class: 'lc' });
-        out.append(
+        const out: Node[] = [
             h(
                 'section',
                 { class: 'cd', 'aria-labelledby': id },
@@ -57,30 +129,31 @@ export function loyalty(host: HTMLElement | null, x: Ctx): void {
                 Number(pts.pending) > 0 ? h('p', { class: 'sm' }, num(Number(pts.pending)) + ' por confirmar (se suman cuando se entregue tu pedido).') : null,
                 pts.expiring && Number(pts.expiring.points) > 0 ? h('p', { class: 'sm' }, num(Number(pts.expiring.points)) + ' vencen el ' + date(pts.expiring.at) + '.') : null,
             ),
-        );
+        ];
         const tier = me.tier;
         if (tier && tier.name) {
             const pct = Math.max(0, Math.min(100, Number(tier.progress_pct) || 0));
-            out.append(
+            out.push(
                 h(
                     'section',
                     { class: 'cd' },
                     h('h3', null, 'Tu nivel: ' + tier.name),
                     tier.next_name ? h('div', { class: 'pg', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, 'aria-label': 'Avance hacia ' + tier.next_name }, h('i', { style: 'width:' + pct + '%' })) : null,
                     tier.next_name ? h('p', { class: 'sm' }, pct + '% del camino a ' + tier.next_name + '.') : null,
-                    tier.benefits && tier.benefits.length ? h('ul', { class: 'bn' }, ...tier.benefits.map((b) => h('li', null, b))) : null,
+                    tier.benefits && tier.benefits.length ? list(tier.benefits) : null,
                 ),
             );
         }
         if (me.wallet && Number(me.wallet.balance) > 0) {
-            out.append(h('section', { class: 'cd' }, h('h3', null, 'Saldo a favor'), h('p', { class: 'big' }, money(me.wallet.balance, me.wallet.currency || x.currency)), h('p', { class: 'sm' }, 'Úsalo en tu próxima compra con el botón «Usar saldo» del checkout.')));
+            out.push(h('section', { class: 'cd' }, h('h3', null, 'Saldo a favor'), h('p', { class: 'big' }, money(me.wallet.balance, me.wallet.currency || x.currency)), h('p', { class: 'sm' }, 'Úsalo en tu próxima compra con el botón «Usar saldo» del checkout.')));
         }
         const rewards = (me.rewards ?? []).filter((rw) => rw && rw.id && rw.name);
         if (rewards.length) {
             const items = rewards.map((rw) => {
                 const btn = h('button', { type: 'button' }, 'Canjear');
                 const why = h('span', { class: 'sm' });
-                const li = h('li', null, h('span', null, h('strong', null, rw.name), h('br'), h('span', { class: 'sm' }, num(rw.points) + ' ' + name)), btn, why);
+                // El botón y «Te faltan…» juntos a la derecha (con tres hijos, el botón quedaba en el medio).
+                const li = h('li', null, h('span', null, h('strong', null, rw.name), h('br'), h('span', { class: 'sm' }, num(rw.points) + ' ' + name)), h('span', { class: 'ac' }, why, btn));
                 const sync = (): void => {
                     const short = rw.points - balance;
                     btn.disabled = short > 0;
@@ -111,8 +184,10 @@ export function loyalty(host: HTMLElement | null, x: Ctx): void {
                 sync();
                 return li;
             });
-            out.append(h('section', { class: 'cd' }, h('h3', null, 'Canjea tus ' + name), h('ul', { class: 'rw' }, ...items)));
+            out.push(h('section', { class: 'cd' }, h('h3', null, 'Canjea tus ' + name), h('ul', { class: 'rw' }, ...items)));
         }
+        const ways = (me.ways_to_earn ?? []).filter((w) => typeof w === 'string' && w);
+        if (ways.length) out.push(h('section', { class: 'cd' }, h('h3', null, 'Cómo ganar más ' + name), list(ways)));
         const ref = me.referral;
         if (ref && ref.link && /^https?:\/\//.test(ref.link)) {
             const lid = uid('k');
@@ -121,7 +196,7 @@ export function loyalty(host: HTMLElement | null, x: Ctx): void {
             const share = h('a', { class: 'wa', href: 'https://wa.me/?text=' + encodeURIComponent(text), target: '_blank', rel: 'noopener' }, 'Compartir por WhatsApp');
             share.addEventListener('click', () => void x.post('me/share', { token, channel: 'whatsapp' }));
             const gift = [ref.friend_reward ? 'Tu amigo recibe ' + ref.friend_reward : '', ref.referrer_reward ? 'tú ganas ' + ref.referrer_reward : ''].filter(Boolean).join(' y ');
-            out.append(
+            out.push(
                 h(
                     'section',
                     { class: 'cd' },
@@ -133,8 +208,66 @@ export function loyalty(host: HTMLElement | null, x: Ctx): void {
                 ),
             );
         }
-        root.replaceChildren(root.firstChild as Node, out);
+        // Los últimos movimientos: una compra pendiente y su confirmación son una sola línea.
+        const hist = (me.history ?? []).filter((e) => e && e.label);
+        if (hist.length) {
+            const rows = hist.map((e) => {
+                const p = Number(e.points) || 0;
+                const st = STATE[e.state ?? ''];
+                const n = (p > 0 ? '+' : '') + num(p);
+                return h('li', null, h('span', null, e.label as string, h('br'), h('span', { class: 'sm' }, date(e.date) + (st ? ' · ' + st : ''))), e.state === 'reversed' ? h('del', null, n) : h('strong', { class: p < 0 ? 'ng' : null }, n));
+            });
+            out.push(h('section', { class: 'cd' }, h('h3', null, 'Tus movimientos'), h('ul', { class: 'hs' }, ...rows)));
+        }
+        box.replaceChildren(...out);
     });
 }
 
-register({ loyalty: (host, _w, x) => loyalty(host, x) });
+/** Lo de la persona según su sesión: con ella, lo suyo (o el programa en `[igr_program]`); sin ella, el programa. */
+function fill(box: HTMLElement, x: Ctx, program: boolean, host: HTMLElement | null): void {
+    void session(x).then((token) => (token && !program ? mine(box, x, token) : explain(box, x, !!token, host)));
+}
+
+function slot(host: HTMLElement | null, x: Ctx, program: boolean): void {
+    if (!host) return;
+    const box = h('div', { class: 'lc' });
+    shadow(host, CSS + storeCss(x.theme)).append(box);
+    fill(box, x, program, program ? host : null);
+}
+
+/** El botón flotante de recompensas (`rewards` de widgets.json) y su panel, que se llena la primera vez que se abre. */
+function launcher(x: Ctx, cfg: { position?: string; label?: string }): void {
+    if (document.querySelector('[data-igr-w=rewards]')) return;
+    const root = shadow(overlayHost('rewards'), CSS + storeCss(x.theme));
+    const side = cfg.position === 'right' ? 'R' : 'L';
+    const label = cfg.label || 'Mis recompensas';
+    const pid = uid('r');
+    const hid = uid('h');
+    const icon = h('span', { 'aria-hidden': 'true' });
+    icon.innerHTML = GIFT;
+    const btn = h('button', { type: 'button', class: 'lb ' + side, 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': pid }, icon, label);
+    const close = h('button', { type: 'button', class: 's x', 'aria-label': 'Cerrar' }, '×');
+    const box = h('div', { class: 'lc' });
+    const panel = h('div', { class: 'pn ' + side, id: pid, role: 'dialog', 'aria-labelledby': hid, hidden: true }, h('div', { class: 'ph' }, h('strong', { id: hid }, label), close), box);
+    let loaded = false;
+    const toggle = (open: boolean): void => {
+        panel.hidden = !open;
+        btn.setAttribute('aria-expanded', String(open));
+        if (open && !loaded) {
+            loaded = true;
+            say(box, 'Cargando…');
+            fill(box, x, false, null);
+        }
+        (open ? close : btn).focus();
+    };
+    btn.addEventListener('click', () => toggle(panel.hidden));
+    close.addEventListener('click', () => toggle(false));
+    panel.addEventListener('keydown', (e) => e.key === 'Escape' && toggle(false));
+    root.append(btn, panel);
+}
+
+register({
+    loyalty: (host, _w, x) => slot(host, x, false),
+    program: (host, _w, x) => slot(host, x, true),
+    rewards: (_h, _w, x, c) => launcher(x, c ?? {}),
+});

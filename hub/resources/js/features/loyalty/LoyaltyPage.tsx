@@ -19,11 +19,12 @@ import { toProgramDraft, toProgramPayload } from './program';
 import { RewardsTab } from './RewardsTab';
 import { RulesTab } from './RulesTab';
 import { SetupWizard } from './SetupWizard';
+import { StorefrontTab } from './StorefrontTab';
 import { TiersTab } from './TiersTab';
 import type { LoyaltyOverview, ProgramStatus } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
-const TABS = ['resumen', 'reglas', 'niveles', 'recompensas', 'miembros', 'pagina'] as const;
+const TABS = ['resumen', 'reglas', 'niveles', 'recompensas', 'miembros', 'pagina', 'tienda'] as const;
 type Tab = (typeof TABS)[number];
 
 /** Fidelización (modulos.md M13): puntos, niveles VIP, recompensas y saldo a favor. */
@@ -145,6 +146,9 @@ function Program({ data }: { data: LoyaltyOverview }) {
                 ) : null}
                 <TabsContent value="pagina">
                     <ExplainerTab data={data} />
+                </TabsContent>
+                <TabsContent value="tienda">
+                    <StorefrontTab data={data} />
                 </TabsContent>
             </Tabs>
         </>

@@ -36,6 +36,7 @@ final class Slots {
 		'bis'      => 44,
 		'points'   => 24,
 		'loyalty'  => 480,
+		'program'  => 420,
 		'banner'   => 56,
 	);
 
@@ -50,7 +51,7 @@ final class Slots {
 	/**
 	 * HTML de un slot.
 	 *
-	 * @param string               $slot   Tipo (form, quiz, reco, reviews, bis, points, loyalty, banner, wallet).
+	 * @param string               $slot   Tipo (form, quiz, reco, reviews, bis, points, loyalty, program, banner, wallet).
 	 * @param array<string, mixed> $ctx    `data-igr-ctx` (no puede depender del visitante en páginas cacheables).
 	 * @param int                  $height Altura reservada en px (0 = sin reservar).
 	 */
@@ -185,12 +186,23 @@ final class Slots {
 	}
 
 	/**
-	 * Mis recompensas (necesita `igrUser`, que solo existe en Mi cuenta y el checkout).
+	 * Mis recompensas: con `igrUser` en Mi cuenta y el checkout; en otra página (en caché) el tracker pide el token a
+	 * `Account::token` y, sin sesión, muestra el programa con «Crear mi cuenta» e «Iniciar sesión».
 	 *
 	 * @param array<string, mixed> $atts `height`.
 	 */
 	public static function loyalty( array $atts = array() ): string {
 		return self::html( 'loyalty', array(), self::height( $atts['height'] ?? null, 'loyalty' ) );
+	}
+
+	/**
+	 * La página del programa de puntos (`[igr_program]`, 0.30.0): cómo ganar, cómo canjear, niveles y condiciones con
+	 * los botones de la cuenta. El HTML no depende del visitante; si el programa no está activo, el tracker lo recoge.
+	 *
+	 * @param array<string, mixed> $atts `height`.
+	 */
+	public static function program( array $atts = array() ): string {
+		return self::html( 'program', array(), self::height( $atts['height'] ?? null, 'program' ) );
 	}
 
 	/**

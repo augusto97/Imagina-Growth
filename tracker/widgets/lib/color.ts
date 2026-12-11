@@ -59,3 +59,12 @@ export function siteColor(): string | null {
     }
     return null;
 }
+
+/**
+ * `:host{--a;--at}` con el color de la tienda para los espacios del sitio (W2): el de la marca del negocio que manda el
+ * hub (`theme`, con su texto ya legible) o, sin él, el del tema del sitio; vacío si no hay ninguno (queda el de `BASE`).
+ */
+export function storeCss(t?: { accent?: string; accent_text?: string }): string {
+    const a = t && /^#[0-9a-f]{6}$/i.test(t.accent ?? '') ? (t.accent as string) : siteColor();
+    return a ? ':host{--a:' + a + ';--at:' + ink(a, t?.accent_text) + '}' : '';
+}

@@ -460,10 +460,15 @@ if ( 'GET' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/widgets\.jso
 		&& ( empty( $w['targeting']['page_types'] ) || in_array( $type, $w['targeting']['page_types'], true ) );
 	$respond(
 		200,
-		array(
-			'widgets'  => array_values( array_filter( $widgets, $keep ) ),
-			// Propuesta: los textos de consentimiento para los slots que no son widgets («avísame»).
-			'consents' => array( array( 'channel' => 'email', 'label' => 'Quiero recibir ofertas por correo. Puedo darme de baja cuando quiera.', 'version' => 'v1' ) ),
+		array_filter(
+			array(
+				'widgets'  => array_values( array_filter( $widgets, $keep ) ),
+				// Propuesta: los textos de consentimiento para los slots que no son widgets («avísame»).
+				'consents' => array( array( 'channel' => 'email', 'label' => 'Quiero recibir ofertas por correo. Puedo darme de baja cuando quiera.', 'version' => 'v1' ) ),
+				// El botón de recompensas (0.30.0, W6): solo si la prueba lo pide, como el hub con el botón encendido.
+				'rewards'  => $state['overrides']['rewards'] ?? null,
+			),
+			static fn( $v ): bool => null !== $v
 		)
 	);
 }
@@ -551,7 +556,14 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/(visitor\.json|reco|points|progra
 				array(
 					'active'        => true,
 					'currency_name' => 'Puntos Prueba',
-					'explainer'     => array( 'title' => 'Así funciona Puntos Prueba', 'sections' => array() ),
+					'explainer'     => array(
+						'title'    => 'Así funciona Puntos Prueba',
+						'intro'    => 'Ganas Puntos Prueba con cada compra y los cambias por descuentos.',
+						'sections' => array(
+							array( 'key' => 'earn', 'title' => 'Cómo ganar', 'items' => array( '1 Punto Prueba por cada $1.000 que compras.', '100 Puntos Prueba por crear tu cuenta.' ) ),
+							array( 'key' => 'redeem', 'title' => 'Cómo canjear', 'items' => array( '$20.000 de descuento por 500 Puntos Prueba.' ) ),
+						),
+					),
 					'tiers'         => array( array( 'name' => 'Plata', 'benefits' => array( 'Envío gratis' ) ) ),
 					'rewards'       => array( array( 'id' => 'rw_01JF0REWARD000000000001', 'name' => '$20.000 de descuento', 'points' => 500, 'kind' => 'coupon_fixed' ) ),
 				)
@@ -581,6 +593,13 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/(visitor\.json|reco|points|progra
 						array( 'id' => 'rw_01JF0REWARD000000000001', 'name' => '$20.000 de descuento', 'points' => 500, 'kind' => 'coupon_fixed', 'affordable' => $balance >= 500 ),
 						array( 'id' => 'rw_01JF0REWARD000000000002', 'name' => 'Kit de brochas', 'points' => 5000, 'kind' => 'product', 'affordable' => $balance >= 5000 ),
 					),
+					// 0.30.0 (W6): los últimos movimientos y cómo ganar más.
+					'history'      => array(
+						array( 'date' => '2026-11-28', 'label' => 'Compra #1042', 'points' => 282, 'state' => 'pending' ),
+						array( 'date' => '2026-11-02', 'label' => 'Canje: $20.000 de descuento', 'points' => -500, 'state' => 'confirmed' ),
+						array( 'date' => '2026-10-15', 'label' => 'Compra #987', 'points' => 1650, 'state' => 'confirmed' ),
+					),
+					'ways_to_earn' => array( '1 Punto Prueba por cada $1.000 que compras.', '100 Puntos Prueba por crear tu cuenta.' ),
 				)
 			);
 		case 'reviews':
