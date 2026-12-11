@@ -138,6 +138,38 @@
             "planModules_one": "{{count}} función incluida",
             "planModules_other": "{{count}} funciones incluidas",
             "compareAll": "Comparar todo en detalle"
+        },
+        "return": {
+            "title": "Lo que te devolvió la plataforma",
+            "subtitleInProgress": "Este mes, hasta hoy: las ventas que generaron tus automatizaciones, campañas, chats y herramientas.",
+            "subtitle": "Las ventas que generaron tus automatizaciones, campañas, chats y herramientas en el mes.",
+            "ratio": "Este mes generó {{generated}}; pagas {{price}}: {{times}} veces.",
+            "times": "{{times}} veces lo que pagas",
+            "generated": "Este mes generó {{generated}}.",
+            "empty": "Este mes todavía no hay ventas de la plataforma.",
+            "reason": {
+                "free": "Tu plan no tiene costo: lo que genera es ganancia.",
+                "no_rate": "Sin tasa de cambio para comparar con el precio del plan."
+            },
+            "previousRatio": "El mes anterior: {{generated}}, {{times}} veces.",
+            "previous": "El mes anterior: {{generated}}.",
+            "sourcesTitle": "De dónde salió",
+            "orders_one": "{{count}} venta",
+            "orders_other": "{{count}} ventas",
+            "sources": {
+                "affiliates": "Afiliados",
+                "referrals": "Referidos",
+                "flows": "Automatizaciones",
+                "campaigns": "Campañas",
+                "ai_agent": "Agente con IA",
+                "inbox": "Chats del equipo",
+                "widgets": "Captación en el sitio",
+                "recovered_carts": "Carritos recuperados",
+                "messages": "Otros mensajes",
+                "leads": "Leads ganados",
+                "bookings": "Citas agendadas",
+                "quotes": "Cotizador"
+            }
         }
     }
 }

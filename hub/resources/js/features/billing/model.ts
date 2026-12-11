@@ -1,4 +1,4 @@
-import type { BillingStatus, Meter, MeterState, PlanInfo } from './api';
+import type { BillingStatus, Meter, MeterState, PlanInfo, PlatformReturn, ReturnSource } from './api';
 
 /* Reglas de presentación de «Plan y facturación», sin React (se prueban con Vitest). */
 
@@ -84,4 +84,33 @@ export function limitCell(row: LimitRow | 'included', value: number | null | und
     }
     if (row === 'emails' && value === 0) return { kind: 'notIncluded' };
     return row === 'ai_budget_usd' ? { kind: 'money', value } : { kind: 'number', value };
+}
+
+/* «Lo que te devolvió la plataforma» (0.29.0, A2). */
+
+/**
+ * Qué dice la frase principal: `ratio` (generó X; pagas Y: N veces), `generated` (sin precio que comparar: solo lo que
+ * generó) o `empty` (todavía no generó ventas). `reason` explica la falta de veces (plan sin costo o sin tasa de cambio).
+ */
+export type ReturnHeadline = { kind: 'ratio' | 'generated' | 'empty'; reason: 'free' | 'no_rate' | null };
+
+export function returnHeadline(r: PlatformReturn): ReturnHeadline {
+    const reason = r.reason === 'free' || r.reason === 'no_rate' ? r.reason : null;
+    if (r.current.generated <= 0) return { kind: 'empty', reason };
+    if (r.current.ratio !== null && r.price !== null) return { kind: 'ratio', reason: null };
+    return { kind: 'generated', reason };
+}
+
+/** «2,8» / «3»: las veces con un decimal solo si hace falta (como `MonthlyReportSummary::times`). */
+export function formatTimes(ratio: number, locale = 'es-CO'): string {
+    return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(ratio);
+}
+
+/** Las fuentes con ventas, de la que más aportó a la que menos, con su parte del total (0–100). */
+export function returnSources(r: PlatformReturn): (ReturnSource & { share: number })[] {
+    const total = r.current.generated;
+    return [...r.current.sources]
+        .filter((s) => s.revenue > 0)
+        .sort((a, b) => b.revenue - a.revenue)
+        .map((s) => ({ ...s, share: total > 0 ? Math.round((s.revenue / total) * 1000) / 10 : 0 }));
 }

@@ -75,6 +75,32 @@ export interface BillingOverview {
     } | null;
     invoices: Invoice[] | null;
     can_manage_billing: boolean;
+    /** «Lo que te devolvió la plataforma» (0.29.0, `PlatformReturn`). Opcional por si el hub es anterior. */
+    return?: PlatformReturn;
+}
+
+export type ReturnReason = 'no_plan' | 'free' | 'no_rate';
+
+export interface ReturnSource {
+    /** Módulo de `MoneyGenerated::MODULES` (flows, campaigns, ai_agent…). */
+    key: string;
+    revenue: number;
+    orders: number;
+}
+
+/** Lo que generó la plataforma frente a lo que cuesta el plan, en la moneda del espacio de trabajo. */
+export interface PlatformReturn {
+    currency: string;
+    plan: { id: string; name: string } | null;
+    /** Precio del plan en la moneda del espacio de trabajo; null sin precio (`reason`). */
+    price: number | null;
+    price_source: { amount: number; currency: string } | null;
+    reason: ReturnReason | null;
+    current: { from: string; to: string; generated: number; orders: number; ratio: number | null; sources: ReturnSource[] };
+    previous: { from: string; to: string; generated: number; orders: number; ratio: number | null };
+    change_pct: number | null;
+    /** El mes aún no termina (lo de este mes es hasta hoy). */
+    in_progress: boolean;
 }
 
 const key = (ws: string) => ['ws', ws, 'billing'] as const;

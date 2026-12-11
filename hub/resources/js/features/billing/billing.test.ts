@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import esCO from '@/locales/es-CO/billing.json';
-import type { PlanInfo } from './api';
-import { billingBanner, comparablePlans, limitCell, meterState, meterWidth, planPrice, splitMeters } from './model';
+import type { PlanInfo, PlatformReturn } from './api';
+import { billingBanner, comparablePlans, formatTimes, limitCell, meterState, meterWidth, planPrice, returnHeadline, returnSources, splitMeters } from './model';
 
 const plan = (id: string, metric: 'orders' | 'contacts', usd: string, cop: string | null = null): PlanInfo => ({
     id,
@@ -101,5 +101,59 @@ describe('plan y facturación', () => {
         for (const s of ['draft', 'sent', 'paid', 'overdue', 'void']) expect(b.invoiceStatus).toHaveProperty(s);
         for (const m of ['onsite', 'loyalty', 'referrals', 'reviews', 'inbox', 'ai', 'ai_agent', 'services', 'bookings', 'quotes', 'api', 'mcp', 'agency_reports', 'white_label'])
             expect(b.module).toHaveProperty(m);
+    });
+});
+
+describe('lo que te devolvió la plataforma (0.29.0)', () => {
+    const ret = (over: Partial<PlatformReturn> = {}, current: Partial<PlatformReturn['current']> = {}): PlatformReturn => ({
+        currency: 'COP',
+        plan: { id: 'tienda_pro', name: 'Tienda · Pro' },
+        price: 1399000,
+        price_source: { amount: 1399000, currency: 'COP' },
+        reason: null,
+        current: {
+            from: '2026-12-01',
+            to: '2026-12-31',
+            generated: 3899400,
+            orders: 12,
+            ratio: 2.8,
+            sources: [
+                { key: 'campaigns', revenue: 899400, orders: 3 },
+                { key: 'ai_agent', revenue: 3000000, orders: 9 },
+            ],
+            ...current,
+        },
+        previous: { from: '2026-11-01', to: '2026-11-30', generated: 2798000, orders: 8, ratio: 2 },
+        change_pct: null,
+        in_progress: true,
+        ...over,
+    });
+
+    it('con precio dice las veces; sin precio, solo lo generado y por qué', () => {
+        expect(returnHeadline(ret())).toEqual({ kind: 'ratio', reason: null });
+        expect(returnHeadline(ret({ price: null, reason: 'free' }, { ratio: null }))).toEqual({ kind: 'generated', reason: 'free' });
+        expect(returnHeadline(ret({ price: null, reason: 'no_rate' }, { ratio: null }))).toEqual({ kind: 'generated', reason: 'no_rate' });
+        expect(returnHeadline(ret({ price: null, reason: 'no_plan' }, { ratio: null }))).toEqual({ kind: 'generated', reason: null });
+        expect(returnHeadline(ret({}, { generated: 0, ratio: 0, sources: [] })).kind).toBe('empty');
+    });
+
+    it('escribe las veces con un decimal solo si hace falta', () => {
+        expect(formatTimes(2.8)).toBe('2,8');
+        expect(formatTimes(3)).toBe('3');
+        expect(formatTimes(12.5)).toBe('12,5');
+    });
+
+    it('ordena las fuentes por lo que aportaron, con su parte del total', () => {
+        expect(returnSources(ret()).map((s) => [s.key, s.share])).toEqual([
+            ['ai_agent', 76.9],
+            ['campaigns', 23.1],
+        ]);
+    });
+
+    it('tiene el nombre de cada fuente del dinero generado', () => {
+        const names = (esCO as { billing: { return: { sources: Record<string, string> } } }).billing.return.sources;
+        for (const key of ['affiliates', 'referrals', 'flows', 'campaigns', 'ai_agent', 'inbox', 'widgets', 'recovered_carts', 'messages', 'leads', 'bookings', 'quotes']) {
+            expect(names[key]).toBeTruthy();
+        }
     });
 });
