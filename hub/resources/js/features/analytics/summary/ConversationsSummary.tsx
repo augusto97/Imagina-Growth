@@ -8,12 +8,15 @@ import { Illustration } from '@/components/ui/illustrations';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import type { Formatters } from '../format';
-import { emptyAction, funnelSteps, QUALITY_LINK, salesSplit, type ConversationResults } from './conversations';
+import { Figure } from '@/features/home/Figure';
+import { emptyAction, funnelSteps, QUALITY_LINK, salesSplit, SPLIT_DETAIL, STEP_DETAIL, type ConversationResults } from './conversations';
 
 /*
  * «Ventas desde conversaciones» arriba de Resultados (0.29.0, R1): lo que se vendió por los chats en el periodo, quién
  * lo cerró (la IA o el equipo), el embudo chats → con respuesta → con enlace o carrito → venta y la nota promedio de los
- * chats, con el enlace a «Desempeño». Sin chats, qué hacer: conectar WhatsApp, prender el agente o esperar.
+ * chats, con el enlace a «Desempeño». Sin chats, qué hacer: conectar WhatsApp, prender el agente o esperar. Cada cifra
+ * abre sus chats o sus ventas en la hoja del Inicio con las fechas del periodo (0.33.0, R6; `Figure` con el abridor de
+ * ResultsSummaryPage).
  */
 export function ConversationsSummary({ data, fmt, base, compare }: { data: ConversationResults; fmt: Formatters; base: string; compare: string }) {
     const { t } = useTranslation();
@@ -58,7 +61,9 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
                         {t('analytics.conversations.eyebrow')}
                     </p>
                     <div className="igr:flex igr:flex-wrap igr:items-baseline igr:gap-x-3 igr:gap-y-1">
-                        <span className="igr:text-hero igr:font-semibold igr:tabular-nums">{fmt.money(data.total)}</span>
+                        <Figure metric="conversation_sales" period="range" label={t('home.detail.open.results_sales')} className="igr:text-hero igr:font-semibold">
+                            {fmt.money(data.total)}
+                        </Figure>
                         {data.previous && change !== null ? (
                             <span className={cn('igr:text-support igr:font-medium igr:tabular-nums', change >= 0 ? 'igr:text-success' : 'igr:text-destructive')}>
                                 {change >= 0 ? '↑' : '↓'} {fmt.percent(Math.abs(change) / 100, 0)}{' '}
@@ -81,7 +86,9 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
                                     <span className="igr:h-1.5 igr:flex-1 igr:rounded-full igr:bg-muted" aria-hidden>
                                         <span className={cn('igr:block igr:h-1.5 igr:rounded-full', p.key === 'ai' ? 'igr:bg-primary' : 'igr:bg-brand-2')} style={{ width: `${Math.max(2, p.share * 100)}%` }} />
                                     </span>
-                                    <span className="igr:shrink-0 igr:font-semibold igr:tabular-nums">{fmt.money(p.revenue)}</span>
+                                    <Figure metric={SPLIT_DETAIL[p.key]} period="range" label={t(`home.detail.open.results_${p.key}`)} className="igr:shrink-0 igr:font-semibold">
+                                        {fmt.money(p.revenue)}
+                                    </Figure>
                                 </li>
                             ))}
                         </ul>
@@ -92,7 +99,15 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
                     <ol className="igr:grid igr:grid-cols-2 igr:gap-2 igr:sm:grid-cols-4" aria-label={t('analytics.conversations.funnelLabel')}>
                         {steps.map((s) => (
                             <li key={s.key} className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2.5">
-                                <p className="igr:text-figure igr:font-semibold igr:tabular-nums">{fmt.number(s.value)}</p>
+                                <p className="igr:text-figure igr:font-semibold igr:tabular-nums">
+                                    {s.value > 0 ? (
+                                        <Figure metric={STEP_DETAIL[s.key]} period="range" label={t(`home.detail.open.results_${s.key}`)}>
+                                            {fmt.number(s.value)}
+                                        </Figure>
+                                    ) : (
+                                        fmt.number(s.value)
+                                    )}
+                                </p>
                                 <p className="igr:text-caption igr:text-muted-foreground">
                                     {t(`analytics.conversations.funnel.${s.key}`, { count: s.value })}
                                     {s.pct !== null ? <span className="igr:tabular-nums"> · {fmt.percent(s.pct, 0)}</span> : null}

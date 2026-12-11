@@ -7,6 +7,7 @@ import type {
     AgentNeeds,
     DetailMetric,
     DetailPeriod,
+    DetailRange,
     DismissReason,
     FirstWeek,
     Home,
@@ -25,7 +26,8 @@ import type {
 
 export const homeKeys = {
     home: (ws: string) => ['ws', ws, 'home'] as const,
-    detail: (ws: string, metric: DetailMetric, period: DetailPeriod) => ['ws', ws, 'home', 'detail', metric, period] as const,
+    detail: (ws: string, metric: DetailMetric, period: DetailPeriod, range?: DetailRange | null) =>
+        ['ws', ws, 'home', 'detail', metric, period, range?.from ?? null, range?.to ?? null] as const,
 };
 
 /** El Inicio (también para precargarlo al pasar el puntero por el menú). */
@@ -37,12 +39,18 @@ export function useHome(ws: string, enabled = true) {
     return useQuery({ ...homeQuery(ws), refetchInterval: 60_000, enabled });
 }
 
-/** «Abrir cada número» (0.15.0): los chats o las ventas detrás de una cifra del Inicio, solo cuando se abre. */
-export function useHomeDetail(ws: string, metric: DetailMetric | null, period: DetailPeriod) {
+/** La URL del detalle de una cifra; con `range` (0.33.0, R6), las fechas de Resultados. */
+export function homeDetailUrl(ws: string, metric: DetailMetric, period: DetailPeriod, range?: DetailRange | null): string {
+    const dates = period === 'range' && range ? `&from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}` : '';
+    return `${wsPath(ws)}/home/detail?metric=${encodeURIComponent(metric)}&period=${period}${dates}`;
+}
+
+/** «Abrir cada número» (0.15.0): los chats o las ventas detrás de una cifra del Inicio o de Resultados, solo cuando se abre. */
+export function useHomeDetail(ws: string, metric: DetailMetric | null, period: DetailPeriod, range?: DetailRange | null) {
     return useQuery({
-        queryKey: homeKeys.detail(ws, metric ?? 'chats', period),
-        queryFn: ({ signal }) => api.get<HomeDetail>(`${wsPath(ws)}/home/detail?metric=${encodeURIComponent(metric ?? '')}&period=${period}`, signal),
-        enabled: metric !== null,
+        queryKey: homeKeys.detail(ws, metric ?? 'chats', period, range),
+        queryFn: ({ signal }) => api.get<HomeDetail>(homeDetailUrl(ws, metric ?? 'chats', period, range), signal),
+        enabled: metric !== null && (period !== 'range' || !!range),
         staleTime: 30_000,
     });
 }

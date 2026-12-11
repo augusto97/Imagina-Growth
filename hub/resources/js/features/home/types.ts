@@ -202,6 +202,9 @@ export type DetailMetric =
     | 'chats'
     | 'attended'
     | 'resolved_alone'
+    // Los pasos del embudo de Resultados (0.33.0, R6): con respuesta y con enlace o carrito.
+    | 'replied'
+    | 'linked'
     | 'conversation_sales'
     | 'ai_sales'
     | 'team_sales'
@@ -210,7 +213,14 @@ export type DetailMetric =
     | 'flow_sales'
     | 'campaign_sales'
     | 'other_sales';
-export type DetailPeriod = 'month' | 'today' | 'away';
+/** `range` (0.33.0, R6): las fechas de Resultados, con `DetailRange`. */
+export type DetailPeriod = 'month' | 'today' | 'away' | 'range';
+
+/** Las fechas de Resultados (Y-m-d, la final incluida). */
+export interface DetailRange {
+    from: string;
+    to: string;
+}
 
 export interface DetailChatRow {
     id: string;
@@ -238,6 +248,7 @@ interface DetailBase {
     metric: DetailMetric;
     period: DetailPeriod;
     from: string;
+    to?: string;
     currency: string;
     total: number;
 }

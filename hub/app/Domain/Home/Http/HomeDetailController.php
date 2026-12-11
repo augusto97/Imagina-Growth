@@ -18,6 +18,7 @@ use Illuminate\Validation\Rule;
  *
  * - `GET home/detail?metric=…&period=…`: los chats o las ventas que forman una cifra (HomeDetail). Los chats piden la
  *   bandeja (`useInbox`); las ventas, ver los tableros, y el nombre del cliente solo a quien ve todos los contactos.
+ *   Desde Resultados (0.33.0, R6), `period=range&from=Y-m-d&to=Y-m-d`: las fechas del tablero.
  * - `POST home/today/dismiss {key, reason}` y `DELETE home/today/dismiss {key}`: «No me sirve» y «Deshacer» en «Para
  *   hoy», por persona.
  */
@@ -29,6 +30,9 @@ final class HomeDetailController
         $data = $request->validate([
             'metric' => ['required', Rule::in([...HomeDetail::CHAT_METRICS, ...HomeDetail::SALES_METRICS])],
             'period' => ['nullable', Rule::in(HomeDetail::PERIODS)],
+            // Resultados (0.33.0, R6): las fechas del tablero, con el día final incluido.
+            'from' => ['required_if:period,range', 'nullable', 'date_format:Y-m-d'],
+            'to' => ['required_if:period,range', 'nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
         ]);
         if (in_array($data['metric'], HomeDetail::CHAT_METRICS, true)) {
             Gate::authorize('ws.useInbox');
@@ -36,7 +40,9 @@ final class HomeDetailController
         $user = $request->user();
         abort_unless($user instanceof User, 403);
 
-        return response()->json($detail->handle($current->get(), $user, (string) $data['metric'], (string) ($data['period'] ?? 'month'), Gate::allows('ws.viewAllContacts')));
+        $range = ($data['period'] ?? null) === 'range' ? ['from' => (string) $data['from'], 'to' => (string) $data['to']] : null;
+
+        return response()->json($detail->handle($current->get(), $user, (string) $data['metric'], (string) ($data['period'] ?? 'month'), Gate::allows('ws.viewAllContacts'), $range));
     }
 
     public function dismiss(Request $request, CurrentWorkspace $current, DismissTodayItem $dismiss): JsonResponse

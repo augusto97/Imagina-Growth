@@ -218,6 +218,10 @@ it('abre los chats y las ventas de cada cifra con los permisos de cada rol', fun
     expect($chats)->toMatchArray(['metric' => 'waiting', 'kind' => 'conversations', 'total' => 1])
         ->and($chats['rows'][0])->toMatchArray(['id' => 'cnv_'.$waiting, 'name' => 'Ana', 'handoff' => true]);
 
+    // Los chats del mes y los que atendió la IA también se abren (la consulta se une con la cuenta del canal).
+    expect($this->actingAs($this->owner)->getJson($url('metric=chats'))->assertOk()->json('total'))->toBe(2)
+        ->and($this->actingAs($this->owner)->getJson($url('metric=attended&period=today'))->assertOk()->json('total'))->toBe(1);
+
     $sales = $this->actingAs($this->owner)->getJson($url('metric=ai_sales&period=month'))->assertOk()->json();
     expect($sales)->toMatchArray(['kind' => 'sales', 'total' => 1, 'currency' => 'COP'])
         ->and($sales['rows'][0])->toMatchArray(['id' => 'ord_'.$order, 'by' => 'ai', 'amount' => '70000.00'])

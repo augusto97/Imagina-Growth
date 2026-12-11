@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heroMode, isBlocking, kpiBetter, kpiSeries, moneyPartRows, moneyTrend, todayLink } from './api';
+import { heroMode, homeDetailUrl, isBlocking, kpiBetter, kpiSeries, moneyPartRows, moneyTrend, todayLink } from './api';
 import { greetingKey, hourIn, monthName, stretchLabel } from './greeting';
 import type { HomeMoney, HomePotential, MoneyParts } from './types';
 
@@ -118,5 +118,12 @@ describe('Inicio', () => {
         expect(stretchLabel('2026-02-01', '2026-02-28', 'es-CO')).toBe('febrero');
         expect(stretchLabel('2026-10-28', '2026-11-03', 'es-CO')).toBe('28 oct. – 3 nov.');
         expect(stretchLabel('no', 'sirve', 'es-CO')).toBe('no');
+    });
+});
+
+describe('homeDetailUrl (0.33.0, R6)', () => {
+    it('con las fechas de Resultados las manda; en el Inicio, solo el periodo', () => {
+        expect(homeDetailUrl('ws_1', 'replied', 'range', { from: '2026-11-01', to: '2026-11-20' })).toBe('/api/w/ws_1/home/detail?metric=replied&period=range&from=2026-11-01&to=2026-11-20');
+        expect(homeDetailUrl('ws_1', 'ai_sales', 'month', { from: '2026-11-01', to: '2026-11-20' })).toBe('/api/w/ws_1/home/detail?metric=ai_sales&period=month');
     });
 });

@@ -325,7 +325,16 @@
                 "generated": "Ver todo el dinero generado este mes",
                 "flow_sales": "Ver las ventas de tus automatizaciones",
                 "campaign_sales": "Ver las ventas de tus campañas",
-                "other_sales": "Ver lo demás que generó la plataforma"
+                "other_sales": "Ver lo demás que generó la plataforma",
+                "results_chats": "Ver los chats del periodo",
+                "results_replied": "Ver los chats que tuvieron respuesta",
+                "results_linked": "Ver los chats que recibieron un enlace o un carrito",
+                "results_sales": "Ver las ventas desde conversaciones del periodo",
+                "results_ai": "Ver las ventas que cerró la IA en el periodo",
+                "results_team": "Ver las ventas que cerró tu equipo en el periodo",
+                "results_leads": "Ver los clientes ganados por chat en el periodo",
+                "results_generated": "Ver todo el dinero generado en el periodo",
+                "results_bought": "Ver cada venta que salió de un chat"
             },
             "title": {
                 "waiting": "Chats que esperan a una persona",
@@ -339,12 +348,15 @@
                 "generated": "Dinero generado",
                 "flow_sales": "Ventas de tus automatizaciones",
                 "campaign_sales": "Ventas de tus campañas",
-                "other_sales": "Lo demás que generó la plataforma"
+                "other_sales": "Lo demás que generó la plataforma",
+                "replied": "Chats con respuesta",
+                "linked": "Chats con enlace o carrito"
             },
             "period": {
                 "month": "Este mes",
                 "today": "Hoy",
-                "away": "Desde tu visita anterior, {{from}}"
+                "away": "Desde tu visita anterior, {{from}}",
+                "range": "Del {{from}} al {{to}}"
             },
             "count_one": "{{total}} en total",
             "count_other": "{{total}} en total",

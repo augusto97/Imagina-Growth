@@ -226,7 +226,8 @@ en el celular, el mismo orden:
 **Cada cifra se abre** (`GET home/detail?metric=&period=`, `Home\Queries\HomeDetail`, hasta 100 filas): las de chats
 (`waiting`, `chats`, `attended`, `resolved_alone`) abren los chats, solo con la bandeja; las de dinero
 (`conversation_sales`, `ai_sales`, `team_sales`, `lead_sales`, `generated`) abren las ventas con quién las cerró, en
-una hoja lateral (`DetailSheet`), con el enlace a cada chat, pedido o lead.
+una hoja lateral (`DetailSheet`), con el enlace a cada chat, pedido o lead. Desde la 0.33.0 (R6) Resultados abre la
+misma hoja con sus fechas (`period=range&from=&to=`) y los pasos de su embudo (`replied`, `linked`).
 
 **El resumen de cada mañana** (`Home\Support\DailySummary`, `igr:home:daily-summary` cada hora): desde las 7:00 en la
 hora del negocio, una vez al día, lo mismo que «Mientras no estabas» de las últimas 24 horas a dueños y

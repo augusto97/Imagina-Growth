@@ -105,9 +105,11 @@ final class ChatResults
      * **Los** mensajes del cliente que hacen un chat del periodo (entrantes con conversación, sin el historial ni los ecos
      * de la app de WhatsApp): la base de `chats` aquí y de la métrica `chats` de «Pregúntale a tus datos» (0.29.0, R8).
      */
-    public static function customerMessages(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): Builder
+    public static function customerMessages(Workspace|string $workspace, CarbonImmutable $from, CarbonImmutable $to): Builder
     {
-        return self::customerMessage(DB::table('messages')->where('workspace_id', $workspace->id), 'messages')
+        $id = $workspace instanceof Workspace ? $workspace->id : $workspace;
+
+        return self::customerMessage(DB::table('messages')->where('workspace_id', $id), 'messages')
             ->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc());
     }
 
