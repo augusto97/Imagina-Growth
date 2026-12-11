@@ -30,6 +30,7 @@ import {
     shareWidth,
     sortClients,
 } from './model';
+import { rememberSupportOrigin } from './support';
 
 /*
  * Panel de clientes (M22). Cifras en tinta; la barra de «generado» es una sola
@@ -319,6 +320,8 @@ function EnterDialog({ client, onClose }: { client: AgencyClient | null; onClose
                                     onSuccess: (res) => {
                                         onClose();
                                         setReason('');
+                                        // La franja de soporte vuelve a este mismo panel (0.34.0, A14).
+                                        rememberSupportOrigin(workspace.id);
                                         void navigate(`/w/${res.workspace_id}`);
                                     },
                                     onError: (e) => toast.error(t('errors.title'), isApiError(e) ? e.message : undefined),

@@ -157,6 +157,11 @@
             "reopen": "Volver a abrir el negocio",
             "reopened": "El negocio está abierto otra vez",
             "others": "Ir a otro negocio"
+        },
+        "support": {
+            "title": "Estás como soporte en {{name}}",
+            "hint": "lo que hagas queda en su registro de actividad",
+            "back": "Volver a la agencia"
         }
     },
     "countries": {

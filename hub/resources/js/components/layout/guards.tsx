@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SupportBanner } from '@/features/agency/SupportBanner';
 import { BillingBanner } from '@/features/billing/BillingBanner';
 import { ClosedBusinessScreen } from '@/features/settings/CloseBusiness';
 import { isClosed, landingWorkspace } from '@/features/settings/closure';
@@ -202,6 +203,8 @@ export function WorkspaceLayout() {
                     <MobileNav />
                     <main id="igr-main" className="igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
                         <div className={LAYOUT_CLASS[frame]}>
+                            {/* 0.34.0 (A14): «Estás como soporte en X · Volver a la agencia». */}
+                            <SupportBanner />
                             <BillingBanner />
                             <PageContext.Provider value={page}>
                                 <SectionFrame page={page} layout={frame} nav={nav} lock={lock} abilities={workspace.abilities} sidebarCollapsed={sidebarCollapsed} />
