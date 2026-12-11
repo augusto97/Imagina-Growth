@@ -520,6 +520,7 @@ Público, en caché de CDN 5 min, y el mismo para todos los visitantes. Trae los
   - `quiz`: `start` y `contact_optional` (con `true`, los campos llegan con `required: false` y la persona puede ver su resultado sin dejar datos).
 - **`consents` de primer nivel:** los textos vigentes de cada canal con la misma forma que las casillas de los widgets. Los usan los formularios que no son widgets, como «avísame» (M16).
 - **`theme` de primer nivel** (0.30.0, opcional): `{"accent": "#7A1F1F", "accent_text": "#FFFFFF"}`, el color de la marca del negocio y el texto que se lee encima (4,5:1). Solo viene si el negocio tiene color de marca. Lo usan los espacios de la tienda (`reco`, `bis`, `banner` y `loyalty`) para sus botones, enlaces y el banner de estilo `brand`; sin él, el navegador toma el color del tema del sitio.
+- **`rewards` de primer nivel** (0.30.0, opcional): `{"position": "left|right", "label": "Mis recompensas", "currency_name": "Puntos Pintor"}`, el botón flotante de recompensas. Solo viene con el programa de puntos activo y el botón encendido en el panel. Con el plugin 0.1.10 el navegador lo pinta en todas las páginas (salvo el checkout) y abre un panel con «Mis recompensas» (con sesión) o el programa con «Crear cuenta» e «Iniciar sesión» (sin ella).
 - **`targeting.trigger` de clic** (`type: click`): `value` es el selector CSS del elemento de la tienda que abre el widget (hasta 200 caracteres) o `null`. Con el plugin **0.1.9** el navegador escucha los clics en ese selector (un solo oyente por carga, sin frecuencia: lo pidió la persona); un enlace que solo abre el widget (`#`, vacío o `javascript:`) no navega y un botón de la tienda sigue haciendo lo suyo. Sin selector ni un elemento con `data-igr-open="wg_…"` en la página (el «Quiz de productos» de fábrica), pinta un botón flotante con `content.teaser` o el título, mientras la frecuencia lo permita. Con un plugin anterior, solo `data-igr-open` abre el widget.
 - **`targeting.referral`:** `true` exige un código de referido en la visita; `false` o `null` es «sin condición». `referral_welcome` siempre lo exige y además que el visitante no sea conocido (`visitor.json`).
 
@@ -563,10 +564,12 @@ Mis recompensas (M13 y M14). Privado, sin caché y **solo con un token válido**
   "tier": { "name": "Plata", "next_name": "Oro", "progress_pct": 64, "benefits": ["Envío gratis"] },
   "wallet": { "balance": "35000.00", "currency": "COP" },
   "rewards": [{ "id": "rw_…", "name": "$20.000 de descuento", "points": 500, "kind": "coupon_fixed|coupon_percent|free_shipping|free_product|wallet", "affordable": true }],
+  "history": [{ "date": "2026-12-08", "points": 282, "label": "Tu compra", "state": "pending|confirmed|reversed|expired" }],
+  "ways_to_earn": ["Gana 1 Puntos Pintor por cada $ 1.000 en tus compras.", "Deja una reseña: 50 Puntos Pintor."],
   "referral": { "code": "ANA7K2", "link": "https://tienda.co/?ref=ANA7K2", "share_text": "Te regalo 10% en Pinturas La 14: https://tienda.co/?ref=ANA7K2", "friend_reward": "10% en tu primera compra", "referrer_reward": "$20.000 de saldo" } }
 ```
 
-`expiring` y `tier` pueden ser `null`. `referral` solo viene con el programa de referidos activo (lo aporta M14 con `MeSection`). `share_text` ya trae el enlace cuando el texto del programa usa `{enlace}`; si no, el tracker lo agrega al final.
+`expiring` y `tier` pueden ser `null`. `history` (0.30.0) son los últimos 10 movimientos de puntos, del más nuevo al más viejo, con la fecha en la zona de la tienda y qué fue en palabras; una compra pendiente y su confirmación son una sola línea. `ways_to_earn` (0.30.0) son las frases de «Cómo ganar» de la página del programa (vacío con el programa inactivo). `referral` solo viene con el programa de referidos activo (lo aporta M14 con `MeSection`). `share_text` ya trae el enlace cuando el texto del programa usa `{enlace}`; si no, el tracker lo agrega al final.
 
 - `POST /p/{public_key}/me/redeem` `{"token", "reward_id"}`:
   - **`200`** con cupón: `{"ok": true, "balance": 1032, "coupon": {"code", "description", "expires_at": "2027-01-31"}}`; con una recompensa de saldo: `{"ok": true, "balance": 1032, "wallet": {"balance": "45000.00", "currency": "COP"}}`.

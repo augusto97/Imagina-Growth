@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('loyalty', [LoyaltyController::class, 'show']);
 Route::put('loyalty/program', [LoyaltyController::class, 'saveProgram']);
 Route::put('loyalty/tiers', [LoyaltyController::class, 'saveTiers']);
+Route::put('loyalty/storefront', [LoyaltyController::class, 'saveStorefront']);
 Route::post('loyalty/rewards', [LoyaltyController::class, 'storeReward']);
 Route::patch('loyalty/rewards/{reward}', [LoyaltyController::class, 'updateReward']);
 Route::delete('loyalty/rewards/{reward}', [LoyaltyController::class, 'archiveReward']);

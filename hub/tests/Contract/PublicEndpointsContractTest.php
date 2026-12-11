@@ -344,7 +344,9 @@ it('me: 401 sin token válido; con token, la forma completa con la sección de r
         expect($res->json())->toBe(['ok' => false, 'error' => ['code' => 'invalid_token']]);
     }
     $me = $this->getJson("/p/{$this->key}/me?token={$this->token}")->assertOk();
-    expect(contractKeys($me->json()))->toBe(['points', 'program', 'referral', 'rewards', 'tier', 'wallet'])
+    expect(contractKeys($me->json()))->toBe(['history', 'points', 'program', 'referral', 'rewards', 'tier', 'wallet', 'ways_to_earn'])
+        ->and($me->json('ways_to_earn'))->each->toBeString()
+        ->and(array_map(contractKeys(...), $me->json('history')))->each->toBe(['date', 'label', 'points', 'state'])
         ->and(contractKeys($me->json('program')))->toBe(['active', 'currency_name'])
         ->and(contractKeys($me->json('points')))->toBe(['balance', 'currency_name', 'expiring', 'pending'])
         ->and($me->json('points.balance'))->toBeInt()

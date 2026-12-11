@@ -31,25 +31,7 @@ final class ProgramExplainer
         $money = fn (string|float $v) => MoneyText::format($v, $currency, $locale);
         $pts = fn (int $p) => MoneyText::points($p, $locale);
 
-        $earn = [];
-        if ($rules->pointsPer > 0) {
-            $earn[] = __('Gana :points :name por cada :amount en tus compras.', ['points' => $pts($rules->pointsPer), 'name' => $name, 'amount' => $money($rules->amountPer)]);
-        }
-        $labels = [
-            'signup' => __('Crea tu cuenta: :points :name.'),
-            'birthday' => __('En tu cumpleaños: :points :name de regalo.'),
-            'review' => __('Deja una reseña: :points :name.'),
-            'review_media' => __('Reseña con foto o video: :points :name.'),
-            'profile' => __('Completa tu perfil: :points :name.'),
-        ];
-        foreach ($labels as $reason => $text) {
-            if ($rules->fixedPoints($reason) > 0) {
-                $earn[] = strtr($text, [':points' => $pts($rules->fixedPoints($reason)), ':name' => $name]);
-            }
-        }
-        foreach ($rules->campaigns as $c) {
-            $earn[] = __(':name: puntos x:m del :from al :to.', ['name' => $c['name'] !== '' ? $c['name'] : __('Puntos extra'), 'm' => rtrim(rtrim(number_format($c['multiplier'], 2, ',', ''), '0'), ','), 'from' => $c['starts_on'], 'to' => $c['ends_on']]);
-        }
+        $earn = self::earn($program, $workspace);
 
         $redeem = [];
         foreach ($rewards->where('status', 'active')->sortBy('points_cost') as $reward) {
@@ -97,6 +79,42 @@ final class ProgramExplainer
             'intro' => __('Cada compra en :store te da :name que puedes cambiar por descuentos y regalos.', ['store' => $workspace->name, 'name' => $name]),
             'sections' => $sections,
         ];
+    }
+
+    /**
+     * Las formas de ganar en frases (la sección «Cómo ganar»; «Mis recompensas» la muestra también, W6).
+     *
+     * @return list<string>
+     */
+    public static function earn(LoyaltyProgram $program, Workspace $workspace): array
+    {
+        $rules = $program->rules();
+        $locale = $workspace->locale ?: 'es-CO';
+        $name = $program->currency_name;
+        $money = fn (string|float $v) => MoneyText::format($v, $workspace->currency, $locale);
+        $pts = fn (int $p) => MoneyText::points($p, $locale);
+
+        $earn = [];
+        if ($rules->pointsPer > 0) {
+            $earn[] = __('Gana :points :name por cada :amount en tus compras.', ['points' => $pts($rules->pointsPer), 'name' => $name, 'amount' => $money($rules->amountPer)]);
+        }
+        $labels = [
+            'signup' => __('Crea tu cuenta: :points :name.'),
+            'birthday' => __('En tu cumpleaños: :points :name de regalo.'),
+            'review' => __('Deja una reseña: :points :name.'),
+            'review_media' => __('Reseña con foto o video: :points :name.'),
+            'profile' => __('Completa tu perfil: :points :name.'),
+        ];
+        foreach ($labels as $reason => $text) {
+            if ($rules->fixedPoints($reason) > 0) {
+                $earn[] = strtr($text, [':points' => $pts($rules->fixedPoints($reason)), ':name' => $name]);
+            }
+        }
+        foreach ($rules->campaigns as $c) {
+            $earn[] = __(':name: puntos x:m del :from al :to.', ['name' => $c['name'] !== '' ? $c['name'] : __('Puntos extra'), 'm' => rtrim(rtrim(number_format($c['multiplier'], 2, ',', ''), '0'), ','), 'from' => $c['starts_on'], 'to' => $c['ends_on']]);
+        }
+
+        return $earn;
     }
 
     /** @return list<string> beneficios de un nivel en texto */
