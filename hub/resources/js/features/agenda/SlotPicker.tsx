@@ -16,6 +16,7 @@ export function SlotPicker({
     value,
     onChange,
     today,
+    initialDate,
 }: {
     ws: string;
     serviceId: string;
@@ -24,9 +25,11 @@ export function SlotPicker({
     value: string;
     onChange: (start: string, staff: string | null) => void;
     today: string;
+    /** El primer día que se muestra (la hora que se tocó en la rejilla, K10); hoy si no viene. */
+    initialDate?: string;
 }) {
     const { t, i18n } = useTranslation();
-    const [date, setDate] = useState(today);
+    const [date, setDate] = useState(initialDate !== undefined && initialDate > today ? initialDate : today);
     const slots = useSlots(ws, serviceId, date, staffId, true);
     const byDay = new Map<string, { start: string; staff_id: string | null }[]>();
     for (const s of slots.data?.data ?? []) {

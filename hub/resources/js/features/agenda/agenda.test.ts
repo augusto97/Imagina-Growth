@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { actionsFor, addDays, dayStartUtc, fromWeek, groupByDay, localDate, money, toWeek, viewRange, weekStart } from './model';
+import { actionsFor, addDays, dayStartUtc, fromWeek, gridHours, groupByDay, localDate, minutesOfDay, money, placeDay, slotStartUtc, toWeek, viewRange, weekStart } from './model';
 import type { Appointment, AvailabilityRow } from './types';
-import { STATUS_FILTERS, statusGroup } from './CalendarTab';
+import { STATUS_FILTERS, slotInHour, statusGroup } from './CalendarTab';
 
 const appt = (over: Partial<Appointment>): Appointment => ({
     id: 'ap_1',
@@ -137,4 +137,38 @@ it('agrupa los estados como los ve el negocio: pendiente, confirmada, asistió, 
     expect(statusGroup('completed')).toBe('completed');
     expect(statusGroup('no_show')).toBe('no_show');
     expect(STATUS_FILTERS).toEqual(['pending', 'confirmed', 'completed', 'no_show', 'cancelled']);
+});
+
+describe('la agenda por horas (K10)', () => {
+    it('ubica las horas locales y el hueco que se toca', () => {
+        expect(minutesOfDay('2026-12-01T15:30:00Z', 'America/Bogota')).toBe(630);
+        expect(slotStartUtc('2026-12-01', 9, 'America/Bogota')).toBe('2026-12-01T14:00:00Z');
+        expect(slotStartUtc('2026-12-01', 9, 'America/Mexico_City')).toBe('2026-12-01T15:00:00Z');
+        expect(slotInHour('2026-12-01T14:30:00Z', '2026-12-01T14:00:00Z')).toBe(true);
+        expect(slotInHour('2026-12-01T15:00:00Z', '2026-12-01T14:00:00Z')).toBe(false);
+        expect(slotInHour('2026-12-01T13:30:00Z', '2026-12-01T14:00:00Z')).toBe(false);
+    });
+
+    it('muestra de 8 a 19 o lo que pidan el horario y las citas', () => {
+        expect(gridHours([], [], 'America/Bogota')).toEqual({ start: 8, end: 19 });
+        const rows = [{ start: '07:30', end: '12:00' }, { start: '14:00', end: '20:15' }];
+        expect(gridHours([], rows, 'America/Bogota')).toEqual({ start: 7, end: 21 });
+        // Una cita de 6:00 a 6:45 p. m. no agranda; una a las 9:30 p. m. sí.
+        expect(gridHours([appt({ starts_at: '2026-12-01T23:00:00Z', ends_at: '2026-12-01T23:45:00Z' })], [], 'America/Bogota')).toEqual({ start: 8, end: 19 });
+        expect(gridHours([appt({ starts_at: '2026-12-02T02:30:00Z', ends_at: '2026-12-02T03:00:00Z' })], [], 'America/Bogota')).toEqual({ start: 8, end: 22 });
+    });
+
+    it('pone cada cita en su hora y las que se cruzan lado a lado', () => {
+        const a = appt({ id: 'ap_a', starts_at: '2026-12-01T14:00:00Z', ends_at: '2026-12-01T15:00:00Z' }); // 9:00–10:00
+        const b = appt({ id: 'ap_b', starts_at: '2026-12-01T14:30:00Z', ends_at: '2026-12-01T15:30:00Z' }); // 9:30–10:30
+        const c = appt({ id: 'ap_c', starts_at: '2026-12-01T15:00:00Z', ends_at: '2026-12-01T15:10:00Z' }); // 10:00–10:10
+        const d = appt({ id: 'ap_d', starts_at: '2026-12-01T17:00:00Z', ends_at: '2026-12-01T18:00:00Z' }); // 12:00–1:00
+        const placed = placeDay([d, b, c, a], 'America/Bogota', 8);
+        const by = Object.fromEntries(placed.map((p) => [p.appointment.id, p]));
+        expect(by.ap_a).toMatchObject({ top: 60, height: 60, lane: 0, lanes: 2 });
+        expect(by.ap_b).toMatchObject({ top: 90, height: 60, lane: 1, lanes: 2 });
+        // La de 10 cabe donde terminó la primera; una cita corta igual mide 20 minutos para poder tocarla.
+        expect(by.ap_c).toMatchObject({ top: 120, height: 20, lane: 0, lanes: 2 });
+        expect(by.ap_d).toMatchObject({ top: 240, height: 60, lane: 0, lanes: 1 });
+    });
 });

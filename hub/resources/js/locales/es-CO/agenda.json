@@ -15,6 +15,13 @@
             "completed": "Asistieron",
             "noShowRate": "No asistieron"
         },
+        "kpiShort": {
+            "label": "Cifras de la agenda",
+            "upcoming": "Próximas",
+            "booked": "En {{days}} días",
+            "completed": "Asistieron",
+            "noShowRate": "No asistieron"
+        },
         "tabs": {
             "calendario": "Calendario",
             "servicios": "Servicios",
@@ -59,8 +66,11 @@
             "anyStaff": "Quien esté disponible",
             "new": "Nueva cita",
             "free": "Sin citas",
-            "emptyDay": "No hay citas este día",
-            "emptyHelp": "Las citas que agenden en tu página, en la bandeja o desde aquí aparecen en el calendario.",
+            "emptyDayHint": "No hay citas este día. Toca una hora libre para agendar una; las que agenden en tu página o en el chat también aparecen aquí.",
+            "emptyWeekHint": "No hay citas esta semana. Toca una hora libre para agendar una; las que agenden en tu página o en el chat también aparecen aquí.",
+            "grid": "Agenda por horas",
+            "newAt": "Nueva cita el {{day}} a las {{time}}",
+            "appointment": "Cita",
             "with": "Con {{name}}",
             "actions": "Acciones de la cita",
             "action": {
@@ -101,6 +111,7 @@
             "from": "Desde",
             "tz": "Horas de {{tz}}",
             "noSlots": "No hay horarios libres en esos 7 días. Prueba otra fecha.",
+            "hourBusy": "A las {{time}} no hay un espacio libre para este servicio. Elige otra hora.",
             "notes": "Nota interna (opcional)",
             "submit": "Agendar cita",
             "done": "Cita agendada."

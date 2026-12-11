@@ -4,13 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { EmptyState, ErrorState } from '@/components/ui/misc';
+import { ErrorState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { wsPath } from '@/api/queries';
@@ -25,8 +24,9 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useAppointmentNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { ContactChatPeek } from '@/features/inbox/ChatPeek';
-import { useAgendaMutations, useAppointments } from './api';
-import { actionsFor, addDays, groupByDay, localDate, localTime, statusTone, viewRange } from './model';
+import { useAgendaMutations, useAppointments, useSlots } from './api';
+import { HourGrid } from './HourGrid';
+import { actionsFor, addDays, gridHours, groupByDay, localDate, localTime, statusTone, viewRange } from './model';
 import { SlotPicker } from './SlotPicker';
 import type { Appointment, AppointmentAction, AppointmentStatus, BookingOverview } from './types';
 
@@ -48,8 +48,9 @@ const BAR: Record<StatusFilter, string> = {
 
 /**
  * Calendario de la semana o del día (siempre se pide la semana: el día filtra, y la tira de días del celular muestra
- * cuántas citas hay en cada uno). Las citas llevan su estado en color y en palabras, y las acciones a la mano: confirmar,
- * marcar asistencia y reagendar.
+ * cuántas citas hay en cada uno). Desde la 0.33.0 (K10) es una rejilla por horas (`HourGrid`): cada cita en su hora con
+ * su estado en color, y tocar una hora libre crea la cita a esa hora. Tocar una cita abre su tarjeta con el estado en
+ * palabras y las acciones a la mano: confirmar, marcar asistencia y reagendar.
  */
 export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOverview; bookFor: string | null; onBookClosed: () => void }) {
     const { t, i18n } = useTranslation();
@@ -67,7 +68,10 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
     const [chatFor, setChatFor] = useState<Appointment | null>(null);
     const [staff, setStaff] = useState('');
     const [status, setStatus] = useState<StatusFilter | 'all'>('all');
-    const [booking, setBooking] = useState(false);
+    // `at`: la hora que se tocó en la rejilla (null = «Nueva cita» sin hora).
+    const [booking, setBooking] = useState<{ at: string | null } | null>(null);
+    const [openId, setOpenId] = useState<string | null>(null);
+    const [now] = useState(() => Date.now());
     const [moving, setMoving] = useState<Appointment | null>(null);
     const week = useMemo(() => viewRange('week', date, tz), [date, tz]);
     const list = useAppointments(workspace.id, week.from, week.to, staff);
@@ -83,10 +87,18 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
             ? fmtDay(date, { weekday: 'long', day: 'numeric', month: 'long' })
             : `${fmtDay(week.days[0] ?? date, { day: 'numeric', month: 'short' })} – ${fmtDay(week.days[6] ?? date, { day: 'numeric', month: 'short', year: 'numeric' })}`;
     const counts = Object.fromEntries(STATUS_FILTERS.map((s) => [s, all.filter((a) => statusGroup(a.status) === s).length])) as Record<StatusFilter, number>;
-    const showBooking = booking || bookFor !== null;
+    const showBooking = booking !== null || bookFor !== null;
+    const canBook = data.services.some((s) => s.active);
+    const hours = gridHours(
+        days.flatMap((d) => grouped[d] ?? []),
+        data.availability.filter((r) => staff === '' || r.staff_id === null || r.staff_id === staff),
+        tz,
+    );
+    const opened = openId === null ? null : (all.find((a) => a.id === openId) ?? null);
 
     const act = (a: Appointment, action: AppointmentAction) => {
         if (action === 'reschedule') {
+            setOpenId(null);
             setMoving(a);
             return;
         }
@@ -130,7 +142,7 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
                             ))}
                         </Select>
                     ) : null}
-                    <Button onClick={() => setBooking(true)} disabled={data.services.length === 0} className="igr:max-sm:w-full">
+                    <Button onClick={() => setBooking({ at: null })} disabled={!canBook} className="igr:max-sm:w-full">
                         <Plus />
                         {t('agenda.calendar.new')}
                     </Button>
@@ -180,61 +192,28 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
                 <ErrorState error={list.error} onRetry={() => void list.refetch()} />
             ) : list.isPending ? (
                 <Skeleton className="igr:h-80 igr:rounded-xl" />
-            ) : view === 'day' ? (
-                (grouped[date] ?? []).length === 0 ? (
-                    <EmptyState
-                        illustration="customers"
-                        size="compact"
-                        title={t('agenda.calendar.emptyDay')}
-                        description={t('agenda.calendar.emptyHelp')}
-                        action={
-                            data.services.length > 0 ? (
-                                <Button variant="outline" onClick={() => setBooking(true)}>
-                                    <Plus />
-                                    {t('agenda.calendar.new')}
-                                </Button>
-                            ) : undefined
-                        }
-                    />
-                ) : (
-                    <ul className="igr:space-y-2">
-                        {(grouped[date] ?? []).map((a) => (
-                            <li key={a.id}>
-                                <AppointmentCard appointment={a} tz={tz} staff={staffName(a.staff_id)} onAction={(action) => act(a, action)} onNotices={() => setNoticesFor(a.id)} onChat={() => setChatFor(a)} wide />
-                            </li>
-                        ))}
-                    </ul>
-                )
             ) : (
-                <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2 igr:lg:grid-cols-4 igr:xl:grid-cols-7">
-                    {days.map((d) => (
-                        <Card key={d} className={cn('igr:p-2.5', d === today && 'igr:border-primary/50 igr:ring-1 igr:ring-primary/20')}>
-                            <button
-                                type="button"
-                                className="igr:mb-2 igr:flex igr:w-full igr:items-baseline igr:justify-between igr:rounded igr:px-0.5 igr:text-left igr:text-caption igr:font-medium igr:text-muted-foreground igr:hover:text-foreground igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/40"
-                                onClick={() => {
-                                    setView('day');
-                                    setDate(d);
-                                }}
-                                aria-label={t('agenda.calendar.openDay', { day: fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }) })}
-                            >
-                                <span className="igr:first-letter:uppercase">{fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-                                {(grouped[d] ?? []).length > 0 ? <span className="igr:tabular-nums">{(grouped[d] ?? []).length}</span> : null}
-                            </button>
-                            {(grouped[d] ?? []).length === 0 ? (
-                                <p className="igr:px-0.5 igr:text-caption igr:text-muted-foreground/80">{t('agenda.calendar.free')}</p>
-                            ) : (
-                                <ul className="igr:space-y-2">
-                                    {(grouped[d] ?? []).map((a) => (
-                                        <li key={a.id}>
-                                            <AppointmentCard appointment={a} tz={tz} staff={staffName(a.staff_id)} onAction={(action) => act(a, action)} onNotices={() => setNoticesFor(a.id)} onChat={() => setChatFor(a)} />
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </Card>
-                    ))}
-                </div>
+                <>
+                    {canBook && days.every((d) => (grouped[d] ?? []).length === 0) ? (
+                        <p className="igr:text-support igr:text-muted-foreground">{t(view === 'day' ? 'agenda.calendar.emptyDayHint' : 'agenda.calendar.emptyWeekHint')}</p>
+                    ) : null}
+                    <HourGrid
+                        days={days}
+                        byDay={grouped}
+                        tz={tz}
+                        today={today}
+                        hours={hours}
+                        now={now}
+                        canBook={canBook}
+                        staffName={staffName}
+                        onSlot={(at) => setBooking({ at })}
+                        onOpen={(a) => setOpenId(a.id)}
+                        onOpenDay={(d) => {
+                            setView('day');
+                            setDate(d);
+                        }}
+                    />
+                </>
             )}
             {showBooking ? (
                 <BookDialog
@@ -242,17 +221,51 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
                     tz={tz}
                     today={today}
                     initialContactId={bookFor}
+                    initialStart={booking?.at ?? null}
                     onClose={() => {
-                        setBooking(false);
+                        setBooking(null);
                         onBookClosed();
                     }}
                 />
+            ) : null}
+            {opened ? (
+                <Dialog open onOpenChange={(o) => !o && setOpenId(null)}>
+                    <DialogContent className="igr:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>{t('agenda.calendar.appointment')}</DialogTitle>
+                            <DialogDescription className="igr:first-letter:uppercase">
+                                {fmtDay(localDate(opened.starts_at, tz), { weekday: 'long', day: 'numeric', month: 'long' })} · {localTime(opened.starts_at, tz, i18n.language)} – {localTime(opened.ends_at, tz, i18n.language)}
+                            </DialogDescription>
+                        </DialogHeader>
+                        <AppointmentCard
+                            appointment={opened}
+                            tz={tz}
+                            staff={staffName(opened.staff_id)}
+                            onAction={(action) => act(opened, action)}
+                            onNotices={() => {
+                                setOpenId(null);
+                                setNoticesFor(opened.id);
+                            }}
+                            onChat={() => {
+                                setOpenId(null);
+                                setChatFor(opened);
+                            }}
+                            wide
+                        />
+                    </DialogContent>
+                </Dialog>
             ) : null}
             {moving ? <RescheduleDialog data={data} tz={tz} today={today} appointment={moving} onClose={() => setMoving(null)} /> : null}
             {noticesFor !== null ? <NoticesDialog appointmentId={noticesFor} onClose={() => setNoticesFor(null)} /> : null}
             {chatFor?.contact ? <ChatDialog contact={chatFor.contact} onClose={() => setChatFor(null)} /> : null}
         </div>
     );
+}
+
+/** ¿El espacio libre empieza dentro de la hora que se tocó en la rejilla? */
+export function slotInHour(slot: string, hour: string): boolean {
+    const diff = Date.parse(slot) - Date.parse(hour);
+    return diff >= 0 && diff < 3_600_000;
 }
 
 const DOT: Record<StatusFilter, string> = {
@@ -348,8 +361,23 @@ function AppointmentCard({
     );
 }
 
-function BookDialog({ data, tz, today, initialContactId, onClose }: { data: BookingOverview; tz: string; today: string; initialContactId: string | null; onClose: () => void }) {
-    const { t } = useTranslation();
+function BookDialog({
+    data,
+    tz,
+    today,
+    initialContactId,
+    initialStart = null,
+    onClose,
+}: {
+    data: BookingOverview;
+    tz: string;
+    today: string;
+    initialContactId: string | null;
+    /** La hora que se tocó en la rejilla (K10): se elige el primer espacio libre de esa hora, si lo hay. */
+    initialStart?: string | null;
+    onClose: () => void;
+}) {
+    const { t, i18n } = useTranslation();
     const { workspace } = useWorkspace();
     const { book } = useAgendaMutations(workspace.id);
     const active = data.services.filter((s) => s.active);
@@ -360,6 +388,13 @@ function BookDialog({ data, tz, today, initialContactId, onClose }: { data: Book
     const [contact, setContact] = useState<ContactHit | null>(null);
     const canAddPerson = workspace.abilities.includes('editContacts') || workspace.abilities.includes('useLeads');
     const [notes, setNotes] = useState('');
+    const firstDate = initialStart === null ? today : localDate(initialStart, tz);
+    const preferredSlots = useSlots(workspace.id, service, firstDate, staff, initialStart !== null);
+    const preferred = initialStart === null ? null : (preferredSlots.data?.data.find((s) => slotInHour(s.start, initialStart)) ?? null);
+    // Lo que se eligió a mano gana; si no, el espacio libre de la hora que se tocó.
+    const chosenStart = start !== '' ? start : (preferred?.start ?? '');
+    const chosenStaffId = start !== '' ? chosenStaff : (preferred?.staff_id ?? null);
+    const busyHour = initialStart !== null && start === '' && preferredSlots.isSuccess && preferred === null;
     // Desde el perfil o la ficha del lead («Agendar cita»): la persona ya viene elegida.
     useEffect(() => {
         if (initialContactId === null) return;
@@ -379,8 +414,8 @@ function BookDialog({ data, tz, today, initialContactId, onClose }: { data: Book
             {
                 contact_id: contact.id,
                 service_id: service,
-                start,
-                staff_id: chosenStaff,
+                start: chosenStart,
+                staff_id: chosenStaffId,
                 notes: notes.trim() === '' ? undefined : notes.trim(),
             },
             {
@@ -449,13 +484,15 @@ function BookDialog({ data, tz, today, initialContactId, onClose }: { data: Book
                             </div>
                         ) : null}
                     </div>
+                    {busyHour ? <p className="igr:text-support igr:text-muted-foreground">{t('agenda.book.hourBusy', { time: localTime(initialStart, tz, i18n.language) })}</p> : null}
                     <SlotPicker
                         ws={workspace.id}
                         serviceId={service}
                         staffId={staff}
                         tz={tz}
                         today={today}
-                        value={start}
+                        initialDate={firstDate}
+                        value={chosenStart}
                         onChange={(s, st) => {
                             setStart(s);
                             setChosenStaff(st);
@@ -470,7 +507,7 @@ function BookDialog({ data, tz, today, initialContactId, onClose }: { data: Book
                     <Button variant="outline" onClick={onClose}>
                         {t('common.cancel')}
                     </Button>
-                    <Button onClick={submit} loading={book.isPending} disabled={contact === null || start === ''}>
+                    <Button onClick={submit} loading={book.isPending} disabled={contact === null || chosenStart === ''}>
                         {t('agenda.book.submit')}
                     </Button>
                 </DialogFooter>
