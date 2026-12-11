@@ -197,7 +197,7 @@
   - Recalculan en tiempo real con `points.*`, `wallet.*`, `tier.changed` y `referral.*`. La creación de un referido al registrarse no emite evento, así que «Llegó referido» se actualiza en el recálculo nocturno o con el siguiente evento del contacto.
 - `igr:segments:benchmark` incluye ahora un segmento de clics, uno de «sin mensajes en 14 días e interacción alta» y uno de puntos.
 
-**Estado (0.33.0, K5): grupos según los chats.** Un tipo de condición nuevo,
+**Estado (0.33.0, K5 y K8): grupos según los chats y calculados desde el primer día.** Un tipo de condición nuevo,
 **Chats** (`type: chat`), sobre columnas y tablas que se pueden consultar (el texto de los mensajes va cifrado y no se
 usa):
 
@@ -220,6 +220,10 @@ con cada mensaje que llega (todos los canales), con la intención y las etiqueta
 que pone una persona o la IA y con la nota del chat (`SegmentSignals::chatChanged`); «preguntó y no compró» se mueve con
 el tiempo, así que además lo calcula la noche y cualquier `order.*` del contacto.
 
+**Calculados al instalar y al importar (K8):** los grupos de la biblioteca se calculan al crearse el espacio de trabajo,
+y todos los grupos dinámicos al terminar la importación de la historia de la tienda o de un CSV de personas, en la cola
+`analytics` y **sin** `segment.entered`/`segment.exited` (nadie entra a una automatización por la importación). Así,
+la lista dice cuántos son desde el primer minuto en lugar de «Calculando…» hasta la noche.
 
 ---
 

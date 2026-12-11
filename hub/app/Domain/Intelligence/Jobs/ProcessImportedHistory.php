@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Insights\InsightEngine;
 use App\Domain\Intelligence\Rfm\RfmCalculator;
 use App\Domain\Measurement\Attribution\OrderAttributor;
 use App\Domain\Measurement\Attribution\TouchQuery;
+use App\Domain\Segments\Actions\ComputeSegmentsQuietly;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\IngestStream;
 use App\Support\Tenancy\SetWorkspaceContext;
@@ -82,6 +83,8 @@ final class ProcessImportedHistory implements ShouldBeUnique, ShouldQueue, Works
         $kpi->build($workspace, 35);
         $rfm->run($workspace);
         $insights->run($workspace);
+        // K8 (0.33.0): los grupos con la historia importada, ya y sin disparar automatizaciones.
+        app(ComputeSegmentsQuietly::class)->all($workspace);
     }
 
     /** Eventos sin procesar en el shard de este espacio de trabajo. */
