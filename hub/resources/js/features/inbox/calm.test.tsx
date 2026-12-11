@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -10,9 +10,10 @@ import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { type ConversationListQuery, type ListFilters, listQuery } from './api';
 import { CalmCenter } from './Calm';
+import { ChatMoreMenu } from './ChatPane';
 import { activeFilterCount, centerState, narrowed } from './calm';
 import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
-import type { ConversationList, ConversationSummary } from './types';
+import type { ConversationDetail, ConversationList, ConversationSummary } from './types';
 
 /* Menos ruido en la bandeja (C8, 0.27.0): el panel sin chat elegido dice quién espera y abre el siguiente, la lista se
  * filtra por etiqueta y el número de filtros cuenta la etiqueta. */
@@ -63,12 +64,12 @@ function list(ids: string[], counts: Partial<ConversationList['counts']> = {}, n
     return { data: ids.map((id) => summary(id)), next_before: null, next_waiting: next, counts: { mine: 0, unassigned: 0, unread: 0, ...counts }, accounts: [], ai_agents: [] };
 }
 
-function wrap(node: ReactNode) {
+function wrap(node: ReactNode, ws: Workspace = workspace) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     return (
         <QueryClientProvider client={client}>
             <MemoryRouter>
-                <WorkspaceContext.Provider value={{ workspace, me }}>{node}</WorkspaceContext.Provider>
+                <WorkspaceContext.Provider value={{ workspace: ws, me }}>{node}</WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>
     );
@@ -82,7 +83,18 @@ beforeEach(async () => {
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
 });
+
+/** El celular: `useMedia(PHONE_QUERY)` lee `matchMedia`, que jsdom no trae. */
+function phone() {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query.includes('max-width: 767px'),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+    }));
+}
 
 describe('el panel sin chat elegido', () => {
     it('decide qué mostrar: abriendo, quién espera, nadie espera o ningún chat todavía', () => {
@@ -167,5 +179,62 @@ describe('el filtro por etiqueta', () => {
         await userEvent.selectOptions(select, 'vip');
         await waitFor(() => expect(last.label).toBe('vip'));
         expect(screen.getByRole('button', { name: 'Filtros (1 activo)' })).toBeInTheDocument();
+    });
+});
+
+describe('el menú «Más» del chat', () => {
+    const c = { id: 'cnv_1', contact: { id: 'cnt_1', name: 'Laura', relationship: null } } as unknown as ConversationDetail;
+
+    it('lleva «Convertir en procedimiento» y «Guardar como caso de prueba» para quien administra la bandeja', async () => {
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path === '/api/me' ? me : { data: [] }));
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ procedure: { id: 'apr_1' } });
+        const onOpenPrefs = vi.fn();
+        render(wrap(<ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} />));
+        await userEvent.click(screen.getByRole('button', { name: 'Más opciones de este chat' }));
+        const items = screen.getAllByRole('menuitem').map((i) => i.textContent);
+        expect(items[0]).toBe('Apariencia del chat');
+        expect(items.some((x) => x.startsWith('Convertir en procedimiento'))).toBe(true);
+        expect(items.some((x) => x.startsWith('Guardar como caso de prueba'))).toBe(true);
+        await userEvent.click(screen.getByRole('menuitem', { name: /Convertir en procedimiento/ }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/procedures/from-chat', { conversation: 'cnv_1' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Más opciones de este chat' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Apariencia del chat' }));
+        expect(onOpenPrefs).toHaveBeenCalled();
+    });
+
+    it('quien solo atiende ve la apariencia, no lo que cambia a la IA', async () => {
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path === '/api/me' ? me : { data: [] }));
+        const agent = { ...workspace, abilities: ['viewWorkspace', 'useInbox'] } as unknown as Workspace;
+        render(wrap(<ChatMoreMenu c={c} onOpenPrefs={vi.fn()} />, agent));
+        await userEvent.click(screen.getByRole('button', { name: 'Más opciones de este chat' }));
+        expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Apariencia del chat']);
+    });
+});
+
+describe('la lista en el celular', () => {
+    it('deja la búsqueda y un botón con la vista; las vistas y los filtros van en una hoja', async () => {
+        phone();
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path === '/api/me' ? me : { data: [] }));
+        let last: ListFilters = DEFAULT_FILTERS;
+        function Pane() {
+            const [filters, setFilters] = useState<ListFilters>(DEFAULT_FILTERS);
+            last = filters;
+            const q: ConversationListQuery = { data: list(['cnv_a'], { needs_person: 2 }), isPending: false, isError: false, error: null, refetch: () => undefined };
+            return <ConversationListPane selected={undefined} onSelect={() => undefined} list={q} filters={filters} onFiltersChange={setFilters} />;
+        }
+        render(wrap(<Pane />));
+        // Arriba de la lista: la búsqueda y el botón; las vistas no ocupan líneas.
+        expect(screen.getByRole('textbox', { name: 'Buscar por nombre, correo o celular' })).toBeInTheDocument();
+        expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+        const button = screen.getByRole('button', { name: 'Vista y filtros: Todas. Hay chats que esperan a una persona' });
+        await userEvent.click(button);
+        const sheet = await screen.findByRole('dialog', { name: 'Vista y filtros' });
+        await userEvent.click(within(sheet).getByRole('tab', { name: /Necesitan a una persona/ }));
+        await waitFor(() => expect(last.view).toBe('needs_person'));
+        await userEvent.selectOptions(within(sheet).getByRole('combobox', { name: 'Orden' }), 'Quién lleva más esperando');
+        await waitFor(() => expect(last.sort).toBe('waiting'));
+        await userEvent.click(within(sheet).getByRole('button', { name: 'Ver las conversaciones' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(screen.getByRole('button', { name: 'Vista y filtros: Necesitan a una persona. Filtros (1 activo)' })).toBeInTheDocument();
     });
 });

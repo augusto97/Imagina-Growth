@@ -48,7 +48,12 @@
             "sheetTitle": "Vista y filtros",
             "showResults": "Ver las conversaciones",
             "someoneWaiting": "Hay chats que esperan a una persona",
-            "more": "Más de la bandeja"
+            "more": "Más de la bandeja",
+            "moreChat": "Más opciones de este chat",
+            "improveAi": "Mejorar a la IA con este chat",
+            "procedureHelp": "La IA escribe cómo se resolvió para repetirlo. Lo revisas antes de usarlo.",
+            "testHelp": "Para comprobar que la IA lo siga haciendo bien.",
+            "drafting": "La IA está preparando el borrador. Te avisamos al terminar."
         },
         "tabs": {
             "conversaciones": "Conversaciones",

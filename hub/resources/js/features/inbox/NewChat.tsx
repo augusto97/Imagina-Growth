@@ -41,15 +41,21 @@ function useContactHits(ws: string, q: string, enabled: boolean) {
 }
 
 /** El botón «Nuevo chat» de la bandeja con su diálogo. */
-export function NewChatButton({ accounts }: { accounts: InboxAccount[] | undefined }) {
+export function NewChatButton({ accounts, compact = false }: { accounts: InboxAccount[] | undefined; /** Solo el ícono (la cabecera del celular). */ compact?: boolean }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     return (
         <>
-            <Button size="sm" onClick={() => setOpen(true)}>
-                <MessageSquarePlus aria-hidden />
-                {t('inbox.newChat.open')}
-            </Button>
+            {compact ? (
+                <Button size="icon" className="igr:size-8" onClick={() => setOpen(true)} aria-label={t('inbox.newChat.open')} title={t('inbox.newChat.open')}>
+                    <MessageSquarePlus aria-hidden />
+                </Button>
+            ) : (
+                <Button size="sm" onClick={() => setOpen(true)}>
+                    <MessageSquarePlus aria-hidden />
+                    {t('inbox.newChat.open')}
+                </Button>
+            )}
             {open ? <NewChatDialog accounts={accounts} onClose={() => setOpen(false)} /> : null}
         </>
     );

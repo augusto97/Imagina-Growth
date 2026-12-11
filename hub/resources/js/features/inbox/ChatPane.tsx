@@ -8,6 +8,7 @@ import {
     ChevronDown,
     Circle,
     Clock,
+    FlaskConical,
     Hand,
     Heart,
     ListChecks,
@@ -51,7 +52,7 @@ import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
 import { ChannelBadge } from './ChannelIcon';
 import { ChatMessages } from './ChatMessages';
-import { ChatQuality } from './ChatQuality';
+import { ChatQuality, useTestFromChat } from './ChatQuality';
 import { ChatPremiumBridge } from './ChatPremium';
 import { Composer } from './Composer';
 import { type AiChatState, aiChatState, aiKeepsAfterHandoff, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
@@ -181,10 +182,6 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
     // Celular: la relación, las etiquetas y las notas van plegadas para dejarle la pantalla a los mensajes.
     const [tools, setTools] = useState(false);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
-    // «Convertir en procedimiento» (0.17.0): la IA redacta, sin datos del cliente, cómo se resolvió este chat; queda en
-    // «Por revisar» del agente y no se usa hasta que lo apruebes.
-    const canManage = useCan('manageInbox');
-    const toProcedure = useProcedureFromChat(workspace.id);
 
     return (
         <div className="igr:border-b igr:bg-card">
@@ -209,6 +206,7 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
                 <ChatViewers conversationId={c.id} me={me} />
                 <AssigneeMenu c={c} />
                 <StatusMenu value={c.status} onChange={undoable.setStatus} />
+                <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} />
                 <Button
                     size="icon"
                     variant={tools ? 'secondary' : 'ghost'}
@@ -219,9 +217,6 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
                     aria-label={t('inbox.chat.tools')}
                 >
                     <SlidersHorizontal aria-hidden />
-                </Button>
-                <Button size="icon" variant="ghost" className="igr:max-md:hidden" onClick={onOpenPrefs} aria-label={t('inbox.prefs.lookButton')} title={t('inbox.prefs.lookButton')}>
-                    <Palette aria-hidden />
                 </Button>
                 <Button size="icon" variant="ghost" className="igr:xl:hidden" onClick={onTogglePanel} aria-label={t('inbox.panel.toggle')} aria-haspopup="dialog">
                     <PanelRight aria-hidden />
@@ -243,30 +238,80 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
                         }}
                     />
                 </div>
-                {canManage ? (
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        className="igr:h-7 igr:text-xs"
-                        loading={toProcedure.isPending}
-                        onClick={() =>
-                            toProcedure.mutate(c.id, {
-                                onSuccess: () => toast.success(t('inbox.chat.procedureDrafted'), t('inbox.chat.procedureDraftedHelp')),
-                                onError: fail,
-                            })
-                        }
-                    >
-                        <ListChecks aria-hidden />
-                        {t('inbox.chat.toProcedure')}
-                    </Button>
-                ) : null}
                 <ChatQuality c={c} />
-                <Button size="sm" variant="ghost" className="igr:md:hidden" onClick={onOpenPrefs}>
-                    <Palette aria-hidden />
-                    {t('inbox.prefs.lookButton')}
-                </Button>
             </div>
         </div>
+    );
+}
+
+/**
+ * «Más» del chat (0.27.0, C8): lo que no se usa en cada mensaje sale de la cabecera. «Apariencia del chat» y, para quien
+ * administra la bandeja, mejorar a la IA con este chat: «Convertir en procedimiento» (0.17.0: la IA redacta, sin datos
+ * del cliente, cómo se resolvió; queda en «Por revisar» y no se usa hasta que lo apruebes) y «Guardar como caso de
+ * prueba» (0.18.0).
+ */
+export function ChatMoreMenu({ c, onOpenPrefs }: { c: ConversationDetail; onOpenPrefs: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canManage = useCan('manageInbox');
+    const toProcedure = useProcedureFromChat(workspace.id);
+    const toTest = useTestFromChat(c);
+    const fail = (e: unknown) => toast.error(errorMessage(e, t));
+    const drafting = () => toast.info(t('inbox.calm.drafting'));
+    return (
+        <>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button size="icon" variant="ghost" aria-label={t('inbox.calm.moreChat')} title={t('inbox.calm.moreChat')}>
+                        <MoreHorizontal aria-hidden />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="igr:w-72">
+                    <DropdownMenuItem onSelect={onOpenPrefs}>
+                        <Palette aria-hidden />
+                        {t('inbox.prefs.lookButton')}
+                    </DropdownMenuItem>
+                    {canManage ? (
+                        <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuLabel>{t('inbox.calm.improveAi')}</DropdownMenuLabel>
+                            <DropdownMenuItem
+                                className="igr:items-start"
+                                disabled={toProcedure.isPending}
+                                onSelect={() => {
+                                    drafting();
+                                    toProcedure.mutate(c.id, {
+                                        onSuccess: () => toast.success(t('inbox.chat.procedureDrafted'), t('inbox.chat.procedureDraftedHelp')),
+                                        onError: fail,
+                                    });
+                                }}
+                            >
+                                <ListChecks className="igr:mt-0.5" aria-hidden />
+                                <span>
+                                    <span className="igr:block igr:font-medium">{t('inbox.chat.toProcedure')}</span>
+                                    <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('inbox.calm.procedureHelp')}</span>
+                                </span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                className="igr:items-start"
+                                disabled={toTest.pending}
+                                onSelect={() => {
+                                    drafting();
+                                    toTest.start();
+                                }}
+                            >
+                                <FlaskConical className="igr:mt-0.5" aria-hidden />
+                                <span>
+                                    <span className="igr:block igr:font-medium">{t('inbox.chat.toTest')}</span>
+                                    <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('inbox.calm.testHelp')}</span>
+                                </span>
+                            </DropdownMenuItem>
+                        </>
+                    ) : null}
+                </DropdownMenuContent>
+            </DropdownMenu>
+            {toTest.dialog}
+        </>
     );
 }
 
