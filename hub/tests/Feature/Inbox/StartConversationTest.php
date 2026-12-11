@@ -141,6 +141,39 @@ it('el rol agente empieza sus chats y no entra a los de otra persona', function 
     $this->actingAs($this->agentUser)->getJson("/api/w/{$this->ws->publicId()}/inbox/conversations/{$c->publicId()}")->assertOk();
 });
 
+it('si el último chat de la persona lo atiende otra persona, abre el más reciente que sí ve (C8)', function () {
+    // Ana: el WhatsApp principal lo atiende la dueña (lo más reciente); el agente atiende su Messenger y otro WhatsApp.
+    [$messenger, $wa2] = app(CurrentWorkspace::class)->run($this->ws, function () {
+        Conversation::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'channel_account_id' => $this->wa->id,
+            'status' => 'open', 'assignee_id' => $this->owner->id, 'last_message_at' => now()]);
+        $page = ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'messenger', 'provider' => 'meta_messenger',
+            'display_name' => 'Página', 'status' => 'active', 'external_id' => 'page-1']);
+        $second = ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud',
+            'display_name' => 'Ventas 2', 'status' => 'active', 'external_id' => 'phone-2']);
+
+        return [
+            Conversation::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'channel_account_id' => $page->id,
+                'status' => 'open', 'assignee_id' => $this->agentUser->id, 'last_message_at' => now()->subHour()]),
+            Conversation::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'channel_account_id' => $second->id,
+                'status' => 'closed', 'assignee_id' => $this->agentUser->id, 'last_message_at' => now()->subDays(2)]),
+        ];
+    });
+    $ask = fn () => $this->actingAs($this->agentUser)->postJson($this->api, ['contact_id' => $this->contact->publicId()]);
+
+    // De WhatsApp primero, aunque su Messenger sea más reciente.
+    $ask()->assertOk()->assertJson(['conversation_id' => $wa2->publicId(), 'created' => false]);
+    $wa2->forceFill(['assignee_id' => $this->owner->id])->save();
+    $ask()->assertOk()->assertJson(['conversation_id' => $messenger->publicId(), 'created' => false]);
+    // La dueña sigue abriendo su WhatsApp.
+    $this->actingAs($this->owner)->postJson($this->api, ['contact_id' => $this->contact->publicId()])
+        ->assertOk()->assertJsonPath('created', false);
+    // Si no ve ninguno, el mensaje de siempre (y no le crea otro chat).
+    $messenger->forceFill(['assignee_id' => $this->owner->id])->save();
+    $this->actingAs($this->agentUser)->postJson($this->api, ['phone' => '+573001234567'])
+        ->assertForbidden()->assertJsonPath('message', 'Este chat lo atiende otra persona del equipo. Pídele que te lo asigne.');
+    expect(Conversation::withoutGlobalScopes()->where('contact_id', $this->contact->id)->count())->toBe(3);
+});
+
 it('pide permiso de la bandeja', function () {
     $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
     $this->actingAs($viewer)->postJson($this->api, ['phone' => '+573209998877'])->assertForbidden();

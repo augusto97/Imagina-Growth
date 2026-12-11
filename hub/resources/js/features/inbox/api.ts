@@ -53,6 +53,8 @@ export interface ListFilters {
     ai_review?: boolean;
     /** Solo las que atiende un agente de IA (0.23.0; `main` = el principal). */
     ai_agent?: string;
+    /** El orden (C8, 0.27.0): sin él, lo más reciente primero; `waiting`, quién lleva más esperando. */
+    sort?: 'waiting';
 }
 
 export const inboxKeys = {
@@ -70,7 +72,19 @@ export const inboxKeys = {
     products: (ws: string, q: string) => ['ws', ws, 'inbox', 'products', q] as const,
     productOptions: (ws: string, conversation: string, product: string) => ['ws', ws, 'inbox', 'product-options', conversation, product] as const,
     badge: (ws: string) => ['ws', ws, 'inbox', 'badge'] as const,
+    labels: (ws: string) => ['ws', ws, 'inbox', 'labels'] as const,
 };
+
+/** Las etiquetas de los chats que la persona ve, las más usadas primero (el filtro de la lista, C8 0.27.0). */
+export function useInboxLabels(ws: string, enabled: boolean) {
+    return useQuery({
+        queryKey: inboxKeys.labels(ws),
+        queryFn: ({ signal }) => api.get<{ data: string[] }>(`${wsPath(ws)}/inbox/labels`, signal),
+        enabled,
+        staleTime: 60_000,
+        select: (r) => r.data,
+    });
+}
 
 /** El archivo de un mensaje del chat (lo sirve el hub con los permisos del chat). */
 export function attachmentUrl(ws: string, id: string, download = false): string {
@@ -112,6 +126,7 @@ export function listQuery(f: ListFilters, before?: string | null): string {
     if (f.topic) p.set('topic', f.topic);
     if (f.ai_review) p.set('ai_review', '1');
     if (f.ai_agent) p.set('ai_agent', f.ai_agent);
+    if (f.sort === 'waiting') p.set('sort', 'waiting');
     if (before) p.set('before', before);
     return `?${p.toString()}`;
 }

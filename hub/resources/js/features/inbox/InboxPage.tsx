@@ -1,4 +1,4 @@
-import { Bell, BellOff, Bot, Loader2, MessagesSquare, RefreshCw } from 'lucide-react';
+import { BarChart3, Bell, BellOff, Bot, MoreHorizontal, RefreshCw, Settings2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -6,6 +6,7 @@ import { inboxQualityFilter } from '@/features/agent/quality';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { PageHeader } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -17,6 +18,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/cn';
 import { usePrivateChannel } from '@/lib/realtime';
 import { invalidateConversations, type ListFilters, useConversations, usePresence } from './api';
+import { CalmCenter } from './Calm';
 import { ChatPane } from './ChatPane';
 import { useInboxPremium } from './ChatPremium';
 import { ContactPanel } from './ContactPanel';
@@ -59,6 +61,9 @@ export function InboxPage() {
     const sheetOpen = !wide && conversation !== undefined && panelFor === conversation;
     // En el celular, con un chat abierto, el chat ocupa la pantalla (debajo de la barra del menú): sin encabezado ni pestañas.
     const chatOnly = conversation !== undefined && tab === 'conversaciones';
+    // En el celular, la lista de chats lleva una sola línea arriba (0.27.0, C8): título, «Disponible», avisos, agente, nuevo
+    // chat y «Más» con Métricas y Ajustes; sin pestañas (los filtros van en una hoja, en la lista).
+    const compactHeader = phone && tab === 'conversaciones';
     const chatRef = useRef<HTMLDivElement>(null);
     // Al cerrar la hoja del perfil, el foco vuelve al botón que la abrió (la hoja no usa Dialog.Trigger).
     const panelOpener = useRef<HTMLElement | null>(null);
@@ -100,25 +105,36 @@ export function InboxPage() {
          * cuenta. Celular: la lista o el chat (con «Volver»); tableta: lista y chat; desde xl, también el perfil.
          */
         <div className="igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
-            <div className={cn('igr:px-3 igr:pt-3 igr:md:p-0', chatOnly && 'igr:max-md:hidden')}>
-                <PageHeader
-                    title={t('inbox.title')}
-                    // En las conversaciones, el chat necesita el alto: la descripción va en las otras pestañas.
-                    description={tab === 'conversaciones' ? undefined : <span className="igr:max-md:hidden">{t('inbox.description')}</span>}
-                    className="igr:max-md:mb-3"
-                    actions={
-                        <>
-                            <Availability />
-                            <AlertsButton />
-                            <AgentLink />
-                            <NewChatButton accounts={list.data?.accounts} />
-                        </>
-                    }
-                />
+            <div className={cn('igr:px-3 igr:pt-3 igr:md:p-0', compactHeader && 'igr:pt-2', chatOnly && 'igr:max-md:hidden')}>
+                {compactHeader ? (
+                    <div className="igr:mb-2 igr:flex igr:items-center igr:gap-1.5">
+                        <h1 className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-section igr:font-semibold igr:tracking-tight">{t('inbox.title')}</h1>
+                        <Availability compact />
+                        <AlertsButton compact />
+                        <AgentLink compact />
+                        <NewChatButton accounts={list.data?.accounts} compact />
+                        <InboxMoreMenu canManage={canManage} onTab={setTab} />
+                    </div>
+                ) : (
+                    <PageHeader
+                        title={t('inbox.title')}
+                        // En las conversaciones, el chat necesita el alto: la descripción va en las otras pestañas.
+                        description={tab === 'conversaciones' ? undefined : <span className="igr:max-md:hidden">{t('inbox.description')}</span>}
+                        className="igr:max-md:mb-3"
+                        actions={
+                            <>
+                                <Availability />
+                                <AlertsButton />
+                                <AgentLink />
+                                <NewChatButton accounts={list.data?.accounts} />
+                            </>
+                        }
+                    />
+                )}
                 {attention.length > 0 ? <AccountsNotice accounts={attention} compact={tab === 'conversaciones'} /> : null}
             </div>
             <Tabs value={tab} onValueChange={setTab} className="igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
-                <TabsList className={cn('igr:max-md:px-3', chatOnly && 'igr:max-md:hidden')}>
+                <TabsList className={cn('igr:max-md:px-3', (chatOnly || compactHeader) && 'igr:max-md:hidden')}>
                     {TABS.filter((k) => k !== 'ajustes' || canManage).map((k) => (
                         <TabsTrigger key={k} value={k}>
                             {t(`inbox.tabs.${k}`)}
@@ -150,7 +166,7 @@ export function InboxPage() {
                             {conversation !== undefined ? (
                                 <ChatPane key={conversation} id={conversation} onBack={() => open(null)} onTogglePanel={togglePanel} aiAgents={list.data?.ai_agents} />
                             ) : (
-                                <PickConversation empty={list.data !== undefined && list.data.data.length === 0} opening={openingContact} />
+                                <CalmCenter list={list.data} filters={filters} opening={openingContact} onOpen={open} onView={(view) => setFilters((f) => ({ ...f, view, status: 'open' }))} />
                             )}
                         </div>
                         {conversation !== undefined && wide ? (
@@ -192,28 +208,6 @@ export function InboxPage() {
     );
 }
 
-/** El panel del chat sin conversación elegida: qué hacer (o, sin ninguna, que los mensajes llegarán aquí). */
-function PickConversation({ empty, opening }: { empty: boolean; opening: boolean }) {
-    const { t } = useTranslation();
-    if (opening) {
-        return (
-            <div className="igr:flex igr:flex-1 igr:items-center igr:justify-center igr:gap-2 igr:bg-muted/20 igr:p-8 igr:text-support igr:text-muted-foreground" role="status">
-                <Loader2 className="igr:size-4 igr:animate-spin" aria-hidden />
-                {t('inbox.newChat.opening')}
-            </div>
-        );
-    }
-    return (
-        <div className="igr:flex igr:flex-1 igr:flex-col igr:items-center igr:justify-center igr:gap-2 igr:bg-muted/20 igr:p-8 igr:text-center">
-            <span className="igr:mb-1 igr:flex igr:size-12 igr:items-center igr:justify-center igr:rounded-2xl igr:bg-brand-soft igr:text-brand-soft-foreground">
-                <MessagesSquare className="igr:size-6" aria-hidden />
-            </span>
-            <p className="igr:text-body igr:font-medium igr:text-foreground">{t(empty ? 'inbox.pickEmptyTitle' : 'inbox.pickTitle')}</p>
-            <p className="igr:max-w-xs igr:text-support igr:text-muted-foreground">{t(empty ? 'inbox.pickEmptyHelp' : 'inbox.pickHelp')}</p>
-        </div>
-    );
-}
-
 /** Una cuenta desconectada o con error: se lee el historial, pero para responder hay que reconectarla. */
 function AccountsNotice({ accounts, compact }: { accounts: InboxAccount[]; compact: boolean }) {
     const { t } = useTranslation();
@@ -245,12 +239,32 @@ function AccountsNotice({ accounts, compact }: { accounts: InboxAccount[]; compa
 }
 
 /** El agente con IA a la vista: qué está haciendo (apagado, sugiere o responde solo) y el enlace a su configuración. */
-function AgentLink() {
+function AgentLink({ compact = false }: { compact?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const agent = useAgentSettings(workspace.id);
     // Prendido pero sin IA no responde (0.26.1): «Sin IA», no «Responde».
     const state = agentChipState(agent.data?.settings, agent.data?.ai_available);
+    if (compact) {
+        // Celular: el ícono con un punto del estado; el nombre y el estado van en el nombre accesible.
+        const label = state ? `${t('inbox.aiAgentLink')}: ${t(`inbox.agentState.${state}`)}` : t('inbox.aiAgentLink');
+        return (
+            <Button asChild size="icon" variant="ghost" className="igr:relative igr:size-8">
+                <Link to={`/w/${workspace.id}/bandeja/agente`} aria-label={label} title={label}>
+                    <Bot aria-hidden />
+                    {state ? (
+                        <span
+                            className={cn(
+                                'igr:absolute igr:top-1 igr:right-1 igr:size-2 igr:rounded-full igr:ring-2 igr:ring-background',
+                                state === 'off' ? 'igr:bg-muted-foreground' : state === 'noAi' ? 'igr:bg-warning' : 'igr:bg-success',
+                            )}
+                            aria-hidden
+                        />
+                    ) : null}
+                </Link>
+            </Button>
+        );
+    }
     return (
         <Button asChild size="sm" variant="outline">
             <Link to={`/w/${workspace.id}/bandeja/agente`}>
@@ -276,23 +290,29 @@ function AgentLink() {
  * «Avisos»: cómo te enteras de los chats (sonido, aviso del sistema, push con la app cerrada, correo o WhatsApp) y cómo
  * se ve el chat (0.9.0). El ícono dice si el sonido está encendido.
  */
-function AlertsButton() {
+function AlertsButton({ compact = false }: { compact?: boolean }) {
     const { t } = useTranslation();
     const sound = useChatPrefs((s) => s.sound);
     const [open, setOpen] = useState(false);
     return (
         <>
-            <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-                {sound ? <Bell aria-hidden /> : <BellOff aria-hidden />}
-                <span className="igr:max-sm:sr-only">{t('inbox.prefs.button')}</span>
-            </Button>
+            {compact ? (
+                <Button size="icon" variant="ghost" className="igr:size-8" onClick={() => setOpen(true)} aria-label={t('inbox.prefs.button')} title={t('inbox.prefs.button')}>
+                    {sound ? <Bell aria-hidden /> : <BellOff aria-hidden />}
+                </Button>
+            ) : (
+                <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+                    {sound ? <Bell aria-hidden /> : <BellOff aria-hidden />}
+                    <span className="igr:max-sm:sr-only">{t('inbox.prefs.button')}</span>
+                </Button>
+            )}
             <PrefsDialog open={open} onOpenChange={setOpen} initialTab="alerts" />
         </>
     );
 }
 
 /** «Disponible»: mientras está encendido, la asignación automática puede darle conversaciones (se avisa cada minuto). */
-function Availability() {
+function Availability({ compact = false }: { compact?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const presence = usePresence(workspace.id);
@@ -311,9 +331,44 @@ function Availability() {
         return () => window.clearInterval(timer);
     }, [available, storageKey, mutate]);
 
+    if (compact) {
+        // Celular: solo el interruptor (la bolita se mueve); el estado va en el nombre accesible y en el título.
+        const label = available ? t('inbox.available') : t('inbox.unavailable');
+        return (
+            <span className="igr:flex igr:h-8 igr:items-center igr:px-1" title={label}>
+                <Switch size="sm" checked={available} onCheckedChange={setAvailable} aria-label={t('inbox.available')} />
+            </span>
+        );
+    }
     return (
         <div className="igr:flex igr:h-8 igr:items-center igr:gap-2 igr:rounded-md igr:border igr:bg-card igr:px-2.5 igr:shadow-xs">
             <Switch size="sm" checked={available} onCheckedChange={setAvailable} label={available ? t('inbox.available') : t('inbox.unavailable')} className="igr:items-center" />
         </div>
+    );
+}
+
+/** «Más» de la cabecera del celular: las otras pestañas de la bandeja (Métricas y, con permiso, Ajustes). */
+function InboxMoreMenu({ canManage, onTab }: { canManage: boolean; onTab: (tab: Tab) => void }) {
+    const { t } = useTranslation();
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button size="icon" variant="ghost" className="igr:size-8" aria-label={t('inbox.calm.more')} title={t('inbox.calm.more')}>
+                    <MoreHorizontal aria-hidden />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="igr:w-48">
+                <DropdownMenuItem onSelect={() => onTab('metricas')}>
+                    <BarChart3 aria-hidden />
+                    {t('inbox.tabs.metricas')}
+                </DropdownMenuItem>
+                {canManage ? (
+                    <DropdownMenuItem onSelect={() => onTab('ajustes')}>
+                        <Settings2 aria-hidden />
+                        {t('inbox.tabs.ajustes')}
+                    </DropdownMenuItem>
+                ) : null}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
