@@ -22,7 +22,8 @@ use Carbon\CarbonImmutable;
  * vigente en la pregunta. El mensaje prellenado por sí solo nunca es consentimiento.
  *
  * Los botones llevan `igr_optin:` y una referencia propia de cada origen (`y:123` en un enlace, `y:c123` en un widget);
- * el agente de IA no contesta encima de ellos (`isButton`).
+ * el agente de IA no contesta encima de ellos (`isButton`). Desde la 0.33.0 (K12) el equipo también la hace desde el
+ * perfil y la bandeja (`TeamOptIn`, `t{conversación}`).
  */
 final class WhatsAppOptIn
 {
@@ -48,6 +49,18 @@ final class WhatsAppOptIn
         }
 
         return $consent->status === 'granted' || ($consent->revoked_at !== null && $consent->revoked_at->greaterThan(now()->subDays(90)));
+    }
+
+    /** La respuesta al «Sí, quiero» (mensaje de servicio). */
+    public static function acceptedText(): string
+    {
+        return __('¡Listo! Te enviaremos novedades por aquí. Para dejar de recibirlas, responde «baja» cuando quieras.');
+    }
+
+    /** La respuesta al «No, gracias» (mensaje de servicio). */
+    public static function declinedText(): string
+    {
+        return __('Entendido. Solo te escribiremos para responder lo que nos preguntes.');
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Capture;
 
+use App\Domain\Capture\Listeners\TeamOptInInbound;
 use App\Domain\Capture\Listeners\WhatsAppLinkInbound;
 use App\Domain\Capture\Listeners\WidgetClaimInbound;
 use App\Domain\Inbox\Events\InboundMessageReceived;
@@ -22,5 +23,6 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         Event::listen(InboundMessageReceived::class, WhatsAppLinkInbound::class);
         Event::listen(InboundMessageReceived::class, WidgetClaimInbound::class);
+        Event::listen(InboundMessageReceived::class, TeamOptInInbound::class);
     }
 }

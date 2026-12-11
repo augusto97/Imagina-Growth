@@ -153,6 +153,18 @@
   condiciones del constructor (M04): la búsqueda por nombre, correo o teléfono no se guarda (responde
   `search_ignored`), y sin ningún otro filtro responde 422. Pueden quienes ven todos los contactos y hacen marketing.
 
+- **«Pedir permiso» de promociones por WhatsApp (0.33.0, K12; cumplimiento.md §3.1):** desde el perfil y desde el
+  panel del contacto en la bandeja, mientras la persona tenga un chat de WhatsApp con la ventana de 24 h abierta (en un
+  número no oficial, que haya escrito en las últimas 24 h), el equipo le envía la misma pregunta de los chats con
+  atribución: «¿Quieres recibir ofertas y novedades de … por aquí?» con el texto legal vigente y los botones «Sí,
+  quiero» y «No, gracias» (numerados sin botones). Sale como mensaje de **servicio**, no pausa la IA y queda en la
+  historia del chat. El «Sí» registra el consentimiento de marketing por WhatsApp con la misma prueba (el mensaje, el
+  botón, el texto legal y su versión) más quién lo pidió y cuándo (`prompt = team_request`) y responde la confirmación;
+  el «No» responde que solo le escribirán para lo que pregunte. No se ofrece a quien ya aceptó o se dio de baja hace
+  poco, a quien dijo que no en los últimos 90 días, a familia, equipo o proveedores ni dos veces en 7 días. API:
+  `GET|POST contacts/{id}/whatsapp-optin` y `GET|POST inbox/conversations/{id}/whatsapp-optin` (usar la bandeja y ver
+  el chat).
+
 **Estado (rediseño v2, Clientes → Personas):** la lista (`ContactList`) filtra también por grupo de clientes (`segment`), por la temperatura del lead abierto (`temperature`) y por cómo se le puede escribir (`reach`, 0.26.1: los chips «Con WhatsApp» —un teléfono o una identidad de WhatsApp, `wa_id` o `wa_bsuid`— y «Con correo»; quién aceptó promociones por un canal es el filtro aparte «Aceptó promociones por», `consent`), trae los canales con consentimiento de marketing de cada fila y, con `services=1`, su lead abierto (etapa en palabras, temperatura, valor) y su próxima cita. Acciones masivas con los mismos filtros: `GET contacts/export` (CSV, `exportContacts`, auditoría `contacts.exported`) y `POST contacts/group` (agrega a un grupo fijo existente o crea uno; `manageMarketing`, auditoría `segment.members_added`), para las elegidas (hasta 500) o para todas las que cumplen los filtros (hasta 50.000). El perfil suma su conversación más reciente de la bandeja (el botón «Escribir»), el grupo `servicios` en la línea de tiempo y, en negocios de servicios, `GET services/contacts/{id}` con sus leads, citas y cotizaciones.
 
 ---

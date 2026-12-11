@@ -170,14 +170,14 @@ final class WhatsAppLinkInbound implements ShouldQueue
             return;
         }
         if ($m[1] === 'n') {
-            $this->reply($workspace, $event, $message, ['text' => __('Entendido. Solo te escribiremos para responder lo que nos preguntes.')], 'wl-optin-answer:');
+            $this->reply($workspace, $event, $message, ['text' => WhatsAppOptIn::declinedText()], 'wl-optin-answer:');
 
             return;
         }
         $link = WhatsAppLink::query()->find($hit->link_id);
         $at = $this->optIn->grant($workspace, $event->contactId, $message, $payload, ['prompt' => 'whatsapp_link', 'wa_link' => $link?->publicId()]);
         $hit->forceFill(['consent_granted_at' => $at])->save();
-        $this->reply($workspace, $event, $message, ['text' => __('¡Listo! Te enviaremos novedades por aquí. Para dejar de recibirlas, responde «baja» cuando quieras.')], 'wl-optin-answer:');
+        $this->reply($workspace, $event, $message, ['text' => WhatsAppOptIn::acceptedText()], 'wl-optin-answer:');
     }
 
     /** @param array{text: string, interactive?: array<string, mixed>} $reply */

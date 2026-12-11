@@ -183,14 +183,14 @@ final class WidgetClaimInbound implements ShouldQueue
             return;
         }
         if (! $yes) {
-            $this->reply($workspace, $event, $message, ['text' => __('Entendido. Solo te escribiremos para responder lo que nos preguntes.')], 'wclaim-optin-answer:');
+            $this->reply($workspace, $event, $message, ['text' => WhatsAppOptIn::declinedText()], 'wclaim-optin-answer:');
 
             return;
         }
         $widget = OnsiteWidget::query()->find($claim->widget_id);
         $at = $this->optIn->grant($workspace, $event->contactId, $message, $payload, ['prompt' => 'widget_whatsapp', 'widget_id' => $widget?->publicId()]);
         $claim->forceFill(['consent_granted_at' => $at])->save();
-        $this->reply($workspace, $event, $message, ['text' => __('¡Listo! Te enviaremos novedades por aquí. Para dejar de recibirlas, responde «baja» cuando quieras.')], 'wclaim-optin-answer:');
+        $this->reply($workspace, $event, $message, ['text' => WhatsAppOptIn::acceptedText()], 'wclaim-optin-answer:');
     }
 
     /** El navegador que tocó el botón queda unido a la persona (si no era de otra), para la atribución de lo que compre. */
