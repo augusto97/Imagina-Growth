@@ -3,9 +3,10 @@
  * (vuelve a tener stock o baja de precio), «Gana N puntos» y el banner por segmento.
  * Cada slot ya trae su espacio reservado; si no hay nada que mostrar, se recoge.
  * Las recomendaciones y los banners cuentan lo que se vio de verdad y lo que se tocó
- * (eventos v9, docs/eventos.md §4.1): con eso el hub mide sus ventas.
+ * (eventos v9, docs/eventos.md §4.1): con eso el hub mide sus ventas. Los botones, los
+ * enlaces y el banner «marca» van con el color de la tienda (`storeCss`, W2).
  */
-import { ink, siteColor } from './lib/color';
+import { storeCss } from './lib/color';
 import { CARDS_CSS, collapse, h, overlayHost, productCard, register, safeUrl, shadow, uid } from './lib/dom';
 import type { ConsentText, Ctx, Product } from './lib/types';
 
@@ -28,6 +29,9 @@ const TITLES: Record<string, string> = {
 };
 /** Tipos que dependen de la persona (van con `aid`, caché privada). */
 const PERSONAL = ['para_ti', 'recently_viewed', 'complete_cart'];
+
+/** Los estilos del paquete con el color de la tienda. */
+const css = (x: Ctx): string => CSS + storeCss(x.theme);
 
 function str(v: unknown): string | undefined {
     return v === undefined || v === null || v === '' ? undefined : String(v);
@@ -80,7 +84,7 @@ export function reco(host: HTMLElement | null, x: Ctx, ctx: Record<string, unkno
             const ids = shown.map((p) => String(p.id).slice(0, 64));
             const list = h('ul', { class: 'pg' }, ...shown.map((p) => productCard(p, x.currency)));
             const sec = h('section', { 'aria-labelledby': id }, h('h2', { id }, str(ctx['title']) ?? TITLES[kind]), list);
-            shadow(host, CSS).append(sec);
+            shadow(host, css(x)).append(sec);
             seen(sec, () => send('recommendation.viewed', { kind, product_ids: ids }));
             // Un solo oyente: el producto y su lugar (1 = el primero) antes de navegar.
             list.addEventListener('click', (e) => {
@@ -96,7 +100,7 @@ export function bis(host: HTMLElement | null, x: Ctx, ctx: Record<string, unknow
     const pid = str(ctx['productId']);
     if (!host || !pid) return;
     const kind = ctx['kind'] === 'price_drop' ? 'price_drop' : 'back_in_stock';
-    const root = shadow(host, CSS);
+    const root = shadow(host, css(x));
     const fid = uid('w');
     const open = h('button', { type: 'button', 'aria-expanded': 'false', 'aria-controls': fid }, kind === 'price_drop' ? 'Avísame si baja de precio' : 'Avísame cuando vuelva');
     const inId = uid('i');
@@ -164,13 +168,12 @@ export function banner(host: HTMLElement | null, x: Ctx, ctx: Record<string, unk
         if (!b || !b.text) return collapse(host);
         const style = ['vip', 'warning', 'info', 'success'].indexOf(String(b.style)) >= 0 ? String(b.style) : 'brand';
         const url = safeUrl(b.url);
-        // «Marca» (y cualquier estilo que no se conoce): el color de la marca del sitio con su texto legible.
-        const brand = style === 'brand' ? siteColor() : null;
+        // «Marca» (y cualquier estilo que no se conoce): el color de la tienda con su texto legible (`css`).
         const bid = /^bn_[A-Za-z0-9]{1,40}$/.test(String(b.id)) ? String(b.id) : '';
         const link = url ? h('a', { href: url }, b.cta || 'Ver más') : null;
         const box = h(
             'div',
-            { class: 'bn ' + style + (placement === 'top' ? ' top' : ''), role: 'region', 'aria-label': 'Aviso', style: brand ? '--a:' + brand + ';--at:' + ink(brand) : null },
+            { class: 'bn ' + style + (placement === 'top' ? ' top' : ''), role: 'region', 'aria-label': 'Aviso' },
             h('p', null, b.text),
             link,
         );
@@ -182,8 +185,8 @@ export function banner(host: HTMLElement | null, x: Ctx, ctx: Record<string, unk
             const o = overlayHost('banner');
             close.addEventListener('click', () => o.remove());
             box.append(close);
-            shadow(o, CSS).append(box);
-        } else shadow(host, CSS).append(box);
+            shadow(o, css(x)).append(box);
+        } else shadow(host, css(x)).append(box);
         if (bid) seen(box, () => send('banner.viewed', { banner_id: bid, placement }));
     });
 }

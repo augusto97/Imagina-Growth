@@ -151,11 +151,30 @@ export interface Banner {
     live: boolean;
 }
 
+/** El color de la marca del negocio y su texto legible (`StoreTheme`); null si el negocio no tiene color. */
+export interface StoreColor {
+    accent: string;
+    accent_text: string;
+}
+
 export interface BannersResponse {
     data: Banner[];
     segments: { id: string; name: string; members: number }[];
     sites: { id: string; name: string }[];
     variables: { private: string[]; public: string[] };
+    store_color?: StoreColor | null;
+}
+
+/** El color «marca» de la tienda cuando no hay color de marca ni tema (el de `BASE` en `tracker/widgets/lib/dom.ts`). */
+export const SITE_DEFAULT_ACCENT = '#1D4ED8';
+
+/** Los colores sólidos de cada estilo, los mismos que pinta la tienda (`.bn.*` de `tracker/widgets/commerce.ts`). */
+const BANNER_SOLID: Record<Exclude<BannerStyle, 'brand'>, string> = { info: '#1E40AF', success: '#047857', warning: '#B45309' };
+
+/** Fondo y texto del banner como se ve en la web (W2): «marca» con el color de la tienda, los demás sólidos con blanco. */
+export function bannerColors(style: BannerStyle, store: StoreColor | null | undefined): { background: string; color: string } {
+    if (style === 'brand') return store ? { background: store.accent, color: store.accent_text } : { background: SITE_DEFAULT_ACCENT, color: '#FFFFFF' };
+    return { background: BANNER_SOLID[style], color: '#FFFFFF' };
 }
 
 export interface BannerInput {

@@ -3,6 +3,7 @@
  * recompensas para canjear y el enlace para invitar amigos. Solo con `igrUser.token`
  * (Mi cuenta, página que no se cachea).
  */
+import { storeCss } from './lib/color';
 import { copyButton, h, loc, money, register, shadow, uid } from './lib/dom';
 import type { Coupon, Ctx } from './lib/types';
 
@@ -31,7 +32,7 @@ const num = (n: number): string => n.toLocaleString(loc());
 
 export function loyalty(host: HTMLElement | null, x: Ctx): void {
     if (!host) return;
-    const root = shadow(host, CSS);
+    const root = shadow(host, CSS + storeCss(x.theme));
     const token = x.token();
     const say = (t: string): void => {
         root.replaceChildren(root.firstChild as Node, h('p', { role: 'status' }, t));

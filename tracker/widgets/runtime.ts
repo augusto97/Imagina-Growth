@@ -6,14 +6,14 @@
  * Nunca corre en el checkout y nunca lanza errores hacia la página.
  */
 import { MODAL, OVERLAY, device, freqAllows, needsVisitor, pickVariant, staticMatch, visitorMatch, type Env, type Freq } from './lib/targeting';
-import type { ConsentText, Ctx, Live, Renderer, Res, Visitor, WidgetCfg } from './lib/types';
+import type { ConsentText, Ctx, Live, Renderer, Res, StoreTheme, Visitor, WidgetCfg } from './lib/types';
 
 interface RW {
     igrConfig?: { widgetsUrl?: string; widgetsJs?: string; currency?: string; siteId?: string; waRef?: { enabled?: boolean; format?: string; widgets?: boolean } };
     igrPage?: { type?: string };
     igrUser?: { token?: string };
     igr?: { push: (...c: unknown[]) => number; consent?: () => { analytics?: boolean }; flush?: () => void };
-    __igrWidgets?: { widgets?: WidgetCfg[]; consents?: ConsentText[] };
+    __igrWidgets?: { widgets?: WidgetCfg[]; consents?: ConsentText[]; theme?: StoreTheme };
     __igrW?: { r: Record<string, Renderer>; x?: Ctx; started?: boolean };
 }
 
@@ -182,6 +182,7 @@ export function makeCtx(base: string): Ctx {
             return { id: w.id, kind: w.kind, variant: v ? v.key : null, content: { ...(w.content ?? {}), ...(v?.content ?? {}) }, design: { ...(w.design ?? {}), ...(v?.design ?? {}) }, raw: w };
         },
         consents: Array.isArray(data.consents) ? data.consents : [],
+        theme: data.theme,
         waRef: cfg.waRef,
         flush: () => {
             try {

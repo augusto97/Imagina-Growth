@@ -284,7 +284,8 @@
             },
             "editNamed": "Editar «{{name}}»",
             "deleteNamed": "Eliminar «{{name}}»",
-            "deleteBody": "Deja de mostrarse en tu tienda al instante. Puedes crear otro cuando quieras."
+            "deleteBody": "Deja de mostrarse en tu tienda al instante. Puedes crear otro cuando quieras.",
+            "noStoreColor": "Tu negocio aún no tiene color de marca: en tu web, «Marca» usa el color de tu tema si lo encontramos y, si no, este azul."
         },
         "results": {
             "title": "Lo que vendieron",

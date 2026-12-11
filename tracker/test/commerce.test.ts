@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reset, setUrl } from './helpers';
-import { ctx, fakeTracker, hubFetch, renderer, tick } from './whelpers';
+import { BASE, ctx, fakeTracker, hubFetch, renderer, tick } from './whelpers';
+import type { Ctx } from '../widgets/lib/types';
 
 const W = window as unknown as Record<string, unknown>;
 
@@ -222,5 +223,54 @@ describe('lo que se ve y se toca (v9, W5)', () => {
         renderer('reco')(slot('reco'), null, x, { kind: 'trending' });
         await tick();
         expect(tracked(pushed, 'recommendation.viewed')).toEqual([]);
+    });
+});
+
+describe('con el color de la tienda (W2)', () => {
+    /** El contexto con el `theme` que manda `widgets.json`. */
+    async function themed(theme?: Record<string, string>): Promise<Ctx> {
+        W['igrConfig'] = { currency: 'COP' };
+        W['__igrWidgets'] = { widgets: [], consents: [], theme };
+        const rt = await import('../widgets/runtime');
+        return rt.makeCtx(BASE);
+    }
+    const style = (el: HTMLElement): string => el.shadowRoot?.querySelector('style')?.textContent ?? '';
+
+    it('«avísame» y el banner «marca» con el color de la marca del hub; los demás estilos siguen sólidos', async () => {
+        fakeTracker(true);
+        W['igrUser'] = { token: 'abc.' + 'f'.repeat(64) };
+        hubFetch({ '/banner': () => [200, { banner: { id: 'bn_01JG2M7QABCDEFGHJKMNPQRSTV', text: 'Envío gratis', style: 'brand' } }] });
+        const x = await themed({ accent: '#7A1F1F', accent_text: '#FFFFFF' });
+        expect(x.theme?.accent).toBe('#7A1F1F');
+        await import('../widgets/commerce');
+        const b = slot('bis');
+        const bn = slot('banner');
+        renderer('bis')(b, null, x, { productId: '88' });
+        renderer('banner')(bn, null, x, { placement: 'account' });
+        await tick();
+        expect(style(b)).toContain(':host{--a:#7A1F1F;--at:#FFFFFF}');
+        expect(b.shadowRoot?.querySelector('button')?.textContent).toBe('Avísame cuando vuelva');
+        expect(bn.shadowRoot?.querySelector('.bn.brand')).not.toBeNull();
+        expect(style(bn)).toContain(':host{--a:#7A1F1F;--at:#FFFFFF}');
+        expect(style(bn)).toContain('.bn.info{background:#1e40af;color:#fff}');
+    });
+
+    it('sin color en el hub usa el del tema del sitio; sin ninguno, el de siempre', async () => {
+        fakeTracker(true);
+        hubFetch({ '/reco': () => [200, { products: [product] }] });
+        document.body.style.setProperty('--wp--preset--color--primary', '#0e7490');
+        let x = await themed();
+        expect(x.theme).toBeUndefined();
+        await import('../widgets/commerce');
+        const a = slot('reco');
+        renderer('reco')(a, null, x, { kind: 'trending' });
+        await tick();
+        expect(style(a)).toContain(':host{--a:#0e7490;--at:#ffffff}');
+        document.body.style.removeProperty('--wp--preset--color--primary');
+        x = await themed();
+        const c = slot('bis');
+        renderer('bis')(c, null, x, { productId: '88' });
+        expect(style(c)).toContain('--a:#1d4ed8');
+        expect(style(c)).not.toContain('}:host{--a:');
     });
 });

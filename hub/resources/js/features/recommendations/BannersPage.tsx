@@ -12,7 +12,6 @@ import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
-import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import {
     type Banner,
@@ -20,7 +19,9 @@ import {
     type BannerInput,
     type BannersResponse,
     type BannerStyle,
+    bannerColors,
     renderBannerText,
+    type StoreColor,
     useBanners,
     useDeleteBanner,
     useSaveBanner,
@@ -30,13 +31,6 @@ import { OnsiteResults } from './OnsiteResults';
 
 const AUDIENCES: BannerAudience[] = ['points', 'pending_cart', 'at_risk', 'segment'];
 const STYLES: BannerStyle[] = ['brand', 'info', 'success', 'warning'];
-
-const STYLE_CLASS: Record<BannerStyle, string> = {
-    brand: 'igr:bg-primary igr:text-primary-foreground',
-    info: 'igr:bg-sky-50 igr:text-sky-900 igr:dark:bg-sky-950 igr:dark:text-sky-100',
-    success: 'igr:bg-emerald-50 igr:text-emerald-900 igr:dark:bg-emerald-950 igr:dark:text-emerald-100',
-    warning: 'igr:bg-amber-50 igr:text-amber-900 igr:dark:bg-amber-950 igr:dark:text-amber-100',
-};
 
 /** Banners personalizados por segmento (M16). Se cargan por JS y solo muestran datos personales con sesión. */
 export function BannersPage() {
@@ -103,7 +97,7 @@ export function BannersPage() {
                                                 : t(`onsiteCommerce.banners.audience.${b.audience}`)}
                                         </span>
                                     </div>
-                                    <BannerPreview banner={b} />
+                                    <BannerPreview banner={b} store={banners.data.store_color} />
                                 </div>
                                 {canManage ? (
                                     <div className="igr:flex igr:gap-1">
@@ -162,9 +156,10 @@ const PUBLIC_SAMPLE = { carrito_items: '2' };
 /** Los textos de ayuda muestran las variables tal cual ({{nombre}}), no las interpolan. */
 const VARIABLE_NAMES = { nombre: '{{nombre}}', puntos: '{{puntos}}', carrito_items: '{{carrito_items}}' };
 
-/** Cómo se ve con sesión y sin sesión. */
-function BannerPreview({ banner }: { banner: Pick<Banner, 'text' | 'text_public' | 'cta' | 'style'> }) {
+/** Cómo se ve con sesión y sin sesión, con los mismos colores sólidos de la tienda (W2). */
+function BannerPreview({ banner, store }: { banner: Pick<Banner, 'text' | 'text_public' | 'cta' | 'style'>; store: StoreColor | null | undefined }) {
     const { t } = useTranslation();
+    const colors = bannerColors(banner.style, store);
     const rows = [
         { label: t('onsiteCommerce.banners.withSession'), text: banner.text, vars: SAMPLE },
         { label: t('onsiteCommerce.banners.withoutSession'), text: banner.text_public ?? '', vars: PUBLIC_SAMPLE },
@@ -178,13 +173,12 @@ function BannerPreview({ banner }: { banner: Pick<Banner, 'text' | 'text_public'
                         <span className="igr:text-xs igr:text-muted-foreground igr:italic">{t('onsiteCommerce.banners.hidden')}</span>
                     ) : (
                         <div
-                            className={cn(
-                                'igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:justify-between igr:gap-3 igr:rounded-md igr:px-3 igr:py-1.5 igr:text-xs',
-                                STYLE_CLASS[banner.style],
-                            )}
+                            data-testid="banner-preview"
+                            className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:justify-center igr:gap-3 igr:rounded-md igr:px-3 igr:py-1.5 igr:text-xs"
+                            style={colors}
                         >
                             <span className="igr:truncate">{renderBannerText(row.text, row.vars)}</span>
-                            {banner.cta ? <span className="igr:shrink-0 igr:font-semibold igr:underline">{banner.cta}</span> : null}
+                            {banner.cta ? <span className="igr:shrink-0 igr:font-bold igr:underline">{banner.cta}</span> : null}
                         </div>
                     )}
                 </div>
@@ -354,6 +348,7 @@ function BannerDialog({ banner, options, onClose }: { banner: Banner | null; opt
                                 </option>
                             ))}
                         </Select>
+                        {form.style === 'brand' && !options.store_color ? <p className="igr:text-xs igr:text-muted-foreground">{t('onsiteCommerce.banners.noStoreColor')}</p> : null}
                     </div>
                     <div className="igr:space-y-1.5">
                         <Label htmlFor="bn-priority">{t('onsiteCommerce.banners.field.priority')}</Label>
@@ -368,7 +363,7 @@ function BannerDialog({ banner, options, onClose }: { banner: Banner | null; opt
                     </div>
                     <div className="igr:space-y-1.5 igr:md:col-span-2">
                         <p className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('onsiteCommerce.banners.preview')}</p>
-                        <BannerPreview banner={{ text: form.text, text_public: form.text_public ?? null, cta: form.cta ?? null, style: form.style }} />
+                        <BannerPreview banner={{ text: form.text, text_public: form.text_public ?? null, cta: form.cta ?? null, style: form.style }} store={options.store_color} />
                     </div>
                     <DialogFooter className="igr:md:col-span-2">
                         <Button type="button" variant="outline" onClick={onClose}>

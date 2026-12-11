@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import audienceTexts from '@/locales/es-CO/audiences.json';
 import texts from '@/locales/es-CO/onsite-commerce.json';
-import { RECO_KINDS, renderBannerText, usesPrivateVariables } from './api';
+import { RECO_KINDS, SITE_DEFAULT_ACCENT, bannerColors, renderBannerText, usesPrivateVariables } from './api';
 
 type Tree = { [key: string]: string | Tree };
 
@@ -53,5 +53,17 @@ describe('Banners', () => {
     it('arma la vista previa igual que el hub', () => {
         expect(renderBannerText('Hola, {{nombre}}: tienes {{puntos}} puntos', { nombre: 'Ana', puntos: '1.250' })).toBe('Hola, Ana: tienes 1.250 puntos');
         expect(renderBannerText('Hola {{nombre}}  y {{otra}}', {})).toBe('Hola y');
+    });
+
+    it('la vista previa con los colores sólidos de la tienda (W2): «Marca» con el color del negocio', () => {
+        const store = { accent: '#7A1F1F', accent_text: '#FFFFFF' };
+        expect(bannerColors('brand', store)).toEqual({ background: '#7A1F1F', color: '#FFFFFF' });
+        expect(bannerColors('brand', { accent: '#FACC15', accent_text: '#111827' })).toEqual({ background: '#FACC15', color: '#111827' });
+        expect(bannerColors('brand', null)).toEqual({ background: SITE_DEFAULT_ACCENT, color: '#FFFFFF' });
+        // Los mismos de `.bn.info`, `.bn.success` y `.bn.warning` en tracker/widgets/commerce.ts.
+        expect(bannerColors('info', store)).toEqual({ background: '#1E40AF', color: '#FFFFFF' });
+        expect(bannerColors('success', store)).toEqual({ background: '#047857', color: '#FFFFFF' });
+        expect(bannerColors('warning', null)).toEqual({ background: '#B45309', color: '#FFFFFF' });
+        expect(texts.onsiteCommerce.banners.noStoreColor).toBeTruthy();
     });
 });

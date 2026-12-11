@@ -8,6 +8,7 @@ use App\Domain\Identity\SiteToken;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
 use App\Domain\Onsite\Support\WidgetsCache;
+use App\Domain\Recommendations\Support\StoreTheme;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Surveys\Actions\HdyhauSurvey;
 use App\Domain\Surveys\Actions\RecordSurveyAnswer;
@@ -62,8 +63,10 @@ final class PublicWidgetsController
                 $widgets[] = $onsite->entry($workspace, $widget);
             }
 
-            // Textos legales vigentes para los formularios que no son widgets («avísame»).
-            return ['widgets' => $widgets, 'consents' => $onsite->legalConsents($workspace)];
+            // Textos legales vigentes para los formularios que no son widgets («avísame») y, si el negocio tiene color
+            // de marca, el de los espacios de la tienda (W2, StoreTheme).
+            return ['widgets' => $widgets, 'consents' => $onsite->legalConsents($workspace)]
+                + array_filter(['theme' => StoreTheme::for($workspace)]);
         }));
 
         return response()->json($payload)
