@@ -77,6 +77,12 @@ final class PluginRelease
      */
     public const STORE_WIDGETS_V2 = '0.1.10';
 
+    /**
+     * El plugin con el chat de la web que muestra las fotos y los PDF que manda el negocio (0.32.0, revisión de módulos
+     * C9): pide `v=3` y pinta `media`. Con uno anterior el chat recibe el enlace en el texto y el editor lo avisa.
+     */
+    public const WEB_CHAT_MEDIA = '0.1.11';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

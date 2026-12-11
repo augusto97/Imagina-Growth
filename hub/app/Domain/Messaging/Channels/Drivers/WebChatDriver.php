@@ -19,8 +19,10 @@ use Illuminate\Http\Request;
 /**
  * Chat de la web (0.21.0, docs/diseno/chat-web.md §3.1). No hay proveedor: el mensaje queda en la base y el navegador
  * lo recoge cuando consulta (`GET /p/{clave}/chat/messages`). Enviar es dejarlo listo: el estado pasa a `sent` y luego a
- * `delivered` y `read` cuando el navegador lo recoge. `to` es la conversación. Sin plantillas, sin ventana de 24 h, sin
- * adjuntos (por ahora) y nunca marketing (`SendPolicy`: `web_chat_service_only`).
+ * `delivered` y `read` cuando el navegador lo recoge. `to` es la conversación. Sin plantillas, sin ventana de 24 h y nunca
+ * marketing (`SendPolicy`: `web_chat_service_only`). Desde la 0.32.0 (C9) manda fotos y PDF: el archivo queda en
+ * `payload.media` y el navegador lo pide con un enlace firmado (`WebChat::present`; el chat del plugin 0.1.11 lo muestra,
+ * los de antes reciben el enlace en el texto).
  */
 final class WebChatDriver implements ChannelDriver, ShowsTyping
 {
@@ -71,7 +73,7 @@ final class WebChatDriver implements ChannelDriver, ShowsTyping
             lists: false,
             templateButtons: false,
             templateMediaHeader: false,
-            media: [],
+            media: ['image', 'document'],
             location: false,
             contactCard: false,
             reactions: false,

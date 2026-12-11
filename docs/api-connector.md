@@ -689,9 +689,10 @@ Flotante (`slot: null`), siempre con `trigger.type = immediate` (las páginas, l
 - **`401`** `{"error": "chat_expired"}` con un `chat_token` vencido, alterado, de otro sitio o de una conversación borrada; **`404`** `{"error": "unknown_widget"}` si `widget_id` no es un `web_chat` activo del sitio; **`422`** `{"error": "invalid_request", "message"}`.
 - Límites: 20 por minuto por IP (con hash), 8 por navegador y 300 mensajes del visitante por conversación en 24 horas.
 
-#### `GET /p/{public_key}/chat/messages?t=<chat_token>&after=<cursor>&seen=1&page_url=&page_title=&v=2`
-`{"messages": [{"id", "from": "visitor|agent|person", "name", "text", "at", "options"?, "cards"?}], "cursor", "typing", "status": "open|closed", "agent": {"name", "kind": "ai|person"}, "poll_ms", "rated", "known"}`.
+#### `GET /p/{public_key}/chat/messages?t=<chat_token>&after=<cursor>&seen=1&page_url=&page_title=&v=3`
+`{"messages": [{"id", "from": "visitor|agent|person", "name", "text", "at", "options"?, "cards"?, "media"?}], "cursor", "typing", "status": "open|closed", "agent": {"name", "kind": "ai|person"}, "poll_ms", "rated", "known"}`.
 - **`v=2`** (el chat de la 0.26.0, `docs/diseno/chat-web.md` §7.3): un saliente con opciones trae el texto sin la lista numerada y `options: [{n, title}]`; los enlaces a productos del catálogo o el enlace para comprar o pagar traen `cards` (`{kind: "product", url, title, image?, price, regular_price?, currency?, out_of_stock?}` o `{kind: "cart"|"payment", url}`, hasta 3, con la misma URL rastreada del texto). Sin `v=2`, el texto completo y sin `options` ni `cards`, como en la 0.21.0.
+- **`v=3`** (el chat del plugin 0.1.11, hub 0.32.0; incluye todo lo de `v=2`): cada mensaje trae `media`, null o `{type: "image"|"document", url, name}` (`name` solo en un documento): la foto o el PDF que mandó el negocio. La `url` es https y firmada; se renueva en cada consulta, así un chat que se abre días después sigue mostrando el archivo. La foto de un producto que ya va en su tarjeta llega en `media: null`. Con `v=2` o sin versión, el enlace al archivo va al final de `text` («Foto: url» o «nombre.pdf: url»).
 - `rated` (cerrado y ya calificado desde el último cierre) y `known` (ya hay cómo escribirle) desde la 0.26.0.
 - Sin `after`, los últimos 50; con `after`, los posteriores y lo que el equipo envió y todavía no había llegado. Solo los mensajes del visitante y los enviados a él: nunca notas, eventos, instrucciones para la IA ni mensajes fallidos.
 - Lo recibido pasa a `delivered`, y a `read` con `seen=1` (el chat abierto y a la vista).

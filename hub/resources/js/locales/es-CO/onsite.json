@@ -836,6 +836,11 @@
                 "title": "Actualiza el plugin a la {{version}} para ver el chat nuevo",
                 "body_one": "Este sitio sigue mostrando el chat de antes: sin tema oscuro, preguntas sugeridas, tarjetas de productos ni calificación. Tus visitantes pueden escribir igual.",
                 "body_other": "Estos sitios siguen mostrando el chat de antes: sin tema oscuro, preguntas sugeridas, tarjetas de productos ni calificación. Tus visitantes pueden escribir igual."
+            },
+            "noMedia": {
+                "title": "Actualiza el plugin a la {{version}} para que el chat muestre fotos y PDF",
+                "body_one": "En este sitio, las fotos y los PDF que mandes desde la bandeja llegan como un enlace dentro del mensaje.",
+                "body_other": "En estos sitios, las fotos y los PDF que mandes desde la bandeja llegan como un enlace dentro del mensaje."
             }
         },
         "chatStats": {

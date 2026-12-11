@@ -41,6 +41,12 @@ final class MetaMessengerDriver extends MetaSocialDriver
         return true;
     }
 
+    /** Messenger recibe por URL imágenes, video, audio y archivos (hasta 25 MB) [verificar]. */
+    protected function mediaTypes(): array
+    {
+        return ['image', 'video', 'document', 'audio'];
+    }
+
     public function profile(ChannelAccount $account, string $senderId): ?array
     {
         $token = $account->credential('page_access_token');

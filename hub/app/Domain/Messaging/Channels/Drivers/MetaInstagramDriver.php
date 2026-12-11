@@ -48,6 +48,15 @@ final class MetaInstagramDriver extends MetaSocialDriver
         return false;
     }
 
+    /**
+     * Instagram Direct recibe por URL imágenes (PNG o JPG, 8 MB), video (25 MB) y, desde diciembre de 2025, PDF (25 MB)
+     * [verificar]. El audio no: la bandeja sube MP3 y OGG, que Instagram no toma (solo AAC, M4A, WAV y MP4).
+     */
+    protected function mediaTypes(): array
+    {
+        return ['image', 'video', 'document'];
+    }
+
     public function profile(ChannelAccount $account, string $senderId): ?array
     {
         $token = $account->credential('page_access_token');

@@ -156,7 +156,7 @@ it('con la ventana de 24 horas cerrada no sale ninguna foto', function () {
     expect($this->graph)->toBe([])->and(c3Outbound($this, $c))->toBe([]);
 });
 
-it('en un canal que no manda fotos los productos salen en un solo texto, como antes', function () {
+it('Messenger también manda las fotos (0.32.0, C9): cada producto es la foto como adjunto y después su pie', function () {
     $messenger = ($this->in)(fn () => ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'messenger', 'provider' => 'meta_messenger',
         'display_name' => 'Tienda', 'status' => 'active', 'is_default' => true, 'external_id' => '5551', 'config' => ['page_id' => '5551', 'page_access_token' => 'EAAP-token']]));
     $body = json_encode(['object' => 'page', 'entry' => [['id' => '5551', 'time' => now()->getTimestampMs(), 'messaging' => [
@@ -167,16 +167,19 @@ it('en un canal que no manda fotos los productos salen en un solo texto, como an
     ], $body)->assertOk();
     $c = ($this->in)(fn () => Conversation::query()->where('channel_account_id', $messenger->id)->sole());
     $sends = fn () => collect(Http::recorded())->map(fn ($pair) => $pair[0])
-        ->filter(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/messages') && isset($r->data()['message']))->values();
+        ->filter(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/messages') && isset($r->data()['message']))
+        ->map(fn (HttpRequest $r) => $r->data()['message'])->values();
 
-    c3Send($this, $c, ['11', '12'])->assertCreated()->assertJsonPath('sent', 1);
+    c3Send($this, $c, ['11', '12'])->assertCreated()->assertJsonPath('sent', 2);
 
-    expect($sends())->toHaveCount(1);
-    $text = $sends()->first()->data()['message']['text'];
-    expect($text)->toContain('Camisa de lino')->toContain('Pantalón de dril')->toContain('$150.000')
-        ->and(substr_count($text, 'https://go.test/c/'))->toBe(2)
-        ->and(c3Outbound($this, $c))->toHaveCount(1)
-        ->and(c3Outbound($this, $c)[0]->payload)->not->toHaveKey('media');
+    // La Send API no junta texto y adjunto en un mensaje: la foto primero y el pie aparte, por cada producto.
+    expect($sends())->toHaveCount(4)
+        ->and($sends()[0])->toBe(['attachment' => ['type' => 'image', 'payload' => ['url' => 'https://tienda.co/img/camisa.jpg', 'is_reusable' => false]]])
+        ->and($sends()[1]['text'])->toContain('Camisa de lino')->toContain('$89.000 (antes $120.000)')->toContain('https://go.test/c/')
+        ->and($sends()[2]['attachment']['payload']['url'])->toBe('https://tienda.co/img/pantalon.jpg')
+        ->and($sends()[3]['text'])->toContain('Pantalón de dril')
+        ->and(c3Outbound($this, $c))->toHaveCount(2)
+        ->and(c3Outbound($this, $c)[0]->payload['media'])->toMatchArray(['type' => 'image', 'url' => 'https://tienda.co/img/camisa.jpg']);
 });
 
 it('pide de 1 a 3 productos', function () {
