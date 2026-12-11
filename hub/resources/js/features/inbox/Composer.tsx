@@ -1,4 +1,4 @@
-import { Bot, FileText, Lock, MessageSquareText, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X, Zap } from 'lucide-react';
+import { Bot, Clock, FileText, Lock, MessageSquareText, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X, Zap } from 'lucide-react';
 import { type ClipboardEvent, type DragEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -34,6 +34,8 @@ import {
     sendsOnKey,
     uploadKind,
 } from './lib';
+import { LaterDialog } from './Later';
+import { canScheduleDraft, type LaterWhen, refusalOf, templateScheduleBody, useLaterActions } from './later';
 import { useChatPrefs } from './prefs';
 import { ImproveMenu, TypingNotice } from './Premium';
 import { CouponDialog, ProductDialog, TemplateDialog } from './SellDialogs';
@@ -95,6 +97,11 @@ export function Composer({
     const [keepAi, setKeepAi] = useState(false);
     const [dialog, setDialog] = useState<Dialog>(null);
     const [templateId, setTemplateId] = useState<string | null>(null);
+    // «Enviar más tarde» (0.32.0, C7): el diálogo de la hora y, si a esa hora la ventana estará cerrada, la plantilla
+    // que sale a la misma hora (`laterWhen`).
+    const [laterOpen, setLaterOpen] = useState(false);
+    const [laterWhen, setLaterWhen] = useState<LaterWhen | null>(null);
+    const later = useLaterActions(workspace.id, c.id);
     const [highlight, setHighlight] = useState(0);
     const [pending, setPending] = useState<Pending | null>(null);
     const [dragging, setDragging] = useState(false);
@@ -587,6 +594,19 @@ export function Composer({
                         </button>
                     ) : null}
                     <span className="igr:hidden igr:text-[11px] igr:text-muted-foreground igr:min-[1800px]:inline">{enterSends ? t('inbox.composer.hint') : t('inbox.composer.hintCtrl')}</span>
+                    {!note && canType ? (
+                        <Button
+                            size="icon"
+                            variant="ghost"
+                            className="igr:size-8"
+                            disabled={!canScheduleDraft({ note, canType, text, hasFile: pending !== null })}
+                            onClick={() => setLaterOpen(true)}
+                            aria-label={t('inbox.later.schedule')}
+                            title={t('inbox.later.schedule')}
+                        >
+                            <Clock aria-hidden />
+                        </Button>
+                    ) : null}
                     <Button size="sm" variant={note ? 'outline' : 'default'} disabled={!canSend} loading={busy} onClick={submit}>
                         {instruction ? <Sparkles aria-hidden /> : note ? <StickyNote aria-hidden /> : <Send aria-hidden />}
                         {instruction ? t('inbox.instructions.save') : note ? t('inbox.notes.add') : t('inbox.composer.send')}
@@ -598,10 +618,42 @@ export function Composer({
                 initialId={templateId}
                 account={c.account}
                 open={dialog === 'template'}
-                onOpenChange={(v) => setDialog(v ? 'template' : null)}
-                onSend={(b) => send(b, () => setDialog(null))}
-                busy={actions.send.isPending}
+                onOpenChange={(v) => {
+                    setDialog(v ? 'template' : null);
+                    if (!v) setLaterWhen(null);
+                }}
+                onSend={(b) => {
+                    const scheduled = laterWhen ? templateScheduleBody(b, laterWhen) : null;
+                    if (!scheduled) return send(b, () => setDialog(null));
+                    later.schedule.mutate(scheduled, {
+                        onSuccess: (r) => {
+                            toast.success(t('inbox.later.scheduled'), r.message);
+                            setLaterWhen(null);
+                            setDialog(null);
+                        },
+                        onError: (e) => toast.error(refusalOf(e)?.message ?? errorMessage(e, t)),
+                    });
+                }}
+                busy={actions.send.isPending || later.schedule.isPending}
             />
+            {laterOpen ? (
+                <LaterDialog
+                    c={c}
+                    mode="schedule"
+                    draft={{ text, uploadId: pending?.upload.id ?? null, fileName: pending?.upload.name ?? null, keepAi: offerKeepAi && keepAi }}
+                    onClose={() => setLaterOpen(false)}
+                    onScheduled={() => {
+                        setText('');
+                        clearPending();
+                        quote.clear();
+                    }}
+                    onOfferTemplate={(when) => {
+                        setLaterOpen(false);
+                        setLaterWhen(when);
+                        pickTemplate(null);
+                    }}
+                />
+            ) : null}
             {store ? (
                 <>
                     <ProductDialog conversationId={c.id} photos={sendsPhotos(c.account)} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />

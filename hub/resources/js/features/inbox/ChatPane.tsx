@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
     ArrowLeft,
+    Bell,
     Bot,
     BotOff,
     Check,
@@ -55,6 +56,7 @@ import { ChatMessages } from './ChatMessages';
 import { ChatQuality, useTestFromChat } from './ChatQuality';
 import { ChatPremiumBridge } from './ChatPremium';
 import { Composer } from './Composer';
+import { LaterBar, useRemindDialog } from './Later';
 import { type AiChatState, aiChatState, aiKeepsAfterHandoff, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
 import { PrefsDialog } from './PrefsDialog';
 import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
@@ -155,6 +157,7 @@ export function ChatPane({
                 />
             </div>
             <AiReviewCard c={c} />
+            <LaterBar c={c} />
             <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />
             <ChatPremiumBridge c={c} agentOn={agentOn} canSuggest={canSuggest} />
             <PrefsDialog open={prefsOpen} onOpenChange={setPrefsOpen} initialTab="look" />
@@ -256,6 +259,7 @@ export function ChatMoreMenu({ c, onOpenPrefs }: { c: ConversationDetail; onOpen
     const canManage = useCan('manageInbox');
     const toProcedure = useProcedureFromChat(workspace.id);
     const toTest = useTestFromChat(c);
+    const remind = useRemindDialog(c);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     const drafting = () => toast.info(t('inbox.calm.drafting'));
     return (
@@ -267,6 +271,10 @@ export function ChatMoreMenu({ c, onOpenPrefs }: { c: ConversationDetail; onOpen
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="igr:w-72">
+                    <DropdownMenuItem onSelect={remind.open}>
+                        <Bell aria-hidden />
+                        {t('inbox.later.remind')}
+                    </DropdownMenuItem>
                     <DropdownMenuItem onSelect={onOpenPrefs}>
                         <Palette aria-hidden />
                         {t('inbox.prefs.lookButton')}
@@ -311,6 +319,7 @@ export function ChatMoreMenu({ c, onOpenPrefs }: { c: ConversationDetail; onOpen
                 </DropdownMenuContent>
             </DropdownMenu>
             {toTest.dialog}
+            {remind.dialog}
         </>
     );
 }

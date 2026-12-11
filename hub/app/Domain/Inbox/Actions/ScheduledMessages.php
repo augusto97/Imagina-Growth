@@ -1,0 +1,324 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Inbox\Actions;
+
+use App\Domain\Inbox\Http\InboxController;
+use App\Domain\Inbox\Media\InboxMedia;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Models\ScheduledInboxMessage;
+use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\LaterRefused;
+use App\Domain\Inbox\Support\LaterTimes;
+use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Data\DispatchResult;
+use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\ConversationWindow;
+use App\Domain\Notices\Data\TeamNotice;
+use App\Domain\Notices\Jobs\DeliverTeamNotice;
+use App\Domain\Templates\Models\Template;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use InvalidArgumentException;
+use RuntimeException;
+use Throwable;
+
+/**
+ * «Enviar más tarde» (0.32.0, revisión de módulos C7, modulos.md M11): el mensaje queda cifrado y sale solo a su hora por
+ * `SendInboxMessage`, como si quien lo programó lo enviara en ese momento (autor, pausa de la IA salvo `keep_ai`).
+ *
+ * - **Ventana de 24 h:** un texto o un archivo solo se programa si a esa hora la ventana seguirá abierta
+ *   (`ConversationWindow::state` con la hora del envío; un WhatsApp no oficial y el chat de la web no tienen ventana; en
+ *   Messenger una persona tiene 7 días); si no, `LaterRefused` (`window`) con el motivo en palabras y, en WhatsApp, la
+ *   oferta de programar una plantilla aprobada, que sale aunque la ventana esté cerrada.
+ * - **Horario legal:** un mensaje de servicio sale a su hora; una plantilla de marketing la aplaza `SendPolicy` (el
+ *   despachador responde `deferred` y el mensaje espera hasta esa hora, sin crear nada).
+ * - **Nunca dos veces:** el comando (`igr:inbox:later`, cada minuto) y «Enviar ahora» toman el mensaje con un `UPDATE`
+ *   condicionado (`scheduled` → `sending` con un alquiler de `LEASE_MINUTES`) y la clave del despachador es siempre
+ *   `inbox:{conversación}:sched-{id}`: si el proceso muere a mitad, el siguiente intento recibe `duplicate` y lo da por
+ *   enviado. `MAX_ATTEMPTS` intentos.
+ * - Si no sale (negado, la plantilla o el archivo ya no están), queda `failed` con el motivo y quien lo programó recibe
+ *   el aviso `conversation.scheduled_failed`.
+ */
+final class ScheduledMessages
+{
+    public const MAX_PER_CHAT = 10;
+
+    public const TEXT_MAX = 4096;
+
+    public const LEASE_MINUTES = 5;
+
+    public const MAX_ATTEMPTS = 5;
+
+    public function __construct(
+        private readonly SendInboxMessage $send,
+        private readonly DriverRegistry $drivers,
+        private readonly RecordAuditLog $audit,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $input  type (text|media|template), text, upload_id, template_id, variables, keep_ai
+     */
+    public function schedule(Workspace $workspace, Conversation $conversation, string $userId, CarbonImmutable $at, array $input): ScheduledInboxMessage
+    {
+        $type = (string) ($input['type'] ?? 'text');
+        $account = ChannelAccount::query()->find($conversation->channel_account_id);
+        $channel = $account->channel ?? Channel::WhatsApp;
+        $pending = ScheduledInboxMessage::query()->where('conversation_id', $conversation->id)->whereIn('status', ['scheduled', 'sending'])->count();
+        if ($pending >= self::MAX_PER_CHAT) {
+            throw new LaterRefused('limit', __('Este chat ya tiene :count mensajes programados: cancela o envía uno antes.', ['count' => self::MAX_PER_CHAT]));
+        }
+        $text = trim((string) ($input['text'] ?? ''));
+        if (mb_strlen($text) > self::TEXT_MAX) {
+            throw new LaterRefused('invalid', __('El mensaje es demasiado largo.'));
+        }
+        $payload = [];
+        if ($type === 'template') {
+            if ($channel !== Channel::WhatsApp) {
+                throw new LaterRefused('invalid', __('Las plantillas solo existen en WhatsApp.'));
+            }
+            $id = PrefixedId::decode(Template::ID_PREFIX, (string) ($input['template_id'] ?? ''));
+            if ($id === null || ! Template::query()->where('channel', 'whatsapp')->whereKey($id)->exists()) {
+                throw new LaterRefused('invalid', __('Elige una plantilla de WhatsApp.'));
+            }
+            $vars = [];
+            foreach ((array) ($input['variables'] ?? []) as $k => $v) {
+                $vars[mb_substr((string) $k, 0, 32)] = mb_substr(str_replace(["\r", "\n"], ' ', (string) $v), 0, 500);
+            }
+            $payload = ['template_id' => (string) $input['template_id'], 'variables' => $vars];
+        } elseif ($type === 'text' || $type === 'media') {
+            $this->checkWindow($workspace, $conversation, $account, $channel, $at);
+            if ($type === 'media') {
+                $upload = InboxMedia::pending($conversation->workspace_id, $conversation->id, (string) ($input['upload_id'] ?? ''));
+                if ($upload === null) {
+                    throw new LaterRefused('invalid', __('El archivo ya no está: vuelve a adjuntarlo.'));
+                }
+                if ($account === null || ! $this->drivers->capabilitiesOf($account)->sends($upload['kind'])) {
+                    throw new LaterRefused('invalid', __('Este canal no permite enviar ese tipo de archivo.'));
+                }
+                $payload['upload'] = $upload;
+            } elseif ($text === '') {
+                throw new LaterRefused('invalid', __('Escribe el mensaje.'));
+            }
+            $payload['text'] = $text;
+        } else {
+            throw new LaterRefused('invalid', __('Tipo de envío desconocido.'));
+        }
+
+        $scheduled = ScheduledInboxMessage::query()->create([
+            'workspace_id' => $conversation->workspace_id, 'conversation_id' => $conversation->id, 'user_id' => $userId,
+            'send_at' => $at, 'type' => $type, 'payload' => $payload, 'keep_ai' => (bool) ($input['keep_ai'] ?? false), 'status' => 'scheduled',
+        ]);
+        if (isset($payload['upload']['id'])) {
+            // El archivo ya no espera en el editor: queda con el mensaje programado.
+            InboxMedia::forget($conversation->workspace_id, $conversation->id, (string) $payload['upload']['id']);
+        }
+        ConversationEvent::record($workspace->id, $conversation->id, 'scheduled', $userId, ['id' => $scheduled->publicId(), 'at' => $at->toIso8601String(), 'type' => $type]);
+        $this->audit->handle('inbox.message_scheduled', $scheduled, ['conversation' => $conversation->publicId(), 'type' => $type, 'at' => $at->toIso8601String()], $workspace->id, null, $userId);
+        event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
+
+        return $scheduled;
+    }
+
+    public function cancel(Workspace $workspace, ScheduledInboxMessage $scheduled, string $userId): void
+    {
+        $done = ScheduledInboxMessage::query()->whereKey($scheduled->id)->where('status', 'scheduled')
+            ->update(['status' => 'cancelled', 'cancelled_at' => now(), 'updated_at' => now()]);
+        if ($done === 0) {
+            throw new LaterRefused('gone', __('Ese mensaje ya salió o se está enviando.'), 409);
+        }
+        $this->discardFile($workspace, $scheduled);
+        $this->audit->handle('inbox.message_unscheduled', $scheduled, ['conversation_id' => $scheduled->conversation_id], $workspace->id, null, $userId);
+        $conversation = Conversation::query()->find($scheduled->conversation_id);
+        if ($conversation !== null) {
+            event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
+        }
+    }
+
+    /**
+     * «Enviar ahora»: lo toma como el comando (si el comando ya lo tomó, `gone`) y lo manda.
+     *
+     * @return array{status: string, message_id: string|null, until: string|null, reason: string|null}
+     */
+    public function sendNow(Workspace $workspace, ScheduledInboxMessage $scheduled): array
+    {
+        if (! $this->claim($scheduled->id, false)) {
+            throw new LaterRefused('gone', __('Ese mensaje ya salió o se está enviando.'), 409);
+        }
+
+        return $this->deliver($workspace, $scheduled->id);
+    }
+
+    /**
+     * Toma el mensaje para enviarlo: `scheduled` (y ya es la hora, si `due`) o `sending` con el alquiler vencido.
+     */
+    public function claim(string $id, bool $due = true): bool
+    {
+        $now = now();
+
+        return DB::table('inbox_scheduled_messages')->where('id', $id)
+            ->where(function ($q) use ($now, $due): void {
+                $q->where(fn ($q) => $q->where('status', 'scheduled')->when($due, fn ($q) => $q->where('send_at', '<=', $now)))
+                    ->orWhere(fn ($q) => $q->where('status', 'sending')->where('locked_until', '<', $now));
+            })
+            ->update(['status' => 'sending', 'locked_until' => $now->copy()->addMinutes(self::LEASE_MINUTES), 'attempts' => DB::raw('attempts + 1'), 'updated_at' => $now]) === 1;
+    }
+
+    /**
+     * Manda uno ya tomado (`claim`). Corre con el espacio de trabajo activo.
+     *
+     * @return array{status: string, message_id: string|null, until: string|null, reason: string|null}
+     */
+    public function deliver(Workspace $workspace, string $id): array
+    {
+        $scheduled = ScheduledInboxMessage::query()->find($id);
+        if ($scheduled === null || $scheduled->status !== 'sending') {
+            return ['status' => 'gone', 'message_id' => null, 'until' => null, 'reason' => null];
+        }
+        $conversation = Conversation::query()->find($scheduled->conversation_id);
+        if ($conversation === null) {
+            $scheduled->forceFill(['status' => 'cancelled', 'cancelled_at' => now(), 'locked_until' => null, 'reason' => 'chat_gone'])->save();
+
+            return ['status' => 'cancelled', 'message_id' => null, 'until' => null, 'reason' => 'chat_gone'];
+        }
+        if ($scheduled->attempts > self::MAX_ATTEMPTS) {
+            return $this->fail($workspace, $conversation, $scheduled, 'too_many_attempts', __('No se pudo enviar después de varios intentos.'));
+        }
+        $payload = (array) $scheduled->payload;
+        $input = ['type' => $scheduled->type, 'client_id' => 'sched-'.$scheduled->id, 'keep_ai' => $scheduled->keep_ai];
+        if ($scheduled->type === 'template') {
+            $input += ['template_id' => $payload['template_id'] ?? null, 'variables' => (array) ($payload['variables'] ?? [])];
+        } else {
+            $input['text'] = (string) ($payload['text'] ?? '');
+        }
+        if ($scheduled->type === 'media') {
+            $upload = is_array($payload['upload'] ?? null) ? $payload['upload'] : null;
+            // Un reintento después de un envío que sí salió no necesita el archivo: el despachador responde `duplicate`.
+            $sent = Message::query()->where('idempotency_key', 'inbox:'.$conversation->id.':sched-'.$scheduled->id)->exists();
+            if (! $sent && ($upload === null || ! InboxMedia::restore($conversation->workspace_id, $conversation->id, $upload))) {
+                return $this->fail($workspace, $conversation, $scheduled, 'file_gone', __('El archivo ya no está.'));
+            }
+            $input['upload_id'] = (string) ($upload['id'] ?? '');
+        }
+
+        try {
+            $result = $this->send->handle($conversation, $input, $scheduled->user_id);
+        } catch (InvalidArgumentException|RuntimeException $e) {
+            return $this->fail($workspace, $conversation, $scheduled, 'invalid', $e->getMessage());
+        }
+
+        $out = ['status' => $result['status'], 'message_id' => $result['message_id'], 'until' => $result['until'], 'reason' => $result['reason']];
+        if (in_array($result['status'], [DispatchResult::QUEUED, DispatchResult::DUPLICATE], true)) {
+            $scheduled->forceFill([
+                'status' => 'sent', 'sent_at' => now(), 'locked_until' => null, 'reason' => null,
+                'message_id' => $result['message_id'] !== null ? PrefixedId::decode(Message::ID_PREFIX, $result['message_id']) : null,
+            ])->save();
+            event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
+
+            return $out;
+        }
+        if ($result['status'] === DispatchResult::DEFERRED && $result['until'] !== null) {
+            // Fuera del horario legal (marketing) o un tope del proveedor: espera hasta esa hora con la misma clave.
+            $scheduled->forceFill(['status' => 'scheduled', 'send_at' => CarbonImmutable::parse($result['until']), 'locked_until' => null, 'reason' => (string) $result['reason']])->save();
+            event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
+
+            return $out;
+        }
+        $reason = (string) ($result['reason'] ?? 'denied');
+        $this->fail($workspace, $conversation, $scheduled, mb_substr($reason, 0, 64), InboxController::denied($reason, ChannelAccount::query()->find($conversation->channel_account_id)?->channel));
+
+        return $out;
+    }
+
+    /** El motivo de un mensaje que no salió, en palabras (lo que guarda `payload.error`). */
+    public static function failure(ScheduledInboxMessage $scheduled): ?string
+    {
+        $error = ((array) $scheduled->payload)['error'] ?? null;
+
+        return is_string($error) && $error !== '' ? $error : null;
+    }
+
+    /**
+     * @return array{status: string, message_id: null, until: null, reason: string}
+     */
+    private function fail(Workspace $workspace, Conversation $conversation, ScheduledInboxMessage $scheduled, string $reason, string $words): array
+    {
+        $scheduled->forceFill([
+            'status' => 'failed', 'locked_until' => null, 'reason' => $reason,
+            'payload' => [...(array) $scheduled->payload, 'error' => mb_substr($words, 0, 500)],
+        ])->save();
+        $this->discardFile($workspace, $scheduled);
+        ConversationEvent::record($workspace->id, $conversation->id, 'scheduled_failed', 'system', ['id' => $scheduled->publicId(), 'reason' => $reason]);
+        event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
+        DeliverTeamNotice::for($workspace, new TeamNotice(
+            kind: 'conversation.scheduled_failed', group: 'conversations', title: __('No salió un mensaje programado'),
+            body: $words, path: 'bandeja/'.$conversation->publicId(),
+            dedupe: 'scheduled:'.$scheduled->id.':failed', subjectType: 'conversation', subjectId: $conversation->id,
+            userIds: [$scheduled->user_id], contactId: $conversation->contact_id,
+        ));
+
+        return ['status' => 'failed', 'message_id' => null, 'until' => null, 'reason' => $reason];
+    }
+
+    private function checkWindow(Workspace $workspace, Conversation $conversation, ?ChannelAccount $account, Channel $channel, CarbonImmutable $at): void
+    {
+        $state = ConversationWindow::state($channel, $conversation->window_expires_at, $conversation->last_inbound_at, $at, $account?->isUnofficial() ?? false);
+        if ($state !== ConversationWindow::CLOSED) {
+            return;
+        }
+        $closes = $conversation->window_expires_at !== null && $conversation->window_expires_at->isFuture()
+            ? LaterTimes::words($workspace, CarbonImmutable::parse($conversation->window_expires_at))
+            : null;
+        if ($channel === Channel::WhatsApp) {
+            throw new LaterRefused('window', $closes !== null
+                ? __('A esa hora ya habrán pasado 24 horas desde el último mensaje del cliente (la ventana cierra el :closes): WhatsApp solo deja enviar una plantilla aprobada. Elige una hora antes o programa una plantilla.', ['closes' => $closes])
+                : __('Pasaron más de 24 horas desde el último mensaje del cliente: WhatsApp solo deja enviar una plantilla aprobada. Programa una plantilla.'), 422, true);
+        }
+        $name = $channel === Channel::Instagram ? 'Instagram' : 'Messenger';
+        throw new LaterRefused('window', $closes !== null
+            ? __('A esa hora ya habrá pasado el tiempo para responder por :channel (cierra el :closes): elige una hora antes.', ['channel' => $name, 'closes' => $closes])
+            : __('Ya pasó el tiempo para responder por :channel: hay que esperar a que el cliente vuelva a escribir.', ['channel' => $name]));
+    }
+
+    /**
+     * Borra los mensajes programados de esos chats y sus archivos (privacidad: `DeleteContactData`). Sin el espacio de
+     * trabajo activo: lee las filas directo.
+     *
+     * @param  list<string>  $conversationIds
+     */
+    public static function purge(string $workspaceId, array $conversationIds): int
+    {
+        $rows = DB::table('inbox_scheduled_messages')->where('workspace_id', $workspaceId)->whereIn('conversation_id', $conversationIds)->get(['id', 'payload']);
+        foreach ($rows as $row) {
+            try {
+                $payload = json_decode(Crypt::decryptString((string) $row->payload), true);
+            } catch (Throwable) {
+                $payload = null;
+            }
+            $path = is_array($payload) && is_array($payload['upload'] ?? null) ? ($payload['upload']['path'] ?? null) : null;
+            if (is_string($path) && str_starts_with($path, 'inbox/'.$workspaceId.'/out/')) {
+                Storage::disk(InboxMedia::DISK)->delete($path);
+            }
+        }
+
+        return DB::table('inbox_scheduled_messages')->where('workspace_id', $workspaceId)->whereIn('conversation_id', $conversationIds)->delete();
+    }
+
+    /** El archivo de un mensaje que ya no va a salir se borra (solo los que el equipo subió para enviar). */
+    private function discardFile(Workspace $workspace, ScheduledInboxMessage $scheduled): void
+    {
+        $path = ((array) $scheduled->payload)['upload']['path'] ?? null;
+        if (is_string($path) && str_starts_with($path, 'inbox/'.$workspace->id.'/out/')) {
+            Storage::disk(InboxMedia::DISK)->delete($path);
+        }
+    }
+}

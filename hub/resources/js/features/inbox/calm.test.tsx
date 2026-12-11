@@ -192,7 +192,8 @@ describe('el menú «Más» del chat', () => {
         render(wrap(<ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} />));
         await userEvent.click(screen.getByRole('button', { name: 'Más opciones de este chat' }));
         const items = screen.getAllByRole('menuitem').map((i) => i.textContent);
-        expect(items[0]).toBe('Apariencia del chat');
+        // «Recuérdame» (0.32.0, C7) va primero: es de quien atiende, no cambia nada de la IA.
+        expect(items.slice(0, 2)).toEqual(['Recuérdame', 'Apariencia del chat']);
         expect(items.some((x) => x.startsWith('Convertir en procedimiento'))).toBe(true);
         expect(items.some((x) => x.startsWith('Guardar como caso de prueba'))).toBe(true);
         await userEvent.click(screen.getByRole('menuitem', { name: /Convertir en procedimiento/ }));
@@ -202,12 +203,12 @@ describe('el menú «Más» del chat', () => {
         expect(onOpenPrefs).toHaveBeenCalled();
     });
 
-    it('quien solo atiende ve la apariencia, no lo que cambia a la IA', async () => {
+    it('quien solo atiende ve «Recuérdame» y la apariencia, no lo que cambia a la IA', async () => {
         vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path === '/api/me' ? me : { data: [] }));
         const agent = { ...workspace, abilities: ['viewWorkspace', 'useInbox'] } as unknown as Workspace;
         render(wrap(<ChatMoreMenu c={c} onOpenPrefs={vi.fn()} />, agent));
         await userEvent.click(screen.getByRole('button', { name: 'Más opciones de este chat' }));
-        expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Apariencia del chat']);
+        expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Recuérdame', 'Apariencia del chat']);
     });
 });
 

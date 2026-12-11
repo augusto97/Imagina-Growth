@@ -172,6 +172,24 @@ final class InboxMedia
         ];
     }
 
+    /**
+     * «Enviar más tarde» (0.32.0, C7): el archivo de un mensaje programado vuelve a quedar a la espera del envío (una
+     * hora), si sigue en el disco y es de este espacio de trabajo.
+     *
+     * @param  array<string, mixed>  $upload  lo que devolvió `pending`
+     */
+    public static function restore(string $workspaceId, string $conversationId, array $upload): bool
+    {
+        $path = $upload['path'] ?? null;
+        $id = $upload['id'] ?? null;
+        if (! is_string($path) || ! is_string($id) || ! str_starts_with($path, 'inbox/'.$workspaceId.'/out/') || ! Storage::disk(self::DISK)->exists($path)) {
+            return false;
+        }
+        Cache::put(self::uploadKey($workspaceId, $conversationId, $id), $upload, now()->addHour());
+
+        return true;
+    }
+
     public static function forget(string $workspaceId, string $conversationId, string $id): void
     {
         Cache::forget(self::uploadKey($workspaceId, $conversationId, $id));

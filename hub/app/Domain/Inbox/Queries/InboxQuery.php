@@ -593,8 +593,9 @@ final class InboxQuery
     {
         // Ordenar el chat (0.24.0): las etiquetas y los datos del contacto solo cuando los puso la IA (lo de una persona
         // ya se ve en su lugar). La calificación del chat de la web (0.26.0, chat-web.md §7.4) va con su puntaje.
+        // «Enviar más tarde» (0.32.0, C7): `scheduled {at}` y `scheduled_failed {reason}`; el recordatorio es de una persona.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed'])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed'])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -636,6 +637,7 @@ final class InboxQuery
                     'rule' => isset($data['rule']) && is_numeric($data['rule']) ? (int) $data['rule'] : null,
                     'topic' => isset($data['topic']) ? (string) $data['topic'] : null,
                     'what' => isset($data['what']) ? (string) $data['what'] : null,
+                    'send_at' => $e->kind === 'scheduled' && isset($data['at']) ? (string) $data['at'] : null,
                     // 0.24.1: la IA pasó el chat por una falla suya y sigue respondiendo mientras nadie lo toma.
                     'ai_keeps' => $e->kind === 'handoff' && ($data['ai_keeps'] ?? false) === true ? 1 : null,
                     'user' => $user !== null ? ($names[$user] ?? null) : null,

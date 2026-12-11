@@ -9,7 +9,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { foldMarks } from '@/lib/fold';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { agentNames, inboxAgentOptions } from './aiAgents';
 import { attachmentUrl, useChatHistory, useConversationActions } from './api';
@@ -567,10 +567,16 @@ function InstructionBubble({ n, time }: { n: ConversationNote; time: string }) {
 
 function EventLine({ e, time, agents }: { e: ChatEvent; time: string; agents: InboxAiAgent[] }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const line = eventLine(e);
     if (!line) return null;
     const named = e.kind.startsWith('agent_') ? agentNames(line.values, agents, t('inbox.agents.gone')) : line.values;
-    const values = { ...named, reason: named.reason ? t(`inbox.handoff.reasons.${named.reason}`, { defaultValue: t('inbox.handoff.reasons.other') }) : '' };
+    const values = {
+        ...named,
+        reason: named.reason ? t(`inbox.handoff.reasons.${named.reason}`, { defaultValue: t('inbox.handoff.reasons.other') }) : '',
+        // «Enviar más tarde» (0.32.0): la fecha en la hora del negocio.
+        ...(named.when ? { when: formatDateTime(named.when, workspace.locale, workspace.timezone) } : {}),
+    };
     return (
         <div className="igr:flex igr:justify-center igr:py-1">
             <span
@@ -595,6 +601,8 @@ function EventIcon({ e }: { e: ChatEvent }) {
     if (e.kind === 'label') return <Tag className={cn(cls, 'igr:text-primary')} aria-hidden />;
     if (e.kind === 'contact_field') return <UserPen className={cn(cls, 'igr:text-primary')} aria-hidden />;
     if (e.kind === 'team_notified') return <BellRing className={cn(cls, 'igr:text-primary')} aria-hidden />;
+    if (e.kind === 'scheduled') return <Clock className={cn(cls, 'igr:text-primary')} aria-hidden />;
+    if (e.kind === 'scheduled_failed') return <AlertCircle className={cn(cls, 'igr:text-destructive')} aria-hidden />;
     if (e.kind === 'action') return <Workflow className={cn(cls, e.data.status === 'failed' ? 'igr:text-destructive' : 'igr:text-primary')} aria-hidden />;
     if (e.kind === 'review_requested') return <ShieldAlert className={cn(cls, 'igr:text-warning')} aria-hidden />;
     if (e.kind === 'agent_routed' || e.kind === 'agent_transferred' || e.kind === 'agent_changed') return <ArrowRightLeft className={cn(cls, 'igr:text-primary')} aria-hidden />;

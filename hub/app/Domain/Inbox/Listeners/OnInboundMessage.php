@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Listeners;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Actions\ChatReminders;
 use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
@@ -116,6 +117,8 @@ final class OnInboundMessage
             // Familia, amigos, equipo y proveedores (ContactRelationship) y los tipos propios sin esas opciones: sin
             // asignación automática ni aviso al equipo (`alerts`), y el agente de ventas no les responde (`ai`). Un mensaje
             // que suena personal tampoco despierta al agente.
+            // «Recuérdame» (0.32.0, C7): el cliente escribió primero; los recordatorios que lo pedían se cancelan.
+            ChatReminders::cancelOnReply($conversation);
             $assignee = $relation['alerts'] ? $this->assign->auto($conversation) : null;
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'inbound', $assignee));
             if ($relation['alerts']) {

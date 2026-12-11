@@ -344,7 +344,10 @@ export interface ChatEvent {
         // Chat de la web (0.26.0): el visitante calificó la atención con 1 a 5 caras al cerrarse el chat.
         | 'visitor_rating'
         // 0.32.0 (C4): alguien del equipo confirmó el pago de un pedido desde el chat.
-        | 'payment_confirmed';
+        | 'payment_confirmed'
+        // 0.32.0 (C7): alguien programó un mensaje («Enviar más tarde») o un programado no salió.
+        | 'scheduled'
+        | 'scheduled_failed';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -377,6 +380,8 @@ export interface ChatEvent {
         score?: number | null;
         /** 0.32.0 (`payment_confirmed`): el número del pedido. */
         number?: string | null;
+        /** 0.32.0 (`scheduled`): cuándo sale el mensaje programado (ISO). */
+        send_at?: string | null;
     };
 }
 

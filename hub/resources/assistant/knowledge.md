@@ -126,6 +126,11 @@ saber dónde quedó cada cosa.
   la tienda con una nota de quién lo confirmó y, si quieres, le avisa «Recibimos tu pago» (necesita el plugin 0.1.11;
   revisa antes que el dinero llegó: solo una persona confirma pagos). Si la IA no respondió,
   la barra dice por qué con «Tomar el chat»; «La IA sigue» te deja responder sin pausarla.
+  «Recuérdame» (en «Más» del chat) te avisa a la hora que elijas y sube el chat; si marcas «Quitarlo si el cliente
+  escribe antes», no suena si el cliente ya escribió. «Enviar más tarde» (el reloj junto a «Enviar») programa el
+  mensaje: sale solo a su hora con las mismas reglas de un mensaje escrito en ese momento (ventana de 24 h y horario
+  legal); si a esa hora la ventana ya estará cerrada, se programa una plantilla. Lo programado se ve sobre el editor
+  con «Enviar ahora» y «Cancelar».
   En «Desempeño» [agent_quality] cada chat atendido tiene una nota de 1 a 5 con su motivo, quién lo resolvió (la IA
   sola, tu equipo o nadie) y su tema: la nota promedio, cuánto resolvió la IA, las notas bajas, lo vendido desde
   chats, «Qué cambió esta semana» y los temas de los que te hablan con su tendencia. Cada cifra abre sus chats en la
