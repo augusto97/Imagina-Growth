@@ -26,12 +26,14 @@ import { cn } from '@/lib/cn';
 import { applyServerErrors } from '@/lib/forms';
 import { toast } from '@/stores/toast';
 import { useSaveBusinessHours } from './api';
+import { BrandKitCard } from './BrandKitCard';
 import { DAYS, type Hours, hoursFromSettings, verticalsFor } from './logic';
 
 /**
  * Configuración → Tu negocio: a qué te dedicas (tipo de negocio y vertical, con lo que cambia), los datos del negocio
- * (país, moneda, zona e idioma, y los legales), el horario de atención (lo usa el agente con IA) y tu marca (el pie de
- * los correos y las plantillas). Cada bloque se guarda por su cuenta.
+ * (país, moneda, zona e idioma, y los legales), el horario de atención (lo usa el agente con IA), tu logo y tus colores
+ * (el kit de marca, `BrandKitCard`, 0.30.0) y tu marca y contacto (el pie de los correos y las plantillas). Cada bloque se
+ * guarda por su cuenta.
  */
 export function WorkspaceSettingsPage() {
     const { t } = useTranslation();
@@ -47,6 +49,9 @@ export function WorkspaceSettingsPage() {
                 </div>
                 <DetailsCard />
                 <HoursCard />
+                <div className="igr:2xl:col-span-2">
+                    <BrandKitCard />
+                </div>
                 <div className="igr:2xl:col-span-2">
                     <BrandCard />
                 </div>

@@ -14,6 +14,7 @@ use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Loyalty\Queries\MemberStatus;
+use App\Domain\Loyalty\Support\MemberHistory;
 use App\Domain\Loyalty\Support\MoneyText;
 use App\Domain\Loyalty\Support\ProgramExplainer;
 use App\Domain\Sites\Models\Site;
@@ -30,8 +31,9 @@ use Throwable;
 /**
  * «Mis recompensas» y el programa en la tienda (api-connector.md §8.3, M13):
  *
- * - `GET /p/{key}/me?token=`: puntos, nivel, saldo, recompensas y las secciones
- *   de otros módulos (MeSection). Privado y **solo con un igrUser.token
+ * - `GET /p/{key}/me?token=`: puntos, nivel, saldo, recompensas, los últimos
+ *   movimientos (`history`), las formas de ganar (`ways_to_earn`, 0.30.0) y las
+ *   secciones de otros módulos (MeSection). Privado y **solo con un igrUser.token
  *   válido**; si no, 401 sin ningún dato.
  * - `POST /p/{key}/me/redeem` `{token, reward_id}`: canje por cupón o saldo.
  * - `GET /p/{key}/points?product_id=&price=&cart_total=`: «Gana N puntos», con
@@ -77,6 +79,9 @@ final class MeController
                 'wallet' => ['balance' => Decimal::of($balances['wallet']), 'currency' => $workspace->currency],
                 'rewards' => $active ? LoyaltyReward::query()->where('program_id', $program->id)->where('status', 'active')->orderBy('points_cost')->get()
                     ->map(fn (LoyaltyReward $r) => ['id' => $r->publicId(), 'name' => $r->name, 'points' => $r->points_cost, 'kind' => $r->kind, 'affordable' => $balances['points'] >= $r->points_cost])->values()->all() : [],
+                // W6: los últimos movimientos y las formas de ganar, para «Mis recompensas» completo.
+                'history' => $contact !== null ? MemberHistory::for($contact->id, $site->timezone ?: ($workspace->timezone ?: 'America/Bogota')) : [],
+                'ways_to_earn' => $active ? ProgramExplainer::earn($program, $workspace) : [],
             ];
             // Secciones de otros módulos (p. ej. `referral` de M14). Una que falle no tumba la respuesta.
             foreach (app()->tagged(MeSection::TAG) as $section) {

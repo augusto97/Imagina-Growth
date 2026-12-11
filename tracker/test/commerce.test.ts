@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reset, setUrl } from './helpers';
-import { ctx, fakeTracker, hubFetch, renderer, tick } from './whelpers';
+import { BASE, ctx, fakeTracker, hubFetch, renderer, tick } from './whelpers';
+import type { Ctx } from '../widgets/lib/types';
 
 const W = window as unknown as Record<string, unknown>;
 
@@ -77,6 +78,8 @@ describe('avísame', () => {
         expect(root.querySelector('label[for="' + input.id + '"]')?.textContent).toBe('Tu correo o WhatsApp');
         const ck = root.querySelector('label.ck') as HTMLElement;
         expect(ck.hidden).toBe(true); // WhatsApp sin texto del hub: no hay casilla
+        // `.ck` es flex: sin la regla de `[hidden]` la casilla vacía se veía igual.
+        expect(Array.from(root.querySelectorAll('style')).map((st) => st.textContent).join('')).toContain('[hidden]{display:none!important}');
         input.value = 'ana@example.com';
         input.dispatchEvent(new Event('input'));
         expect(ck.hidden).toBe(false);
@@ -117,5 +120,159 @@ describe('puntos y banner', () => {
         expect(calls[0]?.url.searchParams.get('token')).toBe('abc.' + 'f'.repeat(64));
         expect(acc.shadowRoot?.querySelector('.bn.vip p')?.textContent).toBe('Eres VIP: envío gratis este mes');
         expect(top.hidden).toBe(true);
+    });
+});
+
+/** `IntersectionObserver` de prueba: `fire(ratio)` avisa a todos los que observan. */
+function fakeIo(): { fire: (ratio: number, height?: number) => void; count: () => number } {
+    const all: { cb: IntersectionObserverCallback; els: Element[]; off: boolean }[] = [];
+    class IO {
+        private o: { cb: IntersectionObserverCallback; els: Element[]; off: boolean };
+        constructor(cb: IntersectionObserverCallback) {
+            this.o = { cb, els: [], off: false };
+            all.push(this.o);
+        }
+        observe(el: Element): void {
+            this.o.els.push(el);
+        }
+        disconnect(): void {
+            this.o.off = true;
+        }
+    }
+    vi.stubGlobal('IntersectionObserver', IO);
+    return {
+        fire: (ratio, height = 100) => {
+            for (const o of all)
+                if (!o.off)
+                    o.cb(
+                        o.els.map((target) => ({ target, intersectionRatio: ratio, isIntersecting: ratio > 0, intersectionRect: { height } }) as unknown as IntersectionObserverEntry),
+                        o as unknown as IntersectionObserver,
+                    );
+        },
+        count: () => all.filter((o) => !o.off).length,
+    };
+}
+
+const tracked = (pushed: unknown[][], name: string): unknown[] => pushed.filter((c) => c[0] === 'track' && c[1] === name).map((c) => c[2]);
+
+describe('lo que se ve y se toca (v9, W5)', () => {
+    it('recomendaciones: la vista cuenta una vez y solo con la mitad a la vista; el clic lleva el producto y su lugar', async () => {
+        const pushed = fakeTracker(true);
+        const io = fakeIo();
+        hubFetch({ '/reco': () => [200, { products: [product, { ...product, id: '92', url: 'https://tienda.co/p/92' }, { ...product, id: '93', url: 'https://tienda.co/p/93' }] }] });
+        const x = await ctx();
+        await import('../widgets/commerce');
+        const s = slot('reco');
+        renderer('reco')(s, null, x, { kind: 'trending', limit: 2 });
+        await tick();
+        io.fire(0.3, 120); // asomó un poco: no cuenta
+        expect(tracked(pushed, 'recommendation.viewed')).toEqual([]);
+        io.fire(0.6);
+        io.fire(1);
+        expect(tracked(pushed, 'recommendation.viewed')).toEqual([{ kind: 'trending', product_ids: ['91', '92'] }]);
+        expect(io.count()).toBe(0);
+
+        const links = (s.shadowRoot as ShadowRoot).querySelectorAll<HTMLAnchorElement>('.pc a');
+        links[1]?.addEventListener('click', (e) => e.preventDefault());
+        links[1]?.querySelector('span')?.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true }));
+        expect(tracked(pushed, 'recommendation.clicked')).toEqual([{ kind: 'trending', product_id: '92', position: 2 }]);
+        // El clic sale ya, antes de navegar.
+        expect(pushed.at(-1)).toEqual(['flush']);
+        // Un clic fuera del enlace (las estrellas) no cuenta.
+        (s.shadowRoot as ShadowRoot).querySelector('.pc [role=img]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(tracked(pushed, 'recommendation.clicked')).toHaveLength(1);
+    });
+
+    it('un bloque más alto que la pantalla cuenta con media pantalla a la vista', async () => {
+        const pushed = fakeTracker(true);
+        const io = fakeIo();
+        hubFetch({ '/reco': () => [200, { products: [product] }] });
+        const x = await ctx();
+        await import('../widgets/commerce');
+        renderer('reco')(slot('reco'), null, x, { kind: 'para_ti' });
+        await tick();
+        io.fire(0.3, window.innerHeight / 2);
+        expect(tracked(pushed, 'recommendation.viewed')).toEqual([{ kind: 'para_ti', product_ids: ['91'] }]);
+    });
+
+    it('banner: vista y clic con su id; uno sin id del hub no se cuenta', async () => {
+        const pushed = fakeTracker(true);
+        const io = fakeIo();
+        hubFetch({
+            '/banner': (u) => [200, { banner: u.searchParams.get('placement') === 'account' ? { id: 'bn_01JG2M7QABCDEFGHJKMNPQRSTV', text: 'Tienes 500 puntos', cta: 'Canjear', url: 'https://tienda.co/recompensas', style: 'brand' } : { id: 'x', text: 'Envío gratis' } }],
+        });
+        const x = await ctx();
+        await import('../widgets/commerce');
+        const acc = slot('banner');
+        renderer('banner')(acc, null, x, { placement: 'account' });
+        renderer('banner')(slot('banner'), null, x, { placement: 'top' });
+        await tick();
+        io.fire(1);
+        expect(tracked(pushed, 'banner.viewed')).toEqual([{ banner_id: 'bn_01JG2M7QABCDEFGHJKMNPQRSTV', placement: 'account' }]);
+        const a = acc.shadowRoot?.querySelector('a') as HTMLAnchorElement;
+        a.addEventListener('click', (e) => e.preventDefault());
+        a.click();
+        expect(tracked(pushed, 'banner.clicked')).toEqual([{ banner_id: 'bn_01JG2M7QABCDEFGHJKMNPQRSTV', placement: 'account' }]);
+        expect(pushed.at(-1)).toEqual(['flush']);
+    });
+
+    it('sin IntersectionObserver no inventa vistas', async () => {
+        const pushed = fakeTracker(true);
+        vi.stubGlobal('IntersectionObserver', undefined);
+        hubFetch({ '/reco': () => [200, { products: [product] }] });
+        const x = await ctx();
+        await import('../widgets/commerce');
+        renderer('reco')(slot('reco'), null, x, { kind: 'trending' });
+        await tick();
+        expect(tracked(pushed, 'recommendation.viewed')).toEqual([]);
+    });
+});
+
+describe('con el color de la tienda (W2)', () => {
+    /** El contexto con el `theme` que manda `widgets.json`. */
+    async function themed(theme?: Record<string, string>): Promise<Ctx> {
+        W['igrConfig'] = { currency: 'COP' };
+        W['__igrWidgets'] = { widgets: [], consents: [], theme };
+        const rt = await import('../widgets/runtime');
+        return rt.makeCtx(BASE);
+    }
+    const style = (el: HTMLElement): string => el.shadowRoot?.querySelector('style')?.textContent ?? '';
+
+    it('«avísame» y el banner «marca» con el color de la marca del hub; los demás estilos siguen sólidos', async () => {
+        fakeTracker(true);
+        W['igrUser'] = { token: 'abc.' + 'f'.repeat(64) };
+        hubFetch({ '/banner': () => [200, { banner: { id: 'bn_01JG2M7QABCDEFGHJKMNPQRSTV', text: 'Envío gratis', style: 'brand' } }] });
+        const x = await themed({ accent: '#7A1F1F', accent_text: '#FFFFFF' });
+        expect(x.theme?.accent).toBe('#7A1F1F');
+        await import('../widgets/commerce');
+        const b = slot('bis');
+        const bn = slot('banner');
+        renderer('bis')(b, null, x, { productId: '88' });
+        renderer('banner')(bn, null, x, { placement: 'account' });
+        await tick();
+        expect(style(b)).toContain(':host{--a:#7A1F1F;--at:#FFFFFF}');
+        expect(b.shadowRoot?.querySelector('button')?.textContent).toBe('Avísame cuando vuelva');
+        expect(bn.shadowRoot?.querySelector('.bn.brand')).not.toBeNull();
+        expect(style(bn)).toContain(':host{--a:#7A1F1F;--at:#FFFFFF}');
+        expect(style(bn)).toContain('.bn.info{background:#1e40af;color:#fff}');
+    });
+
+    it('sin color en el hub usa el del tema del sitio; sin ninguno, el de siempre', async () => {
+        fakeTracker(true);
+        hubFetch({ '/reco': () => [200, { products: [product] }] });
+        document.body.style.setProperty('--wp--preset--color--primary', '#0e7490');
+        let x = await themed();
+        expect(x.theme).toBeUndefined();
+        await import('../widgets/commerce');
+        const a = slot('reco');
+        renderer('reco')(a, null, x, { kind: 'trending' });
+        await tick();
+        expect(style(a)).toContain(':host{--a:#0e7490;--at:#ffffff}');
+        document.body.style.removeProperty('--wp--preset--color--primary');
+        x = await themed();
+        const c = slot('bis');
+        renderer('bis')(c, null, x, { productId: '88' });
+        expect(style(c)).toContain('--a:#1d4ed8');
+        expect(style(c)).not.toContain('}:host{--a:');
     });
 });

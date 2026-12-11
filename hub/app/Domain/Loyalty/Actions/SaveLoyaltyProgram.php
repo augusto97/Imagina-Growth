@@ -10,6 +10,7 @@ use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Loyalty\Support\ProgramRules;
+use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,22 @@ final class SaveLoyaltyProgram
         }
 
         return $this->saved($program, $wasActive);
+    }
+
+    /**
+     * Cómo se ve el programa en la tienda (W6): el botón flotante de recompensas y su lado. Crea el programa (en
+     * borrador) si no existe; el botón solo sale con el programa activo (`Storefront::launcher`).
+     *
+     * @param  array{launcher: bool, position: string}  $storefront
+     */
+    public function saveStorefront(array $storefront): LoyaltyProgram
+    {
+        $program = $this->ensure();
+        $program->forceFill(['storefront' => ['launcher' => $storefront['launcher'], 'position' => $storefront['position']]])->save();
+        WidgetsCache::bump($this->current->id());
+        $this->audit->handle('loyalty.storefront_saved', $program, ['launcher' => $storefront['launcher'], 'position' => $storefront['position']], $this->current->id());
+
+        return $program;
     }
 
     /** Cambia solo el estado (activar o pausar desde una estrategia). */
@@ -126,6 +143,8 @@ final class SaveLoyaltyProgram
     private function saved(LoyaltyProgram $program, bool $wasActive): LoyaltyProgram
     {
         $this->ledger->forgetProgram();
+        // El botón de recompensas de widgets.json depende del estado y del nombre de los puntos.
+        WidgetsCache::bump($this->current->id());
         $this->audit->handle('loyalty.program_saved', $program, ['status' => $program->status, 'currency_name' => $program->currency_name, 'pending_days' => $program->pending_days], $this->current->id());
         if (! $wasActive && $program->isActive()) {
             RecalculateTiersJob::dispatch($this->current->id());

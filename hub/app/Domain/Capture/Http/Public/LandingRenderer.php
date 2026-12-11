@@ -96,7 +96,7 @@ final class LandingRenderer
         if ($page->text('logo_key') !== '') {
             return CaptureUrls::page($workspace, $page).'/i/'.$page->text('logo_key');
         }
-        $url = $page->text('logo_url') ?: BusinessProfile::for($workspace)['logo_url'];
+        $url = $page->text('logo_url') ?: BusinessProfile::logo($workspace);
 
         return str_starts_with($url, 'https://') ? $url : null;
     }

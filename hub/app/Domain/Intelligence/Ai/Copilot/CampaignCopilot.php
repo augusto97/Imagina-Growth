@@ -31,6 +31,7 @@ use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\BrandKit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -174,7 +175,7 @@ final class CampaignCopilot
                     // Copia propia del diseño con los textos propuestos (sin library_key: no reemplaza la de la biblioteca).
                     $industry = is_string($workspace->getAttribute('industry')) ? $workspace->getAttribute('industry') : null;
                     $template = Template::query()->create(array_replace(
-                        TemplateLibrary::attributes((string) $channel['template']['library_key'], $industry, (array) $channel['template']['copy']),
+                        TemplateLibrary::attributes((string) $channel['template']['library_key'], $industry, (array) $channel['template']['copy'], BrandKit::color($workspace)),
                         ['workspace_id' => $workspace->id, 'created_by' => $user->id, 'name' => mb_substr($proposal['name'].' · '.__('IA'), 0, 160), 'library_key' => null],
                     ));
                     $templateId = $template->id;

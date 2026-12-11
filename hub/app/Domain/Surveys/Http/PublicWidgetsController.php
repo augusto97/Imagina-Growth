@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Surveys\Http;
 
 use App\Domain\Identity\SiteToken;
+use App\Domain\Loyalty\Support\Storefront;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
 use App\Domain\Onsite\Support\WidgetsCache;
+use App\Domain\Recommendations\Support\StoreTheme;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Surveys\Actions\HdyhauSurvey;
 use App\Domain\Surveys\Actions\RecordSurveyAnswer;
@@ -62,8 +64,10 @@ final class PublicWidgetsController
                 $widgets[] = $onsite->entry($workspace, $widget);
             }
 
-            // Textos legales vigentes para los formularios que no son widgets («avísame»).
-            return ['widgets' => $widgets, 'consents' => $onsite->legalConsents($workspace)];
+            // Textos legales vigentes para los formularios que no son widgets («avísame»), el color de la marca para los
+            // espacios de la tienda (W2, StoreTheme) y el botón de recompensas (W6, Storefront), estos dos si los hay.
+            return ['widgets' => $widgets, 'consents' => $onsite->legalConsents($workspace)]
+                + array_filter(['theme' => StoreTheme::for($workspace), 'rewards' => Storefront::launcher()]);
         }));
 
         return response()->json($payload)

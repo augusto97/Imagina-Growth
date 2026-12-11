@@ -34,6 +34,7 @@ use App\Domain\Templates\Support\VariableCatalog;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Support\BrandKit;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -312,7 +313,7 @@ final class TemplateController
     {
         Gate::authorize('ws.viewDashboards');
         $entry = TemplateLibrary::entry($key) ?? abort(404);
-        $draft = new Template(['workspace_id' => $this->current->id()] + TemplateLibrary::attributes($key, $this->industry($request)));
+        $draft = new Template(['workspace_id' => $this->current->id()] + TemplateLibrary::attributes($key, $this->industry($request), [], BrandKit::color($this->current->get())));
         if ($entry['channel'] === 'whatsapp') {
             // Todavía no está aprobada en Meta: la vista previa es el texto propuesto con los datos de ejemplo.
             $workspace = $this->current->get();

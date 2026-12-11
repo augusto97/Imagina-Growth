@@ -117,7 +117,8 @@ VERSION                     X.Y.Z
 release.json                versión, commit, fecha, php, bytes y archivos descomprimidos, variables de entorno nuevas
 hub/                        Laravel listo para correr: app, bootstrap (cache vacío), config, database (migraciones de
                             MariaDB y clickhouse/), lang, public (con build/ de la SPA), todo resources/ menos js y css
-                            (views, schemas, assistant…: lo que la app lee en ejecución), routes, artisan,
+                            (views, schemas, assistant…: lo que la app lee en ejecución; widget-bundles con los
+                            igr-widgets.js e igr-w-*.js del plugin para la vista previa de los widgets), routes, artisan,
                             composer.json/lock y vendor (composer install --no-dev, autoloader optimizado). Sin tests,
                             node_modules, resources/js, resources/css ni storage
 hub/ml/                     app/, pyproject.toml y uv.lock (el entorno se crea en el servidor con uv sync --frozen)

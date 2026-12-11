@@ -16,6 +16,7 @@ import { isoToWall, wallToIso } from '@/features/campaigns/time';
 import { errorMessage } from '@/features/contacts/errors';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { useOnsiteOptions, useWidget, useWidgetActions } from './api';
 import { ContentEditor } from './editors/ContentEditor';
@@ -23,8 +24,10 @@ import { Field, Section } from './editors/fields';
 import { ConsentEditor, CouponEditor } from './editors/OfferEditors';
 import { QuizEditor } from './editors/QuizEditor';
 import { TargetingEditor } from './editors/TargetingEditor';
+import { WaOldPlugin } from './editors/WaButtonEditor';
 import { WebChatEditor } from './editors/WebChatEditor';
 import { KindLabel, StatusBadge } from './labels';
+import { LivePreview } from './LivePreview';
 import { draftFrom, isGift, payload } from './model';
 import { useAudience } from './audience';
 import { describeTargeting, rulesSentence } from './rules';
@@ -73,7 +76,8 @@ function Editor({ widget }: { widget: WidgetDetail }) {
     const [device, setDevice] = useState<PreviewDevice>('desktop');
     // El chat de la web (0.21.0): su propio editor y vista previa, sin consentimiento en un formulario ni cupón.
     const chat = widget.kind === 'web_chat';
-    const [state, setState] = useState<PreviewState>(widget.kind === 'quiz' ? 'quiz' : chat ? 'chat_home' : 'form');
+    // Los momentos solo son del chat: los demás widgets se usan en la vista previa como en la tienda (W1, 0.30.0).
+    const [state, setState] = useState<PreviewState>('chat_home');
     const [confirmDelete, setConfirmDelete] = useState(false);
     const audience = useAudience();
     // Sin tienda no hay cupones (los crea WooCommerce): la pestaña solo se ve si el widget ya traía uno.
@@ -103,16 +107,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
         dirty
             ? save(() => actions.activate.mutate(undefined, { onSuccess: () => toast.success(t('onsite.editor.activated')) }))
             : actions.activate.mutate(undefined, { onSuccess: () => toast.success(t('onsite.editor.activated')) });
-    const states: PreviewState[] =
-        widget.kind === 'quiz'
-            ? ['quiz', 'form', 'success']
-            : widget.kind === 'two_step'
-              ? ['form', 'step2', 'success']
-              : widget.kind === 'wa_widget'
-                ? ['form']
-                : chat
-                  ? CHAT_STATES
-                  : ['form', 'success'];
+    const states: PreviewState[] = chat ? CHAT_STATES : [];
 
     return (
         <>
@@ -181,7 +176,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                     <FieldError message={errorMessage(error, t)} />
                 </div>
             ) : null}
-            {chat ? <OutdatedPlugin options={options.data} siteId={draft.site_id} /> : widget.kind !== 'wa_widget' ? <OldStorePlugin kind={widget.kind} options={options.data} siteId={draft.site_id} /> : null}
+            {chat ? <OutdatedPlugin options={options.data} siteId={draft.site_id} /> : widget.kind !== 'wa_widget' ? <OldStorePlugin kind={widget.kind} options={options.data} siteId={draft.site_id} /> : <WaOldPlugin options={options.data} siteId={draft.site_id} />}
             <Callout
                 tone="neutral"
                 icon={CalendarClock}
@@ -216,7 +211,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                 }
             />
 
-            <div className="igr:grid igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_420px]">
+            <div className={cn('igr:grid igr:gap-4', chat ? 'igr:xl:grid-cols-[minmax(0,1fr)_420px]' : 'igr:xl:grid-cols-[minmax(0,1fr)_minmax(420px,0.85fr)]')}>
                 <Tabs value={tab} onValueChange={setTab} className="igr:min-w-0">
                     <TabsList className="igr:mb-3">
                         <TabsTrigger value="content">{t('onsite.editor.tabs.content')}</TabsTrigger>
@@ -236,7 +231,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                     {chat ? (
                                         <WebChatEditor draft={draft} variant={variant} options={options.data} onChange={setDraft} />
                                     ) : (
-                                        <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} hasWhatsapp={options.data?.web_chat?.has_whatsapp} />
+                                        <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} hasWhatsapp={options.data?.web_chat?.has_whatsapp} options={options.data} />
                                     )}
                                 </TabsContent>
                                 <TabsContent value="targeting" className="igr:pt-0">
@@ -368,25 +363,25 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                 />
                             </div>
                         </div>
-                        <Preview
-                            kind={widget.kind}
-                            design={current.design}
-                            content={current.content}
-                            channels={draft.consent_config.channels}
-                            coupon={draft.coupon_config}
-                            quiz={draft.quiz}
-                            options={options.data}
-                            device={device}
-                            state={states.includes(state) ? state : (states[0] ?? 'form')}
-                            chat={chat ? { agentName: options.data?.web_chat?.agent_name || workspace.name, live: true } : undefined}
-                        />
-                        <p className="igr:text-xs igr:text-muted-foreground">
-                            {chat
-                                ? t(canTryChat ? 'onsite.preview.noteChat' : 'onsite.preview.noteChatNoTry')
-                                : audience.store
-                                  ? t('onsite.preview.note')
-                                  : t('onsite.preview.noteServices')}
-                        </p>
+                        {chat ? (
+                            <>
+                                <Preview
+                                    kind={widget.kind}
+                                    design={current.design}
+                                    content={current.content}
+                                    channels={draft.consent_config.channels}
+                                    coupon={draft.coupon_config}
+                                    quiz={draft.quiz}
+                                    options={options.data}
+                                    device={device}
+                                    state={states.includes(state) ? state : 'chat_home'}
+                                    chat={{ agentName: options.data?.web_chat?.agent_name || workspace.name, live: true }}
+                                />
+                                <p className="igr:text-xs igr:text-muted-foreground">{t(canTryChat ? 'onsite.preview.noteChat' : 'onsite.preview.noteChatNoTry')}</p>
+                            </>
+                        ) : (
+                            <LivePreview widgetId={widget.id} kind={widget.kind} draft={draft} variant={variant} device={device} options={options.data} />
+                        )}
                     </aside>
                 ) : null}
             </div>

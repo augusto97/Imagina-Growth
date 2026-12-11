@@ -123,9 +123,24 @@ export interface WidgetCfg {
     content?: Content;
     design?: Design;
     quiz?: { questions: Question[] };
-    wa?: { number: string; text?: string; position?: 'left' | 'right' };
+    /** Botón de WhatsApp; desde la 0.30.0 (W9) con su color ya legible, el horario para el saludo y el texto de la ficha. */
+    wa?: { number: string; text?: string; position?: 'left' | 'right'; bg?: string; fg?: string; hours?: WaHours | null; product?: string | null };
     chat?: ChatCfg;
     [k: string]: unknown;
+}
+
+/**
+ * El horario del negocio para el saludo del botón de WhatsApp (api-connector.md §8.3): zona horaria, días (1 = lunes …
+ * 7 = domingo), inicio y fin en minutos, festivos `YYYY-MM-DD` y los textos (abierto; cerrado hoy, mañana u otro día).
+ */
+export interface WaHours {
+    tz: string;
+    days: number[];
+    start: number;
+    end: number;
+    off: string[];
+    open: string;
+    closed: string[];
 }
 
 /** Lo que `widgets.json` agrega a un `web_chat` (docs/diseno/chat-web.md §3.5). */
@@ -194,6 +209,12 @@ export interface Res<T> {
     data: T;
 }
 
+/** El color de la marca del negocio y su texto legible (4,5:1), ya calculados en el hub. */
+export interface StoreTheme {
+    accent?: string;
+    accent_text?: string;
+}
+
 /** Lo que el runtime comparte con cada paquete de widgets. */
 export interface Ctx {
     base: string;
@@ -211,6 +232,8 @@ export interface Ctx {
     widget(id: string): WidgetCfg | undefined;
     live(w: WidgetCfg): Live;
     consents: ConsentText[];
+    /** El color de la tienda (`theme` de `widgets.json`, W2): solo si el negocio tiene color de marca. */
+    theme?: StoreTheme;
     /** `widgets`: el comerciante dejó activa la atribución de WhatsApp (aunque no haya números locales). */
     waRef?: { enabled?: boolean; format?: string; widgets?: boolean };
     flush(): void;

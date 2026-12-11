@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Domain\Platform\Branding\BrandAssets;
 use App\Domain\Platform\Http\BrandAssetController;
+use App\Domain\Workspaces\Http\BrandKitController;
+use App\Domain\Workspaces\Support\BrandLogo;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -12,6 +14,8 @@ use Illuminate\Support\Facades\Route;
  */
 Route::get('marca/auto.svg', [BrandAssetController::class, 'auto'])->middleware('throttle:240,1');
 Route::get('marca/{file}', [BrandAssetController::class, 'asset'])->where('file', BrandAssets::FILE_PATTERN)->middleware('throttle:240,1');
+// El logo del negocio (kit de marca, 0.30.0): lo piden los correos, el chat de la web y las páginas públicas.
+Route::get('marca/negocio/{file}', [BrandKitController::class, 'logo'])->where('file', BrandLogo::FILE_PATTERN)->middleware('throttle:240,1');
 Route::get('favicon.ico', [BrandAssetController::class, 'favicon'])->middleware('throttle:240,1');
 Route::get('inbox.webmanifest', [BrandAssetController::class, 'manifest'])->defaults('variant', 'system')->middleware('throttle:120,1');
 Route::get('inbox-light.webmanifest', [BrandAssetController::class, 'manifest'])->defaults('variant', 'light')->middleware('throttle:120,1');

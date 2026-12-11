@@ -18,6 +18,8 @@ export interface Config {
     waRef?: { enabled?: boolean; format?: string; numbers?: string[] };
     widgetsUrl?: string;
     widgetsJs?: string;
+    /** Mi cuenta y el token del programa de puntos (0.30.0, W6); sin él no hay botón de recompensas. */
+    account?: Record<string, unknown>;
     pixelsJs?: string;
     pixels?: { meta?: string; tiktok?: string; google?: string };
     currency?: string;
@@ -65,7 +67,7 @@ export interface Touch {
 export type Props = Record<string, unknown>;
 
 export interface Envelope {
-    schema_version: 4;
+    schema_version: 9;
     event_id: string;
     event: string;
     occurred_at: string;

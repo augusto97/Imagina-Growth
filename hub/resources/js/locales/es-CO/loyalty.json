@@ -20,7 +20,8 @@
             "niveles": "Niveles VIP",
             "recompensas": "Recompensas",
             "miembros": "Miembros",
-            "pagina": "Página del programa"
+            "pagina": "Página del programa",
+            "tienda": "En tu tienda"
         },
         "wizard": {
             "defaultName": "Puntos",
@@ -253,6 +254,47 @@
             "total_other": "{{n}} miembros",
             "prev": "Anterior",
             "next": "Siguiente"
+        },
+        "storefront": {
+            "launcherTitle": "Botón de recompensas",
+            "launcherHelp": "Un botón flotante en toda tu tienda que abre las recompensas de cada cliente: sus puntos, su nivel, cómo ganar más y sus últimos movimientos. Quien no tiene cuenta ve el programa con «Crear mi cuenta» e «Iniciar sesión».",
+            "launcherLabel": "Mostrar el botón en mi tienda",
+            "state": {
+                "on": "Se ve en toda la tienda, menos en Mi cuenta → «Mis recompensas», donde ya está todo.",
+                "off": "Apagado: tus clientes ven sus recompensas solo en Mi cuenta.",
+                "waiting": "Saldrá cuando actives el programa."
+            },
+            "position": "Lado de la pantalla",
+            "left": "Izquierda",
+            "right": "Derecha",
+            "positionHelp": "A la izquierda no choca con el chat ni con el botón de WhatsApp, que van a la derecha.",
+            "readOnly": "Solo quien administra el marketing puede cambiarlo.",
+            "savedOn": "Listo: el botón de recompensas aparece en tu tienda en unos minutos.",
+            "savedOff": "Listo: el botón de recompensas ya no se muestra.",
+            "whereTitle": "Dónde aparece en tu tienda",
+            "whereHelp": "Lo automático ya está; para mostrar el programa en otra página, pega el código o agrega el bloque.",
+            "account": "Mi cuenta → «Mis recompensas»:",
+            "accountHelp": "automático en tiendas WooCommerce (se apaga en el plugin, pestaña «En el sitio»).",
+            "product": "«Gana N puntos»:",
+            "productHelp": "automático debajo del precio de cada producto y en el carrito.",
+            "codes": {
+                "program": {
+                    "label": "Página del programa",
+                    "hint": "Cómo ganar, cómo canjear y los niveles, con los botones de la cuenta. También como el bloque «Programa de recompensas» o el widget de Elementor."
+                },
+                "loyalty": {
+                    "label": "Mis recompensas en cualquier página",
+                    "hint": "Lo mismo de Mi cuenta. También como el bloque «Mis recompensas»."
+                }
+            },
+            "cache": "Funciona con la caché de tu sitio: los datos de cada cliente se cargan después de la página.",
+            "plugin": {
+                "title": "Para mostrar el programa fuera de Mi cuenta, actualiza el plugin a la {{version}}",
+                "body_one": "Este sitio tiene un plugin anterior: sus clientes ven sus recompensas solo en Mi cuenta, sin el botón ni la página del programa.",
+                "body_other": "Estos {{count}} sitios tienen un plugin anterior: sus clientes ven sus recompensas solo en Mi cuenta, sin el botón ni la página del programa.",
+                "site": "{{name}} (plugin {{version}})",
+                "siteUnknown": "{{name}} (versión del plugin sin informar)"
+            }
         },
         "explainer": {
             "title": "Página del programa",

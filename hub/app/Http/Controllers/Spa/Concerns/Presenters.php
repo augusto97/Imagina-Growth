@@ -11,6 +11,7 @@ use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
+use App\Domain\Workspaces\Support\BrandKit;
 use App\Domain\Workspaces\Support\NavTools;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +56,8 @@ final class Presenters
             // M21: estado de facturación de la cuenta, para el aviso de gracia o suspensión en todo el panel.
             'billing' => $billing ?? self::billing($ws),
             'branding' => self::branding($ws),
+            // 0.30.0 (A10): el color del kit de marca del negocio (el editor de correo lo ofrece primero).
+            'brand_kit' => ['color' => BrandKit::color($ws)],
             'requires_two_factor' => $role?->requiresTwoFactor() ?? false,
             // U2: el menú oculta los módulos fuera del plan y lo que no aplica al tipo de negocio.
             'modules' => $features['modules'],

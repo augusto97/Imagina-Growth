@@ -71,12 +71,22 @@ return [
         'early_capture' => false,
     ],
 
+    // Kit de marca del negocio (modulos.md M01, 0.30.0): al conectar un sitio el hub lee su portada en la cola y deja el
+    // logo y los colores para confirmar. En las pruebas va apagado (la cola es `sync`); las del kit lo encienden.
+    'brand_kit' => [
+        'detect_on_connect' => (bool) env('IGR_BRAND_DETECT_ON_CONNECT', true),
+    ],
+
+    // Vista previa fiel de los widgets (W1, 0.30.0): los paquetes del navegador que pinta el editor. En el paquete de la
+    // versión van en resources/widget-bundles (infra/release/build.sh); en desarrollo se leen de connector/assets.
+    'widget_bundles' => env('IGR_WIDGET_BUNDLES'),
+
     'min_plugin_version' => '0.1.0',
 
     // Versión del plugin que trae este paquete del hub en public/downloads (infra/release/build.sh). Una prueba la
     // compara con la cabecera de connector/imagina-growth-connector.php: suben juntas.
     'plugin' => [
-        'latest_version' => env('IGR_PLUGIN_LATEST_VERSION', '0.1.9'),
+        'latest_version' => env('IGR_PLUGIN_LATEST_VERSION', '0.1.10'),
         'download_path' => '/downloads/imagina-growth-connector.zip',
     ],
 

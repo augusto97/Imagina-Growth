@@ -155,7 +155,9 @@ saber dónde quedó cada cosa.
   apruebe» la campaña sale sola cuando Meta lo aprueba o vuelve a borrador con el motivo si lo rechaza), calendario
   comercial [campaign_calendar], plantillas [templates] y copiloto [copilot] (propuestas hechas con IA).
 - Dentro de Estrategias, en tu web: popups y formularios [onsite], páginas de captura [capture_pages], WhatsApp con QR [whatsapp_qr], leads de
-  anuncios [lead_ads], reseñas [reviews], puntos y recompensas [loyalty], referidos y afiliados [referrals] y cotizador
+  anuncios [lead_ads], reseñas [reviews], puntos y recompensas [loyalty] (en su pestaña «En tu tienda» se enciende el
+  botón flotante de recompensas y se copian los códigos cortos del programa para mostrarlo en cualquier página de tu
+  web; quien no tiene cuenta ve el programa con «Crear mi cuenta»), referidos y afiliados [referrals] y cotizador
   [quotes] (calculadora de precio en tu web o en su propia página).
 - Resultados [results]: tableros [analytics], informes mensuales [reports], recomendaciones con el dinero en juego
   [insights] (también sobre los chats: los que esperaron y compraron menos, los temas que la IA pasa a tu equipo, los

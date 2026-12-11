@@ -24,6 +24,10 @@ const INK = '#111827';
 const MUTED = '#6b7280';
 const LINE = '#e5e7eb';
 const SOFT = '#f9fafb';
+// El botón lleva el color de la marca del negocio (kit de marca, 0.30.0): estos dos valores casi iguales al negro y al
+// blanco solo marcan dónde va; TemplateLibrary::attributes() los cambia por la marca o por #111827 y #ffffff.
+const BUTTON = '#111828';
+const BUTTON_TEXT = '#fffffe';
 
 /** Bloques reutilizables. Cada uno devuelve una o más <mj-section>. */
 export const BLOCKS = {
@@ -49,7 +53,7 @@ export const BLOCKS = {
     button: () => `
     <mj-section padding="8px 24px 16px">
       <mj-column>
-        <mj-button href="[[cta_url]]" background-color="${INK}" color="#ffffff" font-size="16px" font-weight="600" border-radius="8px" inner-padding="14px 28px">[[cta]]</mj-button>
+        <mj-button href="[[cta_url]]" background-color="${BUTTON}" color="${BUTTON_TEXT}" font-size="16px" font-weight="600" border-radius="8px" inner-padding="14px 28px">[[cta]]</mj-button>
       </mj-column>
     </mj-section>`,
     whatsapp: () => `

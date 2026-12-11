@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reset, setUrl } from './helpers';
 import { ctx, fakeTracker, hubFetch, overlay, renderer, tick } from './whelpers';
-import { contrast, ink, lum, mix, siteColor } from '../widgets/lib/color';
+import { contrast, ink, lum, mix, siteColor, storeCss } from '../widgets/lib/color';
 import type { WidgetCfg } from '../widgets/lib/types';
 
 beforeEach(() => {
@@ -33,6 +33,19 @@ describe('colores legibles (0.26.1, E6 y E7)', () => {
         expect(siteColor()).toBe('#047857');
         document.head.innerHTML = '<meta name="theme-color" content="#fff">';
         expect(siteColor()).toBeNull();
+    });
+});
+
+describe('el color de la tienda en los espacios (W2)', () => {
+    it('primero el de la marca del hub con su texto; si no, el del tema del sitio; si no, nada', () => {
+        expect(storeCss({ accent: '#7A1F1F', accent_text: '#FFFFFF' })).toBe(':host{--a:#7A1F1F;--at:#FFFFFF}');
+        // Un texto que no se lee sobre el color se corrige (el hub ya lo manda legible; esto es por si acaso).
+        expect(storeCss({ accent: '#FACC15', accent_text: '#FFFFFF' })).toBe(':host{--a:#FACC15;--at:#111827}');
+        document.body.style.setProperty('--e-global-color-primary', '#047857');
+        expect(storeCss({ accent: 'rojo' })).toBe(':host{--a:#047857;--at:#ffffff}');
+        expect(storeCss(undefined)).toBe(':host{--a:#047857;--at:#ffffff}');
+        document.body.style.removeProperty('--e-global-color-primary');
+        expect(storeCss(undefined)).toBe('');
     });
 });
 
@@ -109,7 +122,8 @@ describe('banner de estilo «marca» (E7)', () => {
         await tick(30);
         const top = overlay('banner').querySelector('.bn') as HTMLElement;
         expect(top.className).toBe('bn brand top');
-        expect([top.style.getPropertyValue('--a').trim(), top.style.getPropertyValue('--at').trim()]).toEqual(['#facc15', '#111827']);
+        // El color va en el `:host` del espacio (W2, storeCss), con su texto legible.
+        expect((top.parentNode as ShadowRoot).querySelector('style')?.textContent).toContain(':host{--a:#facc15;--at:#111827}');
         const info = a.shadowRoot?.querySelector('.bn') as HTMLElement;
         expect(info.className).toBe('bn info');
         expect(info.getAttribute('style')).toBeNull();

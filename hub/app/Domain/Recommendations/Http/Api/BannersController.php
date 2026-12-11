@@ -6,6 +6,7 @@ namespace App\Domain\Recommendations\Http\Api;
 
 use App\Domain\Recommendations\Banners\ResolveBanner;
 use App\Domain\Recommendations\Models\OnsiteBanner;
+use App\Domain\Recommendations\Support\StoreTheme;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -38,6 +39,8 @@ final class BannersController
             'segments' => $segments->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'members' => (int) $s->member_count])->values(),
             'sites' => Site::query()->orderBy('created_at')->get(['id', 'name'])->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => $s->name])->values(),
             'variables' => ['private' => ResolveBanner::PRIVATE_VARIABLES, 'public' => ['carrito_items']],
+            // El color del estilo «marca» en la tienda (W2): la vista previa se pinta igual que el sitio.
+            'store_color' => StoreTheme::for($this->current->get()),
         ]);
     }
 

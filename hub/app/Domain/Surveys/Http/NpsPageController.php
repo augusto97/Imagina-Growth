@@ -113,7 +113,7 @@ final class NpsPageController
 
         return response()->view($view, $data + [
             'brand' => $profile !== null ? ($profile['name'] !== '' ? $profile['name'] : (string) $workspace?->name) : 'Imagina Growth',
-            'logo' => $profile !== null && $profile['logo_url'] !== '' ? $profile['logo_url'] : null,
+            'logo' => $workspace !== null && ($logo = BusinessProfile::logo($workspace)) !== '' ? $logo : null,
         ], $status)->withHeaders(['Cache-Control' => 'no-store, private', 'X-Robots-Tag' => 'noindex', 'Referrer-Policy' => 'no-referrer', 'X-Frame-Options' => 'DENY']);
     }
 }

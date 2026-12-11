@@ -17,6 +17,8 @@ use App\Domain\Loyalty\Queries\MemberStatus;
 use App\Domain\Loyalty\Queries\ProgramStats;
 use App\Domain\Loyalty\Support\ProgramExplainer;
 use App\Domain\Loyalty\Support\ProgramRules;
+use App\Domain\Loyalty\Support\Storefront;
+use App\Domain\Recommendations\Queries\OnsiteCommerceStats;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
@@ -65,7 +67,23 @@ final class LoyaltyController
             'categories' => $categories,
             'currency' => $workspace->currency,
             'explainer' => $program !== null ? ProgramExplainer::build($program, $tiers, $rewards, $workspace) : null,
+            // W6: el botón de recompensas en la tienda y los sitios con un plugin que aún no lo muestra.
+            'storefront' => Storefront::of($program),
+            'plugin' => OnsiteCommerceStats::plugin(),
         ]);
+    }
+
+    /** PUT loyalty/storefront: el botón flotante de recompensas en la tienda (W6). */
+    public function saveStorefront(Request $request, SaveLoyaltyProgram $save): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $data = $request->validate([
+            'launcher' => ['required', 'boolean'],
+            'position' => ['required', Rule::in(Storefront::POSITIONS)],
+        ]);
+        $save->saveStorefront(['launcher' => (bool) $data['launcher'], 'position' => (string) $data['position']]);
+
+        return $this->show();
     }
 
     /** PUT loyalty/program: reglas y estado (crea el programa la primera vez). */

@@ -145,7 +145,7 @@ final class TemplateVariables
             'contacto' => (string) ($profile['contact'] ?? ''),
             'whatsapp' => $whatsapp,
             'whatsapp_url' => $whatsapp !== '' ? 'https://wa.me/'.$whatsapp : '',
-            'logo' => (string) ($profile['logo_url'] ?? ''),
+            'logo' => BusinessProfile::logo($workspace),
         ];
     }
 

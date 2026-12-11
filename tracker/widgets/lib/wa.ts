@@ -3,7 +3,7 @@
  * «Seguir por WhatsApp» del chat de la web (igr-w-chat.js): el texto lleva `(ref: TOKEN)` y sale `cta.clicked` con
  * `wa_ref` antes de abrir WhatsApp, así el hub une ese chat con el mismo visitante.
  */
-import type { Ctx } from './types';
+import type { Ctx, WaHours } from './types';
 
 /** Token corto sin caracteres ambiguos, como el del tracker. */
 export function shortToken(len = 5): string {
@@ -35,4 +35,34 @@ export function waLink(x: Ctx, number: string, text: string, label: string): str
         /* sin tracker */
     }
     return href;
+}
+
+/**
+ * El saludo del botón de WhatsApp según el horario del negocio (0.30.0, W9), en la hora del negocio: dentro del horario,
+ * `open` («Te respondemos en minutos»); fuera, cuándo se abre: hoy, mañana o el día (`{d}`, su nombre en español).
+ * Los festivos no abren. Vacío si no hay a dónde (sin días o con una zona horaria que el navegador no conoce).
+ */
+export function waGreeting(h: WaHours, now = Date.now()): string {
+    try {
+        const f = new Intl.DateTimeFormat('en-CA', { timeZone: h.tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+        for (let i = 0; i < 15; i++) {
+            const t = now + i * 864e5;
+            const p: Record<string, string> = {};
+            for (const x of f.formatToParts(t)) p[x.type] = x.value;
+            const day = p['year'] + '-' + p['month'] + '-' + p['day'];
+            const min = i ? -1 : Number(p['hour']) * 60 + Number(p['minute']);
+            if (h.days.indexOf(new Date(day).getUTCDay() || 7) >= 0 && h.off.indexOf(day) < 0 && min < h.end) {
+                return min >= h.start ? h.open : (h.closed[i > 2 ? 2 : i] ?? '').replace('{d}', new Intl.DateTimeFormat('es', { weekday: 'long', timeZone: h.tz }).format(t));
+            }
+        }
+    } catch {
+        /* zona horaria desconocida */
+    }
+    return '';
+}
+
+/** El texto prellenado en la ficha de un producto (W9): `{producto}` y `{url}` (sin la consulta) con lo que trae `igrPage`. */
+export function waProductText(tpl: string | null | undefined, page: { type?: string; product?: { name?: string } } | undefined, url: string): string {
+    const name = page?.type === 'product' ? page.product?.name : '';
+    return tpl && name ? tpl.split('{producto}').join(name).split('{url}').join(url) : '';
 }
