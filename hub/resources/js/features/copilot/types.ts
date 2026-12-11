@@ -3,6 +3,15 @@ export type DraftKind = 'campaign' | 'flow' | 'content';
 export type DraftStatus = 'draft' | 'applied' | 'discarded';
 export type CopyField = 'subject' | 'preheader' | 'headline' | 'intro' | 'cta';
 
+/** Una idea de «Crear con IA» con los números del negocio (`GET copilot/ideas`, M13; el texto, en `ideas.ts`). */
+export type IdeaKind = 'campaign' | 'flow';
+
+export interface CopilotIdea {
+    kind: IdeaKind;
+    key: string;
+    facts: Record<string, number | string>;
+}
+
 export interface ChannelReview {
     audience: number;
     will_send: number;
