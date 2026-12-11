@@ -58,7 +58,7 @@ final class SegmentCopilot
                 "El grupo no es válido:\n- ".implode("\n- ", $problems)."\nCorrígelo y devuélvelo completo otra vez."));
             [$group, $problems] = $this->check((array) $result->json, $text, $categories);
             if ($problems !== []) {
-                throw new CopilotFailed(__('No logramos armar el grupo con esa descripción. Prueba con algo más concreto o ármalo con las condiciones.'), $problems);
+                throw new CopilotFailed(__('No logramos armar el grupo con esa descripción. Prueba con algo más concreto o ármalo con las condiciones.'), ['definition' => $problems]);
             }
         }
         if ($group['definition']['conditions'] === []) {

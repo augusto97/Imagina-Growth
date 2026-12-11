@@ -31,8 +31,9 @@ final class DuplicateController
         $workspace = $this->current->get();
         $found = PossibleDuplicates::for($workspace, $model);
         $rows = ContactList::rows($workspace, $found->map(fn (array $f) => $f['contact']));
+        $sameCity = $found->mapWithKeys(fn (array $f) => [$f['contact']->publicId() => $f['same_city']]);
         foreach ($rows as $i => $row) {
-            $rows[$i]['same_city'] = $found[$i]['same_city'];
+            $rows[$i]['same_city'] = (bool) ($sameCity[$row['id']] ?? false);
         }
 
         return response()->json(['data' => $rows]);
