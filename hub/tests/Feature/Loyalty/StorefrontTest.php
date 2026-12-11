@@ -54,7 +54,7 @@ it('widgets.json trae el botón solo con el programa activo y el botón encendid
     expect($this->getJson($this->widgets)->json())->not->toHaveKey('rewards');
 
     // Al activar el programa, guardar renueva la caché y sale el botón con el nombre de los puntos.
-    $this->actingAs($this->owner)->putJson("{$this->base}/program", loyaltyStorefrontProgram())->assertOk();
+    $this->actingAs($this->owner)->putJson("{$this->base}/program", storefrontTestProgram())->assertOk();
     expect($this->getJson($this->widgets)->json('rewards'))->toBe(['position' => 'left', 'label' => 'Mis recompensas', 'currency_name' => 'Puntos Pintor']);
 
     // Cambiarlo de lado o apagarlo también renueva la caché.
@@ -71,7 +71,7 @@ it('un valor guardado a mano que no se entiende vuelve a lo de fábrica', functi
 });
 
 /** @return array<string, mixed> */
-function loyaltyStorefrontProgram(): array
+function storefrontTestProgram(): array
 {
     return [
         'status' => 'active', 'currency_name' => 'Puntos Pintor', 'pending_days' => 15,

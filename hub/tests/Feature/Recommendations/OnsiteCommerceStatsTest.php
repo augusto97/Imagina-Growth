@@ -37,7 +37,7 @@ beforeEach(function () {
 afterEach(fn () => CarbonImmutable::setTestNow());
 
 /** Un evento del navegador directo a ClickHouse, como lo deja la ingesta. */
-function storeEvent($test, string $event, array $props, DateTimeInterface $at, string $anon = 'anon-ana', string $contact = '', string $product = ''): void
+function onsiteStatsStoreEvent($test, string $event, array $props, DateTimeInterface $at, string $anon = 'anon-ana', string $contact = '', string $product = ''): void
 {
     app(Ch::class)->insert('events', [[
         'workspace_id' => $test->ws->ch_id, 'site_id' => $test->site->ch_id, 'event_id' => (string) Str::uuid7(), 'event' => $event,
@@ -47,7 +47,7 @@ function storeEvent($test, string $event, array $props, DateTimeInterface $at, s
     ]]);
 }
 
-function attributeOrder($test, string $orderId, ?string $anon = null): object
+function onsiteStatsAttributeOrder($test, string $orderId, ?string $anon = null): object
 {
     $order = DB::table('orders')->where('id', $orderId)->first();
     AttributeOrder::dispatchSync($test->ws->id, $test->site->id, (string) $order->external_id, ['anonymous_id' => $anon]);
@@ -57,21 +57,21 @@ function attributeOrder($test, string $orderId, ?string $anon = null): object
 
 it('atribuye la venta a la recomendación del producto que compró, y si no, al banner que tocó', function () {
     $bid = 'bn_'.$this->banner->id;
-    storeEvent($this, 'recommendation.clicked', ['kind' => 'trending', 'product_id' => 'A', 'position' => 1], now()->subDays(2), product: 'A');
-    storeEvent($this, 'recommendation.clicked', ['kind' => 'bought_together', 'product_id' => 'A', 'position' => 2], now()->subDay(), product: 'A');
-    storeEvent($this, 'banner.clicked', ['banner_id' => $bid, 'placement' => 'top'], now()->subDays(3));
+    onsiteStatsStoreEvent($this, 'recommendation.clicked', ['kind' => 'trending', 'product_id' => 'A', 'position' => 1], now()->subDays(2), product: 'A');
+    onsiteStatsStoreEvent($this, 'recommendation.clicked', ['kind' => 'bought_together', 'product_id' => 'A', 'position' => 2], now()->subDay(), product: 'A');
+    onsiteStatsStoreEvent($this, 'banner.clicked', ['banner_id' => $bid, 'placement' => 'top'], now()->subDays(3));
 
     // Compró A: gana la última recomendación de A; el banner también queda, pero el pedido cuenta en recomendaciones.
-    $withA = attributeOrder($this, $this->commerceOrder($this->ana->id, ['A' => 1, 'C' => 1], 0));
+    $withA = onsiteStatsAttributeOrder($this, $this->commerceOrder($this->ana->id, ['A' => 1, 'C' => 1], 0));
     expect($withA->attributed_reco_kind)->toBe('bought_together')->and($withA->attributed_banner_id)->toBe($this->banner->id);
 
     // Compró solo B: la recomendación era de otro producto; el banner sí lleva a cualquier compra.
-    $onlyB = attributeOrder($this, $this->commerceOrder($this->ana->id, ['B' => 2], 0));
+    $onlyB = onsiteStatsAttributeOrder($this, $this->commerceOrder($this->ana->id, ['B' => 2], 0));
     expect($onlyB->attributed_reco_kind)->toBeNull()->and($onlyB->attributed_banner_id)->toBe($this->banner->id);
 
     // Un pedido con mensaje atribuido no se cuenta dos veces: sigue en «Otros mensajes».
     $withMessage = $this->commerceOrder($this->ana->id, ['A' => 1], 0);
-    attributeOrder($this, $withMessage);
+    onsiteStatsAttributeOrder($this, $withMessage);
     DB::table('orders')->where('id', $withMessage)->update(['attributed_message_id' => strtoupper((string) Str::ulid())]);
 
     $money = app(MoneyGenerated::class)->forWorkspace($this->ws, now()->subDays(2)->toImmutable(), now()->addDay()->toImmutable());
@@ -89,33 +89,33 @@ it('atribuye la venta a la recomendación del producto que compró, y si no, al 
 
 it('sin clic en la ventana, de un visitante anónimo por la pista del pedido o de un banner de otro espacio, no atribuye', function () {
     // Fuera de la ventana (5 días).
-    storeEvent($this, 'recommendation.clicked', ['kind' => 'trending', 'product_id' => 'A', 'position' => 1], now()->subDays(6), product: 'A');
-    $old = attributeOrder($this, $this->commerceOrder($this->ana->id, ['A' => 1], 0));
+    onsiteStatsStoreEvent($this, 'recommendation.clicked', ['kind' => 'trending', 'product_id' => 'A', 'position' => 1], now()->subDays(6), product: 'A');
+    $old = onsiteStatsAttributeOrder($this, $this->commerceOrder($this->ana->id, ['A' => 1], 0));
     expect($old->attributed_reco_kind)->toBeNull();
 
     // Un invitado sin contacto: la pista `anonymous_id` del pedido basta.
-    storeEvent($this, 'recommendation.clicked', ['kind' => 'para_ti', 'product_id' => 'B', 'position' => 3], now()->subHour(), anon: 'anon-invitado', product: 'B');
-    $guest = attributeOrder($this, $this->commerceOrder(null, ['B' => 1], 0), 'anon-invitado');
+    onsiteStatsStoreEvent($this, 'recommendation.clicked', ['kind' => 'para_ti', 'product_id' => 'B', 'position' => 3], now()->subHour(), anon: 'anon-invitado', product: 'B');
+    $guest = onsiteStatsAttributeOrder($this, $this->commerceOrder(null, ['B' => 1], 0), 'anon-invitado');
     expect($guest->attributed_reco_kind)->toBe('para_ti');
 
     // Un banner que no es de este espacio de trabajo (el evento llega del navegador) no se guarda.
-    storeEvent($this, 'banner.clicked', ['banner_id' => 'bn_01JG2M7QABCDEFGHJKMNPQRSTV', 'placement' => 'top'], now()->subHour());
-    $forged = attributeOrder($this, $this->commerceOrder($this->ana->id, ['C' => 1], 0));
+    onsiteStatsStoreEvent($this, 'banner.clicked', ['banner_id' => 'bn_01JG2M7QABCDEFGHJKMNPQRSTV', 'placement' => 'top'], now()->subHour());
+    $forged = onsiteStatsAttributeOrder($this, $this->commerceOrder($this->ana->id, ['C' => 1], 0));
     expect($forged->attributed_banner_id)->toBeNull();
 });
 
 it('muestra vistas, clics, agregados al carrito y ventas por tipo y por día', function () {
     foreach (range(1, 4) as $i) {
-        storeEvent($this, 'recommendation.viewed', ['kind' => 'trending', 'product_ids' => ['A', 'B']], now()->subDays(1), anon: "v{$i}");
+        onsiteStatsStoreEvent($this, 'recommendation.viewed', ['kind' => 'trending', 'product_ids' => ['A', 'B']], now()->subDays(1), anon: "v{$i}");
     }
-    storeEvent($this, 'recommendation.viewed', ['kind' => 'bought_together', 'product_ids' => ['A']], now()->subDays(1), anon: 'v9');
-    storeEvent($this, 'recommendation.clicked', ['kind' => 'trending', 'product_id' => 'A', 'position' => 1], now()->subDays(1), anon: 'v1', product: 'A');
-    storeEvent($this, 'recommendation.clicked', ['kind' => 'trending', 'product_id' => 'B', 'position' => 2], now()->subDays(1), anon: 'v2', product: 'B');
+    onsiteStatsStoreEvent($this, 'recommendation.viewed', ['kind' => 'bought_together', 'product_ids' => ['A']], now()->subDays(1), anon: 'v9');
+    onsiteStatsStoreEvent($this, 'recommendation.clicked', ['kind' => 'trending', 'product_id' => 'A', 'position' => 1], now()->subDays(1), anon: 'v1', product: 'A');
+    onsiteStatsStoreEvent($this, 'recommendation.clicked', ['kind' => 'trending', 'product_id' => 'B', 'position' => 2], now()->subDays(1), anon: 'v2', product: 'B');
     // v1 agregó A (el mismo producto, después del clic): cuenta; v2 agregó C: no.
-    storeEvent($this, 'cart.item_added', ['product_id' => 'A', 'qty' => 1], now()->subDays(1)->addMinutes(2), anon: 'v1', product: 'A');
-    storeEvent($this, 'cart.item_added', ['product_id' => 'C', 'qty' => 1], now()->subDays(1)->addMinutes(2), anon: 'v2', product: 'C');
+    onsiteStatsStoreEvent($this, 'cart.item_added', ['product_id' => 'A', 'qty' => 1], now()->subDays(1)->addMinutes(2), anon: 'v1', product: 'A');
+    onsiteStatsStoreEvent($this, 'cart.item_added', ['product_id' => 'C', 'qty' => 1], now()->subDays(1)->addMinutes(2), anon: 'v2', product: 'C');
     // Fuera del periodo de 7 días.
-    storeEvent($this, 'recommendation.viewed', ['kind' => 'trending', 'product_ids' => ['A']], now()->subDays(20), anon: 'v20');
+    onsiteStatsStoreEvent($this, 'recommendation.viewed', ['kind' => 'trending', 'product_ids' => ['A']], now()->subDays(20), anon: 'v20');
     $order = $this->commerceOrder($this->ana->id, ['A' => 3], 1);
     DB::table('orders')->where('id', $order)->update(['attributed_reco_kind' => 'trending']);
 
@@ -142,11 +142,11 @@ it('muestra cada banner con sus vistas, clics, agregados y ventas; quien solo ve
     $bid = 'bn_'.$this->banner->id;
     $other = $this->commerceRun(fn () => OnsiteBanner::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Puntos', 'placement' => 'account',
         'audience' => 'points', 'min_points' => 100, 'text' => 'Tienes {{puntos}}', 'style' => 'vip']));
-    storeEvent($this, 'banner.viewed', ['banner_id' => $bid, 'placement' => 'top'], now()->subHours(5), anon: 'v1');
-    storeEvent($this, 'banner.viewed', ['banner_id' => $bid, 'placement' => 'top'], now()->subHours(5), anon: 'v2');
-    storeEvent($this, 'banner.clicked', ['banner_id' => $bid, 'placement' => 'top'], now()->subHours(4), anon: 'v1');
-    storeEvent($this, 'cart.item_added', ['product_id' => 'C', 'qty' => 1], now()->subHours(3), anon: 'v1', product: 'C');
-    storeEvent($this, 'cart.item_added', ['product_id' => 'B', 'qty' => 1], now()->subHours(3), anon: 'v1', product: 'B');
+    onsiteStatsStoreEvent($this, 'banner.viewed', ['banner_id' => $bid, 'placement' => 'top'], now()->subHours(5), anon: 'v1');
+    onsiteStatsStoreEvent($this, 'banner.viewed', ['banner_id' => $bid, 'placement' => 'top'], now()->subHours(5), anon: 'v2');
+    onsiteStatsStoreEvent($this, 'banner.clicked', ['banner_id' => $bid, 'placement' => 'top'], now()->subHours(4), anon: 'v1');
+    onsiteStatsStoreEvent($this, 'cart.item_added', ['product_id' => 'C', 'qty' => 1], now()->subHours(3), anon: 'v1', product: 'C');
+    onsiteStatsStoreEvent($this, 'cart.item_added', ['product_id' => 'B', 'qty' => 1], now()->subHours(3), anon: 'v1', product: 'B');
     $order = $this->commerceOrder($this->ana->id, ['C' => 1], 0);
     DB::table('orders')->where('id', $order)->update(['attributed_banner_id' => $this->banner->id]);
 
