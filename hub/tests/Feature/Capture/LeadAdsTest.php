@@ -101,6 +101,17 @@ function captureFakeLead(string $leadgenId, array $boxes = [['checkbox_key' => '
     ])]);
 }
 
+it('sin la app de Meta de la plataforma, el dueño lee a quién pedírselo y solo el administrador ve la ruta del ajuste', function () {
+    config(['igr-connections.meta.app_id' => '']);
+    $state = $this->actingAs($this->owner)->getJson("{$this->api}/capture/lead-ads")->assertOk();
+    expect($state->json('meta.status'))->toBe('not_configured')
+        ->and($state->json('meta.message'))->toContain('Pídele a quien te dio acceso')->not->toContain('Plataforma → Ajustes');
+
+    $this->owner->forceFill(['is_platform_admin' => true])->save();
+    $state = $this->actingAs($this->owner->fresh())->getJson("{$this->api}/capture/lead-ads")->assertOk();
+    expect($state->json('meta.message'))->toContain('Plataforma → Ajustes → Meta');
+});
+
 it('sin conexión o sin permisos el estado lo dice en palabras y no deja conectar la página', function () {
     $state = $this->actingAs($this->owner)->getJson("{$this->api}/capture/lead-ads")->assertOk();
     expect($state->json('meta.status'))->toBe('not_connected')->and($state->json('meta.message'))->toContain('Conecta Meta en Conexiones')

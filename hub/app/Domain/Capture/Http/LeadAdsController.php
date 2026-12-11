@@ -292,7 +292,7 @@ final class LeadAdsController
         $sources = LeadAdSource::query()->where('platform', LeadAdSource::META)->where('status', '!=', 'disabled')->orderBy('created_at')->get();
         $missing = $connection !== null ? MetaLeadAds::missingScopes($connection) : [];
         [$status, $message] = match (true) {
-            (new MetaProvider)->missing() !== [] => ['not_configured', __('Esta instalación todavía no tiene la app de Meta configurada. Quien administra la plataforma debe completarla en Plataforma → Ajustes → Meta.')],
+            (new MetaProvider)->missing() !== [] => ['not_configured', self::notConfiguredMessage()],
             $connection === null => ['not_connected', __('Conecta Meta en Conexiones para recibir aquí los clientes potenciales de tus anuncios de Facebook e Instagram.')],
             ! $connection->isActive() => ['reconnect', __('La conexión con Meta se cerró o venció. Vuelve a conectarla en Conexiones.')],
             $missing !== [] => ['missing_permissions', self::missingMessage($missing)],
@@ -308,6 +308,21 @@ final class LeadAdsController
             'missing_permissions' => $missing,
             'pages' => $sources->map(fn (LeadAdSource $s) => self::source($s))->values()->all(),
         ];
+    }
+
+    /**
+     * Sin la app de Meta de la plataforma (0.33.0, revisión de módulos K15): al dueño del negocio no se lo manda a
+     * «Plataforma → Ajustes → Meta», que no ve; se le dice qué pasa y a quién pedírselo. Solo el administrador de la
+     * plataforma recibe la ruta del ajuste.
+     */
+    private static function notConfiguredMessage(): string
+    {
+        $user = request()->user();
+        if ($user !== null && (bool) ($user->getAttributes()['is_platform_admin'] ?? false)) {
+            return __('Esta instalación todavía no tiene la app de Meta configurada. Complétala en Plataforma → Ajustes → Meta y aquí podrás conectar la página de tus anuncios.');
+        }
+
+        return __('Recibir aquí los clientes potenciales de tus anuncios de Facebook e Instagram todavía no está disponible en tu cuenta. Pídele a quien te dio acceso a la plataforma (tu agencia o el soporte) que lo active; mientras tanto, los ves en el Centro de anuncios de Meta.');
     }
 
     /** @return array<string, mixed> */
