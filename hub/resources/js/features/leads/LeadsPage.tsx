@@ -1,11 +1,15 @@
-import { ListTodo, Plus } from 'lucide-react';
-import { Suspense, lazy, useState } from 'react';
+import { ListTodo, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/misc';
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { useLeadSettings, useTeam } from './api';
 import { Board } from './Board';
@@ -13,6 +17,7 @@ import { ChatLeadReviewNotice } from './ChatLeadReview';
 import { KpisTab } from './KpisTab';
 import { LeadDrawer } from './LeadDrawer';
 import { LeadList } from './LeadList';
+import { activeLeadFilters, leadSearchTerm } from './logic';
 import { QualificationTab } from './QualificationTab';
 import { SettingsTab } from './SettingsTab';
 import type { LeadFilters, Temperature } from './types';
@@ -27,7 +32,8 @@ export const CHANNELS = ['paid_google', 'paid_meta', 'paid_tiktok', 'ctwa', 'org
 
 /**
  * Leads (modulos.md M18): tablero por etapas, lista, indicadores y ajustes. `?lead=` abre el detalle. Arriba del tablero
- * y de la lista, lo que salió de los chats y conviene revisar (lote 0.4.2).
+ * y de la lista, lo que salió de los chats y conviene revisar (lote 0.4.2). Desde la 0.33.0 (K14) se busca por nombre,
+ * teléfono o correo (`?q=`) y en el celular los filtros van en una hoja.
  */
 export function LeadsPage() {
     const { t } = useTranslation();
@@ -51,6 +57,7 @@ export function LeadsPage() {
         temperature: (params.get('temperature') ?? '') as Temperature | '',
         source: params.get('source') ?? '',
         service: params.get('service') ?? '',
+        q: params.get('q') ?? '',
     };
 
     return (
@@ -92,6 +99,7 @@ export function LeadsPage() {
                 <TabsContent value="tablero" className="igr:mt-3">
                     <Board
                         filters={filters}
+                        onNew={() => setNewLead(true)}
                         onOpen={(id) => set('lead', id)}
                         onSeeAll={(stage) => {
                             const p = new URLSearchParams(params);
@@ -137,80 +145,199 @@ export function LeadsPage() {
 function FilterBar({ filters, onChange, compact }: { filters: LeadFilters; onChange: (key: string, value: string | null) => void; compact: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const seeAll = useCan('viewAllContacts');
-    const team = useTeam(workspace.id);
+    const phone = useMedia(PHONE_QUERY);
+    const [sheet, setSheet] = useState(false);
     const settings = useLeadSettings(workspace.id);
     const pipelines = settings.data?.pipelines ?? [];
-    const label = 'igr:sr-only';
-    if (compact && pipelines.length <= 1) return null;
+    if (compact) {
+        if (pipelines.length <= 1) return null;
+        return (
+            <div className="igr:mt-4" role="search" aria-label={t('leads.filters.label')}>
+                <PipelineField filters={filters} onChange={onChange} pipelines={pipelines} />
+            </div>
+        );
+    }
+    const count = activeLeadFilters(filters);
 
     return (
-        <div className="igr:mt-4 igr:grid igr:grid-cols-2 igr:gap-2 igr:sm:flex igr:sm:flex-wrap igr:sm:items-center" role="search" aria-label={t('leads.filters.label')}>
-            {pipelines.length > 1 ? (
-                <label>
-                    <span className={label}>{t('leads.filters.pipeline')}</span>
-                    <Select className="igr:h-8 igr:w-full igr:sm:w-52" value={filters.pipeline ?? ''} onChange={(e) => onChange('pipeline', e.target.value)}>
-                        {pipelines.map((p) => (
-                            <option key={p.id} value={p.is_default ? '' : p.id}>
-                                {p.name}
-                            </option>
-                        ))}
-                    </Select>
-                </label>
-            ) : null}
-            {compact ? null : (
+        <div className="igr:mt-4 igr:flex igr:flex-wrap igr:items-center igr:gap-2" role="search" aria-label={t('leads.filters.label')}>
+            <LeadSearch value={filters.q ?? ''} onSearch={(q) => onChange('q', q)} />
+            {phone ? (
                 <>
-                    {seeAll ? (
-                        <label>
-                            <span className={label}>{t('leads.filters.owner')}</span>
-                            <Select className="igr:h-8 igr:w-full igr:sm:w-52" value={filters.owner ?? ''} onChange={(e) => onChange('owner', e.target.value)}>
-                                <option value="">{t('leads.filters.anyOwner')}</option>
-                                <option value="me">{t('leads.filters.mine')}</option>
-                                <option value="none">{t('leads.filters.unassigned')}</option>
-                                {(team.data?.data ?? []).map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.name}
-                                    </option>
-                                ))}
-                            </Select>
-                        </label>
-                    ) : null}
-                    <label>
-                        <span className={label}>{t('leads.filters.temperature')}</span>
-                        <Select className="igr:h-8 igr:w-full igr:sm:w-52" value={filters.temperature ?? ''} onChange={(e) => onChange('temperature', e.target.value)}>
-                            <option value="">{t('leads.filters.anyTemperature')}</option>
-                            {(['hot', 'warm', 'cold'] as const).map((k) => (
-                                <option key={k} value={k}>
-                                    {t(`leads.temperature.${k}`)}
-                                </option>
-                            ))}
-                        </Select>
-                    </label>
-                    <label>
-                        <span className={label}>{t('leads.filters.source')}</span>
-                        <Select className="igr:h-8 igr:w-full igr:sm:w-52" value={filters.source ?? ''} onChange={(e) => onChange('source', e.target.value)}>
-                            <option value="">{t('leads.filters.anySource')}</option>
-                            {CHANNELS.map((c) => (
-                                <option key={c} value={c}>
-                                    {t(`leads.channels.${c}`)}
-                                </option>
-                            ))}
-                        </Select>
-                    </label>
-                    <label>
-                        <span className={label}>{t('leads.filters.service')}</span>
-                        <Input
-                            className="igr:h-8 igr:w-full igr:sm:w-52"
-                            placeholder={t('leads.filters.servicePlaceholder')}
-                            defaultValue={filters.service ?? ''}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') onChange('service', e.currentTarget.value.trim());
-                            }}
-                            onBlur={(e) => onChange('service', e.currentTarget.value.trim())}
-                        />
-                    </label>
+                    <Button variant="outline" onClick={() => setSheet(true)} aria-haspopup="dialog">
+                        <SlidersHorizontal aria-hidden />
+                        {t('leads.filters.open')}
+                        {count > 0 ? (
+                            <Badge variant="brand" className="igr:tabular-nums">
+                                {count}
+                            </Badge>
+                        ) : null}
+                    </Button>
+                    <Sheet open={sheet} onOpenChange={setSheet}>
+                        <SheetContent side="bottom">
+                            <SheetHeader>
+                                <SheetTitle>{t('leads.filters.title')}</SheetTitle>
+                                <SheetDescription>{t('leads.filters.help')}</SheetDescription>
+                            </SheetHeader>
+                            <SheetBody className="igr:space-y-3">
+                                {pipelines.length > 1 ? <PipelineField filters={filters} onChange={onChange} pipelines={pipelines} stacked /> : null}
+                                <FilterFields filters={filters} onChange={onChange} stacked />
+                            </SheetBody>
+                            <SheetFooter>
+                                {count > 0 ? (
+                                    <Button
+                                        variant="ghost"
+                                        onClick={() => {
+                                            for (const key of ['pipeline', 'owner', 'temperature', 'source', 'service']) onChange(key, null);
+                                        }}
+                                    >
+                                        {t('leads.filters.clear')}
+                                    </Button>
+                                ) : null}
+                                <Button onClick={() => setSheet(false)}>{t('leads.filters.done')}</Button>
+                            </SheetFooter>
+                        </SheetContent>
+                    </Sheet>
+                </>
+            ) : (
+                <>
+                    {pipelines.length > 1 ? <PipelineField filters={filters} onChange={onChange} pipelines={pipelines} /> : null}
+                    <FilterFields filters={filters} onChange={onChange} />
                 </>
             )}
         </div>
+    );
+}
+
+/**
+ * Buscar por nombre, teléfono o correo (K14): busca mientras se escribe (300 ms después de la última tecla, desde 2
+ * letras). El hub usa el índice ciego de los contactos: el comienzo de las palabras del nombre, el teléfono completo o el
+ * correo exacto.
+ */
+function LeadSearch({ value, onSearch }: { value: string; onSearch: (q: string) => void }) {
+    const { t } = useTranslation();
+    const [text, setText] = useState(value);
+    const timer = useRef<number | undefined>(undefined);
+    useEffect(() => () => window.clearTimeout(timer.current), []);
+    return (
+        <div className="igr:relative igr:min-w-0 igr:flex-1 igr:basis-56 igr:sm:max-w-xs">
+            <Search className="igr:pointer-events-none igr:absolute igr:top-2 igr:left-2.5 igr:size-4 igr:text-muted-foreground" aria-hidden />
+            <Input
+                type="search"
+                className="igr:h-8 igr:pl-8"
+                placeholder={t('leads.search.placeholder')}
+                aria-label={t('leads.search.label')}
+                title={t('leads.search.help')}
+                value={text}
+                onChange={(e) => {
+                    const next = e.target.value;
+                    setText(next);
+                    window.clearTimeout(timer.current);
+                    timer.current = window.setTimeout(() => {
+                        const term = leadSearchTerm(next);
+                        if (term !== null && term !== value) onSearch(term);
+                    }, 300);
+                }}
+            />
+        </div>
+    );
+}
+
+function PipelineField({
+    filters,
+    onChange,
+    pipelines,
+    stacked = false,
+}: {
+    filters: LeadFilters;
+    onChange: (key: string, value: string | null) => void;
+    pipelines: { id: string; name: string; is_default: boolean }[];
+    stacked?: boolean;
+}) {
+    const { t } = useTranslation();
+    return (
+        <label className={stacked ? 'igr:block igr:space-y-1' : undefined}>
+            <span className={stacked ? 'igr:text-support igr:font-medium' : 'igr:sr-only'}>{t('leads.filters.pipeline')}</span>
+            <Select className={stacked ? 'igr:w-full' : 'igr:h-8 igr:w-full igr:sm:w-52'} value={filters.pipeline ?? ''} onChange={(e) => onChange('pipeline', e.target.value)}>
+                {pipelines.map((p) => (
+                    <option key={p.id} value={p.is_default ? '' : p.id}>
+                        {p.name}
+                    </option>
+                ))}
+            </Select>
+        </label>
+    );
+}
+
+/** Un filtro con su etiqueta: a la vista en la hoja del celular, solo para el lector de pantalla en la fila. */
+function FilterField({ id, label, stacked, children }: { id: string; label: string; stacked: boolean; children: ReactNode }) {
+    return (
+        <div className={stacked ? 'igr:space-y-1' : undefined}>
+            <Label htmlFor={id} className={stacked ? undefined : 'igr:sr-only'}>
+                {label}
+            </Label>
+            {children}
+        </div>
+    );
+}
+
+/** Vendedor, temperatura, fuente y servicio: en fila en el escritorio y uno debajo del otro en la hoja del celular. */
+function FilterFields({ filters, onChange, stacked = false }: { filters: LeadFilters; onChange: (key: string, value: string | null) => void; stacked?: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const seeAll = useCan('viewAllContacts');
+    const team = useTeam(workspace.id);
+    const field = stacked ? 'igr:w-full' : 'igr:h-8 igr:w-full igr:sm:w-52';
+    const prefix = stacked ? 'lead-sheet' : 'lead-filter';
+
+    return (
+        <>
+            {seeAll ? (
+                <FilterField stacked={stacked} id={`${prefix}-owner`} label={t('leads.filters.owner')}>
+                    <Select id={`${prefix}-owner`} className={field} value={filters.owner ?? ''} onChange={(e) => onChange('owner', e.target.value)}>
+                        <option value="">{t('leads.filters.anyOwner')}</option>
+                        <option value="me">{t('leads.filters.mine')}</option>
+                        <option value="none">{t('leads.filters.unassigned')}</option>
+                        {(team.data?.data ?? []).map((m) => (
+                            <option key={m.id} value={m.id}>
+                                {m.name}
+                            </option>
+                        ))}
+                    </Select>
+                </FilterField>
+            ) : null}
+            <FilterField stacked={stacked} id={`${prefix}-temperature`} label={t('leads.filters.temperature')}>
+                <Select id={`${prefix}-temperature`} className={field} value={filters.temperature ?? ''} onChange={(e) => onChange('temperature', e.target.value)}>
+                    <option value="">{t('leads.filters.anyTemperature')}</option>
+                    {(['hot', 'warm', 'cold'] as const).map((k) => (
+                        <option key={k} value={k}>
+                            {t(`leads.temperature.${k}`)}
+                        </option>
+                    ))}
+                </Select>
+            </FilterField>
+            <FilterField stacked={stacked} id={`${prefix}-source`} label={t('leads.filters.source')}>
+                <Select id={`${prefix}-source`} className={field} value={filters.source ?? ''} onChange={(e) => onChange('source', e.target.value)}>
+                    <option value="">{t('leads.filters.anySource')}</option>
+                    {CHANNELS.map((c) => (
+                        <option key={c} value={c}>
+                            {t(`leads.channels.${c}`)}
+                        </option>
+                    ))}
+                </Select>
+            </FilterField>
+            <FilterField stacked={stacked} id={`${prefix}-service`} label={t('leads.filters.service')}>
+                <Input
+                    id={`${prefix}-service`}
+                    className={field}
+                    placeholder={t('leads.filters.servicePlaceholder')}
+                    defaultValue={filters.service ?? ''}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') onChange('service', e.currentTarget.value.trim());
+                    }}
+                    onBlur={(e) => onChange('service', e.currentTarget.value.trim())}
+                />
+            </FilterField>
+        </>
     );
 }

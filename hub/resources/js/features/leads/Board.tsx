@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CircleCheck, CircleX } from 'lucide-react';
+import { ArrowRight, CircleCheck, CircleX, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -25,7 +25,18 @@ import type { BoardColumn, BoardResponse, LeadFilters, LeadRow, Stage } from './
  * arrastra, Ganado y Perdido aparecen abajo como zonas para soltar (0.33.0, K9): con muchas etapas sus columnas quedan
  * fuera de la pantalla.
  */
-export function Board({ filters, onOpen, onSeeAll }: { filters: LeadFilters; onOpen: (id: string) => void; onSeeAll: (stage: string) => void }) {
+export function Board({
+    filters,
+    onOpen,
+    onSeeAll,
+    onNew,
+}: {
+    filters: LeadFilters;
+    onOpen: (id: string) => void;
+    onSeeAll: (stage: string) => void;
+    /** «Nuevo lead» desde el tablero vacío (K14). */
+    onNew?: () => void;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const qc = useQueryClient();
@@ -128,14 +139,25 @@ export function Board({ filters, onOpen, onSeeAll }: { filters: LeadFilters; onO
             }}
         />
     ) : null;
+    const searched = (filters.q ?? '') !== '';
     const empty =
-        total === 0 ? (
+        total === 0 && searched ? (
+            <EmptyState illustration="search" size="compact" title={t('leads.search.emptyTitle', { q: filters.q })} description={t('leads.search.emptyHelp')} className="igr:mb-4" />
+        ) : total === 0 ? (
             <EmptyState
                 illustration="customers"
                 size="compact"
                 title={t('leads.board.emptyTitle')}
                 description={t('leads.board.emptyDescription')}
                 steps={[t('leads.board.emptyStep1'), t('leads.board.emptyStep2'), t('leads.board.emptyStep3')]}
+                action={
+                    onNew ? (
+                        <Button variant="outline" onClick={onNew} aria-haspopup="dialog">
+                            <Plus aria-hidden />
+                            {t('contacts.manual.lead.open')}
+                        </Button>
+                    ) : undefined
+                }
                 className="igr:mb-4"
             />
         ) : null;

@@ -59,7 +59,11 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
             ) : list.isPending ? (
                 <Skeleton className="igr:h-72" />
             ) : list.data.data.length === 0 ? (
-                <EmptyState illustration="search" size="compact" title={t('leads.list.emptyTitle')} description={t('leads.list.emptyDescription')} />
+                (filters.q ?? '') !== '' ? (
+                    <EmptyState illustration="search" size="compact" title={t('leads.search.emptyTitle', { q: filters.q })} description={t('leads.search.emptyHelp')} />
+                ) : (
+                    <EmptyState illustration="search" size="compact" title={t('leads.list.emptyTitle')} description={t('leads.list.emptyDescription')} />
+                )
             ) : (
                 <Card className="igr:overflow-x-auto">
                     <Table>

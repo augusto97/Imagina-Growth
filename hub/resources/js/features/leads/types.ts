@@ -165,6 +165,8 @@ export interface ListResponse {
 
 export interface LeadFilters {
     pipeline?: string;
+    /** Buscar por nombre, teléfono o correo (índice ciego en el hub, K14). */
+    q?: string;
     contact?: string;
     stage?: string;
     owner?: string;

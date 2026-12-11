@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Http;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Queries\ContactSearch;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
@@ -25,8 +26,9 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Leads (M18): tablero por etapas, lista con filtros, detalle, cambios de etapa,
- * vendedor, valor, próximo paso y notas. Quien no ve todos los contactos (rol
+ * Leads (M18): tablero por etapas, lista con filtros (y búsqueda por nombre, teléfono o
+ * correo con el índice ciego, `q`), detalle, cambios de etapa, vendedor, valor, próximo
+ * paso y notas. Quien no ve todos los contactos (rol
  * agente) solo ve y mueve los leads que tiene asignados y no los reasigna.
  */
 final class LeadController
@@ -224,6 +226,7 @@ final class LeadController
             'origin' => ['nullable', Rule::in(Lead::ORIGINS)],
             'status' => ['nullable', Rule::in(['open', 'won', 'lost', 'all'])],
             'contact' => ['nullable', 'string', 'max:40'],
+            'q' => ['nullable', 'string', 'max:120'],
         ]);
         $query = Lead::query()->where(fn (Builder $q) => $pipeline->is_default
             ? $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id')
@@ -246,6 +249,12 @@ final class LeadController
         }
         if (isset($f['contact']) && $f['contact'] !== '') {
             $query->where('contact_id', PrefixedId::decode(Contact::ID_PREFIX, $f['contact']) ?? '-');
+        }
+        // Buscar por nombre o teléfono (0.33.0, K14): con el índice ciego de los contactos, nunca en claro.
+        if (isset($f['q']) && trim($f['q']) !== '') {
+            $people = Contact::query()->select('id');
+            ContactSearch::apply($people, $this->current->get(), $f['q']);
+            $query->whereIn('contact_id', $people);
         }
         if (isset($f['source']) && $f['source'] !== '') {
             $query->where('source->channel', $f['source']);

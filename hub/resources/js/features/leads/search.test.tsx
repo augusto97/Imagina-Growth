@@ -1,0 +1,125 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Workspace } from '@/api/types';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { api } from '@/lib/api';
+import i18n from '@/lib/i18n';
+import { LeadsPage } from './LeadsPage';
+import { activeLeadFilters, filtersQuery, leadSearchTerm } from './logic';
+import type { BoardResponse, Stage } from './types';
+
+const workspace = {
+    id: 'ws_1',
+    name: 'Asesorías Ruiz',
+    slug: 'ruiz',
+    account_id: 'acc_1',
+    country: 'CO',
+    timezone: 'America/Bogota',
+    currency: 'COP',
+    locale: 'es-CO',
+    settings: {},
+    status: 'active',
+    role: 'owner',
+    abilities: ['viewWorkspace', 'useLeads', 'viewAllContacts', 'editContacts'],
+    requires_two_factor: false,
+} as unknown as Workspace;
+
+const me = {
+    user: { id: 'usr_1', name: 'Dueña', email: 'duena@ruiz.co', locale: 'es-CO', two_factor_enabled: true, two_factor_pending: false, is_platform_admin: false },
+    workspaces: [workspace],
+    require_two_factor: false,
+};
+
+function wrap(node: ReactNode) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    return (
+        <QueryClientProvider client={client}>
+            <MemoryRouter initialEntries={['/w/ws_1/leads']}>
+                <WorkspaceContext.Provider value={{ workspace, me }}>{node}</WorkspaceContext.Provider>
+            </MemoryRouter>
+        </QueryClientProvider>
+    );
+}
+
+const STAGES: Stage[] = [
+    { key: 'new', label: 'Nuevo', kind: 'open' },
+    { key: 'won', label: 'Ganado', kind: 'won' },
+    { key: 'lost', label: 'Perdido', kind: 'lost' },
+];
+const emptyBoard: BoardResponse = {
+    pipeline: { id: 'pl_1', name: 'Ventas', is_default: true, stages: STAGES },
+    currency: 'COP',
+    columns: STAGES.map((s) => ({ ...s, count: 0, value: '0.00', leads: [] })),
+};
+
+function mockApi() {
+    return vi.spyOn(api, 'get').mockImplementation((url: string) => {
+        if (url.includes('/leads/board')) return Promise.resolve(emptyBoard);
+        if (url.includes('/leads/settings')) return Promise.resolve({ pipelines: [] });
+        if (url.includes('/leads/review')) return Promise.resolve({ suggested: [], weak: [] });
+        return Promise.resolve({ data: [] });
+    });
+}
+
+beforeEach(async () => {
+    await i18n.changeLanguage('es-CO');
+});
+
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
+
+describe('buscar y filtrar leads (K14)', () => {
+    it('busca desde 2 letras, limpia con vacío y cuenta los filtros de la hoja', () => {
+        expect(leadSearchTerm('  ')).toBe('');
+        expect(leadSearchTerm('a')).toBeNull();
+        expect(leadSearchTerm('  ana   ruiz ')).toBe('ana ruiz');
+        expect(filtersQuery({ q: 'ana ruiz', owner: '' })).toBe('?q=ana%20ruiz');
+        expect(activeLeadFilters({ q: 'ana', owner: 'me', temperature: 'hot', source: '' })).toBe(2);
+    });
+
+    it('al escribir pide el tablero con la búsqueda y, sin resultados, lo dice', async () => {
+        const user = userEvent.setup();
+        const get = mockApi();
+        render(wrap(<LeadsPage />));
+
+        await user.type(await screen.findByRole('searchbox', { name: 'Buscar leads' }), 'ana');
+        await waitFor(() => expect(get).toHaveBeenCalledWith('/api/w/ws_1/leads/board?q=ana', expect.anything()));
+        expect(get).not.toHaveBeenCalledWith('/api/w/ws_1/leads/board?q=a', expect.anything());
+        expect(await screen.findByText('Nadie con «ana»')).toBeInTheDocument();
+    });
+
+    it('el tablero vacío ofrece «Nuevo lead»', async () => {
+        mockApi();
+        render(wrap(<LeadsPage />));
+        expect(await screen.findByText('Todavía no hay leads')).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: 'Nuevo lead' })).toHaveLength(2);
+    });
+
+    it('en el celular los filtros van en una hoja y el botón cuenta los puestos', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({
+            matches: query.includes('max-width: 767px'),
+            media: query,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+        }));
+        const user = userEvent.setup();
+        const get = mockApi();
+        render(wrap(<LeadsPage />));
+
+        const search = within(await screen.findByRole('search', { name: 'Filtros de leads' }));
+        expect(search.queryByRole('combobox', { name: 'Temperatura' })).toBeNull();
+        await user.click(search.getByRole('button', { name: 'Filtros' }));
+        const sheet = await screen.findByRole('dialog', { name: 'Filtrar leads' });
+        await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Temperatura' }), 'hot');
+        await waitFor(() => expect(get).toHaveBeenCalledWith('/api/w/ws_1/leads/board?temperature=hot', expect.anything()));
+        await user.click(within(sheet).getByRole('button', { name: 'Listo' }));
+        expect(await screen.findByRole('button', { name: /Filtros\s*1/ })).toBeInTheDocument();
+    });
+});
