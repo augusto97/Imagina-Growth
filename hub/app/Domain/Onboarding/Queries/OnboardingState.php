@@ -201,7 +201,7 @@ final class OnboardingState
                 if (in_array($definition->key, StrategyRegistry::ON_BY_DEFAULT, true) && $ctx->row($definition->key)?->status !== 'active') {
                     continue;
                 }
-                if (in_array($this->catalog->evaluate($definition, $ctx)['status'], ['active', 'attention'], true)) {
+                if (in_array($this->catalog->evaluate($definition, $ctx)['status'], StrategyCatalog::ON, true)) {
                     $out[] = $definition->key;
                 }
             }

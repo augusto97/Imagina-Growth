@@ -8,6 +8,7 @@ use App\Domain\Flows\Actions\ChangeFlowStatus;
 use App\Domain\Flows\Actions\CreateFlowFromLibrary;
 use App\Domain\Flows\Actions\PublishFlow;
 use App\Domain\Flows\Actions\SaveFlow;
+use App\Domain\Flows\Jobs\ActivateWaitingFlowsJob;
 use App\Domain\Flows\Library\FlowLibrary;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Support\InvalidFlow;
@@ -15,13 +16,19 @@ use App\Domain\Strategies\Support\Previews;
 use App\Domain\Strategies\Support\Requirement;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Strategies\Support\StrategyNotReady;
+use App\Domain\Templates\Library\InstallLibraryTemplate;
+use App\Domain\Templates\Library\TemplateLibrary;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Un flujo de la biblioteca (modulos.md M09). Activar usa lo mismo que «activar en 1 clic» de la biblioteca
  * (CreateFlowFromLibrary, PublishFlow, ChangeFlowStatus); si el flujo ya existe (en pausa o publicado), lo reanuda en
- * lugar de crear otro. Con WhatsApp conectado pero sin las plantillas aprobadas por Meta, y con correo, se crea solo
- * con correo: nunca sale un WhatsApp con una plantilla sin aprobar.
+ * lugar de crear otro. Nunca sale un WhatsApp con una plantilla sin aprobar.
+ *
+ * Los textos de WhatsApp que faltan salen de la biblioteca (0.28.0, revisión M1): al prender, con número oficial se
+ * envían a revisión de Meta y el flujo queda esperando (`waiting`) hasta que los aprueba, y entonces se activa solo;
+ * con un WhatsApp no oficial quedan listos al instante. Solo si un texto no tiene arreglo automático (Meta lo rechazó o
+ * no está en la biblioteca) y hay correo, se crea solo con correo, como antes.
  */
 final class FlowBlock implements StrategyBlock
 {
@@ -57,9 +64,9 @@ final class FlowBlock implements StrategyBlock
         };
         $out = [new Requirement($channel, $channel === 'channel' ? $ctx->hasChannel('whatsapp', 'email') : $ctx->hasChannel($channel), true, 'canales')];
         if ($uses['wa_keys'] !== [] && $ctx->hasChannel('whatsapp')) {
-            $missing = $this->missingTemplates($ctx);
-            $out[] = new Requirement('wa_templates', $missing === [], ! ($uses['email'] && $ctx->hasChannel('email')), 'canales/plantillas-whatsapp',
-                ['count' => count($missing), 'templates' => implode(', ', $missing)]);
+            $stuck = $this->stuckTemplates($ctx);
+            $out[] = new Requirement('wa_templates', $stuck === [], ! ($uses['email'] && $ctx->hasChannel('email')), 'canales/plantillas-whatsapp',
+                ['count' => count($stuck), 'templates' => implode(', ', array_map(fn (string $k) => self::templateName($k), $stuck))]);
         }
 
         return $out;
@@ -72,6 +79,10 @@ final class FlowBlock implements StrategyBlock
         $active = $flows->firstWhere('status', Flow::ACTIVE);
         if ($active !== null) {
             return BlockState::on('flujos/fl_'.$active->id, $this->problems($ctx, (string) $active->id), $refs);
+        }
+        $waiting = self::waitingFlow($flows);
+        if ($waiting !== null) {
+            return BlockState::waiting('flujos/fl_'.$waiting->id, ($waiting->waiting_reason ?? null) !== null ? ['template_rejected'] : [], $refs);
         }
         $paused = $flows->firstWhere('status', Flow::PAUSED);
         if ($paused !== null) {
@@ -89,6 +100,13 @@ final class FlowBlock implements StrategyBlock
         if ($active !== null) {
             return ['flows' => [(string) $active->id]];
         }
+        $waiting = self::waitingFlow($flows);
+        if ($waiting !== null) {
+            // Ya espera a Meta: se vuelve a revisar por si los textos se aprobaron mientras tanto.
+            ActivateWaitingFlowsJob::dispatchIfWaiting($ctx->id());
+
+            return ['flows' => [(string) $waiting->id]];
+        }
         $existing = $flows->firstWhere('status', Flow::PAUSED) ?? $flows->first();
         if ($existing !== null) {
             $flow = Flow::query()->findOrFail((string) $existing->id);
@@ -96,8 +114,20 @@ final class FlowBlock implements StrategyBlock
 
             return ['flows' => [$flow->id]];
         }
-        $result = app(CreateFlowFromLibrary::class)->handle($this->libraryKey, true, $userId, $this->useWhatsapp($ctx));
-        if (! $result['activated']) {
+        $whatsapp = $this->useWhatsapp($ctx);
+        if ($whatsapp) {
+            $failure = $this->prepareWhatsapp($ctx, $userId);
+            if ($failure !== null) {
+                // Meta no recibió los textos (conexión incompleta, rechazo al enviarlos): con correo sale solo por correo,
+                // como antes; sin correo no se crea nada y se dice por qué.
+                if (! ($this->uses()['email'] && $ctx->hasChannel('email'))) {
+                    throw new StrategyNotReady($failure, [], ['whatsapp' => [$failure]], 'canales/plantillas-whatsapp');
+                }
+                $whatsapp = false;
+            }
+        }
+        $result = app(CreateFlowFromLibrary::class)->handle($this->libraryKey, true, $userId, $whatsapp);
+        if (! $result['activated'] && ! $result['waiting']) {
             throw new StrategyNotReady(__('strategies.errors.flow_pending'), [], $result['issues'], 'flujos/'.$result['flow']->publicId());
         }
 
@@ -108,6 +138,11 @@ final class FlowBlock implements StrategyBlock
     {
         foreach ($ctx->flows($this->libraryKey)->where('status', Flow::ACTIVE) as $row) {
             app(ChangeFlowStatus::class)->handle(Flow::query()->findOrFail((string) $row->id), Flow::PAUSED);
+        }
+        // Pausar una que esperaba a Meta: ya no se activa sola cuando los textos queden aprobados.
+        $waiting = self::waitingFlow($ctx->flows($this->libraryKey));
+        if ($waiting !== null) {
+            Flow::query()->whereKey((string) $waiting->id)->update(['waiting_since' => null, 'waiting_reason' => null]);
         }
 
         return [];
@@ -144,10 +179,78 @@ final class FlowBlock implements StrategyBlock
         return true;
     }
 
-    /** ¿Se crea con los pasos de WhatsApp? Solo con el número conectado y todas sus plantillas aprobadas. */
+    /**
+     * ¿Se crea con los pasos de WhatsApp? Con el número conectado y todos sus textos aprobados o con arreglo automático
+     * desde la biblioteca (se envían a Meta al prender y el flujo espera su aprobación).
+     */
     public function useWhatsapp(StrategyContext $ctx): bool
     {
-        return $ctx->hasChannel('whatsapp') && $this->missingTemplates($ctx) === [];
+        return $ctx->hasChannel('whatsapp') && $this->stuckTemplates($ctx) === [];
+    }
+
+    /**
+     * Los textos de WhatsApp del flujo que no están aprobados y no tienen arreglo automático: Meta los rechazó, pausó o
+     * desactivó, no están en la biblioteca, o el número no puede crearlos solo (el oficial sin la conexión con Meta
+     * completa). Los que esperan la revisión de Meta no cuentan: el flujo espera y se activa solo.
+     *
+     * @return list<string>
+     */
+    public function stuckTemplates(StrategyContext $ctx): array
+    {
+        return array_values(array_filter($this->missingTemplates($ctx), function (string $key) use ($ctx): bool {
+            $entry = TemplateLibrary::entry($key);
+            $status = $ctx->waTemplates()[$key] ?? null;
+
+            return $entry === null || $entry['channel'] !== 'whatsapp' || in_array($status, self::BAD_TEMPLATE, true)
+                || (! in_array($status, ['PENDING', 'IN_APPEAL'], true) && ! $ctx->waTextsInstallable());
+        }));
+    }
+
+    /** El nombre legible de un texto de WhatsApp de la biblioteca («Carrito abandonado · recordatorio por WhatsApp»). */
+    public static function templateName(string $key): string
+    {
+        $entry = TemplateLibrary::entry($key);
+
+        return is_string($entry['name'] ?? null) ? $entry['name'] : $key;
+    }
+
+    /**
+     * Instala los textos de WhatsApp que faltan desde la biblioteca: con número oficial se envían a revisión de Meta y
+     * con uno no oficial quedan listos. Null si todos quedaron aprobados o en revisión; si no, el motivo en palabras.
+     */
+    private function prepareWhatsapp(StrategyContext $ctx, ?string $userId): ?string
+    {
+        foreach ($this->missingTemplates($ctx) as $key) {
+            try {
+                $result = app(InstallLibraryTemplate::class)->handle($ctx->workspace, $key, null, $userId);
+            } catch (\Throwable $e) {
+                report($e);
+
+                return __('strategies.waTemplates.failed', ['name' => self::templateName($key)]);
+            }
+            $wa = $result['whatsapp'] ?? null;
+            if (! is_array($wa) || ! in_array(strtoupper((string) ($wa['wa_status'] ?? '')), ['APPROVED', 'PENDING', 'IN_APPEAL'], true)) {
+                return is_array($wa) && is_string($wa['message'] ?? null) ? $wa['message'] : __('strategies.waTemplates.failed', ['name' => self::templateName($key)]);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * El flujo de la biblioteca que espera que Meta apruebe sus textos (borrador con `waiting_since`), si hay.
+     *
+     * @param  iterable<\stdClass>  $flows
+     */
+    private static function waitingFlow(iterable $flows): ?\stdClass
+    {
+        foreach ($flows as $flow) {
+            if ($flow->status === Flow::DRAFT && ($flow->waiting_since ?? null) !== null) {
+                return $flow;
+            }
+        }
+
+        return null;
     }
 
     /** @return list<string> plantillas de WhatsApp del flujo que Meta todavía no aprobó en esta cuenta */

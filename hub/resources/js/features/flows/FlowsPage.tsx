@@ -25,6 +25,7 @@ import { businessKind } from './business';
 import { triggerText } from './catalog';
 import { LibraryGallery } from './LibraryGallery';
 import type { FlowListMeta, FlowStatus, FlowSummary } from './types';
+import { WaitingForMetaBadge } from './WaitingForMeta';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const STATUS_ICON = { active: CirclePlay, paused: CirclePause, draft: FileEdit, archived: FileEdit } as const;
@@ -226,6 +227,7 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
                             {f.name}
                         </Link>
                         <StatusBadge status={f.status} />
+                        <WaitingForMetaBadge waiting={f.waiting} />
                     </div>
                     <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-support igr:text-muted-foreground">{sentence}</p>
                     {f.strategy ? (

@@ -136,9 +136,9 @@ export function usePendingSteps(ws: string, screen: PendingScreen, enabled = tru
 
 // ── Lógica pura ─────────────────────────────────────────────────────────────
 
-/** Prendida (funcionando o con un problema que revisar). */
+/** Prendida (funcionando, con un problema que revisar o esperando que Meta apruebe sus textos de WhatsApp). */
 export function isOn(status: StrategyStatus): boolean {
-    return status === 'active' || status === 'attention';
+    return status === 'active' || status === 'attention' || status === 'waiting';
 }
 
 /** Se puede activar desde el catálogo (los requisitos obligatorios los revisa el servidor y los devuelve si faltan). */

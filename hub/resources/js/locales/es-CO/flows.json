@@ -156,7 +156,10 @@
                 "noWhatsapp": "Sin WhatsApp conectado, el recorrido va solo por correo.",
                 "chosenTemplate": "Una plantilla de WhatsApp aprobada por Meta en tu cuenta: la eliges al personalizar."
             },
-            "moreAll": "Más automatizaciones"
+            "moreAll": "Más automatizaciones",
+            "waiting": "Esperando a Meta",
+            "waitingHint": "Meta está revisando sus mensajes de WhatsApp. Se activa sola cuando los apruebe.",
+            "rejected": "Meta rechazó un mensaje"
         },
         "builder": {
             "back": "Automatizaciones",

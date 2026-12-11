@@ -28,6 +28,8 @@ final class FlowPresenter
             'holdout_pct' => $flow->holdout_pct,
             'has_published' => $flow->current_version_id !== null,
             'activated_at' => $flow->activated_at?->toIso8601String(),
+            // Prendida desde una estrategia, espera que Meta apruebe sus textos de WhatsApp (0.28.0, revisión M1).
+            'waiting' => $flow->waiting_since !== null ? ['since' => $flow->waiting_since->toIso8601String(), 'reason' => $flow->waiting_reason] : null,
             'updated_at' => $flow->updated_at?->toIso8601String(),
             'stats' => $stats + ['entered' => 0, 'live' => 0, 'converted' => 0],
         ];

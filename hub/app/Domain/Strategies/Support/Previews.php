@@ -65,7 +65,7 @@ final class Previews
         return $out;
     }
 
-    /** @return array<string, mixed> el texto de la plantilla de WhatsApp enlazada (o cuál falta) */
+    /** @return array<string, mixed> el texto de la plantilla de WhatsApp enlazada, el de la biblioteca o cuál falta */
     public static function whatsapp(StrategyContext $ctx, string $key): array
     {
         $status = $ctx->waTemplates()[$key] ?? null;
@@ -79,8 +79,21 @@ final class Previews
             }
         }
 
+        // Sin plantilla enlazada: el texto de la biblioteca con los ejemplos del negocio (0.28.0, revisión M1), que es el
+        // que se envía a Meta al prender la estrategia.
+        $entry = TemplateLibrary::entry($key);
+        if ($entry !== null && $entry['channel'] === 'whatsapp') {
+            $industry = $ctx->workspace->getAttribute('industry');
+            $copy = TemplateLibrary::copy($entry, is_string($industry) ? $industry : null);
+            $library = self::render($ctx, (string) ($copy['text'] ?? ''), self::vars($ctx));
+            if ($library !== '' && ($text === null || str_contains($text, '{{'))) {
+                $text = $library;
+            }
+        }
+
         return [
             'channel' => 'whatsapp', 'template' => $key, 'template_status' => $status,
+            'name' => is_string($entry['name'] ?? null) ? $entry['name'] : null,
             'text' => $text ?? __('strategies.preview.wa_template_needed'),
         ];
     }

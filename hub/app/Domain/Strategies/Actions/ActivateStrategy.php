@@ -50,7 +50,7 @@ final class ActivateStrategy
                 $plans = $this->catalog->present($definition, $ctx, [], [])['plans'];
                 throw new PlanRequired($eval['missing_modules'], $plans);
             }
-            if (in_array($eval['status'], ['active', 'attention'], true)) {
+            if (in_array($eval['status'], StrategyCatalog::ON, true)) {
                 return ['activated' => false, 'skipped' => [], 'detail' => $this->catalog->detail($workspace, $definition->key) ?? []];
             }
             $blocking = array_values(array_filter($eval['requirements'], fn (Requirement $r) => $r->blocks()));

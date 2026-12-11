@@ -8,6 +8,8 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
+use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Strategies\Models\WorkspaceStrategy;
@@ -230,6 +232,35 @@ final class StrategyContext
         });
     }
 
+    /**
+     * ¿Los textos de WhatsApp de la biblioteca que faltan se crean solos al prender (0.28.0, revisión M1)? Con el número
+     * oficial, si su conexión con Meta está completa (se envían a revisión); sin número oficial, con un WhatsApp que no
+     * usa plantillas de Meta (Imagina Whats, Zender: quedan listos al instante). Misma elección de número que
+     * InstallLibraryTemplate.
+     */
+    public function waTextsInstallable(): bool
+    {
+        return $this->remember('wa_texts_installable', function (): bool {
+            $accounts = ChannelAccount::query()->where('workspace_id', $this->id())->where('channel', 'whatsapp')->where('status', 'active')
+                ->orderByDesc('is_default')->orderBy('created_at')->get();
+            $official = $accounts->firstWhere('provider', 'meta_cloud');
+            if ($official !== null) {
+                return $official->credential('waba_id') !== null && $official->credential('access_token') !== null;
+            }
+            foreach ($accounts as $account) {
+                try {
+                    if (! app(DriverRegistry::class)->capabilitiesOf($account)->templates) {
+                        return true;
+                    }
+                } catch (Throwable) {
+                    continue;
+                }
+            }
+
+            return false;
+        });
+    }
+
     public function waTemplateApproved(string $libraryKey): bool
     {
         return ($this->waTemplates()[$libraryKey] ?? null) === 'APPROVED';
@@ -241,7 +272,7 @@ final class StrategyContext
     public function libraryFlows(): Collection
     {
         return $this->remember('flows', fn () => DB::table('flows')->where('workspace_id', $this->id())->whereNotNull('template_key')
-            ->orderBy('created_at')->get(['id', 'status', 'template_key', 'current_version_id']));
+            ->orderBy('created_at')->get(['id', 'status', 'template_key', 'current_version_id', 'waiting_since', 'waiting_reason']));
     }
 
     /** @return Collection<int, \stdClass> los flujos vivos (no archivados) de esa clave */

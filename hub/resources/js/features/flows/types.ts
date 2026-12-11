@@ -91,6 +91,8 @@ export interface FlowSummary {
     holdout_pct: number;
     has_published: boolean;
     activated_at: string | null;
+    /** Espera que Meta apruebe sus textos de WhatsApp para activarse sola; `reason`, si Meta rechazó uno. */
+    waiting?: { since: string; reason: string | null } | null;
     updated_at: string | null;
     stats: FlowStats;
     /** Solo en la lista. */

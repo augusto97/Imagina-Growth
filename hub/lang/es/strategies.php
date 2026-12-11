@@ -505,9 +505,9 @@ return [
         'whatsapp' => ['label' => 'WhatsApp conectado', 'missing' => 'Conecta tu WhatsApp para activar esto.', 'action' => 'Conectar WhatsApp'],
         'inbox_channel' => ['label' => 'WhatsApp, Instagram o Messenger conectado', 'missing' => 'Conecta WhatsApp, Instagram o Messenger para recibir conversaciones.', 'action' => 'Conectar un canal'],
         'wa_templates' => [
-            'label' => 'Plantillas de WhatsApp aprobadas',
-            'missing' => 'Faltan plantillas de WhatsApp aprobadas por Meta (:templates).',
-            'optional' => 'Mientras Meta aprueba las plantillas de WhatsApp (:templates), los mensajes salen por correo.',
+            'label' => 'Textos de WhatsApp listos',
+            'missing' => 'Estos textos de WhatsApp no están listos: :templates. Meta los rechazó o tu número oficial no tiene completa la conexión con Meta.',
+            'optional' => 'Mientras estos textos de WhatsApp no estén listos (:templates), los mensajes salen por correo.',
             'action' => 'Ver plantillas',
         ],
         'ai' => ['label' => 'La IA disponible', 'missing' => 'La IA no está disponible en este momento. Pide al equipo de la plataforma que la active.', 'action' => 'Ver la IA'],
@@ -651,6 +651,11 @@ return [
         'need' => '¿Qué necesitas exactamente?',
         'when' => '¿Para cuándo lo necesitas?',
         'where' => '¿En qué ciudad o zona estás?',
+    ],
+
+    // Los textos de WhatsApp de la biblioteca al prender una estrategia (0.28.0, revisión M1).
+    'waTemplates' => [
+        'failed' => 'No se pudo enviar a Meta el texto «:name». Revisa la conexión de tu WhatsApp oficial e inténtalo de nuevo.',
     ],
 
     'errors' => [

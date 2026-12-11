@@ -32,6 +32,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $stats
  * @property string|null $created_by
  * @property CarbonInterface|null $activated_at
+ * @property CarbonInterface|null $waiting_since esperando que Meta apruebe sus textos de WhatsApp para activarse solo (0.28.0)
+ * @property string|null $waiting_reason por qué todavía no se activa, en palabras
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
  */
@@ -52,6 +54,7 @@ class Flow extends Model
     protected $fillable = [
         'workspace_id', 'name', 'description', 'status', 'trigger', 'current_version_id', 'template_key', 'goal',
         'reentry_policy', 'exclusions', 'holdout_pct', 'test_recipients', 'stats', 'created_by', 'activated_at',
+        'waiting_since', 'waiting_reason',
     ];
 
     protected function casts(): array
@@ -65,6 +68,7 @@ class Flow extends Model
             'stats' => 'array',
             'holdout_pct' => 'integer',
             'activated_at' => 'datetime',
+            'waiting_since' => 'datetime',
         ];
     }
 

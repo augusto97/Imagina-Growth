@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Templates\Library;
 
+use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaTemplate;
@@ -13,6 +14,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Throwable;
 
 /**
  * Instalar con un clic una plantilla de la biblioteca o de la galería (M08). Idempotente: la misma clave devuelve la
@@ -23,10 +25,19 @@ use RuntimeException;
  * con la de Meta (`wa_template_id`). Si en ese número ya existe una con ese nombre e idioma, se enlaza esa en lugar de
  * enviar otra. Los flujos la usan cuando Meta la aprueba (`TemplateRef::usableWhatsapp`). Un rechazo de Meta no borra
  * la plantilla: vuelve con el motivo para corregirla en el editor.
+ *
+ * Sin número oficial pero con un WhatsApp que no usa plantillas de Meta (Imagina Whats, Zender: 0.28.0, revisión M1),
+ * no hay revisión que esperar: la plantilla queda enlazada a una local de ese número, lista para enviar, y al enviar se
+ * compone como texto (`WaTemplateText::degrade`), igual que una aprobada por Meta en un número no oficial.
  */
 final class InstallLibraryTemplate
 {
-    public function __construct(private readonly MetaCloudDriver $meta, private readonly RecordAuditLog $audit, private readonly CurrentWorkspace $current) {}
+    public function __construct(
+        private readonly MetaCloudDriver $meta,
+        private readonly RecordAuditLog $audit,
+        private readonly CurrentWorkspace $current,
+        private readonly DriverRegistry $drivers,
+    ) {}
 
     /**
      * @return array{template: Template, created: bool, whatsapp: array{status: string, message?: string, wa_template_id?: string, wa_status?: string}|null}
@@ -61,15 +72,23 @@ final class InstallLibraryTemplate
         }
         $account ??= ChannelAccount::query()->where('channel', 'whatsapp')->where('provider', 'meta_cloud')->where('status', 'active')
             ->orderByDesc('is_default')->orderBy('created_at')->first();
-        if ($account === null) {
-            return ['status' => 'not_connected', 'message' => __('Conecta un número de WhatsApp oficial para enviarla a revisión de Meta.')];
-        }
         $compiled = WhatsAppLibrary::compile($entry, (string) $template->body_text);
         $language = WhatsAppLibrary::language($workspace->country);
+        if ($account === null) {
+            $plain = $accountId === null ? $this->withoutMetaTemplates() : null;
+            if ($plain !== null) {
+                return $this->local($workspace, $template, $plain, $compiled, $language);
+            }
+
+            return ['status' => 'not_connected', 'message' => __('Conecta un número de WhatsApp oficial para enviarla a revisión de Meta.')];
+        }
         $wa = WaTemplate::query()->where('channel_account_id', $account->id)->where('name', $compiled['name'])->where('language', $language)->first();
         if ($wa === null) {
             if (! $submit) {
                 return ['status' => 'ready_to_submit'];
+            }
+            if ($account->credential('waba_id') === null || $account->credential('access_token') === null) {
+                return ['status' => 'failed', 'message' => __('El número de WhatsApp oficial no tiene completa la conexión con Meta: vuelve a conectarlo para enviar la plantilla a revisión.')];
             }
             $wa = new WaTemplate([
                 'workspace_id' => $workspace->id, 'channel_account_id' => $account->id, 'name' => $compiled['name'], 'language' => $language,
@@ -86,5 +105,42 @@ final class InstallLibraryTemplate
         $template->forceFill(['wa_template_id' => $wa->id, 'variables' => $compiled['variables']])->save();
 
         return ['status' => $wa->wasRecentlyCreated ? 'submitted' : 'linked', 'wa_template_id' => $wa->publicId(), 'wa_status' => $wa->status];
+    }
+
+    /** Un número de WhatsApp activo que no usa plantillas de Meta (Imagina Whats, Zender), o null. */
+    private function withoutMetaTemplates(): ?ChannelAccount
+    {
+        $accounts = ChannelAccount::query()->where('channel', 'whatsapp')->where('status', 'active')->orderByDesc('is_default')->orderBy('created_at')->get();
+        foreach ($accounts as $account) {
+            try {
+                if (! $this->drivers->capabilitiesOf($account)->templates) {
+                    return $account;
+                }
+            } catch (Throwable) {
+                continue;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * La plantilla local de un número sin plantillas de Meta: lista para enviar sin revisión (sale como texto).
+     *
+     * @param  array{name: string, category: string, body: string, examples: list<string>, footer: string|null, buttons: list<array<string, mixed>>, variables: array{body: array<int, string>, buttons: array<int, string>}}  $compiled
+     * @return array{status: string, wa_template_id: string, wa_status: string}
+     */
+    private function local(Workspace $workspace, Template $template, ChannelAccount $account, array $compiled, string $language): array
+    {
+        $wa = WaTemplate::query()->firstOrNew(['channel_account_id' => $account->id, 'name' => $compiled['name'], 'language' => $language]);
+        $created = ! $wa->exists;
+        $wa->fill(['workspace_id' => $workspace->id, 'category' => $compiled['category'], 'status' => 'APPROVED',
+            'components' => WhatsAppLibrary::components($compiled), 'synced_at' => now()])->save();
+        $template->forceFill(['wa_template_id' => $wa->id, 'variables' => $compiled['variables']])->save();
+        if ($created) {
+            $this->audit->handle('wa_template.local', $wa, ['name' => $wa->name, 'category' => $wa->category, 'source' => 'library', 'provider' => $account->provider], $workspace->id);
+        }
+
+        return ['status' => 'linked', 'wa_template_id' => $wa->publicId(), 'wa_status' => $wa->status];
     }
 }

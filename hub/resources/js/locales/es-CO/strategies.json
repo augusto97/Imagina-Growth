@@ -48,6 +48,7 @@
             "available": "Lista para prender",
             "needs_setup": "Le falta algo",
             "active": "Prendida",
+            "waiting": "Esperando a Meta",
             "paused": "En pausa",
             "attention": "Revisar",
             "not_in_plan": "No está en tu plan",
@@ -92,7 +93,7 @@
         },
         "preview": {
             "whatsapp": "WhatsApp",
-            "waPending": "sale por correo mientras Meta aprueba la plantilla",
+            "waPending": "Meta lo está revisando: empieza a salir cuando lo apruebe",
             "email": "Correo",
             "ai": "Mensaje escrito por la IA",
             "widget": "Lo que ve la persona en tu web",
@@ -620,6 +621,12 @@
                 "from": "Desde tu anuncio",
                 "followUp": "Le escribimos en un minuto"
             }
+        },
+        "waTemplates": {
+            "waitingLine": "Meta está revisando sus mensajes de WhatsApp. Empieza sola cuando los apruebe.",
+            "waitingTitle": "Esperando que Meta apruebe los mensajes",
+            "waitingBody": "Enviamos a Meta los mensajes de WhatsApp de esta estrategia. Suele tardar de unos minutos a un día; cuando los apruebe, empieza sola. Si rechaza alguno, te avisamos aquí con el motivo.",
+            "successTitle": "«{{name}}» queda lista cuando Meta apruebe los mensajes"
         }
     }
 }

@@ -37,6 +37,12 @@ final class StrategyCatalog
 {
     public const STATUSES = ['available', 'needs_setup', 'active', 'paused', 'attention', 'not_in_plan', 'coming_soon'];
 
+    /**
+     * Los estados de una estrategia prendida: funcionando, con algo que revisar o esperando que Meta apruebe sus textos
+     * de WhatsApp para empezar sola (0.28.0).
+     */
+    public const ON = ['active', 'attention', 'waiting'];
+
     /** Cuántas van en «Recomendadas para ti». */
     public const FOR_YOU = 6;
 
@@ -73,6 +79,7 @@ final class StrategyCatalog
             $status = match (true) {
                 $missing !== [] => 'not_in_plan',
                 $state->isOn() => $state->problems !== [] ? 'attention' : 'active',
+                $state->status === BlockState::WAITING => $state->problems !== [] ? 'attention' : 'waiting',
                 $state->status === BlockState::PAUSED => 'paused',
                 $blocking !== [] => 'needs_setup',
                 default => 'available',

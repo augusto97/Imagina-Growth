@@ -85,8 +85,8 @@ final class LibraryAdapter
 
     /**
      * Las claves que se instalan solas desde la biblioteca de plantillas de M08 (correo y SMS). Las de WhatsApp
-     * también están en la biblioteca, pero necesitan la aprobación de Meta: se instalan desde la galería y el flujo
-     * las sigue pidiendo hasta que hay una aprobada.
+     * también están en la biblioteca, pero pasan por InstallLibraryTemplate (CreateFlowFromLibrary): con el número
+     * oficial necesitan la aprobación de Meta y el flujo las sigue pidiendo hasta que hay una aprobada.
      */
     public static function installable(string $key): bool
     {

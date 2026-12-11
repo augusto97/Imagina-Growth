@@ -12,7 +12,8 @@ export type BusinessType = 'store' | 'services' | 'both';
 export type Vertical = 'store' | 'professional' | 'health' | 'education' | 'real_estate' | 'hospitality' | 'automotive' | 'b2b' | 'other';
 
 /** `coming_soon`: declarada pero su flujo de la biblioteca todavía no existe (se activa sola al llegar). */
-export type StrategyStatus = 'available' | 'needs_setup' | 'active' | 'paused' | 'attention' | 'not_in_plan' | 'coming_soon';
+/** `waiting`: prendida, esperando que Meta apruebe sus textos de WhatsApp; se activa sola (0.28.0, revisión M1). */
+export type StrategyStatus = 'available' | 'needs_setup' | 'active' | 'waiting' | 'paused' | 'attention' | 'not_in_plan' | 'coming_soon';
 
 export type StrategyKey =
     | 'abandoned_cart'

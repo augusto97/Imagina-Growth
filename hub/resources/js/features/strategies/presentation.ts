@@ -125,6 +125,8 @@ export function statusBadge(status: StrategyStatus): BadgeTone {
             return 'success';
         case 'attention':
             return 'warning';
+        case 'waiting':
+            return 'info';
         case 'paused':
             return 'secondary';
         case 'available':
@@ -150,6 +152,7 @@ export function cardAction(strategy: Pick<StrategySummary, 'status'>): CardActio
         case 'attention':
             return 'review';
         case 'active':
+        case 'waiting':
             return 'view';
         case 'not_in_plan':
             return 'plan';
@@ -165,6 +168,7 @@ export function statusGroup(status: StrategyStatus): Exclude<StatusFilter, 'all'
     switch (status) {
         case 'active':
         case 'attention':
+        case 'waiting':
             return 'on';
         case 'available':
         case 'paused':
