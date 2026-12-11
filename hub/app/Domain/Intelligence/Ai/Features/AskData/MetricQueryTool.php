@@ -36,7 +36,7 @@ final class MetricQueryTool
 
     public function tool(): AiTool
     {
-        return new AiTool(self::NAME, 'Consulta las métricas del negocio (pedidos, ventas, tráfico) por rango de fechas, con dimensiones y filtros opcionales. Devuelve los totales, la comparación y las filas por dimensión.', self::schema(), fn (array $input): array => $this->run($input));
+        return new AiTool(self::NAME, 'Consulta las métricas del negocio (pedidos, ventas, tráfico, chats y lo vendido desde ellos, leads y citas) por rango de fechas, con dimensiones y filtros opcionales. Las de chats, leads y citas solo se parten por fecha y sin filtros. Devuelve los totales, la comparación y las filas por dimensión.', self::schema(), fn (array $input): array => $this->run($input));
     }
 
     /** @return array<string, mixed> */
@@ -112,6 +112,10 @@ final class MetricQueryTool
         if (count($dimensions) > 2) {
             throw new InvalidArgumentException('Máximo dos dimensiones.');
         }
+        $byDateOnly = array_values(array_filter($metrics, fn (string $m) => Catalog::byDateOnly($m)));
+        if ($byDateOnly !== [] && array_diff($dimensions, ['date']) !== []) {
+            throw new InvalidArgumentException('Las métricas de chats, leads y citas ('.implode(', ', $byDateOnly).') solo se parten por fecha: pide la dimensión date o ninguna.');
+        }
         $date = fn (mixed $v): string => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) === 1 ? $v
             : throw new InvalidArgumentException('Las fechas van en formato AAAA-MM-DD.');
         $str = fn (mixed $v): ?string => is_string($v) && trim($v) !== '' ? mb_substr(trim($v), 0, 120) : null;
@@ -124,9 +128,10 @@ final class MetricQueryTool
             'to' => $date($input['to'] ?? null),
             'compare' => in_array($input['compare'] ?? null, ['previous', 'year', 'none'], true) ? (string) $input['compare'] : 'previous',
             'granularity' => in_array($input['granularity'] ?? null, ['day', 'week', 'month'], true) ? (string) $input['granularity'] : 'auto',
-            'channel' => $str($input['channel'] ?? null),
-            'device' => in_array($device, ['mobile', 'tablet', 'desktop'], true) ? $device : null,
-            'city' => $str($input['city'] ?? null),
+            // Los filtros de los tableros no aplican a chats, leads y citas: se ignoran en lugar de fallar.
+            'channel' => $byDateOnly === [] ? $str($input['channel'] ?? null) : null,
+            'device' => $byDateOnly === [] && in_array($device, ['mobile', 'tablet', 'desktop'], true) ? $device : null,
+            'city' => $byDateOnly === [] ? $str($input['city'] ?? null) : null,
             'limit' => max(1, min(100, (int) ($input['limit'] ?? 50))),
         ];
     }

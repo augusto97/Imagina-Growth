@@ -26,6 +26,8 @@ function has(path: string): boolean {
 const CATALOG_METRICS = [
     'revenue', 'orders', 'aov', 'new_customers', 'returning_customers', 'cod_pending_orders', 'cod_pending_revenue', 'refunded', 'discount',
     'net_revenue', 'sessions', 'users', 'product_views', 'add_to_carts', 'checkouts', 'purchase_sessions', 'conversion_rate', 'revenue_per_visitor',
+    'chats', 'chat_sales', 'chat_orders', 'ai_chat_sales', 'team_chat_sales', 'leads_new', 'leads_won', 'leads_won_value',
+    'appointments_booked', 'appointments_completed', 'appointments_no_show',
 ];
 
 describe('Analítica: textos de las claves dinámicas', () => {

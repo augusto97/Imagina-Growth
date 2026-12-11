@@ -33,6 +33,13 @@ final class MetricQuery
         if (count($dimensions) > 2) {
             throw new InvalidArgumentException('Máximo dos dimensiones.');
         }
+        $byDate = array_values(array_filter($metrics, fn (string $m) => Catalog::byDateOnly($m)));
+        if ($byDate !== [] && array_diff($dimensions, ['date']) !== []) {
+            throw new InvalidArgumentException('Las métricas de chats, leads y citas ('.implode(', ', $byDate).') solo se parten por fecha.');
+        }
+        if ($byDate !== [] && ! $filters->isEmpty()) {
+            throw new InvalidArgumentException('Las métricas de chats, leads y citas ('.implode(', ', $byDate).') no se filtran por sitio, canal, dispositivo ni ciudad.');
+        }
     }
 
     public function cacheKey(): string

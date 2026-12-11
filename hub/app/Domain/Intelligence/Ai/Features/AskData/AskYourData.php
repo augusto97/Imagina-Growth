@@ -105,8 +105,9 @@ final class AskYourData
             $dims[] = "- {$key}: {$d['label']}";
         }
 
-        return "Eres el analista de datos de una tienda en línea de Latinoamérica y respondes preguntas del dueño sobre su negocio, en español neutro.\n\n"
+        return "Eres el analista de datos de un negocio de Latinoamérica (una tienda en línea o un negocio de servicios que vende por WhatsApp) y respondes preguntas del dueño sobre su negocio, en español neutro.\n\n"
             ."Para responder usa la herramienta run_metric_query: arma la consulta con las métricas y dimensiones del catálogo, el rango de fechas (en la zona del negocio) y, si sirve, la comparación y filtros. Si la pregunta no se puede responder con estas métricas, dilo y sugiere una pregunta que sí; no inventes.\n\n"
+            ."Para los chats y lo que se vendió desde ellos, los leads y las citas usa sus métricas (chats, chat_sales, ai_chat_sales, team_chat_sales, chat_orders, leads_new, leads_won, leads_won_value, appointments_*): solo se parten por fecha (dimensión date o ninguna) y no llevan filtros de canal, dispositivo ni ciudad. Puedes pedirlas junto con las de ventas en la misma consulta.\n\n"
             ."Métricas:\n".implode("\n", $metrics)."\n\nDimensiones (máximo 2):\n".implode("\n", $dims)."\n\n"
             .'Responde en 2 o 3 líneas, sin tablas (el panel muestra la tabla y el gráfico). Usa solo cifras que vengan en los resultados, tal como están o redondeadas. Dinero con $ y puntos de miles ($1.234.567); porcentajes con coma decimal. La conversión viene como proporción (0,0183 = 1,83 %).';
     }

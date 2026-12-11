@@ -12,6 +12,7 @@ use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -97,10 +98,18 @@ final class ChatResults
     /** Los chats con al menos un mensaje del cliente en el periodo (sin el historial importado de la app de WhatsApp). */
     private static function chats(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): int
     {
+        return self::customerMessages($workspace, $from, $to)->distinct()->count('conversation_id');
+    }
+
+    /**
+     * **Los** mensajes del cliente que hacen un chat del periodo (entrantes con conversación, sin el historial ni los ecos
+     * de la app de WhatsApp): la base de `chats` aquí y de la métrica `chats` de «Pregúntale a tus datos» (0.29.0, R8).
+     */
+    public static function customerMessages(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): Builder
+    {
         return DB::table('messages')->where('workspace_id', $workspace->id)->where('direction', 'in')->whereNotNull('conversation_id')
             ->where(fn ($q) => $q->whereNull('source_type')->orWhereNotIn('source_type', BusinessAppMessages::SOURCES))
-            ->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc())
-            ->distinct()->count('conversation_id');
+            ->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc());
     }
 
     private static function round(string $amount): float

@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
  * Ejecuta una MetricQuery (hub/CLAUDE.md §10):
  * - métricas de ventas desde `orders` en MariaDB (pedido válido = mismo dato que WooCommerce);
  * - tráfico desde `kpi_daily` cuando alcanza (fecha, canal, dispositivo) y si no desde `sessions`;
+ * - chats, leads y citas con `ActivityMetrics` (solo por fecha; las cifras del Inicio y los informes);
  * - siempre filtrado por el espacio de trabajo; caché de 5 minutos que se
  *   invalida sola cuando llega un evento nuevo (la clave lleva el último evento recibido).
  */
@@ -105,6 +106,14 @@ final class MetricQueryRunner
         }
         if ($trafficMetrics !== []) {
             foreach ($this->trafficRows($workspace, $q, $period, array_values(array_unique($trafficMetrics))) as $row) {
+                $k = $this->rowKey($row, $q->dimensions);
+                $byKey[$k] = ($byKey[$k] ?? []) + $row;
+            }
+        }
+        // Chats, leads y citas (0.29.0, R8): solo por fecha, ya validado en MetricQuery.
+        $activity = array_values(array_filter($q->metrics, fn ($m) => Catalog::byDateOnly($m)));
+        if ($activity !== []) {
+            foreach ((new ActivityMetrics)->rows($workspace, $q, $period, $activity) as $row) {
                 $k = $this->rowKey($row, $q->dimensions);
                 $byKey[$k] = ($byKey[$k] ?? []) + $row;
             }

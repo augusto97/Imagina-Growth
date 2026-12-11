@@ -149,7 +149,18 @@
             "checkouts": "Checkouts",
             "purchase_sessions": "Sesiones con compra",
             "conversion_rate": "Conversión",
-            "revenue_per_visitor": "Venta por visitante"
+            "revenue_per_visitor": "Venta por visitante",
+            "chats": "Chats",
+            "chat_sales": "Ventas desde los chats",
+            "chat_orders": "Ventas cerradas en chats",
+            "ai_chat_sales": "Vendido por la IA",
+            "team_chat_sales": "Vendido por el equipo en el chat",
+            "leads_new": "Leads nuevos",
+            "leads_won": "Leads ganados",
+            "leads_won_value": "Valor de los ganados",
+            "appointments_booked": "Citas agendadas",
+            "appointments_completed": "Citas cumplidas",
+            "appointments_no_show": "Citas sin asistencia"
         },
         "col": {
             "period": "Periodo",
