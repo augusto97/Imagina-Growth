@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Reviews\Http\Public\OpenReviewController;
 use App\Domain\Reviews\Http\Public\PublicReviewsController;
 use App\Domain\Reviews\Http\Public\ReviewFormController;
 use App\Domain\Reviews\Http\Public\ReviewMediaController;
@@ -10,7 +11,8 @@ use Illuminate\Support\Facades\Route;
  * M15: reseñas publicadas para los widgets (api-connector.md §8.3), el formulario
  * de reseña de 1 toque (/r/{token}), la encuesta NPS o CSAT (/r/nps/{token}) y
  * los medios de las reseñas (/r/m/…). Sin sesión ni CSRF: los protege el token
- * firmado o son públicos.
+ * firmado o son públicos. «Escribir reseña» (/r/escribir/{clave}, 0.34.0, W10) es
+ * público: lo protegen la trampa, la marca de tiempo, el límite por IP y la cola.
  */
 
 Route::get('p/{publicKey}/reviews', [PublicReviewsController::class, 'index'])->middleware('throttle:240,1');
@@ -26,3 +28,7 @@ Route::get('r/{token}', [ReviewFormController::class, 'show'])->middleware('thro
 Route::post('r/{token}', [ReviewFormController::class, 'store'])->middleware('throttle:20,1')->where('token', '[A-Za-z0-9_\-]+\.[a-f0-9]{32}');
 Route::get('r/{token}/gracias', [ReviewFormController::class, 'thanks'])->middleware('throttle:60,1')->where('token', '[A-Za-z0-9_\-]+\.[a-f0-9]{32}');
 Route::post('r/{token}/compartir', [ReviewFormController::class, 'share'])->middleware('throttle:20,1')->where('token', '[A-Za-z0-9_\-]+\.[a-f0-9]{32}');
+
+Route::get('r/escribir/{publicKey}', [OpenReviewController::class, 'show'])->middleware('throttle:60,1')->where('publicKey', 'pk_[0-9a-z]{32}');
+Route::post('r/escribir/{publicKey}', [OpenReviewController::class, 'store'])->middleware('throttle:20,1')->where('publicKey', 'pk_[0-9a-z]{32}');
+Route::get('r/escribir/{publicKey}/gracias', [OpenReviewController::class, 'thanks'])->middleware('throttle:60,1')->where('publicKey', 'pk_[0-9a-z]{32}');

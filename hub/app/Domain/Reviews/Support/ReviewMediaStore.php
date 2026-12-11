@@ -47,6 +47,37 @@ final class ReviewMediaStore
     }
 
     /**
+     * Guarda todos los archivos de una reseña (como mucho `uploads.max_videos` videos). Si uno no sirve, borra lo que
+     * ya guardó de esa reseña y lanza el error.
+     *
+     * @param  list<UploadedFile>  $files
+     * @return list<array{key: string, type: string, mime: string, size: int, width?: int, height?: int, thumb_key?: string}>
+     *
+     * @throws InvalidReviewMedia
+     */
+    public function storeAll(array $files, string $workspaceId, string $reviewId): array
+    {
+        $media = [];
+        $videos = 0;
+        try {
+            foreach ($files as $file) {
+                $stored = $this->store($file, $workspaceId, $reviewId);
+                $videos += $stored['type'] === 'video' ? 1 : 0;
+                if ($videos > (int) config('igr-reviews.uploads.max_videos', 1)) {
+                    throw new InvalidReviewMedia(__('Solo puedes subir un video.'));
+                }
+                $media[] = $stored;
+            }
+        } catch (\Throwable $e) {
+            $this->disk()->deleteDirectory(self::dir($workspaceId, $reviewId));
+
+            throw $e;
+        }
+
+        return $media;
+    }
+
+    /**
      * Procesa y guarda un archivo subido.
      *
      * @return array{key: string, type: string, mime: string, size: int, width?: int, height?: int, thumb_key?: string}

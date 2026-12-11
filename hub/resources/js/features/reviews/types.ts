@@ -1,3 +1,4 @@
+import type { StorePlugin } from '@/features/loyalty/types';
 /* Tipos de la API de reseñas (routes/api/reviews.php). */
 
 export type ReviewStatus = 'pending' | 'published' | 'rejected';
@@ -104,6 +105,18 @@ export interface ReviewSettings {
     google_review_url: string | null;
     publish_to_store: boolean;
     reply_author: string | null;
+    /** En la ficha del producto (0.34.0, W10): «Lo que dicen los clientes» con IA y el botón «Escribir reseña». */
+    storefront: { ai_summary: boolean; write: boolean };
+}
+
+/** Lo que falta para que «Reseñas que venden» se vea en la tienda (plugin 0.1.12 e IA). */
+export interface ReviewStorefrontOptions {
+    plugin: StorePlugin;
+    ai_available: boolean;
+    /** Productos con su resumen ya escrito. */
+    summaries: number;
+    /** Reseñas con texto que necesita un producto para tener resumen. */
+    min_reviews: number;
 }
 
 export interface TemplateOption {
@@ -123,6 +136,7 @@ export interface ReviewSettingsResponse {
         rewards: { review: number; media: number };
         photos_supported: boolean;
         can_reclassify: boolean;
+        storefront: ReviewStorefrontOptions;
     };
 }
 

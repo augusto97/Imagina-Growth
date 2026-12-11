@@ -451,8 +451,11 @@ it('points y program: públicos, en caché y con la forma documentada', function
 
 it('reviews y badges: forma de la lista, medios e insignias', function () {
     $res = $this->getJson("/p/{$this->key}/reviews?product_id=88&page=1&per_page=10")->assertOk();
-    expect(contractKeys($res->json()))->toBe(['next_page', 'reviews', 'summary'])
-        ->and(contractKeys($res->json('summary')))->toBe(['avg', 'count', 'distribution'])
+    expect(contractKeys($res->json()))->toBe(['ai_summary', 'next_page', 'reviews', 'summary', 'write_url'])
+        ->and(contractKeys($res->json('summary')))->toBe(['avg', 'count', 'distribution', 'with_media'])
+        // «Reseñas que venden» (0.34.0, W10): sin resumen escrito todavía es null; «Escribir reseña» lleva al formulario del hub.
+        ->and($res->json('ai_summary'))->toBeNull()
+        ->and($res->json('write_url'))->toContain("/r/escribir/{$this->key}?p=88")
         ->and(contractKeys($res->json('reviews.0')))->toBe(['author', 'body', 'created_at', 'id', 'media', 'product_id', 'rating', 'reply', 'title', 'verified'])
         ->and(contractKeys($res->json('reviews.0.media.0')))->toBe(['thumb', 'type', 'url'])
         ->and($res->json('reviews.0.reply'))->toBeString();

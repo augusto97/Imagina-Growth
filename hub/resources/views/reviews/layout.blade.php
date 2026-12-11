@@ -32,6 +32,11 @@
         .ok { color: var(--ok); font-weight: 600; }
         .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
         footer { margin-top: 18px; text-align: center; color: var(--muted); font-size: 12px; }
+        {{-- El color de la marca (0.34.0, W10, ReviewPageBrand): ya validado como #RRGGBB, con el texto que se lee encima. Los enlaces van con el color del texto para leerse con cualquier color. --}}
+        @if (! empty($accent))
+        :root { --accent: {{ $accent }}; --accent-fg: {{ $accentText ?? '#ffffff' }}; }
+        a { color: inherit; text-decoration: underline; }
+        @endif
     </style>
     @yield('head')
 </head>

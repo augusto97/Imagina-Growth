@@ -26,6 +26,11 @@ final class AiAvailability
         private readonly AiMeter $meter,
     ) {}
 
+    /**
+     * Lee el estado en vivo (el cupo del mes cambia con cada llamada): dos lecturas seguidas pueden diferir.
+     *
+     * @phpstan-impure
+     */
     public function reason(string $workspaceId): ?string
     {
         $available = $this->ai->available($workspaceId);

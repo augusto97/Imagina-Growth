@@ -1,4 +1,4 @@
-import type { Channel, ReviewSettings, ReviewSettingsResponse, SurveyCategory, SurveyKind, SurveySettings } from './types';
+import type { Channel, ReviewSettings, ReviewSettingsResponse, ReviewStorefrontOptions, SurveyCategory, SurveyKind, SurveySettings } from './types';
 
 /* Lógica pura de la pantalla de reseñas (se prueba con Vitest). */
 
@@ -100,4 +100,24 @@ export function surveyProblems(d: SurveyDraft, kind: SurveyKind): string[] {
 /** Lista de correos escrita con comas, espacios o saltos de línea. */
 export function parseEmails(text: string): string[] {
     return [...new Set(text.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter((e) => e !== ''))];
+}
+
+/**
+ * Dónde se ponen las reseñas a mano (W10/W12): los mismos atributos de `[igr_reviews]` del plugin. En la ficha toman el
+ * producto actual; fuera de ella, las de la tienda (o `product_id="…"`).
+ */
+export const REVIEW_SHORTCODES = [
+    { key: 'list', code: '[igr_reviews]' },
+    { key: 'carousel', code: '[igr_reviews layout="carousel"]' },
+    { key: 'gallery', code: '[igr_reviews layout="gallery"]' },
+    { key: 'badge', code: '[igr_reviews layout="badge"]' },
+] as const;
+
+export type SummaryNote = 'off' | 'noAi' | 'waiting' | 'ready';
+
+/** Qué decir debajo de «Resumen con IA en la ficha»: apagado, sin IA, esperando reseñas o cuántos productos lo tienen. */
+export function summaryNote(on: boolean, options: ReviewStorefrontOptions): SummaryNote {
+    if (!on) return 'off';
+    if (!options.ai_available) return 'noAi';
+    return options.summaries > 0 ? 'ready' : 'waiting';
 }

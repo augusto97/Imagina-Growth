@@ -644,7 +644,25 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/(visitor\.json|reco|points|progra
 			if ( '1' === (string) ( $_GET['with_media'] ?? '0' ) ) {
 				$all = array_values( array_filter( $all, static fn( $r ) => array() !== $r['media'] ) );
 			}
-			$respond( 200, array( 'summary' => array( 'avg' => 4.8, 'count' => 23, 'distribution' => array( '5' => 20, '4' => 2, '3' => 1, '2' => 0, '1' => 0 ) ), 'reviews' => 1 === $page ? $all : array(), 'next_page' => null ) );
+			$rating = (int) ( $_GET['rating'] ?? 0 );
+			if ( $rating >= 1 && $rating <= 5 ) {
+				$all = array_values( array_filter( $all, static fn( $r ) => $rating === $r['rating'] ) );
+			}
+			$product = isset( $_GET['product_id'] ) ? (string) $_GET['product_id'] : '';
+			// 0.34.0 (W10): «Lo que dicen los clientes» (solo la primera página de un producto) y «Escribir reseña».
+			$ai = '' !== $product && 1 === $page
+				? array( 'text' => 'Los clientes destacan que cubre bien con una mano.', 'positives' => array( 'Cubre en una mano' ), 'negatives' => array( 'El color es un poco más claro' ), 'count' => 23, 'updated_at' => '2026-11-02T04:23:00+00:00' )
+				: null;
+			$respond(
+				200,
+				array(
+					'summary'    => array( 'avg' => 4.8, 'count' => 23, 'distribution' => array( '5' => 20, '4' => 2, '3' => 1, '2' => 0, '1' => 0 ), 'with_media' => 1 ),
+					'ai_summary' => $ai,
+					'write_url'  => 'http://127.0.0.1:8090/r/escribir/' . $m[1] . ( '' !== $product ? '?p=' . rawurlencode( $product ) : '' ),
+					'reviews'    => 1 === $page ? $all : array(),
+					'next_page'  => null,
+				)
+			);
 		case 'reviews/badges':
 			header( 'Cache-Control: public, max-age=300' );
 			$out = array();

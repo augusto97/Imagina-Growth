@@ -13,10 +13,10 @@ use App\Domain\Reviews\Actions\SubmitReview;
 use App\Domain\Reviews\Models\Review;
 use App\Domain\Reviews\Models\ReviewRequest;
 use App\Domain\Reviews\Support\ReviewMediaStore;
+use App\Domain\Reviews\Support\ReviewPageBrand;
 use App\Domain\Reviews\Support\ReviewSettings;
 use App\Domain\Reviews\Support\ReviewToken;
 use App\Domain\Sites\Models\Site;
-use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Request;
@@ -256,12 +256,7 @@ final class ReviewFormController
     /** @param  array<string, mixed>  $data */
     private function view(string $view, ?Workspace $workspace, array $data, int $status = 200): Response
     {
-        $profile = $workspace !== null ? BusinessProfile::for($workspace) : null;
-
-        return response()->view($view, $data + [
-            'brand' => $profile !== null ? ($profile['name'] !== '' ? $profile['name'] : (string) $workspace?->name) : 'Imagina Growth',
-            'logo' => $workspace !== null && ($logo = BusinessProfile::logo($workspace)) !== '' ? $logo : null,
-        ], $status)->withHeaders([
+        return response()->view($view, $data + ReviewPageBrand::for($workspace), $status)->withHeaders([
             'Cache-Control' => 'no-store, private',
             'X-Robots-Tag' => 'noindex',
             'Referrer-Policy' => 'no-referrer',

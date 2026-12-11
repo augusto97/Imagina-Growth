@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Surveys\Http;
 
+use App\Domain\Reviews\Support\ReviewPageBrand;
 use App\Domain\Reviews\Support\ReviewToken;
 use App\Domain\Surveys\Actions\NpsSurvey;
 use App\Domain\Surveys\Actions\RecordNpsAnswer;
 use App\Domain\Surveys\Models\SurveyDefinition;
 use App\Domain\Surveys\Models\SurveyRequest;
 use App\Domain\Surveys\Models\SurveyResponse;
-use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Request;
@@ -109,11 +109,6 @@ final class NpsPageController
     /** @param  array<string, mixed>  $data */
     private function view(string $view, ?Workspace $workspace, array $data, int $status = 200): Response
     {
-        $profile = $workspace !== null ? BusinessProfile::for($workspace) : null;
-
-        return response()->view($view, $data + [
-            'brand' => $profile !== null ? ($profile['name'] !== '' ? $profile['name'] : (string) $workspace?->name) : 'Imagina Growth',
-            'logo' => $workspace !== null && ($logo = BusinessProfile::logo($workspace)) !== '' ? $logo : null,
-        ], $status)->withHeaders(['Cache-Control' => 'no-store, private', 'X-Robots-Tag' => 'noindex', 'Referrer-Policy' => 'no-referrer', 'X-Frame-Options' => 'DENY']);
+        return response()->view($view, $data + ReviewPageBrand::for($workspace), $status)->withHeaders(['Cache-Control' => 'no-store, private', 'X-Robots-Tag' => 'noindex', 'Referrer-Policy' => 'no-referrer', 'X-Frame-Options' => 'DENY']);
     }
 }
