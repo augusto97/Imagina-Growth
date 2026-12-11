@@ -54,7 +54,7 @@ herramientas por para qué sirven:
 
 | Grupo | Herramientas (ruta de hoy) |
 |---|---|
-| **Mensajes automáticos y campañas** | Automatizaciones `flujos` · Campañas `campanas` · Calendario comercial `campanas/calendario` · Plantillas `plantillas` · Copiloto con IA `copiloto` |
+| **Mensajes automáticos y campañas** | Automatizaciones `flujos` · Campañas `campanas` · Calendario comercial `campanas/calendario` · Plantillas `plantillas` (desde la 0.34.0, «Crear con IA» `copiloto` ya no va en el menú: se abre desde Plantillas y desde los botones «Crear con IA» de cada pantalla) |
 | **Captar contactos** | Popups y formularios `en-el-sitio` · Páginas de captura `paginas-de-captura` · WhatsApp con QR `whatsapp-qr` · Leads de anuncios `leads-de-anuncios` · Cotizador `en-el-sitio/cotizador` |
 | **Vender más en tu web** | Productos recomendados `en-el-sitio/recomendaciones` · Avisos de stock y precio `en-el-sitio/avisos` · Banners personalizados `en-el-sitio/banners` |
 | **Fidelizar y reputación** | Puntos y recompensas `fidelizacion` · Referidos y afiliados `referidos` · Reseñas `resenas` |

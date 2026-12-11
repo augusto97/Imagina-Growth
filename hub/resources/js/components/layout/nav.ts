@@ -37,7 +37,6 @@ import {
     TrendingUp,
     Users,
     UsersRound,
-    Wand2,
     Webhook,
     Workflow,
     LineChart,
@@ -356,18 +355,10 @@ export const SECTIONS: NavSection[] = [
                 icon: FileText,
                 tone: 'sky',
                 ability: 'viewDashboards',
-                also: ['canales/plantillas-whatsapp'],
+                // «Crear con IA» (`copiloto`) ya no es una entrada del menú (0.34.0, M13): se abre desde Plantillas y desde los botones de cada pantalla.
+                also: ['canales/plantillas-whatsapp', 'copiloto'],
                 group: 'messages',
                 shortcut: 't',
-            },
-            {
-                key: 'copilot',
-                to: 'copiloto',
-                icon: Wand2,
-                tone: 'violet',
-                ability: 'viewDashboards',
-                module: 'ai',
-                group: 'messages',
             },
             // Captar contactos. Sin web (rediseño v2 §11.3): páginas de captura, QR de WhatsApp y leads de anuncios no la necesitan.
             {

@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Building2, Copy, Eye, Library, Mail, MessageCircle, MessageSquareText, MoreHorizontal, Plus, Search, Sparkles } from 'lucide-react';
+import { Archive, ArchiveRestore, Building2, Copy, Eye, Library, Mail, MessageCircle, MessageSquareText, MoreHorizontal, Plus, Search, Sparkles, Wand2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -54,6 +54,9 @@ export function TemplatesPage() {
     const tab = params.get('tab') === 'galeria' || params.get('tab') === 'biblioteca' ? 'gallery' : 'mine';
     const canEdit = useCan('manageMarketing');
     const canManage = useCan('manageWorkspace');
+    const { workspace } = useWorkspace();
+    // «Crear con IA» ya no está en el menú (0.34.0, M13): su página (lo creado y el tono de la marca) se abre desde aquí.
+    const aiOn = workspace.modules == null || workspace.modules.includes('ai');
     const [creating, setCreating] = useState<TemplateChannel | null>(null);
     const [profileOpen, setProfileOpen] = useState(false);
     const goGallery = () => setParams({ tab: 'galeria' }, { replace: true });
@@ -65,6 +68,14 @@ export function TemplatesPage() {
                 description={t('templates.description')}
                 actions={
                     <>
+                        {aiOn ? (
+                            <Button asChild variant="outline">
+                                <Link to={`/w/${workspace.id}/copiloto`}>
+                                    <Wand2 />
+                                    {t('nav.copilot')}
+                                </Link>
+                            </Button>
+                        ) : null}
                         <Button variant="outline" onClick={() => setProfileOpen(true)}>
                             <Building2 />
                             {t('templates.business.open')}

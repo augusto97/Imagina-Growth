@@ -1042,35 +1042,6 @@ function CalendarScene() {
     );
 }
 
-function CopilotScene() {
-    const { t } = useTranslation();
-    return (
-        <Panel title={t('strategies.showcase.copilot.title')} badge={<Ico icon={Sparkles} size={7} className="igr:text-primary" />}>
-            <div className="igr:flex igr:flex-col igr:gap-[6px] igr:p-[8px]">
-                <div className="igr:flex igr:items-center igr:gap-[4px] igr:rounded-[5px] igr:border igr:border-primary/40 igr:bg-brand-soft/40 igr:p-[4px] igr:pl-[6px]">
-                    <Ico icon={Sparkles} size={6.5} className="igr:text-primary" />
-                    <span className="igr:flex-1 igr:truncate igr:text-[6px] igr:text-foreground">{t('strategies.showcase.copilot.prompt')}</span>
-                    <Cta className="igr:px-[6px]">{t('strategies.showcase.copilot.cta')}</Cta>
-                </div>
-                <div className="igr:flex igr:gap-[8px]">
-                    <div className="igr:flex igr:flex-1 igr:flex-col igr:gap-[4px] igr:rounded-[5px] igr:bg-muted/70 igr:p-[6px]">
-                        <p className="igr:text-[5.6px] igr:font-semibold igr:text-foreground">{t('strategies.showcase.copilot.ready')}</p>
-                        {[t('strategies.showcase.copilot.who'), t('strategies.showcase.copilot.when'), t('strategies.showcase.copilot.channel')].map((row) => (
-                            <span key={row} className="igr:flex igr:items-center igr:gap-[3px] igr:text-[5.2px] igr:text-muted-foreground">
-                                <Ico icon={CircleCheck} size={5.5} className="igr:text-success" />
-                                {row}
-                            </span>
-                        ))}
-                    </div>
-                    <div className="igr:flex igr:w-[100px] igr:flex-col igr:gap-[2px] igr:rounded-[5px] igr:bg-[#efeae2] igr:p-[5px]">
-                        <span className="igr:rounded-[5px] igr:rounded-tl-[1.5px] igr:bg-white igr:p-[4px] igr:text-[5.2px] igr:leading-[7px] igr:text-[#111b21]">{t('strategies.showcase.copilot.message')}</span>
-                    </div>
-                </div>
-            </div>
-        </Panel>
-    );
-}
-
 /* ——— En tus anuncios ——— */
 
 function AdsCard({ children }: { children: ReactNode }) {
@@ -1212,7 +1183,6 @@ export const SCENES: Record<SceneKind, (props: SceneProps) => ReactNode> = {
     campaign: CampaignScene,
     calendar: CalendarScene,
     templates: TemplatesScene,
-    copilot: CopilotScene,
     landing: LandingScene,
     qr: QrScene,
     leadAd: LeadAdScene,

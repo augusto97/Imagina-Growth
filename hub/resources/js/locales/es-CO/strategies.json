@@ -589,16 +589,6 @@
                 "eventB": "Vacaciones",
                 "eventC": "Navidad"
             },
-            "copilot": {
-                "title": "Crear con IA",
-                "prompt": "Una campaña para fin de año",
-                "cta": "Crear",
-                "ready": "Propuesta lista para revisar",
-                "who": "Para tus clientes frecuentes",
-                "when": "El viernes a las 10:00 a. m.",
-                "channel": "Por WhatsApp",
-                "message": "Laura, cerramos el año con un regalo para ti."
-            },
             "ads": {
                 "platform": "Tus anuncios",
                 "sale": "Compra en tu web",

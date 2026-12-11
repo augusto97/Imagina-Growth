@@ -37,7 +37,6 @@ export type SceneKind =
     | 'campaign'
     | 'calendar'
     | 'templates'
-    | 'copilot'
     | 'landing'
     | 'qr'
     | 'leadAd'
@@ -129,7 +128,6 @@ export const TOOL_SCENES: Record<string, SceneSpec> = {
     campaigns: { scene: 'campaign', place: 'whatsapp' },
     calendar: { scene: 'calendar', place: 'panel' },
     templates: { scene: 'templates', place: 'whatsapp' },
-    copilot: { scene: 'copilot', place: 'panel' },
     onsite: { scene: 'wheel', place: 'web' },
     capturePages: { scene: 'landing', place: 'web' },
     whatsappLinks: { scene: 'qr', place: 'whatsapp' },
