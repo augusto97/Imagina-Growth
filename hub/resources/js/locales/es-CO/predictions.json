@@ -159,6 +159,27 @@
             "description": "Como tu negocio no vende por una tienda en línea, aquí no hay compras que predecir. Para saber a quién atender primero, usa el puntaje de cada contacto en Leads.",
             "action": "Ver tus contactos"
         },
-        "needsServiceHelp": "Necesita el servicio de predicciones completo (Plataforma → Instalación)."
+        "needsServiceHelp": "Necesita el servicio de predicciones completo (Plataforma → Instalación).",
+        "ready": {
+            "afterImport": "Se calcula al terminar de importar la historia de tu tienda.",
+            "soon": "Ya terminó la importación: se está calculando y aparece en unos minutos.",
+            "moreData": "Aparece cuando tengas {{need}} clientes con 2 o más compras; hoy tienes {{have}} (faltan {{missing}}). Lo revisamos cada noche.",
+            "moreDataMonths": "Aparece cuando tengas {{need}} clientes con compras y {{needMonths}} meses de historia; hoy tienes {{have}} y {{haveMonths}} meses. Lo revisamos cada domingo.",
+            "at": "Próximo cálculo: {{date}}."
+        },
+        "pending": {
+            "importingTitle": "Estamos importando la historia de tu tienda",
+            "importing": "Al terminar calculamos tus predicciones con esa historia, sin esperar a la noche. Esta pantalla se pone al día sola.",
+            "soonTitle": "Calculando tus predicciones",
+            "soon": "Terminó la importación de tu tienda. En unos minutos ves quién está por volver a comprar y quién por irse."
+        },
+        "strategy": {
+            "activate": "Prender «{{name}}»",
+            "setup": "Preparar «{{name}}»",
+            "view": "Ver «{{name}}»",
+            "on": "«{{name}}» ya la usa",
+            "activated": "Se prendió «{{name}}»",
+            "failed": "Le falta algo a «{{name}}» para prenderse"
+        }
     }
 }

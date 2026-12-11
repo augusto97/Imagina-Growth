@@ -1,4 +1,5 @@
-import { ArrowRight, BarChart3, BrainCircuit, RefreshCw, Table2 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowRight, BarChart3, BrainCircuit, Clock, RefreshCw, Table2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -14,13 +15,30 @@ import { StatTile, TileGrid } from '@/features/analytics/components/StatTile';
 import { makeFormatters } from '@/features/analytics/format';
 import { resultsAudience } from '@/features/analytics/results';
 import { useChartTheme } from '@/features/analytics/theme';
+import { useActivateStrategy } from '@/features/strategies/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { type Decile, type ModelRun, PRESETS, type PredictionsOverview, type Preset, reliabilityFacts, useCreatePresetSegment, usePredictions, useRunPredictions } from './api';
+import {
+    type Decile,
+    MAIN_MODELS,
+    type ModelRun,
+    PRESETS,
+    type PredictionStrategy,
+    type PredictionsOverview,
+    type Preset,
+    pendingNotice,
+    predictionsKey,
+    readinessText,
+    reliabilityFacts,
+    strategyAction,
+    useCreatePresetSegment,
+    usePredictions,
+    useRunPredictions,
+} from './api';
 
-const MAIN: ModelRun['key'][] = ['edno', 'churn', 'clv'];
+const MAIN = MAIN_MODELS;
 
 export function PredictionsPage() {
     const { t } = useTranslation();
@@ -96,6 +114,7 @@ function Overview({ data }: { data: PredictionsOverview }) {
 
     return (
         <div className="igr:space-y-4">
+            <PendingNotice data={data} />
             {!data.ml_configured ? (
                 <Callout tone="neutral" title={t('predictions.mlMissingTitle')}>
                     {t('predictions.mlMissing')}
@@ -116,7 +135,7 @@ function Overview({ data }: { data: PredictionsOverview }) {
             </TileGrid>
             <div className="igr:grid igr:gap-3 igr:md:grid-cols-3">
                 {MAIN.map((k) => (
-                    <ModelCard key={k} run={byKey[k]} mlConfigured={data.ml_configured} />
+                    <ModelCard key={k} run={byKey[k]} mlConfigured={data.ml_configured} strategy={data.strategies?.[k]} />
                 ))}
             </div>
             <div className="igr:grid igr:gap-3 igr:lg:grid-cols-2">
@@ -124,12 +143,12 @@ function Overview({ data }: { data: PredictionsOverview }) {
                 <AliveHistogram data={data} />
             </div>
             <NextOrderTiles data={data} />
-            <SegmentShortcuts />
+            <SegmentShortcuts strategies={data.strategies} />
             <section>
                 <h2 className="igr:mb-2 igr:text-[13px] igr:font-semibold">{t('predictions.others')}</h2>
                 <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3">
                     {(['propensity', 'affinity', 'next_product', 'price_band', 'best_hour', 'engagement'] as const).map((k) => (
-                        <ModelCard key={k} run={byKey[k]} compact />
+                        <ModelCard key={k} run={byKey[k]} compact strategy={data.strategies?.[k]} />
                     ))}
                 </div>
             </section>
@@ -149,12 +168,32 @@ function Stat({ label, value }: { label: string; value: string }) {
 const STATUS_VARIANT = { completed: 'success', heuristic: 'secondary', insufficient_data: 'outline', failed: 'destructive', never: 'outline' } as const;
 const RELIABILITY_VARIANT = { high: 'success', medium: 'warning', low: 'destructive' } as const;
 
-function ModelCard({ run, compact = false, mlConfigured = true }: { run: ModelRun; compact?: boolean; mlConfigured?: boolean }) {
+/** R12: importando la historia o calculando justo después; la pantalla se pone al día sola (usePredictions). */
+function PendingNotice({ data }: { data: PredictionsOverview }) {
+    const { t } = useTranslation();
+    const notice = pendingNotice(data);
+    if (notice === null) return null;
+    return (
+        <Callout tone="info" title={t(`predictions.pending.${notice}Title`)}>
+            {t(`predictions.pending.${notice}`)}
+        </Callout>
+    );
+}
+
+function ModelCard({ run, compact = false, mlConfigured = true, strategy }: { run: ModelRun; compact?: boolean; mlConfigured?: boolean; strategy?: PredictionStrategy }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const facts = reliabilityFacts(run);
     // Sin el servicio de predicciones el valor futuro no se calcula: no es una falla, es algo que falta prender.
     const needsService = !mlConfigured && run.status === 'failed';
+    // Cuándo estará lista (R12); si lo dice con cifras, el motivo que dejó la corrida sobra.
+    const ready = readinessText(run.ready);
+    const readyValues = ready
+        ? Object.fromEntries(
+              Object.entries(ready.values).map(([k, v]) => [k, typeof v === 'number' ? formatNumber(v, workspace.locale) : k === 'date' ? formatDateTime(v, workspace.locale, workspace.timezone) : v]),
+          )
+        : {};
+    const showReason = run.reason !== null && run.status !== 'heuristic' && ready === null;
 
     return (
         <Card className="igr:flex igr:flex-col">
@@ -176,14 +215,27 @@ function ModelCard({ run, compact = false, mlConfigured = true }: { run: ModelRu
                 {facts ? <p>{t(`predictions.facts.${facts.key}`, formatFacts(facts.values, workspace.locale))}</p> : null}
                 {run.status === 'completed' && !facts ? <p className="igr:text-muted-foreground">{t(`predictions.models.${run.key}.done`, { ...summaryValues(run) })}</p> : null}
                 {run.status === 'heuristic' ? <p className="igr:text-muted-foreground">{t('predictions.heuristicHelp')}</p> : null}
-                {needsService ? (
+                {needsService && ready === null ? (
                     <p className="igr:text-muted-foreground">{t('predictions.needsServiceHelp')}</p>
-                ) : run.reason && run.status !== 'heuristic' ? (
+                ) : showReason ? (
                     <p className="igr:text-muted-foreground">{run.reason}</p>
                 ) : null}
-                <p className="igr:text-xs igr:text-muted-foreground">
-                    {run.trained_at ? t('predictions.trainedAt', { date: formatDateTime(run.trained_at, workspace.locale, workspace.timezone) }) : t('predictions.neverTrained')}
-                </p>
+                {ready ? (
+                    <p className="igr:flex igr:items-start igr:gap-1.5">
+                        <Clock aria-hidden className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" />
+                        <span>{t(ready.key, readyValues)}</span>
+                    </p>
+                ) : null}
+                {run.trained_at || ready === null ? (
+                    <p className="igr:text-xs igr:text-muted-foreground">
+                        {run.trained_at ? t('predictions.trainedAt', { date: formatDateTime(run.trained_at, workspace.locale, workspace.timezone) }) : t('predictions.neverTrained')}
+                    </p>
+                ) : null}
+                {strategy ? (
+                    <div className="igr:pt-1">
+                        <StrategyButton strategy={strategy} />
+                    </div>
+                ) : null}
             </CardContent>
         </Card>
     );
@@ -331,7 +383,57 @@ function NextOrderTiles({ data }: { data: PredictionsOverview }) {
     );
 }
 
-function SegmentShortcuts() {
+/**
+ * La estrategia que pone a trabajar la predicción (R12): prenderla con un clic, prepararla en su pantalla si le falta
+ * algo o verla si ya está prendida. Si al prenderla falta algo, lleva a la estrategia, que dice qué.
+ */
+function StrategyButton({ strategy }: { strategy: PredictionStrategy }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canManage = useCan('manageMarketing');
+    const activate = useActivateStrategy(workspace.id);
+    const qc = useQueryClient();
+    const navigate = useNavigate();
+    const action = strategyAction(strategy, canManage);
+    const to = `/w/${workspace.id}/estrategias/${strategy.key}`;
+    const name = strategy.name;
+    if (action === null) return null;
+    if (action !== 'activate') {
+        return (
+            <Button asChild size="sm" variant={action === 'setup' ? 'outline' : 'ghost'}>
+                <Link to={to}>
+                    {t(action === 'setup' ? 'predictions.strategy.setup' : strategy.on ? 'predictions.strategy.on' : 'predictions.strategy.view', { name })}
+                    <ArrowRight aria-hidden />
+                </Link>
+            </Button>
+        );
+    }
+    return (
+        <Button
+            size="sm"
+            loading={activate.isPending}
+            onClick={() =>
+                activate.mutate(
+                    { key: strategy.key },
+                    {
+                        onSuccess: () => {
+                            toast.success(t('predictions.strategy.activated', { name }));
+                            void qc.invalidateQueries({ queryKey: predictionsKey(workspace.id) });
+                        },
+                        onError: (e) => {
+                            toast.error(t('predictions.strategy.failed', { name }), isApiError(e) ? e.message : undefined);
+                            void navigate(to);
+                        },
+                    },
+                )
+            }
+        >
+            {t('predictions.strategy.activate', { name })}
+        </Button>
+    );
+}
+
+function SegmentShortcuts({ strategies }: { strategies?: PredictionsOverview['strategies'] }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
@@ -354,7 +456,8 @@ function SegmentShortcuts() {
                         <CardContent className="igr:flex igr:h-full igr:flex-col igr:gap-2 igr:pt-4">
                             <h3 className="igr:text-[13px] igr:font-semibold">{t(`predictions.presets.${p}.title`)}</h3>
                             <p className="igr:text-xs igr:text-muted-foreground">{t(`predictions.presets.${p}.help`)}</p>
-                            <div className="igr:mt-auto igr:pt-1">
+                            <div className="igr:mt-auto igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:pt-1">
+                                {strategies?.[p] ? <StrategyButton strategy={strategies[p]} /> : null}
                                 {canManage ? (
                                     <Button size="sm" variant="outline" loading={create.isPending && create.variables === p} onClick={() => go(p)}>
                                         {t('predictions.presets.create')}

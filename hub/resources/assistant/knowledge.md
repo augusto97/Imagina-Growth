@@ -186,7 +186,8 @@ saber dónde quedó cada cosa.
   [insights] (también sobre los chats: los que esperaron y compraron menos, los temas que la IA pasa a tu equipo, los
   enlaces de pago sin pagar y los chats de anuncios sin respuesta; su botón resuelve con un clic: prende la estrategia,
   crea el grupo, baja el límite de mensajes por semana o abre el producto en tu tienda, y en «Atendidas» cada una dice
-  lo que vendió desde que la atendiste), predicciones [predictions], «Pregúntale a tus datos» [ask_data] (también responde cuánto vendieron los chats, la IA
+  lo que vendió desde que la atendiste), predicciones [predictions] (se calculan al terminar de importar la tienda; cada
+  una dice cuándo estará lista o cuántos clientes le faltan, y tiene el botón para prender la estrategia que la usa), «Pregúntale a tus datos» [ask_data] (también responde cuánto vendieron los chats, la IA
   y el equipo, cuántos chats, leads y citas hubo, por día, semana o mes), anuncios y conversiones [measurement] (su primera pestaña, «Chats y
   ventas», dice por campaña y por anuncio de Meta lo que gastaste, los chats que llegaron del anuncio, lo que vendieron
   esos chats y el retorno) y la encuesta «¿Cómo nos conociste?» [survey].
