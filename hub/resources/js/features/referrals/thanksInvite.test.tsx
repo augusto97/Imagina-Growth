@@ -41,7 +41,7 @@ beforeEach(() => {
     vi.stubGlobal(
         'fetch',
         vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
-            if (init?.body) bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+            if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body) as Record<string, unknown>);
             return Promise.resolve(new Response(JSON.stringify(current), { status: 200, headers: { 'Content-Type': 'application/json' } }));
         }),
     );

@@ -47,7 +47,7 @@ beforeEach(() => {
     vi.stubGlobal(
         'fetch',
         vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
-            if (init?.body) bodies.push(JSON.parse(String(init.body)));
+            if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body));
             return Promise.resolve(new Response(JSON.stringify({ settings: overview().settings }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
         }),
     );
@@ -87,6 +87,6 @@ describe('AutoCard', () => {
     it('sin sitios viejos no avisa; quien no administra no puede cambiarlo', () => {
         show(overview({ plugin: { version: '0.1.12', old_sites: [] } }), ['viewWorkspace', 'viewDashboards']);
         expect(screen.queryByText(/Actualiza el plugin/)).toBeNull();
-        expect((screen.getByRole('switch', { name: '«Completa tu compra» en el carrito' }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByRole<HTMLButtonElement>('switch', { name: '«Completa tu compra» en el carrito' }).disabled).toBe(true);
     });
 });
