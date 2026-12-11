@@ -19,8 +19,8 @@ use Illuminate\Support\Facades\DB;
  * Lo de los chats en un periodo, para los informes (0.29.0, R3: el semanal, el reporte mensual y el de la agencia): lo
  * vendido desde conversaciones (la IA, el equipo y los negocios cerrados por chat), los chats con mensajes del cliente,
  * los que atendió la IA y los que resolvió sola, y el tiempo que ahorró. Es **la** misma cifra del Inicio: el dinero de
- * `MoneyGenerated::fromConversations`, los chats de `AgentPerformance::conversations` y el tiempo con
- * `HomeConversations::MINUTES_PER_REPLY`; no se recalcula aquí. Sin datos personales: todo son conteos y sumas.
+ * `MoneyGenerated::fromConversations`, los chats de `AgentPerformance::conversations` y el tiempo con lo que tarda de
+ * verdad el equipo en responder (`HomeConversations::timeSaved`, 0.33.0, R10); no se recalcula aquí. Sin datos personales: todo son conteos y sumas.
  */
 final class ChatResults
 {
@@ -39,7 +39,7 @@ final class ChatResults
     {
         $sales = $this->money->fromConversations($workspace, $from, $to);
         $ai = $this->current->run($workspace, fn (): array => $this->performance->conversations($from, $to));
-        $minutes = $ai['replies'] * HomeConversations::MINUTES_PER_REPLY;
+        $minutes = HomeConversations::timeSaved($workspace->id, (int) $ai['replies'])['minutes'];
 
         return [
             'vendido' => self::round($sales['total']),
@@ -105,9 +105,11 @@ final class ChatResults
      * **Los** mensajes del cliente que hacen un chat del periodo (entrantes con conversación, sin el historial ni los ecos
      * de la app de WhatsApp): la base de `chats` aquí y de la métrica `chats` de «Pregúntale a tus datos» (0.29.0, R8).
      */
-    public static function customerMessages(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): Builder
+    public static function customerMessages(Workspace|string $workspace, CarbonImmutable $from, CarbonImmutable $to): Builder
     {
-        return self::customerMessage(DB::table('messages')->where('workspace_id', $workspace->id), 'messages')
+        $id = $workspace instanceof Workspace ? $workspace->id : $workspace;
+
+        return self::customerMessage(DB::table('messages')->where('workspace_id', $id), 'messages')
             ->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc());
     }
 

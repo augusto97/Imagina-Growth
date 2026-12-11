@@ -121,6 +121,26 @@ it('da lo vendido por los chats del periodo, partido en IA y equipo, con el embu
         ->and((float) $home['ai']['revenue'])->toEqual($conv['ai']['revenue'])
         ->and((float) $home['team']['revenue'])->toEqual($conv['team']['revenue'])
         ->and(collect($detail['rows'])->sum(fn ($r) => (float) $r['amount']))->toEqual($conv['total']);
+
+    // Cada cifra de Resultados abre su hoja con las mismas fechas (0.33.0, R6): la lista cuenta lo mismo que la cifra.
+    $range = 'period=range&from=2026-11-01&to=2026-11-20';
+    foreach (['chats' => 4, 'replied' => 3, 'linked' => 2] as $step => $count) {
+        $sheet = $this->actingAs($this->owner)->getJson("{$base}/home/detail?metric={$step}&{$range}")->assertOk()->json();
+        expect($sheet['total'])->toBe($conv['funnel'][$step])->toBe($count)
+            ->and($sheet['kind'])->toBe('conversations')
+            ->and($sheet['from'])->toStartWith('2026-11-01T00:00:00')
+            ->and($sheet['to'])->toStartWith('2026-11-21T00:00:00');
+    }
+    $sales = $this->actingAs($this->owner)->getJson("{$base}/home/detail?metric=conversation_sales&{$range}")->assertOk()->json();
+    $ai = $this->actingAs($this->owner)->getJson("{$base}/home/detail?metric=ai_sales&{$range}")->assertOk()->json();
+    expect($sales['total'])->toBe($conv['funnel']['bought'])
+        ->and(collect($sales['rows'])->sum(fn ($r) => (float) $r['amount']))->toEqual($conv['total'])
+        ->and(collect($ai['rows'])->sum(fn ($r) => (float) $r['amount']))->toEqual($conv['ai']['revenue']);
+    // Otras fechas, otra lista: en octubre no hubo nada.
+    expect($this->actingAs($this->owner)->getJson("{$base}/home/detail?metric=chats&period=range&from=2026-10-01&to=2026-10-31")->assertOk()->json('total'))->toBe(0);
+    // Las fechas se piden y en orden.
+    $this->actingAs($this->owner)->getJson("{$base}/home/detail?metric=chats&period=range")->assertUnprocessable()->assertJsonValidationErrors(['from', 'to']);
+    $this->actingAs($this->owner)->getJson("{$base}/home/detail?metric=chats&period=range&from=2026-11-20&to=2026-11-01")->assertUnprocessable()->assertJsonValidationErrors('to');
 });
 
 it('«Tu dinero del mes» del Inicio es lo de Resultados con «Este mes» y lo de cada hoja de detalle, al peso (R2)', function () {

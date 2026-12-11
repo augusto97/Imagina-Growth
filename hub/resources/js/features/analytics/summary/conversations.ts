@@ -5,6 +5,7 @@
  */
 
 import type { Ability } from '@/api/types';
+import type { DetailMetric } from '@/features/home/types';
 
 export type ConversationState = 'live' | 'connect' | 'agent_off' | 'quiet';
 
@@ -57,6 +58,13 @@ export function emptyAction(state: ConversationState): { to: string; ability: Ab
             return null;
     }
 }
+
+/**
+ * La hoja que abre cada cifra (0.33.0, R6: la misma del Inicio con las fechas de Resultados): los pasos del embudo con
+ * sus chats y el dinero con sus ventas.
+ */
+export const STEP_DETAIL = { chats: 'chats', replied: 'replied', linked: 'linked', bought: 'conversation_sales' } as const satisfies Record<FunnelStep, DetailMetric>;
+export const SPLIT_DETAIL = { ai: 'ai_sales', team: 'team_sales', leads: 'lead_sales' } as const satisfies Record<'ai' | 'team' | 'leads', DetailMetric>;
 
 /** El enlace a «Desempeño» del agente (la nota de cada chat). */
 export const QUALITY_LINK = 'bandeja/agente?seccion=calidad';

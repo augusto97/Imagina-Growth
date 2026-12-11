@@ -6,19 +6,41 @@ namespace App\Domain\Intelligence\Predictions\Queries;
 
 use App\Domain\Intelligence\Predictions\Models\PredictionRun;
 use App\Domain\Intelligence\Predictions\Support\MlClient;
+use App\Domain\Intelligence\Predictions\Support\PredictionSchedule;
 use App\Domain\Intelligence\Predictions\Support\Reliability;
+use App\Domain\Sites\Models\Site;
+use App\Domain\Strategies\Queries\StrategyCatalog;
+use App\Domain\Strategies\StrategyRegistry;
+use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
-/** La pantalla de predicciones: estado y precisión de cada modelo, cobertura y distribuciones. */
+/**
+ * La pantalla de predicciones: estado y precisión de cada modelo, cobertura y distribuciones. Desde la 0.33.0 (R12)
+ * también cuándo estará lista cada una (`ready`, de `PredictionSchedule`), el estado de la importación y las próximas
+ * corridas (`schedule`) y la estrategia que pone a trabajar cada predicción o atajo de grupo (`strategies`).
+ */
 final class PredictionsOverview
 {
-    public function __construct(private readonly MlClient $ml) {}
+    /** La estrategia que usa cada predicción o atajo de grupo: el botón «Prender» de la pantalla. */
+    public const STRATEGIES = [
+        'churn' => 'winback',
+        'edno' => 'replenishment',
+        'next_product' => 'cross_sell',
+        'high_value_at_risk' => 'winback',
+        'buying_soon' => 'replenishment',
+    ];
+
+    public function __construct(private readonly MlClient $ml, private readonly StrategyCatalog $catalog) {}
 
     /** @return array<string, mixed> */
     public function handle(Workspace $workspace): array
     {
         $runs = PredictionRun::latestByModel($workspace->id);
+        $ml = $this->ml->configured();
+        $import = $this->import($workspace);
         $models = [];
         foreach (PredictionRun::MODELS as $key) {
             $run = $runs[$key] ?? null;
@@ -30,6 +52,7 @@ final class PredictionsOverview
                 'metrics' => $run !== null && $run->metrics !== null ? $run->metrics : (object) [],
                 'params' => $key === 'best_hour' ? ($run->params ?? null) : null,
                 'reliability' => Reliability::level($run),
+                'ready' => PredictionSchedule::readiness($key, $run, $ml, $import),
             ];
         }
         $base = fn () => DB::table('contacts')->where('workspace_id', $workspace->id)->whereNull('deleted_at')->whereNull('merged_into_id');
@@ -37,7 +60,14 @@ final class PredictionsOverview
 
         return [
             'models' => $models,
-            'ml_configured' => $this->ml->configured(),
+            'ml_configured' => $ml,
+            'schedule' => [
+                'importing' => $import['importing'],
+                'imported_at' => $import['imported_at']?->toIso8601String(),
+                'next_nightly_at' => PredictionSchedule::nextNightly()->toIso8601String(),
+                'next_training_at' => PredictionSchedule::nextTraining()->toIso8601String(),
+            ],
+            'strategies' => (object) $this->strategies($workspace),
             'coverage' => [
                 'contacts' => $base()->count(),
                 'customers' => DB::table('orders')->where('workspace_id', $workspace->id)->where('is_paid', true)->whereNotNull('contact_id')->distinct()->count('contact_id'),
@@ -60,6 +90,59 @@ final class PredictionsOverview
             'thresholds' => (array) config('igr-predictions.thresholds'),
             'holdout_days' => (int) config('igr-predictions.holdout_days', 90),
         ];
+    }
+
+    /**
+     * Si algún sitio conectado está importando su historia y cuándo terminó la última importación.
+     *
+     * @return array{importing: bool, imported_at: ?CarbonImmutable}
+     */
+    private function import(Workspace $workspace): array
+    {
+        $importing = false;
+        $last = null;
+        $sites = Site::query()->where('workspace_id', $workspace->id)
+            ->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->get(['id', 'backfill_state']);
+        foreach ($sites as $site) {
+            $state = $site->backfill_state ?? [];
+            $status = $state['status'] ?? null;
+            if (in_array($status, ['queued', 'running'], true)) {
+                $importing = true;
+            } elseif ($status === 'completed' && is_string($state['reported_at'] ?? null)) {
+                try {
+                    $at = CarbonImmutable::parse($state['reported_at']);
+                    $last = $last === null || $at->greaterThan($last) ? $at : $last;
+                } catch (Throwable) {
+                }
+            }
+        }
+
+        return ['importing' => $importing, 'imported_at' => $last];
+    }
+
+    /**
+     * La estrategia de cada predicción y atajo, con su nombre y estado; sin las que no existen, «Próximamente» o
+     * fuera del plan (no hay nada que prender).
+     *
+     * @return array<string, array{key: string, name: string, status: string, on: bool}>
+     */
+    private function strategies(Workspace $workspace): array
+    {
+        $ctx = StrategyContext::for($workspace);
+        $out = [];
+        foreach (self::STRATEGIES as $from => $key) {
+            $definition = StrategyRegistry::find($key);
+            if ($definition === null) {
+                continue;
+            }
+            $status = $this->catalog->evaluate($definition, $ctx)['status'];
+            if (in_array($status, ['coming_soon', 'not_in_plan'], true)) {
+                continue;
+            }
+            $out[$from] = ['key' => $key, 'name' => $this->catalog->texts($key, $ctx)['name'], 'status' => $status, 'on' => in_array($status, StrategyCatalog::ON, true)];
+        }
+
+        return $out;
     }
 
     /**

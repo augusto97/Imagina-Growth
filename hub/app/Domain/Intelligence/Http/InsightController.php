@@ -8,9 +8,11 @@ use App\Domain\Intelligence\Insights\Actions\RunInsightAction;
 use App\Domain\Intelligence\Insights\Actions\UpdateAssumption;
 use App\Domain\Intelligence\Insights\DetectorCatalog;
 use App\Domain\Intelligence\Insights\InsightEngine;
+use App\Domain\Intelligence\Insights\Queries\ActionedSales;
 use App\Domain\Intelligence\Insights\Support\Assumptions;
 use App\Domain\Intelligence\Insights\Support\InsightPresenter;
 use App\Domain\Intelligence\Models\Insight;
+use App\Domain\Strategies\StrategyRegistry;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -21,7 +23,7 @@ use Illuminate\Support\Facades\Gate;
 /** Hallazgos (inteligencia.md §5). Rutas en routes/api/insights.php. */
 final class InsightController
 {
-    public function __construct(private readonly CurrentWorkspace $current) {}
+    public function __construct(private readonly CurrentWorkspace $current, private readonly ActionedSales $sales) {}
 
     /** GET /api/w/{ws}/insights?status=open|snoozed|actioned|dismissed|expired&category=&severity= */
     public function index(Request $request): JsonResponse
@@ -41,8 +43,10 @@ final class InsightController
             ->sortByDesc(fn (Insight $i) => [Insight::SEVERITY_ORDER[$i->severity] ?? 0, (float) $i->estimated_impact_ws])
             ->values();
         $currency = $this->currency();
+        // Lo que vendió cada atendida desde que se atendió (R11).
+        $outcomes = $status === 'actioned' ? $this->sales->forInsights($this->current->get(), $insights) : [];
 
-        return response()->json(['data' => $insights->map(fn (Insight $i) => InsightPresenter::make($i, $currency)), 'meta' => $this->summary()]);
+        return response()->json(['data' => $insights->map(fn (Insight $i) => InsightPresenter::make($i, $currency, $outcomes[$i->publicId()] ?? null)), 'meta' => $this->summary()]);
     }
 
     /** GET /api/w/{ws}/insights/{insight} — marca «visto». */
@@ -53,8 +57,9 @@ final class InsightController
         if ($model->status === 'new') {
             $model->forceFill(['status' => 'seen'])->save();
         }
+        $outcome = $model->status === 'actioned' ? ($this->sales->forInsights($this->current->get(), [$model])[$model->publicId()] ?? null) : null;
 
-        return response()->json(InsightPresenter::make($model, $this->currency()));
+        return response()->json(InsightPresenter::make($model, $this->currency(), $outcome));
     }
 
     /**
@@ -85,6 +90,14 @@ final class InsightController
     {
         Gate::authorize('ws.manageMarketing');
         $model = Insight::findByPublicId($insight) ?? abort(404);
+        // Prender una estrategia desde aquí pide lo mismo que prenderla en su pantalla (StrategyController).
+        $action = (array) ($model->recommended_action ?? []);
+        if (($action['kind'] ?? null) === 'activate_strategy') {
+            $payload = (array) ($action['payload'] ?? []);
+            foreach (StrategyRegistry::find((string) ($payload['strategy_key'] ?? ''))->abilities ?? [] as $ability) {
+                Gate::authorize('ws.'.$ability);
+            }
+        }
         /** @var User $user */
         $user = $request->user();
         $result = $run->handle($model, $user);
@@ -122,12 +135,17 @@ final class InsightController
         return response()->json(['assumptions' => $assumptions->describe(), 'updated' => $updated]);
     }
 
-    /** @return array{open: int, impact_open: float, actioned_month: int, impact_actioned_month: float, snoozed: int, by_category: array<string, int>} */
+    /**
+     * `actioned_sales`: lo que vendieron las atendidas este mes desde que se atendieron, sin contar dos veces un mismo
+     * flujo o campaña (ActionedSales::total, R11); `measured` dice cuántas se miden en ventas.
+     *
+     * @return array{open: int, impact_open: float, actioned_month: int, impact_actioned_month: float, actioned_sales: array{revenue: string, orders: int, measured: int}, snoozed: int, by_category: array<string, int>}
+     */
     private function summary(): array
     {
         $open = Insight::query()->whereIn('status', ['new', 'seen'])->get(['detector_key', 'estimated_impact_ws']);
         $snoozed = Insight::query()->where('status', 'snoozed')->count();
-        $actioned = Insight::query()->where('status', 'actioned')->where('dismissed_at', '>=', now()->startOfMonth())->get(['estimated_impact_ws']);
+        $actioned = Insight::query()->where('status', 'actioned')->where('dismissed_at', '>=', now()->startOfMonth())->get(['id', 'status', 'estimated_impact_ws', 'recommended_action', 'dismissed_at', 'updated_at']);
         $byCategory = array_fill_keys(DetectorCatalog::CATEGORIES, 0);
         foreach ($open as $i) {
             $byCategory[DetectorCatalog::category((string) $i->detector_key)]++;
@@ -138,6 +156,7 @@ final class InsightController
             'impact_open' => round($open->sum(fn (Insight $i) => (float) $i->estimated_impact_ws), 2),
             'actioned_month' => $actioned->count(),
             'impact_actioned_month' => round($actioned->sum(fn (Insight $i) => (float) $i->estimated_impact_ws), 2),
+            'actioned_sales' => $this->sales->total($this->current->get(), $actioned),
             'snoozed' => $snoozed,
             'by_category' => $byCategory,
         ];

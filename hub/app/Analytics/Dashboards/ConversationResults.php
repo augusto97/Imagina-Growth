@@ -10,6 +10,7 @@ use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Queries\ConversationQuality;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
+use App\Domain\Reports\Queries\ChatResults;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -25,7 +26,8 @@ use Illuminate\Support\Facades\DB;
  * El dinero sale **solo** de `MoneyGenerated::fromConversations` (la misma cifra del Inicio y de sus hojas de detalle con
  * el mismo periodo). El embudo cuenta chats, no personas, con los mensajes del periodo:
  *
- * - `chats`: los que recibieron un mensaje del cliente (sin el historial importado ni los ecos de la app de WhatsApp).
+ * - `chats`: los que recibieron un mensaje del cliente (sin el historial importado ni los ecos de la app de WhatsApp; la
+ *   regla de `ChatResults::customerMessages`, la misma de los informes).
  * - `replied`: de esos, los que tuvieron una respuesta en el chat (la IA, el equipo o la app de WhatsApp Business).
  * - `linked`: de esos, los que recibieron un enlace rastreado desde el chat o un carrito que armó la IA.
  * - `bought`: las ventas desde conversaciones (pedidos y leads ganados).
@@ -82,11 +84,25 @@ final class ConversationResults
     /** @return array{chats: int, replied: int, linked: int} */
     private function funnel(string $workspaceId, CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $messages = fn (string $direction): Builder => DB::table('messages')->where('workspace_id', $workspaceId)->where('direction', $direction)
+        $steps = self::funnelChats($workspaceId, $from, $to);
+
+        return array_map(fn (Builder $q): int => (int) DB::query()->fromSub($q, 'x')->distinct()->count('conversation_id'), $steps);
+    }
+
+    /**
+     * Los chats de cada paso del embudo, como consultas de `conversation_id` (con repetidos): la cifra de Resultados y la
+     * hoja que la abre (0.33.0, R6: `home/detail` con fechas) salen de aquí. Un chat del periodo es el de **los** mensajes
+     * del cliente de `ChatResults::customerMessages` (la misma regla de los informes y de «Pregúntale a tus datos»).
+     *
+     * @return array{chats: Builder, replied: Builder, linked: Builder}
+     */
+    public static function funnelChats(string $workspaceId, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $chats = fn (): Builder => ChatResults::customerMessages($workspaceId, $from, $to)->select('conversation_id');
+        $out = fn (): Builder => DB::table('messages')->where('workspace_id', $workspaceId)->where('direction', 'out')
             ->whereNotNull('conversation_id')->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc());
-        $chats = $messages('in')->whereNotIn('source_type', BusinessAppMessages::SOURCES)->select('conversation_id');
         // La bienvenida y la ausencia que salen solas (`AutoReply`) no son una respuesta: el chat sigue esperando.
-        $sent = fn (): Builder => $messages('out')->whereIn('source_type', ['inbox', BusinessAppMessages::ECHO])->whereNotIn('status', ['failed', 'denied', 'skipped'])
+        $sent = fn (): Builder => $out()->whereIn('source_type', ['inbox', BusinessAppMessages::ECHO])->whereNotIn('status', ['failed', 'denied', 'skipped'])
             ->where(fn (Builder $q) => $q->whereNull('idempotency_key')->orWhere('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%'));
         $linked = $sent()->where('source_type', 'inbox')
             ->whereExists(fn (Builder $q) => $q->selectRaw('1')->from('tracked_links as l')->where('l.workspace_id', $workspaceId)->whereColumn('l.message_id', 'messages.id'))
@@ -95,9 +111,9 @@ final class ConversationResults
                 ->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc())->select('conversation_id'));
 
         return [
-            'chats' => (int) (clone $chats)->distinct()->count('conversation_id'),
-            'replied' => (int) $sent()->whereIn('conversation_id', clone $chats)->distinct()->count('conversation_id'),
-            'linked' => (int) DB::query()->fromSub($linked, 'x')->whereIn('conversation_id', clone $chats)->distinct()->count('conversation_id'),
+            'chats' => $chats(),
+            'replied' => $sent()->whereIn('conversation_id', $chats())->select('conversation_id'),
+            'linked' => DB::query()->fromSub($linked, 'l')->whereIn('conversation_id', $chats())->select('conversation_id'),
         ];
     }
 }

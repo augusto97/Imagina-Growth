@@ -121,8 +121,8 @@
         "saveSegment": "Guardar como grupo de clientes",
         "savedSegment": "Guardado en Grupos de clientes.",
         "actions": {
-            "campaign": "Armar la campaña con el copiloto",
-            "flow": "Armar la automatización con el copiloto"
+            "campaign": "Armar la campaña con la IA",
+            "flow": "Armar la automatización con la IA"
         },
         "pages": {
             "segments": "Ir a Grupos de clientes",
@@ -165,7 +165,7 @@
             "agent_organize": "Elegir qué ordena el agente en el chat",
             "flow_library": "Ver la biblioteca de automatizaciones",
             "campaign_calendar": "Ver el calendario comercial",
-            "copilot": "Ir al copiloto",
+            "copilot": "Ir a «Crear con IA»",
             "capture_pages": "Ir a Páginas de captura",
             "whatsapp_qr": "Ir a WhatsApp con QR",
             "lead_ads": "Ir a Leads de anuncios",

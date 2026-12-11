@@ -11,6 +11,10 @@ return [
         'timeout' => (int) env('IGR_ML_TIMEOUT', 300),
     ],
 
+    // Al terminar la importación histórica se calculan las básicas (fecha esperada, abandono por días sin comprar,
+    // afinidad…) y, con el servicio configurado, se entrena el valor futuro, sin esperar a la noche (R12, 0.33.0).
+    'compute_after_import' => (bool) env('IGR_PREDICTIONS_AFTER_IMPORT', true),
+
     // Periodo de reserva: se ajusta con la historia hasta hace 90 días y se compara con lo que pasó.
     'holdout_days' => 90,
 

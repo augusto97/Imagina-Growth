@@ -3,6 +3,7 @@ import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import type { CostFields, CostMeta } from './cost';
 import type { ConversationResults } from './summary/conversations';
+import type { TrendMarker } from './trend';
 
 /* Tipos y consultas de Analítica (M05). Rutas en hub/routes/api/analytics.php. */
 
@@ -82,6 +83,10 @@ export interface OverviewData {
     kpis: Record<string, number>;
     compare: Record<string, number> | null;
     series: { date: string; revenue: number; orders: number; sessions: number }[];
+    /** La serie del periodo de comparación, alineada por posición (0.33.0, R9); null sin comparación. */
+    previous_series?: { date: string; revenue: number; orders: number; sessions: number }[] | null;
+    /** Los días en que se prendió una estrategia o salió una campaña (0.33.0, R9). */
+    markers?: TrendMarker[];
     attributed: AttributedRevenue;
     insights: OverviewInsight[];
 }
@@ -322,6 +327,10 @@ export interface SummaryData {
     conversations: ConversationResults | null;
     sales: { totals: Record<string, number>; compare: Record<string, number> | null };
     series: { date: string; revenue: number; orders: number }[];
+    /** La serie del periodo de comparación, alineada por posición (0.33.0, R9); null sin comparación. */
+    previous_series?: { date: string; revenue: number; orders: number }[] | null;
+    /** Los días en que se prendió una estrategia o salió una campaña (0.33.0, R9). */
+    markers?: TrendMarker[];
     generated: {
         total: number;
         orders: number;

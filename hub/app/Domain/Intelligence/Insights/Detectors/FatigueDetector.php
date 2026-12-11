@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Insights\Detector;
 use App\Domain\Intelligence\Insights\InsightCandidate;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Insights\Support\Data;
+use App\Domain\Intelligence\Insights\Support\InsightActions;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,12 @@ final class FatigueDetector implements Detector
         if ($recent < 5 || $recent < 1.2 * $before) {
             return [];
         }
+        // R11: bajar el límite de mensajes de promoción por semana al recomendado, si el negocio lo tiene más alto.
+        $limit = (int) (((array) $workspace->setting('frequency', []))['marketing_per_week'] ?? 3);
+        $action = $limit > $perWeek
+            ? ['label' => __('Baja el límite a :n mensajes de promoción por semana', ['n' => $perWeek]), 'to' => 'campanas', 'kind' => 'limit_frequency',
+                'payload' => ['marketing_per_week' => $perWeek], 'also' => InsightActions::link(__('Ver las campañas'), 'campanas')]
+            : InsightActions::link(__('Ver las campañas de estas semanas'), 'campanas');
         $marketing = DB::table('contact_consents')->where('workspace_id', $workspace->id)->where('purpose', 'marketing')->where('status', 'granted')
             ->distinct()->count('contact_id');
 
@@ -51,10 +58,10 @@ final class FatigueDetector implements Detector
             fingerprint: 'frequency',
             severity: 'warning',
             title: __(':n contactos reciben más de :per mensajes por semana y las bajas subieron', ['n' => Money::number($fatigued), 'per' => $perWeek]),
-            facts: ['fatigued_contacts' => $fatigued, 'per_week_limit' => $perWeek, 'unsubscribes_recent' => $recent, 'unsubscribes_before' => $before,
+            facts: ['fatigued_contacts' => $fatigued, 'per_week_limit' => $perWeek, 'workspace_limit' => $limit, 'unsubscribes_recent' => $recent, 'unsubscribes_before' => $before,
                 'marketing_audience' => $marketing, 'window_days' => 14],
             assumptions: [__('Baja la frecuencia, excluye de las campañas a quien está en una automatización y prioriza a quien interactúa.')],
-            action: ['label' => __('Revisa los límites de frecuencia'), 'to' => 'consentimiento'],
+            action: $action,
             periodStart: $since->toDateString(),
             periodEnd: $now->toDateString(),
             magnitude: (float) $fatigued,

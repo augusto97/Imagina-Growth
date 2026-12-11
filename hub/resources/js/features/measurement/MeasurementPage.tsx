@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { hasAdChats } from './adChats';
+import { measurementTab, visibleMeasurementTabs } from './logic';
 import { AdChatsTab } from './AdChatsTab';
 import { useAdChats, useDestinations } from './api';
 import { AudiencesTab } from './audiences/AudiencesTab';
@@ -14,13 +15,11 @@ import { QualityTab } from './QualityTab';
 import { SpendTab } from './SpendTab';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
-const TABS = ['ventas', 'destinos', 'entregas', 'calidad', 'audiencias', 'gasto'] as const;
-type Tab = (typeof TABS)[number];
-
 /*
  * Anuncios y conversiones (M06). La primera pestaña es «Chats y ventas» (0.29.0, R4): del anuncio al chat y a la venta.
  * Sin plataformas conectadas no hay pestañas vacías: el estado vacío de conectar y, si ya llegan chats de anuncios
- * (click-to-WhatsApp llega igual sin conectar nada), lo que vendieron esos chats.
+ * (click-to-WhatsApp llega igual sin conectar nada), lo que vendieron esos chats. Con plataformas, solo las pestañas que
+ * tienen algo que mostrar (0.33.0, R13: `visibleMeasurementTabs`).
  */
 export function MeasurementPage() {
     const { t } = useTranslation();
@@ -28,8 +27,8 @@ export function MeasurementPage() {
     const [params, setParams] = useSearchParams();
     const destinations = useDestinations(workspace.id);
     const adChats = useAdChats(workspace.id, 30);
-    const raw = params.get('tab');
-    const tab: Tab = (TABS as readonly string[]).includes(raw ?? '') ? (raw as Tab) : 'ventas';
+    const tabs = visibleMeasurementTabs(destinations.data?.destinations ?? [], adChats.data?.totals.chats);
+    const tab = measurementTab(params.get('tab'), tabs);
     const setTab = (next: string) => {
         const p = new URLSearchParams(params);
         p.set('tab', next);
@@ -68,30 +67,38 @@ export function MeasurementPage() {
             {header}
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList>
-                    {TABS.map((key) => (
+                    {tabs.map((key) => (
                         <TabsTrigger key={key} value={key}>
                             {t(`measurement.tabs.${key}`)}
                         </TabsTrigger>
                     ))}
                 </TabsList>
-                <TabsContent value="ventas">
-                    <AdChatsTab />
-                </TabsContent>
+                {tabs.includes('ventas') ? (
+                    <TabsContent value="ventas">
+                        <AdChatsTab />
+                    </TabsContent>
+                ) : null}
                 <TabsContent value="destinos">
                     <DestinationsTab />
                 </TabsContent>
-                <TabsContent value="entregas">
-                    <DeliveriesTab />
-                </TabsContent>
-                <TabsContent value="calidad">
-                    <QualityTab />
-                </TabsContent>
+                {tabs.includes('entregas') ? (
+                    <TabsContent value="entregas">
+                        <DeliveriesTab />
+                    </TabsContent>
+                ) : null}
+                {tabs.includes('calidad') ? (
+                    <TabsContent value="calidad">
+                        <QualityTab />
+                    </TabsContent>
+                ) : null}
                 <TabsContent value="audiencias">
                     <AudiencesTab />
                 </TabsContent>
-                <TabsContent value="gasto">
-                    <SpendTab />
-                </TabsContent>
+                {tabs.includes('gasto') ? (
+                    <TabsContent value="gasto">
+                        <SpendTab />
+                    </TabsContent>
+                ) : null}
             </Tabs>
         </>
     );

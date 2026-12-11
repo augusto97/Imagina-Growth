@@ -250,7 +250,10 @@
             "impactOpenHelp": "La suma del dinero en juego de las recomendaciones abiertas. Es una estimación conservadora, no una promesa.",
             "open": "Recomendaciones abiertas",
             "actionedMonth": "Atendidas este mes",
-            "actionedImpact": "{{value}} en juego atendidos"
+            "actionedImpact": "{{value}} en juego atendidos",
+            "actionedSales_one": "Vendieron {{value}} en {{count}} pedido desde que las atendiste",
+            "actionedSales_other": "Vendieron {{value}} en {{count}} pedidos desde que las atendiste",
+            "actionedNoSales": "Aún sin ventas desde que las atendiste"
         },
         "filters": {
             "category": "Tema",
@@ -267,12 +270,21 @@
             "exists": "Esa automatización ya existe: revísala",
             "campaign_created": "Creamos la campaña con el grupo de clientes elegido: termina de prepararla",
             "link": "Recomendación marcada como atendida",
-            "campaign_exists": "Esa campaña ya existe: termina de prepararla"
+            "campaign_exists": "Esa campaña ya existe: termina de prepararla",
+            "strategy_activated": "Listo: la estrategia quedó prendida",
+            "strategy_already_on": "Esa estrategia ya estaba prendida",
+            "strategy_needs_setup": "A esta estrategia le falta un paso: complétalo para prenderla",
+            "segment_created": "Creamos el grupo: ya puedes mandarle una campaña",
+            "frequency_limited": "Listo: bajamos el límite de mensajes de promoción por semana",
+            "frequency_already": "El límite de mensajes ya estaba en ese número o menos"
         },
         "oneClick": {
             "activate_flow": "Con un clic activamos la automatización y marcamos la recomendación como atendida.",
             "create_campaign": "Con un clic creamos la campaña con el grupo de clientes ya elegido; tú revisas el mensaje antes de enviar.",
-            "calendar_campaign": "Con un clic creamos la campaña de esta fecha con el grupo de clientes, el canal y la plantilla sugeridos; tú revisas el mensaje antes de enviar."
+            "calendar_campaign": "Con un clic creamos la campaña de esta fecha con el grupo de clientes, el canal y la plantilla sugeridos; tú revisas el mensaje antes de enviar.",
+            "activate_strategy": "Con un clic prendemos la estrategia con los valores recomendados y marcamos la recomendación como atendida. Si le falta un paso, te llevamos a completarlo.",
+            "create_segment": "Con un clic creamos el grupo con estas personas; tú decides qué mandarle.",
+            "limit_frequency": "Con un clic bajamos cuántos mensajes de promoción recibe cada persona por semana. Los de servicio (pedidos, citas) no cuentan."
         },
         "formula": {
             "title": "Cómo se calcula",
@@ -334,6 +346,12 @@
         "snoozeFor": "Volver a mostrarla en",
         "snoozeDays_one": "{{count}} día",
         "snoozeDays_other": "{{count}} días",
-        "snoozedUntil": "Vuelve el {{date}}"
+        "snoozedUntil": "Vuelve el {{date}}",
+        "outcome": {
+            "sold_one": "Vendió {{value}} en {{count}} pedido desde que la atendiste",
+            "sold_other": "Vendió {{value}} en {{count}} pedidos desde que la atendiste",
+            "noSalesYet": "Aún sin ventas desde que la atendiste el {{date}}",
+            "notMeasured": "Esta acción no se mide en ventas"
+        }
     }
 }

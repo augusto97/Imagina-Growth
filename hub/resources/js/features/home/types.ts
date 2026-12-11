@@ -141,8 +141,11 @@ export interface HomeConversations {
     sales: ConversationSales;
     /** El embudo corto del mes: chats → los atendió la IA → los resolvió sola → compraron. */
     funnel: { chats: number; attended: number; resolved_alone: number; bought: number; revenue: string };
-    /** El tiempo que ahorró la IA, con el supuesto de minutos por respuesta a la vista. */
-    time_saved: { minutes: number; replies: number; minutes_per_reply: number };
+    /**
+     * El tiempo que ahorró la IA: cada respuesta vale lo que tarda tu equipo en responder (`measured`, mediana de `samples`
+     * respuestas suyas, 0.33.0) o, si aún no se puede medir, el supuesto de un minuto.
+     */
+    time_saved: { minutes: number; replies: number; minutes_per_reply: number; measured: boolean; samples: number };
     services: { leads_today: number; appointments_today: number } | null;
 }
 
@@ -154,6 +157,16 @@ export interface HomeAway {
     sales: { total: string; orders: number };
     waiting: number;
     new_chats: number;
+}
+
+/** «Mientras dormías» (0.33.0): lo que atendió y vendió la IA en el último tramo fuera del horario del equipo. */
+export interface HomeNight {
+    from: string;
+    to: string;
+    attended: number;
+    resolved_alone: number;
+    sales: { total: string; orders: number };
+    minutes_saved: number;
 }
 
 /** «Tu agente necesita»: lo que espera en «Por revisar». */
@@ -202,6 +215,9 @@ export type DetailMetric =
     | 'chats'
     | 'attended'
     | 'resolved_alone'
+    // Los pasos del embudo de Resultados (0.33.0, R6): con respuesta y con enlace o carrito.
+    | 'replied'
+    | 'linked'
     | 'conversation_sales'
     | 'ai_sales'
     | 'team_sales'
@@ -210,7 +226,14 @@ export type DetailMetric =
     | 'flow_sales'
     | 'campaign_sales'
     | 'other_sales';
-export type DetailPeriod = 'month' | 'today' | 'away';
+/** `range` (0.33.0, R6): las fechas de Resultados, con `DetailRange`. */
+export type DetailPeriod = 'month' | 'today' | 'away' | 'night' | 'range';
+
+/** Las fechas de Resultados (Y-m-d, la final incluida). */
+export interface DetailRange {
+    from: string;
+    to: string;
+}
 
 export interface DetailChatRow {
     id: string;
@@ -238,6 +261,7 @@ interface DetailBase {
     metric: DetailMetric;
     period: DetailPeriod;
     from: string;
+    to?: string;
     currency: string;
     total: number;
 }
@@ -319,6 +343,7 @@ export interface Home {
     /** null sin la bandeja en el plan. */
     conversations: HomeConversations | null;
     away: HomeAway | null;
+    night: HomeNight | null;
     /** null sin el agente con IA en el plan. */
     agent_needs: AgentNeeds | null;
     first_week: FirstWeek | null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateTime, formatMoney, formatNumber, formatRelative, tightCurrency } from './format';
+import { formatDate, formatDateTime, formatEstimate, formatMoney, formatNumber, formatRelative, tightCurrency } from './format';
 
 const SPACES = new RegExp('[' + String.fromCharCode(160, 8239) + ']', 'g');
 const nbsp = (s: string) => s.replace(SPACES, ' ');
@@ -35,5 +35,14 @@ describe('formatos', () => {
         expect(formatRelative(undefined)).toBe('—');
         // Fechas sin zona de la base: son UTC, no la hora local del navegador.
         expect(formatRelative('2026-11-18 11:00:00', 'es-CO', now)).toBe('hace 1 hora');
+    });
+});
+
+describe('estimados redondos (0.33.0, R13)', () => {
+    it('dos cifras significativas en corto, con el símbolo pegado', () => {
+        expect(nbsp(formatEstimate(2345678, 'COP', 'es-CO'))).toBe('$2,3 M');
+        expect(nbsp(formatEstimate('87450.00', 'COP', 'es-CO'))).toBe('$87 k');
+        expect(nbsp(formatEstimate(12.49, 'USD', 'es-CO'))).toBe('US$12');
+        expect(nbsp(formatEstimate('no es número', 'COP', 'es-CO'))).toBe('$0');
     });
 });

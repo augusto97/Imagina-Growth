@@ -3,6 +3,7 @@
         "title": "¿Cómo nos conociste?",
         "description": "Una sola pregunta en la página de gracias de tu tienda: descubre lo que los anuncios no ven, como el voz a voz o la radio.",
         "saved": "Encuesta guardada",
+        "trackerMissing": "No llegan visitas desde el navegador en {{host}}: lo más probable es que la encuesta tampoco aparezca en la página de gracias. Las respuestas vuelven a llegar cuando se arregle el seguimiento de la web.",
         "discard": "Descartar cambios",
         "readOnly": "Solo marketing o un administrador puede editar la encuesta.",
         "status": {

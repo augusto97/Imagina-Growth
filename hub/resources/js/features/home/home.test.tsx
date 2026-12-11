@@ -8,7 +8,7 @@ import type { Workspace } from '@/api/types';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { agentNeedRows, awayHasNews, compactMoney, conversationsMode, firstWeekOpen, funnelSteps, mobileStrip, salesSplit, savedTime, visibleToday } from './api';
+import { agentNeedRows, awayHasNews, compactMoney, conversationsMode, firstWeekOpen, funnelSteps, mobileStrip, nightHasNews, salesSplit, savedTime, visibleToday } from './api';
 import { HomePage } from './HomePage';
 import type { Home, HomeConversations } from './types';
 
@@ -72,7 +72,7 @@ const conversations = (patch: Partial<HomeConversations> = {}): HomeConversation
         change_pct: 50,
     },
     funnel: { chats: 120, attended: 90, resolved_alone: 60, bought: 6, revenue: '1500000.00' },
-    time_saved: { minutes: 270, replies: 135, minutes_per_reply: 2 },
+    time_saved: { minutes: 270, replies: 135, minutes_per_reply: 2, measured: true, samples: 48 },
     services: null,
     ...patch,
 });
@@ -86,6 +86,7 @@ const home = (patch: Partial<Home> = {}): Home => ({
     alerts: [{ key: 'templates_rejected', to: 'plantillas', count: 2 }],
     conversations: conversations(),
     away: { from: '2026-12-05T22:00:00Z', attended: 7, resolved_alone: 5, sales: { total: '300000.00', orders: 2 }, waiting: 1, new_chats: 9 },
+    night: null,
     agent_needs: { questions: 2, proposals: 1, lessons: 0, gaps: 3, total: 6 },
     first_week: {
         steps: [
@@ -326,7 +327,7 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect(screen.getByText(/el 25% de tus ventas del mes/)).toBeInTheDocument();
         expect(screen.getByText(/50% vs\. 1–10 nov\./)).toBeInTheDocument();
         expect(screen.getByText('4 h 30 min')).toBeInTheDocument();
-        expect(screen.getByText(/135 respuestas de la IA este mes, a 2 min cada una/)).toBeInTheDocument();
+        expect(screen.getByText(/135 respuestas de la IA este mes, a 2 min cada una: lo que tarda tu equipo en responder.*48 respuestas/)).toBeInTheDocument();
 
         // «Tu agente necesita» lleva a cada parte de «Por revisar».
         expect(screen.getByRole('link', { name: '2 preguntas para ti' })).toHaveAttribute('href', '/w/ws_1/bandeja/agente?seccion=revisar&parte=preguntas');
@@ -402,5 +403,63 @@ describe('el Inicio (enfoque v3 §4)', () => {
 
         await user.click(await screen.findByRole('button', { name: 'Deshacer' }));
         await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('/home/today/dismiss?key=insight%3Ains_1'))).toBe(true));
+    });
+});
+
+describe('«Mientras dormías» y el tiempo ahorrado (0.33.0, R10)', () => {
+    const night = { from: '2026-12-10T23:00:00Z', to: '2026-12-11T13:00:00Z', attended: 6, resolved_alone: 4, sales: { total: '250000.00', orders: 2 }, minutes_saved: 75 };
+
+    it('solo aparece si la IA atendió o vendió algo fuera de horario', () => {
+        expect(nightHasNews(null)).toBe(false);
+        expect(nightHasNews({ ...night, attended: 0, resolved_alone: 0, sales: { total: '0', orders: 0 } })).toBe(false);
+        expect(nightHasNews({ ...night, attended: 0, resolved_alone: 0 })).toBe(true);
+    });
+
+    it('dice lo que atendió, resolvió y vendió la IA fuera de horario, con el tiempo ahorrado; cada cifra abre su tramo', async () => {
+        server(home({ night }));
+        render(wrap(<HomePage />));
+
+        const card = (await screen.findByRole('heading', { name: /^Mientras dormías/ })).closest('section') as HTMLElement;
+        expect(card).toHaveTextContent(/fuera de tu horario, de .* a /);
+        expect(within(card).getByRole('button', { name: /6.*Ver los chats que atendió la IA fuera de tu horario/ })).toBeInTheDocument();
+        expect(within(card).getByRole('button', { name: /4.*Ver los chats que la IA resolvió sola fuera de tu horario/ })).toBeInTheDocument();
+        expect(within(card).getByRole('button', { name: /\$\s?250\.000.*Ver las ventas que cerró la IA fuera de tu horario/ })).toBeInTheDocument();
+        expect(card).toHaveTextContent('1 h 15 min');
+        expect(card).toHaveTextContent('ahorrados a tu equipo');
+        // Va antes de «Mientras no estabas».
+        const away = screen.getByRole('heading', { name: /^Mientras no estabas/ });
+        expect(card.compareDocumentPosition(away) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('sin respuestas del equipo para medir, el tiempo ahorrado dice que es un supuesto', async () => {
+        server(home({ conversations: conversations({ time_saved: { minutes: 135, replies: 135, minutes_per_reply: 1, measured: false, samples: 3 } }) }));
+        render(wrap(<HomePage />));
+
+        expect(await screen.findByText(/135 respuestas de la IA este mes, a 1 min cada una: un supuesto/)).toBeInTheDocument();
+    });
+});
+
+describe('sin ceros sueltos en el Inicio (0.33.0, R13)', () => {
+    it('el embudo no se arma sin chats y, si la IA no atendió ninguno, va de los chats a las ventas', () => {
+        expect(funnelSteps({ chats: 0, attended: 0, resolved_alone: 0, bought: 0, revenue: '0' })).toEqual([]);
+        expect(funnelSteps({ chats: 40, attended: 0, resolved_alone: 0, bought: 3, revenue: '0' }).map((s) => s.key)).toEqual(['chats', 'bought']);
+        expect(funnelSteps({ chats: 40, attended: 10, resolved_alone: 0, bought: 3, revenue: '0' }).map((s) => s.key)).toEqual(['chats', 'attended', 'resolved_alone', 'bought']);
+    });
+
+    it('sin chats ni respuestas de la IA, frases en lugar de «0» y «0 min»', async () => {
+        server(
+            home({
+                conversations: conversations({
+                    funnel: { chats: 0, attended: 0, resolved_alone: 0, bought: 0, revenue: '0.00' },
+                    time_saved: { minutes: 0, replies: 0, minutes_per_reply: 2, measured: false, samples: 0 },
+                }),
+            }),
+        );
+        render(wrap(<HomePage />));
+
+        expect(await screen.findByText(/Todavía nadie te escribió este mes/)).toBeInTheDocument();
+        expect(screen.getByText(/Cuando la IA responda chats, aquí verás el tiempo/)).toBeInTheDocument();
+        expect(screen.queryByText('0 min')).toBeNull();
+        expect(screen.queryByText('Te escribieron')).toBeNull();
     });
 });

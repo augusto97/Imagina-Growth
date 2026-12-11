@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
+import type { StrategyKey } from '@/features/strategies/types';
 import { api } from '@/lib/api';
 
 /* Predicciones (M17, inteligencia.md §4). Rutas en hub/routes/api/predictions.php. */
@@ -24,12 +25,34 @@ export interface Decile {
     actual: number;
 }
 
+/**
+ * Cuándo estará lista una predicción (PredictionSchedule::readiness, R12): al terminar la importación, en minutos, con
+ * más datos, con el servicio de predicciones o en la próxima corrida. null = ya está.
+ */
+export interface Readiness {
+    when: 'after_import' | 'soon' | 'more_data' | 'service' | 'at';
+    at?: string;
+    need?: number;
+    have?: number;
+    need_months?: number;
+    have_months?: number;
+}
+
+/** La estrategia que pone a trabajar una predicción o un atajo de grupo (PredictionsOverview::STRATEGIES). */
+export interface PredictionStrategy {
+    key: StrategyKey;
+    name: string;
+    status: string;
+    on: boolean;
+}
+
 export interface ModelRun {
     key: ModelKey;
     status: RunStatus;
     trained_at: string | null;
     reason: string | null;
     reliability: Reliability;
+    ready?: Readiness | null;
     params: { channels?: Record<string, number> } | null;
     metrics: {
         customers?: number;
@@ -64,6 +87,9 @@ export interface PredictionsOverview {
         clv_total: string;
     };
     holdout_days: number;
+    schedule?: { importing: boolean; imported_at: string | null; next_nightly_at: string; next_training_at: string };
+    /** Por predicción (`churn`, `edno`, `next_product`) o atajo (`high_value_at_risk`, `buying_soon`). */
+    strategies?: Partial<Record<ModelKey | Preset, PredictionStrategy>>;
 }
 
 export const PRESETS = ['high_value_at_risk', 'buying_soon', 'disengaged'] as const;
@@ -71,8 +97,15 @@ export type Preset = (typeof PRESETS)[number];
 
 const base = (ws: string) => `${wsPath(ws)}/predictions`;
 
+export const predictionsKey = (ws: string) => ['ws', ws, 'predictions'] as const;
+
 export function usePredictions(ws: string) {
-    return useQuery({ queryKey: ['ws', ws, 'predictions'], queryFn: ({ signal }) => api.get<PredictionsOverview>(base(ws), signal) });
+    return useQuery({
+        queryKey: predictionsKey(ws),
+        queryFn: ({ signal }) => api.get<PredictionsOverview>(base(ws), signal),
+        // Mientras se importa la historia o se calcula después, la pantalla se pone al día sola.
+        refetchInterval: (q) => (q.state.data && pendingNotice(q.state.data) !== null ? 60_000 : false),
+    });
 }
 
 export function useRunPredictions(ws: string) {
@@ -104,4 +137,49 @@ export function reliabilityFacts(run: ModelRun): { key: string; values: Record<s
         return { key: 'edno', values: { days: m.holdout_days ?? 90, within: m.within_15_days_pct, median: m.median_error_days ?? 0, precision: m.precision_pct ?? 0 } };
     }
     return null;
+}
+
+/** Las tres de arriba: las que dicen quién vuelve, quién se va y cuánto vale. */
+export const MAIN_MODELS: ModelKey[] = ['edno', 'churn', 'clv'];
+
+/** El aviso de arriba (R12): importando la historia o calculando después de importar; null si no hace falta. */
+export function pendingNotice(data: PredictionsOverview): 'importing' | 'soon' | null {
+    if (data.schedule?.importing) return 'importing';
+    return data.models.some((m) => MAIN_MODELS.includes(m.key) && m.ready?.when === 'soon') ? 'soon' : null;
+}
+
+/**
+ * Cuándo estará lista, en palabras: la clave del texto y sus valores (la fecha de `at` la formatea la pantalla con la
+ * zona del negocio). null si ya está o si lo mejor es mostrar el motivo que dejó la corrida.
+ */
+export function readinessText(ready: Readiness | null | undefined): { key: string; values: Record<string, number | string> } | null {
+    if (!ready) return null;
+    switch (ready.when) {
+        case 'after_import':
+            return { key: 'predictions.ready.afterImport', values: {} };
+        case 'soon':
+            return { key: 'predictions.ready.soon', values: {} };
+        case 'service':
+            return { key: 'predictions.needsServiceHelp', values: {} };
+        case 'at':
+            return ready.at ? { key: 'predictions.ready.at', values: { date: ready.at } } : null;
+        case 'more_data':
+            if (ready.need_months !== undefined && ready.need !== undefined) {
+                return { key: 'predictions.ready.moreDataMonths', values: { need: ready.need, have: ready.have ?? 0, needMonths: ready.need_months, haveMonths: ready.have_months ?? 0 } };
+            }
+            if (ready.need !== undefined) {
+                return { key: 'predictions.ready.moreData', values: { need: ready.need, have: ready.have ?? 0, missing: Math.max(0, ready.need - (ready.have ?? 0)) } };
+            }
+            return null;
+    }
+}
+
+/**
+ * Qué ofrecer con la estrategia de una predicción: prenderla con un clic, prepararla en su pantalla (le falta algo),
+ * verla (ya está prendida o quien mira no puede cambiarla) o nada.
+ */
+export function strategyAction(strategy: PredictionStrategy | undefined, canManage: boolean): 'activate' | 'setup' | 'view' | null {
+    if (!strategy) return null;
+    if (strategy.on || !canManage) return 'view';
+    return strategy.status === 'needs_setup' ? 'setup' : 'activate';
 }

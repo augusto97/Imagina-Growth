@@ -54,6 +54,7 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="IGR_BRAND_DETECT_ON_CONNECT" value="false"/>
         <env name="IGR_SEGMENTS_COMPUTE_AFTER_SETUP" value="false"/>
+        <env name="IGR_PREDICTIONS_AFTER_IMPORT" value="false"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

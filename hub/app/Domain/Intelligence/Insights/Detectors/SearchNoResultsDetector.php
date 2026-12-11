@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Insights\InsightCandidate;
 use App\Domain\Intelligence\Insights\Support\Assumptions;
 use App\Domain\Intelligence\Insights\Support\Data;
 use App\Domain\Intelligence\Insights\Support\Impact;
+use App\Domain\Intelligence\Insights\Support\InsightActions;
 use App\Domain\Intelligence\Insights\Support\Term;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -53,6 +54,10 @@ final class SearchNoResultsDetector implements Detector
             return [];
         }
         $searches = array_sum(array_column($queries, 'searches'));
+        // R11: crear en la tienda lo que más buscan (el administrador de WooCommerce con el nombre ya escrito).
+        $site = InsightActions::storeSite($workspace);
+        $create = $site !== null ? InsightActions::wpAdmin($site, 'post-new.php', ['post_type' => 'product', 'post_title' => $queries[0]['query']]) : null;
+        $see = InsightActions::link(__('Ver todas las búsquedas'), 'analitica/busquedas');
         $conv = $ch->select(<<<'SQL'
             SELECT count() AS sessions, countIf(purchased = 1) AS buyers FROM sessions FINAL
             WHERE workspace_id = {workspace_id:UInt32} AND started_at >= {since:DateTime64(3)}
@@ -73,7 +78,7 @@ final class SearchNoResultsDetector implements Detector
             title: __('«:q» y otras :n búsquedas no encuentran nada en tu tienda', ['q' => $queries[0]['query'], 'n' => count($queries) - 1]),
             facts: ['queries' => array_slice($queries, 0, 15), 'searches' => $searches, 'site_conversion' => round($rate, 4), 'aov' => round($aov, 2), 'window_days' => 30],
             assumptions: [__('Crea el sinónimo en Imagina Search o el producto que buscan; las búsquedas sin resultado suelen ser ventas perdidas.')],
-            action: ['label' => __('Revisa las búsquedas sin resultados'), 'to' => 'analitica/busquedas'],
+            action: $create !== null ? InsightActions::external(__('Crea «:q» en tu tienda', ['q' => $queries[0]['query']]), $create, $see) : $see,
             periodStart: $since->toDateString(),
             periodEnd: $now->toDateString(),
             formula: $formula,

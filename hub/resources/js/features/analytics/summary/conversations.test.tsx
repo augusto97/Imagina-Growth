@@ -1,8 +1,9 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { DetailOpenerProvider } from '@/features/home/Figure';
 import { makeFormatters } from '../format';
 import { ConversationsSummary } from './ConversationsSummary';
 import { emptyAction, funnelSteps, salesSplit, type ConversationResults } from './conversations';
@@ -29,12 +30,13 @@ const results = (patch: Partial<ConversationResults> = {}): ConversationResults 
     ...patch,
 });
 
-function renderBlock(data: ConversationResults, abilities: string[] = ['useInbox', 'manageInbox', 'manageWorkspace']) {
+function renderBlock(data: ConversationResults, abilities: string[] = ['useInbox', 'manageInbox', 'manageWorkspace'], opener?: { open: (m: string) => void; canChats: boolean }) {
     const workspace = { id: 'ws_1', currency: 'COP', locale: 'es-CO', timezone: 'America/Bogota', abilities } as unknown as Workspace;
+    const block = <ConversationsSummary data={data} fmt={fmt} base="/w/ws_1" compare="previous" />;
     return render(
         <MemoryRouter>
             <WorkspaceContext.Provider value={{ workspace, workspaces: [workspace] } as never}>
-                <ConversationsSummary data={data} fmt={fmt} base="/w/ws_1" compare="previous" />
+                {opener ? <DetailOpenerProvider value={opener as never}>{block}</DetailOpenerProvider> : block}
             </WorkspaceContext.Provider>
         </MemoryRouter>,
     );
@@ -91,5 +93,24 @@ describe('ConversationsSummary', () => {
         renderBlock(results({ state: 'agent_off', total: 0, orders: 0 }), ['useInbox']);
         expect(screen.getByText(/Prende el agente con IA/)).toBeInTheDocument();
         expect(screen.queryByRole('link', { name: /Prender el agente/ })).toBeNull(); // sin permiso, sin botón
+    });
+});
+
+describe('abrir cada cifra (0.33.0, R6)', () => {
+    it('el total, quién lo cerró y cada paso del embudo abren su hoja', () => {
+        const open = vi.fn<(metric: string) => void>();
+        renderBlock(results(), undefined, { open, canChats: true });
+        fireEvent.click(screen.getByRole('button', { name: /Ver las ventas desde conversaciones del periodo/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Ver las ventas que cerró la IA en el periodo/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Ver los chats que tuvieron respuesta/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Ver los chats que recibieron un enlace o un carrito/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Ver cada venta que salió de un chat/ }));
+        expect(open.mock.calls.map((c) => c[0])).toEqual(['conversation_sales', 'ai_sales', 'replied', 'linked', 'conversation_sales']);
+    });
+
+    it('sin la bandeja, los chats son solo texto; el dinero se sigue abriendo', () => {
+        renderBlock(results(), ['viewDashboards'], { open: vi.fn(), canChats: false });
+        expect(screen.queryByRole('button', { name: /Ver los chats del periodo/ })).toBeNull();
+        expect(screen.getByRole('button', { name: /Ver las ventas desde conversaciones del periodo/ })).toBeInTheDocument();
     });
 });

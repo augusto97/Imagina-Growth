@@ -1,6 +1,6 @@
 {
     "intelligence": {
-        "title": "Analista con IA",
+        "title": "Tus datos con IA",
         "description": "Pregúntale a tus datos en español y fija las respuestas que quieras seguir. Toda cifra sale de tus datos, nunca de la IA.",
         "sections": {
             "ask": {
@@ -35,10 +35,10 @@
             "invalid": "La respuesta de la IA no tenía el formato esperado."
         },
         "features": {
-            "weekly_analyst": "Analista semanal",
+            "weekly_analyst": "Informe semanal",
             "ask_data": "Pregúntale a tus datos",
-            "assistant": "Asistente «Pregúntale a la IA»",
-            "copilot": "Copiloto",
+            "assistant": "Pregúntale a la IA",
+            "copilot": "Crear con IA",
             "content": "Contenido",
             "sales_agent": "Agente de ventas",
             "inbound_classifier": "Clasificar mensajes",
@@ -96,8 +96,8 @@
             "failed": "No pudimos responder. Intenta de nuevo.",
             "showTable": "Ver tabla",
             "showChart": "Ver gráfico",
-            "pin": "Fijar en el Analista",
-            "pinned": "Quedó fijada en el Analista con IA",
+            "pin": "Fijar en Tus datos con IA",
+            "pinned": "Quedó fijada en Tus datos con IA",
             "saveSegment": "Guardar como grupo de clientes",
             "savedSegment": "Grupo de clientes creado",
             "placeholder_store": "Por ejemplo: ¿cuánto vendí la semana pasada por canal?",
@@ -121,7 +121,7 @@
             }
         },
         "reports": {
-            "title": "Informes del analista",
+            "title": "Informes de cada semana",
             "description": "Cada lunes a las 7:00 llega por correo a los dueños. Toda cifra se verifica contra tus datos.",
             "generate": "Escribir el de la última semana",
             "generated": "Informe listo",
@@ -176,7 +176,7 @@
             "weeklyAbout": {
                 "includes": {
                     "i1": "Tus 5 cifras de la semana frente a la anterior.",
-                    "i2": "Qué cambió y por qué, escrito por el analista con IA.",
+                    "i2": "Qué cambió y por qué, escrito por la IA.",
                     "i3": "3 acciones concretas, cada una con su botón."
                 },
                 "when": "cada lunes a las 7:00, con la semana que terminó."
@@ -217,6 +217,6 @@
             "atStake": "{{amount}} en juego",
             "pdfHelp": "El PDF lleva tu marca y llega por correo a los dueños."
         },
-        "more": "Más del analista"
+        "more": "Más de tus datos con IA"
     }
 }

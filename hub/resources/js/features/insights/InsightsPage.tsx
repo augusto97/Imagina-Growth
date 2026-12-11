@@ -14,7 +14,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatRelative } from '@/lib/format';
 import { CATEGORIES, type Insight, type InsightCategory, LIST_STATUSES, useInsights } from './api';
 import type { InsightListStatus } from './api';
-import { InsightActionButton, InsightTriage, useInsightFormatters } from './components';
+import { InsightActionButton, InsightOutcome, InsightTriage, actionedHint, useInsightFormatters } from './components';
 import { SEVERITIES, SeverityBadge } from './severity';
 
 /*
@@ -58,7 +58,15 @@ export function InsightsPage() {
             />
             {summary ? (
                 <TileGrid className="igr:mb-5 igr:lg:grid-cols-3">
-                    <StatTile label={t('insights.summary.impactOpen')} value={summary.impact_open} unit="money" fmt={fmt} help={t('insights.summary.impactOpenHelp')} better="neutral" />
+                    <StatTile
+                        label={t('insights.summary.impactOpen')}
+                        value={summary.impact_open}
+                        unit="money"
+                        fmt={fmt}
+                        help={t('insights.summary.impactOpenHelp')}
+                        better="neutral"
+                        display={summary.impact_open > 0 ? t('common.aboutStart', { amount: fmt.estimate(summary.impact_open) }) : undefined}
+                    />
                     <StatTile
                         label={t('insights.summary.open')}
                         value={summary.open}
@@ -77,7 +85,7 @@ export function InsightsPage() {
                         unit="count"
                         fmt={fmt}
                         better="neutral"
-                        hint={summary.impact_actioned_month > 0 ? t('insights.summary.actionedImpact', { value: fmt.money(summary.impact_actioned_month) }) : undefined}
+                        hint={actionedHint(summary, fmt.money, t)}
                     />
                 </TileGrid>
             ) : insights.isPending ? (
@@ -163,16 +171,17 @@ function InsightCard({ insight: i, base }: { insight: Insight; base: string }) {
                         <Link to={`${base}/hallazgos/${i.id}`} className="igr:mt-2 igr:block igr:text-[15px] igr:leading-6 igr:font-semibold igr:text-foreground igr:outline-none igr:hover:text-primary igr:focus-visible:underline">
                             {i.title}
                         </Link>
-                        {i.formula ? (
+                        {i.formula && open ? (
                             <p className="igr:mt-1 igr:line-clamp-2 igr:text-support igr:text-muted-foreground">
                                 <span className="igr:font-medium igr:text-foreground/80">{t('insights.why')}</span> {i.formula.text}
                             </p>
                         ) : null}
+                        <InsightOutcome insight={i} className="igr:mt-1 igr:text-support igr:text-muted-foreground" />
                     </div>
                     {impact !== null ? (
                         <div className="igr:shrink-0 igr:text-left igr:sm:text-right">
                             <p className="igr:text-caption igr:text-muted-foreground">{t('insights.impactShort')}</p>
-                            <p className="igr:text-[20px] igr:leading-7 igr:font-semibold igr:tabular-nums">{fmt.money(impact)}</p>
+                            <p className="igr:text-[20px] igr:leading-7 igr:font-semibold igr:tabular-nums">{t('common.about', { amount: fmt.estimate(impact) })}</p>
                         </div>
                     ) : null}
                 </div>

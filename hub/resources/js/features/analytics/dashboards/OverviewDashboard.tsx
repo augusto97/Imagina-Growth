@@ -13,7 +13,9 @@ import { MoneyGeneratedCard } from '../components/MoneyGeneratedCard';
 import type { Column } from '../components/DataTable';
 import { Notice, Section } from '../components/Section';
 import { StatTile, TileGrid } from '../components/StatTile';
-import { trendConclusion } from '../conclusions';
+import { biggestDrop, trendConclusion } from '../conclusions';
+import { trafficGap, trafficTileBlank } from '../results';
+import { previousValues } from '../trend';
 import { compareModeOf, useConclusion, useExporter, useLabels } from './shared';
 import type { DashboardProps } from './shared';
 
@@ -36,13 +38,15 @@ const TREND_METRICS: { key: 'revenue' | 'orders' | 'sessions'; unit: MetricUnit 
 
 type SeriesRow = OverviewData['series'][number];
 
-export function OverviewDashboard({ response, data, fmt, base, catalog }: DashboardProps<'overview'>) {
+export function OverviewDashboard({ response, data, fmt, base, catalog, noTracking = false }: DashboardProps<'overview'>) {
     const { t } = useTranslation();
     const labels = useLabels();
     const exporter = useExporter(response);
     const [metric, setMetric] = useState<(typeof TREND_METRICS)[number]>(TREND_METRICS[0] ?? { key: 'revenue', unit: 'money' });
     const mode = compareModeOf(response);
     const conclude = useConclusion();
+    // Sin visitas del navegador, las cifras que salen de ellas dicen «—» y por qué, no «0» ni «0 %» (R13).
+    const gap = trafficGap(data.kpis.sessions, noTracking);
     const formatMetric = (v: number) => (metric.unit === 'money' ? fmt.money(v) : fmt.number(v));
     const trendTitle = conclude(
         trendConclusion(
@@ -57,9 +61,36 @@ export function OverviewDashboard({ response, data, fmt, base, catalog }: Dashbo
         t('analytics.overview.trendTitle'),
     );
 
+    // El periodo de comparación punteado, los marcadores y la mayor caída junto a la cifra (0.33.0, R9).
+    const before = mode !== null ? (data.previous_series ?? null) : null;
+    const beforeValues = before ? previousValues(data.series.length, before, metric.key) : null;
+    const position = new Map(data.series.map((r, i) => [r.date, i]));
+    const previousLabel = t(`analytics.chart.previous.${mode ?? 'previous'}`);
+    const drop = biggestDrop(
+        data.series.map((r) => ({ date: r.date, value: r[metric.key] })),
+        beforeValues,
+        response.period.granularity,
+        formatMetric,
+        fmt,
+    );
+
     const columns: Column<SeriesRow>[] = [
         { key: 'date', label: t('analytics.col.period'), render: (r) => fmt.bucket(r.date, response.period.granularity), value: (r) => r.date },
         { key: 'revenue', label: labels.metric('revenue'), align: 'right', render: (r) => fmt.money(r.revenue), value: (r) => r.revenue },
+        ...(beforeValues
+            ? [
+                  {
+                      key: 'previous',
+                      label: `${labels.metric(metric.key)} · ${previousLabel}`,
+                      align: 'right' as const,
+                      render: (r: SeriesRow) => {
+                          const v = beforeValues[position.get(r.date) ?? -1];
+                          return v === null || v === undefined ? '—' : formatMetric(v);
+                      },
+                      value: (r: SeriesRow) => beforeValues[position.get(r.date) ?? -1] ?? '',
+                  },
+              ]
+            : []),
         { key: 'orders', label: labels.metric('orders'), align: 'right', render: (r) => fmt.number(r.orders), value: (r) => r.orders },
         { key: 'sessions', label: labels.metric('sessions'), align: 'right', render: (r) => fmt.number(r.sessions), value: (r) => r.sessions },
     ];
@@ -67,19 +98,24 @@ export function OverviewDashboard({ response, data, fmt, base, catalog }: Dashbo
     return (
         <div className="igr:space-y-4">
             <TileGrid>
-                {OVERVIEW_TILES.map((tile) => (
-                    <StatTile
-                        key={tile.key}
-                        label={labels.metric(tile.key)}
-                        value={data.kpis[tile.key]}
-                        previous={data.compare?.[tile.key]}
-                        compareMode={mode}
-                        unit={tile.unit}
-                        fmt={fmt}
-                        help={catalog?.[tile.key]?.definition}
-                        better={tile.better}
-                    />
-                ))}
+                {OVERVIEW_TILES.map((tile) => {
+                    const blank = trafficTileBlank(tile.key, gap);
+                    return (
+                        <StatTile
+                            key={tile.key}
+                            label={labels.metric(tile.key)}
+                            value={data.kpis[tile.key]}
+                            previous={blank ? undefined : data.compare?.[tile.key]}
+                            compareMode={blank ? null : mode}
+                            unit={tile.unit}
+                            fmt={fmt}
+                            help={catalog?.[tile.key]?.definition}
+                            better={tile.better}
+                            display={blank ? '—' : undefined}
+                            hint={blank ? t(gap === 'tracking' ? 'analytics.noTracking' : 'analytics.noVisits') : undefined}
+                        />
+                    );
+                })}
             </TileGrid>
 
             {(data.kpis.cod_pending_orders ?? 0) > 0 ? (
@@ -94,7 +130,7 @@ export function OverviewDashboard({ response, data, fmt, base, catalog }: Dashbo
             <Section
                 kicker={t('analytics.overview.trendTitle')}
                 title={trendTitle}
-                description={t('analytics.overview.trendDescription')}
+                description={drop ? t(`analytics.conclusion.${drop.key}`, drop.values) : t('analytics.overview.trendDescription')}
                 help={catalog?.[metric.key]?.definition}
                 onExport={exporter(t('analytics.overview.trendTitle'), columns, data.series)}
                 actions={
@@ -115,7 +151,19 @@ export function OverviewDashboard({ response, data, fmt, base, catalog }: Dashbo
                         ))}
                     </div>
                 }
-                chart={<TrendChart data={data.series} metric={metric.key} label={labels.metric(metric.key)} unit={metric.unit} granularity={response.period.granularity} fmt={fmt} />}
+                chart={
+                    <TrendChart
+                        data={data.series}
+                        metric={metric.key}
+                        label={labels.metric(metric.key)}
+                        unit={metric.unit}
+                        granularity={response.period.granularity}
+                        fmt={fmt}
+                        previous={before}
+                        previousLabel={previousLabel}
+                        markers={data.markers}
+                    />
+                }
                 table={<DataTable columns={columns} rows={data.series} rowKey={(r) => r.date} />}
             />
 
@@ -147,7 +195,7 @@ export function OverviewDashboard({ response, data, fmt, base, catalog }: Dashbo
                                             <SeverityBadge severity={i.severity} />
                                             <span className="igr:min-w-0 igr:flex-1 igr:text-[13px]">{i.title}</span>
                                             {i.impact !== null && Number(i.impact) > 0 ? (
-                                                <span className="igr:shrink-0 igr:text-xs igr:text-muted-foreground igr:tabular-nums">{fmt.money(i.impact)}</span>
+                                                <span className="igr:shrink-0 igr:text-xs igr:text-muted-foreground igr:tabular-nums">{t('common.about', { amount: fmt.estimate(i.impact) })}</span>
                                             ) : null}
                                         </Link>
                                     </li>

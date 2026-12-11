@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Insights\InsightCandidate;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Insights\Support\Data;
 use App\Domain\Intelligence\Insights\Support\Impact;
+use App\Domain\Intelligence\Insights\Support\InsightActions;
 use App\Domain\Intelligence\Insights\Support\Term;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -23,6 +24,8 @@ use Carbon\CarbonImmutable;
 final class FormLowConversionDetector implements Detector
 {
     private const MIN_VIEWS = 200;
+
+    public function __construct(private readonly InsightActions $actions) {}
 
     public function key(): string
     {
@@ -79,7 +82,10 @@ final class FormLowConversionDetector implements Detector
                 'site_form_rate' => round($avg, 4), 'missing_leads' => round($gapLeads, 1), 'close_rate_180d' => round($close, 4), 'avg_won_value' => round($value, 2), 'window_days' => 28,
             ],
             assumptions: [__('Si esta página convirtiera como el promedio de tus formularios; prueba un formulario más corto, un botón de WhatsApp o un mensaje más claro.')],
-            action: ['label' => __('Revisa la página en Analítica → Servicios'), 'to' => 'analitica/servicios'],
+            // R11: que quien no llena el formulario pueda escribir (botón de WhatsApp o chat en la web).
+            action: $this->actions->strategy($workspace, 'whatsapp_button', __('Pon el botón de WhatsApp en esa página'), InsightActions::link(__('Ver las páginas con formulario'), 'analitica/servicios'))
+                ?? $this->actions->strategy($workspace, 'web_chat', __('Prende el chat en la web para que pregunten ahí'), InsightActions::link(__('Ver las páginas con formulario'), 'analitica/servicios'))
+                ?? InsightActions::link(__('Ver las páginas con formulario'), 'analitica/servicios'),
             periodStart: $since->toDateString(),
             periodEnd: $now->toDateString(),
             formula: $formula,

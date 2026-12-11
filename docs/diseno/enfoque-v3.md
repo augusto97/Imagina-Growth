@@ -204,7 +204,10 @@ en el celular, el mismo orden:
    botón para resolverlo. No aparece si no hay nada.
 2. **«Mientras no estabas»** (`away`): lo que atendió la IA, lo que resolvió sola, las ventas desde chats y quién
    espera, desde la visita anterior de la persona (`onboarding_user_states.away_from`: cuenta desde la visita anterior
-   si pasaron más de 30 minutos y hasta 7 días; recargar no lo reinicia). Solo si pasó algo.
+   si pasaron más de 30 minutos y hasta 7 días; recargar no lo reinicia). Solo si pasó algo. Encima, desde la 0.33.0
+   (R10), **«Mientras dormías»** (`night`): lo que atendió, resolvió sola y vendió la IA en el último tramo fuera del
+   horario del equipo y el tiempo que le ahorró, con cada cifra abriendo ese tramo (`period=night`). Solo si la IA
+   atendió o vendió algo.
 3. **Tus conversaciones hoy** (`ConversationsHero`): los tres que más llevan esperando a una persona con «Atender» (el
    que pasó la IA, marcado), si el agente está atendiendo y en qué modo, lo que atendió y resolvió sola la IA hoy y,
    en servicios, los contactos y las citas del día. «Abrir la bandeja» lleva su atajo (G B) a la vista. Sin canal de
@@ -216,8 +219,10 @@ en el celular, el mismo orden:
 6. **Ventas desde conversaciones** (`ConversationSales`): el total del mes junto a las ventas del negocio (con el
    porcentaje), partido en lo que cerró la IA, lo que cerró el equipo y, en servicios, los clientes ganados por chat;
    «Cómo lo contamos» dice la ventana de días y qué cuenta (inteligencia.md §1). Debajo, el embudo corto del mes
-   (chats → los atendió la IA → resolvió sola → compraron → dinero) y el tiempo que ahorró la IA con su supuesto a la
-   vista (1 minuto por respuesta).
+   (chats → los atendió la IA → resolvió sola → compraron → dinero) y el tiempo que ahorró la IA: desde la 0.33.0 (R10)
+   cada respuesta vale lo que tarda tu equipo en responder cuando está en el chat (la mediana de sus respuestas, dicha
+   con la cifra); sin respuestas suficientes para medir, el supuesto de 1 minuto, dicho como supuesto
+   (inteligencia.md §1).
 7. **El dinero que generó la plataforma**, **Para hoy** y **Tus estrategias** como antes, con dos cambios: «Para hoy»
    se descarta de un toque con su motivo («Ya lo hice», «No aplica a mi negocio», «Más tarde»; 30 días,
    `home_dismissals`) y el aviso trae «Deshacer» en lugar de preguntar; «Tus estrategias» van con la flecha del cambio
@@ -226,7 +231,9 @@ en el celular, el mismo orden:
 **Cada cifra se abre** (`GET home/detail?metric=&period=`, `Home\Queries\HomeDetail`, hasta 100 filas): las de chats
 (`waiting`, `chats`, `attended`, `resolved_alone`) abren los chats, solo con la bandeja; las de dinero
 (`conversation_sales`, `ai_sales`, `team_sales`, `lead_sales`, `generated`) abren las ventas con quién las cerró, en
-una hoja lateral (`DetailSheet`), con el enlace a cada chat, pedido o lead.
+una hoja lateral (`DetailSheet`), con el enlace a cada chat, pedido o lead. Desde la 0.33.0 (R6) Resultados abre la
+misma hoja con sus fechas (`period=range&from=&to=`) y los pasos de su embudo (`replied`, `linked`), y «Mientras
+dormías» con el tramo fuera de horario (`period=night`, R10).
 
 **El resumen de cada mañana** (`Home\Support\DailySummary`, `igr:home:daily-summary` cada hora): desde las 7:00 en la
 hora del negocio, una vez al día, lo mismo que «Mientras no estabas» de las últimas 24 horas a dueños y

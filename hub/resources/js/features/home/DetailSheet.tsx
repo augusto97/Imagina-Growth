@@ -6,14 +6,15 @@ import { ErrorState } from '@/components/ui/misc';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { formatDateTime, formatMoney, formatNumber, formatRelative } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney, formatNumber, formatRelative } from '@/lib/format';
 import { useHomeDetail } from './api';
-import type { DetailChatRow, DetailMetric, DetailPeriod, DetailSaleRow, HomeCan } from './types';
+import type { DetailChatRow, DetailMetric, DetailPeriod, DetailRange, DetailSaleRow, HomeCan } from './types';
 
 /*
  * «Abrir cada número» (0.15.0, investigación de competencia #2): la hoja lateral con los chats o las ventas que forman
  * una cifra del Inicio (`GET home/detail`, hasta 100 filas, las más recientes primero). Cada chat se abre en la bandeja;
- * cada venta, en el chat que la explica o en el perfil de la persona.
+ * cada venta, en el chat que la explica o en el perfil de la persona. Resultados (0.33.0, R6) abre la misma hoja con sus
+ * fechas (`period: 'range'`).
  */
 
 function ChatRow({ row, base, canOpen }: { row: DetailChatRow; base: string; canOpen: boolean }) {
@@ -94,11 +95,16 @@ function SaleRow({ row, base, currency, can }: { row: DetailSaleRow; base: strin
     );
 }
 
+function fromLabel(from: string | undefined, locale: string): string {
+    return from ? formatRelative(from, locale) : '';
+}
+
 export function DetailSheet({
     ws,
     base,
     metric,
     period,
+    range,
     can,
     onClose,
 }: {
@@ -106,12 +112,22 @@ export function DetailSheet({
     base: string;
     metric: DetailMetric | null;
     period: DetailPeriod;
+    range?: DetailRange | null;
     can: HomeCan;
     onClose: () => void;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const detail = useHomeDetail(ws, metric, period);
+    const detail = useHomeDetail(ws, metric, period, range);
+    const when =
+        period === 'range' && range
+            ? t('home.detail.period.range', { from: formatDate(range.from, workspace.locale), to: formatDate(range.to, workspace.locale) })
+            : period === 'night'
+              ? t('home.detail.period.night', {
+                    from: formatDateTime(detail.data?.from, workspace.locale, workspace.timezone),
+                    to: formatDateTime(detail.data?.to, workspace.locale, workspace.timezone),
+                })
+              : t(`home.detail.period.${period}`, { from: fromLabel(detail.data?.from, workspace.locale) });
     const data = detail.data;
     return (
         <Sheet open={metric !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
@@ -119,7 +135,7 @@ export function DetailSheet({
                 <SheetHeader>
                     <SheetTitle>{metric ? t(`home.detail.title.${metric}`) : ''}</SheetTitle>
                     <SheetDescription>
-                        {t(`home.detail.period.${period}`, { from: data ? formatRelative(data.from, workspace.locale) : '' })}
+                        {when}
                         {data ? ` · ${t('home.detail.count', { count: data.total, total: formatNumber(data.total, workspace.locale) })}` : null}
                     </SheetDescription>
                 </SheetHeader>

@@ -108,7 +108,18 @@ export function SiteHealthPanel({ site }: { site: Site }) {
 }
 
 /** Aviso del Inicio y de Analítica: los sitios que no están al día, con el primer motivo y el camino para resolverlo. */
-export function SitesHealthNotice({ sites, base, className }: { sites: readonly Site[]; base: string; className?: string }) {
+export function SitesHealthNotice({
+    sites,
+    base,
+    className,
+    trackerKey = 'sites.health.zeroKpis',
+}: {
+    sites: readonly Site[];
+    base: string;
+    className?: string;
+    /** El texto cuando falta el seguimiento de la web (con `host`): las visitas por defecto; la encuesta dice el suyo (R13). */
+    trackerKey?: string;
+}) {
     const { t } = useTranslation();
     const troubled = worstFirst(sites.filter((s) => s.status !== 'disconnected' && s.health_status && s.health_status.state !== 'ok'));
     if (troubled.length === 0) {
@@ -123,7 +134,7 @@ export function SitesHealthNotice({ sites, base, className }: { sites: readonly 
                     className="igr:flex igr:flex-col igr:gap-2 igr:rounded-lg igr:border igr:border-warning/50 igr:bg-warning/10 igr:px-4 igr:py-3 igr:text-[13px] igr:sm:flex-row igr:sm:items-center"
                 >
                     <AlertTriangle className="igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden />
-                    <span className="igr:flex-1">{t('sites.health.zeroKpis', { host: zeroKpis.host })}</span>
+                    <span className="igr:flex-1">{t(trackerKey, { host: zeroKpis.host })}</span>
                     <Button asChild size="sm" variant="outline">
                         <Link to={`${base}/sitios/${zeroKpis.id}`}>
                             {t('sites.health.whatToDo')}

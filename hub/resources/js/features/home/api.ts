@@ -2,30 +2,14 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { formatNumber, tightCurrency } from '@/lib/format';
-import type {
-    AgentSales,
-    AgentNeeds,
-    DetailMetric,
-    DetailPeriod,
-    DismissReason,
-    FirstWeek,
-    Home,
-    HomeAway,
-    HomeConversations,
-    HomeDetail,
-    HomeKpis,
-    HomeMoney,
-    KpiKey,
-    MoneyParts,
-    TodayItem,
-    WaitingChat,
-} from './types';
+import type { AgentNeeds, AgentSales, DetailMetric, DetailPeriod, DetailRange, DismissReason, FirstWeek, Home, HomeAway, HomeConversations, HomeDetail, HomeKpis, HomeMoney, HomeNight, KpiKey, MoneyParts, TodayItem, WaitingChat } from './types';
 
 /* El Inicio nuevo: GET /api/w/{ws}/home. Lo caro viene en caché del servidor; aquí se refresca cada minuto. */
 
 export const homeKeys = {
     home: (ws: string) => ['ws', ws, 'home'] as const,
-    detail: (ws: string, metric: DetailMetric, period: DetailPeriod) => ['ws', ws, 'home', 'detail', metric, period] as const,
+    detail: (ws: string, metric: DetailMetric, period: DetailPeriod, range?: DetailRange | null) =>
+        ['ws', ws, 'home', 'detail', metric, period, range?.from ?? null, range?.to ?? null] as const,
 };
 
 /** El Inicio (también para precargarlo al pasar el puntero por el menú). */
@@ -37,12 +21,18 @@ export function useHome(ws: string, enabled = true) {
     return useQuery({ ...homeQuery(ws), refetchInterval: 60_000, enabled });
 }
 
-/** «Abrir cada número» (0.15.0): los chats o las ventas detrás de una cifra del Inicio, solo cuando se abre. */
-export function useHomeDetail(ws: string, metric: DetailMetric | null, period: DetailPeriod) {
+/** La URL del detalle de una cifra; con `range` (0.33.0, R6), las fechas de Resultados. */
+export function homeDetailUrl(ws: string, metric: DetailMetric, period: DetailPeriod, range?: DetailRange | null): string {
+    const dates = period === 'range' && range ? `&from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}` : '';
+    return `${wsPath(ws)}/home/detail?metric=${encodeURIComponent(metric)}&period=${period}${dates}`;
+}
+
+/** «Abrir cada número» (0.15.0): los chats o las ventas detrás de una cifra del Inicio o de Resultados, solo cuando se abre. */
+export function useHomeDetail(ws: string, metric: DetailMetric | null, period: DetailPeriod, range?: DetailRange | null) {
     return useQuery({
-        queryKey: homeKeys.detail(ws, metric ?? 'chats', period),
-        queryFn: ({ signal }) => api.get<HomeDetail>(`${wsPath(ws)}/home/detail?metric=${encodeURIComponent(metric ?? '')}&period=${period}`, signal),
-        enabled: metric !== null,
+        queryKey: homeKeys.detail(ws, metric ?? 'chats', period, range),
+        queryFn: ({ signal }) => api.get<HomeDetail>(homeDetailUrl(ws, metric ?? 'chats', period, range), signal),
+        enabled: metric !== null && (period !== 'range' || !!range),
         staleTime: 30_000,
     });
 }
@@ -93,6 +83,11 @@ export function awayHasNews(away: HomeAway | null, withWaiting = true): away is 
     return away !== null && away.attended + away.new_chats + away.sales.orders + (withWaiting ? away.waiting : 0) > 0;
 }
 
+/** «Mientras dormías» solo si la IA atendió o vendió algo fuera del horario del equipo. */
+export function nightHasNews(night: HomeNight | null): night is HomeNight {
+    return night !== null && night.attended + night.sales.orders > 0;
+}
+
 /** Las partes de «Tu agente necesita» con algo pendiente, cada una con su parte de «Por revisar». */
 export function agentNeedRows(needs: AgentNeeds | null): { key: Exclude<keyof AgentNeeds, 'total'>; count: number; to: string }[] {
     if (needs === null || needs.total === 0) {
@@ -111,8 +106,14 @@ export function firstWeekOpen(week: FirstWeek | null): week is FirstWeek {
 
 /** El embudo corto del mes, con el ancho de cada barra frente a los chats (mínimo visible si hay algo). */
 export function funnelSteps(funnel: HomeConversations['funnel']): { key: 'chats' | 'attended' | 'resolved_alone' | 'bought'; value: number; pct: number }[] {
+    // Nada de ceros sueltos (0.33.0, R13): sin chats en el mes no hay embudo (la tarjeta lo dice en una frase) y, si la
+    // IA no atendió ninguno, el embudo va de los chats a las ventas sin los dos pasos de la IA en cero.
+    if (funnel.chats <= 0 && funnel.attended <= 0) {
+        return [];
+    }
     const top = Math.max(funnel.chats, funnel.attended, 1);
-    return (['chats', 'attended', 'resolved_alone', 'bought'] as const).map((key) => ({
+    const keys = funnel.attended > 0 ? (['chats', 'attended', 'resolved_alone', 'bought'] as const) : (['chats', 'bought'] as const);
+    return keys.map((key) => ({
         key,
         value: funnel[key],
         pct: funnel[key] > 0 ? Math.max(4, Math.round((funnel[key] / top) * 100)) : 0,

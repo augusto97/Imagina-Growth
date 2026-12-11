@@ -8,16 +8,55 @@ import { sequentialCell, useChartTheme } from '../theme';
  * Las piezas de los gráficos que no necesitan Recharts (leyenda, barras en lista y mapa de calor): van con la pantalla.
  */
 
-export function Legend({ items }: { items: { label: string; color: string }[] }) {
+/**
+ * La leyenda: cada clave copia su marca (rectángulo para barras y áreas, línea para líneas y línea punteada para el
+ * periodo de comparación, 0.33.0).
+ */
+export function Legend({ items }: { items: { label: string; color: string; kind?: 'rect' | 'line' | 'dashed' }[] }) {
     return (
         <ul className="igr:mb-2 igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-1 igr:text-xs igr:text-muted-foreground">
             {items.map((item) => (
                 <li key={item.label} className="igr:flex igr:items-center igr:gap-1.5">
-                    <span className="igr:h-2 igr:w-3 igr:rounded-sm" style={{ background: item.color }} />
+                    <LegendKey color={item.color} kind={item.kind ?? 'rect'} />
                     {item.label}
                 </li>
             ))}
         </ul>
+    );
+}
+
+export function LegendKey({ color, kind }: { color: string; kind: 'rect' | 'line' | 'dashed' }) {
+    if (kind === 'rect') {
+        return <span className="igr:h-2 igr:w-3 igr:shrink-0 igr:rounded-sm" style={{ background: color }} aria-hidden />;
+    }
+    return <span className="igr:w-4 igr:shrink-0" style={{ borderTop: `2px ${kind === 'dashed' ? 'dashed' : 'solid'} ${color}` }} aria-hidden />;
+}
+
+/**
+ * Lo que pasó en las fechas de la gráfica (0.33.0, R9): cada marcador con su número (el mismo que va arriba de su
+ * línea), el día y qué fue. Es la versión en texto de los marcadores: nunca dependen del color ni del puntero.
+ */
+export function TrendMarkerList({ markers, formatDate }: { markers: { n: number; date: string; kind: 'strategy' | 'campaign'; name: string }[]; formatDate: (ymd: string) => string }) {
+    const { t } = useTranslation();
+    if (markers.length === 0) {
+        return null;
+    }
+    return (
+        <div className="igr:mt-3 igr:border-t igr:pt-2">
+            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.chart.markersTitle')}</p>
+            <ol className="igr:mt-1 igr:grid igr:gap-1 igr:text-caption igr:text-muted-foreground igr:sm:grid-cols-2">
+                {markers.map((m) => (
+                    <li key={`${m.n}`} className="igr:flex igr:items-baseline igr:gap-1.5">
+                        <span className="igr:inline-flex igr:size-4 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:border igr:text-[10px] igr:font-semibold igr:text-foreground igr:tabular-nums">
+                            {m.n}
+                        </span>
+                        <span className="igr:min-w-0">
+                            <span className="igr:tabular-nums">{formatDate(m.date)}</span> · {t(`analytics.chart.marker.${m.kind}`, { name: m.name })}
+                        </span>
+                    </li>
+                ))}
+            </ol>
+        </div>
     );
 }
 

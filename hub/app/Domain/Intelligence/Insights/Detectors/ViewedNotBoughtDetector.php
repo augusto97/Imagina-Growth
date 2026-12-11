@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Insights\InsightCandidate;
 use App\Domain\Intelligence\Insights\Support\Assumptions;
 use App\Domain\Intelligence\Insights\Support\Data;
 use App\Domain\Intelligence\Insights\Support\Impact;
+use App\Domain\Intelligence\Insights\Support\InsightActions;
 use App\Domain\Intelligence\Insights\Support\Term;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -24,7 +25,7 @@ final class ViewedNotBoughtDetector implements Detector
 {
     private const MIN_VIEWS = 30;
 
-    public function __construct(private readonly Assumptions $assumptions) {}
+    public function __construct(private readonly Assumptions $assumptions, private readonly InsightActions $actions) {}
 
     public function key(): string
     {
@@ -80,6 +81,10 @@ final class ViewedNotBoughtDetector implements Detector
             return [];
         }
         usort($list, fn ($a, $b) => $b['views'] <=> $a['views']);
+        // R11: recordarle el producto a quien lo vio; si eso ya está, la ficha del más visto en el administrador de la tienda.
+        $site = InsightActions::storeSite($workspace);
+        $edit = $site !== null ? InsightActions::wpAdmin($site, 'post.php', ['post' => $list[0]['product_id'], 'action' => 'edit']) : null;
+        $see = InsightActions::link(__('Ver los productos'), 'analitica/productos');
         $avgPrice = array_sum($prices) / count($prices);
         $share = $this->assumptions->value('product_fix_share');
         $formula = Impact::of(
@@ -97,7 +102,8 @@ final class ViewedNotBoughtDetector implements Detector
             facts: ['products' => array_slice($list, 0, 10), 'median_conversion' => round($median, 4), 'p10_conversion' => round($p10, 4),
                 'window_days' => 30, 'gap_orders' => round($gapOrders, 1)],
             assumptions: [__('Revisa el precio, las fotos, el stock y la descripción: suelen ser la causa.')],
-            action: ['label' => __('Revisa estos productos en Analítica'), 'to' => 'analitica/productos'],
+            action: $this->actions->strategy($workspace, 'browse_abandonment', __('Recuérdales el producto a quienes lo vieron'), $see)
+                ?? ($edit !== null ? InsightActions::external(__('Mejora la ficha de :name', ['name' => $list[0]['name']]), $edit, $see) : $see),
             periodStart: $since->toDateString(),
             periodEnd: $now->toDateString(),
             formula: $formula,

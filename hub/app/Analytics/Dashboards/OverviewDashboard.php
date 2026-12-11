@@ -10,14 +10,19 @@ use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Intelligence\Models\Insight;
+use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Workspaces\Models\Workspace;
 
-/** 1. Inicio (M05): ventas, pedidos, ticket, sesiones, conversión, nuevos frente a recurrentes y los 3 hallazgos principales. */
+/**
+ * 1. Inicio (M05): ventas, pedidos, ticket, sesiones, conversión, nuevos frente a recurrentes y los 3 hallazgos
+ * principales. Desde la 0.33.0 (R9) la serie va con la del periodo de comparación y los días en que se prendió una
+ * estrategia o salió una campaña (`TrendContext`).
+ */
 final class OverviewDashboard extends Dashboard
 {
     public const KPIS = ['revenue', 'orders', 'aov', 'sessions', 'conversion_rate', 'new_customers', 'returning_customers', 'cod_pending_orders', 'cod_pending_revenue', 'revenue_per_visitor'];
 
-    public function __construct(private readonly MetricQueryRunner $runner, private readonly MoneyGenerated $money) {}
+    public function __construct(private readonly MetricQueryRunner $runner, private readonly MoneyGenerated $money, private readonly StrategyCatalog $catalog) {}
 
     public function handle(Workspace $workspace, Period $period, Filters $filters): array
     {
@@ -28,6 +33,8 @@ final class OverviewDashboard extends Dashboard
             'kpis' => $kpis['totals'],
             'compare' => $kpis['compare_totals'],
             'series' => $series['rows'],
+            'previous_series' => TrendContext::previous($this->runner, $workspace, $period, ['revenue', 'orders', 'sessions'], $filters),
+            'markers' => TrendContext::markers($workspace, $period, $this->catalog),
             'attributed' => $this->attributed($workspace, $period),
             'insights' => self::topInsights(),
         ];

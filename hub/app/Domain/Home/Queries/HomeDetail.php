@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Home\Queries;
 
+use App\Analytics\Dashboards\ConversationResults;
+use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Home\Support\NightShift;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Services\Leads\Models\Lead;
@@ -20,36 +23,43 @@ use Illuminate\Support\Facades\DB;
  * hasta 100, de lo más reciente a lo más viejo, con el total real. Las cifras de chats se abren con la bandeja y las de
  * dinero con el perfil del cliente (y su último chat, si tiene).
  *
- * - Chats: `waiting` (esperan a una persona), `chats` (escribieron este mes), `attended` y `resolved_alone` (de la IA).
+ * - Chats: `waiting` (esperan a una persona), `chats` (escribieron este mes), `attended` y `resolved_alone` (de la IA);
+ *   `replied` y `linked`, los pasos del embudo de Resultados (con respuesta y con enlace o carrito, 0.33.0).
  * - Ventas: `conversation_sales`, `ai_sales`, `team_sales` y `lead_sales` (desde conversaciones) y `generated` (todo el
  *   dinero que generó la plataforma).
- * - Periodo: `month` (el mes en curso), `today` o `away` («Mientras no estabas», desde la visita anterior).
+ * - Periodo: `month` (el mes en curso), `today`, `away` («Mientras no estabas», desde la visita anterior), `night`
+ *   («Mientras dormías», el último tramo fuera del horario del equipo, 0.33.0, R10) o `range` (0.33.0, R6: las fechas de
+ *   Resultados, `from` y `to` en Y-m-d con el día final incluido). Con `range` los chats salen del embudo de Resultados
+ *   (`ConversationResults::funnelChats`) para que la hoja cuente lo mismo que la cifra.
  */
 final class HomeDetail
 {
     public const LIMIT = 100;
 
-    public const CHAT_METRICS = ['waiting', 'chats', 'attended', 'resolved_alone'];
+    public const CHAT_METRICS = ['waiting', 'chats', 'attended', 'resolved_alone', 'replied', 'linked'];
 
     /** Desde la 0.29.0 (R2) también cada parte de «Tu dinero del mes»: automatizaciones, campañas y lo demás. */
     public const SALES_METRICS = ['conversation_sales', 'ai_sales', 'team_sales', 'lead_sales', 'generated', 'flow_sales', 'campaign_sales', 'other_sales'];
 
-    public const PERIODS = ['month', 'today', 'away'];
+    public const PERIODS = ['month', 'today', 'away', 'night', 'range'];
 
     private const SALES_SCOPE = ['conversation_sales' => 'conversations', 'ai_sales' => 'ai', 'team_sales' => 'team', 'lead_sales' => 'leads', 'generated' => 'generated',
         'flow_sales' => 'flows', 'campaign_sales' => 'campaigns', 'other_sales' => 'other'];
 
     public function __construct(private readonly MoneyGenerated $money, private readonly AgentPerformance $performance) {}
 
-    /** @return array<string, mixed> */
-    public function handle(Workspace $workspace, User $user, string $metric, string $period, bool $showNames): array
+    /**
+     * @param  array{from: string, to: string}|null  $range  con `range`: las fechas de Resultados (Y-m-d, la final incluida)
+     * @return array<string, mixed>
+     */
+    public function handle(Workspace $workspace, User $user, string $metric, string $period, bool $showNames, ?array $range = null): array
     {
         $tz = (string) ($workspace->timezone ?: 'America/Bogota');
-        [$from, $to] = $this->period($workspace, $user, $period, $tz);
-        $base = ['metric' => $metric, 'period' => $period, 'from' => $from->toIso8601String(), 'currency' => (string) ($workspace->currency ?: 'COP')];
+        [$from, $to] = $period === 'range' && $range !== null ? self::range($tz, $range) : $this->period($workspace, $user, $period, $tz);
+        $base = ['metric' => $metric, 'period' => $period, 'from' => $from->toIso8601String(), 'to' => $to->toIso8601String(), 'currency' => (string) ($workspace->currency ?: 'COP')];
 
         if (in_array($metric, self::CHAT_METRICS, true)) {
-            return $base + ['kind' => 'conversations'] + $this->conversations($workspace, $metric, $from, $to);
+            return $base + ['kind' => 'conversations'] + $this->conversations($workspace, $metric, $from, $to, $period === 'range');
         }
         $list = $this->money->listSales($workspace, $from, $to, self::SALES_SCOPE[$metric] ?? 'conversations', self::LIMIT);
         $contactIds = array_values(array_unique(array_filter(array_map(fn (array $r) => $r['contact_id'], $list['rows']))));
@@ -73,12 +83,31 @@ final class HomeDetail
         return $base + ['kind' => 'sales', 'total' => $list['total'], 'rows' => $rows];
     }
 
+    /**
+     * Las fechas de Resultados como las lee el tablero (`Period::make`): del inicio del primer día al inicio del día
+     * siguiente al último, en la zona del espacio de trabajo.
+     *
+     * @param  array{from: string, to: string}  $range
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public static function range(string $tz, array $range): array
+    {
+        $period = Period::make($tz, $range['from'], $range['to'], 'none');
+
+        return [$period->from, $period->to];
+    }
+
     /** @return array{0: CarbonImmutable, 1: CarbonImmutable} */
     private function period(Workspace $workspace, User $user, string $period, string $tz): array
     {
         $now = CarbonImmutable::now($tz);
         if ($period === 'today') {
             return [$now->startOfDay(), $now->addSecond()];
+        }
+        if ($period === 'night') {
+            $window = NightShift::window($workspace, $now);
+
+            return $window !== null ? [$window['from'], $window['to']] : [$now->startOfDay(), $now->addSecond()];
         }
         if ($period === 'away') {
             $away = DB::table('onboarding_user_states')->where('workspace_id', $workspace->id)->where('user_id', $user->getKey())->value('away_from');
@@ -90,13 +119,17 @@ final class HomeDetail
     }
 
     /** @return array{total: int, rows: list<array<string, mixed>>} */
-    private function conversations(Workspace $workspace, string $metric, CarbonImmutable $from, CarbonImmutable $to): array
+    private function conversations(Workspace $workspace, string $metric, CarbonImmutable $from, CarbonImmutable $to, bool $results): array
     {
+        // Con la columna de la tabla: la consulta se une después con `channel_accounts`, que también tiene `workspace_id`.
+        $chats = fn () => DB::table('conversations')->where('conversations.workspace_id', $workspace->id);
         $query = match ($metric) {
             'waiting' => HomeConversations::waitingQuery($workspace->id),
-            'chats' => DB::table('conversations')->where('workspace_id', $workspace->id)->where('last_inbound_at', '>=', $from->utc()),
-            default => DB::table('conversations')->where('workspace_id', $workspace->id)
-                ->whereIn('id', $this->performance->conversations($from, $to)[$metric === 'attended' ? 'attended' : 'alone']),
+            'replied', 'linked' => $chats()->whereIn('conversations.id', ConversationResults::funnelChats($workspace->id, $from, $to)[$metric]),
+            'chats' => $results
+                ? $chats()->whereIn('conversations.id', ConversationResults::funnelChats($workspace->id, $from, $to)['chats'])
+                : $chats()->where('conversations.last_inbound_at', '>=', $from->utc()),
+            default => $chats()->whereIn('conversations.id', $this->performance->conversations($from, $to)[$metric === 'attended' ? 'attended' : 'alone']),
         };
         $total = (clone $query)->count();
         $rows = $query->leftJoin('channel_accounts as a', 'a.id', '=', 'conversations.channel_account_id')

@@ -77,8 +77,8 @@
                 "flow": "Crear una automatización con IA"
             },
             "description": {
-                "campaign": "Describe la campaña. El copiloto propone el grupo de clientes, los canales, los textos, el horario y el cupón, con el costo y la revisión de la ley. Nada se envía sin tu aprobación.",
-                "flow": "Describe la automatización. El copiloto arma los pasos; queda en borrador para que la revises y la actives."
+                "campaign": "Describe la campaña. La IA propone el grupo de clientes, los canales, los textos, el horario y el cupón, con el costo y la revisión de la ley. Nada se envía sin tu aprobación.",
+                "flow": "Describe la automatización. La IA arma los pasos; queda en borrador para que la revises y la actives."
             },
             "prompt": "¿Qué quieres lograr?",
             "propose": "Proponer",
@@ -158,7 +158,7 @@
             "other": "Disparador: {{type}}"
         },
         "page": {
-            "title": "Copiloto con IA",
+            "title": "Crear con IA",
             "description": "Pídele en tus palabras una campaña o una automatización: la IA la arma con tus grupos de clientes, tus plantillas, el horario legal y el costo. Todo queda en borrador hasta que lo apruebes.",
             "history": "Historial",
             "filter": "Filtrar por tipo",
@@ -175,7 +175,7 @@
             "step2": "La IA elige el grupo de clientes, escribe los mensajes en el tono de tu marca, mueve la hora a la ventana legal y calcula el costo.",
             "step3": "Revisas la propuesta, cambias lo que quieras y la creas en borrador. Para enviarla la apruebas como cualquier campaña.",
             "examplesTitle": "Ideas para empezar",
-            "examplesHelp": "Toca una para abrir el copiloto con el pedido ya escrito. Puedes cambiarlo antes de pedir la propuesta.",
+            "examplesHelp": "Toca una para abrir «Crear con IA» con el pedido ya escrito. Puedes cambiarlo antes de pedir la propuesta.",
             "examples": {
                 "campaign": "Campañas",
                 "flow": "Automatizaciones"

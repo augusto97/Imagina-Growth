@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Insights\Detectors;
 
 use App\Domain\Intelligence\Insights\Detector;
 use App\Domain\Intelligence\Insights\InsightCandidate;
+use App\Domain\Intelligence\Insights\Support\InsightActions;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,8 @@ use Illuminate\Support\Facades\DB;
 final class ChannelLtvDetector implements Detector
 {
     private const MIN_CUSTOMERS = 30;
+
+    public function __construct(private readonly InsightActions $actions) {}
 
     public function key(): string
     {
@@ -61,7 +64,10 @@ final class ChannelLtvDetector implements Detector
             facts: ['channels' => $sorted->map(fn ($r) => ['channel' => (string) $r->channel, 'customers' => (int) $r->customers, 'ltv_180' => round((float) $r->ltv, 2)])->all(),
                 'best_channel' => (string) $best->channel, 'worst_channel' => (string) $worst->channel, 'ratio' => round($ratio, 2), 'window_days' => 180],
             assumptions: [__('Compara lo que compra cada cliente en sus primeros 180 días según el canal por el que llegó. Mueve presupuesto hacia el canal que trae mejores clientes.')],
-            action: ['label' => __('Revisa los canales en Analítica'), 'to' => 'analitica/canales'],
+            // R11: que los anuncios encuentren a más como tus mejores clientes (audiencias) o aprendan de tus ventas reales.
+            action: $this->actions->strategy($workspace, 'ads_audiences', __('Lleva a tus mejores clientes a tus anuncios'), InsightActions::link(__('Ver el valor de cada canal'), 'analitica/canales'))
+                ?? $this->actions->strategy($workspace, 'ads_conversions', __('Que tus anuncios aprendan de tus ventas reales'), InsightActions::link(__('Ver el valor de cada canal'), 'analitica/canales'))
+                ?? InsightActions::link(__('Ver el valor de cada canal'), 'analitica/canales'),
             magnitude: $ratio,
         )];
     }

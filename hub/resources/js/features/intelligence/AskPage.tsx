@@ -17,7 +17,7 @@ import { examplesFor } from './logic';
 
 /**
  * La caja de «Pregúntale a tus datos» con ejemplos según el negocio (tienda: ventas y pedidos; sin tienda: visitas de la
- * web). La usan esta pantalla y la entrada del Analista con IA (`goToAnswers` lleva a la respuesta).
+ * web). La usan esta pantalla y la entrada de Tus datos con IA (`goToAnswers` lleva a la respuesta).
  */
 export function AskBox({ goToAnswers = false }: { goToAnswers?: boolean }) {
     const { t } = useTranslation();

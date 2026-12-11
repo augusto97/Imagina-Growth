@@ -42,7 +42,7 @@
         },
         "potential": {
             "eyebrow": "Lo que puedes recuperar este mes",
-            "value": "≈ {{amount}}",
+            "value": "Unos {{amount}}",
             "assumption": "Con una recuperación conservadora del {{rate}}. «{{name}}» lo hace por ti.",
             "recovers": "«{{name}}» lo aprovecha por ti, sola.",
             "cta": "Prender «{{name}}»",
@@ -222,15 +222,19 @@
             "chats": "Te escribieron",
             "attended": "Los atendió la IA",
             "resolved_alone": "Los resolvió sola",
-            "bought": "Compraron"
+            "bought": "Compraron",
+            "empty": "Todavía nadie te escribió este mes. Cuando lleguen chats, aquí verás cuántos terminan comprando."
         },
         "saved": {
             "title": "Tiempo que te ahorró la IA",
+            "none": "Cuando la IA responda chats, aquí verás el tiempo que le ahorra a tu equipo.",
             "hours": "{{hours}} h {{minutes}} min",
             "minutes_one": "{{count}} min",
             "minutes_other": "{{count}} min",
-            "assumption_one": "{{replies}} respuesta de la IA este mes, a {{minutes}} min cada una (lo que tarda una persona en leer y responder).",
-            "assumption_other": "{{replies}} respuestas de la IA este mes, a {{minutes}} min cada una (lo que tarda una persona en leer y responder)."
+            "assumption_one": "{{replies}} respuesta de la IA este mes, a {{minutes}} min cada una: un supuesto (lo que tarda una persona en leer y responder) hasta que tu equipo responda unos chats desde la bandeja.",
+            "assumption_other": "{{replies}} respuestas de la IA este mes, a {{minutes}} min cada una: un supuesto (lo que tarda una persona en leer y responder) hasta que tu equipo responda unos chats desde la bandeja.",
+            "measured_one": "{{replies}} respuesta de la IA este mes, a {{minutes}} min cada una: lo que tarda tu equipo en responder cuando está en el chat (mediana de sus últimas {{samples}} respuestas).",
+            "measured_other": "{{replies}} respuestas de la IA este mes, a {{minutes}} min cada una: lo que tarda tu equipo en responder cuando está en el chat (mediana de sus últimas {{samples}} respuestas)."
         },
         "away": {
             "title": "Mientras no estabas",
@@ -244,6 +248,18 @@
             "waiting_other": "esperan a una persona",
             "newChats_one": "{{count}} chat nuevo",
             "newChats_other": "{{count}} chats nuevos"
+        },
+        "night": {
+            "title": "Mientras dormías",
+            "window": "fuera de tu horario, de {{from}} a {{to}}",
+            "attended_one": "chat atendido por la IA",
+            "attended_other": "chats atendidos por la IA",
+            "resolved_one": "resuelto sin tu equipo",
+            "resolved_other": "resueltos sin tu equipo",
+            "sales_one": "en {{count}} venta que cerró la IA",
+            "sales_other": "en {{count}} ventas que cerró la IA",
+            "saved_one": "ahorrado a tu equipo",
+            "saved_other": "ahorrados a tu equipo"
         },
         "needs": {
             "title": "Tu agente necesita",
@@ -325,7 +341,19 @@
                 "generated": "Ver todo el dinero generado este mes",
                 "flow_sales": "Ver las ventas de tus automatizaciones",
                 "campaign_sales": "Ver las ventas de tus campañas",
-                "other_sales": "Ver lo demás que generó la plataforma"
+                "other_sales": "Ver lo demás que generó la plataforma",
+                "results_chats": "Ver los chats del periodo",
+                "results_replied": "Ver los chats que tuvieron respuesta",
+                "results_linked": "Ver los chats que recibieron un enlace o un carrito",
+                "results_sales": "Ver las ventas desde conversaciones del periodo",
+                "results_ai": "Ver las ventas que cerró la IA en el periodo",
+                "results_team": "Ver las ventas que cerró tu equipo en el periodo",
+                "results_leads": "Ver los clientes ganados por chat en el periodo",
+                "results_generated": "Ver todo el dinero generado en el periodo",
+                "results_bought": "Ver cada venta que salió de un chat",
+                "attended_night": "Ver los chats que atendió la IA fuera de tu horario",
+                "resolved_night": "Ver los chats que la IA resolvió sola fuera de tu horario",
+                "sales_night": "Ver las ventas que cerró la IA fuera de tu horario"
             },
             "title": {
                 "waiting": "Chats que esperan a una persona",
@@ -339,12 +367,16 @@
                 "generated": "Dinero generado",
                 "flow_sales": "Ventas de tus automatizaciones",
                 "campaign_sales": "Ventas de tus campañas",
-                "other_sales": "Lo demás que generó la plataforma"
+                "other_sales": "Lo demás que generó la plataforma",
+                "replied": "Chats con respuesta",
+                "linked": "Chats con enlace o carrito"
             },
             "period": {
                 "month": "Este mes",
                 "today": "Hoy",
-                "away": "Desde tu visita anterior, {{from}}"
+                "away": "Desde tu visita anterior, {{from}}",
+                "range": "Del {{from}} al {{to}}",
+                "night": "Fuera de tu horario, de {{from}} a {{to}}"
             },
             "count_one": "{{total}} en total",
             "count_other": "{{total}} en total",

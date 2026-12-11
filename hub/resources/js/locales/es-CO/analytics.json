@@ -49,6 +49,19 @@
             "showChart": "Ver como gráfico",
             "export": "Exportar CSV"
         },
+        "chart": {
+            "previous": {
+                "previous": "Periodo anterior",
+                "year": "Hace un año",
+                "month": "Mes anterior",
+                "none": ""
+            },
+            "markersTitle": "Lo que pasó en estas fechas",
+            "marker": {
+                "strategy": "Prendiste «{{name}}»",
+                "campaign": "Salió la campaña «{{name}}»"
+            }
+        },
         "tile": {
             "points": "{{value}} pp",
             "howCalculated": "¿Cómo se calcula?",
@@ -568,6 +581,8 @@
             "step2": "Si usas un plugin de caché, vacíala para que cargue el seguimiento.",
             "step3": "Las visitas aparecen aquí unos minutos después."
         },
+        "noTracking": "Falta el seguimiento de la web",
+        "noVisits": "Sin visitas en este periodo",
         "conclusion": {
             "trendUp": "{{metric}}: {{amount}}, {{change}} más que antes",
             "trendDown": "{{metric}}: {{amount}}, {{change}} menos que antes",
@@ -575,6 +590,12 @@
             "trendBest_day": "{{metric}}: el mejor día fue el {{date}} ({{amount}})",
             "trendBest_week": "{{metric}}: la mejor semana fue la del {{date}} ({{amount}})",
             "trendBest_month": "{{metric}}: el mejor mes fue {{date}} ({{amount}})",
+            "dropVsPrevious_day": "La mayor caída fue el {{date}}: {{amount}} menos que el mismo día del periodo de comparación ({{now}} frente a {{before}}).",
+            "dropVsPrevious_week": "La mayor caída fue la semana del {{date}}: {{amount}} menos que la misma semana del periodo de comparación ({{now}} frente a {{before}}).",
+            "dropVsPrevious_month": "La mayor caída fue en {{date}}: {{amount}} menos que el mismo mes del periodo de comparación ({{now}} frente a {{before}}).",
+            "dropVsBefore_day": "La mayor caída fue el {{date}}: {{amount}} menos que el {{from}} ({{now}} frente a {{before}}).",
+            "dropVsBefore_week": "La mayor caída fue la semana del {{date}}: {{amount}} menos que la semana del {{from}} ({{now}} frente a {{before}}).",
+            "dropVsBefore_month": "La mayor caída fue en {{date}}: {{amount}} menos que en {{from}} ({{now}} frente a {{before}}).",
             "funnelDrop": "Donde más se pierden: de «{{from}}» a «{{to}}» solo sigue el {{rate}}",
             "channelsTop": "{{channel}} trae el {{share}} de tus ventas ({{amount}})",
             "rfmTop": "{{segment}}: {{customers}} clientes que dejan el {{share}} de tus ventas",

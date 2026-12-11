@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Insights\Detectors;
 use App\Domain\Intelligence\Insights\Detector;
 use App\Domain\Intelligence\Insights\InsightCandidate;
 use App\Domain\Intelligence\Insights\Support\Impact;
+use App\Domain\Intelligence\Insights\Support\InsightActions;
 use App\Domain\Intelligence\Insights\Support\Term;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class LowStockStarsDetector implements Detector
 {
+    public function __construct(private readonly InsightActions $actions) {}
+
     public function key(): string
     {
         return 'low_stock_stars';
@@ -66,6 +69,10 @@ final class LowStockStarsDetector implements Detector
         }
         usort($low, fn ($a, $b) => $a['days_left'] <=> $b['days_left']);
         $first = $low[0];
+        // R11: «Avísame cuando llegue» antes de que se agoten; si ya está, el producto en el administrador de la tienda para reponerlo.
+        $site = InsightActions::storeSite($workspace);
+        $edit = $site !== null ? InsightActions::wpAdmin($site, 'post.php', ['post' => $first['product_id'], 'action' => 'edit']) : null;
+        $see = InsightActions::link(__('Ver los productos'), 'analitica/productos');
 
         return [new InsightCandidate(
             fingerprint: 'stars',
@@ -79,7 +86,8 @@ final class LowStockStarsDetector implements Detector
                 __('Se siguen vendiendo al ritmo de los últimos 30 días.'),
                 __('Las ventas en riesgo son los días sin inventario dentro de los próximos 30, por el precio actual.'),
             ],
-            action: ['label' => __('Revisa el inventario de estos productos'), 'to' => 'analitica/productos'],
+            action: $this->actions->strategy($workspace, 'back_in_stock', __('Prende «Avísame cuando llegue» antes de que se agoten'), $see)
+                ?? ($edit !== null ? InsightActions::external(__('Repón :name en tu tienda', ['name' => $first['name']]), $edit, $see) : $see),
             periodStart: $since->toDateString(),
             periodEnd: $now->toDateString(),
         )];

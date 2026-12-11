@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowUpRight, BarChart3, CalendarCheck, FileChartColumn, Lightbulb, Rocket, TrendingUp } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +11,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { lockResolution } from '@/components/layout/LockedPage';
 import { navContext, SECTIONS, sectionLock, sectionName, sectionPurpose } from '@/components/layout/nav';
 import { useIntentPrefetch } from '@/app/prefetch';
+import { DetailSheet } from '@/features/home/DetailSheet';
+import { DetailOpenerProvider, Figure } from '@/features/home/Figure';
+import type { DetailMetric } from '@/features/home/types';
 import { SeverityBadge } from '@/features/insights/severity';
 import { useServicesResults } from '@/features/services/api';
 import type { ServicesResults } from '@/features/services/types';
@@ -23,10 +26,11 @@ import { DataTable, type Column } from '../components/DataTable';
 import { FilterBar } from '../components/FilterBar';
 import { Section } from '../components/Section';
 import { StatTile, TileGrid } from '../components/StatTile';
-import { trendConclusion, type Conclusion } from '../conclusions';
+import { biggestDrop, trendConclusion, type Conclusion } from '../conclusions';
 import { makeFormatters, type Formatters } from '../format';
 import { useAnalyticsParams } from '../params';
 import { resultsAudience, visibleDashboards } from '../results';
+import { previousValues } from '../trend';
 import { useConclusion, useLabels } from '../dashboards/shared';
 import { ConversationsSummary } from './ConversationsSummary';
 import { leadSourceName, servicesDrop, servicesNarrative, storeNarrative } from './narrative';
@@ -36,11 +40,18 @@ import { leadSourceName, servicesDrop, servicesNarrative, storeNarrative } from 
  * el periodo, por estrategia y por canal, con la comparación y una frase que lo explica. En un negocio sin tienda: el
  * embudo de contactos, la primera respuesta, las citas, las cotizaciones y lo ganado con lo que trajo cada parte de la
  * plataforma (GET services/results). Mismo periodo y comparación que los tableros (la URL se comparte).
+ *
+ * Cada cifra de dinero y de chats se abre con la hoja del Inicio (0.33.0, R6): `GET home/detail` con las fechas del
+ * periodo, así la lista suma lo mismo que la cifra.
  */
 export function ResultsSummaryPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canView = useCan('viewDashboards');
+    const canChats = useCan('useInbox');
+    const seeNames = useCan('viewAllContacts');
+    const [detail, setDetail] = useState<DetailMetric | null>(null);
+    const opener = useMemo(() => ({ open: (metric: DetailMetric) => setDetail(metric), canChats }), [canChats]);
     const audience = resultsAudience(workspace);
     const section = SECTIONS.find((s) => s.key === 'results');
     // Sin la web conectada (o fuera del plan), toda la sección espera lo mismo: se explica en lugar de mostrar ceros.
@@ -113,14 +124,25 @@ export function ResultsSummaryPage() {
                 <SummarySkeleton />
             ) : (
                 <div className={cn('igr:space-y-6 igr:transition-opacity', summary.isFetching && summary.isPlaceholderData && 'igr:opacity-60')} aria-busy={summary.isFetching}>
-                    {summary.data.data.conversations ? <ConversationsSummary data={summary.data.data.conversations} fmt={fmt} base={base} compare={params.compare} /> : null}
-                    {audience.store || !showServices ? <StoreSummary data={summary.data.data} granularity={summary.data.period.granularity} fmt={fmt} base={base} compare={params.compare} /> : null}
+                    <DetailOpenerProvider value={opener}>
+                        {summary.data.data.conversations ? <ConversationsSummary data={summary.data.data.conversations} fmt={fmt} base={base} compare={params.compare} /> : null}
+                        {audience.store || !showServices ? <StoreSummary data={summary.data.data} granularity={summary.data.period.granularity} fmt={fmt} base={base} compare={params.compare} /> : null}
+                    </DetailOpenerProvider>
                     {showServices && services.data ? <ServicesSummary results={services.data} fmt={fmt} base={base} standalone={!audience.store} /> : null}
                     {services.isError && showServices ? <ErrorState error={services.error} onRetry={() => void services.refetch()} /> : null}
                     <Recommendations data={summary.data.data} fmt={fmt} base={base} />
                     <ExploreDashboards dashboards={dashboards} base={base} search={search} />
                 </div>
             )}
+            <DetailSheet
+                ws={workspace.id}
+                base={base}
+                metric={detail}
+                period="range"
+                range={{ from: params.from, to: params.to }}
+                can={{ open_chats: canChats, open_sales: true, see_names: seeNames, manage_agent: false }}
+                onClose={() => setDetail(null)}
+            />
         </>
     );
 }
@@ -207,9 +229,35 @@ function StoreSummary({ data, granularity, fmt, base, compare }: { data: Summary
     const maxStrategy = strategies[0]?.revenue ?? 0;
     const maxChannel = channels[0]?.revenue ?? 0;
     type Row = SummaryData['series'][number];
+    // El periodo de comparación punteado, los marcadores y la mayor caída junto a la cifra (0.33.0, R9).
+    const before = mode !== null ? (data.previous_series ?? null) : null;
+    const beforeRevenue = before ? previousValues(data.series.length, before, 'revenue') : null;
+    const position = new Map(data.series.map((r, i) => [r.date, i]));
+    const previousLabel = t(`analytics.chart.previous.${compare}`);
+    const drop = biggestDrop(
+        data.series.map((r) => ({ date: r.date, value: r.revenue })),
+        beforeRevenue,
+        granularity,
+        (v) => fmt.money(v),
+        fmt,
+    );
     const seriesColumns: Column<Row>[] = [
         { key: 'date', label: t('analytics.col.period'), render: (r) => fmt.bucket(r.date, granularity), value: (r) => r.date },
         { key: 'revenue', label: labels.metric('revenue'), align: 'right', render: (r) => fmt.money(r.revenue), value: (r) => r.revenue },
+        ...(beforeRevenue
+            ? [
+                  {
+                      key: 'previous',
+                      label: previousLabel,
+                      align: 'right' as const,
+                      render: (r: Row) => {
+                          const v = beforeRevenue[position.get(r.date) ?? -1];
+                          return v === null || v === undefined ? '—' : fmt.money(v);
+                      },
+                      value: (r: Row) => beforeRevenue[position.get(r.date) ?? -1] ?? '',
+                  },
+              ]
+            : []),
         { key: 'orders', label: labels.metric('orders'), align: 'right', render: (r) => fmt.number(r.orders), value: (r) => r.orders },
     ];
 
@@ -218,7 +266,15 @@ function StoreSummary({ data, granularity, fmt, base, compare }: { data: Summary
             <HeroCard
                 icon={TrendingUp}
                 eyebrow={t('analytics.summary.heroEyebrow')}
-                value={fmt.money(g.total)}
+                value={
+                    g.total > 0 ? (
+                        <Figure metric="generated" period="range" label={t('home.detail.open.results_generated')}>
+                            {fmt.money(g.total)}
+                        </Figure>
+                    ) : (
+                        fmt.money(g.total)
+                    )
+                }
                 description={<Sentences items={storeNarrative(data, fmt, channelName)} />}
                 actions={
                     g.total <= 0 ? (
@@ -353,8 +409,22 @@ function StoreSummary({ data, granularity, fmt, base, compare }: { data: Summary
                     ),
                     t('analytics.summary.trend'),
                 )}
-                description={t('analytics.summary.trendHelp')}
-                chart={<TrendChart data={data.series} metric="revenue" label={labels.metric('revenue')} unit="money" granularity={granularity} fmt={fmt} height={220} />}
+                description={drop ? t(`analytics.conclusion.${drop.key}`, drop.values) : t('analytics.summary.trendHelp')}
+                help={drop ? t('analytics.summary.trendHelp') : undefined}
+                chart={
+                    <TrendChart
+                        data={data.series}
+                        metric="revenue"
+                        label={labels.metric('revenue')}
+                        unit="money"
+                        granularity={granularity}
+                        fmt={fmt}
+                        height={220}
+                        previous={before}
+                        previousLabel={previousLabel}
+                        markers={data.markers}
+                    />
+                }
                 table={<DataTable columns={seriesColumns} rows={data.series} rowKey={(r) => r.date} />}
             />
         </>
@@ -656,7 +726,7 @@ function Recommendations({ data, fmt, base }: { data: SummaryData; fmt: Formatte
                                     <SeverityBadge severity={i.severity} />
                                     <span className="igr:min-w-0 igr:flex-1 igr:basis-48 igr:text-[13px]">{i.title}</span>
                                     {i.impact !== null && Number(i.impact) > 0 ? (
-                                        <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('analytics.summary.atStake', { amount: fmt.money(i.impact) })}</span>
+                                        <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('analytics.summary.atStake', { amount: t('common.about', { amount: fmt.estimate(i.impact) }) })}</span>
                                     ) : null}
                                 </Link>
                             </li>

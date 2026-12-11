@@ -8,6 +8,7 @@ import { DataTable } from '../components/DataTable';
 import type { Column } from '../components/DataTable';
 import { Notice, Section } from '../components/Section';
 import { channelsTop } from '../conclusions';
+import { trafficGap } from '../results';
 import { useConclusion, useExporter, useLabels } from './shared';
 import type { DashboardProps } from './shared';
 
@@ -15,17 +16,19 @@ type ChannelRow = ChannelsData['channels'][number];
 type ModelRow = ChannelsData['models'][number];
 type LtvRow = ChannelsData['ltv'][number];
 
-export function ChannelsDashboard({ response, data, fmt, base }: DashboardProps<'channels'>) {
+export function ChannelsDashboard({ response, data, fmt, base, noTracking = false }: DashboardProps<'channels'>) {
     const { t } = useTranslation();
     const labels = useLabels();
     const exporter = useExporter(response);
     const conclude = useConclusion();
+    // Sin el seguimiento de la web, las visitas y la conversión dicen «—», no 0 (R13); el aviso de salud va arriba.
+    const blank = trafficGap(data.channels.reduce((sum, c) => sum + c.sessions, 0), noTracking) === 'tracking';
 
     const channelColumns: Column<ChannelRow>[] = [
         { key: 'channel', label: t('analytics.col.channel'), render: (r) => labels.channel(r.channel), value: (r) => labels.channel(r.channel) },
-        { key: 'sessions', label: t('analytics.metric.sessions'), align: 'right', render: (r) => fmt.number(r.sessions), value: (r) => r.sessions },
-        { key: 'users', label: t('analytics.metric.users'), align: 'right', render: (r) => fmt.number(r.users), value: (r) => r.users },
-        { key: 'conversion', label: t('analytics.col.conversion'), align: 'right', render: (r) => fmt.percent(r.conversion, 2), value: (r) => r.conversion },
+        { key: 'sessions', label: t('analytics.metric.sessions'), align: 'right', render: (r) => (blank ? '—' : fmt.number(r.sessions)), value: (r) => r.sessions },
+        { key: 'users', label: t('analytics.metric.users'), align: 'right', render: (r) => (blank ? '—' : fmt.number(r.users)), value: (r) => r.users },
+        { key: 'conversion', label: t('analytics.col.conversion'), align: 'right', render: (r) => (blank ? '—' : fmt.percent(r.conversion, 2)), value: (r) => r.conversion },
         { key: 'orders', label: t('analytics.metric.orders'), help: t('analytics.channels.lastClickHelp'), align: 'right', render: (r) => fmt.decimal(r.orders, 1), value: (r) => r.orders },
         { key: 'revenue', label: t('analytics.metric.revenue'), help: t('analytics.channels.lastClickHelp'), align: 'right', render: (r) => fmt.money(r.revenue), value: (r) => r.revenue },
         { key: 'new_customers', label: t('analytics.metric.new_customers'), align: 'right', render: (r) => fmt.decimal(r.new_customers, 1), value: (r) => r.new_customers },

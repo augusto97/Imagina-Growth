@@ -30,7 +30,8 @@
 | **Ventas desde conversaciones** (0.15.0, la métrica que guía, estrategia.md §5) | Σ de las ventas pagadas del periodo que explica un chat, con la regla de `MoneyGenerated` (cada venta una sola vez y en el primer módulo del orden: afiliados → referidos → flujos → campañas → **agente de IA → bandeja** → …): **la IA** (armó el carrito en el chat y se pagó, `ai_agent_turns.cart_id`), **el equipo** (el cliente tocó un enlace de un mensaje de la bandeja dentro de la ventana de clic, `attribution.click_days`, 5 días por defecto) y, en servicios, **los leads ganados** que llegaron por WhatsApp, Messenger o Instagram (`leads.value_ws`). Una venta que ya explica una automatización o una campaña no cuenta aquí: sale en su estrategia. Se muestra junto a las ventas totales del periodo, con la ventana a la vista («Cómo lo contamos») (`MoneyGenerated::fromConversations`; las ventas que la forman, `listSales`) |
 | Chats atendidos por la IA | conversaciones en las que el agente respondió, sugirió una respuesta o pasó el chat a una persona en el periodo (`ai_agent_turns` sin las pruebas; `AgentPerformance::conversations`) |
 | Resueltos solos | chats atendidos por la IA que la IA no pasó a una persona en el periodo |
-| Tiempo ahorrado por la IA | respuestas que envió la IA × 1 minuto (`HomeConversations::MINUTES_PER_REPLY`); el supuesto se muestra con la cifra |
+| Tiempo ahorrado por la IA | respuestas que envió la IA × lo que tarda **tu** equipo en responder (0.33.0, R10; `Home\Support\TimeSaved`, `HomeConversations::timeSaved`): la mediana, en los últimos 90 días, del tiempo entre el mensaje anterior del chat y cada respuesta de una persona desde la bandeja (el evento `message` lo firmó alguien del equipo: sin la IA, el sistema ni la bienvenida o la ausencia automáticas, ni envíos fallidos), solo cuando ese tiempo es de 15 minutos o menos (la persona estaba atendiendo), acotada entre 0,5 y 5 minutos. Con menos de 20 respuestas medidas, el supuesto de 1 minuto y se dice que es un supuesto. La misma cifra en el Inicio, los informes y la agencia (`ChatResults::figures`) |
+| Mientras dormías | lo que atendió y resolvió sola la IA y lo que vendió (la parte de la IA de las ventas desde conversaciones) en el último tramo fuera del horario del equipo (`Home\Support\NightShift`: el horario de Tu negocio o, sin él, el del agente; los festivos del país fuera de horario todo el día): en horario, del cierre anterior a la apertura de hoy; fuera de horario, del último cierre hasta ahora; hasta 7 días atrás (0.33.0, R10) |
 
 **Contraentrega:** la venta se cuenta como «por confirmar» hasta que se cobra (ver `eventos.md` §5).
 
@@ -165,6 +166,7 @@ Suma con decaimiento: visita al sitio, clic en un mensaje, lectura en WhatsApp, 
 - **Mejor hora y canal (§4.7)**: lecturas, clics, respuestas y compras en la zona del contacto, con vida media de 60 días; solo horas de la ventana legal de lunes a viernes. `BestHour::forContact()` da la del contacto o la mejor del negocio por canal; las campañas «a la mejor hora» la usan cuando el contacto no tiene una.
 - **Interacción (§4.8)**: visitas, aperturas sin MPP, lecturas, clics, respuestas y compras con vida media de 30 días; `100 × (1 − e^(−suma/15))`.
 - **Propensión (§4.4)**: el modelo no está activo; la corrida dice por qué (umbrales o «todavía no está activo»).
+- **Desde el primer día (0.33.0, revisión de módulos R12):** al terminar la importación histórica, `ProcessImportedHistory` calcula las que no necesitan el servicio (fecha esperada, abandono por días sin comprar, afinidad, siguiente producto, rango de precio, mejor hora e interacción) después del RFM y antes de los hallazgos y los grupos que las usan; con el servicio configurado, el valor futuro (y el abandono con BG/NBD) se entrena en su propia cola. Se apaga con `igr-predictions.compute_after_import` (`IGR_PREDICTIONS_AFTER_IMPORT`). **Cuándo estará lista** cada una (`PredictionSchedule::readiness`, con las mismas horas del programador: cada noche a las 03:40 y el reentrenamiento los domingos a las 04:20): «se calcula al terminar de importar», «aparece en unos minutos» (hasta 2 horas después de terminar la importación sin corrida nueva), «aparece cuando tengas 300 clientes con 2 o más compras; hoy tienes 120» (y, el valor futuro, los meses de historia; se revisa cada noche o cada domingo), «necesita el servicio de predicciones» o la fecha del próximo cálculo; nunca «Datos insuficientes» sin más. **Prender la estrategia que la usa:** el riesgo de abandono y «Alto valor y en riesgo» con «Recupera a quien dejó de comprar» (`winback`), la próxima compra y «Compran pronto» con la de reponer (`replenishment`) y el siguiente producto con la venta cruzada (`cross_sell`): un botón la prende; si le falta algo, lleva a su pantalla, y si ya está prendida, la enlaza.
 - **Medido con la tienda demo** (3.660 clientes, 10.000 pedidos, reserva de 90 días): MBG/NBD elegido; predijo 634 compras y hubo 727 (−12,7 %, correlación 0,65 por cliente); ingresos −10,7 %; AUC de P(activo) 0,67 (BG/NBD clásico: 0,21). Próxima compra: 13,9 % a 15 días o menos, error mediano de 65 días (confiabilidad baja con estos datos sintéticos).
 
 ---
@@ -227,6 +229,8 @@ Los detectores se ejecutan cada noche (o cada semana, según el detector). Cada 
 ### 5.2 Impacto estimado
 Siempre conservador, con el supuesto visible: «Estimación: 37 clientes × 18% de reactivación de referencia × $185.000 de ticket = **$1.232.100**. Supuesto editable». Nunca se presenta como promesa.
 
+En las pantallas el impacto se muestra redondeado a dos cifras y con «unos» («unos $1,2 M en juego»; `formatEstimate` en la SPA, 0.33.0, revisión de módulos R13): la cifra exacta solo aparece en la fórmula del supuesto, donde se ve de dónde sale. Así nadie lo lee como una cifra medida.
+
 ### 5.3 Estado (Fase 4)
 - **Detectores:** los 23 de §5.1 funcionan (`App\Domain\Intelligence\Insights\DetectorCatalog`, con número, categoría y cadencia). Los de servicios (21 a 23) llegaron en la Fase 5 con los leads: **#21** (nocturno) leads de los últimos 7 días que esperaron más de 15 minutos, con el dinero en juego = abiertos sin respuesta × tasa de cierre de 180 días × valor promedio ganado; **#22** (semanal) la página con formulario que convierte menos de la mitad del promedio de las páginas con formulario (28 días, al menos 200 vistas); **#23** (semanal) la fuente con más leads frente a la que más leads ganados deja (90 días, al menos 5 leads por fuente), si la de volumen cierra a la mitad o menos.
   - **Nocturnos:** 1, 2, 6, 8, 9, 15, 16, 17, 19, 20 y 24 (este, en la categoría de mensajería, llegó con el calendario comercial: avisa desde 14 días antes del envío sugerido hasta el día del momento, vence ese día y deja de salir cuando la campaña existe; acción `calendar_campaign`).
@@ -260,8 +264,28 @@ Siempre conservador, con el supuesto visible: «Estimación: 37 clientes × 18% 
 - **Vigencia y repetición:** un hallazgo vale 7 días (nocturno) o 14 (semanal) y vence aunque su detector no corra. Uno descartado no vuelve en 30 días salvo que su impacto, o su magnitud si no tiene impacto en dinero (#10 a #12, #16 a #20), empeore más de un 50 %.
 - **«Hacer ahora» con 1 clic:**
   - activa el flujo de la biblioteca (#4 y #15 carrito abandonado, #9 segunda compra);
-  - o crea la campaña con el segmento del sistema ya elegido (#8, «En riesgo»);
+  - o crea la campaña con el segmento del sistema ya elegido (#8, «En riesgo») o la del calendario comercial (#24);
+  - o, desde la 0.33.0 (revisión de módulos R11), prende la estrategia (`activate_strategy`, con los valores recomendados de `ActivateStrategy`), crea el grupo con las condiciones del hallazgo (`create_segment`, validado por `SaveSegment`) o baja el límite de mensajes de promoción por semana de cada persona (`limit_frequency`, `settings.frequency.marketing_per_week`, que lee `SendPolicy`; nunca lo sube);
   - y marca el hallazgo como atendido.
+
+  **Acciones que resuelven (0.33.0, R11):** diez detectores dejaron de decir «Revisa X en Analítica» y proponen lo que lo arregla, y solo lo que el espacio de trabajo puede hacer ya (una estrategia ya prendida, «pronto» o fuera del plan no se propone y se pasa a la siguiente opción):
+
+  | # | Detector | Acción |
+  |---|---|---|
+  | 1 | Caída de conversión | Prender la recuperación del paso que cayó (carrito, checkout o pago pendiente), con «Ver el embudo» al lado |
+  | 3 | Vistos y no comprados | Prender «Productos vistos» (`browse_abandonment`); si ya está, mejorar la ficha del producto en el administrador de la tienda |
+  | 5 | Búsquedas sin resultado | Crear el producto en la tienda con el nombre ya escrito (`post-new.php?post_type=product&post_title=…`) |
+  | 6 | Estrellas con poco stock | Prender «Avísame cuando llegue» (`back_in_stock`); si ya está, abrir el producto en la tienda para reponerlo |
+  | 7 | Páginas lentas | Medir la página en PageSpeed, con «Ver el sitio» al lado |
+  | 11 | Valor por canal | Prender las audiencias hacia los anuncios (`ads_audiences`) o, si no, las conversiones (`ads_conversions`) |
+  | 12 | Producto de entrada | Crear el grupo de quienes lo vieron en 90 días y no han comprado |
+  | 13 | Ciudad con potencial | Crear el grupo de esa ciudad |
+  | 18 | Fatiga | Bajar el límite de mensajes de promoción por semana a lo que recibe hoy cada persona, si el límite está por encima |
+  | 22 | Formularios que no convierten | Poner el botón de WhatsApp (`whatsapp_button`) o prender el chat en la web (`web_chat`) |
+
+  Las páginas de la tienda se abren en otra pestaña y solo con `http` o `https` (el sitio WooCommerce conectado más antiguo). Siguen como enlace a su pantalla, porque ya llevan a donde se resuelve: calidad de WhatsApp (#16), reputación del correo (#17), conversiones que fallan (#19), fuente de leads que cierra (#23) y cambios en los datos (#20). Una estrategia a la que le falta un paso (un destino de anuncios, un número) lleva a ella **sin** marcar la recomendación; prenderla desde aquí pide los mismos permisos que en su pantalla. Cada acción puede traer un segundo enlace al lado (`also`, «Ver el embudo») para revisar antes de hacer.
+
+  **Lo que vendió cada atendida (R11):** lo que dejó «Hacer ahora» queda en `recommended_action.done` (`result`, `at` y `refs`: los flujos, las campañas y los grupos que creó o prendió; un flujo que ya estaba activo no cuenta). Las ventas de esos flujos y campañas desde ese momento salen **solo** de `MoneyGenerated::forSources` (`Insights\Queries\ActionedSales`): la pestaña «Atendidas» y el detalle dicen «Vendió $X en N pedidos desde que la atendiste», «Aún sin ventas» o «Esta acción no se mide en ventas» (un enlace, un grupo, el límite de mensajes o una marcada a mano), y la casilla «Atendidas este mes» suma lo del mes sin contar dos veces una automatización que prendieron dos recomendaciones.
 
   Los demás llevan a la pantalla indicada.
 - **Para la IA:** `TopInsights::facts(Workspace, int $limit = 5)` da los hallazgos abiertos por impacto como hechos, sin datos personales, con la fórmula escrita. Lo usa el analista semanal.
