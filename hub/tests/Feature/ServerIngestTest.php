@@ -50,7 +50,9 @@ it('acepta el secreto anterior durante las 24 h de la rotación', function () {
 
 it('rechaza evento por evento lo que no cumple el sobre', function () {
     $good = $this->envelope($this->site, 'catalog.product_deleted', ['product_id' => '88']);
-    $badVersion = array_replace($good, ['event_id' => (string) Str::uuid7(), 'schema_version' => 9]);
+    // Una versión más nueva que la última que conoce el hub (el sobre las enumera).
+    $next = max(json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.json')), true)['properties']['schema_version']['enum']) + 1;
+    $badVersion = array_replace($good, ['event_id' => (string) Str::uuid7(), 'schema_version' => $next]);
     $unknown = $this->envelope($this->site, 'order.inventado', []);
     $huge = $this->envelope($this->site, 'custom.enorme', ['x' => str_repeat('a', 40000)]);
     $browser = $this->envelope($this->site, 'page.viewed', [], ['source' => ['type' => 'browser']]);
