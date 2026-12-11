@@ -2,6 +2,8 @@
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Home\Support\NightShift;
+use App\Domain\Home\Support\TimeSaved;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -161,7 +163,8 @@ it('quién espera a una persona, lo que la IA atendió y resolvió hoy, las vent
         ->and($c['sales']['team'])->toBe(['revenue' => '30000.00', 'orders' => 1])
         ->and($c['sales']['change_pct'])->toBeNull()
         ->and($c['funnel'])->toBe(['chats' => 6, 'attended' => 4, 'resolved_alone' => 3, 'bought' => 2, 'revenue' => '100000.00'])
-        ->and($c['time_saved'])->toBe(['minutes' => 4, 'replies' => 4, 'minutes_per_reply' => 1])
+        // Sin respuestas del equipo para medir, el supuesto de un minuto por respuesta, dicho como supuesto (0.33.0, R10).
+        ->and($c['time_saved'])->toBe(['minutes' => 4, 'replies' => 4, 'minutes_per_reply' => 1, 'measured' => false, 'samples' => 0])
         ->and($c['services'])->toBeNull();
 
     // Sin la IA, un chat espera desde el primer minuto.
@@ -386,4 +389,105 @@ it('el resumen de la mañana sale una vez a dueños y administradores con su avi
 
     // Otro espacio de trabajo con su propio chat no recibe el resumen de este.
     expect(collect($dispatcher->dispatched)->pluck('workspaceId')->unique()->all())->toBe([$this->ws->id]);
+});
+
+/*
+ * «Mientras dormías» y el tiempo ahorrado con el ritmo real del equipo (0.33.0, R10). Todas con la hora fija.
+ */
+
+it('«Mientras dormías» es el último tramo fuera del horario: la noche, el fin de semana y los festivos', function () {
+    $at = fn (string $when) => CarbonImmutable::parse($when, 'America/Bogota');
+    $window = fn (string $now) => $this->inWs(fn () => NightShift::window($this->ws->fresh(), $at($now)));
+    $is = fn (?array $w, string $from, string $to) => expect($w)->not->toBeNull()
+        ->and($w['from']->equalTo($at($from)))->toBeTrue()->and($w['to']->equalTo($at($to)))->toBeTrue();
+
+    // Sin horario guardado, el de siempre: lunes a viernes de 8:00 a 18:00.
+    $is($window('2026-11-20 10:00'), '2026-11-19 18:00', '2026-11-20 08:00');   // en horario: la noche de antes
+    $is($window('2026-11-20 22:00'), '2026-11-20 18:00', '2026-11-20 22:00');   // de noche: desde el cierre hasta ahora
+    $is($window('2026-11-23 07:00'), '2026-11-20 18:00', '2026-11-23 07:00');   // lunes antes de abrir: todo el fin de semana
+    $is($window('2026-11-17 10:00'), '2026-11-13 18:00', '2026-11-17 08:00');   // el lunes 16 fue festivo en Colombia
+
+    // Con el horario de Tu negocio.
+    $this->ws->forceFill(['settings' => array_replace((array) $this->ws->fresh()->settings, ['business_hours' => ['days' => [1, 2, 3, 4, 5, 6], 'start' => '09:00', 'end' => '17:30']])])->save();
+    $is($window('2026-11-23 10:00'), '2026-11-21 17:30', '2026-11-23 09:00');   // el sábado también se atiende
+    // Un negocio que nunca abre no tiene «noche».
+    $this->ws->forceFill(['settings' => array_replace((array) $this->ws->fresh()->settings, ['business_hours' => ['days' => [], 'start' => '08:00', 'end' => '18:00']])])->save();
+    expect($window('2026-11-20 10:00'))->toBeNull();
+});
+
+it('«Mientras dormías» dice lo que atendió y vendió la IA fuera de horario, y cada cifra abre ese tramo', function () {
+    homeAgentOn($this);
+    $ana = homeChat($this, 'Ana');
+    $beto = homeChat($this, 'Beto');
+    $caro = homeChat($this, 'Caro');
+    $this->travelTo(CarbonImmutable::parse('2026-11-19 21:00', 'America/Bogota'));     // jueves de noche
+    homeTurn($this, $beto, 'handoff');
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 02:00', 'America/Bogota'));     // madrugada del viernes
+    homeTurn($this, $ana, 'replied');
+    homeAiSale($this, $ana, 70000);
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 09:00', 'America/Bogota'));     // ya en horario: no cuenta
+    homeTurn($this, $caro, 'replied');
+    homeAiSale($this, $caro, 50000);
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'America/Bogota'));
+
+    $night = homeGet($this)['night'];
+    expect(CarbonImmutable::parse($night['from'])->equalTo(CarbonImmutable::parse('2026-11-19 18:00', 'America/Bogota')))->toBeTrue()
+        ->and(CarbonImmutable::parse($night['to'])->equalTo(CarbonImmutable::parse('2026-11-20 08:00', 'America/Bogota')))->toBeTrue()
+        ->and($night)->toMatchArray(['attended' => 2, 'resolved_alone' => 1, 'minutes_saved' => 2])
+        ->and($night['sales'])->toBe(['total' => '70000.00', 'orders' => 1]);
+
+    $url = fn (string $metric) => "/api/w/{$this->ws->publicId()}/home/detail?metric={$metric}&period=night";
+    expect($this->actingAs($this->owner)->getJson($url('attended'))->assertOk()->json('total'))->toBe(2)
+        ->and($this->actingAs($this->owner)->getJson($url('resolved_alone'))->assertOk()->json('total'))->toBe(1)
+        ->and($this->actingAs($this->owner)->getJson($url('ai_sales'))->assertOk()->json('total'))->toBe(1);
+
+    // Sin nada de la IA fuera de horario, no aparece.
+    $this->travelTo(CarbonImmutable::parse('2026-11-27 10:00', 'America/Bogota'));
+    expect(homeGet($this)['night'])->toBeNull();
+});
+
+it('el tiempo ahorrado vale lo que tarda el equipo en responder, sin la IA ni las respuestas automáticas', function () {
+    $chat = homeChat($this, 'Ana');
+    $message = function (string $direction, ?string $actor, CarbonImmutable $at, string $status = 'sent') use ($chat) {
+        $id = strtoupper((string) Str::ulid());
+        DB::table('messages')->insert(['id' => $id, 'workspace_id' => $this->ws->id, 'conversation_id' => $chat, 'channel' => 'whatsapp', 'kind' => 'service',
+            'direction' => $direction, 'status' => $status, 'source_type' => 'inbox', 'created_at' => $at, 'updated_at' => $at]);
+        if ($actor !== null) {
+            DB::table('conversation_events')->insert(['workspace_id' => $this->ws->id, 'conversation_id' => $chat,
+                'kind' => 'message', 'actor' => $actor, 'data' => json_encode(['message' => 'msg_'.$id, 'type' => 'text']), 'created_at' => $at]);
+        }
+    };
+    $person = (string) $this->owner->id;
+    $start = CarbonImmutable::parse('2026-11-01 09:00', 'America/Bogota');
+    // 19 respuestas del equipo: aún no alcanza para medir.
+    for ($i = 0; $i < 19; $i++) {
+        $at = $start->addHours($i);
+        $message('in', null, $at);
+        $message('out', $person, $at->addSeconds(90));
+    }
+    expect(TimeSaved::measure($this->ws->id))->toBe(['minutes' => 1.0, 'measured' => false, 'samples' => 19]);
+
+    // Lo que no es una persona atendiendo no cuenta: la IA, la bienvenida automática, un envío fallido y una respuesta
+    // al otro día.
+    $later = $start->addDays(2);
+    $message('in', null, $later);
+    $message('out', 'ai', $later->addSeconds(5));
+    $message('out', 'auto', $later->addSeconds(6));
+    $message('out', $person, $later->addSeconds(30), 'failed');
+    $message('in', null, $later->addHour());
+    $message('out', $person, $later->addDay());
+    expect(TimeSaved::measure($this->ws->id)['samples'])->toBe(19);
+
+    // Con 21 respuestas medidas, la mediana: 90 s es 1,5 min por respuesta.
+    $message('in', null, $later->addDays(2));
+    $message('out', $person, $later->addDays(2)->addSeconds(90));
+    $message('in', null, $later->addDays(3));
+    $message('out', $person, $later->addDays(3)->addSeconds(240));
+    expect(TimeSaved::measure($this->ws->id))->toBe(['minutes' => 1.5, 'measured' => true, 'samples' => 21]);
+
+    // El Inicio y los informes usan el mismo ritmo.
+    homeAgentOn($this);
+    homeTurn($this, $chat, 'replied');
+    homeTurn($this, $chat, 'replied');
+    expect(homeGet($this)['conversations']['time_saved'])->toBe(['minutes' => 3, 'replies' => 2, 'minutes_per_reply' => 1.5, 'measured' => true, 'samples' => 21]);
 });

@@ -2,25 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { formatNumber, tightCurrency } from '@/lib/format';
-import type {
-    AgentSales,
-    AgentNeeds,
-    DetailMetric,
-    DetailPeriod,
-    DetailRange,
-    DismissReason,
-    FirstWeek,
-    Home,
-    HomeAway,
-    HomeConversations,
-    HomeDetail,
-    HomeKpis,
-    HomeMoney,
-    KpiKey,
-    MoneyParts,
-    TodayItem,
-    WaitingChat,
-} from './types';
+import type { AgentNeeds, AgentSales, DetailMetric, DetailPeriod, DetailRange, DismissReason, FirstWeek, Home, HomeAway, HomeConversations, HomeDetail, HomeKpis, HomeMoney, HomeNight, KpiKey, MoneyParts, TodayItem, WaitingChat } from './types';
 
 /* El Inicio nuevo: GET /api/w/{ws}/home. Lo caro viene en caché del servidor; aquí se refresca cada minuto. */
 
@@ -99,6 +81,11 @@ export function conversationsMode(conversations: Pick<HomeConversations, 'availa
 /** «Mientras no estabas» se muestra solo si pasó algo desde la visita anterior. */
 export function awayHasNews(away: HomeAway | null, withWaiting = true): away is HomeAway {
     return away !== null && away.attended + away.new_chats + away.sales.orders + (withWaiting ? away.waiting : 0) > 0;
+}
+
+/** «Mientras dormías» solo si la IA atendió o vendió algo fuera del horario del equipo. */
+export function nightHasNews(night: HomeNight | null): night is HomeNight {
+    return night !== null && night.attended + night.sales.orders > 0;
 }
 
 /** Las partes de «Tu agente necesita» con algo pendiente, cada una con su parte de «Por revisar». */

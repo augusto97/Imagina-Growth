@@ -7,6 +7,8 @@ namespace App\Domain\Home\Queries;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Home\Support\NightShift;
+use App\Domain\Home\Support\TimeSaved;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
@@ -44,9 +46,6 @@ use Illuminate\Support\Facades\DB;
  */
 final class HomeConversations
 {
-    /** Minutos que contamos por cada respuesta que envió la IA («tiempo que te ahorró la IA», supuesto a la vista). */
-    public const MINUTES_PER_REPLY = 1;
-
     public const TOP_WAITING = 3;
 
     /** Chats revisados para dar por buena la primera semana (como la puesta en marcha de Gorgias). */
@@ -112,7 +111,7 @@ final class HomeConversations
                 'bought' => $sales['orders'],
                 'revenue' => $sales['total'],
             ],
-            'time_saved' => ['minutes' => $monthAi['replies'] * self::MINUTES_PER_REPLY, 'replies' => $monthAi['replies'], 'minutes_per_reply' => self::MINUTES_PER_REPLY],
+            'time_saved' => self::timeSaved($workspace->id, $monthAi['replies']),
             'services' => $type === 'services' || $type === 'both' ? [
                 'leads_today' => DB::table('leads')->where('workspace_id', $workspace->id)->where('created_at', '>=', $today->utc())->count(),
                 'appointments_today' => DB::table('appointments')->where('workspace_id', $workspace->id)
@@ -206,6 +205,51 @@ final class HomeConversations
         }
 
         return ['count' => $count, 'oldest_since' => $top[0]['since'] ?? null, 'top' => $top];
+    }
+
+    /**
+     * El tiempo que ahorró la IA con sus respuestas, a lo que tarda tu equipo en responder (`TimeSaved`): los minutos, las
+     * respuestas, los minutos por respuesta y si salen de medir al equipo (`measured`, con cuántas respuestas) o del
+     * supuesto. Lo usan el Inicio y los informes (`ChatResults`).
+     *
+     * @return array{minutes: int, replies: int, minutes_per_reply: float, measured: bool, samples: int}
+     */
+    public static function timeSaved(string $workspaceId, int $replies): array
+    {
+        $pace = TimeSaved::pace($workspaceId);
+
+        return ['minutes' => (int) round($replies * $pace['minutes']), 'replies' => $replies, 'minutes_per_reply' => $pace['minutes'],
+            'measured' => $pace['measured'], 'samples' => $pace['samples']];
+    }
+
+    /**
+     * «Mientras dormías» (0.33.0, R10): lo que atendió y resolvió sola la IA en el último tramo fuera del horario del
+     * equipo (`NightShift`) y lo que vendió (la cifra de la IA de `MoneyGenerated::fromConversations` en ese tramo), con el
+     * tiempo que le ahorró al equipo. Null fuera de un horario o si la IA no hizo nada en ese tramo.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function night(Workspace $workspace): ?array
+    {
+        $window = NightShift::window($workspace);
+        if ($window === null) {
+            return null;
+        }
+        [$from, $to] = [$window['from'], $window['to']];
+        $ai = $this->performance->conversations($from, $to);
+        $sales = MetricQueryRunner::remember($workspace, 'home:night-money:'.MoneyGenerated::stretchKey($from, $to), fn () => $this->money->fromConversations($workspace, $from, $to))['ai'];
+        if ($ai['attended'] === [] && (int) $sales['orders'] === 0) {
+            return null;
+        }
+
+        return [
+            'from' => $from->toIso8601String(),
+            'to' => $to->toIso8601String(),
+            'attended' => count($ai['attended']),
+            'resolved_alone' => count($ai['alone']),
+            'sales' => ['total' => $sales['revenue'], 'orders' => (int) $sales['orders']],
+            'minutes_saved' => self::timeSaved($workspace->id, $ai['replies'])['minutes'],
+        ];
     }
 
     /**

@@ -7,6 +7,7 @@ import {
     GraduationCap,
     Inbox,
     MessageCircleQuestion,
+    Moon,
     ScrollText,
     Search,
     Sparkles,
@@ -21,13 +22,14 @@ import { IconTile } from '@/components/ui/icon-tile';
 import { Progress } from '@/components/ui/progress';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber, formatRelative } from '@/lib/format';
-import { agentNeedRows } from './api';
+import { agentNeedRows, savedTime } from './api';
 import { Figure } from './Figure';
-import type { AgentNeeds, FirstWeek, HomeAlert, HomeAway } from './types';
+import type { AgentNeeds, FirstWeek, HomeAlert, HomeAway, HomeNight } from './types';
 
 /*
- * Los bloques del Inicio que acompañan a las conversaciones (0.15.0): «Mientras no estabas» (#1), «Tu agente necesita»
- * (enfoque v3 §4.2), «La primera semana de tu agente» (#7) y lo que frena ventas ahora (#16).
+ * Los bloques del Inicio que acompañan a las conversaciones (0.15.0): «Mientras no estabas» (#1), «Mientras dormías»
+ * (0.33.0, R10), «Tu agente necesita» (enfoque v3 §4.2), «La primera semana de tu agente» (#7) y lo que frena ventas
+ * ahora (#16).
  */
 
 /** «Mientras no estabas»: lo que pasó desde tu visita anterior, cada cifra abre sus chats o sus ventas. */
@@ -98,6 +100,85 @@ export function AwayCard({ away, currency, withWaiting = true }: { away: HomeAwa
                         </li>
                     ))}
                 {away.new_chats > 0 && away.attended === 0 ? <li>{t('home.away.newChats', { count: away.new_chats })}</li> : null}
+            </ul>
+        </section>
+    );
+}
+
+/** La hora de inicio o fin del tramo, con el día de la semana: «vie., 6:00 p. m.». */
+function nightTime(iso: string, locale: string, timeZone?: string): string {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(locale, { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone }).format(date);
+}
+
+/**
+ * «Mientras dormías» (0.33.0, R10): lo que atendió, resolvió y vendió la IA en el último tramo fuera del horario del
+ * equipo, y el tiempo que le ahorró. Cada cifra abre sus chats o sus ventas de ese tramo.
+ */
+export function NightCard({ night, currency }: { night: HomeNight; currency: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const num = (n: number) => formatNumber(n, workspace.locale);
+    const time = savedTime(night.minutes_saved);
+    const items: { key: string; value: React.ReactNode; count: number }[] = [
+        {
+            key: 'attended',
+            count: night.attended,
+            value: (
+                <Figure metric="attended" period="night" label={t('home.detail.open.attended_night')} className="igr:font-semibold igr:text-foreground">
+                    {num(night.attended)}
+                </Figure>
+            ),
+        },
+        {
+            key: 'resolved',
+            count: night.resolved_alone,
+            value: (
+                <Figure metric="resolved_alone" period="night" label={t('home.detail.open.resolved_night')} className="igr:font-semibold igr:text-foreground">
+                    {num(night.resolved_alone)}
+                </Figure>
+            ),
+        },
+        {
+            key: 'sales',
+            count: night.sales.orders,
+            value: (
+                <Figure metric="ai_sales" period="night" label={t('home.detail.open.sales_night')} className="igr:font-semibold igr:text-foreground">
+                    {formatMoney(night.sales.total, currency, workspace.locale)}
+                </Figure>
+            ),
+        },
+        {
+            key: 'saved',
+            count: night.minutes_saved,
+            value: (
+                <span className="igr:font-semibold igr:text-foreground">
+                    {time.hours > 0 ? t('home.saved.hours', { hours: time.hours, minutes: time.minutes }) : t('home.saved.minutes', { count: time.minutes })}
+                </span>
+            ),
+        },
+    ];
+    return (
+        <section
+            aria-labelledby="home-night"
+            className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-5 igr:gap-y-2 igr:rounded-xl igr:border igr:bg-card igr:px-4 igr:py-3 igr:shadow-xs"
+        >
+            <h2 id="home-night" className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-semibold igr:text-foreground">
+                <Moon className="igr:size-4 igr:text-muted-foreground" aria-hidden />
+                {t('home.night.title')}
+                <span className="igr:font-normal igr:text-muted-foreground">
+                    · {t('home.night.window', { from: nightTime(night.from, workspace.locale, workspace.timezone), to: nightTime(night.to, workspace.locale, workspace.timezone) })}
+                </span>
+            </h2>
+            <ul className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-5 igr:gap-y-1 igr:text-support igr:text-muted-foreground">
+                {items
+                    .filter((i) => i.count > 0)
+                    .map((i) => (
+                        <li key={i.key} className="igr:inline-flex igr:items-baseline igr:gap-1.5">
+                            {i.value}
+                            <span>{t(`home.night.${i.key}`, { count: i.count })}</span>
+                        </li>
+                    ))}
             </ul>
         </section>
     );

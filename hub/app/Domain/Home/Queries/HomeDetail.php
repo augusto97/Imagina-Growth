@@ -9,6 +9,7 @@ use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Home\Support\NightShift;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Services\Leads\Models\Lead;
@@ -26,8 +27,9 @@ use Illuminate\Support\Facades\DB;
  *   `replied` y `linked`, los pasos del embudo de Resultados (con respuesta y con enlace o carrito, 0.33.0).
  * - Ventas: `conversation_sales`, `ai_sales`, `team_sales` y `lead_sales` (desde conversaciones) y `generated` (todo el
  *   dinero que generó la plataforma).
- * - Periodo: `month` (el mes en curso), `today`, `away` («Mientras no estabas», desde la visita anterior) o `range`
- *   (0.33.0, R6: las fechas de Resultados, `from` y `to` en Y-m-d con el día final incluido). Con `range` los chats salen del embudo de Resultados
+ * - Periodo: `month` (el mes en curso), `today`, `away` («Mientras no estabas», desde la visita anterior), `night`
+ *   («Mientras dormías», el último tramo fuera del horario del equipo, 0.33.0, R10) o `range` (0.33.0, R6: las fechas de
+ *   Resultados, `from` y `to` en Y-m-d con el día final incluido). Con `range` los chats salen del embudo de Resultados
  *   (`ConversationResults::funnelChats`) para que la hoja cuente lo mismo que la cifra.
  */
 final class HomeDetail
@@ -39,7 +41,7 @@ final class HomeDetail
     /** Desde la 0.29.0 (R2) también cada parte de «Tu dinero del mes»: automatizaciones, campañas y lo demás. */
     public const SALES_METRICS = ['conversation_sales', 'ai_sales', 'team_sales', 'lead_sales', 'generated', 'flow_sales', 'campaign_sales', 'other_sales'];
 
-    public const PERIODS = ['month', 'today', 'away', 'range'];
+    public const PERIODS = ['month', 'today', 'away', 'night', 'range'];
 
     private const SALES_SCOPE = ['conversation_sales' => 'conversations', 'ai_sales' => 'ai', 'team_sales' => 'team', 'lead_sales' => 'leads', 'generated' => 'generated',
         'flow_sales' => 'flows', 'campaign_sales' => 'campaigns', 'other_sales' => 'other'];
@@ -101,6 +103,11 @@ final class HomeDetail
         $now = CarbonImmutable::now($tz);
         if ($period === 'today') {
             return [$now->startOfDay(), $now->addSecond()];
+        }
+        if ($period === 'night') {
+            $window = NightShift::window($workspace, $now);
+
+            return $window !== null ? [$window['from'], $window['to']] : [$now->startOfDay(), $now->addSecond()];
         }
         if ($period === 'away') {
             $away = DB::table('onboarding_user_states')->where('workspace_id', $workspace->id)->where('user_id', $user->getKey())->value('away_from');

@@ -42,7 +42,8 @@ use Throwable;
  *
  * Desde la 0.15.0 «Enfoque» (docs/diseno/enfoque-v3.md §4), la conversación que vende va primero (HomeConversations):
  * `alerts` (lo que frena ventas), `conversations` (quién espera, lo que hizo la IA hoy, ventas desde conversaciones,
- * el embudo del mes y el tiempo ahorrado), `away` («Mientras no estabas»), `agent_needs` («Tu agente necesita») y
+ * el embudo del mes y el tiempo ahorrado), `away` («Mientras no estabas»), `night` («Mientras dormías», 0.33.0: lo que
+ * atendió y vendió la IA fuera del horario del equipo), `agent_needs` («Tu agente necesita») y
  * `first_week` («La primera semana de tu agente»). «Para hoy» deja descartar sugerencias por persona (`dismissible`) y
  * las estrategias activas traen el cambio frente al mes anterior. Sin la bandeja en el plan, sin bloques de chats.
  *
@@ -91,6 +92,7 @@ final class HomeOverview
             'alerts' => $this->conversations->alerts($workspace, $ctx),
             'conversations' => $chats ? $this->conversations->conversations($workspace, $ctx, $tz) : null,
             'away' => $chats ? $this->conversations->away($workspace, $user, $tz) : null,
+            'night' => $chats && $ctx->module('ai_agent') ? $this->conversations->night($workspace) : null,
             'agent_needs' => $chats && $ctx->module('ai_agent') ? $this->conversations->agentNeeds() : null,
             'first_week' => $chats && $ctx->module('ai_agent') ? $this->conversations->firstWeek($workspace, $ctx) : null,
             'money' => $money,

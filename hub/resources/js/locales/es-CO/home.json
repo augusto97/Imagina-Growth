@@ -229,8 +229,10 @@
             "hours": "{{hours}} h {{minutes}} min",
             "minutes_one": "{{count}} min",
             "minutes_other": "{{count}} min",
-            "assumption_one": "{{replies}} respuesta de la IA este mes, a {{minutes}} min cada una (lo que tarda una persona en leer y responder).",
-            "assumption_other": "{{replies}} respuestas de la IA este mes, a {{minutes}} min cada una (lo que tarda una persona en leer y responder)."
+            "assumption_one": "{{replies}} respuesta de la IA este mes, a {{minutes}} min cada una: un supuesto (lo que tarda una persona en leer y responder) hasta que tu equipo responda unos chats desde la bandeja.",
+            "assumption_other": "{{replies}} respuestas de la IA este mes, a {{minutes}} min cada una: un supuesto (lo que tarda una persona en leer y responder) hasta que tu equipo responda unos chats desde la bandeja.",
+            "measured_one": "{{replies}} respuesta de la IA este mes, a {{minutes}} min cada una: lo que tarda tu equipo en responder cuando está en el chat (mediana de sus últimas {{samples}} respuestas).",
+            "measured_other": "{{replies}} respuestas de la IA este mes, a {{minutes}} min cada una: lo que tarda tu equipo en responder cuando está en el chat (mediana de sus últimas {{samples}} respuestas)."
         },
         "away": {
             "title": "Mientras no estabas",
@@ -244,6 +246,18 @@
             "waiting_other": "esperan a una persona",
             "newChats_one": "{{count}} chat nuevo",
             "newChats_other": "{{count}} chats nuevos"
+        },
+        "night": {
+            "title": "Mientras dormías",
+            "window": "fuera de tu horario, de {{from}} a {{to}}",
+            "attended_one": "chat atendido por la IA",
+            "attended_other": "chats atendidos por la IA",
+            "resolved_one": "resuelto sin tu equipo",
+            "resolved_other": "resueltos sin tu equipo",
+            "sales_one": "en {{count}} venta que cerró la IA",
+            "sales_other": "en {{count}} ventas que cerró la IA",
+            "saved_one": "ahorrado a tu equipo",
+            "saved_other": "ahorrados a tu equipo"
         },
         "needs": {
             "title": "Tu agente necesita",
@@ -334,7 +348,10 @@
                 "results_team": "Ver las ventas que cerró tu equipo en el periodo",
                 "results_leads": "Ver los clientes ganados por chat en el periodo",
                 "results_generated": "Ver todo el dinero generado en el periodo",
-                "results_bought": "Ver cada venta que salió de un chat"
+                "results_bought": "Ver cada venta que salió de un chat",
+                "attended_night": "Ver los chats que atendió la IA fuera de tu horario",
+                "resolved_night": "Ver los chats que la IA resolvió sola fuera de tu horario",
+                "sales_night": "Ver las ventas que cerró la IA fuera de tu horario"
             },
             "title": {
                 "waiting": "Chats que esperan a una persona",
@@ -356,7 +373,8 @@
                 "month": "Este mes",
                 "today": "Hoy",
                 "away": "Desde tu visita anterior, {{from}}",
-                "range": "Del {{from}} al {{to}}"
+                "range": "Del {{from}} al {{to}}",
+                "night": "Fuera de tu horario, de {{from}} a {{to}}"
             },
             "count_one": "{{total}} en total",
             "count_other": "{{total}} en total",

@@ -122,7 +122,12 @@ export function DetailSheet({
     const when =
         period === 'range' && range
             ? t('home.detail.period.range', { from: formatDate(range.from, workspace.locale), to: formatDate(range.to, workspace.locale) })
-            : t(`home.detail.period.${period}`, { from: fromLabel(detail.data?.from, workspace.locale) });
+            : period === 'night'
+              ? t('home.detail.period.night', {
+                    from: formatDateTime(detail.data?.from, workspace.locale, workspace.timezone),
+                    to: formatDateTime(detail.data?.to, workspace.locale, workspace.timezone),
+                })
+              : t(`home.detail.period.${period}`, { from: fromLabel(detail.data?.from, workspace.locale) });
     const data = detail.data;
     return (
         <Sheet open={metric !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>

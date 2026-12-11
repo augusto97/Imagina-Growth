@@ -131,7 +131,12 @@ export function ConversationSales({ conversations, currency, services }: { conve
                         {time.hours > 0 ? t('home.saved.hours', { hours: time.hours, minutes: time.minutes }) : t('home.saved.minutes', { count: time.minutes })}
                     </p>
                     <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
-                        {t('home.saved.assumption', { count: saved.replies, replies: formatNumber(saved.replies, workspace.locale), minutes: saved.minutes_per_reply })}
+                        {t(saved.measured ? 'home.saved.measured' : 'home.saved.assumption', {
+                            count: saved.replies,
+                            replies: formatNumber(saved.replies, workspace.locale),
+                            minutes: formatNumber(saved.minutes_per_reply, workspace.locale),
+                            samples: formatNumber(saved.samples, workspace.locale),
+                        })}
                     </p>
                 </div>
             </div>

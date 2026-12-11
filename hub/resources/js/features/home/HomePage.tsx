@@ -11,8 +11,8 @@ import { preloadAssistant } from '@/features/assistant/AssistantHost';
 import { useAssistant } from '@/features/assistant/model';
 import { useConnectionAlerts } from '@/features/connections/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { AgentNeedsCard, AwayCard, FirstWeekCard, HomeAlerts } from './AgentCards';
-import { awayHasNews, conversationsMode, firstWeekOpen, useHome, visibleToday } from './api';
+import { AgentNeedsCard, AwayCard, FirstWeekCard, HomeAlerts, NightCard } from './AgentCards';
+import { awayHasNews, conversationsMode, firstWeekOpen, nightHasNews, useHome, visibleToday } from './api';
 import { BusinessKpis } from './BusinessKpis';
 import { ConversationSales } from './ConversationSales';
 import { ConnectWhatsAppHero, ConversationsHero } from './ConversationsHero';
@@ -175,9 +175,10 @@ export function HomePage() {
             <SetupCard setup={data.setup} base={base} />
 
             <DetailOpenerProvider value={opener}>
-                {awayHasNews(data.away, conv === null) ? (
-                    <div className="igr:mb-4">
-                        <AwayCard away={data.away} currency={data.workspace.currency} withWaiting={conv === null} />
+                {nightHasNews(data.night) || awayHasNews(data.away, conv === null) ? (
+                    <div className="igr:mb-4 igr:flex igr:flex-col igr:gap-3">
+                        {nightHasNews(data.night) ? <NightCard night={data.night} currency={data.workspace.currency} /> : null}
+                        {awayHasNews(data.away, conv === null) ? <AwayCard away={data.away} currency={data.workspace.currency} withWaiting={conv === null} /> : null}
                     </div>
                 ) : null}
                 <Blocks data={data} base={base} />
