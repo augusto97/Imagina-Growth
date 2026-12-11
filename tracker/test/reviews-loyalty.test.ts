@@ -159,12 +159,211 @@ describe('Mis recompensas', () => {
         await import('../widgets/loyalty');
         const a = slot('loyalty');
         renderer('loyalty')(a, null, x, {});
+        await tick();
+        // Un plugin sin `igrConfig.account` y sin programa que mostrar: solo el aviso.
         expect(a.shadowRoot?.textContent).toContain('Inicia sesión');
         W['igrUser'] = { token: 'x.' + 'a'.repeat(64) };
         const b = slot('loyalty');
         renderer('loyalty')(b, null, x, {});
         await tick();
         expect(b.shadowRoot?.textContent).toContain('Tu sesión venció');
+    });
+});
+
+describe('el programa visible en la tienda (0.30.0, W6)', () => {
+    const TOKEN = 'eyJyZWYiOiJ3Yzo3NyJ9.' + 'b'.repeat(64);
+    const account = { url: 'https://tienda.co/mi-cuenta/', rewards: 'https://tienda.co/mi-cuenta/recompensas/', register: true, ajax: 'https://tienda.co/wp-admin/admin-ajax.php' };
+    const program = {
+        active: true,
+        explainer: {
+            title: 'Programa Puntos Pintor',
+            intro: 'Cada compra te da Puntos Pintor.',
+            sections: [
+                { key: 'earn', title: 'Cómo ganar Puntos Pintor', items: ['Gana 1 Puntos Pintor por cada $ 1.000 en tus compras.', 'Crea tu cuenta: 100 Puntos Pintor.'] },
+                { key: 'redeem', title: 'Cómo usar tus Puntos Pintor', items: ['500 Puntos Pintor → $20.000 de descuento'] },
+                { key: 'tiers', title: 'Niveles', items: [] },
+            ],
+        },
+    };
+    const links = (root: ShadowRoot): string[] => Array.from(root.querySelectorAll('a.bt')).map((a) => a.textContent + ' ' + (a as HTMLAnchorElement).getAttribute('href'));
+
+    it('«Mis recompensas» completo: formas de ganar y movimientos en palabras', async () => {
+        fakeTracker(true);
+        W['igrUser'] = { ref: 'wc:77', token: TOKEN };
+        hubFetch({
+            '/me': () => [
+                200,
+                {
+                    ...me,
+                    ways_to_earn: ['Gana 1 Puntos Pintor por cada $ 1.000 en tus compras.', 'Deja una reseña: 50 Puntos Pintor.'],
+                    history: [
+                        { date: '2026-12-08', points: 282, label: 'Tu compra', state: 'pending' },
+                        { date: '2026-12-01', points: -500, label: 'Canjeaste una recompensa', state: 'confirmed' },
+                        { date: '2026-11-20', points: 90, label: 'Tu compra', state: 'reversed' },
+                    ],
+                },
+            ],
+        });
+        const x = await ctx();
+        await import('../widgets/loyalty');
+        const s = slot('loyalty');
+        renderer('loyalty')(s, null, x, {});
+        await tick();
+        const root = s.shadowRoot as ShadowRoot;
+        const heads = Array.from(root.querySelectorAll('h3')).map((e) => e.textContent);
+        expect(heads).toContain('Cómo ganar más Puntos Pintor');
+        expect(heads).toContain('Tus movimientos');
+        expect(root.textContent).toContain('Deja una reseña: 50 Puntos Pintor.');
+        const rows = Array.from(root.querySelectorAll('.hs li'));
+        expect(rows).toHaveLength(3);
+        expect(rows[0]?.textContent).toContain('Tu compra');
+        expect(rows[0]?.textContent).toContain('8 de diciembre de 2026 · por confirmar');
+        expect(rows[0]?.querySelector('strong')?.textContent).toBe('+282');
+        expect(rows[1]?.querySelector('strong.ng')?.textContent).toBe('-500');
+        expect(rows[2]?.querySelector('del')?.textContent).toBe('+90');
+        expect(rows[2]?.textContent).toContain('anulados');
+    });
+
+    it('en una página en caché pide el token al plugin una sola vez y muestra lo de la persona', async () => {
+        fakeTracker(true);
+        const calls = hubFetch({ '/admin-ajax.php': () => [200, { token: TOKEN }], '/me': () => [200, me] });
+        const x = await ctx([], { account });
+        await import('../widgets/loyalty');
+        const a = slot('loyalty');
+        const b = slot('loyalty');
+        renderer('loyalty')(a, null, x, {});
+        renderer('loyalty')(b, null, x, {});
+        await tick();
+        const ajax = calls.filter((c) => c.url.pathname.endsWith('/admin-ajax.php'));
+        expect(ajax).toHaveLength(1);
+        expect(ajax[0]?.url.searchParams.get('action')).toBe('igr_token');
+        expect(calls.find((c) => c.url.pathname.endsWith('/me'))?.url.searchParams.get('token')).toBe(TOKEN);
+        expect(a.shadowRoot?.querySelector('h2')?.textContent).toBe('Mis Puntos Pintor');
+        expect(b.shadowRoot?.querySelector('.big')?.textContent).toBe('1.532');
+    });
+
+    it('sin sesión muestra el programa con «Crear mi cuenta» e «Iniciar sesión»', async () => {
+        fakeTracker(true);
+        const calls = hubFetch({ '/admin-ajax.php': () => [200, { token: null }], '/program': () => [200, program] });
+        const x = await ctx([], { account });
+        await import('../widgets/loyalty');
+        const s = slot('loyalty');
+        renderer('loyalty')(s, null, x, {});
+        await tick();
+        const root = s.shadowRoot as ShadowRoot;
+        expect(calls.some((c) => c.url.pathname.endsWith('/me'))).toBe(false);
+        expect(root.querySelector('h2')?.textContent).toBe('Programa Puntos Pintor');
+        expect(links(root)).toEqual(['Crear mi cuenta https://tienda.co/mi-cuenta/', 'Iniciar sesión https://tienda.co/mi-cuenta/']);
+        // Las secciones vacías no se pintan.
+        expect(Array.from(root.querySelectorAll('h3')).map((e) => e.textContent)).toEqual(['Cómo ganar Puntos Pintor', 'Cómo usar tus Puntos Pintor']);
+
+        // Sin registro abierto en la tienda, solo «Iniciar sesión».
+        vi.resetModules();
+        hubFetch({ '/admin-ajax.php': () => [500, {}], '/program': () => [200, program] });
+        const y = await ctx([], { account: { ...account, register: false } });
+        await import('../widgets/loyalty');
+        const t = slot('loyalty');
+        renderer('loyalty')(t, null, y, {});
+        await tick();
+        expect(links(t.shadowRoot as ShadowRoot)).toEqual(['Iniciar sesión https://tienda.co/mi-cuenta/']);
+    });
+
+    it('[igr_program]: la página del programa; con sesión lleva a «Mis recompensas» y sin programa se recoge', async () => {
+        fakeTracker(true);
+        W['igrUser'] = { ref: 'wc:77', token: TOKEN };
+        const calls = hubFetch({ '/program': () => [200, program] });
+        const x = await ctx([], { account });
+        await import('../widgets/loyalty');
+        const s = slot('program');
+        renderer('program')(s, null, x, {});
+        await tick();
+        const root = s.shadowRoot as ShadowRoot;
+        expect(calls.some((c) => c.url.pathname.endsWith('/me'))).toBe(false);
+        expect(root.textContent).toContain('Cada compra te da Puntos Pintor.');
+        expect(links(root)).toEqual(['Ver mis recompensas https://tienda.co/mi-cuenta/recompensas/']);
+
+        hubFetch({ '/program': () => [200, { active: false }] });
+        const off = slot('program');
+        renderer('program')(off, null, x, {});
+        await tick();
+        expect(off.hidden).toBe(true);
+    });
+
+    it('el botón de recompensas abre un panel accesible que se llena al abrirlo y se cierra con Esc', async () => {
+        fakeTracker(true);
+        const calls = hubFetch({ '/admin-ajax.php': () => [200, { token: null }], '/program': () => [200, program] });
+        const x = await ctx([], { account });
+        await import('../widgets/loyalty');
+        renderer('rewards')(null, null, x, { position: 'right', label: 'Mis recompensas', currency_name: 'Puntos Pintor' });
+        renderer('rewards')(null, null, x, { position: 'right' });
+        expect(document.querySelectorAll('[data-igr-w=rewards]')).toHaveLength(1);
+        const root = (document.querySelector('[data-igr-w=rewards]') as HTMLElement).shadowRoot as ShadowRoot;
+        const btn = root.querySelector('button.lb') as HTMLButtonElement;
+        const panel = root.querySelector('[role=dialog]') as HTMLElement;
+        expect(btn.className).toContain('R');
+        expect(btn.textContent).toBe('Mis recompensas');
+        expect(btn.getAttribute('aria-expanded')).toBe('false');
+        expect(panel.hidden).toBe(true);
+        // Nada se pide hasta que se abre.
+        expect(calls).toHaveLength(0);
+
+        btn.click();
+        await tick();
+        expect(panel.hidden).toBe(false);
+        expect(btn.getAttribute('aria-expanded')).toBe('true');
+        expect(root.getElementById(panel.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Mis recompensas');
+        expect(root.activeElement?.getAttribute('aria-label')).toBe('Cerrar');
+        expect(panel.querySelector('h2')?.textContent).toBe('Programa Puntos Pintor');
+        expect(links(root)).toHaveLength(2);
+
+        panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(panel.hidden).toBe(true);
+        expect(root.activeElement).toBe(btn);
+        // Abrirlo otra vez no vuelve a pedir nada.
+        btn.click();
+        await tick();
+        expect(calls).toHaveLength(2);
+    });
+
+    it('el runtime pinta el botón solo si widgets.json lo trae, con Mi cuenta en el plugin y no donde ya está «Mis recompensas»', async () => {
+        fakeTracker(true);
+        W['igrPage'] = { type: 'home' };
+        W['igrConfig'] = { widgetsUrl: 'https://hub.test/p/pk_x/widgets.json', widgetsJs: 'https://tienda.co/a/igr-widgets.js?ver=1', currency: 'COP', account };
+        W['__igrWidgets'] = { widgets: [], rewards: { position: 'left', label: 'Mis recompensas' } };
+        const rewards = vi.fn();
+        W['__igrW'] = { r: { rewards } };
+        const rt = await import('../widgets/runtime');
+        await tick(10);
+        expect(rt.CHUNKS['rewards']).toBe('loyalty');
+        expect(rt.CHUNKS['program']).toBe('loyalty');
+        expect(rewards).toHaveBeenCalledTimes(1);
+        expect(rewards.mock.calls[0]?.[3]).toEqual({ position: 'left', label: 'Mis recompensas' });
+
+        // Con «Mis recompensas» apagado en el plugin (sin `igrConfig.account`) no hay a dónde llevar: sin botón.
+        reset();
+        vi.resetModules();
+        fakeTracker(true);
+        W['igrPage'] = { type: 'home' };
+        W['igrConfig'] = { widgetsUrl: 'https://hub.test/p/pk_x/widgets.json', widgetsJs: 'https://tienda.co/a/igr-widgets.js?ver=1', currency: 'COP' };
+        W['__igrWidgets'] = { widgets: [], rewards: { position: 'left' } };
+        const off = vi.fn();
+        W['__igrW'] = { r: { rewards: off } };
+        await import('../widgets/runtime');
+        await tick(10);
+        expect(off).not.toHaveBeenCalled();
+
+        reset();
+        vi.resetModules();
+        fakeTracker(true);
+        W['igrPage'] = { type: 'account' };
+        W['igrConfig'] = { widgetsUrl: 'https://hub.test/p/pk_x/widgets.json', widgetsJs: 'https://tienda.co/a/igr-widgets.js?ver=1', currency: 'COP', account };
+        W['__igrWidgets'] = { widgets: [], rewards: { position: 'left' } };
+        const again = vi.fn();
+        W['__igrW'] = { r: { rewards: again, loyalty: vi.fn() } };
+        slot('loyalty');
+        await import('../widgets/runtime');
+        await tick(10);
+        expect(again).not.toHaveBeenCalled();
     });
 });
 

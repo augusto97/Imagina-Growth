@@ -9,11 +9,11 @@ import { MODAL, OVERLAY, device, freqAllows, needsVisitor, pickVariant, staticMa
 import type { ConsentText, Ctx, Live, Renderer, Res, StoreTheme, Visitor, WidgetCfg } from './lib/types';
 
 interface RW {
-    igrConfig?: { widgetsUrl?: string; widgetsJs?: string; currency?: string; siteId?: string; waRef?: { enabled?: boolean; format?: string; widgets?: boolean } };
+    igrConfig?: { widgetsUrl?: string; widgetsJs?: string; account?: unknown; currency?: string; siteId?: string; waRef?: { enabled?: boolean; format?: string; widgets?: boolean } };
     igrPage?: { type?: string };
     igrUser?: { token?: string };
     igr?: { push: (...c: unknown[]) => number; consent?: () => { analytics?: boolean }; flush?: () => void };
-    __igrWidgets?: { widgets?: WidgetCfg[]; consents?: ConsentText[]; theme?: StoreTheme };
+    __igrWidgets?: { widgets?: WidgetCfg[]; consents?: ConsentText[]; theme?: StoreTheme; rewards?: Record<string, unknown> };
     __igrW?: { r: Record<string, Renderer>; x?: Ctx; started?: boolean };
 }
 
@@ -37,6 +37,8 @@ export const CHUNKS: Record<string, string> = {
     banner: 'commerce',
     reviews: 'reviews',
     loyalty: 'loyalty',
+    program: 'loyalty',
+    rewards: 'loyalty',
     thankyou: 'survey',
     quote: 'quote',
     web_chat: 'chat',
@@ -404,6 +406,9 @@ export function start(): void {
     r.started = true;
     x = r.x = makeCtx(cfg.widgetsUrl.replace(/widgets\.json(\?.*)?$/, ''));
     slots();
+    // El botón de recompensas (W6): con Mi cuenta en el plugin, en toda página menos donde ya está «Mis recompensas».
+    const rw = W.__igrWidgets?.rewards;
+    if (rw && cfg.account && !document.querySelector('[data-igr-slot=loyalty]')) void run('rewards', null, null, rw);
     const e = env();
     const floating = (W.__igrWidgets?.widgets ?? []).filter((w) => w && typeof w.id === 'string' && !w.slot && OVERLAY.indexOf(w.kind) >= 0);
     // Una sola burbuja: con el chat de la web y WhatsApp dentro, el botón de WhatsApp aparte no se muestra.

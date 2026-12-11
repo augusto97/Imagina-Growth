@@ -89,6 +89,10 @@ final class Blocks {
 			'loyalty',
 			array( 'height' => array( 'type' => 'number' ) ),
 		),
+		'imagina-growth/program'         => array(
+			'program',
+			array( 'height' => array( 'type' => 'number' ) ),
+		),
 	);
 
 	/**

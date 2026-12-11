@@ -414,7 +414,7 @@ Nunca dependen del visitante en páginas cacheables (`connector/CLAUDE.md` §9).
 
 | Variable | Dónde | Contenido |
 |---|---|---|
-| `window.igrConfig` | todas | `{ siteKey: "pk_…", siteId: "st_…", platform: "woocommerce", currency: "COP", endpoint: "<ingest_browser>", consentMode: "strict", consent: {analytics, marketing, source}, cookieDomain, pingUrl: "/?igr_ping=1", waRef: {enabled, format: "{text} (ref: {token})", numbers: ["573001234567"], widgets}, widgetsUrl: "<hub>/p/pk_…/widgets.json", widgetsJs, pixelsJs, pixels: {meta, tiktok, google}, banner }`. `siteId` y `platform` llenan `source` de cada evento; `widgetsJs`, `pixelsJs` y `banner` son los paquetes que se cargan solo cuando hacen falta |
+| `window.igrConfig` | todas | `{ siteKey: "pk_…", siteId: "st_…", platform: "woocommerce", currency: "COP", endpoint: "<ingest_browser>", consentMode: "strict", consent: {analytics, marketing, source}, cookieDomain, pingUrl: "/?igr_ping=1", waRef: {enabled, format: "{text} (ref: {token})", numbers: ["573001234567"], widgets}, widgetsUrl: "<hub>/p/pk_…/widgets.json", widgetsJs, pixelsJs, pixels: {meta, tiktok, google}, banner, account: {url, rewards, register, ajax} }`. `siteId` y `platform` llenan `source` de cada evento; `widgetsJs`, `pixelsJs` y `banner` son los paquetes que se cargan solo cuando hacen falta. `account` (plugin 0.1.10, solo con «Mis recompensas» encendido y WooCommerce) dice dónde está Mi cuenta (`url`), «Mis recompensas» (`rewards`), si la tienda deja crear cuentas (`register`) y la URL de `admin-ajax.php` (`ajax`) para pedir el token de la sesión (§7.1); es igual para todos |
 | `window.igrPage` | todas | `{ type: "product", objectId: "88", product: {id, sku, name, price, currency, categories: ["12"], inStock} }` |
 | `window.igrUser` | **solo** páginas no cacheables (Mi cuenta, checkout, gracias) con sesión | `{ ref: "wc:77", token }` |
 | `window.igrOrder` | página de gracias | `{ eventId, orderId: "1234", value: "282000.00", currency: "COP", paid: true, token }`. El píxel de compra del navegador solo se dispara con `paid: true`; un pedido pendiente (PSE, contraentrega) lo cuenta después el servidor al pagarse |
@@ -429,12 +429,15 @@ Nunca dependen del visitante en páginas cacheables (`connector/CLAUDE.md` §9).
 | `reviews` | `{"productId"?, "layout": "carousel\|gallery\|list\|badge"}` | reseñas (`[igr_reviews]`) |
 | `bis` | `{"productId": "88", "kind": "back_in_stock\|price_drop"}` | ficha del producto: agotado (automático) o «Avísame si baja» |
 | `points` | `{"productId"?, "price"?, "cartTotal"?}` | ficha y carrito: «Gana N puntos» |
-| `loyalty` | `{}` | Mi cuenta → «Mis recompensas» (usa `igrUser.token`) |
+| `loyalty` | `{}` | Mi cuenta → «Mis recompensas» (usa `igrUser.token`) y `[igr_loyalty]` en cualquier página (0.1.10: el token por `admin-ajax.php`, §7.1; sin sesión, el programa con «Crear mi cuenta» e «Iniciar sesión») |
+| `program` | `{}` | la página del programa de puntos (0.1.10, `[igr_program]`, bloque `imagina-growth/program`, widget de Elementor «Programa de recompensas»; reserva 420 px): `/program` con los botones de la cuenta; se recoge si el programa no está activo |
 | `banner` | `{"placement": "top\|account"}` | banner personalizado por segmento |
 | `wallet` | `{}` | checkout: «Usar saldo» (el clic llama al plugin, que llama a §5.5) |
 | `quote` | `{"calculatorId": "qc_…"}` | cotizador (Fase 5, `[igr_quote id=""]`, bloque `imagina-growth/quote`, widget de Elementor «Cotizador»; reserva 420 px) |
 
 `window.igrUser` (§7.1) también se imprime en Mi cuenta → «Mis recompensas» para que el tracker pida los datos del programa.
+
+**El token en páginas en caché** (plugin 0.1.10, hub 0.30.0): `GET <account.ajax>?action=igr_token` (mismo origen, con la cookie de sesión de WordPress) responde `{"token": "<igrUser.token>"|null}` con `Cache-Control: no-store` y sin llamar al hub. El tracker lo pide una vez por página y solo cuando lo necesita (el botón de recompensas al abrirse, o un slot `loyalty`/`program` sin `igrUser`). El token es el mismo de `igrUser` (1 hora).
 
 `waRef.widgets` es el interruptor de atribución de WhatsApp del plugin: con él, el widget `wa_widget` del hub agrega la referencia corta aunque su número no esté en la lista local `numbers`.
 

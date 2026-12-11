@@ -205,6 +205,86 @@ final class OnsiteTest extends WpTestCase {
 		$this->assertSame( 'Mis recompensas', Account::title() );
 	}
 
+	public function test_el_programa_fuera_de_mi_cuenta_shortcode_bloque_y_token_de_la_sesion(): void {
+		// `[igr_program]` (0.30.0, W6): espacio reservado y el mismo HTML para todos.
+		$program = do_shortcode( '[igr_program]' );
+		$this->assertStringContainsString( 'data-igr-slot="program"', $program );
+		$this->assertStringContainsString( 'min-height:420px', $program );
+		$this->assertSame( array(), $this->ctx( $program ) );
+		$this->assertStringContainsString( 'min-height:600px', do_shortcode( '[igr_program height="600"]' ) );
+		$this->assertTrue( \WP_Block_Type_Registry::get_instance()->is_registered( 'imagina-growth/program' ) );
+		$block = render_block(
+			array(
+				'blockName'    => 'imagina-growth/program',
+				'attrs'        => array(),
+				'innerBlocks'  => array(),
+				'innerHTML'    => '',
+				'innerContent' => array(),
+			)
+		);
+		$this->assertSame( $program, $block );
+
+		// Sin «Mis recompensas» (módulo del hub apagado): sin cuenta ni token por admin-ajax.
+		$this->hub_modules( array() );
+		$this->assertNull( Account::page_config() );
+
+		$this->hub_modules( array( 'loyalty' => true ) );
+		update_option( 'woocommerce_enable_myaccount_registration', 'yes' );
+		$config = Account::page_config();
+		$this->assertIsArray( $config );
+		$this->assertSame( array( 'url', 'rewards', 'register', 'ajax' ), array_keys( $config ) );
+		$this->assertSame( (string) wc_get_page_permalink( 'myaccount' ), $config['url'] );
+		$this->assertStringContainsString( 'recompensas', $config['rewards'] );
+		$this->assertTrue( $config['register'] );
+		$this->assertStringEndsWith( '/wp-admin/admin-ajax.php', $config['ajax'] );
+		update_option( 'woocommerce_enable_myaccount_registration', 'no' );
+		$this->assertFalse( Account::page_config()['register'] ?? true );
+
+		Account::register();
+		$this->assertNotFalse( has_action( 'wp_ajax_igr_token', array( Account::class, 'token' ) ) );
+		$this->assertNotFalse( has_action( 'wp_ajax_nopriv_igr_token', array( Account::class, 'token' ) ) );
+
+		// El token: null sin sesión; con sesión, el mismo de `igrUser` en Mi cuenta (firmado, del sitio, 1 hora).
+		wp_set_current_user( 0 );
+		$this->assertNull( Account::current_token() );
+		$this->assertSame( array( 'token' => null ), $this->ajax_token() );
+		$user = self::factory()->user->create( array( 'role' => 'customer' ) );
+		wp_set_current_user( $user );
+		$token = Account::current_token();
+		$this->assertIsString( $token );
+		$payload = \ImaginaGrowth\Connector\Tracking\PageToken::verify( $token, array( self::SECRET ), self::SITE_ID );
+		$this->assertSame( 'wc:' . $user, $payload['ref'] ?? null );
+		$this->assertEqualsWithDelta( time() + HOUR_IN_SECONDS, $payload['exp'] ?? 0, 5 );
+		$this->assertMatchesRegularExpression( '/^[\w-]+\.[0-9a-f]{64}$/', (string) ( $this->ajax_token()['token'] ?? '' ) );
+		wp_set_current_user( 0 );
+	}
+
+	/**
+	 * Respuesta de `admin-ajax.php?action=igr_token` (sin terminar la prueba con `wp_die`).
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function ajax_token(): array {
+		$doing = static fn(): bool => true;
+		$stop  = static function (): void {
+			throw new \RuntimeException( 'wp_die' );
+		};
+		$die   = static fn(): callable => $stop;
+		add_filter( 'wp_doing_ajax', $doing );
+		add_filter( 'wp_die_ajax_handler', $die );
+		ob_start();
+		try {
+			Account::token();
+		} catch ( \RuntimeException $e ) {
+			unset( $e ); // Fin de la respuesta.
+		} finally {
+			$out = (string) ob_get_clean();
+			remove_filter( 'wp_doing_ajax', $doing );
+			remove_filter( 'wp_die_ajax_handler', $die );
+		}
+		return (array) json_decode( $out, true );
+	}
+
 	public function test_usar_saldo_pide_el_cupon_al_hub_y_lo_aplica(): void {
 		$this->hub_modules(
 			array(

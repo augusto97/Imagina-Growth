@@ -872,6 +872,14 @@
 - **Nodos de flujo** «dar puntos» y «dar saldo» (una vez por visita del nodo; el grupo de control no recibe nada).
 - Los puntos por referir los configura el programa de referidos (M14), que los acredita con `earnPoints(…, 'referral', …)`: el programa de puntos no tiene un monto propio para eso.
 
+**El programa visible en la tienda (0.30.0, revisión de módulos W6, plugin 0.1.10):** antes «Mis recompensas» solo vivía en Mi cuenta y a quien no tenía sesión le decía «Inicia sesión para ver tus recompensas». Ahora:
+- **Botón flotante de recompensas** (lo enciende el comerciante en Puntos → «En tu tienda», `PUT loyalty/storefront {launcher, position}`; apagado y a la izquierda por defecto, porque el chat y WhatsApp van a la derecha): llega en `widgets.json` (`rewards`) solo con el programa activo, sale en toda la tienda menos donde ya está «Mis recompensas» y abre un panel con lo mismo de Mi cuenta.
+- **«Mis recompensas» completo:** saldo, puntos por confirmar y por vencer, nivel con su barra y beneficios, saldo a favor, canje, referidos, **«Cómo ganar más»** (las frases de «Cómo ganar» del programa) y **«Tus movimientos»** (los últimos 10, con la compra pendiente y su confirmación en una sola línea, en palabras y sin cifras inventadas). Con el color de la tienda (W2).
+- **Para quien no tiene sesión:** el programa (título, cómo ganar, cómo canjear, niveles y condiciones) con «Crear mi cuenta» (si la tienda lo permite) e «Iniciar sesión».
+- **`[igr_program]`** (bloque «Programa de recompensas» y widget de Elementor): la página explicativa del programa en cualquier página del sitio, con «Ver mis recompensas» si tiene sesión; se recoge si el programa no está activo. `[igr_loyalty]` también funciona fuera de Mi cuenta.
+- **Compatible con la caché:** el HTML es igual para todos; el token de la sesión lo da el plugin por `admin-ajax.php` solo cuando el navegador lo pide (api-connector.md §7).
+- **En el panel** (Puntos → «En tu tienda»): el interruptor y el lado del botón, y dónde aparece el programa con «Copiar» para `[igr_program]` y `[igr_loyalty]` (con sus bloques), Mi cuenta → «Mis recompensas» y «Gana N puntos» en la ficha; con sitios en un plugin anterior al 0.1.10, el aviso para actualizarlo.
+
 ---
 
 ## M14 — Referidos, afiliados e influencers · Fase 3

@@ -11,7 +11,7 @@ namespace ImaginaGrowth\Connector\Onsite;
 
 /**
  * `[igr_form id=""]`, `[igr_quiz id=""]`, `[igr_reco type=""]`, `[igr_reviews]`,
- * `[igr_loyalty]` y `[igr_banner placement=""]`.
+ * `[igr_loyalty]`, `[igr_program]` (0.30.0) y `[igr_banner placement=""]`.
  */
 final class Shortcodes {
 
@@ -21,6 +21,7 @@ final class Shortcodes {
 		'igr_reco'    => 'reco',
 		'igr_reviews' => 'reviews',
 		'igr_loyalty' => 'loyalty',
+		'igr_program' => 'program',
 		'igr_banner'  => 'banner',
 	);
 

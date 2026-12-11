@@ -305,7 +305,7 @@ function loadScript(src: string): void {
 /**
  * Widgets (api-connector.md §8.3): `widgets.json` (caché de CDN, igual para todos) en
  * toda página que no sea el checkout; el paquete de widgets se carga solo si trae
- * alguno o si la página tiene un slot.
+ * alguno o el botón de recompensas, o si la página tiene un slot.
  */
 function widgets(): void {
     const t = pageType();
@@ -313,8 +313,8 @@ function widgets(): void {
     fetch(cfg.widgetsUrl + '?page_type=' + t + '&path=' + encodeURIComponent(location.pathname), { credentials: 'omit' })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null)
-        .then((data: { widgets?: unknown[] } | null) => {
-            if ((data && data.widgets && data.widgets.length) || document.querySelector('[data-igr-slot]')) {
+        .then((data: { widgets?: unknown[]; rewards?: unknown } | null) => {
+            if ((data && ((data.widgets && data.widgets.length) || (data.rewards && cfg.account))) || document.querySelector('[data-igr-slot]')) {
                 W.__igrWidgets = data || { widgets: [] };
                 loadScript(cfg.widgetsJs as string);
             }

@@ -13,6 +13,7 @@ use ImaginaGrowth\Connector\Collectors\Roles;
 use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Consent\ConsentState;
+use ImaginaGrowth\Connector\Onsite\Account;
 use ImaginaGrowth\Connector\Support\Money;
 use ImaginaGrowth\Connector\Support\Uuid;
 
@@ -115,6 +116,11 @@ final class PageData {
 		if ( '' !== ( $trk['wu'] ?? '' ) ) {
 			$cfg['widgetsUrl'] = (string) $trk['wu'];
 			$cfg['widgetsJs']  = $asset( 'igr-widgets.js' );
+		}
+		// El programa de puntos fuera de Mi cuenta (0.30.0, W6): dónde está la cuenta y cómo pedir el token.
+		$account = Account::page_config();
+		if ( null !== $account ) {
+			$cfg['account'] = $account;
 		}
 		if ( ! empty( $trk['px'] ) ) {
 			$cfg['pixels']   = $trk['px'];

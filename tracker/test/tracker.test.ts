@@ -169,6 +169,26 @@ describe('tracker', () => {
         expect(fetchMock.mock.calls[0]?.[0]).toBe('https://hub.test/p/pk_x/widgets.json?page_type=category&path=%2Ftienda%2F');
         expect(document.head.querySelector('script[src*="igr-widgets.js"]')).not.toBeNull();
 
+        // Solo el botón de recompensas (W6) también carga el runtime, si el plugin tiene Mi cuenta (`account`).
+        const rewardsOnly = (): Promise<Response> => Promise.resolve(new Response(JSON.stringify({ widgets: [], rewards: { position: 'left' } }), { status: 200 }));
+        reset();
+        vi.stubGlobal('fetch', vi.fn(rewardsOnly));
+        beacons();
+        setUrl('https://tienda.co/contacto/');
+        await boot({ widgetsUrl: 'https://hub.test/p/pk_x/widgets.json', widgetsJs: 'https://tienda.co/a/igr-widgets.js?ver=1', account: { url: 'https://tienda.co/mi-cuenta/' } }, { type: 'landing' });
+        await settle();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(document.head.querySelector('script[src*="igr-widgets.js"]')).not.toBeNull();
+
+        reset();
+        vi.stubGlobal('fetch', vi.fn(rewardsOnly));
+        beacons();
+        setUrl('https://tienda.co/contacto/');
+        await boot({ widgetsUrl: 'https://hub.test/p/pk_x/widgets.json', widgetsJs: 'https://tienda.co/a/igr-widgets.js?ver=1' }, { type: 'landing' });
+        await settle();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(document.head.querySelector('script[src*="igr-widgets.js"]')).toBeNull();
+
         // Sin widgets ni slots no se carga nada.
         reset();
         vi.stubGlobal('fetch', fetchMock);
