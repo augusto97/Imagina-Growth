@@ -1,5 +1,33 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-11 — Versión 0.30.0: tu web al nivel del chat
+
+Se instala con el botón de actualizar. Trae tres migraciones (los toques de «Recíbelo por WhatsApp», lo que vendieron
+las recomendaciones y los banners, y el programa de puntos en la tienda). El plugin pasa a la **0.1.10** (el hub avisa a
+cada sitio): con un plugin anterior todo sigue como antes y el editor dice qué sitios hay que actualizar. El contrato de
+eventos sube a la **v9** (vistas y clics de recomendaciones y banners); el hub sigue aceptando de la 1 a la 9.
+
+El cuarto patrón de la [revisión de módulos](revision-modulos-2026-12.md) §1: el chat ya se veía premium, pero los
+widgets de la tienda no tomaban la marca, la vista previa del panel no se parecía al sitio y nada de lo que se veía en
+la tienda contaba su dinero. Resuelve W1 a W6, W9 y A10.
+
+- **Vista previa fiel:** el editor de un widget lo pinta con el mismo paquete del plugin, en una ficha de producto de
+  ejemplo con tu logo y tu color, en celular y escritorio. Se puede enviar el popup, girar la ruleta o responder el
+  quiz; nada sale a la red y los enlaces dicen a dónde llevarían.
+- **Kit de marca:** en «Tu negocio» subes el logo y eliges el color; al conectar la web se leen solos (lo que guardaste
+  nunca se pisa). Se usan por defecto en los widgets nuevos, el chat de la web, los botones de los correos y el logo de
+  reseñas, encuestas, cotizador, agenda y páginas de captura.
+- **Popup que convierte:** botón ancho, «No, gracias», hoja inferior en el celular, el vencimiento o la cuenta regresiva
+  del cupón y «Aplicar a mi carrito» (si el carrito está vacío, se aplica al agregar el primer producto).
+- **«Recíbelo por WhatsApp»** en el popup y la ruleta: abre WhatsApp con un código; cuando la persona escribe, el cupón
+  le llega en el chat, con su consentimiento registrado y el contacto en la bandeja.
+- **Todo con el color de la tienda:** «avísame», las recomendaciones, los banners y «Mis recompensas».
+- **Recomendaciones y banners medidos:** vistas, clics y lo que vendieron, también en «Tu dinero del mes».
+- **El programa de puntos visible en la tienda:** botón flotante de recompensas, `[igr_program]` con las formas de ganar
+  y, para quien no tiene cuenta, el programa con un botón para registrarse; «Mis recompensas» con el historial.
+- **Botón de WhatsApp con contexto:** el color que elijas (el verde de WhatsApp o el de tu marca), un saludo según tu
+  horario y los festivos, y en la ficha de un producto el mensaje con su nombre y su enlace.
+
 ## 2026-12-11 — Versión 0.29.0: las ventas del chat en todas partes
 
 Se instala con el botón de actualizar. Trae dos migraciones (la revisión del reporte mensual y los chats que llegan de
