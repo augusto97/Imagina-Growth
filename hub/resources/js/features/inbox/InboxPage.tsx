@@ -48,10 +48,12 @@ export function InboxPage() {
     const navigate = useNavigate();
     const raw = params.get('tab');
     const tab: Tab = raw === 'metricas' || (raw === 'ajustes' && canManage) ? raw : 'conversaciones';
-    // «Desempeño» llega con `?nota=baja` o `?tema=act_…` (0.18.0): se abre con ese filtro y todos los estados.
+    // «Desempeño» llega con `?nota=baja` o `?tema=act_…` (0.18.0): se abre con ese filtro y todos los estados. Las cifras
+    // del estudio del agente (0.32.0) llegan con `?vista=ia|por-atender` y, si piden todos los estados, `?estado=todos`.
     const [filters, setFilters] = useState<ListFilters>(() => {
-        const q = inboxQualityFilter(params);
-        return q.quality || q.topic ? { ...DEFAULT_FILTERS, ...q, status: 'all' } : DEFAULT_FILTERS;
+        const { view, status, ...q } = inboxQualityFilter(params);
+        const base: ListFilters = { ...DEFAULT_FILTERS, ...(view ? { view } : {}), ...(status ? { status } : {}) };
+        return q.quality || q.topic ? { ...base, ...q, status: 'all' } : base;
     });
     const list = useConversations(workspace.id, filters);
     // El perfil del contacto: columna fija desde xl; por debajo, una hoja aparte que se abre para la conversación actual.

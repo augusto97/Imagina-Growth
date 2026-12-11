@@ -57,11 +57,14 @@ export function ReviewSection({
     part,
     onPart,
     onGo,
+    responses,
 }: {
     s: AgentSettings;
     part: ReviewPart;
     onPart: (p: ReviewPart) => void;
     onGo: (section: StudioSection, part?: string) => void;
+    /** «Sus respuestas» (0.32.0, antes la sección «Revisión y entrenamiento»): la revisión de cada respuesta, a lo ancho. */
+    responses?: ReactNode;
 }) {
     const counts = useReviewCounts(true);
     const total = counts ? reviewTotal(counts) : 0;
@@ -80,6 +83,9 @@ export function ReviewSection({
                 onChange={onPart}
                 counts={counts ? { todo: total, preguntas: counts.preguntas, orden: counts.orden, reglas: counts.reglas, procedimientos: counts.procedimientos ?? 0, experiencia: counts.experiencia ?? 0, vacios: counts.vacios } : {}}
             />
+            {part === 'respuestas' ? (
+                responses
+            ) : (
             <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="igr:min-w-0 igr:space-y-6">
                     {part === 'todo' ? <Everything counts={counts} s={s} onPart={onPart} /> : null}
@@ -92,6 +98,7 @@ export function ReviewSection({
                 </div>
                 <HowItWorks s={s} onGo={onGo} />
             </div>
+            )}
         </>
     );
 }

@@ -77,8 +77,12 @@ saber dónde quedó cada cosa.
   persona que pidió algo, su etapa y quién la atiende) y Agenda [agenda] (citas, horarios, recordatorios y la página
   para que reserven solos).
 - Conversaciones (la primera del menú): bandeja [inbox] para WhatsApp, Messenger e Instagram con tu equipo, y el agente con IA [agent] que
-  responde por ti con los datos reales del negocio y pasa a una persona cuando hace falta. Su estudio tiene nueve
-  secciones: Resumen, Desempeño, Por revisar, Lo que sabe, Cómo atiende, Cómo aprende, Pruébalo, Historial y Revisión. En «Lo que sabe»
+  responde por ti con los datos reales del negocio y pasa a una persona cuando hace falta. Su estudio tiene siete
+  secciones: Resumen (con «General» y «Desempeño»), Por revisar (con «Sus respuestas» para corregir y enseñarle), Lo
+  que sabe, Cómo atiende, Agentes, Cómo aprende y Pruébalo (con los casos de prueba y el «Historial»). Arriba, «Hoy»
+  dice cuántos chats atendió la IA hoy, cuántos esperan a una persona y cuánto vendió hoy, y cada cifra abre esos
+  chats en la bandeja; la primera vez (sin prenderlo nunca o sin nada en lo que sabe) muestra qué hace el agente. En
+  «General» cada cifra se compara con los días anteriores del mismo largo y abre sus chats. En «Lo que sabe»
   está la ficha del negocio (lo esencial, con precios «desde», que lee en cada respuesta), la biblioteca (preguntas y
   respuestas, textos, PDF, Word y páginas de tu web, que busca solo cuando hace falta) y las preguntas que no supo
   responder, para completarlas. Busca en la biblioteca por palabras y por significado (entiende lo que el cliente dice

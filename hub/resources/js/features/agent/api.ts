@@ -7,6 +7,7 @@ import type {
     KnowledgeConflict,
     ProposalsResponse,
     AgentPerformance,
+    AgentToday,
     AgentQuestion,
     AgentSettings,
     AgentSettingsResponse,
@@ -31,6 +32,7 @@ export const agentKeys = {
     review: (ws: string, filter: ReviewFilter, days: number, page: number) => ['ws', ws, 'agent', 'review', filter, days, page] as const,
     turn: (ws: string, id: string) => ['ws', ws, 'agent', 'turn', id] as const,
     performance: (ws: string, days: number) => ['ws', ws, 'agent', 'performance', days] as const,
+    today: (ws: string) => ['ws', ws, 'agent', 'today'] as const,
     lessons: (ws: string) => ['ws', ws, 'agent', 'lessons'] as const,
     questions: (ws: string, status: QuestionStatus) => ['ws', ws, 'agent', 'questions', status] as const,
     proposals: (ws: string, status: 'pending' | 'resolved') => ['ws', ws, 'agent', 'proposals', status] as const,
@@ -42,6 +44,16 @@ export function useAgentPerformance(ws: string, days: number) {
         queryKey: agentKeys.performance(ws, days),
         queryFn: ({ signal }) => api.get<AgentPerformance>(`${wsPath(ws)}/agent/performance?days=${days}`, signal),
         staleTime: 60_000,
+    });
+}
+
+/** «Lo de hoy» arriba del estudio (0.32.0, C5). */
+export function useAgentToday(ws: string) {
+    return useQuery({
+        queryKey: agentKeys.today(ws),
+        queryFn: ({ signal }) => api.get<AgentToday>(`${wsPath(ws)}/agent/today`, signal),
+        staleTime: 60_000,
+        refetchInterval: 120_000,
     });
 }
 

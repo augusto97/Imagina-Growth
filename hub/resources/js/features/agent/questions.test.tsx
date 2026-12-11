@@ -9,7 +9,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
-import { answerProblem, defaultSaveAs, REVIEW_PARTS, STUDIO_SECTIONS, studioPart, studioSection, VIEWER_SECTIONS } from './logic';
+import { answerProblem, defaultSaveAs, REVIEW_PARTS, STUDIO_SECTIONS, studioPart, studioSection, VIEWER_REVIEW_PARTS, VIEWER_SECTIONS } from './logic';
 import { QuestionCard, QuestionsList, ReviewQuestionsButton } from './Questions';
 import { StudioNav } from './Studio';
 import type { AgentQuestion, KnowledgeConflict, QuestionsResponse } from './types';
@@ -116,7 +116,9 @@ describe('«Te pregunta»: la lógica', () => {
         expect(STUDIO_SECTIONS).toContain('revisar');
         expect(studioSection(new URLSearchParams('seccion=preguntas'), STUDIO_SECTIONS)).toBe('revisar');
         expect(studioPart(new URLSearchParams('seccion=preguntas'), REVIEW_PARTS)).toBe('preguntas');
-        expect(studioSection(new URLSearchParams('seccion=revisar&parte=preguntas'), VIEWER_SECTIONS)).toBe('resumen');
+        // Quien no administra la bandeja entra a «Por revisar» solo para ver sus respuestas (0.32.0).
+        expect(studioSection(new URLSearchParams('seccion=revisar&parte=preguntas'), VIEWER_SECTIONS)).toBe('revisar');
+        expect(studioPart(new URLSearchParams('seccion=revisar&parte=preguntas'), VIEWER_REVIEW_PARTS)).toBe('respuestas');
     });
 });
 

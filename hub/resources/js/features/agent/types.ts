@@ -186,6 +186,30 @@ export interface AgentPerformance {
     learning?: { active: number; pending: number; learned: number; questions?: number };
     /** Los procedimientos que más usó en el periodo, con sus chats, traspasos y ventas (0.17.0). */
     procedures?: { key: string; name: string; chats: number; handoffs: number; orders: number; revenue: string }[];
+    /** El periodo anterior del mismo largo, con las mismas reglas (0.32.0, C5): para comparar cada cifra. */
+    previous?: AgentPeriodFigures;
+}
+
+/** Las cifras que se comparan con el periodo anterior (0.32.0, C5). */
+export interface AgentPeriodFigures {
+    conversations: number;
+    resolved_alone: number;
+    resolved_rate: number | null;
+    handoffs: number;
+    sales: { orders: number; revenue: string };
+}
+
+/**
+ * «Lo de hoy» arriba del estudio (0.32.0, C5; `GET agent/today`): los chats que atendió la IA hoy, los que esperan a
+ * una persona (el número de «Por atender» de la bandeja), lo que vendió la IA hoy y si es la primera vez del agente
+ * (nunca se ha prendido o no sabe nada del negocio).
+ */
+export interface AgentToday {
+    since: string;
+    attending: number;
+    waiting: number;
+    sold: { revenue: string; orders: number; currency: string };
+    first_time: boolean;
 }
 
 /* ---- El revisor en temas delicados (0.22.0) ---- */

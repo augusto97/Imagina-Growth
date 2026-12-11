@@ -27,6 +27,7 @@ Route::get('agent/turns/{turn}', [AgentReviewController::class, 'show'])->where(
 Route::put('agent/turns/{turn}/review', [AgentReviewController::class, 'review'])->where('turn', 'agt_[0-9A-Z]{26}');
 // El estudio del agente (0.10.0): desempeño y «Corregir y enseñar».
 Route::get('agent/performance', [AgentReviewController::class, 'performance']);
+Route::get('agent/today', [AgentReviewController::class, 'today']);
 Route::post('agent/turns/{turn}/teach', [AgentReviewController::class, 'teach'])->where('turn', 'agt_[0-9A-Z]{26}')->middleware('throttle:30,1');
 // «Lo que aprendió» (0.12.0): las lecciones que sacó del equipo y las que le enseñaron.
 Route::get('agent/lessons', [AgentLessonController::class, 'index']);

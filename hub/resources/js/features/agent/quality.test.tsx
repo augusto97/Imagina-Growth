@@ -255,13 +255,14 @@ describe('lógica pura', () => {
         expect(expectedText({ x: 1 }, t)).toBe('');
     });
 
-    it('suma «Desempeño», «Historial», «Experiencia» y los casos al estudio', () => {
-        expect(STUDIO_SECTIONS).toContain('calidad');
-        expect(STUDIO_SECTIONS).toContain('versiones');
-        expect(VIEWER_SECTIONS).toEqual(['resumen', 'calidad', 'revision']);
+    it('suma «Desempeño», «Historial», «Experiencia» y los casos al estudio (desde la 0.32.0, como partes)', () => {
+        expect(STUDIO_SECTIONS).not.toContain('calidad');
+        expect(TEST_PARTS).toContain('versiones');
+        expect(VIEWER_SECTIONS).toEqual(['resumen', 'revisar']);
         expect(REVIEW_PARTS).toContain('experiencia');
-        expect(studioSection(new URLSearchParams('seccion=historial'), STUDIO_SECTIONS)).toBe('versiones');
-        expect(studioSection(new URLSearchParams('seccion=calidad'), VIEWER_SECTIONS)).toBe('calidad');
+        expect(studioSection(new URLSearchParams('seccion=historial'), STUDIO_SECTIONS)).toBe('probar');
+        expect(studioPart(new URLSearchParams('seccion=historial'), TEST_PARTS)).toBe('versiones');
+        expect(studioSection(new URLSearchParams('seccion=calidad'), VIEWER_SECTIONS)).toBe('resumen');
         expect(studioPart(new URLSearchParams('seccion=casos'), TEST_PARTS)).toBe('casos');
         expect(studioPart(new URLSearchParams('seccion=probar'), TEST_PARTS)).toBe('chat');
         expect(reviewTotal({ preguntas: 1, orden: 0, reglas: 0, vacios: 0, experiencia: 2 })).toBe(3);

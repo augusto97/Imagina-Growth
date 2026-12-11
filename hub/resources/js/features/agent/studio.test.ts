@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import i18n, { loadAllTexts } from '@/lib/i18n';
+import { inboxQualityFilter } from './quality';
 import {
+    agentInboxLink,
     ATTEND_PARTS,
     changeShape,
     KNOW_PARTS,
+    periodChange,
     personalityPreview,
     REVIEW_PARTS,
     reviewTotal,
@@ -15,6 +18,10 @@ import {
     studioParams,
     studioPart,
     studioSection,
+    studioTarget,
+    SUMMARY_PARTS,
+    TEST_PARTS,
+    VIEWER_REVIEW_PARTS,
     VIEWER_SECTIONS,
     visibleSkills,
 } from './logic';
@@ -29,7 +36,7 @@ describe('estudio del agente', () => {
         expect(at('seccion=revisar')).toBe('revisar');
         expect(at('seccion=atiende')).toBe('atiende');
         expect(at('tab=sabe')).toBe('conocimiento');
-        expect(at('tab=revision')).toBe('revision');
+        expect(at('tab=revision')).toBe('revisar');
         expect(at('tab=probar')).toBe('probar');
         expect(at('seccion=inventada')).toBe('resumen');
         // Las secciones de antes (0.10.0 a 0.13.0) llevan a donde quedaron (0.14.0).
@@ -39,10 +46,10 @@ describe('estudio del agente', () => {
         expect(at('seccion=instrucciones')).toBe('conocimiento');
         expect(at('seccion=preguntas')).toBe('revisar');
         expect(at('seccion=configurar')).toBe('atiende');
-        // Quien no administra solo ve el resumen y la revisión.
+        // Quien no administra solo ve el resumen y «Por revisar» (con la revisión de las respuestas, 0.32.0).
         expect(at('seccion=personalidad', VIEWER_SECTIONS)).toBe('resumen');
-        expect(at('seccion=revisar', VIEWER_SECTIONS)).toBe('resumen');
-        expect(at('seccion=revision', VIEWER_SECTIONS)).toBe('revision');
+        expect(at('seccion=revisar', VIEWER_SECTIONS)).toBe('revisar');
+        expect(at('seccion=revision', VIEWER_SECTIONS)).toBe('revisar');
         // «Lo que aprendió» (0.12.0): solo para quien administra.
         expect(at('seccion=aprendizaje')).toBe('aprendizaje');
         expect(at('seccion=aprendizaje', VIEWER_SECTIONS)).toBe('resumen');
@@ -67,6 +74,61 @@ describe('estudio del agente', () => {
         expect(studioParams('resumen', 'todo').toString()).toBe('');
         expect(studioParams('revisar').toString()).toBe('seccion=revisar');
         expect(studioParams('atiende', 'avisos').toString()).toBe('seccion=atiende&parte=avisos');
+        expect(studioParams('resumen', 'general').toString()).toBe('');
+        expect(studioParams('resumen', 'desempeno').toString()).toBe('seccion=resumen&parte=desempeno');
+    });
+
+    it('siete secciones en lugar de diez y las direcciones de antes siguen sirviendo (0.32.0, C5)', () => {
+        expect(STUDIO_SECTIONS).toEqual(['resumen', 'revisar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar']);
+        expect(VIEWER_SECTIONS).toEqual(['resumen', 'revisar']);
+        const go = (q: string, allowed: readonly StudioSection[] = STUDIO_SECTIONS) => {
+            const params = new URLSearchParams(q);
+            const section = studioSection(params, allowed);
+            const parts = section === 'resumen' ? SUMMARY_PARTS : section === 'revisar' ? REVIEW_PARTS : section === 'probar' ? TEST_PARTS : null;
+            return parts ? `${section}/${studioPart(params, parts)}` : section;
+        };
+        // «Desempeño» es una parte del resumen, «Revisión y entrenamiento» una de «Por revisar» y el historial una de «Pruébalo».
+        expect(go('seccion=calidad')).toBe('resumen/desempeno');
+        expect(go('seccion=desempeno')).toBe('resumen/desempeno');
+        expect(go('seccion=revision')).toBe('revisar/respuestas');
+        expect(go('tab=revision')).toBe('revisar/respuestas');
+        expect(go('seccion=versiones')).toBe('probar/versiones');
+        expect(go('seccion=historial')).toBe('probar/versiones');
+        expect(go('seccion=casos')).toBe('probar/casos');
+        expect(go('')).toBe('resumen/general');
+        expect(go('seccion=resumen&parte=desempeno')).toBe('resumen/desempeno');
+        // Quien no administra la bandeja: el desempeño y sus respuestas, nada más de «Por revisar».
+        expect(go('seccion=calidad', VIEWER_SECTIONS)).toBe('resumen/desempeno');
+        expect(studioPart(new URLSearchParams('seccion=revisar&parte=preguntas'), VIEWER_REVIEW_PARTS)).toBe('respuestas');
+        expect(go('seccion=versiones', VIEWER_SECTIONS)).toBe('resumen/general');
+    });
+
+    it('los errores marcados y los chats que pasó abren «Sus respuestas» con su filtro', () => {
+        expect(studioTarget('revisar', 'flagged')).toEqual({ params: new URLSearchParams('seccion=revisar&parte=respuestas'), filter: 'flagged' });
+        expect(studioTarget('revisar', 'handoff').filter).toBe('handoff');
+        expect(studioTarget('revisar', 'vacios')).toEqual({ params: new URLSearchParams('seccion=revisar&parte=vacios'), filter: null });
+        expect(studioTarget('probar', 'flagged').filter).toBeNull();
+        expect(studioTarget('resumen').params.toString()).toBe('');
+    });
+
+    it('cada cifra se compara con el periodo anterior', () => {
+        expect(periodChange(12, 10)).toEqual({ pct: 20, direction: 'up' });
+        expect(periodChange(5, 10)).toEqual({ pct: -50, direction: 'down' });
+        expect(periodChange(10, 10)).toEqual({ pct: 0, direction: 'same' });
+        expect(periodChange(3, 0)).toEqual({ pct: null, direction: 'new' });
+        expect(periodChange(0, 0)).toEqual({ pct: null, direction: 'none' });
+        expect(periodChange(4, undefined)).toEqual({ pct: null, direction: 'none' });
+        expect(periodChange(4, Number('x'))).toEqual({ pct: null, direction: 'none' });
+        expect(periodChange(1, 3)).toEqual({ pct: -67, direction: 'down' });
+    });
+
+    it('las cifras abren la bandeja con el filtro que la lista entiende', () => {
+        const filterOf = (link: string) => inboxQualityFilter(new URLSearchParams(link.split('?')[1]));
+        expect(filterOf(agentInboxLink('attending'))).toEqual({ view: 'ai' });
+        expect(filterOf(agentInboxLink('attended'))).toEqual({ view: 'ai', status: 'all' });
+        expect(filterOf(agentInboxLink('waiting'))).toEqual({ view: 'needs_person' });
+        expect(agentInboxLink('sales')).toBe('bandeja?tab=metricas');
+        expect(inboxQualityFilter(new URLSearchParams('vista=otra&estado=cerrado'))).toEqual({});
     });
 
     it('cuando el cliente decide comprar: te avisa y sigue, te pasa el chat o sigue sola', () => {
