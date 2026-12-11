@@ -1,15 +1,21 @@
-import { CalendarHeart, Megaphone } from 'lucide-react';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { CalendarDays, CalendarHeart, List, Megaphone } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { HeroCard } from '@/components/ui/hero-card';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
+import { campaignsQuery } from '@/features/campaigns/api';
+import type { CampaignList } from '@/features/campaigns/types';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { useCommercialCalendar } from './api';
 import { CalendarChannelNotice } from './CalendarChannelNotice';
 import { MomentCard, momentDate, todayIn, useCreateMomentCampaign } from './MomentCard';
+import { calendarView, clampMonth, monthBounds, type CalendarView } from './month';
+import { MonthView } from './MonthView';
 import type { CalendarMoment } from './types';
 
 /** Los momentos agrupados por el mes en que ocurren («diciembre de 2026»). */
@@ -29,18 +35,46 @@ export function groupMoments(moments: CalendarMoment[]): { month: string; items:
 
 /**
  * Calendario comercial (modulos.md M10, rediseño v2 §11.5): los próximos momentos del país del negocio que le sirven a
- * su tipo de negocio y vertical, cada uno con la campaña sugerida lista para crear en un clic.
+ * su tipo de negocio y vertical, cada uno con la campaña sugerida lista para crear en un clic. Se ve como lista o, desde
+ * la 0.34.0 (revisión de módulos M13), por mes con las campañas del negocio (`?vista=mes&mes=2027-01`).
  */
 export function CalendarPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
+    const [params, setParams] = useSearchParams();
+    const view = calendarView(params.get('vista'));
     const calendar = useCommercialCalendar(workspace.id, 365);
+    // Las campañas solo hacen falta en el mes (la misma consulta y caché de la pantalla de campañas).
+    const campaigns = useQuery({ ...campaignsQuery(workspace.id), enabled: view === 'mes' });
     const { run, pending } = useCreateMomentCampaign();
     const months = useMemo(() => groupMoments(calendar.data?.data ?? []), [calendar.data]);
     const next = calendar.data?.data[0] ?? null;
     const monthName = (ym: string) => new Intl.DateTimeFormat(workspace.locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${ym}-15T12:00:00Z`));
     const country = calendar.data?.country ?? workspace.country;
+    const today = todayIn(workspace.timezone);
+    const setView = (v: CalendarView) =>
+        setParams(
+            (p) => {
+                const next = new URLSearchParams(p);
+                if (v === 'mes') next.set('vista', 'mes');
+                else {
+                    next.delete('vista');
+                    next.delete('mes');
+                }
+                return next;
+            },
+            { replace: true },
+        );
+    const setMonth = (ym: string) =>
+        setParams(
+            (p) => {
+                const next = new URLSearchParams(p);
+                next.set('mes', ym);
+                return next;
+            },
+            { replace: true },
+        );
 
     return (
         <>
@@ -48,15 +82,35 @@ export function CalendarPage() {
                 title={t('campaigns.moments.title')}
                 description={t('campaigns.moments.description', { country: t(`campaigns.countries.${country}`, { defaultValue: country }) })}
                 actions={
-                    <Button asChild variant="outline">
-                        <Link to={`/w/${workspace.id}/campanas`}>
-                            <Megaphone />
-                            {t('campaigns.moments.toCampaigns')}
-                        </Link>
-                    </Button>
+                    <>
+                        <SegmentedControl
+                            value={view}
+                            onChange={setView}
+                            label={t('campaigns.moments.view.label')}
+                            options={[
+                                { value: 'lista', label: t('campaigns.moments.view.list'), icon: List },
+                                { value: 'mes', label: t('campaigns.moments.view.month'), icon: CalendarDays },
+                            ]}
+                        />
+                        <Button asChild variant="outline">
+                            <Link to={`/w/${workspace.id}/campanas`}>
+                                <Megaphone />
+                                {t('campaigns.moments.toCampaigns')}
+                            </Link>
+                        </Button>
+                    </>
                 }
             />
-            {calendar.isError ? (
+            {view === 'mes' ? (
+                <MonthSection
+                    calendar={calendar}
+                    campaigns={campaigns}
+                    raw={params.get('mes')}
+                    today={today}
+                    timeZone={workspace.timezone}
+                    onMonth={setMonth}
+                />
+            ) : calendar.isError ? (
                 <ErrorState error={calendar.error} onRetry={() => void calendar.refetch()} />
             ) : calendar.isPending ? (
                 <div className="igr:space-y-6" aria-busy="true">
@@ -79,7 +133,7 @@ export function CalendarPage() {
                         description={
                             next.days_left <= 0
                                 ? t('campaigns.moments.heroNow', { date: momentDate(next.send_on, workspace.locale, true) })
-                                : next.send_on < todayIn(workspace.timezone)
+                                : next.send_on < today
                                   ? t('campaigns.moments.heroLate', { count: next.days_left })
                                   : t('campaigns.moments.hero', { count: next.days_left, date: momentDate(next.send_on, workspace.locale, true) })
                         }
@@ -113,5 +167,47 @@ export function CalendarPage() {
                 </div>
             )}
         </>
+    );
+}
+
+/** El mes: espera el calendario y las campañas, y se mueve entre la primera campaña y la última fecha que llegó. */
+function MonthSection({
+    calendar,
+    campaigns,
+    raw,
+    today,
+    timeZone,
+    onMonth,
+}: {
+    calendar: ReturnType<typeof useCommercialCalendar>;
+    campaigns: UseQueryResult<CampaignList>;
+    raw: string | null;
+    today: string;
+    timeZone: string;
+    onMonth: (ym: string) => void;
+}) {
+    const moments = calendar.data?.data;
+    const list = campaigns.data?.data;
+    const bounds = useMemo(() => monthBounds(today, moments ?? [], list ?? [], timeZone), [today, moments, list, timeZone]);
+    if (calendar.isError || campaigns.isError) {
+        const error = calendar.isError ? calendar.error : campaigns.error;
+        return (
+            <ErrorState
+                error={error}
+                onRetry={() => {
+                    void calendar.refetch();
+                    void campaigns.refetch();
+                }}
+            />
+        );
+    }
+    if (moments === undefined || list === undefined) {
+        return <Skeleton className="igr:h-[32rem] igr:rounded-xl" aria-busy="true" />;
+    }
+    return (
+        <div className="igr:space-y-6">
+            <CalendarChannelNotice sending={calendar.data?.sending} />
+            <MonthView month={clampMonth(raw, today, bounds)} today={today} bounds={bounds} moments={moments} campaigns={list} onMonth={onMonth} />
+        </div>
     );
 }
