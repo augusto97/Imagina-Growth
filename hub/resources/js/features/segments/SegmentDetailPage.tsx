@@ -55,6 +55,10 @@ function Detail({ segment }: { segment: SegmentDetail }) {
     const navigate = useNavigate();
     const canManage = useCan('manageMarketing');
     const canExport = useCan('exportContacts');
+    // «Escribirles uno por uno» (K4): ver toda la base y usar la bandeja, lo mismo que pide el hub.
+    const seesAll = useCan('viewAllContacts');
+    const usesInbox = useCan('useInbox');
+    const canWriteOneByOne = seesAll && usesInbox;
     const actions = useSegmentAction(workspace.id, segment.id);
     const business = useBusiness();
     const [dialog, setDialog] = useState<'snapshot' | 'delete' | 'campaign' | 'flow' | null>(null);
@@ -103,6 +107,14 @@ function Detail({ segment }: { segment: SegmentDetail }) {
                 }
                 actions={
                     <>
+                        {canWriteOneByOne && !computing && segment.member_count > 0 ? (
+                            <Button asChild variant="outline">
+                                <Link to="uno-por-uno">
+                                    <MessageCircle />
+                                    {t('segments.oneByOne.open')}
+                                </Link>
+                            </Button>
+                        ) : null}
                         {canManage ? (
                             <>
                                 <Button variant="outline" onClick={() => setDialog('flow')}>
