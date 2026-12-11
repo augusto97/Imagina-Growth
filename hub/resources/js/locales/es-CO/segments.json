@@ -219,7 +219,8 @@
             "noTiers": "Primero crea los niveles en Fidelización.",
             "chooseTier": "Elige un nivel…",
             "predicted": "predicción",
-            "liveCount": "personas cumplen hoy · ver la muestra"
+            "liveCount": "personas cumplen hoy · ver la muestra",
+            "noTopics": "Aún no hay temas: salen de la nota de cada chat."
         },
         "types": {
             "attribute": "Perfil",
@@ -232,7 +233,8 @@
             "messaging": "Mensajes",
             "loyalty": "Fidelización",
             "lead": "Leads",
-            "service": "Citas"
+            "service": "Citas",
+            "chat": "Chats"
         },
         "typeHelp": {
             "attribute": "Ciudad, departamento, etapa, etiquetas, cumpleaños…",
@@ -245,7 +247,8 @@
             "messaging": "Recibió, abrió, leyó, hizo clic o respondió; interacción",
             "loyalty": "Nivel VIP, puntos, saldo y referidos",
             "lead": "Tiene un lead abierto, etapa, temperatura, puntaje, servicio o fuente",
-            "service": "Citas de la agenda: próximas, cumplidas, canceladas o sin asistencia, por servicio o fecha."
+            "service": "Citas de la agenda: próximas, cumplidas, canceladas o sin asistencia, por servicio o fecha.",
+            "chat": "Escribió por un canal, intención, tema, etiqueta, si lo atendió la IA, calificación o «preguntó y no compró»"
         },
         "fields": {
             "city": "Ciudad",
@@ -284,7 +287,9 @@
             "wallet_balance": "Saldo a favor",
             "points_expiring": "Puntos por vencer",
             "referrals_made": "Referidos que compraron",
-            "was_referred": "Llegó referido"
+            "was_referred": "Llegó referido",
+            "relationship": "¿Quién es?",
+            "reach": "Se le puede escribir por"
         },
         "operators": {
             "eq": "es",
@@ -363,7 +368,9 @@
             "sessions_one": "sesión",
             "sessions_other": "sesiones",
             "days_one": "día distinto",
-            "days_other": "días distintos"
+            "days_other": "días distintos",
+            "messages_one": "mensaje",
+            "messages_other": "mensajes"
         },
         "measure": {
             "events": "eventos",
@@ -437,7 +444,19 @@
             "has_upcoming_is_false": "No tiene citas próximas",
             "has_appointment_is_true": "Ha agendado alguna cita",
             "has_appointment_is_false": "Nunca ha agendado una cita",
-            "serviceWith": "Tiene una cita: {{condition}}"
+            "serviceWith": "Tiene una cita: {{condition}}",
+            "chat_wrote": "Escribió",
+            "chat_never": "Nunca escribió",
+            "chat_intent_in": "Su chat es de: {{value}}",
+            "chat_intent_not_in": "Su chat no es de: {{value}}",
+            "chat_topic_in": "Habló de: {{value}}",
+            "chat_topic_not_in": "No habló de: {{value}}",
+            "chat_label_contains_any": "Su chat tiene la etiqueta: {{value}}",
+            "chat_label_not_contains": "Su chat no tiene la etiqueta: {{value}}",
+            "chat_ai_is_true": "Lo atendió la IA",
+            "chat_ai_is_false": "No lo atendió la IA",
+            "chat_asked_one": "Preguntó para comprar y no compró en {{count}} día",
+            "chat_asked_other": "Preguntó para comprar y no compró en {{count}} días"
         },
         "consent": {
             "granted": "Aceptó",
@@ -450,7 +469,10 @@
         "channels": {
             "email": "correo",
             "whatsapp": "WhatsApp",
-            "sms": "SMS"
+            "sms": "SMS",
+            "messenger": "Messenger",
+            "instagram": "Instagram",
+            "web": "el chat de la web"
         },
         "segmentOp": {
             "in": "Está en",
@@ -506,6 +528,29 @@
                 "agent": "Agente con IA",
                 "manual": "Manual",
                 "api": "API"
+            },
+            "relationship": {
+                "customer": "Cliente",
+                "personal": "Familia o amigo",
+                "team": "Equipo",
+                "supplier": "Proveedor"
+            },
+            "reach": {
+                "whatsapp": "WhatsApp",
+                "email": "Correo"
+            },
+            "intent": {
+                "purchase": "Quiere comprar",
+                "support": "Soporte",
+                "complaint": "Reclamo",
+                "optout": "No quiere mensajes",
+                "personal": "Personal",
+                "other": "Otra"
+            },
+            "open_temperature": {
+                "cold": "Frío",
+                "warm": "Tibio",
+                "hot": "Caliente"
             }
         },
         "props": {
@@ -605,7 +650,8 @@
             "value": "Valor del lead",
             "created_at": "Fecha del lead",
             "won_at": "Fecha en que se ganó",
-            "lost_at": "Fecha en que se perdió"
+            "lost_at": "Fecha en que se perdió",
+            "open_temperature": "Temperatura del lead abierto"
         },
         "serviceFields": {
             "has_upcoming": "Tiene una cita próxima",
@@ -773,6 +819,22 @@
                 "web": "el chat de la web",
                 "none": "—"
             }
+        },
+        "chatFields": {
+            "wrote": "Escribió",
+            "intent": "Intención del chat",
+            "topic": "Tema del chat",
+            "label": "Etiqueta del chat",
+            "ai_attended": "Lo atendió la IA",
+            "rating": "Calificación del chat",
+            "asked_no_purchase": "Preguntó para comprar y no compró"
+        },
+        "chatChannel": {
+            "any": "por cualquier canal",
+            "whatsapp": "WhatsApp",
+            "messenger": "Messenger",
+            "instagram": "Instagram",
+            "web": "Chat de la web"
         }
     }
 }

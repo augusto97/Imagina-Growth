@@ -9,7 +9,7 @@ import { isGroup } from '../types';
 import { ConditionEditor, TYPE_ICONS } from './ConditionEditor';
 import { errorsFor, useBuilder } from './context';
 
-const TYPES: ConditionType[] = ['attribute', 'purchase', 'event', 'cart', 'messaging', 'loyalty', 'lead', 'service', 'prediction', 'consent', 'segment'];
+const TYPES: ConditionType[] = ['attribute', 'chat', 'purchase', 'event', 'cart', 'messaging', 'loyalty', 'lead', 'service', 'prediction', 'consent', 'segment'];
 
 /** Tipos de condición que solo tienen sentido con tienda (compras, carritos, puntos, RFM) o con servicios (leads, citas). */
 const STORE_TYPES: ConditionType[] = ['purchase', 'cart', 'loyalty', 'prediction'];

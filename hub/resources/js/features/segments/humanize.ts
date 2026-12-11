@@ -94,6 +94,33 @@ export function describeCondition(t: TFunction, c: Condition, names: Record<stri
             const values = Array.isArray(c.value) ? c.value.map((v) => t(`segments.enum.${c.field}.${String(v)}`, { defaultValue: String(v) })) : c.value;
             return t('segments.describe.serviceWith', { condition: t(`segments.op.${c.operator}`, { field, value: list(values, c.operator === 'between' ? t('segments.join.between') : ', ') }) });
         }
+        case 'chat':
+            return describeChat(t, c, names);
+    }
+}
+
+/** «Escribió por WhatsApp al menos 2 veces · en los últimos 30 días», «Preguntó para comprar y no compró en 7 días»… */
+function describeChat(t: TFunction, c: Extract<Condition, { type: 'chat' }>, names: Record<string, string>): string {
+    const when = c.window ? ` · ${describeWindow(t, c.window)}` : '';
+    const values = Array.isArray(c.value) ? c.value.map(String) : [];
+    switch (c.field) {
+        case 'wrote': {
+            const channel = c.channel && c.channel !== 'any' ? ` ${t('segments.describe.byChannel', { channel: t(`segments.chatChannel.${c.channel}`) })}` : '';
+            if (c.operator === 'never') return `${t('segments.describe.chat_never')}${channel}${when}`;
+            return `${t('segments.describe.chat_wrote')}${channel} ${c.operator === 'ever' ? '' : countText(t, c.operator, typeof c.value === 'number' ? c.value : undefined)}`.trimEnd() + when;
+        }
+        case 'intent':
+            return t(`segments.describe.chat_intent_${c.operator}`, { value: values.map((v) => t(`segments.enum.intent.${v}`, { defaultValue: v })).join(', ') }) + when;
+        case 'topic':
+            return t(`segments.describe.chat_topic_${c.operator}`, { value: values.map((v) => names[v] ?? v).join(', ') }) + when;
+        case 'label':
+            return t(`segments.describe.chat_label_${c.operator}`, { value: values.join(', ') });
+        case 'ai_attended':
+            return t(`segments.describe.chat_ai_${c.operator}`) + when;
+        case 'rating':
+            return t(`segments.op.${c.operator}`, { field: t('segments.chatFields.rating'), value: list(c.value, c.operator === 'between' ? t('segments.join.between') : ', ') }) + when;
+        case 'asked_no_purchase':
+            return t('segments.describe.chat_asked', { count: typeof c.value === 'number' ? c.value : 7 });
     }
 }
 

@@ -124,6 +124,19 @@ export interface ServiceCondition {
     value?: Scalar | Scalar[] | null;
 }
 
+/** Chats (0.33.0, K5): escribió por un canal, intención, tema, etiqueta, si lo atendió la IA, calificación y «preguntó y no compró». */
+export type ChatField = 'wrote' | 'intent' | 'topic' | 'label' | 'ai_attended' | 'rating' | 'asked_no_purchase';
+
+export interface ChatCondition {
+    type: 'chat';
+    field: ChatField;
+    /** Solo en `wrote`: any | whatsapp | messenger | instagram | web. */
+    channel?: string;
+    operator: string;
+    value?: Scalar | Scalar[] | null;
+    window?: Window;
+}
+
 export interface SegmentRefCondition {
     type: 'segment';
     segment_id: string;
@@ -143,7 +156,8 @@ export type Condition =
     | EngagementCondition
     | LoyaltyCondition
     | LeadCondition
-    | ServiceCondition;
+    | ServiceCondition
+    | ChatCondition;
 
 export interface Group {
     op: 'and' | 'or';
@@ -216,7 +230,7 @@ export interface Preview {
 
 export interface FieldOption {
     key: string;
-    type: 'string' | 'enum' | 'number' | 'date' | 'tags' | 'birthday' | 'bool' | 'tier' | 'expiring';
+    type: 'string' | 'enum' | 'number' | 'date' | 'tags' | 'birthday' | 'bool' | 'tier' | 'expiring' | 'relationship' | 'reach' | 'count' | 'topic' | 'days';
     operators: string[];
     values: string[] | null;
     label?: string;
@@ -248,6 +262,14 @@ export interface SegmentOptions {
     service_fields: FieldOption[];
     loyalty_fields: FieldOption[];
     loyalty_tiers: { id: string; name: string; rank: number }[];
+    /** 0.33.0 (K5): las condiciones de los chats y sus opciones. */
+    chat_fields?: FieldOption[];
+    chat_channels?: string[];
+    chat_asked_max_days?: number;
+    chat_topics?: { id: string; name: string }[];
+    chat_labels?: string[];
+    /** «¿Quién es?»: las de fábrica (`name` null) y los tipos propios. */
+    relationships?: { key: string; name: string | null }[];
 }
 
 export interface LibraryResponse {

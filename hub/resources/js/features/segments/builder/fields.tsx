@@ -44,6 +44,9 @@ export function useEnumLabel() {
         if (field === 'rfm_segment') {
             return options.rfm_segments.find((s) => s.key === value)?.name ?? value;
         }
+        if (field === 'relationship') {
+            return options.relationships?.find((r) => r.key === value)?.name ?? t(`segments.enum.relationship.${value}`, { defaultValue: value });
+        }
         if (field === 'preferred_channel') {
             return t(`segments.channels.${value}`, { defaultValue: value });
         }
@@ -177,7 +180,7 @@ export function WindowEditor({ window, onChange, allowEver = true }: { window: W
 
 const COUNT_OPS: CountOperator[] = ['ever', 'never', 'count_gte', 'count_lte', 'count_eq'];
 
-export function CountEditor({ operator, value, unit = 'times', onChange }: { operator: CountOperator; value: number | undefined; unit?: 'times' | 'sessions' | 'days'; onChange: (next: { operator: CountOperator; value?: number }) => void }) {
+export function CountEditor({ operator, value, unit = 'times', onChange }: { operator: CountOperator; value: number | undefined; unit?: 'times' | 'sessions' | 'days' | 'messages'; onChange: (next: { operator: CountOperator; value?: number }) => void }) {
     const { t } = useTranslation();
     const { readOnly } = useBuilder();
     const counted = operator !== 'ever' && operator !== 'never';

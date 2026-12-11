@@ -314,11 +314,116 @@ describe('grupos de clientes según el negocio', () => {
         expect(conditionTypesFor(false, true)).not.toContain('purchase');
         expect(conditionTypesFor(false, true)).toContain('service');
         expect(conditionTypesFor(true, false)).not.toContain('lead');
-        expect(conditionTypesFor(true, true)).toHaveLength(11);
+        expect(conditionTypesFor(true, true)).toHaveLength(12);
+        expect(conditionTypesFor(false, true)).toContain('chat');
         expect(quickStarts(false, true).map((q) => q.key)).toEqual(['leadHot', 'leadOpen', 'upcoming', 'city', 'whatsapp']);
         expect(quickStarts(true, false).map((q) => q.key)).toEqual(['city', 'bought', 'viewed', 'cart', 'rfm']);
         for (const q of [...quickStarts(false, true), ...quickStarts(true, true)]) {
             expect(has(`segments.form.quick.${q.key}`), q.key).toBe(true);
         }
+    });
+});
+
+describe('grupos según los chats (0.33.0, K5)', () => {
+    afterEach(cleanup);
+
+    const chatOptions: SegmentOptions = {
+        ...options,
+        attributes: [...options.attributes, { key: 'relationship', type: 'relationship', operators: ['eq', 'neq'], values: null }],
+        chat_fields: [
+            { key: 'wrote', type: 'count', operators: ['ever', 'never', 'count_gte', 'count_lte', 'count_eq'], values: null },
+            { key: 'intent', type: 'enum', operators: ['in', 'not_in'], values: ['purchase', 'support', 'complaint', 'optout', 'personal', 'other'] },
+            { key: 'topic', type: 'topic', operators: ['in', 'not_in'], values: null },
+            { key: 'label', type: 'tags', operators: ['contains_any', 'not_contains'], values: null },
+            { key: 'ai_attended', type: 'bool', operators: ['is_true', 'is_false'], values: null },
+            { key: 'rating', type: 'number', operators: ['lte', 'gte', 'eq', 'between'], values: null },
+            { key: 'asked_no_purchase', type: 'days', operators: ['days'], values: null },
+        ],
+        chat_channels: ['any', 'whatsapp', 'messenger', 'instagram', 'web'],
+        chat_asked_max_days: 90,
+        chat_topics: [{ id: 'act_1', name: 'Envíos' }],
+        chat_labels: ['vip'],
+        relationships: [
+            { key: 'customer', name: null },
+            { key: 'c_abcdefghij', name: 'Distribuidor' },
+        ],
+    };
+
+    function Harness({ initial }: { initial: Group }) {
+        const [root, setRoot] = useState(initial);
+        return (
+            <BuilderContext.Provider value={{ ws: 'ws_1', options: chatOptions, readOnly: false, errors: {}, currency: 'COP', locale: 'es-CO' }}>
+                <GroupEditor group={root} path={[]} root={root} setRoot={setRoot} />
+                <output data-testid="ast">{JSON.stringify(root)}</output>
+            </BuilderContext.Provider>
+        );
+    }
+
+    it('tiene texto para cada dato, canal e intención de los chats', () => {
+        const missing: string[] = [];
+        const need = (key: string) => {
+            if (!has(key) && !has(`${key}_one`)) missing.push(key);
+        };
+        need('segments.types.chat');
+        need('segments.typeHelp.chat');
+        (chatOptions.chat_fields ?? []).forEach((f) => need(`segments.chatFields.${f.key}`));
+        (chatOptions.chat_channels ?? []).forEach((c) => need(`segments.chatChannel.${c}`));
+        ['purchase', 'support', 'complaint', 'optout', 'personal', 'other'].forEach((i) => need(`segments.enum.intent.${i}`));
+        ['customer', 'personal', 'team', 'supplier'].forEach((r) => need(`segments.enum.relationship.${r}`));
+        ['relationship', 'reach'].forEach((f) => need(`segments.fields.${f}`));
+        need('segments.leadFields.open_temperature');
+        need('segments.units.messages');
+        expect(missing).toEqual([]);
+    });
+
+    it('describe las condiciones de los chats en español', () => {
+        void i18n.changeLanguage('es-CO');
+        const definition: Group = {
+            op: 'and',
+            conditions: [
+                { type: 'chat', field: 'wrote', channel: 'whatsapp', operator: 'count_gte', value: 2, window: { kind: 'last_days', days: 30 } },
+                { type: 'chat', field: 'intent', operator: 'in', value: ['purchase'] },
+                { type: 'chat', field: 'topic', operator: 'not_in', value: ['act_1'] },
+                { type: 'chat', field: 'label', operator: 'contains_any', value: ['vip'] },
+                { type: 'chat', field: 'ai_attended', operator: 'is_false' },
+                { type: 'chat', field: 'asked_no_purchase', operator: 'days', value: 7 },
+                { type: 'attribute', field: 'relationship', operator: 'eq', value: 'c_abcdefghij' },
+            ],
+        };
+        expect(summarize(t, definition, { act_1: 'Envíos', c_abcdefghij: 'Distribuidor' })).toBe(
+            'Escribió por WhatsApp al menos 2 veces · en los últimos 30 días y Su chat es de: Quiere comprar y No habló de: Envíos y Su chat tiene la etiqueta: vip y No lo atendió la IA y Preguntó para comprar y no compró en 7 días y ¿Quién es? es Distribuidor',
+        );
+        expect(summarize(t, { op: 'and', conditions: [defaultCondition('chat')] })).toBe('Escribió · en los últimos 30 días');
+    });
+
+    it('cambiar de dato deja el operador y el valor que le tocan; solo se manda completa', () => {
+        void i18n.changeLanguage('es-CO');
+        render(<Harness initial={{ op: 'and', conditions: [defaultCondition('chat')] }} />);
+        const ast = () => (JSON.parse(screen.getByTestId('ast').textContent) as Group).conditions[0] as never;
+        expect(isComplete(ast())).toBe(true);
+
+        fireEvent.change(screen.getByRole('combobox', { name: 'Canal' }), { target: { value: 'web' } });
+        expect(ast()).toMatchObject({ field: 'wrote', channel: 'web' });
+
+        fireEvent.change(screen.getByRole('combobox', { name: 'Campo' }), { target: { value: 'topic' } });
+        expect(ast()).toEqual({ type: 'chat', field: 'topic', operator: 'in', value: [], window: { kind: 'last_days', days: 30 } });
+        expect(isComplete(ast())).toBe(false);
+        fireEvent.click(screen.getByRole('button', { name: 'Envíos' }));
+        expect(ast()).toMatchObject({ value: ['act_1'] });
+        expect(isComplete(ast())).toBe(true);
+
+        fireEvent.change(screen.getByRole('combobox', { name: 'Campo' }), { target: { value: 'asked_no_purchase' } });
+        expect(ast()).toEqual({ type: 'chat', field: 'asked_no_purchase', operator: 'days', value: 7 });
+        expect(screen.queryByRole('combobox', { name: 'Ventana de tiempo' })).toBeNull();
+        expect(prune({ op: 'and', conditions: [{ type: 'chat', field: 'label', operator: 'contains_any', value: [] }] }).conditions).toEqual([]);
+    });
+
+    it('«¿Quién es?» se elige de la lista, con los tipos propios por su nombre', () => {
+        void i18n.changeLanguage('es-CO');
+        render(<Harness initial={{ op: 'and', conditions: [{ type: 'attribute', field: 'relationship', operator: 'eq', value: '' }] }} />);
+        const select = screen.getByRole('combobox', { name: 'Valor' });
+        expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Elige…', 'Cliente', 'Distribuidor']);
+        fireEvent.change(select, { target: { value: 'c_abcdefghij' } });
+        expect((JSON.parse(screen.getByTestId('ast').textContent) as Group).conditions[0]).toEqual({ type: 'attribute', field: 'relationship', operator: 'eq', value: 'c_abcdefghij' });
     });
 });

@@ -240,6 +240,9 @@ escribir por»** (WhatsApp, correo o las dos), y en «Leads», la temperatura de
 con cada mensaje que llega (todos los canales), con la intención y las etiquetas del clasificador, con las etiquetas
 que pone una persona o la IA y con la nota del chat (`SegmentSignals::chatChanged`); «preguntó y no compró» se mueve con
 el tiempo, así que además lo calcula la noche y cualquier `order.*` del contacto.
+En el constructor es el tipo «Chats» (`features/segments/builder/ConditionEditor.tsx`, `ChatEditor`): el dato, el
+canal, los temas para tocar, las etiquetas con sugerencias y los días de «preguntó y no compró»; cada condición se
+describe en palabras («Escribió por WhatsApp al menos 2 veces · en los últimos 30 días»).
 
 **Calculados al instalar y al importar (K8):** los grupos de la biblioteca se calculan al crearse el espacio de trabajo,
 y todos los grupos dinámicos al terminar la importación de la historia de la tienda o de un CSV de personas, en la cola

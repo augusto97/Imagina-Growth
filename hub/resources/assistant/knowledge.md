@@ -73,7 +73,8 @@ saber dónde quedó cada cosa.
   (automatizaciones, puntos, reseñas, el agente…), arriba sale lo que le falta a cada estrategia prendida que la usa,
   con el botón que lo resuelve.
 - Clientes: personas [contacts] (perfil de cada una con todo lo que ha hecho), grupos de clientes [segments] (se
-  actualizan solos), y en negocios de servicios: Hoy [today] (a quién escribirle y qué decirle), Leads [leads] (cada
+  actualizan solos; también según los chats: quién escribió por un canal, la intención o el tema del chat, sus
+  etiquetas, si lo atendió la IA, la calificación y «preguntó el precio y no compró»), y en negocios de servicios: Hoy [today] (a quién escribirle y qué decirle), Leads [leads] (cada
   persona que pidió algo, su etapa y quién la atiende) y Agenda [agenda] (citas, horarios, recordatorios y la página
   para que reserven solos).
 - Conversaciones (la primera del menú): bandeja [inbox] para WhatsApp, Messenger e Instagram con tu equipo, y el agente con IA [agent] que
