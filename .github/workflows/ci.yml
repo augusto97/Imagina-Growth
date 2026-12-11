@@ -186,8 +186,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Herramientas (jq, zstd, zip, unzip, shellcheck, PHP CLI)
+        # El repositorio de Microsoft que trae la imagen no hace falta aquí y a veces responde 403:
+        # se quita y la actualización se reintenta para que una falla externa no frene una versión.
         run: |
-          sudo apt-get update -q
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+          for i in 1 2 3; do sudo apt-get update -q && break; sleep $((i * 10)); done
           sudo apt-get install -y -q jq zstd zip unzip shellcheck php-cli
       - name: shellcheck de los scripts del servidor y del arnés
         run: shellcheck -x infra/bin/growth-update infra/bin/growth-update-dispatch infra/bin/growth-system infra/bin/growth-web infra/tests/updater/run.sh infra/tests/updater/lib.sh infra/tests/updater/fakes/* infra/tests/system/run.sh
