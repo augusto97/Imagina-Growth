@@ -86,7 +86,8 @@ it('el minutero programa la que espera aunque el aviso de Meta no haya llegado, 
 
     $this->artisan('igr:campaigns:tick')->assertSuccessful();
     $campaign->refresh();
-    expect($campaign->status)->toBeIn([Campaign::SCHEDULED, Campaign::SENDING])
+    // Dentro del horario legal la cola de pruebas la envía entera de una vez (`sent`); fuera, los mensajes se aplazan.
+    expect($campaign->status)->toBeIn([Campaign::SCHEDULED, Campaign::SENDING, Campaign::SENT])
         ->and($campaign->send_mode)->toBe('now');
 });
 
@@ -103,7 +104,9 @@ it('no deja esperar una plantilla que no se ha enviado a Meta, ni campañas que 
     $this->actingAs($this->owner)->postJson($this->api("/$id/wait-for-meta"))->assertUnprocessable()->assertJsonValidationErrors('template_id');
 
     $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['template_id' => $this->template('whatsapp', 'Aprobada')])->assertOk();
-    $this->actingAs($this->owner)->postJson($this->api("/$id/wait-for-meta"))->assertOk()->assertJsonPath('status', 'sending');
+    // Sale de una vez: `sending`, o `sent` si la cola de pruebas ya la envió entera (dentro del horario legal).
+    $sent = $this->actingAs($this->owner)->postJson($this->api("/$id/wait-for-meta"))->assertOk();
+    expect($sent->json('status'))->toBeIn([Campaign::SENDING, Campaign::SENT]);
 
     // El asistente sabe cuáles están aprobadas por Meta para elegir solo esas o escribir una nueva.
     $states = collect($this->actingAs($this->owner)->getJson($this->api('/options'))->assertOk()->json('templates'))->pluck('wa_status', 'name');
