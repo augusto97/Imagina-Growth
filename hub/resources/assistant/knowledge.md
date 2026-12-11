@@ -86,7 +86,8 @@ saber dónde quedó cada cosa.
   y otro dato, el perfil pregunta «¿Es la misma persona?» con «Fusionar» y «No es la misma»), grupos de clientes [segments] (se
   actualizan solos; también según los chats: quién escribió por un canal, la intención o el tema del chat, sus
   etiquetas, si lo atendió la IA, la calificación y «preguntó el precio y no compró»; de un grupo fijo se quita a
-  alguien con «Quitar del grupo», y «Usar en anuncios» lo lleva a Meta, Google o TikTok como audiencia), y en negocios de servicios: Hoy [today] (a quién escribirle y qué decirle), Leads [leads] (cada
+  alguien con «Quitar del grupo», y «Usar en anuncios» lo lleva a Meta, Google o TikTok como audiencia; al crear un
+  grupo, «Descríbelo con tus palabras» arma las condiciones desde una frase para revisarlas antes de guardar), y en negocios de servicios: Hoy [today] (a quién escribirle y qué decirle), Leads [leads] (cada
   persona que pidió algo, su etapa y quién la atiende) y Agenda [agenda] (citas, horarios, recordatorios y la página
   para que reserven solos).
 - Conversaciones (la primera del menú): bandeja [inbox] para WhatsApp, Messenger e Instagram con tu equipo, y el agente con IA [agent] que

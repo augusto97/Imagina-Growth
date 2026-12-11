@@ -14,10 +14,11 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { useSaveSegment, useSegment, useSegmentOptions, useSegmentPreview, useSegments } from './api';
+import { type DescribedGroup, useSaveSegment, useSegment, useSegmentOptions, useSegmentPreview, useSegments } from './api';
 import { countConditions, defaultCondition, emptyGroup, prune } from './ast';
 import { BuilderContext, type BuilderContextValue } from './builder/context';
 import { AddConditionMenu, GroupEditor, conditionTypesFor } from './builder/GroupEditor';
+import { DescribeGroup, DescribedNotice } from './DescribeGroup';
 import { PreviewPanel } from './PreviewPanel';
 import type { Condition, Group, SegmentDetail } from './types';
 import { useBusiness } from '@/features/contacts/business';
@@ -76,6 +77,8 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
         };
     });
     const [errors, setErrors] = useState<Record<string, string>>({});
+    /** Lo que no se pudo armar cuando las condiciones salieron de «Descríbelo con tus palabras». */
+    const [described, setDescribed] = useState<string[] | null>(null);
 
     const pruned = useMemo(() => prune(draft.definition), [draft.definition]);
     const debounced = useDebounced(pruned, 600);
@@ -140,6 +143,10 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
         types: conditionTypesFor(business.store, business.services),
     };
     const setDefinition = (definition: Group) => setDraft((d) => ({ ...d, definition }));
+    const applyDescribed = (group: DescribedGroup) => {
+        setDraft((d) => ({ ...d, name: d.name.trim() === '' ? group.name : d.name, definition: group.definition }));
+        setDescribed(group.left_out);
+    };
     const back = segment ? `/w/${workspace.id}/segmentos/${segment.id}` : `/w/${workspace.id}/segmentos`;
     const crumbs = useAutoCrumbs();
 
@@ -212,9 +219,19 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
                         <Card>
                             <CardContent className="igr:pt-4">
                                 {draft.definition.conditions.length === 0 ? (
-                                    <StartHere onPick={(c) => setDefinition({ ...draft.definition, conditions: [c] })} editable={editable} />
+                                    <StartHere
+                                        onPick={(c) => {
+                                            setDescribed(null);
+                                            setDefinition({ ...draft.definition, conditions: [c] });
+                                        }}
+                                        onDescribed={segment === null ? applyDescribed : undefined}
+                                        editable={editable}
+                                    />
                                 ) : (
-                                    <GroupEditor group={draft.definition} path={[]} root={draft.definition} setRoot={setDefinition} />
+                                    <>
+                                        {described !== null ? <DescribedNotice leftOut={described} /> : null}
+                                        <GroupEditor group={draft.definition} path={[]} root={draft.definition} setRoot={setDefinition} />
+                                    </>
                                 )}
                                 {errors.definition ? <p className="igr:mt-2 igr:text-xs igr:text-destructive">{errors.definition}</p> : null}
                             </CardContent>
@@ -269,12 +286,26 @@ export function quickStarts(store: boolean, services: boolean): { key: string; m
     ];
 }
 
-function StartHere({ onPick, editable }: { onPick: (c: ReturnType<typeof defaultCondition>) => void; editable: boolean }) {
+function StartHere({
+    onPick,
+    onDescribed,
+    editable,
+}: {
+    onPick: (c: ReturnType<typeof defaultCondition>) => void;
+    /** Solo en un grupo nuevo: «Descríbelo con tus palabras» (0.33.0, K15). */
+    onDescribed?: (group: DescribedGroup) => void;
+    editable: boolean;
+}) {
     const { t } = useTranslation();
     const business = useBusiness();
     const quick = quickStarts(business.store, business.services);
     return (
         <div className="igr:py-6 igr:text-center">
+            {editable && onDescribed ? (
+                <div className="igr:mb-5 igr:border-b igr:pb-5">
+                    <DescribeGroup onDone={onDescribed} />
+                </div>
+            ) : null}
             <p className="igr:text-sm igr:font-medium">{t('segments.form.startTitle')}</p>
             <p className="igr:mx-auto igr:mt-1 igr:max-w-md igr:text-[13px] igr:text-muted-foreground">{t('segments.form.startHelp')}</p>
             {editable ? (

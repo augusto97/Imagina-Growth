@@ -300,6 +300,7 @@ Siempre conservador, con el supuesto visible: «Estimación: 37 clientes × 18% 
 
 ### 6.4 Copiloto de campañas y flujos
 Ver `modulos.md` M10. Genera una propuesta completa (segmento, canales, textos, horario, cupón, costo y cumplimiento). **Requiere aprobación humana.**
+- **Grupos con tus palabras (0.33.0, revisión de módulos K15):** la misma función `copilot` traduce una descripción a las condiciones de un grupo (`SegmentCopilot`, `POST copilot/segments`); recibe solo la descripción, la fecha de hoy, el país, la moneda y las categorías del catálogo (nunca datos de contactos), el árbol se valida con `DefinitionValidator` y una persona lo revisa en el constructor antes de guardarlo (`modulos.md` M04).
 
 ### 6.5 Contenido
 Asuntos, textos de WhatsApp (respetando las reglas de plantillas), variantes A/B, tono de marca aprendido de la portada, la página «Nosotros» y textos aprobados del cliente.

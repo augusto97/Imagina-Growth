@@ -104,6 +104,17 @@
             "saveShort": "Guardar cambios",
             "namePlaceholderServices": "Ej.: Pidieron una valoración y no han agendado"
         },
+        "fromWords": {
+            "title": "Descríbelo con tus palabras",
+            "help": "Escribe a quién quieres encontrar y la IA arma las condiciones. Las revisas antes de guardar.",
+            "placeholder": "Ej.: los que compraron pintura este año y no han vuelto en 3 meses",
+            "placeholderServices": "Ej.: quienes preguntaron el precio por WhatsApp y no agendaron",
+            "submit": "Armar el grupo",
+            "failed": "No pudimos armar el grupo. Intenta de nuevo o ármalo con las condiciones.",
+            "reviewTitle": "Lo armó la IA: revisa las condiciones antes de guardar",
+            "reviewHelp": "Cambia o quita lo que no sea como lo pensaste. La vista previa cuenta a las personas.",
+            "leftOut": "No se pudo armar: {{items}}"
+        },
         "detail": {
             "export": "Exportar CSV",
             "edit": "Editar",

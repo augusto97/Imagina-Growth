@@ -277,6 +277,18 @@ con el mismo `POST measurement/audiences` de Medición (M06); dice a qué cuenta
 consentimiento y si el grupo tiene menos personas de las que suelen pedir las plataformas. Sin cuentas listas, lleva a
 Conexiones con el motivo de cada una.
 
+**Estado (0.33.0, revisión de módulos K15): «Descríbelo con tus palabras».** Al crear un grupo, antes de la primera
+condición, el dueño escribe a quién quiere encontrar («los que compraron pintura este año y no han vuelto en 3 meses»,
+«quienes preguntaron el precio por WhatsApp y no compraron») y «Armar el grupo» llena el nombre (si estaba vacío) y las
+condiciones del constructor, con un aviso de que las armó la IA y de lo que no se pudo armar (`left_out`): se revisan y se
+guardan como siempre; nada se guarda solo. `POST copilot/segments {text}` (8 a 500 caracteres; `useAi` y
+`manageMarketing`; el mismo límite por persona del copiloto) con `SegmentCopilot`: la función `copilot` de la IA, las
+condiciones de atributos, compras, predicciones, consentimiento y chats, las fechas relativas en días desde hoy y solo
+las categorías del catálogo de este espacio de trabajo (primero las que se parecen a lo que escribió; nunca productos ni
+IDs inventados). El árbol pasa por `DefinitionValidator`; si no es válido o usa una categoría que no existe, se corrige
+una vez y, si sigue mal, responde 422 con el motivo. Si nada se puede armar, 422 con lo que faltó. Sin IA (apagada, sin
+cupo) la caja no aparece y el constructor funciona igual.
+
 ---
 
 ## M05 — Analítica e informes · Fase 1

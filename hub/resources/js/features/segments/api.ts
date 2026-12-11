@@ -178,3 +178,17 @@ export function useFromTemplate(ws: string) {
 export function exportUrl(ws: string, id: string): string {
     return `${base(ws)}/${encodeURIComponent(id)}/export`;
 }
+
+/** «Descríbelo con tus palabras» (0.33.0, K15): el nombre y el árbol que armó la IA, para revisarlos; no guarda nada. */
+export interface DescribedGroup {
+    name: string;
+    definition: Group;
+    /** Lo que pidió y no se pudo armar con las condiciones que hay. */
+    left_out: string[];
+}
+
+export function useDescribeGroup(ws: string) {
+    return useMutation({
+        mutationFn: (text: string) => api.post<DescribedGroup>(`${wsPath(ws)}/copilot/segments`, { text }),
+    });
+}

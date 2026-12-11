@@ -11,11 +11,12 @@ export const copilotKeys = {
 
 const base = (ws: string) => `${wsPath(ws)}/copilot`;
 
-export function useCopilotStatus(ws: string) {
+export function useCopilotStatus(ws: string, enabled = true) {
     return useQuery({
         queryKey: copilotKeys.status(ws),
         queryFn: ({ signal }) => api.get<{ available: boolean; tone: BrandTone | null }>(`${base(ws)}/status`, signal),
         staleTime: 60_000,
+        enabled,
     });
 }
 
