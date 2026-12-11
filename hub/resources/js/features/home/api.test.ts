@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { heroMode, isBlocking, kpiBetter, kpiSeries, moneyTrend, todayLink } from './api';
+import { heroMode, isBlocking, kpiBetter, kpiSeries, moneyPartRows, moneyTrend, todayLink } from './api';
 import { greetingKey, hourIn, monthName, stretchLabel } from './greeting';
-import type { HomeMoney, HomePotential } from './types';
+import type { HomeMoney, HomePotential, MoneyParts } from './types';
+
+const zero = { revenue: '0.00', orders: 0 };
+const parts = (p: Partial<MoneyParts> = {}): MoneyParts => ({
+    chats: { ...zero, ai: zero, team: zero, leads: zero },
+    flows: zero,
+    campaigns: zero,
+    other: zero,
+    ...p,
+});
 
 const money = (overrides: Partial<HomeMoney> = {}): HomeMoney => ({
     total: '0.00',
@@ -11,6 +20,7 @@ const money = (overrides: Partial<HomeMoney> = {}): HomeMoney => ({
     previous: { total: '0.00', orders: 0, share_pct: 0, from: '2026-10-01', to: '2026-10-31' },
     change_pct: null,
     breakdown: [],
+    parts: parts(),
     low: true,
     ...overrides,
 });
@@ -35,6 +45,31 @@ describe('Inicio', () => {
         expect(heroMode({ money: money(), potential })).toBe('potential');
         expect(heroMode({ money: money(), potential: null })).toBe('empty');
         expect(heroMode({ money: money({ total: '5000.00' }), potential: null })).toBe('money');
+        // Con ventas desde los chats, el dinero aunque sea poco: la cifra que guía no se esconde tras el potencial (0.29.0).
+        const chats = { revenue: '80000.00', orders: 1, ai: { revenue: '80000.00', orders: 1 }, team: zero, leads: zero };
+        expect(heroMode({ money: money({ total: '80000.00', parts: parts({ chats }) }), potential })).toBe('money');
+    });
+
+    it('«Tu dinero del mes» en sus partes: los chats primero con la IA y el equipo, solo lo que vendió (0.29.0, R2)', () => {
+        expect(moneyPartRows(undefined)).toEqual([]);
+        expect(moneyPartRows(parts())).toEqual([]);
+        const rows = moneyPartRows(
+            parts({
+                chats: { revenue: '1000.00', orders: 3, ai: { revenue: '700.00', orders: 2 }, team: { revenue: '300.00', orders: 1 }, leads: zero },
+                campaigns: { revenue: '2000.00', orders: 1 },
+                other: { revenue: '10.00', orders: 1 },
+            }),
+        );
+        expect(rows.map((r) => [r.key, r.metric, r.bar])).toEqual([
+            ['chats', 'conversation_sales', 50],
+            ['campaigns', 'campaign_sales', 100],
+            ['other', 'other_sales', 4],
+        ]);
+        expect(rows[0]?.sub.map((s) => [s.key, s.metric, s.revenue])).toEqual([
+            ['ai', 'ai_sales', '700.00'],
+            ['team', 'team_sales', '300.00'],
+        ]);
+        expect(rows[1]?.sub).toEqual([]);
     });
 
     it('la tendencia frente al mes anterior', () => {

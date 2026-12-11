@@ -14,7 +14,8 @@ uses(StrategyFixtures::class);
 /*
  * «Ventas desde conversaciones» arriba de Resultados (0.29.0, R1): el total del periodo partido en IA y equipo, el
  * embudo chats → con respuesta → con enlace o carrito → venta, la nota promedio de los chats y, sin chats, qué hacer.
- * Una sola cifra: lo de Resultados con el periodo del mes es lo del Inicio y lo de su hoja de detalle, al peso.
+ * Una sola cifra: lo de Resultados con el periodo del mes es lo del Inicio y lo de su hoja de detalle, al peso, también
+ * «Tu dinero del mes» del Inicio en sus partes (R2).
  */
 
 beforeEach(function () {
@@ -118,6 +119,56 @@ it('da lo vendido por los chats del periodo, partido en IA y equipo, con el embu
         ->and((float) $home['ai']['revenue'])->toEqual($conv['ai']['revenue'])
         ->and((float) $home['team']['revenue'])->toEqual($conv['team']['revenue'])
         ->and(collect($detail['rows'])->sum(fn ($r) => (float) $r['amount']))->toEqual($conv['total']);
+});
+
+it('«Tu dinero del mes» del Inicio es lo de Resultados con «Este mes» y lo de cada hoja de detalle, al peso (R2)', function () {
+    crWorld($this);
+    $ana = crChat($this, 'Ana');
+    $beto = crChat($this, 'Beto');
+    crMessage($this, $ana, 'in');
+    crMessage($this, $beto, 'in');
+    $teamMsg = crMessage($this, $beto, 'out');
+    $this->inWs(fn () => ConversationEvent::record($this->ws->id, $beto, 'message', (string) $this->owner->id, ['message' => 'msg_'.$teamMsg, 'type' => 'text']));
+
+    $aiOrder = crOrder($this, 70000);                                           // la IA (carrito del chat)
+    $cart = strtoupper((string) Str::ulid());
+    DB::table('carts')->insert(['id' => $cart, 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'token' => Str::random(20), 'status' => 'converted',
+        'order_id' => $aiOrder, 'last_activity_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('ai_agent_turns')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'conversation_id' => $ana, 'cart_id' => $cart,
+        'mode' => 'auto', 'status' => 'replied', 'is_test' => false, 'created_at' => now()->subMinutes(20), 'updated_at' => now()]);
+    crOrder($this, 30000, ['attributed_message_id' => $teamMsg]);               // el equipo
+    crOrder($this, 200000, ['attributed_flow_id' => strtoupper((string) Str::ulid())]);
+    crOrder($this, 50000, ['attributed_campaign_id' => strtoupper((string) Str::ulid())]);
+    crOrder($this, 40000, ['attributed_widget_id' => strtoupper((string) Str::ulid())]);
+    crOrder($this, 900000);                                                     // la tienda sola
+    crOrder($this, 12345, ['attributed_flow_id' => strtoupper((string) Str::ulid()), 'paid_at' => now()->subMonth()]); // octubre
+
+    $base = "/api/w/{$this->ws->publicId()}";
+    $home = $this->actingAs($this->owner)->getJson("{$base}/home")->assertOk()->json();
+    $summary = crSummary($this, 'from=2026-11-01&to=2026-11-20&compare=previous');
+    $detail = fn (string $metric) => collect($this->actingAs($this->owner)->getJson("{$base}/home/detail?metric={$metric}")->assertOk()->json('rows'))
+        ->sum(fn ($r) => (float) $r['amount']);
+    $parts = $home['money']['parts'];
+
+    // El total: el Inicio, Resultados y su hoja de detalle.
+    expect((float) $home['money']['total'])->toEqual(390000.0)
+        ->and($summary['generated']['total'])->toEqual(390000.0)
+        ->and($detail('generated'))->toEqual(390000.0);
+
+    // Las partes suman el total y cada una es su hoja de detalle.
+    expect((float) $parts['chats']['revenue'] + (float) $parts['flows']['revenue'] + (float) $parts['campaigns']['revenue'] + (float) $parts['other']['revenue'])->toEqual(390000.0)
+        ->and((float) $parts['chats']['revenue'])->toEqual(100000.0)
+        ->and((float) $parts['chats']['ai']['revenue'])->toEqual(70000.0)
+        ->and((float) $parts['chats']['team']['revenue'])->toEqual(30000.0)
+        ->and($parts['chats']['orders'])->toBe(2)
+        ->and($detail('flow_sales'))->toEqual((float) $parts['flows']['revenue'])->toEqual(200000.0)
+        ->and($detail('campaign_sales'))->toEqual((float) $parts['campaigns']['revenue'])->toEqual(50000.0)
+        ->and($detail('other_sales'))->toEqual((float) $parts['other']['revenue'])->toEqual(40000.0);
+
+    // Lo de los chats es la cifra de «Ventas desde conversaciones» de Resultados y del bloque de conversaciones.
+    expect((float) $parts['chats']['revenue'])->toEqual($summary['conversations']['total'])
+        ->and((float) $home['conversations']['sales']['total'])->toEqual($summary['conversations']['total'])
+        ->and($detail('conversation_sales'))->toEqual($summary['conversations']['total']);
 });
 
 it('sin chats dice qué hacer: conectar WhatsApp, prender el agente o esperar, nunca ceros sueltos', function () {

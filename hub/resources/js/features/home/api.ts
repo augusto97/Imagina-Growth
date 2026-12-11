@@ -15,6 +15,7 @@ import type {
     HomeKpis,
     HomeMoney,
     KpiKey,
+    MoneyParts,
     TodayItem,
     WaitingChat,
 } from './types';
@@ -168,9 +169,12 @@ export function chatLink(chat: Pick<WaitingChat, 'id'>): string {
     return `bandeja/${chat.id}`;
 }
 
-/** Qué muestra la tarjeta héroe: el dinero generado, o el potencial cuando todavía no hay (o es muy poco). */
+/**
+ * Qué muestra la tarjeta héroe: el dinero generado, o el potencial cuando todavía no hay (o es muy poco). Con ventas
+ * desde los chats siempre el dinero (0.29.0, R2): es la cifra que guía y no se esconde detrás del potencial.
+ */
 export function heroMode(home: Pick<Home, 'money' | 'potential'>): 'money' | 'potential' | 'empty' {
-    if (!home.money.low) {
+    if (!home.money.low || Number(home.money.parts.chats.revenue) > 0) {
         return 'money';
     }
     return home.potential !== null ? 'potential' : Number(home.money.total) > 0 ? 'money' : 'empty';
@@ -216,4 +220,47 @@ export function kpiSeries(kpis: Pick<HomeKpis, 'series' | 'series_keys'>, key: K
     const values = kpis.series.map((p) => p[key] ?? 0);
     // Una línea plana en cero no dice nada: sin minigráfica hasta que haya datos.
     return values.some((v) => v !== 0) ? values : undefined;
+}
+
+export type MoneyPartKey = 'chats' | 'flows' | 'campaigns' | 'other';
+
+export interface MoneyPartRow {
+    key: MoneyPartKey;
+    metric: DetailMetric;
+    revenue: string;
+    orders: number;
+    /** Ancho de la barra frente a la parte más grande (4 a 100). */
+    bar: number;
+    /** Dentro de los chats: la IA, el equipo y los clientes ganados por un chat, solo los que vendieron. */
+    sub: { key: 'ai' | 'team' | 'leads'; metric: DetailMetric; revenue: string; orders: number }[];
+}
+
+const PART_METRIC: Record<MoneyPartKey, DetailMetric> = { chats: 'conversation_sales', flows: 'flow_sales', campaigns: 'campaign_sales', other: 'other_sales' };
+const CHAT_PART_METRIC = { ai: 'ai_sales', team: 'team_sales', leads: 'lead_sales' } as const;
+
+/**
+ * «Tu dinero del mes» en filas (0.29.0, R2): primero los chats (con la IA y el equipo debajo), después las
+ * automatizaciones, las campañas y lo demás; solo las partes que vendieron algo, en ese orden fijo (el dueño las ubica
+ * siempre en el mismo lugar). Sin partes (un servidor de antes) no hay filas.
+ */
+export function moneyPartRows(parts: MoneyParts | undefined): MoneyPartRow[] {
+    if (!parts) {
+        return [];
+    }
+    const keys: MoneyPartKey[] = ['chats', 'flows', 'campaigns', 'other'];
+    const sold = keys.filter((key) => parts[key].orders > 0 || Number(parts[key].revenue) > 0);
+    const top = Math.max(1, ...sold.map((key) => Number(parts[key].revenue) || 0));
+    return sold.map((key) => ({
+        key,
+        metric: PART_METRIC[key],
+        revenue: parts[key].revenue,
+        orders: parts[key].orders,
+        bar: Math.max(4, Math.round(((Number(parts[key].revenue) || 0) / top) * 100)),
+        sub:
+            key === 'chats'
+                ? (['ai', 'team', 'leads'] as const)
+                      .filter((k) => parts.chats[k].orders > 0 || Number(parts.chats[k].revenue) > 0)
+                      .map((k) => ({ key: k, metric: CHAT_PART_METRIC[k], revenue: parts.chats[k].revenue, orders: parts.chats[k].orders }))
+                : [],
+    }));
 }

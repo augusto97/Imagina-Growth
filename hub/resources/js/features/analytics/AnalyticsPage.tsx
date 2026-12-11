@@ -171,7 +171,7 @@ export function AnalyticsPage() {
     const audience = resultsAudience(workspace);
     const visible = visibleDashboards(audience);
     const allowed = slug !== null && visible.includes(slug);
-    const { params, update, query, search } = useAnalyticsParams(workspace.timezone);
+    const { params, update, query, search } = useAnalyticsParams(workspace.timezone, workspace.id);
     const result = useDashboard(workspace.id, slug ?? 'overview', query, canView && allowed);
     const catalog = useMetricCatalog(workspace.id);
     const canViewSites = useCan('viewSites');

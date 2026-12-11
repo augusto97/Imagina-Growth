@@ -26,8 +26,20 @@ export interface HomeMoney {
     /** Contra el mes anterior; null si el anterior fue 0. */
     change_pct: number | null;
     breakdown: MoneyBreakdownRow[];
+    /**
+     * «Tu dinero del mes» en sus partes (0.29.0, R2; `MoneyGenerated::parts`): la suma es `total`. `chats` es la misma
+     * cifra de `conversations.sales` (IA, equipo y clientes ganados por un chat).
+     */
+    parts: MoneyParts;
     /** En cero o bajo: el Inicio muestra el potencial. */
     low: boolean;
+}
+
+export interface MoneyParts {
+    chats: SalesPart & { ai: SalesPart; team: SalesPart; leads: SalesPart };
+    flows: SalesPart;
+    campaigns: SalesPart;
+    other: SalesPart;
 }
 
 export interface HomePotential extends StrategyPotential {
@@ -185,7 +197,19 @@ export interface HomeCan {
 }
 
 /** Las cifras del Inicio que se abren (GET home/detail, App\Domain\Home\Queries\HomeDetail). */
-export type DetailMetric = 'waiting' | 'chats' | 'attended' | 'resolved_alone' | 'conversation_sales' | 'ai_sales' | 'team_sales' | 'lead_sales' | 'generated';
+export type DetailMetric =
+    | 'waiting'
+    | 'chats'
+    | 'attended'
+    | 'resolved_alone'
+    | 'conversation_sales'
+    | 'ai_sales'
+    | 'team_sales'
+    | 'lead_sales'
+    | 'generated'
+    | 'flow_sales'
+    | 'campaign_sales'
+    | 'other_sales';
 export type DetailPeriod = 'month' | 'today' | 'away';
 
 export interface DetailChatRow {

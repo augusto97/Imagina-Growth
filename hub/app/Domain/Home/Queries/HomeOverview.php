@@ -22,6 +22,7 @@ use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Strategies\Support\StrategyPotential;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -29,7 +30,8 @@ use Throwable;
 /**
  * El Inicio, el tablero del dueño (docs/diseno/rediseno-v2.md §5), en una sola llamada:
  *
- * 1. `money`: el dinero generado del mes y del anterior (MoneyGenerated) con el desglose por estrategia.
+ * 1. `money`: el dinero generado del mes y del anterior (MoneyGenerated) con el desglose por estrategia y, desde la 0.29.0,
+ *    en sus partes (`parts`: los chats con la IA, el equipo y los leads, automatizaciones, campañas y lo demás).
  * 2. `potential`: con el dinero en cero o bajo, el potencial más grande de una estrategia sin prender.
  * 3. `today`: hasta 5 acciones priorizadas (configuración pendiente, estrategias con problemas, conversaciones sin
  *    responder, contactos por atender, recomendaciones y la estrategia que más podría generar).
@@ -127,6 +129,7 @@ final class HomeOverview
         [$prevFrom, $prevTo] = MoneyGenerated::sameStretchLastMonth($workspace);
         $month = MetricQueryRunner::remember($workspace, 'home:money:'.$from->toDateString(), fn () => $this->money->forWorkspace($workspace, $from, $to));
         $previous = MetricQueryRunner::remember($workspace, 'home:money:'.MoneyGenerated::stretchKey($prevFrom, $prevTo), fn () => $this->money->forWorkspace($workspace, $prevFrom, $prevTo));
+        $parts = MetricQueryRunner::remember($workspace, 'home:money-parts:'.$from->toDateString(), fn () => $this->money->parts($workspace, $from, $to));
         $total = (float) $month['total'];
         $prev = (float) $previous['total'];
         $breakdown = [];
@@ -146,7 +149,32 @@ final class HomeOverview
             'previous' => ['total' => $previous['total'], 'orders' => $previous['orders'], 'share_pct' => $previous['share_pct'], 'from' => $previous['from'], 'to' => $previous['to']],
             'change_pct' => $prev > 0 ? round(($total - $prev) / $prev * 100, 1) : null,
             'breakdown' => $breakdown,
+            'parts' => self::moneyParts($parts['parts']),
             'low' => $total <= 0 || $month['share_pct'] < self::LOW_SHARE_PCT,
+        ];
+    }
+
+    /**
+     * «Tu dinero del mes» (0.29.0, R2) en sus partes, con `MoneyGenerated::parts` (la suma es `total`): primero lo de los
+     * chats (`chats`, la cifra de `fromConversations`, con la IA, el equipo y los clientes ganados por un chat), después
+     * las automatizaciones, las campañas y lo demás.
+     *
+     * @param  array<string, array{revenue: string, orders: int}>  $parts
+     * @return array{chats: array{revenue: string, orders: int, ai: array{revenue: string, orders: int}, team: array{revenue: string, orders: int}, leads: array{revenue: string, orders: int}},
+     *     flows: array{revenue: string, orders: int}, campaigns: array{revenue: string, orders: int}, other: array{revenue: string, orders: int}}
+     */
+    private static function moneyParts(array $parts): array
+    {
+        $chats = ['revenue' => '0.00', 'orders' => 0];
+        foreach (['ai', 'team', 'leads'] as $key) {
+            $chats = ['revenue' => Decimal::add($chats['revenue'], $parts[$key]['revenue']), 'orders' => $chats['orders'] + $parts[$key]['orders']];
+        }
+
+        return [
+            'chats' => $chats + ['ai' => $parts['ai'], 'team' => $parts['team'], 'leads' => $parts['leads']],
+            'flows' => $parts['flows'],
+            'campaigns' => $parts['campaigns'],
+            'other' => $parts['other'],
         ];
     }
 

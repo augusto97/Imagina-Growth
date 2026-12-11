@@ -33,8 +33,9 @@ import type { DetailMetric, DetailPeriod, Home, HomeConversations } from './type
  * La primera vez que una persona entra a un espacio de trabajo la lleva a la bienvenida.
  *
  * Desde la 0.15.0 «Enfoque» (docs/diseno/enfoque-v3.md §4) va primero lo que frena ventas, «Mientras no estabas» y tus
- * conversaciones (o conectar WhatsApp); después «Tu agente necesita», las ventas desde conversaciones, el dinero que
- * generó la plataforma, «Para hoy» y tus estrategias. Cada cifra abre sus chats o sus ventas en una hoja lateral.
+ * conversaciones (o conectar WhatsApp); después «Tu agente necesita», «Tu dinero del mes» (0.29.0, R2: el dinero
+ * generado en sus partes, con los chats primero), «Tus chats este mes», «Para hoy» y tus estrategias. Cada cifra abre
+ * sus chats o sus ventas en una hoja lateral.
  */
 
 /** El Inicio mientras llegan sus datos: cada bloque en su lugar y con su alto, para que nada salte. */
@@ -83,14 +84,14 @@ function Blocks({ data, base }: { data: Home; base: string }) {
                         <ConversationsHero home={data as Home & { conversations: HomeConversations }} base={base} />
                     </div>
                 ) : null}
+                <div className="igr:max-lg:order-3">
+                    <MoneyHero home={data} base={base} />
+                </div>
                 {live ? (
-                    <div className="igr:max-lg:order-3">
+                    <div className="igr:max-lg:order-4">
                         <ConversationSales conversations={conv} currency={data.workspace.currency} services={data.business_type === 'services'} />
                     </div>
                 ) : null}
-                <div className="igr:max-lg:order-4">
-                    <MoneyHero home={data} base={base} />
-                </div>
                 <div className="igr:max-lg:order-6">
                     <HomeStrategies home={data} base={base} />
                 </div>

@@ -56,6 +56,9 @@ final class MoneyGenerated
 {
     public const MODULES = ['affiliates', 'referrals', 'flows', 'campaigns', 'ai_agent', 'inbox', 'widgets', 'recovered_carts', 'messages', 'leads', 'bookings', 'quotes'];
 
+    /** Las partes de «Tu dinero del mes» (`parts()`, 0.29.0): los chats (IA, equipo y leads), automatizaciones, campañas y lo demás. */
+    public const PARTS = ['ai', 'team', 'leads', 'flows', 'campaigns', 'other'];
+
     /** Canales del dinero generado (`byChannel`), en el orden en que se muestran. */
     public const CHANNELS = ['whatsapp', 'email', 'sms', 'social', 'chats', 'web', 'referrals', 'ads', 'other'];
 
@@ -268,6 +271,47 @@ final class MoneyGenerated
     }
 
     /**
+     * El dinero generado del periodo en las partes que el dueño reconoce (0.29.0, R2, «Tu dinero del mes» del Inicio):
+     * lo que cerró la IA, el equipo y los clientes ganados por un chat (`ai`, `team`, `leads`: la cifra de
+     * `fromConversations`), las automatizaciones (`flows`), las campañas (`campaigns`) y lo demás (`other`: referidos,
+     * afiliados, captación en el sitio, carritos restaurados, mensajes sueltos, formularios, citas y cotizaciones). Cada
+     * venta una sola vez con la regla de `sales()`: la suma de las partes es el total de `forWorkspace`.
+     *
+     * @return array{total: string, orders: int, parts: array<string, array{revenue: string, orders: int}>}
+     */
+    public function parts(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $parts = array_fill_keys(self::PARTS, ['revenue' => '0.00', 'orders' => 0]);
+        $total = '0.00';
+        $count = 0;
+        foreach ($this->sales($workspace, $from, $to) as $sale) {
+            $part = self::partOf($sale['module'], $sale['conversation']);
+            if ($part === null) {
+                continue;
+            }
+            $parts[$part] = ['revenue' => Decimal::add($parts[$part]['revenue'], $sale['amount']), 'orders' => $parts[$part]['orders'] + 1];
+            $total = Decimal::add($total, $sale['amount']);
+            $count++;
+        }
+
+        return ['total' => $total, 'orders' => $count, 'parts' => $parts];
+    }
+
+    /** La parte de `parts()` de una venta: la del chat si salió de uno, si no la de su módulo (null si ninguno la explica). */
+    public static function partOf(?string $module, ?string $conversation): ?string
+    {
+        if ($module === null || ! in_array($module, self::MODULES, true)) {
+            return null;
+        }
+
+        return $conversation ?? match ($module) {
+            'flows' => 'flows',
+            'campaigns' => 'campaigns',
+            default => 'other',
+        };
+    }
+
+    /**
      * Lo que vendió la IA en el periodo, todos los agentes o uno (`$agent`: su clave o `main`), con la regla de
      * `fromConversations`: la misma cifra del Inicio, del estudio y de la bandeja (0.26.1, E10).
      *
@@ -282,8 +326,8 @@ final class MoneyGenerated
 
     /**
      * Las ventas que forman una cifra del Inicio (0.15.0, «abrir cada número»): las de conversaciones (`conversations`,
-     * o solo las de la IA `ai` o del equipo `team`) o todo el dinero generado (`generated`), de la más reciente a la más
-     * vieja, hasta `limit`. Cada una dice qué la explica (`by`: ai | team | leads, o el módulo) y de quién es.
+     * o solo las de la IA `ai` o del equipo `team`), todo el dinero generado (`generated`) o una parte de `parts()`
+     * (`flows`, `campaigns`, `other`; 0.29.0), de la más reciente a la más vieja, hasta `limit`. Cada una dice qué la explica (`by`: ai | team | leads, o el módulo) y de quién es.
      *
      * `message` es el ID interno del mensaje que se atribuyó el pedido (las métricas de la bandeja lo reparten por persona).
      *
@@ -296,6 +340,7 @@ final class MoneyGenerated
             $by = match ($scope) {
                 'generated' => $sale['module'],
                 'conversations' => $sale['conversation'],
+                'flows', 'campaigns', 'other' => self::partOf($sale['module'], $sale['conversation']) === $scope ? $sale['module'] : null,
                 default => $sale['conversation'] === $scope ? $scope : null,
             };
             if ($by === null) {

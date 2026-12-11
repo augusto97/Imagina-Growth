@@ -45,7 +45,7 @@ export function ResultsSummaryPage() {
     const section = SECTIONS.find((s) => s.key === 'results');
     // Sin la web conectada (o fuera del plan), toda la sección espera lo mismo: se explica en lugar de mostrar ceros.
     const lock = section ? sectionLock(section, navContext(workspace)) : null;
-    const { params, update, search } = useAnalyticsParams(workspace.timezone);
+    const { params, update, search } = useAnalyticsParams(workspace.timezone, workspace.id);
     const summary = useSummary(workspace.id, `from=${params.from}&to=${params.to}&compare=${params.compare}`, canView && lock === null);
     const services = useServicesResults(workspace.id, { from: params.from, to: params.to }, canView && lock === null && audience.services);
     const base = `/w/${workspace.id}`;
