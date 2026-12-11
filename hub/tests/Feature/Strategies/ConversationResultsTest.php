@@ -81,6 +81,8 @@ it('da lo vendido por los chats del periodo, partido en IA y equipo, con el embu
     $teamLink = crMessage($this, $beto, 'out');
     crMessage($this, $caro, 'out', ['source_type' => 'business_app', 'status' => 'received']);
     crMessage($this, $dani, 'out', ['status' => 'failed']);
+    // La respuesta automática (bienvenida o ausencia, C10) tampoco: el chat sigue esperando a una persona.
+    crMessage($this, $dani, 'out', ['idempotency_key' => 'auto:'.$dani.':msg']);
 
     // Con enlace o carrito: Beto (enlace rastreado del equipo) y Ana (carrito de la IA).
     DB::table('tracked_links')->insert(['code' => Str::random(8), 'workspace_id' => $this->ws->id, 'message_id' => $teamLink,

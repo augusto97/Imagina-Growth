@@ -6,6 +6,7 @@ namespace App\Analytics\Dashboards;
 
 use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Queries\ConversationQuality;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
@@ -84,7 +85,9 @@ final class ConversationResults
         $messages = fn (string $direction): Builder => DB::table('messages')->where('workspace_id', $workspaceId)->where('direction', $direction)
             ->whereNotNull('conversation_id')->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc());
         $chats = $messages('in')->whereNotIn('source_type', BusinessAppMessages::SOURCES)->select('conversation_id');
-        $sent = fn (): Builder => $messages('out')->whereIn('source_type', ['inbox', BusinessAppMessages::ECHO])->whereNotIn('status', ['failed', 'denied', 'skipped']);
+        // La bienvenida y la ausencia que salen solas (`AutoReply`) no son una respuesta: el chat sigue esperando.
+        $sent = fn (): Builder => $messages('out')->whereIn('source_type', ['inbox', BusinessAppMessages::ECHO])->whereNotIn('status', ['failed', 'denied', 'skipped'])
+            ->where(fn (Builder $q) => $q->whereNull('idempotency_key')->orWhere('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%'));
         $linked = $sent()->where('source_type', 'inbox')
             ->whereExists(fn (Builder $q) => $q->selectRaw('1')->from('tracked_links as l')->where('l.workspace_id', $workspaceId)->whereColumn('l.message_id', 'messages.id'))
             ->select('conversation_id')
