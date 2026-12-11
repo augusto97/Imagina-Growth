@@ -264,6 +264,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'agent_transferred':
         case 'agent_changed':
             return agentEventLine(e);
+        // Comentarios al chat (0.32.0, C12): la palabra que comentó y la red; el mensaje privado va como burbuja.
+        case 'comment_reply':
+            return e.data.keyword ? { key: 'inbox.timeline.commentReply', values: { keyword: e.data.keyword, network: e.data.network === 'instagram' ? 'Instagram' : 'Facebook' } } : null;
         default:
             return null;
     }

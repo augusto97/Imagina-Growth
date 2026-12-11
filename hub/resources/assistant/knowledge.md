@@ -41,6 +41,9 @@ cuánto dinero generó.
    - Correo con tu dominio [connections_email] (se verifica con registros DNS) o tu propio servidor SMTP.
    - SMS con tu cuenta de Twilio [connections_sms].
    - Messenger [connections_messenger] e Instagram [connections_instagram] para atenderlos en la bandeja.
+     En el menú de la página o de la cuenta, «Comentarios al chat»: quien comenta una palabra clave (por ejemplo
+     «PRECIO») en una publicación recibe tu mensaje por privado y el chat entra a la bandeja con el agente. Hasta 5
+     reglas, una respuesta por comentario y una por persona y publicación al día; solo comentarios de los últimos 7 días.
 4. Prende las estrategias recomendadas [strategies]: cada una arma por ti las automatizaciones, formularios o
    programas que necesita y dice qué le falta. Se pausan cuando quieras.
 5. Si haces anuncios, conecta Meta [connections_meta], Google [connections_google] o TikTok [connections_tiktok]

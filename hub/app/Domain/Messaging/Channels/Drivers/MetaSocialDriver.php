@@ -151,6 +151,38 @@ abstract class MetaSocialDriver implements ChannelDriver
         return $this->error($response);
     }
 
+    /**
+     * La respuesta privada a un comentario (0.32.0, C12): `recipient {comment_id}` por la Send API de la página, sin
+     * ventana abierta. Meta deja una por comentario y hasta 7 días después, y devuelve en `recipient_id` el PSID o IGSID de
+     * quien comentó **[verificar]** con la app real; sin él, quien llama usa el ID del comentario.
+     *
+     * @return array{result: SendResult, recipient: string|null}
+     */
+    public function privateReply(ChannelAccount $account, string $commentId, string $text): array
+    {
+        $pageId = $account->credential('page_id');
+        $token = $account->credential('page_access_token');
+        if ($pageId === null || $token === null) {
+            return ['result' => SendResult::failed(__('Falta la página o el token en la cuenta.'), 'not_configured'), 'recipient' => null];
+        }
+        $text = mb_substr(trim($text), 0, $this->maxTextLength());
+        try {
+            $response = Http::withToken($token)->timeout(20)->acceptJson()->post($this->url($pageId.'/messages'), [
+                'recipient' => ['comment_id' => $commentId], 'message' => ['text' => $text],
+            ]);
+        } catch (ConnectionException $e) {
+            return ['result' => SendResult::failed(__('Sin conexión con Meta: :msg', ['msg' => $e->getMessage()]), 'connection', true), 'recipient' => null];
+        }
+        if ($response->successful() && is_string($response->json('message_id'))) {
+            $recipient = $response->json('recipient_id');
+
+            return ['result' => SendResult::sent((string) $response->json('message_id')),
+                'recipient' => is_scalar($recipient) && preg_match('/^\d{1,40}$/', (string) $recipient) === 1 ? (string) $recipient : null];
+        }
+
+        return ['result' => $this->error($response), 'recipient' => null];
+    }
+
     public function handleWebhook(Request $request, ?ChannelAccount $account): WebhookBatch
     {
         $batch = new WebhookBatch;
@@ -323,13 +355,18 @@ abstract class MetaSocialDriver implements ChannelDriver
     /** Las reacciones que Meta manda por nombre cuando no trae el emoji. */
     private const REACTIONS = ['like' => '👍', 'love' => '❤️', 'smile' => '😆', 'wow' => '😮', 'sad' => '😢', 'angry' => '😠', 'dislike' => '👎'];
 
-    /** Suscribe la app a los eventos de mensajes de la página [verificar] campos con la app real. */
-    public function subscribePage(string $pageId, string $token): ?string
+    /**
+     * Suscribe la app a los eventos de mensajes de la página [verificar] campos con la app real. `$extra`: campos que
+     * pide otra función, como `feed` para los comentarios de Facebook (0.32.0, C12, `CommentRepliesController`).
+     *
+     * @param  list<string>  $extra
+     */
+    public function subscribePage(string $pageId, string $token, array $extra = []): ?string
     {
         // La suscripción reemplaza la lista de campos: se conservan los que la app ya tenía en la página (p. ej. `leadgen`
         // de Meta Lead Ads, app/Domain/Capture/LeadAds).
         $fields = array_values(array_unique(array_merge($this->subscribedFields($pageId, $token),
-            ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals', 'message_reactions'])));
+            ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals', 'message_reactions'], $extra)));
         try {
             $response = Http::withToken($token)->timeout(15)->acceptJson()->post($this->url($pageId.'/subscribed_apps'), [
                 'subscribed_fields' => implode(',', $fields),

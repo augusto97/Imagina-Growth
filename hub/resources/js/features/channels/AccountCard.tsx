@@ -19,6 +19,8 @@ const ICONS = { email: Mail, whatsapp: MessageCircle, sms: Phone, messenger: Mes
 
 // Perfil de WhatsApp Business y preguntas sugeridas (0.32.0, C11): se descarga al abrirse.
 const WhatsAppProfileDialog = lazy(() => import('./dialogs/WhatsAppProfileDialog'));
+// Comentarios de Instagram y Facebook al chat (0.32.0, C12): también se descarga al abrirse.
+const CommentRepliesDialog = lazy(() => import('./dialogs/CommentRepliesDialog'));
 
 export function AccountCard({ account, onTest, onDns }: { account: ChannelAccount; onTest: () => void; onDns: () => void }) {
     const { t } = useTranslation();
@@ -36,6 +38,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const disconnect = useDisconnectChannel(workspace.id);
     const [confirm, setConfirm] = useState(false);
     const [profile, setProfile] = useState(false);
+    const [comments, setComments] = useState(false);
     const Icon = ICONS[account.channel];
     const fail = (error: unknown) => toast.error(t('channels.toast.updated'), isApiError(error) ? error.message : undefined);
     const warmup = account.warmup;
@@ -104,6 +107,9 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                                 </DropdownMenuItem>
                             )}
                             {account.provider === 'meta_cloud' && canManage && <DropdownMenuItem onSelect={() => setProfile(true)}>{t('channels.actions.profile')}</DropdownMenuItem>}
+                            {(account.provider === 'meta_messenger' || account.provider === 'meta_instagram') && canManage && (
+                                <DropdownMenuItem onSelect={() => setComments(true)}>{t('channels.actions.comments')}</DropdownMenuItem>
+                            )}
                             {canManage && account.status === 'active' && !account.is_default && !UNOFFICIAL_PROVIDERS.includes(account.provider) && (
                                 <DropdownMenuItem onSelect={() => update.mutate({ id: account.id, is_default: true }, { onSuccess: () => toast.success(t('channels.toast.updated')), onError: fail })}>
                                     {t('channels.actions.makeDefault')}
@@ -162,6 +168,11 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
             {profile ? (
                 <Suspense fallback={null}>
                     <WhatsAppProfileDialog account={account} onClose={() => setProfile(false)} />
+                </Suspense>
+            ) : null}
+            {comments ? (
+                <Suspense fallback={null}>
+                    <CommentRepliesDialog account={account} onClose={() => setComments(false)} />
                 </Suspense>
             ) : null}
 

@@ -220,9 +220,10 @@ final class InboundHandler
 
     /**
      * Contacto de Messenger o Instagram por su PSID/IGSID en la página (M11). Si es
-     * nuevo, se crea como lead y su nombre se pide después a la API de perfil.
+     * nuevo, se crea como lead y su nombre se pide después a la API de perfil. También lo usa `ReplyToComment` (0.32.0,
+     * C12) con quien comentó; va dentro del contexto del espacio de trabajo.
      */
-    private function socialContact(Workspace $workspace, ChannelAccount $account, string $senderId): ?Contact
+    public function socialContact(Workspace $workspace, ChannelAccount $account, string $senderId): ?Contact
     {
         $type = SocialIdentity::type($account->channel);
         if ($type === null || $senderId === '' || $account->external_id === null || strlen($senderId) > 64) {

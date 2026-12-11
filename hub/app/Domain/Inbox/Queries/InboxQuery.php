@@ -30,6 +30,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
+use App\Domain\Messaging\Comments\ReplyToComment;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -363,6 +364,8 @@ final class InboxQuery
                 'status' => $m->status,
                 'author' => match (true) {
                     $fromPhone => ['kind' => 'phone', 'name' => __('Desde la app de WhatsApp')],
+                    // Comentarios al chat (0.32.0, C12): el mensaje privado automático a quien comentó una palabra.
+                    $author === null && $m->source_type === ReplyToComment::SOURCE => ['kind' => 'user', 'name' => __('Respuesta automática a un comentario')],
                     $author === null => null,
                     $author === 'ai' => ['kind' => 'ai', 'name' => __('Asistente IA')],
                     default => ['kind' => 'user', 'name' => $names[$author] ?? __('Equipo')],
@@ -590,9 +593,10 @@ final class InboxQuery
     private function events(Conversation $c, ?CarbonInterface $from = null, ?CarbonInterface $to = null): array
     {
         // Ordenar el chat (0.24.0): las etiquetas y los datos del contacto solo cuando los puso la IA (lo de una persona
-        // ya se ve en su lugar). La calificación del chat de la web (0.26.0, chat-web.md §7.4) va con su puntaje.
+        // ya se ve en su lugar). La calificación del chat de la web (0.26.0, chat-web.md §7.4) va con su puntaje y el
+        // comentario que abrió el chat (0.32.0, C12), con la palabra y la red.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating'])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'comment_reply'])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -641,6 +645,9 @@ final class InboxQuery
                     'labels' => $e->kind === 'label' && ($data['added'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['added'])) : null,
                     'fields' => $e->kind === 'contact_field' && ($data['labels'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['labels'])) : null,
                     'score' => $e->kind === 'visitor_rating' && is_int($data['score'] ?? null) ? $data['score'] : null,
+                    // 0.32.0, C12: la palabra que comentó y dónde (`facebook` | `instagram`).
+                    'keyword' => $e->kind === 'comment_reply' && is_string($data['keyword'] ?? null) ? $data['keyword'] : null,
+                    'network' => $e->kind === 'comment_reply' && is_string($data['network'] ?? null) ? $data['network'] : null,
                 ], fn ($v) => $v !== null),
             ];
         })->all());
