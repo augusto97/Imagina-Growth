@@ -16,6 +16,8 @@ return [
             'inbox' => 'Conversaciones',
             'ai_agent' => 'Agente de ventas con IA',
             'recovered_carts' => 'Carritos recuperados',
+            'recommendations' => 'Recomendaciones en tu web',
+            'banners' => 'Banners en tu web',
             'leads' => 'Contactos ganados',
             'bookings' => 'Citas agendadas',
             'quotes' => 'Cotizador',

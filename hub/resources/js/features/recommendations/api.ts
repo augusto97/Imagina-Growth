@@ -174,6 +174,44 @@ export interface BannerInput {
     site_id?: string | null;
 }
 
+/** Lo que vendieron las recomendaciones y los banners (0.30.0, W5): vistas reales, clics, agregados y ventas atribuidas. */
+export const STATS_RANGES = [7, 30, 90] as const;
+export type StatsRange = (typeof STATS_RANGES)[number];
+
+export interface OnsiteStatsRow {
+    views: number;
+    clicks: number;
+    added: number;
+    orders: number;
+    revenue: string;
+    /** Clics ÷ vistas en %, o null sin vistas. */
+    ctr: number | null;
+}
+
+export interface OnsiteStatsBase {
+    currency: string;
+    days: StatsRange;
+    /** Días de la ventana de atribución por clic (la misma de los mensajes). */
+    window_days: number;
+    totals: OnsiteStatsRow;
+    daily: { date: string; views: number; clicks: number; orders: number; revenue: string }[];
+    /** Sitios con un plugin anterior al que mide (no envían vistas ni clics). */
+    plugin: { version: string; old_sites: { id: string; name: string; plugin_version: string | null }[] };
+}
+
+export interface RecoStats extends OnsiteStatsBase {
+    kinds: (OnsiteStatsRow & { kind: RecoKind })[];
+}
+
+export interface BannerStats extends OnsiteStatsBase {
+    banners: (OnsiteStatsRow & { id: string; name: string; placement: Banner['placement']; status: Banner['status'] })[];
+}
+
+/** ¿Hay algo que mostrar en la gráfica y la tabla? */
+export function hasActivity(t: OnsiteStatsRow): boolean {
+    return t.views + t.clicks + t.added + t.orders > 0;
+}
+
 const base = (ws: string) => `${wsPath(ws)}/onsite-commerce`;
 
 function qs(params: Record<string, string | number | null | undefined>): string {
@@ -195,7 +233,27 @@ export const recoKeys = {
     watchSummary: (ws: string, days: number) => ['ws', ws, 'onsite-commerce', 'watches', 'summary', days] as const,
     watches: (ws: string, f: WatchFilters) => ['ws', ws, 'onsite-commerce', 'watches', 'list', f] as const,
     banners: (ws: string) => ['ws', ws, 'onsite-commerce', 'banners'] as const,
+    recoStats: (ws: string, days: number) => ['ws', ws, 'onsite-commerce', 'stats', 'recommendations', days] as const,
+    bannerStats: (ws: string, days: number) => ['ws', ws, 'onsite-commerce', 'stats', 'banners', days] as const,
 };
+
+export function useRecoStats(ws: string, days: StatsRange, enabled = true) {
+    return useQuery({
+        queryKey: recoKeys.recoStats(ws, days),
+        queryFn: ({ signal }) => api.get<RecoStats>(`${base(ws)}/recommendations/stats${qs({ days })}`, signal),
+        enabled,
+        placeholderData: keepPreviousData,
+    });
+}
+
+export function useBannerStats(ws: string, days: StatsRange, enabled = true) {
+    return useQuery({
+        queryKey: recoKeys.bannerStats(ws, days),
+        queryFn: ({ signal }) => api.get<BannerStats>(`${base(ws)}/banners/stats${qs({ days })}`, signal),
+        enabled,
+        placeholderData: keepPreviousData,
+    });
+}
 
 export function useRecoOverview(ws: string, site: string | null) {
     return useQuery({ queryKey: recoKeys.overview(ws, site), queryFn: ({ signal }) => api.get<RecoOverview>(`${base(ws)}/recommendations${qs({ site_id: site })}`, signal) });

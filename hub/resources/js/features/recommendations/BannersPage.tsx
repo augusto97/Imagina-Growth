@@ -26,6 +26,7 @@ import {
     useSaveBanner,
     usesPrivateVariables,
 } from './api';
+import { OnsiteResults } from './OnsiteResults';
 
 const AUDIENCES: BannerAudience[] = ['points', 'pending_cart', 'at_risk', 'segment'];
 const STYLES: BannerStyle[] = ['brand', 'info', 'success', 'warning'];
@@ -87,6 +88,7 @@ export function BannersPage() {
                 />
             ) : (
                 <div className="igr:grid igr:gap-3">
+                    <OnsiteResults scope="banners" />
                     {banners.data.data.map((b) => (
                         <Card key={b.id}>
                             <CardContent className="igr:flex igr:flex-col igr:gap-3 igr:py-4 igr:md:flex-row igr:md:items-center">

@@ -27,6 +27,7 @@ import {
     useSaveRecoSettings,
 } from './api';
 import { ProductCard } from './ProductCard';
+import { OnsiteResults } from './OnsiteResults';
 import { ProductPicker } from './ProductPicker';
 
 /** Recomendaciones (M16): bloques, vista previa con datos reales y reglas de «comprados juntos». */
@@ -65,6 +66,7 @@ export function RecommendationsPage() {
             ) : (
                 <div className="igr:space-y-5">
                     <StatusStrip overview={overview.data} />
+                    <OnsiteResults scope="recommendations" />
                     <BlocksGrid overview={overview.data} />
                     <PreviewCard overview={overview.data} />
                     <RulesCard overview={overview.data} />

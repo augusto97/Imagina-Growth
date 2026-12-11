@@ -263,6 +263,7 @@ La base es la migración `2026_11_21_000100_create_phase3_tables`; cada módulo 
 - `onsite_widgets`: `name`, `priority`, `coupon_config` (el regalo del widget, o los premios de la ruleta con sus probabilidades, que nunca llegan al navegador), `starts_at`/`ends_at` y `created_by`. `site_id` es opcional: sin sitio, el widget aplica a todos los del espacio de trabajo.
 - `widget_captures` (nueva): quién dejó sus datos en qué widget y variante, con el cupón y las respuestas del quiz. Sirve para las estadísticas, el «un cupón por persona» y la atribución de captación (hub/CLAUDE.md §9, paso 4). `was_known` separa a quien ya era contacto. `updated_at` (`2026_11_21_100100`) es el último paso o reenvío; `captured_at` queda como la primera captura.
 - `orders.attributed_widget_id` y `attributed_widget_variant` (`2026_11_21_100100`): el widget y la variante del paso 4 de la atribución; los leen las estadísticas del widget.
+- `orders.attributed_reco_kind` (string 32) y `attributed_banner_id` (char 26, índice `orders_attributed_banner` con `workspace_id`) (`2026_12_24_330100`, 0.30.0): el tipo de recomendación y el banner de la tienda que la persona tocó antes de comprar (paso 5 de la atribución, hub/CLAUDE.md §9); `MoneyGenerated` los cuenta al final del orden.
 
 **Fidelización (M13)**
 - `loyalty_programs`: uno por espacio de trabajo, con `wallet_rules` (cashback y vencimiento del saldo).

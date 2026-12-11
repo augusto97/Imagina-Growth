@@ -18,7 +18,11 @@ use Illuminate\Support\Facades\DB;
  * **una sola vez**, en el primer módulo que lo explica según este orden:
  *
  *   afiliados → referidos → flujos → campañas → agente de IA → bandeja →
- *   captación en el sitio → carritos recuperados → otros mensajes
+ *   captación en el sitio → carritos recuperados → otros mensajes →
+ *   recomendaciones de la tienda → banners
+ *
+ * Las recomendaciones y los banners (0.30.0, W5) van al final: un clic en ellos solo cuenta si nada anterior explica el
+ * pedido (`orders.attributed_reco_kind` y `attributed_banner_id`, OnsiteCommerceAttributor).
  *
  * Fuentes: `orders.attributed_*` (atribución, hub/CLAUDE.md §9), los carritos que
  * armó el agente (`ai_agent_turns.cart_id`), los mensajes de la bandeja
@@ -54,7 +58,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class MoneyGenerated
 {
-    public const MODULES = ['affiliates', 'referrals', 'flows', 'campaigns', 'ai_agent', 'inbox', 'widgets', 'recovered_carts', 'messages', 'leads', 'bookings', 'quotes'];
+    public const MODULES = ['affiliates', 'referrals', 'flows', 'campaigns', 'ai_agent', 'inbox', 'widgets', 'recovered_carts', 'messages', 'recommendations', 'banners',
+        'leads', 'bookings', 'quotes'];
 
     /** Canales del dinero generado (`byChannel`), en el orden en que se muestran. */
     public const CHANNELS = ['whatsapp', 'email', 'sms', 'social', 'chats', 'web', 'referrals', 'ads', 'other'];
@@ -123,17 +128,19 @@ final class MoneyGenerated
     }
 
     /**
-     * El mismo dinero generado, con la fuente de cada venta: por módulo y, dentro de flujos, campañas y captación en
-     * el sitio, por flujo, campaña o widget. Con la misma regla de una sola vez por pedido, así la suma de las fuentes
-     * es el total de `forWorkspace`. Lo usan las estrategias y el Inicio para el desglose por estrategia.
+     * El mismo dinero generado, con la fuente de cada venta: por módulo y, dentro de flujos, campañas, captación en
+     * el sitio, recomendaciones y banners, por flujo, campaña, widget, tipo de recomendación o banner. Con la misma regla
+     * de una sola vez por pedido, así la suma de las fuentes es el total de `forWorkspace`. Lo usan las estrategias y el
+     * Inicio para el desglose por estrategia.
      *
      * @return array{total: string, orders: int, modules: array<string, array{revenue: string, orders: int}>,
      *     flows: array<string, array{revenue: string, orders: int}>, campaigns: array<string, array{revenue: string, orders: int}>,
-     *     widgets: array<string, array{revenue: string, orders: int}>}
+     *     widgets: array<string, array{revenue: string, orders: int}>, recommendations: array<string, array{revenue: string, orders: int}>,
+     *     banners: array<string, array{revenue: string, orders: int}>}
      */
     public function bySource(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $out = ['total' => '0.00', 'orders' => 0, 'modules' => [], 'flows' => [], 'campaigns' => [], 'widgets' => []];
+        $out = ['total' => '0.00', 'orders' => 0, 'modules' => [], 'flows' => [], 'campaigns' => [], 'widgets' => [], 'recommendations' => [], 'banners' => []];
         foreach ($this->sales($workspace, $from, $to) as $sale) {
             $module = $sale['module'];
             if ($module === null) {
@@ -143,10 +150,40 @@ final class MoneyGenerated
             $out['orders']++;
             $out['modules'][$module] = self::plus($out['modules'][$module] ?? null, $sale['amount']);
             $bucket = match ($module) {
-                'flows' => 'flows', 'campaigns' => 'campaigns', 'widgets' => 'widgets', default => null,
+                'flows' => 'flows', 'campaigns' => 'campaigns', 'widgets' => 'widgets', 'recommendations' => 'recommendations', 'banners' => 'banners', default => null,
             };
             if ($bucket !== null && $sale['source'] !== null) {
                 $out[$bucket][$sale['source']] = self::plus($out[$bucket][$sale['source']] ?? null, $sale['amount']);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Las ventas de las recomendaciones y los banners de la tienda (0.30.0, W5) por tipo, por banner y por día en la zona
+     * del espacio de trabajo, con la regla de `sales()`: cada pedido una sola vez y solo si ningún módulo anterior lo
+     * explica (la suma por tipo es la del módulo `recommendations` de `forWorkspace`, y la de banners la de `banners`).
+     * La usa la pantalla de resultados de las recomendaciones y los banners (OnsiteCommerceStats).
+     *
+     * @return array{recommendations: array<string, array{revenue: string, orders: int}>, banners: array<string, array{revenue: string, orders: int}>,
+     *     days: array<string, array{recommendations: array{revenue: string, orders: int}, banners: array{revenue: string, orders: int}}>}
+     */
+    public function onsiteCommerce(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $tz = (string) ($workspace->timezone ?: 'America/Bogota');
+        $out = ['recommendations' => [], 'banners' => [], 'days' => []];
+        foreach ($this->sales($workspace, $from, $to) as $sale) {
+            $module = $sale['module'];
+            if (($module !== 'recommendations' && $module !== 'banners') || $sale['source'] === null) {
+                continue;
+            }
+            $out[$module][$sale['source']] = self::plus($out[$module][$sale['source']] ?? null, $sale['amount']);
+            $day = $sale['at'] !== null ? CarbonImmutable::parse($sale['at'])->setTimezone($tz)->toDateString() : null;
+            if ($day !== null) {
+                $out['days'][$day] ??= ['recommendations' => ['revenue' => '0.00', 'orders' => 0], 'banners' => ['revenue' => '0.00', 'orders' => 0]];
+                $current = $out['days'][$day][$module];
+                $out['days'][$day][$module] = self::plus($current['orders'] > 0 ? $current : null, $sale['amount']);
             }
         }
 
@@ -319,7 +356,8 @@ final class MoneyGenerated
 
     /**
      * Cada venta del periodo (pedidos pagados y leads ganados) con el módulo que la explica (null si ninguno), el canal
-     * por el que llegó (`byChannel`), en flujos, campañas y widgets el ID interno de esa fuente, si salió de una
+     * por el que llegó (`byChannel`), en flujos, campañas y widgets el ID interno de esa fuente (en recomendaciones el tipo
+     * y en banners el ID interno del banner), si salió de una
      * conversación (`conversation`: ai | team | leads, o null) y, en las de la IA, el agente (`agent`: el ID interno del
      * agente del último turno con ese carrito o del turno que envió el mensaje de la IA; null = el principal, 0.23.0) y el
      * mensaje que se atribuyó el pedido (`message`, su ID interno).
@@ -343,7 +381,7 @@ final class MoneyGenerated
             ->whereNotIn('o.status', self::NOT_SALES)
             ->where('o.paid_at', '>=', $from->utc())->where('o.paid_at', '<', $to->utc())
             ->get(['o.id', 'o.number', 'o.contact_id', 'o.paid_at', 'o.total_ws', 'o.attributed_affiliate_id', 'o.attributed_referral_id', 'o.attributed_flow_id', 'o.attributed_campaign_id',
-                'o.attributed_widget_id', 'o.attributed_message_id', 'm.source_type as msg_source', 'm.channel as msg_channel']);
+                'o.attributed_widget_id', 'o.attributed_message_id', 'o.attributed_reco_kind', 'o.attributed_banner_id', 'm.source_type as msg_source', 'm.channel as msg_channel']);
         // Los mensajes de la bandeja que escribió la IA (0.26.1): un pedido por su enlace lo cerró la IA, no el equipo.
         $aiMessages = self::aiMessages($ws, array_values($rows->filter(fn ($r) => $r->attributed_message_id !== null && $r->msg_source === 'inbox')
             ->map(fn ($r) => (string) $r->attributed_message_id)->unique()->all()));
@@ -360,18 +398,22 @@ final class MoneyGenerated
                 $r->attributed_widget_id !== null => 'widgets',
                 isset($recovered[(string) $r->id]) => 'recovered_carts',
                 $r->attributed_message_id !== null => 'messages',
+                $r->attributed_reco_kind !== null => 'recommendations',
+                $r->attributed_banner_id !== null => 'banners',
                 default => null,
             };
             $source = match ($key) {
                 'flows' => (string) $r->attributed_flow_id,
                 'campaigns' => (string) $r->attributed_campaign_id,
                 'widgets' => (string) $r->attributed_widget_id,
+                'recommendations' => (string) $r->attributed_reco_kind,
+                'banners' => (string) $r->attributed_banner_id,
                 default => null,
             };
             $channel = match ($key) {
                 'affiliates', 'referrals' => 'referrals',
                 'ai_agent' => isset($agentOrders[(string) $r->id]) ? 'chats' : self::MESSAGE_CHANNELS[(string) ($r->msg_channel ?? '')] ?? 'other',
-                'widgets', 'recovered_carts' => 'web',
+                'widgets', 'recovered_carts', 'recommendations', 'banners' => 'web',
                 default => self::MESSAGE_CHANNELS[(string) ($r->msg_channel ?? '')] ?? 'other',
             };
             yield ['kind' => 'order', 'id' => (string) $r->id, 'number' => $r->number !== null ? (string) $r->number : null,

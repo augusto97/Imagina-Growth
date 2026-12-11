@@ -285,6 +285,43 @@
             "editNamed": "Editar «{{name}}»",
             "deleteNamed": "Eliminar «{{name}}»",
             "deleteBody": "Deja de mostrarse en tu tienda al instante. Puedes crear otro cuando quieras."
+        },
+        "results": {
+            "title": "Lo que vendieron",
+            "description": {
+                "recommendations": "Cuántas veces se vieron de verdad tus recomendaciones, cuántas se tocaron, qué terminó en el carrito y lo que se vendió gracias a ellas.",
+                "banners": "Cuántas veces se vio de verdad cada banner, cuántas se tocó, qué terminó en el carrito y lo que se vendió gracias a él."
+            },
+            "range": "Periodo",
+            "days_one": "{{count}} día",
+            "days_other": "{{count}} días",
+            "metric": "Qué ver en la gráfica",
+            "views": "Vistas",
+            "viewsHelp": "Solo cuenta cuando al menos la mitad del bloque estuvo en la pantalla, una vez por página. Lo que nadie bajó a ver no suma.",
+            "clicks": "Clics",
+            "ctr": "{{rate}} de las vistas",
+            "ctrShort": "% de clics",
+            "added": "Al carrito",
+            "addedHelp": "Clics a los que les siguió agregar al carrito en los {{days}} días siguientes, en el mismo navegador (en una recomendación, ese mismo producto).",
+            "revenue": "Ventas",
+            "revenueHelp": "Pedidos pagados de quien tocó una recomendación de un producto que compró, o un banner, en los {{days}} días antes de comprar. Cada venta cuenta una sola vez: si un mensaje, un popup o un carrito recuperado ya la explica, se queda allá.",
+            "orders_one": "{{count}} pedido",
+            "orders_other": "{{count}} pedidos",
+            "ordersShort": "Pedidos",
+            "kind": "Bloque",
+            "banner": "Banner",
+            "error": "No pudimos cargar los resultados. Vuelve a intentarlo en un momento.",
+            "empty": {
+                "recommendations": "Todavía no hay vistas ni clics en este periodo. Aparecen cuando tus visitantes ven los bloques de recomendaciones en la tienda.",
+                "banners": "Todavía no hay vistas ni clics en este periodo. Aparecen cuando tus visitantes ven un banner activo en la tienda."
+            },
+            "plugin": {
+                "title": "Para medir vistas y clics, actualiza el plugin a la {{version}}",
+                "body_one": "Este sitio tiene un plugin anterior: no envía vistas ni clics, y sin el clic no se puede saber qué venta trajo:",
+                "body_other": "Estos {{count}} sitios tienen un plugin anterior: no envían vistas ni clics, y sin el clic no se puede saber qué venta trajo:",
+                "site": "{{name}} (plugin {{version}})",
+                "siteUnknown": "{{name}} (versión desconocida)"
+            }
         }
     }
 }
