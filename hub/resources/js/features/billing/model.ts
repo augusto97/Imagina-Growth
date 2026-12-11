@@ -27,6 +27,23 @@ export function splitMeters(meters: Meter[]): {
     };
 }
 
+/**
+ * Conteos internos que no se le muestran al cliente (0.34.0, A13): los eventos registrados y los tokens o el costo de
+ * la IA sin un límite del plan. Con un límite, el presupuesto de IA sí se ve como medidor.
+ */
+export const INTERNAL_METRICS = ['events', 'ai_tokens', 'ai_cost_usd'] as const;
+
+/** Los conteos del mes que sí dicen algo al dueño: sin los internos y sin ceros sueltos. */
+export function visibleCounts(counts: Meter[]): Meter[] {
+    const internal: readonly string[] = INTERNAL_METRICS;
+    return counts.filter((m) => !internal.includes(m.metric) && m.value > 0);
+}
+
+/** El uso todavía no se calculó este mes: se dice en palabras con «Actualizar» en lugar de mostrar ceros. */
+export function usagePending(usage: { computed_at: string | null }): boolean {
+    return usage.computed_at === null;
+}
+
 export type Banner = {
     tone: 'warning' | 'critical';
     kind: 'grace' | 'suspended' | 'trial';

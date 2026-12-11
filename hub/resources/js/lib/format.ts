@@ -89,6 +89,25 @@ export function formatDate(iso: string | null | undefined, locale = 'es-CO', tim
     return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone }).format(date);
 }
 
+/**
+ * «diciembre de 2026» para un periodo `AAAA-MM` (0.34.0, A13): la persona nunca lee «Periodo 2026-12». Si el texto no es
+ * un mes, se devuelve tal cual.
+ */
+export function formatPeriod(period: string | null | undefined, locale = 'es-CO'): string {
+    if (!period) {
+        return '—';
+    }
+    const match = /^(\d{4})-(\d{2})$/.exec(period);
+    if (match === null) {
+        return period;
+    }
+    const month = Number(match[2]);
+    if (month < 1 || month > 12) {
+        return period;
+    }
+    return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(Number(match[1]), month - 1, 1)));
+}
+
 /** «hace 5 minutos», «en 3 días». */
 export function formatRelative(iso: string | null | undefined, locale = 'es-CO', now: Date = new Date()): string {
     if (!iso) {

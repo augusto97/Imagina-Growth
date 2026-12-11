@@ -41,10 +41,12 @@
         },
         "usage": {
             "title": "Uso de este mes",
-            "description": "Periodo {{period}}",
+            "description": "De {{period}}",
             "computedAt": "calculado {{at}}",
+            "pending": "Aún no calculamos tu uso de este mes.",
+            "pendingAction": "Actualizar",
             "noLimits": "Sin plan no hay límites que medir.",
-            "counts": "Otros conteos del mes"
+            "counts": "Además, este mes"
         },
         "meter": {
             "of": "{{value}} de {{limit}}",
@@ -98,7 +100,7 @@
             "title": "Facturas",
             "empty": "Todavía no tienes facturas.",
             "number": "Número",
-            "period": "Periodo",
+            "period": "Mes",
             "total": "Total",
             "status": "Estado",
             "due": "Vence",
