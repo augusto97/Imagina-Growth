@@ -44,6 +44,8 @@ final class CommandsController {
 		'review.reply'              => Handlers\ReviewReply::class,
 		'review.unpublish'          => Handlers\ReviewUnpublish::class,
 		'customer.set_tier'         => Handlers\CustomerSetTier::class,
+		// Hub 0.32.0 (plugin 0.1.11): «Confirmar pago» desde el chat.
+		'order.mark_paid'           => Handlers\OrderMarkPaid::class,
 	);
 
 	/**

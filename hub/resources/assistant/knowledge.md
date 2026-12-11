@@ -121,7 +121,10 @@ saber dónde quedó cada cosa.
   siempre «sin verificar» (la IA nunca confirma un pago: lo verifica tu equipo). Si no puede escuchar o ver, le pide al
   cliente que lo escriba o te pasa el chat (en «Avisos y traspasos»). En «Nota interna», «Para la IA» deja una
   instrucción solo para ese chat (hasta 500 caracteres) que se quita con «Quitar» o al cerrar el chat. Desde el chat
-  se manda el enlace de pago de un pedido pendiente y cada enlace muestra si lo abrió o pagó. Si la IA no respondió,
+  se manda el enlace de pago de un pedido pendiente y cada enlace muestra si lo abrió o pagó. Cuando el cliente pagó
+  por transferencia, «Confirmar pago» (en el pedido del perfil o junto al comprobante) pasa el pedido a «Procesando» en
+  la tienda con una nota de quién lo confirmó y, si quieres, le avisa «Recibimos tu pago» (necesita el plugin 0.1.11;
+  revisa antes que el dinero llegó: solo una persona confirma pagos). Si la IA no respondió,
   la barra dice por qué con «Tomar el chat»; «La IA sigue» te deja responder sin pausarla.
   En «Desempeño» [agent_quality] cada chat atendido tiene una nota de 1 a 5 con su motivo, quién lo resolvió (la IA
   sola, tu equipo o nadie) y su tema: la nota promedio, cuánto resolvió la IA, las notas bajas, lo vendido desde

@@ -254,6 +254,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             if (typeof score !== 'number' || score < 1 || score > 5) return null;
             return { key: 'inbox.timeline.visitorRating', values: { score: String(score), face: RATING_FACES[score - 1] ?? '' } };
         }
+        // Confirmar pago (0.32.0, C4): quién lo dio por pagado y de qué pedido.
+        case 'payment_confirmed':
+            return e.data.number ? { key: 'inbox.timeline.paymentConfirmed', values: { name: who, number: e.data.number } } : null;
         // Acciones propias y revisor (0.22.0, aiReview.ts).
         case 'action':
             return actionEventLine(e);

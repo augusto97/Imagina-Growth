@@ -385,6 +385,10 @@ El resto de comandos de `connector/CLAUDE.md` §8 se agregan en su fase.
 | `review.unpublish` | `{"comment_id": "551"}` | `{"ok": true}` (la deja pendiente; la moderación la rechazó después de publicada) |
 | `customer.set_tier` | `{"customer_ref": "wc:77", "tier_key": "tr_plata", "tier_name": "Plata", "role": "cliente_plata"?}` | `{"ok": true}`. Guarda la meta `igr_tier` y, si viene `role`, se lo agrega al usuario sin quitarle sus otros roles; el rol anterior de un nivel lo quita. Sin `tier_key` borra el nivel. Nunca asigna roles del sistema ni uno que dé más que `read`: `422 role_not_allowed` |
 
+| Comando (plugin 0.1.11, hub 0.32.0) | `args` | `data` |
+|---|---|---|
+| `order.mark_paid` | `{"order_id": "1234", "note": "Pago confirmado desde el chat por Laura · comprobante: $ 85.000 · Bancolombia · ref. M123", "transaction_id": "…"?}` | `{"order_id": "1234", "number": "1234", "status": "processing", "status_label": "Procesando", "paid_at": "2026-12-10T15:00:00+00:00", "already": false}`. «Confirmar pago» desde el chat (revisión de módulos C4): solo un pedido `on-hold` o `pending` de ese sitio pasa por `payment_complete()` (el estado que WooCommerce da a un pago: `processing`, o `completed` si todo es virtual y descargable), con la nota privada (hasta 2.000 caracteres) y la meta `igr_paid_from_chat`. Idempotente: un pedido ya pagado responde `already: true` sin cambiar nada ni repetir la nota; **nunca** mueve atrás un pedido pagado. Otro estado (cancelado, fallido, reembolsado, borrador): `409 not_payable` con el estado en palabras; no existe: `404 not_found`; sin WooCommerce: `409 woocommerce_missing`; si WooCommerce no lo guarda: `500 save_failed`. El `order.paid` sale por el outbox como cualquier pago. El hub solo lo manda a sitios con el plugin `PluginRelease::CHAT_PAYMENTS` (0.1.11) o más nuevo |
+
 ### 6.1 Enlace de carrito restaurable (Fase 2)
 
 El hub arma `https://tienda.co/?igr_cart=<payload>.<firma>` con el formato de los tokens de §7.1: `payload` es base64url de un JSON y la firma es `hex(HMAC-SHA256(secreto_del_sitio, payload))`.

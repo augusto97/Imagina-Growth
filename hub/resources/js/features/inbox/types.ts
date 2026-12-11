@@ -342,7 +342,9 @@ export interface ChatEvent {
         | 'label'
         | 'contact_field'
         // Chat de la web (0.26.0): el visitante calificó la atención con 1 a 5 caras al cerrarse el chat.
-        | 'visitor_rating';
+        | 'visitor_rating'
+        // 0.32.0 (C4): alguien del equipo confirmó el pago de un pedido desde el chat.
+        | 'payment_confirmed';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -373,6 +375,8 @@ export interface ChatEvent {
         rule?: number | null;
         /** 0.26.0 (`visitor_rating`): la calificación del visitante, de 1 a 5. */
         score?: number | null;
+        /** 0.32.0 (`payment_confirmed`): el número del pedido. */
+        number?: string | null;
     };
 }
 
@@ -459,6 +463,10 @@ export interface ContactPanelData {
         created_at: string | null;
         /** Pendiente de pago con su enlace de la tienda (0.16.0): se puede «Enviar enlace de pago». */
         can_pay?: boolean;
+        /** Espera un pago (en espera o pendiente, no contraentrega): se puede «Confirmar pago» (0.32.0, C4). */
+        can_confirm?: boolean;
+        /** Por qué el sitio no deja confirmarlo todavía: un plugin anterior a la 0.1.11 o el sitio sin conexión. */
+        confirm_blocked?: 'plugin_old' | 'site_off' | null;
     }[];
     cart: {
         status: string;

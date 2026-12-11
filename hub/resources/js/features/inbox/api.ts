@@ -5,6 +5,7 @@ import { pollInterval } from '@/lib/realtime';
 import { useState } from 'react';
 import { addHistoryPage, type ChatHistory, eventTouchesList, mergeListPages, optimisticMessage, withOptimistic } from './lib';
 import type { StartChatBody } from './newChat';
+import type { ConfirmPaymentBody, ConfirmPaymentResult } from './chatPayment';
 import type {
     AiMode,
     AiMemory,
@@ -216,6 +217,22 @@ export function useForgetAiMemory(ws: string, id: string) {
     return useMutation({
         mutationFn: (index: number | null) => api.delete<{ ai_memory: AiMemory | null }>(`${wsPath(ws)}/inbox/conversations/${id}/ai-memory${index === null ? '' : `?index=${index}`}`),
         onSuccess: () => void qc.invalidateQueries({ queryKey: inboxKeys.panel(ws, id) }),
+    });
+}
+
+/**
+ * «Confirmar pago» (0.32.0, C4): el sitio pasa el pedido a «procesando» y, si se pide, sale «Recibimos tu pago». Vuelve a
+ * pedir el panel (el pedido ya no espera pago) y el chat (la línea de la historia y el aviso).
+ */
+export function useConfirmPayment(ws: string, id: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (body: ConfirmPaymentBody) => api.post<{ data: ConfirmPaymentResult }>(`${wsPath(ws)}/inbox/conversations/${id}/confirm-payment`, body).then((r) => r.data),
+        onSettled: () => {
+            void qc.invalidateQueries({ queryKey: inboxKeys.panel(ws, id) });
+            void qc.invalidateQueries({ queryKey: inboxKeys.detail(ws, id) });
+            void qc.invalidateQueries({ queryKey: inboxKeys.lists(ws) });
+        },
     });
 }
 
