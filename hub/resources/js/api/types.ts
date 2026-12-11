@@ -325,16 +325,6 @@ export interface Paginated<T> {
     meta: { total: number; page: number; per_page: number };
 }
 
-export interface AuditEntry {
-    id: number;
-    action: string;
-    user: string | null;
-    subject_type: string | null;
-    subject_id: string | null;
-    changes: Record<string, unknown> | null;
-    created_at: string | null;
-}
-
 export interface ConnectCode {
     code: string;
     redirect_url: string | null;

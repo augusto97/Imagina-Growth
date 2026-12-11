@@ -26,7 +26,7 @@ Convenciones para MariaDB:
 | `site_connect_codes` | id, workspace_id, code_hash, site_url?, nonce?, return_url?, platform?, name?, created_by, expires_at (10 min), used_at? |
 | `sites` | id, ch_id, workspace_id, platform (`woocommerce`, `wordpress`), url, domains (json), public_key, secret (cifrado), secret_rotated_at, previous_secret (cifrado)?, previous_secret_expires_at?, rest_url, name, status (`pending`, `connected`, `degraded`, `disconnected`), timezone, currency, plugin_version, wp_version, wc_version, php_version, capabilities (json: formularios detectados, HPOS, checkout de bloques, COGS), backfill_state (json: progreso y conciliación que informa el plugin), settings (json: estados pagados, contraentrega, pasarelas offline; ver `api-connector.md` §5.1), health (json: último heartbeat), connected_at, last_seen_at, last_event_at, tracking_domain? |
 | `api_keys` | id, workspace_id, name, token_hash, scopes (json), last_used_at |
-| `audit_logs` | id, workspace_id, user_id?, action, subject_type, subject_id, changes (json), ip_hash, created_at |
+| `audit_logs` | id, workspace_id, user_id?, action, subject_type, subject_id, changes (json), ip_hash, created_at. Índices (workspace_id, created_at), (workspace_id, id) y (workspace_id, user_id, id) para el registro filtrado con cursor (0.31.0, A8) |
 | `feature_flags` | Laravel Pennant por espacio de trabajo y plan |
 | `ingest_rejections` | id, workspace_id, site_id, event_id, event, reason, sample (json truncado y sin PII), created_at. Se purga a los 7 días |
 | `workspace_invitations` | id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at? |

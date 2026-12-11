@@ -19,13 +19,70 @@ final class UpdateWorkspaceSettings
         $workspace->fill($attributes);
         $changes = $workspace->getDirty();
         if ($changes !== []) {
+            // Antes y después de lo que cambió, para el registro de actividad legible (0.31.0, A8).
+            [$before, $after] = self::onlyChanged(self::readable(array_intersect_key($workspace->getRawOriginal(), $changes)), self::readable($changes));
+            // El nombre del negocio no es un dato personal: con la llave `name` la auditoría lo enmascararía.
+            [$before, $after] = [self::businessName($before), self::businessName($after)];
             $workspace->save();
-            $this->audit->handle('workspace.updated', $workspace, $changes, $workspace->id, $workspace->account_id);
+            $this->audit->handle('workspace.updated', $workspace, ['before' => $before, 'after' => $after], $workspace->id, $workspace->account_id);
             if (array_key_exists('vertical', $changes)) {
                 WorkspaceVerticalChanged::dispatch($workspace, is_string($changes['vertical']) ? $changes['vertical'] : null);
             }
         }
 
         return $workspace;
+    }
+
+    /**
+     * Los ajustes guardados como JSON se registran como datos, no como texto.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private static function readable(array $values): array
+    {
+        foreach ($values as $key => $value) {
+            if (is_string($value) && ($value[0] ?? '') === '{') {
+                $decoded = json_decode($value, true);
+                $values[$key] = is_array($decoded) ? $decoded : $value;
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private static function businessName(array $values): array
+    {
+        if (array_key_exists('name', $values)) {
+            $values = ['business_name' => $values['name']] + $values;
+            unset($values['name']);
+        }
+
+        return $values;
+    }
+
+    /**
+     * De los ajustes (JSON) solo las llaves que cambiaron, no el JSON completo dos veces.
+     *
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+     */
+    private static function onlyChanged(array $before, array $after): array
+    {
+        foreach ($after as $key => $value) {
+            $old = $before[$key] ?? null;
+            if (is_array($value) && is_array($old)) {
+                $keys = array_filter(array_unique([...array_keys($old), ...array_keys($value)]), fn ($k) => ($old[$k] ?? null) !== ($value[$k] ?? null));
+                $before[$key] = array_intersect_key($old, array_flip($keys));
+                $after[$key] = array_intersect_key($value, array_flip($keys));
+            }
+        }
+
+        return [$before, $after];
     }
 }

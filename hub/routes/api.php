@@ -52,7 +52,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
         Route::get('contacts', [ContactController::class, 'index']);
         Route::get('contacts/search', [ContactController::class, 'search'])->middleware('throttle:120,1');
-        Route::get('audit-logs', AuditLogController::class);
+        Route::get('audit-logs', [AuditLogController::class, 'index']);
+        Route::get('audit-logs/export', [AuditLogController::class, 'export'])->middleware('throttle:10,1');
 
         // Cada módulo agrega sus rutas del espacio de trabajo en routes/api/<módulo>.php.
         foreach (glob(__DIR__.'/api/*.php') ?: [] as $file) {

@@ -1,6 +1,6 @@
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, isApiError } from '@/lib/api';
-import type { AuditEntry, ContactRow, InvitationPreview, Me, MembersResponse, Overview, Paginated, Site, SiteShowResponse, Workspace } from './types';
+import type { ContactRow, InvitationPreview, Me, MembersResponse, Overview, Paginated, Site, SiteShowResponse, Workspace } from './types';
 
 export const keys = {
     me: ['me'] as const,
@@ -10,7 +10,6 @@ export const keys = {
     site: (ws: string, site: string) => ['ws', ws, 'sites', site] as const,
     members: (ws: string) => ['ws', ws, 'members'] as const,
     contacts: (ws: string, q: string, page: number) => ['ws', ws, 'contacts', q, page] as const,
-    audit: (ws: string) => ['ws', ws, 'audit'] as const,
     invitation: (token: string) => ['invitation', token] as const,
 };
 
@@ -78,13 +77,6 @@ export function useContacts(ws: string, q: string, page: number) {
             return api.get<Paginated<ContactRow>>(`${w(ws)}/contacts?${params.toString()}`, signal);
         },
         placeholderData: keepPreviousData,
-    });
-}
-
-export function useAudit(ws: string) {
-    return useQuery({
-        queryKey: keys.audit(ws),
-        queryFn: async ({ signal }) => (await api.get<{ data: AuditEntry[] }>(`${w(ws)}/audit-logs`, signal)).data,
     });
 }
 

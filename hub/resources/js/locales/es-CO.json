@@ -762,24 +762,8 @@
         "title": "Registro de actividad",
         "description": "Quién hizo qué y cuándo en este negocio. Los datos personales salen ocultos.",
         "empty": "Todavía no hay acciones registradas.",
-        "when": "Fecha",
-        "who": "Persona",
-        "action": "Acción",
-        "details": "Detalle",
-        "system": "Sistema",
-        "actions": {
-            "workspace.created": "Creó el espacio de trabajo",
-            "workspace.updated": "Cambió los ajustes",
-            "member.invited": "Invitó a alguien",
-            "member.joined": "Se unió al equipo",
-            "member.removed": "Quitó a alguien del equipo",
-            "member.role_changed": "Cambió un rol",
-            "site.connect_code_created": "Generó un código de conexión",
-            "site.connected": "Conectó un sitio",
-            "site.secret_rotated": "Rotó el secreto de un sitio",
-            "site.disconnected": "Desconectó un sitio",
-            "site.command": "Envió un comando al sitio"
-        }
+        "who": "Quién",
+        "action": "Qué hizo"
     },
     "contacts": {
         "title": "Personas",
