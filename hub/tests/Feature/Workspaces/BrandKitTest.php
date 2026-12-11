@@ -23,7 +23,7 @@ use Illuminate\Support\Str;
  */
 
 /** Un PNG de prueba de w × h en un color. */
-function brandPng(int $w = 120, int $h = 60, array $rgb = [225, 29, 72]): string
+function brandKitPng(int $w = 120, int $h = 60, array $rgb = [225, 29, 72]): string
 {
     $img = imagecreatetruecolor($w, $h);
     imagefill($img, 0, 0, (int) imagecolorallocate($img, ...$rgb));
@@ -34,7 +34,7 @@ function brandPng(int $w = 120, int $h = 60, array $rgb = [225, 29, 72]): string
 }
 
 /** Un JPG con un segmento EXIF (APP1) que lleva un texto «secreto». */
-function brandJpegWithExif(string $secret): string
+function brandKitJpegWithExif(string $secret): string
 {
     $img = imagecreatetruecolor(200, 80);
     imagefill($img, 0, 0, (int) imagecolorallocate($img, 20, 80, 160));
@@ -47,7 +47,7 @@ function brandJpegWithExif(string $secret): string
     return substr($jpg, 0, 2).$app1.substr($jpg, 2);
 }
 
-function brandHtml(): string
+function brandKitHtml(): string
 {
     return <<<'HTML'
 <!doctype html><html><head>
@@ -68,7 +68,7 @@ beforeEach(function () {
 });
 
 it('lee el color, la paleta, las hojas y los logos de la portada en orden de confianza', function () {
-    $found = BrandDetector::fromHtml(brandHtml(), 'https://tienda.co/');
+    $found = BrandDetector::fromHtml(brandKitHtml(), 'https://tienda.co/');
 
     expect($found['theme_color'])->toBe('#0F766E')
         ->and($found['stylesheets'])->toBe(['https://tienda.co/wp-content/uploads/elementor/css/post-12.css'])
@@ -106,9 +106,9 @@ it('al conectar el sitio lee la marca en la cola, y no en las pruebas de siempre
 
 it('toma el color y el logo de la web solo si están vacíos y pide confirmarlos', function () {
     Http::fake([
-        'tienda.co/' => Http::response(brandHtml(), 200, ['Content-Type' => 'text/html']),
+        'tienda.co/' => Http::response(brandKitHtml(), 200, ['Content-Type' => 'text/html']),
         'tienda.co/wp-content/uploads/elementor/css/post-12.css' => Http::response('.boton{background:#E11D48}', 200, ['Content-Type' => 'text/css']),
-        'tienda.co/wp-content/uploads/logo.png' => Http::response(brandPng(), 200, ['Content-Type' => 'image/png']),
+        'tienda.co/wp-content/uploads/logo.png' => Http::response(brandKitPng(), 200, ['Content-Type' => 'image/png']),
     ]);
 
     $detected = app(DetectBrandKit::class)->handle($this->ws, 'https://tienda.co/');
@@ -138,8 +138,8 @@ it('no baja un logo si ya escribieron la dirección de uno, y una web caída que
     $settings['business_profile'] = ['logo_url' => 'https://cdn.tienda.co/mi-logo.png'];
     $this->ws->forceFill(['settings' => $settings])->save();
     Http::fake([
-        'tienda.co/' => Http::response(brandHtml(), 200, ['Content-Type' => 'text/html']),
-        'tienda.co/*' => Http::response(brandPng(), 200, ['Content-Type' => 'image/png']),
+        'tienda.co/' => Http::response(brandKitHtml(), 200, ['Content-Type' => 'text/html']),
+        'tienda.co/*' => Http::response(brandKitPng(), 200, ['Content-Type' => 'image/png']),
         'caida.co/*' => Http::response('', 500),
     ]);
 
@@ -155,7 +155,7 @@ it('no baja un logo si ya escribieron la dirección de uno, y una web caída que
 });
 
 it('sube el logo como PNG nuevo sin los metadatos de la foto y lo sirve público', function () {
-    $jpg = brandJpegWithExif('GPS-4.6097,-74.0817');
+    $jpg = brandKitJpegWithExif('GPS-4.6097,-74.0817');
     expect($jpg)->toContain('GPS-4.6097');
 
     $res = $this->actingAs($this->owner)->post("{$this->base}/logo", ['logo' => UploadedFile::fake()->createWithContent('logo.jpg', $jpg)], ['Accept' => 'application/json'])
@@ -174,7 +174,7 @@ it('sube el logo como PNG nuevo sin los metadatos de la foto y lo sirve público
     $this->get('/marca/negocio/..%2F..%2F.env')->assertNotFound();
 
     // Cambiarlo borra el de antes; quitarlo lo borra.
-    $this->actingAs($this->owner)->post("{$this->base}/logo", ['logo' => UploadedFile::fake()->createWithContent('otro.png', brandPng(300, 100, [10, 10, 10]))], ['Accept' => 'application/json'])->assertOk();
+    $this->actingAs($this->owner)->post("{$this->base}/logo", ['logo' => UploadedFile::fake()->createWithContent('otro.png', brandKitPng(300, 100, [10, 10, 10]))], ['Accept' => 'application/json'])->assertOk();
     expect(Storage::disk('local')->exists(BrandLogo::DIR.'/'.$file))->toBeFalse();
     $newer = BrandKit::logoFile($this->ws->fresh());
     $this->actingAs($this->owner)->deleteJson("{$this->base}/logo")->assertOk()->assertJsonPath('logo_uploaded', false);
@@ -185,7 +185,7 @@ it('rechaza un SVG, uno muy pesado o muy pequeño, y un color mal escrito', func
     $svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
     $this->actingAs($this->owner)->post("{$this->base}/logo", ['logo' => UploadedFile::fake()->createWithContent('logo.png', $svg)], ['Accept' => 'application/json'])
         ->assertUnprocessable()->assertJsonValidationErrors('logo');
-    $this->actingAs($this->owner)->post("{$this->base}/logo", ['logo' => UploadedFile::fake()->createWithContent('logo.png', brandPng(200, 10))], ['Accept' => 'application/json'])
+    $this->actingAs($this->owner)->post("{$this->base}/logo", ['logo' => UploadedFile::fake()->createWithContent('logo.png', brandKitPng(200, 10))], ['Accept' => 'application/json'])
         ->assertUnprocessable()->assertJsonValidationErrors('logo');
     $this->actingAs($this->owner)->post("{$this->base}/logo", ['logo' => UploadedFile::fake()->create('logo.png', 3000, 'image/png')], ['Accept' => 'application/json'])
         ->assertUnprocessable()->assertJsonValidationErrors('logo');
@@ -243,6 +243,6 @@ it('el logo subido es el de los correos (tienda.logo) antes que la dirección es
     $logo = fn () => app(CurrentWorkspace::class)->run($this->ws, fn () => TemplateVariables::store(Workspace::query()->findOrFail($this->ws->id))['logo']);
     expect($logo())->toBe('https://cdn.tienda.co/escrito.png');
 
-    $this->actingAs($this->owner)->post("{$this->base}/logo", ['logo' => UploadedFile::fake()->createWithContent('logo.png', brandPng())], ['Accept' => 'application/json'])->assertOk();
+    $this->actingAs($this->owner)->post("{$this->base}/logo", ['logo' => UploadedFile::fake()->createWithContent('logo.png', brandKitPng())], ['Accept' => 'application/json'])->assertOk();
     expect($logo())->toContain('/marca/negocio/logo-');
 });

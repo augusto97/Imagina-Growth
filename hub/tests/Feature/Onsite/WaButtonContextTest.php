@@ -19,7 +19,7 @@ beforeEach(function () {
 });
 
 /** Crea el botón (con lo de fábrica), le cambia el `wa` si se pide y lo activa. */
-function waButton($test, ?array $wa = null): string
+function waContextButton($test, ?array $wa = null): string
 {
     $id = $test->actingAs($test->owner)->postJson("{$test->base}/widgets", ['name' => 'WhatsApp', 'kind' => 'wa_widget'])->assertCreated()->json('id');
     if ($wa !== null) {
@@ -30,7 +30,7 @@ function waButton($test, ?array $wa = null): string
     return $id;
 }
 
-function waEntry($test): array
+function waContextEntry($test): array
 {
     $widgets = $test->getJson("/p/{$test->key}/widgets.json?page_type=product&path=/producto/camisa")->assertOk()->json('widgets');
 
@@ -44,8 +44,8 @@ it('un botón nuevo sale verde, con el saludo según el horario de fábrica y el
         'product' => true, 'product_text' => 'Hola, me interesa {producto}: {url}',
     ]);
 
-    waButton($this, ['number' => '+57 300 123 4567', 'text' => 'Hola', 'greeting' => true, 'product' => true]);
-    $wa = waEntry($this);
+    waContextButton($this, ['number' => '+57 300 123 4567', 'text' => 'Hola', 'greeting' => true, 'product' => true]);
+    $wa = waContextEntry($this);
 
     expect($wa)->toMatchArray(['number' => '573001234567', 'text' => 'Hola', 'position' => 'right', 'bg' => BrandKit::WHATSAPP_GREEN, 'fg' => '#FFFFFF'])
         ->and($wa['product'])->toBe('Hola, me interesa {producto}: {url}')
@@ -58,8 +58,8 @@ it('un botón nuevo sale verde, con el saludo según el horario de fábrica y el
 it('usa el horario, la zona horaria y los festivos del negocio, y los textos propios', function () {
     $this->ws->forceFill(['timezone' => 'America/Mexico_City', 'country' => 'MX',
         'settings' => array_merge((array) $this->ws->settings, ['business_hours' => ['days' => [1, 2, 3, 4, 5, 6], 'start' => '09:30', 'end' => '19:00']])])->save();
-    waButton($this, ['number' => '525512345678', 'text' => 'Hola', 'greeting' => true, 'open_text' => 'Estamos en línea', 'closed_text' => 'Volvemos {cuando} 👋']);
-    $hours = waEntry($this)['hours'];
+    waContextButton($this, ['number' => '525512345678', 'text' => 'Hola', 'greeting' => true, 'open_text' => 'Estamos en línea', 'closed_text' => 'Volvemos {cuando} 👋']);
+    $hours = waContextEntry($this)['hours'];
 
     expect($hours)->toMatchArray(['tz' => 'America/Mexico_City', 'days' => [1, 2, 3, 4, 5, 6], 'start' => 570, 'end' => 1140, 'open' => 'Estamos en línea'])
         ->and($hours['closed'][1])->toBe('Volvemos mañana a las 9:30 👋')
@@ -68,12 +68,12 @@ it('usa el horario, la zona horaria y los festivos del negocio, y los textos pro
 });
 
 it('con el color de la marca toma el del kit (o el de respaldo) con el texto legible', function () {
-    waButton($this, ['number' => '573001234567', 'text' => '', 'color' => 'brand']);
-    expect(waEntry($this))->toMatchArray(['bg' => BrandKit::FALLBACK, 'fg' => ReadableColor::on(BrandKit::FALLBACK, '#FFFFFF'), 'hours' => null, 'product' => null]);
+    waContextButton($this, ['number' => '573001234567', 'text' => '', 'color' => 'brand']);
+    expect(waContextEntry($this))->toMatchArray(['bg' => BrandKit::FALLBACK, 'fg' => ReadableColor::on(BrandKit::FALLBACK, '#FFFFFF'), 'hours' => null, 'product' => null]);
 
     $this->ws->forceFill(['brand_kit' => ['color' => '#FDE68A']])->save();
     Cache::flush();
-    $wa = waEntry($this);
+    $wa = waContextEntry($this);
     expect($wa['bg'])->toBe('#FDE68A')->and($wa['fg'])->not->toBe('#FFFFFF')->and($wa['fg'])->toBe(ReadableColor::on('#FDE68A', '#FFFFFF'));
 });
 
@@ -81,11 +81,11 @@ it('un botón guardado antes de la 0.30.0 sigue como antes: verde, sin saludo ni
     OnsiteWidget::query()->create(['workspace_id' => $this->ws->id, 'site_id' => null, 'name' => 'Viejo', 'kind' => 'wa_widget', 'status' => 'active',
         'variants' => [['key' => 'a', 'weight' => 100, 'design' => ['position' => 'left'], 'content' => ['title' => 'Escríbenos', 'wa' => ['number' => '573001234567', 'text' => 'Hola']]]]]);
 
-    expect(waEntry($this))->toBe(['number' => '573001234567', 'text' => 'Hola', 'position' => 'left', 'bg' => BrandKit::WHATSAPP_GREEN, 'fg' => '#FFFFFF', 'hours' => null, 'product' => null]);
+    expect(waContextEntry($this))->toBe(['number' => '573001234567', 'text' => 'Hola', 'position' => 'left', 'bg' => BrandKit::WHATSAPP_GREEN, 'fg' => '#FFFFFF', 'hours' => null, 'product' => null]);
 });
 
 it('valida el color y deja los textos vacíos en los de fábrica', function () {
-    $id = waButton($this, ['number' => '573001234567', 'text' => 'Hola', 'color' => 'rosado', 'greeting' => true, 'open_text' => '   ', 'closed_text' => '', 'product' => true, 'product_text' => '']);
+    $id = waContextButton($this, ['number' => '573001234567', 'text' => 'Hola', 'color' => 'rosado', 'greeting' => true, 'open_text' => '   ', 'closed_text' => '', 'product' => true, 'product_text' => '']);
     $wa = $this->actingAs($this->owner)->getJson("{$this->base}/widgets/{$id}")->assertOk()->json('variants.0.content.wa');
 
     expect($wa)->toMatchArray(['color' => 'whatsapp', 'open_text' => 'Te respondemos en minutos', 'closed_text' => 'Te respondemos {cuando}', 'product_text' => 'Hola, me interesa {producto}: {url}']);
@@ -115,8 +115,8 @@ it('las opciones del editor dan el horario, los colores y los sitios con un plug
 });
 
 it('guardar el widget renueva widgets.json en la caché', function () {
-    $id = waButton($this, ['number' => '573001234567', 'text' => 'Hola']);
-    expect(waEntry($this)['bg'])->toBe(BrandKit::WHATSAPP_GREEN);
+    $id = waContextButton($this, ['number' => '573001234567', 'text' => 'Hola']);
+    expect(waContextEntry($this)['bg'])->toBe(BrandKit::WHATSAPP_GREEN);
     $this->actingAs($this->owner)->patchJson("{$this->base}/widgets/{$id}", ['variants' => [['content' => ['wa' => ['number' => '573001234567', 'color' => 'brand']]]]])->assertOk();
-    expect(waEntry($this)['bg'])->toBe(BrandKit::FALLBACK)->and(WidgetsCache::TTL)->toBe(300);
+    expect(waContextEntry($this)['bg'])->toBe(BrandKit::FALLBACK)->and(WidgetsCache::TTL)->toBe(300);
 });
