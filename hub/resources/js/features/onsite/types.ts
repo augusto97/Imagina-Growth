@@ -63,7 +63,7 @@ export interface WidgetContent {
     lose?: string;
     start?: string;
     contact_optional?: boolean;
-    wa?: { number: string; text: string };
+    wa?: WaContent;
     url?: string;
     teaser?: string;
     /** Chat de la web (0.21.0): textos, «Seguir por WhatsApp» y la apertura cuando duda. Sin campos, cupón ni éxito. */
@@ -223,6 +223,21 @@ export interface WidgetDetail extends WidgetSummary {
     ab: { auto_winner: boolean; winner: { key: string; confidence: number; lift: number | null; decided_at: string } | null };
 }
 
+/**
+ * El botón de WhatsApp (0.30.0, W9): número y texto de siempre, más el color (verde de WhatsApp o tu marca), el saludo
+ * según tu horario (`{cuando}` = «mañana a las 8:00») y el texto de la ficha de producto (`{producto}` y `{url}`).
+ */
+export interface WaContent {
+    number: string;
+    text: string;
+    color?: 'whatsapp' | 'brand';
+    greeting?: boolean;
+    open_text?: string;
+    closed_text?: string;
+    product?: boolean;
+    product_text?: string;
+}
+
 /** Una plantilla de la galería (WidgetTemplates en el hub). Sus textos van en onsite.templates.<key>. */
 export interface WidgetTemplate {
     key: string;
@@ -263,6 +278,15 @@ export interface OnsiteOptions {
     };
     /** 0.30.0: el plugin con el popup nuevo («No, gracias», hoja inferior, aplicar al carrito, «Recíbelo por WhatsApp»). */
     popup_widgets?: {
+        plugin: string;
+        old_sites: { id: string; name: string; plugin_version: string | null }[];
+    };
+    /** 0.30.0 (W9): el horario del saludo (null = sin guardar, va `default_hours`), los colores y los sitios con un plugin anterior al `plugin`. */
+    wa_button?: {
+        hours: { days: number[]; start: string; end: string } | null;
+        default_hours: { days: number[]; start: string; end: string };
+        brand_color: string | null;
+        whatsapp_color: string;
         plugin: string;
         old_sites: { id: string; name: string; plugin_version: string | null }[];
     };

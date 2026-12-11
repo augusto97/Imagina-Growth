@@ -636,7 +636,7 @@ function EmailEditor({ draft, set, canEdit, canvas, errors }: EditorProps & { ca
                         state={draft.editor_state}
                         readOnly={!canEdit}
                         business={business}
-                        brand={workspace.branding?.primary_color ?? null}
+                        brand={workspace.brand_kit?.color ?? workspace.branding?.primary_color ?? null}
                         onChange={onChange}
                     />
                 </Suspense>

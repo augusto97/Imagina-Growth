@@ -8,7 +8,8 @@ export const PREVIEW_WIDTH: Record<PreviewDevice, number> = { mobile: 390, deskt
  * La página pública real dentro de una vista previa (va dentro de `DeviceFrame`): un `iframe` pintado a su ancho de
  * celular o de laptop y escalado para caber, así sus consultas de medios deciden el diseño igual que en el teléfono del
  * cliente. Recibe la URL de la página (`src`) o su HTML ya armado (`srcDoc`). `sandbox` por defecto no deja correr
- * scripts ni enviar formularios: la vista previa nunca agenda ni registra nada.
+ * scripts ni enviar formularios: la vista previa nunca agenda ni registra nada. `virtualWidth` cambia el ancho al que se pinta
+ * (los widgets de la tienda usan 1024 en el escritorio: siguen en su diseño de escritorio y se leen mejor en una columna).
  */
 export function PagePreviewFrame({
     device,
@@ -17,6 +18,7 @@ export function PagePreviewFrame({
     src,
     srcDoc,
     sandbox = '',
+    virtualWidth,
     onLoad,
 }: {
     device: PreviewDevice;
@@ -25,6 +27,7 @@ export function PagePreviewFrame({
     src?: string;
     srcDoc?: string;
     sandbox?: string;
+    virtualWidth?: number;
     onLoad?: () => void;
 }) {
     const box = useRef<HTMLDivElement>(null);
@@ -36,7 +39,7 @@ export function PagePreviewFrame({
         observer.observe(el);
         return () => observer.disconnect();
     }, []);
-    const virtual = PREVIEW_WIDTH[device];
+    const virtual = virtualWidth ?? PREVIEW_WIDTH[device];
     const scale = width > 0 ? Math.min(1, width / virtual) : 1;
     return (
         <div ref={box} className="igr:relative igr:w-full igr:overflow-hidden igr:bg-white" style={{ height }}>

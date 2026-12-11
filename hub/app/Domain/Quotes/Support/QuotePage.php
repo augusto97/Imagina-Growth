@@ -195,7 +195,7 @@ final class QuotePage
 
             return response()->view($view, $data + [
                 'business' => $profile !== null ? ($profile['name'] !== '' ? $profile['name'] : (string) $workspace?->name) : 'Imagina Growth',
-                'logo' => $profile !== null && $profile['logo_url'] !== '' ? $profile['logo_url'] : null,
+                'logo' => $workspace !== null && ($logo = BusinessProfile::logo($workspace)) !== '' ? $logo : null,
                 'accent' => $accent,
                 'accentFg' => PublicCapture::readableOn($accent),
                 'poweredBy' => $brand !== null ? $brand->name : 'Imagina Growth',

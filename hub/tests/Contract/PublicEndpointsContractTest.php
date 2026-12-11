@@ -174,7 +174,8 @@ it('widgets.json: la forma de cada widget, las casillas con texto legal y nada s
         ->and(contractKeys($byKind['quiz']['quiz']['questions'][0]))->toBe(['id', 'options', 'text'])
         ->and($byKind['quiz']['quiz']['questions'][0]['options'][0])->toHaveKeys(['key', 'label'])
         ->and($byKind['quiz']['content'])->toHaveKeys(['start', 'contact_optional'])
-        ->and($byKind['wa_widget']['wa'])->toBe(['number' => '573001234567', 'text' => 'Hola', 'position' => 'right']);
+        // 0.30.0 (W9): el color ya legible y, con el saludo o el texto de la ficha encendidos, el horario y la plantilla.
+        ->and($byKind['wa_widget']['wa'])->toBe(['number' => '573001234567', 'text' => 'Hola', 'position' => 'right', 'bg' => '#13803A', 'fg' => '#FFFFFF', 'hours' => null, 'product' => null]);
     expect($res->getContent())->not->toContain('weight":50')->not->toContain('coupon_config')->not->toContain('expires_in_days')
         ->not->toContain('ana@ejemplo.com')->not->toContain('outcomes');
 

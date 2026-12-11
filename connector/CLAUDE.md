@@ -232,6 +232,11 @@ Implementación (Fase 2, `Onsite\CartRestore`, api-connector.md §6.1):
   dejar avisos de error; la cookie se borra al aplicarlo o si ya no sirve, y sigue si falta el monto mínimo. Sin
   llamadas al hub y sin tocar las páginas cacheables. Con un plugin anterior el popup sale como antes y el editor avisa
   «Actualiza el plugin a la 0.1.10» (`onsite/options` → `popup_widgets`). Pruebas: `tests/Wp/PendingCouponTest.php`.
+- **Botón de WhatsApp 0.1.10** (hub 0.30.0, revisión de módulos W9, `PluginRelease::STORE_WIDGETS_V2`; sin cambios en PHP,
+  solo `assets/igr-w-wa.js`): el color que eligió el comerciante (verde de WhatsApp o su marca), el saludo según el
+  horario del negocio y, en la ficha de un producto, el mensaje con el nombre (`igrPage.product.name`, que ya da
+  `PageData`) y la dirección del producto. Con un plugin anterior el botón sale verde, sin saludo ni producto, y el editor
+  avisa «Actualiza el plugin a la 0.1.10» (`onsite/options` → `wa_button`).
 
 ## 11. Consentimiento y privacidad
 

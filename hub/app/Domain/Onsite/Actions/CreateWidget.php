@@ -8,14 +8,15 @@ use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Models\Quiz;
 use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Support\BrandKit;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Crea un widget en borrador con los valores por defecto de su tipo (WidgetSchema::defaults) y su quiz de ejemplo
  * (modulos.md M12). Lo usan «Nuevo widget» de En el sitio, la galería de plantillas (WidgetTemplates) y las
- * estrategias, que ajustan los textos, el cupón, el disparador, el diseño o el quiz con `overrides`. Queda en la
- * auditoría.
+ * estrategias, que ajustan los textos, el cupón, el disparador, el diseño o el quiz con `overrides`. El diseño de
+ * fábrica lleva el color del kit de marca (`BrandKit::widgetDesign`). Queda en la auditoría.
  */
 final class CreateWidget
 {
@@ -27,7 +28,13 @@ final class CreateWidget
     public function handle(string $name, string $kind, ?string $siteId, ?string $userId, array $overrides = []): OnsiteWidget
     {
         $defaults = WidgetSchema::defaults($kind);
+        // Kit de marca (0.30.0, A10): un widget nuevo sale con el color del negocio; lo que pide quien lo crea gana.
+        $defaults['design'] = BrandKit::widgetDesign($kind, $defaults['design'], BrandKit::color($this->current->get()));
         $content = array_replace($defaults['content'], $overrides['content'] ?? []);
+        if (is_array($defaults['content']['wa'] ?? null) && is_array($overrides['content']['wa'] ?? null)) {
+            // El botón de WhatsApp de una plantilla o estrategia trae el número y el texto: lo demás sale de fábrica (W9).
+            $content['wa'] = array_replace($defaults['content']['wa'], $overrides['content']['wa']);
+        }
         $consent = array_replace($defaults['consent_config'], $overrides['consent_config'] ?? []);
         $coupon = array_replace($defaults['coupon_config'], $overrides['coupon_config'] ?? []);
         $targeting = array_replace($defaults['targeting'], $overrides['targeting'] ?? []);

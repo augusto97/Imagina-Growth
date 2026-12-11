@@ -6,6 +6,7 @@ namespace App\Domain\Templates\Library;
 
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\BrandKit;
 use App\Support\Tenancy\CurrentWorkspace;
 use InvalidArgumentException;
 
@@ -28,6 +29,11 @@ use InvalidArgumentException;
  */
 final class TemplateLibrary
 {
+    /** Dónde va el color de la marca en los correos (los mismos valores de build.mjs). */
+    private const BUTTON = '#111828';
+
+    private const BUTTON_TEXT = '#fffffe';
+
     /** @var array<string, mixed>|null */
     private static ?array $manifest = null;
 
@@ -131,12 +137,13 @@ final class TemplateLibrary
     /**
      * Atributos de la plantilla ya con la copia de la industria (sin guardar).
      * `$copyOverride` reemplaza textos de la copia (asunto, titular, introducción…;
-     * lo usa el copiloto de la Fase 4); los vacíos se ignoran.
+     * lo usa el copiloto de la Fase 4); los vacíos se ignoran. `$brandColor` (`#RRGGBB`, el del kit de marca,
+     * `BrandKit::color`) pinta el botón de los correos; sin color, el botón es casi negro como siempre.
      *
      * @param  array<string, string|null>  $copyOverride
      * @return array<string, mixed>
      */
-    public static function attributes(string $key, ?string $industry = null, array $copyOverride = []): array
+    public static function attributes(string $key, ?string $industry = null, array $copyOverride = [], ?string $brandColor = null): array
     {
         $entry = self::entry($key) ?? throw new InvalidArgumentException(__('La plantilla «:key» no existe en la biblioteca.', ['key' => $key]));
         $copy = array_replace(self::copy($entry, $industry), array_map('strval', array_filter($copyOverride, fn ($v) => is_string($v) && trim($v) !== '')));
@@ -150,8 +157,8 @@ final class TemplateLibrary
         if ($entry['channel'] === 'email') {
             $attributes['subject'] = $copy['subject'] ?? '';
             $attributes['preheader'] = $copy['preheader'] ?? '';
-            $attributes['body_mjml'] = self::fill((string) file_get_contents(__DIR__.'/email/'.$key.'.mjml'), $copy);
-            $attributes['body_html'] = self::fill((string) file_get_contents(__DIR__.'/email/'.$key.'.html'), $copy);
+            $attributes['body_mjml'] = self::brand(self::fill((string) file_get_contents(__DIR__.'/email/'.$key.'.mjml'), $copy), $brandColor);
+            $attributes['body_html'] = self::brand(self::fill((string) file_get_contents(__DIR__.'/email/'.$key.'.html'), $copy), $brandColor);
         } elseif ($entry['channel'] === 'whatsapp') {
             // Borrador hasta enlazarla con la aprobada en Meta: el texto es el propuesto y el mapeo llena sus parámetros.
             $attributes['body_text'] = $copy['text'] ?? '';
@@ -182,7 +189,7 @@ final class TemplateLibrary
                 }
             }
             $industry ??= is_string($workspace->getAttribute('industry')) ? $workspace->getAttribute('industry') : null;
-            $attributes = self::attributes($key, $industry, $copyOverride);
+            $attributes = self::attributes($key, $industry, $copyOverride, BrandKit::color($workspace));
             if ($name !== null && trim($name) !== '') {
                 $attributes['name'] = mb_substr(trim($name), 0, 160);
             }
@@ -203,6 +210,17 @@ final class TemplateLibrary
         }
 
         return array_map(fn ($v) => (string) $v, $copy);
+    }
+
+    /**
+     * El color del botón (build.mjs marca su fondo con `BUTTON` y su texto con `BUTTON_TEXT`): la marca con su texto
+     * legible (`ReadableColor`, 4,5:1) o el casi negro de siempre con blanco.
+     */
+    private static function brand(string $source, ?string $color): string
+    {
+        $color = BrandKit::hex($color);
+
+        return str_ireplace([self::BUTTON, self::BUTTON_TEXT], $color === null ? ['#111827', '#ffffff'] : [$color, BrandKit::textOn($color)], $source);
     }
 
     /** @param  array<string, string>  $copy */
