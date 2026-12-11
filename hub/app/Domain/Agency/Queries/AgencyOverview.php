@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Queries;
 
+use App\Domain\Agency\Support\ClientHealth;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Workspace;
@@ -17,12 +18,19 @@ use Illuminate\Support\Facades\DB;
  * dinero generado este mes frente al anterior, los hallazgos críticos, el uso
  * frente al plan y el estado de facturación. Solo de las cuentas que se le pasan
  * (las de la persona, `AgencyAccess::accounts`).
+ *
+ * Desde la 0.31.0 (A4) cada cliente trae también cómo van sus conversaciones
+ * (`ClientConversations`: WhatsApp, el agente, los chats que esperan a una
+ * persona, el asistente de bienvenida y las ventas desde conversaciones del mes)
+ * y un estado (`ClientHealth::state`) que pone las conversaciones primero; la
+ * lista sale ordenada por urgencia (`ClientHealth::compare`).
  */
 final class AgencyOverview
 {
     public function __construct(
         private readonly MoneyGenerated $money,
         private readonly Entitlements $entitlements,
+        private readonly ClientConversations $conversations,
     ) {}
 
     /**
@@ -33,9 +41,17 @@ final class AgencyOverview
     {
         $accounts = Account::query()->whereIn('id', $accountIds)->get()->keyBy('id');
         $clients = [];
-        $totals = ['clients' => 0, 'money_by_currency' => [], 'critical_insights' => 0, 'disconnected' => 0, 'over_limit' => 0];
-        foreach (Workspace::query()->whereIn('account_id', $accountIds)->orderBy('name')->get() as $ws) {
+        $totals = ['clients' => 0, 'money_by_currency' => [], 'critical_insights' => 0, 'disconnected' => 0, 'over_limit' => 0, 'needs_attention' => 0, 'waiting' => 0];
+        $workspaces = Workspace::query()->whereIn('account_id', $accountIds)->orderBy('name')->get();
+        $conversations = $this->conversations->forWorkspaces($workspaces->all());
+        $keys = [];
+        foreach ($workspaces as $ws) {
             $row = $this->client($ws, $accounts->get($ws->account_id));
+            $chats = $conversations[$ws->id];
+            $state = ClientHealth::state($chats, $row['health']);
+            $row['conversations'] = $chats;
+            $row['state'] = $state;
+            $keys[] = ClientHealth::sortKey($state, $chats['waiting'], $ws->name);
             $clients[] = $row;
             $totals['clients']++;
             $cur = (string) $row['money']['currency'];
@@ -43,7 +59,13 @@ final class AgencyOverview
             $totals['critical_insights'] += (int) $row['critical_insights'];
             $totals['disconnected'] += $row['health']['status'] === 'disconnected' ? 1 : 0;
             $totals['over_limit'] += ($row['usage']['pct'] ?? 0) >= 100 ? 1 : 0;
+            $totals['needs_attention'] += $state['level'] !== 'ok' ? 1 : 0;
+            $totals['waiting'] += $chats['waiting']['count'];
         }
+        // Por urgencia (A4): las conversaciones primero.
+        $order = array_keys($clients);
+        usort($order, fn (int $x, int $y) => ClientHealth::compare($keys[$x], $keys[$y]));
+        $clients = array_map(fn (int $i) => $clients[$i], $order);
 
         return [
             'accounts' => array_values($accounts->map(fn (Account $a) => ['id' => $a->publicId(), 'name' => $a->name, 'billing_status' => $a->getAttribute('billing_status')])->all()),

@@ -165,7 +165,10 @@ saber dónde quedó cada cosa.
   y el equipo, cuántos chats, leads y citas hubo, por día, semana o mes), anuncios y conversiones [measurement] (su primera pestaña, «Chats y
   ventas», dice por campaña y por anuncio de Meta lo que gastaste, los chats que llegaron del anuncio, lo que vendieron
   esos chats y el retorno) y la encuesta «¿Cómo nos conociste?» [survey].
-- Configuración: conexiones [connections], equipo [team], tu negocio [business] (a qué te dedicas, horario, marca),
+- Configuración: conexiones [connections], equipo [team] (al invitar ves el enlace para mandarlo por WhatsApp si el
+  correo no llega; cada invitación tiene «Copiar enlace» y «Reenviar», y las vencidas se reenvían), registro de actividad
+  [audit] (quién hizo qué, en palabras y con lo que cambió antes → después; se filtra por persona, tipo y fechas, y el
+  dueño o el administrador lo descarga en CSV sin datos personales), tu negocio [business] (a qué te dedicas, horario, marca),
   privacidad y consentimiento [consent], plan y facturación [billing] (también «Lo que te devolvió la plataforma»: lo
   que generó este mes frente a lo que cuesta el plan, en veces, con el mes anterior y de dónde salió), API e
   integraciones [integrations].

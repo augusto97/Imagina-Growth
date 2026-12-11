@@ -286,6 +286,13 @@ export interface PendingInvitation {
     email: string;
     role: WorkspaceRole;
     expires_at: string;
+    /** Vencida (se sigue mostrando 30 días para reenviarla). */
+    expired?: boolean;
+}
+
+/** Invitación recién emitida (invitar, «Copiar enlace» o «Reenviar»): con el enlace en claro, que no se vuelve a ver. */
+export interface IssuedInvitation extends PendingInvitation {
+    invite_url: string;
 }
 
 /** Personas del equipo (miembros e invitaciones pendientes) frente al límite del plan; `limit` null = sin límite. */
@@ -316,16 +323,6 @@ export interface ContactRow {
 export interface Paginated<T> {
     data: T[];
     meta: { total: number; page: number; per_page: number };
-}
-
-export interface AuditEntry {
-    id: number;
-    action: string;
-    user: string | null;
-    subject_type: string | null;
-    subject_id: string | null;
-    changes: Record<string, unknown> | null;
-    created_at: string | null;
 }
 
 export interface ConnectCode {

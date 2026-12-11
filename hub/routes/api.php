@@ -40,6 +40,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::patch('members/{member}', [MemberController::class, 'update']);
         Route::delete('members/{member}', [MemberController::class, 'destroy']);
         Route::post('invitations', [MemberController::class, 'invite']);
+        Route::post('invitations/{invitation}/resend', [MemberController::class, 'resendInvitation'])->middleware('throttle:30,1');
         Route::delete('invitations/{invitation}', [MemberController::class, 'revokeInvitation']);
 
         Route::get('sites', [SiteController::class, 'index']);
@@ -51,7 +52,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
         Route::get('contacts', [ContactController::class, 'index']);
         Route::get('contacts/search', [ContactController::class, 'search'])->middleware('throttle:120,1');
-        Route::get('audit-logs', AuditLogController::class);
+        Route::get('audit-logs', [AuditLogController::class, 'index']);
+        Route::get('audit-logs/export', [AuditLogController::class, 'export'])->middleware('throttle:10,1');
 
         // Cada módulo agrega sus rutas del espacio de trabajo en routes/api/<módulo>.php.
         foreach (glob(__DIR__.'/api/*.php') ?: [] as $file) {

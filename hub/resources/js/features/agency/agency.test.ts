@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AgencyClient, AgencyReportRow, ReportReview } from './api';
+import type { AgencyReportRow, ReportReview } from './api';
+import { agencyClient } from './fixtures';
 import {
     filterClients,
     formatDelta,
@@ -16,23 +17,16 @@ import {
     sortClients,
 } from './model';
 
-const client = (over: Partial<AgencyClient> & { name: string }): AgencyClient => ({
-    id: `ws_${over.name}`,
-    account: { id: 'acc_1', name: 'Imagina La Web' },
-    country: 'CO',
-    currency: 'COP',
-    health: { status: 'healthy', sites: 1, connected: 1, last_event_at: null, minutes_since_event: 5 },
-    money: { currency: 'COP', total: '0', orders: 0, store_total: '0', share_pct: 0, previous_total: '0', delta_pct: null, top_module: null },
-    critical_insights: 0,
-    usage: { plan: 'growth', metric: 'orders', used: 10, limit: 100, pct: 10 },
-    billing: { status: 'active', trial_ends_at: null, grace_ends_at: null },
-    ...over,
-});
+const client = agencyClient;
 
 describe('panel de agencia', () => {
     const a = client({ name: 'Pinturas', money: { ...client({ name: 'x' }).money, total: '570000', delta_pct: 470 } });
     const b = client({ name: 'Café', critical_insights: 2, money: { ...client({ name: 'x' }).money, total: '120000', delta_pct: -10 } });
-    const c = client({ name: 'Tienda', health: { status: 'disconnected', sites: 1, connected: 0, last_event_at: null, minutes_since_event: null } });
+    const c = client({
+        name: 'Tienda',
+        health: { status: 'disconnected', sites: 1, connected: 0, last_event_at: null, minutes_since_event: null },
+        state: { level: 'attention', reason: 'site_disconnected', signals: ['site_disconnected'], urgency: 8 },
+    });
     const d = client({ name: 'Moda', usage: { plan: 'starter', metric: 'orders', used: 520, limit: 500, pct: 104 }, billing: { status: 'grace', trial_ends_at: null, grace_ends_at: null } });
 
     it('ordena por dinero, cambio y nombre', () => {

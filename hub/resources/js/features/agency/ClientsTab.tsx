@@ -1,8 +1,8 @@
-import { ArrowDownUp, Building2, LogIn, OctagonAlert, Plus, TriangleAlert } from 'lucide-react';
+import { ArrowDownUp, Building2, CircleCheck, LogIn, MessageCircle, OctagonAlert, Plus, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { Badge, StatusDot } from '@/components/ui/badge';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
@@ -12,16 +12,30 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { formatMoney, formatNumber, formatPercent, formatRelative } from '@/lib/format';
+import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type AgencyClient, useAgencyOverview, useEnterClient } from './api';
 import { NewClientDialog } from './NewClientDialog';
-import { type ClientFilter, type ClientSort, billingNeedsAttention, filterClients, formatDelta, healthTone, isOverLimit, shareWidth, sortClients } from './model';
+import {
+    CLIENT_FILTERS,
+    type ClientFilter,
+    type ClientSort,
+    type HealthChip,
+    billingNeedsAttention,
+    filterClients,
+    filterCounts,
+    formatDelta,
+    healthChips,
+    isOverLimit,
+    shareWidth,
+    sortClients,
+} from './model';
 
 /*
  * Panel de clientes (M22). Cifras en tinta; la barra de «generado» es una sola
  * serie (un tono), relativa al cliente que más generó; los estados llevan ícono
- * y texto, nunca solo color.
+ * y texto, nunca solo color. Desde la 0.31.0 (A4) la lista abre por urgencia con
+ * el estado de cada cliente en palabras: sus conversaciones primero.
  */
 export function ClientsTab() {
     const { t, i18n } = useTranslation();
@@ -29,12 +43,13 @@ export function ClientsTab() {
     const overview = useAgencyOverview(workspace.id);
     const [filter, setFilter] = useState<ClientFilter>('all');
     const [search, setSearch] = useState('');
-    const [sort, setSort] = useState<ClientSort>('money');
-    const [dir, setDir] = useState<'asc' | 'desc'>('desc');
+    const [sort, setSort] = useState<ClientSort>('urgency');
+    const [dir, setDir] = useState<'asc' | 'desc'>('asc');
     const [entering, setEntering] = useState<AgencyClient | null>(null);
     const [creating, setCreating] = useState(false);
 
     const rows = useMemo(() => sortClients(filterClients(overview.data?.clients ?? [], filter, search), sort, dir), [overview.data, filter, search, sort, dir]);
+    const counts = useMemo(() => filterCounts(overview.data?.clients ?? []), [overview.data]);
     const maxMoney = Math.max(0, ...rows.map((c) => Number(c.money.total)));
 
     if (overview.isError) {
@@ -50,7 +65,7 @@ export function ClientsTab() {
             setDir(dir === 'asc' ? 'desc' : 'asc');
         } else {
             setSort(key);
-            setDir(key === 'name' ? 'asc' : 'desc');
+            setDir(key === 'name' || key === 'urgency' ? 'asc' : 'desc');
         }
     };
     return (
@@ -64,13 +79,25 @@ export function ClientsTab() {
                           ))}
                 </Tile>
                 <Tile label={t('agency.tiles.clients')}>{formatNumber(data.totals.clients, locale)}</Tile>
+                <Tile
+                    label={t('agency.tiles.needs_attention')}
+                    hint={t('agency.tiles.needs_attention_hint')}
+                    icon={data.totals.needs_attention > 0 ? <TriangleAlert className="igr:size-4 igr:text-warning" aria-hidden /> : null}
+                    onClick={data.totals.needs_attention > 0 ? () => setFilter('attention') : undefined}
+                >
+                    {formatNumber(data.totals.needs_attention, locale)}
+                </Tile>
+                <Tile
+                    label={t('agency.tiles.waiting')}
+                    hint={t('agency.tiles.waiting_hint')}
+                    icon={data.totals.waiting > 0 ? <MessageCircle className="igr:size-4 igr:text-warning" aria-hidden /> : null}
+                    onClick={data.totals.waiting > 0 ? () => setFilter('waiting') : undefined}
+                >
+                    {formatNumber(data.totals.waiting, locale)}
+                </Tile>
                 <Tile label={t('agency.tiles.critical')} icon={data.totals.critical_insights > 0 ? <OctagonAlert className="igr:size-4 igr:text-destructive" aria-hidden /> : null}>
                     {formatNumber(data.totals.critical_insights, locale)}
                 </Tile>
-                <Tile label={t('agency.tiles.disconnected')} icon={data.totals.disconnected > 0 ? <TriangleAlert className="igr:size-4 igr:text-warning" aria-hidden /> : null}>
-                    {formatNumber(data.totals.disconnected, locale)}
-                </Tile>
-                <Tile label={t('agency.tiles.over_limit')}>{formatNumber(data.totals.over_limit, locale)}</Tile>
             </div>
 
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
@@ -79,10 +106,10 @@ export function ClientsTab() {
                     {t('agency.newClient.button')}
                 </Button>
                 <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('agency.filters.search')} className="igr:w-60" aria-label={t('agency.filters.search')} />
-                <Select value={filter} onChange={(e) => setFilter(e.target.value as ClientFilter)} className="igr:w-56" aria-label={t('agency.filters.all')}>
-                    {(['all', 'attention', 'disconnected', 'critical', 'over_limit', 'billing'] as const).map((f) => (
+                <Select value={filter} onChange={(e) => setFilter(e.target.value as ClientFilter)} className="igr:w-64" aria-label={t('agency.filters.label')}>
+                    {CLIENT_FILTERS.map((f) => (
                         <option key={f} value={f}>
-                            {t(`agency.filters.${f}`)}
+                            {t('agency.filters.count', { label: t(`agency.filters.${f}`), count: counts[f] })}
                         </option>
                     ))}
                 </Select>
@@ -108,10 +135,10 @@ export function ClientsTab() {
                         <THead>
                             <TR>
                                 <SortHead sort={sort} dir={dir} onToggle={toggleSort} k="name" label={t('agency.columns.client')} />
-                                <TH>{t('agency.columns.connection')}</TH>
+                                <SortHead sort={sort} dir={dir} onToggle={toggleSort} k="urgency" label={t('agency.columns.state')} className="igr:min-w-64" />
+                                <SortHead sort={sort} dir={dir} onToggle={toggleSort} k="conversations" label={t('agency.columns.chat_sales')} />
                                 <SortHead sort={sort} dir={dir} onToggle={toggleSort} k="money" label={t('agency.columns.generated')} className="igr:min-w-56" />
                                 <SortHead sort={sort} dir={dir} onToggle={toggleSort} k="delta" label={t('agency.columns.change')} />
-                                <TH>{t('agency.columns.top_module')}</TH>
                                 <SortHead sort={sort} dir={dir} onToggle={toggleSort} k="critical" label={t('agency.columns.critical')} />
                                 <SortHead sort={sort} dir={dir} onToggle={toggleSort} k="usage" label={t('agency.columns.usage')} />
                                 <TH>{t('agency.columns.billing')}</TH>
@@ -126,10 +153,11 @@ export function ClientsTab() {
                                         {data.accounts.length > 1 && c.account ? <div className="igr:text-xs igr:text-muted-foreground">{c.account.name}</div> : null}
                                     </TD>
                                     <TD>
-                                        <span className="igr:inline-flex igr:items-center igr:gap-1.5" title={c.health.last_event_at ? t('agency.health.last_event', { when: formatRelative(c.health.last_event_at, locale) }) : undefined}>
-                                            <StatusDot tone={healthTone(c.health.status)} />
-                                            {t(`agency.health.${c.health.status}`)}
-                                        </span>
+                                        <StateCell client={c} />
+                                    </TD>
+                                    <TD title={t('agency.columns.chat_sales_hint')}>
+                                        <div className="igr:font-medium igr:tabular-nums">{formatMoney(c.conversations.sales.total, c.conversations.sales.currency, locale)}</div>
+                                        <div className="igr:text-xs igr:text-muted-foreground">{t('agency.chat_sales_orders', { count: c.conversations.sales.orders })}</div>
                                     </TD>
                                     <TD>
                                         <div className="igr:flex igr:items-center igr:gap-2">
@@ -138,10 +166,12 @@ export function ClientsTab() {
                                                 <div className="igr:h-2 igr:rounded-r igr:bg-primary" style={{ width: `${shareWidth(Number(c.money.total), maxMoney)}%` }} />
                                             </div>
                                         </div>
-                                        <div className="igr:text-xs igr:text-muted-foreground">{t('agency.of_store', { pct: formatPercent(c.money.share_pct / 100, locale, 1) })}</div>
+                                        <div className="igr:text-xs igr:text-muted-foreground">
+                                            {t('agency.of_store', { pct: formatPercent(c.money.share_pct / 100, locale, 1) })}
+                                            {c.money.top_module ? ` · ${t(`agency.modules.${c.money.top_module}`)}` : null}
+                                        </div>
                                     </TD>
                                     <TD className="igr:tabular-nums">{formatDelta(c.money.delta_pct, locale)}</TD>
-                                    <TD className="igr:text-muted-foreground">{c.money.top_module ? t(`agency.modules.${c.money.top_module}`) : '—'}</TD>
                                     <TD>
                                         {c.critical_insights > 0 ? (
                                             <Badge variant="destructive">
@@ -188,14 +218,56 @@ function SortHead({ k, label, className, sort, dir, onToggle }: { k: ClientSort;
     );
 }
 
-function Tile({ label, hint, icon, children }: { label: string; hint?: string; icon?: ReactNode; children: ReactNode }) {
-    return (
-        <div className="igr:rounded-lg igr:border igr:bg-card igr:px-4 igr:py-3" title={hint}>
+function Tile({ label, hint, icon, onClick, children }: { label: string; hint?: string; icon?: ReactNode; onClick?: () => void; children: ReactNode }) {
+    const body = (
+        <>
             <div className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
                 {icon}
                 {label}
             </div>
             <div className="igr:mt-1 igr:text-xl igr:font-semibold igr:tracking-tight igr:tabular-nums">{children}</div>
+        </>
+    );
+    return onClick ? (
+        <button type="button" onClick={onClick} title={hint} className="igr:rounded-lg igr:border igr:bg-card igr:px-4 igr:py-3 igr:text-left igr:hover:bg-accent">
+            {body}
+        </button>
+    ) : (
+        <div className="igr:rounded-lg igr:border igr:bg-card igr:px-4 igr:py-3" title={hint}>
+            {body}
+        </div>
+    );
+}
+
+/** El texto de una señal, con «hace 3 horas» traducido aparte. */
+function useChipText(): (chip: HealthChip) => string {
+    const { t } = useTranslation();
+    return (chip) => t(chip.key, { ...chip.params, since: chip.since ? t(chip.since.key, { count: chip.since.count }) : '' });
+}
+
+/** El estado del cliente en palabras: el motivo más urgente y, debajo, lo demás que tiene por revisar. */
+function StateCell({ client }: { client: AgencyClient }) {
+    const text = useChipText();
+    const [first, ...rest] = healthChips(client);
+    if (!first) {
+        return null;
+    }
+    const Icon = first.tone === 'destructive' ? OctagonAlert : first.tone === 'warning' ? TriangleAlert : CircleCheck;
+    return (
+        <div className="igr:flex igr:max-w-80 igr:flex-col igr:items-start igr:gap-1">
+            <Badge variant={first.tone} className="igr:whitespace-normal igr:text-left" data-signal={first.signal}>
+                <Icon className="igr:size-3 igr:shrink-0" aria-hidden />
+                {text(first)}
+            </Badge>
+            {rest.length > 0 ? (
+                <div className="igr:flex igr:flex-wrap igr:gap-1">
+                    {rest.map((chip) => (
+                        <Badge key={chip.signal} variant="outline" className="igr:whitespace-normal igr:text-left" data-signal={chip.signal}>
+                            {text(chip)}
+                        </Badge>
+                    ))}
+                </div>
+            ) : null}
         </div>
     );
 }

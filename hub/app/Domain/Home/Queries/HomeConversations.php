@@ -77,7 +77,7 @@ final class HomeConversations
     {
         $now = CarbonImmutable::now($tz);
         $today = $now->startOfDay();
-        [$monthFrom, $monthTo] = MoneyGenerated::month($workspace);
+        [$monthFrom] = MoneyGenerated::month($workspace);
         [$prevFrom, $prevTo] = MoneyGenerated::sameStretchLastMonth($workspace, $now);
         $settings = AgentSettings::current($workspace->id);
         $agentOn = $settings->enabled && $settings->default_mode !== 'off';
@@ -85,7 +85,7 @@ final class HomeConversations
         // esperan a una persona desde el primer minuto.
         $aiUnavailable = $agentOn ? $this->availability->reason($workspace->id) : null;
 
-        $sales = MetricQueryRunner::remember($workspace, 'home:conversations-money:'.$monthFrom->toDateString(), fn () => $this->money->fromConversations($workspace, $monthFrom, $monthTo));
+        $sales = self::monthSales($workspace, $this->money);
         $previous = MetricQueryRunner::remember($workspace, 'home:conversations-money:'.MoneyGenerated::stretchKey($prevFrom, $prevTo), fn () => $this->money->fromConversations($workspace, $prevFrom, $prevTo));
         $todayAi = $this->performance->conversations($today);
         $monthAi = $this->performance->conversations($monthFrom);
@@ -119,6 +119,19 @@ final class HomeConversations
                     ->where('starts_at', '>=', $today->utc())->where('starts_at', '<', $today->addDay()->utc())->where('status', '!=', 'cancelled')->count(),
             ] : null,
         ];
+    }
+
+    /**
+     * Las ventas desde conversaciones del mes en curso (`MoneyGenerated::fromConversations`) con la caché del Inicio: el
+     * panel de la agencia (0.31.0, A4) muestra la misma cifra sin calcularla dos veces.
+     *
+     * @return array<string, mixed>
+     */
+    public static function monthSales(Workspace $workspace, MoneyGenerated $money): array
+    {
+        [$from, $to] = MoneyGenerated::month($workspace);
+
+        return MetricQueryRunner::remember($workspace, 'home:conversations-money:'.$from->toDateString(), fn () => $money->fromConversations($workspace, $from, $to));
     }
 
     /**

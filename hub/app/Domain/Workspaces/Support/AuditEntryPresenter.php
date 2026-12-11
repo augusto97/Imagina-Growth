@@ -1,0 +1,334 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Workspaces\Support;
+
+use App\Domain\Workspaces\Models\AuditLog;
+use App\Domain\Workspaces\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Una entrada del registro de actividad en palabras (0.31.0, A8), igual para la pantalla y para el CSV: qué hizo
+ * (`AuditActions::label`), de qué tipo, quién (`actor`: una persona del equipo, «Soporte de la agencia», «La IA» o
+ * «Automático») y qué cambió, antes → después, con los valores ya enmascarados al guardarse (`RecordAuditLog`, Pii::mask).
+ * Los IDs internos y los datos que no tienen nombre no se muestran. Quién lo hizo se resuelve en lote: tres consultas
+ * por página, nunca una por fila.
+ */
+final class AuditEntryPresenter
+{
+    /** Cuántas filas de «qué cambió» se muestran por entrada (el resto, «y N más»). */
+    public const MAX_CHANGES = 12;
+
+    private const MAX_VALUE = 80;
+
+    private const MAX_LIST = 5;
+
+    /** Llaves que solo agrupan (`settings`, `config`): sus datos se muestran con su propio nombre. */
+    private const CONTAINERS = ['settings', 'config'];
+
+    /** Llaves de los registros que son internas: no son algo que la persona cambió. */
+    private const HIDDEN = ['id', 'updated_at', 'created_at', 'deleted_at', 'request', 'refs', 'client', 'draft', 'proposal',
+        'lesson', 'case', 'procedure', 'into', 'workspace', 'account', 'user', 'by'];
+
+    /**
+     * @param  Collection<int, AuditLog>  $logs
+     * @return list<array<string, mixed>>
+     */
+    public static function rows(Collection $logs, string $workspaceId): array
+    {
+        $actors = self::actors($logs, $workspaceId);
+
+        return array_values($logs->map(fn (AuditLog $log) => self::row($log, $actors))->all());
+    }
+
+    /**
+     * @param  array<string, array{kind: string, id: string|null, name: string}>  $actors
+     * @return array<string, mixed>
+     */
+    private static function row(AuditLog $log, array $actors): array
+    {
+        $changes = is_array($log->changes) ? $log->changes : null;
+        $userId = $log->getAttribute('user_id');
+        $actor = is_string($userId) && $userId !== ''
+            ? ($actors[$userId] ?? ['kind' => 'user', 'id' => null, 'name' => self::text('audit.actors.deleted_user')])
+            : self::machine($log->action, $changes);
+        if ($log->action === 'support.entered' && $actor['kind'] === 'user') {
+            $actor = ['kind' => 'agency_support', 'id' => $actor['id'], 'name' => self::text('audit.actors.agency_support_named', ['name' => $actor['name']])];
+        }
+        $group = AuditActions::groupOf($log->action);
+        ['changes' => $diff, 'more' => $more, 'details' => $details] = self::describe($log->action, $changes);
+
+        return [
+            'id' => (int) $log->id,
+            'action' => $log->action,
+            'label' => AuditActions::label($log->action),
+            'group' => $group,
+            'group_label' => AuditActions::groupLabel($group),
+            'actor' => $actor,
+            'changes' => $diff,
+            'more_changes' => $more,
+            'details' => $details,
+            'created_at' => $log->getAttribute('created_at')?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Sin persona: la IA si el registro lo dice (`origin`/`by`/`actor` = `ai`), la API si la acción es `…_by_api`, si
+     * no, algo automático de la plataforma.
+     *
+     * @param  array<string, mixed>|null  $changes
+     * @return array{kind: string, id: null, name: string}
+     */
+    public static function machine(string $action, ?array $changes): array
+    {
+        foreach (['origin', 'by', 'actor'] as $key) {
+            if (($changes[$key] ?? null) === 'ai') {
+                return ['kind' => 'ai', 'id' => null, 'name' => self::text('audit.actors.ai')];
+            }
+        }
+        if (str_ends_with($action, '_by_api')) {
+            return ['kind' => 'api', 'id' => null, 'name' => self::text('audit.actors.api')];
+        }
+
+        return ['kind' => 'system', 'id' => null, 'name' => self::text('audit.actors.system')];
+    }
+
+    /**
+     * Quién es cada persona de la página: su nombre y si entró como soporte de la agencia (no es miembro del espacio de
+     * trabajo y tiene una sesión de soporte en él).
+     *
+     * @param  Collection<int, AuditLog>  $logs
+     * @return array<string, array{kind: string, id: string|null, name: string}>
+     */
+    private static function actors(Collection $logs, string $workspaceId): array
+    {
+        $ids = $logs->pluck('user_id')->filter(fn ($id) => is_string($id) && $id !== '')->unique()->values()->all();
+        if ($ids === []) {
+            return [];
+        }
+        $users = User::query()->whereIn('id', $ids)->get(['id', 'name'])->keyBy('id');
+        $members = array_flip(DB::table('workspace_user')->where('workspace_id', $workspaceId)->whereIn('user_id', $ids)->pluck('user_id')->all());
+        $support = array_flip(DB::table('support_sessions')->where('workspace_id', $workspaceId)->whereIn('user_id', $ids)->distinct()->pluck('user_id')->all());
+        $out = [];
+        foreach ($ids as $id) {
+            $user = $users->get($id);
+            if (! $user instanceof User) {
+                $out[$id] = ['kind' => 'user', 'id' => null, 'name' => self::text('audit.actors.deleted_user')];
+
+                continue;
+            }
+            $name = trim((string) $user->name) !== '' ? (string) $user->name : self::text('audit.actors.deleted_user');
+            $out[$id] = ! isset($members[$id]) && isset($support[$id])
+                ? ['kind' => 'agency_support', 'id' => $user->publicId(), 'name' => self::text('audit.actors.agency_support_named', ['name' => $name])]
+                : ['kind' => 'user', 'id' => $user->publicId(), 'name' => $name];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Qué cambió: `changes` antes → después (de `before`/`after`, de `from`/`to` o de un campo con su propio antes y
+     * después) y `details` (lo demás que tiene nombre).
+     *
+     * @param  array<string, mixed>|null  $changes
+     * @return array{changes: list<array{field: string, label: string, before: string, after: string}>, more: int, details: list<array{label: string, value: string}>}
+     */
+    public static function describe(string $action, ?array $changes): array
+    {
+        $rows = [];
+        if ($changes === null || $changes === []) {
+            return ['changes' => [], 'more' => 0, 'details' => []];
+        }
+        foreach ([['before', 'after', false], ['from', 'to', true]] as [$b, $a, $both]) {
+            $has = $both ? array_key_exists($b, $changes) && array_key_exists($a, $changes) : array_key_exists($b, $changes) || array_key_exists($a, $changes);
+            if (! $has) {
+                continue;
+            }
+            $before = $changes[$b] ?? null;
+            $after = $changes[$a] ?? null;
+            unset($changes[$b], $changes[$a]);
+            if (self::isMap($before) || self::isMap($after)) {
+                self::diff(self::asMap($before), self::asMap($after), '', '', $rows, 0);
+            } elseif (! self::looksLikeId($before) || ! self::looksLikeId($after)) {
+                $rows[] = self::changeRow($a, AuditActions::entry('change_of', $action) ?? self::text('audit.values.value'), $before, $after);
+            }
+        }
+        foreach ($changes as $key => $value) {
+            if (is_string($key) && is_array($value) && (self::pairOf($value, 'before', 'after') || self::pairOf($value, 'from', 'to'))) {
+                [$old, $new] = array_key_exists('before', $value) ? [$value['before'], $value['after']] : [$value['from'], $value['to']];
+                unset($changes[$key]);
+                if (self::isMap($old) || self::isMap($new)) {
+                    self::diff(self::asMap($old), self::asMap($new), $key, self::fieldLabel($key), $rows, 1);
+                } else {
+                    $rows[] = self::changeRow($key, self::fieldLabel($key), $old, $new);
+                }
+            }
+        }
+        $details = [];
+        foreach ($changes as $key => $value) {
+            if (! is_string($key) || self::hidden($key) || self::looksLikeId($value) || (is_array($value) && self::isMap($value))) {
+                continue;
+            }
+            $label = self::text('audit.fields.'.$key, [], '');
+            if ($label === '') {
+                continue;
+            }
+            $details[] = ['label' => $label, 'value' => self::value($value)];
+        }
+
+        return ['changes' => array_slice($rows, 0, self::MAX_CHANGES), 'more' => max(0, count($rows) - self::MAX_CHANGES), 'details' => $details];
+    }
+
+    /**
+     * Una línea para el CSV: «Moneda: COP → MXN; Rol: Agente → Administrador».
+     *
+     * @param  array{changes?: list<array{label: string, before: string, after: string}>, more_changes?: int}  $row
+     */
+    public static function changesLine(array $row): string
+    {
+        $parts = array_map(fn (array $c) => $c['label'].': '.$c['before'].' → '.$c['after'], $row['changes'] ?? []);
+        if (($row['more_changes'] ?? 0) > 0) {
+            $parts[] = self::text('audit.values.more', ['count' => $row['more_changes']]);
+        }
+
+        return implode('; ', $parts);
+    }
+
+    /** @param  array{details?: list<array{label: string, value: string}>}  $row */
+    public static function detailsLine(array $row): string
+    {
+        return implode('; ', array_map(fn (array $d) => $d['label'].': '.$d['value'], $row['details'] ?? []));
+    }
+
+    /**
+     * Las diferencias entre dos mapas, un nivel hacia adentro («Horario › Inicio»); más adentro, «N datos».
+     *
+     * @param  array<array-key, mixed>  $before
+     * @param  array<array-key, mixed>  $after
+     * @param  list<array{field: string, label: string, before: string, after: string}>  $rows
+     */
+    private static function diff(array $before, array $after, string $path, string $prefix, array &$rows, int $depth): void
+    {
+        $keys = array_values(array_unique([...array_keys($after), ...array_keys($before)]));
+        foreach ($keys as $key) {
+            $key = (string) $key;
+            if (self::hidden($key)) {
+                continue;
+            }
+            $old = $before[$key] ?? null;
+            $new = $after[$key] ?? null;
+            if (self::same($old, $new)) {
+                continue;
+            }
+            $field = $path === '' ? $key : $path.'.'.$key;
+            if ($depth === 0 && in_array($key, self::CONTAINERS, true) && (self::isMap($old) || self::isMap($new))) {
+                self::diff(self::asMap($old), self::asMap($new), $field, $prefix, $rows, $depth);
+
+                continue;
+            }
+            $label = $prefix === '' ? self::fieldLabel($key) : $prefix.' › '.self::fieldLabel($key);
+            if ($depth < 1 && (self::isMap($old) || self::isMap($new))) {
+                self::diff(self::asMap($old), self::asMap($new), $field, $label, $rows, $depth + 1);
+
+                continue;
+            }
+            $rows[] = self::changeRow($field, $label, $old, $new);
+        }
+    }
+
+    /** @return array{field: string, label: string, before: string, after: string} */
+    private static function changeRow(string $field, string $label, mixed $before, mixed $after): array
+    {
+        return ['field' => $field, 'label' => $label, 'before' => self::value($before), 'after' => self::value($after)];
+    }
+
+    /** Un valor en palabras: Sí/No, «—», el nombre de un estado o rol conocido, una lista corta o «N datos». */
+    public static function value(mixed $value): string
+    {
+        if ($value === null || $value === '' || $value === []) {
+            return self::text('audit.values.empty');
+        }
+        if (is_bool($value)) {
+            return self::text($value ? 'audit.values.true' : 'audit.values.false');
+        }
+        if (is_int($value) || is_float($value)) {
+            return (string) $value;
+        }
+        if (is_string($value)) {
+            $known = self::text('audit.values.common.'.$value, [], '');
+            if ($known !== '' && preg_match('/^[a-z_]+$/', $value) === 1) {
+                return $known;
+            }
+
+            return mb_strlen($value) > self::MAX_VALUE ? mb_substr($value, 0, self::MAX_VALUE - 1).'…' : $value;
+        }
+        if (is_array($value) && array_is_list($value) && array_filter($value, fn ($v) => ! is_scalar($v) && $v !== null) === []) {
+            $items = array_map(fn ($v) => self::value($v), array_slice($value, 0, self::MAX_LIST));
+            $line = implode(', ', $items);
+            if (count($value) > self::MAX_LIST) {
+                $line .= ' '.self::text('audit.values.more', ['count' => count($value) - self::MAX_LIST]);
+            }
+
+            return $line;
+        }
+
+        return self::text('audit.values.many', ['count' => is_countable($value) ? count($value) : 1]);
+    }
+
+    private static function fieldLabel(string $key): string
+    {
+        $label = self::text('audit.fields.'.$key, [], '');
+
+        return $label !== '' ? $label : ucfirst(str_replace(['_', '-'], ' ', $key));
+    }
+
+    private static function hidden(string $key): bool
+    {
+        return in_array($key, self::HIDDEN, true) || str_ends_with($key, '_id') || str_ends_with($key, '_ids') || str_starts_with($key, '_');
+    }
+
+    /** Un ID interno o público (`usr_01J…`, un ULID, un número de fila): no se muestra. */
+    private static function looksLikeId(mixed $value): bool
+    {
+        return is_string($value) && preg_match('/^([a-z]{2,4}_)?[0-9A-HJKMNP-TV-Z]{26}$/', $value) === 1;
+    }
+
+    private static function isMap(mixed $value): bool
+    {
+        return is_array($value) && $value !== [] && ! array_is_list($value);
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function asMap(mixed $value): array
+    {
+        return is_array($value) ? $value : [];
+    }
+
+    /** @param array<array-key, mixed> $value */
+    private static function pairOf(array $value, string $a, string $b): bool
+    {
+        return count($value) === 2 && array_key_exists($a, $value) && array_key_exists($b, $value);
+    }
+
+    private static function same(mixed $a, mixed $b): bool
+    {
+        if (($a === null || $a === '' || $a === []) && ($b === null || $b === '' || $b === [])) {
+            return true;
+        }
+
+        return is_array($a) && is_array($b) ? json_encode($a) === json_encode($b) : $a === $b;
+    }
+
+    /** @param array<string, mixed> $replace */
+    private static function text(string $key, array $replace = [], ?string $missing = null): string
+    {
+        $text = __($key, $replace);
+        if (! is_string($text) || ($missing !== null && $text === $key)) {
+            return $missing ?? $key;
+        }
+
+        return $text;
+    }
+}

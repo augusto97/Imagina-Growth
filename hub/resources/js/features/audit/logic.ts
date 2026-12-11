@@ -1,37 +1,102 @@
-import type { TFunction } from 'i18next';
-
-/* Registro de actividad en palabras (probado con Vitest). */
-
-/**
- * «flow.published» → «Publicó una automatización»: primero el texto propio de la acción (`audit.actions`), si no, el
- * verbo con la cosa (`activity.verbs` + `activity.entities`) y, si tampoco, la acción legible («Cambió: plan asignado»).
+/*
+ * Registro de actividad legible (0.31.0, A8), lógica pura probada con Vitest. Los textos de cada acción, los tipos y
+ * quién lo hizo llegan del hub en palabras (lang/es/audit.php): la SPA no traduce claves técnicas.
  */
-export function actionLabel(t: TFunction, action: string): string {
-    const own = t(`activity.actions.${action}`, { defaultValue: t(`audit.actions.${action}`, { defaultValue: '' }) });
-    if (own !== '') return own;
-    const dot = action.indexOf('.');
-    const entityKey = dot > 0 ? action.slice(0, dot) : action;
-    const verbKey = dot > 0 ? action.slice(dot + 1) : '';
-    const entity = t(`activity.entities.${entityKey}`, { defaultValue: '' });
-    const verb = verbKey !== '' ? t(`activity.verbs.${verbKey}`, { entity: entity !== '' ? entity : entityKey.replace(/_/g, ' '), defaultValue: '' }) : '';
-    if (verb !== '' && entity !== '') return verb;
-    return t('activity.generic', { action: (verbKey !== '' ? verbKey : entityKey).replace(/_/g, ' '), entity: entity !== '' ? entity : entityKey.replace(/_/g, ' ') });
+
+export interface AuditFilters {
+    /** `usr_…`, `ai`, `api`, `system` o vacío (todas las personas). */
+    user: string;
+    /** Un tipo de `meta.types` o vacío. */
+    type: string;
+    /** AAAA-MM-DD en la zona del negocio, o vacío. */
+    from: string;
+    to: string;
 }
 
-/**
- * Los campos que cambió, con su nombre («Moneda, Zona horaria»); con antes y después, los del después. Solo los que
- * tienen nombre en `activity.fields`: los datos internos del registro («kind», «from», «to», «reason», IDs…) no son
- * campos que la persona cambió y no se muestran (E21).
- */
-export function changedFields(t: TFunction, changes: Record<string, unknown> | null): string {
-    if (!changes) return '';
-    const after = changes.after;
-    const source = after !== null && typeof after === 'object' && !Array.isArray(after) ? (after as Record<string, unknown>) : changes;
-    const names = Object.keys(source)
-        .filter((k) => k !== 'before' && k !== 'after' && k !== 'updated_at')
-        .map((k) => t(`activity.fields.${k}`, { defaultValue: '' }))
-        .filter((name) => name !== '');
-    return [...new Set(names)].join(', ');
+export const EMPTY_FILTERS: AuditFilters = { user: '', type: '', from: '', to: '' };
+
+/** Los filtros en la URL, en español para quien la comparte: `?persona=&tipo=&desde=&hasta=`. */
+const URL_KEYS: Record<keyof AuditFilters, string> = { user: 'persona', type: 'tipo', from: 'desde', to: 'hasta' };
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+export function filtersFromSearch(params: URLSearchParams): AuditFilters {
+    const read = (k: keyof AuditFilters) => (params.get(URL_KEYS[k]) ?? '').trim();
+    const day = (v: string) => (DAY.test(v) ? v : '');
+    return { user: read('user'), type: read('type'), from: day(read('from')), to: day(read('to')) };
+}
+
+/** Los filtros sobre los parámetros que ya hay en la URL (sin tocar los demás). */
+export function filtersToSearch(filters: AuditFilters, current: URLSearchParams = new URLSearchParams()): URLSearchParams {
+    const next = new URLSearchParams(current);
+    for (const k of Object.keys(URL_KEYS) as (keyof AuditFilters)[]) {
+        if (filters[k] !== '') {
+            next.set(URL_KEYS[k], filters[k]);
+        } else {
+            next.delete(URL_KEYS[k]);
+        }
+    }
+    return next;
+}
+
+/** Los parámetros de la API (`user`, `type`, `from`, `to`, `cursor`), sin los vacíos. */
+export function auditQuery(filters: AuditFilters, cursor: string | null): string {
+    const params = new URLSearchParams();
+    for (const k of ['user', 'type', 'from', 'to'] as const) {
+        if (filters[k] !== '') {
+            params.set(k, filters[k]);
+        }
+    }
+    if (cursor !== null && cursor !== '') {
+        params.set('cursor', cursor);
+    }
+    return params.toString();
+}
+
+export function hasFilters(filters: AuditFilters): boolean {
+    return filters.user !== '' || filters.type !== '' || filters.from !== '' || filters.to !== '';
+}
+
+/** «Hasta» antes de «Desde»: el hub lo rechaza, así que no se pide. */
+export function datesInvalid(filters: AuditFilters): boolean {
+    return filters.from !== '' && filters.to !== '' && filters.to < filters.from;
+}
+
+/** Las páginas en una sola lista, sin repetir una entrada si llegó en dos páginas. */
+export function flatEntries<T extends { id: number }>(pages: readonly { data: readonly T[] }[] | undefined): T[] {
+    const seen = new Set<number>();
+    const out: T[] = [];
+    for (const page of pages ?? []) {
+        for (const entry of page.data) {
+            if (!seen.has(entry.id)) {
+                seen.add(entry.id);
+                out.push(entry);
+            }
+        }
+    }
+    return out;
+}
+
+export type ActorTone = 'person' | 'brand' | 'warning' | 'outline';
+
+/** Cómo se pinta quién lo hizo: una persona del equipo sin insignia; la IA, el soporte y lo automático con una. */
+export function actorTone(kind: string): ActorTone {
+    switch (kind) {
+        case 'ai':
+            return 'brand';
+        case 'agency_support':
+            return 'warning';
+        case 'api':
+        case 'system':
+            return 'outline';
+        default:
+            return 'person';
+    }
+}
+
+/** «Moneda: COP → USD» (para el título y el lector de pantalla). */
+export function changeText(change: { label: string; before: string; after: string }): string {
+    return `${change.label}: ${change.before} → ${change.after}`;
 }
 
 /** El día (AAAA-MM-DD en la zona del negocio) para separar el registro por días. */

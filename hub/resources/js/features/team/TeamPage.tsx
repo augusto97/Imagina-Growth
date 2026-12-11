@@ -1,14 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { MailPlus, ShieldCheck, ShieldOff, Trash2, UserPlus } from 'lucide-react';
+import { Link2, MailPlus, RotateCw, ShieldCheck, ShieldOff, Trash2, UserPlus } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { keys, useMembers, wsPath } from '@/api/queries';
-import type { WorkspaceRole } from '@/api/types';
+import type { IssuedInvitation, PendingInvitation, WorkspaceRole } from '@/api/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { CopyField } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -20,7 +21,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api, isApiError } from '@/lib/api';
 import { formatDate, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { isRevoking, seatsFull, seatsLabel } from './logic';
+import { busyInvitation, invitationStatus, isRevoking, seatsFull, seatsLabel } from './logic';
 
 const ROLES: WorkspaceRole[] = ['owner', 'admin', 'marketing', 'agent', 'viewer'];
 
@@ -38,25 +39,54 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
     const [email, setEmail] = useState('');
     const [role, setRole] = useState<WorkspaceRole>('marketing');
     const [error, setError] = useState<string | undefined>();
-    const invite = useMutation({ mutationFn: () => api.post(`${wsPath(workspace.id)}/invitations`, { email: email.trim(), role }) });
+    // A9: después de invitar se muestra el enlace, por si el correo no llega.
+    const [issued, setIssued] = useState<IssuedInvitation | null>(null);
+    const invite = useMutation({ mutationFn: () => api.post<IssuedInvitation>(`${wsPath(workspace.id)}/invitations`, { email: email.trim(), role }) });
     const roles = workspace.role === 'owner' ? ROLES : ROLES.filter((r) => r !== 'owner');
+    const close = (o: boolean) => {
+        if (!o) setIssued(null);
+        onOpenChange(o);
+    };
 
     const submit = (event: SyntheticEvent) => {
         event.preventDefault();
         setError(undefined);
         invite.mutate(undefined, {
-            onSuccess: () => {
+            onSuccess: (r) => {
                 toast.success(t('team.invited', { email: email.trim() }));
                 void qc.invalidateQueries({ queryKey: keys.members(workspace.id) });
                 setEmail('');
-                onOpenChange(false);
+                setIssued(r);
             },
             onError: (e) => setError(firstError(e, t('errors.generic'))),
         });
     };
 
+    if (issued !== null) {
+        return (
+            <Dialog open={open} onOpenChange={close}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{t('teamPage.invite.linkTitle')}</DialogTitle>
+                        <DialogDescription>{t('teamPage.invite.linkSent', { email: issued.email })}</DialogDescription>
+                    </DialogHeader>
+                    <CopyField label={t('teamPage.invite.linkLabel')} value={issued.invite_url} />
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setIssued(null)}>
+                            <UserPlus />
+                            {t('teamPage.invite.another')}
+                        </Button>
+                        <Button type="button" onClick={() => close(false)}>
+                            {t('teamPage.invite.done')}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        );
+    }
+
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={close}>
             <DialogContent>
                 <form onSubmit={submit}>
                     <DialogHeader>
@@ -82,7 +112,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                        <Button type="button" variant="outline" onClick={() => close(false)}>
                             {t('common.cancel')}
                         </Button>
                         <Button type="submit" loading={invite.isPending} disabled={email.trim() === ''}>
@@ -93,6 +123,82 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
                 </form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** El enlace nuevo de «Copiar enlace» (el anterior ya no sirve). */
+function LinkDialog({ issued, onClose }: { issued: IssuedInvitation | null; onClose: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <Dialog open={issued !== null} onOpenChange={(o) => !o && onClose()}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{t('teamPage.invite.linkNewTitle', { email: issued?.email ?? '' })}</DialogTitle>
+                    <DialogDescription>{t('teamPage.invite.linkNewHelp', { email: issued?.email ?? '' })}</DialogDescription>
+                </DialogHeader>
+                {issued !== null ? <CopyField label={t('teamPage.invite.linkLabel')} value={issued.invite_url} /> : null}
+                <DialogFooter>
+                    <Button type="button" onClick={onClose}>
+                        {t('teamPage.invite.done')}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** Una invitación pendiente o vencida: «Copiar enlace», «Reenviar» y «Revocar». */
+function InvitationRow({
+    inv,
+    copying,
+    resending,
+    revoking,
+    onCopy,
+    onResend,
+    onRevoke,
+}: {
+    inv: PendingInvitation;
+    copying: boolean;
+    resending: boolean;
+    revoking: boolean;
+    onCopy: () => void;
+    onResend: () => void;
+    onRevoke: () => void;
+}) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const status = invitationStatus(inv);
+    const date = formatDate(inv.expires_at, workspace.locale, workspace.timezone);
+    return (
+        <li className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:py-2.5 igr:text-[13px]">
+            <span className="igr:min-w-0 igr:flex-1 igr:truncate">{inv.email}</span>
+            <Badge variant="outline">{t(`roles.${inv.role}`)}</Badge>
+            {status === 'expired' ? (
+                <Badge variant="warning">{t('teamPage.invite.expired')}</Badge>
+            ) : status === 'soon' ? (
+                <Badge variant="secondary">{t('teamPage.invite.soon')}</Badge>
+            ) : null}
+            <span className="igr:text-xs igr:text-muted-foreground">
+                {status === 'expired' ? t('teamPage.invite.expiredOn', { date }) : t('invitation.expires', { date })}
+            </span>
+            <div className="igr:flex igr:items-center igr:gap-1">
+                <Tooltip content={t('teamPage.invite.copyHelp')}>
+                    <Button variant="ghost" size="sm" loading={copying} onClick={onCopy}>
+                        <Link2 />
+                        {t('teamPage.invite.copyLink')}
+                    </Button>
+                </Tooltip>
+                <Tooltip content={t('teamPage.invite.resendHelp')}>
+                    <Button variant="ghost" size="sm" loading={resending} onClick={onResend}>
+                        <RotateCw />
+                        {t('teamPage.invite.resend')}
+                    </Button>
+                </Tooltip>
+                <Button variant="ghost" size="sm" loading={revoking} onClick={onRevoke}>
+                    {t('team.revoke')}
+                </Button>
+            </div>
+        </li>
     );
 }
 
@@ -173,6 +279,24 @@ export function TeamPage() {
     const revoke = useMutation({
         mutationFn: (id: string) => api.delete(`${base}/invitations/${id}`),
         onSuccess: refresh,
+    });
+    // A9: «Copiar enlace» emite un enlace nuevo sin correo; «Reenviar» también manda el correo.
+    const [issued, setIssued] = useState<IssuedInvitation | null>(null);
+    const copyLink = useMutation({
+        mutationFn: (v: { id: string }) => api.post<IssuedInvitation>(`${base}/invitations/${v.id}/resend`, { send_email: false }),
+        onSuccess: (r) => {
+            setIssued(r);
+            refresh();
+        },
+        onError: (e) => toast.error(t('teamPage.invite.cannot'), firstError(e, t('errors.generic'))),
+    });
+    const resend = useMutation({
+        mutationFn: (v: { id: string }) => api.post<IssuedInvitation>(`${base}/invitations/${v.id}/resend`, { send_email: true }),
+        onSuccess: (r) => {
+            toast.success(t('teamPage.invite.resent', { email: r.email }));
+            refresh();
+        },
+        onError: (e) => toast.error(t('teamPage.invite.cannot'), firstError(e, t('errors.generic'))),
     });
     const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
 
@@ -304,14 +428,16 @@ export function TeamPage() {
                             <CardContent>
                                 <ul className="igr:divide-y">
                                     {members.data.invitations.map((inv) => (
-                                        <li key={inv.id} className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:py-2.5 igr:text-[13px]">
-                                            <span className="igr:min-w-0 igr:flex-1 igr:truncate">{inv.email}</span>
-                                            <Badge variant="outline">{t(`roles.${inv.role}`)}</Badge>
-                                            <span className="igr:text-xs igr:text-muted-foreground">{t('invitation.expires', { date: formatDate(inv.expires_at, workspace.locale, workspace.timezone) })}</span>
-                                            <Button variant="ghost" size="sm" loading={isRevoking(revoke.isPending, revoke.variables, inv.id)} onClick={() => revoke.mutate(inv.id)}>
-                                                {t('team.revoke')}
-                                            </Button>
-                                        </li>
+                                        <InvitationRow
+                                            key={inv.id}
+                                            inv={inv}
+                                            copying={busyInvitation(copyLink.isPending, copyLink.variables, inv.id)}
+                                            resending={busyInvitation(resend.isPending, resend.variables, inv.id)}
+                                            revoking={isRevoking(revoke.isPending, revoke.variables, inv.id)}
+                                            onCopy={() => copyLink.mutate({ id: inv.id })}
+                                            onResend={() => resend.mutate({ id: inv.id })}
+                                            onRevoke={() => revoke.mutate(inv.id)}
+                                        />
                                     ))}
                                 </ul>
                             </CardContent>
@@ -355,6 +481,7 @@ export function TeamPage() {
                 </DialogContent>
             </Dialog>
             {canManage ? <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} /> : null}
+            <LinkDialog issued={issued} onClose={() => setIssued(null)} />
         </>
     );
 }
