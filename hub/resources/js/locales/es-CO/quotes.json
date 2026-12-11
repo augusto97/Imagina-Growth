@@ -179,6 +179,8 @@
             "title": "Compártelo con un enlace o un QR",
             "description": "Tu cotizador también tiene su propia página, sin WordPress: mándala por WhatsApp, ponla en tu Instagram o imprime el QR.",
             "link": "Enlace de tu cotizador",
+            "posterTitle": "Cotiza en un minuto",
+            "posterHint": "Escanea el código y mira el valor aproximado al instante.",
             "whatsappText": "Cotiza {{name}} en un minuto:",
             "notActive": "Publícalo para compartirlo",
             "notActiveHelp": "El enlace y el QR funcionan cuando el cotizador está publicado.",

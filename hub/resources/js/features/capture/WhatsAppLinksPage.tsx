@@ -123,7 +123,14 @@ export function WhatsAppLinksPage() {
                             <DialogTitle>{t('capture.wa.shareTitle', { name: sharing.name })}</DialogTitle>
                             <DialogDescription>{t('capture.wa.shareBody')}</DialogDescription>
                         </DialogHeader>
-                        <QrShare url={sharing.url} qr={sharing.qr} name={sharing.name} linkLabel={t('capture.wa.link')} />
+                        <QrShare
+                            url={sharing.url}
+                            qr={sharing.qr}
+                            name={sharing.name}
+                            linkLabel={t('capture.wa.link')}
+                            posterTitle={t('capture.wa.posterTitle')}
+                            posterHint={t('capture.wa.posterHint')}
+                        />
                     </DialogContent>
                 </Dialog>
             ) : null}

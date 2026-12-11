@@ -489,6 +489,8 @@ function DoneStep({ calc, onEdit, back }: { calc: Calculator; onEdit: () => void
                             name={calc.name}
                             linkLabel={t('quotes.share.link')}
                             shareText={t('quotes.share.whatsappText', { name: calc.name })}
+                            posterTitle={t('quotes.share.posterTitle')}
+                            posterHint={t('quotes.share.posterHint')}
                         />
                     </CardContent>
                 </Card>
