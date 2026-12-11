@@ -103,6 +103,10 @@ it('pide el permiso en un chat abierto con dos botones y el «Sí, quiero» regi
     expect(collect($this->sent->dispatched)->last()->context['text'])->toContain('responde «baja»');
     $this->actingAs($this->owner)->getJson($chatUrl)->assertOk()->assertJsonPath('state', 'granted');
     expect(DB::table('conversation_events')->where('conversation_id', $chat->id)->where('kind', TeamOptIn::ANSWERED)->value('data'))->toContain('yes');
+    // La historia del chat dice quién preguntó y qué respondió.
+    $events = collect($this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$chat->publicId()}")->assertOk()->json('events'));
+    expect($events->pluck('kind')->all())->toContain(TeamOptIn::ASKED, TeamOptIn::ANSWERED)
+        ->and($events->firstWhere('kind', TeamOptIn::ANSWERED)['data'])->toBe(['answer' => 'yes']);
 });
 
 it('«No, gracias» no da consentimiento y no se vuelve a ofrecer; sin preguntar, un toque no vale', function () {

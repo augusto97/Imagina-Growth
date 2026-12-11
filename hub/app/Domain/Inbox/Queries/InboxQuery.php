@@ -638,6 +638,8 @@ final class InboxQuery
                     'what' => isset($data['what']) ? (string) $data['what'] : null,
                     // 0.24.1: la IA pasó el chat por una falla suya y sigue respondiendo mientras nadie lo toma.
                     'ai_keeps' => $e->kind === 'handoff' && ($data['ai_keeps'] ?? false) === true ? 1 : null,
+                    // 0.33.0 (K12): «Sí, quiero» o «No, gracias» al pedir permiso de promociones.
+                    'answer' => $e->kind === TeamOptIn::ANSWERED && in_array($data['answer'] ?? null, ['yes', 'no'], true) ? (string) $data['answer'] : null,
                     'user' => $user !== null ? ($names[$user] ?? null) : null,
                     // 0.24.0: `label {added}` y `contact_field {labels}` de la IA, en una línea cada uno.
                     'labels' => $e->kind === 'label' && ($data['added'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['added'])) : null,
