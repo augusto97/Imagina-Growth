@@ -17,6 +17,8 @@ return [
         'member.removed' => 'Quitó a alguien del equipo',
         'member.role_changed' => 'Cambió el rol de alguien del equipo',
         'user.email_changed' => 'Cambió el correo de su cuenta',
+        'user.session_closed' => 'Cerró una sesión suya abierta en otro equipo',
+        'user.sessions_closed' => 'Cerró sus sesiones abiertas en otros equipos',
 
         // Soporte de la agencia
         'support.entered' => 'Entró a la cuenta como soporte de la agencia',
@@ -420,6 +422,7 @@ return [
         'purpose' => 'Finalidad',
         'reason' => 'Motivo',
         'count' => 'Cantidad',
+        'device' => 'Equipo',
         'members' => 'Personas',
         'added' => 'Personas agregadas',
         'removed' => 'Personas quitadas',

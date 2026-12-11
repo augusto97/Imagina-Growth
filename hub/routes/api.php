@@ -9,6 +9,7 @@ use App\Http\Controllers\Spa\MeController;
 use App\Http\Controllers\Spa\MemberController;
 use App\Http\Controllers\Spa\MenuNoticeController;
 use App\Http\Controllers\Spa\OverviewController;
+use App\Http\Controllers\Spa\SessionController;
 use App\Http\Controllers\Spa\SiteController;
 use App\Http\Controllers\Spa\WorkspaceController;
 use App\Http\Middleware\ResolveWorkspace;
@@ -27,6 +28,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('me', MeController::class);
     // 0.20.0: la persona cerró el aviso de que el menú cambió (una sola vez, en todos sus espacios).
     Route::post('me/menu-notice', MenuNoticeController::class)->middleware('throttle:30,1');
+    // 0.34.0 (A14): las sesiones abiertas de la persona, en Seguridad.
+    Route::get('me/sessions', [SessionController::class, 'index']);
+    Route::delete('me/sessions/{session}', [SessionController::class, 'destroy'])->middleware('throttle:30,1');
+    Route::post('me/sessions/close-others', [SessionController::class, 'closeOthers'])->middleware('throttle:10,1');
     Route::post('workspaces', [WorkspaceController::class, 'store']);
     Route::post('invitations/{token}/accept', [InvitationController::class, 'accept']);
 

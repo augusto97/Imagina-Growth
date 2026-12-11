@@ -17,6 +17,7 @@ import { usePasswordConfirm } from '@/hooks/usePasswordConfirm';
 import { api, isApiError } from '@/lib/api';
 import { safeNext } from '@/lib/forms';
 import { toast } from '@/stores/toast';
+import { SessionsCard } from './SessionsCard';
 
 type Step = 'intro' | 'setup' | 'codes' | 'enabled';
 
@@ -277,6 +278,7 @@ export function SecurityPage() {
                         ) : null}
                     </CardContent>
                 </Card>
+                {required ? null : <SessionsCard />}
             </div>
             {dialog}
         </div>
