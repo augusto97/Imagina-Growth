@@ -73,6 +73,17 @@
                 "rebuild": "Recalcular ahora",
                 "rebuildQueued": "Recalculando en segundo plano. Tarda unos minutos."
             },
+            "auto": {
+                "title": "En tu tienda, sin shortcodes",
+                "help": "Encendidas, aparecen solas en las páginas de tu tienda. Puedes seguir usando los shortcodes donde quieras.",
+                "product": "«Se compran juntos» en la ficha del producto",
+                "productHelp": "Con «Llévalos juntos»: el producto y los que se compran con él, con el total y un solo botón para agregarlos al carrito.",
+                "cart": "«Completa tu compra» en el carrito",
+                "cartHelp": "Productos que suelen comprarse con lo que ya está en el carrito, con «Agregar al carrito».",
+                "kindOff": "Este bloque está apagado abajo: enciéndelo para que aparezca.",
+                "oldPlugin": "Actualiza el plugin a la {{version}} en {{sites}} para que aparezcan solas y para el botón «Agregar al carrito» en las tarjetas.",
+                "saved": "Listo. Tu tienda lo muestra en unos minutos."
+            },
             "blocks": {
                 "title": "Bloques",
                 "help": "Inserta cada bloque con su shortcode, el bloque de Gutenberg o el widget de Elementor. Apagar uno lo oculta en el sitio sin quitarlo de la página.",
@@ -285,7 +296,15 @@
             "editNamed": "Editar «{{name}}»",
             "deleteNamed": "Eliminar «{{name}}»",
             "deleteBody": "Deja de mostrarse en tu tienda al instante. Puedes crear otro cuando quieras.",
-            "noStoreColor": "Tu negocio aún no tiene color de marca: en tu web, «Marca» usa el color de tu tema si lo encontramos y, si no, este azul."
+            "noStoreColor": "Tu negocio aún no tiene color de marca: en tu web, «Marca» usa el color de tu tema si lo encontramos y, si no, este azul.",
+            "where": {
+                "title": "Dónde aparecen en tu tienda",
+                "description": "«Arriba de la página» sale solo en toda la tienda y «Mi cuenta», en la pestaña de Recompensas. Con estos códigos los pones en otra página.",
+                "codes": {
+                    "account": "Banner de «Mi cuenta» en cualquier página",
+                    "top": "Banner de arriba, si tu tema no lo muestra solo"
+                }
+            }
         },
         "results": {
             "title": "Lo que vendieron",

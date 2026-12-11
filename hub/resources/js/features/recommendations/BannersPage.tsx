@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { CopyField } from '@/components/ui/copy-field';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select, Textarea } from '@/components/ui/input';
@@ -27,6 +28,7 @@ import {
     useSaveBanner,
     usesPrivateVariables,
 } from './api';
+import { BANNER_SHORTCODES } from '@/features/onsite/where';
 import { OnsiteResults } from './OnsiteResults';
 
 const AUDIENCES: BannerAudience[] = ['points', 'pending_cart', 'at_risk', 'segment'];
@@ -124,6 +126,7 @@ export function BannersPage() {
                             </CardContent>
                         </Card>
                     ))}
+                    <BannerWhere />
                 </div>
             )}
             {editing !== null && banners.data ? <BannerDialog banner={editing === 'new' ? null : editing} options={banners.data} onClose={() => setEditing(null)} /> : null}
@@ -184,6 +187,24 @@ function BannerPreview({ banner, store }: { banner: Pick<Banner, 'text' | 'text_
                 </div>
             ))}
         </div>
+    );
+}
+
+/** «Dónde aparecen en tu tienda» (0.34.0, W12): los códigos del banner de la cuenta y el de arriba, con «Copiar». */
+function BannerWhere() {
+    const { t } = useTranslation();
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{t('onsiteCommerce.banners.where.title')}</CardTitle>
+                <CardDescription>{t('onsiteCommerce.banners.where.description')}</CardDescription>
+            </CardHeader>
+            <CardContent className="igr:space-y-3">
+                {BANNER_SHORTCODES.map((s) => (
+                    <CopyField key={s.key} mono label={t(`onsiteCommerce.banners.where.codes.${s.key}`)} value={s.code} />
+                ))}
+            </CardContent>
+        </Card>
     );
 }
 

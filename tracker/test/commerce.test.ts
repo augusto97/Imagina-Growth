@@ -276,3 +276,100 @@ describe('con el color de la tienda (W2)', () => {
         expect(style(c)).not.toContain('}:host{--a:');
     });
 });
+
+describe('tarjetas que venden (0.34.0, W8)', () => {
+    const quick = { ...product, quick_add: true };
+    function storeApi(): void {
+        const l = document.createElement('link');
+        l.rel = 'https://api.w.org/';
+        l.href = 'https://tienda.co/wp-json/';
+        document.head.append(l);
+    }
+
+    it('«Agregar al carrito» en las simples con stock: cuenta el clic y agrega con la Store API', async () => {
+        const pushed = fakeTracker(true);
+        storeApi();
+        const calls = hubFetch({
+            '/reco': () => [200, { products: [quick, { ...product, id: '92', url: 'https://tienda.co/p/92', quick_add: false }] }],
+            '/wc/store/v1/cart': () => [200, {}],
+            '/cart/add-item': () => [201, {}],
+        });
+        const x = await ctx([], { platform: 'woocommerce' });
+        await import('../widgets/commerce');
+        const s = slot('reco');
+        renderer('reco')(s, null, x, { kind: 'trending' });
+        await tick();
+        const cards = (s.shadowRoot as ShadowRoot).querySelectorAll('.pc');
+        const add = cards[0]?.querySelector('button.ad') as HTMLButtonElement;
+        expect(add.textContent).toBe('Agregar al carrito');
+        expect(cards[1]?.querySelector('button.ad')).toBeNull(); // con opciones: se elige en su ficha
+        add.click();
+        await tick();
+        expect(tracked(pushed, 'recommendation.clicked')).toEqual([{ kind: 'trending', product_id: '91', position: 1 }]);
+        const item = calls.find((c) => c.url.pathname.endsWith('/cart/add-item'));
+        expect(item?.url.href).toBe('https://tienda.co/wp-json/wc/store/v1/cart/add-item');
+        expect(item?.body).toEqual({ id: 91, quantity: 1 });
+        expect(add.textContent).toBe('¡Agregado!');
+        expect(add.disabled).toBe(true);
+    });
+
+    it('fuera de WooCommerce no hay botón', async () => {
+        fakeTracker(true);
+        hubFetch({ '/reco': () => [200, { products: [quick] }] });
+        const x = await ctx();
+        await import('../widgets/commerce');
+        const s = slot('reco');
+        renderer('reco')(s, null, x, { kind: 'trending' });
+        await tick();
+        expect((s.shadowRoot as ShadowRoot).querySelector('button.ad')).toBeNull();
+    });
+
+    it('«Llévalos juntos»: el producto de la ficha y dos más, el total de lo marcado y un solo botón', async () => {
+        const pushed = fakeTracker(true);
+        storeApi();
+        const calls = hubFetch({
+            '/reco': () => [200, { products: [quick, { ...quick, id: '92', name: 'Bandeja', price: '12000.00', sale_price: null, regular_price: '12000.00' }, { ...quick, id: '93' }] }],
+            '/wc/store/v1/cart': () => [200, {}],
+            '/cart/add-item': () => [201, {}],
+        });
+        const x = await ctx([], { platform: 'woocommerce' });
+        await import('../widgets/commerce');
+        const s = slot('reco');
+        renderer('reco')(s, null, x, { kind: 'bought_together', productId: '88', main: { id: '88', name: 'Pintura azul', price: '45000.00', image: null } });
+        await tick();
+        const box = (s.shadowRoot as ShadowRoot).querySelector('.bd') as HTMLElement;
+        expect(box.getAttribute('role')).toBe('group');
+        expect(box.querySelector('h3')?.textContent).toBe('Llévalos juntos');
+        const rows = box.querySelectorAll('label.bi');
+        expect(Array.from(rows).map((r) => r.querySelector('.bm')?.textContent)).toEqual(['Este producto: Pintura azul', 'Rodillo profesional', 'Bandeja']);
+        const btn = box.querySelector(':scope > button') as HTMLButtonElement;
+        expect(btn.textContent).toBe('Agregar los 3 al carrito');
+        expect(box.querySelector('.bt b')?.textContent).toMatch(/82\.000/); // 45.000 + 25.000 + 12.000
+        const cb = rows[1]?.querySelector('input') as HTMLInputElement;
+        cb.checked = false;
+        cb.dispatchEvent(new Event('change'));
+        expect(btn.textContent).toBe('Agregar los 2 al carrito');
+        expect(box.querySelector('.bt b')?.textContent).toMatch(/57\.000/);
+        btn.click();
+        await tick();
+        expect(calls.filter((c) => c.url.pathname.endsWith('/cart/add-item')).map((c) => c.body)).toEqual([
+            { id: 88, quantity: 1 },
+            { id: 92, quantity: 1 },
+        ]);
+        // Solo los recomendados cuentan como clic en la recomendación, con su lugar.
+        expect(tracked(pushed, 'recommendation.clicked')).toEqual([{ kind: 'bought_together', product_id: '92', position: 2 }]);
+        expect(box.querySelector('[role=status]')?.textContent).toBe('¡Listo! Ya están en tu carrito.');
+    });
+
+    it('sin productos que se agreguen directo no hay «Llévalos juntos»', async () => {
+        fakeTracker(true);
+        hubFetch({ '/reco': () => [200, { products: [product] }] });
+        const x = await ctx([], { platform: 'woocommerce' });
+        await import('../widgets/commerce');
+        const s = slot('reco');
+        renderer('reco')(s, null, x, { kind: 'bought_together', productId: '88', main: { id: '88', name: 'Pintura', price: '45000.00' } });
+        await tick();
+        expect((s.shadowRoot as ShadowRoot).querySelector('.bd')).toBeNull();
+        expect((s.shadowRoot as ShadowRoot).querySelectorAll('.pc')).toHaveLength(1);
+    });
+});

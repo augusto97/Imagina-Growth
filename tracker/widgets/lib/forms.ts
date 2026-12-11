@@ -8,19 +8,19 @@ import type { ConsentText, Coupon, Ctx, Design, Field, Live, Res, Step, SubmitRe
 
 export const FORM_CSS =
     '.bd{position:fixed;inset:0;z-index:2147483000;background:rgba(17,24,39,.55);display:flex;align-items:center;justify-content:center;padding:16px}' +
-    '.dl,.in{position:relative;background:var(--b);color:var(--t);border-radius:14px;padding:24px}' +
-    '.dl{width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.3)}.dl:focus{outline:0}' +
+    '.dl,.in{position:relative;background:var(--b);color:var(--t);border-radius:var(--r,14px);padding:24px}' +
+    '.dl{width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;box-shadow:var(--sh,0 20px 50px rgba(0,0,0,.3));border-top:var(--bt,0)}.dl:focus{outline:0}' +
     '.fs{padding:0}.fs .dl{max-width:none;max-height:none;height:100%;border-radius:0;display:flex;flex-direction:column;justify-content:center;align-items:center}.fs .dl>*{width:100%;max-width:480px}' +
     '.cn{position:fixed;right:16px;bottom:16px;z-index:2147483000;width:calc(100% - 32px);max-width:360px}.cn .dl{padding:20px}' +
-    '.in{border:1px solid #e5e7eb}.x{position:absolute;top:6px;right:6px;z-index:2;background:var(--b);border:0;border-radius:999px;color:var(--t);font-size:24px;line-height:1;padding:6px 10px}' +
+    '.in{border:1px solid #e5e7eb;border-top:var(--bt,1px solid #e5e7eb)}.f input{border-radius:var(--ir,8px)}.x{position:absolute;top:6px;right:6px;z-index:2;background:var(--b);border:0;border-radius:999px;color:var(--t);font-size:24px;line-height:1;padding:6px 10px}' +
     '.f{margin:0 0 12px}.l{display:block;font-weight:600;font-size:14px;margin-bottom:4px}.ck{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:0 0 10px}.ck input{margin-top:3px}' +
     '.ac{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.ok{text-align:center}.cp{display:flex;gap:8px;align-items:center;justify-content:space-between;border:2px dashed var(--a);border-radius:8px;padding:8px 12px;margin:12px 0}' +
     '.cp strong{font-size:20px;letter-spacing:1px}.sm{font-size:13px;opacity:.8}' +
     // W2 y W4 (0.30.0): el botón principal ancho y siempre a la vista (pegado abajo si el formulario no cabe).
-    '.dl .ac{position:sticky;bottom:-1px;z-index:1;background:var(--b);padding:8px 0 2px}.dl .ac [type=submit],.in .ac [type=submit]{flex:1 1 100%;padding:12px 16px;font-size:16px;font-weight:700}' +
+    '.dl .ac{position:sticky;bottom:-1px;z-index:1;background:var(--b);padding:8px 0 2px}.dl .ac [type=submit],.in .ac [type=submit]{flex:1 1 100%;padding:12px 16px;font-size:16px;font-weight:var(--fw,700);border-radius:var(--br,8px);text-transform:var(--tt,none)}' +
     // La imagen arriba (`image_top`), al lado en el diálogo del escritorio (`image_left`) y pequeña arriba en el celular; en una pantalla baja no va.
     '.im{display:block;width:100%;max-height:220px;object-fit:cover;border-radius:8px;margin:0 0 12px}' +
-    '.dl.il{display:grid;grid-template-columns:2fr 3fr;max-width:720px;padding:0}.il>.im{height:100%;max-height:none;margin:0;border-radius:14px 0 0 14px}.bdy{padding:24px;min-width:0}' +
+    '.dl.il{display:grid;grid-template-columns:2fr 3fr;max-width:720px;padding:0}.il>.im{height:100%;max-height:none;margin:0;border-radius:var(--r,14px) 0 0 var(--r,14px)}.bdy{padding:24px;min-width:0}' +
     '@media (max-height:560px){.im{display:none}}' +
     // Celular: hoja que sube desde abajo, sin tapar la barra del sistema.
     '@media (max-width:600px){.bd:not(.fs){align-items:flex-end;padding:0}.bd:not(.fs) .dl,.cn .dl{max-width:none;max-height:92dvh;border-radius:18px 18px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom))}' +
@@ -37,10 +37,14 @@ export interface Frame {
 
 /**
  * Variables del diseño del widget: fondo, texto, acento y el texto sobre el acento (`accent_text`: el texto de los
- * botones). El hub ya los manda legibles (4,5:1, `PublicWidgetConfig::design`).
+ * botones). El hub ya los manda legibles (4,5:1, `PublicWidgetConfig::design`). Con un estilo de diseño (0.34.0, W11)
+ * suma sus variables: la forma del cuadro, del botón y de los campos (FORM_CSS las usa con la forma clásica de respaldo).
  */
 export function designVars(d: Design): string {
-    return (d.bg ? '--b:' + d.bg + ';' : '') + (d.text ? '--t:' + d.text + ';' : '') + (d.accent ? '--a:' + d.accent + ';' : '') + (d.accent_text ? '--at:' + d.accent_text + ';' : '');
+    let s = (d.bg ? '--b:' + d.bg + ';' : '') + (d.text ? '--t:' + d.text + ';' : '') + (d.accent ? '--a:' + d.accent + ';' : '') + (d.accent_text ? '--at:' + d.accent_text + ';' : '');
+    // El estilo de diseño (0.34.0, W11): variables fijas del hub, nunca texto del cliente.
+    for (const k in d.vars) if (k.startsWith('--')) s += k + ':' + d.vars[k] + ';';
+    return s;
 }
 
 /** Contenedor del widget: modal (centro o pantalla completa), esquina, barra o incrustado en un slot. */

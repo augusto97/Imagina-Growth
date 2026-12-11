@@ -106,7 +106,7 @@ it('los endpoints públicos dan solo las publicadas, con el autor abreviado y si
 
     $res = $this->getJson("/p/{$key}/reviews?product_id=88&per_page=1", ['Origin' => 'https://tienda.co'])->assertOk()
         ->assertHeader('Access-Control-Allow-Origin', 'https://tienda.co')->assertHeader('Cache-Control', 'max-age=300, public');
-    expect($res->json('summary'))->toEqual(['avg' => 4.0, 'count' => 3, 'distribution' => ['5' => 1, '4' => 1, '3' => 1, '2' => 0, '1' => 0]])
+    expect($res->json('summary'))->toEqual(['avg' => 4.0, 'count' => 3, 'distribution' => ['5' => 1, '4' => 1, '3' => 1, '2' => 0, '1' => 0], 'with_media' => 0])
         ->and($res->json('reviews'))->toHaveCount(1)->and($res->json('reviews.0.author'))->toBe('Luis P.')->and($res->json('next_page'))->toBe(2);
     $page2 = $this->getJson("/p/{$key}/reviews?product_id=88&per_page=1&page=2")->json();
     expect($page2['reviews'][0])->toMatchArray(['rating' => 5, 'title' => 'Top', 'body' => 'Excelente', 'author' => 'Ana R.', 'verified' => true, 'reply' => '¡Gracias!'])

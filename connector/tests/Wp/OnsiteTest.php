@@ -425,9 +425,11 @@ final class OnsiteTest extends WpTestCase {
 				'rw'     => false,
 				'wallet' => false,
 				'top'    => false,
+				'rp'     => false,
+				'rc'     => false,
 			),
 			$on,
-			'sin señal del hub, puntos, recompensas y saldo quedan apagados'
+			'sin señal del hub, puntos, recompensas, saldo y recomendaciones automáticas quedan apagados'
 		);
 		$all = TrackerConfig::onsite(
 			Settings::DEFAULTS,
@@ -440,5 +442,77 @@ final class OnsiteTest extends WpTestCase {
 		$this->assertFalse( TrackerConfig::onsite( array_merge( Settings::DEFAULTS, array( 'points' => false ) ), array( 'loyalty' => true ) )['points'] );
 		$this->assertSame( 22, Slots::height( null, 'badge' ) );
 		$this->assertSame( 500, Slots::height( '500', 'reco' ) );
+		$reco = TrackerConfig::onsite(
+			Settings::DEFAULTS,
+			array(
+				'reco_product' => true,
+				'reco_cart'    => true,
+			)
+		);
+		$this->assertTrue( $reco['rp'] && $reco['rc'] );
+		$this->assertFalse( TrackerConfig::onsite( array_merge( Settings::DEFAULTS, array( 'reco_cart' => false ) ), array( 'reco_cart' => true ) )['rc'], 'el interruptor local manda' );
+	}
+
+	public function test_recomendaciones_solas_en_la_ficha_y_en_el_carrito_0_1_12(): void {
+		$simple   = $this->product( '45000' );
+		$variable = new \WC_Product_Variable();
+		$variable->set_name( 'Camiseta con tallas' );
+		$variable->set_status( 'publish' );
+		$variable->save();
+		$render = static function ( ?\WC_Product $p, string $method ): string {
+			$GLOBALS['product'] = $p; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Como en la plantilla de WooCommerce.
+			ob_start();
+			Store::$method();
+			return (string) ob_get_clean();
+		};
+
+		// Apagado en el hub (o un hub anterior): nada.
+		$this->hub_modules( array() );
+		$this->assertSame( '', $render( $simple, 'product_reco' ) );
+		$this->assertSame( '', $render( null, 'cart_reco' ) );
+		$this->assertSame( '<div>carrito</div>', Store::cart_block_reco( '<div>carrito</div>' ) );
+
+		$this->hub_modules(
+			array(
+				'reco_product' => true,
+				'reco_cart'    => true,
+			)
+		);
+		$html = $render( $simple, 'product_reco' );
+		$this->assertStringContainsString( 'data-igr-slot="reco"', $html );
+		$this->assertStringContainsString( 'min-height:360px', $html );
+		$ctx = $this->ctx( $html );
+		$this->assertSame( 'bought_together', $ctx['kind'] );
+		$this->assertSame( (string) $simple->get_id(), $ctx['productId'] );
+		$this->assertSame( (string) $simple->get_id(), $ctx['main']['id'], '«Llévalos juntos» con el producto de la ficha' );
+		$this->assertSame( '45000.00', $ctx['main']['price'] );
+
+		// Un producto con opciones no entra en «Llévalos juntos» (se elige en su ficha), pero sí ve las recomendaciones.
+		$ctx = $this->ctx( $render( $variable, 'product_reco' ) );
+		$this->assertSame( 'bought_together', $ctx['kind'] );
+		$this->assertArrayNotHasKey( 'main', $ctx );
+
+		// El HTML de la ficha no depende del visitante.
+		$_COOKIE = array( '_igr_aid' => 'c3b0f4a2-1111-4b2b-9d3e-aaaaaaaaaaaa' );
+		$this->assertSame( $html, $render( $simple, 'product_reco' ) );
+
+		$this->assertSame( 'complete_cart', $this->ctx( $render( null, 'cart_reco' ) )['kind'] );
+		$block = Store::cart_block_reco( '<div>carrito</div>' );
+		$this->assertStringStartsWith( '<div>carrito</div><div class="igr-slot igr-slot-reco"', $block );
+
+		// El shortcode también pinta «Llévalos juntos» con bundle="1".
+		$this->go_to( (string) get_permalink( $simple->get_id() ) );
+		$this->assertArrayHasKey( 'main', $this->ctx( do_shortcode( '[igr_reco type="bought_together" bundle="1"]' ) ) );
+		$this->assertArrayNotHasKey( 'main', $this->ctx( do_shortcode( '[igr_reco type="bought_together"]' ) ) );
+
+		// Apagado en el plugin: nada aunque el hub lo tenga encendido.
+		Settings::save( array( 'reco_product' => false ) );
+		$this->hub_modules(
+			array(
+				'reco_product' => true,
+				'reco_cart'    => true,
+			)
+		);
+		$this->assertSame( '', $render( $simple, 'product_reco' ) );
 	}
 }

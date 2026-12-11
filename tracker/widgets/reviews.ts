@@ -2,6 +2,11 @@
  * Reseñas (igr-w-reviews.js, M15): lista con resumen, carrusel, galería de fotos y
  * la insignia de estrellas (las insignias de una página van en una sola petición).
  * Imágenes con carga diferida; los enlaces del hub solo si son http(s).
+ *
+ * «Reseñas que venden» (0.34.0, W10; plugin 0.1.12): «Lo que dicen los clientes» (el
+ * resumen con IA que el hub ya escribió, `ai_summary`), los filtros «Con fotos» y por
+ * estrellas en la lista (se vuelve a pedir la primera página con `with_media` o
+ * `rating`) y «Escribir reseña» (`write_url`, el formulario del hub en otra pestaña).
  */
 import { STARS_CSS, collapse, h, loc, register, safeUrl, shadow, stars, uid } from './lib/dom';
 import type { Ctx } from './lib/types';
@@ -23,15 +28,23 @@ interface Review {
     reply?: string | { body?: string } | null;
 }
 interface Page {
-    summary?: { avg?: number; count?: number; distribution?: Record<string, number> };
+    summary?: { avg?: number; count?: number; distribution?: Record<string, number>; with_media?: number };
     reviews?: Review[];
     next_page?: number | null;
+    ai_summary?: { text?: string; positives?: string[]; negatives?: string[]; count?: number } | null;
+    write_url?: string | null;
+}
+interface Filter {
+    rating: number | null;
+    media: boolean;
 }
 
 const CSS =
     STARS_CSS +
     '.sum{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center;margin:0 0 16px}.big{font-size:32px;font-weight:700;line-height:1}' +
-    '.ds{display:grid;grid-template-columns:auto 160px auto;gap:4px 8px;align-items:center;font-size:13px}.bar{height:8px;border-radius:4px;background:#e5e7eb;overflow:hidden}.bar i{display:block;height:100%;background:#b45309}' +
+    '.ds{display:grid;gap:2px;font-size:13px}.dr{display:grid;grid-template-columns:32px 160px auto;gap:8px;align-items:center;padding:2px 6px;border:0;border-radius:6px;background:none;color:inherit;text-align:left}' +
+    '.dr[aria-pressed=true],.fl [aria-pressed=true]{background:#f3f4f6;font-weight:600}.bar{height:8px;border-radius:4px;background:#e5e7eb;overflow:hidden}.bar i{display:block;height:100%;background:#b45309}' +
+    '.ai{margin:0 0 16px;padding:14px;border-radius:12px;background:#f9fafb;border:1px solid #e5e7eb}.ai p{font-size:14px}.fl{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.fl button{padding:6px 12px;font-size:13px}.wr{margin:0 0 16px}' +
     '.rl{list-style:none;margin:0;padding:0}.rv{border-top:1px solid #e5e7eb;padding:14px 0}.rv h3{margin:6px 0 4px}.mt{font-size:13px;color:#4b5563}.vf{color:#047857;font-weight:600}' +
     '.md{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.md a,.md button{display:block;width:72px;height:72px;padding:0;border:0;border-radius:8px;overflow:hidden;background:#f3f4f6}.md img{width:100%;height:100%;object-fit:cover}' +
     '.vd{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#111827;font-size:13px;text-decoration:none}' +
@@ -109,15 +122,37 @@ function lightbox(root: ShadowRoot, m: Media, r?: Review): void {
     close.focus();
 }
 
-function summary(s: NonNullable<Page['summary']>): HTMLElement {
+function summary(s: NonNullable<Page['summary']>, f?: Filter, pick?: (n: number) => void): HTMLElement {
     const count = Number(s.count) || 0;
     const dist = s.distribution ?? {};
     const rows: Node[] = [];
     for (let n = 5; n >= 1; n--) {
         const c = Number(dist[String(n)]) || 0;
-        rows.push(h('span', null, n + ' ★'), h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + (count ? Math.round((c / count) * 100) : 0) + '%' })), h('span', null, String(c)));
+        const cells = [h('span', null, n + ' ★'), h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + (count ? Math.round((c / count) * 100) : 0) + '%' })), h('span', null, String(c))];
+        if (pick && c) {
+            const b = h('button', { type: 'button', class: 'dr', 'data-r': n, 'aria-pressed': f?.rating === n ? 'true' : 'false', 'aria-label': 'Ver solo las de ' + n + ' estrellas (' + c + ')' }, ...cells);
+            b.addEventListener('click', () => pick(n));
+            rows.push(b);
+        } else rows.push(h('div', { class: 'dr' }, ...cells));
     }
     return h('div', { class: 'sum' }, h('div', null, h('p', { class: 'big' }, (Number(s.avg) || 0).toFixed(1).replace('.', ',')), stars(Number(s.avg) || 0, count)), h('div', { class: 'ds', role: 'group', 'aria-label': 'Reseñas por estrellas' }, ...rows));
+}
+
+/** «Lo que dicen los clientes»: solo lo que el hub ya escribió con IA desde las reseñas publicadas. */
+function aiSummary(a: Page['ai_summary']): HTMLElement | null {
+    const text = a && typeof a.text === 'string' ? a.text : '';
+    if (!a || !text) return null;
+    const pts = (l: unknown, label: string): HTMLElement | null => {
+        const v = Array.isArray(l) ? l.filter((t): t is string => typeof t === 'string' && t !== '').slice(0, 3) : [];
+        return v.length ? h('p', null, h('strong', null, label), v.join(' · ')) : null;
+    };
+    return h('div', { class: 'ai' }, h('h3', null, 'Lo que dicen los clientes'), h('p', null, text), pts(a.positives, 'Lo que más gusta: '), pts(a.negatives, 'A tener en cuenta: '), h('p', { class: 'mt' }, 'Resumen hecho con IA a partir de ' + (Number(a.count) || 0) + ' reseñas'));
+}
+
+/** «Escribir reseña»: el formulario del hub con la marca de la tienda, en otra pestaña. */
+function writeLink(url: unknown): HTMLElement | null {
+    const href = safeUrl(url);
+    return href ? h('p', { class: 'wr' }, h('a', { href, target: '_blank', rel: 'noopener' }, 'Escribir reseña')) : null;
 }
 
 /** Insignias: todas las de la página en una petición. */
@@ -156,15 +191,25 @@ export function reviews(host: HTMLElement | null, x: Ctx, ctx: Record<string, un
     const layout = ['carousel', 'gallery', 'list', 'badge'].indexOf(String(ctx['layout'])) >= 0 ? String(ctx['layout']) : 'list';
     if (layout === 'badge') return badge(host, x, pid);
     const per = layout === 'gallery' ? 12 : layout === 'carousel' ? 10 : Math.min(20, Math.max(1, Number(ctx['perPage']) || 5));
-    const q = (page: number): Record<string, unknown> => ({ product_id: pid ?? undefined, page, per_page: per, with_media: layout === 'gallery' ? 1 : 0, sort: ctx['sort'] === 'rating' ? 'rating' : 'recent' });
+    const f: Filter = { rating: null, media: false };
+    const q = (page: number): Record<string, unknown> => ({
+        product_id: pid ?? undefined,
+        page,
+        per_page: per,
+        with_media: layout === 'gallery' || f.media ? 1 : 0,
+        rating: f.rating ?? undefined,
+        sort: ctx['sort'] === 'rating' ? 'rating' : 'recent',
+    });
     void x.get<Page>('reviews', q(1)).then((r) => {
         const list = r.status === 200 && Array.isArray(r.data.reviews) ? r.data.reviews : [];
         const root = shadow(host, CSS);
         const id = uid('v');
         const sec = h('section', { 'aria-labelledby': id }, h('h2', { id }, ctx['title'] ? String(ctx['title']) : layout === 'gallery' ? 'Fotos de nuestros clientes' : 'Opiniones de clientes'));
+        const write = layout === 'gallery' ? null : writeLink(r.data.write_url);
         if (!list.length) {
             if (layout !== 'list') return collapse(host);
             sec.append(h('p', null, pid ? 'Este producto aún no tiene reseñas.' : 'Aún no hay reseñas.'));
+            if (write) sec.append(write);
             root.append(sec);
             return;
         }
@@ -190,26 +235,57 @@ export function reviews(host: HTMLElement | null, x: Ctx, ctx: Record<string, un
             next.addEventListener('click', () => move(1));
             sec.setAttribute('aria-roledescription', 'carrusel');
             if (r.data.summary) sec.append(summary(r.data.summary));
-            sec.append(track, h('div', { class: 'nv' }, prev, next));
+            sec.append(...[aiSummary(r.data.ai_summary), write, track, h('div', { class: 'nv' }, prev, next)].filter((n): n is HTMLElement => !!n));
         } else {
-            if (r.data.summary) sec.append(summary(r.data.summary));
-            const ul = h('ul', { class: 'rl' }, ...list.map((rv) => reviewItem(rv, 'li', (m) => lightbox(root, m, rv))));
-            sec.append(ul);
-            let next = r.data.next_page ?? null;
-            if (next) {
+            const s0 = r.data.summary;
+            const top = h('div');
+            const ul = h('ul', { class: 'rl', 'aria-live': 'polite' });
+            const foot = h('div');
+            const open = (rv: Review) => (m: Media) => lightbox(root, m, rv);
+            /** Pinta la lista (y «Ver más») de una página; al filtrar se vuelve a pedir la primera. */
+            const fill = (p: Page, clear: boolean): void => {
+                if (clear) ul.replaceChildren();
+                const rs = Array.isArray(p.reviews) ? p.reviews : [];
+                for (const rv of rs) ul.append(reviewItem(rv, 'li', open(rv)));
+                if (clear && !rs.length) ul.append(h('li', { class: 'rv' }, 'No hay reseñas con este filtro.'));
+                let next = p.next_page ?? null;
+                foot.replaceChildren();
+                if (!next) return;
                 const more = h('button', { type: 'button', class: 's' }, 'Ver más reseñas');
                 more.addEventListener('click', () => {
                     if (!next) return;
                     more.disabled = true;
-                    void x.get<Page>('reviews', q(next)).then((p) => {
+                    void x.get<Page>('reviews', q(next)).then((pg) => {
                         more.disabled = false;
-                        for (const rv of p.data.reviews ?? []) ul.append(reviewItem(rv, 'li', (m) => lightbox(root, m, rv)));
-                        next = p.status === 200 ? p.data.next_page ?? null : null;
+                        for (const rv of pg.data.reviews ?? []) ul.append(reviewItem(rv, 'li', open(rv)));
+                        next = pg.status === 200 ? pg.data.next_page ?? null : null;
                         if (!next) more.remove();
                     });
                 });
-                sec.append(more);
-            }
+                foot.append(more);
+            };
+            const chip = (label: string, key: string, act: () => void): HTMLElement => {
+                const b = h('button', { type: 'button', class: 's', 'data-r': key, 'aria-pressed': key === '0' ? 'true' : 'false' }, label);
+                b.addEventListener('click', act);
+                return b;
+            };
+            const media = Number(s0?.with_media) || 0;
+            /** Marca el filtro activo sin volver a pintar (así el foco se queda en el botón). */
+            const sync = (): void =>
+                top.querySelectorAll('[data-r]').forEach((b) => {
+                    const k = b.getAttribute('data-r');
+                    b.setAttribute('aria-pressed', String(k === 'm' ? f.media : k === '0' ? !f.rating && !f.media : Number(k) === f.rating));
+                });
+            const apply = (rating: number | null, withMedia: boolean): void => {
+                f.rating = rating;
+                f.media = withMedia;
+                sync();
+                void x.get<Page>('reviews', q(1)).then((p) => fill(p.status === 200 ? p.data : {}, true));
+            };
+            const fl = h('div', { class: 'fl', role: 'group', 'aria-label': 'Filtrar reseñas' }, chip('Todas', '0', () => apply(null, false)), media ? chip('Con fotos (' + media + ')', 'm', () => apply(f.rating, !f.media)) : null);
+            top.append(...[s0 ? summary(s0, f, (n) => apply(f.rating === n ? null : n, f.media)) : null, aiSummary(r.data.ai_summary), write, fl].filter((n): n is HTMLElement => !!n));
+            fill(r.data, false);
+            sec.append(top, ul, foot);
         }
         root.append(sec);
     });

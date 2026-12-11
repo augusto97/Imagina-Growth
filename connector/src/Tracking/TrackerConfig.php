@@ -79,8 +79,9 @@ final class TrackerConfig {
 	/**
 	 * Elementos en el sitio activos (connector/CLAUDE.md §10): el ajuste local y, para lo
 	 * que depende de un módulo del hub, `onsite` de `/v1/s/config` (`loyalty`, `wallet`,
-	 * `product_watch`). Sin esa señal del hub, puntos, recompensas y saldo quedan apagados
-	 * para no reservar espacio que nadie va a llenar.
+	 * `product_watch`, `reco_product`, `reco_cart`). Sin esa señal del hub, puntos,
+	 * recompensas, saldo y recomendaciones automáticas quedan apagados para no reservar
+	 * espacio que nadie va a llenar.
 	 *
 	 * @param array<string, mixed> $settings Ajustes locales.
 	 * @param array<string, mixed> $onsite   Módulos activos según el hub.
@@ -96,13 +97,16 @@ final class TrackerConfig {
 			'rw'     => (bool) $settings['rewards'] && $loyalty,
 			'wallet' => (bool) $settings['wallet'] && ! empty( $onsite['wallet'] ),
 			'top'    => (bool) $settings['top_banner'],
+			// 0.1.12 (W8): recomendaciones solas en la ficha («Llévalos juntos») y en el carrito.
+			'rp'     => (bool) ( $settings['reco_product'] ?? true ) && ! empty( $onsite['reco_product'] ),
+			'rc'     => (bool) ( $settings['reco_cart'] ?? true ) && ! empty( $onsite['reco_cart'] ),
 		);
 	}
 
 	/**
 	 * ¿Está activo un elemento en el sitio? (sin consultas: viene de `igr_state`).
 	 *
-	 * @param string $key bis, pd, points, rw, wallet o top.
+	 * @param string $key bis, pd, points, rw, wallet, top, rp o rc.
 	 */
 	public static function on( string $key ): bool {
 		$trk = self::get();

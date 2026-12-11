@@ -75,6 +75,23 @@ describe('popup que convierte (W2 y W4)', () => {
         expect(plain.querySelector('img')).toBeNull();
     });
 
+    it('estilo de diseño (W11): las variables del hub van en el cuadro y el CSS las usa con la forma clásica de respaldo', async () => {
+        fakeTracker(true);
+        const vars = { '--r': '24px', '--br': '999px', '--ir': '999px', 'color': 'red' };
+        const root = await open({ ...base, design: { ...base.design, vars } });
+        const style = (root.querySelector('[role=dialog]') as HTMLElement).getAttribute('style') ?? '';
+        expect(style).toContain('--r:24px;--br:999px;--ir:999px;');
+        // Solo variables: una propiedad suelta no se cuela en el estilo.
+        expect(style).not.toContain('color:red');
+        const css = Array.from(root.querySelectorAll('style')).map((s) => s.textContent).join('');
+        expect(css).toContain('border-radius:var(--r,14px)');
+        expect(css).toContain('border-radius:var(--br,8px);text-transform:var(--tt,none)');
+        document.querySelector('[data-igr-w=popup]')?.remove();
+        // Sin estilo (el clásico o un hub anterior), ninguna variable de forma.
+        const plain = await open({ ...base, id: 'wg_09' });
+        expect((plain.querySelector('[role=dialog]') as HTMLElement).getAttribute('style')).not.toContain('--r:');
+    });
+
     it('«No, gracias» cierra como la X: widget.closed y la frecuencia', async () => {
         const pushed = fakeTracker(true);
         const root = await open(base);

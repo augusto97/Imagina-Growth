@@ -11,12 +11,14 @@ use Illuminate\Support\Facades\DB;
  * Los productos que se pueden recomendar y su tarjeta pública (api-connector.md
  * §8.3): publicados, no borrados, con stock (o bajo pedido), sin variaciones.
  * La calificación sale de las reseñas publicadas de M15 y, si el producto no
- * tiene, de la de WooCommerce.
+ * tiene, de la de WooCommerce. `quick_add` (0.34.0, W8): un producto simple con
+ * stock se agrega al carrito desde la tarjeta; los que tienen opciones se eligen en
+ * su ficha.
  */
 final class ProductCards
 {
     public const COLUMNS = ['external_id', 'name', 'price', 'regular_price', 'sale_price', 'currency', 'image_url', 'permalink', 'rating_avg', 'rating_count',
-        'category_ids', 'purchases_7d', 'purchases_30d', 'purchases_90d', 'trend_score'];
+        'category_ids', 'purchases_7d', 'purchases_30d', 'purchases_90d', 'trend_score', 'type', 'stock_status'];
 
     public static function eligible(string $workspaceId, string $siteId): Builder
     {
@@ -49,7 +51,7 @@ final class ProductCards
 
     /**
      * @param  list<\stdClass>  $rows  filas con self::COLUMNS
-     * @return list<array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int}>
+     * @return list<array{id: string, name: string, price: string, regular_price: string|null, sale_price: string|null, currency: string, image: string|null, url: string|null, rating_avg: float|null, rating_count: int, quick_add: bool}>
      */
     public static function present(string $workspaceId, string $siteId, array $rows, string $currency): array
     {
@@ -81,8 +83,16 @@ final class ProductCards
                 'url' => is_string($p->permalink ?? null) && $p->permalink !== '' ? $p->permalink : null,
                 'rating_avg' => $own !== null ? $own['avg'] : ($wooCount > 0 && $p->rating_avg !== null ? round((float) $p->rating_avg, 2) : null),
                 'rating_count' => $own !== null ? $own['count'] : $wooCount,
+                'quick_add' => self::quickAdd($p),
             ];
         }, $rows);
+    }
+
+    /** ¿Se agrega al carrito desde la tarjeta? Solo los simples con stock y precio (los que tienen opciones, en su ficha). */
+    public static function quickAdd(\stdClass $row): bool
+    {
+        return ($row->type ?? null) === 'simple' && in_array($row->stock_status ?? 'instock', [null, 'instock'], true)
+            && $row->price !== null && $row->price !== '' && (float) $row->price > 0;
     }
 
     /**

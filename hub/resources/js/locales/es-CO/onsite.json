@@ -22,7 +22,8 @@
             "window": "Últimos 30 días. Los ingresos son los pedidos pagados de quienes dejaron sus datos en el widget en los 7 días anteriores.",
             "showArchived": "Ver archivados",
             "hideArchived": "Ver activos y borradores",
-            "windowServices": "Últimos 30 días. Envíos: personas que dejaron sus datos en el widget."
+            "windowServices": "Últimos 30 días. Envíos: personas que dejaron sus datos en el widget.",
+            "mobile": "Tus widgets"
         },
         "status": {
             "draft": "Borrador",
@@ -213,13 +214,35 @@
                     "image_top": "Imagen arriba",
                     "image_left": "Imagen a la izquierda"
                 },
-                "image": "Imagen (URL https)",
-                "imageHelp": "Usa una imagen liviana (menos de 100 KB) para no hacer lenta la tienda.",
+                "image": "Imagen",
+                "imageHelp": "Pega un enlace https o súbela desde tu computador (JPG, PNG o WebP de hasta 5 MB): la dejamos liviana para que la tienda no se ponga lenta.",
                 "colors": {
                     "background": "Fondo",
                     "text": "Texto",
                     "accent": "Botón",
                     "accent_text": "Texto del botón"
+                },
+                "upload": "Subir imagen",
+                "uploading": "Subiendo…",
+                "uploaded": "Imagen lista. Guarda los cambios para usarla en tu tienda.",
+                "imageRemove": "Quitar la imagen",
+                "imageProblem": {
+                    "type": "Sube una imagen JPG, PNG o WebP.",
+                    "size": "La imagen pesa más de 5 MB."
+                },
+                "style": "Estilo",
+                "styleHelp": "La forma del cuadro, del botón y de los campos. Los colores los eliges abajo.",
+                "styleSample": "Quiero",
+                "styles": {
+                    "classic": "Clásico",
+                    "rounded": "Redondeado",
+                    "square": "Recto",
+                    "bold": "Llamativo"
+                },
+                "styleOld": {
+                    "title": "El estilo llega con el plugin {{version}}",
+                    "body_one": "{{sites}} tiene un plugin anterior: ahí el widget se ve con la forma clásica hasta que lo actualices (los colores, la imagen y los textos sí cambian).",
+                    "body_other": "{{sites}} tienen un plugin anterior: ahí el widget se ve con la forma clásica hasta que los actualices (los colores, la imagen y los textos sí cambian)."
                 }
             },
             "webChat": {
@@ -464,6 +487,8 @@
             "end": "Terminar y ver resultado",
             "addOption": "Agregar respuesta",
             "removeOption": "Quitar respuesta",
+            "optionImage": "Foto de la respuesta {{n}}",
+            "optionImageHelp": "Con foto, las respuestas salen en tarjetas (plugin 0.1.12). Pega un enlace https o sube una imagen.",
             "addQuestion": "Agregar pregunta",
             "removeQuestion": "Quitar pregunta",
             "outcomes": "Resultados",
@@ -490,7 +515,8 @@
                 "ids": "IDs de producto",
                 "idsHelp": "Los de la tienda, separados por coma.",
                 "maxPrice": "Precio máximo"
-            }
+            },
+            "optionImageUrl": "Enlace de la foto de la respuesta {{n}}"
         },
         "schedule": {
             "title": "Programación",
@@ -669,7 +695,8 @@
             "use": "Usar esta plantilla",
             "created": "Plantilla lista",
             "createdBody": "Revisa los textos en la vista previa y préndela cuando quieras.",
-            "blank": "O empieza en blanco con un tipo de widget"
+            "blank": "O empieza en blanco con un tipo de widget",
+            "thumbAria": "Así se ve «{{name}}» en tu tienda"
         },
         "templates": {
             "whatsapp_coupon": {
@@ -878,6 +905,19 @@
                 "title": "Todavía no hay chats en este periodo",
                 "active": "El chat está prendido: cuando alguien escriba desde tu web, aquí vas a ver cuántos resolvió tu agente, cuántos dejaron sus datos y cuánto vendieron.",
                 "paused": "Prende el chat para que tus visitantes puedan escribirle a tu agente desde la web."
+            }
+        },
+        "where": {
+            "title": "Dónde aparece en tu tienda",
+            "required": "Este widget solo se ve donde pongas su código: pégalo en la página o la entrada que quieras.",
+            "optional": "Como popup se abre solo. Si también lo quieres dentro de una página, pega este código donde quieras que aparezca.",
+            "code": {
+                "form": "Código del formulario",
+                "quiz": "Código del quiz"
+            },
+            "block": {
+                "form": "También sirve el bloque «Formulario de Imagina Growth» del editor de WordPress o el widget de Elementor con el mismo nombre: pega ahí el ID {{id}}.",
+                "quiz": "También sirve el bloque «Quiz de Imagina Growth» del editor de WordPress o el widget de Elementor con el mismo nombre: pega ahí el ID {{id}}."
             }
         }
     }

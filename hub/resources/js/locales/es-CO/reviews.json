@@ -248,6 +248,39 @@
                 "googleUrl": "Escribe el enlace completo, que empiece por https://.",
                 "days": "Los días van de 0 a 120.",
                 "categories": "Elige cada categoría una sola vez."
+            },
+            "storefront": {
+                "title": "En la ficha del producto",
+                "description": "Lo que ve quien está pensando comprar, debajo de cada producto.",
+                "aiSummary": "Resumen con IA en la ficha",
+                "aiSummaryHelp": "«Lo que dicen los clientes»: la IA lo escribe una vez por semana solo con las reseñas publicadas, sin inventar cifras. Sale en los productos con {{count}} reseñas o más con texto.",
+                "notes": {
+                    "noAi": "La IA no está disponible en tu cuenta: los resúmenes se escriben cuando vuelva.",
+                    "waiting": "Todavía ningún producto tiene suficientes reseñas con texto. Al guardar se revisa otra vez.",
+                    "ready_one": "{{count}} producto ya muestra su resumen.",
+                    "ready_other": "{{count}} productos ya muestran su resumen."
+                },
+                "write": "Botón «Escribir reseña»",
+                "writeHelp": "Cualquier visitante puede opinar desde la ficha en una página con tu marca. Esas reseñas no se marcan como compra verificada, no dan puntos y siempre esperan tu aprobación.",
+                "filters": "La lista de reseñas trae los filtros «Con fotos» y por estrellas.",
+                "plugin": {
+                    "title": "Actualiza el plugin a la {{version}}",
+                    "body_one": "Un sitio tiene un plugin anterior: sus fichas siguen sin el resumen, los filtros ni «Escribir reseña».",
+                    "body_other": "{{count}} sitios tienen un plugin anterior: sus fichas siguen sin el resumen, los filtros ni «Escribir reseña».",
+                    "site": "{{name}} (versión {{version}})",
+                    "siteUnknown": "{{name}} (versión desconocida)"
+                }
+            },
+            "where": {
+                "title": "Dónde aparecen en tu tienda",
+                "description": "Ponlas con el bloque «Reseñas», el widget «Reseñas» de Elementor o uno de estos códigos. En la ficha de un producto muestran las de ese producto; en otra página, las de la tienda.",
+                "codes": {
+                    "list": "Lista de reseñas",
+                    "carousel": "Carrusel",
+                    "gallery": "Galería de fotos",
+                    "badge": "Estrellas (insignia)"
+                },
+                "block": "El resumen con IA, los filtros y «Escribir reseña» salen en la lista y en el carrusel de la ficha."
             }
         },
         "surveys": {

@@ -35,6 +35,7 @@ import { pluginNotice } from './popup';
 import { CHAT_STATES, Preview, type PreviewDevice, type PreviewState } from './Preview';
 import { StatsPanel } from './StatsPanel';
 import type { OnsiteOptions, WidgetDetail, WidgetDraft, WidgetKind } from './types';
+import { WhereItAppears } from './WhereItAppears';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 
 export function WidgetEditorPage() {
@@ -231,10 +232,11 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                     {chat ? (
                                         <WebChatEditor draft={draft} variant={variant} options={options.data} onChange={setDraft} />
                                     ) : (
-                                        <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} hasWhatsapp={options.data?.web_chat?.has_whatsapp} options={options.data} />
+                                        <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} hasWhatsapp={options.data?.web_chat?.has_whatsapp} options={options.data} widgetId={widget.id} canManage={canManage} />
                                     )}
                                 </TabsContent>
-                                <TabsContent value="targeting" className="igr:pt-0">
+                                <TabsContent value="targeting" className="igr:space-y-5 igr:pt-0">
+                                    <WhereItAppears kind={widget.kind} widgetId={widget.id} design={current?.design} />
                                     <TargetingEditor
                                         kind={widget.kind}
                                         store={audience.store}
@@ -256,7 +258,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                 ) : null}
                                 {draft.quiz ? (
                                     <TabsContent value="quiz" className="igr:pt-0">
-                                        <QuizEditor quiz={draft.quiz} options={options.data} onChange={(quiz) => setDraft({ ...draft, quiz })} />
+                                        <QuizEditor quiz={draft.quiz} options={options.data} onChange={(quiz) => setDraft({ ...draft, quiz })} widgetId={widget.id} canManage={canManage} />
                                     </TabsContent>
                                 ) : null}
                                 <TabsContent value="schedule" className="igr:pt-0">

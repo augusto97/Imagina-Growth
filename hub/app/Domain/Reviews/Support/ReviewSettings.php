@@ -21,8 +21,11 @@ use Illuminate\Support\Facades\DB;
  * - `google_review_url`: enlace directo para pedir la reseña en Google Business
  *   Profile. Se ofrece a todos por igual, sin filtrar por la calificación.
  * - `publish_to_store`: publicar en WooCommerce las aprobadas (review.publish).
+ * - `storefront` (0.34.0, revisión de módulos W10): `ai_summary` muestra «Lo que dicen los clientes» (el resumen con IA
+ *   de `RefreshProductReviewSummaries`) en la ficha y `write` el botón «Escribir reseña» (`/r/escribir/{clave}`). Los
+ *   dos encendidos de fábrica.
  *
- * @phpstan-type Settings array{request: array{enabled: bool, trigger: string, days: int, category_days: list<array{category_id: string, days: int}>, channels: list<string>, email_template_id: string|null, whatsapp_template_id: string|null, sms_template_id: string|null, skip_reviewed: bool, kind: string, reclassify_reason: string|null, link_days: int}, moderation: array{mode: string}, google_review_url: string|null, publish_to_store: bool, reply_author: string|null}
+ * @phpstan-type Settings array{request: array{enabled: bool, trigger: string, days: int, category_days: list<array{category_id: string, days: int}>, channels: list<string>, email_template_id: string|null, whatsapp_template_id: string|null, sms_template_id: string|null, skip_reviewed: bool, kind: string, reclassify_reason: string|null, link_days: int}, moderation: array{mode: string}, google_review_url: string|null, publish_to_store: bool, reply_author: string|null, storefront: array{ai_summary: bool, write: bool}}
  */
 final class ReviewSettings
 {
@@ -50,6 +53,7 @@ final class ReviewSettings
             'google_review_url' => null,
             'publish_to_store' => true,
             'reply_author' => null,
+            'storefront' => ['ai_summary' => true, 'write' => true],
         ];
     }
 
@@ -69,6 +73,7 @@ final class ReviewSettings
             }
         }
         $kind = in_array($r['kind'] ?? null, ['marketing', 'utility'], true) ? (string) $r['kind'] : 'marketing';
+        $storefront = is_array($stored['storefront'] ?? null) ? $stored['storefront'] : [];
 
         return [
             'request' => [
@@ -89,6 +94,10 @@ final class ReviewSettings
             'google_review_url' => self::str($stored['google_review_url'] ?? null),
             'publish_to_store' => (bool) ($stored['publish_to_store'] ?? true),
             'reply_author' => self::str($stored['reply_author'] ?? null),
+            'storefront' => [
+                'ai_summary' => (bool) ($storefront['ai_summary'] ?? true),
+                'write' => (bool) ($storefront['write'] ?? true),
+            ],
         ];
     }
 

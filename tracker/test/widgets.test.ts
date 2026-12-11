@@ -292,6 +292,57 @@ describe('captación', () => {
         expect(root.querySelector('.pc .pn')?.textContent).toBe('Pintura Mate');
         expect(root.querySelector('.pc img')?.getAttribute('loading')).toBe('lazy');
     });
+
+    it('quiz con barra de progreso, opciones con imagen y el resultado en rejilla (W12)', async () => {
+        fakeTracker(true);
+        hubFetch({ '/submit': () => [200, { ok: true, message: 'Tu acabado ideal', products: [{ id: '88', name: 'Pintura Mate', price: '150000.00', currency: 'COP', url: 'https://tienda.co/p/88' }] }] });
+        const qz: WidgetCfg = {
+            id: 'wg_q2',
+            kind: 'quiz',
+            slot: 'quiz',
+            content: { title: 'Tu pintura' },
+            quiz: {
+                questions: [
+                    {
+                        id: 'q1',
+                        text: '¿Dónde vas a pintar?',
+                        options: [
+                            { key: 'int', label: 'Interior', next: 'q2', image: 'https://tienda.co/int.jpg' },
+                            { key: 'ext', label: 'Exterior', next: 'end', image: 'javascript:alert(1)' },
+                        ],
+                    },
+                    { id: 'q2', text: '¿Qué acabado?', options: [{ key: 'mate', label: 'Mate' }, { key: 'brillo', label: 'Brillante', next: 'q1' }] },
+                    { id: 'q3', text: '¿Clima?', options: [{ key: 'lluvia', label: 'Lluvioso' }] },
+                ],
+            },
+        };
+        const slot = document.createElement('div');
+        document.body.append(slot);
+        const x = await ctx([qz]);
+        await import('../widgets/quiz');
+        renderer('quiz')(slot, x.live(qz), x, {});
+        const root = slot.shadowRoot as ShadowRoot;
+        // El camino más largo: q1 → q2 → q3 (un salto hacia atrás no cuenta dos veces).
+        const bar = root.querySelector('[role=progressbar]') as HTMLElement;
+        expect(bar.getAttribute('aria-label')).toBe('Pregunta 1 de 3');
+        expect(bar.getAttribute('aria-valuenow')).toBe('1');
+        expect((bar.firstElementChild as HTMLElement).style.width).toBe('33%');
+        // Con imagen, las opciones van en tarjetas; solo las URL http(s).
+        expect(root.querySelector('.qo')?.classList.contains('qi')).toBe(true);
+        const imgs = root.querySelectorAll('.qo img');
+        expect(imgs).toHaveLength(1);
+        expect(imgs[0]?.getAttribute('src')).toBe('https://tienda.co/int.jpg');
+        expect(imgs[0]?.getAttribute('alt')).toBe('');
+        (Array.from(root.querySelectorAll('.qo button')).find((b) => b.textContent === 'Interior') as HTMLButtonElement).click();
+        expect(root.querySelector('[role=progressbar]')?.getAttribute('aria-label')).toBe('Pregunta 2 de 3');
+        // Sin imágenes, la lista de siempre.
+        expect(root.querySelector('.qo')?.classList.contains('qi')).toBe(false);
+        (Array.from(root.querySelectorAll('.qo button')).find((b) => b.textContent === 'Mate') as HTMLButtonElement).click();
+        expect(root.querySelector('[role=progressbar]')?.getAttribute('aria-label')).toBe('Pregunta 3 de 3');
+        (root.querySelector('.qo button') as HTMLButtonElement).click();
+        await tick();
+        expect(root.querySelector('.qg .pg .pc .pn')?.textContent).toBe('Pintura Mate');
+    });
 });
 
 describe('WhatsApp', () => {
@@ -338,6 +389,69 @@ describe('encuesta ¿cómo nos conociste?', () => {
         expect(root.textContent).toContain('¡Gracias!');
         expect(localStorage.getItem('_igr_sv_1234')).toBe('1');
         expect(tracked(pushed)).toEqual(['widget.shown', 'widget.submitted']);
+    });
+});
+
+describe('invitar a referir en la página de gracias (0.34.0, W7)', () => {
+    const token = 'eyJvcmRlciI6IjEyMzQifQ.' + 'c'.repeat(64);
+    const link = { code: 'ANA7K2', link: 'https://tienda.co/?ref=ANA7K2', share_text: 'Te regalo 10% en Tienda: https://tienda.co/?ref=ANA7K2', friend_reward: '10% en su primera compra', referrer_reward: '500 puntos' };
+
+    it('espera el pedido, muestra «Comparte por WhatsApp» con el enlace y cuenta el clic', async () => {
+        let n = 0;
+        const calls = hubFetch({ '/referral/order': (_u, body) => (body ? [202, { ok: true }] : ++n < 2 ? [202, { pending: true }] : [200, link]) });
+        W['igrOrder'] = { orderId: '1234', token };
+        document.body.innerHTML = '<div data-igr-slot="thankyou"></div>';
+        const x = await ctx();
+        const sv = await import('../widgets/survey');
+        const slot = document.querySelector('[data-igr-slot]') as HTMLElement;
+        const done = sv.invite(slot, { friend_reward: '10% en su primera compra', referrer_reward: '500 puntos' }, token, x, [5]);
+        const root = slot.shadowRoot as ShadowRoot;
+        const card = root.querySelector('.r') as HTMLElement;
+        expect(card.getAttribute('aria-busy')).toBe('true');
+        expect(root.textContent).toContain('Tu amigo recibe 10% en su primera compra y tú recibes 500 puntos cuando compre.');
+        await done;
+        expect(calls.filter((c) => !c.body).map((c) => c.url.searchParams.get('t'))).toEqual([token, token]);
+        expect(calls[0]?.url.href.startsWith(BASE + 'referral/order?')).toBe(true);
+        expect(card.getAttribute('aria-busy')).toBe('false');
+        const wa = root.querySelector('a.w') as HTMLAnchorElement;
+        expect(wa.textContent).toBe('Comparte por WhatsApp');
+        expect(wa.getAttribute('href')).toBe('https://wa.me/?text=' + encodeURIComponent(link.share_text));
+        expect(wa.getAttribute('rel')).toBe('noopener noreferrer');
+        wa.addEventListener('click', (e) => e.preventDefault());
+        wa.click();
+        await tick();
+        expect(calls.at(-1)?.body).toEqual({ t: token, channel: 'whatsapp' });
+    });
+
+    it('se quita sin avisar si el pedido no llega, el token venció o el programa se apagó', async () => {
+        for (const reply of [[202, { pending: true }], [401, { error: 'invalid_token' }], [404, { error: 'program_inactive' }]] as [number, unknown][]) {
+            hubFetch({ '/referral/order': () => reply });
+            document.body.innerHTML = '<div data-igr-slot="thankyou"></div>';
+            const x = await ctx();
+            const sv = await import('../widgets/survey');
+            const slot = document.querySelector('[data-igr-slot]') as HTMLElement;
+            await sv.invite(slot, { friend_reward: '10% en su primera compra' }, token, x, [1, 1]);
+            expect(slot.shadowRoot?.querySelector('.r')).toBeNull();
+        }
+    });
+
+    it('el runtime la pinta con o sin encuesta, solo en la página de gracias con el token del pedido', async () => {
+        hubFetch({ '/referral/order': () => [200, link] });
+        W['igrOrder'] = { orderId: '1234', token };
+        document.body.innerHTML = '<div data-igr-slot="thankyou"></div>';
+        const x = await ctx();
+        await import('../widgets/survey');
+        const slot = document.querySelector('[data-igr-slot]') as HTMLElement;
+        renderer('thankyou')(slot, null, x, { widget: undefined, referral: { friend_reward: '10% en su primera compra', referrer_reward: '500 puntos' } });
+        await tick();
+        expect(slot.shadowRoot?.querySelector('.r h2')?.textContent).toBe('¿Le cuentas a un amigo?');
+        expect(slot.shadowRoot?.querySelector('fieldset')).toBeNull();
+        // Sin el token del pedido no hay a quién invitar.
+        W['igrOrder'] = { orderId: '1234' };
+        document.body.innerHTML = '<div data-igr-slot="thankyou"></div>';
+        const other = document.querySelector('[data-igr-slot]') as HTMLElement;
+        renderer('thankyou')(other, null, x, { referral: { friend_reward: '10%' } });
+        expect(other.shadowRoot).toBeNull();
     });
 });
 

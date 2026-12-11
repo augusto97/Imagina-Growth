@@ -75,6 +75,8 @@ export interface Design {
     image_layout?: 'text_only' | 'image_top' | 'image_left';
     /** Solo el quiz: popup o incrustado. */
     display?: 'popup' | 'embedded' | null;
+    /** 0.34.0 (W11): el estilo de diseño como variables CSS fijas del hub (`--r`, `--br`, `--ir`, `--sh`, `--bt`, `--tt`, `--fw`). */
+    vars?: Record<string, string>;
     /** Chat de la web: el color de la marca. */
     color?: string;
     /** Chat de la web (0.26.0): tema del panel, forma del botón, foto del agente (https) y separación del borde en px. */
@@ -111,7 +113,8 @@ export interface Targeting {
 export interface Question {
     id: string;
     text: string;
-    options: { key: string; label: string; next?: string | null }[];
+    /** `image`: la foto de la opción (0.34.0, W12; https o subida al hub). */
+    options: { key: string; label: string; next?: string | null; image?: string | null }[];
 }
 
 export interface WidgetCfg {
@@ -173,6 +176,8 @@ export interface Product {
     url: string;
     rating_avg?: number | null;
     rating_count?: number | null;
+    /** Simple y con stock (0.34.0, W8): «Agregar al carrito» desde la tarjeta. */
+    quick_add?: boolean;
 }
 
 export interface Coupon {

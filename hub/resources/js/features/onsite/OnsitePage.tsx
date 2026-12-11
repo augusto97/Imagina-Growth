@@ -22,6 +22,7 @@ import { toast } from '@/stores/toast';
 import { useCreateWidget, useOnsiteOptions, useWidgetActions, useWidgets } from './api';
 import { useAudience } from './audience';
 import { KIND_ICON, KindLabel, StatusBadge } from './labels';
+import { TemplateThumb } from './TemplateThumb';
 import { templatesFor, type TemplateObjective } from './templates';
 import type { WidgetKind, WidgetSummary, WidgetTemplate } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
@@ -182,7 +183,10 @@ function Totals({ widgets, store }: { widgets: WidgetSummary[]; store: boolean }
 
 const OBJECTIVES: ('all' | TemplateObjective)[] = ['all', 'capture', 'exit', 'quiz', 'survey', 'contact', 'announce'];
 
-/** Galería de plantillas por objetivo: una tarjeta por plantilla con lo que logra y «Usar», que la crea en borrador. */
+/**
+ * Galería de plantillas por objetivo: una tarjeta por plantilla con su miniatura real (0.34.0, W11), lo que logra y
+ * «Usar», que la crea en borrador.
+ */
 function Gallery({ canManage }: { canManage: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -237,10 +241,8 @@ function Gallery({ canManage }: { canManage: boolean }) {
                             key={tpl.key}
                             className="igr:flex igr:min-w-0 igr:flex-col igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:transition-[border-color,box-shadow] igr:hover:border-primary/25 igr:hover:shadow-sm"
                         >
-                            <div className="igr:flex igr:items-start igr:gap-3">
-                                <span className="igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-brand-soft igr:text-brand-soft-foreground">
-                                    <Icon className="igr:size-4.5" aria-hidden />
-                                </span>
+                            <TemplateThumb templateKey={tpl.key} name={t(`onsite.templates.${tpl.key}.name`)} icon={Icon} />
+                            <div className="igr:mt-3 igr:flex igr:items-start igr:gap-3">
                                 <div className="igr:min-w-0 igr:flex-1">
                                     <h3 className="igr:text-[14px] igr:font-semibold igr:leading-snug">{t(`onsite.templates.${tpl.key}.name`)}</h3>
                                     <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t(`onsite.gallery.objectives.${tpl.objective}`)}</p>
@@ -361,26 +363,34 @@ function WidgetList({ archived }: { archived: boolean }) {
     }
     return (
         <Card className="igr:overflow-hidden">
-            <Table>
-                <THead>
-                    <TR>
-                        <TH>{t('onsite.list.name')}</TH>
-                        <TH>{t('onsite.list.status')}</TH>
-                        <TH className="igr:text-right">{t('onsite.list.views')}</TH>
-                        <TH className="igr:text-right">{t('onsite.list.submissions')}</TH>
-                        <TH className="igr:text-right">{t('onsite.list.rate')}</TH>
-                        {audience.store ? <TH className="igr:text-right">{t('onsite.list.revenue')}</TH> : null}
-                        <TH className="igr:w-10">
-                            <span className="igr:sr-only">{t('onsite.actions.more')}</span>
-                        </TH>
-                    </TR>
-                </THead>
-                <TBody>
-                    {widgets.data.map((w) => (
-                        <WidgetRow key={w.id} widget={w} store={audience.store} />
-                    ))}
-                </TBody>
-            </Table>
+            {/* Tabla desde la tableta y tarjetas en el celular (0.34.0, W12): el mismo dato, sin desbordar. */}
+            <div className="igr:hidden igr:md:block">
+                <Table>
+                    <THead>
+                        <TR>
+                            <TH>{t('onsite.list.name')}</TH>
+                            <TH>{t('onsite.list.status')}</TH>
+                            <TH className="igr:text-right">{t('onsite.list.views')}</TH>
+                            <TH className="igr:text-right">{t('onsite.list.submissions')}</TH>
+                            <TH className="igr:text-right">{t('onsite.list.rate')}</TH>
+                            {audience.store ? <TH className="igr:text-right">{t('onsite.list.revenue')}</TH> : null}
+                            <TH className="igr:w-10">
+                                <span className="igr:sr-only">{t('onsite.actions.more')}</span>
+                            </TH>
+                        </TR>
+                    </THead>
+                    <TBody>
+                        {widgets.data.map((w) => (
+                            <WidgetRow key={w.id} widget={w} store={audience.store} />
+                        ))}
+                    </TBody>
+                </Table>
+            </div>
+            <ul className="igr:divide-y igr:md:hidden" aria-label={t('onsite.list.mobile')}>
+                {widgets.data.map((w) => (
+                    <WidgetCard key={w.id} widget={w} store={audience.store} />
+                ))}
+            </ul>
             <p className="igr:border-t igr:px-4 igr:py-2.5 igr:text-caption igr:text-muted-foreground">
                 {audience.store ? t('onsite.list.window') : t('onsite.list.windowServices')}
             </p>
@@ -435,5 +445,43 @@ function WidgetRow({ widget: w, store }: { widget: WidgetSummary; store: boolean
                 ) : null}
             </TD>
         </TR>
+    );
+}
+
+/** La tarjeta de un widget en el celular: nombre, tipo y estado arriba; vistas, envíos, tasa y ventas en una línea. */
+export function WidgetCard({ widget: w, store }: { widget: WidgetSummary; store: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const s = w.stats;
+    const figures = [
+        { key: 'views', label: t('onsite.list.views'), value: s ? formatNumber(s.views, workspace.locale) : '—' },
+        { key: 'submissions', label: t('onsite.list.submissions'), value: s ? formatNumber(s.submissions, workspace.locale) : '—' },
+        { key: 'rate', label: t('onsite.list.rate'), value: s?.submit_rate !== null && s?.submit_rate !== undefined ? formatPercent(s.submit_rate, workspace.locale, 1) : '—' },
+        ...(store ? [{ key: 'revenue', label: t('onsite.list.revenue'), value: s ? formatMoney(s.revenue, workspace.currency, workspace.locale) : '—' }] : []),
+    ];
+    return (
+        <li>
+            <Link to={`/w/${workspace.id}/en-el-sitio/${w.id}`} className="igr:block igr:px-4 igr:py-3 igr:outline-none igr:hover:bg-muted/40 igr:focus-visible:bg-muted/40">
+                <span className="igr:flex igr:items-start igr:justify-between igr:gap-2">
+                    <span className="igr:min-w-0">
+                        <span className="igr:block igr:truncate igr:font-medium">{w.name}</span>
+                        <span className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-caption">
+                            <KindLabel kind={w.kind} />
+                            {w.variants_count > 1 ? <Badge variant="outline">{t('onsite.list.ab', { count: w.variants_count })}</Badge> : null}
+                            {w.gives_coupon ? <Badge variant="outline">{t('onsite.list.coupon')}</Badge> : null}
+                        </span>
+                    </span>
+                    <StatusBadge status={w.status} live={w.live} />
+                </span>
+                <dl className={cn('igr:mt-2 igr:grid igr:gap-2 igr:text-caption', store ? 'igr:grid-cols-4' : 'igr:grid-cols-3')}>
+                    {figures.map((f) => (
+                        <div key={f.key} className="igr:min-w-0">
+                            <dt className="igr:truncate igr:text-muted-foreground">{f.label}</dt>
+                            <dd className="igr:truncate igr:font-medium igr:tabular-nums">{f.value}</dd>
+                        </div>
+                    ))}
+                </dl>
+            </Link>
+        </li>
     );
 }

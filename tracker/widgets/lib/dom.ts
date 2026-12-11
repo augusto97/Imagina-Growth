@@ -118,8 +118,12 @@ export function safeUrl(u: unknown): string | null {
     return typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null;
 }
 
-/** Tarjeta de producto (recomendaciones y quiz). */
-export function productCard(p: { name: string; url: string; image?: string | null; price?: string; regular_price?: string | null; sale_price?: string | null; currency?: string; rating_avg?: number | null; rating_count?: number | null }, currency: string): HTMLElement {
+/** Tarjeta de producto (recomendaciones y quiz); `add`: el botón «Agregar al carrito» (W8), si aplica. */
+export function productCard(
+    p: { name: string; url: string; image?: string | null; price?: string; regular_price?: string | null; sale_price?: string | null; currency?: string; rating_avg?: number | null; rating_count?: number | null },
+    currency: string,
+    add?: Node | null,
+): HTMLElement {
     const cur = p.currency || currency;
     const sale = p.sale_price && p.regular_price && Number(p.sale_price) < Number(p.regular_price);
     return h(
@@ -139,6 +143,7 @@ export function productCard(p: { name: string; url: string; image?: string | nul
             sale ? ' ' : null,
             sale ? h('ins', null, h('span', { class: 'sr' }, 'Ahora '), money(p.sale_price, cur)) : money(p.price, cur),
         ),
+        add,
     );
 }
 /*

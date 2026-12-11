@@ -26,6 +26,7 @@ export interface ProgramRules {
     qualify_on: 'completed' | 'paid';
     review_suspicious: boolean;
     signal_window_days: number;
+    invite_on_thanks?: boolean;
 }
 
 export interface Program {
@@ -40,13 +41,15 @@ export interface Program {
     labels: { friend_reward: string; referrer_reward: string; share_preview: string; example_link: string };
     loyalty_active: boolean;
     currency: string;
+    /** Sitios con un plugin anterior a la 0.1.12: la invitación de la página de gracias del pedido no sale ahí (W7). */
+    plugin?: { version: string; old_sites: { id: string; name: string; plugin_version: string | null }[] };
 }
 
 export interface ProgramInput {
     status: ProgramStatus;
     friend_reward: { kind: DiscountKind; amount: number | null; expires_days: number; minimum_amount: number | null };
     referrer_reward: { type: ReferrerRewardType; points: number | null; amount: number | null; coupon_kind: DiscountKind | null; expires_days: number | null };
-    rules: { min_order: number | null; monthly_limit: number | null; return_days: number; qualify_on: 'completed' | 'paid'; review_suspicious: boolean; signal_window_days: number };
+    rules: { min_order: number | null; monthly_limit: number | null; return_days: number; qualify_on: 'completed' | 'paid'; review_suspicious: boolean; signal_window_days: number; invite_on_thanks: boolean };
     share_text: string | null;
 }
 

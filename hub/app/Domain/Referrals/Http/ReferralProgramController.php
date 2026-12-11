@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Domain\Referrals\Http;
 
 use App\Domain\Loyalty\Contracts\LoyaltyLedger;
+use App\Domain\Recommendations\Queries\OnsiteCommerceStats;
 use App\Domain\Referrals\Actions\SaveReferralProgram;
 use App\Domain\Referrals\Models\ReferralProgram;
 use App\Domain\Referrals\Support\ProgramSettings;
 use App\Domain\Referrals\Support\ReferralCodes;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\PluginRelease;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -58,6 +60,7 @@ final class ReferralProgramController
             'rules.qualify_on' => ['required', Rule::in(['completed', 'paid'])],
             'rules.review_suspicious' => ['required', 'boolean'],
             'rules.signal_window_days' => ['nullable', 'integer', 'min:1', 'max:180'],
+            'rules.invite_on_thanks' => ['nullable', 'boolean'],
             'share_text' => ['nullable', 'string', 'max:500'],
         ]);
         $friend = $data['friend_reward'];
@@ -114,6 +117,8 @@ final class ReferralProgramController
             ],
             'loyalty_active' => $ledger->isActive(),
             'currency' => $this->current->get()->currency,
+            // W7: la invitación de la página de gracias del pedido necesita el plugin 0.1.12 (sus paquetes del navegador).
+            'plugin' => OnsiteCommerceStats::plugin(PluginRelease::STORE_WIDGETS_V3),
         ];
     }
 }

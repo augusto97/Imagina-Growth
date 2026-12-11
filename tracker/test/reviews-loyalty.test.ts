@@ -52,6 +52,70 @@ describe('reseñas', () => {
         expect(root.querySelector('[role=dialog]')).toBeNull();
     });
 
+    it('reseñas que venden: resumen con IA, filtros «Con fotos» y por estrellas y «Escribir reseña»', async () => {
+        fakeTracker(true);
+        const sold = {
+            ...page1,
+            summary: { ...page1.summary, with_media: 4 },
+            ai_summary: { text: 'Los clientes destacan que cubre bien.', positives: ['Cubre en una mano', 7, ''], negatives: ['Olor fuerte'], count: 23 },
+            write_url: 'https://growth.test/r/escribir/pk_1?p=88',
+        };
+        const calls = hubFetch({ '/reviews': (u) => [200, u.searchParams.get('rating') === '4' ? { reviews: [], next_page: null } : sold] });
+        const x = await ctx();
+        await import('../widgets/reviews');
+        const s = slot('reviews');
+        renderer('reviews')(s, null, x, { productId: '88', layout: 'list' });
+        await tick();
+        const root = s.shadowRoot as ShadowRoot;
+        const ai = root.querySelector('.ai') as HTMLElement;
+        expect(ai.querySelector('h3')?.textContent).toBe('Lo que dicen los clientes');
+        expect(ai.textContent).toContain('Lo que más gusta: Cubre en una mano');
+        expect(ai.textContent).toContain('A tener en cuenta: Olor fuerte');
+        expect(ai.textContent).toContain('Resumen hecho con IA a partir de 23 reseñas');
+        const write = root.querySelector('.wr a') as HTMLAnchorElement;
+        expect(write.textContent).toBe('Escribir reseña');
+        expect(write.getAttribute('href')).toBe('https://growth.test/r/escribir/pk_1?p=88');
+        expect(write.getAttribute('target')).toBe('_blank');
+
+        const btn = (label: string) => Array.from(root.querySelectorAll('button')).find((b) => (b.getAttribute('aria-label') ?? b.textContent) === label) as HTMLButtonElement;
+        btn('Con fotos (4)').click();
+        await tick();
+        expect(calls.at(-1)?.url.searchParams.get('with_media')).toBe('1');
+        expect(calls.at(-1)?.url.searchParams.get('page')).toBe('1');
+        expect(btn('Con fotos (4)').getAttribute('aria-pressed')).toBe('true');
+        expect(btn('Todas').getAttribute('aria-pressed')).toBe('false');
+
+        btn('Ver solo las de 4 estrellas (2)').click();
+        await tick();
+        expect(calls.at(-1)?.url.searchParams.get('rating')).toBe('4');
+        expect(root.querySelector('.rl')?.textContent).toBe('No hay reseñas con este filtro.');
+        expect(Array.from(root.querySelectorAll('button')).some((b) => b.textContent === 'Ver más reseñas')).toBe(false);
+        // Las estrellas sin reseñas no se pueden elegir.
+        expect(btn('Ver solo las de 2 estrellas (0)')).toBeUndefined();
+
+        btn('Todas').click();
+        await tick();
+        expect(calls.at(-1)?.url.searchParams.has('rating')).toBe(false);
+        expect(calls.at(-1)?.url.searchParams.get('with_media')).toBe('0');
+        expect(root.querySelectorAll('.rv')).toHaveLength(1);
+    });
+
+    it('sin reseñas invita a escribir la primera y nunca usa un enlace que no sea http(s)', async () => {
+        fakeTracker(true);
+        hubFetch({ '/reviews': (u) => [200, { summary: { count: 0 }, reviews: [], write_url: u.searchParams.get('product_id') === '88' ? 'https://growth.test/r/escribir/pk_1?p=88' : 'javascript:alert(1)' }] });
+        const x = await ctx();
+        await import('../widgets/reviews');
+        const a = slot('reviews');
+        const b = slot('reviews');
+        renderer('reviews')(a, null, x, { productId: '88', layout: 'list' });
+        renderer('reviews')(b, null, x, { productId: '91', layout: 'list' });
+        await tick();
+        expect(a.shadowRoot?.textContent).toContain('Este producto aún no tiene reseñas.');
+        expect(a.shadowRoot?.querySelector('.wr a')?.getAttribute('href')).toBe('https://growth.test/r/escribir/pk_1?p=88');
+        expect(b.shadowRoot?.querySelector('.wr')).toBeNull();
+        expect(b.shadowRoot?.querySelector('.ai')).toBeNull();
+    });
+
     it('las insignias de la página van en una sola petición', async () => {
         fakeTracker(true);
         const calls = hubFetch({ '/reviews/badges': () => [200, { '88': { avg: 4.8, count: 23 }, '91': { avg: 0, count: 0 } }] });

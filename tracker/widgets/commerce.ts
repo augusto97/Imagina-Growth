@@ -4,14 +4,17 @@
  * Cada slot ya trae su espacio reservado; si no hay nada que mostrar, se recoge.
  * Las recomendaciones y los banners cuentan lo que se vio de verdad y lo que se tocó
  * (eventos v9, docs/eventos.md §4.1): con eso el hub mide sus ventas. Los botones, los
- * enlaces y el banner «marca» van con el color de la tienda (`storeCss`, W2).
+ * enlaces y el banner «marca» van con el color de la tienda (`storeCss`, W2). Desde la
+ * 0.34.0 (W8), «Agregar al carrito» en cada tarjeta y «Llévalos juntos» en la ficha.
  */
+import { CART_CSS, addButton, addToCart, woo } from './lib/cart';
 import { storeCss } from './lib/color';
-import { CARDS_CSS, collapse, h, overlayHost, productCard, register, safeUrl, shadow, uid } from './lib/dom';
+import { CARDS_CSS, collapse, h, money, overlayHost, productCard, register, safeUrl, shadow, uid } from './lib/dom';
 import type { ConsentText, Ctx, Product } from './lib/types';
 
 const CSS =
     CARDS_CSS +
+    CART_CSS +
     '.bs{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.bs .f{flex:1 1 220px}.l{display:block;font-weight:600;font-size:14px;margin-bottom:4px}' +
     // `[hidden]`: la casilla sin texto del canal (`.ck` es flex y si no, se vería vacía).
     '.ck{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0 0}.ck input{margin-top:3px}.ok{color:#047857;font-weight:600}[hidden]{display:none!important}' +
@@ -83,17 +86,71 @@ export function reco(host: HTMLElement | null, x: Ctx, ctx: Record<string, unkno
             const id = uid('r');
             const shown = ps.slice(0, limit);
             const ids = shown.map((p) => String(p.id).slice(0, 64));
-            const list = h('ul', { class: 'pg' }, ...shown.map((p) => productCard(p, x.currency)));
-            const sec = h('section', { 'aria-labelledby': id }, h('h2', { id }, str(ctx['title']) ?? TITLES[kind]), list);
+            // El clic en «Agregar al carrito» cuenta como clic en la recomendación (así el hub mide lo agregado y la venta).
+            const click = (at: number, now?: boolean): void => send('recommendation.clicked', { kind, product_id: ids[at], position: at + 1 }, now);
+            const list = h('ul', { class: 'pg' }, ...shown.map((p, i) => productCard(p, x.currency, addButton(p, () => click(i, true)))));
+            const main = kind === 'bought_together' ? (ctx['main'] as Product | undefined) : undefined;
+            const sec = h('section', { 'aria-labelledby': id }, h('h2', { id }, str(ctx['title']) ?? TITLES[kind]), main ? together(main, shown, x.currency, click) : null, list);
             shadow(host, css(x)).append(sec);
             seen(sec, () => send('recommendation.viewed', { kind, product_ids: ids }));
             // Un solo oyente: el producto y su lugar (1 = el primero) antes de navegar.
             list.addEventListener('click', (e) => {
                 const li = e.target instanceof Element ? e.target.closest('li') : null;
                 const at = li && e.target instanceof Element && e.target.closest('a') ? Array.prototype.indexOf.call(list.children, li) : -1;
-                if (at >= 0 && ids[at]) send('recommendation.clicked', { kind, product_id: ids[at], position: at + 1 }, true);
+                if (at >= 0 && ids[at]) click(at, true);
             });
         });
+}
+
+/**
+ * «Llévalos juntos» (W8): el producto de la ficha (`main`, solo si es simple y tiene stock: lo pone el plugin 0.1.12) y
+ * hasta dos de los que se compran con él, marcados, con el total de lo marcado y un solo botón.
+ */
+export function together(main: Product, ps: Product[], currency: string, click: (at: number, now?: boolean) => void): HTMLElement | null {
+    const extra = ps.filter((p) => p.quick_add).slice(0, 2);
+    if (!extra.length || !main.id || !(Number(main.price) > 0) || !woo()) return null;
+    const items = [main, ...extra];
+    const on = items.map(() => true);
+    const total = h('b');
+    const btn = h('button', { type: 'button' });
+    const out = h('p', { role: 'status' });
+    const sync = (): void => {
+        let sum = 0;
+        let n = 0;
+        items.forEach((p, i) => {
+            if (on[i]) {
+                sum += Number(p.price) || 0;
+                n++;
+            }
+        });
+        total.textContent = money(sum, currency);
+        btn.textContent = n > 1 ? 'Agregar los ' + n + ' al carrito' : 'Agregar al carrito';
+        btn.disabled = !n;
+    };
+    const tid = uid('t');
+    const rows = items.map((p, i) => {
+        const cb = h('input', { type: 'checkbox', checked: true });
+        cb.addEventListener('change', () => {
+            on[i] = cb.checked;
+            sync();
+        });
+        const img = safeUrl(p.image);
+        return h('label', { class: 'bi' }, cb, img ? h('img', { src: img, alt: '', loading: 'lazy', width: 44, height: 44 }) : h('span', { class: 'pi' }), h('span', { class: 'bm' }, i ? p.name : 'Este producto: ' + p.name), h('b', null, money(p.price, p.currency || currency)));
+    });
+    btn.addEventListener('click', () => {
+        btn.disabled = true;
+        const pick = items.filter((_, i) => on[i]);
+        pick.forEach((p) => {
+            const at = ps.indexOf(p);
+            if (at >= 0) click(at, true);
+        });
+        void addToCart(pick.map((p) => p.id)).then((ok) => {
+            out.textContent = ok ? '¡Listo! Ya están en tu carrito.' : 'No pudimos agregarlos. Inténtalo de nuevo.';
+            btn.disabled = ok;
+        });
+    });
+    sync();
+    return h('div', { class: 'bd', role: 'group', 'aria-labelledby': tid }, h('h3', { id: tid }, 'Llévalos juntos'), ...rows, h('p', { class: 'bt' }, 'Total: ', total), btn, out);
 }
 
 /** «Avísame»: un campo (correo o WhatsApp) y, si el hub manda el texto, la casilla de marketing sin marcar. */

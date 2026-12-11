@@ -35,6 +35,9 @@ final class Settings {
 		'rewards'        => true,
 		'wallet'         => true,
 		'top_banner'     => false,
+		// Recomendaciones solas en la ficha y en el carrito (0.1.12): las enciende el comerciante en el hub (`onsite`).
+		'reco_product'   => true,
+		'reco_cart'      => true,
 	);
 
 	/**
@@ -94,6 +97,8 @@ final class Settings {
 			'rewards'        => (bool) $s['rewards'],
 			'wallet'         => (bool) $s['wallet'],
 			'top_banner'     => (bool) $s['top_banner'],
+			'reco_product'   => (bool) $s['reco_product'],
+			'reco_cart'      => (bool) $s['reco_cart'],
 		);
 	}
 }

@@ -1,20 +1,24 @@
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Store, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { CopyField } from '@/components/ui/copy-field';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { useReviewSettings, useSaveReviewSettings } from './api';
-import { CHANNELS, moveChannel, settingsPayload, settingsProblems, toggleChannel } from './logic';
-import type { ReviewSettings, ReviewSettingsResponse } from './types';
+import { CHANNELS, moveChannel, REVIEW_SHORTCODES, settingsPayload, settingsProblems, summaryNote, toggleChannel } from './logic';
+import type { ReviewSettings, ReviewSettingsResponse, ReviewStorefrontOptions } from './types';
 
 /** Ajustes de reseñas: solicitud automática, moderación, Google y publicación en la tienda. */
 export function SettingsTab() {
@@ -251,6 +255,7 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                         <p className="igr:mt-2 igr:text-xs igr:text-muted-foreground">{t('reviews.settings.noGating')}</p>
                     </CardContent>
                 </Card>
+                <StorefrontCard value={draft.storefront} options={options.storefront} onChange={(storefront) => setDraft({ ...draft, storefront })} />
                 {canEdit ? (
                     <Button onClick={submit} loading={save.isPending}>
                         {t('common.save')}
@@ -272,6 +277,7 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                         </Button>
                     </CardContent>
                 </Card>
+                <WhereCard />
                 <Card>
                     <CardHeader>
                         <CardTitle>{t('reviews.settings.howTitle')}</CardTitle>
@@ -287,5 +293,77 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                 </Card>
             </div>
         </div>
+    );
+}
+
+/**
+ * «En la ficha del producto» (0.34.0, revisión de módulos W10): el resumen con IA («Lo que dicen los clientes») y el
+ * botón «Escribir reseña» del widget de reseñas. Los dos salen con el plugin 0.1.12: con uno anterior, el aviso.
+ */
+function StorefrontCard({ value, options, onChange }: { value: ReviewSettings['storefront']; options: ReviewStorefrontOptions; onChange: (v: ReviewSettings['storefront']) => void }) {
+    const { t } = useTranslation();
+    const note = summaryNote(value.ai_summary, options);
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{t('reviews.settings.storefront.title')}</CardTitle>
+                <CardDescription>{t('reviews.settings.storefront.description')}</CardDescription>
+            </CardHeader>
+            <CardContent className="igr:space-y-4">
+                <OldPlugin plugin={options.plugin} />
+                <div>
+                    <Switch
+                        checked={value.ai_summary}
+                        onCheckedChange={(ai_summary) => onChange({ ...value, ai_summary })}
+                        label={t('reviews.settings.storefront.aiSummary')}
+                        description={t('reviews.settings.storefront.aiSummaryHelp', { count: options.min_reviews })}
+                    />
+                    {note !== 'off' ? (
+                        <p className="igr:mt-1.5 igr:pl-12 igr:text-xs igr:text-muted-foreground" data-note={note}>
+                            {t(`reviews.settings.storefront.notes.${note}`, { count: options.summaries })}
+                        </p>
+                    ) : null}
+                </div>
+                <Switch checked={value.write} onCheckedChange={(write) => onChange({ ...value, write })} label={t('reviews.settings.storefront.write')} description={t('reviews.settings.storefront.writeHelp')} />
+                <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.storefront.filters')}</p>
+            </CardContent>
+        </Card>
+    );
+}
+
+function OldPlugin({ plugin }: { plugin: ReviewStorefrontOptions['plugin'] }) {
+    const { t } = useTranslation();
+    if (plugin.old_sites.length === 0) return null;
+    return (
+        <Callout tone="info" title={t('reviews.settings.storefront.plugin.title', { version: plugin.version })} action={<PluginDownloadButton size="sm" />}>
+            <p>{t('reviews.settings.storefront.plugin.body', { count: plugin.old_sites.length })}</p>
+            <ul className="igr:mt-1 igr:list-disc igr:pl-4">
+                {plugin.old_sites.map((s) => (
+                    <li key={s.id}>{s.plugin_version ? t('reviews.settings.storefront.plugin.site', { name: s.name, version: s.plugin_version }) : t('reviews.settings.storefront.plugin.siteUnknown', { name: s.name })}</li>
+                ))}
+            </ul>
+        </Callout>
+    );
+}
+
+/** Dónde aparecen las reseñas en la tienda (W12): en la ficha solas y, a mano, con el bloque o el shortcode. */
+function WhereCard() {
+    const { t } = useTranslation();
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle className="igr:flex igr:items-center igr:gap-2">
+                    <Store className="igr:size-4 igr:text-primary" aria-hidden />
+                    {t('reviews.settings.where.title')}
+                </CardTitle>
+                <CardDescription>{t('reviews.settings.where.description')}</CardDescription>
+            </CardHeader>
+            <CardContent className="igr:space-y-3">
+                {REVIEW_SHORTCODES.map((s) => (
+                    <CopyField key={s.key} mono label={t(`reviews.settings.where.codes.${s.key}`)} value={s.code} />
+                ))}
+                <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.where.block')}</p>
+            </CardContent>
+        </Card>
     );
 }

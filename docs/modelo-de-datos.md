@@ -298,6 +298,7 @@ La base es la migración `2026_11_21_000100_create_phase3_tables`; cada módulo 
   - Columnas de moderación y respuesta; `media` con la ruta, la URL, el tipo y la miniatura.
   - `2026_11_21_400100`: `request_id`, `published_at`, `reject_reason`, `external_reply_id`, `sync_status`/`sync_error` (la publicación en WooCommerce) e `import_key` (CSV y Judge.me no se duplican).
 - `review_requests`: `scheduled_for` y `message_id`, único por pedido; `site_id`, `kind` (clase legal del mensaje: marketing por defecto, cumplimiento.md §4.1), `skip_reason`, `attempts` y `expires_at` (`2026_11_21_400100`).
+- `product_review_summaries` (nueva, 0.34.0, W10, `2027_01_04_340201`): «Lo que dicen los clientes» de un producto, uno por (`site_id`, `external_product_id`): `summary` (texto), `positives` y `negatives` (JSON, hasta 3 cada uno), `reviews_count`, `average`, `fingerprint` (cuántas publicadas y cuándo cambió la última: si no cambia, no se vuelve a llamar a la IA) y `generated_at`. Lo escribe `RefreshProductReviewSummaries`; la ficha lo lee sin llamar a la IA.
 - `survey_requests` (nueva, `2026_11_21_400100`): los envíos de NPS y CSAT por pedido.
 - `survey_responses.comment` (`2026_11_21_400100`): el comentario libre del NPS, cifrado porque puede tener datos personales.
 

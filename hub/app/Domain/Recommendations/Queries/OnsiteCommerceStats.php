@@ -253,22 +253,23 @@ final class OnsiteCommerceStats
     }
 
     /**
-     * Los sitios conectados con un plugin anterior al que mide (PluginRelease::STORE_WIDGETS_V2): no envían vistas ni clics.
+     * Los sitios conectados con un plugin anterior a `$min` (por defecto el que mide, PluginRelease::STORE_WIDGETS_V2: los
+     * anteriores no envían vistas ni clics; con STORE_WIDGETS_V3, los que no pintan las recomendaciones solas).
      *
      * @return array{version: string, old_sites: list<array{id: string, name: string, plugin_version: string|null}>}
      */
-    public static function plugin(): array
+    public static function plugin(string $min = PluginRelease::STORE_WIDGETS_V2): array
     {
         $old = [];
         foreach (Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get() as $site) {
             $version = $site->getAttribute('plugin_version');
             $version = is_string($version) && $version !== '' ? $version : null;
-            if (PluginRelease::older($version, PluginRelease::STORE_WIDGETS_V2)) {
+            if (PluginRelease::older($version, $min)) {
                 $old[] = ['id' => $site->publicId(), 'name' => (string) ($site->getAttribute('name') ?: $site->getAttribute('host')), 'plugin_version' => $version];
             }
         }
 
-        return ['version' => PluginRelease::STORE_WIDGETS_V2, 'old_sites' => $old];
+        return ['version' => $min, 'old_sites' => $old];
     }
 
     /**

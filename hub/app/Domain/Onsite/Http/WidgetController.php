@@ -15,6 +15,7 @@ use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Models\Quiz;
 use App\Domain\Onsite\Models\WidgetCapture;
 use App\Domain\Onsite\Queries\WidgetStats;
+use App\Domain\Onsite\Support\WidgetImages;
 use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Onsite\Support\WidgetTemplates;
 use App\Domain\Onsite\Support\WidgetValidator;
@@ -32,10 +33,12 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 /**
  * API de «En el sitio» (modulos.md M12) para la SPA. Ver: viewDashboards; crear,
@@ -121,6 +124,15 @@ final class WidgetController
             'popup_widgets' => [
                 'plugin' => PluginRelease::STORE_WIDGETS_V2,
                 'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS_V2)),
+            ],
+            // Estilos de diseño (0.34.0, W11): con un plugin anterior al 0.1.12 el widget sale con la forma clásica (los
+            // colores, la imagen y los textos sí llegan).
+            'design_styles' => [
+                'styles' => WidgetSchema::STYLES,
+                'kinds' => WidgetSchema::STYLE_KINDS,
+                'image_kinds' => WidgetSchema::IMAGE_KINDS,
+                'plugin' => PluginRelease::STORE_WIDGETS_V3,
+                'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS_V3)),
             ],
             // Botón de WhatsApp con contexto (0.30.0, W9): el horario que usa el saludo (null si no está guardado: va el de
             // fábrica), el color de la marca y los sitios con un plugin anterior al 0.1.10, que muestran el botón de antes.
@@ -342,6 +354,32 @@ final class WidgetController
         $status->handle($model, $to);
 
         return response()->json(WidgetPresenter::make($model->load('quiz'), true));
+    }
+
+    /**
+     * POST onsite/widgets/{widget}/images {file}: sube la imagen del popup o formulario (0.34.0, W11) y devuelve su URL
+     * pública, que el editor pone en `design.image_url` de la variante (se guarda con el widget, como un enlace).
+     */
+    public function uploadImage(Request $request, string $widget, WidgetImages $images): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $model = $this->find($widget);
+        if (! in_array($model->kind, WidgetSchema::UPLOAD_KINDS, true)) {
+            throw ValidationException::withMessages(['file' => __('Este tipo de widget no lleva imagen.')]);
+        }
+        $request->validate(['file' => ['required', 'file', 'max:'.(int) config('igr-capture.images.max_kb', 5120)]]);
+        $file = $request->file('file');
+        if (! $file instanceof UploadedFile) {
+            throw ValidationException::withMessages(['file' => __('No pudimos leer la imagen.')]);
+        }
+        try {
+            $url = $images->store($model, $file);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['file' => $e->getMessage()]);
+        }
+        $this->audit->handle('onsite_widget.image_uploaded', $model, ['name' => $model->name], $this->current->id());
+
+        return response()->json(['url' => $url], 201);
     }
 
     private function find(string $publicId): OnsiteWidget

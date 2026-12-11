@@ -5,10 +5,18 @@ declare(strict_types=1);
 namespace App\Domain\Reviews\Http;
 
 use App\Domain\Flows\Support\TemplateRef;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Loyalty\Contracts\LoyaltyLedger;
+use App\Domain\Recommendations\Queries\OnsiteCommerceStats;
+use App\Domain\Reviews\Actions\RefreshProductReviewSummaries;
 use App\Domain\Reviews\Actions\RewardReview;
+use App\Domain\Reviews\Jobs\RefreshProductReviewSummariesJob;
+use App\Domain\Reviews\Models\ProductReviewSummary;
+use App\Domain\Reviews\Support\PublicReviewCache;
 use App\Domain\Reviews\Support\ReviewMediaStore;
 use App\Domain\Reviews\Support\ReviewSettings;
+use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -64,6 +72,9 @@ final class ReviewSettingsController
             'google_review_url' => ['nullable', 'url:https', 'max:500'],
             'publish_to_store' => ['required', 'boolean'],
             'reply_author' => ['nullable', 'string', 'max:80'],
+            'storefront' => ['sometimes', 'array'],
+            'storefront.ai_summary' => ['sometimes', 'boolean'],
+            'storefront.write' => ['sometimes', 'boolean'],
         ]);
         $workspace = $this->current->get();
         $before = ReviewSettings::for($workspace);
@@ -112,8 +123,19 @@ final class ReviewSettingsController
             'google_review_url' => $data['google_review_url'] ?? null,
             'publish_to_store' => (bool) $data['publish_to_store'],
             'reply_author' => isset($data['reply_author']) && trim((string) $data['reply_author']) !== '' ? trim((string) $data['reply_author']) : null,
+            'storefront' => [
+                'ai_summary' => (bool) ($data['storefront']['ai_summary'] ?? $before['storefront']['ai_summary']),
+                'write' => (bool) ($data['storefront']['write'] ?? $before['storefront']['write']),
+            ],
         ];
         ReviewSettings::save($workspace, $stored);
+        // La ficha muestra o esconde el resumen y «Escribir reseña» en la siguiente petición (W10).
+        foreach (Site::query()->pluck('id') as $siteId) {
+            PublicReviewCache::bump((string) $siteId);
+        }
+        if ($stored['storefront']['ai_summary']) {
+            RefreshProductReviewSummariesJob::dispatch($workspace->id);
+        }
 
         if ($kindChanged) {
             $audit->handle('reviews.request_kind_changed', $workspace, [
@@ -122,6 +144,7 @@ final class ReviewSettingsController
         }
         $audit->handle('reviews.settings_updated', $workspace, [
             'enabled' => $stored['request']['enabled'], 'moderation' => $stored['moderation']['mode'], 'channels' => $stored['request']['channels'],
+            'storefront' => $stored['storefront'],
         ], $workspace->id);
 
         return response()->json(['settings' => ReviewSettings::for($workspace), 'options' => $this->options($ledger)]);
@@ -150,6 +173,13 @@ final class ReviewSettingsController
             'rewards' => app(RewardReview::class)->preview(),
             'photos_supported' => ReviewMediaStore::supportsImages(),
             'can_reclassify' => Gate::allows('ws.manageWorkspace'),
+            // «Reseñas que venden» en la ficha (0.34.0, W10): el resumen, los filtros y «Escribir reseña» salen con el plugin 0.1.12.
+            'storefront' => [
+                'plugin' => OnsiteCommerceStats::plugin(PluginRelease::STORE_WIDGETS_V3),
+                'ai_available' => app(AiAvailability::class)->reason($ws) === null,
+                'summaries' => ProductReviewSummary::query()->count(),
+                'min_reviews' => RefreshProductReviewSummaries::MIN_REVIEWS,
+            ],
         ];
     }
 }

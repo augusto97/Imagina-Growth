@@ -1,17 +1,31 @@
-import { Plus, X } from 'lucide-react';
+import { ImagePlus, Plus, X } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { fieldClass, Input, Select } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
 import { linesToList, newQuestionId, slugKey } from '../model';
 import type { OnsiteOptions, ProductRule, Quiz, QuizQuestion, QuizRule } from '../types';
+import { OptionImage } from './DesignStyle';
 import { Check, Field, Section } from './fields';
 
 const EMPTY_RULE: ProductRule = { product_ids: [], category_ids: [], brands: [], max_price: null, kind: null };
 
-/** Preguntas con lógica (a qué pregunta lleva cada respuesta) y reglas de resultado → productos. */
-export function QuizEditor({ quiz, options, onChange }: { quiz: Quiz; options: OnsiteOptions | undefined; onChange: (q: Quiz) => void }) {
+/**
+ * Preguntas con lógica (a qué pregunta lleva cada respuesta) y reglas de resultado → productos. Desde la 0.34.0 (W12)
+ * cada opción puede llevar foto: enlace o subida (con el widget guardado y permiso para cambiarlo).
+ */
+export function QuizEditor({ quiz, options, onChange, widgetId, canManage = false }: { quiz: Quiz; options: OnsiteOptions | undefined; onChange: (q: Quiz) => void; widgetId?: string; canManage?: boolean }) {
     const { t } = useTranslation();
+    // Las opciones con la línea de la foto abierta (las que ya tienen foto la muestran siempre).
+    const [photo, setPhoto] = useState<Set<string>>(() => new Set());
+    const togglePhoto = (key: string) =>
+        setPhoto((prev) => {
+            const next = new Set(prev);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+        });
     const setQuestion = (i: number, patch: Partial<QuizQuestion>) => onChange({ ...quiz, questions: quiz.questions.map((q, j) => (j === i ? { ...q, ...patch } : q)) });
     const setRule = (i: number, patch: Partial<QuizRule>) => onChange({ ...quiz, outcomes: { ...quiz.outcomes, rules: quiz.outcomes.rules.map((r, j) => (j === i ? { ...r, ...patch } : r)) } });
 
@@ -43,40 +57,62 @@ export function QuizEditor({ quiz, options, onChange }: { quiz: Quiz; options: O
                         <div className="igr:space-y-2">
                             <p className="igr:text-[13px] igr:font-medium">{t('onsite.quiz.options')}</p>
                             {q.options.map((o, k) => (
-                                <div key={k} className="igr:grid igr:grid-cols-[1fr_210px_auto] igr:items-center igr:gap-2">
-                                    <Input
-                                        value={o.label}
-                                        aria-label={t('onsite.quiz.optionLabel', { n: k + 1 })}
-                                        maxLength={120}
-                                        onChange={(e) => setQuestion(i, { options: q.options.map((x, m) => (m === k ? { ...x, label: e.target.value, key: x.key || slugKey(e.target.value, `o${k + 1}`) } : x)) })}
-                                    />
-                                    <Select
-                                        aria-label={t('onsite.quiz.next', { n: k + 1 })}
-                                        value={o.next ?? ''}
-                                        onChange={(e) => setQuestion(i, { options: q.options.map((x, m) => (m === k ? { ...x, next: e.target.value || undefined } : x)) })}
-                                    >
-                                        <option value="">{t('onsite.quiz.nextDefault')}</option>
-                                        {quiz.questions
-                                            .filter((other) => other.id !== q.id)
-                                            .map((other) => (
-                                                <option key={other.id} value={other.id}>
-                                                    {t('onsite.quiz.goTo', { id: other.id })}
-                                                </option>
-                                            ))}
-                                        <option value="end">{t('onsite.quiz.end')}</option>
-                                    </Select>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        aria-label={t('onsite.quiz.removeOption')}
-                                        disabled={q.options.length <= 2}
-                                        onClick={() => setQuestion(i, { options: q.options.filter((_, m) => m !== k) })}
-                                    >
-                                        <X />
-                                    </Button>
+                                <div key={k} className="igr:space-y-1.5">
+                                    <div className="igr:grid igr:grid-cols-[1fr_minmax(0,210px)_auto_auto] igr:items-center igr:gap-2">
+                                        <Input
+                                            value={o.label}
+                                            aria-label={t('onsite.quiz.optionLabel', { n: k + 1 })}
+                                            maxLength={120}
+                                            onChange={(e) => setQuestion(i, { options: q.options.map((x, m) => (m === k ? { ...x, label: e.target.value, key: x.key || slugKey(e.target.value, `o${k + 1}`) } : x)) })}
+                                        />
+                                        <Select
+                                            aria-label={t('onsite.quiz.next', { n: k + 1 })}
+                                            value={o.next ?? ''}
+                                            onChange={(e) => setQuestion(i, { options: q.options.map((x, m) => (m === k ? { ...x, next: e.target.value || undefined } : x)) })}
+                                        >
+                                            <option value="">{t('onsite.quiz.nextDefault')}</option>
+                                            {quiz.questions
+                                                .filter((other) => other.id !== q.id)
+                                                .map((other) => (
+                                                    <option key={other.id} value={other.id}>
+                                                        {t('onsite.quiz.goTo', { id: other.id })}
+                                                    </option>
+                                                ))}
+                                            <option value="end">{t('onsite.quiz.end')}</option>
+                                        </Select>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            aria-label={t('onsite.quiz.optionImage', { n: k + 1 })}
+                                            aria-pressed={Boolean(o.image) || photo.has(`${q.id}:${k}`)}
+                                            onClick={() => togglePhoto(`${q.id}:${k}`)}
+                                        >
+                                            <ImagePlus />
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            aria-label={t('onsite.quiz.removeOption')}
+                                            disabled={q.options.length <= 2}
+                                            onClick={() => setQuestion(i, { options: q.options.filter((_, m) => m !== k) })}
+                                        >
+                                            <X />
+                                        </Button>
+                                    </div>
+                                    {o.image || photo.has(`${q.id}:${k}`) ? (
+                                        <OptionImage
+                                            value={o.image}
+                                            label={t('onsite.quiz.optionImageUrl', { n: k + 1 })}
+                                            widgetId={widgetId}
+                                            canUpload={canManage}
+                                            onChange={(image) => setQuestion(i, { options: q.options.map((x, m) => (m === k ? { ...x, image } : x)) })}
+                                        />
+                                    ) : null}
                                 </div>
                             ))}
+                            <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.quiz.optionImageHelp')}</p>
                             {q.options.length < 12 ? (
                                 <Button type="button" variant="ghost" size="sm" onClick={() => setQuestion(i, { options: [...q.options, { key: `o${q.options.length + 1}`, label: '' }] })}>
                                     <Plus />

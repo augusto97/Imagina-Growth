@@ -10,7 +10,9 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Recommendations\Engine\RecommendationEngine;
 use App\Domain\Recommendations\Jobs\BuildRecommendationData;
 use App\Domain\Recommendations\Models\CommerceSettings;
+use App\Domain\Recommendations\Queries\OnsiteCommerceStats;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -73,6 +75,7 @@ final class RecommendationsController
                 'shortcode' => '[igr_reco type="'.$kind.'"]',
             ], RecommendationService::KINDS),
             'stats' => $stats,
+            'plugin' => OnsiteCommerceStats::plugin(PluginRelease::STORE_WIDGETS_V3),
             'config' => [
                 'min_pair_orders' => (int) config('igr-commerce.recommendations.associations.min_pair_orders'),
                 'window_days' => (int) config('igr-commerce.recommendations.associations.window_days'),
@@ -89,6 +92,9 @@ final class RecommendationsController
             'enabled' => ['sometimes', 'boolean'],
             'kinds' => ['sometimes', 'array'],
             'kinds.*' => ['boolean'],
+            'auto' => ['sometimes', 'array'],
+            'auto.product' => ['sometimes', 'boolean'],
+            'auto.cart' => ['sometimes', 'boolean'],
         ]);
         foreach (array_keys((array) ($data['kinds'] ?? [])) as $kind) {
             if (! in_array($kind, RecommendationService::KINDS, true)) {
@@ -100,6 +106,10 @@ final class RecommendationsController
         $model->recommendations = [
             'enabled' => (bool) ($data['enabled'] ?? $current['enabled']),
             'kinds' => array_merge($current['kinds'], array_map(fn ($v) => (bool) $v, (array) ($data['kinds'] ?? []))),
+            'auto' => [
+                'product' => (bool) ($data['auto']['product'] ?? $current['auto']['product']),
+                'cart' => (bool) ($data['auto']['cart'] ?? $current['auto']['cart']),
+            ],
         ];
         $model->save();
         $this->audit->handle('onsite_commerce.recommendations_updated', $model, $model->recommendations, $this->current->id());

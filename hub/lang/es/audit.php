@@ -190,6 +190,7 @@ return [
         'onsite_widget.archived' => 'Archivó un popup o formulario',
         'onsite_widget.deleted' => 'Borró un popup o formulario',
         'onsite_widget.ab_winner' => 'Eligió la versión ganadora de una prueba A/B',
+        'onsite_widget.image_uploaded' => 'Subió la imagen de un popup o formulario',
         'onsite_commerce.banner_created' => 'Creó un banner de la tienda',
         'onsite_commerce.banner_updated' => 'Cambió un banner de la tienda',
         'onsite_commerce.banner_deleted' => 'Borró un banner de la tienda',

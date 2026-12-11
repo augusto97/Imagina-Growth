@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Referrals\Http\Public\CreatorPortalController;
+use App\Domain\Referrals\Http\Public\ReferralOrderController;
 use App\Domain\Referrals\Http\Public\ReferralShareController;
 use Illuminate\Support\Facades\Route;
 
@@ -13,3 +14,6 @@ use Illuminate\Support\Facades\Route;
 Route::post('p/{publicKey}/me/share', ReferralShareController::class)->where('publicKey', 'pk_[0-9a-z]{32}');
 Route::get('creadores/{token}', [CreatorPortalController::class, 'show'])->where('token', '[A-Za-z0-9_.-]+')->middleware('throttle:60,1');
 Route::post('creadores/{token}', [CreatorPortalController::class, 'resend'])->where('token', '[A-Za-z0-9_.-]+')->middleware('throttle:10,1');
+// W7 (0.34.0): invitar a referir en la página de gracias del pedido, con el token del pedido (igrOrder.token).
+Route::get('p/{publicKey}/referral/order', [ReferralOrderController::class, 'show'])->where('publicKey', 'pk_[0-9a-z]{32}');
+Route::post('p/{publicKey}/referral/order', [ReferralOrderController::class, 'share'])->where('publicKey', 'pk_[0-9a-z]{32}');

@@ -12,7 +12,9 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Ajustes de comercio en el sitio de un espacio de trabajo (una fila por espacio):
  *
- * - `recommendations`: `{enabled: bool, kinds: {para_ti: bool, …}}`.
+ * - `recommendations`: `{enabled: bool, kinds: {para_ti: bool, …}, auto: {product: bool, cart: bool}}`. `auto` (0.34.0,
+ *   W8): el plugin 0.1.12 pinta solo «Se compran juntos» con «Llévalos juntos» en la ficha y «Completa tu compra» en
+ *   el carrito, sin shortcodes; apagado hasta que el comerciante lo enciende.
  * - `watches`: `{enabled: bool, channels: ["whatsapp","email","sms"], templates: {back_in_stock: {whatsapp: "tpl_…"}, price_drop: {…}}}`.
  *   Sin plantilla elegida, el correo y el SMS usan las de la biblioteca (M08);
  *   WhatsApp necesita una plantilla aprobada elegida en el panel.
@@ -48,7 +50,7 @@ class CommerceSettings extends Model
         return self::query()->find($id) ?? new self(['workspace_id' => $id]);
     }
 
-    /** @return array{enabled: bool, kinds: array<string, bool>} */
+    /** @return array{enabled: bool, kinds: array<string, bool>, auto: array{product: bool, cart: bool}} */
     public function recommendationSettings(): array
     {
         $raw = $this->recommendations ?? [];
@@ -57,7 +59,27 @@ class CommerceSettings extends Model
             $kinds[$kind] = (bool) ($raw['kinds'][$kind] ?? true);
         }
 
-        return ['enabled' => (bool) ($raw['enabled'] ?? true), 'kinds' => $kinds];
+        return [
+            'enabled' => (bool) ($raw['enabled'] ?? true),
+            'kinds' => $kinds,
+            'auto' => ['product' => (bool) ($raw['auto']['product'] ?? false), 'cart' => (bool) ($raw['auto']['cart'] ?? false)],
+        ];
+    }
+
+    /**
+     * Lo que el plugin pinta solo (`onsite` de `/v1/s/config`): el interruptor, las recomendaciones encendidas y el
+     * tipo que usa cada lugar.
+     *
+     * @return array{reco_product: bool, reco_cart: bool}
+     */
+    public function autoRecommendations(): array
+    {
+        $s = $this->recommendationSettings();
+
+        return [
+            'reco_product' => $s['enabled'] && $s['auto']['product'] && $s['kinds']['bought_together'],
+            'reco_cart' => $s['enabled'] && $s['auto']['cart'] && $s['kinds']['complete_cart'],
+        ];
     }
 
     /** @return array{enabled: bool, channels: list<string>, templates: array<string, array<string, string|null>>} */

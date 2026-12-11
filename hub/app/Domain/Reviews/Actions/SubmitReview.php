@@ -77,25 +77,10 @@ final class SubmitReview
         $siteId = (string) ($request->site_id ?? $order->site_id ?? '');
         $reviewId = strtoupper((string) Str::ulid());
 
-        $media = [];
         try {
-            $videos = 0;
-            foreach ($files as $file) {
-                $stored = $this->media->store($file, $workspace->id, $reviewId);
-                $videos += $stored['type'] === 'video' ? 1 : 0;
-                if ($videos > (int) config('igr-reviews.uploads.max_videos', 1)) {
-                    throw new InvalidReviewMedia(__('Solo puedes subir un video.'));
-                }
-                $media[] = $stored;
-            }
+            $media = $this->media->storeAll($files, $workspace->id, $reviewId);
         } catch (InvalidReviewMedia $e) {
-            $this->discard($workspace->id, $reviewId);
-
             throw ValidationException::withMessages(['media' => $e->getMessage()]);
-        } catch (Throwable $e) {
-            $this->discard($workspace->id, $reviewId);
-
-            throw $e;
         }
 
         $flags = $this->classifier->classify($title, $body, $authorName);

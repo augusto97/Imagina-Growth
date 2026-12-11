@@ -22,6 +22,7 @@ const base: ReviewSettings = {
     google_review_url: null,
     publish_to_store: true,
     reply_author: null,
+    storefront: { ai_summary: true, write: true },
 };
 
 describe('ajustes de reseñas', () => {
@@ -32,7 +33,7 @@ describe('ajustes de reseñas', () => {
 
     it('reclasificar exige justificación y el rol', () => {
         const utility = { ...base, request: { ...base.request, kind: 'utility' as const, reclassify_reason: 'corto' } };
-        const options = { templates: { email: [], whatsapp: [], sms: [] }, categories: [], loyalty_active: false, rewards: { review: 0, media: 0 }, photos_supported: true, can_reclassify: false };
+        const options = { templates: { email: [], whatsapp: [], sms: [] }, categories: [], loyalty_active: false, rewards: { review: 0, media: 0 }, photos_supported: true, can_reclassify: false, storefront: { plugin: { version: '0.1.12', old_sites: [] }, ai_available: true, summaries: 0, min_reviews: 3 } };
         expect(settingsProblems(utility, options)).toEqual(['reclassifyReason', 'reclassifyRole']);
     });
 

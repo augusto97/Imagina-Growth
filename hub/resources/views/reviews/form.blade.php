@@ -7,6 +7,7 @@
         .product img, .product .ph { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; background: var(--soft); flex: none; }
         .product input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
         .product.done { opacity: .6; cursor: default; }
+        .product.one { cursor: default; margin: 10px 0 12px; }
         .product:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
         fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
         legend { font-weight: 600; font-size: 14px; margin: 16px 0 6px; padding: 0; }
@@ -26,14 +27,36 @@
     </style>
 @endsection
 @section('content')
-    <h1>{{ $firstName !== '' ? __('¿Qué te pareció tu compra, :name?', ['name' => $firstName]) : __('¿Qué te pareció tu compra?') }}</h1>
-    <p class="muted">{{ __('Te toma un minuto y ayuda a otras personas a decidir.') }}</p>
+    @if (! empty($open))
+        {{-- «Escribir reseña» desde la ficha (0.34.0, W10): sin pedido, sin puntos y siempre pasa por la revisión de la tienda. --}}
+        <h1>{{ __('Escribe tu reseña') }}</h1>
+        @php($one = $products[$selected] ?? null)
+        @if ($one)
+            <div class="product one">
+                @if ($one['image'])
+                    <img src="{{ $one['image'] }}" alt="" loading="lazy" referrerpolicy="no-referrer">
+                @else
+                    <span class="ph" aria-hidden="true"></span>
+                @endif
+                <span>{{ $one['name'] }}</span>
+            </div>
+        @endif
+        <p class="muted">{{ __('Tu opinión ayuda a otras personas a decidir. La tienda la revisa antes de publicarla.') }}</p>
+    @else
+        <h1>{{ $firstName !== '' ? __('¿Qué te pareció tu compra, :name?', ['name' => $firstName]) : __('¿Qué te pareció tu compra?') }}</h1>
+        <p class="muted">{{ __('Te toma un minuto y ayuda a otras personas a decidir.') }}</p>
+    @endif
 
     @if (count($errors) > 0)
         <div class="alert" role="alert">{{ __('Revisa los campos marcados.') }}</div>
     @endif
 
     <form method="post" action="{{ $action }}" enctype="multipart/form-data" id="review-form" novalidate>
+        @if (! empty($open))
+            <input type="hidden" name="t" value="{{ $stamp }}">
+            {{-- Trampa para robots: una persona no ve este campo y lo deja vacío. --}}
+            <div class="sr" aria-hidden="true"><label for="website">{{ __('No llenes este campo') }}</label><input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></div>
+        @endif
         @if (count($products) > 1)
             <fieldset>
                 <legend>{{ __('¿Qué quieres calificar?') }}</legend>

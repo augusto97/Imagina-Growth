@@ -6,6 +6,7 @@ namespace App\Domain\Reviews;
 
 use App\Domain\Intelligence\Ai\Features\Classifiers\AiReviewModerator;
 use App\Domain\Reviews\Console\ProjectStoreReviewsCommand;
+use App\Domain\Reviews\Console\ReviewSummariesCommand;
 use App\Domain\Reviews\Console\SendReviewRequestsCommand;
 use App\Domain\Reviews\Contracts\ReviewClassifier;
 use App\Domain\Reviews\Listeners\ReviewEventsListener;
@@ -32,10 +33,12 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(EventIngested::class, ReviewEventsListener::class);
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SendReviewRequestsCommand::class, ProjectStoreReviewsCommand::class]);
+            $this->commands([SendReviewRequestsCommand::class, ProjectStoreReviewsCommand::class, ReviewSummariesCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:reviews:send')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+            // «Lo que dicen los clientes» (0.34.0, W10): cada lunes, solo los productos cuyas reseñas cambiaron.
+            $schedule->command('igr:reviews:summaries')->weeklyOn(1, '04:23')->withoutOverlapping()->onOneServer();
         });
     }
 }
