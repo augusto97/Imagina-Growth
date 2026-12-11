@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Billing\Invoices;
+
+use App\Domain\Billing\Models\BillingInvoice;
+use App\Domain\Billing\Usage\BillingStatus;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Account;
+use App\Domain\Workspaces\Models\User;
+use App\Support\Money\Decimal;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+use RuntimeException;
+
+/**
+ * Facturar el mes en lote desde la consola de la plataforma (0.34.0, revisión de módulos A14, modulos.md M21).
+ *
+ * La regla es la de la factura sugerida (`IssueInvoice::suggestedLines`): el precio del plan por cada negocio abierto
+ * (los cerrados no se facturan), solo de las cuentas activas o en gracia. Las de prueba y las suspendidas no pagan; las
+ * que no tienen plan o tienen un plan gratis no generan factura.
+ *
+ * Es idempotente por mes: una cuenta que ya tiene una factura de ese periodo que no está anulada (hecha a mano o por
+ * un lote anterior) se salta, y dos lotes del mismo mes a la vez no pasan (candado por periodo). Cada factura queda en
+ * la auditoría de su cuenta y el lote deja un registro con lo que hizo.
+ */
+final class IssueMonthInvoices
+{
+    public const REASON_INVOICED = 'invoiced';
+
+    public const REASON_TRIAL = 'trial';
+
+    public const REASON_SUSPENDED = 'suspended';
+
+    public const REASON_WITHOUT_PLAN = 'without_plan';
+
+    public const REASON_FREE = 'free';
+
+    public function __construct(
+        private readonly IssueInvoice $issue,
+        private readonly InvoiceLifecycle $lifecycle,
+        private readonly RecordAuditLog $audit,
+    ) {}
+
+    /**
+     * Lo que haría el lote, sin emitir nada: las cuentas a facturar con su total y cuántas se saltan y por qué.
+     *
+     * @return array{
+     *     period: string,
+     *     to_invoice: list<array{account: Account, currency: string, total: string, quantity: int, plan: string}>,
+     *     skipped: array<string, int>
+     * }
+     */
+    public function plan(string $period): array
+    {
+        self::assertPeriod($period);
+        $skipped = array_fill_keys([self::REASON_INVOICED, self::REASON_TRIAL, self::REASON_SUSPENDED, self::REASON_WITHOUT_PLAN, self::REASON_FREE], 0);
+        $invoiced = DB::table('billing_invoices')->where('period', $period.'-01')->where('status', '!=', 'void')
+            ->distinct()->pluck('account_id')->flip();
+        $status = DB::table('accounts')->pluck('billing_status', 'id');
+
+        $rows = [];
+        /** @var Collection<int, Account> $accounts */
+        $accounts = Account::query()->orderBy('name')->get();
+        foreach ($accounts as $account) {
+            $billing = (string) ($status[$account->id] ?? BillingStatus::ACTIVE);
+            if ($invoiced->has($account->id)) {
+                $skipped[self::REASON_INVOICED]++;
+
+                continue;
+            }
+            if ($billing === BillingStatus::TRIAL || $billing === BillingStatus::SUSPENDED) {
+                $skipped[$billing === BillingStatus::TRIAL ? self::REASON_TRIAL : self::REASON_SUSPENDED]++;
+
+                continue;
+            }
+            $lines = IssueInvoice::suggestedLines($account);
+            if ($lines === []) {
+                $skipped[self::REASON_WITHOUT_PLAN]++;
+
+                continue;
+            }
+            $total = Decimal::mul($lines[0]['unit_price'], (string) $lines[0]['quantity']);
+            if (Decimal::equals($total, '0')) {
+                $skipped[self::REASON_FREE]++;
+
+                continue;
+            }
+            $rows[] = [
+                'account' => $account, 'currency' => IssueInvoice::suggestedCurrency($account), 'total' => $total,
+                'quantity' => $lines[0]['quantity'], 'plan' => $lines[0]['concept'],
+            ];
+        }
+
+        return ['period' => $period, 'to_invoice' => $rows, 'skipped' => $skipped];
+    }
+
+    /**
+     * Emite las facturas del mes. Con `$send` las manda por correo al crearlas; si no, quedan en borrador.
+     *
+     * @return array{period: string, created: list<BillingInvoice>, skipped: array<string, int>}
+     *
+     * @throws RuntimeException si otro lote del mismo mes está corriendo
+     */
+    public function handle(string $period, User $actor, bool $send = false): array
+    {
+        self::assertPeriod($period);
+        $lock = Cache::lock('igr:billing:invoices-batch:'.$period, 300);
+        if (! $lock->get()) {
+            throw new RuntimeException('busy');
+        }
+        try {
+            $plan = $this->plan($period);
+            $created = [];
+            foreach ($plan['to_invoice'] as $row) {
+                $account = $row['account'];
+                $invoice = $this->issue->handle($account, $period, IssueInvoice::suggestedLines($account), $row['currency'], null, null, $actor);
+                if ($send) {
+                    $this->lifecycle->send($invoice);
+                }
+                $this->audit->handle('platform.invoice_created', $invoice, ['number' => $invoice->number, 'total' => (string) $invoice->total, 'batch' => $period], null, $account->id, $actor->id);
+                $created[] = $invoice->refresh();
+            }
+            $this->audit->handle('platform.invoices_batch', null, [
+                'period' => $period, 'created' => count($created), 'skipped' => array_sum($plan['skipped']), 'sent' => $send,
+            ], null, null, $actor->id);
+
+            return ['period' => $period, 'created' => $created, 'skipped' => $plan['skipped']];
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private static function assertPeriod(string $period): void
+    {
+        if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) !== 1) {
+            throw new InvalidArgumentException('period');
+        }
+    }
+}

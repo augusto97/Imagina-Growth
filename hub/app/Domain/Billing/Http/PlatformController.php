@@ -6,6 +6,7 @@ namespace App\Domain\Billing\Http;
 
 use App\Domain\Billing\Invoices\InvoiceLifecycle;
 use App\Domain\Billing\Invoices\IssueInvoice;
+use App\Domain\Billing\Invoices\IssueMonthInvoices;
 use App\Domain\Billing\Models\BillingInvoice;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Models\PlanChangeRequest;
@@ -21,6 +22,7 @@ use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +30,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -161,7 +164,7 @@ final class PlatformController
 
         return response()->json([
             'period' => $ws !== null ? UsageCalculator::currentPeriod($ws) : now()->format('Y-m'),
-            'currency' => IssueInvoice::currencyFor($model),
+            'currency' => IssueInvoice::suggestedCurrency($model),
             'lines' => IssueInvoice::suggestedLines($model),
         ]);
     }
@@ -197,6 +200,60 @@ final class PlatformController
         $this->audit->handle('platform.invoice_created', $invoice, ['number' => $invoice->number, 'total' => (string) $invoice->total], null, $model->id);
 
         return response()->json($invoice->refresh()->toPublicArray(), 201);
+    }
+
+    /** GET /api/platform/invoices/batch?period=Y-m — lo que facturaría el lote del mes, sin emitir nada (0.34.0, A14). */
+    public function invoiceBatch(Request $request, IssueMonthInvoices $batch): JsonResponse
+    {
+        $period = $this->batchPeriod($request);
+        $plan = $batch->plan($period);
+        $totals = [];
+        foreach ($plan['to_invoice'] as $row) {
+            $totals[$row['currency']] = Decimal::add($totals[$row['currency']] ?? '0.00', $row['total']);
+        }
+        ksort($totals);
+
+        return response()->json([
+            'period' => $period,
+            'accounts' => array_map(fn (array $row) => [
+                'id' => $row['account']->publicId(), 'name' => $row['account']->name, 'plan' => $row['plan'],
+                'quantity' => $row['quantity'], 'currency' => $row['currency'], 'total' => $row['total'],
+            ], $plan['to_invoice']),
+            'totals' => array_map(fn (string $currency, string $amount) => ['currency' => $currency, 'amount' => $amount], array_keys($totals), array_values($totals)),
+            'skipped' => $plan['skipped'],
+        ]);
+    }
+
+    /** POST /api/platform/invoices/batch {period, send} — factura el mes en lote (idempotente por mes, con auditoría). */
+    public function issueBatch(Request $request, IssueMonthInvoices $batch): JsonResponse
+    {
+        $period = $this->batchPeriod($request);
+        /** @var User $user */
+        $user = $request->user();
+        try {
+            $result = $batch->handle($period, $user, $request->boolean('send'));
+        } catch (RuntimeException) {
+            return response()->json(['message' => __('Ya se está facturando ese mes. Espera un momento y revisa las facturas.')], 409);
+        }
+
+        return response()->json([
+            'period' => $period,
+            'created' => count($result['created']),
+            'numbers' => array_map(fn (BillingInvoice $i) => $i->number, $result['created']),
+            'skipped' => $result['skipped'],
+        ], 201);
+    }
+
+    /** El mes del lote: el que llega (Y-m) o el actual; nunca uno que todavía no empieza. */
+    private function batchPeriod(Request $request): string
+    {
+        $data = $request->validate(['period' => ['nullable', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'], 'send' => ['nullable', 'boolean']]);
+        $period = (string) ($data['period'] ?? now()->format('Y-m'));
+        if ($period > now()->format('Y-m')) {
+            abort(response()->json(['message' => __('Ese mes todavía no empieza.'), 'errors' => ['period' => [__('Ese mes todavía no empieza.')]]], 422));
+        }
+
+        return $period;
     }
 
     /** POST /api/platform/invoices/{invoice}/{action} — send | paid | void */

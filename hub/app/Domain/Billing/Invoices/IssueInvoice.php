@@ -81,6 +81,17 @@ final class IssueInvoice
         return [['concept' => __('Plan :plan', ['plan' => $plan->name]), 'quantity' => $workspaces, 'unit_price' => $price]];
     }
 
+    /**
+     * La moneda de las líneas sugeridas: COP solo si la cuenta es de Colombia y el plan tiene precio en COP; si no,
+     * USD (el precio que usa `suggestedLines`). Así la factura sugerida nunca lleva un precio en USD marcado como COP.
+     */
+    public static function suggestedCurrency(Account $account): string
+    {
+        $plan = $account->plan_id !== null ? Plan::query()->find($account->plan_id) : null;
+
+        return self::currencyFor($account) === 'COP' && ($plan === null || $plan->price_cop !== null) ? 'COP' : 'USD';
+    }
+
     public static function currencyFor(Account $account): string
     {
         return ((string) DB::table('accounts')->where('id', $account->id)->value('country')) === 'CO' ? 'COP' : 'USD';

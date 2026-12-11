@@ -40,6 +40,7 @@ import { BusinessSummary } from './BusinessSummary';
 import { ClientDetailDialog, NewClientDialog } from './ClientsAdmin';
 import { DoctorTab } from './DoctorTab';
 import { FxTab } from './FxTab';
+import { MonthBillingButton } from './MonthBilling';
 import { PlatformBrandTab } from './PlatformBrandTab';
 import { PlansTab } from './PlansTab';
 import { SettingsTab } from './SettingsTab';
@@ -705,7 +706,9 @@ function InvoicesTab({ data }: { data: PlatformOverview }) {
     const { workspace } = useWorkspace();
     const action = useInvoiceAction();
     const fail = useFail();
-    if (data.invoices.length === 0) return <EmptyState icon={FilePlus2} title={t('platform.invoices.empty')} description={t('platform.invoices.emptyHelp')} />;
+    if (data.invoices.length === 0) {
+        return <EmptyState icon={FilePlus2} title={t('platform.invoices.empty')} description={t('platform.invoices.emptyHelp')} action={<MonthBillingButton />} />;
+    }
     const run = (invoice: string, a: 'send' | 'paid' | 'void') =>
         action.mutate(
             { invoice, action: a },
@@ -716,65 +719,70 @@ function InvoicesTab({ data }: { data: PlatformOverview }) {
         );
 
     return (
-        <Card>
-            <CardContent className="igr:overflow-x-auto igr:pt-4">
-                <Table>
-                    <THead>
-                        <TR>
-                            <TH>{t('billing.invoices.number')}</TH>
-                            <TH>{t('platform.accounts.account')}</TH>
-                            <TH>{t('billing.invoices.period')}</TH>
-                            <TH className="igr:text-right">{t('billing.invoices.total')}</TH>
-                            <TH>{t('billing.invoices.status')}</TH>
-                            <TH>
-                                <span className="igr:sr-only">{t('platform.accounts.actions')}</span>
-                            </TH>
-                        </TR>
-                    </THead>
-                    <TBody>
-                        {data.invoices.map((inv) => (
-                            <TR key={inv.id}>
-                                <TD className="igr:font-medium">{inv.number}</TD>
-                                <TD>{inv.account ?? '—'}</TD>
-                                <TD>{inv.period}</TD>
-                                <TD className="igr:text-right igr:tabular-nums">{formatMoney(inv.total, inv.currency, workspace.locale)}</TD>
-                                <TD>
-                                    <Badge variant={inv.status === 'paid' ? 'success' : inv.status === 'overdue' ? 'destructive' : inv.status === 'void' ? 'outline' : 'secondary'}>
-                                        {t(`billing.invoiceStatus.${inv.status}`)}
-                                    </Badge>
-                                </TD>
-                                <TD>
-                                    <div className="igr:flex igr:justify-end igr:gap-1.5">
-                                        {inv.status === 'draft' || inv.status === 'sent' || inv.status === 'overdue' ? (
-                                            <Button size="sm" variant="outline" onClick={() => run(inv.id, 'send')}>
-                                                {inv.status === 'draft' ? t('platform.invoices.send') : t('platform.invoices.resend')}
-                                            </Button>
-                                        ) : null}
-                                        {inv.status === 'sent' || inv.status === 'overdue' || inv.status === 'draft' ? (
-                                            <Button size="sm" onClick={() => run(inv.id, 'paid')}>
-                                                {t('platform.invoices.markPaid')}
-                                            </Button>
-                                        ) : null}
-                                        {inv.status !== 'paid' && inv.status !== 'void' ? (
-                                            <Button size="sm" variant="ghost" onClick={() => run(inv.id, 'void')}>
-                                                {t('platform.invoices.void')}
-                                            </Button>
-                                        ) : null}
-                                        {inv.has_pdf ? (
-                                            <Button asChild size="sm" variant="ghost">
-                                                <a href={platformInvoicePdfUrl(inv.id)} download aria-label={t('billing.invoices.pdf')}>
-                                                    <Download />
-                                                </a>
-                                            </Button>
-                                        ) : null}
-                                    </div>
-                                </TD>
+        <div className="igr:space-y-3">
+            <div className="igr:flex igr:justify-end">
+                <MonthBillingButton />
+            </div>
+            <Card>
+                <CardContent className="igr:overflow-x-auto igr:pt-4">
+                    <Table>
+                        <THead>
+                            <TR>
+                                <TH>{t('billing.invoices.number')}</TH>
+                                <TH>{t('platform.accounts.account')}</TH>
+                                <TH>{t('billing.invoices.period')}</TH>
+                                <TH className="igr:text-right">{t('billing.invoices.total')}</TH>
+                                <TH>{t('billing.invoices.status')}</TH>
+                                <TH>
+                                    <span className="igr:sr-only">{t('platform.accounts.actions')}</span>
+                                </TH>
                             </TR>
-                        ))}
-                    </TBody>
-                </Table>
-            </CardContent>
-        </Card>
+                        </THead>
+                        <TBody>
+                            {data.invoices.map((inv) => (
+                                <TR key={inv.id}>
+                                    <TD className="igr:font-medium">{inv.number}</TD>
+                                    <TD>{inv.account ?? '—'}</TD>
+                                    <TD>{inv.period}</TD>
+                                    <TD className="igr:text-right igr:tabular-nums">{formatMoney(inv.total, inv.currency, workspace.locale)}</TD>
+                                    <TD>
+                                        <Badge variant={inv.status === 'paid' ? 'success' : inv.status === 'overdue' ? 'destructive' : inv.status === 'void' ? 'outline' : 'secondary'}>
+                                            {t(`billing.invoiceStatus.${inv.status}`)}
+                                        </Badge>
+                                    </TD>
+                                    <TD>
+                                        <div className="igr:flex igr:justify-end igr:gap-1.5">
+                                            {inv.status === 'draft' || inv.status === 'sent' || inv.status === 'overdue' ? (
+                                                <Button size="sm" variant="outline" onClick={() => run(inv.id, 'send')}>
+                                                    {inv.status === 'draft' ? t('platform.invoices.send') : t('platform.invoices.resend')}
+                                                </Button>
+                                            ) : null}
+                                            {inv.status === 'sent' || inv.status === 'overdue' || inv.status === 'draft' ? (
+                                                <Button size="sm" onClick={() => run(inv.id, 'paid')}>
+                                                    {t('platform.invoices.markPaid')}
+                                                </Button>
+                                            ) : null}
+                                            {inv.status !== 'paid' && inv.status !== 'void' ? (
+                                                <Button size="sm" variant="ghost" onClick={() => run(inv.id, 'void')}>
+                                                    {t('platform.invoices.void')}
+                                                </Button>
+                                            ) : null}
+                                            {inv.has_pdf ? (
+                                                <Button asChild size="sm" variant="ghost">
+                                                    <a href={platformInvoicePdfUrl(inv.id)} download aria-label={t('billing.invoices.pdf')}>
+                                                        <Download />
+                                                    </a>
+                                                </Button>
+                                            ) : null}
+                                        </div>
+                                    </TD>
+                                </TR>
+                            ))}
+                        </TBody>
+                    </Table>
+                </CardContent>
+            </Card>
+        </div>
     );
 }
 
