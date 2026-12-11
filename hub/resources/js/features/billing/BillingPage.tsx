@@ -17,6 +17,7 @@ import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/for
 import { toast } from '@/stores/toast';
 import { type BillingOverview, type Invoice, type PlanInfo, invoicePdfUrl, useBilling, useRefreshUsage, useRequestPlan } from './api';
 import { LIMIT_ROWS, type LimitCell, billingBanner, comparablePlans, limitCell, planPrice, splitMeters } from './model';
+import { ReturnCard } from './ReturnCard';
 import { formatMeterValue, UsageMeter } from './UsageMeter';
 
 export function BillingPage() {
@@ -77,6 +78,7 @@ function Overview({ data }: { data: BillingOverview }) {
             ) : null}
 
             <PlanCard data={data} />
+            {data.return ? <ReturnCard data={data.return} locale={locale} /> : null}
 
             <Card>
                 <CardHeader>

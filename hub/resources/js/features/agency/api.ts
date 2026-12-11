@@ -76,13 +76,30 @@ export interface ReportSummary {
     summary?: string | null;
 }
 
+/** En qué va el reporte de un cliente ese mes («Revisar antes de enviar», 0.29.0). */
+export type ReviewStatus = 'sent' | 'queued' | 'failed' | 'ready' | 'pending';
+
+export interface ReportReview {
+    status: ReviewStatus;
+    /** Por qué no salió (`no_recipients`, `error`), solo con `failed`. */
+    error: string | null;
+    /** La nota de la agencia para ese mes (va en el PDF). */
+    note: string | null;
+    note_at: string | null;
+    /** La nota se cambia hasta que el reporte sale. */
+    editable: boolean;
+}
+
 export interface AgencyReportRow {
     workspace_id: string;
     workspace: string;
     period: string;
     owners: number;
     report: ReportSummary | null;
+    review: ReportReview;
 }
+
+export type SendAllCounts = { queued: number; already_sent: number; already_queued: number };
 
 export interface DomainRecord {
     type: 'CNAME' | 'TXT';
@@ -213,8 +230,33 @@ export function useAgencyReports(ws: string, month: string) {
     return useQuery({
         queryKey: keys.reports(ws, month),
         queryFn: ({ signal }) => api.get<{ month: string; clients: AgencyReportRow[] }>(`${base(ws)}/reports?month=${month}`, signal),
+        // Mientras alguno está en cola, se vuelve a pedir para ver cómo termina.
+        refetchInterval: (q) => (q.state.data?.clients.some((c) => c.review.status === 'queued') ? 5000 : false),
     });
 }
+
+/* La nota de la agencia de un cliente y mes (409 si el reporte ya salió). */
+export function useAgencyReportNote(ws: string, month: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ client, note }: { client: string; note: string }) =>
+            api.put<{ client: AgencyReportRow }>(`${base(ws)}/reports/${encodeURIComponent(client)}/note`, { month, note }),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: keys.reports(ws, month) }),
+    });
+}
+
+/* «Enviar a todos»: uno por cliente y mes; no reenvía lo enviado ni repite lo que está en cola. */
+export function useAgencySendAll(ws: string, month: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: () => api.post<{ month: string; counts: SendAllCounts; clients: AgencyReportRow[] }>(`${base(ws)}/reports/send-all`, { month }),
+        onSuccess: (res) => qc.setQueryData(keys.reports(ws, month), { month: res.month, clients: res.clients }),
+    });
+}
+
+/** «Revisar antes de enviar»: el PDF tal como va a salir, con la nota, sin guardarlo. */
+export const agencyReportPreviewUrl = (ws: string, client: string, month: string) =>
+    `${base(ws)}/reports/${encodeURIComponent(client)}/preview?month=${encodeURIComponent(month)}`;
 
 export function useAgencyGenerateReport(ws: string, month: string) {
     const qc = useQueryClient();

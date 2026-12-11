@@ -11,6 +11,7 @@ use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Intelligence\Models\Insight;
+use App\Domain\Reports\Queries\ChatResults;
 use App\Domain\Services\Queries\ServicesKpis;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\Workspace;
@@ -24,6 +25,10 @@ use Illuminate\Support\Facades\DB;
  * Inicio (`StrategyContext::businessType`): una tienda, ventas, pedidos, ticket, clientes nuevos y conversión; un negocio
  * de servicios, personas nuevas, contactos nuevos (leads), citas agendadas, ganados y valor ganado (nunca «Ventas $0,
  * Pedidos 0»); «tienda + servicios», las de la tienda más contactos, citas y valor ganado.
+ *
+ * `chats` (0.29.0, R3): la métrica que guía, lo vendido desde conversaciones (la IA y el equipo), los chats, los que
+ * atendió y resolvió sola la IA y el tiempo ahorrado, con la semana anterior (`ChatResults`, las cifras del Inicio). Null
+ * en un negocio sin chats: su informe queda como antes, sin bloques vacíos.
  */
 final class WeeklyReport
 {
@@ -39,7 +44,11 @@ final class WeeklyReport
     /** Unidad de las cifras de servicios (las de la tienda salen del catálogo de la capa semántica). */
     public const SERVICES_UNITS = ['contacts' => 'count', 'leads' => 'count', 'appointments_booked' => 'count', 'won' => 'count', 'won_value' => 'money'];
 
-    public function __construct(private readonly MetricQueryRunner $runner, private readonly CurrentWorkspace $current) {}
+    public function __construct(
+        private readonly MetricQueryRunner $runner,
+        private readonly CurrentWorkspace $current,
+        private readonly ChatResults $chats,
+    ) {}
 
     /** Inicio (lunes) de la última semana completa. */
     public static function lastWeekStart(Workspace $workspace, ?CarbonImmutable $now = null): CarbonImmutable
@@ -104,6 +113,7 @@ final class WeeklyReport
                     'action' => $i->recommended_action,
                 ])->all(),
                 'action' => $action,
+                'chats' => $this->chats->compare($workspace, $period->from, $period->to, $period->compare->from ?? $period->from->subWeek(), $period->compare->to ?? $period->from),
             ];
         });
     }

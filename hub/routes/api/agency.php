@@ -27,6 +27,9 @@ Route::post('agency/templates/{template}/apply', [AgencyTemplateController::clas
 Route::post('agency/copy', [AgencyTemplateController::class, 'copy']);
 
 Route::get('agency/reports', [MonthlyReportController::class, 'agencyIndex']);
+Route::post('agency/reports/send-all', [MonthlyReportController::class, 'agencySendAll'])->middleware('throttle:6,1');
+Route::get('agency/reports/{client}/preview', [MonthlyReportController::class, 'agencyPreview'])->middleware('throttle:30,1');
+Route::put('agency/reports/{client}/note', [MonthlyReportController::class, 'agencyNote'])->middleware('throttle:60,1');
 Route::post('agency/reports/{client}/generate', [MonthlyReportController::class, 'agencyGenerate'])->middleware('throttle:30,1');
 Route::post('agency/reports/{client}/{report}/send', [MonthlyReportController::class, 'agencySend'])->middleware('throttle:30,1');
 Route::get('agency/reports/{client}/{report}/pdf', [MonthlyReportController::class, 'agencyPdf']);

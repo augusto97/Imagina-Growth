@@ -10,6 +10,7 @@ use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Models\PlanChangeRequest;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanResolver;
+use App\Domain\Billing\Queries\PlatformReturn;
 use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Billing\Usage\ComputeUsage;
 use App\Domain\Billing\Usage\UsageSummary;
@@ -40,7 +41,7 @@ final class BillingController
     public function __construct(private readonly CurrentWorkspace $current, private readonly PlanResolver $plans) {}
 
     /** GET /api/w/{workspace}/billing */
-    public function show(UsageSummary $usage): JsonResponse
+    public function show(UsageSummary $usage, PlatformReturn $return): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $workspace = $this->current->get();
@@ -75,6 +76,8 @@ final class BillingController
                 ? BillingInvoice::query()->where('account_id', $account->id)->where('status', '!=', 'draft')->orderByDesc('created_at')->limit(24)->get()->map(fn (BillingInvoice $i) => $i->toPublicArray())->all()
                 : null,
             'can_manage_billing' => $canBilling,
+            // «Lo que te devolvió la plataforma» (0.29.0, A2): lo generado este mes frente al precio del plan.
+            'return' => $return->forMonth($workspace),
         ]);
     }
 

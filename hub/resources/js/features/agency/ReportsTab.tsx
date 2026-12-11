@@ -1,8 +1,9 @@
-import { Download, FileText, RefreshCw, Send } from 'lucide-react';
+import { Download, Eye, FileText, RefreshCw, Send, SendHorizontal, StickyNote } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -11,28 +12,56 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatMoney, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { agencyReportPdfUrl, useAgencyGenerateReport, useAgencyReports, useAgencySendReport } from './api';
-import { formatDelta, previousMonth } from './model';
+import type { AgencyReportRow } from './api';
+import { agencyReportPdfUrl, agencyReportPreviewUrl, useAgencyGenerateReport, useAgencyReports, useAgencySendAll, useAgencySendReport } from './api';
+import { formatDelta, pendingSends, previousMonth, reviewBadge, sendAllParts } from './model';
+import { ReportNoteDialog } from './ReportNoteDialog';
 
-/* Reportes mensuales de todos los clientes (M22). */
+/*
+ * Reportes mensuales de todos los clientes (M22), con «Revisar antes de enviar» (0.29.0): la vista previa del PDF de
+ * cada cliente, la nota de la agencia para ese mes y «Enviar a todos» con el estado de cada uno.
+ */
 export function ReportsTab() {
     const { t, i18n } = useTranslation();
     const { workspace } = useWorkspace();
     const [month, setMonth] = useState(previousMonth());
+    const [noteFor, setNoteFor] = useState<AgencyReportRow | null>(null);
+    const [confirmAll, setConfirmAll] = useState(false);
     const reports = useAgencyReports(workspace.id, month);
     const generate = useAgencyGenerateReport(workspace.id, month);
     const send = useAgencySendReport(workspace.id, month);
+    const sendAll = useAgencySendAll(workspace.id, month);
     const locale = i18n.language;
     const onError = (e: unknown) => toast.error(t('errors.title'), isApiError(e) ? e.message : undefined);
+    const pending = reports.data ? pendingSends(reports.data.clients) : 0;
+
+    const runSendAll = () =>
+        sendAll.mutate(undefined, {
+            onSuccess: (res) => {
+                setConfirmAll(false);
+                const parts = sendAllParts(res.counts).map((p) => t(p.key, { count: p.count }));
+                toast.success(t('agency.monthly.sendAll.done'), parts.join(' · ') || undefined);
+            },
+            onError,
+        });
 
     return (
         <div className="igr:space-y-4">
             <div className="igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-3">
-                <p className="igr:max-w-2xl igr:text-[13px] igr:text-muted-foreground">{t('agency.reports.intro')}</p>
-                <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
-                    {t('agency.reports.month')}
-                    <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="igr:w-40" />
-                </label>
+                <div className="igr:max-w-2xl igr:space-y-1">
+                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('agency.reports.intro')}</p>
+                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('agency.monthly.intro')}</p>
+                </div>
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                    <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                        {t('agency.reports.month')}
+                        <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="igr:w-40" />
+                    </label>
+                    <Button disabled={pending === 0} loading={sendAll.isPending} onClick={() => setConfirmAll(true)}>
+                        <SendHorizontal aria-hidden />
+                        {t('agency.monthly.sendAll.button')}
+                    </Button>
+                </div>
             </div>
             {reports.isError ? (
                 <ErrorState error={reports.error} onRetry={() => void reports.refetch()} />
@@ -63,18 +92,29 @@ export function ReportsTab() {
                                         <TD className="igr:text-right igr:tabular-nums">{r ? formatMoney(r.generated, r.currency, locale) : '—'}</TD>
                                         <TD className="igr:tabular-nums">{r ? formatDelta(r.change_pct, locale) : '—'}</TD>
                                         <TD>
-                                            {r === null ? (
-                                                <Badge variant="outline">{t('agency.reports.not_generated')}</Badge>
-                                            ) : (
-                                                <div className="igr:flex igr:flex-wrap igr:gap-1">
+                                            <div className="igr:flex igr:flex-wrap igr:gap-1">
+                                                {r !== null ? (
                                                     <Badge variant="secondary">{t(r.summary_source === 'ai' ? 'agency.reports.generated_ai' : 'agency.reports.generated_fallback')}</Badge>
-                                                    <Badge variant={r.sent_at ? 'success' : 'outline'}>{r.sent_at ? t('agency.reports.sent', { when: formatRelative(r.sent_at, locale) }) : t('agency.reports.not_sent')}</Badge>
-                                                </div>
-                                            )}
+                                                ) : null}
+                                                <Badge variant={reviewBadge(row.review).tone}>
+                                                    {r?.sent_at ? t('agency.reports.sent', { when: formatRelative(r.sent_at, locale) }) : t(reviewBadge(row.review).key)}
+                                                </Badge>
+                                                {row.review.note ? <Badge variant="brand">{t('agency.monthly.note.badge')}</Badge> : null}
+                                            </div>
                                         </TD>
                                         <TD className="igr:text-muted-foreground">{row.owners > 0 ? row.owners : t('agency.reports.no_owners')}</TD>
                                         <TD>
                                             <div className="igr:flex igr:justify-end igr:gap-1.5">
+                                                <Button asChild size="sm" variant="ghost">
+                                                    <a href={agencyReportPreviewUrl(workspace.id, row.workspace_id, month)} target="_blank" rel="noreferrer">
+                                                        <Eye aria-hidden />
+                                                        {t('agency.monthly.preview')}
+                                                    </a>
+                                                </Button>
+                                                <Button size="sm" variant="ghost" onClick={() => setNoteFor(row)}>
+                                                    <StickyNote aria-hidden />
+                                                    {t(row.review.note ? 'agency.monthly.note.edit' : 'agency.monthly.note.add')}
+                                                </Button>
                                                 {r?.has_pdf ? (
                                                     <Button asChild size="sm" variant="ghost">
                                                         <a href={agencyReportPdfUrl(workspace.id, row.workspace_id, r.id)} target="_blank" rel="noreferrer">
@@ -117,6 +157,16 @@ export function ReportsTab() {
                     </Table>
                 </div>
             )}
+            {noteFor ? <ReportNoteDialog ws={workspace.id} month={month} row={noteFor} onClose={() => setNoteFor(null)} /> : null}
+            <ConfirmDialog
+                open={confirmAll}
+                onOpenChange={setConfirmAll}
+                title={t('agency.monthly.sendAll.confirmTitle', { count: pending })}
+                description={t('agency.monthly.sendAll.confirmBody')}
+                confirmLabel={t('agency.monthly.sendAll.confirm', { count: pending })}
+                loading={sendAll.isPending}
+                onConfirm={runSendAll}
+            />
         </div>
     );
 }

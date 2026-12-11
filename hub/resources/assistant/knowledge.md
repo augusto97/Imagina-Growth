@@ -161,7 +161,9 @@ saber dónde quedó cada cosa.
   [insights], predicciones [predictions], «Pregúntale a tus datos» [ask_data], anuncios y conversiones [measurement] y
   la encuesta «¿Cómo nos conociste?» [survey].
 - Configuración: conexiones [connections], equipo [team], tu negocio [business] (a qué te dedicas, horario, marca),
-  privacidad y consentimiento [consent], plan y facturación [billing], API e integraciones [integrations].
+  privacidad y consentimiento [consent], plan y facturación [billing] (también «Lo que te devolvió la plataforma»: lo
+  que generó este mes frente a lo que cuesta el plan, en veces, con el mes anterior y de dónde salió), API e
+  integraciones [integrations].
 
 ## Reglas que conviene explicar
 - Ningún mensaje de marketing sale sin el consentimiento de esa persona para ese canal, fuera del horario legal de su

@@ -44,6 +44,8 @@ final class MonthlyReportSummary
         3. «destacados»: 2 o 3 frases cortas sobre lo que más aportó (módulos, KPI o hallazgos).
         4. «siguiente_paso»: una recomendación concreta para el próximo mes, respaldada por los hallazgos o las predicciones.
         5. Dinero con el signo $ y puntos de miles ($1.234.567); porcentajes con coma decimal (12,5 %). Sin datos personales.
+        6. Si los hechos traen «conversaciones», di en el resumen lo vendido desde los chats (vendido, por la IA y por el equipo) frente al mes anterior; puedes citar los chats atendidos y resueltos por la IA y el tiempo ahorrado (minutos_ahorrados u horas_ahorradas). Sin «conversaciones», no hables de chats.
+        7. Si los hechos traen «retorno» con «veces», puedes decir que la plataforma generó esas veces lo que cuesta el plan (precio_plan). Sin «veces», no hables del precio del plan.
         TXT;
     }
 
@@ -86,6 +88,12 @@ final class MonthlyReportSummary
         return $text !== '' ? $text : self::template($facts);
     }
 
+    /** «2,8» (las veces, con un decimal si lo tiene). */
+    public static function times(float $ratio): string
+    {
+        return number_format($ratio, fmod($ratio, 1.0) === 0.0 ? 0 : 1, ',', '.');
+    }
+
     /**
      * El resumen sin IA, con las mismas cifras.
      *
@@ -125,6 +133,23 @@ final class MonthlyReportSummary
             }
         } else {
             $lines[] = __('En :month todavía no hay ventas atribuidas a la plataforma. Activar los flujos de la biblioteca es el primer paso.', ['month' => (string) ($facts['mes'] ?? '')]);
+        }
+        $chats = $facts['conversaciones']['mes'] ?? null;
+        if (is_array($chats) && (float) $chats['vendido'] > 0) {
+            // La métrica que guía (0.29.0, R3): lo vendido desde los chats y quién lo cerró.
+            $lines[] = '• '.__('Desde los chats se vendieron :amount: la IA :ai y el equipo :team.', [
+                'amount' => Money::format((float) $chats['vendido'], $currency),
+                'ai' => Money::format((float) $chats['vendido_por_la_ia'], $currency),
+                'team' => Money::format((float) $chats['vendido_por_el_equipo'], $currency),
+            ]);
+        }
+        $return = $facts['retorno'] ?? null;
+        if (is_array($return) && is_numeric($return['veces'] ?? null) && is_numeric($return['precio_plan'] ?? null)) {
+            // Lo que devolvió la plataforma frente a lo que cuesta (0.29.0, A5).
+            $lines[] = '• '.__('La plataforma generó :ratio veces lo que cuesta el plan (:price).', [
+                'ratio' => self::times((float) $return['veces']),
+                'price' => Money::format((float) $return['precio_plan'], $currency),
+            ]);
         }
         $insight = $facts['hallazgos'][0] ?? null;
         if (is_array($insight)) {

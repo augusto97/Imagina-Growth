@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Reports\Mail;
 
 use App\Domain\Intelligence\Insights\Money;
+use App\Domain\Reports\Queries\ChatResults;
 use App\Domain\Reports\WeeklyReport;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -69,12 +70,44 @@ final class WeeklyReportMail extends Mailable implements ShouldBeEncrypted, Shou
             ] : null,
             'leads' => array_map(fn (array $f) => self::leadFunnel($f, $currency), (array) ($this->facts['leads'] ?? [])),
             'conversations' => self::conversations($this->facts['conversations'] ?? null),
+            'chats' => self::chats($this->facts['chats'] ?? null, $currency),
+            'inboxUrl' => $base.'bandeja',
             'qualityUrl' => $base.'bandeja/agente?seccion=calidad',
             'leadsUrl' => $base.'leads?tab=indicadores',
             'todayUrl' => $base.'hoy',
             'actionUrl' => $base.($this->facts['action']['to'] ?? ''),
             'dashboardUrl' => $base.(($this->facts['kind'] ?? 'store') === 'services' ? 'resultados' : 'analitica'),
         ]);
+    }
+
+    /**
+     * Lo vendido por chat en la semana, listo para el correo (0.29.0, R3): lo de la IA y del equipo, los chats, lo que
+     * atendió y resolvió sola la IA y el tiempo ahorrado. Null sin chats: el correo no lleva el bloque.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function chats(mixed $c, string $currency): ?array
+    {
+        if (! is_array($c) || ! is_array($c['actual'] ?? null)) {
+            return null;
+        }
+        $now = $c['actual'];
+        $change = $c['cambio_vendido_pct'] ?? null;
+
+        return [
+            'sold' => Money::format((float) $now['vendido'], $currency),
+            'has_sales' => (float) $now['vendido'] > 0,
+            'ai' => Money::format((float) $now['vendido_por_la_ia'], $currency),
+            'team' => Money::format((float) $now['vendido_por_el_equipo'], $currency),
+            'leads' => (float) $now['negocios_cerrados_por_chat'] > 0 ? Money::format((float) $now['negocios_cerrados_por_chat'], $currency) : null,
+            'previous' => Money::format((float) ($c['anterior']['vendido'] ?? 0), $currency),
+            'change' => $change === null ? null : ((float) $change >= 0 ? '▲ ' : '▼ ').Money::percent(abs((float) $change) / 100),
+            'chats' => (int) $now['chats'],
+            'attended' => (int) $now['atendidos_por_la_ia'],
+            'alone' => (int) $now['resueltos_por_la_ia'],
+            'saved' => (int) $now['minutos_ahorrados'] > 0 ? ChatResults::duration((int) $now['minutos_ahorrados']) : null,
+            'replies' => (int) $now['respuestas_de_la_ia'],
+        ];
     }
 
     /**

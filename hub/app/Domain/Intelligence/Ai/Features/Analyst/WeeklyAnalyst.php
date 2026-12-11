@@ -86,6 +86,7 @@ final class WeeklyAnalyst
         4. «acciones»: exactamente 3, concretas y ordenadas por impacto. Cada una con un botón: tipo «ruta» con una de estas rutas del panel ({$routes}), o tipo «flujo» con la clave de un flujo listo de la biblioteca ({$flows}).
         5. Dinero con el signo $ y puntos de miles ($1.234.567); porcentajes con coma decimal (12,5 %). No incluyas datos personales.
         6. Un negocio de servicios no vende en línea: no hables de ventas en la tienda, pedidos ni carritos; sus cifras son personas nuevas, contactos, citas y ganados.
+        7. Si los hechos traen «conversaciones», empieza el resumen por lo vendido desde los chats (vendido, por la IA y por el equipo) y su cambio frente a la semana anterior; puedes citar los chats atendidos y resueltos por la IA y el tiempo ahorrado (minutos_ahorrados u horas_ahorradas). Sin «conversaciones», no hables de chats.
         TXT;
     }
 
@@ -217,6 +218,14 @@ final class WeeklyAnalyst
             $change = $k['cambio_vs_anterior_pct'] === null ? '' : ' ('.($k['cambio_vs_anterior_pct'] >= 0 ? '▲ ' : '▼ ')
                 .number_format(abs((float) $k['cambio_vs_anterior_pct']), 1, ',', '.').' % '.__('frente a la semana anterior').')';
             $lines[] = '- **'.$k['nombre'].'**: '.$value.$change;
+        }
+        $chats = $facts['conversaciones']['semana'] ?? null;
+        if (is_array($chats)) {
+            // La métrica que guía primero (0.29.0, R3): lo vendido desde los chats.
+            $change = $facts['conversaciones']['cambio_vendido_pct'] ?? null;
+            array_unshift($lines, '- **'.__('Vendido desde tus chats').'**: '.Money::format((float) $chats['vendido'], $currency)
+                .($change === null ? '' : ' ('.($change >= 0 ? '▲ ' : '▼ ').number_format(abs((float) $change), 1, ',', '.').' % '.__('frente a la semana anterior').')')
+                .' · '.__(':n chats atendidos por la IA, :m resueltos sola', ['n' => Money::number((int) $chats['atendidos_por_la_ia']), 'm' => Money::number((int) $chats['resueltos_por_la_ia'])]));
         }
         $insights = array_values(array_filter(array_map(fn ($i) => is_array($i) ? ($i['titulo'] ?? null) : null, (array) ($facts['hallazgos'] ?? []))));
 

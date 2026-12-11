@@ -114,6 +114,52 @@
     </tr>
 </table>
 
+@php($chats = is_array($facts['conversaciones'] ?? null) ? $facts['conversaciones'] : null)
+@if ($chats)
+    {{-- La métrica que guía (0.29.0, R3): lo vendido desde los chats, las mismas cifras del Inicio. --}}
+    <h2>{{ __('Ventas desde conversaciones') }}</h2>
+    <table class="hero" style="margin-top: 0;">
+        <tr>
+            <td style="width: 34%; padding-right: 8px;">
+                <div class="tile">
+                    <div class="label">{{ __('Vendido desde los chats') }}</div>
+                    <div class="value">{{ Money::format($chats['mes']['vendido'] ?? 0, $currency) }}</div>
+                    <div class="muted" style="font-size: 8.5px;">{{ __('Frente al mes anterior') }}: {{ $change($chats['cambio_vendido_pct'] ?? null) }} ({{ Money::format($chats['mes_anterior']['vendido'] ?? 0, $currency) }})</div>
+                </div>
+            </td>
+            <td style="width: 33%; padding-right: 8px;">
+                <div class="tile">
+                    <div class="label">{{ __('La IA y tu equipo') }}</div>
+                    <div class="value">{{ Money::format($chats['mes']['vendido_por_la_ia'] ?? 0, $currency) }} · {{ Money::format($chats['mes']['vendido_por_el_equipo'] ?? 0, $currency) }}</div>
+                    <div class="muted" style="font-size: 8.5px;">{{ __('Lo que cerró la IA · lo que cerró tu equipo') }}</div>
+                </div>
+            </td>
+            <td style="width: 33%;">
+                <div class="tile">
+                    <div class="label">{{ __('Chats con clientes') }}</div>
+                    <div class="value">{{ Money::number((int) ($chats['mes']['chats'] ?? 0)) }}</div>
+                    <div class="muted" style="font-size: 8.5px;">{{ __('La IA atendió :n y resolvió sola :m', ['n' => Money::number((int) ($chats['mes']['atendidos_por_la_ia'] ?? 0)), 'm' => Money::number((int) ($chats['mes']['resueltos_por_la_ia'] ?? 0))]) }}@if ((int) ($chats['mes']['minutos_ahorrados'] ?? 0) > 0) · {{ __('ahorró :time', ['time' => \App\Domain\Reports\Queries\ChatResults::duration((int) $chats['mes']['minutos_ahorrados'])]) }}@endif</div>
+                </div>
+            </td>
+        </tr>
+    </table>
+@endif
+
+@php($return = is_array($facts['retorno'] ?? null) ? $facts['retorno'] : null)
+@if ($return)
+    {{-- Lo que devolvió la plataforma frente a lo que cuesta (0.29.0, A5; la cuenta de PlatformReturn). --}}
+    <h2>{{ __('Lo que te devolvió la plataforma') }}</h2>
+    <div class="tile">
+        @if (is_numeric($return['veces'] ?? null) && is_numeric($return['precio_plan'] ?? null))
+            <div class="value">{{ __(':ratio veces lo que pagas', ['ratio' => \App\Domain\Agency\Reports\MonthlyReportSummary::times((float) $return['veces'])]) }}</div>
+            <div class="muted" style="font-size: 9px;">{{ __('Generó :generated; el plan cuesta :price al mes.', ['generated' => Money::format($return['generado'] ?? 0, $currency), 'price' => Money::format($return['precio_plan'], $currency)]) }}@if (is_numeric($return['mes_anterior']['veces'] ?? null)) {{ __('El mes anterior: :ratio veces.', ['ratio' => \App\Domain\Agency\Reports\MonthlyReportSummary::times((float) $return['mes_anterior']['veces'])]) }}@endif</div>
+        @else
+            <div class="value">{{ Money::format($return['generado'] ?? 0, $currency) }}</div>
+            <div class="muted" style="font-size: 9px;">{{ __('Lo que generó la plataforma este mes. El mes anterior: :previous.', ['previous' => Money::format($return['mes_anterior']['generado'] ?? 0, $currency)]) }}</div>
+        @endif
+    </div>
+@endif
+
 @if (trim((string) $report->summary) !== '')
     <h2>{{ __('Resumen del mes') }}</h2>
     <div class="summary">
@@ -123,6 +169,16 @@
         @if ($report->summary_source === 'ai')
             <p class="muted" style="font-size: 8.5px;">{{ __('Redactado con IA a partir de tus cifras; cada número se verificó contra los datos.') }}</p>
         @endif
+    </div>
+@endif
+
+@if (isset($note) && trim((string) $note) !== '')
+    {{-- La nota de la agencia para este mes (0.29.0, A5): su texto, tal cual. --}}
+    <h2>{{ __('Nota de :agency', ['agency' => $brand->name]) }}</h2>
+    <div class="summary">
+        @foreach (preg_split('/\n{2,}/', trim((string) $note)) as $paragraph)
+            <p>{!! nl2br(e($paragraph)) !!}</p>
+        @endforeach
     </div>
 @endif
 

@@ -6,7 +6,9 @@ namespace App\Domain\Agency\Http;
 
 use App\Domain\Agency\Http\Concerns\ResolvesAgency;
 use App\Domain\Agency\Models\MonthlyReport;
+use App\Domain\Agency\Models\MonthlyReportReview;
 use App\Domain\Agency\Reports\MonthlyReportFacts;
+use App\Domain\Agency\Reports\MonthlyReportReviews;
 use App\Domain\Agency\Reports\MonthlyReports;
 use App\Domain\Agency\Support\AgencyAccess;
 use App\Domain\Workspaces\Models\User;
@@ -17,6 +19,7 @@ use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -26,7 +29,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Reportes mensuales con marca (M22). Dos vistas:
  * - la del cliente: `reports…` del espacio de trabajo actual (ver y descargar con
  *   `viewDashboards`; generar y reenviar con `manageWorkspace` o siendo de la agencia);
- * - la de la agencia: `agency/reports…`, todos sus clientes de un mes.
+ * - la de la agencia: `agency/reports…`, todos sus clientes de un mes, con «Revisar antes de enviar» (vista previa del
+ *   PDF, nota de la agencia y «Enviar a todos», `MonthlyReportReviews`, 0.29.0).
  */
 final class MonthlyReportController
 {
@@ -125,18 +129,80 @@ final class MonthlyReportController
         $clients = Workspace::query()->whereIn('account_id', $this->agencyAccountIds($user))->orderBy('name')->get();
         $rows = [];
         foreach ($clients as $ws) {
-            $period = $month !== null ? $this->month($ws, $month) : MonthlyReports::lastMonth($ws);
-            $report = MonthlyReport::withoutWorkspaceScope()->where('workspace_id', $ws->id)->whereDate('period', $period->toDateString())->first();
-            $rows[] = [
-                'workspace_id' => $ws->publicId(),
-                'workspace' => $ws->name,
-                'period' => $period->format('Y-m'),
-                'owners' => MonthlyReports::recipients($ws)->count(),
-                'report' => $report !== null ? self::present($report, $ws) : null,
-            ];
+            $rows[] = $this->agencyRow($ws, $month !== null ? $this->month($ws, $month) : MonthlyReports::lastMonth($ws));
         }
 
         return response()->json(['month' => $month ?? CarbonImmutable::now()->subMonthNoOverflow()->format('Y-m'), 'clients' => $rows]);
+    }
+
+    /**
+     * GET agency/reports/{client}/preview?month=AAAA-MM — «Revisar antes de enviar» (0.29.0): el PDF tal como va a salir,
+     * con la nota de la agencia, sin guardarlo ni gastar la IA.
+     */
+    public function agencyPreview(Request $request, string $client, MonthlyReportReviews $reviews): Response
+    {
+        $user = $this->agencyUser($request);
+        $ws = $this->clientWorkspace($user, $client);
+        $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? null;
+        $period = $month !== null ? $this->month($ws, $month) : MonthlyReports::lastMonth($ws);
+
+        return response($reviews->preview($ws, $period), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="vista-previa-'.$period->format('Y-m').'.pdf"',
+            'Cache-Control' => 'no-store, private',
+        ]);
+    }
+
+    /** PUT agency/reports/{client}/note {month, note} — la nota de la agencia de ese mes; 409 si el reporte ya salió. */
+    public function agencyNote(Request $request, string $client, MonthlyReportReviews $reviews): JsonResponse
+    {
+        $user = $this->agencyUser($request);
+        $ws = $this->clientWorkspace($user, $client);
+        $data = $request->validate([
+            'month' => ['required', 'date_format:Y-m'],
+            'note' => ['nullable', 'string', 'max:'.MonthlyReportReview::NOTE_MAX],
+        ]);
+        $period = $this->month($ws, $data['month']);
+        if ($reviews->saveNote($ws, $period, $data['note'] ?? null, $user->id) === null) {
+            return response()->json(['message' => __('Ese reporte ya se envió: la nota ya no se puede cambiar.')], 409);
+        }
+
+        return response()->json(['client' => $this->agencyRow($ws, $period)]);
+    }
+
+    /**
+     * POST agency/reports/send-all {month} — «Enviar a todos» (0.29.0): encola el reporte de cada cliente (uno por
+     * cliente y mes: no reenvía lo enviado ni repite lo que está en cola) y devuelve en qué va cada uno.
+     */
+    public function agencySendAll(Request $request, MonthlyReportReviews $reviews): JsonResponse
+    {
+        $user = $this->agencyUser($request);
+        $month = (string) $request->validate(['month' => ['required', 'date_format:Y-m']])['month'];
+        $clients = Workspace::query()->whereIn('account_id', $this->agencyAccountIds($user))->orderBy('name')->get();
+        $counts = ['queued' => 0, 'already_sent' => 0, 'already_queued' => 0];
+        $rows = [];
+        foreach ($clients as $ws) {
+            $period = $this->month($ws, $month);
+            $counts[$reviews->queue($ws, $period, $user->id)]++;
+            $rows[] = $this->agencyRow($ws, $period);
+        }
+
+        return response()->json(['month' => $month, 'counts' => $counts, 'clients' => $rows]);
+    }
+
+    /** @return array<string, mixed> */
+    private function agencyRow(Workspace $ws, CarbonImmutable $period): array
+    {
+        $report = MonthlyReportReviews::report($ws, $period);
+
+        return [
+            'workspace_id' => $ws->publicId(),
+            'workspace' => $ws->name,
+            'period' => $period->format('Y-m'),
+            'owners' => MonthlyReports::recipients($ws)->count(),
+            'report' => $report !== null ? self::present($report, $ws) : null,
+            'review' => MonthlyReportReviews::state($report, MonthlyReportReviews::review($ws, $period)),
+        ];
     }
 
     /** POST agency/reports/{client}/generate {month, send?} */
