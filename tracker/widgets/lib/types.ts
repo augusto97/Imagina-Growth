@@ -173,6 +173,8 @@ export interface Product {
     url: string;
     rating_avg?: number | null;
     rating_count?: number | null;
+    /** Simple y con stock (0.34.0, W8): «Agregar al carrito» desde la tarjeta. */
+    quick_add?: boolean;
 }
 
 export interface Coupon {

@@ -14,6 +14,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Onsite\Support\WidgetsCache;
+use App\Domain\Recommendations\Models\CommerceSettings;
 use App\Domain\Recommendations\Models\OnsiteBanner;
 use App\Domain\Reviews\Models\Review;
 use App\Support\Ids\PrefixedId;
@@ -114,7 +115,7 @@ function contractKeys(array $row): array
     return $keys;
 }
 
-const CONTRACT_CARD = ['currency', 'id', 'image', 'name', 'price', 'rating_avg', 'rating_count', 'regular_price', 'sale_price', 'url'];
+const CONTRACT_CARD = ['currency', 'id', 'image', 'name', 'price', 'quick_add', 'rating_avg', 'rating_count', 'regular_price', 'sale_price', 'url'];
 
 it('widgets.json: la forma de cada widget, las casillas con texto legal y nada secreto', function () {
     $res = $this->call('GET', "/p/{$this->key}/widgets.json?page_type=home&path=/", [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co'])->assertOk();
@@ -443,9 +444,15 @@ it('reviews y badges: forma de la lista, medios e insignias', function () {
 
 it('/v1/s/config dice qué módulos pinta el plugin', function () {
     $config = $this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->assertOk();
-    expect($config->json('onsite'))->toBe(['loyalty' => true, 'wallet' => true, 'product_watch' => true]);
+    expect($config->json('onsite'))->toBe(['loyalty' => true, 'wallet' => true, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false]);
     $this->commerceRun(fn () => LoyaltyProgram::query()->update(['status' => 'paused']));
-    expect($this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->json('onsite'))->toBe(['loyalty' => false, 'wallet' => false, 'product_watch' => true]);
+    expect($this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->json('onsite'))->toBe(['loyalty' => false, 'wallet' => false, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false]);
+
+    // 0.34.0 (W8): las recomendaciones solas en la ficha y en el carrito, si el bloque de cada lugar está encendido.
+    $this->commerceRun(fn () => CommerceSettings::query()->updateOrCreate(['workspace_id' => $this->ws->id], [
+        'recommendations' => ['enabled' => true, 'kinds' => ['complete_cart' => false], 'auto' => ['product' => true, 'cart' => true]],
+    ]));
+    expect($this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->json('onsite'))->toMatchArray(['reco_product' => true, 'reco_cart' => false]);
 });
 
 it('/v1/s/wallet/redeem: cupón con el token de carrito del plugin (hex) y 409 con error.code', function () {

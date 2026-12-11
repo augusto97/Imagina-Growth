@@ -73,6 +73,17 @@
                 "rebuild": "Recalcular ahora",
                 "rebuildQueued": "Recalculando en segundo plano. Tarda unos minutos."
             },
+            "auto": {
+                "title": "En tu tienda, sin shortcodes",
+                "help": "Encendidas, aparecen solas en las páginas de tu tienda. Puedes seguir usando los shortcodes donde quieras.",
+                "product": "«Se compran juntos» en la ficha del producto",
+                "productHelp": "Con «Llévalos juntos»: el producto y los que se compran con él, con el total y un solo botón para agregarlos al carrito.",
+                "cart": "«Completa tu compra» en el carrito",
+                "cartHelp": "Productos que suelen comprarse con lo que ya está en el carrito, con «Agregar al carrito».",
+                "kindOff": "Este bloque está apagado abajo: enciéndelo para que aparezca.",
+                "oldPlugin": "Actualiza el plugin a la {{version}} en {{sites}} para que aparezcan solas y para el botón «Agregar al carrito» en las tarjetas.",
+                "saved": "Listo. Tu tienda lo muestra en unos minutos."
+            },
             "blocks": {
                 "title": "Bloques",
                 "help": "Inserta cada bloque con su shortcode, el bloque de Gutenberg o el widget de Elementor. Apagar uno lo oculta en el sitio sin quitarlo de la página.",

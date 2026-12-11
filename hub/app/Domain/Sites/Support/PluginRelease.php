@@ -90,6 +90,14 @@ final class PluginRelease
      */
     public const WEB_CHAT_MEDIA = '0.1.11';
 
+    /**
+     * El plugin de la tienda de la 0.34.0 (revisión de módulos W7, W8, W10–W12): las tarjetas con «Agregar al carrito» y
+     * «Llévalos juntos», las recomendaciones solas en la ficha y en el carrito, la invitación a referir en la página de
+     * gracias, las reseñas con resumen y filtros y el quiz con avance e imágenes. Con uno anterior el sitio sigue como
+     * antes y el panel lo avisa.
+     */
+    public const STORE_WIDGETS_V3 = '0.1.12';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

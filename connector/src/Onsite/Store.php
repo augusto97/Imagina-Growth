@@ -1,7 +1,8 @@
 <?php
 /**
  * Elementos automáticos en la tienda (connector/CLAUDE.md §10): «Avísame», «Gana N
- * puntos», banner superior, valor del carrito para los widgets y fotos de las reseñas.
+ * puntos», banner superior, recomendaciones en la ficha y en el carrito (0.1.12), valor
+ * del carrito para los widgets y fotos de las reseñas.
  *
  * @package ImaginaGrowth\Connector
  */
@@ -30,6 +31,10 @@ final class Store {
 		add_action( 'woocommerce_proceed_to_checkout', array( self::class, 'cart_points' ), 5 );
 		add_action( 'woocommerce_set_cart_cookies', array( self::class, 'cart_cookie' ) );
 		add_action( 'wp_body_open', array( self::class, 'top_banner' ) );
+		// 0.1.12 (W8): después de las pestañas de la ficha y antes de «También te puede gustar» de WooCommerce (15).
+		add_action( 'woocommerce_after_single_product_summary', array( self::class, 'product_reco' ), 14 );
+		add_action( 'woocommerce_after_cart', array( self::class, 'cart_reco' ) );
+		add_filter( 'render_block_woocommerce/cart', array( self::class, 'cart_block_reco' ) );
 		add_action( 'woocommerce_review_before_comment_text', array( self::class, 'review_title' ) );
 		add_action( 'woocommerce_review_after_comment_text', array( self::class, 'review_media' ) );
 	}
@@ -82,6 +87,59 @@ final class Store {
 			return;
 		}
 		echo Slots::points( array( 'cartTotal' => Money::format( WC()->cart->get_total( 'edit' ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Slots::html escapa.
+	}
+
+	/**
+	 * «Se compran juntos» en la ficha, con «Llévalos juntos» si el producto es simple y tiene stock. El HTML es el mismo
+	 * para todos los visitantes (cacheable); si el hub no tiene nada que recomendar, el tracker recoge el espacio.
+	 */
+	public static function product_reco(): void {
+		$p = self::product();
+		if ( null === $p || ! TrackerConfig::on( 'rp' ) ) {
+			return;
+		}
+		$html = Slots::reco(
+			array(
+				'type'       => 'bought_together',
+				'product_id' => (string) $p->get_id(),
+				'limit'      => 4,
+				'bundle'     => '1',
+			)
+		);
+		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Slots::html escapa.
+	}
+
+	/**
+	 * «Completa tu compra» debajo del carrito clásico (la página del carrito no se cachea: lleva sus productos).
+	 */
+	public static function cart_reco(): void {
+		if ( TrackerConfig::on( 'rc' ) ) {
+			echo self::cart_slot(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Slots::html escapa.
+		}
+	}
+
+	/**
+	 * «Completa tu compra» después del bloque del carrito (fuera del árbol de React del bloque).
+	 *
+	 * @param mixed $html HTML del bloque.
+	 */
+	public static function cart_block_reco( mixed $html ): mixed {
+		if ( ! is_string( $html ) || is_admin() || ! TrackerConfig::on( 'rc' ) ) {
+			return $html;
+		}
+		return $html . self::cart_slot();
+	}
+
+	/**
+	 * El slot de «Completa tu compra» (lleva los productos del carrito).
+	 */
+	private static function cart_slot(): string {
+		return Slots::reco(
+			array(
+				'type'  => 'complete_cart',
+				'limit' => 4,
+			)
+		);
 	}
 
 	/**

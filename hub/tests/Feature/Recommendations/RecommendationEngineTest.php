@@ -3,6 +3,7 @@
 use App\Domain\Commerce\Contracts\RecommendationService;
 use App\Domain\Commerce\Data\RecommendationContext;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Recommendations\Engine\ProductCards;
 use App\Domain\Recommendations\Engine\RecommendationEngine;
 use App\Domain\Recommendations\Stats\AssociationRulesBuilder;
 use App\Domain\Recommendations\Stats\ProductStatsBuilder;
@@ -56,8 +57,19 @@ it('recomienda los más vendidos con stock, publicados y sin variaciones, de la 
 
     $card = $all['products'][0];
     expect($card)->toMatchArray(['id' => '1', 'name' => 'Pintura Azul', 'price' => '10000.00', 'currency' => 'COP', 'image' => 'https://tienda.co/img/1.jpg', 'url' => 'https://tienda.co/p/1', 'rating_count' => 0])
-        ->and($card)->toHaveKeys(['regular_price', 'sale_price', 'rating_avg']);
+        ->and($card)->toHaveKeys(['regular_price', 'sale_price', 'rating_avg'])
+        ->and($card['quick_add'])->toBeTrue();
     expect(DB::table('products')->where('external_id', '1')->value('purchases_90d'))->toBe(5);
+});
+
+it('«Agregar al carrito» desde la tarjeta solo en los simples con stock y precio (W8)', function () {
+    $row = fn (array $over) => (object) ($over + ['type' => 'simple', 'stock_status' => 'instock', 'price' => '10000.00']);
+    expect(ProductCards::quickAdd($row([])))->toBeTrue()
+        ->and(ProductCards::quickAdd($row(['stock_status' => null])))->toBeTrue()
+        ->and(ProductCards::quickAdd($row(['type' => 'variable'])))->toBeFalse()
+        ->and(ProductCards::quickAdd($row(['stock_status' => 'onbackorder'])))->toBeFalse()
+        ->and(ProductCards::quickAdd($row(['price' => null])))->toBeFalse()
+        ->and(ProductCards::quickAdd($row(['price' => '0.00'])))->toBeFalse();
 });
 
 it('usa la calificación de las reseñas publicadas y, si no hay, la de WooCommerce', function () {

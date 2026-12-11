@@ -73,19 +73,21 @@ final class SiteApiController
      * Módulos de la Fase 3 que el plugin pinta solo si están activos en el hub
      * (api-connector.md §5.1, connector/CLAUDE.md §10): «Gana N puntos» y «Mis
      * recompensas» con el programa de fidelización activo, «Usar saldo» también
-     * (el saldo es parte del programa) y «avísame» si los avisos están encendidos.
+     * (el saldo es parte del programa), «avísame» si los avisos están encendidos y, desde la 0.34.0 (W8, plugin
+     * 0.1.12), las recomendaciones solas en la ficha y en el carrito. Un plugin anterior ignora las claves nuevas.
      *
-     * @return array{loyalty: bool, wallet: bool, product_watch: bool}
+     * @return array{loyalty: bool, wallet: bool, product_watch: bool, reco_product: bool, reco_cart: bool}
      */
     private function onsite(): array
     {
         $loyalty = LoyaltyProgram::query()->where('status', 'active')->exists();
+        $commerce = CommerceSettings::current();
 
         return [
             'loyalty' => $loyalty,
             'wallet' => $loyalty,
-            'product_watch' => CommerceSettings::current()->watchSettings()['enabled'],
-        ];
+            'product_watch' => $commerce->watchSettings()['enabled'],
+        ] + $commerce->autoRecommendations();
     }
 
     /**

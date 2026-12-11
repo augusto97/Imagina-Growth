@@ -16,7 +16,7 @@ const limits = {
     'igr-w-wheel.js': 8192,
     'igr-w-quiz.js': 7168,
     'igr-w-wa.js': 3072,
-    'igr-w-commerce.js': 5120,
+    'igr-w-commerce.js': 6656, // 0.34.0 (W8): «Agregar al carrito» en cada tarjeta y «Llévalos juntos» con el total; solo carga donde hay un slot de comercio
     'igr-w-reviews.js': 5120,
     'igr-w-loyalty.js': 6144, // 0.30.0 (W6): suma el botón flotante con su panel, la página del programa ([igr_program]), el historial y las formas de ganar, y el color de la tienda (W2); solo carga donde está el programa
     'igr-w-survey.js': 3072,

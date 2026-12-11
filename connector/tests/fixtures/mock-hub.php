@@ -514,7 +514,7 @@ $user_ref = static function ( ?string $tok ) use ( $token ): ?string {
 };
 $fixture_products = static function () use ( &$state ): array {
 	return $state['overrides']['reco'] ?? array(
-		array( 'id' => '1', 'name' => 'Producto recomendado', 'price' => '150000.00', 'regular_price' => '150000.00', 'sale_price' => null, 'currency' => 'COP', 'image' => null, 'url' => 'http://127.0.0.1:8080/', 'rating_avg' => 4.5, 'rating_count' => 12 ),
+		array( 'id' => '1', 'name' => 'Producto recomendado', 'price' => '150000.00', 'regular_price' => '150000.00', 'sale_price' => null, 'currency' => 'COP', 'image' => null, 'url' => 'http://127.0.0.1:8080/', 'rating_avg' => 4.5, 'rating_count' => 12, 'quick_add' => true ),
 	);
 };
 

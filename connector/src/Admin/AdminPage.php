@@ -181,7 +181,7 @@ final class AdminPage {
 	public static function action_onsite(): void {
 		self::guard( 'igr_onsite' );
 		$changes = array();
-		foreach ( array( 'bis', 'price_drop', 'points', 'rewards', 'wallet', 'top_banner' ) as $key ) {
+		foreach ( array( 'bis', 'price_drop', 'points', 'rewards', 'wallet', 'top_banner', 'reco_product', 'reco_cart' ) as $key ) {
 			$changes[ $key ] = ! empty( $_POST[ 'igr_' . $key ] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verificado en guard().
 		}
 		Settings::save( $changes );
@@ -544,12 +544,14 @@ JS;
 		$active  = is_array( $trk['ons'] ?? null ) ? $trk['ons'] : array();
 		$checked = static fn( bool $on ): string => $on ? ' checked' : '';
 		$rows    = array(
-			'bis'        => array( __( '«Avísame cuando vuelva» en los productos agotados', 'imagina-growth' ), 'bis' ),
-			'price_drop' => array( __( '«Avísame si baja de precio» en los productos con stock', 'imagina-growth' ), 'pd' ),
-			'points'     => array( __( '«Gana N puntos» en la ficha y en el carrito', 'imagina-growth' ), 'points' ),
-			'rewards'    => array( __( '«Mis recompensas» en Mi cuenta', 'imagina-growth' ), 'rw' ),
-			'wallet'     => array( __( '«Usar saldo» en el checkout', 'imagina-growth' ), 'wallet' ),
-			'top_banner' => array( __( 'Banner por segmento arriba de la página', 'imagina-growth' ), 'top' ),
+			'bis'          => array( __( '«Avísame cuando vuelva» en los productos agotados', 'imagina-growth' ), 'bis' ),
+			'price_drop'   => array( __( '«Avísame si baja de precio» en los productos con stock', 'imagina-growth' ), 'pd' ),
+			'points'       => array( __( '«Gana N puntos» en la ficha y en el carrito', 'imagina-growth' ), 'points' ),
+			'rewards'      => array( __( '«Mis recompensas» en Mi cuenta', 'imagina-growth' ), 'rw' ),
+			'wallet'       => array( __( '«Usar saldo» en el checkout', 'imagina-growth' ), 'wallet' ),
+			'top_banner'   => array( __( 'Banner por segmento arriba de la página', 'imagina-growth' ), 'top' ),
+			'reco_product' => array( __( '«Se compran juntos» con «Llévalos juntos» en la ficha del producto', 'imagina-growth' ), 'rp' ),
+			'reco_cart'    => array( __( '«Completa tu compra» en el carrito', 'imagina-growth' ), 'rc' ),
 		);
 		$inner   = '<table class="form-table" role="presentation"><tbody><tr><th scope="row">' . esc_html__( 'Elementos automáticos', 'imagina-growth' ) . '</th><td>';
 		foreach ( $rows as $key => [ $label, $flag ] ) {
@@ -567,6 +569,7 @@ JS;
 				'[igr_form id="wg_…"]'              => __( 'Formulario incrustado', 'imagina-growth' ),
 				'[igr_quiz id="wg_…"]'              => __( 'Quiz', 'imagina-growth' ),
 				'[igr_reco type="bought_together"]' => __( 'Recomendaciones: para_ti, bought_together, recently_viewed, best_sellers_category, trending o complete_cart', 'imagina-growth' ),
+				'[igr_reco type="bought_together" bundle="1"]' => __( '«Llévalos juntos» en la ficha: el producto y los que se compran con él, con el total y un solo botón', 'imagina-growth' ),
 				'[igr_reviews layout="carousel"]'   => __( 'Reseñas: list, carousel, gallery o badge', 'imagina-growth' ),
 				'[igr_loyalty]'                     => __( 'Mis recompensas (solo en páginas con sesión)', 'imagina-growth' ),
 			) as $code => $what

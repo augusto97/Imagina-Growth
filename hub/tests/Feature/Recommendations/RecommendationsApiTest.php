@@ -85,6 +85,26 @@ it('guarda qué bloques se activan y solo con permiso de marketing; reconstruir 
     Bus::assertDispatched(fn (BuildRecommendationData $job) => $job->workspaceId() === $this->ws->id);
 });
 
+it('recomendaciones solas en la tienda (W8): apagadas de fábrica, se encienden por lugar y avisa del plugin anterior', function () {
+    $this->site->forceFill(['plugin_version' => '0.1.11'])->save();
+    $overview = $this->actingAs($this->owner)->getJson("{$this->api}/recommendations")->assertOk();
+    expect($overview->json('settings.auto'))->toBe(['product' => false, 'cart' => false])
+        ->and($overview->json('plugin.version'))->toBe('0.1.12')
+        ->and($overview->json('plugin.old_sites.0'))->toMatchArray(['id' => $this->site->publicId(), 'plugin_version' => '0.1.11']);
+
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
+    $this->actingAs($viewer)->patchJson("{$this->api}/recommendations/settings", ['auto' => ['product' => true]])->assertForbidden();
+    $saved = $this->actingAs($this->owner)->patchJson("{$this->api}/recommendations/settings", ['auto' => ['product' => true]])->assertOk();
+    expect($saved->json('settings.auto'))->toBe(['product' => true, 'cart' => false])->and($saved->json('settings.kinds.trending'))->toBeTrue();
+    $this->actingAs($this->owner)->patchJson("{$this->api}/recommendations/settings", ['auto' => ['cart' => 'quizá']])->assertStatus(422);
+    // Cambiar un bloque no apaga lo que ya estaba encendido.
+    $this->actingAs($this->owner)->patchJson("{$this->api}/recommendations/settings", ['kinds' => ['trending' => false]])->assertOk();
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/recommendations")->json('settings.auto.product'))->toBeTrue();
+
+    $this->site->forceFill(['plugin_version' => '0.1.12'])->save();
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/recommendations")->json('plugin.old_sites'))->toBe([]);
+});
+
 it('resume los avisos con las ventas de los 7 días siguientes y lista las suscripciones', function () {
     $ana = $this->commerceContact(['first_name' => 'Ana', 'last_name' => 'Ruiz']);
     $leo = $this->commerceContact(['first_name' => 'Leo']);

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Onsite;
 
+use ImaginaGrowth\Connector\Support\Money;
 use ImaginaGrowth\Connector\Tracking\TrackerConfig;
 
 /**
@@ -129,9 +130,11 @@ final class Slots {
 
 	/**
 	 * Recomendaciones. En la ficha toma el producto actual; en el carrito (página que no
-	 * se cachea), `complete_cart` lleva los productos del carrito.
+	 * se cachea), `complete_cart` lleva los productos del carrito. Con `bundle="1"` (0.1.12),
+	 * `bought_together` en la ficha de un producto simple con stock lleva `main` (el producto
+	 * de la ficha, igual para todos los visitantes) para pintar «Llévalos juntos» con el total.
 	 *
-	 * @param array<string, mixed> $atts `type`, `product_id`, `category_id`, `limit`, `title`, `height`.
+	 * @param array<string, mixed> $atts `type`, `product_id`, `category_id`, `limit`, `title`, `height`, `bundle`.
 	 */
 	public static function reco( array $atts ): string {
 		$kind = sanitize_key( (string) ( $atts['type'] ?? 'trending' ) );
@@ -155,6 +158,12 @@ final class Slots {
 		if ( '' !== $title ) {
 			$ctx['title'] = mb_substr( $title, 0, 120 );
 		}
+		if ( 'bought_together' === $kind && null !== $pid && in_array( (string) ( $atts['bundle'] ?? '' ), array( '1', 'true', 'yes' ), true ) ) {
+			$main = self::bundle_main( $pid );
+			if ( null !== $main ) {
+				$ctx['main'] = $main;
+			}
+		}
 		if ( 'complete_cart' === $kind && function_exists( 'is_cart' ) && is_cart() && function_exists( 'WC' ) && WC()->cart instanceof \WC_Cart ) {
 			$ids = array();
 			foreach ( WC()->cart->get_cart() as $item ) {
@@ -163,6 +172,30 @@ final class Slots {
 			$ctx['cart'] = array_values( array_unique( array_filter( $ids ) ) );
 		}
 		return self::html( 'reco', $ctx, self::height( $atts['height'] ?? null, 'reco' ) );
+	}
+
+	/**
+	 * El producto principal de «Llévalos juntos»: solo uno simple, publicado, que se puede comprar y con stock (los
+	 * que tienen opciones se eligen en su ficha).
+	 *
+	 * @param string $id Producto.
+	 * @return array{id: string, name: string, price: string, image: string|null}|null
+	 */
+	public static function bundle_main( string $id ): ?array {
+		if ( ! function_exists( 'wc_get_product' ) ) {
+			return null;
+		}
+		$p = wc_get_product( (int) $id );
+		if ( ! $p instanceof \WC_Product || ! $p->is_type( 'simple' ) || 'publish' !== $p->get_status() || ! $p->is_purchasable() || ! $p->is_in_stock() || '' === (string) $p->get_price() ) {
+			return null;
+		}
+		$image = $p->get_image_id() ? wp_get_attachment_image_url( (int) $p->get_image_id(), 'woocommerce_thumbnail' ) : false;
+		return array(
+			'id'    => (string) $p->get_id(),
+			'name'  => mb_substr( html_entity_decode( $p->get_name(), ENT_QUOTES ), 0, 200 ),
+			'price' => Money::format( $p->get_price() ),
+			'image' => is_string( $image ) && '' !== $image ? $image : null,
+		);
 	}
 
 	/**

@@ -19,12 +19,16 @@ export interface RecoProduct {
     url: string | null;
     rating_avg: number | null;
     rating_count: number;
+    /** Simple y con stock: «Agregar al carrito» desde la tarjeta (0.34.0, W8). */
+    quick_add?: boolean;
 }
 
 export interface RecoOverview {
     sites: { id: string; name: string; url: string }[];
     site_id: string | null;
-    settings: { enabled: boolean; kinds: Record<RecoKind, boolean> };
+    settings: { enabled: boolean; kinds: Record<RecoKind, boolean>; auto: { product: boolean; cart: boolean } };
+    /** Los sitios con un plugin anterior al que pinta las recomendaciones solas (`PluginRelease::STORE_WIDGETS_V3`). */
+    plugin: { version: string; old_sites: { id: string; name: string; plugin_version: string | null }[] };
     kinds: { kind: RecoKind; enabled: boolean; personal: boolean; needs: RecoNeeds; shortcode: string }[];
     stats: {
         products: number;
@@ -307,7 +311,7 @@ export function useCatalogSearch(ws: string, site: string | null, q: string) {
 export function useSaveRecoSettings(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (input: { enabled?: boolean; kinds?: Partial<Record<RecoKind, boolean>> }) => api.patch<{ settings: RecoOverview['settings'] }>(`${base(ws)}/recommendations/settings`, input),
+        mutationFn: (input: { enabled?: boolean; kinds?: Partial<Record<RecoKind, boolean>>; auto?: Partial<RecoOverview['settings']['auto']> }) => api.patch<{ settings: RecoOverview['settings'] }>(`${base(ws)}/recommendations/settings`, input),
         onSuccess: () => qc.invalidateQueries({ queryKey: ['ws', ws, 'onsite-commerce', 'overview'] }),
     });
 }

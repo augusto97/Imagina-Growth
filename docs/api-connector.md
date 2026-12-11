@@ -260,7 +260,9 @@ y desde ahí le firma los comandos en v2 (§2.3).
   "onsite": {                                     // Fase 3: módulos que el plugin pinta en la tienda
     "loyalty": true,                               // programa de fidelización activo: «Gana N puntos» y «Mis recompensas»
     "wallet": true,                                // «Usar saldo» en el checkout (el saldo es parte del programa)
-    "product_watch": true                          // «Avísame cuando vuelva» / «si baja de precio» (M16)
+    "product_watch": true,                         // «Avísame cuando vuelva» / «si baja de precio» (M16)
+    "reco_product": false,                         // 0.34.0 (plugin 0.1.12): «Se compran juntos» con «Llévalos juntos» solo en la ficha
+    "reco_cart": false                             // 0.34.0 (plugin 0.1.12): «Completa tu compra» solo en el carrito
   },
   "min_plugin_version": "0.1.0",
   "plugin": {                                     // versiones que conoce el hub (connector/CLAUDE.md §15)
@@ -429,7 +431,7 @@ Nunca dependen del visitante en páginas cacheables (`connector/CLAUDE.md` §9).
 |---|---|---|
 | `form` | `{"widgetId": "wg_…"}` | formulario incrustado (bloque, *shortcode* `[igr_form id=""]`) |
 | `quiz` | `{"widgetId": "wg_…"}` | quiz incrustado (`[igr_quiz id=""]`) |
-| `reco` | `{"kind": "para_ti\|bought_together\|recently_viewed\|best_sellers_category\|trending\|complete_cart", "productId"?, "categoryId"?, "limit": 4}` | recomendaciones (`[igr_reco type=""]`) |
+| `reco` | `{"kind": "para_ti\|bought_together\|recently_viewed\|best_sellers_category\|trending\|complete_cart", "productId"?, "categoryId"?, "limit": 4, "main"?}` | recomendaciones (`[igr_reco type=""]`). `main` (plugin 0.1.12, con `bundle="1"` o el automático de la ficha): `{"id", "name", "price", "image"}` del producto de la ficha, solo si es simple, publicado, comprable y con stock; con él, `bought_together` pinta «Llévalos juntos» |
 | `reviews` | `{"productId"?, "layout": "carousel\|gallery\|list\|badge"}` | reseñas (`[igr_reviews]`) |
 | `bis` | `{"productId": "88", "kind": "back_in_stock\|price_drop"}` | ficha del producto: agotado (automático) o «Avísame si baja» |
 | `points` | `{"productId"?, "price"?, "cartTotal"?}` | ficha y carrito: «Gana N puntos» |
@@ -567,7 +569,7 @@ El navegador avisa del toque al botón `content.claim` sin esperar la respuesta 
 - Nada de esto da el cupón: lo entrega el hub en el chat cuando la persona escribe al WhatsApp del negocio con ese código (`WidgetClaimInbound`, modulos.md M12): el mismo cupón, premio y registro del formulario, uno por persona; un mensaje de servicio dentro de la ventana que abrió la persona, con la pregunta de novedades y el texto legal vigente si no tiene consentimiento (botones o, en un WhatsApp sin botones, opciones numeradas). El consentimiento solo con «Sí, quiero» (cumplimiento.md §3.1).
 
 #### `GET /p/{public_key}/reco?kind=&product_id=&category_id=&cart=88,91&aid=&limit=4`
-Recomendaciones (M16): `{"kind": "…", "products": [{"id", "name", "price", "regular_price", "sale_price", "currency", "image", "url", "rating_avg", "rating_count"}], "fallback": false}`. `fallback: true` cuando no hubo señal y se respondió con los más vendidos. Solo productos publicados y con stock. Los tipos que no dependen de la persona (`bought_together`, `best_sellers_category`, `trending`) van en caché pública 60 s; `para_ti`, `recently_viewed` y `complete_cart` con `aid`, en caché privada 60 s. El plugin manda `cart` solo con `complete_cart` en el carrito. Un `kind` desconocido responde `422`.
+Recomendaciones (M16): `{"kind": "…", "products": [{"id", "name", "price", "regular_price", "sale_price", "currency", "image", "url", "rating_avg", "rating_count", "quick_add"}], "fallback": false}`. `quick_add` (0.34.0, W8): el producto es simple, con stock (no bajo pedido) y con precio, así que la tarjeta lo agrega al carrito con la Store API de WooCommerce; los que tienen opciones llevan a su ficha. `fallback: true` cuando no hubo señal y se respondió con los más vendidos. Solo productos publicados y con stock. Los tipos que no dependen de la persona (`bought_together`, `best_sellers_category`, `trending`) van en caché pública 60 s; `para_ti`, `recently_viewed` y `complete_cart` con `aid`, en caché privada 60 s. El plugin manda `cart` solo con `complete_cart` en el carrito. Un `kind` desconocido responde `422`.
 
 #### `POST /p/{public_key}/watch`
 `{"anonymous_id", "product_id": "88", "kind": "back_in_stock|price_drop", "email"?, "phone"?, "consents": {"email": true}, "consent_version": "v2"?}`:

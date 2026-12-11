@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { useContacts } from '@/api/queries';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -66,6 +68,7 @@ export function RecommendationsPage() {
             ) : (
                 <div className="igr:space-y-5">
                     <StatusStrip overview={overview.data} />
+                    <AutoCard overview={overview.data} />
                     <OnsiteResults scope="recommendations" />
                     <BlocksGrid overview={overview.data} />
                     <PreviewCard overview={overview.data} />
@@ -119,6 +122,61 @@ function StatusStrip({ overview }: { overview: RecoOverview }) {
                         </Button>
                     ) : null}
                 </div>
+            </CardContent>
+        </Card>
+    );
+}
+
+/**
+ * Recomendaciones solas en la tienda (0.34.0, W8): «Se compran juntos» con «Llévalos juntos» en la ficha y «Completa tu
+ * compra» en el carrito, sin shortcodes. Las pinta el plugin 0.1.12; con uno anterior, el aviso para actualizar.
+ */
+export function AutoCard({ overview }: { overview: RecoOverview }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canManage = useCan('manageMarketing');
+    const save = useSaveRecoSettings(workspace.id);
+    const auto = overview.settings.auto;
+    const rows = [
+        { key: 'product' as const, kind: 'bought_together' as const },
+        { key: 'cart' as const, kind: 'complete_cart' as const },
+    ];
+    const old = overview.plugin.old_sites;
+
+    return (
+        <Card>
+            <CardHeader className="igr:pb-2">
+                <CardTitle>{t('onsiteCommerce.reco.auto.title')}</CardTitle>
+                <CardDescription>{t('onsiteCommerce.reco.auto.help')}</CardDescription>
+            </CardHeader>
+            <CardContent className="igr:space-y-3 igr:pt-0">
+                {rows.map((row) => (
+                    <div key={row.key}>
+                        <Switch
+                            checked={auto[row.key]}
+                            disabled={!canManage || save.isPending}
+                            label={t(`onsiteCommerce.reco.auto.${row.key}`)}
+                            description={t(`onsiteCommerce.reco.auto.${row.key}Help`)}
+                            onCheckedChange={(on) =>
+                                save.mutate(
+                                    { auto: { [row.key]: on } },
+                                    {
+                                        onSuccess: () => toast.success(t('onsiteCommerce.reco.auto.saved')),
+                                        onError: (err) => toast.error(t('errors.title'), isApiError(err) ? err.message : undefined),
+                                    },
+                                )
+                            }
+                        />
+                        {auto[row.key] && !overview.settings.kinds[row.kind] ? (
+                            <p className="igr:mt-1 igr:ml-11 igr:text-xs igr:text-warning">{t('onsiteCommerce.reco.auto.kindOff')}</p>
+                        ) : null}
+                    </div>
+                ))}
+                {old.length > 0 ? (
+                    <Callout tone="warning">
+                        {t('onsiteCommerce.reco.auto.oldPlugin', { version: overview.plugin.version, sites: old.map((s) => s.name).join(', ') })}
+                    </Callout>
+                ) : null}
             </CardContent>
         </Card>
     );
