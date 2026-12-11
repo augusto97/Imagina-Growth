@@ -75,10 +75,10 @@ final class SendingRules
         $frequency = (array) $workspace->setting('frequency', []);
         $local = $now->setTimezone($tz);
         $weekFrom = $local->startOfWeek(CarbonImmutable::MONDAY);
-        $reasons = DB::table('send_deferral_days')->where('workspace_id', $ws)
+        $reasons = array_values(DB::table('send_deferral_days')->where('workspace_id', $ws)
             ->whereBetween('day', [$weekFrom->toDateString(), $local->toDateString()])
             ->groupBy('reason')->selectRaw('reason, SUM(n) AS n')->orderByDesc('n')->orderBy('reason')->get()
-            ->map(fn ($r) => ['reason' => (string) $r->reason, 'n' => (int) $r->n])->values()->all();
+            ->map(fn ($r) => ['reason' => (string) $r->reason, 'n' => (int) $r->n])->all());
         $lastWeek = (int) DB::table('send_deferral_days')->where('workspace_id', $ws)
             ->whereBetween('day', [$weekFrom->subWeek()->toDateString(), $weekFrom->subDay()->toDateString()])->sum('n');
 
