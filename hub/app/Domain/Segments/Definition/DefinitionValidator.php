@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Segments\Definition;
 
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Segments\Models\Segment;
 use App\Ingest\Schema\SchemaRegistry;
@@ -131,6 +133,7 @@ final class DefinitionValidator
             'loyalty' => $this->loyalty($c, $path),
             'lead' => $this->lead($c, $path),
             'service' => $this->service($c, $path),
+            'chat' => $this->chat($c, $path),
             default => $this->later($this->join($path, 'type'), __('Tipo de condición desconocido.')),
         };
     }
@@ -162,7 +165,10 @@ final class DefinitionValidator
             return ['type' => 'attribute'];
         }
 
-        return ['type' => 'attribute', 'field' => $field] + $this->operatorValue($c, $path, $def['type'], $def['values'] ?? null);
+        // Los tipos de «¿Quién es?» incluyen los propios del espacio de trabajo.
+        $values = $field === 'relationship' ? ContactRelationship::keys() : ($def['values'] ?? null);
+
+        return ['type' => 'attribute', 'field' => $field] + $this->operatorValue($c, $path, $def['type'], $values);
     }
 
     /**
@@ -510,6 +516,72 @@ final class DefinitionValidator
         }
 
         return ['type' => 'service', 'field' => $field] + $this->operatorValue($c, $path, $def['type'], $def['values'] ?? null);
+    }
+
+    /**
+     * Grupos según los chats (0.33.0, K5): escribió por un canal (conteo y ventana), intención, tema, etiqueta, lo
+     * atendió la IA, calificación (1 a 5) o «preguntó por comprar y no compró en N días».
+     *
+     * @param  array<mixed>  $c
+     * @return array<string, mixed>
+     */
+    private function chat(array $c, string $path): array
+    {
+        $field = is_string($c['field'] ?? null) ? $c['field'] : '';
+        $def = Fields::CHAT_FIELDS[$field] ?? null;
+        if ($def === null) {
+            $this->fail($this->join($path, 'field'), __('Dato de los chats desconocido.'));
+
+            return ['type' => 'chat'];
+        }
+        $out = ['type' => 'chat', 'field' => $field];
+        $window = isset($c['window']) && $field !== 'label' ? ['window' => $this->window($c['window'], $this->join($path, 'window'))] : [];
+        if ($field === 'wrote') {
+            $channel = $c['channel'] ?? 'any';
+            if (! in_array($channel, Fields::CHAT_CHANNELS, true)) {
+                $this->fail($this->join($path, 'channel'), __('Canal inválido.'));
+                $channel = 'any';
+            }
+
+            return $out + ['channel' => $channel] + $this->countOperator($c, $path) + $window;
+        }
+        if ($field === 'asked_no_purchase') {
+            $days = $c['value'] ?? null;
+            $days = is_int($days) || (is_string($days) && ctype_digit($days)) ? (int) $days : 0;
+            if ($days < 1 || $days > Fields::ASKED_MAX_DAYS) {
+                $this->fail($this->join($path, 'value'), __('Escribe un número de días entre 1 y :max.', ['max' => Fields::ASKED_MAX_DAYS]));
+            }
+
+            return $out + ['operator' => 'days', 'value' => $days] + $window;
+        }
+        $op = $c['operator'] ?? null;
+        if (! is_string($op) || ! in_array($op, $def['operators'], true)) {
+            $this->fail($this->join($path, 'operator'), __('Operador inválido para este campo.'));
+
+            return $out + ['operator' => $def['operators'][0]];
+        }
+        if ($field === 'topic') {
+            $value = $c['value'] ?? null;
+            $list = is_array($value) ? array_values(array_unique(array_filter($value, 'is_string'))) : [];
+            $ids = array_values(array_filter(array_map(fn (string $v) => PrefixedId::decode(ConversationTopic::ID_PREFIX, $v), $list)));
+            if ($list === [] || count($list) > 50) {
+                $this->fail($this->join($path, 'value'), __('Elige al menos un tema.'));
+            } elseif (count($ids) !== count($list) || ConversationTopic::query()->whereKey($ids)->count() !== count($ids)) {
+                $this->fail($this->join($path, 'value'), __('Hay temas que ya no existen.'));
+            }
+
+            return $out + ['operator' => $op, 'value' => $list] + $window;
+        }
+        $out += $this->operatorValue($c, $path, $def['type'], $def['values'] ?? null);
+        if ($field === 'rating') {
+            foreach ((array) ($out['value'] ?? []) as $v) {
+                if (is_float($v) && ($v < 1 || $v > 5)) {
+                    $this->fail($this->join($path, 'value'), __('La calificación va de 1 a 5.'));
+                }
+            }
+        }
+
+        return $out + $window;
     }
 
     /** @return array{operator: string, value?: string|list<string>} */

@@ -183,6 +183,33 @@ final class ContactRelationship
     }
 
     /**
+     * Filtra por «¿Quién es?» (0.33.0, K13: el filtro de Personas y el atributo `relationship` de los grupos). «Cliente»
+     * es no tener tipo, `customer` o una clave que ya no existe (como `flags()`); los demás, su clave. Con `$not`, lo
+     * contrario (sin perder a quien no tiene tipo). Usa los tipos propios del espacio de trabajo actual.
+     *
+     * @template TQuery of Builder<*>|QueryBuilder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    public static function whereIs(Builder|QueryBuilder $query, string $column, string $key, bool $not = false): Builder|QueryBuilder
+    {
+        if ($key === self::CUSTOMER) {
+            $others = array_values(array_diff(self::keys(), [self::CUSTOMER]));
+            $not
+                ? $query->whereIn($column, $others)
+                : $query->where(fn ($q) => $q->whereNull($column)->orWhereNotIn($column, $others));
+
+            return $query;
+        }
+        $not
+            ? $query->where(fn ($q) => $q->whereNull($column)->orWhere($column, '<>', $key))
+            : $query->where($column, $key);
+
+        return $query;
+    }
+
+    /**
      * Los tipos propios del espacio de trabajo actual, por clave.
      *
      * @return array<string, array{name: string, icon: string, flags: array{business: bool, marketing: bool, ai: bool, alerts: bool}}>

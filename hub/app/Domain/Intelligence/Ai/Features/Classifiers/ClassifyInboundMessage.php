@@ -15,6 +15,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Sending\UnsubscribeService;
 use App\Domain\Messaging\Support\SharedContent;
+use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -82,6 +83,8 @@ final class ClassifyInboundMessage implements ShouldQueue
                 && $contact !== null && $contact->getAttribute('relationship') === null && ! in_array(self::PERSONAL_LABEL, (array) $conversation->labels, true)) {
                 $conversation->forceFill(['labels' => array_values([...((array) $conversation->labels), self::PERSONAL_LABEL])])->save();
             }
+            // La intención (y la etiqueta) del chat cambian los grupos según los chats (0.33.0, K5).
+            SegmentSignals::chatChanged($workspace->id, $message->contact_id);
             if (! $result->optOut() || $result->source !== 'ai') {
                 return;
             }

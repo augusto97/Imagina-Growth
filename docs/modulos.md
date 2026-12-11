@@ -197,6 +197,30 @@
   - Recalculan en tiempo real con `points.*`, `wallet.*`, `tier.changed` y `referral.*`. La creación de un referido al registrarse no emite evento, así que «Llegó referido» se actualiza en el recálculo nocturno o con el siguiente evento del contacto.
 - `igr:segments:benchmark` incluye ahora un segmento de clics, uno de «sin mensajes en 14 días e interacción alta» y uno de puntos.
 
+**Estado (0.33.0, K5): grupos según los chats.** Un tipo de condición nuevo,
+**Chats** (`type: chat`), sobre columnas y tablas que se pueden consultar (el texto de los mensajes va cifrado y no se
+usa):
+
+| Campo | Qué dice | Operadores |
+|---|---|---|
+| `wrote` | escribió (por `channel`: cualquiera, WhatsApp, Messenger, Instagram o la web) | alguna vez, nunca, al menos / como máximo / exactamente N mensajes, con ventana |
+| `intent` | la intención del chat (compra, soporte, reclamo…, la del clasificador) | es alguna de / no es ninguna de |
+| `topic` | el tema de la nota del chat (0.18.0; un tema unido cuenta con el que quedó) | es alguno de / no es ninguno de |
+| `label` | etiqueta del chat (0.24.0, también las que pone la IA) | tiene alguna / no tiene ninguna |
+| `ai_attended` | lo atendió la IA (respondió o dejó una sugerencia; sin «Pruébalo») | sí / no |
+| `rating` | calificación del chat de 1 a 5 (la última de cada chat) | ≤, ≥, =, entre |
+| `asked_no_purchase` | preguntó para comprar y no compró en N días (1 a 90) | días |
+
+Los mensajes del cliente son los entrantes de una conversación sin el historial importado ni los ecos de la app de
+WhatsApp Business (`ChatResults::customerMessage`, la misma regla de los informes). La ventana se aplica a la hora del
+mensaje, del último entrante del chat, de la nota o del turno de la IA. Además, en «Atributos», **«¿Quién es?»** (la
+relación del contacto, también los tipos propios; «Cliente» incluye a los que no tienen marca) y **«Se le puede
+escribir por»** (WhatsApp, correo o las dos), y en «Leads», la temperatura del lead abierto. Recalculan en tiempo real
+con cada mensaje que llega (todos los canales), con la intención y las etiquetas del clasificador, con las etiquetas
+que pone una persona o la IA y con la nota del chat (`SegmentSignals::chatChanged`); «preguntó y no compró» se mueve con
+el tiempo, así que además lo calcula la noche y cualquier `order.*` del contacto.
+
+
 ---
 
 ## M05 — Analítica e informes · Fase 1

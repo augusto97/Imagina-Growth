@@ -18,6 +18,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
+use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
@@ -86,6 +87,7 @@ final class UpdateConversation
         $c->forceFill(['labels' => $clean])->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'label', $actor, ['added' => array_values(array_diff($clean, $before)), 'removed' => array_values(array_diff($before, $clean))]);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'label', $c->assignee_id));
+        SegmentSignals::chatChanged($c->workspace_id, $c->contact_id);
 
         return $c;
     }

@@ -107,9 +107,18 @@ final class ChatResults
      */
     public static function customerMessages(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): Builder
     {
-        return DB::table('messages')->where('workspace_id', $workspace->id)->where('direction', 'in')->whereNotNull('conversation_id')
-            ->where(fn ($q) => $q->whereNull('source_type')->orWhereNotIn('source_type', BusinessAppMessages::SOURCES))
+        return self::customerMessage(DB::table('messages')->where('workspace_id', $workspace->id), 'messages')
             ->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc());
+    }
+
+    /**
+     * La regla de «mensaje del cliente» sobre una consulta de `messages` con alias (también la usan los grupos según los
+     * chats, 0.33.0 K5): entrante, con conversación y sin el historial ni los ecos de la app de WhatsApp.
+     */
+    public static function customerMessage(Builder $query, string $alias): Builder
+    {
+        return $query->where($alias.'.direction', 'in')->whereNotNull($alias.'.conversation_id')
+            ->where(fn ($q) => $q->whereNull($alias.'.source_type')->orWhereNotIn($alias.'.source_type', BusinessAppMessages::SOURCES));
     }
 
     private static function round(string $amount): float

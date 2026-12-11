@@ -19,6 +19,7 @@ use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
+use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use Carbon\CarbonInterface;
@@ -195,7 +196,7 @@ final class ScoreConversation
         $agentId = AgentTurn::query()->where('conversation_id', $conversation->id)->where('is_test', false)->where('created_at', '>=', $start)
             ->where('status', '!=', 'transferred')->orderByDesc('id')->value('ai_agent_id');
 
-        return DB::transaction(function () use ($workspace, $conversation, $score, $reason, $resolution, $json, $topic, $flagged, $outcome, $value, $aiInvolved, $rows, $start, $until, $agentId): ConversationScore {
+        $saved = DB::transaction(function () use ($workspace, $conversation, $score, $reason, $resolution, $json, $topic, $flagged, $outcome, $value, $aiInvolved, $rows, $start, $until, $agentId): ConversationScore {
             ConversationScore::query()->where('conversation_id', $conversation->id)->where('latest', true)->update(['latest' => false]);
 
             return ConversationScore::query()->create([
@@ -208,6 +209,10 @@ final class ScoreConversation
                 'ai_agent_id' => $agentId !== null ? (string) $agentId : null,
             ]);
         });
+        // La calificación y el tema del chat cambian los grupos según los chats (0.33.0, K5).
+        SegmentSignals::chatChanged($workspace->id, $conversation->contact_id);
+
+        return $saved;
     }
 
     /**
