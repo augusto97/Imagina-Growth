@@ -6,6 +6,7 @@ namespace App\Domain\Flows\Queries;
 
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Messaging\Queries\ReplySales;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,9 @@ use Illuminate\Support\Facades\DB;
  * (compraron, agendaron, avanzaron…: lo que importa en un negocio sin tienda), cuántos mensajes salieron y la
  * comparación con el grupo de control de los últimos 90 días (los que no recibieron mensajes). En pocas consultas para
  * todos los flujos; el dinero va en caché con la versión de la ingesta.
+ *
+ * Desde la 0.28.0 (revisión de módulos M6) también quiénes respondieron en su chat y lo que se vendió después ahí
+ * (ReplySales), por flujo y en el total del mes, que es el del módulo de MoneyGenerated (el de Resultados).
  */
 final class FlowListResults
 {
@@ -25,25 +29,37 @@ final class FlowListResults
     /** Contactos por grupo para decir algo del grupo de control (como el incremento de FlowAnalytics). */
     public const MIN_GROUP = 30;
 
-    public function __construct(private readonly MoneyGenerated $money) {}
+    public function __construct(private readonly MoneyGenerated $money, private readonly ReplySales $replies) {}
 
     /**
      * @param  list<string>  $flowIds  IDs internos
      * @return array{month: array{from: string, to: string}, flows: array<string, array{revenue: string, orders: int, conversions: int, messages: int,
-     *     control: array{treatment_n: int, treatment_converted: int, holdout_n: int, holdout_converted: int, enough: bool, difference: float|null}}>}
+     *     replied: int, chat_sales: array{revenue: string, orders: int},
+     *     control: array{treatment_n: int, treatment_converted: int, holdout_n: int, holdout_converted: int, enough: bool, difference: float|null}}>,
+     *     totals: array{revenue: string, orders: int, replied: int, chat_sales: array{revenue: string, orders: int}}, window_days: int}
      */
     public function handle(Workspace $workspace, array $flowIds, ?CarbonImmutable $now = null): array
     {
         $now ??= CarbonImmutable::now();
         [$from, $to] = MoneyGenerated::month($workspace, $now);
-        $out = ['month' => ['from' => $from->toDateString(), 'to' => $to->subDay()->toDateString()], 'flows' => []];
+        // El total del mes es el del módulo de automatizaciones de MoneyGenerated (el mismo número de Resultados, también
+        // con las archivadas) y las respuestas de todos los mensajes de automatizaciones que salieron en el mes (M6).
+        /** @var array{flows: array<string, array{revenue: string, orders: int}>, module: array{revenue: string, orders: int}} $bySource */
+        $bySource = MetricQueryRunner::remember($workspace, 'flows:money2:'.$from->toDateString(), function () use ($workspace, $from, $to): array {
+            $all = $this->money->bySource($workspace, $from, $to);
+
+            return ['flows' => $all['flows'], 'module' => $all['modules']['flows'] ?? ['revenue' => '0.00', 'orders' => 0]];
+        });
+        $allIds = array_values(array_map(strval(...), DB::table('flows')->where('workspace_id', $workspace->id)->pluck('id')->all()));
+        $replies = $this->replies->handle($workspace, 'flow', $allIds, $from, $to);
+        $out = ['month' => ['from' => $from->toDateString(), 'to' => $to->subDay()->toDateString()], 'flows' => [],
+            'totals' => $bySource['module'] + $replies['total'], 'window_days' => $replies['window_days']];
         if ($flowIds === []) {
             return $out;
         }
         $ws = $workspace->id;
         $range = [$from->utc(), $to->utc()];
-        /** @var array<string, array{revenue: string, orders: int}> $money */
-        $money = MetricQueryRunner::remember($workspace, 'flows:money:'.$from->toDateString(), fn () => $this->money->bySource($workspace, $from, $to)['flows']);
+        $money = $bySource['flows'];
         $goals = DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('exit_reason', 'goal_reached')->where('is_holdout', false)
             ->whereBetween('ended_at', $range)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
             ->groupBy('flow_id')->selectRaw('flow_id, COUNT(*) AS n')->pluck('n', 'flow_id')->all();
@@ -70,6 +86,8 @@ final class FlowListResults
                 'orders' => $money[$id]['orders'] ?? 0,
                 'conversions' => (int) ($goals[$id] ?? 0),
                 'messages' => (int) ($sent[$id] ?? 0),
+                'replied' => $replies['sources'][$id]['replied'] ?? 0,
+                'chat_sales' => $replies['sources'][$id]['chat_sales'] ?? ['revenue' => '0.00', 'orders' => 0],
                 'control' => [
                     'treatment_n' => $t['n'], 'treatment_converted' => $t['converted'],
                     'holdout_n' => $h['n'], 'holdout_converted' => $h['converted'],

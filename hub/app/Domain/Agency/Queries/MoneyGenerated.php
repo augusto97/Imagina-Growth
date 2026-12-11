@@ -73,6 +73,9 @@ final class MoneyGenerated
     /** Ventana de atribución por clic cuando el espacio de trabajo no la cambió (MessageAttributor). */
     public const DEFAULT_CLICK_DAYS = 5;
 
+    /** Estados de un pedido pagado que no son venta. */
+    private const NOT_SALES = ['cancelled', 'failed', 'refunded'];
+
     /** Canal del mensaje (messages.channel) → canal del dinero generado. */
     private const MESSAGE_CHANNELS = ['whatsapp' => 'whatsapp', 'email' => 'email', 'sms' => 'sms', 'messenger' => 'social', 'instagram' => 'social'];
 
@@ -145,6 +148,39 @@ final class MoneyGenerated
             if ($bucket !== null && $sale['source'] !== null) {
                 $out[$bucket][$sale['source']] = self::plus($out[$bucket][$sale['source']] ?? null, $sale['amount']);
             }
+        }
+
+        return $out;
+    }
+
+    /**
+     * El dinero generado de estas automatizaciones o campañas (`$module`: flows | campaigns), sumado en la base por fuente
+     * para las listas y los reportes (0.28.0, revisión de módulos M6). Es la misma regla de `sales()` para esos dos
+     * módulos: pedidos pagados en el periodo sin cancelados, fallidos ni reembolsados, y cada pedido en el primer módulo
+     * que lo explica (afiliados y referidos van antes que los flujos, y los flujos antes que las campañas). Sin periodo,
+     * toda la vida de la fuente. Para un periodo da lo mismo que `bySource` (prueba en MoneyGeneratedTest).
+     *
+     * @param  'flows'|'campaigns'  $module
+     * @param  list<string>  $ids  IDs internos
+     * @return array<string, array{revenue: string, orders: int}>
+     */
+    public function forSources(Workspace $workspace, string $module, array $ids, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $col = $module === 'flows' ? 'attributed_flow_id' : 'attributed_campaign_id';
+        $rows = DB::table('orders')->where('workspace_id', $workspace->id)->where('is_paid', true)->whereNotIn('status', self::NOT_SALES)
+            ->whereNotNull('paid_at')
+            ->when($from, fn ($q, CarbonImmutable $f) => $q->where('paid_at', '>=', $f->utc()))
+            ->when($to, fn ($q, CarbonImmutable $t) => $q->where('paid_at', '<', $t->utc()))
+            ->whereNull('attributed_affiliate_id')->whereNull('attributed_referral_id')
+            ->when($module === 'campaigns', fn ($q) => $q->whereNull('attributed_flow_id'))
+            ->whereIn($col, $ids)
+            ->groupBy($col)->selectRaw("{$col} AS source_id, COUNT(*) AS n, COALESCE(SUM(total_ws), 0) AS revenue")->get();
+        $out = [];
+        foreach ($rows as $r) {
+            $out[(string) $r->source_id] = ['revenue' => Decimal::of((string) $r->revenue), 'orders' => (int) $r->n];
         }
 
         return $out;
@@ -304,7 +340,7 @@ final class MoneyGenerated
         $rows = DB::table('orders as o')
             ->leftJoin('messages as m', 'm.id', '=', 'o.attributed_message_id')
             ->where('o.workspace_id', $ws)->where('o.is_paid', true)
-            ->whereNotIn('o.status', ['cancelled', 'failed', 'refunded'])
+            ->whereNotIn('o.status', self::NOT_SALES)
             ->where('o.paid_at', '>=', $from->utc())->where('o.paid_at', '<', $to->utc())
             ->get(['o.id', 'o.number', 'o.contact_id', 'o.paid_at', 'o.total_ws', 'o.attributed_affiliate_id', 'o.attributed_referral_id', 'o.attributed_flow_id', 'o.attributed_campaign_id',
                 'o.attributed_widget_id', 'o.attributed_message_id', 'm.source_type as msg_source', 'm.channel as msg_channel']);

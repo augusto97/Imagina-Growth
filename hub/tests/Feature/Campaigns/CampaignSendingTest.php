@@ -147,7 +147,7 @@ it('el grupo de control nunca recibe mensajes y el reporte mide el incremento co
 
     // La mitad de los que recibieron compra en la ventana; nadie del control.
     foreach ($recipients->where('is_holdout', false)->take(15) as $r) {
-        DB::table('orders')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => 'S1', 'external_id' => (string) $r->id, 'contact_id' => $r->contact_id, 'status' => 'processing', 'is_paid' => true, 'currency' => 'COP', 'total' => 50000, 'total_ws' => 50000, 'attributed_campaign_id' => $campaign->id, 'created_at' => now()->addDay(), 'updated_at' => now()]);
+        DB::table('orders')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => 'S1', 'external_id' => (string) $r->id, 'contact_id' => $r->contact_id, 'status' => 'processing', 'is_paid' => true, 'currency' => 'COP', 'total' => 50000, 'total_ws' => 50000, 'attributed_campaign_id' => $campaign->id, 'paid_at' => now()->addDay(), 'created_at' => now()->addDay(), 'updated_at' => now()]);
     }
     $report = $this->inWs(fn () => app(CampaignReport::class)->handle($this->ws, $campaign->fresh()));
     expect($report['recipients']['holdout'])->toBe($holdout->count())

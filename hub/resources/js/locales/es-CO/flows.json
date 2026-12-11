@@ -10,6 +10,18 @@
         "descriptionLabel": "Qué hace (opcional)",
         "create": "Crear y abrir el constructor",
         "created": "Automatización creada",
+        "money": {
+            "replied_one": "respondió {{n}}",
+            "replied_other": "respondieron {{n}}",
+            "chatSales_one": "{{n}} venta en el chat",
+            "chatSales_other": "{{n}} ventas en el chat",
+            "repliedTitle": "Te respondieron",
+            "repliedHelp": "Personas que te escribieron en su chat después de recibir un mensaje de una automatización, dentro de los {{days}} días de la ventana de atribución, y las ventas que se cerraron después en ese chat (con la IA o con tu equipo).",
+            "noReplies": "Nadie ha respondido este mes",
+            "chatAmount": "{{amount}} vendidos en el chat",
+            "tile": "Respondieron",
+            "tileSub": "{{amount}} en el chat"
+        },
         "stepMessage": {
             "title": "Mensaje",
             "empty": "Este paso todavía no tiene mensaje. Créalo aquí y vuelves al flujo al terminar.",

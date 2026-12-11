@@ -77,7 +77,8 @@ final class FlowController
                 'strategy' => $f->template_key !== null ? LibraryCatalog::strategy((string) $f->template_key) : null,
             ])->values(),
             'archived_count' => $archived,
-            'meta' => ['month' => $month['month'], 'currency' => (string) ($ws->currency ?: 'COP'), 'control_days' => FlowListResults::CONTROL_DAYS, 'min_group' => FlowListResults::MIN_GROUP],
+            'meta' => ['month' => $month['month'], 'currency' => (string) ($ws->currency ?: 'COP'), 'control_days' => FlowListResults::CONTROL_DAYS, 'min_group' => FlowListResults::MIN_GROUP,
+                'totals' => $month['totals'], 'window_days' => $month['window_days']],
         ]);
     }
 

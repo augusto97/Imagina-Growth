@@ -34,6 +34,20 @@ export function ResultsBar({ data, days, onDays, loading }: { data: FlowAnalytic
             <Tile label={t('flows.analytics.converted')} value={s ? formatNumber(s.converted, workspace.locale) : '—'} sub={s ? `${t('flows.analytics.rate')}: ${pct(s.conversion_rate)}` : undefined} />
             <Tile label={t('flows.analytics.goalRevenue')} value={s ? formatMoney(s.goal_revenue, workspace.currency, workspace.locale) : '—'} />
             <Tile label={t('flows.analytics.attributedRevenue')} value={s ? formatMoney(s.attributed_revenue, workspace.currency, workspace.locale) : '—'} />
+            {/* Quiénes respondieron en su chat y lo que se vendió después ahí (M6). */}
+            <Tooltip content={t('flows.money.repliedHelp', { days: s?.window_days ?? 5 })}>
+                <div>
+                    <Tile
+                        label={t('flows.money.tile')}
+                        value={s ? formatNumber(s.replied ?? 0, workspace.locale) : '—'}
+                        sub={
+                            s?.chat_sales && s.chat_sales.orders > 0
+                                ? `${t('flows.money.chatSales', { count: s.chat_sales.orders, n: formatNumber(s.chat_sales.orders, workspace.locale) })} · ${formatMoney(s.chat_sales.revenue, workspace.currency, workspace.locale)}`
+                                : undefined
+                        }
+                    />
+                </div>
+            </Tooltip>
             <Tooltip content={data ? <CostNote meta={data.cost_meta} locale={workspace.locale} className="igr:text-xs" /> : t('analytics.cost.costHelp')}>
                 <div>
                     <Tile

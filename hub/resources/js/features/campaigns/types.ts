@@ -1,4 +1,5 @@
 import type { CostFields, CostMeta } from '@/features/analytics/cost';
+import type { CampaignMoney, MonthMoney, ReplySalesResult } from './money';
 /* Formas JSON de la API de campañas (hub/routes/api/campaigns.php, modulos.md M10). */
 
 export type CampaignChannel = 'email' | 'whatsapp' | 'sms';
@@ -96,6 +97,14 @@ export interface CampaignSummary {
     /** Solo en la lista y para las que ya empezaron. */
     recipients?: number | null;
     sent?: number | null;
+    /** Solo en la lista y para las que ya empezaron: ventas, respuestas y ventas en el chat (M6). */
+    money?: CampaignMoney | null;
+}
+
+/** GET campaigns: la lista y, arriba, el total del mes (M6). */
+export interface CampaignList {
+    data: CampaignSummary[];
+    meta?: { currency: string; month: MonthMoney; window_days: number };
 }
 
 export interface CampaignDetail extends CampaignSummary {
@@ -172,6 +181,8 @@ export interface CampaignReport {
         click_rate: number | null;
     };
     revenue: { orders: number; total: number };
+    /** Quiénes respondieron en su chat y lo que se vendió después ahí (M6). */
+    replies?: ReplySalesResult & { window_days: number };
     /** Costo estimado de los mensajes de la campaña y su retorno (F11). */
     cost: CostFields & { meta: CostMeta };
     variants: Record<string, VariantScore>;

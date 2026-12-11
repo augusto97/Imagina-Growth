@@ -10,16 +10,19 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StatCard, StatGrid } from '@/components/ui/stat-card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCommercialCalendar } from '@/features/calendar/api';
 import { MomentCard } from '@/features/calendar/MomentCard';
 import { errorMessage } from '@/features/contacts/errors';
 import { CreateWithAiButton } from '@/features/copilot/CopilotDialog';
+import { businessKind } from '@/features/flows/business';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { formatDateTime, formatNumber } from '@/lib/format';
+import { formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { useCampaignActions, useCampaignOptions, useCampaigns, useCreateCampaign } from './api';
 import { ChannelLabel, StatusBadge } from './labels';
-import type { CampaignChannel, CampaignSummary } from './types';
+import { hasMoney, repliesLine } from './money';
+import type { CampaignChannel, CampaignList, CampaignSummary } from './types';
 
 /** El canal con el que empieza una campaña nueva: el primero conectado (WhatsApp, correo, SMS) o el correo. */
 export function defaultChannel(active: readonly CampaignChannel[] | undefined): CampaignChannel {
@@ -110,6 +113,8 @@ function CampaignList({ onCreate }: { onCreate: (() => void) | undefined }) {
     const { workspace } = useWorkspace();
     const campaigns = useCampaigns(workspace.id);
     const base = `/w/${workspace.id}/campanas`;
+    // Sin tienda no se habla de ventas ni pedidos (hub/CLAUDE.md §14): solo de respuestas.
+    const store = businessKind(workspace) !== 'services';
 
     return (
         <section aria-labelledby="campaign-list" className="igr:space-y-3">
@@ -120,7 +125,7 @@ function CampaignList({ onCreate }: { onCreate: (() => void) | undefined }) {
                 <ErrorState error={campaigns.error} onRetry={() => void campaigns.refetch()} />
             ) : campaigns.isPending ? (
                 <Skeleton className="igr:h-48 igr:rounded-xl" />
-            ) : campaigns.data.length === 0 ? (
+            ) : campaigns.data.data.length === 0 ? (
                 <EmptyState
                     illustration="messages"
                     title={t('campaigns.empty.title')}
@@ -136,6 +141,8 @@ function CampaignList({ onCreate }: { onCreate: (() => void) | undefined }) {
                     steps={[t('campaigns.empty.step1'), t('campaigns.empty.step2'), t('campaigns.empty.step3')]}
                 />
             ) : (
+                <>
+                {campaigns.data.meta ? <MonthSummary meta={campaigns.data.meta} store={store} /> : null}
                 <Card className="igr:overflow-hidden">
                     <Table>
                         <THead>
@@ -144,24 +151,83 @@ function CampaignList({ onCreate }: { onCreate: (() => void) | undefined }) {
                                 <TH>{t('campaigns.list.status')}</TH>
                                 <TH className="igr:hidden igr:md:table-cell">{t('campaigns.list.when')}</TH>
                                 <TH className="igr:text-right">{t('campaigns.list.recipients')}</TH>
+                                <TH>{t('campaigns.money.column')}</TH>
                                 <TH className="igr:w-10">
                                     <span className="igr:sr-only">{t('campaigns.list.actions')}</span>
                                 </TH>
                             </TR>
                         </THead>
                         <TBody>
-                            {campaigns.data.map((c) => (
-                                <CampaignRow key={c.id} campaign={c} base={base} />
+                            {campaigns.data.data.map((c) => (
+                                <CampaignRow key={c.id} campaign={c} base={base} currency={campaigns.data.meta?.currency ?? workspace.currency} store={store} />
                             ))}
                         </TBody>
                     </Table>
                 </Card>
+                </>
             )}
         </section>
     );
 }
 
-function CampaignRow({ campaign: c, base }: { campaign: CampaignSummary; base: string }) {
+/**
+ * El total del mes arriba de la lista (M6): lo que vendieron las campañas (el mismo número de Resultados) y quiénes
+ * respondieron en su chat, con lo que se vendió después ahí.
+ */
+export function MonthSummary({ meta, store }: { meta: NonNullable<CampaignList['meta']>; store: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const m = meta.month;
+    const replies = repliesLine(t, 'campaigns.money', m, workspace.locale);
+    return (
+        <StatGrid className="igr:lg:grid-cols-2">
+            {store ? (
+                <StatCard
+                    label={t('campaigns.money.sold')}
+                    value={formatMoney(m.revenue, meta.currency, workspace.locale)}
+                    help={t('campaigns.money.soldHelp')}
+                    hint={t('campaigns.money.soldHint', { count: m.orders, n: formatNumber(m.orders, workspace.locale) })}
+                />
+            ) : null}
+            <StatCard
+                label={t('campaigns.money.repliedTitle')}
+                value={formatNumber(m.replied, workspace.locale)}
+                help={t('campaigns.money.repliedHelp', { days: meta.window_days })}
+                hint={
+                    replies === null
+                        ? t('campaigns.money.noReplies')
+                        : store && m.chat_sales.orders > 0
+                          ? `${replies} · ${t('campaigns.money.chatAmount', { amount: formatMoney(m.chat_sales.revenue, meta.currency, workspace.locale) })}`
+                          : replies
+                }
+            />
+        </StatGrid>
+    );
+}
+
+/** Lo que logró una campaña (M6): cuánto vendió y «respondieron 84 → 12 ventas en el chat». */
+export function MoneyCell({ campaign: c, currency, store }: { campaign: CampaignSummary; currency: string; store: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const m = c.money;
+    if (!m) {
+        return <span className="igr:text-muted-foreground">—</span>;
+    }
+    if (!hasMoney(m)) {
+        return <span className="igr:text-muted-foreground">{t('campaigns.money.nothingYet')}</span>;
+    }
+    const replies = repliesLine(t, 'campaigns.money', store ? m : { ...m, chat_sales: { revenue: '0', orders: 0 } }, workspace.locale);
+    return (
+        <div className="igr:min-w-40">
+            {store && Number(m.revenue) > 0 ? (
+                <p className="igr:font-medium igr:tabular-nums">{t('campaigns.money.revenue', { amount: formatMoney(m.revenue, currency, workspace.locale) })}</p>
+            ) : null}
+            {replies !== null ? <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{replies}</p> : null}
+        </div>
+    );
+}
+
+function CampaignRow({ campaign: c, base, currency, store }: { campaign: CampaignSummary; base: string; currency: string; store: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
@@ -197,6 +263,9 @@ function CampaignRow({ campaign: c, base }: { campaign: CampaignSummary; base: s
                 ) : (
                     '—'
                 )}
+            </TD>
+            <TD>
+                <MoneyCell campaign={c} currency={currency} store={store} />
             </TD>
             <TD>
                 {canManage ? (

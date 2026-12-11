@@ -1,4 +1,4 @@
-import { CircleCheck, CircleMinus, Copy, Pause, Pencil, Play, Trophy, Wallet, XCircle } from 'lucide-react';
+import { CircleCheck, CircleMinus, Copy, MessageCircleReply, Pause, Pencil, Play, Trophy, Wallet, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -17,6 +17,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { useCampaignActions, useCampaignReport } from './api';
 import { ChannelLabel, StatusBadge } from './labels';
+import { repliesLine } from './money';
 import type { CampaignDetail, CampaignReport } from './types';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 
@@ -216,6 +217,7 @@ function Overview({ campaign, report }: { campaign: CampaignDetail; report: Camp
                 {report.uplift && report.uplift.incremental_revenue > 0 ? (
                     <p className="igr:text-support igr:text-foreground">{t('campaigns.report.incremental', { amount: formatMoney(report.uplift.incremental_revenue, report.currency, locale) })}</p>
                 ) : null}
+                <RepliesNote report={report} />
             </HeroCard>
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:lg:grid-cols-4">
                 <Stat
@@ -440,5 +442,25 @@ function RecipientsBreakdown({ report }: { report: CampaignReport }) {
                 </ul>
             </CardContent>
         </Card>
+    );
+}
+
+/** «Te respondieron: respondieron 84 → 12 ventas en el chat» con lo vendido ahí (M6). Sin respuestas, nada. */
+function RepliesNote({ report }: { report: CampaignReport }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const r = report.replies;
+    const line = repliesLine(t, 'campaigns.money', r, workspace.locale);
+    if (!r || line === null) {
+        return null;
+    }
+    return (
+        <p className="igr:inline-flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-support igr:text-foreground" title={t('campaigns.money.repliedHelp', { days: r.window_days })}>
+            <MessageCircleReply className="igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
+            <span className="igr:tabular-nums">{line}</span>
+            {r.chat_sales.orders > 0 ? (
+                <span className="igr:text-muted-foreground igr:tabular-nums">· {t('campaigns.money.chatAmount', { amount: formatMoney(r.chat_sales.revenue, report.currency, workspace.locale) })}</span>
+            ) : null}
+        </p>
     );
 }
