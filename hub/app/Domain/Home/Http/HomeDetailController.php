@@ -6,6 +6,7 @@ namespace App\Domain\Home\Http;
 
 use App\Domain\Home\Actions\DismissTodayItem;
 use App\Domain\Home\Queries\HomeDetail;
+use App\Domain\Strategies\StrategyRegistry;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -33,6 +34,8 @@ final class HomeDetailController
             // Resultados (0.33.0, R6): las fechas del tablero, con el día final incluido.
             'from' => ['required_if:period,range', 'nullable', 'date_format:Y-m-d'],
             'to' => ['required_if:period,range', 'nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
+            // «Ver los pedidos» de una estrategia (0.34.0, A7).
+            'strategy' => ['required_if:metric,strategy_sales', 'nullable', Rule::in(array_map(fn ($d) => $d->key, StrategyRegistry::all()))],
         ]);
         if (in_array($data['metric'], HomeDetail::CHAT_METRICS, true)) {
             Gate::authorize('ws.useInbox');
@@ -42,7 +45,8 @@ final class HomeDetailController
 
         $range = ($data['period'] ?? null) === 'range' ? ['from' => (string) $data['from'], 'to' => (string) $data['to']] : null;
 
-        return response()->json($detail->handle($current->get(), $user, (string) $data['metric'], (string) ($data['period'] ?? 'month'), Gate::allows('ws.viewAllContacts'), $range));
+        return response()->json($detail->handle($current->get(), $user, (string) $data['metric'], (string) ($data['period'] ?? 'month'), Gate::allows('ws.viewAllContacts'), $range,
+            $data['metric'] === 'strategy_sales' ? (string) $data['strategy'] : null));
     }
 
     public function dismiss(Request $request, CurrentWorkspace $current, DismissTodayItem $dismiss): JsonResponse

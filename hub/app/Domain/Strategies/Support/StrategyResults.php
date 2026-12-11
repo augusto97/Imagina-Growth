@@ -56,6 +56,47 @@ final class StrategyResults
     }
 
     /**
+     * Las ventas que forman el dinero de una estrategia en el periodo (0.34.0, revisión de módulos A7: «Ver los pedidos»
+     * de «Tus estrategias»): las mismas de MoneyGenerated con la misma regla de dueño que `compute`, así la lista suma
+     * lo mismo que la cifra. De la más reciente a la más vieja, hasta `limit`, con el total real.
+     *
+     * @return array{rows: list<array{kind: string, id: string, number: string|null, amount: string, at: string|null, by: string, contact_id: string|null, message: string|null, module: string|null, source: string|null}>, total: int}
+     */
+    public function salesOf(Workspace $workspace, string $strategy, CarbonImmutable $from, CarbonImmutable $to, bool $afterHoursOwnsAgent = false, int $limit = 100): array
+    {
+        $owner = $this->owner($workspace, $afterHoursOwnsAgent);
+        $rows = array_values(array_filter(
+            $this->money->listSales($workspace, $from, $to, 'generated', PHP_INT_MAX)['rows'],
+            fn (array $row) => $owner($row['module'], $row['source']) === $strategy,
+        ));
+
+        return ['rows' => array_slice($rows, 0, max(1, $limit)), 'total' => count($rows)];
+    }
+
+    /**
+     * La estrategia dueña de una venta según su módulo y su fuente: el flujo por su plantilla, el widget por su tipo y
+     * los demás módulos por MODULE_OWNERS (null si no es de ninguna).
+     *
+     * @return \Closure(string|null, string|null): (string|null)
+     */
+    private function owner(Workspace $workspace, bool $afterHoursOwnsAgent): \Closure
+    {
+        $owners = self::MODULE_OWNERS;
+        if ($afterHoursOwnsAgent) {
+            $owners['ai_agent'] = 'after_hours';
+        }
+        $flowKeys = DB::table('flows')->where('workspace_id', $workspace->id)->whereNotNull('template_key')->pluck('template_key', 'id')->map(fn ($k) => (string) $k)->all();
+        $widgetKinds = DB::table('onsite_widgets')->where('workspace_id', $workspace->id)->pluck('kind', 'id')->map(fn ($k) => (string) $k)->all();
+
+        return fn (?string $module, ?string $source): ?string => match ($module) {
+            null => null,
+            'flows' => $source !== null && isset($flowKeys[$source]) ? StrategyRegistry::forFlow($flowKeys[$source]) : null,
+            'widgets' => $source !== null && isset($widgetKinds[$source]) ? StrategyRegistry::forWidget($widgetKinds[$source]) : null,
+            default => $owners[$module] ?? null,
+        };
+    }
+
+    /**
      * @return array{month: array{from: string, to: string}, strategies: array<string, array{revenue: string, orders: int, conversions: array{kind: string, count: int}|null, messages: int|null}>,
      *     breakdown: list<array{strategy: string|null, bucket: string, revenue: string, orders: int}>}
      */

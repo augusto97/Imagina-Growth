@@ -105,6 +105,8 @@ export function DetailSheet({
     metric,
     period,
     range,
+    strategy,
+    title,
     can,
     onClose,
 }: {
@@ -113,12 +115,15 @@ export function DetailSheet({
     metric: DetailMetric | null;
     period: DetailPeriod;
     range?: DetailRange | null;
+    /** Con `strategy_sales` (0.34.0, A7): la estrategia y el título con su nombre. */
+    strategy?: string | null;
+    title?: string;
     can: HomeCan;
     onClose: () => void;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const detail = useHomeDetail(ws, metric, period, range);
+    const detail = useHomeDetail(ws, metric, period, range, strategy);
     const when =
         period === 'range' && range
             ? t('home.detail.period.range', { from: formatDate(range.from, workspace.locale), to: formatDate(range.to, workspace.locale) })
@@ -133,7 +138,7 @@ export function DetailSheet({
         <Sheet open={metric !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
             <SheetContent side="right" className="igr:w-full igr:sm:max-w-md">
                 <SheetHeader>
-                    <SheetTitle>{metric ? t(`home.detail.title.${metric}`) : ''}</SheetTitle>
+                    <SheetTitle>{title ?? (metric ? t(`home.detail.title.${metric}`) : '')}</SheetTitle>
                     <SheetDescription>
                         {when}
                         {data ? ` · ${t('home.detail.count', { count: data.total, total: formatNumber(data.total, workspace.locale) })}` : null}

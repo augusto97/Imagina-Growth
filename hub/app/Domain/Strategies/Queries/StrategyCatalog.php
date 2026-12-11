@@ -18,6 +18,7 @@ use App\Domain\Strategies\Support\StrategyPotential;
 use App\Domain\Strategies\Support\StrategyResults;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\NavTools;
+use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
 
 /**
@@ -100,10 +101,19 @@ final class StrategyCatalog
         $ctx = StrategyContext::for($workspace);
         $potentials = $this->potential->forWorkspace($workspace);
         $results = $this->results($ctx);
+        // «Tus estrategias» arriba con su cambio frente al mismo tramo del mes anterior (0.34.0, revisión de módulos A7).
+        $previous = $this->previousResults($ctx);
         $recommended = $this->recommended($ctx, 3, false, $vertical);
         $items = [];
+        $before = '0.00';
         foreach (StrategyRegistry::all() as $definition) {
-            $items[] = $this->present($definition, $ctx, $potentials, $results['strategies'], in_array($definition->key, $recommended, true), $vertical);
+            $item = $this->present($definition, $ctx, $potentials, $results['strategies'], in_array($definition->key, $recommended, true), $vertical);
+            if ($item['result'] !== null) {
+                $prev = (string) ($previous['strategies'][$definition->key]['revenue'] ?? '0.00');
+                $before = Decimal::add($before, $prev);
+                $item += ['previous_revenue' => $prev, 'change_pct' => self::changePct((string) $item['result']['revenue'], $prev)];
+            }
+            $items[] = $item;
         }
 
         return [
@@ -111,6 +121,8 @@ final class StrategyCatalog
             'vertical' => $vertical ?? $ctx->vertical(),
             'currency' => (string) ($workspace->currency ?: 'COP'),
             'month' => $results['month'],
+            // El mismo tramo del mes anterior y lo que generaron ahí las estrategias que hoy tienen resultado.
+            'previous' => ['from' => $previous['month']['from'], 'to' => $previous['month']['to'], 'revenue' => $before],
             'goals' => array_map(fn (string $g) => ['key' => $g, 'name' => __('strategies.goals.'.$g.'.name'), 'description' => __('strategies.goals.'.$g.'.description')], StrategyRegistry::GOALS),
             'recommended' => $recommended,
             'for_you' => $this->recommended($ctx, self::FOR_YOU, false, $vertical),
@@ -265,6 +277,27 @@ final class StrategyCatalog
         [$from, $to] = MoneyGenerated::sameStretchLastMonth($ctx->workspace);
 
         return $this->results->forPeriod($ctx->workspace, $from, $to, $afterHours);
+    }
+
+    /**
+     * Las ventas que forman el dinero del mes de una estrategia (0.34.0, A7: «Ver los pedidos»), con la misma regla de
+     * dueño que su cifra (también quién es dueño de lo que vende la IA fuera de horario).
+     *
+     * @return array{rows: list<array<string, mixed>>, total: int}
+     */
+    public function salesOf(StrategyContext $ctx, string $key, CarbonImmutable $from, CarbonImmutable $to, int $limit): array
+    {
+        $afterHours = $this->evaluate(StrategyRegistry::find('after_hours') ?? throw new \LogicException('after_hours'), $ctx)['state']->isOn();
+
+        return $this->results->salesOf($ctx->workspace, $key, $from, $to, $afterHours, $limit);
+    }
+
+    /** El cambio en porcentaje con un decimal, o null si antes fue 0 (sin flecha: no hay contra qué comparar). */
+    public static function changePct(string $now, string $before): ?float
+    {
+        $b = (float) $before;
+
+        return $b > 0 ? round(((float) $now - $b) / $b * 100, 1) : null;
     }
 
     /**

@@ -369,7 +369,8 @@
                 "campaign_sales": "Ventas de tus campañas",
                 "other_sales": "Lo demás que generó la plataforma",
                 "replied": "Chats con respuesta",
-                "linked": "Chats con enlace o carrito"
+                "linked": "Chats con enlace o carrito",
+                "strategy_sales": "Pedidos de una estrategia"
             },
             "period": {
                 "month": "Este mes",

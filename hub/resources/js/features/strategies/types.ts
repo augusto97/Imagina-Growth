@@ -164,6 +164,9 @@ export interface StrategySummary {
     manage_to: string | null;
     activated_at: string | null;
     paused_at: string | null;
+    /** En el catálogo, con resultado (0.34.0, A7): lo que generó en el mismo tramo del mes anterior y el cambio en % (null si antes fue 0). */
+    previous_revenue?: string;
+    change_pct?: number | null;
 }
 
 export type StrategyPreview =
@@ -261,6 +264,8 @@ export interface StrategyCatalog {
     for_you: StrategyKey[];
     currency: string;
     month: MonthRange;
+    /** El mismo tramo del mes anterior y lo que generaron ahí las estrategias con resultado (0.34.0, A7). */
+    previous?: MonthRange & { revenue: string };
     goals: StrategyGoalInfo[];
     recommended: StrategyKey[];
     data: StrategySummary[];

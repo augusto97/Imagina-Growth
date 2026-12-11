@@ -13,6 +13,8 @@ use App\Domain\Home\Support\NightShift;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Strategies\Queries\StrategyCatalog;
+use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -26,7 +28,8 @@ use Illuminate\Support\Facades\DB;
  * - Chats: `waiting` (esperan a una persona), `chats` (escribieron este mes), `attended` y `resolved_alone` (de la IA);
  *   `replied` y `linked`, los pasos del embudo de Resultados (con respuesta y con enlace o carrito, 0.33.0).
  * - Ventas: `conversation_sales`, `ai_sales`, `team_sales` y `lead_sales` (desde conversaciones) y `generated` (todo el
- *   dinero que generó la plataforma).
+ *   dinero que generó la plataforma). `strategy_sales` con `strategy` (0.34.0, A7): las que forman el dinero de una
+ *   estrategia («Ver los pedidos» de «Tus estrategias»), con la misma regla de dueño que su cifra.
  * - Periodo: `month` (el mes en curso), `today`, `away` («Mientras no estabas», desde la visita anterior), `night`
  *   («Mientras dormías», el último tramo fuera del horario del equipo, 0.33.0, R10) o `range` (0.33.0, R6: las fechas de
  *   Resultados, `from` y `to` en Y-m-d con el día final incluido). Con `range` los chats salen del embudo de Resultados
@@ -39,20 +42,20 @@ final class HomeDetail
     public const CHAT_METRICS = ['waiting', 'chats', 'attended', 'resolved_alone', 'replied', 'linked'];
 
     /** Desde la 0.29.0 (R2) también cada parte de «Tu dinero del mes»: automatizaciones, campañas y lo demás. */
-    public const SALES_METRICS = ['conversation_sales', 'ai_sales', 'team_sales', 'lead_sales', 'generated', 'flow_sales', 'campaign_sales', 'other_sales'];
+    public const SALES_METRICS = ['conversation_sales', 'ai_sales', 'team_sales', 'lead_sales', 'generated', 'flow_sales', 'campaign_sales', 'other_sales', 'strategy_sales'];
 
     public const PERIODS = ['month', 'today', 'away', 'night', 'range'];
 
     private const SALES_SCOPE = ['conversation_sales' => 'conversations', 'ai_sales' => 'ai', 'team_sales' => 'team', 'lead_sales' => 'leads', 'generated' => 'generated',
         'flow_sales' => 'flows', 'campaign_sales' => 'campaigns', 'other_sales' => 'other'];
 
-    public function __construct(private readonly MoneyGenerated $money, private readonly AgentPerformance $performance) {}
+    public function __construct(private readonly MoneyGenerated $money, private readonly AgentPerformance $performance, private readonly StrategyCatalog $strategies) {}
 
     /**
      * @param  array{from: string, to: string}|null  $range  con `range`: las fechas de Resultados (Y-m-d, la final incluida)
      * @return array<string, mixed>
      */
-    public function handle(Workspace $workspace, User $user, string $metric, string $period, bool $showNames, ?array $range = null): array
+    public function handle(Workspace $workspace, User $user, string $metric, string $period, bool $showNames, ?array $range = null, ?string $strategy = null): array
     {
         $tz = (string) ($workspace->timezone ?: 'America/Bogota');
         [$from, $to] = $period === 'range' && $range !== null ? self::range($tz, $range) : $this->period($workspace, $user, $period, $tz);
@@ -61,7 +64,9 @@ final class HomeDetail
         if (in_array($metric, self::CHAT_METRICS, true)) {
             return $base + ['kind' => 'conversations'] + $this->conversations($workspace, $metric, $from, $to, $period === 'range');
         }
-        $list = $this->money->listSales($workspace, $from, $to, self::SALES_SCOPE[$metric] ?? 'conversations', self::LIMIT);
+        $list = $metric === 'strategy_sales'
+            ? $this->strategies->salesOf(StrategyContext::for($workspace), (string) $strategy, $from, $to, self::LIMIT)
+            : $this->money->listSales($workspace, $from, $to, self::SALES_SCOPE[$metric] ?? 'conversations', self::LIMIT);
         $contactIds = array_values(array_unique(array_filter(array_map(fn (array $r) => $r['contact_id'], $list['rows']))));
         $names = $showNames ? HomeConversations::contactNames($contactIds) : [];
         $chats = $this->lastConversations($workspace->id, $contactIds);
@@ -80,7 +85,7 @@ final class HomeDetail
             ];
         }
 
-        return $base + ['kind' => 'sales', 'total' => $list['total'], 'rows' => $rows];
+        return $base + ['kind' => 'sales', 'total' => $list['total'], 'rows' => $rows] + ($metric === 'strategy_sales' ? ['strategy' => $strategy] : []);
     }
 
     /**

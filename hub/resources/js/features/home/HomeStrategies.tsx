@@ -19,7 +19,7 @@ import type { Home } from './types';
  */
 
 /** La flecha del cambio de una estrategia frente al mes anterior (sin flecha si el mes anterior fue 0). */
-function ChangeArrow({ pct }: { pct: number | null | undefined }) {
+export function ChangeArrow({ pct }: { pct: number | null | undefined }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     if (pct === null || pct === undefined || pct === 0) {
