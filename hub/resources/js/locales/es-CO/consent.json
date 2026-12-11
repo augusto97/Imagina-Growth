@@ -215,6 +215,111 @@
                     "action": "Conectar el correo"
                 }
             }
+        },
+        "policyGuide": {
+            "open": "Armar la política con una guía",
+            "title": "Arma tu política de privacidad",
+            "description": "Responde tres cosas y te damos un texto base con lo que hace la plataforma con los datos de tus clientes. Revísalo con tu abogado, publícalo en tu sitio y pega aquí el enlace.",
+            "lawyerTitle": "Borrador para revisar con un abogado",
+            "lawyer": "No es asesoría legal. El texto describe lo que hace la plataforma con los datos; tu abogado debe adaptarlo a tu negocio antes de publicarlo.",
+            "business": "Nombre o razón social del responsable",
+            "businessMissing": "Escribe el nombre de tu negocio o su razón social.",
+            "contact": "Correo o WhatsApp para temas de datos personales",
+            "contactHelp": "Ahí te escribirán tus clientes para pedir, corregir o borrar sus datos.",
+            "contactInvalid": "Escribe un correo o un número de teléfono.",
+            "purposesTitle": "¿Para qué usas los datos de tus clientes?",
+            "purposesHelp": "Marca solo lo que usas: el texto nombra esas finalidades y los proveedores que intervienen.",
+            "purpose": {
+                "whatsapp": "Ofertas y novedades por WhatsApp",
+                "email": "Ofertas y novedades por correo",
+                "sms": "Ofertas y novedades por SMS",
+                "analytics": "Medir el uso del sitio y de los mensajes",
+                "ads": "Anuncios en Meta, Google o TikTok",
+                "ai": "Atender con un asistente de IA"
+            },
+            "preview": "Así queda",
+            "copy": "Copiar el texto",
+            "copied": "Texto copiado. Revísalo con tu abogado antes de publicarlo.",
+            "fillFirst": "Completa el nombre y el contacto para ver el texto.",
+            "docTitle": {
+                "CO": "Política de tratamiento de datos personales",
+                "MX": "Aviso de privacidad",
+                "other": "Política de privacidad"
+            },
+            "outside": {
+                "CO": "fuera de Colombia",
+                "MX": "fuera de México",
+                "VE": "fuera de Venezuela",
+                "other": "fuera del país"
+            },
+            "processor": {
+                "hetzner": "Hetzner: alojamiento y copias de seguridad (Unión Europea o Estados Unidos).",
+                "meta": "Meta Platforms: WhatsApp y, si autorizas anuncios, Facebook e Instagram (Estados Unidos).",
+                "amazon_ses": "Amazon Web Services: envío de correos (Estados Unidos).",
+                "twilio": "Twilio: envío de mensajes de texto (Estados Unidos).",
+                "anthropic": "Anthropic: el asistente de inteligencia artificial (Estados Unidos).",
+                "google": "Google: anuncios y medición (Estados Unidos).",
+                "tiktok": "TikTok: anuncios y medición."
+            },
+            "section": {
+                "responsible": {
+                    "title": "Quién es el responsable",
+                    "body": "{{business}} es responsable del tratamiento de tus datos personales. Para cualquier tema sobre tus datos, escríbenos a {{contact}}."
+                },
+                "data": {
+                    "title": "Qué datos tratamos",
+                    "base": "Los datos que nos das: tu nombre, tu correo y tu número de WhatsApp o celular.",
+                    "orders": "Tus compras, pedidos y citas, y las conversaciones que tienes con nosotros.",
+                    "browsing": "Lo que haces en nuestro sitio: las páginas que ves, lo que buscas y lo que agregas al carrito. No guardamos tu dirección IP completa.",
+                    "none": "No pedimos datos sensibles ni números de documento."
+                },
+                "purposes": {
+                    "title": "Para qué los usamos",
+                    "primary": "Atender tus compras, pedidos, citas y preguntas, y avisarte sobre ellos (por ejemplo, el estado de tu pedido o el recordatorio de una cita).",
+                    "whatsapp": "Enviarte ofertas y novedades por WhatsApp, solo si lo autorizas.",
+                    "email": "Enviarte ofertas y novedades por correo, solo si lo autorizas.",
+                    "sms": "Enviarte ofertas y novedades por mensaje de texto (SMS), solo si lo autorizas.",
+                    "analytics": "Medir cómo se usan nuestro sitio y nuestros mensajes, para mejorarlos y saber qué ventas generan.",
+                    "ads": "Mostrarte anuncios en Meta (Facebook e Instagram), Google o TikTok y medir sus resultados. Para eso les enviamos tu correo o tu teléfono cifrados de forma que no se pueden leer, solo si lo autorizas.",
+                    "ai": "Responder tus mensajes con un asistente de inteligencia artificial, que te pasa con una persona cuando hace falta. El asistente no toma decisiones con efectos legales sobre ti.",
+                    "secondaryMX": "Las finalidades de ofertas, medición y anuncios son secundarias: puedes negarte a ellas en cualquier momento sin que eso afecte tus compras."
+                },
+                "consent": {
+                    "title": "Tu autorización y cómo retirarla",
+                    "body": "Te pedimos autorización por separado para cada canal, con casillas sin marcar. Puedes retirarla cuando quieras: con el enlace de baja de cada correo, respondiendo «BAJA» por WhatsApp o escribiéndonos a {{contact}}. Dejamos constancia de cada autorización y de cada retiro.",
+                    "hoursCO": "Cumplimos la Ley 2300 de 2023: no enviamos mensajes comerciales los domingos ni los festivos, ni fuera de los horarios que permite la ley."
+                },
+                "processors": {
+                    "title": "Quién nos ayuda a tratar tus datos",
+                    "body": "Usamos la plataforma {{platform}}, operada por Imagina La Web S.A.S. (Colombia), como encargada del tratamiento: trata tus datos solo por nuestra cuenta y siguiendo nuestras instrucciones. Para prestar el servicio usa estos proveedores:"
+                },
+                "transfer": {
+                    "title": "Transferencia internacional",
+                    "body": "Algunos de estos proveedores guardan o procesan datos {{where}}, en países como Estados Unidos o los de la Unión Europea. Lo hacen bajo contratos que les exigen proteger tus datos con un nivel igual o mayor al que pide nuestra ley."
+                },
+                "rights": {
+                    "title": "Tus derechos",
+                    "CO": "Según la Ley 1581 de 2012 y el Decreto 1377 de 2013, puedes conocer, actualizar y rectificar tus datos; pedir prueba de tu autorización; saber cómo los usamos; revocar tu autorización o pedir que los borremos; consultarlos gratis y presentar quejas ante la Superintendencia de Industria y Comercio.",
+                    "MX": "Según la Ley Federal de Protección de Datos Personales en Posesión de los Particulares, puedes acceder a tus datos, rectificarlos, cancelarlos u oponerte a su uso (derechos ARCO), revocar tu consentimiento y limitar el uso de tus datos.",
+                    "VE": "Según el artículo 28 de la Constitución, puedes acceder a tus datos, saber para qué los usamos y pedir que los actualicemos, rectifiquemos o destruyamos si son erróneos o afectan tus derechos.",
+                    "other": "Puedes acceder a tus datos, corregirlos, pedir que los borremos y retirar tu autorización en cualquier momento."
+                },
+                "exercise": {
+                    "title": "Cómo ejercer tus derechos",
+                    "body": "Escríbenos a {{contact}} con tu nombre, el dato que nos diste (correo o teléfono) y lo que necesitas.",
+                    "CO": "Respondemos las consultas en máximo 10 días hábiles y los reclamos en máximo 15 días hábiles.",
+                    "MX": "Te respondemos en los plazos que fija la ley.",
+                    "other": "Te respondemos en máximo 15 días hábiles."
+                },
+                "retention": {
+                    "title": "Cuánto tiempo y cómo los cuidamos",
+                    "body": "Guardamos tus datos mientras tengamos una relación contigo o lo exija la ley, y los borramos cuando nos lo pides si no hay una obligación de conservarlos. Tus datos de contacto se guardan cifrados y solo los ve el equipo autorizado."
+                },
+                "validity": {
+                    "title": "Vigencia",
+                    "body": "Vigente desde el {{date}}. Si la cambiamos, lo publicaremos en esta misma página."
+                }
+            }
         }
     }
 }

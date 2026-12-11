@@ -291,7 +291,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 1. Términos y condiciones de Imagina Growth.
 2. Política de privacidad de Imagina Growth (para los usuarios del panel).
 3. **Contrato de transmisión y encargo del tratamiento** (Imagina ↔ cliente).
-4. **Generador de cláusulas** para la política de privacidad del cliente: finalidades de marketing por WhatsApp y correo, analítica, publicidad, encargado (Imagina Growth) y transferencia internacional.
+4. **Generador de cláusulas** para la política de privacidad del cliente: finalidades de marketing por WhatsApp y correo, analítica, publicidad, encargado (Imagina Growth) y transferencia internacional. **Primera versión en el producto (0.34.0, revisión de módulos M13):** Configuración → Consentimiento → «Armar la política con una guía» arma el texto base por país (Colombia, México, Venezuela u otro) con las finalidades y los subencargados de §1 según lo que el negocio usa, siempre marcado como borrador para revisar con un abogado (docs/modulos.md M20). **[validar con el abogado los textos de `consent.policyGuide.*`]**
 5. Textos por defecto de consentimiento (checkout, widgets, WhatsApp) en `es-CO` y `es-MX`.
 6. Aviso de riesgo de Zender.
 7. Política de uso aceptable (prohíbe spam, listas compradas, contenido ilegal).

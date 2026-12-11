@@ -23,6 +23,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { DataRequestsTable } from '@/features/privacy/DataRequestsTable';
 import { useDataRequests } from '@/features/privacy/api';
 import { ConsentReachSection } from './ConsentReachSection';
+import { PrivacyPolicyGuide } from './PrivacyPolicyGuide';
 import { SendingRulesTab } from './SendingRulesTab';
 import {
     type ConsentMode,
@@ -480,6 +481,10 @@ function PolicyCard({ current, canManage }: { current: string | null; canManage:
                 <FieldError message={update.isError ? errorMessage(update.error, t) : undefined} />
                 {!current && <p className="igr:text-xs igr:text-warning">{t('consent.policy.missing')}</p>}
                 <p className="igr:text-xs igr:text-muted-foreground">{t('consent.policy.help')}</p>
+                {/* Sin política publicada, una guía arma el texto base (0.34.0, M13). */}
+                <div className="igr:pt-1">
+                    <PrivacyPolicyGuide emphasize={!current} />
+                </div>
             </CardContent>
             {canManage && (
                 <CardFooter className="igr:justify-end">
