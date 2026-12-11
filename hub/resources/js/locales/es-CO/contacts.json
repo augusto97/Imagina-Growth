@@ -1,6 +1,6 @@
 {
     "contacts": {
-        "emptyDescription": "Aparecen cuando conectas tu tienda y llegan los clientes y los pedidos. También puedes importar una lista en CSV.",
+        "emptyDescription": "Aparecen cuando conectas tu tienda y llegan los clientes y los pedidos. También puedes importar una lista en CSV o Excel, o los contactos de tu celular.",
         "noResults": "Nadie coincide con lo que buscas",
         "noResultsHelp": "Prueba con el correo completo, el teléfono o el comienzo del nombre, o quita algún filtro.",
         "columns": {
@@ -481,7 +481,7 @@
             "grant": "Registrar consentimiento",
             "sources": {
                 "checkout": "Casilla del checkout",
-                "import": "Importación CSV",
+                "import": "Importación de una lista",
                 "admin": "Registrado por el equipo",
                 "popup": "Popup",
                 "whatsapp": "Conversación de WhatsApp",
@@ -508,9 +508,9 @@
             "grantedToast": "Consentimiento de {{channel}} registrado"
         },
         "import": {
-            "button": "Importar CSV",
+            "button": "Importar contactos",
             "title": "Importar contactos",
-            "description": "Sube una lista en CSV, indica qué es cada columna y declara de dónde salió el consentimiento.",
+            "description": "Sube una lista en CSV o Excel, o los contactos de tu celular, indica qué es cada columna y declara de dónde salió el consentimiento.",
             "forbidden": "Tu rol no permite importar contactos",
             "forbiddenHelp": "Pide a un administrador o a alguien de marketing que lo haga.",
             "steps": "Pasos de la importación",
@@ -521,8 +521,9 @@
                 "confirm": "Confirmar"
             },
             "upload": {
-                "title": "Arrastra tu archivo CSV aquí",
-                "help": "Hasta 20 MB. La primera fila debe tener los nombres de las columnas. Aceptamos coma, punto y coma o tabulador.",
+                "title": "Arrastra tu archivo aquí",
+                "help": "CSV, Excel (.xlsx) o los contactos de tu celular (.vcf), hasta 20 MB. En CSV y Excel, la primera fila debe tener los nombres de las columnas; del Excel se lee la primera hoja.",
+                "fromPhoneHelp": "¿Contactos del celular? En Android: Contactos → Exportar. En el iPhone: Contactos → Listas → mantén presionado «Todos los contactos» → Exportar.",
                 "choose": "Elegir archivo",
                 "tip1": "Necesitas al menos una columna de correo o de teléfono.",
                 "tip2": "Los teléfonos sin indicativo se completan con el del país del espacio de trabajo.",
@@ -539,7 +540,10 @@
                 "needsIdentifier": "Asigna al menos la columna de correo o la de teléfono.",
                 "duplicate": "«{{field}}» está en varias columnas: {{headers}}. Deja solo una.",
                 "invalidCustom": "El atributo de la columna «{{header}}» necesita un nombre (minúsculas, números y _).",
-                "phoneHelp": "Los teléfonos se normalizan al formato internacional; si no traen indicativo, se asume {{country}}."
+                "phoneHelp": "Los teléfonos se normalizan al formato internacional; si no traen indicativo, se asume {{country}}.",
+                "dropped_one": "{{count}} contacto del archivo no tiene teléfono ni correo: no se importa.",
+                "dropped_other": "{{count}} contactos del archivo no tienen teléfono ni correo: no se importan.",
+                "truncated": "El archivo tiene más filas de las que se importan de una vez: entran las primeras 100.000. Pon el resto en otro archivo."
             },
             "fields": {
                 "ignore": "No importar",
@@ -588,7 +592,8 @@
                     "messaging_optin": "Aceptó por WhatsApp o SMS"
                 },
                 "perRow": "Tu archivo trae columnas de consentimiento: solo las filas con «sí» quedan con consentimiento en ese canal. La declaración de abajo dice de dónde salió y cómo se obtuvo.",
-                "needsDeclaration": "Mapeaste columnas de consentimiento: declara de dónde salió la autorización o quítalas del mapeo."
+                "needsDeclaration": "Mapeaste columnas de consentimiento: declara de dónde salió la autorización o quítalas del mapeo.",
+                "fromPhone": "Los contactos de tu celular no traen una autorización para promociones. Si no la tienes por escrito o por un mensaje, elige «Sin consentimiento»: igual podrás atenderlos cuando te escriban."
             },
             "confirm": {
                 "title": "Revisa y empieza",

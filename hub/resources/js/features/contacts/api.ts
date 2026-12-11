@@ -566,7 +566,7 @@ export function useRecordConsent(ws: string, id: string) {
     });
 }
 
-/* Importación CSV ------------------------------------------------------- */
+/* Importación (CSV, Excel o .vcf) ----------------------------------------- */
 
 export type ImportField =
     | 'email'
@@ -590,6 +590,12 @@ export interface ImportPreview {
     rows: string[][];
     suggested: Record<string, ImportField>;
     fields: ImportField[];
+    /** 0.33.0 (K15): el tipo de archivo; el hub convierte el Excel y el .vcf a CSV. */
+    kind?: 'csv' | 'xlsx' | 'vcf';
+    /** Contactos del .vcf sin teléfono ni correo, que no se importan. */
+    dropped?: number;
+    /** El archivo pasó del tope de filas: se importan las primeras. */
+    truncated?: boolean;
 }
 
 /** Cómo se obtuvo la autorización (ConsentDeclaration::LEGAL_BASES del hub, cumplimiento.md §3.1). */

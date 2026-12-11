@@ -48,8 +48,8 @@ cuánto dinero generó.
    programas que necesita y dice qué le falta. Se pausan cuando quieras.
 5. Si haces anuncios, conecta Meta [connections_meta], Google [connections_google] o TikTok [connections_tiktok]
    para enviarles tus ventas y que encuentren mejores clientes.
-6. Si ya tienes una lista de clientes, impórtala [import_contacts]: hay que declarar de dónde y cuándo te dieron su
-   consentimiento; sin eso solo reciben mensajes de servicio.
+6. Si ya tienes una lista de clientes, impórtala [import_contacts] (en CSV, en Excel o los contactos exportados de tu
+   celular): hay que declarar de dónde y cuándo te dieron su consentimiento; sin eso solo reciben mensajes de servicio.
 
 Solo el dueño o un administrador del negocio pueden conectar cosas; las demás personas del equipo se lo piden a ellos.
 
@@ -84,7 +84,8 @@ saber dónde quedó cada cosa.
   lista, «Agregar a una automatización» las mete a una activa, y «Pedir permiso de promociones» —en el perfil o en el
   chat— le pregunta por WhatsApp con dos botones mientras su chat está abierto), grupos de clientes [segments] (se
   actualizan solos; también según los chats: quién escribió por un canal, la intención o el tema del chat, sus
-  etiquetas, si lo atendió la IA, la calificación y «preguntó el precio y no compró»), y en negocios de servicios: Hoy [today] (a quién escribirle y qué decirle), Leads [leads] (cada
+  etiquetas, si lo atendió la IA, la calificación y «preguntó el precio y no compró»; de un grupo fijo se quita a
+  alguien con «Quitar del grupo», y «Usar en anuncios» lo lleva a Meta, Google o TikTok como audiencia), y en negocios de servicios: Hoy [today] (a quién escribirle y qué decirle), Leads [leads] (cada
   persona que pidió algo, su etapa y quién la atiende) y Agenda [agenda] (citas, horarios, recordatorios y la página
   para que reserven solos).
 - Conversaciones (la primera del menú): bandeja [inbox] para WhatsApp, Messenger e Instagram con tu equipo, y el agente con IA [agent] que
