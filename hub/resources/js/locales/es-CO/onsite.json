@@ -488,22 +488,12 @@
             "state": "Momento de la vista previa",
             "device": "Dispositivo de la vista previa",
             "states": {
-                "form": "Formulario",
-                "step2": "Segundo paso",
-                "success": "Éxito",
-                "quiz": "Preguntas",
                 "chat_home": "Inicio",
                 "chat_conversation": "Conversación",
                 "chat_person": "Con tu equipo",
                 "chat_rating": "Al terminar",
                 "chat_closed": "Solo la burbuja"
             },
-            "thanks": "¡Gracias!",
-            "product": "Producto {{n}}",
-            "question": "Pregunta {{n}} de {{total}}",
-            "nextIs": "Siguiente: {{text}}",
-            "note": "Aproximación: en tu tienda usa la tipografía del sitio. El código del cupón es de ejemplo.",
-            "noteServices": "Aproximación: en tu web usa la tipografía del sitio.",
             "noteChat": "En el inicio puedes escribir: te responde tu agente de verdad, con lo que sabe hoy (la prueba no queda en la bandeja). Los otros momentos son de ejemplo.",
             "chat": {
                 "title": "Chatea con nosotros",
@@ -569,7 +559,16 @@
                     }
                 }
             },
-            "noteChatNoTry": "Los mensajes son de ejemplo. En tu web responde tu agente y el chat usa la tipografía del sitio."
+            "noteChatNoTry": "Los mensajes son de ejemplo. En tu web responde tu agente y el chat usa la tipografía del sitio.",
+            "live": {
+                "note": "Así se ve en tu web: con el mismo archivo del plugin, sobre una ficha de producto de ejemplo, y lo puedes usar. Lo que escribas aquí no se guarda ni sale de la vista previa; el cupón y el producto son de ejemplo.",
+                "restart": "Volver a empezar",
+                "loading": "Preparando la vista previa…",
+                "invalid": "La vista previa muestra lo último que se podía guardar",
+                "failed": "No pudimos preparar la vista previa. Revisa tu conexión: la volvemos a pedir con tu próximo cambio.",
+                "missingTitle": "La vista previa no está disponible en este servidor",
+                "missing": "Faltan los archivos de los widgets en el servidor de la plataforma. Tu widget funciona igual en tu web; avísale a quien administra la plataforma para que actualice la instalación."
+            }
         },
         "stats": {
             "range": "Periodo",

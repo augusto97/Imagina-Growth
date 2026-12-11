@@ -104,6 +104,10 @@ rm -rf "$HUB/public/hot" "$HUB/public/storage"
 mkdir -p "$HUB/public/downloads"
 "$ROOT/connector/bin/build-zip.sh" "$WORK/plugin" >/dev/null
 cp "$WORK/plugin/imagina-growth-connector.zip" "$HUB/public/downloads/imagina-growth-connector.zip"
+# Los paquetes de widgets de ese mismo plugin, para la vista previa fiel del editor (W1, 0.30.0): el hub los sirve en
+# /onsite-preview/ (App\Domain\Onsite\Preview\WidgetBundles). Son los que compiló tracker/ en connector/assets.
+mkdir -p "$HUB/resources/widget-bundles"
+cp "$ROOT"/connector/assets/igr-widgets.js "$ROOT"/connector/assets/igr-w-*.js "$HUB/resources/widget-bundles/"
 # Servicio de predicciones: el código y el lockfile; el entorno lo crea uv en el servidor.
 cp -a "$SRC/ml/app" "$SRC/ml/pyproject.toml" "$SRC/ml/uv.lock" "$HUB/ml/"
 [ -f "$SRC/ml/README.md" ] && cp -a "$SRC/ml/README.md" "$HUB/ml/"

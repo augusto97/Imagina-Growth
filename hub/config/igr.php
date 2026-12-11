@@ -77,6 +77,10 @@ return [
         'detect_on_connect' => (bool) env('IGR_BRAND_DETECT_ON_CONNECT', true),
     ],
 
+    // Vista previa fiel de los widgets (W1, 0.30.0): los paquetes del navegador que pinta el editor. En el paquete de la
+    // versión van en resources/widget-bundles (infra/release/build.sh); en desarrollo se leen de connector/assets.
+    'widget_bundles' => env('IGR_WIDGET_BUNDLES'),
+
     'min_plugin_version' => '0.1.0',
 
     // Versión del plugin que trae este paquete del hub en public/downloads (infra/release/build.sh). Una prueba la

@@ -27,3 +27,4 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /storage/phpstan
+/resources/widget-bundles

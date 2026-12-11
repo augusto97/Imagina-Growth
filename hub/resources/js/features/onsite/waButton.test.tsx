@@ -7,7 +7,6 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import '@/lib/i18n';
 import { ContentEditor } from './editors/ContentEditor';
 import { WaOldPlugin } from './editors/WaButtonEditor';
-import { Preview } from './Preview';
 import type { OnsiteOptions, WaContent, WidgetDraft } from './types';
 import { BRAND_FALLBACK, shortHour, WA_GREEN, waColors, waGreetings, waHours, waOldSites, waProductSample } from './waButton';
 
@@ -135,15 +134,6 @@ describe('botón de WhatsApp: editor', () => {
         render(<Editor start={{ number: '', text: '' }} opts={options()} />);
         fireEvent.click(screen.getByLabelText(/En la ficha de un producto/));
         expect(screen.getByText(/Así llega: «Hola, me interesa Camisa de lino azul: https:\/\/tutienda\.com\/producto»/)).toBeTruthy();
-    });
-
-    it('la vista previa pinta la píldora con el color elegido y el saludo de ejemplo', () => {
-        const d = draft({ number: '573001112233', text: '', color: 'brand', greeting: true });
-        const v = d.variants[0];
-        if (!v) throw new Error('sin variante');
-        render(<Preview kind="wa_widget" design={v.design} content={v.content} channels={[]} coupon={{} as never} quiz={null} options={options()} device="desktop" state="form" />);
-        expect(screen.getByText('¿Te ayudamos? Escríbenos')).toBeTruthy();
-        expect(screen.getByText('Te respondemos mañana a las 8:00')).toBeTruthy();
     });
 
     it('avisa de los sitios que todavía muestran el botón de antes', () => {

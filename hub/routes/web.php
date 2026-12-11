@@ -15,4 +15,4 @@ Route::get('/oauth/{provider}/callback', OAuthCallbackController::class)->whereI
 // o los endpoints públicos de routes/public (c/ enlaces, u/ bajas, r/ reseñas, m/ archivos de la bandeja, creadores,
 // preferencias, webhooks, marca/ y el favicon y los manifiestos de la marca de la plataforma).
 Route::get('/{any?}', fn () => view('app'))
-    ->where('any', '^(?!api|auth|v1|p/|c/|u/|r/|m/|marca/|favicon\.ico$|inbox(?:-light|-dark)?\.webmanifest$|oauth/|creadores|preferencias|webhooks|internal|health|sanctum|horizon|up|build).*$');
+    ->where('any', '^(?!api|auth|v1|p/|c/|u/|r/|m/|marca/|onsite-preview/|favicon\.ico$|inbox(?:-light|-dark)?\.webmanifest$|oauth/|creadores|preferencias|webhooks|internal|health|sanctum|horizon|up|build).*$');
