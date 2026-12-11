@@ -17,6 +17,7 @@ export function ConfirmDialog({
     cancelLabel,
     tone = 'default',
     loading = false,
+    confirmDisabled = false,
     onConfirm,
     children,
 }: {
@@ -28,6 +29,8 @@ export function ConfirmDialog({
     cancelLabel?: ReactNode;
     tone?: 'default' | 'danger';
     loading?: boolean;
+    /** El botón de la acción espera algo del contenido (p. ej. escribir el nombre de lo que se cierra). */
+    confirmDisabled?: boolean;
     onConfirm: () => void;
     children?: ReactNode;
 }) {
@@ -44,7 +47,7 @@ export function ConfirmDialog({
                     <Button type="button" variant="ghost" autoFocus onClick={() => onOpenChange(false)}>
                         {cancelLabel ?? t('common.cancel')}
                     </Button>
-                    <Button type="button" variant={tone === 'danger' ? 'destructive' : 'default'} loading={loading} onClick={onConfirm}>
+                    <Button type="button" variant={tone === 'danger' ? 'destructive' : 'default'} loading={loading} disabled={confirmDisabled ? true : undefined} onClick={onConfirm}>
                         {confirmLabel}
                     </Button>
                 </DialogFooter>

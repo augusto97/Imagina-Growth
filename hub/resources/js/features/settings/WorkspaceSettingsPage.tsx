@@ -26,6 +26,7 @@ import { cn } from '@/lib/cn';
 import { applyServerErrors } from '@/lib/forms';
 import { toast } from '@/stores/toast';
 import { BrandKitCard } from './BrandKitCard';
+import { CloseBusinessCard } from './CloseBusiness';
 import { HoursEditor } from './HoursEditor';
 import { verticalsFor } from './logic';
 import { useHoursForm } from './useHoursForm';
@@ -55,6 +56,10 @@ export function WorkspaceSettingsPage() {
                 </div>
                 <div className="igr:2xl:col-span-2">
                     <BrandCard />
+                </div>
+                {/* 0.34.0 (A14): solo el dueño; al final, lejos de lo que se cambia a diario. */}
+                <div className="igr:2xl:col-span-2">
+                    <CloseBusinessCard />
                 </div>
             </div>
         </>

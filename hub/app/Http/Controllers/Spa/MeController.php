@@ -10,6 +10,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
 use App\Domain\Workspaces\Support\MenuNotice;
 use App\Domain\Workspaces\Support\NavTools;
+use App\Domain\Workspaces\Support\WorkspaceClosure;
 use App\Http\Controllers\Spa\Concerns\Presenters;
 use App\Http\Middleware\ResolveWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -35,12 +36,21 @@ final class MeController
         // «Fijar en el menú» (0.15.0): lo de la persona en todos sus espacios, en una consulta.
         $pins = NavTools::pins((string) $user->getKey(), array_values($all->map(fn (Workspace $ws) => (string) $ws->id)->all()));
         $workspaces = $all
-            ->map(function (Workspace $ws) use ($accountRoles, $computed, $billing, $pins): array {
+            ->map(function (Workspace $ws) use ($accountRoles, $computed, $billing, $pins): ?array {
                 $directRole = $ws->relationLoaded('pivot') ? $ws->getRelationValue('pivot')?->getAttribute('role') : null;
                 $role = ResolveWorkspace::roleFrom($directRole, $accountRoles->get((string) $ws->account_id)) ?? WorkspaceRole::Viewer;
+                // Un negocio cerrado (0.34.0, A14) solo lo ve su dueño y solo dentro de los 30 días para descargar o reabrirlo.
+                if (WorkspaceClosure::isClosed($ws) && (! $role->can('deleteWorkspace') || ! WorkspaceClosure::withinExport($ws))) {
+                    return null;
+                }
 
-                return Presenters::workspace($ws, $role, $computed[$ws->id] ?? null, $billing[(string) $ws->account_id] ?? null, $pins[$ws->id] ?? []);
+                return [
+                    ...Presenters::workspace($ws, $role, $computed[$ws->id] ?? null, $billing[(string) $ws->account_id] ?? null, $pins[$ws->id] ?? []),
+                    // 0.34.0 (A14): entra por la agencia sin ser del equipo del negocio (la franja «Estás como soporte en…»).
+                    'support' => ! is_string($directRole),
+                ];
             })
+            ->filter()
             ->sortBy('name')
             ->values();
 

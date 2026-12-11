@@ -6,6 +6,7 @@ namespace App\Domain\Workspaces\Models;
 
 use App\Domain\Sites\Models\Site;
 use App\Support\Ids\HasPrefixedUlid;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -27,6 +28,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $settings
  * @property array<string, mixed>|null $brand_kit
  * @property string $status
+ * @property CarbonImmutable|null $closed_at «Cerrar este negocio» (0.34.0, A14; `Support\WorkspaceClosure`)
+ * @property string|null $closed_by
+ * @property CarbonImmutable|null $purge_at cuándo se borra todo (60 días después de cerrarlo)
  */
 class Workspace extends Model
 {
@@ -41,7 +45,10 @@ class Workspace extends Model
 
     protected function casts(): array
     {
-        return ['settings' => 'array', 'brand_kit' => 'array', 'ch_id' => 'integer'];
+        return [
+            'settings' => 'array', 'brand_kit' => 'array', 'ch_id' => 'integer',
+            'closed_at' => 'immutable_datetime', 'purge_at' => 'immutable_datetime',
+        ];
     }
 
     /** @return BelongsTo<Account, $this> */

@@ -9,6 +9,7 @@ use App\Domain\Workspaces\Enums\AccountRole;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\WorkspaceClosure;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\WorkspaceLocale;
 use Closure;
@@ -19,7 +20,9 @@ use Symfony\Component\HttpFoundation\Response;
  * Toma el espacio de trabajo de /api/w/{workspace}/..., verifica la membresía
  * (directa o como miembro de la agencia dueña de la cuenta) y exige 2FA a
  * owner y admin (modulos.md M01, hub/CLAUDE.md §4). Quien entra por la agencia
- * sin ser miembro directo deja una sesión de soporte auditada (M22).
+ * sin ser miembro directo deja una sesión de soporte auditada (M22). Un negocio cerrado
+ * («Cerrar este negocio», 0.34.0, A14) solo le responde al dueño, dentro de los 30 días, lo de
+ * `WorkspaceClosure::ALLOWED`; a los demás, `workspace_closed`.
  */
 final class ResolveWorkspace
 {
@@ -44,6 +47,18 @@ final class ResolveWorkspace
                 'error' => 'two_factor_required',
                 'message' => __('Activa la verificación en dos pasos para administrar este espacio de trabajo.'),
             ], 403);
+        }
+
+        if (WorkspaceClosure::isClosed($workspace)) {
+            if (! WorkspaceClosure::withinExport($workspace)) {
+                return response()->json(['error' => 'not_found'], 404);
+            }
+            if (! $role->can('deleteWorkspace') || ! WorkspaceClosure::allows($request)) {
+                return response()->json([
+                    'error' => 'workspace_closed',
+                    'message' => __('Este negocio está cerrado. Solo su dueño puede descargar sus datos o volver a abrirlo.'),
+                ], 403);
+            }
         }
 
         $this->current->set($workspace, $role);

@@ -29,6 +29,14 @@ export type Ability =
     | 'viewAgency'
     | 'platformAdmin';
 
+/** Plazos de un negocio cerrado (0.34.0, A14; cumplimiento.md §10): 30 días para descargar o reabrir y borrado a los 60. */
+export interface WorkspaceClosure {
+    closed_at: string;
+    export_until: string;
+    purge_at: string | null;
+    can_reopen: boolean;
+}
+
 export interface Workspace {
     id: string;
     name: string;
@@ -45,6 +53,10 @@ export interface Workspace {
     privacy_policy_url: string | null;
     settings: Record<string, unknown>;
     status: string;
+    /** «Cerrar este negocio» (0.34.0, A14): solo en un negocio cerrado, que ve solo su dueño durante los 30 días para descargar. */
+    closure?: WorkspaceClosure | null;
+    /** Entra por la agencia sin ser del equipo del negocio (0.34.0, A14): la franja «Estás como soporte en …». */
+    support?: boolean;
     role: WorkspaceRole | null;
     abilities: Ability[];
     requires_two_factor: boolean;

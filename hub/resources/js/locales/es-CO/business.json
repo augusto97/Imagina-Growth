@@ -110,6 +110,19 @@
             "colorSaved": "Tu color quedó guardado",
             "uses": "Lo que ya guardaste en un popup, el chat o un correo no cambia: el kit se usa en lo nuevo.",
             "detect": "Volver a leer de mi web"
+        },
+        "close": {
+            "title": "Cerrar este negocio",
+            "description": "Si ya no vas a usar la plataforma con este negocio, ciérralo aquí. Solo lo puede hacer su dueño.",
+            "stops": "Todo lo automático se detiene: el agente, las automatizaciones, las campañas y lo que llega de tu web. Tu equipo deja de entrar.",
+            "export": "Durante 30 días puedes descargar tus contactos y el registro de actividad, o volver a abrirlo como estaba.",
+            "purge": "A los 60 días se borra todo y no se puede recuperar.",
+            "action": "Cerrar este negocio",
+            "confirmTitle": "¿Cerrar {{name}}?",
+            "confirmDescription": "Se detiene todo lo automático y tu equipo deja de entrar. Puedes volver a abrirlo durante 30 días; a los 60 se borra todo.",
+            "typeName": "Escribe «{{name}}» para confirmar",
+            "confirm": "Cerrar el negocio",
+            "done": "Cerraste el negocio"
         }
     }
 }

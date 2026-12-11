@@ -145,7 +145,19 @@
         "timezone": "Zona horaria",
         "locale": "Idioma de la interfaz",
         "industry": "Industria",
-        "industryNone": "Sin especificar"
+        "industryNone": "Sin especificar",
+        "closed": {
+            "title": "{{name}} está cerrado",
+            "when": "Lo cerraste el {{date}}.",
+            "until": "Hasta el {{date}} puedes descargar tus datos o volver a abrirlo como estaba.",
+            "exportOver": "Ya pasaron los 30 días para descargar tus datos o volver a abrirlo.",
+            "purge": "El {{date}} se borra todo y no se puede recuperar.",
+            "contacts": "Descargar los contactos",
+            "activity": "Descargar el registro de actividad",
+            "reopen": "Volver a abrir el negocio",
+            "reopened": "El negocio está abierto otra vez",
+            "others": "Ir a otro negocio"
+        }
     },
     "countries": {
         "CO": "Colombia",

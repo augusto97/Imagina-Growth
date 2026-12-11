@@ -245,7 +245,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Mensajes | 24 meses (después, archivo agregado: `message_archive_daily`, sin datos personales; `igr:retention:purge`, `IGR_RETENTION_MESSAGES_DAYS`) |
 | Pasos de flujos | 6 meses |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
-| Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60 |
+| Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60 («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
 
 - **Incidentes:** procedimiento documentado de notificación al cliente (Responsable) para que notifique a la autoridad en los plazos de ley **[validar los plazos]**.
 
