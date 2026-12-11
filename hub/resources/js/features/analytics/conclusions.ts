@@ -48,6 +48,41 @@ export function trendConclusion(
     return { key: `trendBest_${granularity}`, values: { metric, amount: format(best.value), date: fmt.bucket(best.date, granularity) } };
 }
 
+/**
+ * La mayor caída de la serie (0.33.0, R9), para decirla junto a la cifra: frente al mismo punto del periodo de
+ * comparación si lo hay («el 3 dic. vendiste $450.000 menos que el día 3 del periodo anterior») o, sin comparación,
+ * frente al punto anterior. Null si nada bajó.
+ */
+export function biggestDrop(
+    series: { date: string; value: number }[],
+    previous: (number | null)[] | null,
+    granularity: 'day' | 'week' | 'month',
+    format: (v: number) => string,
+    fmt: Formatters,
+): Conclusion | null {
+    const compared = previous !== null && previous.some((v) => v !== null);
+    let worst: { index: number; drop: number; before: number } | null = null;
+    for (let i = 0; i < series.length; i++) {
+        const value = series[i]?.value ?? 0;
+        const before = compared ? (previous[i] ?? null) : i > 0 ? (series[i - 1]?.value ?? null) : null;
+        const drop = before === null ? 0 : before - value;
+        if (before !== null && drop > 0 && (worst === null || drop > worst.drop)) {
+            worst = { index: i, drop, before };
+        }
+    }
+    const row = worst !== null ? series[worst.index] : undefined;
+    if (worst === null || row === undefined) {
+        return null;
+    }
+    const found = worst;
+    const values = { date: fmt.bucket(row.date, granularity), amount: format(found.drop), now: format(row.value), before: format(found.before) };
+    if (compared) {
+        return { key: `dropVsPrevious_${granularity}`, values };
+    }
+    const from = series[found.index - 1];
+    return { key: `dropVsBefore_${granularity}`, values: { ...values, from: from ? fmt.bucket(from.date, granularity) : '' } };
+}
+
 /** El paso del embudo donde más gente se queda (la tasa de paso más baja). */
 export function funnelDrop(steps: FunnelData['steps'], label: (step: string) => string, fmt: Formatters): Conclusion | null {
     let worst: { from: string; to: string; rate: number } | null = null;

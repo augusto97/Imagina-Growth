@@ -26,10 +26,11 @@ import { DataTable, type Column } from '../components/DataTable';
 import { FilterBar } from '../components/FilterBar';
 import { Section } from '../components/Section';
 import { StatTile, TileGrid } from '../components/StatTile';
-import { trendConclusion, type Conclusion } from '../conclusions';
+import { biggestDrop, trendConclusion, type Conclusion } from '../conclusions';
 import { makeFormatters, type Formatters } from '../format';
 import { useAnalyticsParams } from '../params';
 import { resultsAudience, visibleDashboards } from '../results';
+import { previousValues } from '../trend';
 import { useConclusion, useLabels } from '../dashboards/shared';
 import { ConversationsSummary } from './ConversationsSummary';
 import { leadSourceName, servicesDrop, servicesNarrative, storeNarrative } from './narrative';
@@ -228,9 +229,35 @@ function StoreSummary({ data, granularity, fmt, base, compare }: { data: Summary
     const maxStrategy = strategies[0]?.revenue ?? 0;
     const maxChannel = channels[0]?.revenue ?? 0;
     type Row = SummaryData['series'][number];
+    // El periodo de comparación punteado, los marcadores y la mayor caída junto a la cifra (0.33.0, R9).
+    const before = mode !== null ? (data.previous_series ?? null) : null;
+    const beforeRevenue = before ? previousValues(data.series.length, before, 'revenue') : null;
+    const position = new Map(data.series.map((r, i) => [r.date, i]));
+    const previousLabel = t(`analytics.chart.previous.${compare}`);
+    const drop = biggestDrop(
+        data.series.map((r) => ({ date: r.date, value: r.revenue })),
+        beforeRevenue,
+        granularity,
+        (v) => fmt.money(v),
+        fmt,
+    );
     const seriesColumns: Column<Row>[] = [
         { key: 'date', label: t('analytics.col.period'), render: (r) => fmt.bucket(r.date, granularity), value: (r) => r.date },
         { key: 'revenue', label: labels.metric('revenue'), align: 'right', render: (r) => fmt.money(r.revenue), value: (r) => r.revenue },
+        ...(beforeRevenue
+            ? [
+                  {
+                      key: 'previous',
+                      label: previousLabel,
+                      align: 'right' as const,
+                      render: (r: Row) => {
+                          const v = beforeRevenue[position.get(r.date) ?? -1];
+                          return v === null || v === undefined ? '—' : fmt.money(v);
+                      },
+                      value: (r: Row) => beforeRevenue[position.get(r.date) ?? -1] ?? '',
+                  },
+              ]
+            : []),
         { key: 'orders', label: labels.metric('orders'), align: 'right', render: (r) => fmt.number(r.orders), value: (r) => r.orders },
     ];
 
@@ -382,8 +409,22 @@ function StoreSummary({ data, granularity, fmt, base, compare }: { data: Summary
                     ),
                     t('analytics.summary.trend'),
                 )}
-                description={t('analytics.summary.trendHelp')}
-                chart={<TrendChart data={data.series} metric="revenue" label={labels.metric('revenue')} unit="money" granularity={granularity} fmt={fmt} height={220} />}
+                description={drop ? t(`analytics.conclusion.${drop.key}`, drop.values) : t('analytics.summary.trendHelp')}
+                help={drop ? t('analytics.summary.trendHelp') : undefined}
+                chart={
+                    <TrendChart
+                        data={data.series}
+                        metric="revenue"
+                        label={labels.metric('revenue')}
+                        unit="money"
+                        granularity={granularity}
+                        fmt={fmt}
+                        height={220}
+                        previous={before}
+                        previousLabel={previousLabel}
+                        markers={data.markers}
+                    />
+                }
                 table={<DataTable columns={seriesColumns} rows={data.series} rowKey={(r) => r.date} />}
             />
         </>

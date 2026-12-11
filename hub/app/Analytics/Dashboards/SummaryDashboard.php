@@ -22,6 +22,9 @@ use App\Domain\Workspaces\Models\Workspace;
  *
  * Desde la 0.29.0 (R1) va primero `conversations`, las ventas desde conversaciones del periodo con su embudo y la nota
  * promedio de los chats (`ConversationResults`, con `MoneyGenerated::fromConversations`).
+ *
+ * Desde la 0.33.0 (R9) la serie va con la del periodo de comparación (`previous_series`) y los días en que se prendió
+ * una estrategia o salió una campaña (`markers`), de `TrendContext`.
  */
 final class SummaryDashboard extends Dashboard
 {
@@ -52,6 +55,8 @@ final class SummaryDashboard extends Dashboard
             'conversations' => $this->conversations->handle($workspace, $period),
             'sales' => ['totals' => $kpis['totals'], 'compare' => $kpis['compare_totals']],
             'series' => $series['rows'],
+            'previous_series' => TrendContext::previous($this->runner, $workspace, $period, ['revenue', 'orders'], $none),
+            'markers' => TrendContext::markers($workspace, $period, $this->catalog),
             'generated' => [
                 'total' => $total,
                 'orders' => $now['orders'],

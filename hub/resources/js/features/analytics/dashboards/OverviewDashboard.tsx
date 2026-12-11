@@ -13,7 +13,8 @@ import { MoneyGeneratedCard } from '../components/MoneyGeneratedCard';
 import type { Column } from '../components/DataTable';
 import { Notice, Section } from '../components/Section';
 import { StatTile, TileGrid } from '../components/StatTile';
-import { trendConclusion } from '../conclusions';
+import { biggestDrop, trendConclusion } from '../conclusions';
+import { previousValues } from '../trend';
 import { compareModeOf, useConclusion, useExporter, useLabels } from './shared';
 import type { DashboardProps } from './shared';
 
@@ -57,9 +58,36 @@ export function OverviewDashboard({ response, data, fmt, base, catalog }: Dashbo
         t('analytics.overview.trendTitle'),
     );
 
+    // El periodo de comparación punteado, los marcadores y la mayor caída junto a la cifra (0.33.0, R9).
+    const before = mode !== null ? (data.previous_series ?? null) : null;
+    const beforeValues = before ? previousValues(data.series.length, before, metric.key) : null;
+    const position = new Map(data.series.map((r, i) => [r.date, i]));
+    const previousLabel = t(`analytics.chart.previous.${mode ?? 'previous'}`);
+    const drop = biggestDrop(
+        data.series.map((r) => ({ date: r.date, value: r[metric.key] })),
+        beforeValues,
+        response.period.granularity,
+        formatMetric,
+        fmt,
+    );
+
     const columns: Column<SeriesRow>[] = [
         { key: 'date', label: t('analytics.col.period'), render: (r) => fmt.bucket(r.date, response.period.granularity), value: (r) => r.date },
         { key: 'revenue', label: labels.metric('revenue'), align: 'right', render: (r) => fmt.money(r.revenue), value: (r) => r.revenue },
+        ...(beforeValues
+            ? [
+                  {
+                      key: 'previous',
+                      label: `${labels.metric(metric.key)} · ${previousLabel}`,
+                      align: 'right' as const,
+                      render: (r: SeriesRow) => {
+                          const v = beforeValues[position.get(r.date) ?? -1];
+                          return v === null || v === undefined ? '—' : formatMetric(v);
+                      },
+                      value: (r: SeriesRow) => beforeValues[position.get(r.date) ?? -1] ?? '',
+                  },
+              ]
+            : []),
         { key: 'orders', label: labels.metric('orders'), align: 'right', render: (r) => fmt.number(r.orders), value: (r) => r.orders },
         { key: 'sessions', label: labels.metric('sessions'), align: 'right', render: (r) => fmt.number(r.sessions), value: (r) => r.sessions },
     ];
@@ -94,7 +122,7 @@ export function OverviewDashboard({ response, data, fmt, base, catalog }: Dashbo
             <Section
                 kicker={t('analytics.overview.trendTitle')}
                 title={trendTitle}
-                description={t('analytics.overview.trendDescription')}
+                description={drop ? t(`analytics.conclusion.${drop.key}`, drop.values) : t('analytics.overview.trendDescription')}
                 help={catalog?.[metric.key]?.definition}
                 onExport={exporter(t('analytics.overview.trendTitle'), columns, data.series)}
                 actions={
@@ -115,7 +143,19 @@ export function OverviewDashboard({ response, data, fmt, base, catalog }: Dashbo
                         ))}
                     </div>
                 }
-                chart={<TrendChart data={data.series} metric={metric.key} label={labels.metric(metric.key)} unit={metric.unit} granularity={response.period.granularity} fmt={fmt} />}
+                chart={
+                    <TrendChart
+                        data={data.series}
+                        metric={metric.key}
+                        label={labels.metric(metric.key)}
+                        unit={metric.unit}
+                        granularity={response.period.granularity}
+                        fmt={fmt}
+                        previous={before}
+                        previousLabel={previousLabel}
+                        markers={data.markers}
+                    />
+                }
                 table={<DataTable columns={columns} rows={data.series} rowKey={(r) => r.date} />}
             />
 

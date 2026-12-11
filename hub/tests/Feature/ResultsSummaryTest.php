@@ -61,6 +61,49 @@ it('sin comparación no inventa el periodo anterior y el resumen pide poder ver 
     $this->actingAs($agent)->getJson($this->w->api($ws, 'analytics/summary'))->assertForbidden();
 });
 
+/** Una estrategia prendida o una campaña que salió (0.33.0, R9). */
+function summaryStrategy(string $workspaceId, string $key, string $at): void
+{
+    DB::table('workspace_strategies')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $workspaceId, 'strategy_key' => $key, 'status' => 'active',
+        'activated_at' => CarbonImmutable::parse($at, 'America/Bogota')->utc(), 'created_at' => now(), 'updated_at' => now()]);
+}
+
+function summaryCampaign(string $workspaceId, string $name, string $at): void
+{
+    DB::table('campaigns')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $workspaceId, 'name' => $name, 'channel' => 'whatsapp', 'status' => 'sent',
+        'audience' => json_encode([]), 'started_at' => CarbonImmutable::parse($at, 'America/Bogota')->utc(), 'created_at' => now(), 'updated_at' => now()]);
+}
+
+it('la gráfica explica el cambio: el periodo anterior alineado y los días en que se prendió una estrategia o salió una campaña', function () {
+    $ws = $this->w->a;
+    AgencyWorld::order($ws, 300000);
+    AgencyWorld::order($ws, 50000, ['paid_at' => now()->subDays(40), 'created_at' => now()->subDays(40)]);   // en el periodo anterior
+    summaryStrategy($ws->id, 'abandoned_cart', '2026-11-10 09:00');
+    summaryStrategy($ws->id, 'winback', '2026-09-01 09:00');                                                // antes del periodo
+    summaryCampaign($ws->id, 'Black Friday', '2026-11-12 23:30');                                           // de noche en Bogotá: día 12
+    summaryCampaign($this->w->b->id, 'De otro negocio', '2026-11-12 10:00');
+
+    $data = $this->actingAs($this->w->clientOwnerA)->getJson($this->w->api($ws, 'analytics/summary?from=2026-10-20&to=2026-11-18&compare=previous'))->assertOk()->json('data');
+    expect($data['previous_series'])->toHaveCount(count($data['series']))
+        ->and(collect($data['previous_series'])->sum('revenue'))->toEqual(50000)
+        ->and($data['previous_series'][0]['date'])->toBe('2026-09-20')
+        ->and($data['markers'])->toBe([
+            ['date' => '2026-11-10', 'bucket' => '2026-11-10', 'kind' => 'strategy', 'name' => 'Recupera carritos abandonados'],
+            ['date' => '2026-11-12', 'bucket' => '2026-11-12', 'kind' => 'campaign', 'name' => 'Black Friday'],
+        ]);
+
+    // Por semana, cada marcador cae en la semana (de lunes) donde pasó; sin comparación no hay serie anterior.
+    $weekly = $this->actingAs($this->w->clientOwnerA)->getJson($this->w->api($ws, 'analytics/summary?from=2026-06-01&to=2026-11-18&compare=none'))->assertOk()->json('data');
+    expect($weekly['previous_series'])->toBeNull()
+        ->and(collect($weekly['markers'])->pluck('bucket', 'name')->all())->toBe(['Recupera a los clientes que se están yendo' => '2026-08-31', 'Recupera carritos abandonados' => '2026-11-09', 'Black Friday' => '2026-11-09'])
+        ->and(collect($weekly['series'])->pluck('date')->all())->toContain('2026-11-09');
+
+    // El tablero de Inicio de Analítica trae lo mismo.
+    $overview = $this->actingAs($this->w->clientOwnerA)->getJson($this->w->api($ws, 'analytics/overview?from=2026-10-20&to=2026-11-18&compare=previous'))->assertOk()->json('data');
+    expect(collect($overview['previous_series'])->sum('revenue'))->toEqual(50000)
+        ->and(collect($overview['markers'])->pluck('name')->all())->toBe(['Recupera carritos abandonados', 'Black Friday']);
+});
+
 it('Informes dice a quién llega cada informe y da la vista previa del mes sin guardarlo', function () {
     $ws = $this->w->a;
     AgencyWorld::order($ws, 250000, ['paid_at' => now()->subMonth(), 'created_at' => now()->subMonth()]);

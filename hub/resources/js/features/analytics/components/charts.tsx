@@ -1,5 +1,8 @@
 import { lazy, Suspense, type ComponentProps, type ComponentType } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Skeleton } from '@/components/ui/skeleton';
+import { numberedMarkers, type TrendMarker } from '../trend';
+import { TrendMarkerList } from './charts-lite';
 import type { CategoryBars as CategoryBarsImpl, LineTrend as LineTrendImpl, StackedBars as StackedBarsImpl, TrendChart as TrendChartImpl } from './charts-recharts';
 
 export type { ChartTooltipContent } from './charts-recharts';
@@ -20,12 +23,26 @@ const LazyLine = lazy(async () => ({ default: (await import('./charts-recharts')
 /** Alto de la leyenda que `StackedBars` pinta arriba de las barras (para que el esqueleto mida lo mismo). */
 const LEGEND_HEIGHT = 24;
 
-export function TrendChart<T extends { date: string }>(props: ComponentProps<typeof TrendChartImpl<T>>) {
+/**
+ * La serie de tiempo, perezosa. Con `markers` (0.33.0, R9) los numera, se los pasa a la gráfica y pone debajo la lista
+ * con su texto (va con la pantalla, sin esperar a Recharts); con `previous`, la leyenda arriba.
+ */
+export function TrendChart<T extends { date: string }>({
+    markers,
+    ...props
+}: Omit<ComponentProps<typeof TrendChartImpl<T>>, 'markers' | 'markerText'> & { markers?: TrendMarker[] | null }) {
+    const { t } = useTranslation();
     const Chart = LazyTrend as ComponentType<ComponentProps<typeof TrendChartImpl<T>>>;
+    const numbered = numberedMarkers(markers, props.data.map((r) => r.date));
+    const legend = props.previous && props.previous.length > 0 ? LEGEND_HEIGHT : 0;
+    const markerText = (m: TrendMarker) => t(`analytics.chart.marker.${m.kind}`, { name: m.name });
     return (
-        <Suspense fallback={<Skeleton className="igr:rounded-lg" style={{ height: props.height ?? 240 }} />}>
-            <Chart {...props} />
-        </Suspense>
+        <div>
+            <Suspense fallback={<Skeleton className="igr:rounded-lg" style={{ height: (props.height ?? 240) + legend }} />}>
+                <Chart {...props} markers={numbered} markerText={markerText} />
+            </Suspense>
+            <TrendMarkerList markers={numbered} formatDate={(ymd) => props.fmt.bucket(ymd, 'day')} />
+        </div>
     );
 }
 
