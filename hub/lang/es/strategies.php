@@ -510,6 +510,12 @@ return [
             'optional' => 'Mientras estos textos de WhatsApp no estén listos (:templates), los mensajes salen por correo.',
             'action' => 'Ver plantillas',
         ],
+        'wa_official' => [
+            'label' => 'Número oficial de WhatsApp',
+            'missing' => 'Los recordatorios por WhatsApp necesitan un número oficial; con Imagina Whats solo salen respuestas del chat y avisos de pedidos. Conecta un número oficial o un correo para prender esta estrategia.',
+            'optional' => 'Los recordatorios por WhatsApp necesitan un número oficial; con Imagina Whats solo salen respuestas del chat y avisos de pedidos. Mientras tanto salen por correo (no sale por Imagina Whats: :templates).',
+            'action' => 'Conectar número oficial',
+        ],
         'ai' => ['label' => 'La IA disponible', 'missing' => 'La IA no está disponible en este momento. Pide al equipo de la plataforma que la active.', 'action' => 'Ver la IA'],
         'ad_destination' => ['label' => 'Una cuenta de anuncios conectada', 'missing' => 'Conecta tu cuenta de Meta, Google o TikTok.', 'action' => 'Conectar anuncios'],
         'booking_service' => ['label' => 'Un servicio en tu agenda', 'missing' => 'Crea en la agenda el primer servicio que tus clientes pueden reservar.', 'action' => 'Crear un servicio'],

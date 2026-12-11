@@ -10,6 +10,7 @@ use App\Domain\Flows\Actions\PublishFlow;
 use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Jobs\ActivateWaitingFlowsJob;
 use App\Domain\Flows\Library\FlowLibrary;
+use App\Domain\Flows\Library\LibraryAdapter;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Strategies\Support\Previews;
@@ -39,7 +40,7 @@ final class FlowBlock implements StrategyBlock
      * `FlowLibrary::find` arma los 36 grafos en cada llamada (~0,5 ms) y el catálogo lo preguntaba 2 o 3 veces por
      * estrategia en cada petición (unos 50 ms del Inicio y del catálogo).
      *
-     * @var array<string, array{available: bool, name: string, uses: array{email: bool, whatsapp: bool, wa_keys: list<string>}}>
+     * @var array<string, array{available: bool, name: string, uses: array{email: bool, whatsapp: bool, wa_keys: list<string>, wa_marketing_keys: list<string>, wa_utility: bool}}>
      */
     private static array $library = [];
 
@@ -63,7 +64,14 @@ final class FlowBlock implements StrategyBlock
             default => 'whatsapp',
         };
         $out = [new Requirement($channel, $channel === 'channel' ? $ctx->hasChannel('whatsapp', 'email') : $ctx->hasChannel($channel), true, 'canales')];
-        if ($uses['wa_keys'] !== [] && $ctx->hasChannel('whatsapp')) {
+        if ($this->marketingBlocked($ctx)) {
+            // Solo un WhatsApp no oficial: sus recordatorios de marketing no salen (cumplimiento.md §5.2). Con correo se
+            // prende con él; sin otro canal y sin avisos de utilidad por WhatsApp, no se deja prender.
+            $other = $uses['email'] && $ctx->hasChannel('email');
+            $out[] = new Requirement('wa_official', false, ! $other && ! $uses['wa_utility'], 'conexiones?tarjeta=whatsapp',
+                ['templates' => implode(', ', array_map(fn (string $k) => self::templateName($k), $uses['wa_marketing_keys']))]);
+        }
+        if ($this->usableWaKeys($ctx) !== [] && $ctx->hasChannel('whatsapp')) {
             $stuck = $this->stuckTemplates($ctx);
             $out[] = new Requirement('wa_templates', $stuck === [], ! ($uses['email'] && $ctx->hasChannel('email')), 'canales/plantillas-whatsapp',
                 ['count' => count($stuck), 'templates' => implode(', ', array_map(fn (string $k) => self::templateName($k), $stuck))]);
@@ -253,13 +261,35 @@ final class FlowBlock implements StrategyBlock
         return null;
     }
 
-    /** @return list<string> plantillas de WhatsApp del flujo que Meta todavía no aprobó en esta cuenta */
+    /**
+     * Plantillas de WhatsApp del flujo que Meta todavía no aprobó en esta cuenta. Con solo un WhatsApp no oficial, las de
+     * marketing no cuentan: esos pasos no se crean (LibraryAdapter) y no hace falta instalar sus textos.
+     *
+     * @return list<string>
+     */
     public function missingTemplates(StrategyContext $ctx): array
     {
-        return array_values(array_filter($this->uses()['wa_keys'], fn (string $k) => ! $ctx->waTemplateApproved($k)));
+        return array_values(array_filter($this->usableWaKeys($ctx), fn (string $k) => ! $ctx->waTemplateApproved($k)));
     }
 
-    /** @return array{email: bool, whatsapp: bool, wa_keys: list<string>} canales que usa el flujo de la biblioteca */
+    /**
+     * ¿El flujo tiene recordatorios de WhatsApp de marketing y el único WhatsApp no los manda (no oficial)? Esos pasos
+     * quedan fuera y la estrategia lo dice («No sale por Imagina Whats»).
+     */
+    public function marketingBlocked(StrategyContext $ctx): bool
+    {
+        return $this->uses()['wa_marketing_keys'] !== [] && $ctx->waMarketingBlocked();
+    }
+
+    /** @return list<string> los textos de WhatsApp que el flujo puede usar en este espacio de trabajo */
+    private function usableWaKeys(StrategyContext $ctx): array
+    {
+        $uses = $this->uses();
+
+        return $this->marketingBlocked($ctx) ? array_values(array_diff($uses['wa_keys'], $uses['wa_marketing_keys'])) : $uses['wa_keys'];
+    }
+
+    /** @return array{email: bool, whatsapp: bool, wa_keys: list<string>, wa_marketing_keys: list<string>, wa_utility: bool} canales que usa el flujo de la biblioteca */
     public function uses(): array
     {
         return $this->library()['uses'];
@@ -271,7 +301,7 @@ final class FlowBlock implements StrategyBlock
         return $this->library()['name'];
     }
 
-    /** @return array{available: bool, name: string, uses: array{email: bool, whatsapp: bool, wa_keys: list<string>}} */
+    /** @return array{available: bool, name: string, uses: array{email: bool, whatsapp: bool, wa_keys: list<string>, wa_marketing_keys: list<string>, wa_utility: bool}} */
     private function library(): array
     {
         if (self::$library === []) {
@@ -287,20 +317,27 @@ final class FlowBlock implements StrategyBlock
 
     /**
      * @param  array<string, mixed>  $graph
-     * @return array{email: bool, whatsapp: bool, wa_keys: list<string>}
+     * @return array{email: bool, whatsapp: bool, wa_keys: list<string>, wa_marketing_keys: list<string>, wa_utility: bool}
      */
     public static function channelsOf(array $graph): array
     {
         $email = false;
         $whatsapp = false;
         $keys = [];
+        $marketing = [];
+        $utility = false;
         foreach ((array) ($graph['nodes'] ?? []) as $node) {
             $type = (string) ($node['type'] ?? '');
             $config = (array) ($node['config'] ?? []);
             if ($type === 'send_whatsapp') {
                 $whatsapp = true;
+                $isMarketing = LibraryAdapter::isMarketingWhatsapp((array) $node);
+                $utility = $utility || ! $isMarketing;
                 if (is_string($config['template_key'] ?? null)) {
                     $keys[] = $config['template_key'];
+                    if ($isMarketing) {
+                        $marketing[] = $config['template_key'];
+                    }
                 }
             } elseif ($type === 'send_email' || ($type === 'notify_team' && ($config['channel'] ?? 'email') === 'email')) {
                 $email = true;
@@ -311,7 +348,7 @@ final class FlowBlock implements StrategyBlock
             }
         }
 
-        return ['email' => $email, 'whatsapp' => $whatsapp, 'wa_keys' => array_values(array_unique($keys))];
+        return ['email' => $email, 'whatsapp' => $whatsapp, 'wa_keys' => array_values(array_unique($keys)), 'wa_marketing_keys' => array_values(array_unique($marketing)), 'wa_utility' => $utility];
     }
 
     /** @throws StrategyNotReady */

@@ -99,7 +99,8 @@
             "widget": "Lo que ve la persona en tu web",
             "none": "Esta estrategia no envía mensajes: trabaja por dentro.",
             "more_one": "Y {{count}} mensaje más si no responde.",
-            "more_other": "Y {{count}} mensajes más si no responde."
+            "more_other": "Y {{count}} mensajes más si no responde.",
+            "waUnofficial": "No sale por Imagina Whats"
         },
         "requirement": {
             "met": "listo",

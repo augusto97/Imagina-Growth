@@ -171,7 +171,7 @@ export type StrategyPreview =
           kind: 'messages';
           messages: (
               | { channel: 'email'; template: string; subject?: string; preheader?: string; headline?: string; intro?: string; cta?: string }
-              | { channel: 'whatsapp'; template: string; template_status: string | null; text: string }
+              | { channel: 'whatsapp'; template: string; template_status: string | null; text: string; /** Solo un WhatsApp no oficial: este recordatorio de marketing no sale (0.28.0). */ blocked?: 'unofficial' }
               | { channel: 'ai'; template: null; text: string }
           )[];
       }

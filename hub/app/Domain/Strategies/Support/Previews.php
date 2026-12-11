@@ -27,15 +27,25 @@ final class Previews
      */
     public static function flow(StrategyContext $ctx, array $definition, bool $whatsapp): array
     {
-        $definition = LibraryAdapter::forWorkspace($definition, $ctx->id(), $whatsapp, $ctx->hasChannel('email'));
+        // Con solo un WhatsApp no oficial, sus recordatorios de marketing se ven marcados «No sale por Imagina Whats»
+        // (`blocked`), en su lugar, y no forman parte del flujo que se crea (LibraryAdapter).
+        $blocked = $whatsapp && $ctx->waMarketingBlocked();
+        $original = (array) ($definition['graph']['nodes'] ?? []);
+        $definition = LibraryAdapter::forWorkspace($definition, $ctx->id(), $whatsapp, $ctx->hasChannel('email'), ! $blocked);
+        $kept = array_flip(array_map(fn ($n) => (string) ($n['id'] ?? ''), (array) ($definition['graph']['nodes'] ?? [])));
+        $nodes = $blocked
+            ? array_filter($original, fn ($n) => is_array($n) && (isset($kept[(string) ($n['id'] ?? '')]) || LibraryAdapter::isMarketingWhatsapp($n)))
+            : (array) ($definition['graph']['nodes'] ?? []);
         $messages = [];
-        foreach ((array) ($definition['graph']['nodes'] ?? []) as $node) {
+        foreach ($nodes as $node) {
             $type = (string) ($node['type'] ?? '');
             $key = $node['config']['template_key'] ?? null;
             if (count($messages) >= self::MAX_MESSAGES) {
                 break;
             }
-            if ($type === 'send_whatsapp' && is_string($key)) {
+            if ($blocked && is_string($key) && ! isset($kept[(string) ($node['id'] ?? '')])) {
+                $messages[] = self::whatsapp($ctx, $key) + ['blocked' => 'unofficial'];
+            } elseif ($type === 'send_whatsapp' && is_string($key)) {
                 $messages[] = self::whatsapp($ctx, $key);
             } elseif ($type === 'send_email' && is_string($key)) {
                 $messages[] = self::email($ctx, $key);

@@ -7,6 +7,7 @@ namespace App\Domain\Strategies\Support;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanResolver;
+use App\Domain\Flows\Library\LibraryAdapter;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -259,6 +260,15 @@ final class StrategyContext
 
             return false;
         });
+    }
+
+    /**
+     * ¿Hay WhatsApp conectado pero ninguno manda marketing? Solo un WhatsApp no oficial (Imagina Whats, Zender):
+     * los recordatorios de marketing no salen por él (cumplimiento.md §5.2); los avisos de utilidad sí.
+     */
+    public function waMarketingBlocked(): bool
+    {
+        return $this->remember('wa_marketing_blocked', fn (): bool => $this->hasChannel('whatsapp') && ! LibraryAdapter::whatsappSendsMarketing($this->id()));
     }
 
     public function waTemplateApproved(string $libraryKey): bool

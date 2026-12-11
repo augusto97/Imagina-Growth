@@ -157,20 +157,65 @@ it('lo que Meta aprueba en un negocio no activa lo que espera otro', function ()
         ->and($theirs->status)->toBe(Flow::DRAFT)->and($theirs->waiting_since)->not->toBeNull();
 });
 
-it('un negocio solo con Imagina Whats prende «Recupera carritos» en un paso, sin revisión de Meta', function () {
+function waTextsImaginaWhats($test): void
+{
     Http::fake();
-    $this->inWs(fn () => ChannelAccount::query()->create([
-        'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'imagina_whats', 'display_name' => 'Ventas', 'status' => 'active',
+    $test->inWs(fn () => ChannelAccount::query()->create([
+        'workspace_id' => $test->ws->id, 'channel' => 'whatsapp', 'provider' => 'imagina_whats', 'display_name' => 'Ventas', 'status' => 'active',
         'is_default' => true, 'external_id' => '7', 'identity' => '+573105550000', 'config' => ['api_key' => 'iw-clave', 'wa_account_id' => '7'],
     ]));
+}
 
-    $res = $this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertOk()->json();
-    expect($res['status'])->toBe('active');
+it('solo con Imagina Whats y sin correo, «Recupera carritos» no se deja prender y dice por qué (marketing, cumplimiento §5.2)', function () {
+    waTextsImaginaWhats($this);
+    $detail = $this->actingAs($this->owner)->getJson($this->strategies('/abandoned_cart'))->assertOk()->json();
+    $official = collect($detail['requirements'])->firstWhere('key', 'wa_official');
+    expect($official)->toMatchArray(['met' => false, 'required' => true, 'action' => 'Conectar número oficial', 'to' => 'conexiones?tarjeta=whatsapp'])
+        ->and($official['hint'])->toContain('Los recordatorios por WhatsApp necesitan un número oficial; con Imagina Whats solo salen respuestas del chat y avisos de pedidos')
+        ->and(collect($detail['preview']['messages'])->where('channel', 'whatsapp')->pluck('blocked')->unique()->values()->all())->toBe(['unofficial']);
+
+    $res = $this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertStatus(422)->json();
+    expect(collect($res['requirements'])->pluck('key')->all())->toContain('wa_official')
+        ->and($this->inWs(fn () => Flow::query()->where('template_key', 'abandoned_cart')->count()))->toBe(0)
+        ->and($this->inWs(fn () => WaTemplate::query()->count()))->toBe(0);
+    expect(waTextsRequests())->toBe([]);
+});
+
+it('con Imagina Whats y correo, «Recupera carritos» se prende por correo y los recordatorios de WhatsApp quedan marcados «No sale por Imagina Whats»', function () {
+    waTextsImaginaWhats($this);
+    $this->channel('email');
+    $detail = $this->actingAs($this->owner)->getJson($this->strategies('/abandoned_cart'))->assertOk()->json();
+    $official = collect($detail['requirements'])->firstWhere('key', 'wa_official');
+    expect($official)->toMatchArray(['met' => false, 'required' => false, 'action' => 'Conectar número oficial'])
+        ->and($official['hint'])->toContain('salen por correo')->toContain('Carrito abandonado · recordatorio por WhatsApp');
+    $preview = collect($detail['preview']['messages']);
+    expect($preview->first())->toMatchArray(['channel' => 'whatsapp', 'blocked' => 'unofficial'])
+        ->and($preview->pluck('channel')->all())->toContain('email');
+
+    expect($this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertOk()->json('status'))->toBe('active');
     $flow = waTextsCartFlow($this);
     $graph = $this->inWs(fn () => FlowVersion::query()->whereKey($flow->current_version_id)->value('graph'));
+    $types = collect($graph['nodes'])->pluck('type');
     expect($flow->status)->toBe(Flow::ACTIVE)
+        ->and($types->all())->not->toContain('send_whatsapp')
+        ->and($types->filter(fn ($t) => $t === 'send_email')->count())->toBe(2)
+        // Sin pasos de WhatsApp de marketing no hace falta instalar sus textos.
+        ->and($this->inWs(fn () => WaTemplate::query()->count()))->toBe(0);
+    expect(waTextsRequests())->toBe([]);
+});
+
+it('los avisos de utilidad sí salen por Imagina Whats: la confirmación de contraentrega se prende con WhatsApp en un paso', function () {
+    waTextsImaginaWhats($this);
+    $this->channel('email'); // los avisos al equipo de este flujo van por correo
+    $detail = $this->actingAs($this->owner)->getJson($this->strategies('/cod_confirm'))->assertOk()->json();
+    expect(collect($detail['requirements'])->pluck('key')->all())->not->toContain('wa_official');
+
+    $res = $this->actingAs($this->owner)->postJson($this->strategies('/cod_confirm/activate'))->assertOk()->json();
+    $flow = $this->inWs(fn () => Flow::query()->where('template_key', 'cod_confirm')->firstOrFail());
+    $graph = $this->inWs(fn () => FlowVersion::query()->whereKey($flow->current_version_id)->value('graph'));
+    expect($res['status'])->toBe('active')->and($flow->status)->toBe(Flow::ACTIVE)
         ->and(collect($graph['nodes'])->pluck('type')->all())->toContain('send_whatsapp')
-        // Los textos quedan listos en ese número: sin revisión que esperar y sin llamar a Meta.
+        // El texto queda listo en ese número: sin revisión que esperar y sin llamar a Meta.
         ->and($this->inWs(fn () => WaTemplate::query()->pluck('status')->unique()->all()))->toBe(['APPROVED']);
     expect(waTextsRequests())->toBe([]);
 });
