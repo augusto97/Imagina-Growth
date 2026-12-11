@@ -25,9 +25,10 @@ import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { applyServerErrors } from '@/lib/forms';
 import { toast } from '@/stores/toast';
-import { useSaveBusinessHours } from './api';
 import { BrandKitCard } from './BrandKitCard';
-import { DAYS, type Hours, hoursFromSettings, verticalsFor } from './logic';
+import { HoursEditor } from './HoursEditor';
+import { verticalsFor } from './logic';
+import { useHoursForm } from './useHoursForm';
 
 /**
  * Configuración → Tu negocio: a qué te dedicas (tipo de negocio y vertical, con lo que cambia), los datos del negocio
@@ -284,31 +285,12 @@ function DetailsCard() {
 
 function HoursCard() {
     const { t } = useTranslation();
-    const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
-    const update = useSaveBusinessHours(workspace.id);
-    const saved = hoursFromSettings(workspace.settings);
-    // Lo guardado manda hasta que la persona cambia algo (un borrador); al guardar, vuelve a lo guardado.
-    const [draft, setDraft] = useState<Hours | null>(null);
-    const hours = draft ?? saved.hours;
-    const setHours = (fn: (h: Hours) => Hours) => setDraft(fn(hours));
-    const [errors, setErrors] = useState<Record<string, string>>({});
-    const dirty = !saved.defined || (draft !== null && JSON.stringify(draft) !== JSON.stringify(saved.hours));
-    const toggleDay = (d: number) => setHours((h) => ({ ...h, days: h.days.includes(d) ? h.days.filter((x) => x !== d) : [...h.days, d].sort((a, b) => a - b) }));
+    const form = useHoursForm();
 
     const submit = (e: SyntheticEvent) => {
         e.preventDefault();
-        setErrors({});
-        update.mutate(hours, {
-            onSuccess: () => {
-                setDraft(null);
-                toast.success(t('business.hours.saved'));
-            },
-            onError: (err) => {
-                if (isApiError(err, 'validation')) setErrors(err.fieldErrors);
-                toast.error(t('business.hours.error'), isApiError(err) ? err.message : undefined);
-            },
-        });
+        form.save();
     };
 
     return (
@@ -321,49 +303,16 @@ function HoursCard() {
                 description={t('business.hours.description')}
                 footer={
                     canManage ? (
-                        <Button type="submit" loading={update.isPending} disabled={!dirty || hours.days.length === 0}>
+                        <Button type="submit" loading={form.saving} disabled={!form.dirty || form.blocked}>
                             {t('business.hours.save')}
                         </Button>
                     ) : undefined
                 }
             >
                 <fieldset disabled={!canManage} className="igr:space-y-4">
-                    {!saved.defined ? <p className="igr:text-support igr:text-muted-foreground">{t('business.hours.notSet')}</p> : null}
-                    <div>
-                        <p className="igr:mb-2 igr:text-support igr:font-medium" id="dias-atencion">
-                            {t('business.hours.days')}
-                        </p>
-                        <div className="igr:flex igr:flex-wrap igr:gap-1.5" role="group" aria-labelledby="dias-atencion">
-                            {DAYS.map((d) => (
-                                <button
-                                    key={d}
-                                    type="button"
-                                    aria-pressed={hours.days.includes(d)}
-                                    onClick={() => toggleDay(d)}
-                                    className={cn(
-                                        'igr:h-9 igr:min-w-12 igr:rounded-full igr:border igr:px-3 igr:text-support igr:font-medium igr:transition-colors igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:opacity-60',
-                                        hours.days.includes(d) ? 'igr:border-primary igr:bg-primary igr:text-primary-foreground' : 'igr:bg-card igr:text-muted-foreground igr:hover:bg-accent',
-                                    )}
-                                >
-                                    <span aria-hidden>{t(`business.hours.short.${String(d)}`)}</span>
-                                    <span className="igr:sr-only">{t(`agent.daysLong.${String(d)}`, { defaultValue: t(`business.hours.short.${String(d)}`) })}</span>
-                                </button>
-                            ))}
-                        </div>
-                        <FieldError message={errors['business_hours.days']} />
-                    </div>
-                    <div className="igr:grid igr:max-w-sm igr:grid-cols-2 igr:gap-3">
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor="hours-start">{t('business.hours.start')}</Label>
-                            <Input id="hours-start" type="time" value={hours.start} onChange={(e) => setHours((h) => ({ ...h, start: e.target.value }))} />
-                        </div>
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor="hours-end">{t('business.hours.end')}</Label>
-                            <Input id="hours-end" type="time" value={hours.end} onChange={(e) => setHours((h) => ({ ...h, end: e.target.value }))} />
-                            <FieldError message={errors['business_hours.end']} />
-                        </div>
-                    </div>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('business.hours.uses', { timezone: workspace.timezone.replace(/_/g, ' ') })}</p>
+                    {!form.saved.defined ? <p className="igr:text-support igr:text-muted-foreground">{t('business.hours.notSet')}</p> : null}
+                    <HoursEditor value={form.value} onChange={form.setDraft} errors={form.errors} disabled={!canManage} />
+                    <p className="igr:text-xs igr:text-muted-foreground">{t('business.hours.uses', { timezone: form.timezone })}</p>
                 </fieldset>
             </Block>
         </form>

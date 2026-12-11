@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link2, MailPlus, RotateCw, ShieldCheck, ShieldOff, Trash2, UserPlus } from 'lucide-react';
-import { useState, type SyntheticEvent } from 'react';
+import { Link2, RotateCw, ShieldCheck, ShieldOff, Trash2, UserPlus } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { keys, useMembers, wsPath } from '@/api/queries';
@@ -11,120 +11,17 @@ import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { CopyField } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input, Select } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
+import { Select } from '@/components/ui/input';
+import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { api, isApiError } from '@/lib/api';
+import { api } from '@/lib/api';
 import { formatDate, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
+import { firstError, InviteDialog, ROLES } from './InviteDialog';
 import { busyInvitation, invitationStatus, isRevoking, seatsFull, seatsLabel } from './logic';
-
-const ROLES: WorkspaceRole[] = ['owner', 'admin', 'marketing', 'agent', 'viewer'];
-
-function firstError(error: unknown, fallback: string): string {
-    if (isApiError(error)) {
-        return Object.values(error.fieldErrors)[0] ?? (error.message !== '' ? error.message : fallback);
-    }
-    return fallback;
-}
-
-function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const qc = useQueryClient();
-    const [email, setEmail] = useState('');
-    const [role, setRole] = useState<WorkspaceRole>('marketing');
-    const [error, setError] = useState<string | undefined>();
-    // A9: después de invitar se muestra el enlace, por si el correo no llega.
-    const [issued, setIssued] = useState<IssuedInvitation | null>(null);
-    const invite = useMutation({ mutationFn: () => api.post<IssuedInvitation>(`${wsPath(workspace.id)}/invitations`, { email: email.trim(), role }) });
-    const roles = workspace.role === 'owner' ? ROLES : ROLES.filter((r) => r !== 'owner');
-    const close = (o: boolean) => {
-        if (!o) setIssued(null);
-        onOpenChange(o);
-    };
-
-    const submit = (event: SyntheticEvent) => {
-        event.preventDefault();
-        setError(undefined);
-        invite.mutate(undefined, {
-            onSuccess: (r) => {
-                toast.success(t('team.invited', { email: email.trim() }));
-                void qc.invalidateQueries({ queryKey: keys.members(workspace.id) });
-                setEmail('');
-                setIssued(r);
-            },
-            onError: (e) => setError(firstError(e, t('errors.generic'))),
-        });
-    };
-
-    if (issued !== null) {
-        return (
-            <Dialog open={open} onOpenChange={close}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>{t('teamPage.invite.linkTitle')}</DialogTitle>
-                        <DialogDescription>{t('teamPage.invite.linkSent', { email: issued.email })}</DialogDescription>
-                    </DialogHeader>
-                    <CopyField label={t('teamPage.invite.linkLabel')} value={issued.invite_url} />
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => setIssued(null)}>
-                            <UserPlus />
-                            {t('teamPage.invite.another')}
-                        </Button>
-                        <Button type="button" onClick={() => close(false)}>
-                            {t('teamPage.invite.done')}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-        );
-    }
-
-    return (
-        <Dialog open={open} onOpenChange={close}>
-            <DialogContent>
-                <form onSubmit={submit}>
-                    <DialogHeader>
-                        <DialogTitle>{t('team.inviteTitle')}</DialogTitle>
-                        <DialogDescription>{t('team.inviteDescription', { workspace: workspace.name })}</DialogDescription>
-                    </DialogHeader>
-                    <div className="igr:space-y-4">
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor="invite-email">{t('auth.email')}</Label>
-                            <Input id="invite-email" type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={error ? true : undefined} />
-                            <FieldError message={error} />
-                        </div>
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor="invite-role">{t('team.role')}</Label>
-                            <Select id="invite-role" value={role} onChange={(e) => setRole(e.target.value as WorkspaceRole)}>
-                                {roles.map((r) => (
-                                    <option key={r} value={r}>
-                                        {t(`roles.${r}`)}
-                                    </option>
-                                ))}
-                            </Select>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t(`roleHelp.${role}`)}</p>
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => close(false)}>
-                            {t('common.cancel')}
-                        </Button>
-                        <Button type="submit" loading={invite.isPending} disabled={email.trim() === ''}>
-                            <MailPlus />
-                            {t('team.sendInvite')}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
-}
 
 /** El enlace nuevo de «Copiar enlace» (el anterior ya no sirve). */
 function LinkDialog({ issued, onClose }: { issued: IssuedInvitation | null; onClose: () => void }) {

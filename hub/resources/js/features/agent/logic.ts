@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { type BusinessHours, DEFAULT_HOURS, hoursGroups, type LegacyHours, normalizeHours } from '@/features/settings/hours';
 import { PROFILE_KEYS, type ProfileKey } from './knowledge';
 import { sectionsPayload } from './procedures';
 import { normalizeOrganize, organizePayload } from './organize';
@@ -18,18 +19,26 @@ import {
 
 /**
  * Un horario en palabras: «lunes a viernes, de 08:00 a 18:00», «lunes, miércoles, viernes, …» o «todos los días, …».
- * Usa los nombres de los días de `agent.daysLong` (1 = lunes … 7 = domingo).
+ * Con un horario por día (0.34.0, A11), una parte por franja: «lunes a viernes, de 08:00 a 18:00; sábado, de 09:00 a
+ * 13:00». Acepta lo de antes (`{days, start, end}`). Usa los nombres de los días de `agent.daysLong` (1 = lunes … 7 =
+ * domingo).
  */
-export function hoursSummary(t: TFunction, hours: { days: readonly number[]; start: string; end: string }): string {
-    const days = [...new Set(hours.days)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b);
+export function hoursSummary(t: TFunction, hours: BusinessHours | LegacyHours): string {
+    const groups = hoursGroups(normalizeHours(hours) ?? DEFAULT_HOURS);
+    if (groups.length === 0) return t('agent.hoursSummary.noDays');
     const name = (d: number) => t(`agent.daysLong.${String(d)}`);
-    const consecutive = days.length > 2 && days.every((d, i) => i === 0 || d === (days[i - 1] ?? 0) + 1);
-    let label: string;
-    if (days.length === 7) label = t('agent.hoursSummary.everyDay');
-    else if (days.length === 0) label = t('agent.hoursSummary.noDays');
-    else if (consecutive) label = t('agent.hoursSummary.range', { from: name(days[0] ?? 1), to: name(days[days.length - 1] ?? 7) });
-    else label = t('agent.hoursSummary.list', { list: days.map(name).join(', ') });
-    return t('agent.hoursSummary.full', { days: label, start: hours.start, end: hours.end });
+    return groups
+        .map(({ days, range }) => {
+            const consecutive = days.length > 2 && days.every((d, i) => i === 0 || d === (days[i - 1] ?? 0) + 1);
+            const label =
+                days.length === 7
+                    ? t('agent.hoursSummary.everyDay')
+                    : consecutive
+                      ? t('agent.hoursSummary.range', { from: name(days[0] ?? 1), to: name(days[days.length - 1] ?? 7) })
+                      : t('agent.hoursSummary.list', { list: days.map(name).join(', ') });
+            return t('agent.hoursSummary.full', { days: label, start: range.start, end: range.end });
+        })
+        .join('; ');
 }
 
 /** Palabras de traspaso escritas separadas por comas → lista limpia, sin repetir y sin vacías. */

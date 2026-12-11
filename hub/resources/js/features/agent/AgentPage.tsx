@@ -48,6 +48,7 @@ import { cn } from '@/lib/cn';
 import { formatDateTime, formatMoney, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { DEFAULT_HOURS, normalizeHours } from '@/features/settings/hours';
 import { agentKeys, useAgentReview, useAgentSettings, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings, useTeachTurn } from './api';
 import { KnowledgeTab } from './KnowledgeTab';
 import { LearningSection, RulesPanel } from './Learning';
@@ -296,7 +297,7 @@ function SettingsStudio({
     const on = s.enabled && s.default_mode !== 'off';
     // Prendido pero sin IA no responde (0.26.1): no se muestra como «Está respondiendo solo».
     const live = on && data.ai_available;
-    const schedule = data.business_hours ?? { days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' };
+    const schedule = data.business_hours ?? DEFAULT_HOURS;
     // Varios agentes (0.23.0): sin agentes, el estudio es el de siempre.
     const agentsQuery = useAgents(workspace.id, 'draft');
     const agentRows = agentsQuery.data?.agents ?? [];
@@ -505,6 +506,7 @@ function SettingsStudio({
                             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2.5 igr:text-support">
                                 <span>
                                     <span className="igr:font-medium">{t('agent.page.hours.yours')}</span> {hoursSummary(t, schedule)}
+                                    {normalizeHours(schedule)?.closed_holidays !== false ? <span> · {t('agent.page.hours.holidaysClosed')}</span> : null}
                                     {data.business_hours ? null : <span className="igr:text-muted-foreground"> · {t('agent.page.hours.notSet')}</span>}
                                 </span>
                                 <Link to={`/w/${workspace.id}/ajustes#horario`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">

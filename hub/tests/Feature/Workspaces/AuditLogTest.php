@@ -67,12 +67,14 @@ it('dice cada cambio en palabras, quién lo hizo y antes → después', function
 });
 
 it('de los ajustes guardados como datos muestra solo lo que cambió', function () {
-    $this->actingAs($this->owner)->patchJson("/api/w/{$this->ws->publicId()}", ['business_hours' => ['days' => [1, 2, 3], 'start' => '08:00', 'end' => '17:00']])->assertOk();
-    $this->actingAs($this->owner)->patchJson("/api/w/{$this->ws->publicId()}", ['business_hours' => ['days' => [1, 2, 3], 'start' => '09:00', 'end' => '17:00']])->assertOk();
+    // Un horario por día (0.34.0, A11): solo el día que cambió, con su nombre.
+    $week = ['mon' => '08:00-17:00', 'tue' => '08:00-17:00', 'wed' => '08:00-17:00', 'thu' => null, 'fri' => null, 'sat' => '09:00-13:00', 'sun' => null, 'closed_holidays' => true];
+    $this->actingAs($this->owner)->patchJson("/api/w/{$this->ws->publicId()}", ['business_hours' => $week])->assertOk();
+    $this->actingAs($this->owner)->patchJson("/api/w/{$this->ws->publicId()}", ['business_hours' => ['sat' => null] + $week])->assertOk();
 
     $data = $this->actingAs($this->owner)->getJson($this->url.'?type=settings')->assertOk()->json('data');
     expect($data[0]['action'])->toBe('workspace.updated')
-        ->and($data[0]['changes'])->toBe([['field' => 'settings.business_hours.start', 'label' => 'Horario de atención › Abre', 'before' => '08:00', 'after' => '09:00']]);
+        ->and($data[0]['changes'])->toBe([['field' => 'settings.business_hours.sat', 'label' => 'Horario de atención › Sábado', 'before' => '09:00-13:00', 'after' => '—']]);
 });
 
 it('reconoce a la IA, lo automático y quien ya no está', function () {

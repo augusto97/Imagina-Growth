@@ -25,6 +25,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\BusinessHours;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -330,6 +331,10 @@ final class HomeConversations
         }
         $topics = self::PROFILE_TOPICS[$ctx->businessType() === 'services' ? 'services' : 'store'];
         $texts = $settings->profileTexts();
+        // El horario cuenta si está en la ficha o en Tu negocio (el único horario, 0.34.0, A11).
+        if (BusinessHours::of($workspace) !== null) {
+            $texts['hours'] = 'business_hours';
+        }
         $covered = count(array_filter($topics, fn (string $k) => trim((string) ($texts[$k] ?? '')) !== ''));
         $reviewed = AgentTurn::query()->where('is_test', false)->whereNotNull('review_status')->whereNotNull('conversation_id')->distinct()->count('conversation_id');
         $steps = [

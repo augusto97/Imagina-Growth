@@ -20,6 +20,7 @@ import { initialWhen, stepOf, waMeLink } from '../flow';
 import { StepFrame } from '../StepFrame';
 import type { AgentWhen, Onboarding, TryChatMessage } from '../types';
 import { AgentUnavailable } from './AgentStep';
+import { HoursAndTeam } from './HoursAndTeam';
 
 /*
  * «Pruébalo y elige cómo atiende» (0.15.0, docs/diseno/enfoque-v3.md §5; investigación de competencia #4, #5 y #6): tres
@@ -29,7 +30,7 @@ import { AgentUnavailable } from './AgentStep';
  * horario) y «Dejarlo atendiendo» (`POST onboarding/agent/start`). Con WhatsApp conectado (0.20.0): el QR del enlace
  * de wa.me con el saludo (en el escritorio, lo principal; en el celular, el botón) y el chat de prueba que llega en vivo
  * con la respuesta del agente (`GET onboarding/agent/live`, `useTryLive`). Sin IA, sin el agente en el plan o sin
- * permiso, el paso lo explica y deja seguir.
+ * permiso, el paso lo explica y deja seguir. Debajo, con o sin IA, «Tu horario y tu equipo» (A11, 0.34.0: `HoursAndTeam`).
  */
 
 const WHEN: AgentWhen[] = ['always', 'no_reply', 'out_of_hours'];
@@ -407,70 +408,74 @@ export function TryStep({
             nextLabel={!active || on ? t('onboarding.wizard.next') : t('onboarding.wizard.skipStep')}
             busy={busy}
         >
-            {!available ? (
-                <AgentUnavailable kind="plan" base={base} scope="try" />
-            ) : !canManage ? (
-                <AgentUnavailable kind="ask" base={base} scope="try" />
-            ) : !ai ? (
-                <Callout tone="info">{t('onboarding.wizard.try.noAi')}</Callout>
-            ) : (
-                <div className="igr:space-y-7">
-                    <Practice practice={step.practice ?? []} />
+            <div className="igr:space-y-7">
+                {!available ? (
+                    <AgentUnavailable kind="plan" base={base} scope="try" />
+                ) : !canManage ? (
+                    <AgentUnavailable kind="ask" base={base} scope="try" />
+                ) : !ai ? (
+                    <Callout tone="info">{t('onboarding.wizard.try.noAi')}</Callout>
+                ) : (
+                    <div className="igr:space-y-7">
+                        <Practice practice={step.practice ?? []} />
 
-                    <fieldset>
-                        <legend className="igr:mb-3 igr:text-body igr:font-semibold igr:text-foreground">{t('onboarding.wizard.try.when.legend')}</legend>
-                        <div className="igr:grid igr:gap-3 igr:md:grid-cols-3">
-                            {WHEN.map((w) => (
-                                <ChoiceCard
-                                    key={w}
-                                    name="agent-when"
-                                    value={w}
-                                    checked={chosen === w}
-                                    onChange={(v) => setWhen(v as AgentWhen)}
-                                    title={t(`onboarding.wizard.try.when.${w}.title`)}
-                                    description={t(`onboarding.wizard.try.when.${w}.body`)}
-                                    size="sm"
-                                    badge={w === 'always' ? <Badge variant="brand">{t('onboarding.wizard.try.when.recommended')}</Badge> : undefined}
-                                />
-                            ))}
-                        </div>
-                        <div className="igr:mt-4 igr:flex igr:flex-wrap igr:items-center igr:gap-3">
-                            {on ? (
-                                <p className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-medium igr:text-foreground" role="status">
-                                    <StatusDot tone="success" />
-                                    {/* Un solo texto: en el celular baja de línea entero en lugar de partirse en dos columnas. */}
-                                    <span>
-                                        {t('onboarding.wizard.try.on')}{' '}
-                                        <span className="igr:font-normal igr:text-muted-foreground">· {t('onboarding.wizard.try.onWhen', { context: current.when })}</span>
-                                    </span>
-                                </p>
-                            ) : null}
-                            {changed ? (
-                                <Button variant={on ? 'outline' : 'brand'} onClick={turnOn} loading={start.isPending} className={on ? undefined : 'igr:w-full igr:sm:w-auto'}>
-                                    {on ? t('onboarding.wizard.try.change') : t('onboarding.wizard.try.start')}
-                                    {on ? null : <ArrowRight aria-hidden />}
-                                </Button>
-                            ) : null}
-                        </div>
-                    </fieldset>
+                        <fieldset>
+                            <legend className="igr:mb-3 igr:text-body igr:font-semibold igr:text-foreground">{t('onboarding.wizard.try.when.legend')}</legend>
+                            <div className="igr:grid igr:gap-3 igr:md:grid-cols-3">
+                                {WHEN.map((w) => (
+                                    <ChoiceCard
+                                        key={w}
+                                        name="agent-when"
+                                        value={w}
+                                        checked={chosen === w}
+                                        onChange={(v) => setWhen(v as AgentWhen)}
+                                        title={t(`onboarding.wizard.try.when.${w}.title`)}
+                                        description={t(`onboarding.wizard.try.when.${w}.body`)}
+                                        size="sm"
+                                        badge={w === 'always' ? <Badge variant="brand">{t('onboarding.wizard.try.when.recommended')}</Badge> : undefined}
+                                    />
+                                ))}
+                            </div>
+                            <div className="igr:mt-4 igr:flex igr:flex-wrap igr:items-center igr:gap-3">
+                                {on ? (
+                                    <p className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-medium igr:text-foreground" role="status">
+                                        <StatusDot tone="success" />
+                                        {/* Un solo texto: en el celular baja de línea entero en lugar de partirse en dos columnas. */}
+                                        <span>
+                                            {t('onboarding.wizard.try.on')}{' '}
+                                            <span className="igr:font-normal igr:text-muted-foreground">· {t('onboarding.wizard.try.onWhen', { context: current.when })}</span>
+                                        </span>
+                                    </p>
+                                ) : null}
+                                {changed ? (
+                                    <Button variant={on ? 'outline' : 'brand'} onClick={turnOn} loading={start.isPending} className={on ? undefined : 'igr:w-full igr:sm:w-auto'}>
+                                        {on ? t('onboarding.wizard.try.change') : t('onboarding.wizard.try.start')}
+                                        {on ? null : <ArrowRight aria-hidden />}
+                                    </Button>
+                                ) : null}
+                            </div>
+                        </fieldset>
 
-                    {on && step.channel_connected !== true ? (
-                        <Callout
-                            tone="warning"
-                            icon={MessageCircle}
-                            action={
-                                <Button size="sm" variant="outline" onClick={() => onGoTo('channels')}>
-                                    {t('onboarding.wizard.try.connect')}
-                                </Button>
-                            }
-                        >
-                            {t('onboarding.wizard.try.noChannel')}
-                        </Callout>
-                    ) : null}
+                        {on && step.channel_connected !== true ? (
+                            <Callout
+                                tone="warning"
+                                icon={MessageCircle}
+                                action={
+                                    <Button size="sm" variant="outline" onClick={() => onGoTo('channels')}>
+                                        {t('onboarding.wizard.try.connect')}
+                                    </Button>
+                                }
+                            >
+                                {t('onboarding.wizard.try.noChannel')}
+                            </Callout>
+                        ) : null}
 
-                    {phone ? <PhoneTry link={phone} qr={step.whatsapp_qr ?? null} base={base} agentOn={on} /> : null}
-                </div>
-            )}
+                        {phone ? <PhoneTry link={phone} qr={step.whatsapp_qr ?? null} base={base} agentOn={on} /> : null}
+                    </div>
+                )}
+                {/* A11 (0.34.0): el horario único y el equipo, con o sin IA (las respuestas automáticas y el botón de WhatsApp también lo usan). */}
+                <HoursAndTeam />
+            </div>
         </StepFrame>
     );
 }

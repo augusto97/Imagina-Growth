@@ -328,6 +328,24 @@
                     "other": "Ej.: Los pedidos se despachan al día siguiente hábil."
                 }
             },
+            "hoursTeam": {
+                "hours": {
+                    "title": "Tu horario",
+                    "body": "Con él, la IA sabe cuándo está tu equipo, las respuestas automáticas dicen cuándo vuelven y el botón de WhatsApp saluda según la hora.",
+                    "saved": "Guardado: {{schedule}}",
+                    "save": "Guardar mi horario",
+                    "change": "Guardar cambios"
+                },
+                "team": {
+                    "title": "Tu equipo",
+                    "body": "Invita a quienes responden los chats. Les llega un correo y también te damos el enlace para mandárselo por WhatsApp.",
+                    "count_one": "En el equipo: {{count}} persona",
+                    "count_other": "En el equipo: {{count}} personas",
+                    "pending_one": "{{count}} invitación pendiente",
+                    "pending_other": "{{count}} invitaciones pendientes",
+                    "invite": "Invitar a alguien"
+                }
+            },
             "try": {
                 "title": "Pruébalo y elige cómo atiende",
                 "description": "Hazle una pregunta como si fueras un cliente. Si algo no te gusta, corrígelo: así aprende tu forma de responder.",

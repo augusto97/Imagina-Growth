@@ -12,7 +12,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
-use App\Support\Holidays\Holidays;
+use App\Domain\Workspaces\Support\BusinessHours;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
@@ -158,36 +158,17 @@ final class AutoReply
         return match (true) {
             $days === 0 => __('hoy a las :time', ['time' => $time]),
             $days === 1 => __('mañana a las :time', ['time' => $time]),
-            $days < 7 => __('el :day a las :time', ['day' => self::dayName($open->dayOfWeekIso), 'time' => $time]),
+            $days < 7 => __('el :day a las :time', ['day' => BusinessHours::dayName($open->dayOfWeekIso), 'time' => $time]),
             default => __('el :date a las :time', ['date' => $open->format('j/n'), 'time' => $time]),
         };
     }
 
-    /** La próxima apertura del equipo en la hora del negocio (sin festivos), o null si no tiene días de atención. */
+    /**
+     * La próxima apertura del equipo en la hora del negocio, con el horario de cada día y sin los festivos si el negocio
+     * cierra en festivos (0.34.0, A11), o null si no tiene días de atención.
+     */
     public static function nextOpening(Workspace $workspace, AgentSettings $settings, CarbonInterface $now): ?CarbonImmutable
     {
-        $hours = AgentAttention::teamHours($workspace, $settings);
-        $local = CarbonImmutable::instance($now)->setTimezone($workspace->timezone ?: 'America/Bogota');
-        $country = (string) ($workspace->country ?: 'CO');
-        [$h, $m] = array_map('intval', explode(':', $hours['start']));
-        for ($i = 0; $i < 21; $i++) {
-            $day = $local->startOfDay()->addDays($i);
-            if (! in_array($day->dayOfWeekIso, $hours['days'], true) || Holidays::isHoliday($country, $day)) {
-                continue;
-            }
-            $open = $day->setTime($h, $m);
-            if ($open->greaterThan($local)) {
-                return $open;
-            }
-        }
-
-        return null;
-    }
-
-    private static function dayName(int $iso): string
-    {
-        return match ($iso) {
-            1 => __('lunes'), 2 => __('martes'), 3 => __('miércoles'), 4 => __('jueves'), 5 => __('viernes'), 6 => __('sábado'), default => __('domingo'),
-        };
+        return BusinessHours::nextOpening($workspace, AgentAttention::teamHours($workspace, $settings), $now);
     }
 }

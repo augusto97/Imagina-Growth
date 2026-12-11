@@ -53,13 +53,17 @@ describe('La lógica del perfil', () => {
     });
 
     it('el horario del negocio en palabras y al final de la descripción, sin repetirlo', () => {
-        expect(hoursText(data.hours, t)).toBe('Horario: lunes a viernes, de 8:00 a 18:00');
-        expect(hoursText({ days: [1, 3, 5], start: '09:30', end: '13:00' }, t)).toBe('Horario: lunes, miércoles y viernes, de 9:30 a 13:00');
-        expect(hoursText({ days: [6, 7], start: '10:00', end: '14:00' }, t)).toBe('Horario: sábado y domingo, de 10:00 a 14:00');
-        expect(hoursText({ days: [1, 2, 3, 4, 5, 6, 7], start: '07:00', end: '22:00' }, t)).toBe('Horario: todos los días, de 7:00 a 22:00');
+        expect(hoursText(data.hours, t)).toBe('Horario: lunes a viernes de 8:00 a 18:00');
+        expect(hoursText({ days: [1, 3, 5], start: '09:30', end: '13:00' }, t)).toBe('Horario: lunes, miércoles y viernes de 9:30 a 13:00');
+        expect(hoursText({ days: [6, 7], start: '10:00', end: '14:00' }, t)).toBe('Horario: sábado y domingo de 10:00 a 14:00');
+        expect(hoursText({ days: [1, 2, 3, 4, 5, 6, 7], start: '07:00', end: '22:00' }, t)).toBe('Horario: todos los días de 7:00 a 22:00');
+        // Un horario por día (0.34.0, A11): cada franja con sus días.
+        const perDay = { mon: '08:00-18:00', tue: '08:00-18:00', wed: '08:00-18:00', thu: '08:00-18:00', fri: '08:00-17:00', sat: '09:00-13:00', sun: null, closed_holidays: true };
+        expect(hoursText(perDay, t)).toBe('Horario: lunes a jueves de 8:00 a 18:00; viernes de 8:00 a 17:00; sábado de 9:00 a 13:00');
+        expect(hoursText({ ...perDay, mon: null, tue: null, wed: null, thu: null, fri: null, sat: null }, t)).toBeNull();
         expect(hoursText(null, t)).toBeNull();
 
-        const line = 'Horario: lunes a viernes, de 8:00 a 18:00';
+        const line = 'Horario: lunes a viernes de 8:00 a 18:00';
         expect(withHours('Vinilos y esmaltes.', line, 512)).toBe(`Vinilos y esmaltes.\n${line}`);
         expect(withHours('Vinilos.\nHorario: sábados de 9 a 12', line, 512)).toBe(`Vinilos.\n${line}`);
         expect(withHours('', line, 512)).toBe(line);
@@ -96,7 +100,7 @@ describe('El diálogo', () => {
         expect(screen.getByText('21/139')).toBeTruthy();
 
         fireEvent.click(screen.getByRole('button', { name: 'Agregar el horario de tu negocio' }));
-        expect(screen.getByLabelText<HTMLTextAreaElement>('Descripción del negocio').value).toBe('Vinilos y esmaltes.\nHorario: lunes a viernes, de 8:00 a 18:00');
+        expect(screen.getByLabelText<HTMLTextAreaElement>('Descripción del negocio').value).toBe('Vinilos y esmaltes.\nHorario: lunes a viernes de 8:00 a 18:00');
 
         fireEvent.change(screen.getByLabelText('Pregunta 2'), { target: { value: '¿Cuánto cuesta el galón?' } });
         expect(screen.getByLabelText('Así las ve tu cliente').textContent).toContain('¿Cuánto cuesta el galón?');
@@ -106,7 +110,7 @@ describe('El diálogo', () => {
         expect(put).toHaveBeenCalledWith('/api/w/ws_1/channels/cha_1/whatsapp-profile', {
             about: 'Pinturas para tu casa',
             address: 'Cra. 23 #45-10',
-            description: 'Vinilos y esmaltes.\nHorario: lunes a viernes, de 8:00 a 18:00',
+            description: 'Vinilos y esmaltes.\nHorario: lunes a viernes de 8:00 a 18:00',
             email: '',
             websites: ['https://pinturas.test'],
             vertical: 'RETAIL',
