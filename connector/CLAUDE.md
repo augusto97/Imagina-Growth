@@ -218,6 +218,11 @@ Implementación (Fase 2, `Onsite\CartRestore`, api-connector.md §6.1):
   fijo del tema en lugar de taparlo, y en el celular va en una línea; el teaser, la ruleta y el banner «marca» usan el
   color de la marca. Con un plugin anterior todo sale como antes y el editor del widget avisa «Actualiza el plugin a la
   0.1.9» (`onsite/options` → `store_widgets`).
+- **Botón de WhatsApp 0.1.10** (hub 0.30.0, revisión de módulos W9, `PluginRelease::STORE_WIDGETS_V2`; sin cambios en PHP,
+  solo `assets/igr-w-wa.js`): el color que eligió el comerciante (verde de WhatsApp o su marca), el saludo según el
+  horario del negocio y, en la ficha de un producto, el mensaje con el nombre (`igrPage.product.name`, que ya da
+  `PageData`) y la dirección del producto. Con un plugin anterior el botón sale verde, sin saludo ni producto, y el editor
+  avisa «Actualiza el plugin a la 0.1.10» (`onsite/options` → `wa_button`).
 
 ## 11. Consentimiento y privacidad
 

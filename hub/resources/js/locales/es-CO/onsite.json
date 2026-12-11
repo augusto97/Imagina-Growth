@@ -152,7 +152,7 @@
             "content": {
                 "title": "Textos y campos",
                 "heading": "Título",
-                "bubble": "Mensaje de la burbuja",
+                "bubble": "Texto del botón",
                 "body": "Texto",
                 "cta": "Texto del botón",
                 "ctaQuiz": "Botón para ver el resultado",
@@ -750,6 +750,48 @@
             "frequencyTotal_one": "Máximo {{count}} vez por persona",
             "frequencyTotal_other": "Máximo {{count}} veces por persona",
             "change": "Cambiar las reglas"
+        },
+        "waButton": {
+            "color": "Color del botón",
+            "colorHelp": "El verde de WhatsApp es el que todos reconocen; con tu marca combina con tu web. El texto se ajusta solo para que se lea.",
+            "colors": {
+                "whatsapp": "Verde de WhatsApp",
+                "brand": "Color de tu marca"
+            },
+            "sample": "Escríbenos",
+            "noBrand": "Aún no tienes un color de marca: mientras tanto va el color de la plataforma.",
+            "setBrand": "Ponlo en Tu negocio",
+            "greeting": "Mostrar un saludo según tu horario",
+            "greetingHelp": "Encima del botón, hasta que la persona lo cierra. Usa la hora de tu negocio y los festivos de tu país, no la del visitante.",
+            "hours": "Tu horario: {{days}}, de {{start}} a {{end}}.",
+            "hoursDefault": "Aún no guardas tu horario: usamos {{days}}, de {{start}} a {{end}}.",
+            "changeHours": "Cambiar el horario",
+            "openText": "Dentro del horario",
+            "openHelp": "Por ejemplo, «Te respondemos en minutos».",
+            "closedText": "Fuera del horario",
+            "closedHelp": "{{when}} se cambia por cuándo vuelves a atender. Así se ve: «{{sample}}».",
+            "tomorrowAt": "mañana a las {{hour}}",
+            "product": "En la ficha de un producto, escribir sobre ese producto",
+            "productHelp": "El mensaje llega a tu WhatsApp con el nombre y el enlace del producto que estaba viendo.",
+            "productText": "Mensaje desde una ficha",
+            "productTextHelp": "{{product}} y {{url}} se llenan solos. Así llega: «{{sample}}».",
+            "sampleProduct": "Camisa de lino azul",
+            "days": {
+                "1": "lunes",
+                "2": "martes",
+                "3": "miércoles",
+                "4": "jueves",
+                "5": "viernes",
+                "6": "sábado",
+                "7": "domingo"
+            },
+            "range": "{{from}} a {{to}}",
+            "everyDay": "todos los días",
+            "oldPlugin": {
+                "title": "Actualiza el plugin a la {{version}} para ver el botón como lo dejas aquí",
+                "body_one": "Este sitio tiene un plugin anterior: el botón sale verde, sin el saludo según tu horario ni el mensaje de la ficha. Lo demás funciona igual.",
+                "body_other": "Estos sitios tienen un plugin anterior: el botón sale verde, sin el saludo según tu horario ni el mensaje de la ficha. Lo demás funciona igual."
+            }
         },
         "storePlugin": {
             "title": "Actualiza el plugin a la {{version}} para ver este widget como lo dejas aquí",

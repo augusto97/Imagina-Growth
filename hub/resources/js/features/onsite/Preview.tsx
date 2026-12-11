@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn';
 import { ChatPreview, type ChatMoment } from './ChatPreview';
 import { consentsForFields, consentText, fillPlaceholders, isPrizes, nextQuestion } from './model';
 import type { ConsentChannel, CouponConfig, OnsiteOptions, Quiz, WidgetContent, WidgetDesign, WidgetField, WidgetKind } from './types';
+import { shortHour, waColors, waGreetings, waHours } from './waButton';
 
 /*
  * Vista previa en vivo del widget sobre una página de ejemplo (escritorio o celular).
@@ -105,6 +106,7 @@ function FakePage({ mobile }: { mobile: boolean }) {
 }
 
 function Placement(props: PreviewProps) {
+    const { t } = useTranslation();
     const { kind, design, device } = props;
     const mobile = device === 'mobile';
     const position = design.position ?? '';
@@ -113,13 +115,18 @@ function Placement(props: PreviewProps) {
     const card: CSSProperties = { background: theme.background, color: theme.text };
 
     if (kind === 'wa_widget') {
+        // 0.30.0 (W9): el color del botón (verde de WhatsApp o tu marca), el texto en la píldora (en el celular solo el
+        // ícono) y, con el saludo, el de fuera del horario como ejemplo.
+        const wa = props.content.wa;
+        const colors = waColors(wa, props.options?.wa_button);
+        const label = props.content.title || props.content.cta;
+        const greeting = wa?.greeting ? waGreetings(wa, t('onsite.waButton.tomorrowAt', { hour: shortHour(waHours(props.options?.wa_button).start) })).closed : '';
         return (
-            <div className={cn('igr:absolute igr:bottom-3 igr:flex igr:items-end igr:gap-2', position === 'left' ? 'igr:left-3 igr:flex-row-reverse' : 'igr:right-3')}>
-                {props.content.title ? (
-                    <div className="igr:max-w-[180px] igr:rounded-lg igr:bg-white igr:px-3 igr:py-2 igr:text-xs igr:text-gray-900 igr:shadow-md">{props.content.title}</div>
-                ) : null}
-                <div className="igr:flex igr:size-12 igr:items-center igr:justify-center igr:rounded-full igr:shadow-lg" style={{ background: theme.accent, color: theme.accent_text }}>
+            <div className={cn('igr:absolute igr:bottom-3 igr:flex igr:flex-col igr:gap-2', position === 'left' ? 'igr:left-3 igr:items-start' : 'igr:right-3 igr:items-end')}>
+                {greeting ? <div className="igr:max-w-[200px] igr:rounded-lg igr:bg-white igr:px-3 igr:py-2 igr:text-xs igr:text-gray-900 igr:shadow-md">{greeting}</div> : null}
+                <div className="igr:flex igr:h-12 igr:items-center igr:gap-2 igr:rounded-full igr:px-3.5 igr:text-sm igr:font-semibold igr:shadow-lg" style={{ background: colors.bg, color: colors.fg }}>
                     <MessageCircle className="igr:size-6" />
+                    {label && !mobile ? <span>{label}</span> : null}
                 </div>
             </div>
         );

@@ -11,6 +11,10 @@ use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\BrandKit;
+use App\Domain\Workspaces\Support\BusinessHours;
+use App\Support\Holidays\Holidays;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
@@ -135,10 +139,70 @@ final class PublicWidgetConfig
         }
         if ($widget->kind === 'wa_widget') {
             $wa = (array) (WidgetSchema::variants($widget)[0]['content']['wa'] ?? []);
-            $entry['wa'] = ['number' => (string) ($wa['number'] ?? ''), 'text' => (string) ($wa['text'] ?? ''), 'position' => (string) ($variants[0]['design']['position'] ?? 'right')];
+            $entry['wa'] = ['number' => (string) ($wa['number'] ?? ''), 'text' => (string) ($wa['text'] ?? ''), 'position' => (string) ($variants[0]['design']['position'] ?? 'right')]
+                + self::waContext($workspace, $wa);
         }
 
         return $entry;
+    }
+
+    /**
+     * El botón de WhatsApp con contexto (0.30.0, W9; api-connector.md §8.3), lo que lee `igr-w-wa.js` del plugin 0.1.10:
+     *
+     * - `bg` y `fg`: el verde de WhatsApp (`BrandKit::WHATSAPP_GREEN`) o el color de la marca, con el texto legible
+     *   (`ReadableColor`); así el navegador no calcula contrastes.
+     * - `hours`: con el saludo encendido, el horario de atención (Tu negocio; sin guardar, el de fábrica) para que el
+     *   navegador decida en la hora del negocio: `tz`, `days` (1 = lunes … 7 = domingo), `start` y `end` en minutos,
+     *   `off` (los festivos del país de los próximos 60 días), `open` y `closed` (tres textos: hoy, mañana y otro día,
+     *   este con `{d}` para el nombre del día). `widgets.json` es el mismo para todos y se guarda en caché: por eso no
+     *   dice si está abierto ahora.
+     * - `product`: con el texto de la ficha encendido, el texto con `{producto}` y `{url}`, que el navegador llena con el
+     *   producto de `igrPage`.
+     *
+     * @param  array<string, mixed>  $wa
+     * @return array{bg: string, fg: string, hours: array<string, mixed>|null, product: string|null}
+     */
+    public static function waContext(Workspace $workspace, array $wa): array
+    {
+        $extras = WidgetSchema::waExtras();
+        $bg = ($wa['color'] ?? '') === 'brand' ? BrandKit::colorOrFallback($workspace) : BrandKit::WHATSAPP_GREEN;
+        $text = fn (string $key): string => trim((string) ($wa[$key] ?? '')) !== '' ? trim((string) $wa[$key]) : (string) $extras[$key];
+
+        return [
+            'bg' => $bg,
+            'fg' => ReadableColor::on($bg, '#FFFFFF'),
+            'hours' => (bool) ($wa['greeting'] ?? false) ? self::waHours($workspace, $text('open_text'), $text('closed_text')) : null,
+            'product' => (bool) ($wa['product'] ?? false) ? $text('product_text') : null,
+        ];
+    }
+
+    /** @return array{tz: string, days: list<int>, start: int, end: int, off: list<string>, open: string, closed: list<string>}|null */
+    private static function waHours(Workspace $workspace, string $open, string $closed): ?array
+    {
+        $hours = BusinessHours::of($workspace) ?? BusinessHours::DEFAULT;
+        $minutes = fn (string $hhmm): int => (int) substr($hhmm, 0, 2) * 60 + (int) substr($hhmm, 3, 2);
+        [$start, $end] = [$minutes((string) $hours['start']), $minutes((string) $hours['end'])];
+        if ($hours['days'] === [] || $start >= $end) {
+            return null;
+        }
+        $tz = (string) ($workspace->timezone ?: 'America/Bogota');
+        $today = CarbonImmutable::now($tz)->startOfDay();
+        $last = $today->addDays(60);
+        $off = [];
+        foreach (array_unique([$today->year, $last->year]) as $year) {
+            foreach (array_keys(Holidays::forYear((string) ($workspace->country ?: 'CO'), $year)) as $date) {
+                if ($date >= $today->format('Y-m-d') && $date <= $last->format('Y-m-d')) {
+                    $off[] = (string) $date;
+                }
+            }
+        }
+        $at = intdiv($start, 60).':'.str_pad((string) ($start % 60), 2, '0', STR_PAD_LEFT);
+        $when = [__('hoy a las :hora', ['hora' => $at]), __('mañana a las :hora', ['hora' => $at]), __('el {d} a las :hora', ['hora' => $at])];
+
+        return [
+            'tz' => $tz, 'days' => array_values(array_map('intval', $hours['days'])), 'start' => $start, 'end' => $end, 'off' => $off,
+            'open' => $open, 'closed' => array_map(fn (string $w): string => str_replace('{cuando}', $w, $closed), $when),
+        ];
     }
 
     /**

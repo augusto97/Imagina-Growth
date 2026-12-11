@@ -4,8 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
 import { addVariant, removeVariant } from '../model';
-import type { FieldKey, WidgetContent, WidgetDesign, WidgetDraft, WidgetField, WidgetKind, WidgetStep, WidgetTheme } from '../types';
+import type { FieldKey, OnsiteOptions, WaContent, WidgetContent, WidgetDesign, WidgetDraft, WidgetField, WidgetKind, WidgetStep, WidgetTheme } from '../types';
 import { Check, Field, Section } from './fields';
+import { WaButtonEditor } from './WaButtonEditor';
 
 const FIELD_KEYS: FieldKey[] = ['email', 'phone', 'first_name', 'last_name'];
 const POSITIONS: Partial<Record<WidgetKind, string[]>> = {
@@ -25,10 +26,12 @@ interface Props {
     variant: number;
     onVariant: (index: number) => void;
     onChange: (draft: WidgetDraft) => void;
+    /** El botón de WhatsApp usa el horario y los colores de las opciones (0.30.0, W9). */
+    options?: OnsiteOptions;
 }
 
 /** Textos, campos y diseño de cada variante, con las variantes A/B. */
-export function ContentEditor({ kind, draft, variant, onVariant, onChange }: Props) {
+export function ContentEditor({ kind, draft, variant, onVariant, onChange, options }: Props) {
     const { t } = useTranslation();
     const current = draft.variants[variant] ?? draft.variants[0];
     if (!current) return null;
@@ -37,6 +40,8 @@ export function ContentEditor({ kind, draft, variant, onVariant, onChange }: Pro
     const setDesign = (patch: Partial<WidgetDesign>) => onChange({ ...draft, variants: draft.variants.map((v, i) => (i === variant ? { ...v, design: { ...v.design, ...patch } } : v)) });
     const setTheme = (patch: Partial<WidgetTheme>) => setDesign({ theme: { ...current.design.theme, ...patch } });
     const c = current.content;
+    // El botón de WhatsApp guarda todo junto en `wa`: cambiar el número no borra el color ni el saludo.
+    const setWa = (patch: Partial<WaContent>) => setContent({ wa: { number: '', text: '', ...c.wa, ...patch } });
     const total = draft.variants.reduce((s, v) => s + v.weight, 0);
 
     return (
@@ -113,14 +118,17 @@ export function ContentEditor({ kind, draft, variant, onVariant, onChange }: Pro
                     <Field label={t('onsite.editor.content.body')}>{(id) => <Textarea id={id} rows={2} value={c.body} maxLength={600} onChange={(e) => setContent({ body: e.target.value })} />}</Field>
                 ) : null}
                 {kind === 'wa_widget' ? (
-                    <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
-                        <Field label={t('onsite.editor.content.waNumber')} help={t('onsite.editor.content.waNumberHelp')}>
-                            {(id) => <Input id={id} inputMode="tel" value={c.wa?.number ?? ''} onChange={(e) => setContent({ wa: { number: e.target.value, text: c.wa?.text ?? '' } })} placeholder={t('onsite.editor.content.waNumberPlaceholder')} />}
-                        </Field>
-                        <Field label={t('onsite.editor.content.waText')} help={t('onsite.editor.content.waTextHelp')}>
-                            {(id) => <Input id={id} value={c.wa?.text ?? ''} maxLength={300} onChange={(e) => setContent({ wa: { number: c.wa?.number ?? '', text: e.target.value } })} />}
-                        </Field>
-                    </div>
+                    <>
+                        <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
+                            <Field label={t('onsite.editor.content.waNumber')} help={t('onsite.editor.content.waNumberHelp')}>
+                                {(id) => <Input id={id} inputMode="tel" value={c.wa?.number ?? ''} onChange={(e) => setWa({ number: e.target.value })} placeholder={t('onsite.editor.content.waNumberPlaceholder')} />}
+                            </Field>
+                            <Field label={t('onsite.editor.content.waText')} help={t('onsite.editor.content.waTextHelp')}>
+                                {(id) => <Input id={id} value={c.wa?.text ?? ''} maxLength={300} onChange={(e) => setWa({ text: e.target.value })} />}
+                            </Field>
+                        </div>
+                        <WaButtonEditor wa={c.wa} options={options} onChange={setWa} />
+                    </>
                 ) : (
                     <>
                         <FieldsEditor fields={c.fields} onChange={(fields) => setContent({ fields })} />
@@ -201,6 +209,8 @@ export function ContentEditor({ kind, draft, variant, onVariant, onChange }: Pro
                         </>
                     ) : null}
                 </div>
+                {/* El botón de WhatsApp no usa estos colores: va con el verde de WhatsApp o tu marca (arriba). */}
+                {kind !== 'wa_widget' ? (
                 <div className="igr:grid igr:grid-cols-2 igr:gap-3 igr:sm:grid-cols-4">
                     {(['background', 'text', 'accent', 'accent_text'] as const).map((k) => (
                         <Field key={k} label={t(`onsite.editor.design.colors.${k}`)}>
@@ -213,6 +223,7 @@ export function ContentEditor({ kind, draft, variant, onVariant, onChange }: Pro
                         </Field>
                     ))}
                 </div>
+                ) : null}
             </Section>
         </div>
     );

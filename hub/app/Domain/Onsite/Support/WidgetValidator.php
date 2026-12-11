@@ -346,7 +346,16 @@ final class WidgetValidator
         if ($kind === 'wa_widget') {
             $wa = is_array($c['wa'] ?? null) ? $c['wa'] : [];
             $number = preg_replace('/\D+/', '', (string) ($wa['number'] ?? '')) ?? '';
-            $out['wa'] = ['number' => mb_substr($number, 0, 20), 'text' => $this->text($wa['text'] ?? '', 300)];
+            // Botón con contexto (0.30.0, W9): color, saludo según el horario y el texto en la ficha de un producto. Lo que
+            // falta en uno guardado antes queda apagado; un texto vacío vuelve al de fábrica.
+            $extras = WidgetSchema::waExtras();
+            $out['wa'] = ['number' => mb_substr($number, 0, 20), 'text' => $this->text($wa['text'] ?? '', 300),
+                'color' => ($wa['color'] ?? '') === 'brand' ? 'brand' : 'whatsapp',
+                'greeting' => (bool) ($wa['greeting'] ?? false),
+                'open_text' => $this->text($wa['open_text'] ?? '', 80) ?: $extras['open_text'],
+                'closed_text' => $this->text($wa['closed_text'] ?? '', 80) ?: $extras['closed_text'],
+                'product' => (bool) ($wa['product'] ?? false),
+                'product_text' => $this->text($wa['product_text'] ?? '', 300) ?: $extras['product_text']];
             $out['fields'] = [];
         }
 

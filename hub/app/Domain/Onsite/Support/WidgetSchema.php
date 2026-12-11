@@ -76,6 +76,22 @@ final class WidgetSchema
         ];
     }
 
+    /**
+     * Lo nuevo del botón de WhatsApp (0.30.0, revisión de módulos W9) dentro de `content.wa`: el color (`whatsapp`, el
+     * verde de siempre, o `brand`, el del kit de marca), el saludo según el horario del negocio (`greeting`, con
+     * `open_text` y `closed_text`, que lleva `{cuando}`: «hoy a las 8:00», «mañana a las 8:00» o «el lunes a las 8:00») y
+     * el texto prellenado en la ficha de un producto (`product`, con `product_text` y sus `{producto}` y `{url}`). Un
+     * botón guardado antes no tiene saludo ni producto hasta que se edita (`WidgetValidator` llena lo que falta con
+     * `false`); uno nuevo sale con los dos.
+     *
+     * @return array{color: string, greeting: bool, open_text: string, closed_text: string, product: bool, product_text: string}
+     */
+    public static function waExtras(): array
+    {
+        return ['color' => 'whatsapp', 'greeting' => true, 'open_text' => __('Te respondemos en minutos'),
+            'closed_text' => __('Te respondemos {cuando}'), 'product' => true, 'product_text' => __('Hola, me interesa {producto}: {url}')];
+    }
+
     /** @return list<string> las preguntas sugeridas de fábrica (sirven a una tienda y a un negocio de servicios) */
     public static function webChatSuggestions(): array
     {
@@ -165,7 +181,7 @@ final class WidgetSchema
             'wa_widget' => [
                 'design' => ['position' => 'right', 'theme' => ['background' => '#25D366', 'text' => '#FFFFFF', 'accent' => '#25D366', 'accent_text' => '#FFFFFF']],
                 'content' => ['title' => __('¿Te ayudamos? Escríbenos'), 'body' => '', 'fields' => [], 'cta' => __('Abrir WhatsApp'), 'success' => '', 'footer' => '',
-                    'wa' => ['number' => '', 'text' => __('Hola, quiero información')]],
+                    'wa' => ['number' => '', 'text' => __('Hola, quiero información')] + self::waExtras()],
                 'consent' => ['channels' => [], 'double_opt_in' => false, 'template_id' => null],
                 'coupon' => ['enabled' => false] + $gift,
                 'targeting' => ['trigger' => ['type' => 'immediate', 'value' => null], 'hide_for_subscribers' => false, 'frequency' => ['max_views' => 0, 'cooldown_days' => 0]],

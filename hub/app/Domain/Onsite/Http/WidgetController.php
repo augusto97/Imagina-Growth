@@ -23,6 +23,8 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Support\BrandKit;
+use App\Domain\Workspaces\Support\BusinessHours;
 use App\Support\Ids\PrefixedId;
 use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -109,6 +111,16 @@ final class WidgetController
             'store_widgets' => [
                 'plugin' => PluginRelease::STORE_WIDGETS,
                 'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS)),
+            ],
+            // Botón de WhatsApp con contexto (0.30.0, W9): el horario que usa el saludo (null si no está guardado: va el de
+            // fábrica), el color de la marca y los sitios con un plugin anterior al 0.1.10, que muestran el botón de antes.
+            'wa_button' => [
+                'hours' => BusinessHours::of($ws),
+                'default_hours' => BusinessHours::DEFAULT,
+                'brand_color' => BrandKit::color($ws),
+                'whatsapp_color' => BrandKit::WHATSAPP_GREEN,
+                'plugin' => PluginRelease::STORE_WIDGETS_V2,
+                'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS_V2)),
             ],
         ]);
     }

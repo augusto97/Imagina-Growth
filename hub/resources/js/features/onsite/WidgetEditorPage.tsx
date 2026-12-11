@@ -23,6 +23,7 @@ import { Field, Section } from './editors/fields';
 import { ConsentEditor, CouponEditor } from './editors/OfferEditors';
 import { QuizEditor } from './editors/QuizEditor';
 import { TargetingEditor } from './editors/TargetingEditor';
+import { WaOldPlugin } from './editors/WaButtonEditor';
 import { WebChatEditor } from './editors/WebChatEditor';
 import { KindLabel, StatusBadge } from './labels';
 import { draftFrom, isGift, payload } from './model';
@@ -180,7 +181,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                     <FieldError message={errorMessage(error, t)} />
                 </div>
             ) : null}
-            {chat ? <OutdatedPlugin options={options.data} siteId={draft.site_id} /> : widget.kind !== 'wa_widget' ? <OldStorePlugin options={options.data} siteId={draft.site_id} /> : null}
+            {chat ? <OutdatedPlugin options={options.data} siteId={draft.site_id} /> : widget.kind !== 'wa_widget' ? <OldStorePlugin options={options.data} siteId={draft.site_id} /> : <WaOldPlugin options={options.data} siteId={draft.site_id} />}
             <Callout
                 tone="neutral"
                 icon={CalendarClock}
@@ -235,7 +236,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                     {chat ? (
                                         <WebChatEditor draft={draft} variant={variant} options={options.data} onChange={setDraft} />
                                     ) : (
-                                        <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} />
+                                        <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} options={options.data} />
                                     )}
                                 </TabsContent>
                                 <TabsContent value="targeting" className="igr:pt-0">

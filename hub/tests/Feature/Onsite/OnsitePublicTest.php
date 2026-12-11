@@ -120,7 +120,7 @@ it('widgets.json publica los widgets activos con la encuesta, sin probabilidades
         ->and(collect($res->json('consents'))->pluck('channel')->all())->toBe(['whatsapp', 'email'])
         ->and($res->json('consents.0'))->toHaveKeys(['channel', 'label', 'version'])
         ->and($w[$wheel]['content']['slices'])->toBe([['key' => 'p5', 'label' => '5%'], ['key' => 'p10', 'label' => '10%'], ['key' => 'envio', 'label' => 'Envío gratis'], ['key' => 'p20', 'label' => '20%']])
-        ->and($w[$wa]['wa'])->toBe(['number' => '573001234567', 'text' => 'Hola', 'position' => 'right'])
+        ->and($w[$wa]['wa'])->toMatchArray(['number' => '573001234567', 'text' => 'Hola', 'position' => 'right'])
         ->and($w[$quiz]['quiz']['questions'][0]['options'][0])->toBe(['key' => 'casa', 'label' => 'Para mi casa', 'next' => 'q2'])
         ->and($json)->not->toContain('quiz_uso');   // los atributos del perfil no salen al navegador
 

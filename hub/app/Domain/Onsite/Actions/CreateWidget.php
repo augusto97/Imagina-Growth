@@ -31,6 +31,10 @@ final class CreateWidget
         // Kit de marca (0.30.0, A10): un widget nuevo sale con el color del negocio; lo que pide quien lo crea gana.
         $defaults['design'] = BrandKit::widgetDesign($kind, $defaults['design'], BrandKit::color($this->current->get()));
         $content = array_replace($defaults['content'], $overrides['content'] ?? []);
+        if (is_array($defaults['content']['wa'] ?? null) && is_array($overrides['content']['wa'] ?? null)) {
+            // El botón de WhatsApp de una plantilla o estrategia trae el número y el texto: lo demás sale de fábrica (W9).
+            $content['wa'] = array_replace($defaults['content']['wa'], $overrides['content']['wa']);
+        }
         $consent = array_replace($defaults['consent_config'], $overrides['consent_config'] ?? []);
         $coupon = array_replace($defaults['coupon_config'], $overrides['coupon_config'] ?? []);
         $targeting = array_replace($defaults['targeting'], $overrides['targeting'] ?? []);
