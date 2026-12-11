@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Insights\Support\Assumptions;
 use App\Domain\Intelligence\Insights\Support\Data;
 use App\Domain\Intelligence\Insights\Support\Impact;
+use App\Domain\Intelligence\Insights\Support\InsightActions;
 use App\Domain\Intelligence\Insights\Support\Term;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -66,7 +67,13 @@ final class CityPotentialDetector implements Detector
                 facts: ['city' => $city, 'sessions' => $n, 'buyers' => (int) $r['buyers'], 'conversion' => round($rate, 4), 'site_conversion' => round($siteRate, 4),
                     'share_of_sessions' => round($n / $total, 4), 'aov' => round($aov, 2), 'window_days' => 30],
                 assumptions: [__('Revisa el costo y el tiempo de envío a esa ciudad y los medios de pago que usan allí.')],
-                action: ['label' => __('Revisa la geografía en Analítica'), 'to' => 'analitica/geografia'],
+                // R11: el grupo de esa ciudad, listo para mandarle una oferta de envío o pago.
+                action: InsightActions::segment(
+                    __('Crea el grupo de :city para mandarle una oferta', ['city' => $city]),
+                    __('Personas de :city', ['city' => $city]),
+                    ['op' => 'and', 'conditions' => [['type' => 'attribute', 'field' => 'city', 'operator' => 'in', 'value' => [$city]]]],
+                    InsightActions::link(__('Ver las ciudades'), 'analitica/geografia'),
+                ),
                 periodStart: $since->toDateString(),
                 periodEnd: $now->toDateString(),
                 formula: $formula,

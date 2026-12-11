@@ -1,5 +1,6 @@
 import { AlarmClock, ArrowRight, Check, ChevronDown, ExternalLink, EyeOff, Pencil, RotateCcw, X, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -8,8 +9,9 @@ import { Input } from '@/components/ui/input';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { makeFormatters } from '@/features/analytics/format';
+import { formatDate } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { type ImpactTerm, type Insight, SNOOZE_DAYS, useRunInsightAction, useUpdateAssumption, useUpdateInsight } from './api';
+import { type ImpactTerm, type Insight, type InsightsSummary, ONE_CLICK_KINDS, SNOOZE_DAYS, useRunInsightAction, useUpdateAssumption, useUpdateInsight } from './api';
 
 export function useInsightFormatters() {
     const { workspace } = useWorkspace();
@@ -33,18 +35,88 @@ export function useTermFormat() {
     };
 }
 
-const ONE_CLICK = ['activate_flow', 'create_campaign', 'calendar_campaign'];
+const ONE_CLICK: readonly string[] = ONE_CLICK_KINDS;
 
 export function isOneClick(insight: Pick<Insight, 'action' | 'status'>): boolean {
     return ONE_CLICK.includes(insight.action?.kind ?? 'link') && (insight.status === 'new' || insight.status === 'seen' || insight.status === 'snoozed');
 }
 
+/** Solo se abre una página de afuera con http o https (el admin de la tienda, PageSpeed). */
+export function safeExternalUrl(url: string | undefined): string | null {
+    return url !== undefined && /^https?:\/\//i.test(url) ? url : null;
+}
+
 /**
- * El botón de la acción, con lo que hace («Crear la campaña de Black Friday», «Activa la automatización de carrito…»): con 1 clic
- * activa el flujo de la biblioteca, crea la campaña con el grupo elegido o la del calendario comercial (detector #24) y
- * lleva allí; las demás enlazan a la pantalla indicada.
+ * Lo que vendió una recomendación atendida (R11): la clave del texto y sus valores. `measured` si su acción dejó una
+ * automatización o una campaña funcionando; si no (un enlace, un grupo, el límite de mensajes), no se mide en ventas.
+ */
+export function outcomeText(insight: Pick<Insight, 'status' | 'outcome'>): { key: 'sold' | 'noSalesYet' | 'notMeasured'; revenue: number; orders: number; since: string | null } | null {
+    if (insight.status !== 'actioned') return null;
+    const outcome = insight.outcome ?? null;
+    if (outcome === null) return { key: 'notMeasured', revenue: 0, orders: 0, since: null };
+    const revenue = Number(outcome.revenue);
+    return { key: revenue > 0 ? 'sold' : 'noSalesYet', revenue, orders: outcome.orders, since: outcome.since };
+}
+
+/**
+ * La pista de «Atendidas este mes»: lo que vendieron desde que se atendieron (sin contar dos veces una misma
+ * automatización) y, si ninguna se mide en ventas, el dinero que estaba en juego.
+ */
+export function actionedHint(summary: Pick<InsightsSummary, 'actioned_sales' | 'impact_actioned_month'>, money: (n: number) => string, t: TFunction): string | undefined {
+    const sales = summary.actioned_sales;
+    if (sales && sales.measured > 0) {
+        const revenue = Number(sales.revenue);
+        return revenue > 0 ? t('insights.summary.actionedSales', { value: money(revenue), count: sales.orders }) : t('insights.summary.actionedNoSales');
+    }
+    return summary.impact_actioned_month > 0 ? t('insights.summary.actionedImpact', { value: money(summary.impact_actioned_month) }) : undefined;
+}
+
+/** «Vendió $1.250.000 en 9 pedidos desde que la atendiste» o, sin ventas, desde cuándo se mide. */
+export function InsightOutcome({ insight, className }: { insight: Insight; className?: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const fmt = useInsightFormatters();
+    const line = outcomeText(insight);
+    if (line === null) return null;
+    const since = line.since ? formatDate(line.since, workspace.locale, workspace.timezone) : '';
+    return (
+        <p className={className ?? 'igr:text-support igr:text-muted-foreground'}>
+            {line.key === 'sold' ? (
+                <span className="igr:font-medium igr:text-foreground">{t('insights.outcome.sold', { value: fmt.money(line.revenue), count: line.orders })}</span>
+            ) : (
+                t(`insights.outcome.${line.key}`, { date: since })
+            )}
+        </p>
+    );
+}
+
+/**
+ * El botón de la acción, con lo que hace («Prende «Avísame cuando llegue» antes de que se agoten», «Crea el grupo de
+ * Cali…»): con 1 clic activa el flujo de la biblioteca, prende la estrategia, crea la campaña o el grupo o baja el límite
+ * de mensajes y lleva allí; las demás enlazan a la pantalla indicada o abren la página de afuera (el admin de la tienda,
+ * PageSpeed). `also` es un segundo enlace al lado para revisar antes de hacer.
  */
 export function InsightActionButton({ insight, size = 'sm', className }: { insight: Insight; size?: 'sm' | 'md'; className?: string }) {
+    const action = insight.action;
+    const { workspace } = useWorkspace();
+    const base = `/w/${workspace.id}`;
+    if (!action) return null;
+    const also = action.also && (insight.status === 'new' || insight.status === 'seen' || insight.status === 'snoozed') ? action.also : null;
+    return (
+        <>
+            <InsightMainAction insight={insight} size={size} className={className} />
+            {also ? (
+                <Button asChild size={size} variant="ghost" className="igr:max-w-full">
+                    <Link to={`${base}/${also.to}`} onClick={(e) => e.stopPropagation()}>
+                        <span className="igr:truncate">{also.label}</span>
+                    </Link>
+                </Button>
+            ) : null}
+        </>
+    );
+}
+
+function InsightMainAction({ insight, size, className }: { insight: Insight; size: 'sm' | 'md'; className?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
@@ -66,7 +138,10 @@ export function InsightActionButton({ insight, size = 'sm', className }: { insig
                     e.stopPropagation();
                     run.mutate(insight.id, {
                         onSuccess: (res) => {
-                            toast.success(t(`insights.actionResult.${res.result}`, { defaultValue: t('insights.actionResult.link') }));
+                            const text = t(`insights.actionResult.${res.result}`, { defaultValue: t('insights.actionResult.link') });
+                            // Le falta un paso a la estrategia: la recomendación sigue abierta y lleva a completarlo.
+                            if (res.result === 'strategy_needs_setup') toast.info(text);
+                            else toast.success(text);
                             void navigate(`${base}/${res.to}`);
                         },
                         onError: (err) => toast.error(isApiError(err) ? err.message : t('errors.generic')),
@@ -88,11 +163,12 @@ export function InsightActionButton({ insight, size = 'sm', className }: { insig
             </Button>
         );
     }
-    if (action.url) {
+    const url = safeExternalUrl(action.url);
+    if (url) {
         return (
             <Button asChild size={size} variant="outline" className={className}>
-                <a href={action.url} target="_blank" rel="noreferrer">
-                    {t('insights.open')}
+                <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} title={action.label}>
+                    <span className="igr:truncate">{action.label || t('insights.open')}</span>
                     <ExternalLink />
                 </a>
             </Button>

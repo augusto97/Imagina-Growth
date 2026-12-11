@@ -263,7 +263,11 @@ final class HomeOverview
         $shown = 0;
         foreach ($insights as $insight) {
             $action = (array) ($insight->recommended_action ?? []);
-            $strategy = ($action['kind'] ?? null) === 'activate_flow' && is_string($action['payload']['library_key'] ?? null) ? StrategyRegistry::forFlow($action['payload']['library_key']) : null;
+            $strategy = match ($action['kind'] ?? null) {
+                'activate_flow' => is_string($action['payload']['library_key'] ?? null) ? StrategyRegistry::forFlow($action['payload']['library_key']) : null,
+                'activate_strategy' => is_string($action['payload']['strategy_key'] ?? null) ? $action['payload']['strategy_key'] : null,
+                default => null,
+            };
             // Un hallazgo que pide prender una estrategia que ya está prendida no es para hoy (se resuelve solo en la noche).
             $definition = $strategy !== null ? StrategyRegistry::find($strategy) : null;
             if ($shown >= 3 || ($definition !== null && in_array($this->catalog->evaluate($definition, $ctx)['status'], StrategyCatalog::ON, true))) {

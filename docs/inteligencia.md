@@ -261,8 +261,28 @@ Siempre conservador, con el supuesto visible: «Estimación: 37 clientes × 18% 
 - **Vigencia y repetición:** un hallazgo vale 7 días (nocturno) o 14 (semanal) y vence aunque su detector no corra. Uno descartado no vuelve en 30 días salvo que su impacto, o su magnitud si no tiene impacto en dinero (#10 a #12, #16 a #20), empeore más de un 50 %.
 - **«Hacer ahora» con 1 clic:**
   - activa el flujo de la biblioteca (#4 y #15 carrito abandonado, #9 segunda compra);
-  - o crea la campaña con el segmento del sistema ya elegido (#8, «En riesgo»);
+  - o crea la campaña con el segmento del sistema ya elegido (#8, «En riesgo») o la del calendario comercial (#24);
+  - o, desde la 0.33.0 (revisión de módulos R11), prende la estrategia (`activate_strategy`, con los valores recomendados de `ActivateStrategy`), crea el grupo con las condiciones del hallazgo (`create_segment`, validado por `SaveSegment`) o baja el límite de mensajes de promoción por semana de cada persona (`limit_frequency`, `settings.frequency.marketing_per_week`, que lee `SendPolicy`; nunca lo sube);
   - y marca el hallazgo como atendido.
+
+  **Acciones que resuelven (0.33.0, R11):** diez detectores dejaron de decir «Revisa X en Analítica» y proponen lo que lo arregla, y solo lo que el espacio de trabajo puede hacer ya (una estrategia ya prendida, «pronto» o fuera del plan no se propone y se pasa a la siguiente opción):
+
+  | # | Detector | Acción |
+  |---|---|---|
+  | 1 | Caída de conversión | Prender la recuperación del paso que cayó (carrito, checkout o pago pendiente), con «Ver el embudo» al lado |
+  | 3 | Vistos y no comprados | Prender «Productos vistos» (`browse_abandonment`); si ya está, mejorar la ficha del producto en el administrador de la tienda |
+  | 5 | Búsquedas sin resultado | Crear el producto en la tienda con el nombre ya escrito (`post-new.php?post_type=product&post_title=…`) |
+  | 6 | Estrellas con poco stock | Prender «Avísame cuando llegue» (`back_in_stock`); si ya está, abrir el producto en la tienda para reponerlo |
+  | 7 | Páginas lentas | Medir la página en PageSpeed, con «Ver el sitio» al lado |
+  | 11 | Valor por canal | Prender las audiencias hacia los anuncios (`ads_audiences`) o, si no, las conversiones (`ads_conversions`) |
+  | 12 | Producto de entrada | Crear el grupo de quienes lo vieron en 90 días y no han comprado |
+  | 13 | Ciudad con potencial | Crear el grupo de esa ciudad |
+  | 18 | Fatiga | Bajar el límite de mensajes de promoción por semana a lo que recibe hoy cada persona, si el límite está por encima |
+  | 22 | Formularios que no convierten | Poner el botón de WhatsApp (`whatsapp_button`) o prender el chat en la web (`web_chat`) |
+
+  Las páginas de la tienda se abren en otra pestaña y solo con `http` o `https` (el sitio WooCommerce conectado más antiguo). Siguen como enlace a su pantalla, porque ya llevan a donde se resuelve: calidad de WhatsApp (#16), reputación del correo (#17), conversiones que fallan (#19), fuente de leads que cierra (#23) y cambios en los datos (#20). Una estrategia a la que le falta un paso (un destino de anuncios, un número) lleva a ella **sin** marcar la recomendación; prenderla desde aquí pide los mismos permisos que en su pantalla. Cada acción puede traer un segundo enlace al lado (`also`, «Ver el embudo») para revisar antes de hacer.
+
+  **Lo que vendió cada atendida (R11):** lo que dejó «Hacer ahora» queda en `recommended_action.done` (`result`, `at` y `refs`: los flujos, las campañas y los grupos que creó o prendió; un flujo que ya estaba activo no cuenta). Las ventas de esos flujos y campañas desde ese momento salen **solo** de `MoneyGenerated::forSources` (`Insights\Queries\ActionedSales`): la pestaña «Atendidas» y el detalle dicen «Vendió $X en N pedidos desde que la atendiste», «Aún sin ventas» o «Esta acción no se mide en ventas» (un enlace, un grupo, el límite de mensajes o una marcada a mano), y la casilla «Atendidas este mes» suma lo del mes sin contar dos veces una automatización que prendieron dos recomendaciones.
 
   Los demás llevan a la pantalla indicada.
 - **Para la IA:** `TopInsights::facts(Workspace, int $limit = 5)` da los hallazgos abiertos por impacto como hechos, sin datos personales, con la fórmula escrita. Lo usa el analista semanal.

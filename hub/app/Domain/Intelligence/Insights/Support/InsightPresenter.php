@@ -10,11 +10,22 @@ use App\Domain\Intelligence\Models\Insight;
 /** Un hallazgo para la SPA y para la IA, con su fórmula de impacto ya escrita. */
 final class InsightPresenter
 {
-    /** @return array<string, mixed> */
-    public static function make(Insight $i, string $currency): array
+    /**
+     * `outcome`: lo que vendió una atendida desde que se atendió (ActionedSales, R11), o null si no se mide en ventas;
+     * `done`: el resultado de «Hacer ahora» y cuándo (sin los IDs internos de lo que creó).
+     *
+     * @param  array{revenue: string, orders: int, since: string}|null  $outcome
+     * @return array<string, mixed>
+     */
+    public static function make(Insight $i, string $currency, ?array $outcome = null): array
     {
         [$formula, $notes] = self::assumptions($i);
         $entry = DetectorCatalog::find((string) $i->detector_key);
+        $action = $i->recommended_action;
+        $done = is_array($action) && is_array($action['done'] ?? null) ? $action['done'] : null;
+        if (is_array($action)) {
+            unset($action['done']);
+        }
 
         return [
             'id' => $i->publicId(),
@@ -27,7 +38,9 @@ final class InsightPresenter
             'impact' => $i->estimated_impact_ws,
             'formula' => $formula === null ? null : $formula->toArray() + ['text' => $formula->text($currency)],
             'assumptions' => $notes,
-            'action' => $i->recommended_action,
+            'action' => $action,
+            'done' => $done === null ? null : ['result' => (string) ($done['result'] ?? ''), 'at' => is_string($done['at'] ?? null) ? $done['at'] : null],
+            'outcome' => $i->status === 'actioned' ? $outcome : null,
             'status' => $i->status,
             'period_start' => $i->getAttribute('period_start')?->toDateString(),
             'period_end' => $i->getAttribute('period_end')?->toDateString(),

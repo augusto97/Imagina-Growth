@@ -10,8 +10,10 @@ use App\Domain\Intelligence\Insights\DetectorSkipped;
 use App\Domain\Intelligence\Insights\InsightCandidate;
 use App\Domain\Intelligence\Insights\Support\Data;
 use App\Domain\Intelligence\Insights\Support\Impact;
+use App\Domain\Intelligence\Insights\Support\InsightActions;
 use App\Domain\Intelligence\Insights\Support\Term;
 use App\Domain\Privacy\Actions\ExportContactData;
+use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 
@@ -66,6 +68,11 @@ final class SlowPagesDetector implements Detector
             new Term(__('de ticket'), $aov, 'money'),
         );
         usort($slow, fn ($a, $b) => (float) $b['lcp'] <=> (float) $a['lcp']);
+        // R11: medir la página más lenta en PageSpeed, que dice qué la frena (imágenes, scripts, caché).
+        $site = InsightActions::storeSite($workspace) ?? Site::query()->where('workspace_id', $workspace->id)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first();
+        $base = $site !== null && preg_match('~^https?://~i', (string) $site->url) ? rtrim((string) $site->url, '/') : null;
+        $slowest = (string) $slow[0]['path'];
+        $see = InsightActions::link(__('Ver el sitio'), 'sitios');
 
         return [new InsightCandidate(
             fingerprint: 'lcp',
@@ -74,7 +81,9 @@ final class SlowPagesDetector implements Detector
             facts: ['pages' => array_map(fn ($p) => ['path' => (string) $p['path'], 'lcp_ms' => round((float) $p['lcp']), 'samples' => (int) $p['samples']], array_slice($slow, 0, 10)),
                 'slow_sessions' => (int) $s['sessions'], 'slow_conversion' => round($slowRate, 4), 'fast_conversion' => round($fastRate, 4), 'aov' => round($aov, 2)],
             assumptions: [__('Si las páginas lentas convirtieran como las rápidas. Revisa imágenes, caché y scripts en Imagina Turbo.')],
-            action: ['label' => __('Revisa el rendimiento del sitio'), 'to' => 'sitios'],
+            action: $base !== null
+                ? InsightActions::external(__('Mide :path en PageSpeed', ['path' => $slowest]), 'https://pagespeed.web.dev/analysis?url='.rawurlencode($base.'/'.ltrim($slowest, '/')), $see)
+                : $see,
             periodStart: $since->toDateString(),
             periodEnd: $now->toDateString(),
             formula: $formula,

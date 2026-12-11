@@ -12,7 +12,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useInsight, useUpdateInsight } from './api';
-import { ImpactFormula, InsightActionButton, InsightTriage } from './components';
+import { ImpactFormula, InsightActionButton, InsightOutcome, InsightTriage, isOneClick } from './components';
 import { SeverityBadge } from './severity';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 
@@ -153,10 +153,13 @@ export function InsightDetailPage() {
                         {action ? (
                             <>
                                 <p className="igr:text-[13px]">{action.label}</p>
-                                {open || !action.kind || action.kind === 'link' ? <InsightActionButton insight={i} /> : null}
-                                {open && (action.kind === 'activate_flow' || action.kind === 'create_campaign' || action.kind === 'calendar_campaign') ? (
-                                    <p className="igr:text-xs igr:text-muted-foreground">{t(`insights.oneClick.${action.kind}`)}</p>
+                                {open || !action.kind || action.kind === 'link' || action.kind === 'url' ? (
+                                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                                        <InsightActionButton insight={i} />
+                                    </div>
                                 ) : null}
+                                {isOneClick(i) ? <p className="igr:text-xs igr:text-muted-foreground">{t(`insights.oneClick.${action.kind ?? 'activate_flow'}`)}</p> : null}
+                                <InsightOutcome insight={i} />
                             </>
                         ) : (
                             <p className="igr:text-[13px] igr:text-muted-foreground">{t('insights.noAction')}</p>

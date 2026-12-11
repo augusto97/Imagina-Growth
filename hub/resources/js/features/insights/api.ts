@@ -24,12 +24,29 @@ export interface ImpactTerm {
     assumption: string | null;
 }
 
+/** Las acciones que se hacen con 1 clic (InsightActions::ONE_CLICK en el hub). */
+export const ONE_CLICK_KINDS = ['activate_flow', 'create_campaign', 'calendar_campaign', 'activate_strategy', 'create_segment', 'limit_frequency'] as const;
+export type OneClickKind = (typeof ONE_CLICK_KINDS)[number];
+
 export interface InsightAction {
     label: string;
     to?: string;
+    /** Solo en `url`: la página de afuera (el admin de la tienda, PageSpeed); abre en otra pestaña. */
     url?: string;
-    /** link (por defecto), open_leads (enlace), activate_flow, create_campaign o calendar_campaign: estos tres se hacen con 1 clic. */
-    kind?: 'link' | 'open_leads' | 'activate_flow' | 'create_campaign' | 'calendar_campaign';
+    /**
+     * link (por defecto), open_leads y url son enlaces; los de ONE_CLICK_KINDS se hacen con 1 clic: activar el flujo,
+     * crear la campaña, prender la estrategia, crear el grupo o bajar el límite de mensajes (0.33.0, R11).
+     */
+    kind?: 'link' | 'open_leads' | 'url' | OneClickKind;
+    /** Un segundo enlace al lado del botón («Ver el embudo»), para revisar antes de hacer. */
+    also?: { label: string; to: string } | null;
+}
+
+/** Lo que vendió una recomendación atendida desde que se atendió (ActionedSales en el hub). */
+export interface InsightOutcome {
+    revenue: string;
+    orders: number;
+    since: string;
 }
 
 export interface Insight {
@@ -44,6 +61,10 @@ export interface Insight {
     formula: { terms: ImpactTerm[]; total: number; text: string } | null;
     assumptions: string[];
     action: InsightAction | null;
+    /** El resultado de «Hacer ahora» y cuándo, o null si se marcó a mano o no se ha hecho. */
+    done?: { result: string; at: string | null } | null;
+    /** Solo en las atendidas: lo que vendió desde que se atendió; null si su acción no se mide en ventas. */
+    outcome?: InsightOutcome | null;
     status: InsightStatus;
     period_start: string | null;
     period_end: string | null;
@@ -58,6 +79,8 @@ export interface InsightsSummary {
     impact_open: number;
     actioned_month: number;
     impact_actioned_month: number;
+    /** Lo que vendieron las atendidas este mes desde que se atendieron, sin contar dos veces una misma automatización. */
+    actioned_sales?: { revenue: string; orders: number; measured: number };
     snoozed?: number;
     by_category: Record<InsightCategory, number>;
 }
@@ -133,7 +156,10 @@ export function useUpdateInsight(ws: string) {
     });
 }
 
-/** «Hacer ahora» con 1 clic: activa el flujo o crea la campaña y devuelve a dónde ir. */
+/**
+ * «Hacer ahora» con 1 clic: activa el flujo, crea la campaña o el grupo, prende la estrategia o baja el límite y devuelve
+ * a dónde ir. Con `strategy_needs_setup` la recomendación sigue abierta: la estrategia necesita algo antes de prenderse.
+ */
 export function useRunInsightAction(ws: string) {
     const qc = useQueryClient();
     return useMutation({
@@ -143,6 +169,8 @@ export function useRunInsightAction(ws: string) {
             void qc.invalidateQueries({ queryKey: keys.all(ws) });
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'flows'] });
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'campaigns'] });
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'strategies'] });
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'segments'] });
         },
     });
 }

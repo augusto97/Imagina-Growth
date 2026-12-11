@@ -51,7 +51,10 @@ it('#3 encuentra productos muy vistos que casi no se venden, y calla si conviert
     }
     // 10 pedidos que faltan (mediana 10 %) × 25 % × $100.000.
     expect($i->facts['products'][0]['product_id'])->toBe('6')->and($i->facts['median_conversion'])->toEqual(0.1)
-        ->and((float) $i->estimated_impact_ws)->toBe(250000.0)->and($i->recommended_action['to'])->toBe('analitica/productos');
+        ->and((float) $i->estimated_impact_ws)->toBe(250000.0)
+        // R11: la acción prende la estrategia «Productos vistos» y deja el enlace a los productos al lado.
+        ->and($i->recommended_action['kind'])->toBe('activate_strategy')->and($i->recommended_action['payload']['strategy_key'])->toBe('browse_abandonment')
+        ->and($i->recommended_action['also']['to'])->toBe('analitica/productos');
 })->with(['positivo' => true, 'negativo' => false]);
 
 it('#4 encuentra productos que se abandonan en el carrito y propone activar el flujo', function (bool $positive) {

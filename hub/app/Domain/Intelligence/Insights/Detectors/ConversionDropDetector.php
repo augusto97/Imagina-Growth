@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Insights\InsightCandidate;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Insights\Stats;
 use App\Domain\Intelligence\Insights\Support\Impact;
+use App\Domain\Intelligence\Insights\Support\InsightActions;
 use App\Domain\Intelligence\Insights\Support\Term;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -24,6 +25,11 @@ use Illuminate\Support\Facades\DB;
 final class ConversionDropDetector implements Detector
 {
     private const MIN_N = 30;
+
+    /** R11: la estrategia que recupera lo que se pierde mientras se arregla, según lo que bajó. */
+    private const RECOVERY = ['cart' => 'abandoned_cart', 'checkout' => 'abandoned_checkout', 'payment' => 'payment_pending'];
+
+    public function __construct(private readonly InsightActions $actions) {}
 
     public function key(): string
     {
@@ -128,7 +134,8 @@ final class ConversionDropDetector implements Detector
                 ],
                 assumptions: $assumptions,
                 formula: $formula,
-                action: ['label' => __('Revisa el embudo'), 'to' => 'analitica/embudo'],
+                action: $this->actions->strategy($workspace, self::RECOVERY[$metric], $metric === 'payment' ? __('Recupera los pedidos sin pagar mientras lo arreglas') : __('Recupera los carritos mientras lo arreglas'), InsightActions::link(__('Ver el embudo'), 'analitica/embudo'))
+                    ?? InsightActions::link(__('Ver el embudo'), 'analitica/embudo'),
                 periodStart: $recentStart->toDateString(),
                 periodEnd: $recentEnd->subDay()->toDateString(),
             );

@@ -27,6 +27,7 @@ return [
         'workspace.business_profile_updated' => 'Cambió la marca y los datos de contacto',
         'workspace.vertical_defaults_applied' => 'Aplicó los valores de su actividad',
         'workspace.brand_kit_updated' => 'Cambió el kit de marca (logo o color)',
+        'workspace.frequency_limited' => 'Bajó el límite de mensajes de promoción por semana',
         'onboarding.updated' => 'Avanzó en la configuración inicial',
         'billing.plan_requested' => 'Pidió un cambio de plan',
         'inbox.settings_updated' => 'Cambió cómo se reparten los chats',
