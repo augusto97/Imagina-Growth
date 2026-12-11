@@ -89,6 +89,8 @@ class AgentSettings extends Model
         'loyalty' => ['get_loyalty_balance'],
         'booking' => ['list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'cancel_appointment', 'book_appointment'],
         'qualification' => ['get_qualification', 'save_qualification_answer'],
+        // Cotizar con el cotizador del negocio (0.33.0, K6).
+        'quotes' => ['list_quote_calculators', 'calculate_quote'],
         'knowledge' => ['search_knowledge'],
         // Acciones propias (0.22.0): la regla mira el prefijo `action_` (una herramienta por acción), así la habilidad apaga todas.
         'actions' => [],

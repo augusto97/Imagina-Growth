@@ -17,7 +17,7 @@ const base: AgentSettings = {
     personality: { style: 'warm', address: 'tu', emojis: 'few', length: 'short', greeting: '  ' },
     avatar: null,
     instructions: '  Nunca prometas tiempos exactos.  ',
-    skills: { products: true, cart: true, orders: true, loyalty: true, booking: true, qualification: true, knowledge: true },
+    skills: { products: true, cart: true, orders: true, loyalty: true, booking: true, qualification: true, quotes: true, knowledge: true },
     follow_up: { enabled: true, after_hours: 4, max: 1 },
     learning: { mode: 'auto', memory: true, ask: true, organize: true },
 };

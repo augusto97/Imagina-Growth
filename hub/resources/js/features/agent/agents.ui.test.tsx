@@ -92,7 +92,7 @@ const principal = {
     tone: null,
     personality: { style: 'warm', address: 'tu', emojis: 'few', length: 'short', greeting: null },
     instruction_sections: [],
-    skills: { products: true, cart: true, orders: true, loyalty: false, booking: false, qualification: false, knowledge: true },
+    skills: { products: true, cart: true, orders: true, loyalty: false, booking: false, qualification: false, quotes: false, knowledge: true },
     discount_rules: { enabled: false, coupon_code: null, min_subtotal: null, description: null },
     follow_up: { enabled: false },
     max_steps: 6,

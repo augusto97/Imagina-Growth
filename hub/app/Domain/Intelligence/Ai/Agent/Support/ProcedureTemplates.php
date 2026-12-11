@@ -31,7 +31,7 @@ final class ProcedureTemplates
         'services' => [
             'agendar' => ['list_booking_services', 'offer_appointment_slots'],
             'reprogramar' => ['my_appointments', 'reschedule_appointment', 'cancel_appointment'],
-            'cotizar' => ['get_qualification', 'save_qualification_answer'],
+            'cotizar' => ['list_quote_calculators', 'calculate_quote', 'get_qualification', 'save_qualification_answer'],
             'precios' => ['list_booking_services'],
             'primera_vez' => ['list_booking_services', 'offer_appointment_slots'],
             'urgencias' => [],

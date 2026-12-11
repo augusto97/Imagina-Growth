@@ -90,7 +90,7 @@ describe('estudio del agente', () => {
 
     it('las habilidades que aplican al negocio', () => {
         expect(visibleSkills({ store: true, services: false, bookings: false })).toEqual(['products', 'cart', 'orders', 'loyalty', 'knowledge']);
-        expect(visibleSkills({ store: false, services: true, bookings: true })).toEqual(['booking', 'qualification', 'knowledge']);
+        expect(visibleSkills({ store: false, services: true, bookings: true })).toEqual(['booking', 'qualification', 'quotes', 'knowledge']);
     });
 
     it('la vista previa sigue el trato, los emojis y el saludo', async () => {
@@ -121,7 +121,7 @@ describe('estudio del agente', () => {
             personality: { style: 'warm', address: 'tu', emojis: 'few', length: 'short', greeting: '   ' },
             avatar: ' ',
             instructions: '   ',
-            skills: { products: false, cart: true, orders: true, loyalty: true, booking: true, qualification: true, knowledge: true },
+            skills: { products: false, cart: true, orders: true, loyalty: true, booking: true, qualification: true, quotes: true, knowledge: true },
             follow_up: { enabled: true, after_hours: 8, max: 2 },
             learning: { mode: 'review', memory: false, ask: true, organize: true },
         } satisfies AgentSettings;

@@ -80,7 +80,7 @@ function wrap(node: ReactNode, workspace: Workspace = admin) {
     );
 }
 
-const settings = { skills: { products: true, cart: true, orders: true, loyalty: false, booking: false, qualification: false, knowledge: true } } as unknown as AgentSettings;
+const settings = { skills: { products: true, cart: true, orders: true, loyalty: false, booking: false, qualification: false, quotes: false, knowledge: true } } as unknown as AgentSettings;
 
 function Part({ onSet = () => undefined }: { onSet?: (patch: Partial<AgentSettings>) => void }) {
     const [s, setS] = useState(settings);

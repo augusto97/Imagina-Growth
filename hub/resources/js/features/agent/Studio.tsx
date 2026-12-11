@@ -2,6 +2,7 @@ import {
     BarChart3,
     BookOpen,
     Bot,
+    Calculator,
     CalendarCheck,
     CircleHelp,
     Clock,
@@ -671,6 +672,7 @@ const SKILL_ICON: Record<AgentSkill, LucideIcon> = {
     loyalty: Gift,
     booking: CalendarCheck,
     qualification: ListChecks,
+    quotes: Calculator,
     knowledge: BookOpen,
 };
 
