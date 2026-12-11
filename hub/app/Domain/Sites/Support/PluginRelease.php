@@ -70,6 +70,13 @@ final class PluginRelease
      */
     public const STORE_WIDGETS = '0.1.9';
 
+    /**
+     * El plugin con la web de la 0.30.0 (revisión de módulos W1–W6, W9): los widgets y los espacios de la tienda con la
+     * marca, el popup que convierte (y «Recíbelo por WhatsApp»), el botón de WhatsApp con contexto, las recomendaciones y
+     * los banners medidos y el programa de puntos visible. Con uno anterior el sitio sigue como antes y el editor lo avisa.
+     */
+    public const STORE_WIDGETS_V2 = '0.1.10';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {
