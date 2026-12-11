@@ -32,7 +32,7 @@ final class AgencyTemplateController
     {
         $user = $this->agencyUser($request);
         $kind = $request->query('kind');
-        $templates = AgencyTemplate::query()->whereIn('account_id', $this->agencyAccountIds($user))
+        $templates = AgencyTemplate::query()->whereIn('account_id', $this->agencyAccountIds($user))->whereIn('kind', PortableExporter::KINDS)
             ->when(is_string($kind) && in_array($kind, PortableExporter::KINDS, true), fn ($q) => $q->where('kind', $kind))
             ->orderByDesc('updated_at')->limit(500)->get();
         $names = Workspace::query()->whereIn('id', $templates->pluck('source_workspace_id')->filter()->unique())->pluck('name', 'id');
@@ -165,7 +165,8 @@ final class AgencyTemplateController
     private function find(User $user, string $publicId): AgencyTemplate
     {
         $model = AgencyTemplate::findByPublicId($publicId);
-        if ($model === null || ! in_array($model->account_id, $this->agencyAccountIds($user), true)) {
+        // Los kits (0.31.0) viven en la misma tabla pero tienen su propia pantalla: aquí no se abren.
+        if ($model === null || ! in_array($model->kind, PortableExporter::KINDS, true) || ! in_array($model->account_id, $this->agencyAccountIds($user), true)) {
             abort(404);
         }
 

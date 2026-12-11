@@ -24,7 +24,8 @@ use InvalidArgumentException;
 /**
  * Crea en un espacio de trabajo lo que describe una definición portable
  * (ver {@see PortableExporter}). Todo llega en borrador: los flujos sin
- * publicar, las campañas sin fecha, los widgets sin sitio. Los segmentos del
+ * publicar, las campañas sin fecha, los widgets sin sitio y el agente en el
+ * borrador de su estudio ({@see PortableAgent}), sin publicar ni prender. Los segmentos del
  * sistema se enlazan por `system_key`, los demás por nombre o se crean; las
  * plantillas idénticas se reutilizan y las demás se copian.
  */
@@ -46,6 +47,7 @@ final class PortableImporter
         private readonly SaveSegment $saveSegment,
         private readonly SaveFlow $saveFlow,
         private readonly RecordAuditLog $audit,
+        private readonly PortableAgent $portableAgent,
     ) {}
 
     /**
@@ -73,11 +75,24 @@ final class PortableImporter
             'segment' => $this->createSegment($item),
             'flow' => $this->createFlow($item),
             'widget' => $this->createWidget($item),
+            'agent' => $this->createAgent($workspace, $item, $name !== null && trim($name) !== '' ? trim($name) : (string) ($bundle['name'] ?? __('Agente con IA'))),
             default => $this->createCampaign($item),
         }));
         $this->audit->handle('agency.template_applied', null, ['kind' => $kind, 'id' => $created['id'], 'name' => $created['name']], $workspace->id, null, $user->id);
 
         return ['kind' => $kind, 'id' => $created['id'], 'name' => $created['name'], 'warnings' => array_values(array_unique($this->warnings))];
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     * @return array{id: string, name: string}
+     */
+    private function createAgent(Workspace $workspace, array $item, string $name): array
+    {
+        $result = $this->portableAgent->import($workspace, $item, $this->requireUser(), $name, $name);
+        $this->warnings = [...$this->warnings, ...$result['warnings']];
+
+        return ['id' => $result['id'], 'name' => $result['name']];
     }
 
     /**

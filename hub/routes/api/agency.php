@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Agency\Http\AgencyBrandingController;
 use App\Domain\Agency\Http\AgencyController;
+use App\Domain\Agency\Http\AgencyStrategyController;
 use App\Domain\Agency\Http\AgencyTemplateController;
 use App\Domain\Agency\Http\MonthlyReportController;
 use Illuminate\Support\Facades\Route;
@@ -25,6 +26,13 @@ Route::patch('agency/templates/{template}', [AgencyTemplateController::class, 'u
 Route::delete('agency/templates/{template}', [AgencyTemplateController::class, 'destroy']);
 Route::post('agency/templates/{template}/apply', [AgencyTemplateController::class, 'apply']);
 Route::post('agency/copy', [AgencyTemplateController::class, 'copy']);
+
+// «Copiar esta estrategia a…» y los kits (0.31.0, A3).
+Route::get('agency/clients/{client}/strategies', [AgencyStrategyController::class, 'strategies']);
+Route::post('agency/strategies/copy', [AgencyStrategyController::class, 'copy'])->middleware('throttle:30,1');
+Route::get('agency/kits', [AgencyStrategyController::class, 'kits']);
+Route::post('agency/kits', [AgencyStrategyController::class, 'storeKit'])->middleware('throttle:30,1');
+Route::delete('agency/kits/{kit}', [AgencyStrategyController::class, 'destroyKit']);
 
 Route::get('agency/reports', [MonthlyReportController::class, 'agencyIndex']);
 Route::post('agency/reports/send-all', [MonthlyReportController::class, 'agencySendAll'])->middleware('throttle:6,1');
