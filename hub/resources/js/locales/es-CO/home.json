@@ -42,7 +42,7 @@
         },
         "potential": {
             "eyebrow": "Lo que puedes recuperar este mes",
-            "value": "≈ {{amount}}",
+            "value": "Unos {{amount}}",
             "assumption": "Con una recuperación conservadora del {{rate}}. «{{name}}» lo hace por ti.",
             "recovers": "«{{name}}» lo aprovecha por ti, sola.",
             "cta": "Prender «{{name}}»",
@@ -222,10 +222,12 @@
             "chats": "Te escribieron",
             "attended": "Los atendió la IA",
             "resolved_alone": "Los resolvió sola",
-            "bought": "Compraron"
+            "bought": "Compraron",
+            "empty": "Todavía nadie te escribió este mes. Cuando lleguen chats, aquí verás cuántos terminan comprando."
         },
         "saved": {
             "title": "Tiempo que te ahorró la IA",
+            "none": "Cuando la IA responda chats, aquí verás el tiempo que le ahorra a tu equipo.",
             "hours": "{{hours}} h {{minutes}} min",
             "minutes_one": "{{count}} min",
             "minutes_other": "{{count}} min",

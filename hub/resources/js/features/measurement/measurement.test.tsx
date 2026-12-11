@@ -4,7 +4,7 @@ import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/measurement.json';
 import { CREDENTIAL_FIELDS, type DeliveryStatus } from './api';
 import { DeliveryBadge, ModeBadge } from './bits';
-import { CTA_EVENT, destinationState, withCta } from './logic';
+import { CTA_EVENT, destinationState, measurementTab, visibleMeasurementTabs, withCta } from './logic';
 
 type Tree = { [key: string]: string | Tree };
 
@@ -82,5 +82,30 @@ describe('Anuncios y conversiones: estado en palabras y clics que valen', () => 
         for (const platform of ['meta', 'google', 'tiktok']) {
             expect(has(`measurement.cta.help.${platform}`)).toBe(true);
         }
+    });
+});
+
+describe('Anuncios y conversiones sin pestañas vacías (0.33.0, R13)', () => {
+    const fresh = { platform: 'meta' as const, last_delivered_at: null, last_error: null, spend_import: false };
+
+    it('recién conectada solo muestra Plataformas y Audiencias (y Chats y ventas si llegaron chats de anuncios)', () => {
+        expect(visibleMeasurementTabs([fresh], 0)).toEqual(['destinos', 'audiencias']);
+        expect(visibleMeasurementTabs([fresh], 3)).toEqual(['ventas', 'destinos', 'audiencias']);
+        // Mientras no se sabe si hay chats de anuncios, la pestaña se deja (no salta después).
+        expect(visibleMeasurementTabs([fresh], undefined)).toEqual(['ventas', 'destinos', 'audiencias']);
+    });
+
+    it('Envíos y Calidad después del primer envío (o de la primera falla); Gasto si alguna trae el gasto', () => {
+        expect(visibleMeasurementTabs([{ ...fresh, last_delivered_at: '2026-12-01T10:00:00Z' }], 0)).toEqual(['destinos', 'entregas', 'calidad', 'audiencias']);
+        expect(visibleMeasurementTabs([{ ...fresh, last_error: 'Token vencido' }], 0)).toEqual(['destinos', 'entregas', 'calidad', 'audiencias']);
+        expect(visibleMeasurementTabs([{ ...fresh, platform: 'google', spend_import: true }], 0)).toEqual(['destinos', 'audiencias', 'gasto']);
+        // El gasto de Meta también da sentido a «Chats y ventas» (el retorno por anuncio).
+        expect(visibleMeasurementTabs([{ ...fresh, spend_import: true }], 0)).toEqual(['ventas', 'destinos', 'audiencias', 'gasto']);
+    });
+
+    it('una pestaña escondida en la URL abre la primera que tiene algo', () => {
+        expect(measurementTab('gasto', ['destinos', 'audiencias'])).toBe('destinos');
+        expect(measurementTab('audiencias', ['destinos', 'audiencias'])).toBe('audiencias');
+        expect(measurementTab(null, ['ventas', 'destinos'])).toBe('ventas');
     });
 });

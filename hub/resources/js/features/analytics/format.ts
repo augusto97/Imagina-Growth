@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { formatMoney, formatNumber, formatPercent, tightCurrency } from '@/lib/format';
+import { formatEstimate, formatMoney, formatNumber, formatPercent, tightCurrency } from '@/lib/format';
 import type { Granularity, MetricUnit } from './api';
 
 /** Formatos de los tableros con la configuración regional y la moneda del espacio de trabajo. */
@@ -24,6 +24,8 @@ export function makeFormatters(locale: string, currency: string) {
         decimal: (v: number | null | undefined, digits = 1) => (v === null || v === undefined ? '—' : new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(v)),
         percent: (v: number | null | undefined, digits = 1) => (v === null || v === undefined ? '—' : formatPercent(v, locale, digits)),
         compactMoney: (v: number) => compact(v, 'currency'),
+        /** Un estimado redondo («$2,3 M», R13): la pantalla lo dice con «unos» (`common.about`). */
+        estimate: (v: number | string | null | undefined) => (v === null || v === undefined ? '—' : formatEstimate(v, currency, locale)),
         compactNumber: (v: number) => compact(v, 'decimal'),
         /** Etiqueta del periodo de una serie según su granularidad. */
         bucket: (ymd: string, granularity: Granularity) =>

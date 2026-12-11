@@ -14,6 +14,7 @@ import type { Column } from '../components/DataTable';
 import { Notice, Section } from '../components/Section';
 import { StatTile, TileGrid } from '../components/StatTile';
 import { biggestDrop, trendConclusion } from '../conclusions';
+import { trafficGap, trafficTileBlank } from '../results';
 import { previousValues } from '../trend';
 import { compareModeOf, useConclusion, useExporter, useLabels } from './shared';
 import type { DashboardProps } from './shared';
@@ -37,13 +38,15 @@ const TREND_METRICS: { key: 'revenue' | 'orders' | 'sessions'; unit: MetricUnit 
 
 type SeriesRow = OverviewData['series'][number];
 
-export function OverviewDashboard({ response, data, fmt, base, catalog }: DashboardProps<'overview'>) {
+export function OverviewDashboard({ response, data, fmt, base, catalog, noTracking = false }: DashboardProps<'overview'>) {
     const { t } = useTranslation();
     const labels = useLabels();
     const exporter = useExporter(response);
     const [metric, setMetric] = useState<(typeof TREND_METRICS)[number]>(TREND_METRICS[0] ?? { key: 'revenue', unit: 'money' });
     const mode = compareModeOf(response);
     const conclude = useConclusion();
+    // Sin visitas del navegador, las cifras que salen de ellas dicen «—» y por qué, no «0» ni «0 %» (R13).
+    const gap = trafficGap(data.kpis.sessions, noTracking);
     const formatMetric = (v: number) => (metric.unit === 'money' ? fmt.money(v) : fmt.number(v));
     const trendTitle = conclude(
         trendConclusion(
@@ -95,19 +98,24 @@ export function OverviewDashboard({ response, data, fmt, base, catalog }: Dashbo
     return (
         <div className="igr:space-y-4">
             <TileGrid>
-                {OVERVIEW_TILES.map((tile) => (
-                    <StatTile
-                        key={tile.key}
-                        label={labels.metric(tile.key)}
-                        value={data.kpis[tile.key]}
-                        previous={data.compare?.[tile.key]}
-                        compareMode={mode}
-                        unit={tile.unit}
-                        fmt={fmt}
-                        help={catalog?.[tile.key]?.definition}
-                        better={tile.better}
-                    />
-                ))}
+                {OVERVIEW_TILES.map((tile) => {
+                    const blank = trafficTileBlank(tile.key, gap);
+                    return (
+                        <StatTile
+                            key={tile.key}
+                            label={labels.metric(tile.key)}
+                            value={data.kpis[tile.key]}
+                            previous={blank ? undefined : data.compare?.[tile.key]}
+                            compareMode={blank ? null : mode}
+                            unit={tile.unit}
+                            fmt={fmt}
+                            help={catalog?.[tile.key]?.definition}
+                            better={tile.better}
+                            display={blank ? '—' : undefined}
+                            hint={blank ? t(gap === 'tracking' ? 'analytics.noTracking' : 'analytics.noVisits') : undefined}
+                        />
+                    );
+                })}
             </TileGrid>
 
             {(data.kpis.cod_pending_orders ?? 0) > 0 ? (
@@ -187,7 +195,7 @@ export function OverviewDashboard({ response, data, fmt, base, catalog }: Dashbo
                                             <SeverityBadge severity={i.severity} />
                                             <span className="igr:min-w-0 igr:flex-1 igr:text-[13px]">{i.title}</span>
                                             {i.impact !== null && Number(i.impact) > 0 ? (
-                                                <span className="igr:shrink-0 igr:text-xs igr:text-muted-foreground igr:tabular-nums">{fmt.money(i.impact)}</span>
+                                                <span className="igr:shrink-0 igr:text-xs igr:text-muted-foreground igr:tabular-nums">{t('common.about', { amount: fmt.estimate(i.impact) })}</span>
                                             ) : null}
                                         </Link>
                                     </li>

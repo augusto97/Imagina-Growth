@@ -726,7 +726,7 @@ function Recommendations({ data, fmt, base }: { data: SummaryData; fmt: Formatte
                                     <SeverityBadge severity={i.severity} />
                                     <span className="igr:min-w-0 igr:flex-1 igr:basis-48 igr:text-[13px]">{i.title}</span>
                                     {i.impact !== null && Number(i.impact) > 0 ? (
-                                        <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('analytics.summary.atStake', { amount: fmt.money(i.impact) })}</span>
+                                        <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('analytics.summary.atStake', { amount: t('common.about', { amount: fmt.estimate(i.impact) }) })}</span>
                                     ) : null}
                                 </Link>
                             </li>

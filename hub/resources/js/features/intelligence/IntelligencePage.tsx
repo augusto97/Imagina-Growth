@@ -16,7 +16,7 @@ import { AnswerResult } from './components';
 import { budgetShare } from './logic';
 
 /*
- * Analista con IA (M17): «Pregúntale a tus datos» arriba (con ejemplos según el negocio), las consultas fijadas con
+ * Tus datos con IA (M17; antes «Analista con IA», 0.33.0 R13): «Pregúntale a tus datos» arriba (con ejemplos según el negocio), las consultas fijadas con
  * las cifras al día, el uso de la IA y los atajos a los informes semanales, las predicciones y las recomendaciones.
  */
 export function IntelligencePage() {

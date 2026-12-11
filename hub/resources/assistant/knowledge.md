@@ -176,20 +176,23 @@ saber dónde quedó cada cosa.
   [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar; el WhatsApp de la
   campaña se elige entre los aprobados o se escribe ahí mismo, se envía a Meta sin salir y con «Programar cuando Meta la
   apruebe» la campaña sale sola cuando Meta lo aprueba o vuelve a borrador con el motivo si lo rechaza), calendario
-  comercial [campaign_calendar], plantillas [templates] y copiloto [copilot] (propuestas hechas con IA).
+  comercial [campaign_calendar], plantillas [templates] y «Crear con IA» [copilot] (pides en tus palabras una campaña o una automatización y la IA
+  la deja en borrador).
 - Dentro de Estrategias, en tu web: popups y formularios [onsite], páginas de captura [capture_pages], WhatsApp con QR [whatsapp_qr], leads de
   anuncios [lead_ads], reseñas [reviews], puntos y recompensas [loyalty] (en su pestaña «En tu tienda» se enciende el
   botón flotante de recompensas y se copian los códigos cortos del programa para mostrarlo en cualquier página de tu
   web; quien no tiene cuenta ve el programa con «Crear mi cuenta»), referidos y afiliados [referrals] y cotizador
   [quotes] (calculadora de precio en tu web o en su propia página).
-- Resultados [results]: tableros [analytics], informes mensuales [reports], recomendaciones con el dinero en juego
-  [insights] (también sobre los chats: los que esperaron y compraron menos, los temas que la IA pasa a tu equipo, los
+- Resultados [results]: tableros [analytics] (si tu web no envía visitas, la conversión, las visitas y la venta por
+  visita dicen «—» con «Falta el seguimiento de la web», no cero), informes mensuales [reports], recomendaciones con el
+  dinero en juego redondeado («unos $2,3 M», es un estimado) [insights] (también sobre los chats: los que esperaron y compraron menos, los temas que la IA pasa a tu equipo, los
   enlaces de pago sin pagar y los chats de anuncios sin respuesta; su botón resuelve con un clic: prende la estrategia,
   crea el grupo, baja el límite de mensajes por semana o abre el producto en tu tienda, y en «Atendidas» cada una dice
   lo que vendió desde que la atendiste), predicciones [predictions] (se calculan al terminar de importar la tienda; cada
   una dice cuándo estará lista o cuántos clientes le faltan, y tiene el botón para prender la estrategia que la usa), «Pregúntale a tus datos» [ask_data] (también responde cuánto vendieron los chats, la IA
-  y el equipo, cuántos chats, leads y citas hubo, por día, semana o mes), anuncios y conversiones [measurement] (su primera pestaña, «Chats y
-  ventas», dice por campaña y por anuncio de Meta lo que gastaste, los chats que llegaron del anuncio, lo que vendieron
+  y el equipo, cuántos chats, leads y citas hubo, por día, semana o mes), anuncios y conversiones [measurement] (solo muestra las pestañas que tienen algo: «Envíos» y
+  «Calidad de los datos» aparecen después del primer envío y «Gasto en anuncios» cuando traes el gasto; «Chats y
+  ventas» dice por campaña y por anuncio de Meta lo que gastaste, los chats que llegaron del anuncio, lo que vendieron
   esos chats y el retorno) y la encuesta «¿Cómo nos conociste?» [survey].
 - Configuración: conexiones [connections], equipo [team] (al invitar ves el enlace para mandarlo por WhatsApp si el
   correo no llega; cada invitación tiene «Copiar enlace» y «Reenviar», y las vencidas se reenvían), registro de actividad

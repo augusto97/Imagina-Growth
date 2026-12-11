@@ -46,5 +46,28 @@ export function visibleGroups(audience: ResultsAudience): { key: string; dashboa
 
 /** Tableros que dependen por completo de las visitas del navegador: sin el seguimiento de la web no tienen qué mostrar. */
 export const TRAFFIC_ONLY: readonly DashboardSlug[] = ['funnel', 'searches'];
+/** Las cifras del resumen de ventas que salen de las visitas del navegador (0.33.0, R13). */
+export const TRAFFIC_KPIS: readonly string[] = ['conversion_rate', 'sessions', 'revenue_per_visitor'];
+
+/**
+ * Por qué una cifra de visitas no tiene dato (R13): sin visitas en el periodo y con un sitio sin el seguimiento de la
+ * web, `tracking` («—» y «Falta el seguimiento de la web» en las tres cifras, nunca «0» ni «0 %»); sin visitas con el
+ * seguimiento al día, `no_visits` (la conversión y la venta por visita dicen «—»; las visitas, 0). Con visitas, null.
+ */
+export function trafficGap(sessions: number | null | undefined, noTracking: boolean): 'tracking' | 'no_visits' | null {
+    if ((sessions ?? 0) > 0) {
+        return null;
+    }
+    return noTracking ? 'tracking' : 'no_visits';
+}
+
+/** Si una cifra de visitas va con «—» según el motivo de `trafficGap`. */
+export function trafficTileBlank(key: string, gap: 'tracking' | 'no_visits' | null): boolean {
+    if (gap === null || !TRAFFIC_KPIS.includes(key)) {
+        return false;
+    }
+    return gap === 'tracking' || key !== 'sessions';
+}
+
 /** Tableros que usan las visitas en parte (las ventas sí salen): llevan el aviso de salud de la web. */
 export const TRAFFIC_PARTIAL: readonly DashboardSlug[] = ['overview', 'channels', 'products', 'geography', 'services'];

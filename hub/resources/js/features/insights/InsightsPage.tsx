@@ -58,7 +58,15 @@ export function InsightsPage() {
             />
             {summary ? (
                 <TileGrid className="igr:mb-5 igr:lg:grid-cols-3">
-                    <StatTile label={t('insights.summary.impactOpen')} value={summary.impact_open} unit="money" fmt={fmt} help={t('insights.summary.impactOpenHelp')} better="neutral" />
+                    <StatTile
+                        label={t('insights.summary.impactOpen')}
+                        value={summary.impact_open}
+                        unit="money"
+                        fmt={fmt}
+                        help={t('insights.summary.impactOpenHelp')}
+                        better="neutral"
+                        display={summary.impact_open > 0 ? t('common.aboutStart', { amount: fmt.estimate(summary.impact_open) }) : undefined}
+                    />
                     <StatTile
                         label={t('insights.summary.open')}
                         value={summary.open}
@@ -173,7 +181,7 @@ function InsightCard({ insight: i, base }: { insight: Insight; base: string }) {
                     {impact !== null ? (
                         <div className="igr:shrink-0 igr:text-left igr:sm:text-right">
                             <p className="igr:text-caption igr:text-muted-foreground">{t('insights.impactShort')}</p>
-                            <p className="igr:text-[20px] igr:leading-7 igr:font-semibold igr:tabular-nums">{fmt.money(impact)}</p>
+                            <p className="igr:text-[20px] igr:leading-7 igr:font-semibold igr:tabular-nums">{t('common.about', { amount: fmt.estimate(impact) })}</p>
                         </div>
                     ) : null}
                 </div>

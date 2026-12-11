@@ -438,3 +438,28 @@ describe('«Mientras dormías» y el tiempo ahorrado (0.33.0, R10)', () => {
         expect(await screen.findByText(/135 respuestas de la IA este mes, a 1 min cada una: un supuesto/)).toBeInTheDocument();
     });
 });
+
+describe('sin ceros sueltos en el Inicio (0.33.0, R13)', () => {
+    it('el embudo no se arma sin chats y, si la IA no atendió ninguno, va de los chats a las ventas', () => {
+        expect(funnelSteps({ chats: 0, attended: 0, resolved_alone: 0, bought: 0, revenue: '0' })).toEqual([]);
+        expect(funnelSteps({ chats: 40, attended: 0, resolved_alone: 0, bought: 3, revenue: '0' }).map((s) => s.key)).toEqual(['chats', 'bought']);
+        expect(funnelSteps({ chats: 40, attended: 10, resolved_alone: 0, bought: 3, revenue: '0' }).map((s) => s.key)).toEqual(['chats', 'attended', 'resolved_alone', 'bought']);
+    });
+
+    it('sin chats ni respuestas de la IA, frases en lugar de «0» y «0 min»', async () => {
+        server(
+            home({
+                conversations: conversations({
+                    funnel: { chats: 0, attended: 0, resolved_alone: 0, bought: 0, revenue: '0.00' },
+                    time_saved: { minutes: 0, replies: 0, minutes_per_reply: 2, measured: false, samples: 0 },
+                }),
+            }),
+        );
+        render(wrap(<HomePage />));
+
+        expect(await screen.findByText(/Todavía nadie te escribió este mes/)).toBeInTheDocument();
+        expect(screen.getByText(/Cuando la IA responda chats, aquí verás el tiempo/)).toBeInTheDocument();
+        expect(screen.queryByText('0 min')).toBeNull();
+        expect(screen.queryByText('Te escribieron')).toBeNull();
+    });
+});

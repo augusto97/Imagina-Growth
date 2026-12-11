@@ -42,6 +42,23 @@ export function formatMoney(value: string | number | null | undefined, currency:
     }
 }
 
+/**
+ * Un estimado redondo (0.33.0, R13): dos cifras significativas y en corto, «$2,3 M» en lugar de «$2.345.678», para
+ * que un impacto estimado no parezca exacto. La pantalla lo acompaña de «unos» (`common.about`).
+ */
+export function formatEstimate(value: string | number | null | undefined, currency: string, locale = 'es-CO'): string {
+    const amount = typeof value === 'string' ? Number(value) : (value ?? 0);
+    const safe = Number.isFinite(amount) ? amount : 0;
+    const rounded = safe === 0 ? 0 : Number(safe.toPrecision(2));
+    try {
+        return tightCurrency(
+            new Intl.NumberFormat(locale, { style: 'currency', currency, notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(rounded),
+        );
+    } catch {
+        return `${currency} ${String(rounded)}`;
+    }
+}
+
 export function formatNumber(value: number | null | undefined, locale = 'es-CO'): string {
     return new Intl.NumberFormat(locale).format(value ?? 0);
 }

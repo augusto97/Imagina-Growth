@@ -47,9 +47,19 @@ function isEmpty(slug: DashboardSlug, data: unknown): boolean {
 /** Respuesta de cualquier tablero, discriminada por `dashboard`. */
 type AnyDashboardResponse = { [K in DashboardSlug]: Omit<DashboardResponse<DashboardDataMap[K]>, 'dashboard'> & { dashboard: K } }[DashboardSlug];
 
-function DashboardView({ response, base, catalog }: { response: AnyDashboardResponse; base: string; catalog: Record<string, MetricDefinition> | undefined }) {
+function DashboardView({
+    response,
+    base,
+    catalog,
+    noTracking,
+}: {
+    response: AnyDashboardResponse;
+    base: string;
+    catalog: Record<string, MetricDefinition> | undefined;
+    noTracking: boolean;
+}) {
     const { workspace } = useWorkspace();
-    const common = { fmt: makeFormatters(workspace.locale, response.currency), base, catalog };
+    const common = { fmt: makeFormatters(workspace.locale, response.currency), base, catalog, noTracking };
     switch (response.dashboard) {
         case 'overview':
             return <OverviewDashboard response={response} data={response.data} {...common} />;
@@ -236,7 +246,7 @@ export function AnalyticsPage() {
                 )
             ) : (
                 <div className={cn('igr:transition-opacity', result.isFetching && result.isPlaceholderData && 'igr:opacity-60')} aria-busy={result.isFetching}>
-                    <DashboardView response={response} base={base} catalog={catalog.data?.metrics} />
+                    <DashboardView response={response} base={base} catalog={catalog.data?.metrics} noTracking={noTracker.length > 0} />
                 </div>
             )}
         </>

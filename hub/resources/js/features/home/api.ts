@@ -106,8 +106,14 @@ export function firstWeekOpen(week: FirstWeek | null): week is FirstWeek {
 
 /** El embudo corto del mes, con el ancho de cada barra frente a los chats (mínimo visible si hay algo). */
 export function funnelSteps(funnel: HomeConversations['funnel']): { key: 'chats' | 'attended' | 'resolved_alone' | 'bought'; value: number; pct: number }[] {
+    // Nada de ceros sueltos (0.33.0, R13): sin chats en el mes no hay embudo (la tarjeta lo dice en una frase) y, si la
+    // IA no atendió ninguno, el embudo va de los chats a las ventas sin los dos pasos de la IA en cero.
+    if (funnel.chats <= 0 && funnel.attended <= 0) {
+        return [];
+    }
     const top = Math.max(funnel.chats, funnel.attended, 1);
-    return (['chats', 'attended', 'resolved_alone', 'bought'] as const).map((key) => ({
+    const keys = funnel.attended > 0 ? (['chats', 'attended', 'resolved_alone', 'bought'] as const) : (['chats', 'bought'] as const);
+    return keys.map((key) => ({
         key,
         value: funnel[key],
         pct: funnel[key] > 0 ? Math.max(4, Math.round((funnel[key] / top) * 100)) : 0,

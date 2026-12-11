@@ -16,6 +16,8 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { resultsAudience } from '@/features/analytics/results';
+import { useSites } from '@/api/queries';
+import { SitesHealthNotice, trackerMissing } from '@/features/sites/SiteHealth';
 import { type HdyhauSurvey, answerLabel, useHdyhauSurvey, useUpdateHdyhauSurvey } from './api';
 import { LABEL_MAX, MAX_OPTIONS, MIN_OPTIONS, type SurveyDraft, addOption, breakdown, draftProblems, moveOption, removeOption, toDraft, toPayload } from './options';
 
@@ -26,6 +28,10 @@ export function SurveyPage() {
     // Vive en la página de gracias de WooCommerce: un negocio sin tienda no tiene dónde mostrarla.
     const store = resultsAudience(workspace).store;
     const survey = useHdyhauSurvey(workspace.id, store);
+    // La encuesta la muestra el seguimiento de la web en la página de gracias: sin él no aparece (0.33.0, R13).
+    const canViewSites = useCan('viewSites');
+    const sites = useSites(workspace.id, canViewSites && store);
+    const noTracker = (sites.data ?? []).filter((s) => trackerMissing(s.health_status));
 
     return (
         <>
@@ -41,6 +47,7 @@ export function SurveyPage() {
                 </div>
             ) : (
                 <div className="igr:space-y-4">
+                    <SitesHealthNotice sites={noTracker} base={`/w/${workspace.id}`} trackerKey="survey.trackerMissing" />
                     <Breakdown survey={survey.data} />
                     <Editor key={survey.data.id} survey={survey.data} />
                 </div>

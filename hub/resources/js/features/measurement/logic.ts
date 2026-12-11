@@ -32,3 +32,41 @@ export function withCta(events: readonly string[], on: boolean): string[] {
     const rest = events.filter((e) => e !== CTA_EVENT);
     return on ? [...rest, CTA_EVENT] : rest;
 }
+
+/** Las pestañas de Anuncios y conversiones, en orden. */
+export const MEASUREMENT_TABS = ['ventas', 'destinos', 'entregas', 'calidad', 'audiencias', 'gasto'] as const;
+export type MeasurementTab = (typeof MEASUREMENT_TABS)[number];
+
+/**
+ * Las pestañas que tienen algo que mostrar (0.33.0, R13: sin pestañas vacías). «Plataformas» y «Audiencias» siempre
+ * (ahí se conecta y se crea); «Chats y ventas» si llegaron chats de anuncios en el periodo (o aún no se sabe) o Meta trae
+ * el gasto; «Envíos» y «Calidad de los datos» cuando alguna plataforma ya envió algo (o falló al hacerlo); «Gasto en
+ * anuncios» si alguna importa el gasto.
+ */
+export function visibleMeasurementTabs(
+    destinations: readonly Pick<Destination, 'platform' | 'last_delivered_at' | 'last_error' | 'spend_import'>[],
+    adChats: number | undefined,
+): MeasurementTab[] {
+    const metaSpend = destinations.some((d) => d.platform === 'meta' && d.spend_import);
+    const sent = destinations.some((d) => d.last_delivered_at !== null || d.last_error !== null);
+    const spend = destinations.some((d) => d.spend_import);
+    return MEASUREMENT_TABS.filter((tab) => {
+        switch (tab) {
+            case 'ventas':
+                return adChats === undefined || adChats > 0 || metaSpend;
+            case 'entregas':
+            case 'calidad':
+                return sent;
+            case 'gasto':
+                return spend;
+            default:
+                return true;
+        }
+    });
+}
+
+/** La pestaña que se abre: la de la URL si se puede ver; si no, la primera que tiene algo. */
+export function measurementTab(raw: string | null, visible: readonly MeasurementTab[]): MeasurementTab {
+    const asked = visible.find((tab) => tab === raw);
+    return asked ?? visible[0] ?? 'destinos';
+}

@@ -13,6 +13,8 @@ export interface DashboardProps<S extends DashboardSlug> {
     /** Ruta base del espacio de trabajo: /w/:workspaceId */
     base: string;
     catalog: Record<string, MetricDefinition> | undefined;
+    /** Algún sitio conectado no envía visitas del navegador (R13): las cifras de visitas dicen «—» y por qué. */
+    noTracking?: boolean;
 }
 
 export function compareModeOf(response: DashboardResponse<unknown>): CompareMode | null {

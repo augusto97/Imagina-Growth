@@ -6,7 +6,7 @@ import { HeroCard } from '@/components/ui/hero-card';
 import { HelpTip } from '@/components/ui/help-tip';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatMoney, formatPercent } from '@/lib/format';
+import { formatEstimate, formatMoney, formatPercent } from '@/lib/format';
 import { heroMode, moneyPartRows, moneyTrend } from './api';
 import { Figure } from './Figure';
 import { stretchLabel } from './greeting';
@@ -153,7 +153,7 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
             <HeroCard
                 icon={Rocket}
                 eyebrow={t('home.potential.eyebrow')}
-                value={p.estimated !== null && Number(p.estimated) > 0 ? t('home.potential.value', { amount: money(p.estimated) }) : undefined}
+                value={p.estimated !== null && Number(p.estimated) > 0 ? t('home.potential.value', { amount: formatEstimate(p.estimated, home.workspace.currency, workspace.locale) }) : undefined}
                 title={p.estimated !== null && Number(p.estimated) > 0 ? undefined : (p.headline ?? p.summary)}
                 description={
                     p.estimated !== null && Number(p.estimated) > 0 && p.rate !== null

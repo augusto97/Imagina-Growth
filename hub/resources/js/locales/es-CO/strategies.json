@@ -590,7 +590,7 @@
                 "eventC": "Navidad"
             },
             "copilot": {
-                "title": "Copiloto",
+                "title": "Crear con IA",
                 "prompt": "Una campaña para fin de año",
                 "cta": "Crear",
                 "ready": "Propuesta lista para revisar",

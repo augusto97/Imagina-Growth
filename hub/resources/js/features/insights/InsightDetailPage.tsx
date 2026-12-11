@@ -9,7 +9,7 @@ import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { formatDate, formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { formatDate, formatDateTime, formatEstimate, formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useInsight, useUpdateInsight } from './api';
 import { ImpactFormula, InsightActionButton, InsightOutcome, InsightTriage, isOneClick } from './components';
@@ -196,7 +196,7 @@ export function InsightDetailPage() {
                         <CardDescription>{t('insights.impactHelp')}</CardDescription>
                     </CardHeader>
                     <CardContent className="igr:space-y-3">
-                        <p className="igr:text-2xl igr:font-semibold igr:tabular-nums">{i.impact === null ? '—' : formatMoney(i.impact, workspace.currency, workspace.locale)}</p>
+                        <p className="igr:text-2xl igr:font-semibold igr:tabular-nums">{i.impact === null ? '—' : t('common.aboutStart', { amount: formatEstimate(i.impact, workspace.currency, workspace.locale) })}</p>
                         {i.formula ? <ImpactFormula insight={i} /> : null}
                         {i.assumptions.length > 0 ? (
                             <ul className="igr:space-y-1 igr:text-xs igr:text-muted-foreground">

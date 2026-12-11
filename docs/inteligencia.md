@@ -229,6 +229,8 @@ Los detectores se ejecutan cada noche (o cada semana, según el detector). Cada 
 ### 5.2 Impacto estimado
 Siempre conservador, con el supuesto visible: «Estimación: 37 clientes × 18% de reactivación de referencia × $185.000 de ticket = **$1.232.100**. Supuesto editable». Nunca se presenta como promesa.
 
+En las pantallas el impacto se muestra redondeado a dos cifras y con «unos» («unos $1,2 M en juego»; `formatEstimate` en la SPA, 0.33.0, revisión de módulos R13): la cifra exacta solo aparece en la fórmula del supuesto, donde se ve de dónde sale. Así nadie lo lee como una cifra medida.
+
 ### 5.3 Estado (Fase 4)
 - **Detectores:** los 23 de §5.1 funcionan (`App\Domain\Intelligence\Insights\DetectorCatalog`, con número, categoría y cadencia). Los de servicios (21 a 23) llegaron en la Fase 5 con los leads: **#21** (nocturno) leads de los últimos 7 días que esperaron más de 15 minutos, con el dinero en juego = abiertos sin respuesta × tasa de cierre de 180 días × valor promedio ganado; **#22** (semanal) la página con formulario que convierte menos de la mitad del promedio de las páginas con formulario (28 días, al menos 200 vistas); **#23** (semanal) la fuente con más leads frente a la que más leads ganados deja (90 días, al menos 5 leads por fuente), si la de volumen cierra a la mitad o menos.
   - **Nocturnos:** 1, 2, 6, 8, 9, 15, 16, 17, 19, 20 y 24 (este, en la categoría de mensajería, llegó con el calendario comercial: avisa desde 14 días antes del envío sugerido hasta el día del momento, vence ese día y deja de salir cuando la campaña existe; acción `calendar_campaign`).

@@ -56,6 +56,7 @@ export function ConversationSales({ conversations, currency, services }: { conve
     const money = (v: string) => formatMoney(v, currency, workspace.locale);
     const byAgent = agentSales(sales);
     const time = savedTime(saved.minutes);
+    const steps = funnelSteps(funnel);
     return (
         <Card className="igr:p-5">
             <div className="igr:flex igr:items-center igr:gap-1.5">
@@ -103,8 +104,9 @@ export function ConversationSales({ conversations, currency, services }: { conve
             <div className="igr:mt-5 igr:grid igr:gap-5 igr:border-t igr:pt-4 igr:md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
                 <div>
                     <p className="igr:mb-2 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('home.funnel.title')}</p>
+                    {steps.length === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('home.funnel.empty')}</p> : null}
                     <ol className="igr:space-y-2">
-                        {funnelSteps(funnel).map((step) => (
+                        {steps.map((step) => (
                             <li key={step.key} className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-x-3 igr:gap-y-1">
                                 <span className="igr:truncate igr:text-support igr:text-foreground">{t(`home.funnel.${step.key}`)}</span>
                                 <Figure
@@ -127,17 +129,24 @@ export function ConversationSales({ conversations, currency, services }: { conve
                         <Clock className="igr:size-3.5" aria-hidden />
                         {t('home.saved.title')}
                     </p>
-                    <p className="igr:mt-1 igr:text-figure igr:leading-8 igr:font-semibold igr:text-foreground igr:tabular-nums">
-                        {time.hours > 0 ? t('home.saved.hours', { hours: time.hours, minutes: time.minutes }) : t('home.saved.minutes', { count: time.minutes })}
-                    </p>
-                    <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
-                        {t(saved.measured ? 'home.saved.measured' : 'home.saved.assumption', {
-                            count: saved.replies,
-                            replies: formatNumber(saved.replies, workspace.locale),
-                            minutes: formatNumber(saved.minutes_per_reply, workspace.locale),
-                            samples: formatNumber(saved.samples, workspace.locale),
-                        })}
-                    </p>
+                    {saved.replies > 0 && saved.minutes > 0 ? (
+                        <>
+                            <p className="igr:mt-1 igr:text-figure igr:leading-8 igr:font-semibold igr:text-foreground igr:tabular-nums">
+                                {time.hours > 0 ? t('home.saved.hours', { hours: time.hours, minutes: time.minutes }) : t('home.saved.minutes', { count: time.minutes })}
+                            </p>
+                            <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
+                                {t(saved.measured ? 'home.saved.measured' : 'home.saved.assumption', {
+                                    count: saved.replies,
+                                    replies: formatNumber(saved.replies, workspace.locale),
+                                    minutes: formatNumber(saved.minutes_per_reply, workspace.locale),
+                                    samples: formatNumber(saved.samples, workspace.locale),
+                                })}
+                            </p>
+                        </>
+                    ) : (
+                        // Sin respuestas de la IA, una frase en lugar de «0 min» (R13).
+                        <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('home.saved.none')}</p>
+                    )}
                 </div>
             </div>
         </Card>

@@ -1,7 +1,7 @@
 {
     "measurement": {
         "title": "Anuncios y conversiones",
-        "description": "Tus ventas y contactos llegan a Meta, Google y TikTok desde el servidor, para que tus anuncios aprendan a quién mostrarse aunque el navegador bloquee el píxel.",
+        "description": "Le contamos a Meta, Google y TikTok cada venta y cada contacto que llega, para que tus anuncios aprendan a quién mostrarse, aunque el navegador bloquee su seguimiento.",
         "tabs": {
             "ventas": "Chats y ventas",
             "destinos": "Plataformas",
@@ -18,24 +18,24 @@
             "server_only": {
                 "short": "Solo servidor",
                 "title": "Solo servidor",
-                "help": "Enviamos las conversiones desde nuestro servidor. No hay píxel en el sitio."
+                "help": "Le contamos tus ventas y contactos directamente, sin poner un píxel en tu web."
             },
             "with_pixel": {
                 "short": "Con píxel existente",
                 "title": "Con un píxel que ya tienes",
-                "help": "Ya usas otro píxel (por ejemplo PixelYourSite). Cada compra cuenta una sola vez si ese plugin usa el ID de evento de Imagina Growth."
+                "help": "Ya usas otro píxel (por ejemplo PixelYourSite). Cada compra cuenta una sola vez si ese plugin manda la misma referencia de cada compra que Imagina Growth."
             },
             "full": {
                 "short": "Completo",
                 "title": "Completo (recomendado)",
-                "help": "Nuestro script carga el píxel con tu consentimiento y comparte el ID de cada evento con el servidor: la plataforma cuenta cada venta una sola vez."
+                "help": "Cargamos el píxel en tu web cuando el visitante lo acepta y también te contamos cada venta por nuestro lado: la plataforma la cuenta una sola vez."
             }
         },
         "status": {
             "delivered": "Entregada",
             "retrying": "Reintentando",
             "failed": "Falló",
-            "skipped": "Omitida"
+            "skipped": "No se envió"
         },
         "empty": {
             "title": "Haz que tus anuncios aprendan de tus ventas reales",
@@ -50,7 +50,7 @@
             "add": "Agregar otra plataforma",
             "paused": "En pausa",
             "testMode": "Modo de prueba",
-            "noEndpoints": "Faltan credenciales para enviar conversiones",
+            "noEndpoints": "Faltan datos de la cuenta para enviar tus ventas y contactos",
             "spendOn": "importa el gasto",
             "lastDelivered": "Última entrega {{when}}",
             "neverDelivered": "Todavía no ha enviado conversiones",
@@ -67,10 +67,10 @@
             "spendOnLong": "También traemos el gasto diario de tus campañas para calcular el retorno."
         },
         "endpoint": {
-            "meta_capi": "Conversions API",
-            "ga4": "GA4 Measurement Protocol",
-            "google_data_manager": "Conversiones mejoradas (Data Manager)",
-            "tiktok_events": "Events API"
+            "meta_capi": "Meta (ventas y contactos)",
+            "ga4": "Google Analytics",
+            "google_data_manager": "Google Ads",
+            "tiktok_events": "TikTok (ventas y contactos)"
         },
         "events": {
             "page_viewed": "Vista de página",
@@ -89,10 +89,10 @@
             "failed": "La conexión falló"
         },
         "form": {
-            "created": "Destino agregado",
+            "created": "Plataforma agregada",
             "saved": "Cambios guardados",
-            "newTitle": "Nuevo destino",
-            "editTitle": "Editar destino",
+            "newTitle": "Agregar una plataforma",
+            "editTitle": "Editar la plataforma",
             "help": "Las credenciales se guardan cifradas y nunca se vuelven a mostrar completas.",
             "platform": "Plataforma",
             "name": "Nombre",
@@ -115,8 +115,8 @@
             "events": "Eventos que se envían",
             "testCode": "Código de prueba",
             "testCodeHelp": "Con un código de prueba (Meta y TikTok) los eventos aparecen en «Probar eventos» y en Google se validan sin registrarse.",
-            "pause": "Pausar este destino",
-            "submit": "Guardar destino"
+            "pause": "Pausar esta plataforma",
+            "submit": "Guardar"
         },
         "credential": {
             "dataset_id": "ID del conjunto de datos (píxel)",
@@ -142,8 +142,8 @@
             "allPlatforms": "Todas las plataformas",
             "status": "Estado",
             "allStatuses": "Todos los estados",
-            "destination": "Destino",
-            "allDestinations": "Todos los destinos",
+            "destination": "Cuenta",
+            "allDestinations": "Todas las cuentas",
             "period": "Periodo",
             "lastDays_one": "Último día",
             "lastDays_other": "Últimos {{count}} días"
@@ -152,8 +152,8 @@
             "emptyTitle": "Sin entregas en este periodo",
             "emptyHelp": "Cuando lleguen compras, carritos o leads con consentimiento de marketing, verás aquí cada envío y su resultado.",
             "when": "Fecha",
-            "destination": "Destino",
-            "conversion": "Conversión",
+            "destination": "Cuenta",
+            "conversion": "Qué se envió",
             "status": "Estado",
             "signal": "Datos para reconocer a la persona",
             "detail": "Detalle",
@@ -162,21 +162,21 @@
         "matchKey": {
             "email": "correo",
             "phone": "teléfono",
-            "external_id": "ID de cliente",
+            "external_id": "su cuenta en tu tienda",
             "click_id": "clic del anuncio",
-            "browser_id": "cookie del navegador",
+            "browser_id": "su visita a tu web",
             "ip": "IP",
             "name": "nombre",
             "city": "ciudad"
         },
         "quality": {
-            "help": "Qué parte de las conversiones viajó con datos que la plataforma puede cruzar. Más datos = mejor optimización.",
+            "help": "Qué parte de lo enviado llevó datos con los que la plataforma reconoce a la persona. Con más datos, tus anuncios aprenden mejor.",
             "noData": "Todavía no hay entregas en este periodo.",
             "email_rate": "Con correo",
             "phone_rate": "Con teléfono",
             "click_id_rate": "Con el clic del anuncio",
-            "browser_id_rate": "Con cookie del navegador",
-            "external_id_rate": "Con ID de cliente",
+            "browser_id_rate": "Con su visita a tu web",
+            "external_id_rate": "Con su cuenta en tu tienda",
             "lastErrors": "Últimos errores"
         },
         "spend": {
@@ -193,7 +193,7 @@
             "spend": "Gasto"
         },
         "modesTitle": "Formas de medir",
-        "modesHelp": "Cómo convive el envío desde el servidor con el píxel de tu web. Se elige en cada plataforma.",
+        "modesHelp": "Cómo se junta lo que te contamos con el píxel de tu web. Se elige en cada plataforma.",
         "state": {
             "sending": {
                 "title": "Enviando.",

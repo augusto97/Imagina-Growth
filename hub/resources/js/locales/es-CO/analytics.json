@@ -581,6 +581,8 @@
             "step2": "Si usas un plugin de caché, vacíala para que cargue el seguimiento.",
             "step3": "Las visitas aparecen aquí unos minutos después."
         },
+        "noTracking": "Falta el seguimiento de la web",
+        "noVisits": "Sin visitas en este periodo",
         "conclusion": {
             "trendUp": "{{metric}}: {{amount}}, {{change}} más que antes",
             "trendDown": "{{metric}}: {{amount}}, {{change}} menos que antes",
