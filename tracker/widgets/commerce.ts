@@ -13,7 +13,8 @@ import type { ConsentText, Ctx, Product } from './lib/types';
 const CSS =
     CARDS_CSS +
     '.bs{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.bs .f{flex:1 1 220px}.l{display:block;font-weight:600;font-size:14px;margin-bottom:4px}' +
-    '.ck{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0 0}.ck input{margin-top:3px}.ok{color:#047857;font-weight:600}' +
+    // `[hidden]`: la casilla sin texto del canal (`.ck` es flex y si no, se vería vacía).
+    '.ck{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0 0}.ck input{margin-top:3px}.ok{color:#047857;font-weight:600}[hidden]{display:none!important}' +
     '.pts{margin:6px 0;color:#92400e;font-weight:600}.pts:before{content:"★ ";color:#b45309}' +
     '.bn{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center;padding:12px 16px;border-radius:10px;background:var(--a);color:var(--at)}.bn p{margin:0}' +
     '.bn a{color:inherit;font-weight:700}.bn.vip{background:#111827;color:#fff}.bn.warning{background:#b45309;color:#fff}.bn.info{background:#1e40af;color:#fff}.bn.success{background:#047857;color:#fff}' +

@@ -325,7 +325,7 @@ describe('el programa visible en la tienda (0.30.0, W6)', () => {
         expect(calls).toHaveLength(2);
     });
 
-    it('el runtime pinta el botón solo si widgets.json lo trae, con Mi cuenta en el plugin y no donde ya está «Mis recompensas»', async () => {
+    it('el runtime pinta el botón solo si widgets.json lo trae, con Mi cuenta en el plugin y no donde ya está el programa', async () => {
         fakeTracker(true);
         W['igrPage'] = { type: 'home' };
         W['igrConfig'] = { widgetsUrl: 'https://hub.test/p/pk_x/widgets.json', widgetsJs: 'https://tienda.co/a/igr-widgets.js?ver=1', currency: 'COP', account };
@@ -364,6 +364,20 @@ describe('el programa visible en la tienda (0.30.0, W6)', () => {
         await import('../widgets/runtime');
         await tick(10);
         expect(again).not.toHaveBeenCalled();
+
+        // Tampoco en la página del programa (`[igr_program]`): ya está todo ahí.
+        reset();
+        vi.resetModules();
+        fakeTracker(true);
+        W['igrPage'] = { type: 'page' };
+        W['igrConfig'] = { widgetsUrl: 'https://hub.test/p/pk_x/widgets.json', widgetsJs: 'https://tienda.co/a/igr-widgets.js?ver=1', currency: 'COP', account };
+        W['__igrWidgets'] = { widgets: [], rewards: { position: 'left' } };
+        const onProgram = vi.fn();
+        W['__igrW'] = { r: { rewards: onProgram, program: vi.fn() } };
+        slot('program');
+        await import('../widgets/runtime');
+        await tick(10);
+        expect(onProgram).not.toHaveBeenCalled();
     });
 });
 

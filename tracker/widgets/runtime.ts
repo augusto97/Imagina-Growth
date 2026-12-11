@@ -408,7 +408,7 @@ export function start(): void {
     slots();
     // El botón de recompensas (W6): con Mi cuenta en el plugin, en toda página menos donde ya está «Mis recompensas».
     const rw = W.__igrWidgets?.rewards;
-    if (rw && cfg.account && !document.querySelector('[data-igr-slot=loyalty]')) void run('rewards', null, null, rw);
+    if (rw && cfg.account && !document.querySelector('[data-igr-slot=loyalty],[data-igr-slot=program]')) void run('rewards', null, null, rw);
     const e = env();
     const floating = (W.__igrWidgets?.widgets ?? []).filter((w) => w && typeof w.id === 'string' && !w.slot && OVERLAY.indexOf(w.kind) >= 0);
     // Una sola burbuja: con el chat de la web y WhatsApp dentro, el botón de WhatsApp aparte no se muestra.

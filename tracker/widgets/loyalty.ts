@@ -40,7 +40,7 @@ const CSS =
     '.rw,.hs{list-style:none;margin:0;padding:0}.rw li,.hs li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #e5e7eb;padding:10px 0}' +
     '.cp{display:flex;gap:8px;align-items:center;border:2px dashed var(--a);border-radius:8px;padding:6px 10px;width:100%}.cp strong{letter-spacing:1px}' +
     '.lk{display:flex;gap:8px}.lk input{flex:1}.wa{display:inline-block;margin-top:8px;padding:9px 16px;border-radius:8px;background:#128c3a;color:#fff;text-decoration:none;font-weight:600}' +
-    'ul.bn{margin:6px 0 0;padding-left:18px}.ng{color:#b91c1c}del{color:#6b7280}.ac{display:flex;flex-wrap:wrap;gap:8px}' +
+    'ul.bn{margin:6px 0 0;padding-left:18px}.ng{color:#b91c1c}del{color:#6b7280}.ac{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
     '.bt{display:inline-block;padding:9px 16px;border-radius:8px;border:1px solid var(--a);background:var(--a);color:var(--at);text-decoration:none;font-weight:600}.bt.s{background:transparent;color:var(--a)}' +
     // El botón flotante y su panel (a la izquierda por defecto: a la derecha suelen estar el chat y WhatsApp).
     '.lb{position:fixed;bottom:16px;z-index:2147482998;display:inline-flex;align-items:center;gap:8px;max-width:calc(100% - 32px);padding:12px 18px;border:0;border-radius:99px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25)}' +
@@ -152,7 +152,8 @@ function mine(box: HTMLElement, x: Ctx, token: string): void {
             const items = rewards.map((rw) => {
                 const btn = h('button', { type: 'button' }, 'Canjear');
                 const why = h('span', { class: 'sm' });
-                const li = h('li', null, h('span', null, h('strong', null, rw.name), h('br'), h('span', { class: 'sm' }, num(rw.points) + ' ' + name)), btn, why);
+                // El botón y «Te faltan…» juntos a la derecha (con tres hijos, el botón quedaba en el medio).
+                const li = h('li', null, h('span', null, h('strong', null, rw.name), h('br'), h('span', { class: 'sm' }, num(rw.points) + ' ' + name)), h('span', { class: 'ac' }, why, btn));
                 const sync = (): void => {
                     const short = rw.points - balance;
                     btn.disabled = short > 0;

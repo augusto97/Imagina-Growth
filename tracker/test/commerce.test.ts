@@ -78,6 +78,8 @@ describe('avísame', () => {
         expect(root.querySelector('label[for="' + input.id + '"]')?.textContent).toBe('Tu correo o WhatsApp');
         const ck = root.querySelector('label.ck') as HTMLElement;
         expect(ck.hidden).toBe(true); // WhatsApp sin texto del hub: no hay casilla
+        // `.ck` es flex: sin la regla de `[hidden]` la casilla vacía se veía igual.
+        expect(Array.from(root.querySelectorAll('style')).map((st) => st.textContent).join('')).toContain('[hidden]{display:none!important}');
         input.value = 'ana@example.com';
         input.dispatchEvent(new Event('input'));
         expect(ck.hidden).toBe(false);
