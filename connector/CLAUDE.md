@@ -218,6 +218,16 @@ Implementación (Fase 2, `Onsite\CartRestore`, api-connector.md §6.1):
   fijo del tema en lugar de taparlo, y en el celular va en una línea; el teaser, la ruleta y el banner «marca» usan el
   color de la marca. Con un plugin anterior todo sale como antes y el editor del widget avisa «Actualiza el plugin a la
   0.1.9» (`onsite/options` → `store_widgets`).
+- **Popup de la 0.1.10** (hub 0.30.0, revisión de módulos W2–W4; `PluginRelease::STORE_WIDGETS_V2`): los paquetes de
+  `assets/` traen el popup con la marca (la imagen al lado en el escritorio y pequeña arriba en el celular), la hoja
+  inferior en el celular, «No, gracias», el vencimiento o la cuenta regresiva del cupón, «Aplicar a mi carrito» y
+  «Recíbelo por WhatsApp». «Aplicar a mi carrito» usa la Store API (con su `Nonce`) si el carrito ya tiene productos; si
+  no, deja la cookie `igr_cpn` con el código y **`Onsite\PendingCoupon`** lo aplica al agregar el primer producto
+  (`woocommerce_add_to_cart`, también desde la Store API) o al abrir el carrito o el checkout (`template_redirect`,
+  páginas que no se cachean). Solo cupones de Imagina Growth (`igr_coupon`), validados antes con `WC_Discounts` para no
+  dejar avisos de error; la cookie se borra al aplicarlo o si ya no sirve, y sigue si falta el monto mínimo. Sin
+  llamadas al hub y sin tocar las páginas cacheables. Con un plugin anterior el popup sale como antes y el editor avisa
+  «Actualiza el plugin a la 0.1.10» (`onsite/options` → `popup_widgets`). Pruebas: `tests/Wp/PendingCouponTest.php`.
 
 ## 11. Consentimiento y privacidad
 
