@@ -14,6 +14,7 @@ use App\Domain\Onsite\Support\OptInToken;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\BrandKit;
 
 /**
  * Correo de doble opt-in (M12, cumplimiento.md §3.1): sale por MessageDispatcher como
@@ -35,12 +36,14 @@ final class SendDoubleOptIn
 
         $context = ['enlaces' => ['confirmar' => $url]];
         if ($template === null) {
+            // El botón con el color del kit de marca (0.30.0) y su texto legible.
+            $button = BrandKit::colorOrFallback($workspace);
             $subject = __('Confirma tu suscripción a :brand', ['brand' => $brand]);
             $text = __("Hola:\n\nConfirma que quieres recibir ofertas y novedades de :brand por correo:\n:url\n\nSi no fuiste tú, ignora este mensaje y no te escribiremos.", ['brand' => $brand, 'url' => $url]);
             $html = '<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#111827">'
                 .'<h1 style="font-size:20px;margin:0 0 12px">'.e(__('Confirma tu suscripción')).'</h1>'
                 .'<p style="font-size:15px;line-height:1.5">'.e(__('Confirma que quieres recibir ofertas y novedades de :brand por correo.', ['brand' => $brand])).'</p>'
-                .'<p style="margin:24px 0"><a href="'.e($url).'" style="background:#4F46E5;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">'.e(__('Sí, quiero suscribirme')).'</a></p>'
+                .'<p style="margin:24px 0"><a href="'.e($url).'" style="background:'.$button.';color:'.BrandKit::textOn($button).';padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">'.e(__('Sí, quiero suscribirme')).'</a></p>'
                 .'<p style="font-size:13px;color:#6B7280">'.e(__('Si no fuiste tú, ignora este mensaje y no te escribiremos.')).'</p></div>';
             $context += ['subject' => $subject, 'text' => $text, 'html' => $html];
         }

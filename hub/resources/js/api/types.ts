@@ -50,6 +50,8 @@ export interface Workspace {
     requires_two_factor: boolean;
     /** Marca que ve el panel en este espacio de trabajo (M22, marca blanca). */
     branding?: WorkspaceBranding;
+    /** Kit de marca del negocio (0.30.0): el color que usan el chat, los widgets nuevos y los correos. */
+    brand_kit?: { color: string | null };
     /** M21: estado de facturación de la cuenta (aviso de gracia o suspensión). */
     billing?: { status: 'trial' | 'active' | 'grace' | 'suspended'; grace_ends_at: string | null; trial_ends_at: string | null };
     /** Módulos del plan activos en este espacio de trabajo (M21; el menú oculta los demás). */

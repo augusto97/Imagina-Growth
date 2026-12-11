@@ -10,6 +10,7 @@ use App\Domain\Sites\Models\SiteConnectCode;
 use App\Domain\Sites\Support\SiteKeys;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Jobs\DetectBrandKitJob;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
@@ -92,6 +93,11 @@ final class ExchangeConnectCode
             });
 
             $this->audit->handle('site.connected', $site, ['host' => $host, 'plugin_version' => $site->getAttribute('plugin_version')], $workspace->id, $workspace->account_id, $code->getAttribute('created_by'));
+
+            // Kit de marca (0.30.0, modulos.md M01): el logo y los colores de la portada, en la cola y sin frenar la conexión.
+            if (DetectBrandKitJob::shouldRunOnConnect($workspace)) {
+                DetectBrandKitJob::dispatch($workspace->id, $site->id);
+            }
 
             $ingest = rtrim((string) config('igr.urls.ingest'), '/');
 

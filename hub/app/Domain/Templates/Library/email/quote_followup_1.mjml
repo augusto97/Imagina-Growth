@@ -21,7 +21,7 @@
     </mj-section>
     <mj-section padding="8px 24px 16px">
       <mj-column>
-        <mj-button href="[[cta_url]]" background-color="#111827" color="#ffffff" font-size="16px" font-weight="600" border-radius="8px" inner-padding="14px 28px">[[cta]]</mj-button>
+        <mj-button href="[[cta_url]]" background-color="#111828" color="#fffffe" font-size="16px" font-weight="600" border-radius="8px" inner-padding="14px 28px">[[cta]]</mj-button>
       </mj-column>
     </mj-section>
     <mj-section padding="0 24px 16px">

@@ -71,6 +71,12 @@ return [
         'early_capture' => false,
     ],
 
+    // Kit de marca del negocio (modulos.md M01, 0.30.0): al conectar un sitio el hub lee su portada en la cola y deja el
+    // logo y los colores para confirmar. En las pruebas va apagado (la cola es `sync`); las del kit lo encienden.
+    'brand_kit' => [
+        'detect_on_connect' => (bool) env('IGR_BRAND_DETECT_ON_CONNECT', true),
+    ],
+
     'min_plugin_version' => '0.1.0',
 
     // Versión del plugin que trae este paquete del hub en public/downloads (infra/release/build.sh). Una prueba la

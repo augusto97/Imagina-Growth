@@ -78,7 +78,7 @@ final class PublicBooking
         return response()->view($view, $data + [
             'business' => $business,
             'initial' => mb_strtoupper(mb_substr(trim($business), 0, 1)) ?: 'A',
-            'logo' => $profile !== null && str_starts_with($profile['logo_url'], 'https://') ? $profile['logo_url'] : null,
+            'logo' => $workspace !== null && str_starts_with($logo = BusinessProfile::logo($workspace), 'https://') ? $logo : null,
             'accent' => $accent,
             'accentFg' => PublicCapture::readableOn($accent),
             'poweredBy' => $brand !== null ? $brand->name : 'Imagina Growth',
