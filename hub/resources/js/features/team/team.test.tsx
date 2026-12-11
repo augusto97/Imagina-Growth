@@ -8,12 +8,12 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Ability, Me, MembersResponse, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
-import { isRevoking, seatsFull, seatsLabel } from './logic';
+import { busyInvitation, EXPIRES_SOON_MS, invitationStatus, isRevoking, seatsFull, seatsLabel } from './logic';
 import { TeamPage } from './TeamPage';
 
 /*
  * Equipo (0.26.1): el límite de personas del plan se ve y se respeta al invitar (E20) y «Revocar» solo carga en la
- * invitación que se tocó (E21).
+ * invitación que se tocó (E21). 0.31.0 (A9): el enlace al invitar, «Copiar enlace», «Reenviar» y las vencidas.
  */
 
 function ws(abilities: Ability[]): Workspace {
@@ -89,6 +89,18 @@ describe('reglas de Equipo', () => {
         expect(isRevoking(true, 'inv_2', 'inv_2')).toBe(true);
         expect(isRevoking(true, 'inv_2', 'inv_1')).toBe(false);
         expect(isRevoking(false, 'inv_2', 'inv_2')).toBe(false);
+        expect(busyInvitation(true, { id: 'inv_2' }, 'inv_2')).toBe(true);
+        expect(busyInvitation(true, { id: 'inv_2' }, 'inv_1')).toBe(false);
+        expect(busyInvitation(false, { id: 'inv_2' }, 'inv_2')).toBe(false);
+        expect(busyInvitation(true, undefined, 'inv_2')).toBe(false);
+    });
+
+    it('dice si una invitación venció, vence pronto o está al día', () => {
+        const now = Date.parse('2026-12-11T12:00:00Z');
+        expect(invitationStatus({ expires_at: '2026-12-10T12:00:00Z' }, now)).toBe('expired');
+        expect(invitationStatus({ expires_at: '2026-12-20T12:00:00Z', expired: true }, now)).toBe('expired');
+        expect(invitationStatus({ expires_at: new Date(now + EXPIRES_SOON_MS - 1).toISOString() }, now)).toBe('soon');
+        expect(invitationStatus({ expires_at: '2026-12-18T12:00:00Z', expired: false }, now)).toBe('pending');
     });
 });
 
@@ -124,5 +136,35 @@ describe('pantalla de Equipo', () => {
         const after = screen.getAllByRole('button', { name: 'Revocar' });
         expect(after[0]?.getAttribute('aria-busy')).toBeNull();
         expect(after[1]?.getAttribute('aria-busy')).toBe('true');
+    });
+
+    it('al invitar muestra el enlace para copiarlo, por si el correo no llega', async () => {
+        vi.spyOn(api, 'post').mockResolvedValue({ id: 'inv_9', email: 'sara@cafe.co', role: 'agent', expires_at: '2026-12-18T00:00:00Z', invite_url: 'https://growth.test/invitacion/abc' });
+        renderPage(data({ used: 2, limit: 10 }));
+        await userEvent.click(screen.getByRole('button', { name: /Invitar/ }));
+        await userEvent.type(screen.getByLabelText('Correo'), 'sara@cafe.co');
+        await userEvent.click(screen.getByRole('button', { name: /Enviar invitación/ }));
+        expect(await screen.findByText('Invitación lista')).toBeTruthy();
+        expect(screen.getByDisplayValue('https://growth.test/invitacion/abc')).toBeTruthy();
+        expect(screen.getByText(/Le enviamos un correo a sara@cafe.co/)).toBeTruthy();
+    });
+
+    it('«Copiar enlace» pide un enlace nuevo sin correo y lo muestra', async () => {
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ id: 'inv_2', email: 'luis@cafe.co', role: 'viewer', expires_at: '2026-12-18T00:00:00Z', invite_url: 'https://growth.test/invitacion/nuevo' });
+        renderPage(data({ used: 4, limit: 10 }));
+        await userEvent.click(screen.getAllByRole('button', { name: /Copiar enlace/ })[1] as HTMLElement);
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/invitations/inv_2/resend', { send_email: false });
+        expect(await screen.findByText('Enlace nuevo para luis@cafe.co')).toBeTruthy();
+        expect(screen.getByDisplayValue('https://growth.test/invitacion/nuevo')).toBeTruthy();
+    });
+
+    it('«Reenviar» manda el correo otra vez y una vencida se ve como vencida', async () => {
+        const response = data({ used: 4, limit: 10 });
+        response.invitations[0] = { id: 'inv_1', email: 'ana@cafe.co', role: 'agent', expires_at: '2026-12-01T00:00:00Z', expired: true };
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ ...response.invitations[0], expired: false, invite_url: 'https://growth.test/invitacion/x' });
+        renderPage(response);
+        expect(screen.getByText('Venció')).toBeTruthy();
+        await userEvent.click(screen.getAllByRole('button', { name: /Reenviar/ })[0] as HTMLElement);
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/invitations/inv_1/resend', { send_email: true });
     });
 });

@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Spa;
 
 use App\Domain\Workspaces\Actions\ChangeMemberRole;
 use App\Domain\Workspaces\Actions\InviteMember;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Actions\ResendInvitation;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Invitation;
 use App\Domain\Workspaces\Models\User;
@@ -19,6 +21,9 @@ use Illuminate\Validation\Rule;
 
 final class MemberController
 {
+    /** Cuántos días se sigue mostrando una invitación vencida en «Equipo». */
+    public const EXPIRED_DAYS = 30;
+
     public function __construct(private readonly CurrentWorkspace $current) {}
 
     /** GET /api/w/{workspace}/members (con `seats`: personas e invitaciones pendientes frente al límite del plan) */
@@ -36,9 +41,10 @@ final class MemberController
             'two_factor_enabled' => $u->hasTwoFactorEnabled(),
             'last_login_at' => $u->getAttribute('last_login_at')?->toIso8601String(),
         ]);
+        // Las vencidas de los últimos `EXPIRED_DAYS` días también salen (A9): «Reenviar» les da otro enlace.
         $invitations = $canManage
-            ? Invitation::query()->whereNull('accepted_at')->where('expires_at', '>', now())->orderByDesc('created_at')->get()
-                ->map(fn (Invitation $i) => ['id' => $i->publicId(), 'email' => $i->email, 'role' => $i->role->value, 'expires_at' => $i->expires_at->toIso8601String()])
+            ? Invitation::query()->whereNull('accepted_at')->where('expires_at', '>', now()->subDays(self::EXPIRED_DAYS))
+                ->orderByDesc('created_at')->get()->map(fn (Invitation $i) => $this->invitation($i))
             : collect();
 
         return response()->json(['members' => $members, 'invitations' => $invitations, 'seats' => $seats->summary($ws)]);
@@ -54,18 +60,54 @@ final class MemberController
         ]);
         /** @var User $user */
         $user = $request->user();
-        $invitation = $invite->handle($this->current->get(), $user, $data['email'], WorkspaceRole::from($data['role']), $this->current->role());
+        $issued = $invite->handle($this->current->get(), $user, $data['email'], WorkspaceRole::from($data['role']), $this->current->role());
 
-        return response()->json(['id' => $invitation->publicId(), 'email' => $invitation->email, 'role' => $invitation->role->value, 'expires_at' => $invitation->expires_at->toIso8601String()], 201);
+        return response()->json($this->invitation($issued->invitation) + ['invite_url' => $issued->url], 201);
+    }
+
+    /**
+     * POST /api/w/{workspace}/invitations/{invitation}/resend {send_email}: un enlace nuevo (el anterior deja de
+     * servir) con otros `InviteMember::DAYS` días; con `send_email` también sale el correo. «Copiar enlace» lo llama
+     * sin correo.
+     */
+    public function resendInvitation(Request $request, string $invitation, ResendInvitation $resend): JsonResponse
+    {
+        Gate::authorize('ws.manageMembers');
+        $data = $request->validate(['send_email' => ['sometimes', 'boolean']]);
+        $model = Invitation::findByPublicId($invitation) ?? abort(404);
+        /** @var User $user */
+        $user = $request->user();
+        $issued = $resend->handle($this->current->get(), $model, $user, (bool) ($data['send_email'] ?? true));
+
+        return response()->json($this->invitation($issued->invitation) + ['invite_url' => $issued->url]);
     }
 
     /** DELETE /api/w/{workspace}/invitations/{invitation} */
-    public function revokeInvitation(string $invitation): JsonResponse
+    public function revokeInvitation(Request $request, string $invitation, RecordAuditLog $audit): JsonResponse
     {
         Gate::authorize('ws.manageMembers');
-        Invitation::findByPublicId($invitation)?->delete();
+        $model = Invitation::findByPublicId($invitation);
+        if ($model !== null && $model->accepted_at === null) {
+            $ws = $this->current->get();
+            /** @var User $user */
+            $user = $request->user();
+            $model->delete();
+            $audit->handle('member.invitation_revoked', $model, ['email' => $model->email, 'role' => $model->role->value], $ws->id, $ws->account_id, $user->id);
+        }
 
         return response()->json(['ok' => true]);
+    }
+
+    /** @return array{id: string, email: string, role: string, expires_at: string, expired: bool} */
+    private function invitation(Invitation $i): array
+    {
+        return [
+            'id' => $i->publicId(),
+            'email' => $i->email,
+            'role' => $i->role->value,
+            'expires_at' => $i->expires_at->toIso8601String(),
+            'expired' => ! $i->expires_at->isFuture(),
+        ];
     }
 
     /** PATCH /api/w/{workspace}/members/{member} */

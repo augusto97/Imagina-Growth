@@ -10,6 +10,24 @@
         "seatsFull_other": "Tu plan permite {{count}} personas en el equipo y ya están todas, contando las invitaciones pendientes. Para sumar a alguien, quita a una persona o cancela una invitación.",
         "seatsAskOwner": "Para tener más personas, pídele al dueño del negocio un plan más grande.",
         "seatsUpgrade": "Ver planes",
-        "removeHelp": "Deja de entrar a este negocio al instante. Lo que hizo (mensajes, notas, cambios) queda en el registro de actividad. Puedes invitarla otra vez cuando quieras."
+        "removeHelp": "Deja de entrar a este negocio al instante. Lo que hizo (mensajes, notas, cambios) queda en el registro de actividad. Puedes invitarla otra vez cuando quieras.",
+        "invite": {
+            "linkTitle": "Invitación lista",
+            "linkSent": "Le enviamos un correo a {{email}}. Si no le llega, mándale este enlace por WhatsApp: solo sirve para entrar con ese correo y vence en 7 días.",
+            "linkLabel": "Enlace de la invitación",
+            "linkNewTitle": "Enlace nuevo para {{email}}",
+            "linkNewHelp": "El enlace anterior ya no sirve. Este vence en 7 días y solo sirve para entrar con {{email}}.",
+            "copyLink": "Copiar enlace",
+            "copyHelp": "Crea un enlace nuevo para mandarlo por WhatsApp. El anterior deja de servir.",
+            "resend": "Reenviar",
+            "resendHelp": "Le llega otro correo con un enlace nuevo. El anterior deja de servir.",
+            "resent": "Reenviamos la invitación a {{email}}",
+            "cannot": "No se pudo",
+            "expired": "Venció",
+            "expiredOn": "Venció el {{date}}",
+            "soon": "Vence pronto",
+            "done": "Listo",
+            "another": "Invitar a otra persona"
+        }
     }
 }

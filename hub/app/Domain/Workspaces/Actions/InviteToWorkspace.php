@@ -46,6 +46,6 @@ final class InviteToWorkspace
         Mail::to($email)->send(new InvitationMail($workspace, $inviter, $token, $role));
         $this->audit->handle('member.invited', $invitation, ['email' => $email, 'role' => $role->value, 'account_role' => $accountRole?->value], $workspace->id, $workspace->account_id, $inviter->id);
 
-        return new IssuedInvitation($invitation, rtrim((string) config('igr.urls.app'), '/').'/invitacion/'.$token);
+        return new IssuedInvitation($invitation, IssuedInvitation::urlFor($token));
     }
 }

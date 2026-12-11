@@ -13,4 +13,10 @@ use App\Domain\Workspaces\Models\Invitation;
 final class IssuedInvitation
 {
     public function __construct(public readonly Invitation $invitation, public readonly string $url) {}
+
+    /** **El** enlace de una invitación (`/invitacion/{token}`): el mismo del correo. */
+    public static function urlFor(string $token): string
+    {
+        return rtrim((string) config('igr.urls.app'), '/').'/invitacion/'.$token;
+    }
 }

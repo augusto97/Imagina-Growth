@@ -40,6 +40,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::patch('members/{member}', [MemberController::class, 'update']);
         Route::delete('members/{member}', [MemberController::class, 'destroy']);
         Route::post('invitations', [MemberController::class, 'invite']);
+        Route::post('invitations/{invitation}/resend', [MemberController::class, 'resendInvitation'])->middleware('throttle:30,1');
         Route::delete('invitations/{invitation}', [MemberController::class, 'revokeInvitation']);
 
         Route::get('sites', [SiteController::class, 'index']);

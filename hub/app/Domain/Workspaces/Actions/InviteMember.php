@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Actions;
 
+use App\Domain\Workspaces\Data\IssuedInvitation;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Mail\InvitationMail;
 use App\Domain\Workspaces\Models\Invitation;
@@ -14,11 +15,18 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Invita a alguien al equipo desde «Equipo» (respeta el límite de personas del plan, `TeamSeats`) y devuelve el enlace
+ * en claro (A9): quien invita lo puede copiar y mandar por WhatsApp si el correo no llega. En la base solo queda el
+ * hash del token.
+ */
 final class InviteMember
 {
+    public const DAYS = 7;
+
     public function __construct(private RecordAuditLog $audit, private TeamSeats $seats) {}
 
-    public function handle(Workspace $workspace, User $inviter, string $email, WorkspaceRole $role, ?WorkspaceRole $inviterRole): Invitation
+    public function handle(Workspace $workspace, User $inviter, string $email, WorkspaceRole $role, ?WorkspaceRole $inviterRole): IssuedInvitation
     {
         if ($role === WorkspaceRole::Owner && $inviterRole !== WorkspaceRole::Owner) {
             throw ValidationException::withMessages(['role' => __('Solo un dueño puede invitar a otro dueño.')]);
@@ -48,12 +56,12 @@ final class InviteMember
             'role' => $role,
             'token_hash' => hash('sha256', $token),
             'invited_by' => $inviter->id,
-            'expires_at' => now()->addDays(7),
+            'expires_at' => now()->addDays(self::DAYS),
         ]);
 
         Mail::to($email)->send(new InvitationMail($workspace, $inviter, $token, $role));
         $this->audit->handle('member.invited', $invitation, ['email' => $email, 'role' => $role->value], $workspace->id, $workspace->account_id, $inviter->id);
 
-        return $invitation;
+        return new IssuedInvitation($invitation, IssuedInvitation::urlFor($token));
     }
 }

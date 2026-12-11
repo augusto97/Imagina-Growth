@@ -284,6 +284,13 @@ export interface PendingInvitation {
     email: string;
     role: WorkspaceRole;
     expires_at: string;
+    /** Vencida (se sigue mostrando 30 días para reenviarla). */
+    expired?: boolean;
+}
+
+/** Invitación recién emitida (invitar, «Copiar enlace» o «Reenviar»): con el enlace en claro, que no se vuelve a ver. */
+export interface IssuedInvitation extends PendingInvitation {
+    invite_url: string;
 }
 
 /** Personas del equipo (miembros e invitaciones pendientes) frente al límite del plan; `limit` null = sin límite. */

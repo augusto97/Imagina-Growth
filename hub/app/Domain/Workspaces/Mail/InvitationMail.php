@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Mail;
 
+use App\Domain\Workspaces\Data\IssuedInvitation;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -37,7 +38,7 @@ final class InvitationMail extends Mailable implements ShouldBeEncrypted, Should
     public function content(): Content
     {
         return new Content(markdown: 'mail.invitation', with: [
-            'url' => rtrim((string) config('igr.urls.app'), '/').'/invitacion/'.$this->token,
+            'url' => IssuedInvitation::urlFor($this->token),
         ]);
     }
 }
