@@ -23,6 +23,7 @@ final class OutgoingMessage
      * @param  list<array<string, mixed>>  $waComponents
      * @param  array<string, mixed>|null  $interactive
      * @param  array{type: string, url: string, filename?: string}|null  $media
+     * @param  array{lat: float, lng: float, name?: string, address?: string}|null  $location  la ubicación del local (0.32.0, C6), solo si el proveedor la manda
      */
     public function __construct(
         public readonly string $messageId,
@@ -39,5 +40,6 @@ final class OutgoingMessage
         public readonly ?array $interactive = null,
         public readonly ?array $media = null,
         public readonly ?string $replyTo = null,
+        public readonly ?array $location = null,
     ) {}
 }

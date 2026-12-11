@@ -248,7 +248,7 @@ final class InboxController
     {
         $c = $this->find($request, $conversation);
         $data = $request->validate([
-            'type' => ['required', Rule::in(['text', 'template', 'product', 'products', 'cart_link', 'payment_link', 'pending_payment', 'coupon', 'media'])],
+            'type' => ['required', Rule::in(['text', 'template', 'product', 'products', 'cart_link', 'payment_link', 'pending_payment', 'coupon', 'media', 'location'])],
             'client_id' => ['required', 'uuid'],
             'text' => ['required_if:type,text', 'nullable', 'string', 'max:4096'],
             'template_id' => ['required_if:type,template', 'nullable', 'string', 'max:40'],
@@ -269,6 +269,12 @@ final class InboxController
             'keep_ai' => ['sometimes', 'boolean'],
             // «Responder a este mensaje» (0.27.0): el `msg_…` citado, de este chat.
             'reply_to' => ['sometimes', 'nullable', 'string', 'max:40'],
+            // La ubicación del local de una respuesta rápida (0.32.0, C6).
+            'location' => ['required_if:type,location', 'nullable', 'array'],
+            'location.lat' => ['required_with:location', 'numeric', 'between:-90,90'],
+            'location.lng' => ['required_with:location', 'numeric', 'between:-180,180'],
+            'location.name' => ['nullable', 'string', 'max:200'],
+            'location.address' => ['nullable', 'string', 'max:200'],
         ]);
         try {
             $result = $send->handle($c, $data, $this->userId($request));

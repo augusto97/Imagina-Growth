@@ -85,6 +85,13 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             // Botones de respuesta o lista (WhatsAppInteractive, límites de Meta ya aplicados).
             $body['type'] = 'interactive';
             $body['interactive'] = $message->interactive;
+        } elseif ($message->location !== null) {
+            // La ubicación del local de una respuesta rápida (0.32.0, C6).
+            $body['type'] = 'location';
+            $body['location'] = array_filter([
+                'latitude' => $message->location['lat'], 'longitude' => $message->location['lng'],
+                'name' => $message->location['name'] ?? null, 'address' => $message->location['address'] ?? null,
+            ], fn ($v) => $v !== null);
         } elseif ($message->media !== null) {
             // Un archivo desde la bandeja (0.9.0): Meta lo baja de la URL pública firmada; el texto va como pie (el
             // audio no lleva pie) y el documento con su nombre.
@@ -488,7 +495,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
     {
         return new ChannelCapabilities(
             official: true, marketing: true, templates: true, freeText: true, buttons: true, lists: true,
-            templateButtons: true, templateMediaHeader: true, media: ['image', 'video', 'document', 'audio'], location: false, contactCard: false, reactions: false,
+            templateButtons: true, templateMediaHeader: true, media: ['image', 'video', 'document', 'audio'], location: true, contactCard: false, reactions: false,
             window24h: true, maxText: 4096, ratePerSecond: (int) config('igr-messaging.meta.rate_per_second', 50), replies: true,
         );
     }

@@ -15,6 +15,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\SendCaps;
+use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Notices\Support\PlatformMail;
 use App\Domain\Workspaces\Models\Workspace;
@@ -160,6 +161,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 WhatsAppInteractive::valid($payload['interactive'] ?? null) ? (array) $payload['interactive'] : null,
                 self::media($payload['media'] ?? null),
                 is_string($payload['context_id'] ?? null) && $payload['context_id'] !== '' ? $payload['context_id'] : null,
+                SharedContent::location($payload['location'] ?? null),
             ));
         } catch (Throwable $e) {
             // Una excepción del driver dejaba el mensaje en `sending` para siempre (F9): queda fallido con el motivo.

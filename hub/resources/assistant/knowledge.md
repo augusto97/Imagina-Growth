@@ -139,6 +139,14 @@ saber dónde quedó cada cosa.
   sugiere o se quedó sin servicio, el cliente recibe la bienvenida en tu horario («Te respondemos en unos 30 minutos»)
   o la ausencia fuera de él y en festivos («te respondemos mañana a las 8:00 a. m.»). Nunca sale si la IA ya responde,
   ni dos veces en 12 horas en el mismo chat, y no cuenta como respuesta: el chat sigue esperando a una persona.
+  También en los ajustes de la bandeja [inbox], «Respuestas rápidas»: lo que respondes todos los días, guardado una
+  vez. El texto puede llevar datos de la persona con un toque («Hola {{ contacto.nombre }}»: nombre, ciudad, pedidos,
+  puntos, nivel, y los de tu negocio), con una vista previa; en el chat sale con los datos de esa persona, nunca con su
+  correo ni su teléfono. Puede llevar un archivo (el PDF del catálogo, el QR de Nequi; hasta 16 MB), que queda listo
+  para enviar en los canales que mandan ese tipo de archivo (si no, el texto queda listo y te avisa), y la ubicación
+  del local (pega el enlace de Google Maps de la barra del navegador o las coordenadas): por WhatsApp oficial llega
+  como ubicación en el mapa; en los demás canales, como texto con el enlace. En el chat se usan con el rayo o
+  escribiendo / y el atajo.
   En «Desempeño» [agent_quality] cada chat atendido tiene una nota de 1 a 5 con su motivo, quién lo resolvió (la IA
   sola, tu equipo o nadie) y su tema: la nota promedio, cuánto resolvió la IA, las notas bajas, lo vendido desde
   chats, «Qué cambió esta semana» y los temas de los que te hablan con su tendencia. Cada cifra abre sus chats en la

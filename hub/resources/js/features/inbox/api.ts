@@ -28,6 +28,9 @@ import type {
     InboxUpload,
     InboxView,
     QuickReply,
+    QuickRepliesMeta,
+    QuickReplyPlace,
+    QuickReplyUse,
     SendBody,
     SendResult,
     SuggestionSource,
@@ -395,28 +398,67 @@ export function useConversationActions(ws: string, id: string) {
 export function useQuickReplies(ws: string) {
     return useQuery({
         queryKey: inboxKeys.replies(ws),
-        queryFn: ({ signal }) => api.get<{ data: QuickReply[] }>(`${wsPath(ws)}/inbox/quick-replies`, signal),
+        queryFn: ({ signal }) => api.get<{ data: QuickReply[]; meta?: QuickRepliesMeta }>(`${wsPath(ws)}/inbox/quick-replies`, signal),
         staleTime: 5 * 60_000,
     });
 }
 
+/** Lo que se guarda de una respuesta rápida; el archivo va aparte (`attach`). */
+export type QuickReplyInput = Pick<QuickReply, 'shortcut' | 'title' | 'body'> & { location: QuickReplyPlace | null };
+
 export function useQuickReplyActions(ws: string) {
     const qc = useQueryClient();
     const done = () => void qc.invalidateQueries({ queryKey: inboxKeys.replies(ws) });
+    const base = `${wsPath(ws)}/inbox/quick-replies`;
     return {
+        /** Con `file`, la respuesta nace con su archivo (así una que solo lleva el PDF se guarda de una vez). */
         create: useMutation({
-            mutationFn: (r: Omit<QuickReply, 'id'>) => api.post<QuickReply>(`${wsPath(ws)}/inbox/quick-replies`, r),
+            mutationFn: ({ file, ...r }: QuickReplyInput & { file?: File | null }) => {
+                if (!file) return api.post<QuickReply>(base, r);
+                const form = new FormData();
+                form.append('shortcut', r.shortcut);
+                form.append('title', r.title);
+                form.append('body', r.body);
+                if (r.location) {
+                    for (const [key, value] of Object.entries(r.location)) {
+                        if (value !== null && value !== undefined) form.append(`location[${key}]`, String(value));
+                    }
+                }
+                form.append('file', file);
+                return api.post<QuickReply>(base, form);
+            },
             onSuccess: done,
         }),
         update: useMutation({
-            mutationFn: (r: QuickReply) => api.put<QuickReply>(`${wsPath(ws)}/inbox/quick-replies/${r.id}`, r),
+            mutationFn: ({ id, ...r }: QuickReplyInput & { id: string }) => api.put<QuickReply>(`${base}/${id}`, r),
             onSuccess: done,
         }),
         remove: useMutation({
-            mutationFn: (id: string) => api.delete<{ ok: boolean }>(`${wsPath(ws)}/inbox/quick-replies/${id}`),
+            mutationFn: (id: string) => api.delete<{ ok: boolean }>(`${base}/${id}`),
+            onSuccess: done,
+        }),
+        /** El PDF del catálogo, la imagen del QR de pago… (0.32.0): queda guardado con la respuesta. */
+        attach: useMutation({
+            mutationFn: ({ id, file }: { id: string; file: File }) => {
+                const form = new FormData();
+                form.append('file', file);
+                return api.post<QuickReply>(`${base}/${id}/file`, form);
+            },
+            onSuccess: done,
+        }),
+        detach: useMutation({
+            mutationFn: (id: string) => api.delete<QuickReply>(`${base}/${id}/file`),
             onSuccess: done,
         }),
     };
+}
+
+/** Prepara una respuesta rápida para este chat: el texto con los datos de esta persona y su archivo listo (0.32.0). */
+export function useQuickReplyUse(ws: string, conversationId: string) {
+    return useMutation({
+        mutationFn: (replyId: string) =>
+            api.post<{ data: QuickReplyUse }>(`${wsPath(ws)}/inbox/conversations/${conversationId}/quick-replies/${replyId}/use`).then((r) => r.data),
+    });
 }
 
 /** Plantillas aprobadas de WhatsApp: solo cuando hacen falta (ventana cerrada o al abrir «Plantilla»). */

@@ -25,6 +25,7 @@ use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\Support\LinkRewriter;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\NumberedOptions;
+use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\SmsText;
 use App\Domain\Messaging\Support\SocialIdentity;
 use App\Domain\Messaging\Support\WaTemplateText;
@@ -185,6 +186,12 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                 if ($file !== null && is_string($file['type'] ?? null) && is_string($file['url'] ?? null) && $caps->sends($file['type'])
                     && self::sendableMedia(['type' => $file['type'], 'url' => $file['url']])) {
                     $payload['media'] = ['type' => $file['type'], 'url' => $file['url']] + (is_string($file['filename'] ?? null) ? ['filename' => mb_substr($file['filename'], 0, 120)] : []);
+                }
+                // La ubicación del local (0.32.0, C6): sale como ubicación solo si el proveedor la manda; si no, sale el texto
+                // (con el enlace de mapas, `QuickReplyContent::locationText`).
+                $place = $message->templateId === null ? SharedContent::location($message->context['location'] ?? null) : null;
+                if ($place !== null && $caps->location) {
+                    $payload['location'] = $place;
                 }
                 // «Responder a este mensaje» (0.27.0): `context.reply_to` = {id, provider_id}. Se guarda el mensaje citado (la
                 // bandeja lo pinta arriba de la burbuja) y su ID del proveedor (`context_id`, el mismo campo que guardan

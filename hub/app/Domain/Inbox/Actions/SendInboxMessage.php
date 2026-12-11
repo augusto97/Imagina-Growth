@@ -15,6 +15,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ProductPhotos;
+use App\Domain\Inbox\Support\QuickReplyContent;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
@@ -106,6 +107,9 @@ final class SendInboxMessage
             'pending_payment' => [MessageKind::Service, null, [], $this->pendingPaymentText($conversation, (string) ($input['order_id'] ?? ''))],
             'coupon' => [MessageKind::Service, null, [], $this->couponText($conversation, $input)],
             'media' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
+            // La ubicación del local (0.32.0, C6): el texto con el enlace de mapas es lo que lee la IA y lo que sale por
+            // un proveedor que no manda ubicaciones; el despachador la manda como ubicación si el proveedor puede.
+            'location' => [MessageKind::Service, null, [], QuickReplyContent::locationText(self::place($input))],
             default => throw new InvalidArgumentException(__('Tipo de envío desconocido.')),
         };
         $upload = $type === 'media' ? $this->upload($conversation, $account, (string) ($input['upload_id'] ?? '')) : null;
@@ -114,6 +118,9 @@ final class SendInboxMessage
         }
         if ($templateId === null) {
             $context = ['text' => (string) $text];
+            if ($type === 'location') {
+                $context['location'] = self::place($input);
+            }
             if ($upload !== null) {
                 $context['media'] = ['type' => $upload['kind'], 'url' => InboxMedia::publicUrl($upload['path'], $upload['name']), 'filename' => $upload['name']];
             }
@@ -283,6 +290,17 @@ final class SendInboxMessage
             AgentLessons::queueFromTeamReply($conversation);
         }
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
+    }
+
+    /**
+     * La ubicación del local de una respuesta rápida (0.32.0, C6).
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{lat: float, lng: float, name?: string, address?: string}
+     */
+    private static function place(array $input): array
+    {
+        return QuickReplyContent::location($input['location'] ?? null) ?? throw new InvalidArgumentException(__('La ubicación no es válida.'));
     }
 
     /**

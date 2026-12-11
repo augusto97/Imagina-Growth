@@ -21,7 +21,6 @@ import { signalTyping } from './chatPresence';
 import { EMOJI_GROUPS, insertAt } from './emoji';
 import {
     acceptFor,
-    applyQuickReply,
     composerMode,
     draftFor,
     formatBytes,
@@ -38,6 +37,7 @@ import { LaterDialog } from './Later';
 import { canScheduleDraft, type LaterWhen, refusalOf, templateScheduleBody, useLaterActions } from './later';
 import { useChatPrefs } from './prefs';
 import { ImproveMenu, TypingNotice } from './Premium';
+import { PendingPlace, ReplyExtras, useQuickReplyPicker } from './QuickReplies';
 import { CouponDialog, ProductDialog, TemplateDialog } from './SellDialogs';
 import { sendsPhotos } from './sellPhotos';
 import type { AiSuggestion, ConversationDetail, InboxUpload, SendBody, SendResult } from './types';
@@ -152,6 +152,19 @@ export function Composer({
         if (pending?.preview) URL.revokeObjectURL(pending.preview);
         setPending(null);
     };
+    // Respuestas rápidas con datos de la persona, archivo y ubicación (0.32.0, C6).
+    const quick = useQuickReplyPicker(c, {
+        getText: () => latestText.current,
+        setText: (value) => {
+            latestText.current = value;
+            setText(value);
+        },
+        setUpload: (upload) => {
+            clearPending();
+            setPending({ upload, preview: null });
+        },
+        focus: () => window.requestAnimationFrame(() => textRef.current?.focus()),
+    });
     const attach = (file: File | null | undefined) => {
         if (!file) return;
         if (!canAttach) {
@@ -209,22 +222,33 @@ export function Composer({
             });
             return;
         }
+        // La ubicación de una respuesta rápida sale después del texto o del archivo (o sola), 0.32.0.
+        const place = quick.place;
+        const sendPlace = () => {
+            if (!place) return;
+            quick.clearPlace();
+            send({ type: 'location', location: place }, undefined, () => quick.restorePlace(place));
+        };
         if (pending) {
             send({ type: 'media', upload_id: pending.upload.id, text: value === '' ? undefined : value, ...quote.body() }, () => {
                 setText('');
                 clearPending();
                 quote.clear();
+                sendPlace();
             });
             return;
         }
-        if (value === '') return;
+        if (value === '') {
+            sendPlace();
+            return;
+        }
         // Una respuesta de la IA que espera aprobación y se editó: enviarla la aprueba con este texto (0.22.0).
         if (review.submit(value, () => setText(''))) return;
         // El texto se ve en el chat apenas se envía y el editor queda vacío; si el servidor lo rechaza, vuelve al editor.
         setText('');
         const quoted = quote.quote;
         quote.clear();
-        send({ type: 'text', text: value, ...(quoted ? { reply_to: quoted.id } : {}) }, undefined, () => {
+        send({ type: 'text', text: value, ...(quoted ? { reply_to: quoted.id } : {}) }, place ? sendPlace : undefined, () => {
             if (latestText.current.trim() === '') setText(value);
             if (quoted) quote.set(quoted);
         });
@@ -362,7 +386,8 @@ export function Composer({
         );
     }
 
-    const canSend = canType && !busy && !actions.upload.isPending && left >= 0 && (text.trim() !== '' || (!note && pending !== null));
+    const canSend =
+        canType && !busy && !actions.upload.isPending && !quick.loading && left >= 0 && (text.trim() !== '' || (!note && (pending !== null || quick.place !== null)));
 
     return (
         <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-2 igr:pb-3 igr:md:px-4">
@@ -445,11 +470,12 @@ export function Composer({
                                     className={`igr:block igr:w-full igr:px-3 igr:py-2 igr:text-left igr:text-xs ${i === highlight ? 'igr:bg-accent' : ''}`}
                                     onMouseDown={(e) => {
                                         e.preventDefault();
-                                        setText(applyQuickReply(text, r));
+                                        quick.pick(r);
                                     }}
                                 >
                                     <span className="igr:font-medium">/{r.shortcut}</span> · {r.title}
                                     <span className="igr:mt-0.5 igr:block igr:truncate igr:text-muted-foreground">{r.body}</span>
+                                    <ReplyExtras reply={r} />
                                 </button>
                             </li>
                         ))}
@@ -458,6 +484,7 @@ export function Composer({
                 {tabs}
                 {quote.quote && !note ? <QuoteBar quote={quote.quote} replies={c.account?.replies ?? false} onCancel={quote.clear} /> : null}
                 {pending && !note ? <PendingFile pending={pending} onRemove={clearPending} /> : null}
+                {quick.place && !note ? <PendingPlace place={quick.place} onRemove={quick.clearPlace} /> : null}
                 {actions.upload.isPending ? <p className="igr:px-3 igr:pt-2 igr:text-xs igr:text-muted-foreground">{t('inbox.composer.uploading')}</p> : null}
                 <label htmlFor={`inbox-composer-${c.id}`} className="igr:sr-only">
                     {instruction ? t('inbox.instructions.label') : note ? t('inbox.notes.add') : t('inbox.composer.label')}
@@ -484,7 +511,7 @@ export function Composer({
                         } else if (matches.length > 0 && (e.key === 'Enter' || e.key === 'Tab')) {
                             e.preventDefault();
                             const pick = matches[highlight];
-                            if (pick) setText(applyQuickReply(text, pick));
+                            if (pick) quick.pick(pick);
                         } else if (sendsOnKey({ ...e, isComposing: e.nativeEvent.isComposing }, enterSends)) {
                             e.preventDefault();
                             if (canSend) submit();
@@ -529,11 +556,12 @@ export function Composer({
                                         <p className="igr:px-2 igr:py-1.5 igr:text-xs igr:text-muted-foreground">{t('inbox.composer.noQuickReplies')}</p>
                                     ) : (
                                         (replies.data?.data ?? []).slice(0, 12).map((r) => (
-                                            <DropdownMenuItem key={r.id} onSelect={() => setText(text.trim() === '' ? r.body : `${text.trimEnd()} ${r.body}`)} className="igr:flex-col igr:items-start igr:gap-0.5">
+                                            <DropdownMenuItem key={r.id} onSelect={() => quick.pick(r)} className="igr:flex-col igr:items-start igr:gap-0.5">
                                                 <span className="igr:text-xs igr:font-medium">
                                                     /{r.shortcut} · {r.title}
                                                 </span>
                                                 <span className="igr:line-clamp-2 igr:text-xs igr:text-muted-foreground">{r.body}</span>
+                                                <ReplyExtras reply={r} />
                                             </DropdownMenuItem>
                                         ))
                                     )}
