@@ -1,5 +1,37 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-11 — Versión 0.28.0: WhatsApp de punta a punta en los mensajes
+
+Se instala con el botón de actualizar. Trae tres migraciones (el WhatsApp de cada plantilla, la campaña que espera a
+Meta y la automatización que espera a Meta). No cambia el plugin (sigue el 0.1.9) ni el contrato de eventos.
+
+El segundo patrón de la [revisión de módulos](revision-modulos-2026-12.md) §1: el correo tenía biblioteca, editor,
+vista previa y prueba, y WhatsApp obligaba a escribir las plantillas a mano en otra pantalla. Resuelve M1 a M7 y M9.
+
+- **Las automatizaciones prediseñadas traen sus textos de WhatsApp** (carrito, pago pendiente, contraentrega, segunda
+  compra…). Con un número oficial, se mandan a Meta al prender la estrategia, la automatización queda «Esperando a
+  Meta» y se prende sola cuando Meta los aprueba; si Meta rechaza uno, lo dice en palabras. Prender «Recupera carritos»
+  con solo WhatsApp es un paso.
+- **Con solo Imagina Whats** (WhatsApp no oficial, que no manda marketing, `cumplimiento.md` §5.2), la estrategia lo
+  avisa antes de prender con «Conectar número oficial»: con correo se prende por correo y los recordatorios de WhatsApp
+  quedan marcados «No sale por Imagina Whats»; sin otro canal no se deja prender. Los avisos de pedido siguen saliendo.
+- **WhatsApp en una sola pantalla:** dentro de Plantillas se escribe o se le pide el texto a la IA, se ve como en el
+  celular con los datos de un cliente, las variables son fichas legibles, hay un solo estado (el de Meta), «Enviar a
+  Meta», «Enviarme una prueba» por WhatsApp y el rechazo de Meta en palabras con «Corregir con IA». La lista dice el
+  nombre, la primera línea y en cuántas automatizaciones y campañas se usa.
+- **Campaña de WhatsApp sin salir del asistente:** «Usar uno aprobado» o «Escribir uno nuevo» ahí mismo, y «Programar
+  cuando Meta la apruebe»: la campaña se programa sola al aprobarse o vuelve a borrador con el motivo. El copiloto
+  propone un WhatsApp nuevo cuando no hay uno aprobado.
+- **El mensaje en cada paso:** cada paso de envío muestra dos líneas del mensaje y, al abrirlo, la burbuja de WhatsApp o
+  SMS o la miniatura del correo, con el estado en Meta y «Editar mensaje» o «Crear mensaje».
+- **Cero claves técnicas:** nombres legibles en lugar de `wa_abandoned_cart_1`, y «Segunda compra» dice «cuando lleva N
+  días sin volver (lo normal en tu tienda)» con el número real.
+- **Dinero y respuestas:** arriba de Campañas, lo vendido en el mes y «respondieron 84 → 12 ventas en el chat»; cada
+  campaña y cada automatización con su resultado. Las ventas por campaña y automatización usan ahora la regla de
+  Resultados (por fecha de pago y sin los pedidos de afiliados o referidos), así la cifra es la misma en todas partes.
+- **El calendario comercial propone WhatsApp** con un número oficial; el correo solo si hay correo conectado, y sin
+  canal lo dice con «Conectar un canal».
+
 ## 2026-12-11 — Versión 0.27.0: todo pasa por el chat
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el plugin (sigue el 0.1.9) ni el contrato de
