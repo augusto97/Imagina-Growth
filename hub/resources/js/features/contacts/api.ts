@@ -27,6 +27,13 @@ export interface ContactFilters {
     segment: string;
     /** Temperatura de su lead abierto (negocios de servicios). */
     temperature: '' | 'hot' | 'warm' | 'cold';
+    /** «¿Quién es?»: `customer`, `personal`, `team`, `supplier` o un tipo propio `c_…` (K13). */
+    relationship: string;
+    /** Un campo propio del contacto (su clave) y, opcional, el valor que debe tener (K13). */
+    field: string;
+    field_value: string;
+    /** Escribió por cualquier canal en los últimos N días (K13). */
+    wrote_days: string;
     sort: ContactSort;
     page: number;
 }
@@ -65,6 +72,15 @@ export interface ContactListRow {
     /** Con `services`: su lead abierto y su próxima cita. */
     lead?: ContactRowLead | null;
     next_appointment_at?: string | null;
+    /** Lo último que escribió (K13, `LastInbound`): el texto solo para quien usa la bandeja. */
+    last_message?: ContactLastMessage | null;
+}
+
+export interface ContactLastMessage {
+    text: string | null;
+    type: string;
+    at: string | null;
+    channel: string | null;
 }
 
 export interface ConsentState {
@@ -275,7 +291,7 @@ export const contactKeys = {
 };
 
 /** Filtros que comparten la lista, la exportación y «Agregar a un grupo». */
-export const FILTER_KEYS = ['q', 'stage', 'city', 'rfm_segment', 'reach', 'consent', 'buyers', 'tag', 'segment', 'temperature'] as const;
+export const FILTER_KEYS = ['q', 'stage', 'city', 'rfm_segment', 'reach', 'consent', 'buyers', 'tag', 'segment', 'temperature', 'relationship', 'field', 'field_value', 'wrote_days'] as const;
 
 /** Convierte los filtros en la consulta de GET contacts (solo lo que tiene valor). `services`: suma el lead y la cita. */
 export function filtersToParams(filters: ContactFilters, services = false): URLSearchParams {
@@ -338,6 +354,24 @@ export function useAddToGroup(ws: string) {
             return api.post<{ segment: { id: string; name: string; member_count: number }; added: number; selected: number }>(`${wsPath(ws)}/contacts/group`, {
                 ...body,
                 ...(segment_id ? { segment_id } : { name }),
+            });
+        },
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'segments'] });
+        },
+    });
+}
+
+/** «Guardar como grupo» (K13): los filtros de la lista se vuelven un grupo que se actualiza solo. La búsqueda no se guarda. */
+export function useSaveAsGroup(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ filters, name }: { filters: ContactFilters; name: string }) => {
+            const params = filtersToParams(filters);
+            params.delete('page');
+            return api.post<{ segment: { id: string; name: string }; search_ignored: boolean }>(`${wsPath(ws)}/contacts/save-as-group`, {
+                ...Object.fromEntries(params.entries()),
+                name,
             });
         },
         onSuccess: () => {

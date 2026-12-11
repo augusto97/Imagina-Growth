@@ -8,8 +8,11 @@ import { formatNumber } from '@/lib/format';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import type { ContactFilters, ContactSort } from '../api';
 import type { Business } from '../business';
-import { DEFAULT_FILTERS, REACHES } from '../filters';
+import { type ContactField, useContactFields } from '../fields';
+import { DEFAULT_FILTERS, REACHES, WROTE_DAYS } from '../filters';
 import { CONSENT_CHANNELS, LIFECYCLE_STAGES, RFM_SEGMENTS } from '../labels';
+import { RELATIONSHIPS, useRelationshipTypes } from '../relationship';
+import { relationshipLabel } from '../RelationshipMenu';
 
 export interface GroupOption {
     id: string;
@@ -46,6 +49,10 @@ export function ContactFiltersSheet({
     const { workspace } = useWorkspace();
     const [city, setCity] = useState(filters.city);
     const [tag, setTag] = useState(filters.tag);
+    const types = useRelationshipTypes(workspace.id);
+    const fields = useContactFields(workspace.id, open);
+    const customTypes = (types.data?.data ?? []).filter((x) => !x.builtin);
+    const fieldList = fields.data?.data ?? [];
     const text = (key: 'city' | 'tag', value: string) => {
         if (value.trim() !== filters[key]) {
             onChange({ [key]: value.trim() });
@@ -83,6 +90,32 @@ export function ContactFiltersSheet({
                             </Select>
                         </Field>
                     ) : null}
+                    <Field id="cf-wrote" label={t('contacts.filtersPanel.wrote')} help={t('contacts.filtersPanel.wroteHelp')}>
+                        <Select id="cf-wrote" value={filters.wrote_days} onChange={(e) => onChange({ wrote_days: e.target.value })}>
+                            <option value="">{t('contacts.filtersPanel.anyWrote')}</option>
+                            {WROTE_DAYS.map((d) => (
+                                <option key={d} value={d}>
+                                    {t('contacts.filters.wrote', { count: Number(d) })}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
+                    <Field id="cf-relationship" label={t('contacts.filtersPanel.relationship')} help={t('contacts.filtersPanel.relationshipHelp')}>
+                        <Select id="cf-relationship" value={filters.relationship} onChange={(e) => onChange({ relationship: e.target.value })}>
+                            <option value="">{t('contacts.filtersPanel.anyRelationship')}</option>
+                            {RELATIONSHIPS.map((r) => (
+                                <option key={r} value={r}>
+                                    {relationshipLabel(t, r)}
+                                </option>
+                            ))}
+                            {customTypes.map((r) => (
+                                <option key={r.key} value={r.key}>
+                                    {r.name ?? relationshipLabel(t, r.key, customTypes)}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
+                    {fieldList.length > 0 ? <FieldFilter fields={fieldList} field={filters.field} value={filters.field_value} onChange={onChange} /> : null}
                     <Field id="cf-reach" label={t('contacts.filtersPanel.reach')} help={t('contacts.filtersPanel.reachHelp')}>
                         <Select id="cf-reach" value={filters.reach} onChange={(e) => onChange({ reach: e.target.value as ContactFilters['reach'] })}>
                             <option value="">{t('contacts.filtersPanel.anyReach')}</option>
@@ -186,6 +219,85 @@ export function ContactFiltersSheet({
                 </SheetFooter>
             </SheetContent>
         </Sheet>
+    );
+}
+
+/**
+ * Un campo propio del contacto (K13): sin valor, quienes tienen el dato; con valor, según su tipo (una opción, sí o no,
+ * un número, una fecha o un texto que lo contenga). El texto y el número se aplican al salir o con Enter.
+ */
+function FieldFilter({
+    fields,
+    field,
+    value,
+    onChange,
+}: {
+    fields: ContactField[];
+    field: string;
+    value: string;
+    onChange: (patch: Partial<ContactFilters>) => void;
+}) {
+    const { t } = useTranslation();
+    const chosen = fields.find((f) => f.key === field) ?? null;
+    const [draft, setDraft] = useState(value);
+    const commit = (next: string) => {
+        if (next.trim() !== value) onChange({ field_value: next.trim() });
+    };
+    return (
+        <div className="igr:space-y-2">
+            <Field id="cf-field" label={t('contacts.filtersPanel.field')} help={t('contacts.filtersPanel.fieldHelp')}>
+                <Select
+                    id="cf-field"
+                    value={chosen ? field : ''}
+                    onChange={(e) => {
+                        setDraft('');
+                        onChange({ field: e.target.value, field_value: '' });
+                    }}
+                >
+                    <option value="">{t('contacts.filtersPanel.anyField')}</option>
+                    {fields.map((f) => (
+                        <option key={f.key} value={f.key}>
+                            {f.label}
+                        </option>
+                    ))}
+                </Select>
+            </Field>
+            {chosen ? (
+                <Field id="cf-field-value" label={t('contacts.filtersPanel.fieldValue', { name: chosen.label })}>
+                    {chosen.type === 'enum' || chosen.type === 'bool' ? (
+                        <Select id="cf-field-value" value={value} onChange={(e) => onChange({ field_value: e.target.value })}>
+                            <option value="">{t('contacts.filtersPanel.fieldAny')}</option>
+                            {chosen.type === 'bool' ? (
+                                <>
+                                    <option value="1">{t('contacts.filtersPanel.yes')}</option>
+                                    <option value="0">{t('contacts.filtersPanel.no')}</option>
+                                </>
+                            ) : (
+                                (chosen.options ?? []).map((o) => (
+                                    <option key={o} value={o}>
+                                        {o}
+                                    </option>
+                                ))
+                            )}
+                        </Select>
+                    ) : (
+                        <Input
+                            id="cf-field-value"
+                            type={chosen.type === 'date' ? 'date' : chosen.type === 'number' ? 'number' : 'text'}
+                            value={draft}
+                            maxLength={200}
+                            placeholder={chosen.type === 'text' ? t('contacts.filtersPanel.fieldContains') : undefined}
+                            onChange={(e) => {
+                                setDraft(e.target.value);
+                                if (chosen.type === 'date') commit(e.target.value);
+                            }}
+                            onBlur={() => commit(draft)}
+                            onKeyDown={(e) => e.key === 'Enter' && commit(draft)}
+                        />
+                    )}
+                </Field>
+            ) : null}
+        </div>
     );
 }
 

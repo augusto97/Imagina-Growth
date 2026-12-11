@@ -342,7 +342,10 @@ export interface ChatEvent {
         | 'label'
         | 'contact_field'
         // Chat de la web (0.26.0): el visitante calificó la atención con 1 a 5 caras al cerrarse el chat.
-        | 'visitor_rating';
+        | 'visitor_rating'
+        // Pedir permiso de promociones (0.33.0, K12): quién preguntó y qué respondió (`answer`: yes|no).
+        | 'optin_asked'
+        | 'optin_answered';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -373,6 +376,8 @@ export interface ChatEvent {
         rule?: number | null;
         /** 0.26.0 (`visitor_rating`): la calificación del visitante, de 1 a 5. */
         score?: number | null;
+        /** 0.33.0 (`optin_answered`): `yes` o `no`. */
+        answer?: string;
     };
 }
 

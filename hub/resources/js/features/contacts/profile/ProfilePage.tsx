@@ -1,8 +1,9 @@
-import { CalendarPlus, FileDown, GitMerge, MessageCircle, MoreHorizontal, Plus, Trash2, UserX, UsersRound } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { CalendarPlus, FileDown, GitMerge, MessageCircle, MoreHorizontal, Plus, ShieldCheck, Trash2, UserX, UsersRound, Workflow } from 'lucide-react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
@@ -38,6 +39,7 @@ import { OrdersTab } from './OrdersTab';
 import { PrivacyTab } from './PrivacyTab';
 import { ProductsTab } from './ProductsTab';
 import { ProfileHeader } from './ProfileHeader';
+import { OptInAsk } from '../OptInAsk';
 import { ServicesTab } from './ServicesTab';
 import { SummaryTab } from './SummaryTab';
 import { Timeline } from './Timeline';
@@ -49,6 +51,8 @@ type Tab = (typeof ALL_TABS)[number];
  * Las pestañas que aplican: pedidos y productos solo con tienda; citas y cotizaciones con servicios; puntos con el módulo
  * de fidelización; y en el celular y la tableta, la actividad y las notas (que en el escritorio van al lado).
  */
+
+const EnrollFlowDialog = lazy(() => import('../EnrollFlowDialog'));
 export function profileTabs(opts: { store: boolean; services: boolean; loyalty: boolean; aside: boolean }): Tab[] {
     return ALL_TABS.filter((tab) => {
         switch (tab) {
@@ -86,7 +90,7 @@ export function ProfilePage() {
     const services = useContactServices(workspace.id, contactId, business.services && canLeads);
     const segments = useQuery({ ...segmentsQuery(workspace.id), enabled: canMarket && canSeeAll });
     const createLead = useCreateContactLead(contactId);
-    const [dialog, setDialog] = useState<'merge' | 'export' | 'delete' | 'group' | null>(null);
+    const [dialog, setDialog] = useState<'merge' | 'export' | 'delete' | 'group' | 'enroll' | 'optin' | null>(null);
     const remove = useRunDataRequest(workspace.id, contactId);
     const modules = workspace.modules ?? null;
     const tabs = profileTabs({ store: business.store, services: business.services && canLeads, loyalty: modules === null || modules.includes('loyalty'), aside: desktop });
@@ -131,7 +135,7 @@ export function ProfilePage() {
     const canGroup = canMarket && canSeeAll;
     // Con las acciones de servicios a la vista, «Agregar a un grupo» pasa al menú (en el celular no caben cuatro botones).
     const groupInMenu = business.services && canLeads;
-    const menu = can.merge || can.export || can.remove || (canGroup && groupInMenu);
+    const menu = can.merge || can.export || can.remove || (canGroup && groupInMenu) || canMarket || canInbox;
     const staticGroups = (segments.data ?? []).filter((s) => s.kind === 'static' && !s.is_system).map((s) => ({ id: s.id, name: s.name }));
 
     const actions = (
@@ -185,6 +189,18 @@ export function ProfilePage() {
                             <DropdownMenuItem onSelect={() => setDialog('group')}>
                                 <UsersRound />
                                 {t('contacts.actions.addToGroup')}
+                            </DropdownMenuItem>
+                        ) : null}
+                        {canMarket ? (
+                            <DropdownMenuItem onSelect={() => setDialog('enroll')}>
+                                <Workflow />
+                                {t('contacts.enroll.open')}
+                            </DropdownMenuItem>
+                        ) : null}
+                        {canInbox ? (
+                            <DropdownMenuItem onSelect={() => setDialog('optin')}>
+                                <ShieldCheck />
+                                {t('contacts.optin.open')}
                             </DropdownMenuItem>
                         ) : null}
                         {can.merge ? (
@@ -304,6 +320,24 @@ export function ProfilePage() {
             {can.export ? <ExportDialog contactId={p.id} open={dialog === 'export'} onOpenChange={(open) => setDialog(open ? 'export' : null)} /> : null}
             {dialog === 'group' ? (
                 <AddToGroupDialog open onOpenChange={(open) => setDialog(open ? 'group' : null)} selection={{ ids: [p.id] }} count={1} groups={staticGroups} onDone={() => undefined} />
+            ) : null}
+            {dialog === 'enroll' ? (
+                <Suspense fallback={null}>
+                    <EnrollFlowDialog open onOpenChange={(open) => setDialog(open ? 'enroll' : null)} contactIds={[p.id]} />
+                </Suspense>
+            ) : null}
+            {dialog === 'optin' ? (
+                <Dialog open onOpenChange={(open) => setDialog(open ? 'optin' : null)}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>{t('contacts.optin.open')}</DialogTitle>
+                            <DialogDescription>{t('contacts.optin.description')}</DialogDescription>
+                        </DialogHeader>
+                        <div className="igr:text-support">
+                            <OptInAsk source={{ kind: 'contact', id: p.id }} where="profile" />
+                        </div>
+                    </DialogContent>
+                </Dialog>
             ) : null}
             {can.remove ? (
                 <ConfirmDeleteDialog

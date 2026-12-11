@@ -72,7 +72,11 @@ saber dónde quedó cada cosa.
   hoy»; «Activar» las abre ahí mismo y «Ahora no» las oculta 30 días solo para esa persona. Dentro de cada herramienta
   (automatizaciones, puntos, reseñas, el agente…), arriba sale lo que le falta a cada estrategia prendida que la usa,
   con el botón que lo resuelve.
-- Clientes: personas [contacts] (perfil de cada una con todo lo que ha hecho), grupos de clientes [segments] (se
+- Clientes: personas [contacts] (perfil de cada una con todo lo que ha hecho; la lista filtra también por «¿Quién
+  es?», por un campo propio y por «Escribió en los últimos N días», muestra el último mensaje de cada persona y
+  «Guardar como grupo» vuelve los filtros un grupo que se actualiza solo; desde el perfil o eligiendo personas en la
+  lista, «Agregar a una automatización» las mete a una activa, y «Pedir permiso de promociones» —en el perfil o en el
+  chat— le pregunta por WhatsApp con dos botones mientras su chat está abierto), grupos de clientes [segments] (se
   actualizan solos; también según los chats: quién escribió por un canal, la intención o el tema del chat, sus
   etiquetas, si lo atendió la IA, la calificación y «preguntó el precio y no compró»), y en negocios de servicios: Hoy [today] (a quién escribirle y qué decirle), Leads [leads] (cada
   persona que pidió algo, su etapa y quién la atiende) y Agenda [agenda] (citas, horarios, recordatorios y la página

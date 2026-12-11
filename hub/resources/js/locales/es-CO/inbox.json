@@ -654,7 +654,10 @@
             "closedAiWhy": "La IA cerró el chat: {{why}}",
             "aiLabels": "La IA puso las etiquetas: {{list}}",
             "aiFields": "La IA guardó en la ficha: {{list}}",
-            "visitorRating": "Calificó la atención: {{face}} {{score}} de 5"
+            "visitorRating": "Calificó la atención: {{face}} {{score}} de 5",
+            "optinAsked": "{{name}} le pidió permiso de promociones",
+            "optinYes": "Aceptó recibir promociones por WhatsApp",
+            "optinNo": "No quiso recibir promociones"
         },
         "emoji": {
             "faces": "Caras",

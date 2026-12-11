@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Download, FileUp, Globe, Phone, Search, SlidersHorizontal, UserPlus, UserRoundSearch, UsersRound, X } from 'lucide-react';
+import { BookmarkPlus, ChevronLeft, ChevronRight, Download, FileUp, Globe, Phone, Search, SlidersHorizontal, UserPlus, UserRoundSearch, UsersRound, Workflow, X } from 'lucide-react';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -19,13 +19,31 @@ import { segmentsQuery } from '@/features/segments/api';
 import { useContactAbilities } from './abilities';
 import { type ContactFilters, type ContactSelection, type ContactSort, contactsExportUrl, useContactList } from './api';
 import { useBusiness, usePersonTerms } from './business';
-import { DEFAULT_FILTERS, PANEL_FILTERS, type PanelFilter, activeFilterCount, hasActiveFilters, quickActive, quickFilters, readFilters, toggleQuick, writeFilters } from './filters';
+import { canEnroll } from './enroll';
+import { useContactFields } from './fields';
+import {
+    DEFAULT_FILTERS,
+    PANEL_FILTERS,
+    type PanelFilter,
+    activeFilterCount,
+    clearFilter,
+    hasActiveFilters,
+    quickActive,
+    quickFilters,
+    readFilters,
+    toggleQuick,
+    writeFilters,
+} from './filters';
 import { AddToGroupDialog } from './list/AddToGroupDialog';
 import { ContactFiltersSheet } from './list/ContactFiltersSheet';
 import { ContactRows } from './list/ContactRows';
+import { SaveAsGroupDialog } from './list/SaveAsGroupDialog';
+import { useRelationshipTypes } from './relationship';
+import { relationshipLabel } from './RelationshipMenu';
 import { RelationshipNumbersDialog } from './RelationshipNumbersDialog';
 
 const NewContactDialog = lazy(() => import('./NewContactDialog'));
+const EnrollFlowDialog = lazy(() => import('./EnrollFlowDialog'));
 
 const STORE_SORTS: ContactSort[] = ['last_seen', 'last_order', 'revenue', 'orders', 'created'];
 const SERVICE_SORTS: ContactSort[] = ['last_seen', 'created', 'lead_score'];
@@ -55,6 +73,10 @@ export function ContactsPage() {
     const pages = meta ? Math.max(1, Math.ceil(meta.total / meta.per_page)) : 1;
     const [sheet, setSheet] = useState(false);
     const [groupDialog, setGroupDialog] = useState(false);
+    const [saveGroup, setSaveGroup] = useState(false);
+    const [enrolling, setEnrolling] = useState(false);
+    const relationshipTypes = useRelationshipTypes(workspace.id);
+    const contactFields = useContactFields(workspace.id, filters.field !== '');
     // Marcar familia, equipo o proveedores: las elegidas (`selected`) o una lista de números (`numbers`).
     const [relationshipDialog, setRelationshipDialog] = useState<'selected' | 'numbers' | null>(null);
 
@@ -105,7 +127,7 @@ export function ContactsPage() {
     const sorts = business.servicesOnly ? SERVICE_SORTS : STORE_SORTS;
     const filtered = hasActiveFilters(filters);
     const panelCount = activeFilterCount(filters);
-    const bulkEnabled = canGroup || can.export || can.relationship;
+    const bulkEnabled = canGroup || canMarket || can.export || can.relationship;
     const siteMissing = workspace.connections?.site === 'none' || workspace.connections?.site === 'pending';
 
     // Lo que está activo y no se ve en un chip rápido: un chip que se puede quitar.
@@ -127,6 +149,14 @@ export function ContactsPage() {
                 return t(value === '1' ? 'contacts.filters.buyersOnly' : 'contacts.filters.nonBuyers');
             case 'temperature':
                 return t(`contacts.temperature.${value}`);
+            case 'wrote_days':
+                return t('contacts.filters.wrote', { count: Number(value) });
+            case 'relationship':
+                return relationshipLabel(t, value, relationshipTypes.data?.data);
+            case 'field': {
+                const label = contactFields.data?.data.find((f) => f.key === value)?.label ?? value;
+                return filters.field_value !== '' ? t('contacts.filters.fieldIs', { name: label, value: filters.field_value }) : t('contacts.filters.fieldSet', { name: label });
+            }
             default:
                 return value;
         }
@@ -207,6 +237,12 @@ export function ContactsPage() {
                             </Badge>
                         ) : null}
                     </Button>
+                    {canGroup && panelCount > 0 ? (
+                        <Button variant="outline" onClick={() => setSaveGroup(true)} aria-haspopup="dialog">
+                            <BookmarkPlus />
+                            {t('contacts.saveGroup.open')}
+                        </Button>
+                    ) : null}
                     <label className="igr:flex igr:items-center igr:gap-2 igr:max-sm:hidden igr:sm:ml-auto">
                         <span className="igr:text-support igr:text-muted-foreground igr:max-sm:sr-only">{t('contacts.sort.label')}</span>
                         <Select
@@ -230,7 +266,7 @@ export function ContactsPage() {
                         </Chip>
                     ))}
                     {extraFilters.map((key) => (
-                        <Chip key={key} pressed onClick={() => update({ [key]: '' })} aria-label={t('contacts.list.removeFilter', { name: filterLabel(key) })}>
+                        <Chip key={key} pressed onClick={() => update(clearFilter(key))} aria-label={t('contacts.list.removeFilter', { name: filterLabel(key) })}>
                             <span className="igr:max-w-48 igr:truncate">{filterLabel(key)}</span>
                             <X className="igr:size-3.5" aria-hidden />
                         </Chip>
@@ -348,6 +384,19 @@ export function ContactsPage() {
                                 {t('contacts.relationship.bulk.selected')}
                             </Button>
                         ) : null}
+                        {canMarket ? (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={!canEnroll([...chosen.ids], chosen.all)}
+                                title={chosen.all ? t('contacts.enroll.selectedHelp') : undefined}
+                                onClick={() => setEnrolling(true)}
+                                aria-haspopup="dialog"
+                            >
+                                <Workflow />
+                                {t('contacts.enroll.open')}
+                            </Button>
+                        ) : null}
                         {canGroup ? (
                             <Button size="sm" onClick={() => setGroupDialog(true)}>
                                 <UsersRound />
@@ -376,6 +425,19 @@ export function ContactsPage() {
             ) : null}
             {groupDialog ? (
                 <AddToGroupDialog open onOpenChange={setGroupDialog} selection={bulkSelection} count={selectedCount} groups={staticGroups} onDone={clearSelection} />
+            ) : null}
+            {saveGroup ? (
+                <SaveAsGroupDialog
+                    open
+                    onOpenChange={setSaveGroup}
+                    filters={filters}
+                    filterNames={PANEL_FILTERS.filter((key) => filters[key] !== '').map(filterLabel)}
+                />
+            ) : null}
+            {enrolling ? (
+                <Suspense fallback={null}>
+                    <EnrollFlowDialog open onOpenChange={setEnrolling} contactIds={[...chosen.ids]} onDone={clearSelection} />
+                </Suspense>
             ) : null}
             {relationshipDialog !== null ? (
                 <RelationshipNumbersDialog

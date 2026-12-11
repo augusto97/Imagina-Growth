@@ -13,6 +13,10 @@ export const DEFAULT_FILTERS: ContactFilters = {
     tag: '',
     segment: '',
     temperature: '',
+    relationship: '',
+    field: '',
+    field_value: '',
+    wrote_days: '',
     sort: 'last_seen',
     page: 1,
 };
@@ -21,6 +25,10 @@ const SORTS: ContactSort[] = ['last_seen', 'last_order', 'revenue', 'orders', 'c
 const TEMPERATURES = ['hot', 'warm', 'cold'] as const;
 const CHANNELS: ConsentChannel[] = ['email', 'whatsapp', 'sms'];
 export const REACHES: ContactReach[] = ['whatsapp', 'email'];
+/** «Escribió en los últimos…» (K13): las opciones del filtro, en días (el hub acepta de 1 a 365). */
+export const WROTE_DAYS = ['1', '7', '30', '90'] as const;
+const FIELD_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+const RELATIONSHIP_KEY = /^(customer|personal|team|supplier|c_[a-z0-9]{10})$/;
 
 export function readFilters(params: URLSearchParams): ContactFilters {
     const text = (key: string, max: number) => (params.get(key) ?? '').slice(0, max);
@@ -30,6 +38,9 @@ export function readFilters(params: URLSearchParams): ContactFilters {
     const buyers = params.get('buyers');
     const temperature = params.get('temperature');
     const page = Number.parseInt(params.get('page') ?? '1', 10);
+    const relationship = params.get('relationship') ?? '';
+    const field = params.get('field') ?? '';
+    const wrote = Number.parseInt(params.get('wrote_days') ?? '', 10);
     return {
         q: text('q', 120),
         stage: text('stage', 16),
@@ -41,6 +52,10 @@ export function readFilters(params: URLSearchParams): ContactFilters {
         tag: text('tag', 40),
         segment: text('segment', 40),
         temperature: TEMPERATURES.find((x) => x === temperature) ?? '',
+        relationship: RELATIONSHIP_KEY.test(relationship) ? relationship : '',
+        field: FIELD_KEY.test(field) ? field : '',
+        field_value: FIELD_KEY.test(field) ? text('field_value', 200) : '',
+        wrote_days: Number.isInteger(wrote) && wrote >= 1 && wrote <= 365 ? String(wrote) : '',
         sort: sort !== null && SORTS.includes(sort) ? sort : 'last_seen',
         page: Number.isFinite(page) && page > 0 ? page : 1,
     };
@@ -58,8 +73,21 @@ export function writeFilters(filters: ContactFilters): URLSearchParams {
 }
 
 /** Filtros que se eligen en «Filtros» (no la búsqueda). */
-export const PANEL_FILTERS = ['segment', 'city', 'reach', 'consent', 'stage', 'rfm_segment', 'buyers', 'temperature', 'tag'] as const;
+export const PANEL_FILTERS = ['segment', 'wrote_days', 'relationship', 'field', 'city', 'reach', 'consent', 'stage', 'rfm_segment', 'buyers', 'temperature', 'tag'] as const;
 export type PanelFilter = (typeof PANEL_FILTERS)[number];
+
+/** Lo que se quita junto con un filtro: el valor del campo va con el campo. */
+export function clearFilter(key: PanelFilter): Partial<ContactFilters> {
+    return key === 'field' ? { field: '', field_value: '' } : { [key]: '' };
+}
+
+/**
+ * ¿Se pueden guardar los filtros como grupo (K13)? Hace falta al menos un filtro del panel: la búsqueda por nombre,
+ * correo o teléfono no se guarda en un grupo (`search` dice si se va a quedar por fuera).
+ */
+export function groupFromFilters(filters: ContactFilters): { ok: boolean; search: boolean } {
+    return { ok: activeFilterCount(filters) > 0, search: filters.q.trim() !== '' };
+}
 
 /** ¿Hay algún filtro activo (aparte del orden y la página)? */
 export function hasActiveFilters(filters: ContactFilters): boolean {
