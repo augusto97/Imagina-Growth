@@ -65,7 +65,7 @@ export interface Touch {
 export type Props = Record<string, unknown>;
 
 export interface Envelope {
-    schema_version: 4;
+    schema_version: 9;
     event_id: string;
     event: string;
     occurred_at: string;

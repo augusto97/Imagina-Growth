@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/recommendation.viewed.json",
+  "title": "recommendation.viewed",
+  "description": "Esquema de `properties` del evento recommendation.viewed (docs/eventos.md §4.1, v9): un bloque de recomendaciones que el visitante de verdad vio (la mitad a la vista), una vez por carga.",
+  "type": "object",
+  "required": [
+    "kind",
+    "product_ids"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "para_ti",
+        "bought_together",
+        "recently_viewed",
+        "best_sellers_category",
+        "trending",
+        "complete_cart"
+      ]
+    },
+    "product_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "_defs.json#/$defs/external_id"
+      },
+      "minItems": 1,
+      "maxItems": 12
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "kind": "trending",
+      "product_ids": [
+        "88",
+        "91",
+        "102"
+      ]
+    },
+    {
+      "kind": "bought_together",
+      "product_ids": [
+        "7"
+      ]
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "kind": "trending"
+    },
+    {
+      "kind": "otro",
+      "product_ids": [
+        "88"
+      ]
+    },
+    {
+      "kind": "trending",
+      "product_ids": []
+    },
+    {
+      "kind": "trending",
+      "product_ids": [
+        "88"
+      ],
+      "email": "ana@ejemplo.com"
+    }
+  ]
+}

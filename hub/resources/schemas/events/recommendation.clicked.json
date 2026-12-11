@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/recommendation.clicked.json",
+  "title": "recommendation.clicked",
+  "description": "Esquema de `properties` del evento recommendation.clicked (docs/eventos.md §4.1, v9): clic en un producto de un bloque de recomendaciones.",
+  "type": "object",
+  "required": [
+    "kind",
+    "product_id",
+    "position"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "para_ti",
+        "bought_together",
+        "recently_viewed",
+        "best_sellers_category",
+        "trending",
+        "complete_cart"
+      ]
+    },
+    "product_id": {
+      "$ref": "_defs.json#/$defs/external_id"
+    },
+    "position": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "kind": "para_ti",
+      "product_id": "88",
+      "position": 2
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "kind": "para_ti",
+      "position": 1
+    },
+    {
+      "kind": "para_ti",
+      "product_id": "88",
+      "position": 0
+    },
+    {
+      "kind": "para_ti",
+      "product_id": "88",
+      "position": 1,
+      "name": "Camisa"
+    }
+  ]
+}

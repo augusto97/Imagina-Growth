@@ -17,7 +17,7 @@ describe('tracker', () => {
         expect(events.map((e) => e.event)).toEqual(['page.viewed', 'product.viewed']);
         for (const e of events) expect(contractErrors(e)).toEqual([]);
         const [pv] = events;
-        expect(pv?.schema_version).toBe(4);
+        expect(pv?.schema_version).toBe(9);
         expect(pv?.source).toMatchObject({ type: 'browser', site_id: 'st_01JD3QG7Y2V8K6N4M5P9R0S1T2', sdk: 'tracker/0.1.0' });
         expect(pv?.identity['anonymous_id']).toMatch(/^[0-9a-f-]{36}$/);
         expect(pv?.context['utm']).toEqual({ source: 'facebook', medium: 'paid_social' });

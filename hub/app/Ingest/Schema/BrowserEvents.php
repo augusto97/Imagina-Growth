@@ -24,6 +24,11 @@ final class BrowserEvents
         'widget.shown',
         'widget.submitted',
         'widget.closed',
+        // v9 (0.30.0): lo que se ve y se toca de las recomendaciones y los banners de la tienda.
+        'recommendation.viewed',
+        'recommendation.clicked',
+        'banner.viewed',
+        'banner.clicked',
         'identify',
     ];
 

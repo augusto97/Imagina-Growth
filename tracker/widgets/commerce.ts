@@ -2,6 +2,8 @@
  * Comercio en el sitio (igr-w-commerce.js, M16 y M13): recomendaciones, «avísame»
  * (vuelve a tener stock o baja de precio), «Gana N puntos» y el banner por segmento.
  * Cada slot ya trae su espacio reservado; si no hay nada que mostrar, se recoge.
+ * Las recomendaciones y los banners cuentan lo que se vio de verdad y lo que se tocó
+ * (eventos v9, docs/eventos.md §4.1): con eso el hub mide sus ventas.
  */
 import { ink, siteColor } from './lib/color';
 import { CARDS_CSS, collapse, h, overlayHost, productCard, register, safeUrl, shadow, uid } from './lib/dom';
@@ -31,6 +33,38 @@ function str(v: unknown): string | undefined {
     return v === undefined || v === null || v === '' ? undefined : String(v);
 }
 
+const WI = window as unknown as { igr?: { push: (c: unknown[]) => unknown } };
+
+/** Un evento del navegador; `now` lo envía ya (el clic va antes de navegar). */
+export function send(name: string, props: Record<string, unknown>, now?: boolean): void {
+    try {
+        WI.igr?.push(['track', name, props]);
+        if (now) WI.igr?.push(['flush']);
+    } catch {
+        /* sin tracker */
+    }
+}
+
+/**
+ * Llama `fn` una sola vez, cuando la mitad del elemento (o media pantalla, si es más alto) está a la vista. Un bloque
+ * que nadie bajó a ver no cuenta como visto. Sin `IntersectionObserver` no se cuenta.
+ */
+export function seen(el: Element, fn: () => void): void {
+    if (typeof IntersectionObserver != 'function') return;
+    const io = new IntersectionObserver(
+        (es) => {
+            for (const e of es)
+                if (e.intersectionRatio >= 0.5 || e.intersectionRect.height >= innerHeight / 2) {
+                    io.disconnect();
+                    fn();
+                    return;
+                }
+        },
+        { threshold: [0.25, 0.5] },
+    );
+    io.observe(el);
+}
+
 export function reco(host: HTMLElement | null, x: Ctx, ctx: Record<string, unknown>): void {
     if (!host) return;
     const kind = TITLES[String(ctx['kind'])] ? String(ctx['kind']) : 'trending';
@@ -42,7 +76,18 @@ export function reco(host: HTMLElement | null, x: Ctx, ctx: Record<string, unkno
             const ps = r.status === 200 && Array.isArray(r.data.products) ? r.data.products.filter((p) => p && p.url && p.name) : [];
             if (!ps.length) return collapse(host);
             const id = uid('r');
-            shadow(host, CSS).append(h('section', { 'aria-labelledby': id }, h('h2', { id }, str(ctx['title']) ?? TITLES[kind]), h('ul', { class: 'pg' }, ...ps.slice(0, limit).map((p) => productCard(p, x.currency)))));
+            const shown = ps.slice(0, limit);
+            const ids = shown.map((p) => String(p.id).slice(0, 64));
+            const list = h('ul', { class: 'pg' }, ...shown.map((p) => productCard(p, x.currency)));
+            const sec = h('section', { 'aria-labelledby': id }, h('h2', { id }, str(ctx['title']) ?? TITLES[kind]), list);
+            shadow(host, CSS).append(sec);
+            seen(sec, () => send('recommendation.viewed', { kind, product_ids: ids }));
+            // Un solo oyente: el producto y su lugar (1 = el primero) antes de navegar.
+            list.addEventListener('click', (e) => {
+                const li = e.target instanceof Element ? e.target.closest('li') : null;
+                const at = li && e.target instanceof Element && e.target.closest('a') ? Array.prototype.indexOf.call(list.children, li) : -1;
+                if (at >= 0 && ids[at]) send('recommendation.clicked', { kind, product_id: ids[at], position: at + 1 }, true);
+            });
         });
 }
 
@@ -114,19 +159,22 @@ export function points(host: HTMLElement | null, x: Ctx, ctx: Record<string, unk
 export function banner(host: HTMLElement | null, x: Ctx, ctx: Record<string, unknown>): void {
     if (!host) return;
     const placement = ctx['placement'] === 'account' ? 'account' : 'top';
-    void x.get<{ banner?: { text?: string; cta?: string; url?: string; style?: string } | null }>('banner', { placement, aid: x.aid(), token: x.token() }).then((r) => {
+    void x.get<{ banner?: { id?: string; text?: string; cta?: string; url?: string; style?: string } | null }>('banner', { placement, aid: x.aid(), token: x.token() }).then((r) => {
         const b = r.status === 200 ? r.data.banner : null;
         if (!b || !b.text) return collapse(host);
         const style = ['vip', 'warning', 'info', 'success'].indexOf(String(b.style)) >= 0 ? String(b.style) : 'brand';
         const url = safeUrl(b.url);
         // «Marca» (y cualquier estilo que no se conoce): el color de la marca del sitio con su texto legible.
         const brand = style === 'brand' ? siteColor() : null;
+        const bid = /^bn_[A-Za-z0-9]{1,40}$/.test(String(b.id)) ? String(b.id) : '';
+        const link = url ? h('a', { href: url }, b.cta || 'Ver más') : null;
         const box = h(
             'div',
             { class: 'bn ' + style + (placement === 'top' ? ' top' : ''), role: 'region', 'aria-label': 'Aviso', style: brand ? '--a:' + brand + ';--at:' + ink(brand) : null },
             h('p', null, b.text),
-            url ? h('a', { href: url }, b.cta || 'Ver más') : null,
+            link,
         );
+        if (bid) link?.addEventListener('click', () => send('banner.clicked', { banner_id: bid, placement }, true));
         if (placement === 'top') {
             // Arriba va flotante (sin empujar la página) y se puede cerrar.
             collapse(host);
@@ -136,6 +184,7 @@ export function banner(host: HTMLElement | null, x: Ctx, ctx: Record<string, unk
             box.append(close);
             shadow(o, CSS).append(box);
         } else shadow(host, CSS).append(box);
+        if (bid) seen(box, () => send('banner.viewed', { banner_id: bid, placement }));
     });
 }
 

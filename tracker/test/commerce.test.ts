@@ -119,3 +119,108 @@ describe('puntos y banner', () => {
         expect(top.hidden).toBe(true);
     });
 });
+
+/** `IntersectionObserver` de prueba: `fire(ratio)` avisa a todos los que observan. */
+function fakeIo(): { fire: (ratio: number, height?: number) => void; count: () => number } {
+    const all: { cb: IntersectionObserverCallback; els: Element[]; off: boolean }[] = [];
+    class IO {
+        private o: { cb: IntersectionObserverCallback; els: Element[]; off: boolean };
+        constructor(cb: IntersectionObserverCallback) {
+            this.o = { cb, els: [], off: false };
+            all.push(this.o);
+        }
+        observe(el: Element): void {
+            this.o.els.push(el);
+        }
+        disconnect(): void {
+            this.o.off = true;
+        }
+    }
+    vi.stubGlobal('IntersectionObserver', IO);
+    return {
+        fire: (ratio, height = 100) => {
+            for (const o of all)
+                if (!o.off)
+                    o.cb(
+                        o.els.map((target) => ({ target, intersectionRatio: ratio, isIntersecting: ratio > 0, intersectionRect: { height } }) as unknown as IntersectionObserverEntry),
+                        o as unknown as IntersectionObserver,
+                    );
+        },
+        count: () => all.filter((o) => !o.off).length,
+    };
+}
+
+const tracked = (pushed: unknown[][], name: string): unknown[] => pushed.filter((c) => c[0] === 'track' && c[1] === name).map((c) => c[2]);
+
+describe('lo que se ve y se toca (v9, W5)', () => {
+    it('recomendaciones: la vista cuenta una vez y solo con la mitad a la vista; el clic lleva el producto y su lugar', async () => {
+        const pushed = fakeTracker(true);
+        const io = fakeIo();
+        hubFetch({ '/reco': () => [200, { products: [product, { ...product, id: '92', url: 'https://tienda.co/p/92' }, { ...product, id: '93', url: 'https://tienda.co/p/93' }] }] });
+        const x = await ctx();
+        await import('../widgets/commerce');
+        const s = slot('reco');
+        renderer('reco')(s, null, x, { kind: 'trending', limit: 2 });
+        await tick();
+        io.fire(0.3, 120); // asomó un poco: no cuenta
+        expect(tracked(pushed, 'recommendation.viewed')).toEqual([]);
+        io.fire(0.6);
+        io.fire(1);
+        expect(tracked(pushed, 'recommendation.viewed')).toEqual([{ kind: 'trending', product_ids: ['91', '92'] }]);
+        expect(io.count()).toBe(0);
+
+        const links = (s.shadowRoot as ShadowRoot).querySelectorAll<HTMLAnchorElement>('.pc a');
+        links[1]?.addEventListener('click', (e) => e.preventDefault());
+        links[1]?.querySelector('span')?.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true }));
+        expect(tracked(pushed, 'recommendation.clicked')).toEqual([{ kind: 'trending', product_id: '92', position: 2 }]);
+        // El clic sale ya, antes de navegar.
+        expect(pushed.at(-1)).toEqual(['flush']);
+        // Un clic fuera del enlace (las estrellas) no cuenta.
+        (s.shadowRoot as ShadowRoot).querySelector('.pc [role=img]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(tracked(pushed, 'recommendation.clicked')).toHaveLength(1);
+    });
+
+    it('un bloque más alto que la pantalla cuenta con media pantalla a la vista', async () => {
+        const pushed = fakeTracker(true);
+        const io = fakeIo();
+        hubFetch({ '/reco': () => [200, { products: [product] }] });
+        const x = await ctx();
+        await import('../widgets/commerce');
+        renderer('reco')(slot('reco'), null, x, { kind: 'para_ti' });
+        await tick();
+        io.fire(0.3, window.innerHeight / 2);
+        expect(tracked(pushed, 'recommendation.viewed')).toEqual([{ kind: 'para_ti', product_ids: ['91'] }]);
+    });
+
+    it('banner: vista y clic con su id; uno sin id del hub no se cuenta', async () => {
+        const pushed = fakeTracker(true);
+        const io = fakeIo();
+        hubFetch({
+            '/banner': (u) => [200, { banner: u.searchParams.get('placement') === 'account' ? { id: 'bn_01JG2M7QABCDEFGHJKMNPQRSTV', text: 'Tienes 500 puntos', cta: 'Canjear', url: 'https://tienda.co/recompensas', style: 'brand' } : { id: 'x', text: 'Envío gratis' } }],
+        });
+        const x = await ctx();
+        await import('../widgets/commerce');
+        const acc = slot('banner');
+        renderer('banner')(acc, null, x, { placement: 'account' });
+        renderer('banner')(slot('banner'), null, x, { placement: 'top' });
+        await tick();
+        io.fire(1);
+        expect(tracked(pushed, 'banner.viewed')).toEqual([{ banner_id: 'bn_01JG2M7QABCDEFGHJKMNPQRSTV', placement: 'account' }]);
+        const a = acc.shadowRoot?.querySelector('a') as HTMLAnchorElement;
+        a.addEventListener('click', (e) => e.preventDefault());
+        a.click();
+        expect(tracked(pushed, 'banner.clicked')).toEqual([{ banner_id: 'bn_01JG2M7QABCDEFGHJKMNPQRSTV', placement: 'account' }]);
+        expect(pushed.at(-1)).toEqual(['flush']);
+    });
+
+    it('sin IntersectionObserver no inventa vistas', async () => {
+        const pushed = fakeTracker(true);
+        vi.stubGlobal('IntersectionObserver', undefined);
+        hubFetch({ '/reco': () => [200, { products: [product] }] });
+        const x = await ctx();
+        await import('../widgets/commerce');
+        renderer('reco')(slot('reco'), null, x, { kind: 'trending' });
+        await tick();
+        expect(tracked(pushed, 'recommendation.viewed')).toEqual([]);
+    });
+});
