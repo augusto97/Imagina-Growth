@@ -1,5 +1,40 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-11 — Versión 0.27.0: todo pasa por el chat
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el plugin (sigue el 0.1.9) ni el contrato de
+eventos.
+
+El primer patrón de la [revisión de módulos](revision-modulos-2026-12.md) §1: el perfil, el lead, la cita, «Hoy» y
+los grupos mandaban a WhatsApp personal (`wa.me`) y lo que se hablaba por fuera no quedaba en la bandeja ni se
+atribuía. Resuelve C1, C2, C3, C8, K1, K2, K3, K4 y K7.
+
+Empezar un chat desde la plataforma:
+- **«Nuevo chat» en la bandeja** con un número o una persona, y «Escribir» en el perfil abre su conversación o la
+  crea (texto libre dentro de la ventana de 24 h, plantilla aprobada fuera de ella). Si el chat más reciente de la
+  persona lo atiende otra persona del equipo, se abre el más reciente que sí ves.
+- **Del lead y la cita al chat:** el panel del lead muestra los últimos mensajes con «Abrir chat», su tarjeta el último
+  mensaje y la cita «Ver el chat».
+- **Agregar una persona a mano** en Personas, «Nueva cita» y «Nuevo lead»: nombre, WhatsApp, correo y de dónde viene
+  el permiso de cada canal. Si ya existe, se une con la que había.
+- **«Hoy» con lo que escribió el cliente,** «Abrir chat», «Llamar», las citas de hoy sin confirmar y quién no asistió
+  ayer.
+- **«Escribirles uno por uno» desde un grupo:** una lista de 25 por página con lo último que escribió cada persona, si
+  se le puede escribir ahora (y si no, por qué), el mensaje que sugiere la IA y el envío de a una persona, con todas
+  las reglas de consentimiento, horario y frecuencia. Para tiendas, **«Hoy en tu tienda»** con a quién le tocaba
+  volver a comprar y los VIP que se están yendo.
+
+La bandeja:
+- **El chat como lo ve el cliente:** negritas, cursivas y listas de WhatsApp, enlaces que se tocan, tarjetas de
+  producto y carrito, el mensaje citado arriba de la burbuja y «Responder a este mensaje».
+- **Productos con foto:** hasta tres fotos con su texto desde la bandeja, y el agente con IA también las manda.
+- **Menos ruido:** sin chat elegido, «N esperan a una persona · Atender el siguiente»; filtro por etiqueta; orden
+  «Quién lleva más esperando»; «Convertir en procedimiento» y «Guardar como caso de prueba» en el menú «Más» del chat,
+  y en el celular la lista con un encabezado de una línea y los filtros en una hoja.
+
+El perfil:
+- **Sin repeticiones:** las cifras solo en Destacados y los textos en palabras.
+
 ## 2026-12-10 — Versión 0.26.1: los errores de la revisión, la marca de la plataforma y estrategias que se ven
 
 Se instala con el botón de actualizar. Trae dos migraciones (el plan «Conversaciones» y la marca de la plataforma) y el
