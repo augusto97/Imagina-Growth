@@ -188,7 +188,9 @@ pide la web); con la web conectada y sin formularios, por poner uno de contacto.
   cada una con su estado en palabras, qué permite y su botón; el detalle se abre en una hoja lateral para no perder el
   contexto. Sitios y Canales dejaron de ser pantallas: sus URL abren la tarjeta. La lista de supresión pasó a
   Privacidad y consentimiento (es una regla de privacidad, no un canal). El resumen de arriba cuenta solo lo esencial
-  (web, WhatsApp, correo y Meta) para no castigar lo opcional.
+  (web, WhatsApp, correo y Meta) para no castigar lo opcional. Desde 0.34.0 (revisión de módulos A12) lo esencial
+  depende del tipo de negocio (sin la web en un negocio de servicios sin sitio), las conversaciones van primero y
+  debajo del resumen aparece el siguiente paso con su botón.
 - **Un WhatsApp desconectado con historial no bloquea la bandeja**, igual que una web desconectada: se lee todo y un
   aviso lleva a reconectarlo (antes la clínica de la demo, con 74 conversaciones, veía el bloqueo).
 - **El agente con IA** es una sola pestaña «Configurar y probar» con la prueba en vivo al lado (en el celular, debajo)
@@ -304,7 +306,9 @@ filtro de estado en la URL (`?objetivo=&estado=&todas=1`); las que no aplican al
 también…». El detalle se abre en una hoja en `/estrategias/:clave` (a pantalla completa en el celular) con lo que logró o
 lo que hay en juego, cómo funciona, la vista previa real, lo que necesita (cada cosa con su botón), lo que va a crear y
 prender o pausar con confirmación; si falta algo, el botón principal lleva a resolverlo. Después de prender: qué pasa
-ahora y dónde verlo.
+ahora y dónde verlo. Desde 0.34.0 (revisión de módulos A7) «Tus estrategias» va arriba con el dinero de cada una, su
+cambio frente al mes anterior y «Ver los pedidos»; en el celular las cifras van en una fila y queda una sola barra de
+pestañas.
 
 **Vista previa de lo que se activa (0.26.1):** el texto solo no dejaba ver qué se pone a funcionar antes de tocar
 «Activar» (sobre todo en Popups y formularios). Cada estrategia del catálogo y cada herramienta de «Herramientas» lleva

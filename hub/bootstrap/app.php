@@ -3,6 +3,7 @@
 use App\Domain\Platform\Http\RefreshPlatformSettings;
 use App\Http\Middleware\FrameGuard;
 use App\Http\Middleware\ResolveWorkspace;
+use App\Http\Middleware\TrackUserSession;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -31,6 +32,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Ajustes de la plataforma (F17): si cambiaron en otro proceso desde que este los aplicó, los vuelve a aplicar.
         $middleware->prepend(RefreshPlatformSettings::class);
         $middleware->statefulApi();
+        // Sesiones activas (0.34.0, A14): cada sesión de la SPA queda anotada y una cerrada desde otro equipo sale aquí.
+        $middleware->api(append: [TrackUserSession::class]);
         $middleware->web(append: [FrameGuard::class]);
         $middleware->alias(['workspace' => ResolveWorkspace::class]);
         // Proxies de confianza (S8): solo los de IGR_TRUSTED_PROXIES (config/trustedproxy.php, por defecto el Caddy de la

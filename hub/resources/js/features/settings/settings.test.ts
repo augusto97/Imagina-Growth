@@ -5,11 +5,18 @@ import { DEFAULT_HOURS, hoursFromSettings, verticalsFor } from './logic';
 const profile = (key: VerticalProfile['key'], business_type: VerticalProfile['business_type']) => ({ key, business_type }) as VerticalProfile;
 
 describe('Tu negocio', () => {
-    it('lee el horario de atención guardado o usa el de siempre', () => {
+    it('lee el horario de atención guardado (por día o el de antes) o usa el de siempre', () => {
         expect(hoursFromSettings({})).toEqual({ hours: DEFAULT_HOURS, defined: false });
         expect(hoursFromSettings(null).defined).toBe(false);
-        expect(hoursFromSettings({ business_hours: { days: [6, 1, 1, 9], start: '09:00', end: '13:00' } })).toEqual({ hours: { days: [1, 6], start: '09:00', end: '13:00' }, defined: true });
-        expect(hoursFromSettings({ business_hours: { days: [2], start: 'mañana' } }).hours).toEqual({ days: [2], start: '08:00', end: '18:00' });
+        // El de antes (una franja para todos los días) se lee como un horario por día, con los festivos cerrados.
+        expect(hoursFromSettings({ business_hours: { days: [6, 1, 1, 9], start: '09:00', end: '13:00' } })).toEqual({
+            hours: { mon: '09:00-13:00', tue: null, wed: null, thu: null, fri: null, sat: '09:00-13:00', sun: null, closed_holidays: true },
+            defined: true,
+        });
+        expect(hoursFromSettings({ business_hours: { days: [2], start: 'mañana' } }).hours.tue).toBe('08:00-18:00');
+        // Por día: una franja que cierra antes de abrir es un día cerrado.
+        const perDay = hoursFromSettings({ business_hours: { ...DEFAULT_HOURS, sat: '09:00-13:00', sun: '18:00-09:00', closed_holidays: false } });
+        expect(perDay.hours).toEqual({ ...DEFAULT_HOURS, sat: '09:00-13:00', sun: null, closed_holidays: false });
     });
 
     it('ofrece las actividades que van con el tipo de negocio', () => {

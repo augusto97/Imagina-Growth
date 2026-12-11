@@ -21,6 +21,7 @@ use App\Domain\Workspaces\Data\WorkspaceData;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\IngestStream;
+use App\Support\Demo\DemoAgencySeeder;
 use App\Support\Demo\DemoBrowsingWriter;
 use App\Support\Demo\DemoServicesSeeder;
 use App\Support\Demo\DemoStoreGenerator;
@@ -38,7 +39,8 @@ use Illuminate\Support\Facades\Hash;
  * de servicios sin WooCommerce (`--tipo=servicios --vertical=health`,
  * DemoServicesSeeder: leads, citas, cotizaciones, conversaciones, formularios y
  * consentimiento). `--validacion` suma lo de la prueba de uso con clientes
- * (DemoValidationSeeder, docs/validacion-clientes.md §10). No se permite en producción.
+ * (DemoValidationSeeder, docs/validacion-clientes.md §10). `--agencia` crea solo la demo de agencia
+ * (DemoAgencySeeder). No se permite en producción.
  */
 final class SeedDemoCommand extends Command
 {
@@ -54,7 +56,8 @@ final class SeedDemoCommand extends Command
         {--browsing=direct : Navegación demo: direct (directo a ClickHouse) o none}
         {--browsing-months=12 : Meses de navegación hacia atrás}
         {--process : Procesa el stream al terminar, arma sesiones, KPI, RFM y hallazgos, y muestra la conciliación}
-        {--validacion : Suma lo de la prueba de uso con clientes: chats que esperan a una persona, la pregunta del agente, ventas desde los chats y un WhatsApp de demostración que no envía}';
+        {--validacion : Suma lo de la prueba de uso con clientes: chats que esperan a una persona, la pregunta del agente, ventas desde los chats y un WhatsApp de demostración que no envía}
+        {--agencia : Solo la demo de agencia: «Agencia Demo» con agencia@growth.test, su negocio y tres clientes para el panel de agencia y la franja de soporte}';
 
     protected $description = 'Genera una tienda colombiana creíble (clientes, pedidos COP, festivos, PSE, Nequi, contraentrega) y la ingiere';
 
@@ -64,6 +67,9 @@ final class SeedDemoCommand extends Command
             $this->error('igr:seed-demo no se ejecuta en producción.');
 
             return self::FAILURE;
+        }
+        if ($this->option('agencia')) {
+            return $this->agency();
         }
         $tipo = (string) $this->option('tipo');
         if (! in_array($tipo, ['tienda', 'servicios'], true)) {
@@ -159,6 +165,22 @@ final class SeedDemoCommand extends Command
 
             return $this->validation($workspace, 'store');
         });
+    }
+
+    /** La demo de agencia (DemoAgencySeeder): la cuenta, su negocio y tres clientes, sin duplicar al repetirse. */
+    private function agency(): int
+    {
+        $result = app(DemoAgencySeeder::class)->handle();
+        $this->line('Usuario de la agencia: '.DemoAgencySeeder::EMAIL.' / '.DemoAgencySeeder::PASSWORD.' (activa la 2FA al entrar).');
+        if (! $result['created']) {
+            $this->info('«'.DemoAgencySeeder::ACCOUNT.'» ya estaba lista: no se agregó nada.');
+        } else {
+            $this->info(sprintf('«%s» lista con %d clientes: %s.', DemoAgencySeeder::ACCOUNT, count($result['clients']),
+                implode(', ', array_map(fn (Workspace $w) => $w->name, $result['clients']))));
+        }
+        $this->line('Abre el panel en /w/'.$result['own']->publicId().'/agencia y entra a un cliente para ver la franja de soporte.');
+
+        return self::SUCCESS;
     }
 
     /** Negocio de servicios de prueba (sin WooCommerce): no pasa por la ingesta, va directo a las tablas. */

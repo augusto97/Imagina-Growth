@@ -1,25 +1,14 @@
-import type { TFunction } from 'i18next';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Callout } from '@/components/ui/callout';
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented';
+import { describeHours } from '@/features/settings/hours';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import type { OnsiteOptions, WaContent } from '../types';
 import { shortHour, WA_DEFAULTS, waColors, waGreetings, waHours, waOldSites, waProductSample } from '../waButton';
 import { Check, Field } from './fields';
-
-/** Los días seguidos se dicen como rango («lunes a viernes»); los sueltos, en lista. */
-function daysText(days: number[], t: TFunction): string {
-    const sorted = [...new Set(days)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b);
-    const name = (d: number) => t(`onsite.waButton.days.${String(d)}`);
-    if (sorted.length === 7) return t('onsite.waButton.everyDay');
-    const first = sorted[0];
-    const last = sorted[sorted.length - 1];
-    if (first !== undefined && last !== undefined && sorted.length > 2 && last - first === sorted.length - 1) return t('onsite.waButton.range', { from: name(first), to: name(last) });
-    return sorted.map(name).join(', ');
-}
 
 /**
  * El botón de WhatsApp con contexto (0.30.0, revisión de módulos W9): el color (verde de WhatsApp o tu marca), el saludo
@@ -72,8 +61,8 @@ export function WaButtonEditor({ wa, options, onChange }: { wa: WaContent | unde
                     <>
                         <p className="igr:text-xs igr:text-muted-foreground">
                             {hours.saved
-                                ? t('onsite.waButton.hours', { days: daysText(hours.days, t), start: hours.start, end: hours.end })
-                                : t('onsite.waButton.hoursDefault', { days: daysText(hours.days, t), start: hours.start, end: hours.end })}{' '}
+                                ? t('onsite.waButton.hours', { schedule: describeHours(hours.hours, t, { holidays: true }) ?? '' })
+                                : t('onsite.waButton.hoursDefault', { schedule: describeHours(hours.hours, t, { holidays: true }) ?? '' })}{' '}
                             <Link to={`${settings}#horario`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
                                 {t('onsite.waButton.changeHours')}
                             </Link>

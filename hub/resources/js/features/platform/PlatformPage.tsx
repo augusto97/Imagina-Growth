@@ -36,6 +36,7 @@ import {
     useSetFeature,
 } from './api';
 import { BackupsTab } from './BackupsTab';
+import { BusinessSummary } from './BusinessSummary';
 import { ClientDetailDialog, NewClientDialog } from './ClientsAdmin';
 import { DoctorTab } from './DoctorTab';
 import { FxTab } from './FxTab';
@@ -117,7 +118,8 @@ export function PlatformPage() {
                     <Skeleton className="igr:mt-4 igr:h-64" />
                 ) : (
                     <>
-                        <TabsContent value="accounts" className="igr:mt-4">
+                        <TabsContent value="accounts" className="igr:mt-4 igr:space-y-4">
+                            <BusinessSummary />
                             <AccountsTab data={overview.data} />
                         </TabsContent>
                         <TabsContent value="invoices" className="igr:mt-4">

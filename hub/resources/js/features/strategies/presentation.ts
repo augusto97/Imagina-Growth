@@ -222,3 +222,19 @@ export function hiddenCount(catalog: Pick<StrategyCatalog, 'data'>): number {
 export function monthRevenue(strategies: readonly Pick<StrategySummary, 'result'>[]): number {
     return strategies.reduce((sum, s) => sum + Number(s.result?.revenue ?? 0), 0);
 }
+
+/**
+ * «Tus estrategias» arriba del catálogo (0.34.0, revisión de módulos A7): las prendidas y las que generaron algo este
+ * mes, de la que más dinero trajo a la que menos (el dinero sale de MoneyGenerated, como en el Inicio).
+ */
+export function yourStrategies<T extends Pick<StrategySummary, 'status' | 'result'>>(strategies: readonly T[]): T[] {
+    return strategies
+        .filter((s) => s.result !== null && (statusGroup(s.status) === 'on' || Number(s.result.revenue) > 0))
+        .sort((a, b) => Number(b.result?.revenue ?? 0) - Number(a.result?.revenue ?? 0));
+}
+
+/** El cambio del dinero frente al mismo tramo del mes anterior, como fracción (null si antes fue 0: no hay con qué comparar). */
+export function revenueChange(now: number, previous: string | number | null | undefined): number | null {
+    const before = Number(previous ?? 0);
+    return before > 0 ? (now - before) / before : null;
+}

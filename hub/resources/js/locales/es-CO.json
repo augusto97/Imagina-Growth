@@ -104,7 +104,31 @@
         "regenerate": "Generar códigos nuevos",
         "disable": "Desactivar",
         "disableConfirm": "Si la desactivas, no podrás administrar espacios de trabajo donde seas dueño o administrador hasta que la actives de nuevo. ¿Desactivarla?",
-        "disabledToast": "Verificación en dos pasos desactivada"
+        "disabledToast": "Verificación en dos pasos desactivada",
+        "sessions": {
+            "title": "Sesiones abiertas",
+            "description": "Los equipos donde tu cuenta está abierta. Si no reconoces uno, ciérralo y cambia tu contraseña.",
+            "device": "{{browser}} en {{os}}",
+            "someBrowser": "Un navegador",
+            "someDevice": "un equipo",
+            "thisDevice": "Este equipo",
+            "activeNow": "Activa ahora",
+            "lastSeen": "Último uso {{when}}",
+            "since": "Abierta desde el {{when}}",
+            "ip": "Red {{ip}}",
+            "closeOne": "Cerrar",
+            "closeOneLabel": "Cerrar la sesión de {{device}}",
+            "closeOthers": "Cerrar las demás sesiones",
+            "confirmOneTitle": "¿Cerrar esta sesión?",
+            "confirmOneBody": "La sesión de {{device}} se cierra en su siguiente clic y tendrá que volver a iniciar sesión.",
+            "confirmOthersTitle_one": "¿Cerrar la otra sesión?",
+            "confirmOthersTitle_other": "¿Cerrar las otras {{count}} sesiones?",
+            "confirmOthersBody": "Solo queda abierta la de este equipo. En los demás tendrás que volver a iniciar sesión.",
+            "closedOne": "Sesión cerrada",
+            "closedOthers_one": "Cerramos la otra sesión",
+            "closedOthers_other": "Cerramos {{count}} sesiones",
+            "hint": "Para salir de este equipo usa «Cerrar sesión» en tu menú."
+        }
     },
     "onboarding": {
         "welcome": "Hola, {{name}}. Creemos tu espacio de trabajo",
@@ -121,7 +145,24 @@
         "timezone": "Zona horaria",
         "locale": "Idioma de la interfaz",
         "industry": "Industria",
-        "industryNone": "Sin especificar"
+        "industryNone": "Sin especificar",
+        "closed": {
+            "title": "{{name}} está cerrado",
+            "when": "Lo cerraste el {{date}}.",
+            "until": "Hasta el {{date}} puedes descargar tus datos o volver a abrirlo como estaba.",
+            "exportOver": "Ya pasaron los 30 días para descargar tus datos o volver a abrirlo.",
+            "purge": "El {{date}} se borra todo y no se puede recuperar.",
+            "contacts": "Descargar los contactos",
+            "activity": "Descargar el registro de actividad",
+            "reopen": "Volver a abrir el negocio",
+            "reopened": "El negocio está abierto otra vez",
+            "others": "Ir a otro negocio"
+        },
+        "support": {
+            "title": "Estás como soporte en {{name}}",
+            "hint": "lo que hagas queda en su registro de actividad",
+            "back": "Volver a la agencia"
+        }
     },
     "countries": {
         "CO": "Colombia",

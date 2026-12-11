@@ -4,6 +4,7 @@ use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Support\ReadableColor;
 use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Workspaces\Support\BrandKit;
+use App\Domain\Workspaces\Support\BusinessHours;
 use Illuminate\Support\Facades\Cache;
 
 // El botón de WhatsApp con contexto (0.30.0, revisión de módulos W9; api-connector.md §8.3): color, saludo según el
@@ -104,7 +105,8 @@ it('las opciones del editor dan el horario, los colores y los sitios con un plug
     $this->site->forceFill(['plugin_version' => '0.1.9'])->save();
     $options = $this->actingAs($this->owner)->getJson("{$this->base}/options")->assertOk()->json('wa_button');
 
-    expect($options)->toMatchArray(['hours' => null, 'default_hours' => ['days' => [1, 2, 3, 4, 5], 'start' => '08:00', 'end' => '18:00'],
+    // Un horario por día (0.34.0, A11): lunes a viernes de 8:00 a 18:00 y los festivos cerrados.
+    expect($options)->toMatchArray(['hours' => null, 'default_hours' => BusinessHours::DEFAULT,
         'brand_color' => null, 'whatsapp_color' => BrandKit::WHATSAPP_GREEN, 'plugin' => '0.1.10'])
         ->and($options['old_sites'])->toBe([['id' => $this->site->publicId(), 'name' => 'tienda.co', 'plugin_version' => '0.1.9']]);
 

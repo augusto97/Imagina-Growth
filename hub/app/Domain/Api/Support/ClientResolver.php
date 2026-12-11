@@ -7,6 +7,7 @@ namespace App\Domain\Api\Support;
 use App\Domain\Api\Models\ApiClient;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\WorkspaceClosure;
 use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -36,6 +37,10 @@ final class ClientResolver
         $workspace = $client !== null ? Workspace::query()->find($client->workspace_id) : null;
         if ($client === null || $workspace === null || $client->isRevoked()) {
             return ['error' => [401, 'token_revoked', __('Este token fue revocado.')]];
+        }
+        // «Cerrar este negocio» (0.34.0, A14): la API y el MCP de un negocio cerrado no responden.
+        if (WorkspaceClosure::isClosed($workspace)) {
+            return ['error' => [403, 'workspace_closed', __('Este negocio está cerrado.')]];
         }
         if ($module === 'mcp' && ! $client->can('mcp')) {
             return ['error' => [403, 'forbidden', __('Este token no tiene el alcance «mcp».')]];

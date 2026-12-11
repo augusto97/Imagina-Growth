@@ -13,6 +13,7 @@ use App\Domain\Billing\Plans\AssignPlan;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Billing\Platform\PlatformHealth;
+use App\Domain\Billing\Queries\PlatformSummary;
 use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Billing\Usage\UsageCalculator;
 use App\Domain\Billing\Usage\UsageSummary;
@@ -90,6 +91,12 @@ final class PlatformController
                 'account_id' => $names->get($i->account_id)?->publicId(), 'account' => $names->get($i->account_id)?->name,
             ])->all(),
         ]);
+    }
+
+    /** GET /api/platform/summary — el resumen del negocio de la plataforma (0.34.0, A14). */
+    public function summary(PlatformSummary $summary): JsonResponse
+    {
+        return response()->json($summary->handle());
     }
 
     /** GET /api/platform/health */

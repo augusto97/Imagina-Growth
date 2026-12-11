@@ -179,20 +179,33 @@ final class PublicWidgetConfig
         ];
     }
 
-    /** @return array{tz: string, days: list<int>, start: int, end: int, off: list<string>, open: string, closed: list<string>}|null */
+    /**
+     * El saludo según el horario, como lo lee el botón de WhatsApp del plugin: una franja (`start`/`end` en minutos, la
+     * apertura más temprana y el cierre más tarde de la semana) para los días que abre, y los festivos en `off` si el
+     * negocio cierra en festivos. Desde la 0.34.0 (A11) va también `week`, la franja de cada día (1 = lunes … 7 = domingo,
+     * null = cerrado), para el plugin que la lea; el de hoy ignora la llave.
+     *
+     * @return array{tz: string, days: list<int>, start: int, end: int, week: list<array{0: int, 1: int}|null>, off: list<string>, open: string, closed: list<string>}|null
+     */
     private static function waHours(Workspace $workspace, string $open, string $closed): ?array
     {
-        $hours = BusinessHours::of($workspace) ?? BusinessHours::DEFAULT;
+        $hours = BusinessHours::orDefault($workspace);
         $minutes = fn (string $hhmm): int => (int) substr($hhmm, 0, 2) * 60 + (int) substr($hhmm, 3, 2);
-        [$start, $end] = [$minutes((string) $hours['start']), $minutes((string) $hours['end'])];
-        if ($hours['days'] === [] || $start >= $end) {
+        $span = BusinessHours::span($hours);
+        if ($span === null) {
             return null;
+        }
+        [$start, $end] = [$minutes($span['start']), $minutes($span['end'])];
+        $week = [];
+        foreach (array_keys(BusinessHours::DAYS) as $iso) {
+            $range = BusinessHours::on($hours, $iso);
+            $week[] = $range === null ? null : [$minutes($range['start']), $minutes($range['end'])];
         }
         $tz = (string) ($workspace->timezone ?: 'America/Bogota');
         $today = CarbonImmutable::now($tz)->startOfDay();
         $last = $today->addDays(60);
         $off = [];
-        foreach (array_unique([$today->year, $last->year]) as $year) {
+        foreach (BusinessHours::closedOnHolidays($hours) ? array_unique([$today->year, $last->year]) : [] as $year) {
             foreach (array_keys(Holidays::forYear((string) ($workspace->country ?: 'CO'), $year)) as $date) {
                 if ($date >= $today->format('Y-m-d') && $date <= $last->format('Y-m-d')) {
                     $off[] = (string) $date;
@@ -203,7 +216,7 @@ final class PublicWidgetConfig
         $when = [__('hoy a las :hora', ['hora' => $at]), __('mañana a las :hora', ['hora' => $at]), __('el {d} a las :hora', ['hora' => $at])];
 
         return [
-            'tz' => $tz, 'days' => array_values(array_map('intval', $hours['days'])), 'start' => $start, 'end' => $end, 'off' => $off,
+            'tz' => $tz, 'days' => BusinessHours::openDays($hours), 'start' => $start, 'end' => $end, 'week' => $week, 'off' => $off,
             'open' => $open, 'closed' => array_map(fn (string $w): string => str_replace('{cuando}', $w, $closed), $when),
         ];
     }

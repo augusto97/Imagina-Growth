@@ -11,6 +11,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\Support\SocialIdentity;
+use App\Domain\Workspaces\Support\WorkspaceClosure;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
@@ -118,6 +119,9 @@ final class SendPolicy
 
     private function evaluate(PolicyRequest $request, bool $reserve): PolicyDecision
     {
+        if (WorkspaceClosure::isClosed($request->workspace)) {
+            return PolicyDecision::deny(PolicyDecision::WORKSPACE_CLOSED);
+        }
         if ($request->isTest) {
             return PolicyDecision::allow();
         }

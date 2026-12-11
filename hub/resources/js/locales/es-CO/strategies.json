@@ -15,7 +15,18 @@
             "forYou": "Recomendadas para ti",
             "forYouHint": "Las que más le sirven a {{vertical}}, en orden.",
             "all": "Todas las estrategias",
-            "allHint": "Por lo que quieres lograr. Abre una para ver cómo funciona y qué necesita."
+            "allHint": "Por lo que quieres lograr. Abre una para ver cómo funciona y qué necesita.",
+            "vsPrevious": "frente al mismo tramo del mes anterior"
+        },
+        "yours": {
+            "title": "Tus estrategias",
+            "hint": "Lo que trajo cada una este mes y cómo va frente al mismo tramo del mes anterior.",
+            "orders_one": "Ver el pedido",
+            "orders_other": "Ver los {{count}} pedidos",
+            "ordersTitle": "Pedidos de «{{name}}»",
+            "sales_one": "Ver la venta",
+            "sales_other": "Ver las {{count}} ventas",
+            "salesTitle": "Ventas de «{{name}}»"
         },
         "verticals": {
             "store": "una tienda online",

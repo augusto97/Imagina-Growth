@@ -13,6 +13,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
 use App\Domain\Workspaces\Support\BrandKit;
 use App\Domain\Workspaces\Support\NavTools;
+use App\Domain\Workspaces\Support\WorkspaceClosure;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -46,6 +47,8 @@ final class Presenters
             'privacy_policy_url' => $ws->getAttribute('privacy_policy_url'),
             'settings' => $ws->settings ?? [],
             'status' => $ws->status,
+            // 0.34.0 (A14): «Cerrar este negocio»: cuándo se cerró, hasta cuándo se descarga o se vuelve a abrir y cuándo se borra.
+            'closure' => WorkspaceClosure::present($ws),
             'role' => $role?->value,
             // M22: `viewAgency` llega por la cuenta de agencia, no por el rol.
             'abilities' => $role === null ? [] : array_values(array_unique([

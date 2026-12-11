@@ -367,8 +367,9 @@ final class MoneyGenerated
      * (`flows`, `campaigns`, `other`; 0.29.0), de la más reciente a la más vieja, hasta `limit`. Cada una dice qué la explica (`by`: ai | team | leads, o el módulo) y de quién es.
      *
      * `message` es el ID interno del mensaje que se atribuyó el pedido (las métricas de la bandeja lo reparten por persona).
+     * `module` y `source` (0.34.0, A7) dicen qué la explica en `bySource`: con ellos StrategyResults sabe de qué estrategia es.
      *
-     * @return array{rows: list<array{kind: string, id: string, number: string|null, amount: string, at: string|null, by: string, contact_id: string|null, message: string|null}>, total: int}
+     * @return array{rows: list<array{kind: string, id: string, number: string|null, amount: string, at: string|null, by: string, contact_id: string|null, message: string|null, module: string|null, source: string|null}>, total: int}
      */
     public function listSales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, string $scope, int $limit = 100): array
     {
@@ -384,7 +385,7 @@ final class MoneyGenerated
                 continue;
             }
             $rows[] = ['kind' => $sale['kind'], 'id' => $sale['id'], 'number' => $sale['number'], 'amount' => $sale['amount'], 'at' => $sale['at'], 'by' => $by,
-                'contact_id' => $sale['contact_id'], 'message' => $sale['message']];
+                'contact_id' => $sale['contact_id'], 'message' => $sale['message'], 'module' => $sale['module'], 'source' => $sale['source']];
         }
         usort($rows, fn (array $a, array $b) => strcmp((string) $b['at'], (string) $a['at']));
 

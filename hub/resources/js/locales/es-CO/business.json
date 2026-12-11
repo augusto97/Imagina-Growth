@@ -31,13 +31,29 @@
         },
         "hours": {
             "title": "Horario de atención",
-            "description": "Cuándo atiende tu equipo. El agente con IA lo usa para dejarle las conversaciones a tu equipo en horario y atender cuando no hay nadie.",
-            "notSet": "Todavía no lo has definido: por ahora se usa lunes a viernes de 08:00 a 18:00.",
-            "days": "Días de atención",
-            "start": "Abre",
-            "end": "Cierra",
-            "uses": "En la hora de tu negocio ({{timezone}}). Los mensajes de marketing además respetan el horario legal de cada país.",
+            "description": "El único horario de tu negocio, día por día. Lo usan tu equipo y el agente con IA (cuándo atiende solo), la bienvenida y la ausencia automáticas, «Mientras dormías» en el Inicio y el saludo del botón de WhatsApp.",
+            "notSet": "Todavía no lo has definido: por ahora se usa lunes a viernes de 8:00 a 18:00 y los festivos cerrado.",
+            "openOn": "Abre el {{day}}",
+            "startOn": "Hora en que abre el {{day}}",
+            "endOn": "Hora en que cierra el {{day}}",
+            "to": "a",
+            "closed": "Cerrado",
+            "copy": "Copiar a los días que abres",
+            "dayError": "La hora de cierre debe ser después de la de apertura.",
+            "noDays": "Elige al menos un día de atención.",
+            "closedHolidays": "Cerrado en festivos",
+            "closedHolidaysHelp": "Los festivos de tu país cuentan como día cerrado: la ausencia automática dice cuándo vuelves y el agente atiende si lo pusiste a atender fuera de tu horario.",
+            "uses": "En la hora de tu negocio ({{timezone}}). Los mensajes de marketing además respetan el horario legal de cada país: tu horario nunca lo amplía.",
             "short": { "1": "Lun", "2": "Mar", "3": "Mié", "4": "Jue", "5": "Vie", "6": "Sáb", "7": "Dom" },
+            "long": { "1": "lunes", "2": "martes", "3": "miércoles", "4": "jueves", "5": "viernes", "6": "sábado", "7": "domingo" },
+            "words": {
+                "everyDay": "todos los días",
+                "range": "{{from}} a {{to}}",
+                "list": "{{list}} y {{last}}",
+                "group": "{{days}} de {{start}} a {{end}}",
+                "holidaysClosed": "Festivos, cerrado.",
+                "holidaysOpen": "Festivos, en el horario normal."
+            },
             "save": "Guardar el horario",
             "saved": "Horario de atención guardado",
             "error": "No se pudo guardar el horario"
@@ -94,6 +110,19 @@
             "colorSaved": "Tu color quedó guardado",
             "uses": "Lo que ya guardaste en un popup, el chat o un correo no cambia: el kit se usa en lo nuevo.",
             "detect": "Volver a leer de mi web"
+        },
+        "close": {
+            "title": "Cerrar este negocio",
+            "description": "Si ya no vas a usar la plataforma con este negocio, ciérralo aquí. Solo lo puede hacer su dueño.",
+            "stops": "Todo lo automático se detiene: el agente, las automatizaciones, las campañas y lo que llega de tu web. Tu equipo deja de entrar.",
+            "export": "Durante 30 días puedes descargar tus contactos y el registro de actividad, o volver a abrirlo como estaba.",
+            "purge": "A los 60 días se borra todo y no se puede recuperar.",
+            "action": "Cerrar este negocio",
+            "confirmTitle": "¿Cerrar {{name}}?",
+            "confirmDescription": "Se detiene todo lo automático y tu equipo deja de entrar. Puedes volver a abrirlo durante 30 días; a los 60 se borra todo.",
+            "typeName": "Escribe «{{name}}» para confirmar",
+            "confirm": "Cerrar el negocio",
+            "done": "Cerraste el negocio"
         }
     }
 }

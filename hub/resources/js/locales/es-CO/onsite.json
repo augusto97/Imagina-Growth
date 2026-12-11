@@ -811,8 +811,8 @@
             "setBrand": "Ponlo en Tu negocio",
             "greeting": "Mostrar un saludo según tu horario",
             "greetingHelp": "Encima del botón, hasta que la persona lo cierra. Usa la hora de tu negocio y los festivos de tu país, no la del visitante.",
-            "hours": "Tu horario: {{days}}, de {{start}} a {{end}}.",
-            "hoursDefault": "Aún no guardas tu horario: usamos {{days}}, de {{start}} a {{end}}.",
+            "hours": "Tu horario: {{schedule}}",
+            "hoursDefault": "Aún no guardas tu horario: usamos {{schedule}}",
             "changeHours": "Cambiar el horario",
             "openText": "Dentro del horario",
             "openHelp": "Por ejemplo, «Te respondemos en minutos».",
@@ -824,17 +824,6 @@
             "productText": "Mensaje desde una ficha",
             "productTextHelp": "{{product}} y {{url}} se llenan solos. Así llega: «{{sample}}».",
             "sampleProduct": "Camisa de lino azul",
-            "days": {
-                "1": "lunes",
-                "2": "martes",
-                "3": "miércoles",
-                "4": "jueves",
-                "5": "viernes",
-                "6": "sábado",
-                "7": "domingo"
-            },
-            "range": "{{from}} a {{to}}",
-            "everyDay": "todos los días",
             "oldPlugin": {
                 "title": "Actualiza el plugin a la {{version}} para ver el botón como lo dejas aquí",
                 "body_one": "Este sitio tiene un plugin anterior: el botón sale verde, sin el saludo según tu horario ni el mensaje de la ficha. Lo demás funciona igual.",

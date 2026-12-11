@@ -292,13 +292,15 @@ it('un motivo que no está en la lista queda como «necesita a una persona»', f
 
 it('el horario de atención de Tu negocio se guarda y la configuración lo muestra', function () {
     $api = "/api/w/{$this->ws->publicId()}";
+    // Lo de antes (una franja para todos los días) se guarda como un horario por día (0.34.0, A11).
+    $allDay = array_fill_keys(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], '00:00-23:59') + ['closed_holidays' => true];
     $this->actingAs($this->owner)->patchJson($api, ['business_hours' => ['days' => [7, 1, 2, 3, 4, 5, 6], 'start' => '00:00', 'end' => '23:59']])->assertOk()
-        ->assertJsonPath('settings.business_hours', ['days' => [1, 2, 3, 4, 5, 6, 7], 'start' => '00:00', 'end' => '23:59']);
+        ->assertJsonPath('settings.business_hours', $allDay);
 
     $this->actingAs($this->owner)->patchJson($api, ['business_hours' => ['days' => [], 'start' => '18:00', 'end' => '08:00']])->assertUnprocessable()
         ->assertJsonValidationErrors(['business_hours.days', 'business_hours.end']);
     $show = $this->actingAs($this->owner)->getJson("{$api}/agent/settings")->assertOk();
-    expect($show->json('business_hours.start'))->toBe('00:00')->and($show->json('channels'))->toBe(['whatsapp'])
+    expect($show->json('business_hours.sun'))->toBe('00:00-23:59')->and($show->json('channels'))->toBe(['whatsapp'])
         ->and($show->json('services'))->toBe(['qualification' => ['sets' => 0, 'active' => 0], 'booking' => ['module' => true, 'services' => 0]]);
 })->skip(fn () => now('America/Bogota')->format('H:i') >= '23:59', 'justo en el minuto del borde');
 

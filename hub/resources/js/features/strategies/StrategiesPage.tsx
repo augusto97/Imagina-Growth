@@ -1,4 +1,5 @@
 import { Coins, Power, Rocket, Sparkles } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -12,14 +13,16 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatCardSkeleton } from '@/components/ui/stat-card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { navContext, NAV_GROUPS, type NavGroup } from '@/components/layout/nav';
-import { useWorkspace } from '@/hooks/useWorkspace';
-import { formatMoney, formatNumber } from '@/lib/format';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { DetailSheet } from '@/features/home/DetailSheet';
 import { forYou, useStrategies } from './api';
-import { filterCatalog, GOAL_STYLE, hiddenCount, monthRevenue, relevantGoals, statusGroup, type CatalogFilter, type StatusFilter } from './presentation';
+import { filterCatalog, GOAL_STYLE, hiddenCount, monthRevenue, relevantGoals, revenueChange, statusGroup, yourStrategies, type CatalogFilter, type StatusFilter } from './presentation';
 import { StrategyCard } from './StrategyCard';
 import { StrategySheet } from './StrategySheet';
 import { ToolsCatalog } from './ToolsCatalog';
-import type { StrategyGoal, StrategyKey } from './types';
+import type { StrategyGoal, StrategyKey, StrategySummary } from './types';
+import { YourStrategies } from './YourStrategies';
 
 /*
  * Estrategias (docs/diseno/rediseno-v2.md §6): el catálogo que traduce los módulos a resultados. Arriba lo que ya
@@ -29,6 +32,10 @@ import type { StrategyGoal, StrategyKey } from './types';
  *
  * 0.15.0 (docs/diseno/enfoque-v3.md §2.1): la pestaña «Herramientas» (`?vista=herramientas&grupo=…`) muestra todas las
  * herramientas, en uso o no; ahí llegan `/mensajes` y `/en-tu-web`, que dejaron de ser secciones.
+ *
+ * 0.34.0 (revisión de módulos A7): «Tus estrategias» va arriba con el dinero de cada una, su cambio frente al mes anterior
+ * y «Ver los pedidos»; en el celular las tres cifras van en una fila y el objetivo se elige con una lista, así queda una
+ * sola barra de pestañas.
  */
 
 const STATUS_FILTERS: StatusFilter[] = ['all', 'on', 'ready', 'setup', 'soon'];
@@ -60,6 +67,9 @@ export function StrategiesPage() {
     const { key } = useParams();
     const [params, setParams] = useSearchParams();
     const catalog = useStrategies(workspace.id);
+    const [orders, setOrders] = useState<StrategySummary | null>(null);
+    const canOpenChats = useCan('useInbox');
+    const canSeeNames = useCan('viewAllContacts');
     const base = `/w/${workspace.id}`;
     const view = params.get('vista') === 'herramientas' ? 'tools' : 'catalog';
     const rawGroup = params.get('grupo');
@@ -103,6 +113,13 @@ export function StrategiesPage() {
     const on = data.data.filter((s) => statusGroup(s.status) === 'on');
     const ready = data.data.filter((s) => s.relevant && statusGroup(s.status) === 'ready');
     const revenue = monthRevenue(data.data);
+    const change = revenueChange(revenue, data.previous?.revenue);
+    const yours = yourStrategies(data.data);
+    const figures = [
+        { key: 'on', label: t('strategies.page.on'), value: formatNumber(on.length, workspace.locale) },
+        { key: 'generated', label: t('strategies.page.generated'), value: formatMoney(revenue, data.currency, workspace.locale) },
+        { key: 'ready', label: t('strategies.page.ready'), value: formatNumber(ready.length, workspace.locale) },
+    ];
     const recommended = forYou(data);
     const goals = relevantGoals(data, filter.showAll);
     const hidden = hiddenCount(data);
@@ -128,7 +145,18 @@ export function StrategiesPage() {
                 <ToolsCatalog ctx={navContext(workspace)} base={base} ws={workspace.id} strategies={data.data} group={toolGroup} onGroup={(g) => setView('tools', g)} />
             ) : (
                 <>
-                    <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
+                    {/* En el celular, las tres cifras en una fila (0.34.0, A7). */}
+                    <dl className="igr:grid igr:grid-cols-3 igr:divide-x igr:divide-border/70 igr:rounded-xl igr:border igr:bg-card igr:py-3 igr:shadow-xs igr:sm:hidden">
+                        {figures.map((f) => (
+                            <div key={f.key} className="igr:min-w-0 igr:px-3">
+                                <dt className="igr:truncate igr:text-caption igr:text-muted-foreground">{f.label}</dt>
+                                <dd className="igr:mt-0.5 igr:truncate igr:text-body igr:font-semibold igr:text-foreground igr:tabular-nums" title={f.value}>
+                                    {f.value}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                    <div className="igr:grid igr:gap-3 igr:max-sm:hidden igr:sm:grid-cols-3">
                         <StatCard
                             label={t('strategies.page.on')}
                             value={formatNumber(on.length, workspace.locale)}
@@ -144,7 +172,10 @@ export function StrategiesPage() {
                             icon={Coins}
                             tone="violet"
                             help={t('strategies.page.generatedHelp')}
-                            hint={t('strategies.page.generatedHint')}
+                            change={change}
+                            changeLabel={change !== null ? `${change > 0 ? '+' : ''}${formatPercent(change, workspace.locale)}` : undefined}
+                            compareLabel={t('strategies.page.vsPrevious')}
+                            hint={change === null ? t('strategies.page.generatedHint') : undefined}
                         />
                         <StatCard
                             label={t('strategies.page.ready')}
@@ -154,6 +185,8 @@ export function StrategiesPage() {
                             hint={t('strategies.page.readyHint')}
                         />
                     </div>
+
+                    {!filtered ? <YourStrategies strategies={yours} currency={data.currency} services={data.business_type === 'services'} open={open} onOrders={setOrders} /> : null}
 
                     {recommended.length > 0 && !filtered ? (
                         <section className="igr:mt-8" aria-labelledby="str-for-you">
@@ -183,8 +216,25 @@ export function StrategiesPage() {
                                 </h2>
                                 <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('strategies.page.allHint')}</p>
                             </div>
-                            <div className="igr:flex igr:items-center igr:gap-2">
-                                <Label htmlFor="str-status" className="igr:shrink-0 igr:text-support igr:text-muted-foreground">
+                            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                                {/* En el celular el objetivo va en una lista: una sola barra de pestañas (0.34.0, A7). */}
+                                <Label htmlFor="str-goal" className="igr:sr-only">
+                                    {t('strategies.filters.goal')}
+                                </Label>
+                                <Select
+                                    id="str-goal"
+                                    value={filter.goal}
+                                    onChange={(e) => setFilter({ goal: e.target.value as CatalogFilter['goal'] })}
+                                    className="igr:w-auto igr:min-w-40 igr:flex-1 igr:sm:hidden"
+                                >
+                                    <option value="all">{t('strategies.filters.allGoals')}</option>
+                                    {goals.map((g) => (
+                                        <option key={g.key} value={g.key}>
+                                            {g.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                                <Label htmlFor="str-status" className="igr:shrink-0 igr:text-support igr:text-muted-foreground igr:max-sm:sr-only">
                                     {t('strategies.filters.status')}
                                 </Label>
                                 <Select
@@ -195,7 +245,7 @@ export function StrategiesPage() {
                                             status: e.target.value as StatusFilter,
                                         })
                                     }
-                                    className="igr:w-auto igr:min-w-44"
+                                    className="igr:w-auto igr:min-w-40 igr:max-sm:flex-1 igr:sm:min-w-44"
                                 >
                                     {STATUS_FILTERS.map((s) => (
                                         <option key={s} value={s}>
@@ -205,7 +255,7 @@ export function StrategiesPage() {
                                 </Select>
                             </div>
                         </div>
-                        <Tabs value={filter.goal} onValueChange={(v) => setFilter({ goal: v as CatalogFilter['goal'] })}>
+                        <Tabs value={filter.goal} onValueChange={(v) => setFilter({ goal: v as CatalogFilter['goal'] })} className="igr:max-sm:hidden">
                             <TabsList aria-label={t('strategies.filters.goal')}>
                                 <TabsTrigger value="all">{t('strategies.filters.allGoals')}</TabsTrigger>
                                 {goals.map((g) => (
@@ -274,6 +324,17 @@ export function StrategiesPage() {
                     </section>
                 </>
             )}
+
+            <DetailSheet
+                ws={workspace.id}
+                base={base}
+                metric={orders ? 'strategy_sales' : null}
+                period="month"
+                strategy={orders?.key ?? null}
+                title={orders ? t(data.business_type === 'services' ? 'strategies.yours.salesTitle' : 'strategies.yours.ordersTitle', { name: orders.name }) : undefined}
+                can={{ open_chats: canOpenChats, open_sales: true, see_names: canSeeNames, manage_agent: false }}
+                onClose={() => setOrders(null)}
+            />
 
             <StrategySheet
                 strategyKey={(key as StrategyKey | undefined) ?? null}

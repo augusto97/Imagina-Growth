@@ -8,8 +8,8 @@ import type { AgentNeeds, AgentSales, DetailMetric, DetailPeriod, DetailRange, D
 
 export const homeKeys = {
     home: (ws: string) => ['ws', ws, 'home'] as const,
-    detail: (ws: string, metric: DetailMetric, period: DetailPeriod, range?: DetailRange | null) =>
-        ['ws', ws, 'home', 'detail', metric, period, range?.from ?? null, range?.to ?? null] as const,
+    detail: (ws: string, metric: DetailMetric, period: DetailPeriod, range?: DetailRange | null, strategy?: string | null) =>
+        ['ws', ws, 'home', 'detail', metric, period, range?.from ?? null, range?.to ?? null, strategy ?? null] as const,
 };
 
 /** El Inicio (también para precargarlo al pasar el puntero por el menú). */
@@ -22,17 +22,19 @@ export function useHome(ws: string, enabled = true) {
 }
 
 /** La URL del detalle de una cifra; con `range` (0.33.0, R6), las fechas de Resultados. */
-export function homeDetailUrl(ws: string, metric: DetailMetric, period: DetailPeriod, range?: DetailRange | null): string {
+export function homeDetailUrl(ws: string, metric: DetailMetric, period: DetailPeriod, range?: DetailRange | null, strategy?: string | null): string {
     const dates = period === 'range' && range ? `&from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}` : '';
-    return `${wsPath(ws)}/home/detail?metric=${encodeURIComponent(metric)}&period=${period}${dates}`;
+    // «Ver los pedidos» de una estrategia (0.34.0, A7).
+    const of = metric === 'strategy_sales' && strategy ? `&strategy=${encodeURIComponent(strategy)}` : '';
+    return `${wsPath(ws)}/home/detail?metric=${encodeURIComponent(metric)}&period=${period}${dates}${of}`;
 }
 
 /** «Abrir cada número» (0.15.0): los chats o las ventas detrás de una cifra del Inicio o de Resultados, solo cuando se abre. */
-export function useHomeDetail(ws: string, metric: DetailMetric | null, period: DetailPeriod, range?: DetailRange | null) {
+export function useHomeDetail(ws: string, metric: DetailMetric | null, period: DetailPeriod, range?: DetailRange | null, strategy?: string | null) {
     return useQuery({
-        queryKey: homeKeys.detail(ws, metric ?? 'chats', period, range),
-        queryFn: ({ signal }) => api.get<HomeDetail>(homeDetailUrl(ws, metric ?? 'chats', period, range), signal),
-        enabled: metric !== null && (period !== 'range' || !!range),
+        queryKey: homeKeys.detail(ws, metric ?? 'chats', period, range, strategy),
+        queryFn: ({ signal }) => api.get<HomeDetail>(homeDetailUrl(ws, metric ?? 'chats', period, range, strategy), signal),
+        enabled: metric !== null && (period !== 'range' || !!range) && (metric !== 'strategy_sales' || !!strategy),
         staleTime: 30_000,
     });
 }

@@ -225,7 +225,9 @@ export type DetailMetric =
     | 'generated'
     | 'flow_sales'
     | 'campaign_sales'
-    | 'other_sales';
+    | 'other_sales'
+    // Las ventas de una estrategia (0.34.0, A7: «Ver los pedidos»), con `strategy`.
+    | 'strategy_sales';
 /** `range` (0.33.0, R6): las fechas de Resultados, con `DetailRange`. */
 export type DetailPeriod = 'month' | 'today' | 'away' | 'night' | 'range';
 

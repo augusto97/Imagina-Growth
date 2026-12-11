@@ -1,3 +1,4 @@
+import { type BusinessHours, DEFAULT_HOURS, hoursSpan, normalizeHours } from '@/features/settings/hours';
 import { readableOn } from '@/lib/brand';
 import type { OnsiteOptions, WaContent } from './types';
 
@@ -25,10 +26,14 @@ export function waColors(wa: WaContent | undefined, options: WaOptions): { bg: s
     return { bg, fg: readableOn(bg) };
 }
 
-/** El horario que usa el saludo: el guardado en Tu negocio o, sin guardar, el de fábrica. */
-export function waHours(options: WaOptions): { days: number[]; start: string; end: string; saved: boolean } {
-    if (options?.hours) return { ...options.hours, saved: true };
-    return { ...(options?.default_hours ?? { days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' }), saved: false };
+/**
+ * El horario que usa el saludo: el único de Tu negocio (un horario por día desde la 0.34.0) o, sin guardar, el de
+ * fábrica; `start` es la apertura más temprana, la que dice el saludo fuera de horario (como `PublicWidgetConfig::waHours`).
+ */
+export function waHours(options: WaOptions): { hours: BusinessHours; start: string; saved: boolean } {
+    const saved = normalizeHours(options?.hours);
+    const hours = saved ?? normalizeHours(options?.default_hours) ?? DEFAULT_HOURS;
+    return { hours, start: hoursSpan(hours)?.start ?? '08:00', saved: saved !== null };
 }
 
 /** «08:00» → «8:00», como lo dice el saludo del hub. */

@@ -51,7 +51,7 @@ it('lee el perfil y las preguntas de Meta con el token en el encabezado', functi
         'about' => 'Hola', 'address' => 'Calle 1', 'description' => 'Tienda', 'email' => 'a@b.test',
         'websites' => ['https://a.test'], 'vertical' => 'RETAIL', 'photo_url' => 'https://pps.whatsapp.net/foto.jpg',
     ])->and($res->json('data.prompts'))->toBe(['¿Precio?'])
-        ->and($res->json('data.hours'))->toBe(['days' => [1, 2, 3, 4, 5, 6], 'start' => '08:00', 'end' => '18:00'])
+        ->and($res->json('data.hours'))->toBe(['mon' => '08:00-18:00', 'tue' => '08:00-18:00', 'wed' => '08:00-18:00', 'thu' => '08:00-18:00', 'fri' => '08:00-18:00', 'sat' => '08:00-18:00', 'sun' => null, 'closed_holidays' => true])
         ->and($res->json('data.limits.prompts'))->toBe(4)
         ->and($res->json('data.verticals'))->toContain('RETAIL');
     foreach (Http::recorded() as [$request]) {

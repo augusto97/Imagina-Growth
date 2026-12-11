@@ -4,7 +4,7 @@ import type { ChannelAccount } from '@/features/channels/api';
 import type { Destination } from '@/features/measurement/api';
 import texts from '@/locales/es-CO/connections.json';
 import type { Connection, ProviderInfo } from './api';
-import { adsStatus, calendarStatus, CARD_KEYS, cardFromParam, channelStatus, channelsTabTarget, emailStatus, GROUPS, sendsCtaClicks, summarize, toggleCtaClicks, webStatus } from './hub';
+import { adsStatus, calendarStatus, CARD_KEYS, cardFromParam, channelStatus, channelsTabTarget, emailStatus, essentialsFor, GROUPS, nextStep, sendsCtaClicks, summarize, toggleCtaClicks, webStatus } from './hub';
 
 const site = (over: Partial<Site> = {}): Site => ({
     id: 'sit_1',
@@ -119,5 +119,44 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
         for (const g of GROUPS) expect(hub.groups[g.key]?.title, g.key).toBeTruthy();
         const labels = ['webNone', 'webPending', 'webDisconnected', 'webNoData', 'webLagging', 'notConnected', 'disconnected', 'connected_one', 'unofficial', 'error', 'paused', 'pending', 'emailDomain', 'emailSmtp', 'emailDns', 'reconnect', 'pickAccounts', 'deliveryError', 'sending', 'sendingManual', 'calendarOn_one', 'webOk_one'];
         for (const label of labels) expect(hub.status[label], label).toBeTruthy();
+    });
+});
+
+describe('Conexiones con el siguiente paso (0.34.0, A12)', () => {
+    const on = { tone: 'on' as const, label: 'connected_one' };
+    const off = { tone: 'off' as const, label: 'notConnected' };
+    const broken = { tone: 'attention' as const, label: 'error' };
+
+    it('lo esencial depende del tipo de negocio, con WhatsApp primero', () => {
+        expect(essentialsFor({ businessType: 'store', site: 'none', canSeeSites: true })).toEqual(['whatsapp', 'web', 'email', 'meta']);
+        expect(essentialsFor({ businessType: 'services', site: 'none', canSeeSites: true })).toEqual(['whatsapp', 'email', 'meta']);
+        expect(essentialsFor({ businessType: 'services', site: 'connected', canSeeSites: true })).toEqual(['whatsapp', 'web', 'email', 'meta']);
+        expect(essentialsFor({ businessType: null, site: 'none', canSeeSites: true })).toEqual(['whatsapp', 'email', 'meta']);
+        expect(essentialsFor({ businessType: 'store', site: 'connected', canSeeSites: false })).toEqual(['whatsapp', 'email', 'meta']);
+    });
+
+    it('un negocio sin WordPress llega a completo', () => {
+        const essentials = essentialsFor({ businessType: 'services', site: 'none', canSeeSites: true });
+        const summary = summarize({ whatsapp: on, email: on, meta: on, web: off }, essentials);
+        expect(summary.on).toBe(summary.total);
+        expect(nextStep({ whatsapp: on, email: on, meta: on, web: off }, essentials)).toBeNull();
+    });
+
+    it('el siguiente paso arregla primero lo que falla y después conecta lo que falta, en orden', () => {
+        const essentials = essentialsFor({ businessType: 'store', site: 'connected', canSeeSites: true });
+        expect(nextStep({ whatsapp: on, web: on, email: off, meta: broken }, essentials)).toEqual({ card: 'meta', action: 'fix' });
+        expect(nextStep({ whatsapp: on, web: on, email: off, meta: off }, essentials)).toEqual({ card: 'email', action: 'connect' });
+        expect(nextStep({ whatsapp: off, web: off, email: off, meta: off }, essentials)).toEqual({ card: 'whatsapp', action: 'connect' });
+        expect(nextStep({}, essentials)).toBeNull();
+    });
+
+    it('las conversaciones van primero y cada paso tiene su texto', () => {
+        expect(GROUPS[0]?.key).toBe('conversations');
+        const next = (texts as unknown as { connections: { hub: { next: Record<string, Record<string, string>> } } }).connections.hub.next;
+        for (const card of ['whatsapp', 'web', 'email', 'meta']) {
+            expect(next.connect?.[card], card).toBeTruthy();
+            expect(next.fix?.[card], card).toBeTruthy();
+            expect(next.why?.[card], card).toBeTruthy();
+        }
     });
 });

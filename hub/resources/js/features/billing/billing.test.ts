@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import esCO from '@/locales/es-CO/billing.json';
 import type { PlanInfo, PlatformReturn } from './api';
-import { billingBanner, comparablePlans, formatTimes, limitCell, meterState, meterWidth, planPrice, returnHeadline, returnSources, splitMeters } from './model';
+import { billingBanner, comparablePlans, formatTimes, limitCell, meterState, meterWidth, planPrice, returnHeadline, returnSources, splitMeters, usagePending, visibleCounts } from './model';
 
 const plan = (id: string, metric: 'orders' | 'contacts', usd: string, cop: string | null = null): PlanInfo => ({
     id,
@@ -155,5 +155,24 @@ describe('lo que te devolvió la plataforma (0.29.0)', () => {
         for (const key of ['affiliates', 'referrals', 'flows', 'campaigns', 'ai_agent', 'inbox', 'widgets', 'recovered_carts', 'messages', 'leads', 'bookings', 'quotes']) {
             expect(names[key]).toBeTruthy();
         }
+    });
+});
+
+describe('el plan en palabras (0.34.0, A13)', () => {
+    const meter = (metric: string, value: number) => ({ metric, value, limit: null, pct: null, state: 'ok' as const });
+
+    it('no muestra conteos internos ni ceros sueltos', () => {
+        const shown = visibleCounts([meter('orders', 120), meter('events', 50_000), meter('ai_tokens', 9_000), meter('ai_cost_usd', 2), meter('sms', 0), meter('emails', 30)]);
+        expect(shown.map((m) => m.metric)).toEqual(['orders', 'emails']);
+    });
+
+    it('sin cálculo del mes dice que aún no se calculó', () => {
+        expect(usagePending({ computed_at: null })).toBe(true);
+        expect(usagePending({ computed_at: '2026-12-11 10:00:00' })).toBe(false);
+    });
+
+    it('los textos no dicen «Periodo» con la fecha técnica', () => {
+        expect(esCO.billing.usage.title).not.toMatch(/Periodo/);
+        expect(esCO.billing.usage.pending).toBe('Aún no calculamos tu uso de este mes.');
     });
 });

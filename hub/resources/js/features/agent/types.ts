@@ -1,3 +1,4 @@
+import type { BusinessHours } from '@/features/settings/hours';
 import type { DraftSummary, InstructionSection } from './procedures';
 import type { AiUnavailable } from './aiUnavailable';
 
@@ -134,8 +135,8 @@ export interface AgentSettingsResponse {
     can_manage: boolean;
     /** Las cuentas activas que conversan (whatsapp, messenger, instagram): dónde responde. */
     channels?: string[];
-    /** El horario de atención de Tu negocio (manda sobre el del agente); null si no lo han definido. */
-    business_hours?: { days: number[]; start: string; end: string } | null;
+    /** El único horario de Tu negocio, un horario por día (0.34.0, `features/settings/hours.ts`); null si no lo han definido. */
+    business_hours?: BusinessHours | null;
     /** Servicios: preguntas de calificación de Leads y servicios de la agenda que puede ofrecer en el chat. */
     services?: { qualification: { sets: number; active: number }; booking: { module: boolean; services: number } };
     /** Lo que falta publicar (0.17.0). */

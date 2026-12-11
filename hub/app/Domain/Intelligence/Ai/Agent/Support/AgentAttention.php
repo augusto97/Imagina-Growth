@@ -10,7 +10,6 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BusinessHours;
-use App\Support\Holidays\Holidays;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
@@ -155,32 +154,32 @@ final class AgentAttention
     }
 
     /**
-     * Fuera del horario del equipo: el horario de atención de Tu negocio y, sin él, los días y horas que guardaba el
-     * agente antes de la 0.8.0 (lunes a viernes de 8:00 a 18:00 por defecto). Un festivo del país del negocio es todo
-     * el día fuera de horario (0.26.1, E12): «Solo fuera de tu horario» atiende ese día.
+     * Fuera del horario del equipo: el único horario de Tu negocio, un horario por día (0.34.0, A11) y, sin él, los días
+     * y horas que guardaba el agente antes de la 0.8.0 (lunes a viernes de 8:00 a 18:00 por defecto). Un festivo del país
+     * del negocio es todo el día fuera de horario si el negocio cierra en festivos (0.26.1, E12): «Solo fuera de tu
+     * horario» atiende ese día.
      */
     public static function outOfHours(Workspace $workspace, AgentSettings $settings, ?CarbonInterface $now = null): bool
     {
-        $hours = self::teamHours($workspace, $settings);
-        $local = CarbonImmutable::instance($now ?? now())->setTimezone($workspace->timezone ?: 'America/Bogota');
-        if (Holidays::isHoliday((string) ($workspace->country ?: 'CO'), $local)) {
-            return true;
-        }
-        $days = array_map('intval', (array) ($hours['days'] ?? []));
-        $time = $local->format('H:i');
-
-        return ! (in_array($local->dayOfWeekIso, $days, true) && $time >= (string) $hours['start'] && $time < (string) $hours['end']);
+        return ! BusinessHours::isOpen($workspace, self::teamHours($workspace, $settings), $now);
     }
 
     /**
-     * El horario del equipo: el de Tu negocio o, sin él, el que guardaba el agente (lo usa también la respuesta automática
-     * de la bandeja para decir cuándo vuelve el equipo, 0.32.0).
+     * El horario del equipo: el de Tu negocio o, sin él, el que guardaba el agente (lo usan también la respuesta
+     * automática de la bandeja para decir cuándo vuelve el equipo y «Mientras dormías»). Desde la 0.34.0 la migración
+     * copia el del agente a Tu negocio; el respaldo queda para un espacio de trabajo que nunca guardó ninguno.
      *
-     * @return array{days: list<int>, start: string, end: string}
+     * @return array<string, string|bool|null>
      */
     public static function teamHours(Workspace $workspace, AgentSettings $settings): array
     {
-        return BusinessHours::of($workspace) ?? BusinessHours::normalize(array_replace(BusinessHours::DEFAULT, array_intersect_key((array) (($settings->handoff_rules ?? [])['hours'] ?? []), BusinessHours::DEFAULT)));
+        $saved = BusinessHours::of($workspace);
+        if ($saved !== null) {
+            return $saved;
+        }
+        $legacy = (array) (($settings->handoff_rules ?? [])['hours'] ?? []);
+
+        return isset($legacy['days']) ? BusinessHours::fromLegacy($legacy) : BusinessHours::DEFAULT;
     }
 
     private static function deadline(Conversation $conversation, int $minutes, CarbonImmutable $now): CarbonImmutable

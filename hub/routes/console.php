@@ -14,6 +14,9 @@ Artisan::command('inspire', function () {
 // antes al archivo agregado.
 Schedule::command('igr:retention:purge')->dailyAt('03:25')->withoutOverlapping()->onOneServer();
 
+// «Cerrar este negocio» (0.34.0, A14; cumplimiento.md §10): a los 60 días del cierre se borra todo.
+Schedule::command('igr:workspaces:purge-closed')->dailyAt('03:53')->withoutOverlapping()->onOneServer();
+
 // Tasas de cambio del día (F11): la fuente se actualiza una vez al día cerca de las 00:00 UTC; la segunda corrida
 // recoge el día si la primera falló.
 Schedule::command('igr:fx:update')->twiceDailyAt(1, 13, 17)->withoutOverlapping()->onOneServer();

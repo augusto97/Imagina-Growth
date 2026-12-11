@@ -451,7 +451,9 @@ final class SalesAgent implements ConversationAgent
             $facts = $run->settings->profileTexts() + ['lessons' => AgentLessons::facts($lessons), 'instructions' => $run->settings->instructionsText(),
                 'chat_instructions' => implode("\n", $run->chatInstructions), 'shared_media' => implode("\n", $run->mediaFacts),
                 // Lo que devolvieron las acciones propias de este chat en las últimas 24 h (0.22.0).
-                'actions' => RecentActions::facts($run)];
+                'actions' => RecentActions::facts($run),
+                // El único horario de Tu negocio (0.34.0, A11), que va en la ficha del system.
+                'business_hours' => (string) PromptBuilder::schedule($run->workspace)];
             $check = $this->guard->check($reply, [...$prior, ...$calls], $facts, $customerTexts, $said);
             $style = self::styleIssues($reply, $maxChars, $history);
             $claims = $run->hasReceipt && PaymentClaims::confirms($reply);

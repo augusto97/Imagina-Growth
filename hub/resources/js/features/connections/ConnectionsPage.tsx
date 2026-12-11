@@ -1,4 +1,4 @@
-import { Bell, CalendarDays, Camera, CircleCheck, Globe, Mail, MessageCircle, MessagesSquare, QrCode, Smartphone, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Bell, CalendarDays, Camera, CircleCheck, Globe, Mail, MessageCircle, MessagesSquare, QrCode, Smartphone, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -20,7 +20,7 @@ import { ConnectionGuide } from '@/features/guides/ConnectionGuide';
 import { ConnectionAlertsNotice } from './AlertsNotice';
 import { type Connection, type RedirectProvider, useAdDestinations, useConnections } from './api';
 import { ProviderMark } from './bits';
-import { adsStatus, calendarStatus, type CardKey, type CardStatus, cardFromParam, channelStatus, destinationFor, emailStatus, GROUPS, summarize, webStatus } from './hub';
+import { adsStatus, calendarStatus, type CardKey, type CardStatus, cardFromParam, channelStatus, destinationFor, emailStatus, essentialsFor, GROUPS, nextStep, summarize, webStatus } from './hub';
 import { AssetsDialog } from './Pickers';
 import { AdsSheet, CalendarSheet, CaptureSheet, EmailSheet, SmsSheet, SocialSheet, WebSheet, WhatsAppSheet } from './Sheets';
 
@@ -35,8 +35,6 @@ const ICONS: Partial<Record<CardKey, { icon: LucideIcon; tone: IconTone }>> = {
     calendar: { icon: CalendarDays, tone: 'teal' },
 };
 const ADS: RedirectProvider[] = ['meta', 'google', 'tiktok'];
-/** Lo esencial para que la plataforma sirva: su botón «Conectar» es el principal; lo opcional va en contorno. */
-const ESSENTIALS: CardKey[] = ['web', 'whatsapp', 'email', 'meta'];
 
 /**
  * Configuración → Conexiones, el centro único (docs/diseno/rediseno-v2.md §3; absorbe Sitios y Canales): todo lo que se
@@ -132,10 +130,13 @@ export function ConnectionsPage() {
         statuses[key] = providers && (destinations.data || !canSeeDestinations) ? adsStatus(provider(key), destinationFor(dest, key)) : undefined;
     }
     const groups = GROUPS.filter((g) => g.key !== 'agenda' || services).map((g) => ({ ...g, cards: g.cards.filter((c) => c !== 'web' || canSeeSites) }));
-    // El resumen cuenta lo esencial: la web, WhatsApp, el correo y los anuncios de Meta (lo demás es opcional).
-    const essentials = ESSENTIALS.filter((k) => k !== 'web' || canSeeSites);
+    // El resumen cuenta lo esencial según el tipo de negocio, WhatsApp primero (0.34.0, A12): un negocio de servicios
+    // sin WordPress no necesita la web para llegar a completo. Lo demás es opcional.
+    const essentials = essentialsFor({ businessType: workspace.business_type, site: workspace.connections?.site, canSeeSites });
     const summary = summarize(statuses, essentials);
     const loading = channels.isPending || list.isPending;
+    const next = loading ? null : nextStep(statuses, essentials);
+    const helpList = essentials.map((k) => t(`connections.hub.summary.helpList.${k}`));
 
     return (
         <div>
@@ -159,13 +160,27 @@ export function ConnectionsPage() {
                         ) : (
                             <p className="igr:text-body igr:font-semibold">{summary.on === summary.total ? t('connections.hub.summary.allSet') : t('connections.hub.summary.progress', { on: summary.on, total: summary.total })}</p>
                         )}
-                        <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground igr:max-sm:hidden">{t('connections.hub.summary.help')}</p>
+                        <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground igr:max-sm:hidden">
+                            {t('connections.hub.summary.help', { list: new Intl.ListFormat(workspace.locale, { type: 'conjunction' }).format(helpList) })}
+                        </p>
                     </div>
                     <div className="igr:hidden igr:w-48 igr:shrink-0 igr:sm:block">
                         <Progress value={loading ? 0 : summary.on / Math.max(1, summary.total)} tone={summary.on === summary.total ? 'success' : 'brand'} label={t('connections.hub.summary.label')} />
                     </div>
                 </div>
                 <Progress className="igr:mt-3 igr:sm:hidden" value={loading ? 0 : summary.on / Math.max(1, summary.total)} tone={summary.on === summary.total ? 'success' : 'brand'} label={t('connections.hub.summary.label')} />
+                {next ? (
+                    <div className="igr:mt-4 igr:flex igr:flex-wrap igr:items-center igr:gap-x-4 igr:gap-y-2 igr:border-t igr:pt-4">
+                        <div className="igr:min-w-0 igr:flex-1">
+                            <p className="igr:text-support igr:font-semibold">{t('connections.hub.next.title', { what: t(`connections.hub.next.${next.action}.${next.card}`) })}</p>
+                            <p className="igr:text-support igr:text-muted-foreground">{t(`connections.hub.next.why.${next.card}`)}</p>
+                        </div>
+                        <Button size="sm" variant={next.action === 'fix' ? 'outline' : 'default'} onClick={() => setCard(next.card)}>
+                            {t(`connections.hub.next.button.${next.action}`)}
+                            <ArrowRight />
+                        </Button>
+                    </div>
+                ) : null}
             </Card>
             <div className="igr:space-y-10">
                 {groups.map((group) => (
@@ -178,7 +193,7 @@ export function ConnectionsPage() {
                         </div>
                         <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3">
                             {group.cards.map((key) => (
-                                <ConnectionCard key={key} cardKey={key} status={statuses[key]} onOpen={() => setCard(key)} />
+                                <ConnectionCard key={key} cardKey={key} status={statuses[key]} essential={essentials.includes(key)} onOpen={() => setCard(key)} />
                             ))}
                         </div>
                     </section>
@@ -258,7 +273,7 @@ function StatusLine({ status }: { status: CardStatus | undefined }) {
     );
 }
 
-function ConnectionCard({ cardKey, status, onOpen }: { cardKey: CardKey; status: CardStatus | undefined; onOpen: () => void }) {
+function ConnectionCard({ cardKey, status, essential, onOpen }: { cardKey: CardKey; status: CardStatus | undefined; essential: boolean; onOpen: () => void }) {
     const { t } = useTranslation();
     const action = !status ? 'manage' : status.tone === 'off' ? 'connect' : status.tone === 'attention' ? 'fix' : 'manage';
     return (
@@ -273,7 +288,7 @@ function ConnectionCard({ cardKey, status, onOpen }: { cardKey: CardKey; status:
             <p className="igr:mt-3 igr:flex-1 igr:text-support igr:text-muted-foreground">{t(`connections.hub.cards.${cardKey}.allows`)}</p>
             {status?.detail ? <p className="igr:mt-2 igr:truncate igr:text-caption igr:text-muted-foreground">{status.detail}</p> : null}
             <div className="igr:mt-4">
-                <Button size="sm" variant={action === 'connect' && ESSENTIALS.includes(cardKey) ? 'default' : 'outline'} onClick={onOpen} aria-label={`${t(`connections.hub.actions.${action === 'connect' && cardKey === 'capture' ? 'capture' : action}`)}: ${t(`connections.hub.cards.${cardKey}.name`)}`}>
+                <Button size="sm" variant={action === 'connect' && essential ? 'default' : 'outline'} onClick={onOpen} aria-label={`${t(`connections.hub.actions.${action === 'connect' && cardKey === 'capture' ? 'capture' : action}`)}: ${t(`connections.hub.cards.${cardKey}.name`)}`}>
                     {t(`connections.hub.actions.${action === 'connect' && cardKey === 'capture' ? 'capture' : action}`)}
                 </Button>
             </div>

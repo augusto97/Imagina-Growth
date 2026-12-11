@@ -13,10 +13,10 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney, formatNumber, formatPeriod } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type BillingOverview, type Invoice, type PlanInfo, invoicePdfUrl, useBilling, useRefreshUsage, useRequestPlan } from './api';
-import { LIMIT_ROWS, type LimitCell, billingBanner, comparablePlans, limitCell, planPrice, splitMeters } from './model';
+import { LIMIT_ROWS, type LimitCell, billingBanner, comparablePlans, limitCell, planPrice, splitMeters, usagePending, visibleCounts } from './model';
 import { ReturnCard } from './ReturnCard';
 import { formatMeterValue, UsageMeter } from './UsageMeter';
 
@@ -67,7 +67,6 @@ function Overview({ data }: { data: BillingOverview }) {
     const { workspace } = useWorkspace();
     const locale = workspace.locale;
     const banner = billingBanner(data.account.billing_status, data.account.grace_ends_at, data.account.trial_ends_at);
-    const { limited, counts } = splitMeters(data.usage.meters);
 
     return (
         <div className="igr:space-y-6">
@@ -79,45 +78,74 @@ function Overview({ data }: { data: BillingOverview }) {
 
             <PlanCard data={data} />
             {data.return ? <ReturnCard data={data.return} locale={locale} /> : null}
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>{t('billing.usage.title')}</CardTitle>
-                    <CardDescription>
-                        {t('billing.usage.description', { period: data.usage.period })}
-                        {data.usage.computed_at ? ` · ${t('billing.usage.computedAt', { at: formatDateTime(data.usage.computed_at, locale, workspace.timezone) })}` : ''}
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="igr:space-y-6">
-                    {limited.length > 0 ? (
-                        <div className="igr:grid igr:gap-x-8 igr:gap-y-5 igr:md:grid-cols-2">
-                            {limited.map((m) => (
-                                <UsageMeter key={m.metric} meter={m} locale={locale} />
-                            ))}
-                        </div>
-                    ) : (
-                        <p className="igr:text-support igr:text-muted-foreground">{t('billing.usage.noLimits')}</p>
-                    )}
-                    {counts.length > 0 ? (
-                        <div className="igr:border-t igr:pt-5">
-                            <p className="igr:mb-3 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('billing.usage.counts')}</p>
-                            <dl className="igr:grid igr:grid-cols-2 igr:gap-3 igr:sm:grid-cols-3 igr:lg:grid-cols-5">
-                                {counts.map((m) => (
-                                    <div key={m.metric} className="igr:rounded-lg igr:border igr:bg-muted/30 igr:px-3 igr:py-2.5">
-                                        <dt className="igr:truncate igr:text-xs igr:text-muted-foreground">{t(`billing.metric.${m.metric}`)}</dt>
-                                        <dd className="igr:mt-0.5 igr:text-body igr:font-semibold igr:tabular-nums">{formatMeterValue(m.metric, m.value, locale)}</dd>
-                                    </div>
-                                ))}
-                            </dl>
-                        </div>
-                    ) : null}
-                </CardContent>
-            </Card>
-
+            <UsageCard data={data} />
             <ComparePlans data={data} />
             <ModulesCard data={data} />
             {data.invoices !== null ? <InvoicesCard invoices={data.invoices} /> : null}
         </div>
+    );
+}
+
+/**
+ * Uso del mes en palabras (0.34.0, A13): «De diciembre de 2026», nunca «Periodo 2026-12». Sin cálculo todavía, lo dice
+ * con «Actualizar» en lugar de mostrar ceros; los conteos internos (eventos, tokens) no se muestran y los demás van
+ * como una lista simple, sin cajas dentro de la tarjeta.
+ */
+function UsageCard({ data }: { data: BillingOverview }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const locale = workspace.locale;
+    const refresh = useRefreshUsage(workspace.id);
+    const { limited, counts } = splitMeters(data.usage.meters);
+    const shown = visibleCounts(counts);
+    const pending = usagePending(data.usage);
+    const update = () =>
+        refresh.mutate(undefined, {
+            onSuccess: () => toast.success(t('billing.refreshed')),
+            onError: (e) => toast.error(t('errors.title'), isApiError(e) ? e.message : undefined),
+        });
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{t('billing.usage.title')}</CardTitle>
+                <CardDescription>
+                    {t('billing.usage.description', { period: formatPeriod(data.usage.period, locale) })}
+                    {data.usage.computed_at ? ` · ${t('billing.usage.computedAt', { at: formatDateTime(data.usage.computed_at, locale, workspace.timezone) })}` : ''}
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="igr:space-y-5">
+                {pending ? (
+                    <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-support igr:text-muted-foreground">
+                        {t('billing.usage.pending')}
+                        <Button variant="link" size="sm" className="igr:h-auto igr:p-0" loading={refresh.isPending} onClick={update}>
+                            {t('billing.usage.pendingAction')}
+                        </Button>
+                    </p>
+                ) : limited.length > 0 ? (
+                    <div className="igr:grid igr:gap-x-8 igr:gap-y-5 igr:md:grid-cols-2">
+                        {limited.map((m) => (
+                            <UsageMeter key={m.metric} meter={m} locale={locale} />
+                        ))}
+                    </div>
+                ) : (
+                    <p className="igr:text-support igr:text-muted-foreground">{t('billing.usage.noLimits')}</p>
+                )}
+                {!pending && shown.length > 0 ? (
+                    <div>
+                        <p className="igr:mb-2 igr:text-support igr:font-medium">{t('billing.usage.counts')}</p>
+                        <dl className="igr:grid igr:grid-cols-2 igr:gap-x-6 igr:gap-y-2 igr:sm:grid-cols-3">
+                            {shown.map((m) => (
+                                <div key={m.metric} className="igr:flex igr:items-baseline igr:justify-between igr:gap-2 igr:text-support">
+                                    <dt className="igr:truncate igr:text-muted-foreground">{t(`billing.metric.${m.metric}`)}</dt>
+                                    <dd className="igr:font-semibold igr:tabular-nums">{formatMeterValue(m.metric, m.value, locale)}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </div>
+                ) : null}
+            </CardContent>
+        </Card>
     );
 }
 
@@ -171,7 +199,7 @@ function PlanCard({ data }: { data: BillingOverview }) {
                     ) : null}
                 </div>
                 {next && gained.length > 0 ? (
-                    <div className="igr:rounded-xl igr:border igr:bg-card/90 igr:p-4 igr:sm:p-5">
+                    <div className="igr:border-t igr:border-primary/15 igr:pt-5 igr:lg:border-t-0 igr:lg:border-l igr:lg:pt-0 igr:lg:pl-6">
                         <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-semibold">
                             <Sparkles aria-hidden className="igr:size-4 igr:text-primary" />
                             {t('billing.page.nextTitle', { plan: next.name })}
@@ -252,7 +280,7 @@ function InvoicesCard({ invoices }: { invoices: Invoice[] }) {
                             {invoices.map((inv) => (
                                 <TR key={inv.id}>
                                     <TD className="igr:font-medium">{inv.number}</TD>
-                                    <TD>{inv.period}</TD>
+                                    <TD>{formatPeriod(inv.period, workspace.locale)}</TD>
                                     <TD className="igr:text-right igr:tabular-nums">{formatMoney(inv.total, inv.currency, workspace.locale)}</TD>
                                     <TD>
                                         <Badge variant={tone(inv.status)}>{t(`billing.invoiceStatus.${inv.status}`)}</Badge>

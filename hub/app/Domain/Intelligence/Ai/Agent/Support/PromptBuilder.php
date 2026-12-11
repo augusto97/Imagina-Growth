@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Ai\Agent\Tools\OrganizeTools;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\BusinessHours;
 
 /**
  * Instrucciones de sistema del agente. Son estables por espacio de trabajo (sin
@@ -99,8 +100,18 @@ final class PromptBuilder
         $greeting = $personality['greeting'] !== null ? "\n- Cuando saludes al empezar, usa algo como «".str_replace(['«', '»'], '', $personality['greeting']).'» (adáptalo a la hora y a la persona).' : '';
         $who = $persona !== '' ? "Te llamas {$persona}; si te presentas, usa ese nombre." : 'Si te presentas, di que eres del equipo de '.$name.'.';
         $profileText = '';
+        // El único horario (Tu negocio, 0.34.0, A11): si el negocio lo guardó, va como «Horario de atención» y lo que
+        // escribió en la ficha sobre horarios queda como aclaración debajo.
+        $schedule = self::schedule($workspace);
         foreach ($settings->profileTexts() as $key => $text) {
+            if ($key === 'hours' && $schedule !== null) {
+                continue;
+            }
             $profileText .= '## '.self::PROFILE_LABELS[$key]."\n".$text."\n\n";
+        }
+        if ($schedule !== null) {
+            $notes = $settings->profileTexts()['hours'] ?? null;
+            $profileText .= '## '.self::PROFILE_LABELS['hours']."\n".$schedule.($notes !== null ? "\nAclaraciones del negocio: ".$notes : '')."\n\n";
         }
         $profileText = $profileText !== '' ? rtrim($profileText) : '(El negocio todavía no llenó su ficha: usa tus herramientas y, si no tienes el dato, dilo.)';
         $discountRules = (array) ($settings->discount_rules ?? []);
@@ -310,6 +321,17 @@ final class PromptBuilder
             .'Son los pasos que sigue el equipo en situaciones concretas. Cuando la conversación encaje en uno, ábrelo con open_procedure antes de responder y sigue sus pasos (sus datos son ciertos); '
             .'si encaja en dos, abre el más específico. Uno que dice «Solo …» aplica únicamente cuando el contexto del mensaje lo cumple. '
             ."No le cuentes a la persona que tienes procedimientos.\n".implode("\n", $lines);
+    }
+
+    /**
+     * El horario de Tu negocio en palabras, o null si el negocio no lo guardó (así el agente nunca dice un horario de
+     * fábrica que nadie eligió). También es un hecho para `ReplyGuard`.
+     */
+    public static function schedule(Workspace $workspace): ?string
+    {
+        $hours = BusinessHours::of($workspace);
+
+        return $hours !== null ? BusinessHours::describe($hours) : null;
     }
 
     /**

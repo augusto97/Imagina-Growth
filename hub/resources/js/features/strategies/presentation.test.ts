@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardAction, filterCatalog, hiddenCount, monthRevenue, relevantGoals, statusBadge, statusGroup, strategyStyle } from './presentation';
+import { cardAction, filterCatalog, hiddenCount, monthRevenue, relevantGoals, revenueChange, statusBadge, statusGroup, strategyStyle, yourStrategies } from './presentation';
 import type { StrategyCatalog, StrategyStatus, StrategySummary } from './types';
 
 function strategy(key: StrategySummary['key'], goal: StrategySummary['goal'], status: StrategyStatus, extra: Partial<StrategySummary> = {}): StrategySummary {
@@ -88,5 +88,27 @@ describe('presentación de las estrategias', () => {
 
     it('suma lo que generaron este mes, también la que se pausó después de vender', () => {
         expect(monthRevenue(catalog.data)).toBe(350000);
+    });
+});
+
+describe('«Tus estrategias» con su dinero (0.34.0, A7)', () => {
+    const result = (revenue: string, orders = 0) => ({ revenue, orders, conversions: null, messages: null });
+
+    it('van las prendidas y las que generaron algo, de la que más trajo a la que menos', () => {
+        const list = yourStrategies([
+            strategy('abandoned_cart', 'recover_sales', 'active', { result: result('120000.00', 2) }),
+            strategy('second_purchase', 'sell_again', 'active', { result: result('0.00') }),
+            strategy('winback', 'sell_again', 'paused', { result: result('450000.00', 3) }),
+            strategy('review_request', 'reputation', 'paused', { result: result('0.00') }),
+            strategy('birthday', 'loyalty', 'available'),
+        ]);
+        expect(list.map((s) => s.key)).toEqual(['winback', 'abandoned_cart', 'second_purchase']);
+    });
+
+    it('el cambio frente al mes anterior no inventa una flecha si antes fue 0', () => {
+        expect(revenueChange(150, '100.00')).toBeCloseTo(0.5);
+        expect(revenueChange(50, 100)).toBeCloseTo(-0.5);
+        expect(revenueChange(150, '0.00')).toBeNull();
+        expect(revenueChange(150, undefined)).toBeNull();
     });
 });

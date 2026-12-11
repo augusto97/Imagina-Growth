@@ -19,6 +19,7 @@ use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\BusinessHours;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -133,6 +134,10 @@ final class GenerateAgentQuestions
     private function emptyProfile(Workspace $workspace, AgentSettings $settings): array
     {
         $filled = $settings->profileTexts();
+        // Con el horario de Tu negocio guardado (0.34.0, A11), el agente ya lo sabe: no se pregunta.
+        if (BusinessHours::of($workspace) !== null) {
+            $filled['hours'] = 'business_hours';
+        }
         $asked = AgentQuestion::query()->where('workspace_id', $workspace->id)->where('target', 'like', 'profile:%')->pluck('target')
             ->map(fn ($t) => substr((string) $t, 8))->all();
         $store = DB::table('sites')->where('workspace_id', $workspace->id)->where('platform', 'woocommerce')->whereIn('status', ['connected', 'degraded'])->exists();

@@ -64,6 +64,9 @@ final class PolicyDecision
     /** Chat de la web (0.21.0): solo responde la bandeja o el agente a quien escribió en la página; nada más sale por ahí. */
     public const WEB_CHAT_SERVICE_ONLY = 'web_chat_service_only';
 
+    /** «Cerrar este negocio» (0.34.0, A14): un negocio cerrado no envía nada, ni pruebas. */
+    public const WORKSPACE_CLOSED = 'workspace_closed';
+
     private function __construct(
         public readonly string $decision,
         public readonly ?string $reason = null,
@@ -121,6 +124,7 @@ final class PolicyDecision
             self::QUALITY_LOW => __('La calidad del número de WhatsApp bajó: se frenan las campañas de marketing'),
             self::UNOFFICIAL_MARKETING => __('La conexión no oficial de WhatsApp no permite marketing'),
             self::OUTSIDE_24H_WINDOW => __('Fuera de la ventana de 24 horas de WhatsApp'),
+            self::WORKSPACE_CLOSED => __('El negocio está cerrado'),
             default => $reason,
         };
     }

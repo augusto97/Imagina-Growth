@@ -7,12 +7,13 @@ namespace App\Domain\Home\Support;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Workspaces\Models\Workspace;
-use App\Support\Holidays\Holidays;
+use App\Domain\Workspaces\Support\BusinessHours;
 use Carbon\CarbonImmutable;
 
 /**
  * «Mientras dormías» (0.33.0, R10): el último tramo fuera del horario del equipo (el de Tu negocio o, sin él, el del
- * agente; `AgentAttention::teamHours`), con los festivos del país todo el día fuera de horario, como decide el agente.
+ * agente; `AgentAttention::teamHours`), con el horario de cada día y los festivos del país todo el día fuera de horario si
+ * el negocio cierra en festivos (0.34.0, A11), como decide el agente.
  *
  * - En horario: desde el cierre anterior hasta la apertura de hoy (el lunes a las 10:00, del viernes a las 18:00 al
  *   lunes a las 8:00).
@@ -30,7 +31,7 @@ final class NightShift
         $tz = (string) ($workspace->timezone ?: 'America/Bogota');
         $now = ($now ?? CarbonImmutable::now())->setTimezone($tz);
         $hours = AgentAttention::teamHours($workspace, AgentSettings::current($workspace->id));
-        $intervals = self::intervals($workspace, $hours, $now);
+        $intervals = BusinessHours::intervals($workspace, $hours, $now, self::MAX_DAYS);
         $current = null;
         $before = [];
         foreach ($intervals as $interval) {
@@ -47,32 +48,5 @@ final class NightShift
         $to = $current !== null ? $current['from'] : $now;
 
         return $last['to'] < $to ? ['from' => $last['to'], 'to' => $to] : null;
-    }
-
-    /**
-     * Las franjas de atención de los últimos días hasta hoy, de la más vieja a la más nueva.
-     *
-     * @param  array{days: list<int>, start: string, end: string}  $hours
-     * @return list<array{from: CarbonImmutable, to: CarbonImmutable}>
-     */
-    private static function intervals(Workspace $workspace, array $hours, CarbonImmutable $now): array
-    {
-        $country = (string) ($workspace->country ?: 'CO');
-        [$sh, $sm] = array_map('intval', explode(':', $hours['start']));
-        [$eh, $em] = array_map('intval', explode(':', $hours['end']));
-        $out = [];
-        for ($i = self::MAX_DAYS; $i >= 0; $i--) {
-            $day = $now->startOfDay()->subDays($i);
-            if (! in_array($day->dayOfWeekIso, $hours['days'], true) || Holidays::isHoliday($country, $day)) {
-                continue;
-            }
-            $from = $day->setTime($sh, $sm);
-            $to = $day->setTime($eh, $em);
-            if ($from < $to) {
-                $out[] = ['from' => $from, 'to' => $to];
-            }
-        }
-
-        return $out;
     }
 }

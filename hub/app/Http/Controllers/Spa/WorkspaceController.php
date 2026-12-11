@@ -18,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 final class WorkspaceController
 {
@@ -57,16 +58,29 @@ final class WorkspaceController
             'vertical' => ['sometimes', 'nullable', Rule::in(Verticals::keys())],
             'legal_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'privacy_policy_url' => ['sometimes', 'nullable', 'url', 'max:2048'],
-            // Horario de atención (Tu negocio): el del equipo para el agente con IA fuera de horario.
+            // El único horario de atención (Tu negocio, 0.34.0, A11): un horario por día («HH:MM-HH:MM» o null = cerrado) y
+            // «cerrado en festivos». Lo de antes (`days`, `start`, `end`: una franja para todos los días) se sigue aceptando.
             'business_hours' => ['sometimes', 'nullable', 'array'],
-            'business_hours.days' => ['required_with:business_hours', 'array', 'min:1', 'max:7'],
+            ...array_combine(
+                array_map(fn (string $d) => 'business_hours.'.$d, BusinessHours::DAYS),
+                array_fill(0, 7, ['nullable', 'string', 'regex:/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/']),
+            ),
+            'business_hours.closed_holidays' => ['sometimes', 'boolean'],
+            'business_hours.days' => ['sometimes', 'array', 'min:1', 'max:7'],
             'business_hours.days.*' => ['integer', 'between:1,7'],
-            'business_hours.start' => ['required_with:business_hours', 'date_format:H:i'],
-            'business_hours.end' => ['required_with:business_hours', 'date_format:H:i', 'after:business_hours.start'],
+            'business_hours.start' => ['required_with:business_hours.days', 'date_format:H:i'],
+            'business_hours.end' => ['required_with:business_hours.days', 'date_format:H:i', 'after:business_hours.start'],
         ], [
             'business_hours.days.min' => __('Elige al menos un día de atención.'),
             'business_hours.end.after' => __('La hora de cierre debe ser después de la de apertura.'),
+            ...array_combine(
+                array_map(fn (string $d) => 'business_hours.'.$d.'.regex', BusinessHours::DAYS),
+                array_fill(0, 7, __('Escribe la hora en que abre y la hora en que cierra.')),
+            ),
         ]);
+        if (is_array($data['business_hours'] ?? null)) {
+            $this->checkBusinessHours($request->input('business_hours'));
+        }
         $workspace = $current->get();
         if (array_key_exists('business_hours', $data)) {
             $settings = (array) ($workspace->settings ?? []);
@@ -77,5 +91,30 @@ final class WorkspaceController
         $workspace = $update->handle($workspace, $data);
 
         return response()->json(Presenters::workspace($workspace, $current->role()));
+    }
+
+    /**
+     * Cada día abierto cierra después de abrir y al menos un día abre (en el horario por día; lo de antes ya lo revisan
+     * las reglas de `days`, `start` y `end`).
+     */
+    private function checkBusinessHours(mixed $input): void
+    {
+        $input = is_array($input) ? $input : [];
+        if (BusinessHours::isLegacy($input)) {
+            return;
+        }
+        $errors = [];
+        foreach (BusinessHours::DAYS as $key) {
+            $value = $input[$key] ?? null;
+            if (is_string($value) && preg_match('/^(\d\d:\d\d)-(\d\d:\d\d)$/', $value, $m) === 1 && $m[1] >= $m[2]) {
+                $errors['business_hours.'.$key] = __('La hora de cierre debe ser después de la de apertura.');
+            }
+        }
+        if ($errors === [] && BusinessHours::openDays(BusinessHours::normalize($input)) === []) {
+            $errors['business_hours'] = __('Elige al menos un día de atención.');
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 }

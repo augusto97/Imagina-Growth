@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateTime, formatEstimate, formatMoney, formatNumber, formatRelative, tightCurrency } from './format';
+import { formatDate, formatDateTime, formatEstimate, formatMoney, formatNumber, formatPeriod, formatRelative, tightCurrency } from './format';
 
 const SPACES = new RegExp('[' + String.fromCharCode(160, 8239) + ']', 'g');
 const nbsp = (s: string) => s.replace(SPACES, ' ');
@@ -44,5 +44,18 @@ describe('estimados redondos (0.33.0, R13)', () => {
         expect(nbsp(formatEstimate('87450.00', 'COP', 'es-CO'))).toBe('$87 k');
         expect(nbsp(formatEstimate(12.49, 'USD', 'es-CO'))).toBe('US$12');
         expect(nbsp(formatEstimate('no es número', 'COP', 'es-CO'))).toBe('$0');
+    });
+});
+
+describe('el mes en palabras (0.34.0, A13)', () => {
+    it('dice «diciembre de 2026», nunca «2026-12»', () => {
+        expect(formatPeriod('2026-12', 'es-CO')).toBe('diciembre de 2026');
+        expect(formatPeriod('2027-01', 'es-MX')).toBe('enero de 2027');
+    });
+
+    it('deja igual lo que no es un mes y da «—» sin periodo', () => {
+        expect(formatPeriod('2026-13', 'es-CO')).toBe('2026-13');
+        expect(formatPeriod('Q4', 'es-CO')).toBe('Q4');
+        expect(formatPeriod(null, 'es-CO')).toBe('—');
     });
 });

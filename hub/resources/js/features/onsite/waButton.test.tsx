@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
+import { DEFAULT_HOURS } from '@/features/settings/hours';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import '@/lib/i18n';
 import { ContentEditor } from './editors/ContentEditor';
@@ -16,7 +17,7 @@ type WaOptions = NonNullable<OnsiteOptions['wa_button']>;
 
 const waOptions = (patch: Partial<WaOptions> = {}): WaOptions => ({
     hours: null,
-    default_hours: { days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' },
+    default_hours: DEFAULT_HOURS,
     brand_color: '#E11D48',
     whatsapp_color: WA_GREEN,
     plugin: '0.1.10',
@@ -37,8 +38,10 @@ describe('botón de WhatsApp: lógica', () => {
     });
 
     it('usa el horario guardado o, sin guardar, el de fábrica', () => {
-        expect(waHours(waOptions())).toEqual({ days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00', saved: false });
-        expect(waHours(waOptions({ hours: { days: [1, 2, 3, 4, 5, 6], start: '09:30', end: '19:00' } }))).toMatchObject({ start: '09:30', saved: true });
+        expect(waHours(waOptions())).toEqual({ hours: DEFAULT_HOURS, start: '08:00', saved: false });
+        // Un horario por día (0.34.0): el saludo dice la apertura más temprana.
+        const perDay = { ...DEFAULT_HOURS, mon: '10:00-19:00', tue: '10:00-19:00', wed: null, thu: '10:00-19:00', fri: '10:00-19:00', sat: '09:30-13:00' };
+        expect(waHours(waOptions({ hours: perDay }))).toEqual({ hours: perDay, start: '09:30', saved: true });
         expect(shortHour('08:00')).toBe('8:00');
         expect(shortHour('09:30')).toBe('9:30');
     });
@@ -117,7 +120,7 @@ describe('botón de WhatsApp: editor', () => {
 
     it('muestra el horario que usa el saludo (el de fábrica si no está guardado) y el ejemplo fuera del horario', () => {
         render(<Editor start={{ number: '', text: '', greeting: true }} opts={options()} />);
-        expect(screen.getByText(/Aún no guardas tu horario: usamos lunes a viernes, de 08:00 a 18:00/)).toBeTruthy();
+        expect(screen.getByText(/Aún no guardas tu horario: usamos lunes a viernes de 8:00 a 18:00. Festivos, cerrado./)).toBeTruthy();
         expect(screen.getByRole('link', { name: 'Cambiar el horario' }).getAttribute('href')).toBe('/w/ws_1/ajustes#horario');
         expect(screen.getByText(/Así se ve: «Te respondemos mañana a las 8:00»/)).toBeTruthy();
     });

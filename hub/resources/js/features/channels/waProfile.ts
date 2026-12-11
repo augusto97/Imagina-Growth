@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { wsPath } from '@/api/queries';
 import { postMultipart } from '@/features/contacts/api';
+import { type BusinessHours as SharedHours, describeHours, type LegacyHours, normalizeHours } from '@/features/settings/hours';
 import { api } from '@/lib/api';
 
 /*
@@ -32,11 +33,8 @@ export interface WaProfileLimits {
     photo_min_side: number;
 }
 
-export interface BusinessHours {
-    days: number[];
-    start: string;
-    end: string;
-}
+/** El horario de Tu negocio tal como llega (`BusinessHours::of`): por día desde la 0.34.0 o la franja de antes. */
+export type BusinessHours = SharedHours | LegacyHours;
 
 export interface WaProfileData {
     profile: WaProfile;
@@ -121,23 +119,11 @@ export function formProblems(form: WaProfileForm, limits: WaProfileLimits): Reco
     return out;
 }
 
-const hour = (value: string) => value.replace(/^0(\d)/, '$1');
-
-/** «Horario: lunes a viernes, de 8:00 a 18:00» con el horario del negocio; null si no hay días. */
+/** «Horario: lunes a viernes de 8:00 a 18:00; sábado de 9:00 a 13:00» con el horario del negocio; null si no abre ningún día. */
 export function hoursText(hours: BusinessHours | null, t: TFunction): string | null {
-    if (!hours || hours.days.length === 0) return null;
-    const days = [...new Set(hours.days)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b);
-    const name = (d: number) => t(`channels.waProfile.days.${d}`);
-    const contiguous = days.length > 2 && days.every((d, i) => i === 0 || d === (days[i - 1] ?? 0) + 1);
-    const which =
-        days.length === 7
-            ? t('channels.waProfile.everyDay')
-            : contiguous
-              ? t('channels.waProfile.dayRange', { from: name(days[0] ?? 1), to: name(days[days.length - 1] ?? 7) })
-              : days.length === 1
-                ? name(days[0] ?? 1)
-                : t('channels.waProfile.dayList', { list: days.slice(0, -1).map(name).join(', '), last: name(days[days.length - 1] ?? 7) });
-    return t('channels.waProfile.hoursLine', { days: which, start: hour(hours.start), end: hour(hours.end) });
+    const normalized = normalizeHours(hours);
+    const line = normalized ? describeHours(normalized, t) : null;
+    return line ? t('channels.waProfile.hoursLine', { hours: line }) : null;
 }
 
 /**

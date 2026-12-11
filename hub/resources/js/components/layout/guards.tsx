@@ -1,6 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SupportBanner } from '@/features/agency/SupportBanner';
 import { BillingBanner } from '@/features/billing/BillingBanner';
+import { ClosedBusinessScreen } from '@/features/settings/CloseBusiness';
+import { isClosed, landingWorkspace } from '@/features/settings/closure';
 import { Link, Navigate, Outlet, useLocation, useMatches, useNavigate, useParams } from 'react-router';
 import { Compass } from 'lucide-react';
 import { useMe } from '@/api/queries';
@@ -93,7 +96,8 @@ export function RootRedirect() {
     if (me.workspaces.length === 0) {
         return <Navigate to="/onboarding" replace />;
     }
-    const target = me.workspaces.find((w) => w.id === last) ?? me.workspaces[0];
+    // Un negocio cerrado (0.34.0, A14) solo si no queda otro abierto.
+    const target = landingWorkspace(me, last);
     return <Navigate to={`/w/${target?.id ?? ''}`} replace />;
 }
 
@@ -177,6 +181,10 @@ export function WorkspaceLayout() {
     if (needsTwoFactor(me, workspace.requires_two_factor)) {
         return <Navigate to={`/seguridad?next=${encodeURIComponent(location.pathname + location.search)}&requerido=1`} replace />;
     }
+    // Cerrado (0.34.0, A14): solo descargar los datos o volver a abrirlo; el panel pediría lo que ya responde 403.
+    if (isClosed(workspace)) {
+        return <ClosedBusinessScreen workspace={workspace} me={me} />;
+    }
 
     return (
         <WorkspaceContext.Provider value={ctx}>
@@ -195,6 +203,8 @@ export function WorkspaceLayout() {
                     <MobileNav />
                     <main id="igr-main" className="igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
                         <div className={LAYOUT_CLASS[frame]}>
+                            {/* 0.34.0 (A14): «Estás como soporte en X · Volver a la agencia». */}
+                            <SupportBanner />
                             <BillingBanner />
                             <PageContext.Provider value={page}>
                                 <SectionFrame page={page} layout={frame} nav={nav} lock={lock} abilities={workspace.abilities} sidebarCollapsed={sidebarCollapsed} />

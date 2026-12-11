@@ -1,3 +1,5 @@
+import type { BusinessHours } from '@/features/settings/hours';
+
 /* Tipos de «En el sitio» (M12): espejo de WidgetPresenter y WidgetStats en el hub. */
 
 /** `web_chat` (0.21.0, docs/diseno/chat-web.md §3.5): el chat de la web con el mismo agente de la bandeja. */
@@ -298,10 +300,13 @@ export interface OnsiteOptions {
         plugin: string;
         old_sites: { id: string; name: string; plugin_version: string | null }[];
     };
-    /** 0.30.0 (W9): el horario del saludo (null = sin guardar, va `default_hours`), los colores y los sitios con un plugin anterior al `plugin`. */
+    /**
+     * 0.30.0 (W9): el horario del saludo (null = sin guardar, va `default_hours`; un horario por día desde la 0.34.0,
+     * `features/settings/hours.ts`), los colores y los sitios con un plugin anterior al `plugin`.
+     */
     wa_button?: {
-        hours: { days: number[]; start: string; end: string } | null;
-        default_hours: { days: number[]; start: string; end: string };
+        hours: BusinessHours | null;
+        default_hours: BusinessHours;
         brand_color: string | null;
         whatsapp_color: string;
         plugin: string;
