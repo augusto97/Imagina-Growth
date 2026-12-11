@@ -59,3 +59,15 @@ it('no lista, no sugiere ni envía con el grupo o la persona de otro espacio de 
         ->and($fake->dispatched[0]->channelAccountId)->toBe($this->b->account->id)
         ->and(DB::table('audit_logs')->where('action', 'segment.one_by_one_sent')->pluck('workspace_id')->all())->toBe([$this->b->ws->id]);
 });
+
+it('las listas de la tienda de «Hoy» solo traen personas del espacio de trabajo', function () {
+    // Las dos personas son VIP en riesgo, cada una en su espacio de trabajo.
+    DB::table('contacts')->whereIn('id', [$this->a->contact->id, $this->b->contact->id])
+        ->update(['orders_count' => 5, 'revenue_total_ws' => 500000, 'rfm_segment' => 'cant_lose', 'rfm_m' => 5]);
+    $api = "/api/w/{$this->b->ws->publicId()}/one-by-one";
+
+    $items = $this->actingAs($this->b->owner)->getJson($api.'?source=vip_risk')->assertOk()->json('items');
+    expect(array_column(array_column($items, 'contact'), 'id'))->toBe([$this->b->contact->publicId()]);
+    $this->actingAs($this->b->owner)->postJson($api.'/suggest', ['source' => 'vip_risk', 'contact' => $this->a->contact->publicId()])->assertNotFound();
+    $this->actingAs($this->a->owner)->getJson($api.'?source=vip_risk')->assertNotFound();
+});

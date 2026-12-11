@@ -49,5 +49,5 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     survey: ['analytics', 'contacts', 'survey'],
     team: ['team'],
     templates: ['channels', 'contacts', 'copilot', 'templates'],
-    today: ['contacts', 'leads', 'qualification', 'today'],
+    today: ['contacts', 'leads', 'qualification', 'segments', 'today'],
 };

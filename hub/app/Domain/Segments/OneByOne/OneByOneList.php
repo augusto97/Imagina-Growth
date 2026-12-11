@@ -34,9 +34,9 @@ final class OneByOneList
     {
         $now ??= CarbonImmutable::now();
         $page = max(1, $page);
-        $total = $source->contacts()->reorder()->count();
+        $total = $source->contacts($now)->reorder()->count();
         /** @var list<Contact> $contacts */
-        $contacts = $source->contacts()->forPage($page, self::PER_PAGE)->get()->all();
+        $contacts = $source->contacts($now)->forPage($page, self::PER_PAGE)->get()->all();
         $ids = array_map(fn (Contact $c) => $c->id, $contacts);
         $lastIn = LastInbound::forContacts($ids);
         $sentKeys = array_map(fn (string $id) => self::sentKey($workspace->id, $source->key, $id), $ids);
