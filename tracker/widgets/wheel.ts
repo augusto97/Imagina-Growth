@@ -5,6 +5,7 @@
 import { ink, lum, mix } from './lib/color';
 import { h, register } from './lib/dom';
 import { capture, frame, type Frame } from './lib/forms';
+import { POPUP_CSS, extras } from './lib/popup';
 import type { Ctx, Live } from './lib/types';
 
 const CSS =
@@ -13,7 +14,10 @@ const CSS =
     '.wl{position:absolute;left:50%;top:50%;width:46%;margin-top:-10px;height:20px;transform-origin:0 50%;text-align:right;padding-right:8px;font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     // Mitad izquierda: la etiqueta va del borde hacia el centro, así nunca queda de cabeza.
     '.wl.f{left:auto;right:50%;transform-origin:100% 50%;text-align:left;padding:0 0 0 8px}' +
-    '.pt{position:absolute;left:50%;top:-6px;margin-left:-10px;border:10px solid transparent;border-top:18px solid #111827;z-index:1}';
+    '.pt{position:absolute;left:50%;top:-6px;margin-left:-10px;border:10px solid transparent;border-top:18px solid #111827;z-index:1}' +
+    // Celular (W2): la ruleta más pequeña para que el botón quepa en la hoja.
+    '@media (max-width:600px){.wb{width:180px;height:180px}.ws{gap:12px}}' +
+    POPUP_CSS;
 
 /**
  * Colores de las casillas con el color de la marca: la marca y un tono claro (u oscuro, si la marca es clara)
@@ -57,6 +61,7 @@ function wheel(f: Frame, live: Live, x: Ctx): void {
     f.box.replaceChildren(...keep, h('div', { class: 'ws' }, wb, side), h('p', { class: 'sr' }, 'Premios posibles: ' + slices.map((s) => s.label).join(', ') + '.'));
     capture(f, live, x, {
         into: side,
+        extras,
         after: (res, fin) => {
             const idx = Math.max(0, slices.findIndex((s) => s.key === res.prize?.key));
             const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

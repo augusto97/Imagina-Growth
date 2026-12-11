@@ -42,6 +42,10 @@ export interface Content {
     image?: string;
     /** Letra pequeña debajo del formulario (p. ej. el aviso de privacidad). */
     footer?: string;
+    /** Popup, teaser, ruleta, dos pasos y bienvenida (0.30.0, W4): «No, gracias», que cierra y respeta la frecuencia. */
+    decline?: string;
+    /** «Recíbelo por WhatsApp» (0.30.0, W3): el número del negocio, el botón y el mensaje prellenado. */
+    claim?: { number: string; label?: string; text?: string };
     /** Chat de la web (docs/diseno/chat-web.md §3.5): estado de la cabecera, saludo, caja de texto y apertura cuando duda. */
     subtitle?: string;
     greeting?: string;
@@ -160,6 +164,8 @@ export interface Coupon {
     code: string;
     description?: string;
     expires_at?: string | null;
+    /** Segundos que le quedan (0.30.0): con 48 h o menos, cuenta regresiva. */
+    expires_in?: number | null;
 }
 
 export interface SubmitResult {

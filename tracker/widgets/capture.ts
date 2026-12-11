@@ -1,11 +1,13 @@
 /*
  * Captación (igr-w-capture.js, M12): popup (centro, esquina o pantalla completa),
  * formulario incrustado, barra, teaser, dos pasos (correo y después WhatsApp, con
- * «No, gracias» en el segundo) y bienvenida de referido.
+ * «No, gracias» en el segundo) y bienvenida de referido. Los diálogos llevan «No, gracias», «Recíbelo por WhatsApp» y
+ * «Aplicar a mi carrito» (lib/popup.ts, 0.30.0).
  * La ruleta (igr-w-wheel.js) y el quiz (igr-w-quiz.js) van aparte.
  */
 import { h, overlayHost, register, shadow } from './lib/dom';
 import { FORM_CSS, capture, designVars, frame, sent, type Frame } from './lib/forms';
+import { POPUP_CSS, extras } from './lib/popup';
 import type { Ctx, Live } from './lib/types';
 
 const CSS =
@@ -16,7 +18,8 @@ const CSS =
     // Celular: una sola línea (texto cortado, el botón y la X); el formulario se abre con el botón y el texto completo al tocarlo.
     '@media (max-width:600px){.br{flex-wrap:nowrap;justify-content:flex-start;gap:8px;padding:6px 44px 6px 12px;font-size:14px}.br>p{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.br .op,.br .go{display:inline-block;flex:none;padding:6px 12px}.br:not(.o) form{display:none}.br.o{flex-wrap:wrap}.br.o>p{white-space:normal}.br.o .op{display:none}.br.o form{flex:1 1 100%}.br .x{padding:6px 8px}}' +
-    '.tz{position:fixed;bottom:16px;left:16px;z-index:2147482999;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25)}.tz.right{left:auto;right:16px}';
+    '.tz{position:fixed;bottom:16px;left:16px;z-index:2147482999;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25)}.tz.right{left:auto;right:16px}' +
+    POPUP_CSS;
 
 /**
  * La barra de arriba no tapa el encabezado del sitio: empuja la página con un margen en `<html>` del alto de la barra
@@ -75,7 +78,7 @@ function pin(f: Frame): void {
 function overlay(layout?: string): (host: HTMLElement | null, live: Live | null, x: Ctx) => void {
     return (_host, live, x) => {
         if (!live) return;
-        capture(frame(live, x, layout ?? live.design.layout ?? 'center', null, CSS), live, x);
+        capture(frame(live, x, layout ?? live.design.layout ?? 'center', null, CSS), live, x, { extras });
     };
 }
 
@@ -125,7 +128,7 @@ register({
         root.append(tab);
         tab.addEventListener('click', () => {
             host.remove();
-            capture(frame(live, x, live.design.layout ?? 'center', null, CSS), live, x);
+            capture(frame(live, x, live.design.layout ?? 'center', null, CSS), live, x, { extras });
         });
     },
 });
