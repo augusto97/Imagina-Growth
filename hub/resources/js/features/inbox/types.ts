@@ -350,7 +350,10 @@ export interface ChatEvent {
         | 'scheduled'
         | 'scheduled_failed'
         // Comentarios al chat (0.32.0, C12): comentó una palabra de las reglas y se le escribió por privado.
-        | 'comment_reply';
+        | 'comment_reply'
+        // Pedir permiso de promociones (K12): quién preguntó y qué respondió (`answer`: yes|no).
+        | 'optin_asked'
+        | 'optin_answered';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -388,6 +391,8 @@ export interface ChatEvent {
         /** 0.32.0 (`comment_reply`): la palabra de la regla que comentó y la red (`facebook` | `instagram`). */
         keyword?: string;
         network?: string;
+        /** K12 (`optin_answered`): `yes` o `no`. */
+        answer?: string;
     };
 }
 

@@ -26,8 +26,8 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final class AgentBreakdown
 {
-    /** Los estados de un turno que cuentan como chat atendido (como `AgentPerformance::conversations`). */
-    private const ATTENDED = ['replied', 'handoff', 'suggested', 'awaiting_approval'];
+    /** Los estados de un turno que cuentan como chat atendido (`AgentPerformance::conversations` y los grupos según los chats). */
+    public const ATTENDED = ['replied', 'handoff', 'suggested', 'awaiting_approval'];
 
     public function __construct(private readonly MoneyGenerated $money) {}
 

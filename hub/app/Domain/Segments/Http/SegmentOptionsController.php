@@ -7,7 +7,10 @@ namespace App\Domain\Segments\Http;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Inbox\Queries\InboxQuery;
+use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Segments\Definition\Fields;
 use App\Domain\Segments\Library\SegmentLibrary;
@@ -26,7 +29,7 @@ final class SegmentOptionsController
     public function __construct(private readonly CurrentWorkspace $current) {}
 
     /** GET segments/options */
-    public function index(SchemaRegistry $schemas): JsonResponse
+    public function index(Request $request, SchemaRegistry $schemas): JsonResponse
     {
         Gate::authorize('ws.viewAllContacts');
         $ws = $this->current->id();
@@ -63,6 +66,16 @@ final class SegmentOptionsController
             'lead_fields' => collect(Fields::LEAD_FIELDS)->map(fn (array $def, string $key) => ['key' => $key, 'type' => $def['type'], 'operators' => $def['operators'], 'values' => $def['values'] ?? null])->values(),
             'service_fields' => collect(Fields::SERVICE_FIELDS)->map(fn (array $def, string $key) => ['key' => $key, 'type' => $def['type'], 'operators' => $def['operators'], 'values' => $def['values'] ?? null])->values(),
             'loyalty_fields' => collect(Fields::LOYALTY_FIELDS)->map(fn (array $def, string $key) => ['key' => $key, 'type' => $def['type'], 'operators' => $def['operators'], 'values' => null])->values(),
+            // Grupos según los chats (0.32.0, K5): los datos, los canales, los temas vivos y las etiquetas en uso.
+            'chat_fields' => collect(Fields::CHAT_FIELDS)->map(fn (array $def, string $key) => ['key' => $key, 'type' => $def['type'], 'operators' => $def['operators'], 'values' => $def['values'] ?? null])->values(),
+            'chat_channels' => Fields::CHAT_CHANNELS,
+            'chat_asked_max_days' => Fields::ASKED_MAX_DAYS,
+            'chat_topics' => ConversationTopic::query()->whereNull('merged_into_id')->orderByDesc('last_seen_at')->limit(100)->get(['id', 'name'])
+                ->map(fn (ConversationTopic $t) => ['id' => $t->publicId(), 'name' => (string) $t->name])->values(),
+            'chat_labels' => app(InboxQuery::class)->labels((string) $request->user()?->getAuthIdentifier(), true),
+            // «¿Quién es?»: los de fábrica y los propios, con su nombre.
+            'relationships' => [...array_map(fn (string $k) => ['key' => $k, 'name' => null], ContactRelationship::VALUES),
+                ...array_map(fn (string $k, array $t) => ['key' => $k, 'name' => $t['name']], array_keys(ContactRelationship::custom()), ContactRelationship::custom())],
             'loyalty_tiers' => LoyaltyTier::query()->orderBy('rank')->get(['id', 'name', 'rank'])
                 ->map(fn (LoyaltyTier $t) => ['id' => $t->publicId(), 'name' => (string) $t->name, 'rank' => (int) $t->rank])->values(),
         ]);

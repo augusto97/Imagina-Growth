@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Segments\Definition;
 
+use App\Domain\Contacts\Support\ContactReach;
+use App\Domain\Inbox\Data\InboundClassification;
 use App\Domain\Services\Leads\Models\Lead;
 
 /**
@@ -53,6 +55,10 @@ final class Fields
         'birthday' => ['column' => 'birthday', 'type' => 'birthday'],
         'first_seen_at' => ['column' => 'first_seen_at', 'type' => 'date'],
         'last_seen_at' => ['column' => 'last_seen_at', 'type' => 'date'],
+        // «¿Quién es?» (0.32.0): cliente, familia o amigos, equipo, proveedor o un tipo propio (ContactRelationship::whereIs).
+        'relationship' => ['column' => 'relationship', 'type' => 'relationship'],
+        // Se le puede escribir por WhatsApp o correo, tenga o no consentimiento (ContactReach).
+        'reach' => ['column' => 'phone_bidx', 'type' => 'reach', 'values' => ContactReach::CHANNELS],
     ];
 
     /**
@@ -145,6 +151,8 @@ final class Fields
         'has_lead' => ['type' => 'bool', 'operators' => ['is_true', 'is_false']],
         'stage' => ['type' => 'string', 'operators' => ['eq', 'neq', 'in', 'not_in'], 'column' => 'stage'],
         'temperature' => ['type' => 'enum', 'operators' => ['eq', 'in', 'not_in'], 'column' => 'temperature', 'values' => ['cold', 'warm', 'hot']],
+        // Temperatura de su lead abierto (como el filtro de Personas): sin leads cerrados.
+        'open_temperature' => ['type' => 'enum', 'operators' => ['eq', 'in', 'not_in'], 'column' => 'temperature', 'values' => ['cold', 'warm', 'hot']],
         'score' => ['type' => 'number', 'operators' => self::LOYALTY_NUMBER_OPS, 'column' => 'score'],
         'service' => ['type' => 'string', 'operators' => ['eq', 'contains', 'starts_with', 'in'], 'column' => 'service'],
         'origin' => ['type' => 'enum', 'operators' => ['eq', 'in', 'not_in'], 'column' => 'origin', 'values' => Lead::ORIGINS],
@@ -170,6 +178,31 @@ final class Fields
         'starts_at' => ['type' => 'date', 'operators' => ['before', 'after', 'between', 'within_last_days', 'more_than_days_ago'], 'column' => 'ap.starts_at'],
     ];
 
+    /** Por dónde escribió la persona (K5): los canales de la bandeja. */
+    public const CHAT_CHANNELS = ['any', 'whatsapp', 'messenger', 'instagram', 'web'];
+
+    /** Días máximos de «preguntó y no compró en N días». */
+    public const ASKED_MAX_DAYS = 90;
+
+    /**
+     * Grupos según los chats (0.32.0, K5, `type: chat`), sobre columnas y tablas consultables (el texto de los mensajes
+     * va cifrado): escribió por un canal (`ChatResults::customerMessages`, conteo y ventana), la intención de alguno de
+     * sus chats (`conversations.intent`), el tema de su calificación (`ai_conversation_scores`, el tema vivo si se unió
+     * a otro), una etiqueta del chat (`conversations.labels`), si lo atendió la IA (los turnos de
+     * `AgentBreakdown::ATTENDED`), la calificación del chat (1 a 5) y «preguntó por comprar y no compró en N días».
+     *
+     * @var array<string, array{type: string, operators: list<string>, values?: list<string>}>
+     */
+    public const CHAT_FIELDS = [
+        'wrote' => ['type' => 'count', 'operators' => ['ever', 'never', 'count_gte', 'count_lte', 'count_eq']],
+        'intent' => ['type' => 'enum', 'operators' => ['in', 'not_in'], 'values' => InboundClassification::INTENTS],
+        'topic' => ['type' => 'topic', 'operators' => ['in', 'not_in']],
+        'label' => ['type' => 'tags', 'operators' => ['contains_any', 'not_contains']],
+        'ai_attended' => ['type' => 'bool', 'operators' => ['is_true', 'is_false']],
+        'rating' => ['type' => 'number', 'operators' => ['lte', 'gte', 'eq', 'between']],
+        'asked_no_purchase' => ['type' => 'days', 'operators' => ['days']],
+    ];
+
     /** Estados de un referido que ya cuentan como conversión (compra calificada). */
     public const REFERRAL_CONVERTED = ['qualified', 'rewarded'];
 
@@ -193,6 +226,7 @@ final class Fields
             'tags' => self::TAG_OPS,
             'birthday' => self::BIRTHDAY_OPS,
             'bool' => self::BOOL_OPS,
+            'relationship', 'reach' => ['eq', 'neq'],
             default => [],
         };
     }

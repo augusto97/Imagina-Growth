@@ -11,6 +11,7 @@ use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Models\ContactImport;
 use App\Domain\Contacts\Support\CsvReader;
 use App\Domain\Identity\IdentityResolver;
+use App\Domain\Segments\Actions\ComputeSegmentsQuietly;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Phone\Phone;
@@ -103,6 +104,10 @@ final class ImportContacts implements ShouldQueue, WorkspaceAware
 
         $import->forceFill(['status' => $status, 'totals' => $totals, 'errors' => array_slice($errors, 0, 50), 'path' => null, 'finished_at' => now()])->save();
         $audit->handle('contacts.imported', $import, ['totals' => $totals, 'consent_declared' => $import->consent !== null], $workspace->id, null, $import->getAttribute('user_id'));
+        // K8 (0.32.0): los grupos con las personas nuevas, ya y sin disparar automatizaciones.
+        if ($status === 'completed') {
+            app(ComputeSegmentsQuietly::class)->all($workspace);
+        }
     }
 
     /**

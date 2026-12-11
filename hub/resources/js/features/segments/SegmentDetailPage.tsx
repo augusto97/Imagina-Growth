@@ -251,8 +251,11 @@ function Definition({ segment }: { segment: SegmentDetail }) {
     for (const s of options.data?.rfm_segments ?? []) {
         names[s.key] = s.name;
     }
-    for (const s of [...(options.data?.flows ?? []), ...(options.data?.campaigns ?? []), ...(options.data?.loyalty_tiers ?? [])]) {
+    for (const s of [...(options.data?.flows ?? []), ...(options.data?.campaigns ?? []), ...(options.data?.loyalty_tiers ?? []), ...(options.data?.chat_topics ?? [])]) {
         names[s.id] = s.name;
+    }
+    for (const r of options.data?.relationships ?? []) {
+        if (r.name !== null) names[r.key] = r.name;
     }
     const definition = segment.definition;
     if (definition === null) {

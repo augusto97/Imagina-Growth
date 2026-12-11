@@ -146,6 +146,38 @@
   espacio de trabajo). API: `POST contacts` (`ManualContactController`, `AddContactManually`); prueba de aislamiento en
   `tests/Tenancy/ManualContactTenancyTest.php`.
 
+- **Filtros de los chats y «Guardar como grupo» (0.32.0, K13):** la lista de Personas filtra también por **«¿Quién
+  es?»** (`relationship`, también los tipos propios), por un **campo propio** (`field` + `field_value`: texto que
+  contiene, número, sí o no, opción o fecha exacta; sin valor, «tiene el dato») y por **«Escribió en los últimos N
+  días»** (`wrote_days`, 1 a 365, por cualquier canal). Cada fila trae **«Último mensaje»** (lo último que escribió, la
+  hora y el canal, en una sola consulta con `LastInbound`; el texto solo a quien usa la bandeja). **«Guardar como
+  grupo»** (`POST contacts/save-as-group {name, …filtros}`) convierte los filtros en un grupo dinámico con las mismas
+  condiciones del constructor (M04): la búsqueda por nombre, correo o teléfono no se guarda (responde
+  `search_ignored`), y sin ningún otro filtro responde 422. Pueden quienes ven todos los contactos y hacen marketing.
+  En la pantalla: los tres filtros en «Filtros» (con chips que se quitan), la columna «Último mensaje» (en el celular,
+  «Escribió hace…») y el botón «Guardar como grupo» junto a «Filtros» cuando hay alguno activo; el diálogo muestra las
+  condiciones en palabras, avisa si la búsqueda se queda por fuera y abre el grupo al guardarlo.
+
+- **«Agregar a una automatización» (0.32.0, K11):** desde el menú del perfil y desde las acciones de las personas
+  elegidas en la lista (una por una, hasta 1.000; no «todas las que cumplen los filtros»), quien hace marketing elige
+  una automatización **activa** (primero las de entrada manual) y las personas entran desde su primer paso con
+  `POST flows/{id}/enroll` (`EnrollContacts`: reentrada, exclusiones y grupo de control de siempre); el aviso dice
+  cuántas entraron.
+
+- **«Pedir permiso» de promociones por WhatsApp (0.32.0, K12; cumplimiento.md §3.1):** desde el perfil y desde el
+  panel del contacto en la bandeja, mientras la persona tenga un chat de WhatsApp con la ventana de 24 h abierta (en un
+  número no oficial, que haya escrito en las últimas 24 h), el equipo le envía la misma pregunta de los chats con
+  atribución: «¿Quieres recibir ofertas y novedades de … por aquí?» con el texto legal vigente y los botones «Sí,
+  quiero» y «No, gracias» (numerados sin botones). Sale como mensaje de **servicio**, no pausa la IA y queda en la
+  historia del chat. El «Sí» registra el consentimiento de marketing por WhatsApp con la misma prueba (el mensaje, el
+  botón, el texto legal y su versión) más quién lo pidió y cuándo (`prompt = team_request`) y responde la confirmación;
+  el «No» responde que solo le escribirán para lo que pregunte. No se ofrece a quien ya aceptó o se dio de baja hace
+  poco, a quien dijo que no en los últimos 90 días, a familia, equipo o proveedores ni dos veces en 7 días. API:
+  `GET|POST contacts/{id}/whatsapp-optin` y `GET|POST inbox/conversations/{id}/whatsapp-optin` (usar la bandeja y ver
+  el chat). En la pantalla: «Pedir permiso de promociones» en el menú del perfil (un diálogo con el botón o el motivo
+  en palabras) y un recuadro en el panel del chat de WhatsApp solo cuando se puede preguntar o ya se preguntó; la
+  historia del chat dice quién preguntó y qué respondió.
+
 **Estado (rediseño v2, Clientes → Personas):** la lista (`ContactList`) filtra también por grupo de clientes (`segment`), por la temperatura del lead abierto (`temperature`) y por cómo se le puede escribir (`reach`, 0.26.1: los chips «Con WhatsApp» —un teléfono o una identidad de WhatsApp, `wa_id` o `wa_bsuid`— y «Con correo»; quién aceptó promociones por un canal es el filtro aparte «Aceptó promociones por», `consent`), trae los canales con consentimiento de marketing de cada fila y, con `services=1`, su lead abierto (etapa en palabras, temperatura, valor) y su próxima cita. Acciones masivas con los mismos filtros: `GET contacts/export` (CSV, `exportContacts`, auditoría `contacts.exported`) y `POST contacts/group` (agrega a un grupo fijo existente o crea uno; `manageMarketing`, auditoría `segment.members_added`), para las elegidas (hasta 500) o para todas las que cumplen los filtros (hasta 50.000). El perfil suma su conversación más reciente de la bandeja (el botón «Escribir»), el grupo `servicios` en la línea de tiempo y, en negocios de servicios, `GET services/contacts/{id}` con sus leads, citas y cotizaciones.
 
 ---
@@ -198,6 +230,37 @@
   - Llegó referido: cualquier estado.
   - Recalculan en tiempo real con `points.*`, `wallet.*`, `tier.changed` y `referral.*`. La creación de un referido al registrarse no emite evento, así que «Llegó referido» se actualiza en el recálculo nocturno o con el siguiente evento del contacto.
 - `igr:segments:benchmark` incluye ahora un segmento de clics, uno de «sin mensajes en 14 días e interacción alta» y uno de puntos.
+
+**Estado (0.32.0, K5 y K8): grupos según los chats y calculados desde el primer día.** Un tipo de condición nuevo,
+**Chats** (`type: chat`), sobre columnas y tablas que se pueden consultar (el texto de los mensajes va cifrado y no se
+usa):
+
+| Campo | Qué dice | Operadores |
+|---|---|---|
+| `wrote` | escribió (por `channel`: cualquiera, WhatsApp, Messenger, Instagram o la web) | alguna vez, nunca, al menos / como máximo / exactamente N mensajes, con ventana |
+| `intent` | la intención del chat (compra, soporte, reclamo…, la del clasificador) | es alguna de / no es ninguna de |
+| `topic` | el tema de la nota del chat (0.18.0; un tema unido cuenta con el que quedó) | es alguno de / no es ninguno de |
+| `label` | etiqueta del chat (0.24.0, también las que pone la IA) | tiene alguna / no tiene ninguna |
+| `ai_attended` | lo atendió la IA (respondió o dejó una sugerencia; sin «Pruébalo») | sí / no |
+| `rating` | calificación del chat de 1 a 5 (la última de cada chat) | ≤, ≥, =, entre |
+| `asked_no_purchase` | preguntó para comprar y no compró en N días (1 a 90) | días |
+
+Los mensajes del cliente son los entrantes de una conversación sin el historial importado ni los ecos de la app de
+WhatsApp Business (`ChatResults::customerMessage`, la misma regla de los informes). La ventana se aplica a la hora del
+mensaje, del último entrante del chat, de la nota o del turno de la IA. Además, en «Atributos», **«¿Quién es?»** (la
+relación del contacto, también los tipos propios; «Cliente» incluye a los que no tienen marca) y **«Se le puede
+escribir por»** (WhatsApp, correo o las dos), y en «Leads», la temperatura del lead abierto. Recalculan en tiempo real
+con cada mensaje que llega (todos los canales), con la intención y las etiquetas del clasificador, con las etiquetas
+que pone una persona o la IA y con la nota del chat (`SegmentSignals::chatChanged`); «preguntó y no compró» se mueve con
+el tiempo, así que además lo calcula la noche y cualquier `order.*` del contacto.
+En el constructor es el tipo «Chats» (`features/segments/builder/ConditionEditor.tsx`, `ChatEditor`): el dato, el
+canal, los temas para tocar, las etiquetas con sugerencias y los días de «preguntó y no compró»; cada condición se
+describe en palabras («Escribió por WhatsApp al menos 2 veces · en los últimos 30 días»).
+
+**Calculados al instalar y al importar (K8):** los grupos de la biblioteca se calculan al crearse el espacio de trabajo,
+y todos los grupos dinámicos al terminar la importación de la historia de la tienda o de un CSV de personas, en la cola
+`analytics` y **sin** `segment.entered`/`segment.exited` (nadie entra a una automatización por la importación). Así,
+la lista dice cuántos son desde el primer minuto en lugar de «Calculando…» hasta la noche.
 
 ---
 

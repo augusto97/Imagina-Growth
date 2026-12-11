@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Queries;
 
 use App\Analytics\Ch;
+use App\Domain\Capture\Support\TeamOptIn;
 use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Support\CartRestoreLink;
@@ -601,8 +602,9 @@ final class InboxQuery
         // ya se ve en su lugar). La calificación del chat de la web (0.26.0, chat-web.md §7.4) va con su puntaje y el
         // comentario que abrió el chat (0.32.0, C12), con la palabra y la red.
         // «Enviar más tarde» (0.32.0, C7): `scheduled {at}` y `scheduled_failed {reason}`; el recordatorio es de una persona.
+        // Pedir permiso de promociones (K12): quién preguntó y qué respondió.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply'])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -647,6 +649,8 @@ final class InboxQuery
                     'send_at' => $e->kind === 'scheduled' && isset($data['at']) ? (string) $data['at'] : null,
                     // 0.24.1: la IA pasó el chat por una falla suya y sigue respondiendo mientras nadie lo toma.
                     'ai_keeps' => $e->kind === 'handoff' && ($data['ai_keeps'] ?? false) === true ? 1 : null,
+                    // 0.32.0 (K12): «Sí, quiero» o «No, gracias» al pedir permiso de promociones.
+                    'answer' => $e->kind === TeamOptIn::ANSWERED && in_array($data['answer'] ?? null, ['yes', 'no'], true) ? (string) $data['answer'] : null,
                     'user' => $user !== null ? ($names[$user] ?? null) : null,
                     // 0.24.0: `label {added}` y `contact_field {labels}` de la IA, en una línea cada uno.
                     'labels' => $e->kind === 'label' && ($data['added'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['added'])) : null,

@@ -17,7 +17,8 @@
             "lead": "En qué va",
             "temperature": "Temperatura",
             "value": "Valor",
-            "nextAppointment": "Próxima cita"
+            "nextAppointment": "Próxima cita",
+            "lastMessage": "Último mensaje"
         },
         "errors": {
             "forbidden": "Tu rol no permite hacer esto."
@@ -44,7 +45,11 @@
             "nonBuyers": "Sin compras",
             "city": "Ciudad",
             "tag": "Etiqueta",
-            "clear": "Limpiar filtros"
+            "clear": "Limpiar filtros",
+            "wrote_one": "Escribió en el último día",
+            "wrote_other": "Escribió en los últimos {{count}} días",
+            "fieldSet": "Tiene «{{name}}»",
+            "fieldIs": "{{name}}: {{value}}"
         },
         "sort": {
             "label": "Ordenar por",
@@ -698,7 +703,21 @@
             "tagPlaceholder": "Ej.: mayorista",
             "done": "Ver resultados",
             "see_one": "Ver {{formatted}} persona",
-            "see_other": "Ver {{formatted}} personas"
+            "see_other": "Ver {{formatted}} personas",
+            "wrote": "Escribió en los últimos…",
+            "wroteHelp": "Quien mandó un mensaje por cualquier canal (WhatsApp, Messenger, Instagram o el chat de la web) en esos días.",
+            "anyWrote": "Cuando sea o nunca",
+            "relationship": "¿Quién es?",
+            "relationshipHelp": "Cliente, familia o amigo, equipo, proveedor o uno de tus tipos. «Cliente» incluye a quienes no tienen marca.",
+            "anyRelationship": "Cualquiera",
+            "field": "Campo del contacto",
+            "fieldHelp": "Uno de tus campos («Talla», «Barrio»…). Sin valor, quienes ya lo tienen lleno.",
+            "anyField": "Ninguno",
+            "fieldValue": "Valor de «{{name}}»",
+            "fieldAny": "Cualquier valor (lo tiene lleno)",
+            "fieldContains": "Que contenga…",
+            "yes": "Sí",
+            "no": "No"
         },
         "bulk": {
             "label": "Acciones con las personas elegidas",
@@ -1140,6 +1159,65 @@
             "no_value": "Sin valor estimado",
             "no_appointment": "Sin citas agendadas",
             "no_contact": "Todavía no han hablado"
+        },
+        "lastMessage": {
+            "wrote": "Escribió {{when}}",
+            "media": {
+                "image": "Mandó una foto",
+                "audio": "Mandó un audio",
+                "video": "Mandó un video",
+                "document": "Mandó un documento",
+                "sticker": "Mandó un sticker",
+                "location": "Mandó una ubicación",
+                "contacts": "Mandó un contacto",
+                "file": "Mandó un archivo"
+            }
+        },
+        "saveGroup": {
+            "open": "Guardar como grupo",
+            "title": "Guardar estos filtros como grupo",
+            "description": "El grupo se actualiza solo: entra quien cumpla los filtros y sale quien deje de cumplirlos. Lo puedes usar en campañas, automatizaciones y audiencias.",
+            "conditions": "Quienes cumplan todo esto:",
+            "name": "Nombre del grupo",
+            "namePlaceholder": "Ej.: Escribieron esta semana y no compran",
+            "searchIgnored": "La búsqueda por nombre, correo o teléfono no se guarda en el grupo: solo los filtros.",
+            "submit": "Guardar grupo",
+            "done": "Listo: el grupo «{{name}}» quedó guardado y se está calculando."
+        },
+        "enroll": {
+            "open": "Agregar a una automatización",
+            "title": "Agregar a una automatización",
+            "description_one": "{{formatted}} persona entra a la automatización que elijas, desde su primer paso.",
+            "description_other": "{{formatted}} personas entran a la automatización que elijas, desde su primer paso.",
+            "flow": "Automatización",
+            "manualFlow": "{{name}} (se agrega a mano)",
+            "help": "Solo las activas. Se respetan sus reglas: quien ya está adentro o no puede volver a entrar no se agrega otra vez, y el grupo de control sigue igual.",
+            "empty": "No tienes automatizaciones activas.",
+            "goFlows": "Ir a Automatizaciones",
+            "submit_one": "Agregar {{formatted}} persona",
+            "submit_other": "Agregar {{formatted}} personas",
+            "done_one": "{{formatted}} persona entró a «{{name}}».",
+            "done_other": "{{formatted}} personas entraron a «{{name}}».",
+            "none": "Nadie nuevo entró a «{{name}}»: ya estaban adentro o sus reglas no las dejan volver a entrar.",
+            "selectedHelp": "Elige a las personas una por una (hasta 1.000) para agregarlas a una automatización."
+        },
+        "optin": {
+            "open": "Pedir permiso de promociones",
+            "title": "Pedir permiso de promociones",
+            "description": "Por WhatsApp, mientras su chat está abierto (escribió en las últimas 24 horas).",
+            "help": "Le llega una pregunta con dos botones, «Sí, quiero» y «No, gracias». Si toca «Sí», queda registrado su permiso con la prueba, como en el sitio.",
+            "ask": "Pedir permiso",
+            "sent": "Listo: le preguntamos si quiere recibir promociones.",
+            "state": {
+                "available": "Se le puede preguntar ahora.",
+                "granted": "Ya aceptó recibir promociones por WhatsApp.",
+                "revoked": "Pidió no recibir promociones: no se le vuelve a preguntar.",
+                "declined": "Respondió «No, gracias» hace poco: no se le vuelve a preguntar por ahora.",
+                "not_business": "Está marcada como familia, equipo o proveedor: no recibe promociones.",
+                "no_whatsapp": "No tiene un chat de WhatsApp que puedas ver.",
+                "window_closed": "Su chat está cerrado: se le puede preguntar cuando vuelva a escribir (dentro de las 24 horas siguientes).",
+                "asked_recently": "Ya se le preguntó {{when}}: espera su respuesta."
+            }
         }
     }
 }

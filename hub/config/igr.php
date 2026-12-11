@@ -90,6 +90,12 @@ return [
         'download_path' => '/downloads/imagina-growth-connector.zip',
     ],
 
+    // Grupos (M04, 0.32.0 K8): calcularlos sin avisar a las automatizaciones al instalar la biblioteca y al terminar una
+    // importación (`ComputeSegmentsQuietly`). Las pruebas lo apagan (phpunit.xml) salvo las suyas.
+    'segments' => [
+        'compute_after_setup' => (bool) env('IGR_SEGMENTS_COMPUTE_AFTER_SETUP', true),
+    ],
+
     // Analítica (M05): caché de 5 min por consulta, que se invalida cuando llegan eventos nuevos.
     // Se apaga para medir el criterio de la Fase 1 sin caché.
     'analytics' => [

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Segments\Library;
 
+use App\Domain\Segments\Actions\ComputeSegmentsQuietly;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -238,19 +239,19 @@ final class SegmentLibrary
     }
 
     /**
-     * Crea los segmentos del sistema que falten. No los calcula (lo hace el
-     * recálculo nocturno o el botón «Calcular»).
+     * Crea los segmentos del sistema que falten y encola su primer cálculo sin
+     * avisar a las automatizaciones (`ComputeSegmentsQuietly`, 0.32.0 K8).
      */
     public function install(Workspace $workspace): int
     {
-        return app(CurrentWorkspace::class)->run($workspace, function () use ($workspace): int {
+        $created = app(CurrentWorkspace::class)->run($workspace, function () use ($workspace): array {
             $existing = Segment::withTrashed()->whereNotNull('system_key')->pluck('system_key')->all();
-            $created = 0;
+            $created = [];
             foreach (self::system() as $def) {
                 if (in_array($def['key'], $existing, true)) {
                     continue;
                 }
-                Segment::query()->create([
+                $created[] = (string) Segment::query()->create([
                     'workspace_id' => $workspace->id,
                     'name' => $def['name'],
                     'description' => $def['description'],
@@ -259,12 +260,15 @@ final class SegmentLibrary
                     'kind' => Segment::KIND_DYNAMIC,
                     'is_system' => true,
                     'system_key' => $def['key'],
-                ]);
-                $created++;
+                ])->id;
             }
 
             return $created;
         });
+        // K8 (0.32.0): se calculan ya, sin avisar a las automatizaciones (no «Calculando…» hasta la noche).
+        app(ComputeSegmentsQuietly::class)->forSegments($workspace->id, $created);
+
+        return count($created);
     }
 
     /**

@@ -249,6 +249,11 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'contact_field':
             return e.data.fields ? { key: 'inbox.timeline.aiFields', values: { list: e.data.fields } } : null;
         // Chat de la web (0.26.0): la calificación del visitante, con la cara que eligió.
+        case 'optin_asked':
+            // 0.32.0, K12: alguien del equipo pidió permiso de promociones y la respuesta de la persona.
+            return { key: 'inbox.timeline.optinAsked', values: { name: who } };
+        case 'optin_answered':
+            return { key: e.data.answer === 'yes' ? 'inbox.timeline.optinYes' : 'inbox.timeline.optinNo', values: {} };
         case 'visitor_rating': {
             const score = e.data.score;
             if (typeof score !== 'number' || score < 1 || score > 5) return null;

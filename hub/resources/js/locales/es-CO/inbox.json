@@ -687,7 +687,10 @@
             "paymentConfirmed": "{{name}} confirmó el pago del pedido #{{number}}",
             "scheduled": "{{name}} programó un mensaje para el {{when}}",
             "scheduledFailed": "Un mensaje programado no salió",
-            "commentReply": "Comentó «{{keyword}}» en una publicación de {{network}} y le escribimos por privado"
+            "commentReply": "Comentó «{{keyword}}» en una publicación de {{network}} y le escribimos por privado",
+            "optinAsked": "{{name}} le pidió permiso de promociones",
+            "optinYes": "Aceptó recibir promociones por WhatsApp",
+            "optinNo": "No quiso recibir promociones"
         },
         "emoji": {
             "faces": "Caras",

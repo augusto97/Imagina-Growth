@@ -56,7 +56,7 @@ final class AgentPerformance
         if ($to !== null) {
             $events->where('created_at', '<', $to->utc());
         }
-        $attended = array_values(array_map('strval', $live()->whereNotNull('conversation_id')->whereIn('status', ['replied', 'handoff', 'suggested', 'awaiting_approval'])
+        $attended = array_values(array_map('strval', $live()->whereNotNull('conversation_id')->whereIn('status', AgentBreakdown::ATTENDED)
             ->distinct()->pluck('conversation_id')->all()));
         $handedEvents = $agentId === false
             ? $events->pluck('conversation_id')->map(fn ($v) => (string) $v)->all()

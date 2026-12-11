@@ -7,8 +7,14 @@ namespace App\Domain\Segments\Compiler;
 use App\Analytics\Ch;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Contacts\Support\ContactReach;
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
+use App\Domain\Intelligence\Ai\Agent\Queries\AgentBreakdown;
+use App\Domain\Intelligence\Ai\Agent\Support\ConversationTopics;
 use App\Domain\Loyalty\Models\LoyaltyTier;
+use App\Domain\Reports\Queries\ChatResults;
 use App\Domain\Segments\Definition\Fields;
 use App\Domain\Segments\Models\Segment;
 use App\Support\Ids\PrefixedId;
@@ -118,6 +124,7 @@ final class SegmentCompiler
             'loyalty' => $this->loyalty($q, $c, $ctx),
             'lead' => $this->lead($q, $c, $ctx),
             'service' => $this->service($q, $c, $ctx),
+            'chat' => $this->chat($q, $c, $ctx),
             default => $q->whereRaw('1 = 0'),
         };
     }
@@ -136,6 +143,8 @@ final class SegmentCompiler
         match ($field) {
             'tags' => $this->tags($q, $c),
             'birthday' => $this->birthday($q, $c, $ctx),
+            'relationship' => ContactRelationship::whereIs($q, 'c.relationship', (string) ($c['value'] ?? ''), ($c['operator'] ?? 'eq') === 'neq'),
+            'reach' => ContactReach::apply($q, $ctx->workspace->id, (string) ($c['value'] ?? ''), 'c', ($c['operator'] ?? 'eq') === 'neq'),
             default => $this->column($q, 'c.'.Fields::ATTRIBUTES[$field]['column'], Fields::ATTRIBUTES[$field]['type'], $c, $ctx),
         };
     }
@@ -178,8 +187,9 @@ final class SegmentCompiler
             'neq' => $q->whereRaw('NOT (JSON_UNQUOTE(JSON_EXTRACT(c.custom_attributes, ?)) <=> ?)', [$path, $v]),
             'in' => $q->whereRaw('JSON_UNQUOTE(JSON_EXTRACT(c.custom_attributes, ?)) IN (SELECT value FROM JSON_TABLE(?, \'$[*]\' COLUMNS (value VARCHAR(255) PATH \'$\')) AS jt)', [$path, json_encode(array_values((array) $v))]),
             'not_in' => $q->whereRaw('NOT (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(c.custom_attributes, ?)), \'\') IN (SELECT value FROM JSON_TABLE(?, \'$[*]\' COLUMNS (value VARCHAR(255) PATH \'$\')) AS jt))', [$path, json_encode(array_values((array) $v))]),
-            'contains' => $q->whereRaw('JSON_UNQUOTE(JSON_EXTRACT(c.custom_attributes, ?)) LIKE ?', [$path, '%'.$this->like((string) $v).'%']),
-            'starts_with' => $q->whereRaw('JSON_UNQUOTE(JSON_EXTRACT(c.custom_attributes, ?)) LIKE ?', [$path, $this->like((string) $v).'%']),
+            // Sin distinguir mayúsculas (el texto del JSON se compara en binario).
+            'contains' => $q->whereRaw('LOWER(JSON_UNQUOTE(JSON_EXTRACT(c.custom_attributes, ?))) LIKE LOWER(?)', [$path, '%'.$this->like((string) $v).'%']),
+            'starts_with' => $q->whereRaw('LOWER(JSON_UNQUOTE(JSON_EXTRACT(c.custom_attributes, ?))) LIKE LOWER(?)', [$path, $this->like((string) $v).'%']),
             'before' => $q->whereRaw('JSON_UNQUOTE(JSON_EXTRACT(c.custom_attributes, ?)) < ?', [$path, $v]),
             'after' => $q->whereRaw('JSON_UNQUOTE(JSON_EXTRACT(c.custom_attributes, ?)) > ?', [$path, $v]),
             'between' => $q->whereRaw('JSON_UNQUOTE(JSON_EXTRACT(c.custom_attributes, ?)) BETWEEN ? AND ?', [$path, ((array) $v)[0] ?? '', ((array) $v)[1] ?? '']),
@@ -513,8 +523,11 @@ final class SegmentCompiler
 
             return;
         }
-        $q->whereExists(function (Builder $s) use ($base, $def, $c, $ctx): void {
+        $q->whereExists(function (Builder $s) use ($base, $def, $c, $ctx, $field): void {
             $base($s);
+            if ($field === 'open_temperature') {
+                $s->whereNull('l.won_at')->whereNull('l.lost_at');
+            }
             $this->column($s, 'l.'.$def['column'], $def['type'], $c, $ctx);
         });
     }
@@ -552,6 +565,119 @@ final class SegmentCompiler
             }
             $this->column($s, $def['column'], $def['type'], $c, $ctx);
         });
+    }
+
+    /**
+     * Grupos según los chats (0.32.0, K5). Todo sobre columnas consultables (el texto de los mensajes va cifrado) y como
+     * IN / NOT IN de contact_id (sin NULL, para que el NOT IN no deje fuera a todos):
+     *  - escribió: los mensajes del cliente (`ChatResults::customerMessage`) por canal, con conteo y ventana;
+     *  - intención: alguno de sus chats con esa intención (ventana sobre su último mensaje); `not_in`, ninguno;
+     *  - tema y calificación: la calificación vigente de alguno de sus chats (`latest`), el tema vivo si se unió a otro;
+     *  - etiqueta: alguno de sus chats con alguna de las etiquetas; `not_contains`, ninguno;
+     *  - lo atendió la IA: un turno real del agente (`AgentBreakdown::ATTENDED`) en alguno de sus chats;
+     *  - preguntó por comprar y no compró en N días: un chat con intención de compra cuyo último mensaje tiene más de N
+     *    días, sin un pedido pagado desde entonces.
+     *
+     * @param  array<string, mixed>  $c
+     */
+    private function chat(Builder $q, array $c, CompileContext $ctx): void
+    {
+        $field = (string) ($c['field'] ?? '');
+        [$from, $to] = $this->windowRange($c['window'] ?? ['kind' => 'ever'], $ctx);
+        $ws = $ctx->workspace->id;
+        $range = function (Builder $s, string $col) use ($from, $to): void {
+            if ($from !== null) {
+                $s->where($col, '>=', $from);
+            }
+            if ($to !== null) {
+                $s->where($col, '<', $to);
+            }
+        };
+        $conversations = fn (Builder $s): Builder => $s->from('conversations as cv')->select('cv.contact_id')
+            ->where('cv.workspace_id', $ws)->whereNotNull('cv.contact_id');
+        $scores = fn (Builder $s): Builder => $s->from('ai_conversation_scores as sc')->select('sc.contact_id')
+            ->where('sc.workspace_id', $ws)->whereNotNull('sc.contact_id')->where('sc.latest', true);
+        $set = function (Builder $q, callable $sub, bool $negate): void {
+            $negate ? $q->whereNotIn('c.id', $sub) : $q->whereIn('c.id', $sub);
+        };
+        $op = (string) ($c['operator'] ?? '');
+
+        switch ($field) {
+            case 'wrote':
+                [$threshold, $negate, $exact] = $this->countSemantics($c);
+                if ($threshold === null) {
+                    return;
+                }
+                $set($q, function (Builder $s) use ($ws, $c, $range, $threshold, $exact): void {
+                    ChatResults::customerMessage($s->from('messages as m')->select('m.contact_id')
+                        ->where('m.workspace_id', $ws)->whereNotNull('m.contact_id'), 'm');
+                    if (($c['channel'] ?? 'any') !== 'any') {
+                        $s->where('m.channel', (string) $c['channel']);
+                    }
+                    $range($s, 'm.created_at');
+                    $s->groupBy('m.contact_id')->havingRaw('COUNT(*) '.($exact ? '=' : '>=').' ?', [$threshold]);
+                }, $negate);
+
+                return;
+            case 'intent':
+                $set($q, function (Builder $s) use ($conversations, $c, $range): void {
+                    $conversations($s)->whereIn('cv.intent', (array) ($c['value'] ?? []));
+                    $range($s, 'cv.last_inbound_at');
+                }, $op === 'not_in');
+
+                return;
+            case 'label':
+                $json = json_encode(array_values((array) ($c['value'] ?? [])), JSON_UNESCAPED_UNICODE);
+                $set($q, fn (Builder $s) => $conversations($s)->whereRaw("JSON_OVERLAPS(COALESCE(cv.labels, '[]'), ?)", [$json]), $op === 'not_contains');
+
+                return;
+            case 'topic':
+                $ids = [];
+                foreach ((array) ($c['value'] ?? []) as $publicId) {
+                    $id = PrefixedId::decode(ConversationTopic::ID_PREFIX, is_string($publicId) ? $publicId : null);
+                    $topic = $id !== null ? ConversationTopic::query()->withoutGlobalScopes()->where('workspace_id', $ws)->find($id) : null;
+                    if ($topic !== null) {
+                        $ids[] = ConversationTopics::live($topic)->id;
+                    }
+                }
+                $set($q, function (Builder $s) use ($scores, $ids, $range): void {
+                    $scores($s)->whereIn('sc.topic_id', $ids === [] ? ['-'] : array_values(array_unique($ids)));
+                    $range($s, 'sc.scored_at');
+                }, $op === 'not_in');
+
+                return;
+            case 'rating':
+                $q->whereIn('c.id', function (Builder $s) use ($scores, $c, $ctx, $range): void {
+                    $scores($s);
+                    $this->column($s, 'sc.score', 'number', $c, $ctx);
+                    $range($s, 'sc.scored_at');
+                });
+
+                return;
+            case 'ai_attended':
+                $set($q, function (Builder $s) use ($ws, $range): void {
+                    $s->from('ai_agent_turns as t')->select('cv.contact_id')
+                        ->join('conversations as cv', fn ($j) => $j->on('cv.id', '=', 't.conversation_id')->on('cv.workspace_id', '=', 't.workspace_id'))
+                        ->where('t.workspace_id', $ws)->where('t.is_test', false)->whereIn('t.status', AgentBreakdown::ATTENDED)
+                        ->whereNotNull('cv.contact_id');
+                    $range($s, 't.created_at');
+                }, $op === 'is_false');
+
+                return;
+            case 'asked_no_purchase':
+                $since = CarbonImmutable::now('UTC')->subDays(max(1, (int) ($c['value'] ?? 1)));
+                $q->whereIn('c.id', function (Builder $s) use ($conversations, $since, $range): void {
+                    $conversations($s)->where('cv.intent', 'purchase')->where('cv.last_inbound_at', '<', $since)
+                        ->whereNotExists(fn (Builder $o) => $o->from('orders as o')->selectRaw('1')
+                            ->whereColumn('o.workspace_id', 'cv.workspace_id')->whereColumn('o.contact_id', 'cv.contact_id')
+                            ->where('o.is_paid', true)->whereRaw('COALESCE(o.paid_at, o.created_at) >= cv.last_inbound_at'));
+                    $range($s, 'cv.last_inbound_at');
+                });
+
+                return;
+            default:
+                $q->whereRaw('1 = 0');
+        }
     }
 
     /** Llegó referido por alguien (cualquier estado del referido). */

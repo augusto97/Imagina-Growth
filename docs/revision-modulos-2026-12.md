@@ -225,8 +225,8 @@ Por patrón (§1) y por lo que más pesa en la métrica que guía. Cada versión
    hacia WhatsApp y la fidelización visible en la tienda.
 6. **0.31.0 — Agencia sin esfuerzo.** A3, A4, A8 y A9. A6 queda fuera por decisión del dueño: el plugin se actualiza
    con Imagina Updater.
-7. **0.32.0 — El chat completo.** C4 (confirmar pagos, con el comando nuevo del plugin 0.1.11), C5, C6, C7, C9 a C12.
-8. **0.33.0 — Clientes y resultados.** K5, K6, K8 a K15, R6 y R9 a R13.
+7. **0.32.0 — El chat completo.** C4 (confirmar pagos, con el comando nuevo del plugin 0.1.11), C5, C6, C7, C9 a C12, y de Clientes K5, K8, K11, K12 y K13 (grupos según los chats, Personas con filtros y pedir permiso), que quedaron listos a tiempo.
+8. **0.33.0 — Clientes y resultados.** K6, K9, K10, K14, K15, R6 y R9 a R13.
 9. **0.34.0 — Mensajes, web y cuenta.** M8, M10 a M13, W7, W8, W10 a W12, A7 y A11 a A14.
 
 **Decisión del dueño (A1):** los planes de entrada no traen al agente. Opciones: un plan «Conversaciones» de entrada

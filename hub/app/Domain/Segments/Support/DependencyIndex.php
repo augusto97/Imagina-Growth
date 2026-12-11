@@ -101,7 +101,9 @@ final class DependencyIndex
         $kinds = $entry['kinds'];
 
         return match (true) {
-            str_starts_with($event, 'order.') => array_intersect($kinds, ['purchase', 'attribute', 'cart']) !== [],
+            // Un pedido también saca a alguien de «preguntó por comprar y no compró» (chat).
+            str_starts_with($event, 'order.') => array_intersect($kinds, ['purchase', 'attribute', 'cart', 'chat']) !== [],
+            $event === SegmentSignals::CHAT_CHANGED => in_array('chat', $kinds, true),
             str_starts_with($event, 'cart.') || str_starts_with($event, 'checkout.') => in_array('cart', $kinds, true)
                 || (in_array($event, self::PROFILE_EVENTS, true) && in_array('attribute', $kinds, true)),
             in_array($event, self::PROFILE_EVENTS, true) => in_array('attribute', $kinds, true),

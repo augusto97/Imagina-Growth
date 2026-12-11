@@ -1,18 +1,20 @@
-import { CalendarDays, Gift, MessageSquare, MousePointerClick, Plus, Shapes, ShieldCheck, ShoppingBag, ShoppingCart, Sparkles, Target, Trash2, UserRound, X } from 'lucide-react';
+import { CalendarDays, Gift, MessageSquare, MessagesSquare, MousePointerClick, Plus, Shapes, ShieldCheck, ShoppingBag, ShoppingCart, Sparkles, Target, Trash2, UserRound, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import type { LucideIcon } from 'lucide-react';
-import { useId } from 'react';
+import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
-import type { Path } from '../ast';
+import { chatCondition, type Path } from '../ast';
 import type {
     AttributeCondition,
     CartCondition,
+    ChatCondition,
     Condition,
     ConditionType,
     ConsentCondition,
+    CountOperator,
     EngagementCondition,
     EventCondition,
     EventFilter,
@@ -31,7 +33,7 @@ import type {
 } from '../types';
 import { errorsFor, useBuilder } from './context';
 import { CountEditor, defaultValue, OperatorValue, WindowEditor } from './fields';
-import { CatalogPicker, ChipsInput, SimpleSelect, ToggleChips } from './inputs';
+import { CatalogPicker, ChipsInput, NumberInput, SimpleSelect, ToggleChips } from './inputs';
 
 export const TYPE_ICONS: Record<ConditionType, LucideIcon> = {
     attribute: UserRound,
@@ -45,6 +47,7 @@ export const TYPE_ICONS: Record<ConditionType, LucideIcon> = {
     loyalty: Gift,
     lead: Target,
     service: CalendarDays,
+    chat: MessagesSquare,
 };
 
 /** Predicciones que llegan con la Fase 4: se pueden usar, pero hoy no tienen datos. */
@@ -110,6 +113,8 @@ function Body({ condition: c, onChange }: { condition: Condition; onChange: (c: 
             return <LeadEditor c={c} onChange={onChange} />;
         case 'service':
             return <ServiceEditor c={c} onChange={onChange} />;
+        case 'chat':
+            return <ChatEditor c={c} onChange={onChange} />;
     }
 }
 
@@ -122,6 +127,14 @@ function firstOperator(option: FieldOption): string {
     return option.operators[0] ?? 'is_set';
 }
 
+/** «¿Quién es?» y «Se le puede escribir por» se eligen de una lista (0.32.0, K5). */
+function asEnum(option: FieldOption | undefined, relationships: { key: string }[]): FieldOption | undefined {
+    if (option?.type === 'relationship') {
+        return { ...option, type: 'enum', values: relationships.map((r) => r.key) };
+    }
+    return option?.type === 'reach' ? { ...option, type: 'enum' } : option;
+}
+
 function fieldLabel(t: TFunction, option: FieldOption): string {
     return option.key.startsWith('custom.') ? (option.label ?? option.key.slice(7)) : t(`segments.fields.${option.key}`);
 }
@@ -130,7 +143,7 @@ function AttributeEditor({ c, onChange }: { c: AttributeCondition; onChange: (c:
     const { t } = useTranslation();
     const { options, readOnly } = useBuilder();
     const all = [...options.attributes, ...options.custom_attributes];
-    const option = all.find((f) => f.key === c.field);
+    const option = asEnum(all.find((f) => f.key === c.field), options.relationships ?? []);
 
     return (
         <>
@@ -607,6 +620,67 @@ function ServiceEditor({ c, onChange }: { c: ServiceCondition; onChange: (c: Con
         <>
             <SimpleSelect value={c.field} label={t('segments.builder.field')} disabled={readOnly} onChange={changeField} options={fields.map((f) => ({ value: f.key, label: t(`segments.serviceFields.${f.key}`) }))} />
             {option ? <OperatorValue field={c.field} option={option} operator={c.operator} value={c.value} onChange={(next) => onChange({ ...c, ...next })} /> : null}
+        </>
+    );
+}
+
+/** Chats (0.32.0, K5): qué dato del chat y su valor; la ventana en todos menos la etiqueta y «preguntó y no compró». */
+function ChatEditor({ c, onChange }: { c: ChatCondition; onChange: (c: Condition) => void }) {
+    const { t } = useTranslation();
+    const { options, readOnly } = useBuilder();
+    const fields = options.chat_fields ?? [];
+    const maxDays = options.chat_asked_max_days ?? 90;
+    const option = fields.find((f) => f.key === c.field);
+    const values = Array.isArray(c.value) ? c.value.map(String) : [];
+    const setValues = (next: string[]) => onChange({ ...c, value: next });
+
+    let body: ReactNode = null;
+    if (c.field === 'wrote') {
+        body = (
+            <>
+                <SimpleSelect value={c.channel ?? 'any'} label={t('segments.builder.channel')} disabled={readOnly} onChange={(channel) => onChange({ ...c, channel })} options={(options.chat_channels ?? ['any']).map((ch) => ({ value: ch, label: t(`segments.chatChannel.${ch}`) }))} />
+                <CountEditor operator={c.operator as CountOperator} value={typeof c.value === 'number' ? c.value : undefined} unit="messages" onChange={(next) => onChange({ ...c, operator: next.operator, value: next.value })} />
+            </>
+        );
+    } else if (c.field === 'topic') {
+        body = (
+            <>
+                <SimpleSelect value={c.operator} label={t('segments.builder.operator')} disabled={readOnly} onChange={(operator) => onChange({ ...c, operator })} options={['in', 'not_in'].map((op) => ({ value: op, label: t(`segments.operators.${op}`) }))} />
+                {(options.chat_topics ?? []).length > 0 ? (
+                    <ToggleChips label={t('segments.builder.value')} disabled={readOnly} values={values} onChange={setValues} options={(options.chat_topics ?? []).map((topic) => ({ value: topic.id, label: topic.name }))} />
+                ) : (
+                    <span className="igr:text-xs igr:text-muted-foreground">{t('segments.builder.noTopics')}</span>
+                )}
+            </>
+        );
+    } else if (c.field === 'label') {
+        body = (
+            <>
+                <SimpleSelect value={c.operator} label={t('segments.builder.operator')} disabled={readOnly} onChange={(operator) => onChange({ ...c, operator })} options={['contains_any', 'not_contains'].map((op) => ({ value: op, label: t(`segments.operators.tags_${op}`) }))} />
+                <ChipsInput label={t('segments.builder.value')} disabled={readOnly} values={values} onChange={setValues} suggestions={options.chat_labels ?? []} />
+            </>
+        );
+    } else if (c.field === 'asked_no_purchase') {
+        body = (
+            <NumberInput
+                label={t('segments.builder.days')}
+                disabled={readOnly}
+                min={1}
+                max={maxDays}
+                value={typeof c.value === 'number' ? c.value : 7}
+                onChange={(n) => onChange({ ...c, value: Math.min(maxDays, Math.max(1, Math.round(n ?? 1))) })}
+                suffix={t('segments.builder.daysSuffix')}
+            />
+        );
+    } else if (option) {
+        body = <OperatorValue field={c.field} option={option} operator={c.operator} value={c.value} onChange={(next) => onChange({ ...c, ...next })} />;
+    }
+
+    return (
+        <>
+            <SimpleSelect value={c.field} label={t('segments.builder.field')} disabled={readOnly} onChange={(key) => onChange(chatCondition(key as ChatCondition['field'], maxDays))} options={fields.map((f) => ({ value: f.key, label: t(`segments.chatFields.${f.key}`) }))} />
+            {body}
+            {c.field !== 'label' && c.field !== 'asked_no_purchase' ? <WindowEditor window={c.window} onChange={(w) => onChange({ ...c, window: w })} /> : null}
         </>
     );
 }

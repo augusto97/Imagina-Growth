@@ -13,6 +13,7 @@ import type { ContactListRow } from '../api';
 import type { Business } from '../business';
 import { rfmTone } from '../labels';
 import { ConsentIcons } from './ConsentIcons';
+import { lastMessageSummary } from './lastMessage';
 
 export const TEMPERATURE_TONE = { hot: 'destructive', warm: 'warning', cold: 'secondary' } as const;
 
@@ -85,6 +86,7 @@ function ContactTable({ rows, business, selected, onToggle, onTogglePage }: Rows
                             {business.services ? <TH className="igr:hidden igr:xl:table-cell">{t('contacts.columns.lead')}</TH> : null}
                         </>
                     )}
+                    <TH className="igr:hidden igr:lg:table-cell">{t('contacts.columns.lastMessage')}</TH>
                     <TH className="igr:hidden igr:lg:table-cell">{t('contacts.columns.channels')}</TH>
                     <TH className="igr:hidden igr:xl:table-cell">{t('contacts.columns.city')}</TH>
                 </TR>
@@ -136,6 +138,9 @@ function ContactTable({ rows, business, selected, onToggle, onTogglePage }: Rows
                                     ) : null}
                                 </>
                             )}
+                            <TD className="igr:hidden igr:max-w-56 igr:lg:table-cell">
+                                <LastMessageCell row={c} />
+                            </TD>
                             <TD className="igr:hidden igr:lg:table-cell">
                                 <ConsentIcons granted={c.consents ?? []} />
                             </TD>
@@ -145,6 +150,25 @@ function ContactTable({ rows, business, selected, onToggle, onTogglePage }: Rows
                 })}
             </TBody>
         </Table>
+    );
+}
+
+/** Lo último que escribió y cuándo (K13): el texto en una línea, o qué mandó; sin mensajes, una raya. */
+function LastMessageCell({ row }: { row: ContactListRow }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const last = lastMessageSummary(row.last_message);
+    if (!last) return <Muted>—</Muted>;
+    const what = last.text !== undefined ? `«${last.text}»` : last.media !== undefined ? t(`contacts.lastMessage.media.${last.media}`) : null;
+    return (
+        <div className="igr:min-w-0">
+            <p className="igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground">{formatRelative(last.at, workspace.locale)}</p>
+            {what !== null ? (
+                <p className="igr:truncate igr:text-support" title={what}>
+                    {what}
+                </p>
+            ) : null}
+        </div>
     );
 }
 
@@ -209,6 +233,11 @@ function MobileRow({ row, business, selected, onToggle }: { row: ContactListRow;
                 <span className="igr:min-w-0 igr:flex-1">
                     <span className="igr:block igr:truncate igr:font-medium">{row.name !== '' ? row.name : t('contacts.noName')}</span>
                     <span className="igr:mt-0.5 igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">{summary}</span>
+                    {lastMessageSummary(row.last_message) ? (
+                        <span className="igr:mt-0.5 igr:block igr:truncate igr:text-caption igr:text-muted-foreground">
+                            {t('contacts.lastMessage.wrote', { when: formatRelative(row.last_message?.at ?? '', workspace.locale) })}
+                        </span>
+                    ) : null}
                     {business.services && row.next_appointment_at ? (
                         <span className="igr:mt-0.5 igr:flex igr:items-center igr:gap-1 igr:text-caption igr:text-muted-foreground">
                             <CalendarClock className="igr:size-3.5" aria-hidden />

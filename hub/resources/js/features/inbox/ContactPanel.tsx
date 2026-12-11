@@ -17,6 +17,7 @@ import { toast } from '@/stores/toast';
 import { HighlightsCard } from '@/features/contacts/HighlightsCard';
 import { shownHighlightKeys } from '@/features/contacts/highlights';
 import { useHighlights } from '@/features/contacts/highlightsApi';
+import { OptInAsk } from '@/features/contacts/OptInAsk';
 import { cn } from '@/lib/cn';
 import { useContactPanel, useConversationActions, useConversationSnapshot, useForgetAiMemory } from './api';
 import { ChannelIcon } from './ChannelIcon';
@@ -110,6 +111,8 @@ export function ContactPanel({ id }: { id: string }) {
             {conversation.data?.channel === 'web' ? <WebVisitorSection visitor={conversation.data.visitor ?? null} phone={c.phone} /> : null}
             {/* 0.19.0: lo que la persona contó en el chat para guardar en su ficha, y los destacados del perfil. */}
             <ContactSuggestions conversationId={id} />
+            {/* 0.32.0, K12: pedir permiso de promociones con dos botones mientras la ventana de 24 h está abierta. */}
+            {conversation.data?.channel === 'whatsapp' ? <OptInAsk source={{ kind: 'conversation', id }} where="inbox" /> : null}
             <HighlightsCard source={{ kind: 'chat', id }} compact />
             {d.lead ? <LeadSection lead={d.lead} conversationId={id} /> : null}
             {d.ai_memory ? <AiMemorySection id={id} memory={d.ai_memory} /> : null}

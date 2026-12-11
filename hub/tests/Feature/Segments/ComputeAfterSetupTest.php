@@ -1,0 +1,82 @@
+<?php
+
+use App\Domain\Intelligence\Jobs\ProcessImportedHistory;
+use App\Domain\Segments\Actions\ComputeSegmentsQuietly;
+use App\Domain\Segments\Jobs\RecomputeSegmentJob;
+use App\Domain\Segments\Library\SegmentLibrary;
+use App\Domain\Segments\Models\Segment;
+use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+
+/*
+ * 0.32.0, K8: los grupos se calculan al instalar la biblioteca y al terminar una importación, sin avisar a las
+ * automatizaciones (`emit = false`), en lugar de quedarse en «Calculando…» hasta el recálculo de la noche.
+ */
+
+beforeEach(function () {
+    $this->useIngestInfrastructure();
+    $this->owner = $this->userWith2fa();
+    $this->ws = $this->workspaceFor($this->owner);
+});
+
+function quietIds(): array
+{
+    $ids = [];
+    Queue::assertPushed(RecomputeSegmentJob::class, function (RecomputeSegmentJob $job) use (&$ids) {
+        expect($job->emit)->toBeFalse();
+        $ids[] = $job->segmentId;
+
+        return true;
+    });
+
+    return $ids;
+}
+
+it('calcula sin avisar los grupos que crea la biblioteca, y solo los nuevos', function () {
+    config(['igr.segments.compute_after_setup' => true]);
+    $ws = $this->ws;
+    app(CurrentWorkspace::class)->run($ws, fn () => Segment::query()->where('system_key', 'rfm_champions')->forceDelete());
+    Queue::fake([RecomputeSegmentJob::class]);
+
+    expect(app(SegmentLibrary::class)->install($ws))->toBe(1);
+    $created = app(CurrentWorkspace::class)->run($ws, fn () => (string) Segment::query()->where('system_key', 'rfm_champions')->value('id'));
+    expect(quietIds())->toBe([$created]);
+
+    Queue::fake([RecomputeSegmentJob::class]);
+    expect(app(SegmentLibrary::class)->install($ws))->toBe(0);
+    Queue::assertNotPushed(RecomputeSegmentJob::class);
+});
+
+it('al terminar la historia importada calcula todos los grupos dinámicos del espacio de trabajo, sin los estáticos ni los de otro', function () {
+    config(['igr.segments.compute_after_setup' => true]);
+    $ws = $this->ws;
+    $other = $this->workspaceFor($this->userWith2fa());
+    $static = app(CurrentWorkspace::class)->run($ws, fn () => Segment::query()->create(['workspace_id' => $ws->id, 'name' => 'Lista a mano', 'kind' => Segment::KIND_STATIC]));
+    $dynamic = app(CurrentWorkspace::class)->run($ws, fn () => Segment::query()->whereNotNull('definition')->where('kind', Segment::KIND_DYNAMIC)->pluck('id')->map(fn ($id) => (string) $id)->sort()->values()->all());
+    Queue::fake([RecomputeSegmentJob::class]);
+
+    ProcessImportedHistory::dispatchSync($ws->id);
+
+    $ids = collect(quietIds())->sort()->values()->all();
+    expect($ids)->toBe($dynamic)->and($ids)->not->toContain((string) $static->id);
+    $otherIds = DB::table('segments')->where('workspace_id', $other->id)->pluck('id')->map(fn ($id) => (string) $id)->all();
+    expect(array_intersect($ids, $otherIds))->toBe([]);
+});
+
+it('al terminar una importación de personas calcula los grupos; apagado, no encola nada', function () {
+    $csv = "Correo,Nombre\nana@ejemplo.com,Ana\n";
+    $mapping = json_encode(['Correo' => 'email', 'Nombre' => 'first_name']);
+    $url = "/api/w/{$this->ws->publicId()}/contacts/imports";
+    $upload = fn () => UploadedFile::fake()->createWithContent('clientes.csv', $csv);
+
+    Queue::fake([RecomputeSegmentJob::class]);
+    $this->actingAs($this->owner)->post($url, ['file' => $upload(), 'mapping' => $mapping], ['Accept' => 'application/json'])->assertStatus(202);
+    Queue::assertNotPushed(RecomputeSegmentJob::class);
+
+    config(['igr.segments.compute_after_setup' => true]);
+    $this->actingAs($this->owner)->post($url, ['file' => $upload(), 'mapping' => $mapping], ['Accept' => 'application/json'])->assertStatus(202);
+    expect(quietIds())->not->toBeEmpty();
+    expect(app(ComputeSegmentsQuietly::class)->forSegments($this->ws->id, []))->toBe(0);
+});

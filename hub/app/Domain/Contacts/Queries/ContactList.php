@@ -7,6 +7,10 @@ namespace App\Domain\Contacts\Queries;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Models\ContactField;
+use App\Domain\Contacts\Support\ContactReach;
+use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Messaging\Queries\LastInbound;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
@@ -17,6 +21,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
@@ -26,7 +31,11 @@ use Illuminate\Validation\Rule;
  * Filtros: búsqueda con el índice ciego, etapa, ciudad, grupo RFM, cómo se le puede escribir (`reach`: WhatsApp es tener
  * un teléfono o una identidad de WhatsApp —`wa_id`, `wa_bsuid`—; correo, tener correo), canal con consentimiento de
  * marketing (`consent`, «Aceptó promociones por»), compró o no, etiqueta, grupo de clientes (`segment`, cualquier
- * segmento) y, en negocios de servicios, la temperatura de su lead abierto. Cada fila trae los canales con consentimiento y, si se pide (`services`), su lead abierto y su próxima cita.
+ * segmento), en negocios de servicios la temperatura de su lead abierto y, desde la 0.32.0 (K13), «¿Quién es?»
+ * (`ContactRelationship::whereIs`), un campo propio (`field` y `field_value`) y «escribió en los últimos N días»
+ * (`wrote_days`), que se aplican con el motor de segmentos (`ContactListSegment`). Cada fila trae los canales con
+ * consentimiento, lo último que escribió (`last_message`, de `LastInbound`; el texto solo con `useInbox`) y, si se pide
+ * (`services`), su lead abierto y su próxima cita.
  */
 final class ContactList
 {
@@ -43,11 +52,8 @@ final class ContactList
     /** Canales de marketing que se muestran en la lista (ContactConsent::CHANNELS sin push ni ads). */
     public const CHANNELS = ['whatsapp', 'email', 'sms'];
 
-    /** Cómo se le puede escribir (`reach`), tenga o no consentimiento de marketing. */
-    public const REACH = ['whatsapp', 'email'];
-
-    /** Identidades que dicen que la persona tiene WhatsApp aunque no tengamos su teléfono (coexistencia). */
-    public const WHATSAPP_IDENTITIES = ['wa_id', 'wa_bsuid'];
+    /** Cómo se le puede escribir (`reach`), tenga o no consentimiento de marketing (`ContactReach`). */
+    public const REACH = ContactReach::CHANNELS;
 
     /** @return array<string, list<mixed>> */
     public static function rules(): array
@@ -63,6 +69,11 @@ final class ContactList
             'tag' => ['nullable', 'string', 'max:40'],
             'segment' => ['nullable', 'string', 'max:40'],
             'temperature' => ['nullable', Rule::in(['hot', 'warm', 'cold'])],
+            // 0.32.0 (K13): «¿Quién es?», un campo propio (con o sin valor) y «escribió en los últimos N días».
+            'relationship' => ['nullable', Rule::in(ContactRelationship::keys())],
+            'field' => ['nullable', 'string', 'regex:'.ContactField::KEY],
+            'field_value' => ['nullable', 'string', 'max:200'],
+            'wrote_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'sort' => ['nullable', Rule::in(array_keys(self::SORTS))],
         ];
     }
@@ -84,10 +95,7 @@ final class ContactList
             ->when($text('city'), fn ($q, $v) => $q->where('city', $v))
             ->when($text('rfm_segment'), fn ($q, $v) => $q->where('rfm_segment', $v))
             ->when($text('tag'), fn ($q, $v) => $q->whereJsonContains('tags', $v))
-            ->when($text('reach') === 'email', fn ($q) => $q->whereNotNull('email_bidx'))
-            ->when($text('reach') === 'whatsapp', fn ($q) => $q->where(fn ($w) => $w->whereNotNull('phone_bidx')
-                ->orWhereExists(fn ($s) => $s->from('contact_identities')->whereColumn('contact_identities.contact_id', 'contacts.id')
-                    ->where('contact_identities.workspace_id', $workspace->id)->whereIn('contact_identities.type', self::WHATSAPP_IDENTITIES))))
+            ->when($text('reach'), fn ($q, $v) => ContactReach::apply($q, $workspace->id, $v))
             ->when(in_array($filters['buyers'] ?? null, ['1', '0'], true), fn ($q) => $filters['buyers'] === '1' ? $q->where('orders_count', '>', 0) : $q->where('orders_count', 0))
             ->when($text('consent'), fn ($q, $v) => $q->whereExists(fn ($s) => $s->from('contact_consents')
                 ->whereColumn('contact_consents.contact_id', 'contacts.id')->where('contact_consents.workspace_id', $workspace->id)
@@ -100,6 +108,14 @@ final class ContactList
             $segment = Segment::findByPublicId($segmentId);
             $query->whereIn('id', fn ($q) => $q->from('segment_memberships')->select('contact_id')
                 ->where('workspace_id', $workspace->id)->where('segment_id', $segment->id ?? '-'));
+        }
+
+        // Los filtros nuevos van por el motor de segmentos (ContactListSegment): la lista y «Guardar como grupo» coinciden.
+        $ids = ContactListSegment::ids($workspace, $filters);
+        if ($ids === false) {
+            $query->whereRaw('1 = 0');
+        } elseif ($ids !== null) {
+            $query->whereIn('id', $ids);
         }
 
         $sort = self::SORTS[is_string($filters['sort'] ?? null) ? $filters['sort'] : 'last_seen'] ?? 'last_seen_at';
@@ -129,8 +145,11 @@ final class ContactList
             }
         }
         [$leads, $appointments] = $services && $ids !== [] ? [self::openLeads($workspace, $ids), self::nextAppointments($ids)] : [[], []];
+        // «Último mensaje» (K13): lo último que escribió, en una consulta; el texto solo para quien usa la bandeja.
+        $lastInbound = LastInbound::forContacts($ids);
+        $readsChats = Gate::allows('ws.useInbox');
 
-        return array_values($contacts->map(function (Contact $c) use ($unmasked, $consents, $services, $leads, $appointments): array {
+        return array_values($contacts->map(function (Contact $c) use ($unmasked, $consents, $services, $leads, $appointments, $lastInbound, $readsChats): array {
             $channels = $consents[$c->id] ?? [];
             $row = [
                 'id' => $c->publicId(),
@@ -148,6 +167,12 @@ final class ContactList
                 'hdyhau' => $c->getAttribute('hdyhau'),
                 'tags' => $c->getAttribute('tags') ?? [],
                 'consents' => array_values(array_intersect(self::CHANNELS, $channels)),
+                'last_message' => isset($lastInbound[$c->id]) ? [
+                    'text' => $readsChats ? $lastInbound[$c->id]['text'] : null,
+                    'type' => $lastInbound[$c->id]['type'],
+                    'at' => $lastInbound[$c->id]['at'],
+                    'channel' => $lastInbound[$c->id]['channel'],
+                ] : null,
             ];
             if ($services) {
                 $row['lead'] = $leads[$c->id] ?? null;

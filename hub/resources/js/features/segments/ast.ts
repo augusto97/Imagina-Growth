@@ -1,4 +1,4 @@
-import type { Condition, ConditionType, Group, Node, Window } from './types';
+import type { ChatCondition, Condition, ConditionType, Group, Node, Window } from './types';
 import { isGroup } from './types';
 
 /*
@@ -38,6 +38,28 @@ export function defaultCondition(type: ConditionType): Condition {
             return { type: 'lead', field: 'has_open_lead', operator: 'is_true' };
         case 'service':
             return { type: 'service', field: 'has_upcoming', operator: 'is_true' };
+        case 'chat':
+            return { type: 'chat', field: 'wrote', channel: 'any', operator: 'ever', window: { kind: 'last_days', days: 30 } };
+    }
+}
+
+/** La condición de chats al cambiar de dato (0.32.0, K5), con el operador y el valor que le tocan. */
+export function chatCondition(field: ChatCondition['field'], maxDays = 90): ChatCondition {
+    switch (field) {
+        case 'wrote':
+            return defaultCondition('chat') as ChatCondition;
+        case 'intent':
+            return { type: 'chat', field, operator: 'in', value: ['purchase'], window: { kind: 'last_days', days: 30 } };
+        case 'topic':
+            return { type: 'chat', field, operator: 'in', value: [], window: { kind: 'last_days', days: 30 } };
+        case 'label':
+            return { type: 'chat', field, operator: 'contains_any', value: [] };
+        case 'ai_attended':
+            return { type: 'chat', field, operator: 'is_true', window: { kind: 'last_days', days: 30 } };
+        case 'rating':
+            return { type: 'chat', field, operator: 'lte', value: 2, window: { kind: 'last_days', days: 30 } };
+        case 'asked_no_purchase':
+            return { type: 'chat', field, operator: 'days', value: Math.min(7, maxDays) };
     }
 }
 
@@ -123,6 +145,14 @@ export function isComplete(c: Condition): boolean {
         case 'loyalty':
         case 'lead':
         case 'service':
+            return hasValue(c.operator, c.value);
+        case 'chat':
+            if (c.field === 'wrote' || c.field === 'ai_attended') {
+                return c.field === 'ai_attended' || ['ever', 'never'].includes(c.operator) || typeof c.value === 'number';
+            }
+            if (c.field === 'asked_no_purchase') {
+                return typeof c.value === 'number' && c.value >= 1;
+            }
             return hasValue(c.operator, c.value);
         default:
             return true;
