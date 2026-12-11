@@ -1,5 +1,47 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-11 — Versión 0.32.0: el chat completo
+
+Se instala con el botón de actualizar. Trae dos migraciones (los recordatorios y los mensajes para enviar más tarde, y
+el archivo y la ubicación de las respuestas rápidas). El plugin pasa a la **0.1.11** (el hub avisa a cada sitio):
+confirmar un pago desde el chat y las fotos y los PDF en el chat de la web la necesitan; con un plugin anterior todo
+sigue como antes y la pantalla dice que hay que actualizarlo.
+
+Lo que faltaba en Conversaciones según la [revisión de módulos](revision-modulos-2026-12.md): el chat ya atendía y
+vendía, pero varias cosas de todos los días obligaban a salir de él o se quedaban sin respuesta. Resuelve C4 a C7 y C9
+a C12, y de Clientes K5, K8 (el sexto patrón de §1: grupos en «Calculando…» hasta la madrugada) y K11 a K13, que
+quedaron listos a tiempo.
+
+- **Confirmar el pago de una transferencia:** «Confirmar pago» en los pedidos del perfil y junto al comprobante que
+  leyó la IA. El pedido pasa a «procesando» en WooCommerce con una nota de quién lo confirmó y, si se quiere, el
+  cliente recibe «Recibimos tu pago». La IA nunca confirma un pago.
+- **«Recuérdame» y «Enviar más tarde»:** el chat vuelve a subir a la hora elegida y avisa solo a quien lo pidió; un
+  texto, un archivo o una plantilla sale a su hora, respetando la ventana de 24 horas y el horario legal.
+- **Bienvenida y ausencia sin IA:** si la IA está apagada o sin servicio, el cliente recibe una respuesta según el
+  horario del equipo, con el tiempo de respuesta esperado o cuándo vuelve el equipo. Nunca responde dos veces y no
+  cuenta como respuesta de una persona.
+- **Fotos y PDF por Instagram, Messenger y el chat de la web.**
+- **Perfil de WhatsApp Business** (foto, descripción, dirección, correo, sitios y categoría) y hasta 4 preguntas
+  sugeridas al abrir el chat, desde la plataforma.
+- **Comentarios al chat:** quien comenta una palabra («PRECIO») en una publicación de Instagram o Facebook recibe un
+  mensaje privado y la conversación entra a la bandeja con el agente.
+- **Estudio del agente más claro:** arriba «Hoy» (los chats que atendió la IA, los que esperan a una persona y lo que
+  vendió), cada cifra abre su lista y se compara con el periodo anterior; el texto de venta solo sale la primera vez y
+  las secciones pasan de diez a siete.
+- **Respuestas rápidas completas:** el texto se llena con los datos del contacto (nombre, ciudad, pedidos, puntos) y
+  la respuesta puede llevar un archivo (el catálogo en PDF, el QR de Nequi) y la ubicación del local, que sale en el
+  mapa por WhatsApp oficial y como enlace de Google Maps en los demás canales.
+- **Grupos según los chats:** condición «Chats» en el constructor (escribió por un canal, intención, tema, etiqueta,
+  lo atendió la IA, calificación y «preguntó el precio y no compró en N días»), que se recalcula con cada mensaje. Los
+  grupos se calculan al crear el espacio y al terminar una importación, no a la madrugada siguiente.
+- **Personas con filtros de los chats:** «¿Quién es?», un campo propio y «escribió en los últimos N días», columna
+  «Último mensaje» y «Guardar como grupo» (la lista y el grupo cuentan lo mismo). «Agregar a una automatización» desde
+  el perfil y desde las personas elegidas.
+- **Pedir permiso de promociones** con dos botones desde el perfil y el chat de WhatsApp mientras la ventana está
+  abierta, con la misma prueba de consentimiento de los chats con atribución.
+
+Por verificar con una app de Meta real: los permisos y la suscripción a `feed` y `comments` de los comentarios al chat.
+
 ## 2026-12-11 — Versión 0.31.0: la agencia, a la altura del chat
 
 Se instala con el botón de actualizar. Trae una migración (índices del registro de actividad para filtrar rápido). El
