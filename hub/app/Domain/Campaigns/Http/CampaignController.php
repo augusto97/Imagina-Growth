@@ -279,9 +279,13 @@ final class CampaignController
         $ws = $this->current->get();
         $segments = Segment::query()->orderBy('is_system')->orderBy('name')->get()
             ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'member_count' => $s->member_count, 'is_system' => $s->is_system, 'folder' => $s->folder])->values();
-        $templates = DB::table('templates')->where('workspace_id', $ws->id)->where('status', '!=', 'archived')
-            ->orderBy('name')->get(['id', 'name', 'channel', 'category', 'subject', 'status'])
-            ->map(fn ($t) => ['id' => CampaignPresenter::template((string) $t->id), 'name' => (string) $t->name, 'channel' => (string) $t->channel, 'category' => (string) $t->category, 'subject' => $t->subject, 'status' => (string) $t->status])->values();
+        // `wa_status`: el estado en Meta de una de WhatsApp (null sin enlazar), para elegir solo aprobadas o escribir una nueva (0.28.0).
+        $templates = DB::table('templates')->leftJoin('wa_templates', function ($j) use ($ws) {
+            $j->on('wa_templates.id', '=', 'templates.wa_template_id')->where('wa_templates.workspace_id', '=', $ws->id);
+        })->where('templates.workspace_id', $ws->id)->where('templates.status', '!=', 'archived')
+            ->orderBy('templates.name')->get(['templates.id', 'templates.name', 'templates.channel', 'templates.category', 'templates.subject', 'templates.status', 'wa_templates.status as wa_status'])
+            ->map(fn ($t) => ['id' => CampaignPresenter::template((string) $t->id), 'name' => (string) $t->name, 'channel' => (string) $t->channel, 'category' => (string) $t->category, 'subject' => $t->subject, 'status' => (string) $t->status,
+                'wa_status' => $t->wa_status !== null ? strtoupper((string) $t->wa_status) : null])->values();
         // Un canal cuenta para campañas solo si alguna de sus cuentas activas manda marketing: un WhatsApp no oficial
         // (Imagina Whats, Zender) no sirve para campañas (cumplimiento.md §5.2, ChannelCapabilities).
         $rows = DB::table('channel_accounts')->where('workspace_id', $ws->id)->where('status', 'active')->get(['channel', 'provider']);

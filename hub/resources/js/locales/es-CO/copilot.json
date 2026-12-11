@@ -104,6 +104,8 @@
             "members_one": "{{n}} contacto",
             "members_other": "{{n}} contactos",
             "existingTemplate": "Usa una plantilla que ya tienes.",
+            "newWhatsappLabel": "Mensaje de WhatsApp",
+            "newWhatsapp": "Aún no tienes un WhatsApp aprobado por Meta: la IA escribió uno nuevo. Al aplicar, envíalo a Meta desde la campaña y prográmala para cuando Meta lo apruebe.",
             "willSend": "Recibirán",
             "excluded": "Quedan fuera",
             "cost": "Costo estimado",

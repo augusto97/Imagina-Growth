@@ -150,7 +150,9 @@ saber dónde quedó cada cosa.
   NIT), y «Destacados» muestra seis datos y un resumen de 3 líneas con «Regenerar», igual que en el perfil del contacto
   [contacts]. En «Métricas» [inbox] ves qué tan rápida se siente la bandeja en tu dispositivo.
 - Dentro de Estrategias, mensajes automáticos y campañas: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
-  [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar), calendario
+  [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar; el WhatsApp de la
+  campaña se elige entre los aprobados o se escribe ahí mismo, se envía a Meta sin salir y con «Programar cuando Meta la
+  apruebe» la campaña sale sola cuando Meta lo aprueba o vuelve a borrador con el motivo si lo rechaza), calendario
   comercial [campaign_calendar], plantillas [templates] y copiloto [copilot] (propuestas hechas con IA).
 - Dentro de Estrategias, en tu web: popups y formularios [onsite], páginas de captura [capture_pages], WhatsApp con QR [whatsapp_qr], leads de
   anuncios [lead_ads], reseñas [reviews], puntos y recompensas [loyalty], referidos y afiliados [referrals] y cotizador

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/input';
+import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -96,7 +96,15 @@ export function CampaignProposalView({ draft, onChange, editable }: { draft: Cam
                 const r = c.review;
                 return (
                     <Section key={c.channel} icon={Icon} title={t(`copilot.channel.${c.channel}`)} aside={<span className="igr:text-xs igr:text-muted-foreground">{c.template.name}</span>}>
-                        {c.template.mode === 'library' ? (
+                        {c.template.mode === 'whatsapp_new' ? (
+                            <div className="igr:space-y-1">
+                                <Label htmlFor={`cp-${i}-intro`} className="igr:text-xs">
+                                    {t('copilot.review.newWhatsappLabel')}
+                                </Label>
+                                <Textarea id={`cp-${i}-intro`} rows={5} maxLength={600} value={copyOf(i, 'intro')} disabled={!editable} onChange={(e) => setCopy(i, 'intro', e.target.value)} />
+                                <p className="igr:text-xs igr:text-muted-foreground">{t('copilot.review.newWhatsapp')}</p>
+                            </div>
+                        ) : c.template.mode === 'library' ? (
                             <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
                                 {COPY_FIELDS.filter((f) => f in c.template.copy || form.channels?.[i]?.[f] !== undefined).map((f) => (
                                     <div key={f} className={f === 'intro' ? 'igr:sm:col-span-2' : ''}>

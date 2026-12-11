@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { SegmentedControl } from '@/components/ui/segmented';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,6 +23,8 @@ import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/for
 import { toast } from '@/stores/toast';
 import { type CampaignPatch, useAudienceReach, useCampaign, useCampaignActions, useCampaignOptions, useSendWindow } from './api';
 import { StatusBadge } from './labels';
+import { WaCampaignMessage } from './WaCampaignMessage';
+import { approvedChoices, draftTemplateId, initialWaMode, type WaContentMode, waitsOnlyForMeta } from './waContent';
 import { describeWindow, type WindowSentence } from './sendWindow';
 import { TemplateIssues } from './TemplateIssues';
 import { isoToWall, wallToIso } from './time';
@@ -173,12 +176,69 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
                     ))}
                 </ol>
             </nav>
+            <MetaWaitNotice campaign={campaign} canManage={canManage} saving={actions.update.isPending} onStopWaiting={() => actions.update.mutate({})} onFix={() => go('content')} />
             <FieldError message={actions.update.isError ? errorMessage(actions.update.error, t) : undefined} />
             {step === 'audience' && <AudienceStep campaign={campaign} options={options} saving={actions.update.isPending} canManage={canManage} onSave={(p) => save(p, 'content')} />}
-            {step === 'content' && <ContentStep campaign={campaign} options={options} saving={actions.update.isPending} canManage={canManage} onSave={(p) => save(p, 'schedule')} onBack={() => go('audience')} />}
+            {step === 'content' && (
+                <ContentStep
+                    campaign={campaign}
+                    options={options}
+                    saving={actions.update.isPending}
+                    canManage={canManage}
+                    onSave={(p) => save(p, 'schedule')}
+                    onBack={() => go('audience')}
+                    onAttach={(id) => actions.update.mutate({ channel: 'whatsapp', variants: [{ key: 'A', template_id: id, weight: 1 }] })}
+                />
+            )}
             {step === 'schedule' && <ScheduleStep campaign={campaign} saving={actions.update.isPending} canManage={canManage} onSave={(p) => save(p, 'review')} onBack={() => go('content')} />}
             {step === 'review' && <ReviewStep campaign={campaign} options={options} canManage={canManage} onEdit={go} />}
         </>
+    );
+}
+
+/**
+ * M5: la campaña espera a que Meta apruebe su WhatsApp (se programa sola) o volvió a borrador
+ * porque Meta lo rechazó, con el motivo y qué cambiar.
+ */
+function MetaWaitNotice({ campaign, canManage, saving, onStopWaiting, onFix }: { campaign: CampaignDetail; canManage: boolean; saving: boolean; onStopWaiting: () => void; onFix: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const wait = campaign.meta_wait;
+    if (campaign.status === 'awaiting_meta') {
+        return (
+            <Callout
+                tone="info"
+                className="igr:mb-4"
+                title={t('campaigns.waCompose.awaitingTitle')}
+                action={
+                    canManage ? (
+                        <Button type="button" size="sm" variant="outline" loading={saving} onClick={onStopWaiting}>
+                            {t('campaigns.waCompose.stopWaiting')}
+                        </Button>
+                    ) : undefined
+                }
+            >
+                {wait?.since ? t('campaigns.waCompose.awaitingSince', { when: formatDateTime(wait.since, workspace.locale, workspace.timezone) }) : t('campaigns.waCompose.awaitingHelp')}
+            </Callout>
+        );
+    }
+    if (!wait?.rejected_at) return null;
+    return (
+        <Callout
+            tone="danger"
+            className="igr:mb-4"
+            title={t('campaigns.waCompose.rejectedTitle', { name: wait.template ?? '' })}
+            action={
+                canManage ? (
+                    <Button type="button" size="sm" variant="outline" onClick={onFix}>
+                        {t('campaigns.waCompose.fix')}
+                    </Button>
+                ) : undefined
+            }
+        >
+            {wait.message}
+            {wait.advice ? <span className="igr:mt-1 igr:block">{wait.advice}</span> : null}
+        </Callout>
     );
 }
 
@@ -375,7 +435,7 @@ function AudienceStep({ campaign, options, saving, canManage, onSave }: StepProp
     );
 }
 
-function ContentStep({ campaign, options, saving, canManage, onSave, onBack }: StepProps) {
+function ContentStep({ campaign, options, saving, canManage, onSave, onBack, onAttach }: StepProps & { onAttach: (templateId: string) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const reach = useAudienceReach(workspace.id, campaign.id);
@@ -390,10 +450,19 @@ function ContentStep({ campaign, options, saving, canManage, onSave, onBack }: S
     const isAb = variants.length > 1;
     const complete = name.trim() !== '' && variants.every((v) => v.template_id);
     const setTemplate = (key: VariantKey, id: string) => setVariants((vs) => vs.map((v) => (v.key === key ? { ...v, template_id: id || null } : v)));
+    const [waMode, setWaMode] = useState<WaContentMode>(() => initialWaMode(templates, initial[0]?.template_id ?? null));
     const pickChannel = (c: CampaignChannel) => {
         setChannel(c);
         setVariants([{ key: 'A', template_id: null, weight: 1 }]);
         setPreviewKey('A');
+        if (c === 'whatsapp') setWaMode(initialWaMode(options.templates.filter((tpl) => tpl.channel === 'whatsapp'), null));
+    };
+    /** M5: escribir el WhatsApp aquí mismo, con el editor de Plantillas (sin prueba A/B). */
+    const writing = channel === 'whatsapp' && waMode === 'write' && !isAb;
+    const choicesFor = (current: string | null) => (channel === 'whatsapp' ? approvedChoices(templates, current) : templates);
+    const pickWaMode = (mode: WaContentMode) => {
+        setWaMode(mode);
+        if (mode === 'write') setVariants((vs) => [{ key: 'A', template_id: draftTemplateId(templates, vs[0]?.template_id ?? null), weight: 1 }]);
     };
     const previewTemplate = variants.find((v) => v.key === previewKey)?.template_id ?? variants[0]?.template_id ?? null;
     const active = options.active_channels.includes(channel);
@@ -411,7 +480,7 @@ function ContentStep({ campaign, options, saving, canManage, onSave, onBack }: S
                 });
             }}
         >
-            <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_340px] igr:lg:items-start">
+            <div className={cn('igr:grid igr:gap-4', !writing && 'igr:lg:grid-cols-[minmax(0,1fr)_340px] igr:lg:items-start')}>
                 <StepCard title={t('campaigns.content.title')} description={t('campaigns.content.help')} footer={<StepFooter saving={saving} canManage={canManage} disabled={!complete} onBack={onBack} />}>
                     <div>
                         <Label htmlFor="w-name">{t('campaigns.fields.name')}</Label>
@@ -463,7 +532,21 @@ function ContentStep({ campaign, options, saving, canManage, onSave, onBack }: S
                             {channel === 'whatsapp' && options.marketing_blocked?.includes('whatsapp') ? t('campaigns.wizard.connectOfficialWhatsapp') : t('campaigns.wizard.connectChannel')}
                         </Callout>
                     ) : null}
-                    {templates.length === 0 ? (
+                    {channel === 'whatsapp' && !isAb ? (
+                        <SegmentedControl<WaContentMode>
+                            label={t('campaigns.waCompose.modeLabel')}
+                            value={waMode}
+                            onChange={pickWaMode}
+                            options={[
+                                { value: 'approved', label: t('campaigns.waCompose.modeApproved') },
+                                { value: 'write', label: t('campaigns.waCompose.modeWrite') },
+                            ]}
+                        />
+                    ) : null}
+                    {channel === 'whatsapp' && !writing && choicesFor(null).length === 0 ? (
+                        <Callout tone="info">{t('campaigns.waCompose.noApproved')}</Callout>
+                    ) : null}
+                    {channel !== 'whatsapp' && templates.length === 0 ? (
                         <Callout
                             tone="info"
                             action={
@@ -475,7 +558,18 @@ function ContentStep({ campaign, options, saving, canManage, onSave, onBack }: S
                             {t('campaigns.content.noTemplates', { channel: t(`campaigns.channel.${channel}`) })}
                         </Callout>
                     ) : null}
-                    <div className="igr:space-y-3">
+                    {writing ? (
+                        <WaCampaignMessage
+                            templateId={variants[0]?.template_id ?? null}
+                            campaignName={name.trim() || campaign.name}
+                            canManage={canManage}
+                            onAttach={(id) => {
+                                setTemplate('A', id);
+                                onAttach(id);
+                            }}
+                        />
+                    ) : null}
+                    <div className={cn('igr:space-y-3', writing && 'igr:hidden')}>
                         {variants.map((v) => (
                             <div key={v.key} className="igr:flex igr:flex-wrap igr:items-end igr:gap-2">
                                 <div className="igr:min-w-0 igr:max-w-lg igr:flex-1">
@@ -491,7 +585,7 @@ function ContentStep({ campaign, options, saving, canManage, onSave, onBack }: S
                                         disabled={!canManage}
                                     >
                                         <option value="">{t('campaigns.content.chooseTemplate')}</option>
-                                        {templates.map((tpl) => (
+                                        {choicesFor(v.template_id).map((tpl) => (
                                             <option key={tpl.id} value={tpl.id}>
                                                 {tpl.name}
                                                 {tpl.subject ? ` — ${humanizeLiquid(tpl.subject, workspace.name)}` : ''}
@@ -565,15 +659,18 @@ function ContentStep({ campaign, options, saving, canManage, onSave, onBack }: S
                         </div>
                     </details>
                 </StepCard>
-                <div className="igr:space-y-2 igr:lg:sticky igr:lg:top-4">
-                    <p className="igr:text-support igr:font-medium">{t('campaigns.content.previewTitle')}</p>
-                    {previewTemplate ? (
-                        <TemplatePreview templateId={previewTemplate} channel={channel} />
-                    ) : (
-                        <div className="igr:grid igr:min-h-48 igr:place-items-center igr:rounded-xl igr:border igr:border-dashed igr:p-4 igr:text-center igr:text-support igr:text-muted-foreground">{t('campaigns.content.previewEmpty')}</div>
-                    )}
-                    <p className="igr:text-caption igr:text-muted-foreground">{t('campaigns.content.previewHelp')}</p>
-                </div>
+                {/* Escribiendo el WhatsApp, la burbuja del editor ya es la vista previa. */}
+                {!writing ? (
+                    <div className="igr:space-y-2 igr:lg:sticky igr:lg:top-4">
+                        <p className="igr:text-support igr:font-medium">{t('campaigns.content.previewTitle')}</p>
+                        {previewTemplate ? (
+                            <TemplatePreview templateId={previewTemplate} channel={channel} />
+                        ) : (
+                            <div className="igr:grid igr:min-h-48 igr:place-items-center igr:rounded-xl igr:border igr:border-dashed igr:p-4 igr:text-center igr:text-support igr:text-muted-foreground">{t('campaigns.content.previewEmpty')}</div>
+                        )}
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('campaigns.content.previewHelp')}</p>
+                    </div>
+                ) : null}
             </div>
         </form>
     );
@@ -649,6 +746,8 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
     const compliance = campaign.compliance_check;
     const cost = campaign.cost_estimate;
     const ran = compliance !== null && cost !== null;
+    /** M5: lo único que falta es la aprobación de Meta: la campaña puede quedar esperando. */
+    const onlyMeta = compliance !== null && waitsOnlyForMeta(campaign.channel, compliance.template_issues ?? []);
     const window_ = useSendWindow(workspace.id, campaign.send_mode, campaign.send_mode === 'now' ? null : campaign.send_at);
     const sentence = window_.data ? describeWindow(t, window_.data, workspace.locale, campaign.send_mode) : null;
     const segmentNames = campaign.audience.all_contacts ? [t('campaigns.audience.all')] : campaign.audience.segments_include.map((id) => options.segments.find((s) => s.id === id)?.name ?? id);
@@ -712,6 +811,11 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                 </Callout>
                             ) : null}
                             <TemplateIssues issues={compliance.template_issues ?? []} workspaceId={workspace.id} />
+                            {onlyMeta ? (
+                                <Callout tone="info" title={t('campaigns.waCompose.waitTitle')}>
+                                    {t('campaigns.waCompose.waitHelp')}
+                                </Callout>
+                            ) : null}
                             <div className="igr:grid igr:grid-cols-2 igr:gap-3 igr:sm:grid-cols-4">
                                 <Tile label={t('campaigns.review.audience')} value={formatNumber(compliance.audience, workspace.locale)} />
                                 <Tile label={t('campaigns.review.willSend')} value={formatNumber(compliance.will_send, workspace.locale)} strong />
@@ -803,25 +907,42 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                             <Button variant="outline" loading={actions.review.isPending} onClick={() => actions.review.mutate()}>
                                 {t('campaigns.review.rerun')}
                             </Button>
-                            <Button
-                                loading={actions.schedule.isPending}
-                                disabled={!compliance.channel_available || (compliance.template_issues ?? []).length > 0 || compliance.will_send + compliance.deferred.reduce((s, d) => s + d.count, 0) === 0}
-                                onClick={() =>
-                                    actions.schedule.mutate(undefined, {
-                                        onSuccess: () => {
-                                            toast.success(campaign.send_mode === 'now' ? t('campaigns.review.sentToast') : t('campaigns.review.scheduledToast'));
-                                            void navigate(`/w/${workspace.id}/campanas/${campaign.id}`);
-                                        },
-                                    })
-                                }
-                            >
-                                {campaign.send_mode === 'now' ? t('campaigns.review.approveNow') : t('campaigns.review.approve')}
-                            </Button>
+                            {onlyMeta ? (
+                                <Button
+                                    loading={actions.waitForMeta.isPending}
+                                    disabled={!compliance.channel_available || compliance.will_send + compliance.deferred.reduce((s, d) => s + d.count, 0) === 0}
+                                    onClick={() =>
+                                        actions.waitForMeta.mutate(undefined, {
+                                            onSuccess: (c) => {
+                                                toast.success(c.status === 'awaiting_meta' ? t('campaigns.waCompose.waitingToast') : c.send_mode === 'now' ? t('campaigns.review.sentToast') : t('campaigns.review.scheduledToast'));
+                                                void navigate(`/w/${workspace.id}/campanas/${campaign.id}`);
+                                            },
+                                        })
+                                    }
+                                >
+                                    {t('campaigns.waCompose.waitButton')}
+                                </Button>
+                            ) : (
+                                <Button
+                                    loading={actions.schedule.isPending}
+                                    disabled={!compliance.channel_available || (compliance.template_issues ?? []).length > 0 || compliance.will_send + compliance.deferred.reduce((s, d) => s + d.count, 0) === 0}
+                                    onClick={() =>
+                                        actions.schedule.mutate(undefined, {
+                                            onSuccess: () => {
+                                                toast.success(campaign.send_mode === 'now' ? t('campaigns.review.sentToast') : t('campaigns.review.scheduledToast'));
+                                                void navigate(`/w/${workspace.id}/campanas/${campaign.id}`);
+                                            },
+                                        })
+                                    }
+                                >
+                                    {campaign.send_mode === 'now' ? t('campaigns.review.approveNow') : t('campaigns.review.approve')}
+                                </Button>
+                            )}
                         </>
                     ) : null}
                 </div>
             ) : null}
-            <FieldError message={actions.schedule.isError ? errorMessage(actions.schedule.error, t) : undefined} />
+            <FieldError message={actions.schedule.isError ? errorMessage(actions.schedule.error, t) : actions.waitForMeta.isError ? errorMessage(actions.waitForMeta.error, t) : undefined} />
         </div>
     );
 }

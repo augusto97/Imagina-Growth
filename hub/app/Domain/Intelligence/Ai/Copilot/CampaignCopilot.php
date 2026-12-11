@@ -178,6 +178,14 @@ final class CampaignCopilot
                         ['workspace_id' => $workspace->id, 'created_by' => $user->id, 'name' => mb_substr($proposal['name'].' · '.__('IA'), 0, 160), 'library_key' => null],
                     ));
                     $templateId = $template->id;
+                } elseif ($channel['template']['mode'] === 'whatsapp_new') {
+                    // El mensaje nuevo de WhatsApp: borrador que se envía a Meta desde la campaña (0.28.0, M5).
+                    $template = Template::query()->create([
+                        'workspace_id' => $workspace->id, 'created_by' => $user->id, 'channel' => 'whatsapp', 'category' => 'marketing', 'status' => 'draft',
+                        'name' => mb_substr($proposal['name'].' · '.__('IA'), 0, 160), 'body_text' => (string) ($channel['template']['copy']['intro'] ?? ''),
+                        'wa_compose' => ['footer' => __('Responde BAJA si no quieres recibir más mensajes.'), 'buttons' => []],
+                    ]);
+                    $templateId = $template->id;
                 } else {
                     $templateId = CampaignPresenter::templateKey((string) $templateId);
                 }
@@ -390,11 +398,31 @@ final class CampaignCopilot
                 $tpl = $templateId !== null ? ($templates[$templateId] ?? null) : null;
                 if ($tpl === null || ($tpl['approved'] ?? false) !== true) {
                     $hasApproved = collect($templates)->contains(fn ($t) => ($t['approved'] ?? false) === true);
+                    // Sin ninguna aprobada, un mensaje nuevo (0.28.0, M5): se crea al aplicar y se envía a Meta desde la campaña.
+                    $text = is_string($ch['intro'] ?? null) ? trim(mb_substr($ch['intro'], 0, 600)) : '';
                     if (! $final && $hasApproved) {
                         $problems["channels.{$i}"] = __('WhatsApp de marketing necesita una plantilla aprobada por Meta: elige un template_id con "approved": true.');
-                    } else {
-                        $warnings[] = __('Se quitó WhatsApp: no hay una plantilla aprobada por Meta. Créala en Plantillas y envíala a aprobación.');
+
+                        continue;
                     }
+                    if ($text === '') {
+                        $warnings[] = __('Se quitó WhatsApp: no hay una plantilla aprobada por Meta. Créala en Plantillas y envíala a aprobación.');
+
+                        continue;
+                    }
+                    $check = $this->numbers->validate($text, $copyFacts);
+                    if (! $check->ok()) {
+                        if ($strictCopy && ! $final) {
+                            $problems["channels.{$i}.intro"] = __('En el mensaje de WhatsApp hay cifras que no están en el pedido: :n. Quítalas o usa las del pedido.', ['n' => implode(', ', $check->unknown)]);
+                        } else {
+                            $warnings[] = __('Se quitó WhatsApp: el mensaje nuevo tenía cifras que no están en el pedido (:n).', ['n' => implode(', ', $check->unknown)]);
+                        }
+
+                        continue;
+                    }
+                    $entry['template'] = ['mode' => 'whatsapp_new', 'template_id' => null, 'library_key' => null, 'name' => __('Mensaje nuevo de WhatsApp'), 'copy' => ['intro' => $text]];
+                    $warnings[] = __('WhatsApp va con un mensaje nuevo: al aplicar, envíalo a Meta desde la campaña y prográmala para cuando Meta lo apruebe.');
+                    $channels[$channel] = $entry;
 
                     continue;
                 }

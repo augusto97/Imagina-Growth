@@ -105,6 +105,10 @@ it('no deja esperar una plantilla que no se ha enviado a Meta, ni campañas que 
     $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['template_id' => $this->template('whatsapp', 'Aprobada')])->assertOk();
     $this->actingAs($this->owner)->postJson($this->api("/$id/wait-for-meta"))->assertOk()->assertJsonPath('status', 'sending');
 
+    // El asistente sabe cuáles están aprobadas por Meta para elegir solo esas o escribir una nueva.
+    $states = collect($this->actingAs($this->owner)->getJson($this->api('/options'))->assertOk()->json('templates'))->pluck('wa_status', 'name');
+    expect($states['Aprobada'])->toBe('APPROVED')->and($states['Rechazada'])->toBe('REJECTED')->and($states['Suelta'])->toBeNull();
+
     $email = $this->readyCampaign([$segment], [], 'email');
     $this->actingAs($this->owner)->postJson($this->api('/'.$email->publicId().'/wait-for-meta'))->assertUnprocessable()->assertJsonValidationErrors('channel');
 });
@@ -119,6 +123,10 @@ it('editar una campaña que espera la devuelve a borrador; la revisión de otra 
     Queue::assertPushed(ReleaseAwaitingCampaignsJob::class, 1);
 
     $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['name' => 'Otra'])->assertOk()->assertJsonPath('status', 'draft')->assertJsonPath('meta_wait', null);
+
+    // «Dejar de esperar» del asistente: un cambio vacío también la devuelve a borrador.
+    $this->actingAs($this->owner)->postJson($this->api("/$id/wait-for-meta"))->assertOk()->assertJsonPath('status', 'awaiting_meta');
+    $this->actingAs($this->owner)->patchJson($this->api("/$id"), [])->assertOk()->assertJsonPath('status', 'draft')->assertJsonPath('meta_wait', null);
     setMetaStatus($this, $waId, 'APPROVED');
     Queue::assertPushed(ReleaseAwaitingCampaignsJob::class, 1);
 

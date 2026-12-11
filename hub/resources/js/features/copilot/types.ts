@@ -22,7 +22,8 @@ export interface CampaignProposal {
     segment: { mode: 'existing' | 'new'; segment_id: string | null; name: string | null; definition: unknown; members?: number; reach?: Record<string, number> };
     channels: {
         channel: 'email' | 'whatsapp' | 'sms';
-        template: { mode: 'existing' | 'library'; template_id: string | null; library_key: string | null; name: string | null; copy: Partial<Record<CopyField, string>> };
+        /** `whatsapp_new` (M5): sin una plantilla aprobada, la IA escribe un WhatsApp nuevo en `copy.intro`; al aplicar queda en borrador para enviarlo a Meta. */
+        template: { mode: 'existing' | 'library' | 'whatsapp_new'; template_id: string | null; library_key: string | null; name: string | null; copy: Partial<Record<CopyField, string>> };
         review?: ChannelReview;
     }[];
     schedule: { send_mode: 'scheduled' | 'contact_timezone' | 'best_time'; send_at: string; date: string; hour: number; local: string; timezone: string; note: string | null; reason: string | null };
