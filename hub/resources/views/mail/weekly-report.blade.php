@@ -11,6 +11,20 @@
 @endforeach
 </x-mail::table>
 
+@if ($chats)
+## {{ __('Lo que vendiste por chat') }}
+
+@if ($chats['has_sales'])
+**{{ $chats['sold'] }}** {{ __('vendidos desde tus conversaciones') }}@if ($chats['change']) ({{ __(':change frente a la semana anterior, :previous', ['change' => $chats['change'], 'previous' => $chats['previous']]) }})@endif: {{ __('la IA :ai y tu equipo :team', ['ai' => $chats['ai'], 'team' => $chats['team']]) }}@if ($chats['leads']) · {{ __('negocios cerrados por chat: :amount', ['amount' => $chats['leads']]) }}@endif.
+@else
+{{ __('Esta semana no hubo ventas desde tus chats (la anterior: :previous).', ['previous' => $chats['previous']]) }}
+@endif
+
+{{ trans_choice('{0} Ningún chat con mensajes de tus clientes|{1} 1 chat con mensajes de tus clientes|[2,*] :n chats con mensajes de tus clientes', $chats['chats'], ['n' => $chats['chats']]) }}@if ($chats['attended'] > 0) · {{ __('la IA atendió :n y resolvió sola :m', ['n' => $chats['attended'], 'm' => $chats['alone']]) }}@endif @if ($chats['saved']) · {{ __('te ahorró :time respondiendo (:n respuestas)', ['time' => $chats['saved'], 'n' => $chats['replies']]) }}@endif
+
+[{{ __('Ver tus conversaciones') }}]({{ $inboxUrl }})
+
+@endif
 @if ($analysis)
 ## {{ __('El análisis de la semana') }}
 

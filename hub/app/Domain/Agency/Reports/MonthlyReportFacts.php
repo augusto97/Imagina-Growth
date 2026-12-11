@@ -6,6 +6,7 @@ namespace App\Domain\Agency\Reports;
 
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Intelligence\Insights\Queries\TopInsights;
+use App\Domain\Reports\Queries\ChatResults;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -21,10 +22,14 @@ use Illuminate\Support\Facades\Schema;
  * «servicios» (sitio corporativo): las ventas son los leads ganados, se habla de
  * negocios cerrados en lugar de pedidos y no van los indicadores de pedidos ni las
  * predicciones de recompra, que no aplican.
+ *
+ * `conversaciones` (0.29.0, R3): la métrica que guía, lo vendido desde los chats (la IA y el equipo), los chats, los que
+ * atendió y resolvió sola la IA y el tiempo ahorrado, con el mes anterior (`ChatResults`, las cifras del Inicio). No va
+ * si el negocio no tiene chats.
  */
 final class MonthlyReportFacts
 {
-    public function __construct(private readonly MoneyGenerated $money) {}
+    public function __construct(private readonly MoneyGenerated $money, private readonly ChatResults $chats) {}
 
     /** @return array<string, string> */
     public static function moduleLabels(): array
@@ -103,7 +108,19 @@ final class MonthlyReportFacts
             'kpis' => $kpis,
             'hallazgos' => $insights,
             'predicciones' => $this->predictions($workspace),
-        ];
+        ] + array_filter(['conversaciones' => $this->conversations($workspace, $from, $to, $prevFrom, $prevTo)]);
+    }
+
+    /**
+     * Lo de los chats del mes frente al anterior, con las claves que lee el resumen. Null sin chats.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function conversations(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, CarbonImmutable $prevFrom, CarbonImmutable $prevTo): ?array
+    {
+        $c = $this->chats->compare($workspace, $from, $to, $prevFrom, $prevTo);
+
+        return $c === null ? null : ['mes' => $c['actual'], 'mes_anterior' => $c['anterior'], 'cambio_vendido_pct' => $c['cambio_vendido_pct']];
     }
 
     /** «tienda» con un sitio WooCommerce o algún pedido; si no, «servicios» (sitio corporativo). */

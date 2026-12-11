@@ -62,7 +62,7 @@ final class WeeklyFacts
                 ];
             }
 
-            return [
+            $facts = [
                 'negocio' => (string) $workspace->name,
                 // store, services o both: un negocio de servicios no tiene ventas en línea ni carritos (E18).
                 'tipo_de_negocio' => (string) ($base['kind'] ?? 'store'),
@@ -71,6 +71,16 @@ final class WeeklyFacts
                 'indicadores' => $kpis,
                 'hallazgos' => PiiScrubber::scrub($this->insights($workspace)),
             ];
+            // Lo de los chats (0.29.0, R3): solo si el negocio tiene chats; son las mismas cifras del correo y del Inicio.
+            if (is_array($base['chats'] ?? null)) {
+                $facts['conversaciones'] = [
+                    'semana' => $base['chats']['actual'],
+                    'semana_anterior' => $base['chats']['anterior'],
+                    'cambio_vendido_pct' => $base['chats']['cambio_vendido_pct'],
+                ];
+            }
+
+            return $facts;
         });
     }
 

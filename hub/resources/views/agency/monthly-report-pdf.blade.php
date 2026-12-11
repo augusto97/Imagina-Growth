@@ -114,6 +114,37 @@
     </tr>
 </table>
 
+@php($chats = is_array($facts['conversaciones'] ?? null) ? $facts['conversaciones'] : null)
+@if ($chats)
+    {{-- La métrica que guía (0.29.0, R3): lo vendido desde los chats, las mismas cifras del Inicio. --}}
+    <h2>{{ __('Ventas desde conversaciones') }}</h2>
+    <table class="hero" style="margin-top: 0;">
+        <tr>
+            <td style="width: 34%; padding-right: 8px;">
+                <div class="tile">
+                    <div class="label">{{ __('Vendido desde los chats') }}</div>
+                    <div class="value">{{ Money::format($chats['mes']['vendido'] ?? 0, $currency) }}</div>
+                    <div class="muted" style="font-size: 8.5px;">{{ __('Frente al mes anterior') }}: {{ $change($chats['cambio_vendido_pct'] ?? null) }} ({{ Money::format($chats['mes_anterior']['vendido'] ?? 0, $currency) }})</div>
+                </div>
+            </td>
+            <td style="width: 33%; padding-right: 8px;">
+                <div class="tile">
+                    <div class="label">{{ __('La IA y tu equipo') }}</div>
+                    <div class="value">{{ Money::format($chats['mes']['vendido_por_la_ia'] ?? 0, $currency) }} · {{ Money::format($chats['mes']['vendido_por_el_equipo'] ?? 0, $currency) }}</div>
+                    <div class="muted" style="font-size: 8.5px;">{{ __('Lo que cerró la IA · lo que cerró tu equipo') }}</div>
+                </div>
+            </td>
+            <td style="width: 33%;">
+                <div class="tile">
+                    <div class="label">{{ __('Chats con clientes') }}</div>
+                    <div class="value">{{ Money::number((int) ($chats['mes']['chats'] ?? 0)) }}</div>
+                    <div class="muted" style="font-size: 8.5px;">{{ __('La IA atendió :n y resolvió sola :m', ['n' => Money::number((int) ($chats['mes']['atendidos_por_la_ia'] ?? 0)), 'm' => Money::number((int) ($chats['mes']['resueltos_por_la_ia'] ?? 0))]) }}@if ((int) ($chats['mes']['minutos_ahorrados'] ?? 0) > 0) · {{ __('ahorró :time', ['time' => \App\Domain\Reports\Queries\ChatResults::duration((int) $chats['mes']['minutos_ahorrados'])]) }}@endif</div>
+                </div>
+            </td>
+        </tr>
+    </table>
+@endif
+
 @if (trim((string) $report->summary) !== '')
     <h2>{{ __('Resumen del mes') }}</h2>
     <div class="summary">
