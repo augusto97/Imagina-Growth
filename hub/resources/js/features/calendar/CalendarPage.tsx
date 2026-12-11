@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { useCommercialCalendar } from './api';
+import { CalendarChannelNotice } from './CalendarChannelNotice';
 import { MomentCard, momentDate, todayIn, useCreateMomentCampaign } from './MomentCard';
 import type { CalendarMoment } from './types';
 
@@ -70,6 +71,7 @@ export function CalendarPage() {
                 <EmptyState illustration="messages" title={t('campaigns.moments.empty')} description={t('campaigns.moments.emptyHelp')} />
             ) : (
                 <div className="igr:space-y-8">
+                    <CalendarChannelNotice sending={calendar.data.sending} />
                     <HeroCard
                         icon={CalendarHeart}
                         eyebrow={t('campaigns.moments.next')}
@@ -87,7 +89,7 @@ export function CalendarPage() {
                                 <Button asChild>
                                     <Link to={`/w/${workspace.id}/campanas/${next.campaign_id}`}>{t('campaigns.moments.open')}</Link>
                                 </Button>
-                            ) : canManage ? (
+                            ) : canManage && next.campaign.channel !== null ? (
                                 <Button variant="brand" loading={pending} onClick={() => run(next)}>
                                     {t('campaigns.moments.createHero')}
                                 </Button>
