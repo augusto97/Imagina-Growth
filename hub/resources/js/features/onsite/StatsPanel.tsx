@@ -74,7 +74,11 @@ function WidgetStats({ widget }: { widget: WidgetDetail }) {
                 <StatCard
                     label={t('onsite.stats.submissions')}
                     value={fmt.number(tot.submissions)}
-                    hint={t('onsite.stats.newContacts', { value: fmt.number(tot.new_contacts) })}
+                    hint={
+                        tot.whatsapp
+                            ? t('onsite.stats.newContactsWhatsapp', { value: fmt.number(tot.new_contacts), whatsapp: fmt.number(tot.whatsapp) })
+                            : t('onsite.stats.newContacts', { value: fmt.number(tot.new_contacts) })
+                    }
                     icon={Send}
                     tone="emerald"
                 />

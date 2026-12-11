@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn';
 import { addVariant, removeVariant } from '../model';
 import type { FieldKey, WidgetContent, WidgetDesign, WidgetDraft, WidgetField, WidgetKind, WidgetStep, WidgetTheme } from '../types';
 import { Check, Field, Section } from './fields';
+import { ClaimSection, DeclineField } from './PopupExtras';
 
 const FIELD_KEYS: FieldKey[] = ['email', 'phone', 'first_name', 'last_name'];
 const POSITIONS: Partial<Record<WidgetKind, string[]>> = {
@@ -25,10 +26,12 @@ interface Props {
     variant: number;
     onVariant: (index: number) => void;
     onChange: (draft: WidgetDraft) => void;
+    /** 0.30.0 (W3): hay un WhatsApp conectado para «Recíbelo por WhatsApp». */
+    hasWhatsapp?: boolean;
 }
 
 /** Textos, campos y diseño de cada variante, con las variantes A/B. */
-export function ContentEditor({ kind, draft, variant, onVariant, onChange }: Props) {
+export function ContentEditor({ kind, draft, variant, onVariant, onChange, hasWhatsapp }: Props) {
     const { t } = useTranslation();
     const current = draft.variants[variant] ?? draft.variants[0];
     if (!current) return null;
@@ -151,9 +154,12 @@ export function ContentEditor({ kind, draft, variant, onVariant, onChange }: Pro
                         <Field label={t('onsite.editor.content.footer')} help={t('onsite.editor.content.footerHelp')}>
                             {(id) => <Input id={id} value={c.footer} maxLength={300} onChange={(e) => setContent({ footer: e.target.value })} />}
                         </Field>
+                        <DeclineField kind={kind} content={c} onChange={setContent} />
                     </>
                 )}
             </Section>
+
+            <ClaimSection kind={kind} draft={draft} content={c} hasWhatsapp={hasWhatsapp} onChange={setContent} />
 
             {kind === 'two_step' && c.step2 ? <StepEditor step={c.step2} onChange={(step2) => setContent({ step2 })} /> : null}
 

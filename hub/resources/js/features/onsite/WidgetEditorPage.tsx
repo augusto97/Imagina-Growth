@@ -28,9 +28,10 @@ import { KindLabel, StatusBadge } from './labels';
 import { draftFrom, isGift, payload } from './model';
 import { useAudience } from './audience';
 import { describeTargeting, rulesSentence } from './rules';
+import { pluginNotice } from './popup';
 import { CHAT_STATES, Preview, type PreviewDevice, type PreviewState } from './Preview';
 import { StatsPanel } from './StatsPanel';
-import type { OnsiteOptions, WidgetDetail, WidgetDraft } from './types';
+import type { OnsiteOptions, WidgetDetail, WidgetDraft, WidgetKind } from './types';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 
 export function WidgetEditorPage() {
@@ -180,7 +181,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                     <FieldError message={errorMessage(error, t)} />
                 </div>
             ) : null}
-            {chat ? <OutdatedPlugin options={options.data} siteId={draft.site_id} /> : widget.kind !== 'wa_widget' ? <OldStorePlugin options={options.data} siteId={draft.site_id} /> : null}
+            {chat ? <OutdatedPlugin options={options.data} siteId={draft.site_id} /> : widget.kind !== 'wa_widget' ? <OldStorePlugin kind={widget.kind} options={options.data} siteId={draft.site_id} /> : null}
             <Callout
                 tone="neutral"
                 icon={CalendarClock}
@@ -235,7 +236,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                     {chat ? (
                                         <WebChatEditor draft={draft} variant={variant} options={options.data} onChange={setDraft} />
                                     ) : (
-                                        <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} />
+                                        <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} hasWhatsapp={options.data?.web_chat?.has_whatsapp} />
                                     )}
                                 </TabsContent>
                                 <TabsContent value="targeting" className="igr:pt-0">
@@ -398,15 +399,20 @@ function Editor({ widget }: { widget: WidgetDetail }) {
  * sitio elegido solo cuenta ese; para todos los sitios, cualquiera desactualizado. Desde la 0.26.0 (§7.8), los sitios con
  * el 0.1.6 o el 0.1.7 muestran el chat de antes: un aviso más suave con el mismo botón de descarga.
  */
-/** Los widgets de la tienda de la 0.26.1 (clic en un elemento, barra que no tapa el menú, colores de la marca) llegan con el plugin 0.1.9. */
-function OldStorePlugin({ options, siteId }: { options: OnsiteOptions | undefined; siteId: string | null }) {
+/**
+ * Los widgets de la tienda de la 0.26.1 (clic en un elemento, barra que no tapa el menú, colores de la marca) llegan con
+ * el plugin 0.1.9; el popup de la 0.30.0 («No, gracias», hoja inferior, aplicar al carrito, «Recíbelo por WhatsApp»),
+ * con el 0.1.10 (`pluginNotice`).
+ */
+function OldStorePlugin({ kind, options, siteId }: { kind: WidgetKind; options: OnsiteOptions | undefined; siteId: string | null }) {
     const { t } = useTranslation();
-    const info = options?.store_widgets;
-    const sites = (info?.old_sites ?? []).filter((s) => siteId === null || s.id === siteId);
-    if (!info || sites.length === 0) return null;
+    const notice = pluginNotice(kind, options, siteId);
+    if (!notice) return null;
+    const sites = notice.sites;
+    const key = notice.popup ? 'onsite.popupPlugin' : 'onsite.storePlugin';
     return (
-        <Callout tone="info" className="igr:mb-4" title={t('onsite.storePlugin.title', { version: info.plugin })} action={<PluginDownloadButton size="sm" />}>
-            <p>{t('onsite.storePlugin.body', { count: sites.length })}</p>
+        <Callout tone="info" className="igr:mb-4" title={t(`${key}.title`, { version: notice.plugin })} action={<PluginDownloadButton size="sm" />}>
+            <p>{t(`${key}.body`, { count: sites.length })}</p>
             <ul className="igr:mt-1 igr:list-disc igr:pl-4">
                 {sites.map((s) => (
                     <li key={s.id}>{s.plugin_version ? t('onsite.webChat.outdated.site', { name: s.name, version: s.plugin_version }) : t('onsite.webChat.outdated.siteUnknown', { name: s.name })}</li>
