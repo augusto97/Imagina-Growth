@@ -14,16 +14,24 @@
             "clients": "Clientes",
             "critical": "Hallazgos críticos",
             "disconnected": "Desconectados",
-            "over_limit": "Sobre el límite del plan"
+            "over_limit": "Sobre el límite del plan",
+            "needs_attention": "Necesitan atención",
+            "needs_attention_hint": "Clientes con algo por revisar: primero sus conversaciones (WhatsApp, el agente y los chats que esperan), luego su web, hallazgos, plan o facturación",
+            "waiting": "Chats esperando a una persona",
+            "waiting_hint": "Suma de los chats abiertos que esperan a alguien del equipo en todos los clientes, con la misma regla de la bandeja"
         },
         "filters": {
             "search": "Buscar cliente…",
             "all": "Todos",
             "attention": "Necesitan atención",
-            "disconnected": "Desconectados",
+            "disconnected": "Web desconectada",
             "critical": "Con hallazgos críticos",
             "over_limit": "Sobre el límite",
-            "billing": "Facturación atrasada"
+            "billing": "Facturación atrasada",
+            "waiting": "Con chats esperando",
+            "whatsapp": "WhatsApp caído o con fallas",
+            "count": "{{label}} ({{count}})",
+            "label": "Mostrar"
         },
         "columns": {
             "client": "Cliente",
@@ -33,7 +41,10 @@
             "top_module": "Lo que más aportó",
             "critical": "Críticos",
             "usage": "Uso del plan",
-            "billing": "Facturación"
+            "billing": "Facturación",
+            "state": "Estado",
+            "chat_sales": "Ventas por chat",
+            "chat_sales_hint": "Ventas desde conversaciones de este mes: la misma cifra del Inicio del cliente"
         },
         "sort_by": "Ordenar por {{column}}",
         "of_store": "{{pct}} de las ventas",
@@ -228,7 +239,34 @@
                 "already_queued_one": "{{count}} ya estaba en cola",
                 "already_queued_other": "{{count}} ya estaban en cola"
             }
-        }
+        },
+        "chat_sales_orders_one": "{{count}} venta este mes",
+        "chat_sales_orders_other": "{{count}} ventas este mes",
+        "signals": {
+            "ok": "Todo en orden",
+            "whatsapp_down": "WhatsApp desconectado: no recibe ni envía mensajes",
+            "ai_unavailable_disabled": "El agente no responde: la IA de la plataforma está apagada",
+            "ai_unavailable_plan": "El agente no responde: el plan no incluye IA",
+            "ai_unavailable_budget": "El agente no responde: se usó el cupo de IA del mes",
+            "waiting_one": "{{count}} chat espera a una persona hace {{since}}",
+            "waiting_other": "{{count}} chats esperan a una persona; el primero hace {{since}}",
+            "whatsapp_problem": "WhatsApp con fallas en un número",
+            "agent_off": "Agente con IA apagado",
+            "no_whatsapp": "Sin WhatsApp conectado",
+            "setup": "No terminó la configuración inicial ({{done}} de {{total}})",
+            "site_disconnected": "Web desconectada",
+            "site_degraded": "Web con fallas"
+        },
+        "wait": {
+            "minutes_one": "{{count}} minuto",
+            "minutes_other": "{{count}} minutos",
+            "hours_one": "{{count}} hora",
+            "hours_other": "{{count}} horas",
+            "days_one": "{{count}} día",
+            "days_other": "{{count}} días"
+        },
+        "more_signals_one": "y {{count}} cosa más",
+        "more_signals_other": "y {{count}} cosas más"
     },
     "client_reports": {
         "title": "Informes",

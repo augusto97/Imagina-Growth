@@ -1,9 +1,10 @@
-import type { AgencyClient, AgencyReportRow, HealthStatus, ReportReview, SendAllCounts } from './api';
+import type { AgencyClient, AgencyReportRow, ClientLevel, ClientSignal, HealthStatus, ReportReview, SendAllCounts } from './api';
 
-/* Lógica pura del panel de agencia (con pruebas en agency.test.ts). */
+/* Lógica pura del panel de agencia (con pruebas en agency.test.ts y health.test.tsx). */
 
-export type ClientSort = 'money' | 'delta' | 'name' | 'critical' | 'usage';
-export type ClientFilter = 'all' | 'attention' | 'disconnected' | 'critical' | 'over_limit' | 'billing';
+export type ClientSort = 'urgency' | 'money' | 'conversations' | 'delta' | 'name' | 'critical' | 'usage';
+export type ClientFilter = 'all' | 'attention' | 'waiting' | 'whatsapp' | 'disconnected' | 'critical' | 'over_limit' | 'billing';
+export const CLIENT_FILTERS: ClientFilter[] = ['all', 'attention', 'waiting', 'whatsapp', 'disconnected', 'critical', 'over_limit', 'billing'];
 
 export function healthTone(status: HealthStatus): 'success' | 'warning' | 'destructive' | 'muted' {
     return status === 'healthy' ? 'success' : status === 'degraded' ? 'warning' : status === 'disconnected' ? 'destructive' : 'muted';
@@ -17,9 +18,110 @@ export function billingNeedsAttention(c: AgencyClient): boolean {
     return c.billing.status === 'grace' || c.billing.status === 'suspended';
 }
 
-/** ¿El cliente necesita atención? Desconectado, con hallazgos críticos, sobre el límite o con la facturación atrasada. */
+/*
+ * Salud por conversaciones (0.31.0, A4). El nivel de cada señal es el de `ClientHealth::SIGNALS` en el hub (en el mismo
+ * orden, de lo más urgente a lo menos); el hub ya manda el estado y las señales de cada cliente.
+ */
+export const SIGNAL_LEVEL: Record<ClientSignal, Exclude<ClientLevel, 'ok'>> = {
+    whatsapp_down: 'critical',
+    ai_unavailable: 'critical',
+    waiting_long: 'critical',
+    whatsapp_problem: 'attention',
+    waiting: 'attention',
+    agent_off: 'attention',
+    no_whatsapp: 'attention',
+    setup: 'attention',
+    site_disconnected: 'attention',
+    site_degraded: 'attention',
+};
+
+export type ChipTone = 'destructive' | 'warning' | 'success';
+
+export interface HealthChip {
+    signal: ClientSignal | 'ok';
+    tone: ChipTone;
+    /** Clave del texto (con `count` si tiene plural). */
+    key: string;
+    params: Record<string, number>;
+    /** «hace 3 horas»: la clave y la cantidad, para traducir aparte y pasar como `since`. */
+    since?: { key: string; count: number };
+}
+
+export function levelTone(level: ClientLevel): ChipTone {
+    return level === 'critical' ? 'destructive' : level === 'attention' ? 'warning' : 'success';
+}
+
+/** Cuánto lleva esperando, en la unidad que se lee mejor: minutos (al menos 1), horas hasta 2 días y luego días. */
+export function waitSince(minutes: number): { key: string; count: number } {
+    const m = Math.max(1, Math.floor(minutes));
+    if (m < 60) {
+        return { key: 'agency.wait.minutes', count: m };
+    }
+    if (m < 48 * 60) {
+        return { key: 'agency.wait.hours', count: Math.floor(m / 60) };
+    }
+    return { key: 'agency.wait.days', count: Math.floor(m / (24 * 60)) };
+}
+
+/** Una señal en palabras: la clave del texto, sus cifras y su tono. */
+export function signalChip(c: AgencyClient, signal: ClientSignal): HealthChip {
+    const tone = levelTone(SIGNAL_LEVEL[signal]);
+    switch (signal) {
+        case 'waiting':
+        case 'waiting_long': {
+            const w = c.conversations.waiting;
+            return { signal, tone, key: 'agency.signals.waiting', params: { count: w.count }, since: waitSince(w.minutes ?? 0) };
+        }
+        case 'ai_unavailable':
+            return { signal, tone, key: `agency.signals.ai_unavailable_${c.conversations.agent.ai_reason ?? 'disabled'}`, params: {} };
+        case 'setup':
+            return { signal, tone, key: 'agency.signals.setup', params: { done: c.conversations.setup?.completed ?? 0, total: c.conversations.setup?.total ?? 0 } };
+        default:
+            return { signal, tone, key: `agency.signals.${signal}`, params: {} };
+    }
+}
+
+/** Las señales del cliente en palabras, de la más urgente a la menos; sin ninguna, «Todo en orden». */
+export function healthChips(c: AgencyClient): HealthChip[] {
+    if (c.state.signals.length === 0) {
+        return [{ signal: 'ok', tone: 'success', key: 'agency.signals.ok', params: {} }];
+    }
+    return c.state.signals.map((s) => signalChip(c, s));
+}
+
+/** ¿El cliente necesita atención? Algo en sus conversaciones o su web, hallazgos críticos, sobre el límite o la facturación atrasada. */
 export function needsAttention(c: AgencyClient): boolean {
-    return c.health.status === 'disconnected' || c.health.status === 'degraded' || c.critical_insights > 0 || isOverLimit(c) || billingNeedsAttention(c);
+    return c.state.level !== 'ok' || c.critical_insights > 0 || isOverLimit(c) || billingNeedsAttention(c);
+}
+
+function hasSignal(c: AgencyClient, ...signals: ClientSignal[]): boolean {
+    return signals.some((s) => c.state.signals.includes(s));
+}
+
+export function matchesFilter(c: AgencyClient, filter: ClientFilter): boolean {
+    switch (filter) {
+        case 'attention':
+            return needsAttention(c);
+        case 'waiting':
+            return c.conversations.waiting.count > 0;
+        case 'whatsapp':
+            return hasSignal(c, 'whatsapp_down', 'whatsapp_problem', 'no_whatsapp');
+        case 'disconnected':
+            return c.health.status === 'disconnected';
+        case 'critical':
+            return c.critical_insights > 0;
+        case 'over_limit':
+            return isOverLimit(c);
+        case 'billing':
+            return billingNeedsAttention(c);
+        default:
+            return true;
+    }
+}
+
+/** Cuántos clientes hay en cada filtro (para el número de cada opción). */
+export function filterCounts(clients: AgencyClient[]): Record<ClientFilter, number> {
+    return Object.fromEntries(CLIENT_FILTERS.map((f) => [f, clients.filter((c) => matchesFilter(c, f)).length])) as Record<ClientFilter, number>;
 }
 
 export function filterClients(clients: AgencyClient[], filter: ClientFilter, search: string): AgencyClient[] {
@@ -28,21 +130,22 @@ export function filterClients(clients: AgencyClient[], filter: ClientFilter, sea
         if (q !== '' && !c.name.toLocaleLowerCase('es').includes(q) && !(c.account?.name ?? '').toLocaleLowerCase('es').includes(q)) {
             return false;
         }
-        switch (filter) {
-            case 'attention':
-                return needsAttention(c);
-            case 'disconnected':
-                return c.health.status === 'disconnected';
-            case 'critical':
-                return c.critical_insights > 0;
-            case 'over_limit':
-                return isOverLimit(c);
-            case 'billing':
-                return billingNeedsAttention(c);
-            default:
-                return true;
-        }
+        return matchesFilter(c, filter);
     });
+}
+
+/** Por urgencia (como el hub): el motivo más urgente, luego quien lleva más esperando y quien tiene más chats esperando. */
+export function compareUrgency(a: AgencyClient, b: AgencyClient): number {
+    const key = (c: AgencyClient) => [c.state.urgency, -(c.conversations.waiting.minutes ?? -1), -c.conversations.waiting.count];
+    const ka = key(a);
+    const kb = key(b);
+    for (let i = 0; i < ka.length; i++) {
+        const d = (ka[i] ?? 0) - (kb[i] ?? 0);
+        if (d !== 0) {
+            return d;
+        }
+    }
+    return 0;
 }
 
 export function sortClients(clients: AgencyClient[], sort: ClientSort, dir: 'asc' | 'desc'): AgencyClient[] {
@@ -56,12 +159,18 @@ export function sortClients(clients: AgencyClient[], sort: ClientSort, dir: 'asc
                 return c.critical_insights;
             case 'usage':
                 return c.usage.pct ?? -1;
+            case 'conversations':
+                return Number(c.conversations.sales.total);
             default:
                 return Number(c.money.total);
         }
     };
     const sign = dir === 'asc' ? 1 : -1;
     return [...clients].sort((a, b) => {
+        if (sort === 'urgency') {
+            const cmp = compareUrgency(a, b);
+            return cmp !== 0 ? cmp * sign : a.name.localeCompare(b.name, 'es');
+        }
         const va = value(a);
         const vb = value(b);
         const cmp = typeof va === 'string' && typeof vb === 'string' ? va.localeCompare(vb, 'es') : (va as number) - (vb as number);

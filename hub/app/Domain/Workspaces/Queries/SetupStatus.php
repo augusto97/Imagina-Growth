@@ -62,6 +62,17 @@ final class SetupStatus
         return $this->current->run($workspace, fn (): array => $this->read($workspace));
     }
 
+    /**
+     * Solo el asistente de bienvenida (el bloque `setup`), con la misma regla: el panel de la agencia (0.31.0, A4) dice
+     * qué clientes no lo terminaron sin leer todo lo demás.
+     *
+     * @return array{status: string, finished: bool, completed: int, total: int}|null
+     */
+    public function wizard(Workspace $workspace): ?array
+    {
+        return $this->current->run($workspace, fn (): ?array => $this->safe(fn () => $this->setup($workspace, StrategyContext::for($workspace))));
+    }
+
     /** @return array<string, mixed> */
     private function read(Workspace $workspace): array
     {

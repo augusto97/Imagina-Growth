@@ -6,6 +6,37 @@ import { api } from '@/lib/api';
 /* Capa de agencia (modulos.md M22). Rutas en hub/routes/api/agency.php. */
 
 export type HealthStatus = 'healthy' | 'degraded' | 'disconnected' | 'no_sites';
+
+/* Salud por conversaciones (0.31.0, A4): `ClientConversations` y `ClientHealth` en el hub. */
+export type ClientLevel = 'critical' | 'attention' | 'ok';
+export type ClientSignal =
+    | 'whatsapp_down'
+    | 'ai_unavailable'
+    | 'waiting_long'
+    | 'whatsapp_problem'
+    | 'waiting'
+    | 'agent_off'
+    | 'no_whatsapp'
+    | 'setup'
+    | 'site_disconnected'
+    | 'site_degraded';
+export type WhatsappState = 'active' | 'problem' | 'down' | 'none' | 'not_in_plan';
+export type AgentState = 'on' | 'off' | 'no_ai' | 'not_in_plan';
+
+export interface ClientConversations {
+    whatsapp: { state: WhatsappState; accounts: number; active: number };
+    agent: { state: AgentState; mode: 'off' | 'assist' | 'auto'; ai_reason: 'disabled' | 'plan' | 'budget' | null };
+    waiting: { count: number; oldest_since: string | null; minutes: number | null };
+    setup: { finished: boolean; completed: number; total: number } | null;
+    sales: { currency: string; total: string; orders: number };
+}
+
+export interface ClientState {
+    level: ClientLevel;
+    reason: ClientSignal | null;
+    signals: ClientSignal[];
+    urgency: number;
+}
 export type PortableKind = 'flow' | 'segment' | 'widget' | 'template' | 'campaign';
 export const PORTABLE_KINDS: PortableKind[] = ['flow', 'segment', 'widget', 'template', 'campaign'];
 
@@ -29,12 +60,22 @@ export interface AgencyClient {
     critical_insights: number;
     usage: { plan: string | null; metric: 'orders' | 'contacts'; used: number; limit: number | null; pct: number | null };
     billing: { status: string | null; trial_ends_at: string | null; grace_ends_at: string | null };
+    conversations: ClientConversations;
+    state: ClientState;
 }
 
 export interface AgencyOverview {
     accounts: { id: string; name: string; billing_status: string | null; can_manage: boolean }[];
     clients: AgencyClient[];
-    totals: { clients: number; money_by_currency: Record<string, number>; critical_insights: number; disconnected: number; over_limit: number };
+    totals: {
+        clients: number;
+        money_by_currency: Record<string, number>;
+        critical_insights: number;
+        disconnected: number;
+        over_limit: number;
+        needs_attention: number;
+        waiting: number;
+    };
 }
 
 export interface AgencyTemplate {
