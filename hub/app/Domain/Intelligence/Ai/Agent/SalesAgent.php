@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent;
 use App\Domain\Bookings\Chat\ChatBookingIds;
 use App\Domain\Bookings\Listeners\AppointmentReply;
 use App\Domain\Capture\Listeners\WhatsAppLinkInbound;
+use App\Domain\Capture\Support\WidgetClaimCode;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\UpdateConversation;
@@ -156,6 +157,11 @@ final class SalesAgent implements ConversationAgent
         // escritos como número en un canal sin botones): el agente no les contesta encima.
         $button = ((array) $inbound->payload)['button_payload'] ?? null;
         if (ChatBookingIds::is($button) || WhatsAppLinkInbound::isOptInButton($button) || in_array($button, AppointmentReply::BUTTONS, true)) {
+            return;
+        }
+        // «Recíbelo por WhatsApp» de un popup o la ruleta (0.30.0, W3): el cupón lo entrega WidgetClaimInbound.
+        $text = ((array) $inbound->payload)['text'] ?? null;
+        if (is_string($text) && WidgetClaimCode::claim($text) !== null) {
             return;
         }
         // Acciones y revisor (0.22.0): la confirmación de una acción la atiende ActionConfirmationReply, y con una respuesta

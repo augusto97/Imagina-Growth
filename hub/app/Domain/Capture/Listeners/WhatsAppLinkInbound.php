@@ -7,12 +7,9 @@ namespace App\Domain\Capture\Listeners;
 use App\Domain\Capture\Models\LandingPage;
 use App\Domain\Capture\Models\WhatsAppLink;
 use App\Domain\Capture\Models\WhatsAppLinkHit;
-use App\Domain\Consent\Actions\ConsentTexts;
-use App\Domain\Consent\Actions\RecordConsent;
-use App\Domain\Consent\Models\ContactConsent;
+use App\Domain\Capture\Support\WhatsAppOptIn;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Events\InboundMessageReceived;
-use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
@@ -21,10 +18,8 @@ use App\Domain\Messaging\Inbound\InboundHandler;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
-use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
-use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -41,7 +36,8 @@ use Throwable;
  *   vendedor y el aviso de siempre, si el enlace lo pide (sí por defecto).
  * - Si el enlace lo pide y la persona no tiene consentimiento de marketing por WhatsApp, le pregunta con dos botones
  *   si quiere recibir novedades, con el texto legal vigente (cumplimiento.md §3.1: la persona inició la conversación y
- *   acepta por un botón). Es un mensaje de servicio dentro de la ventana de 24 h que ella acaba de abrir.
+ *   acepta por un botón; `WhatsAppOptIn`, la misma pregunta de «Recíbelo por WhatsApp»). Es un mensaje de servicio
+ *   dentro de la ventana de 24 h que ella acaba de abrir.
  * - El toque «Sí, quiero» registra el consentimiento con su prueba (mensaje, botón, texto y versión) y confirma; «No,
  *   gracias» solo responde. El mensaje prellenado por sí solo nunca es consentimiento.
  *
@@ -50,7 +46,7 @@ use Throwable;
  */
 final class WhatsAppLinkInbound implements ShouldQueue
 {
-    public const OPT_IN = 'igr_optin:';
+    public const OPT_IN = WhatsAppOptIn::PREFIX;
 
     public string $queue = 'default';
 
@@ -62,14 +58,13 @@ final class WhatsAppLinkInbound implements ShouldQueue
         private readonly CurrentWorkspace $current,
         private readonly LeadIntake $leads,
         private readonly MessageDispatcher $dispatcher,
-        private readonly RecordConsent $consents,
-        private readonly ConsentTexts $texts,
-        private readonly DriverRegistry $drivers,
+        private readonly WhatsAppOptIn $optIn,
     ) {}
 
+    /** Cualquier botón `igr_optin:` (de un enlace o de un widget): el agente de IA no les contesta. */
     public static function isOptInButton(mixed $payload): bool
     {
-        return is_string($payload) && str_starts_with($payload, self::OPT_IN);
+        return WhatsAppOptIn::isButton($payload);
     }
 
     public function handle(InboundMessageReceived $event): void
@@ -148,38 +143,16 @@ final class WhatsAppLinkInbound implements ShouldQueue
                 report($e);
             }
         }
-        if ($link->asksConsent() && ! $this->hasWhatsAppConsent($contact->id)) {
+        if ($link->asksConsent() && ! WhatsAppOptIn::settled($contact->id)) {
             $this->ask($workspace, $event, $message, $hit);
         }
     }
 
-    private function hasWhatsAppConsent(string $contactId): bool
-    {
-        $consent = ContactConsent::query()->where('contact_id', $contactId)->where('channel', 'whatsapp')->where('purpose', 'marketing')->first();
-        if ($consent === null) {
-            return false;
-        }
-
-        // Ya aceptó, o se dio de baja hace poco: no se le vuelve a preguntar.
-        return $consent->status === 'granted' || ($consent->revoked_at !== null && $consent->revoked_at->greaterThan(now()->subDays(90)));
-    }
-
     private function ask(Workspace $workspace, InboundMessageReceived $event, Message $inbound, WhatsAppLinkHit $hit): void
     {
-        $this->texts->current($workspace); // crea la v1 del texto si el espacio de trabajo no tenía
-        $label = (string) $this->texts->latest($workspace, 'whatsapp')?->body;
-        $business = BusinessProfile::for($workspace)['name'] ?: $workspace->name;
         // Sin botones (WhatsApp no oficial) las opciones salen numeradas: aceptar es responder «1» o «Sí, quiero».
-        $account = ChannelAccount::query()->find($inbound->channel_account_id);
-        $buttons = $account !== null && $this->drivers->capabilitiesOf($account)->buttons;
-        $body = $buttons
-            ? __('¿Quieres recibir ofertas y novedades de :business por aquí? Al tocar «Sí, quiero» aceptas: «:text»', ['business' => $business, 'text' => $label])
-            : __('¿Quieres recibir ofertas y novedades de :business por aquí? Al responder «1» o «Sí, quiero» aceptas: «:text»', ['business' => $business, 'text' => $label]);
-        $interactive = WhatsAppInteractive::buttons($body, [
-            ['id' => self::OPT_IN.'y:'.$hit->id, 'title' => __('Sí, quiero')],
-            ['id' => self::OPT_IN.'n:'.$hit->id, 'title' => __('No, gracias')],
-        ]);
-        if ($this->reply($workspace, $event, $inbound, ['text' => WhatsAppInteractive::asText($interactive), 'interactive' => $interactive], 'wl-optin:')) {
+        $question = $this->optIn->question($workspace, ChannelAccount::query()->find($inbound->channel_account_id), (string) $hit->id);
+        if ($this->reply($workspace, $event, $inbound, $question, 'wl-optin:')) {
             $hit->forceFill(['consent_asked_at' => now()])->save();
         }
     }
@@ -201,19 +174,8 @@ final class WhatsAppLinkInbound implements ShouldQueue
 
             return;
         }
-        $legal = $this->texts->latest($workspace, 'whatsapp');
-        $at = CarbonImmutable::instance($message->created_at ?? now());
         $link = WhatsAppLink::query()->find($hit->link_id);
-        // Con botones, el toque; sin botones, la respuesta escrita («1», «Sí, quiero»), que queda como tal en la evidencia.
-        $written = (bool) (((array) $message->payload)['option_reply'] ?? false);
-        $this->consents->handle($workspace, $event->contactId, 'whatsapp', 'marketing', 'granted', $written ? 'whatsapp_reply' : 'whatsapp_button', $legal?->version, $at, array_filter([
-            'message_id' => $message->publicId(),
-            'button_payload' => mb_substr($payload, 0, 64),
-            'reply' => $written ? 'numbered_option' : null,
-            'prompt' => 'whatsapp_link',
-            'wa_link' => $link?->publicId(),
-            'legal_text' => $legal?->body,
-        ]), authoritative: true);
+        $at = $this->optIn->grant($workspace, $event->contactId, $message, $payload, ['prompt' => 'whatsapp_link', 'wa_link' => $link?->publicId()]);
         $hit->forceFill(['consent_granted_at' => $at])->save();
         $this->reply($workspace, $event, $message, ['text' => __('¡Listo! Te enviaremos novedades por aquí. Para dejar de recibirlas, responde «baja» cuando quieras.')], 'wl-optin-answer:');
     }

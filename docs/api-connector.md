@@ -518,6 +518,7 @@ Público, en caché de CDN 5 min, y el mismo para todos los visitantes. Trae los
   - `spin_wheel`: `slices` (`[{key, label}]`, **sin probabilidades**) y `lose`.
   - `bar`: `url` (sin campos, el botón lleva ahí). `teaser`: `teaser` (texto de la pestaña).
   - `quiz`: `start` y `contact_optional` (con `true`, los campos llegan con `required: false` y la persona puede ver su resultado sin dejar datos).
+  - **Popup al nivel de Privy** (0.30.0, plugin 0.1.10): `decline` en `popup`, `two_step`, `referral_welcome`, `spin_wheel` y `teaser` (el texto de «No, gracias», que cierra como la X y respeta la frecuencia; vacío = sin el enlace; un widget guardado antes lo recibe con su valor de fábrica) y `claim` en `popup`, `teaser` y `spin_wheel` (`{"number": "573000000000", "label": "Recíbelo por WhatsApp", "text": "Hola, quiero mi cupón"}`: solo si el widget da cupón o premio, el comerciante lo dejó encendido y el espacio de trabajo tiene un WhatsApp conectado, el que recibe los mensajes en el hub; `number` en dígitos). La configuración interna (`whatsapp_claim`) nunca viaja.
 - **`consents` de primer nivel:** los textos vigentes de cada canal con la misma forma que las casillas de los widgets. Los usan los formularios que no son widgets, como «avísame» (M16).
 - **`targeting.trigger` de clic** (`type: click`): `value` es el selector CSS del elemento de la tienda que abre el widget (hasta 200 caracteres) o `null`. Con el plugin **0.1.9** el navegador escucha los clics en ese selector (un solo oyente por carga, sin frecuencia: lo pidió la persona); un enlace que solo abre el widget (`#`, vacío o `javascript:`) no navega y un botón de la tienda sigue haciendo lo suyo. Sin selector ni un elemento con `data-igr-open="wg_…"` en la página (el «Quiz de productos» de fábrica), pinta un botón flotante con `content.teaser` o el título, mientras la frecuencia lo permita. Con un plugin anterior, solo `data-igr-open` abre el widget.
 - **`targeting.referral`:** `true` exige un código de referido en la visita; `false` o `null` es «sin condición». `referral_welcome` siempre lo exige y además que el visitante no sea conocido (`visitor.json`).
@@ -533,15 +534,24 @@ Privado (`Cache-Control: private, no-store`). Responde siempre `{"known": false,
   "fields": { "phone": "300 123 4567", "email": "…", "first_name": "Ana" },
   "consents": { "whatsapp": true, "email": false }, "answers": { "q1": "a" }, "referral_code": "ANA7K2" }
 ```
-- **`200`:** `{"ok": true, "message": "…", "coupon": {"code", "description", "expires_at": "2026-12-01"}?, "referral_coupon": {…}?, "prize": {"key", "label"}?, "products": [tarjetas como /reco]?, "double_opt_in": false, "next_step": 2?}`.
+- **`200`:** `{"ok": true, "message": "…", "coupon": {"code", "description", "expires_at": "2026-12-01", "expires_in": 604800}?, "referral_coupon": {…}?, "prize": {"key", "label"}?, "products": [tarjetas como /reco]?, "double_opt_in": false, "next_step": 2?}`.
   - El hub crea o une el contacto (`CaptureContact`) y registra cada consentimiento marcado con su evidencia (`widget:<id>`).
-  - Crea el cupón único (`coupon.create`, `source_type: widget`) si el widget lo da. El premio de la ruleta lo decide el hub. `expires_at` es la fecha (sin hora) en la zona de la tienda.
+  - Crea el cupón único (`coupon.create`, `source_type: widget`) si el widget lo da. El premio de la ruleta lo decide el hub. `expires_at` es la fecha (sin hora) en la zona de la tienda y `expires_in` (0.30.0) los segundos que le quedan (`null` sin vencimiento): con 48 horas o menos el popup muestra una cuenta regresiva.
   - Guarda las respuestas del quiz como atributos y responde con los productos del resultado.
   - Con `referral_code`, da el regalo del amigo (M14). Si el widget ya da su propio cupón, el del amigo llega aparte en `referral_coupon`.
   - Con doble opt-in, `message` ya pide confirmar el correo. En dos pasos, el primero responde `next_step: 2` y el segundo no repite el cupón.
 - **`422`:** `{"ok": false, "message": "…", "errors": {"phone": ["…"]}}`.
 - **`409`:** `{"ok": false, "error": "already_claimed|already_played", "message": "…"}`: ese contacto ya recibió el cupón (o ya giró la ruleta).
 - **`404`:** `{"ok": false, "error": "unknown_widget", "message": "…"}`.
+
+#### `POST /p/{public_key}/widgets/{widget_id}/whatsapp` (0.30.0, «Recíbelo por WhatsApp»)
+```json
+{ "code": "WACDEF34", "anonymous_id": "…", "variant": "a", "page_url": "https://…", "referral_code": "ANA7K2" }
+```
+El navegador avisa del toque al botón `content.claim` sin esperar la respuesta (`keepalive`) y abre `wa.me/{number}?text={text} (ref: {code})`. `code` es `W` + 7 caracteres de `ACDEFGHJKMNPQRTUVWXY34679` (los del widget de WhatsApp; nunca coincide con los de 7 de los QR). Límite de 30 por minuto por IP con hash y 10 por navegador.
+- **`202`:** `{"ok": true}`: queda el toque (`widget_wa_claims`, `pending`). El mismo código del mismo widget otra vez no cambia nada.
+- **`409`:** `{"ok": false, "error": "code_taken"}` (el código ya es de otro widget); **`422`:** `{"ok": false, "error": "invalid_code|invalid_body"}`; **`404`:** `{"ok": false, "error": "unknown_widget|unknown_site"}` (widget pausado, de otro sitio o sin el botón).
+- Nada de esto da el cupón: lo entrega el hub en el chat cuando la persona escribe al WhatsApp del negocio con ese código (`WidgetClaimInbound`, modulos.md M12): el mismo cupón, premio y registro del formulario, uno por persona; un mensaje de servicio dentro de la ventana que abrió la persona, con la pregunta de novedades y el texto legal vigente si no tiene consentimiento (botones o, en un WhatsApp sin botones, opciones numeradas). El consentimiento solo con «Sí, quiero» (cumplimiento.md §3.1).
 
 #### `GET /p/{public_key}/reco?kind=&product_id=&category_id=&cart=88,91&aid=&limit=4`
 Recomendaciones (M16): `{"kind": "…", "products": [{"id", "name", "price", "regular_price", "sale_price", "currency", "image", "url", "rating_avg", "rating_count"}], "fallback": false}`. `fallback: true` cuando no hubo señal y se respondió con los más vendidos. Solo productos publicados y con stock. Los tipos que no dependen de la persona (`bought_together`, `best_sellers_category`, `trending`) van en caché pública 60 s; `para_ti`, `recently_viewed` y `complete_cart` con `aid`, en caché privada 60 s. El plugin manda `cart` solo con `complete_cart` en el carrito. Un `kind` desconocido responde `422`.

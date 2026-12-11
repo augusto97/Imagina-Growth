@@ -146,6 +146,13 @@ final class DeleteContactData
             // Captación sin tienda: envíos de las páginas de captura (con lo que escribió, cifrado) y chats del QR.
             $counts['landing_submissions'] = $ws('landing_submissions')->whereIn('contact_id', $ids)->delete();
             $counts['whatsapp_link_hits'] = $ws('whatsapp_link_hits')->whereIn('contact_id', $ids)->delete();
+            // «Recíbelo por WhatsApp» (0.30.0): sus toques, también los que aún no escribió (por su navegador).
+            $counts['widget_wa_claims'] = $ws('widget_wa_claims')->where(function ($q) use ($ids, $anonymous): void {
+                $q->whereIn('contact_id', $ids);
+                if ($anonymous !== []) {
+                    $q->orWhereIn('anonymous_id', $anonymous);
+                }
+            })->delete();
             // Leads de anuncios (Meta y Google): lo que respondió en el formulario.
             $counts['lead_ad_leads'] = $ws('lead_ad_leads')->whereIn('contact_id', $ids)->delete();
             $ws('tracked_links')->whereIn('contact_id', $ids)->delete();
