@@ -1,4 +1,5 @@
 import type { CostMeta } from '@/features/analytics/cost';
+import type { ReplySalesResult, SalesSum } from '@/features/campaigns/money';
 /* Formas de la API de flujos (hub/app/Domain/Flows/Http, modulos.md M09). */
 
 export type FlowStatus = 'draft' | 'active' | 'paused' | 'archived';
@@ -60,6 +61,9 @@ export interface FlowMonthResult {
     /** Cuántos lograron la meta este mes (compraron, agendaron, avanzaron…), sin el grupo de control. */
     conversions: number;
     messages: number;
+    /** Quiénes respondieron en su chat este mes y lo que se vendió después ahí (M6). */
+    replied?: number;
+    chat_sales?: SalesSum;
     /** Comparación con el grupo de control de los últimos 90 días. */
     control: {
         treatment_n: number;
@@ -78,6 +82,9 @@ export interface FlowListMeta {
     currency: string;
     control_days: number;
     min_group: number;
+    /** El total del mes: el dinero del módulo de automatizaciones (el de Resultados) y las respuestas (M6). */
+    totals?: SalesSum & ReplySalesResult;
+    window_days?: number;
 }
 
 export interface FlowSummary {
@@ -134,6 +141,11 @@ export interface TemplateOption {
     category: string;
     library_key: string | null;
     status: string;
+    /** Lo que el paso muestra del mensaje (M3): el asunto del correo, el texto con sus variables Liquid y el estado de Meta. */
+    subject?: string | null;
+    preview?: string | null;
+    wa_status?: string | null;
+    wa_rejected_reason?: string | null;
 }
 
 export interface FlowOptions {
@@ -259,6 +271,10 @@ export interface FlowAnalytics {
         goal_revenue: string;
         attributed_orders: number;
         attributed_revenue: string;
+        /** Quiénes respondieron en su chat en el periodo y lo que se vendió después ahí (M6). */
+        replied?: number;
+        chat_sales?: SalesSum;
+        window_days?: number;
         /** Costo estimado de los mensajes del flujo en el periodo y su retorno (F11). */
         cost: number | null;
         cost_usd: number;

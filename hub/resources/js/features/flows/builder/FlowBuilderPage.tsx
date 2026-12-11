@@ -18,7 +18,7 @@ import {
 import { Archive, ArrowLeft, BarChart3, Ellipsis, FlaskConical, Keyboard, Maximize2, Minimize2, Pause, Play, Route, Save, Send, Settings2, Wand2, X } from 'lucide-react';
 import { type CSSProperties, type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -31,7 +31,9 @@ import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useEffectiveTheme } from '@/stores/ui';
-import { useFlow, useFlowAnalytics, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useUpdateFlow } from '../api';
+import { useQueryClient } from '@tanstack/react-query';
+import { useCreateTemplate } from '@/features/templates/api';
+import { flowKeys, useFlow, useFlowAnalytics, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useUpdateFlow } from '../api';
 import { metaOf } from '../catalog';
 import { StatusBadge } from '../FlowsPage';
 import { branchOf, edgeId, type FlowCanvasNode, freeBranch, fromCanvas, handleOf, nextNodeId, pruneEdges, toCanvas } from '../graph';
@@ -44,6 +46,7 @@ import { FlowNode } from './FlowNode';
 import { emptyHistory, type History, record, redo, undo } from './history';
 import { IssuesMenu } from './IssuesMenu';
 import { hasOverlap, layoutGraph, NODE_HEIGHT, NODE_WIDTH, readableViewport } from './layout';
+import { backPath, editorPath, newTemplateInput, type StepChannel, withTemplate } from './messagePreview';
 import { MobileFlowView } from './MobileFlowView';
 import { NodePanel } from './NodePanel';
 import { Palette, ShortcutLabel, STEP_MIME } from './Palette';
@@ -138,7 +141,15 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
     const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initial.edges);
     const [settings, setSettings] = useState<FlowSettings>(() => settingsOf(flow));
     // Panel lateral: 'trigger' = ajustes del flujo, el ID de un paso o cerrado. Un flujo nuevo abre los ajustes.
-    const [panel, setPanel] = useState<string | null>(() => (flow.trigger.type === null ? 'trigger' : null));
+    // Al volver del editor de plantillas (`?paso=`), el paso queda abierto (M3).
+    const [params, setParams] = useSearchParams();
+    const returnTo = params.get('paso');
+    const [panel, setPanel] = useState<string | null>(() => {
+        if (returnTo !== null && initial.nodes.some((n) => n.id === returnTo)) {
+            return returnTo;
+        }
+        return flow.trigger.type === null ? 'trigger' : null;
+    });
     const [dirty, setDirty] = useState(false);
     const [issues, setIssues] = useState<Record<string, string[]>>(flow.issues);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -265,7 +276,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
     }, []);
 
     const save = useCallback(
-        (onSaved?: () => void) => {
+        (onSaved?: () => void, withNodes?: FlowCanvasNode[]) => {
             if (readOnly) {
                 return;
             }
@@ -279,7 +290,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                     reentry_policy: settings.reentry_policy,
                     exclusions: settings.exclusions,
                     holdout_pct: settings.holdout_pct,
-                    graph: fromCanvas(nodes, edges),
+                    graph: fromCanvas(withNodes ?? nodes, edges),
                 },
                 {
                     onSuccess: (next) => {
@@ -343,6 +354,50 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         window.addEventListener('beforeunload', onUnload);
         return () => window.removeEventListener('beforeunload', onUnload);
     }, [dirty]);
+
+    // El `?paso=` de la vuelta ya abrió el panel: se quita de la URL.
+    useEffect(() => {
+        if (returnTo === null) {
+            return;
+        }
+        setParams(
+            (p) => {
+                p.delete('paso');
+                return p;
+            },
+            { replace: true },
+        );
+    }, [returnTo, setParams]);
+
+    // «Editar mensaje» y «Crear mensaje» del paso: se guarda el flujo y se abre el editor, que vuelve a este paso.
+    const navigate = useNavigate();
+    const qc = useQueryClient();
+    const createTemplate = useCreateTemplate(workspace.id);
+    const openTemplate = (nodeId: string, templateId: string, withNodes?: FlowCanvasNode[]) => {
+        const go = () => void navigate(editorPath(workspace.id, templateId, backPath(workspace.id, flow.id, nodeId)));
+        if (readOnly || (!dirty && withNodes === undefined)) {
+            go();
+            return;
+        }
+        save(go, withNodes);
+    };
+    const createStepTemplate = (nodeId: string, channel: StepChannel, kind: string) => {
+        const node = nodes.find((n) => n.id === nodeId);
+        if (!node || readOnly) {
+            return;
+        }
+        const name = t('flows.stepMessage.newName', { flow: settings.name.trim() || flow.name, step: t(`flows.channels.${channel}`) });
+        createTemplate.mutate(newTemplateInput(channel, name, kind), {
+            onSuccess: (tpl) => {
+                void qc.invalidateQueries({ queryKey: flowKeys.options(workspace.id) });
+                checkpoint(`config:${nodeId}`);
+                const next = nodes.map((n) => (n.id === nodeId ? { ...n, data: { node: { ...n.data.node, config: withTemplate(n.data.node.config, tpl.id) } } } : n));
+                setNodes(next);
+                openTemplate(nodeId, tpl.id, next);
+            },
+            onError: (e) => handleError(e, t('flows.stepMessage.createFailed')),
+        });
+    };
 
     // --- Cambios del lienzo ---
 
@@ -963,6 +1018,9 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                                     webhookSecret={flow.webhook_secret}
                                     onChange={(config) => updateConfig(selectedNode.id, config)}
                                     onDelete={() => deleteNode(selectedNode.id)}
+                                    onEditTemplate={(templateId) => openTemplate(selectedNode.id, templateId)}
+                                    onCreateTemplate={canManage ? (channel, kind) => createStepTemplate(selectedNode.id, channel, kind) : undefined}
+                                    creatingTemplate={createTemplate.isPending || update.isPending}
                                 />
                             )}
                         </div>

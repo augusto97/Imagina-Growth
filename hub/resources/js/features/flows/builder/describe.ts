@@ -3,6 +3,7 @@ import { describe as describeSegment } from '@/features/segments/humanize';
 import type { Group } from '@/features/segments/types';
 import { branchLabel, eventLabel, summarize } from '../catalog';
 import type { FlowOptions, Goal, GraphNode, Trigger } from '../types';
+import { messageExcerpt, stepTemplate } from './messagePreview';
 
 /*
  * Lo que el lienzo y la lista del celular dicen de cada paso, en palabras del dueño:
@@ -16,6 +17,8 @@ export interface NodeDescription {
     details: string[];
     /** Le falta algo para funcionar (plantilla, condición, URL…): el resumen lo dice. */
     incomplete: boolean;
+    /** Pasos de envío: el comienzo del mensaje con las variables en palabras (M3); null si aún no tiene texto. */
+    message?: string | null;
 }
 
 export interface DescribeContext {
@@ -70,7 +73,9 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
         case 'send_sms': {
             const missing = !c.template_id && !c.template_key;
             const kind = str(c.kind) || 'marketing';
-            return base(summarize(t, node, ctx.options), missing, missing ? [] : [t(`flows.canvas.details.kind.${kind}`, { defaultValue: t(`flows.kinds.${kind}`) })]);
+            const template = stepTemplate(node, ctx.options?.templates);
+            const message = template ? messageExcerpt(t, template.channel === 'email' ? (template.subject ?? template.preview) : template.preview) : null;
+            return { ...base(summarize(t, node, ctx.options), missing, missing ? [] : [t(`flows.canvas.details.kind.${kind}`, { defaultValue: t(`flows.kinds.${kind}`) })]), message };
         }
         case 'wait':
             if (c.mode === 'until_date') {

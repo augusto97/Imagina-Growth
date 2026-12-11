@@ -107,6 +107,11 @@ function Items({ items, props }: { items: OutlineItem[]; props: ListProps }) {
                                     {t('flows.canvas.stepNumber', { number: step.number })} · {info.title}
                                 </p>
                                 <p className={cn('igr:text-[14px] igr:font-medium igr:leading-snug', info.incomplete && 'igr:text-warning')}>{info.summary}</p>
+                                {info.message ? (
+                                    <p className="igr:mt-1 igr:line-clamp-3 igr:rounded-md igr:bg-muted/60 igr:px-2 igr:py-1 igr:text-[12.5px] igr:leading-snug igr:text-foreground/80" data-step-message="">
+                                        {info.message}
+                                    </p>
+                                ) : null}
                                 {info.details.length > 0 ? <p className="igr:mt-0.5 igr:text-[12px] igr:text-muted-foreground">{info.details.join(' · ')}</p> : null}
                                 {problems.map((p) => (
                                     <p key={p} className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1.5 igr:text-[12px] igr:text-destructive">

@@ -26,6 +26,7 @@ import { triggerText } from './catalog';
 import { LibraryGallery } from './LibraryGallery';
 import type { FlowListMeta, FlowStatus, FlowSummary } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
+import { repliesLine } from '@/features/campaigns/money';
 
 const STATUS_ICON = { active: CirclePlay, paused: CirclePause, draft: FileEdit, archived: FileEdit } as const;
 const STATUS_VARIANT = { active: 'success', paused: 'warning', draft: 'secondary', archived: 'outline' } as const;
@@ -147,7 +148,11 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
     }
     const meta = flows.data.meta;
     const sum = (pick: (f: FlowSummary) => number) => list.reduce((acc, f) => acc + pick(f), 0);
-    const revenue = sum((f) => Number(f.month?.revenue ?? 0));
+    // El total del mes es el del módulo de MoneyGenerated (el de Resultados, también con las archivadas, M6).
+    const totals = meta?.totals;
+    const revenue = totals ? Number(totals.revenue) : sum((f) => Number(f.month?.revenue ?? 0));
+    const orders = totals ? totals.orders : sum((f) => f.month?.orders ?? 0);
+    const replies = totals ? repliesLine(t, 'flows.money', store ? totals : { ...totals, chat_sales: { revenue: '0', orders: 0 } }, workspace.locale) : null;
     const active = list.filter((f) => f.status === 'active').length;
 
     return (
@@ -165,7 +170,7 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
                         label={t('flows.list.summary.revenue')}
                         value={formatMoney(revenue, meta?.currency ?? workspace.currency, workspace.locale)}
                         help={t('flows.list.summary.revenueHelp')}
-                        hint={t('flows.list.summary.revenueHint', { count: sum((f) => f.month?.orders ?? 0) })}
+                        hint={t('flows.list.summary.revenueHint', { count: orders })}
                     />
                 ) : null}
                 <StatCard
@@ -177,8 +182,8 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
                 <StatCard
                     label={t('flows.list.summary.messages')}
                     value={formatNumber(sum((f) => f.month?.messages ?? 0), workspace.locale)}
-                    help={t('flows.list.summary.messagesHelp')}
-                    hint={t('flows.list.summary.thisMonth')}
+                    help={`${t('flows.list.summary.messagesHelp')} ${t('flows.money.repliedHelp', { days: meta?.window_days ?? 5 })}`}
+                    hint={replies ?? t('flows.list.summary.thisMonth')}
                 />
             </StatGrid>
             <Card className="igr:overflow-hidden">
@@ -212,6 +217,10 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
     const sentence = f.description ?? triggerText(t, f.trigger, options.data);
     const revenue = Number(month?.revenue ?? 0);
     const word = goalWord(f.goal?.event);
+    // «respondieron 84 → 12 ventas en el chat» este mes (M6); sin tienda, solo las respuestas.
+    const replies = month
+        ? repliesLine(t, 'flows.money', { replied: month.replied ?? 0, chat_sales: store ? (month.chat_sales ?? { revenue: '0', orders: 0 }) : { revenue: '0', orders: 0 } }, workspace.locale)
+        : null;
 
     return (
         <li
@@ -262,6 +271,7 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
             </div>
             <div className="igr:pl-12 igr:text-support igr:lg:pl-0">
                 <ControlText flow={f} meta={meta} />
+                {replies !== null ? <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{replies}</p> : null}
             </div>
             <ChevronRight className="igr:hidden igr:size-4 igr:text-muted-foreground igr:lg:block" aria-hidden />
         </li>

@@ -1,7 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { Audience, AudienceReach, CalendarResponse, CampaignChannel, CampaignDetail, CampaignOptions, CampaignReport, CampaignSummary, ReviewResponse, SendMode, SendWindow } from './types';
+import type { Audience, AudienceReach, CalendarResponse, CampaignChannel, CampaignDetail, CampaignList, CampaignOptions, CampaignReport, ReviewResponse, SendMode, SendWindow } from './types';
 
 export const campaignKeys = {
     all: (ws: string) => ['ws', ws, 'campaigns'] as const,
@@ -15,7 +15,8 @@ const base = (ws: string) => `${wsPath(ws)}/campaigns`;
 const one = (ws: string, id: string) => `${base(ws)}/${encodeURIComponent(id)}`;
 
 export function campaignsQuery(ws: string) {
-    return queryOptions({ queryKey: campaignKeys.all(ws), queryFn: async ({ signal }) => (await api.get<{ data: CampaignSummary[] }>(base(ws), signal)).data });
+    // La lista y el total del mes (M6).
+    return queryOptions({ queryKey: campaignKeys.all(ws), queryFn: ({ signal }) => api.get<CampaignList>(base(ws), signal) });
 }
 
 export function useCampaigns(ws: string) {

@@ -24,6 +24,7 @@ use App\Domain\Flows\Queries\FlowAnalytics;
 use App\Domain\Flows\Queries\FlowListResults;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
+use App\Domain\Flows\Support\TemplatePreview;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
@@ -76,7 +77,8 @@ final class FlowController
                 'strategy' => $f->template_key !== null ? LibraryCatalog::strategy((string) $f->template_key) : null,
             ])->values(),
             'archived_count' => $archived,
-            'meta' => ['month' => $month['month'], 'currency' => (string) ($ws->currency ?: 'COP'), 'control_days' => FlowListResults::CONTROL_DAYS, 'min_group' => FlowListResults::MIN_GROUP],
+            'meta' => ['month' => $month['month'], 'currency' => (string) ($ws->currency ?: 'COP'), 'control_days' => FlowListResults::CONTROL_DAYS, 'min_group' => FlowListResults::MIN_GROUP,
+                'totals' => $month['totals'], 'window_days' => $month['window_days']],
         ]);
     }
 
@@ -355,9 +357,8 @@ final class FlowController
         return response()->json([
             'nodes' => $nodes,
             'events' => $events,
-            'templates' => DB::table('templates')->where('workspace_id', $workspaceId)->where('status', '!=', 'archived')->orderBy('name')
-                ->get(['id', 'name', 'channel', 'category', 'library_key', 'status'])
-                ->map(fn ($t) => ['id' => TemplateRef::encode((string) $t->id), 'name' => $t->name, 'channel' => $t->channel, 'category' => $t->category, 'library_key' => $t->library_key, 'status' => $t->status])->values(),
+            // Con lo que el paso muestra del mensaje (M3): el texto, el asunto y el estado de Meta.
+            'templates' => TemplatePreview::options($workspaceId),
             'segments' => Segment::query()->where('kind', Segment::KIND_DYNAMIC)->orderByDesc('is_system')->orderBy('name')->get(['id', 'name', 'is_system'])
                 ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'is_system' => $s->is_system])->values(),
             'flows' => Flow::query()->where('status', '!=', Flow::ARCHIVED)->orderBy('name')->get(['id', 'name'])->map(fn (Flow $f) => ['id' => $f->publicId(), 'name' => $f->name])->values(),

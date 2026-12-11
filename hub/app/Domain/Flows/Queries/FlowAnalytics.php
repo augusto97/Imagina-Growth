@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Queries;
 
+use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Messaging\Queries\MessageCosts;
+use App\Domain\Messaging\Queries\ReplySales;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -14,8 +16,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * Analítica de un flujo (modulos.md M09, «Analítica por nodo»): cuántos entran
  * y salen, conversiones (meta alcanzada), ingresos (de la meta y atribuidos por
- * clic en un mensaje del flujo) e incremento frente al grupo de control con su
- * intervalo de confianza del 95%. Sin las pruebas.
+ * clic en un mensaje del flujo, con la regla de MoneyGenerated desde la 0.28.0:
+ * por la fecha de pago y cada pedido una sola vez, como Resultados), quiénes
+ * respondieron en su chat y lo que se vendió después ahí (ReplySales, M6) e
+ * incremento frente al grupo de control con su intervalo de confianza del 95%.
+ * Sin las pruebas.
  *
  * Costo (F11, estimado): lo que cobra el proveedor por los mensajes del flujo creados en el periodo, en la moneda del
  * espacio de trabajo (MessageCosts), con el retorno (ingresos atribuidos ÷ costo) y el costo por venta. Lo de más de 24
@@ -23,7 +28,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class FlowAnalytics
 {
-    public function __construct(private readonly MessageCosts $costs) {}
+    public function __construct(private readonly MessageCosts $costs, private readonly MoneyGenerated $money, private readonly ReplySales $replies) {}
 
     /** @return array<string, mixed> */
     public function handle(Flow $flow, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null): array
@@ -41,12 +46,14 @@ final class FlowAnalytics
         $treatment = $this->group($groups->get('treatment'));
         $holdout = $this->group($groups->get('holdout'));
 
-        $attributed = DB::table('orders')->where('workspace_id', $flow->workspace_id)->where('attributed_flow_id', $flow->id)->where('is_paid', true)
-            ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
-            ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
-            ->selectRaw('COUNT(*) AS orders, COALESCE(SUM(total_ws), 0) AS revenue')->first();
+        // Ventas con la regla de MoneyGenerated (la de Resultados, cada pedido una sola vez) y quiénes respondieron en su
+        // chat con lo que se vendió después ahí (ReplySales), los dos en el periodo (M6).
+        $workspace = Workspace::query()->findOrFail($flow->workspace_id);
+        $sold = $this->money->forSources($workspace, 'flows', [(string) $flow->id], $from, $to)[(string) $flow->id] ?? ['revenue' => '0.00', 'orders' => 0];
+        $replies = $this->replies->handle($workspace, 'flow', [(string) $flow->id], $from, $to);
+        $replied = $replies['sources'][(string) $flow->id] ?? ['replied' => 0, 'chat_sales' => ['revenue' => '0.00', 'orders' => 0]];
 
-        $currency = (string) (Workspace::query()->whereKey($flow->workspace_id)->value('currency') ?: 'USD');
+        $currency = (string) ($workspace->currency ?: 'USD');
         $cost = MessageCosts::merge(
             $this->costs->sum(DB::table('messages as m')->where('m.workspace_id', $flow->workspace_id)->where('m.flow_id', $flow->id)->where('m.direction', 'out')
                 ->when($from !== null, fn ($q) => $q->where('m.created_at', '>=', $from))
@@ -55,7 +62,7 @@ final class FlowAnalytics
                 ->when($from, fn ($q, CarbonImmutable $f) => $q->where('m.date', '>=', $f->utc()->toDateString()))
                 ->when($to, fn ($q, CarbonImmutable $t) => $q->where('m.date', '<', $t->utc()->toDateString())), $currency, null, true),
         );
-        $returns = MessageCosts::returns($cost[''] ?? null, (float) ($attributed->revenue ?? 0), (int) ($attributed->orders ?? 0));
+        $returns = MessageCosts::returns($cost[''] ?? null, (float) $sold['revenue'], $sold['orders']);
 
         return [
             'summary' => [
@@ -64,8 +71,11 @@ final class FlowAnalytics
                 'converted' => $treatment['converted'],
                 'conversion_rate' => $treatment['rate'],
                 'goal_revenue' => $treatment['revenue'],
-                'attributed_orders' => (int) ($attributed->orders ?? 0),
-                'attributed_revenue' => number_format((float) ($attributed->revenue ?? 0), 2, '.', ''),
+                'attributed_orders' => $sold['orders'],
+                'attributed_revenue' => $sold['revenue'],
+                'replied' => $replied['replied'],
+                'chat_sales' => $replied['chat_sales'],
+                'window_days' => $replies['window_days'],
                 'cost' => $returns['cost'],
                 'cost_usd' => $returns['cost_usd'],
                 'roi' => $returns['roi'],

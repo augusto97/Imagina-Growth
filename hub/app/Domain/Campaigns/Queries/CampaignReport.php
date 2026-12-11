@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Campaigns\Queries;
 
 use App\Analytics\Ch;
+use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Models\CampaignRecipient;
 use App\Domain\Messaging\Queries\MessageCosts;
+use App\Domain\Messaging\Queries\ReplySales;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +22,9 @@ use Throwable;
  * - Aperturas: solo las reales (`message.opened` con `is_mpp = false` en
  *   ClickHouse); sin ClickHouse, la columna `opened_at`.
  * - Ingresos: pedidos pagados con `attributed_campaign_id` (los atribuye
- *   AttributeOrder por clic en el mensaje).
+ *   AttributeOrder por clic en el mensaje), con la regla de MoneyGenerated (`forSources`, 0.28.0): sin cancelados ni
+ *   reembolsados y cada pedido una sola vez, así coincide con Resultados.
+ * - Respuestas (0.28.0, M6): quiénes respondieron en su chat y lo que se vendió después ahí (ReplySales).
  * - Incremento: conversión (pedido pagado en los N días de la ventana de
  *   atribución desde el inicio) de los destinatarios frente al grupo de control,
  *   con intervalo de confianza del 95% (aproximación normal). Es por intención de
@@ -31,7 +35,7 @@ use Throwable;
  */
 final class CampaignReport
 {
-    public function __construct(private readonly MessageCosts $costs) {}
+    public function __construct(private readonly MessageCosts $costs, private readonly MoneyGenerated $money, private readonly ReplySales $replies) {}
 
     /** @return array<string, mixed> */
     public function handle(Workspace $workspace, Campaign $campaign): array
@@ -68,14 +72,16 @@ final class CampaignReport
             ->first();
         $count = fn (string $k) => (int) ($messages->{$k} ?? 0) + (int) ($archived->{$k} ?? 0);
         $events = $this->events($workspace, $campaign);
-        $orders = DB::table('orders')->where('workspace_id', $workspace->id)->where('attributed_campaign_id', $campaign->id)->where('is_paid', true)
-            ->selectRaw('COUNT(*) AS n, COALESCE(SUM(total_ws), 0) AS revenue')->first();
+        // Las ventas con la regla de MoneyGenerated (la de Resultados): cada pedido una sola vez (M6).
+        $sold = $this->money->forSources($workspace, 'campaigns', [(string) $campaign->id])[(string) $campaign->id] ?? ['revenue' => '0.00', 'orders' => 0];
+        $replies = $this->replies->handle($workspace, 'campaign', [(string) $campaign->id]);
+        $replied = $replies['sources'][(string) $campaign->id] ?? ['replied' => 0, 'chat_sales' => ['revenue' => '0.00', 'orders' => 0]];
         $currency = $workspace->currency ?: 'USD';
         $cost = MessageCosts::merge(
             $this->costs->sum(DB::table('messages as m')->where('m.workspace_id', $workspace->id)->where('m.campaign_id', $campaign->id)->where('m.direction', 'out'), $currency),
             $this->costs->sum(DB::table('message_archive_daily as m')->where('m.workspace_id', $workspace->id)->where('m.campaign_id', $campaign->id)->where('m.direction', 'out'), $currency, null, true),
         );
-        $revenue = round((float) ($orders->revenue ?? 0), 2);
+        $revenue = round((float) $sold['revenue'], 2);
 
         $sent = $count('sent');
         $clicked = $count('clicked');
@@ -96,8 +102,10 @@ final class CampaignReport
                 'failed' => $count('failed'),
                 'click_rate' => $sent > 0 ? round($clicked / $sent, 4) : null,
             ],
-            'revenue' => ['orders' => (int) ($orders->n ?? 0), 'total' => $revenue],
-            'cost' => MessageCosts::returns($cost[''] ?? null, $revenue, (int) ($orders->n ?? 0)) + ['meta' => $this->costs->meta($currency)],
+            'revenue' => ['orders' => $sold['orders'], 'total' => $revenue],
+            // Quiénes respondieron en su chat y lo que se vendió después ahí (ReplySales, M6).
+            'replies' => ['replied' => $replied['replied'], 'chat_sales' => $replied['chat_sales'], 'window_days' => $replies['window_days']],
+            'cost' => MessageCosts::returns($cost[''] ?? null, $revenue, $sold['orders']) + ['meta' => $this->costs->meta($currency)],
             'variants' => VariantScores::for($campaign),
             'winner_variant' => $campaign->winner_variant,
             'uplift' => $this->uplift($workspace, $campaign),

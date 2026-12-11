@@ -67,6 +67,11 @@ export const FlowNode = memo(function FlowNode({ id, data, selected }: NodeProps
                     <p className={cn('igr:mt-0.5 igr:line-clamp-2 igr:text-[13px] igr:font-medium igr:leading-snug', info.incomplete ? 'igr:text-warning' : 'igr:text-foreground')}>
                         {info.summary}
                     </p>
+                    {info.message ? (
+                        <p className="igr:mt-1 igr:line-clamp-2 igr:rounded-md igr:bg-muted/60 igr:px-2 igr:py-1 igr:text-[11.5px] igr:leading-snug igr:text-foreground/80" data-step-message="">
+                            {info.message}
+                        </p>
+                    ) : null}
                     {info.details.length > 0 ? <p className="igr:mt-0.5 igr:line-clamp-1 igr:text-[11.5px] igr:text-muted-foreground">{info.details.join(' · ')}</p> : null}
                 </div>
             </div>

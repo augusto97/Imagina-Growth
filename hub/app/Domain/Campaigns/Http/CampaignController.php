@@ -10,6 +10,7 @@ use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Audience\AudienceReach;
 use App\Domain\Campaigns\Jobs\SendCampaignBatch;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Queries\CampaignListResults;
 use App\Domain\Campaigns\Queries\CampaignReport;
 use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Campaigns\Support\SendWindowExplainer;
@@ -37,7 +38,7 @@ final class CampaignController
     public function __construct(private readonly CurrentWorkspace $current) {}
 
     /** GET campaigns?status= */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, CampaignListResults $results): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
         $status = $request->query('status');
@@ -51,11 +52,19 @@ final class CampaignController
             ->groupBy('campaign_id')
             ->selectRaw("campaign_id, SUM(CASE WHEN is_holdout = 0 THEN 1 ELSE 0 END) AS recipients, SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent")
             ->get()->keyBy('campaign_id');
+        // Dinero, respuestas y ventas en el chat de cada una y el total del mes (M6), en lote.
+        $ws = $this->current->get();
+        $money = $results->handle($ws, array_values(array_map(strval(...), $campaigns->whereNotNull('started_at')->pluck('id')->all())),
+            array_values(array_map(strval(...), Campaign::query()->whereNotNull('started_at')->pluck('id')->all())));
 
-        return response()->json(['data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c) + [
-            'recipients' => isset($counts[$c->id]) ? (int) $counts[$c->id]->recipients : null,
-            'sent' => isset($counts[$c->id]) ? (int) $counts[$c->id]->sent : null,
-        ])->values()]);
+        return response()->json([
+            'data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c) + [
+                'recipients' => isset($counts[$c->id]) ? (int) $counts[$c->id]->recipients : null,
+                'sent' => isset($counts[$c->id]) ? (int) $counts[$c->id]->sent : null,
+                'money' => $money['campaigns'][(string) $c->id] ?? null,
+            ])->values(),
+            'meta' => ['currency' => (string) ($ws->currency ?: 'COP'), 'month' => $money['month'], 'window_days' => $money['window_days']],
+        ]);
     }
 
     /** POST campaigns {name, channel} */

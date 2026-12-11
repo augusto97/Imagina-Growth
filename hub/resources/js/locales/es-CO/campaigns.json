@@ -1,5 +1,23 @@
 {
     "campaigns": {
+        "money": {
+            "sold": "Vendieron este mes",
+            "soldHelp": "Las ventas pagadas de este mes que llegaron por el enlace de una campaña, cada una contada una sola vez: el mismo número de Resultados.",
+            "soldHint_one": "{{n}} venta",
+            "soldHint_other": "{{n}} ventas",
+            "repliedTitle": "Te respondieron este mes",
+            "repliedHelp": "Personas que te escribieron en su chat después de recibir una campaña, dentro de los {{days}} días de la ventana de atribución, y las ventas que se cerraron después en ese chat (con la IA o con tu equipo).",
+            "noReplies": "Nadie ha respondido este mes",
+            "replied_one": "respondió {{n}}",
+            "replied_other": "respondieron {{n}}",
+            "chatSales_one": "{{n}} venta en el chat",
+            "chatSales_other": "{{n}} ventas en el chat",
+            "column": "Resultado",
+            "revenue": "Vendió {{amount}}",
+            "nothingYet": "Sin ventas aún",
+            "chatAmount": "{{amount}} vendidos en el chat",
+            "reportReplies": "Te respondieron"
+        },
         "title": "Campañas",
         "description": "Envíos puntuales a un grupo de clientes: eliges a quién, qué les dices y cuándo; ves el costo antes de aprobar y, después, lo que vendió.",
         "new": "Nueva campaña",
