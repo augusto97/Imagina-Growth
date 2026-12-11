@@ -47,7 +47,7 @@ it('escribe el resumen con IA solo con las reseñas reales, sin datos personales
     $ai = FakeAiGateway::install()->replyJson(sellSummaryJson());
 
     $out = app(RefreshProductReviewSummaries::class)->handle($this->ws);
-    expect($out)->toBe(['written' => 1, 'removed' => 0, 'skipped' => null])
+    expect($out)->toBe(['written' => 1, 'removed' => 0, 'skipped' => null, 'pending' => 0])
         ->and($ai->requests)->toHaveCount(1);
     $request = $ai->requests[0]['request'];
     $sent = (string) $request->messages[0]['content'];
@@ -65,7 +65,7 @@ it('escribe el resumen con IA solo con las reseñas reales, sin datos personales
         ->and($this->getJson("/p/{$this->key}/reviews?product_id=91")->json('ai_summary'))->toBeNull();
 
     // Sin cambios en las reseñas no vuelve a llamar a la IA.
-    expect(app(RefreshProductReviewSummaries::class)->handle($this->ws))->toBe(['written' => 0, 'removed' => 0, 'skipped' => null])
+    expect(app(RefreshProductReviewSummaries::class)->handle($this->ws))->toBe(['written' => 0, 'removed' => 0, 'skipped' => null, 'pending' => 0])
         ->and($ai->requests)->toHaveCount(1);
 });
 
@@ -79,6 +79,26 @@ it('no publica un resumen con cifras inventadas ni uno de plantilla', function (
         ->and($this->getJson("/p/{$this->key}/reviews?product_id=88")->json('ai_summary'))->toBeNull();
 });
 
+it('por vuelta escribe hasta el límite o el tiempo y dice cuántos quedan para la siguiente', function () {
+    ($this->threeReviews)();
+    foreach (['Rinde bien.', 'Buen color.', 'Seca rápido.'] as $body) {
+        ($this->mkReview)(['rating' => 5, 'body' => $body, 'external_product_id' => '91']);
+    }
+    $ai = FakeAiGateway::install()->replyJson(sellSummaryJson())->replyJson(sellSummaryJson());
+
+    // Sin tiempo no pide nada y los dos quedan para después.
+    expect(app(RefreshProductReviewSummaries::class)->handle($this->ws, RefreshProductReviewSummaries::MAX_PER_RUN, 0))
+        ->toBe(['written' => 0, 'removed' => 0, 'skipped' => null, 'pending' => 2])
+        ->and($ai->requests)->toHaveCount(0);
+    // Con el límite en 1 escribe uno y queda el otro; la siguiente vuelta lo termina.
+    expect(app(RefreshProductReviewSummaries::class)->handle($this->ws, 1))->toMatchArray(['written' => 1, 'pending' => 1])
+        ->and(app(RefreshProductReviewSummaries::class)->handle($this->ws))->toMatchArray(['written' => 1, 'pending' => 0])
+        ->and($this->reviewsInWs(fn () => ProductReviewSummary::query()->count()))->toBe(2);
+    // El trabajo de la cola cabe en el retry_after de su conexión y avanza por partes.
+    expect((new RefreshProductReviewSummariesJob($this->ws->id))->timeout)->toBeLessThan((int) config('queue.connections.redis.retry_after'))
+        ->and(RefreshProductReviewSummariesJob::BUDGET_SECONDS)->toBeLessThan((new RefreshProductReviewSummariesJob($this->ws->id))->timeout);
+});
+
 it('borra el resumen cuando el producto ya no llega al mínimo y no escribe con el interruptor apagado o sin IA', function () {
     ($this->threeReviews)();
     $ai = FakeAiGateway::install()->replyJson(sellSummaryJson())->replyJson(sellSummaryJson());
@@ -88,7 +108,7 @@ it('borra el resumen cuando el producto ya no llega al mínimo y no escribe con 
     ReviewSettings::save($this->ws, array_replace_recursive(ReviewSettings::defaults(), ['storefront' => ['ai_summary' => false]]));
     PublicReviewCache::bump($this->site->id);
     ($this->mkReview)(['rating' => 4, 'body' => 'Muy buena pintura.']);
-    expect(app(RefreshProductReviewSummaries::class)->handle($this->ws))->toBe(['written' => 0, 'removed' => 0, 'skipped' => 'off'])
+    expect(app(RefreshProductReviewSummaries::class)->handle($this->ws))->toBe(['written' => 0, 'removed' => 0, 'skipped' => 'off', 'pending' => 0])
         ->and($ai->requests)->toHaveCount(1)
         ->and($this->getJson("/p/{$this->key}/reviews?product_id=88")->json('ai_summary'))->toBeNull();
 

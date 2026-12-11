@@ -33,7 +33,7 @@ final class ReviewSummariesCommand extends Command
                 $workspace = Workspace::query()->find((string) $id);
                 if ($workspace !== null) {
                     $out = $refresh->handle($workspace);
-                    $this->line($workspace->publicId().': '.$out['written'].' escritos, '.$out['removed'].' borrados'.($out['skipped'] !== null ? ' ('.$out['skipped'].')' : ''));
+                    $this->line($workspace->publicId().': '.$out['written'].' escritos, '.$out['removed'].' borrados'.($out['pending'] > 0 ? ', '.$out['pending'].' para la próxima vuelta' : '').($out['skipped'] !== null ? ' ('.$out['skipped'].')' : ''));
                 }
             } else {
                 RefreshProductReviewSummariesJob::dispatch((string) $id);

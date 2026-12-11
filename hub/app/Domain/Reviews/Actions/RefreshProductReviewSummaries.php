@@ -23,6 +23,8 @@ use Illuminate\Support\Facades\DB;
  * `MAX_PER_RUN` por vuelta. Borra los de productos que ya no llegan al mínimo. Con «Resumen con IA en la ficha»
  * apagado no escribe nada (lo guardado se queda, pero no se muestra); sin IA disponible (`AiAvailability`) solo borra.
  * Lo corre `igr:reviews:summaries` cada semana y al guardar los ajustes. La ficha lo lee sin llamar a la IA.
+ * Con `$budgetSeconds` deja de pedir resúmenes nuevos al pasar ese tiempo (el trabajo de la cola cabe en su
+ * `timeout`); `pending` dice cuántos productos quedaron sin intentar en esta vuelta.
  */
 final class RefreshProductReviewSummaries
 {
@@ -36,10 +38,12 @@ final class RefreshProductReviewSummaries
         private readonly CurrentWorkspace $current,
     ) {}
 
-    /** @return array{written: int, removed: int, skipped: string|null} */
-    public function handle(Workspace $workspace, int $limit = self::MAX_PER_RUN): array
+    /** @return array{written: int, removed: int, skipped: string|null, pending: int} */
+    public function handle(Workspace $workspace, int $limit = self::MAX_PER_RUN, ?int $budgetSeconds = null): array
     {
-        return $this->current->run($workspace, function () use ($workspace, $limit): array {
+        $deadline = $budgetSeconds !== null ? microtime(true) + $budgetSeconds : null;
+
+        return $this->current->run($workspace, function () use ($workspace, $limit, $deadline): array {
             $published = fn (): Builder => Review::query()->where('status', 'published')->whereNotNull('external_product_id');
             $rows = $published()
                 ->groupBy('site_id', 'external_product_id')
@@ -72,6 +76,7 @@ final class RefreshProductReviewSummaries
 
             $skipped = null;
             $written = 0;
+            $pending = 0;
             if (! ReviewSettings::for($workspace)['storefront']['ai_summary']) {
                 $skipped = 'off';
             } elseif ($this->availability->reason($workspace->id) !== null) {
@@ -79,7 +84,12 @@ final class RefreshProductReviewSummaries
             } else {
                 $todo = array_filter($qualifying, fn (array $q, string $key) => ($existing->get($key)?->fingerprint) !== $q['fingerprint'], ARRAY_FILTER_USE_BOTH);
                 uasort($todo, fn (array $a, array $b) => $b['total'] <=> $a['total']);
-                foreach (array_slice($todo, 0, max(0, $limit), true) as $key => $q) {
+                $pending = count($todo);
+                foreach (array_slice($todo, 0, max(0, $limit), true) as $q) {
+                    if ($deadline !== null && microtime(true) >= $deadline) {
+                        break;
+                    }
+                    $pending--;
                     $done = $this->write($workspace, $q);
                     if ($done) {
                         $written++;
@@ -94,7 +104,7 @@ final class RefreshProductReviewSummaries
                 PublicReviewCache::bump((string) $siteId);
             }
 
-            return ['written' => $written, 'removed' => $removed, 'skipped' => $skipped];
+            return ['written' => $written, 'removed' => $removed, 'skipped' => $skipped, 'pending' => $skipped === null ? $pending : 0];
         });
     }
 
