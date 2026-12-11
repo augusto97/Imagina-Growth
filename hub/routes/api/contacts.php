@@ -20,6 +20,8 @@ Route::get('contacts/imports/{import}', [ImportController::class, 'show']);
 // Acciones masivas de la lista de personas: exportar y agregar a un grupo fijo (antes de contacts/{contact}).
 Route::get('contacts/export', [ContactBulkController::class, 'export'])->middleware('throttle:20,1');
 Route::post('contacts/group', [ContactBulkController::class, 'group'])->middleware('throttle:30,1');
+// «Guardar como grupo» (0.33.0, K13): los filtros de Personas como un grupo que se mantiene solo.
+Route::post('contacts/save-as-group', [ContactBulkController::class, 'saveAsGroup'])->middleware('throttle:30,1');
 // Tipos de contacto de «¿Quién es?» (0.11.0): los de fábrica y los propios del negocio.
 Route::get('contacts/relationship-types', [RelationshipTypeController::class, 'index']);
 Route::post('contacts/relationship-types', [RelationshipTypeController::class, 'store'])->middleware('throttle:30,1');

@@ -144,6 +144,15 @@
   espacio de trabajo). API: `POST contacts` (`ManualContactController`, `AddContactManually`); prueba de aislamiento en
   `tests/Tenancy/ManualContactTenancyTest.php`.
 
+- **Filtros de los chats y «Guardar como grupo» (0.33.0, K13):** la lista de Personas filtra también por **«¿Quién
+  es?»** (`relationship`, también los tipos propios), por un **campo propio** (`field` + `field_value`: texto que
+  contiene, número, sí o no, opción o fecha exacta; sin valor, «tiene el dato») y por **«Escribió en los últimos N
+  días»** (`wrote_days`, 1 a 365, por cualquier canal). Cada fila trae **«Último mensaje»** (lo último que escribió, la
+  hora y el canal, en una sola consulta con `LastInbound`; el texto solo a quien usa la bandeja). **«Guardar como
+  grupo»** (`POST contacts/save-as-group {name, …filtros}`) convierte los filtros en un grupo dinámico con las mismas
+  condiciones del constructor (M04): la búsqueda por nombre, correo o teléfono no se guarda (responde
+  `search_ignored`), y sin ningún otro filtro responde 422. Pueden quienes ven todos los contactos y hacen marketing.
+
 **Estado (rediseño v2, Clientes → Personas):** la lista (`ContactList`) filtra también por grupo de clientes (`segment`), por la temperatura del lead abierto (`temperature`) y por cómo se le puede escribir (`reach`, 0.26.1: los chips «Con WhatsApp» —un teléfono o una identidad de WhatsApp, `wa_id` o `wa_bsuid`— y «Con correo»; quién aceptó promociones por un canal es el filtro aparte «Aceptó promociones por», `consent`), trae los canales con consentimiento de marketing de cada fila y, con `services=1`, su lead abierto (etapa en palabras, temperatura, valor) y su próxima cita. Acciones masivas con los mismos filtros: `GET contacts/export` (CSV, `exportContacts`, auditoría `contacts.exported`) y `POST contacts/group` (agrega a un grupo fijo existente o crea uno; `manageMarketing`, auditoría `segment.members_added`), para las elegidas (hasta 500) o para todas las que cumplen los filtros (hasta 50.000). El perfil suma su conversación más reciente de la bandeja (el botón «Escribir»), el grupo `servicios` en la línea de tiempo y, en negocios de servicios, `GET services/contacts/{id}` con sus leads, citas y cotizaciones.
 
 ---

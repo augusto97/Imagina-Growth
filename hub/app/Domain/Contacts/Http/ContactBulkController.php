@@ -6,7 +6,9 @@ namespace App\Domain\Contacts\Http;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Queries\ContactList;
+use App\Domain\Contacts\Queries\ContactListSegment;
 use App\Domain\Segments\Actions\CreateStaticSegment;
+use App\Domain\Segments\Actions\SaveSegment;
 use App\Domain\Segments\Http\SegmentPresenter;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -102,6 +104,30 @@ final class ContactBulkController
         }
 
         return response()->json(['segment' => SegmentPresenter::make($segment->refresh()), 'added' => $added, 'selected' => count($ids)]);
+    }
+
+    /**
+     * POST contacts/save-as-group {name, filtros de la lista} (0.33.0, K13): los filtros pasan a ser las condiciones de un
+     * grupo que se mantiene solo (`ContactListSegment::definition`), con el mismo `SaveSegment` del constructor (el primer
+     * cálculo no dispara automatizaciones). La búsqueda por texto no se guarda (`search_ignored`).
+     */
+    public function saveAsGroup(Request $request, SaveSegment $save): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        Gate::authorize('ws.viewAllContacts');
+        $data = $request->validate(ContactList::rules() + ['name' => ['required', 'string', 'min:2', 'max:160']]);
+        $definition = ContactListSegment::definition($data);
+        if ($definition === null) {
+            throw ValidationException::withMessages(['filters' => __('Elige al menos un filtro: la búsqueda por nombre, correo o teléfono no se guarda en un grupo.')]);
+        }
+        /** @var User $user */
+        $user = $request->user();
+        $segment = $save->handle(null, ['name' => (string) $data['name'], 'definition' => $definition], $user);
+
+        return response()->json([
+            'segment' => SegmentPresenter::make($segment->refresh()),
+            'search_ignored' => is_string($data['q'] ?? null) && trim($data['q']) !== '',
+        ], 201);
     }
 
     /**
