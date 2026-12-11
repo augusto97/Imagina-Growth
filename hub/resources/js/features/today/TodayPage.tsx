@@ -14,13 +14,14 @@ import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/format';
+import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useTeam } from '@/features/leads/api';
 import { temperatureTone } from '@/features/leads/logic';
+import { LastMessage } from './LastMessage';
 import { useDoneToday, useSendToday, useSnoozeToday, useSuggestion, useToday } from './api';
-import { AUTO_SUGGEST, GROUP_PAGE, canSend, chatLink, groupByKind, hoursSince, kindLabelKey, lastMessageLine, telLink, timeOf, totalItems } from './logic';
+import { AUTO_SUGGEST, GROUP_PAGE, canSend, chatLink, groupByKind, hoursSince, kindLabelKey, telLink, timeOf, totalItems } from './logic';
 import { TODAY_KINDS, type TodayItem, type TodayKind } from './types';
 
 const KIND: Record<TodayKind, { icon: typeof Flame; tone: IconTone }> = {
@@ -193,7 +194,7 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                         <p className="igr:mt-1.5 igr:text-body">
                             <Reason item={item} staleDays={staleDays} />
                         </p>
-                        <LastMessage item={item} />
+                        <LastMessage message={item.last_message} />
                     </div>
 
                     {item.lead ? (
@@ -305,24 +306,6 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                 </div>
             </div>
         </Card>
-    );
-}
-
-/** Lo último que escribió el cliente (K3), recortado por el hub: se responde sabiendo de qué se habla. */
-function LastMessage({ item }: { item: TodayItem }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const line = lastMessageLine(item.last_message);
-    if (!line || !item.last_message) return null;
-    return (
-        <div className="igr:mt-2 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2">
-            <p className="igr:text-caption igr:text-muted-foreground">{t('today.chat.wrote', { when: formatRelative(item.last_message.at, workspace.locale) })}</p>
-            {'text' in line ? (
-                <blockquote className="igr:mt-0.5 igr:line-clamp-3 igr:text-support igr:break-words">«{line.text}»</blockquote>
-            ) : (
-                <p className="igr:mt-0.5 igr:text-support igr:italic">{t(`today.chat.media.${line.media}`)}</p>
-            )}
-        </div>
     );
 }
 

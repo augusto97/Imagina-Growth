@@ -268,6 +268,7 @@
             "loyalty": "Fidelizar y reputación"
         },
         "today": "Hoy",
+        "todayStore": "Hoy en tu tienda",
         "connections": "Conexiones",
         "agent": "Agente con IA",
         "copilot": "Copiloto con IA",
@@ -319,7 +320,8 @@
             "watches": "avisos stock precio en tu web",
             "banners": "banners personalizados en tu web",
             "referrals": "referidos afiliados influencers en tu web",
-            "reviews": "reseñas nps google reputación en tu web"
+            "reviews": "reseñas nps google reputación en tu web",
+            "todayStore": "hoy tienda volver a comprar recompra vip riesgo clientes escribir"
         },
         "connectionsAccounts": "WhatsApp y anuncios",
         "capturePages": "Páginas de captura",

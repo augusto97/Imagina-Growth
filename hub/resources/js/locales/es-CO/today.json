@@ -102,6 +102,25 @@
             "open": "Abrir chat",
             "call": "Llamar",
             "callTo": "Llamar a {{name}}"
+        },
+        "store": {
+            "title": "Hoy en tu tienda",
+            "description": "Clientes a los que conviene escribirles hoy: a quienes les tocaba volver a comprar y tus mejores clientes que se están yendo. Revisa el mensaje y envíalo de a uno.",
+            "lists": "Listas de hoy",
+            "forbiddenTitle": "Necesitas ver todos los contactos y usar la bandeja",
+            "forbidden": "Pídele al dueño del negocio que te dé ese permiso para escribirles a tus clientes desde aquí.",
+            "next_purchase": {
+                "label": "Les tocaba volver a comprar",
+                "help": "Por cómo compran, esperábamos que volvieran en los últimos 60 días y todavía no lo hacen. Un mensaje a tiempo, con algo que les sirva, suele traerlos de vuelta.",
+                "emptyTitle": "Nadie atrasado por ahora",
+                "emptyHelp": "Cuando a alguien le toque volver a comprar y no lo haga, aparece aquí. La fecha esperada se calcula cada noche con sus compras."
+            },
+            "vip_risk": {
+                "label": "VIP que se están yendo",
+                "help": "Clientes de los que más te compran que llevan más tiempo del normal sin volver. Vale la pena un mensaje personal, no una campaña.",
+                "emptyTitle": "Tus mejores clientes siguen volviendo",
+                "emptyHelp": "Cuando alguien que compra mucho empiece a alejarse, aparece aquí."
+            }
         }
     }
 }

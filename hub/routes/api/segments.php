@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Segments\Http\OneByOneController;
 use App\Domain\Segments\Http\SegmentController;
 use App\Domain\Segments\Http\SegmentOptionsController;
 use Illuminate\Support\Facades\Route;
@@ -24,3 +25,8 @@ Route::get('segments/{segment}/members', [SegmentController::class, 'members']);
 Route::get('segments/{segment}/export', [SegmentController::class, 'export']);
 Route::post('segments/{segment}/recompute', [SegmentController::class, 'recompute']);
 Route::post('segments/{segment}/snapshot', [SegmentController::class, 'snapshot']);
+
+// «Escribirles uno por uno» desde un grupo (0.27.0, K4): la lista por páginas, el mensaje sugerido y enviar de a uno.
+Route::get('one-by-one', [OneByOneController::class, 'index']);
+Route::post('one-by-one/suggest', [OneByOneController::class, 'suggest'])->middleware('throttle:60,1');
+Route::post('one-by-one/send', [OneByOneController::class, 'send'])->middleware('throttle:60,1');

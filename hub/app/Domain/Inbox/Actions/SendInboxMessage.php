@@ -326,7 +326,14 @@ final class SendInboxMessage
             default => MessageKind::Utility,
         };
 
-        return [$kind, $template->id, ['bandeja' => $vars], null];
+        // «Escribirles uno por uno» (0.27.0, K4): la plantilla de reactivación lee `reactivacion.*` y la de seguimientos
+        // `seguimiento.*`; las mismas variables van también allí si quien llama lo pide.
+        $context = ['bandeja' => $vars];
+        foreach (array_intersect(['reactivacion', 'seguimiento'], (array) ($input['also'] ?? [])) as $root) {
+            $context[$root] = $vars;
+        }
+
+        return [$kind, $template->id, $context, null];
     }
 
     /**

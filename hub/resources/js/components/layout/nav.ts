@@ -210,6 +210,15 @@ export const SECTIONS: NavSection[] = [
                 shortcut: 'y',
             },
             {
+                // «Hoy» de la tienda (0.27.0, K4): a quién le tocaba volver a comprar y los VIP que se están yendo.
+                key: 'todayStore',
+                to: 'hoy/tienda',
+                icon: ListChecks,
+                tone: 'amber',
+                ability: 'viewAllContacts',
+                audience: 'store',
+            },
+            {
                 key: 'leads',
                 to: 'leads',
                 icon: Target,
