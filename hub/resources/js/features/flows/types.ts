@@ -134,6 +134,11 @@ export interface TemplateOption {
     category: string;
     library_key: string | null;
     status: string;
+    /** Lo que el paso muestra del mensaje (M3): el asunto del correo, el texto con sus variables Liquid y el estado de Meta. */
+    subject?: string | null;
+    preview?: string | null;
+    wa_status?: string | null;
+    wa_rejected_reason?: string | null;
 }
 
 export interface FlowOptions {

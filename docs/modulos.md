@@ -387,6 +387,8 @@
 
 **Analítica por nodo:** cuántos entran y salen, conversiones, ingresos e incremento frente al grupo de control. Arriba, el costo estimado de los mensajes del flujo en el periodo con su retorno y costo por venta (lote 4).
 
+**El mensaje en cada paso (0.28.0, revisión de módulos M3):** cada paso de envío muestra lo que va a recibir la persona, sin abrir la plantilla. En el lienzo y en la vista del celular, dos líneas del mensaje con las variables en palabras («Hola [nombre], en [tu negocio]…»); en el correo, el asunto. En el panel del paso, la burbuja de WhatsApp o SMS (las variables como fichas legibles) o la miniatura del correo (asunto y primeras líneas) y, en un WhatsApp oficial, el estado en Meta (aprobada, en revisión, rechazada con su motivo, pausada, sin enviar). Ahí mismo, «Editar mensaje» abre la plantilla (`plantillas/:id?volver=<el flujo con ?paso=>`) y «Crear mensaje» crea una del canal del paso (categoría según el paso, el nombre del flujo y el canal), la deja en el paso, guarda el flujo y abre el editor con la misma vuelta: al volver, el paso sigue abierto con la plantilla nueva. En solo lectura (archivado, sin permiso o el celular) se ve pero no se edita.
+
 ### Biblioteca de flujos listos (en español, para activar en 1 clic)
 
 | # | Flujo | Disparador | Secuencia sugerida |

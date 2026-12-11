@@ -16,6 +16,8 @@ import { AddConditionMenu, GroupEditor } from '@/features/segments/builder/Group
 import type { Group } from '@/features/segments/types';
 import { metaOf } from '../catalog';
 import { AiReactivateConfig } from './nodes/AiReactivateConfig';
+import { StepMessage } from './StepMessage';
+import { stepChannel, type StepChannel, stepTemplate } from './messagePreview';
 import type { Filter, FlowOptions, GraphNode } from '../types';
 
 type Config = Record<string, unknown>;
@@ -28,6 +30,10 @@ interface Props {
     webhookSecret: string | null;
     onChange: (config: Config) => void;
     onDelete: () => void;
+    /** «Editar mensaje» y «Crear mensaje» del paso de envío (M3): el constructor guarda y abre el editor de plantillas. */
+    onEditTemplate?: (templateId: string) => void;
+    onCreateTemplate?: (channel: StepChannel, kind: string) => void;
+    creatingTemplate?: boolean;
 }
 
 const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : fallback);
@@ -108,7 +114,7 @@ export function FilterRows({ value, onChange, disabled }: { value: Filter[]; onC
     );
 }
 
-export function NodePanel({ node, options, issues, readOnly, webhookSecret, onChange, onDelete }: Props) {
+export function NodePanel({ node, options, issues, readOnly, webhookSecret, onChange, onDelete, onEditTemplate, onCreateTemplate, creatingTemplate = false }: Props) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const c = node.config;
@@ -261,12 +267,21 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
             case 'send_whatsapp':
             case 'send_email':
             case 'send_sms': {
-                const channel = node.type === 'send_whatsapp' ? 'whatsapp' : node.type === 'send_email' ? 'email' : 'sms';
+                const channel = stepChannel(node.type) ?? 'sms';
                 const templates = options.templates.filter((tpl) => tpl.channel === channel);
-                const selected = templates.find((tpl) => tpl.id === c.template_id) ?? templates.find((tpl) => tpl.library_key !== null && tpl.library_key === c.template_key);
+                const selected = stepTemplate(node, options.templates);
                 const kind = str(c.kind, 'marketing');
                 body = (
                     <>
+                        <StepMessage
+                            channel={channel}
+                            template={selected}
+                            official={channel === 'whatsapp' && (options.whatsapp?.official ?? false)}
+                            readOnly={readOnly || !onCreateTemplate}
+                            creating={creatingTemplate}
+                            onEdit={onEditTemplate}
+                            onCreate={() => onCreateTemplate?.(channel, kind)}
+                        />
                         <Field
                             label={t('flows.config.template')}
                             htmlFor={id('template')}
