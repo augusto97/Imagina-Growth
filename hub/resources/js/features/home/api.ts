@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
+import { formatNumber, tightCurrency } from '@/lib/format';
 import type {
     AgentSales,
     AgentNeeds,
@@ -88,8 +89,8 @@ export function conversationsMode(conversations: Pick<HomeConversations, 'availa
 }
 
 /** «Mientras no estabas» se muestra solo si pasó algo desde la visita anterior. */
-export function awayHasNews(away: HomeAway | null): away is HomeAway {
-    return away !== null && away.attended + away.new_chats + away.sales.orders + away.waiting > 0;
+export function awayHasNews(away: HomeAway | null, withWaiting = true): away is HomeAway {
+    return away !== null && away.attended + away.new_chats + away.sales.orders + (withWaiting ? away.waiting : 0) > 0;
 }
 
 /** Las partes de «Tu agente necesita» con algo pendiente, cada una con su parte de «Por revisar». */
@@ -263,4 +264,33 @@ export function moneyPartRows(parts: MoneyParts | undefined): MoneyPartRow[] {
                       .map((k) => ({ key: k, metric: CHAT_PART_METRIC[k], revenue: parts.chats[k].revenue, orders: parts.chats[k].orders }))
                 : [],
     }));
+}
+
+/**
+ * La franja del Inicio en el celular (0.29.0, R5): lo vendido por los chats en el mes, cuántos esperan a una persona
+ * (`WaitingChats`, la misma cuenta del bloque de conversaciones) y el chat que «Atender» abre: el que más espera
+ * (`waiting.top[0]`, el mismo de «Atender el siguiente» de la bandeja). Sin ventas, nada de «$0»; sin permiso de la
+ * bandeja, sin «Atender».
+ */
+export function mobileStrip(conv: Pick<HomeConversations, 'sales' | 'waiting'>, canOpen: boolean): { sold: string | null; waiting: number; next: WaitingChat | null } {
+    return {
+        sold: Number(conv.sales.total) > 0 ? conv.sales.total : null,
+        waiting: conv.waiting.count,
+        next: canOpen && conv.waiting.count > 0 ? (conv.waiting.top[0] ?? null) : null,
+    };
+}
+
+/** Una cifra de dinero corta para el celular: «$2,19 M», «$850 k». */
+export function compactMoney(value: string | number, currency: string, locale: string): string {
+    const amount = Number(value);
+    try {
+        return tightCurrency(new Intl.NumberFormat(locale, { style: 'currency', currency, notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number.isFinite(amount) ? amount : 0));
+    } catch {
+        return `${currency} ${formatNumber(amount, locale)}`;
+    }
+}
+
+/** «Para hoy» sin lo que ya dice el bloque de conversaciones: los chats que esperan van con «Atender» arriba (R5). */
+export function visibleToday(items: TodayItem[], conversationsLive: boolean): TodayItem[] {
+    return conversationsLive ? items.filter((item) => item.kind !== 'reply_conversations') : items;
 }

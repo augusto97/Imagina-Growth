@@ -112,7 +112,8 @@ function Waiting({ conversations, base, canOpen }: { conversations: HomeConversa
     }
     return (
         <div>
-            <p className="igr:mb-2 igr:flex igr:items-baseline igr:gap-2 igr:text-support igr:text-foreground">
+            {/* En el celular la franja de arriba ya dice cuántos esperan (R5): aquí quedan los nombres con «Atender». */}
+            <p className="igr:mb-2 igr:flex igr:items-baseline igr:gap-2 igr:text-support igr:text-foreground igr:max-lg:hidden">
                 <Figure metric="waiting" period="month" label={t('home.detail.open.waiting')} className="igr:text-section igr:font-semibold">
                     {formatNumber(waiting.count, workspace.locale)}
                 </Figure>
@@ -169,11 +170,57 @@ function Stat({ icon: Icon, tone, children, label }: { icon: typeof Bot; tone: '
     );
 }
 
-export function ConversationsHero({ home, base }: { home: Home & { conversations: HomeConversations }; base: string }) {
+/**
+ * Lo de hoy: lo que atendió y resolvió la IA y, en servicios, los contactos y las citas del día. Solo las cifras que no
+ * son cero; si todas lo son, una frase (nada de ceros sueltos, R5).
+ */
+function Today({ conversations: conv, base }: { conversations: HomeConversations; base: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const conv = home.conversations;
     const num = (n: number) => formatNumber(n, workspace.locale);
+    const stats = [
+        conv.today.attended > 0 ? (
+            <Stat key="attended" icon={Bot} tone="violet" label={t('home.conv.attendedToday', { count: conv.today.attended })}>
+                <Figure metric="attended" period="today" label={t('home.detail.open.attended_today')}>
+                    {num(conv.today.attended)}
+                </Figure>
+            </Stat>
+        ) : null,
+        conv.today.resolved_alone > 0 ? (
+            <Stat key="resolved" icon={CheckCheck} tone="emerald" label={t('home.conv.resolvedToday', { count: conv.today.resolved_alone })}>
+                <Figure metric="resolved_alone" period="today" label={t('home.detail.open.resolved_today')}>
+                    {num(conv.today.resolved_alone)}
+                </Figure>
+            </Stat>
+        ) : null,
+        conv.services && conv.services.leads_today > 0 ? (
+            <Stat key="leads" icon={UserPlus} tone="sky" label={t('home.conv.leadsToday', { count: conv.services.leads_today })}>
+                <Link to={`${base}/leads`} className="igr:tabular-nums igr:hover:underline">
+                    {num(conv.services.leads_today)}
+                </Link>
+            </Stat>
+        ) : null,
+        conv.services && conv.services.appointments_today > 0 ? (
+            <Stat key="appointments" icon={CalendarCheck} tone="rose" label={t('home.conv.appointmentsToday', { count: conv.services.appointments_today })}>
+                <Link to={`${base}/agenda`} className="igr:tabular-nums igr:hover:underline">
+                    {num(conv.services.appointments_today)}
+                </Link>
+            </Stat>
+        ) : null,
+    ].filter((x) => x !== null);
+    if (stats.length === 0) {
+        return (
+            <p className="igr:self-start igr:rounded-xl igr:bg-muted/50 igr:px-3.5 igr:py-3 igr:text-support igr:text-muted-foreground">
+                {t(conv.services ? 'home.conv.quietTodayServices' : 'home.conv.quietToday')}
+            </p>
+        );
+    }
+    return <div className={cn('igr:grid igr:content-start igr:gap-3', stats.length > 2 ? 'igr:grid-cols-2' : 'igr:grid-cols-2 igr:xl:grid-cols-1')}>{stats}</div>;
+}
+
+export function ConversationsHero({ home, base }: { home: Home & { conversations: HomeConversations }; base: string }) {
+    const { t } = useTranslation();
+    const conv = home.conversations;
     return (
         <Card className="igr:overflow-hidden igr:p-0">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:border-b igr:bg-muted/30 igr:px-5 igr:py-3.5">
@@ -198,32 +245,7 @@ export function ConversationsHero({ home, base }: { home: Home & { conversations
             </div>
             <div className="igr:grid igr:gap-5 igr:p-5 igr:xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
                 <Waiting conversations={conv} base={base} canOpen={home.can.open_chats} />
-                <div className={cn('igr:grid igr:content-start igr:gap-3', conv.services ? 'igr:grid-cols-2' : 'igr:grid-cols-2 igr:xl:grid-cols-1')}>
-                    <Stat icon={Bot} tone="violet" label={t('home.conv.attendedToday', { count: conv.today.attended })}>
-                        <Figure metric="attended" period="today" label={t('home.detail.open.attended_today')}>
-                            {num(conv.today.attended)}
-                        </Figure>
-                    </Stat>
-                    <Stat icon={CheckCheck} tone="emerald" label={t('home.conv.resolvedToday', { count: conv.today.resolved_alone })}>
-                        <Figure metric="resolved_alone" period="today" label={t('home.detail.open.resolved_today')}>
-                            {num(conv.today.resolved_alone)}
-                        </Figure>
-                    </Stat>
-                    {conv.services ? (
-                        <>
-                            <Stat icon={UserPlus} tone="sky" label={t('home.conv.leadsToday', { count: conv.services.leads_today })}>
-                                <Link to={`${base}/leads`} className="igr:tabular-nums igr:hover:underline">
-                                    {num(conv.services.leads_today)}
-                                </Link>
-                            </Stat>
-                            <Stat icon={CalendarCheck} tone="rose" label={t('home.conv.appointmentsToday', { count: conv.services.appointments_today })}>
-                                <Link to={`${base}/agenda`} className="igr:tabular-nums igr:hover:underline">
-                                    {num(conv.services.appointments_today)}
-                                </Link>
-                            </Stat>
-                        </>
-                    ) : null}
-                </div>
+                <Today conversations={conv} base={base} />
             </div>
         </Card>
     );

@@ -8,7 +8,7 @@ import type { Workspace } from '@/api/types';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { agentNeedRows, awayHasNews, conversationsMode, firstWeekOpen, funnelSteps, salesSplit, savedTime } from './api';
+import { agentNeedRows, awayHasNews, compactMoney, conversationsMode, firstWeekOpen, funnelSteps, mobileStrip, salesSplit, savedTime, visibleToday } from './api';
 import { HomePage } from './HomePage';
 import type { Home, HomeConversations } from './types';
 
@@ -234,6 +234,53 @@ describe('lógica del Inicio de conversaciones', () => {
             team: 99,
             leads: 0,
         });
+    });
+});
+
+describe('el Inicio en el celular (0.29.0, R5)', () => {
+    it('la franja dice lo vendido por los chats, cuántos esperan y abre el que más espera', () => {
+        const conv = conversations();
+        expect(mobileStrip(conv, true)).toEqual({ sold: '1500000.00', waiting: 4, next: conv.waiting.top[0] });
+        // Sin permiso de la bandeja no hay «Atender»; sin ventas, nada de «$0».
+        expect(mobileStrip(conv, false).next).toBeNull();
+        const quiet = conversations({ waiting: { count: 0, oldest_since: null, top: [] }, sales: { ...conv.sales, total: '0.00', orders: 0 } });
+        expect(mobileStrip(quiet, true)).toEqual({ sold: null, waiting: 0, next: null });
+        expect(compactMoney('2190000.00', 'COP', 'es-CO')).toBe('$2,19\u00a0M');
+        expect(compactMoney(850000, 'COP', 'es-CO')).toMatch(/^\$850/);
+    });
+
+    it('los que esperan se dicen una vez: «Para hoy» y «Mientras no estabas» no los repiten', () => {
+        const reply = { kind: 'reply_conversations', key: 'reply', group: 'conversations', title: 'Responde 4 chats', why: '', action: 'Responder', to: 'bandeja', priority: 85, strategy: null } as const;
+        expect(visibleToday([reply], true)).toEqual([]);
+        expect(visibleToday([reply], false)).toEqual([reply]);
+        const away = { from: 'x', attended: 0, resolved_alone: 0, sales: { total: '0', orders: 0 }, waiting: 2, new_chats: 0 };
+        expect(awayHasNews(away, false)).toBe(false);
+        expect(awayHasNews(away)).toBe(true);
+    });
+
+    it('arriba va la franja en lugar del saludo, con «Atender» al chat que más espera', async () => {
+        server(home());
+        render(wrap(<HomePage />));
+
+        const strip = await screen.findByRole('region', { name: /, Ana$/ });
+        expect(strip).toHaveTextContent(/\$1,5\s?M.*vendidos por chats este mes · 4 esperan/);
+        expect(within(strip).getByRole('link', { name: 'Atender el chat de Laura Pérez, el que más espera' })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_1');
+        // El saludo y sus dos botones quedan para el escritorio.
+        const header = screen.getAllByRole('heading', { level: 1 }).find((h) => !strip.contains(h));
+        expect(header?.closest('header')).toHaveClass('igr:max-lg:hidden');
+        // «Mientras no estabas» ya no dice cuántos esperan: lo dice el bloque de conversaciones.
+        const away = screen.getByRole('heading', { name: /^Mientras no estabas/ }).closest('section');
+        expect(away).not.toHaveTextContent('espera a una persona');
+        // El conteo del bloque de conversaciones queda en el escritorio; en el celular lo dice la franja.
+        expect(screen.getByText('chats esperan a una persona').closest('p')).toHaveClass('igr:max-lg:hidden');
+    });
+
+    it('sin nada hoy, una frase en lugar de ceros sueltos', async () => {
+        server(home({ conversations: conversations({ today: { attended: 0, resolved_alone: 0, replies: 0 } }) }));
+        render(wrap(<HomePage />));
+
+        expect(await screen.findByText(/Hoy la IA todavía no atendió chats/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Ver los chats que atendió la IA hoy/ })).toBeNull();
     });
 });
 

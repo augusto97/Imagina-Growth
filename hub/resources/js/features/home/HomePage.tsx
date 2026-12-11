@@ -12,7 +12,7 @@ import { useAssistant } from '@/features/assistant/model';
 import { useConnectionAlerts } from '@/features/connections/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { AgentNeedsCard, AwayCard, FirstWeekCard, HomeAlerts } from './AgentCards';
-import { awayHasNews, conversationsMode, firstWeekOpen, useHome } from './api';
+import { awayHasNews, conversationsMode, firstWeekOpen, useHome, visibleToday } from './api';
 import { BusinessKpis } from './BusinessKpis';
 import { ConversationSales } from './ConversationSales';
 import { ConnectWhatsAppHero, ConversationsHero } from './ConversationsHero';
@@ -22,6 +22,7 @@ import { ForToday } from './ForToday';
 import { greetingKey, hourIn, monthName } from './greeting';
 import { HealthNotices } from './HealthNotices';
 import { HomeStrategies } from './HomeStrategies';
+import { MobileStrip } from './MobileStrip';
 import { MoneyHero } from './MoneyHero';
 import { SetupCard } from './SetupCard';
 import type { DetailMetric, DetailPeriod, Home, HomeConversations } from './types';
@@ -35,7 +36,9 @@ import type { DetailMetric, DetailPeriod, Home, HomeConversations } from './type
  * Desde la 0.15.0 «Enfoque» (docs/diseno/enfoque-v3.md §4) va primero lo que frena ventas, «Mientras no estabas» y tus
  * conversaciones (o conectar WhatsApp); después «Tu agente necesita», «Tu dinero del mes» (0.29.0, R2: el dinero
  * generado en sus partes, con los chats primero), «Tus chats este mes», «Para hoy» y tus estrategias. Cada cifra abre
- * sus chats o sus ventas en una hoja lateral.
+ * sus chats o sus ventas en una hoja lateral. En el celular (0.29.0, R5), con las conversaciones en marcha, la primera
+ * pantalla es una franja (`MobileStrip`: lo vendido por los chats, cuántos esperan y «Atender») en lugar del saludo, y
+ * los que esperan se dicen una sola vez: ni «Para hoy» ni «Mientras no estabas» los repiten.
  */
 
 /** El Inicio mientras llegan sus datos: cada bloque en su lugar y con su alto, para que nada salte. */
@@ -100,7 +103,7 @@ function Blocks({ data, base }: { data: Home; base: string }) {
                 {needs ? <div className="igr:max-lg:order-2">{needs}</div> : null}
                 {week ? <div className="igr:max-lg:order-2">{week}</div> : null}
                 <div className="igr:max-lg:order-5">
-                    <ForToday home={data} base={base} />
+                    <ForToday home={{ setup: data.setup, today: visibleToday(data.today, live) }} base={base} />
                 </div>
             </div>
         </div>
@@ -135,10 +138,18 @@ export function HomePage() {
     const name = data.greeting.name ?? me.user.name.split(' ')[0] ?? '';
     const greeting = t(`home.greeting.${greetingKey(hourIn(data.workspace.timezone))}`, { name });
     const showHealth = data.health.length > 0 || (alerts.data?.data.length ?? 0) > 0;
+    // Con las conversaciones en marcha, en el celular la franja reemplaza al saludo y sus dos botones (R5).
+    const conv = conversationsMode(data.conversations) === 'live' ? data.conversations : null;
 
     return (
         <>
+            {conv ? (
+                <DetailOpenerProvider value={opener}>
+                    <MobileStrip conversations={conv} currency={data.workspace.currency} base={base} canOpen={data.can.open_chats} title={greeting} />
+                </DetailOpenerProvider>
+            ) : null}
             <PageHeader
+                className={conv ? 'igr:max-lg:hidden' : undefined}
                 title={greeting}
                 description={t('home.subtitle', { workspace: data.workspace.name, month: monthName(data.period.from, workspace.locale, true) })}
                 actions={
@@ -164,9 +175,9 @@ export function HomePage() {
             <SetupCard setup={data.setup} base={base} />
 
             <DetailOpenerProvider value={opener}>
-                {awayHasNews(data.away) ? (
+                {awayHasNews(data.away, conv === null) ? (
                     <div className="igr:mb-4">
-                        <AwayCard away={data.away} currency={data.workspace.currency} />
+                        <AwayCard away={data.away} currency={data.workspace.currency} withWaiting={conv === null} />
                     </div>
                 ) : null}
                 <Blocks data={data} base={base} />

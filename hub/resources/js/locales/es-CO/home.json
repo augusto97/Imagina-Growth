@@ -7,6 +7,18 @@
         },
         "subtitle": "{{workspace}} · {{month}}",
         "openResults": "Ver resultados",
+        "strip": {
+            "sold": "vendidos por chats este mes",
+            "waiting_one": "{{count}} espera",
+            "waiting_other": "{{count}} esperan",
+            "waitingLong_one": "{{count}} chat espera a una persona",
+            "waitingLong_other": "{{count}} chats esperan a una persona",
+            "nobodyWaiting": "nadie espera",
+            "allClear": "Todo al día: nadie espera a una persona.",
+            "attend": "Atender",
+            "attendWho": "Atender el chat de {{name}}, el que más espera",
+            "openInbox": "Ver chats"
+        },
         "money": {
             "eyebrow": "Tu dinero del mes",
             "help": "Ventas (o valor ganado, si no tienes tienda) que llegaron gracias a la plataforma: un chat que atendió la IA o tu equipo, una automatización, una campaña, un formulario o un referido. Cada venta cuenta una sola vez y es la misma cifra de Resultados con «Este mes».",
@@ -164,7 +176,9 @@
             "leadsToday_one": "contacto nuevo hoy",
             "leadsToday_other": "contactos nuevos hoy",
             "appointmentsToday_one": "cita hoy",
-            "appointmentsToday_other": "citas hoy"
+            "appointmentsToday_other": "citas hoy",
+            "quietToday": "Hoy la IA todavía no atendió chats: aquí verás lo que atienda y lo que resuelva sola.",
+            "quietTodayServices": "Hoy todavía no hay chats atendidos, contactos ni citas nuevas: aquí los verás."
         },
         "channels": {
             "whatsapp": "WhatsApp",
