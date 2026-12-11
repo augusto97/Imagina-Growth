@@ -384,7 +384,7 @@
                 }
             },
             "mobileTitle": "Esta automatización se edita en una computadora",
-            "mobileHelp": "En el celular puedes revisar sus pasos. Para cambiarlos, ábrelo desde una computadora o una tableta grande.",
+            "mobileHelp": "En el celular puedes ver sus resultados y revisar sus pasos. Para cambiarlos, ábrela desde una computadora o una tableta grande.",
             "stepNumber": "Paso {{number}}",
             "gotoStep": "Sigue en el paso {{number}}",
             "branchEnds": "Aquí termina.",
@@ -997,6 +997,17 @@
         },
         "suggested": {
             "title": "Automatizaciones que te ayudan"
+        },
+        "mobile": {
+            "statusTitle": "Estado de la automatización",
+            "pauseHelp": "Mientras esté en pausa no entra nadie nuevo y no sale ningún mensaje. Al activarla de nuevo, cada persona sigue en el paso donde iba.",
+            "resumeHelp": "Está en pausa: no entra nadie nuevo y no sale ningún mensaje. Al activarla, cada persona sigue en el paso donde iba.",
+            "activateHelp": "Todavía no está activa. Al activarla, empieza a recibir personas desde ese momento.",
+            "publishFirst": "Para activarla, primero publícala desde una computadora: ahí se revisan sus pasos en el lienzo.",
+            "resultsTitle": "Resultados",
+            "noResultsYet": "Los resultados aparecen cuando la automatización esté publicada y activa.",
+            "measuring": "Midiendo con el {{pct}} % en el grupo de control: el incremento aparece cuando haya suficientes personas en los dos grupos.",
+            "stepsTitle": "Sus pasos"
         }
     }
 }
