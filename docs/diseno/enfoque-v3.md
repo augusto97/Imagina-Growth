@@ -88,6 +88,12 @@ franja.
 | Conversaciones | Cobrar lo pendiente | `payment_pending` · `abandoned_checkout` |
 | Clientes | Que vuelvan a comprar | `replenishment` · `second_purchase` · `periodic_service` · `services_reactivation` |
 | Clientes | Recuperar a quien se va | `winback` · `services_reactivation` · `lost_lead_revival` |
+| Automatizaciones (0.34.0) | Recuperar ventas | `abandoned_cart` · `payment_pending` · `cod_confirm` · `abandoned_checkout` · `service_lead` · `quote_followup` · `lead_nurture` |
+| Automatizaciones (0.34.0) | Que vuelvan a comprar | `second_purchase` · `replenishment` · `winback` · `cross_sell` · `periodic_service` · `services_reactivation` · `lost_lead_revival` · `renewal` |
+| Automatizaciones (0.34.0) | Cuidar al cliente | `birthday` · `delivery_check` · `first_purchase_anniversary` · `appointment_confirmation` · `post_service` · `no_show_recovery` · `new_client_welcome` · `ai_reactivate` |
+
+Automatizaciones (revisión de módulos M8) las muestra debajo de la lista, hasta tres en columnas. Ahí sí puede salir
+lo que está en «Para hoy»: es la pantalla donde se prende.
 
 - **Sin repetir «Para hoy»:** la misma lista que arma el Inicio (`HomeOverview::todayStrategies`, con los descartes de
   esa persona), no una copia de sus reglas.

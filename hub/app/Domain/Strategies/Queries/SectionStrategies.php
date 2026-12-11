@@ -22,13 +22,20 @@ use App\Domain\Workspaces\Models\Workspace;
  * y la persona no descartó. Así una tienda ve cobrar los pagos pendientes en Conversaciones y un negocio de servicios,
  * responder y hacer seguimiento a cada contacto.
  *
+ * Desde la 0.34.0 (revisión de módulos M8) también debajo de la lista de Mensajes → Automatizaciones (`automations`): tres
+ * puestos con las automatizaciones que más ayudan (recuperar ventas o contactos, que vuelvan y cuidar al cliente), con lo
+ * que hay en juego y «Activar». Ahí no se quitan las de «Para hoy»: quien abre la lista de automatizaciones va a eso.
+ *
  * «Ahora no» es por persona y dura 30 días, como «No me sirve» en «Para hoy»: se guarda en la misma tabla
  * (`home_dismissals`, DismissTodayItem) con la clave `section:<sección>:<estrategia>`. Lo que uno descarta no cambia lo
  * que ven los demás.
  */
 final class SectionStrategies
 {
-    public const SECTIONS = ['conversations', 'customers'];
+    public const SECTIONS = ['conversations', 'customers', 'automations'];
+
+    /** Las secciones que no repiten lo que el Inicio ya propone en «Para hoy». */
+    private const SKIP_TODAY = ['conversations', 'customers'];
 
     /**
      * Los puestos de cada sección, cada uno con sus estrategias de la primera a la última. Conversaciones: el
@@ -42,6 +49,12 @@ final class SectionStrategies
         'customers' => [
             'buy_again' => ['replenishment', 'second_purchase', 'periodic_service', 'services_reactivation'],
             'win_back' => ['winback', 'services_reactivation', 'lost_lead_revival'],
+        ],
+        // Automatizaciones (M8): todas son una automatización de la biblioteca (FlowBlock), en el orden de lo que más rinde.
+        'automations' => [
+            'recover' => ['abandoned_cart', 'payment_pending', 'cod_confirm', 'abandoned_checkout', 'service_lead', 'quote_followup', 'lead_nurture'],
+            'buy_again' => ['second_purchase', 'replenishment', 'winback', 'cross_sell', 'periodic_service', 'services_reactivation', 'lost_lead_revival', 'renewal'],
+            'keep' => ['birthday', 'delivery_check', 'first_purchase_anniversary', 'appointment_confirmation', 'post_service', 'no_show_recovery', 'new_client_welcome', 'ai_reactivate'],
         ],
     ];
 
@@ -65,7 +78,7 @@ final class SectionStrategies
     public function handle(Workspace $workspace, ?User $user, string $section): array
     {
         $ctx = StrategyContext::for($workspace);
-        $exclude = array_fill_keys($this->home->todayStrategies($workspace, $user), true);
+        $exclude = in_array($section, self::SKIP_TODAY, true) ? array_fill_keys($this->home->todayStrategies($workspace, $user), true) : [];
         $dismissed = DismissTodayItem::active($workspace, $user !== null ? (string) $user->getKey() : null);
         $potentials = $this->potential->forWorkspace($workspace);
         $results = $this->catalog->results($ctx)['strategies'];

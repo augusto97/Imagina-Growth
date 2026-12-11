@@ -88,3 +88,41 @@ it('la lista dice el resultado del mes de cada automatización y su grupo de con
         ->and($res->json('meta.month'))->toBe(['from' => '2026-11-01', 'to' => '2026-11-30'])
         ->and($res->json('meta.currency'))->toBe('COP');
 });
+
+it('la lista dice el recorrido del mes en personas: entraron → recibieron → compraron (0.34.0 M8)', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00:00', 'America/Bogota'));
+    $id = $this->actingAs($this->owner)->postJson($this->api('/library/abandoned_cart'), ['activate' => true])->assertCreated()->json('id');
+    $flow = Flow::findByPublicId($id);
+    $beto = $this->flowContact('beto@ejemplo.com', '+573001112233');
+    $caro = $this->flowContact('caro@ejemplo.com', '+573004445566');
+    $account = DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->where('channel', 'whatsapp')->value('id');
+    $run = fn (string $contact, bool $holdout, ?string $exit, string $trigger = 'event:', ?DateTimeInterface $at = null) => DB::table('flow_runs')->insert([
+        'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'flow_id' => $flow->id, 'flow_version_id' => $flow->current_version_id,
+        'contact_id' => $contact, 'status' => $exit === null ? 'waiting' : 'completed', 'is_holdout' => $holdout, 'exit_reason' => $exit,
+        'trigger_key' => $trigger.Str::ulid(), 'context' => '{}', 'started_at' => $at ?? now()->subDays(3), 'ended_at' => $exit === null ? null : now()->subDay(),
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $msg = fn (string $contact, string $status, ?DateTimeInterface $at = null) => DB::table('messages')->insert([
+        'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => $contact, 'channel_account_id' => $account, 'flow_id' => $flow->id,
+        'channel' => 'whatsapp', 'direction' => 'out', 'kind' => 'marketing', 'source_type' => 'flow', 'status' => $status,
+        'sent_at' => in_array($status, ['sent', 'delivered', 'read'], true) ? ($at ?? now()->subDays(2)) : null, 'created_at' => $at ?? now()->subDays(2), 'updated_at' => now(),
+    ]);
+    // Ana entra dos veces (cuenta una), recibe y compra; Beto entra y recibe; Caro entra pero su mensaje se aplazó.
+    $run($this->contact->id, false, 'goal_reached');
+    $run($this->contact->id, false, null);
+    $run($beto->id, false, null);
+    $run($caro->id, false, null);
+    $msg($this->contact->id, 'read');
+    $msg($this->contact->id, 'delivered');
+    $msg($beto->id, 'sent');
+    $msg($caro->id, 'deferred');
+    // No cuentan: el grupo de control, las pruebas desde el constructor ni lo del mes pasado.
+    $other = $this->flowContact('dani@ejemplo.com', '+573007778899');
+    $run($other->id, true, null);
+    $run($other->id, false, 'goal_reached', 'test:');
+    $run($other->id, false, null, 'event:', now()->subMonth());
+    $msg($other->id, 'delivered', now()->subMonth());
+
+    $row = collect($this->actingAs($this->owner)->getJson($this->api())->assertOk()->json('data'))->firstWhere('id', $id);
+    expect($row['month'])->toMatchArray(['entered' => 3, 'received' => 2, 'converted' => 1, 'conversions' => 1]);
+});

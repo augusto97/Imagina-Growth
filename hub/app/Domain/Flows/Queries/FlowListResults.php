@@ -20,6 +20,11 @@ use Illuminate\Support\Facades\DB;
  *
  * Desde la 0.28.0 (revisión de módulos M6) también quiénes respondieron en su chat y lo que se vendió después ahí
  * (ReplySales), por flujo y en el total del mes, que es el del módulo de MoneyGenerated (el de Resultados).
+ *
+ * Desde la 0.34.0 (revisión de módulos M8) el recorrido del mes en tres cifras, «entraron → recibieron → compraron»:
+ * `entered` (personas que entraron este mes, sin el grupo de control ni las pruebas), `received` (personas a las que les
+ * llegó al menos un mensaje de la automatización este mes: enviado, entregado o leído) y `converted` (personas que lograron
+ * la meta este mes). Las tres cuentan personas, no entradas: quien entra dos veces cuenta una.
  */
 final class FlowListResults
 {
@@ -33,7 +38,7 @@ final class FlowListResults
 
     /**
      * @param  list<string>  $flowIds  IDs internos
-     * @return array{month: array{from: string, to: string}, flows: array<string, array{revenue: string, orders: int, conversions: int, messages: int,
+     * @return array{month: array{from: string, to: string}, flows: array<string, array{revenue: string, orders: int, conversions: int, messages: int, entered: int, received: int, converted: int,
      *     replied: int, chat_sales: array{revenue: string, orders: int},
      *     control: array{treatment_n: int, treatment_converted: int, holdout_n: int, holdout_converted: int, enough: bool, difference: float|null}}>,
      *     totals: array{revenue: string, orders: int, replied: int, chat_sales: array{revenue: string, orders: int}}, window_days: int}
@@ -62,10 +67,18 @@ final class FlowListResults
         $money = $bySource['flows'];
         $goals = DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('exit_reason', 'goal_reached')->where('is_holdout', false)
             ->whereBetween('ended_at', $range)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
-            ->groupBy('flow_id')->selectRaw('flow_id, COUNT(*) AS n')->pluck('n', 'flow_id')->all();
+            ->groupBy('flow_id')->selectRaw('flow_id, COUNT(*) AS n, COUNT(DISTINCT contact_id) AS people')->get()->keyBy('flow_id')->all();
         $sent = DB::table('messages')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('direction', 'out')
             ->whereBetween('created_at', $range)->whereNotIn('status', ['denied', 'skipped', 'deferred'])
             ->groupBy('flow_id')->selectRaw('flow_id, COUNT(*) AS n')->pluck('n', 'flow_id')->all();
+        $entered = DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('is_holdout', false)
+            ->whereBetween('started_at', $range)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
+            ->groupBy('flow_id')->selectRaw('flow_id, COUNT(DISTINCT contact_id) AS n')->pluck('n', 'flow_id')->all();
+        // Le llegó: el proveedor lo aceptó (o confirmó la entrega o la lectura); lo frenado, aplazado o fallido no cuenta.
+        $received = DB::table('messages')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('direction', 'out')
+            ->whereBetween('created_at', $range)->whereNotNull('contact_id')
+            ->where(fn ($q) => $q->whereNotNull('sent_at')->orWhereIn('status', ['sent', 'delivered', 'read']))
+            ->groupBy('flow_id')->selectRaw('flow_id, COUNT(DISTINCT contact_id) AS n')->pluck('n', 'flow_id')->all();
         $groups = DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)
             ->where('started_at', '>=', $now->subDays(self::CONTROL_DAYS)->utc())
             ->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
@@ -84,8 +97,11 @@ final class FlowListResults
             $out['flows'][$id] = [
                 'revenue' => $money[$id]['revenue'] ?? '0.00',
                 'orders' => $money[$id]['orders'] ?? 0,
-                'conversions' => (int) ($goals[$id] ?? 0),
+                'conversions' => (int) ($goals[$id]->n ?? 0),
                 'messages' => (int) ($sent[$id] ?? 0),
+                'entered' => (int) ($entered[$id] ?? 0),
+                'received' => (int) ($received[$id] ?? 0),
+                'converted' => (int) ($goals[$id]->people ?? 0),
                 'replied' => $replies['sources'][$id]['replied'] ?? 0,
                 'chat_sales' => $replies['sources'][$id]['chat_sales'] ?? ['revenue' => '0.00', 'orders' => 0],
                 'control' => [

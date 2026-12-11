@@ -208,10 +208,13 @@ export interface StrategyDetail extends StrategySummary {
 /* Las estrategias dentro de las pantallas (0.20.0, docs/diseno/enfoque-v3.md §2.2 y §2.3). */
 
 /** Las secciones con estrategias sugeridas (`GET sections/{section}/strategies`). */
-export type StrategySection = 'conversations' | 'customers';
+export type StrategySection = 'conversations' | 'customers' | 'automations';
 
-/** El puesto de una sugerencia: seguimiento y cobro en Conversaciones; recompra y recuperar en Clientes. */
-export type SectionSlot = 'follow_up' | 'collect' | 'buy_again' | 'win_back';
+/**
+ * El puesto de una sugerencia: seguimiento y cobro en Conversaciones; recompra y recuperar en Clientes; recuperar
+ * ventas, que vuelvan a comprar y cuidar al cliente en Automatizaciones (0.34.0 M8).
+ */
+export type SectionSlot = 'follow_up' | 'collect' | 'buy_again' | 'win_back' | 'recover' | 'keep';
 
 export interface SectionStrategy extends StrategySummary {
     slot: SectionSlot;

@@ -138,10 +138,18 @@
                 "none": "Sin grupo de control",
                 "measuring": "Midiendo: {{n}} de {{min}} en el grupo de control ({{pct}} %)",
                 "result": "{{points}} pts frente a quienes no recibieron mensajes",
-                "help": "El grupo de control es una parte de las personas (el porcentaje que elijas en los ajustes) que recorre la automatización sin recibir mensajes. Comparar cuántos lograron el objetivo en cada grupo, en los últimos {{days}} días, dice cuánto vende de verdad la automatización y no lo que habría pasado igual."
+                "help": "El grupo de control es una parte de las personas (el porcentaje que elijas en los ajustes) que recorre la automatización sin recibir mensajes. Comparar cuántos lograron el objetivo en cada grupo, en los últimos {{days}} días, dice cuánto vende de verdad la automatización y no lo que habría pasado igual.",
+                "measure": "Medir con grupo de control",
+                "started": "Listo: el {{pct}} % de quienes entren desde ahora no recibirá mensajes para comparar"
             },
             "notStarted": "Borrador: actívala para que empiece",
-            "pausedNow": "Pausada: no entra nadie nuevo"
+            "pausedNow": "Pausada: no entra nadie nuevo",
+            "funnel": {
+                "entered_one": "{{n}} entró",
+                "entered_other": "{{n}} entraron",
+                "received_one": "{{n}} recibió",
+                "received_other": "{{n}} recibieron"
+            }
         },
         "empty": {
             "title": "Prende tu primera automatización: carrito abandonado",
@@ -986,6 +994,9 @@
             "crm_task": "Le deja una tarea o una llamada al vendedor en «Hoy».",
             "lead_followup": "La IA escribe un seguimiento con lo que pidió la persona, sin inventar datos, y lo envía por el primer canal que pueda.",
             "ai_reactivate": "La IA escribe un mensaje personal para retomar con quien dejó de comprar, con lo último que habló y lo que compró."
+        },
+        "suggested": {
+            "title": "Automatizaciones que te ayudan"
         }
     }
 }

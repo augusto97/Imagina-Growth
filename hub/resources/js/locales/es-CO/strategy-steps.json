@@ -12,7 +12,9 @@
                 "follow_up": "Seguimiento",
                 "collect": "Cobrar lo pendiente",
                 "buy_again": "Que vuelvan a comprar",
-                "win_back": "Recuperar a quien se va"
+                "win_back": "Recuperar a quien se va",
+                "recover": "Recuperar ventas",
+                "keep": "Cuidar al cliente"
             }
         },
         "pending": {

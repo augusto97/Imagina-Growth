@@ -1,4 +1,4 @@
-import { ChevronRight, CirclePause, CirclePlay, FileEdit, FlaskConical, Library, Plus, Rocket, Workflow } from 'lucide-react';
+import { ArrowRight, ChevronRight, CirclePause, CirclePlay, FileEdit, FlaskConical, Library, Plus, Rocket, Workflow } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -20,13 +20,14 @@ import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { CreateWithAiButton } from '@/features/copilot/CopilotDialog';
-import { useCreateFlow, useFlowOptions, useFlows } from './api';
+import { useCreateFlow, useFlowOptions, useFlows, useUpdateFlow } from './api';
 import { businessKind } from './business';
 import { triggerText } from './catalog';
 import { LibraryGallery } from './LibraryGallery';
 import type { FlowListMeta, FlowStatus, FlowSummary } from './types';
 import { WaitingForMetaBadge } from './WaitingForMeta';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
+import { SectionStrategies } from '@/features/strategies/SectionStrategies';
 import { repliesLine } from '@/features/campaigns/money';
 
 const STATUS_ICON = { active: CirclePlay, paused: CirclePause, draft: FileEdit, archived: FileEdit } as const;
@@ -56,6 +57,10 @@ export function goalWord(event: string | null | undefined): string {
  * Mensajes → Automatizaciones (modulos.md M09): lo que hace cada una en una frase, su estado, lo que logró este mes (en
  * pesos en una tienda, metas en un negocio de servicios) y su grupo de control. «Nueva automatización» abre la
  * biblioteca (`?tab=biblioteca`) como galería por objetivo y tipo de negocio, con «desde cero».
+ *
+ * Desde la 0.34.0 (revisión de módulos M8): debajo de la lista, tres automatizaciones sugeridas con lo que está en juego
+ * y «Activar» (`SectionStrategies` de la sección `automations`); en cada fila, el recorrido del mes en personas
+ * («entraron → recibieron → compraron») y «Medir con grupo de control» en un clic para las que no lo tienen.
  */
 export function FlowsPage() {
     const { t } = useTranslation();
@@ -131,8 +136,10 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
         );
     }
     const list = flows.data.data;
+    const suggested = <SectionStrategies section="automations" sectionName={t('flows.title')} nextTo={null} max={3} title={t('flows.suggested.title')} className="igr:mt-8" />;
     if (list.length === 0) {
         return (
+            <>
             <EmptyState
                 illustration="messages"
                 title={t('flows.empty.title', { context: kind === 'services' ? 'services' : undefined })}
@@ -145,6 +152,8 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
                 }
                 steps={[t('flows.empty.step1'), t('flows.empty.step2'), t('flows.empty.step3')]}
             />
+            {suggested}
+            </>
         );
     }
     const meta = flows.data.meta;
@@ -188,7 +197,7 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
                 />
             </StatGrid>
             <Card className="igr:overflow-hidden">
-                <div className="igr:hidden igr:grid-cols-[minmax(0,1fr)_200px_210px_20px] igr:gap-4 igr:border-b igr:bg-muted/40 igr:px-4 igr:py-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:lg:grid">
+                <div className="igr:hidden igr:grid-cols-[minmax(0,1fr)_240px_210px_20px] igr:gap-4 igr:border-b igr:bg-muted/40 igr:px-4 igr:py-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:lg:grid">
                     <span>{t('flows.list.columns.automation')}</span>
                     <span>{t('flows.list.columns.month')}</span>
                     <span className="igr:inline-flex igr:items-center igr:gap-1">
@@ -204,6 +213,7 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
                 </ul>
                 {flows.data.archived_count > 0 ? <p className="igr:border-t igr:px-4 igr:py-2 igr:text-caption igr:text-muted-foreground">{t('flows.list.archived', { count: flows.data.archived_count })}</p> : null}
             </Card>
+            {suggested}
         </div>
     );
 }
@@ -225,7 +235,7 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
 
     return (
         <li
-            className="igr:grid igr:cursor-pointer igr:gap-3 igr:px-4 igr:py-3.5 igr:transition-colors igr:hover:bg-accent/40 igr:lg:grid-cols-[minmax(0,1fr)_200px_210px_20px] igr:lg:items-center igr:lg:gap-4"
+            className="igr:grid igr:cursor-pointer igr:gap-3 igr:px-4 igr:py-3.5 igr:transition-colors igr:hover:bg-accent/40 igr:lg:grid-cols-[minmax(0,1fr)_240px_210px_20px] igr:lg:items-center igr:lg:gap-4"
             onClick={() => void navigate(to)}
         >
             <div className="igr:flex igr:min-w-0 igr:gap-3">
@@ -270,6 +280,7 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
                                 ? t('flows.list.pausedNow')
                                 : t('flows.list.nothingYet')}
                 </p>
+                {month && (month.entered ?? 0) > 0 ? <Funnel month={month} word={word} /> : null}
             </div>
             <div className="igr:pl-12 igr:text-support igr:lg:pl-0">
                 <ControlText flow={f} meta={meta} />
@@ -280,13 +291,65 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
     );
 }
 
-/** El grupo de control en palabras: sin él, midiendo o la diferencia frente a quienes no recibieron mensajes. */
+/** El recorrido del mes en personas: «12 entraron → 9 recibieron → 3 compraron» (0.34.0 M8). */
+export function Funnel({ month, word }: { month: NonNullable<FlowSummary['month']>; word: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const n = (v: number | undefined) => formatNumber(v ?? 0, workspace.locale);
+    const steps = [
+        t('flows.list.funnel.entered', { count: month.entered ?? 0, n: n(month.entered) }),
+        t('flows.list.funnel.received', { count: month.received ?? 0, n: n(month.received) }),
+        t(`flows.list.goalDone.${word}`, { count: month.converted ?? 0 }),
+    ];
+    return (
+        <p className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-1 igr:text-caption igr:text-muted-foreground igr:tabular-nums" aria-label={steps.join(', ')}>
+            {steps.map((step, i) => (
+                <span key={i} className="igr:inline-flex igr:items-center igr:gap-1">
+                    {i > 0 ? <ArrowRight className="igr:size-3" aria-hidden /> : null}
+                    {step}
+                </span>
+            ))}
+        </p>
+    );
+}
+
+/** Porcentaje del grupo de control al medir con un clic (el mismo que sugiere el constructor). */
+export const QUICK_HOLDOUT_PCT = 10;
+
+/** El grupo de control en palabras: sin él (con «Medir con grupo de control»), midiendo o la diferencia frente a quienes no recibieron mensajes. */
 function ControlText({ flow: f, meta }: { flow: FlowSummary; meta: FlowListMeta | undefined }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const canManage = useCan('manageMarketing');
+    const update = useUpdateFlow(workspace.id, f.id);
     const c = f.month?.control;
     if (f.holdout_pct === 0) {
-        return <span className="igr:text-muted-foreground">{t('flows.list.control.none')}</span>;
+        if (!canManage || f.status === 'archived') {
+            return <span className="igr:text-muted-foreground">{t('flows.list.control.none')}</span>;
+        }
+        return (
+            <span className="igr:flex igr:flex-col igr:items-start igr:gap-0.5">
+                <span className="igr:text-muted-foreground">{t('flows.list.control.none')}</span>
+                <button
+                    type="button"
+                    className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-primary igr:hover:underline igr:disabled:opacity-60"
+                    disabled={update.isPending}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        update.mutate(
+                            { holdout_pct: QUICK_HOLDOUT_PCT },
+                            {
+                                onSuccess: () => toast.success(t('flows.list.control.started', { pct: QUICK_HOLDOUT_PCT })),
+                                onError: (err) => toast.error(isApiError(err) ? err.message : t('flows.builder.saveFailed')),
+                            },
+                        );
+                    }}
+                >
+                    <FlaskConical className="igr:size-3.5" aria-hidden />
+                    {t('flows.list.control.measure')}
+                </button>
+            </span>
+        );
     }
     if (!c || !c.enough || c.difference === null) {
         return (
