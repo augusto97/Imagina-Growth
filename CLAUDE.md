@@ -153,6 +153,7 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **0.22.0 Acciones y revisor:** acciones propias hacia los sistemas del cliente con confirmación, y aprobación de una persona en temas delicados (`docs/diseno/acciones-revisor.md`).
 - **0.23.0 Varios agentes por función:** ventas, soporte y cobranza con reglas de a quién va cada chat (`docs/diseno/varios-agentes.md`).
 - **0.24.0 El agente ordena el chat:** etiquetas de una lista, campos propios del contacto, nota interna y cierre cuando cumplió su objetivo (`docs/inteligencia.md` §6.19).
+- **0.35.0 Llamadas de WhatsApp:** solo con la API oficial, una persona contesta desde la bandeja, sin grabación y sin IA por voz (`docs/diseno/llamadas-whatsapp.md`).
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---

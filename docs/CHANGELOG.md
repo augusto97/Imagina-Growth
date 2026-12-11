@@ -1,5 +1,13 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-11 — Especificación: llamadas de WhatsApp en la hoja de ruta
+
+Validada la API de llamadas de WhatsApp de Meta (Cloud API Calling) y agregada como la **0.35.0**
+([diseño](diseno/llamadas-whatsapp.md)): el cliente llama desde WhatsApp y una persona contesta desde la bandeja, en el
+navegador. Solo con la API oficial, sin grabación ni transcripción y sin IA por voz. Las llamadas que hace el cliente
+son gratis; el número necesita el límite de 2.000 destinatarios al día. Antes de construir se prueba con una app real
+que el navegador sirva como extremo de la llamada, si hace falta TURN, la coexistencia y Venezuela.
+
 ## 2026-12-11 — Versión 0.33.0: clientes y resultados
 
 Se instala con el botón de actualizar. Trae una migración (las parejas que alguien marcó como «No es la misma persona»).

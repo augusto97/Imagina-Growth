@@ -157,7 +157,7 @@ apuesta reciente es el agente de IA, el control del costo de WhatsApp y la conex
   5. **La bandeja desde Claude:** sumar al MCP los chats que esperan, el resumen de un chat, notas y etiquetas (enviar,
      a lo sumo como borrador).
 - **Lo que no:** el bot por pasos (los procedimientos y la calificación lo cubren), Telegram y TikTok, grabar llamadas
-  de WhatsApp, texto libre fuera de las 24 h (solo para números de 100.000 mensajes o más), cobrar por persona y una
+  de WhatsApp (las llamadas sin grabar, contestadas por una persona, van en la 0.35.0), texto libre fuera de las 24 h (solo para números de 100.000 mensajes o más), cobrar por persona y una
   app nativa. Para la agencia, como servicio: configurar el agente y capacitar al equipo el primer día.
 
 ---

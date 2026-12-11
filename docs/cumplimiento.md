@@ -171,6 +171,12 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 - **Instagram:** fuera de la ventana no sale nada hasta que el cliente vuelva a escribir (la bandeja muestra «Ventana cerrada»).
 - Estos mensajes no tienen costo de Meta. Las palabras de baja («baja», «STOP») se procesan igual que en WhatsApp.
 
+### 5.1.2 Llamadas de WhatsApp (0.35.0, en la hoja de ruta)
+- Solo por la Cloud API oficial (`docs/diseno/llamadas-whatsapp.md`). Las llamadas que hace el cliente son gratis; las que hace el negocio las cobra Meta por minuto en la cuenta del negocio, como los mensajes.
+- **Sin grabación ni transcripción:** el hub manda `recording` y `transcription` en `DISABLED` y solo guarda los datos de la llamada (fecha, duración, dirección y quién atendió). La política de privacidad lo dice.
+- **Ninguna IA contesta, habla ni escucha** una llamada.
+- Devolver una llamada necesita el permiso del cliente que da Meta (temporal de 7 días o permanente). Si la llamada es para vender, es comercial: va por la ventana legal y la frecuencia de `SendPolicy` (§4), nunca domingos ni festivos en Colombia.
+
 ### 5.2 WhatsApp no oficial (Zender e Imagina Whats)
 - Usa WhatsApp Web, que **no está autorizado** por los términos de WhatsApp para automatizar, así que el número puede ser **bloqueado**.
 - En el producto queda limitado a conversaciones 1:1 y mensajes transaccionales de bajo volumen, con topes fijos por hora y por día (30 y 200, definidos por la plataforma en `config/igr-messaging.php`; el cliente no los puede subir), y **sin campañas ni flujos masivos de marketing** (el driver rechaza todo mensaje de marketing). Desde la 0.10.3, **las respuestas del chat** (la bandeja y el agente con IA) a un cliente que le escribió a ese número en las últimas 24 h **no cuentan** para esos topes (`SendCaps::exempt`): responderle a quien escribió es lo de menor riesgo de bloqueo, e Imagina Whats mantiene su propio ritmo; antes, un equipo que respondía más de 30 mensajes en una hora veía sus respuestas aplazadas hasta la hora siguiente. Lo automático (flujos, recordatorios, avisos) sigue contando.
@@ -243,6 +249,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 |---|---|
 | Vistas de página crudas | 25 meses |
 | Mensajes | 24 meses (después, archivo agregado: `message_archive_daily`, sin datos personales; `igr:retention:purge`, `IGR_RETENTION_MESSAGES_DAYS`) |
+| Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Pasos de flujos | 6 meses |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
 | Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60 |
