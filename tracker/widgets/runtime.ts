@@ -13,7 +13,7 @@ interface RW {
     igrPage?: { type?: string };
     igrUser?: { token?: string };
     igr?: { push: (...c: unknown[]) => number; consent?: () => { analytics?: boolean }; flush?: () => void };
-    __igrWidgets?: { widgets?: WidgetCfg[]; consents?: ConsentText[]; theme?: StoreTheme; rewards?: Record<string, unknown> };
+    __igrWidgets?: { widgets?: WidgetCfg[]; consents?: ConsentText[]; theme?: StoreTheme; rewards?: Record<string, unknown>; referral?: Record<string, unknown> };
     __igrW?: { r: Record<string, Renderer>; x?: Ctx; started?: boolean };
 }
 
@@ -374,7 +374,8 @@ function slots(): void {
         }
         if (kind === 'thankyou') {
             const sv = list.find((w) => w && w.kind === 'hdyhau_survey' && (w.slot ?? 'thankyou') === 'thankyou');
-            if (sv) void run('thankyou', slot, null, { widget: sv });
+            const rf = W.__igrWidgets?.referral;
+            if (sv || rf) void run('thankyou', slot, null, { widget: sv, referral: rf });
             return;
         }
         if (kind === 'form' || kind === 'quiz') {

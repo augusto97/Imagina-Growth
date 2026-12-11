@@ -194,7 +194,10 @@
             "save": "Guardar el programa",
             "saved": "Programa guardado",
             "saveFailed": "No se pudo guardar el programa",
-            "readOnly": "Solo quien administra el marketing puede cambiar el programa."
+            "readOnly": "Solo quien administra el marketing puede cambiar el programa.",
+            "inviteOnThanks": "Invitar a referir en la página de gracias",
+            "inviteOnThanksHelp": "Después de comprar y de dejar una reseña, tu cliente ve el regalo para su amigo y «Comparte por WhatsApp» con su enlace.",
+            "inviteOldPlugin": "Después de comprar, la invitación sale con el plugin {{version}} o más nuevo. Actualízalo en: {{sites}}. Después de una reseña ya sale."
         },
         "affiliates": {
             "add": "Nuevo afiliado",

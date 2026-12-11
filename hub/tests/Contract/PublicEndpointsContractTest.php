@@ -422,6 +422,23 @@ it('me/share: 202 con token y 401 sin él', function () {
     contractPost($this, 'me/share', ['token' => 'x', 'channel' => 'whatsapp'], '181.50.1.12')->assertStatus(401)->assertJsonPath('error', 'invalid_token');
 });
 
+it('referral/order (0.34.0, W7): `referral` en widgets.json de la página de gracias, 200, 202, 401 y 404 con la forma que lee el navegador', function () {
+    $thanks = $this->getJson("/p/{$this->key}/widgets.json?page_type=thankyou&path=/pedido-recibido/300/")->assertOk();
+    expect($thanks->json('referral'))->toBe(['friend_reward' => '10% en su primera compra', 'referrer_reward' => '$ 20.000 de saldo a favor'])
+        ->and($this->getJson("/p/{$this->key}/widgets.json?page_type=home&path=/")->json())->not->toHaveKey('referral');
+
+    $order = fn (string $id) => SiteToken::sign($this->secret, ['site' => $this->site->publicId(), 'order' => $id, 'exp' => time() + 3600]);
+    $ok = $this->getJson("/p/{$this->key}/referral/order?t=".urlencode($order('300')))->assertOk();
+    expect(contractKeys($ok->json()))->toBe(['code', 'friend_reward', 'link', 'referrer_reward', 'share_text'])
+        ->and($ok->json('link'))->toStartWith('https://tienda.co/?ref=')
+        ->and($ok->json('share_text'))->toContain($ok->json('link'))
+        ->and($ok->headers->get('Cache-Control'))->toContain('no-store');
+    $this->getJson("/p/{$this->key}/referral/order?t=".urlencode($order('999999')))->assertStatus(202)->assertExactJson(['pending' => true]);
+    $this->getJson("/p/{$this->key}/referral/order?t=x")->assertStatus(401)->assertExactJson(['error' => 'invalid_token']);
+    contractPost($this, 'referral/order', ['t' => $order('300'), 'channel' => 'whatsapp'])->assertStatus(202)->assertExactJson(['ok' => true]);
+    contractPost($this, 'referral/order', ['t' => 'x', 'channel' => 'copy'], '181.50.1.13')->assertStatus(401);
+});
+
 it('points y program: públicos, en caché y con la forma documentada', function () {
     $points = $this->getJson("/p/{$this->key}/points?product_id=88&price=100000")->assertOk();
     expect(contractKeys($points->json()))->toBe(['label', 'points'])->and($points->json('points'))->toBeInt()

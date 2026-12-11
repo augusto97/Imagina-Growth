@@ -341,6 +341,69 @@ describe('encuesta ¿cómo nos conociste?', () => {
     });
 });
 
+describe('invitar a referir en la página de gracias (0.34.0, W7)', () => {
+    const token = 'eyJvcmRlciI6IjEyMzQifQ.' + 'c'.repeat(64);
+    const link = { code: 'ANA7K2', link: 'https://tienda.co/?ref=ANA7K2', share_text: 'Te regalo 10% en Tienda: https://tienda.co/?ref=ANA7K2', friend_reward: '10% en su primera compra', referrer_reward: '500 puntos' };
+
+    it('espera el pedido, muestra «Comparte por WhatsApp» con el enlace y cuenta el clic', async () => {
+        let n = 0;
+        const calls = hubFetch({ '/referral/order': (_u, body) => (body ? [202, { ok: true }] : ++n < 2 ? [202, { pending: true }] : [200, link]) });
+        W['igrOrder'] = { orderId: '1234', token };
+        document.body.innerHTML = '<div data-igr-slot="thankyou"></div>';
+        const x = await ctx();
+        const sv = await import('../widgets/survey');
+        const slot = document.querySelector('[data-igr-slot]') as HTMLElement;
+        const done = sv.invite(slot, { friend_reward: '10% en su primera compra', referrer_reward: '500 puntos' }, token, x, [5]);
+        const root = slot.shadowRoot as ShadowRoot;
+        const card = root.querySelector('.r') as HTMLElement;
+        expect(card.getAttribute('aria-busy')).toBe('true');
+        expect(root.textContent).toContain('Tu amigo recibe 10% en su primera compra y tú recibes 500 puntos cuando compre.');
+        await done;
+        expect(calls.filter((c) => !c.body).map((c) => c.url.searchParams.get('t'))).toEqual([token, token]);
+        expect(calls[0]?.url.href.startsWith(BASE + 'referral/order?')).toBe(true);
+        expect(card.getAttribute('aria-busy')).toBe('false');
+        const wa = root.querySelector('a.w') as HTMLAnchorElement;
+        expect(wa.textContent).toBe('Comparte por WhatsApp');
+        expect(wa.getAttribute('href')).toBe('https://wa.me/?text=' + encodeURIComponent(link.share_text));
+        expect(wa.getAttribute('rel')).toBe('noopener noreferrer');
+        wa.addEventListener('click', (e) => e.preventDefault());
+        wa.click();
+        await tick();
+        expect(calls.at(-1)?.body).toEqual({ t: token, channel: 'whatsapp' });
+    });
+
+    it('se quita sin avisar si el pedido no llega, el token venció o el programa se apagó', async () => {
+        for (const reply of [[202, { pending: true }], [401, { error: 'invalid_token' }], [404, { error: 'program_inactive' }]] as [number, unknown][]) {
+            hubFetch({ '/referral/order': () => reply });
+            document.body.innerHTML = '<div data-igr-slot="thankyou"></div>';
+            const x = await ctx();
+            const sv = await import('../widgets/survey');
+            const slot = document.querySelector('[data-igr-slot]') as HTMLElement;
+            await sv.invite(slot, { friend_reward: '10% en su primera compra' }, token, x, [1, 1]);
+            expect(slot.shadowRoot?.querySelector('.r')).toBeNull();
+        }
+    });
+
+    it('el runtime la pinta con o sin encuesta, solo en la página de gracias con el token del pedido', async () => {
+        hubFetch({ '/referral/order': () => [200, link] });
+        W['igrOrder'] = { orderId: '1234', token };
+        document.body.innerHTML = '<div data-igr-slot="thankyou"></div>';
+        const x = await ctx();
+        await import('../widgets/survey');
+        const slot = document.querySelector('[data-igr-slot]') as HTMLElement;
+        renderer('thankyou')(slot, null, x, { widget: undefined, referral: { friend_reward: '10% en su primera compra', referrer_reward: '500 puntos' } });
+        await tick();
+        expect(slot.shadowRoot?.querySelector('.r h2')?.textContent).toBe('¿Le cuentas a un amigo?');
+        expect(slot.shadowRoot?.querySelector('fieldset')).toBeNull();
+        // Sin el token del pedido no hay a quién invitar.
+        W['igrOrder'] = { orderId: '1234' };
+        document.body.innerHTML = '<div data-igr-slot="thankyou"></div>';
+        const other = document.querySelector('[data-igr-slot]') as HTMLElement;
+        renderer('thankyou')(other, null, x, { referral: { friend_reward: '10%' } });
+        expect(other.shadowRoot).toBeNull();
+    });
+});
+
 describe('píxeles del modo completo', () => {
     it('dispara PageView y Purchase con el mismo event_id de Imagina Growth', async () => {
         let listener: ((e: unknown) => void) | undefined;

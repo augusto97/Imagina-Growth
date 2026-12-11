@@ -43,6 +43,7 @@ final class ProgramSettings
             'qualify_on' => 'completed',   // completed | paid
             'review_suspicious' => true,   // las señales de fraude van a revisión manual
             'signal_window_days' => 30,    // ventana para comparar IP y navegador
+            'invite_on_thanks' => true,    // invitar a referir en la página de gracias del pedido y de la reseña (W7)
         ];
     }
 
@@ -73,6 +74,12 @@ final class ProgramSettings
     public function reviewSuspicious(): bool
     {
         return (bool) ($this->rules['review_suspicious'] ?? true);
+    }
+
+    /** Invitar a referir en la página de gracias del pedido y de la reseña (0.34.0, revisión de módulos W7). */
+    public function inviteOnThanks(): bool
+    {
+        return (bool) ($this->rules['invite_on_thanks'] ?? true);
     }
 
     public function signalWindowDays(): int

@@ -10,6 +10,7 @@ use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
 use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Recommendations\Support\StoreTheme;
+use App\Domain\Referrals\Support\ThanksInvite;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Surveys\Actions\HdyhauSurvey;
 use App\Domain\Surveys\Actions\RecordSurveyAnswer;
@@ -35,7 +36,7 @@ final class PublicWidgetsController
     public function __construct(private readonly SiteResolver $sites, private readonly CurrentWorkspace $current) {}
 
     /** GET /p/{publicKey}/widgets.json?page_type=&path= (§8.1 y, desde la Fase 3, los widgets de M12 de §8.3) */
-    public function widgets(Request $request, string $publicKey, HdyhauSurvey $hdyhau, PublicWidgetConfig $onsite): JsonResponse
+    public function widgets(Request $request, string $publicKey, HdyhauSurvey $hdyhau, PublicWidgetConfig $onsite, ThanksInvite $invite): JsonResponse
     {
         [$site, $workspace] = $this->resolve($publicKey) ?? [null, null];
         if ($site === null || $workspace === null) {
@@ -45,8 +46,9 @@ final class PublicWidgetsController
         $pageType = is_string($request->query('page_type')) ? (string) $request->query('page_type') : null;
         $path = is_string($request->query('path')) ? mb_substr((string) $request->query('path'), 0, 500) : null;
         // R11: la misma respuesta por sitio, tipo de página y ruta durante 5 min; guardar un widget la renueva.
-        $payload = WidgetsCache::remember($site, $pageType, $path, fn (): array => $this->current->run($workspace, function () use ($hdyhau, $onsite, $workspace, $site, $pageType, $path): array {
+        $payload = WidgetsCache::remember($site, $pageType, $path, fn (): array => $this->current->run($workspace, function () use ($hdyhau, $onsite, $invite, $workspace, $site, $pageType, $path): array {
             $widgets = [];
+            $referral = null;
             if ($pageType === 'thankyou') {
                 $survey = $hdyhau->for($workspace);
                 if ($survey->status === 'active') {
@@ -57,6 +59,8 @@ final class PublicWidgetsController
                         'allow_other' => (bool) ($q['allow_other'] ?? false), 'other_label' => $q['other_label'] ?? '', 'thanks' => $q['thanks'] ?? '',
                     ];
                 }
+                // W7: invitar a referir (las dos recompensas, iguales para todos; el enlace lo pide el navegador con el token del pedido).
+                $referral = $invite->widget();
             }
             // M12: widgets activos del sitio para ese tipo de página y ruta (nunca en el checkout).
             foreach ($onsite->live($site, $pageType, $path) as $widget) {
@@ -65,9 +69,10 @@ final class PublicWidgetsController
             }
 
             // Textos legales vigentes para los formularios que no son widgets («avísame»), el color de la marca para los
-            // espacios de la tienda (W2, StoreTheme) y el botón de recompensas (W6, Storefront), estos dos si los hay.
+            // espacios de la tienda (W2, StoreTheme), el botón de recompensas (W6, Storefront) y la invitación a referir en
+            // la página de gracias (W7, ThanksInvite), estos tres si los hay.
             return ['widgets' => $widgets, 'consents' => $onsite->legalConsents($workspace)]
-                + array_filter(['theme' => StoreTheme::for($workspace), 'rewards' => Storefront::launcher()]);
+                + array_filter(['theme' => StoreTheme::for($workspace), 'rewards' => Storefront::launcher(), 'referral' => $referral]);
         }));
 
         return response()->json($payload)

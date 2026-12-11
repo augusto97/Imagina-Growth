@@ -25,3 +25,4 @@ Route::post('r/nps/{token}', [NpsPageController::class, 'store'])->middleware('t
 Route::get('r/{token}', [ReviewFormController::class, 'show'])->middleware('throttle:60,1')->where('token', '[A-Za-z0-9_\-]+\.[a-f0-9]{32}');
 Route::post('r/{token}', [ReviewFormController::class, 'store'])->middleware('throttle:20,1')->where('token', '[A-Za-z0-9_\-]+\.[a-f0-9]{32}');
 Route::get('r/{token}/gracias', [ReviewFormController::class, 'thanks'])->middleware('throttle:60,1')->where('token', '[A-Za-z0-9_\-]+\.[a-f0-9]{32}');
+Route::post('r/{token}/compartir', [ReviewFormController::class, 'share'])->middleware('throttle:20,1')->where('token', '[A-Za-z0-9_\-]+\.[a-f0-9]{32}');

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Reviews\Http\Public;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Referrals\Support\Fingerprints;
+use App\Domain\Referrals\Support\ReferralEvents;
+use App\Domain\Referrals\Support\ThanksInvite;
 use App\Domain\Reviews\Actions\RewardReview;
 use App\Domain\Reviews\Actions\SubmitReview;
 use App\Domain\Reviews\Models\Review;
@@ -12,6 +15,7 @@ use App\Domain\Reviews\Models\ReviewRequest;
 use App\Domain\Reviews\Support\ReviewMediaStore;
 use App\Domain\Reviews\Support\ReviewSettings;
 use App\Domain\Reviews\Support\ReviewToken;
+use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -30,7 +34,8 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * La página de gracias ofrece el enlace de Google Business Profile a todos, sin
  * importar la calificación (filtrar a los satisfechos va contra las políticas de
- * Google, M15).
+ * Google, M15), y, con el programa de referidos activo, invita a referir con el
+ * enlace de la persona (0.34.0, W7, `ThanksInvite`).
  */
 final class ReviewFormController
 {
@@ -95,14 +100,14 @@ final class ReviewFormController
     }
 
     /** GET /r/{token}/gracias?rv=rv_… */
-    public function thanks(Request $request, string $token, RewardReview $rewards): Response
+    public function thanks(Request $request, string $token, RewardReview $rewards, ThanksInvite $invite): Response
     {
         $ctx = $this->context($token);
         if ($ctx instanceof Response) {
             return $ctx;
         }
 
-        return $this->current->run($ctx['workspace'], function () use ($ctx, $request, $token, $rewards): Response {
+        return $this->current->run($ctx['workspace'], function () use ($ctx, $request, $token, $rewards, $invite): Response {
             $settings = ReviewSettings::for($ctx['workspace']);
             $review = Review::findByPublicId(is_string($request->query('rv')) ? $request->query('rv') : null);
             if ($review !== null && $review->request_id !== $ctx['request']->id) {
@@ -120,8 +125,39 @@ final class ReviewFormController
                 'google' => $settings['google_review_url'],
                 'pending' => $pending,
                 'formUrl' => ReviewToken::base().'/r/'.$token,
+                'referral' => ($site = $this->site($ctx['request'])) !== null ? $invite->forContact($site, $ctx['contact']) : null,
+                'shareUrl' => ReviewToken::base().'/r/'.$token.'/compartir',
             ]);
         });
+    }
+
+    /** POST /r/{token}/compartir `{"channel"}`: compartió su enlace de referido desde la página de gracias → 202 y `referral.shared` (W7). */
+    public function share(Request $request, string $token, ThanksInvite $invite, ReferralEvents $events, Fingerprints $fingerprints): Response
+    {
+        $ctx = $this->context($token);
+        if ($ctx instanceof Response) {
+            return $ctx;
+        }
+
+        return $this->current->run($ctx['workspace'], function () use ($ctx, $request, $invite, $events, $fingerprints): Response {
+            $site = $this->site($ctx['request']);
+            $data = $site !== null ? $invite->forContact($site, $ctx['contact']) : null;
+            $contact = ThanksInvite::latest($ctx['contact']);
+            if ($data === null || $contact === null) {
+                return response()->json(['error' => 'program_inactive'], 404)->withHeaders(['Cache-Control' => 'no-store, private']);
+            }
+            $body = json_decode($request->getContent(), true);
+            $channel = is_array($body) && in_array($body['channel'] ?? null, ['whatsapp', 'copy'], true) ? (string) $body['channel'] : 'other';
+            $fingerprints->record($ctx['workspace']->id, $contact->id, 'ip', $request->ip());
+            $events->shared($contact->id, $data['code'], $channel, $site);
+
+            return response()->json(['ok' => true], 202)->withHeaders(['Cache-Control' => 'no-store, private']);
+        });
+    }
+
+    private function site(ReviewRequest $request): ?Site
+    {
+        return $request->site_id !== null ? Site::query()->find($request->site_id) : null;
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Referrals\Actions;
 
+use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Referrals\Models\ReferralProgram;
 use App\Domain\Referrals\Support\ProgramSettings;
 use App\Domain\Referrals\Support\ReferralSwitch;
@@ -15,7 +16,7 @@ use App\Support\Tenancy\CurrentWorkspace;
 /**
  * Guarda el programa de referidos (modulos.md M14) con los valores ya validados: lo usan Referidos (que valida lo que
  * llega del panel) y la estrategia «Referidos» (con los valores recomendados de `recommended`). Borra la caché de
- * ReferralSwitch y deja la auditoría con el antes y el después.
+ * ReferralSwitch y la de widgets.json (la invitación de la página de gracias) y deja la auditoría con el antes y el después.
  */
 final class SaveReferralProgram
 {
@@ -67,6 +68,7 @@ final class SaveReferralProgram
                 'qualify_on' => (string) ($rules['qualify_on'] ?? 'completed'),
                 'review_suspicious' => (bool) ($rules['review_suspicious'] ?? true),
                 'signal_window_days' => (int) ($rules['signal_window_days'] ?? 30),
+                'invite_on_thanks' => (bool) ($rules['invite_on_thanks'] ?? true),
             ],
             'share_text' => $shareText !== null && $shareText !== '' ? $shareText : null,
         ]);
@@ -88,6 +90,8 @@ final class SaveReferralProgram
     private function saved(ReferralProgram $program, array $before): ReferralProgram
     {
         ReferralSwitch::forget($this->current->id());
+        // La invitación de la página de gracias viaja en widgets.json (W7): se ve en la siguiente petición.
+        WidgetsCache::bump($this->current->id());
         $this->audit->handle('referrals.program_saved', $program, ['before' => $before, 'after' => $program->only(['status', 'friend_reward', 'referrer_reward', 'rules'])], $this->current->id());
 
         return $program;

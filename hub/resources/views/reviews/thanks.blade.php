@@ -15,6 +15,22 @@
         @endif
     @endif
 
+    @if ($referral)
+        {{-- W7 (0.34.0): invitar a referir con el enlace de la persona, justo cuando está contenta. --}}
+        <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+        <section class="refer" aria-labelledby="refer-title">
+            <h2 id="refer-title">{{ __('Regálale a un amigo') }}</h2>
+            <p class="muted">{{ __('Tu amigo recibe :friend y tú recibes :reward cuando compre.', ['friend' => $referral['friend_reward'], 'reward' => $referral['referrer_reward']]) }}</p>
+            <p style="margin-bottom:8px"><a class="btn block" data-share="whatsapp" href="https://wa.me/?text={{ rawurlencode($referral['share_text']) }}" target="_blank" rel="noopener noreferrer">{{ __('Comparte por WhatsApp') }}</a></p>
+            <label class="sr" for="refer-link">{{ __('Tu enlace') }}</label>
+            <div style="display:flex;gap:8px">
+                <input type="text" id="refer-link" value="{{ $referral['link'] }}" readonly style="flex:1;min-width:0">
+                <button type="button" class="btn secondary" data-copy="{{ $referral['link'] }}">{{ __('Copiar enlace') }}</button>
+            </div>
+            <p class="muted small" role="status" aria-live="polite" id="refer-status" style="margin:6px 0 0"></p>
+        </section>
+    @endif
+
     @if ($google)
         <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
         <h2>{{ __('¿Nos ayudas también en Google?') }}</h2>
@@ -30,3 +46,25 @@
         @endforeach
     @endif
 @endsection
+
+@if ($referral)
+@section('scripts')
+<script>
+(function () {
+    var url = @json($shareUrl), status = document.getElementById('refer-status');
+    function tell(channel) {
+        try { navigator.sendBeacon(url, new Blob([JSON.stringify({ channel: channel })], { type: 'text/plain' })); } catch (e) {}
+    }
+    var wa = document.querySelector('[data-share="whatsapp"]');
+    if (wa) wa.addEventListener('click', function () { tell('whatsapp'); });
+    var copy = document.querySelector('[data-copy]');
+    if (copy) copy.addEventListener('click', function () {
+        var link = copy.getAttribute('data-copy') || '';
+        var done = function () { status.textContent = @json(__('¡Copiado! Pégalo donde quieras.')); tell('copy'); };
+        if (navigator.clipboard) { navigator.clipboard.writeText(link).then(done, function () { document.getElementById('refer-link').select(); }); }
+        else { document.getElementById('refer-link').select(); }
+    });
+})();
+</script>
+@endsection
+@endif

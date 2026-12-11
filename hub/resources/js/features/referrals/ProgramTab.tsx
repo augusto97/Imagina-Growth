@@ -6,11 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Callout } from '@/components/ui/callout';
 import { ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import { WaBubble } from '@/features/templates/editor/MessageMock';
 import { toast } from '@/stores/toast';
 import { useProgram, useSaveProgram } from './api';
 import type { DiscountKind, Program, ProgramInput, ProgramStatus, ReferrerRewardType } from './types';
@@ -31,6 +33,7 @@ type Form = {
     returnDays: string;
     qualifyOn: 'completed' | 'paid';
     reviewSuspicious: boolean;
+    inviteOnThanks: boolean;
     shareText: string;
 };
 
@@ -51,6 +54,7 @@ function toForm(p: Program): Form {
         returnDays: String(p.rules.return_days),
         qualifyOn: p.rules.qualify_on,
         reviewSuspicious: p.rules.review_suspicious,
+        inviteOnThanks: p.rules.invite_on_thanks ?? true,
         shareText: p.share_text ?? '',
     };
 }
@@ -68,7 +72,7 @@ function toInput(f: Form): ProgramInput {
             coupon_kind: f.rewardType === 'coupon' ? f.rewardCouponKind : null,
             expires_days: f.rewardType === 'coupon' ? num(f.rewardDays) : null,
         },
-        rules: { min_order: num(f.minOrder), monthly_limit: num(f.monthlyLimit), return_days: Number(f.returnDays), qualify_on: f.qualifyOn, review_suspicious: f.reviewSuspicious, signal_window_days: 30 },
+        rules: { min_order: num(f.minOrder), monthly_limit: num(f.monthlyLimit), return_days: Number(f.returnDays), qualify_on: f.qualifyOn, review_suspicious: f.reviewSuspicious, signal_window_days: 30, invite_on_thanks: f.inviteOnThanks },
         share_text: f.shareText.trim() === '' ? null : f.shareText.trim(),
     };
 }
@@ -281,9 +285,24 @@ function ProgramForm({ program: p }: { program: Program }) {
                         </Field>
                         <div className="igr:space-y-1.5">
                             <p className="igr:text-[13px] igr:font-medium">{t('referrals.program.preview')}</p>
-                            <div className="igr:rounded-lg igr:border igr:bg-muted/40 igr:p-3 igr:text-[13px] igr:whitespace-pre-wrap">{preview}</div>
+                            {/* W7: el texto como le llega al amigo por WhatsApp. */}
+                            <div data-testid="share-bubble" className="igr:flex igr:flex-col igr:rounded-lg igr:bg-[#efeae2] igr:p-3">
+                                <WaBubble body={preview} />
+                            </div>
                             <p className="igr:text-xs igr:text-muted-foreground">{t('referrals.program.previewHelp')}</p>
                         </div>
+                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px] igr:lg:col-span-2">
+                            <input type="checkbox" className="igr:mt-0.5" checked={form.inviteOnThanks} onChange={(e) => set('inviteOnThanks', e.target.checked)} />
+                            <span>
+                                {t('referrals.program.inviteOnThanks')}
+                                <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('referrals.program.inviteOnThanksHelp')}</span>
+                            </span>
+                        </label>
+                        {form.inviteOnThanks && (p.plugin?.old_sites.length ?? 0) > 0 ? (
+                            <Callout tone="warning" className="igr:lg:col-span-2">
+                                {t('referrals.program.inviteOldPlugin', { version: p.plugin?.version, sites: p.plugin?.old_sites.map((s) => s.name).join(', ') })}
+                            </Callout>
+                        ) : null}
                     </CardContent>
                 </Card>
             </fieldset>

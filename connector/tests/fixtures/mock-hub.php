@@ -23,6 +23,8 @@
  * conversación); la consulta trae `rated` y `known`, y `POST …/chat/rating {chat_token, score}` responde como el hub.
  * 0.30.0: el cupón del envío trae `expires_in` (segundos) y `POST /p/{pk}/widgets/{id}/whatsapp {code}` («Recíbelo por
  * WhatsApp») responde 202 y guarda el toque en `wa_claims`.
+ * 0.34.0 (W7): `widgets.json` de la página de gracias trae `referral` si la prueba lo pide (`POST /_config {"referral": …}`) y
+ * `GET|POST /p/{pk}/referral/order` (token de igrOrder) da el enlace del comprador o guarda el toque en `order_shares`.
  * Guarda agregados en `$MOCK_HUB_DATA/state.json` para que las pruebas los inspeccionen (`GET /_state`).
  * Como el hub, anuncia las versiones de la firma (`signature`, por defecto v1 y v2) y firma `coupon.create` en v2 si
  * el plugin es 0.1.4 o más nuevo. `/_state` cuenta las firmas por versión (`signature_versions`).
@@ -77,7 +79,7 @@ $state = is_array( $state ) ? $state : array(
 	'overrides'    => array(),
 );
 $state += array( 'browser' => array(), 'browser_batches' => 0, 'identified' => array(), 'bad_tokens' => 0, 'survey_answers' => array(), 'privacy' => array(), 'overrides' => array() );
-$state += array( 'submits' => array(), 'watches' => array(), 'redeems' => array(), 'shares' => array(), 'wallet_redeems' => array(), 'public_requests' => array(), 'wa_claims' => array() );
+$state += array( 'submits' => array(), 'watches' => array(), 'redeems' => array(), 'shares' => array(), 'wallet_redeems' => array(), 'public_requests' => array(), 'wa_claims' => array(), 'order_shares' => array() );
 $state += array( 'quotes' => array() );
 $state += array( 'signature_versions' => array(), 'sig_nonces' => array() );
 $state += array( 'chats' => array(), 'chat_seq' => 0 );
@@ -467,6 +469,8 @@ if ( 'GET' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/widgets\.jso
 				'consents' => array( array( 'channel' => 'email', 'label' => 'Quiero recibir ofertas por correo. Puedo darme de baja cuando quiera.', 'version' => 'v1' ) ),
 				// El botón de recompensas (0.30.0, W6): solo si la prueba lo pide, como el hub con el botón encendido.
 				'rewards'  => $state['overrides']['rewards'] ?? null,
+				// La invitación a referir en la página de gracias (0.34.0, W7): solo ahí y si la prueba la pide.
+				'referral' => 'thankyou' === $type ? ( $state['overrides']['referral'] ?? null ) : null,
 			),
 			static fn( $v ): bool => null !== $v
 		)
@@ -494,6 +498,33 @@ if ( 'POST' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/surveys/([A
 	$respond( 202, array( 'ok' => true ) );
 }
 
+
+// Invitar a referir en la página de gracias (0.34.0, W7, api-connector.md §8.3): el enlace del comprador del pedido.
+if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/referral/order$#', (string) $path, $m ) && in_array( $method, array( 'GET', 'POST' ), true ) ) {
+	if ( ! is_array( $state['site'] ) || $m[1] !== $state['site']['public_key'] ) {
+		$respond( 404, array( 'error' => 'unknown_site' ) );
+	}
+	$req     = 'POST' === $method ? (array) json_decode( $body, true ) : $_GET;
+	$payload = $token( is_string( $req['t'] ?? null ) ? $req['t'] : null );
+	if ( null === $payload || ! isset( $payload['order'] ) ) {
+		$respond( 401, array( 'error' => 'invalid_token' ) );
+	}
+	if ( 'POST' === $method ) {
+		$state['order_shares'][] = array( 'order_id' => $payload['order'], 'channel' => $req['channel'] ?? null );
+		$respond( 202, array( 'ok' => true ) );
+	}
+	$link = 'https://tienda.co/?ref=ANA7K2';
+	$respond(
+		200,
+		array(
+			'code'            => 'ANA7K2',
+			'link'            => $link,
+			'share_text'      => '¡Hola! Te regalo 10% en tu primera compra en Tienda. Entra aquí: ' . $link,
+			'friend_reward'   => '10% en su primera compra',
+			'referrer_reward' => '$ 20.000 de saldo a favor',
+		)
+	);
+}
 
 // ---------------------------------------------------------------- Fase 3 (api-connector.md §5.5 y §8.3)
 

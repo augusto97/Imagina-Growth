@@ -1048,6 +1048,7 @@ cupo) la caja no aparece y el constructor funciona igual.
   - Panel del creador `/creadores/{token}`: enlace mágico de 30 días que llega a su correo como mensaje transaccional. Enviar uno nuevo invalida el anterior, y si vence la persona pide otro, que solo llega a su correo registrado. Muestra sus ventas, comisiones por estado, enlaces, cupones, material, campañas y pedidos, sin datos de los compradores.
 - **Permisos:** ver, `viewDashboards`. Configurar, revisar y administrar afiliados, `manageMarketing`. El correo del afiliado, `viewAllContacts`. Datos de pago, pagos y exportación, `viewPaymentData`.
 - `igr:referrals:qualify` (cada hora) califica, recompensa y aprueba comisiones.
+- **Invitar en la página de gracias (0.34.0, revisión de módulos W7):** justo después de comprar y de dejar una reseña, la persona ve «¿Le cuentas a un amigo?» con el regalo para su amigo, lo que gana ella, «Comparte por WhatsApp» (el texto para compartir ya con su enlace) y «Copiar enlace». En la tienda la pinta el navegador en el slot de la página de gracias (`referral` de `widgets.json` y el enlace del comprador con el token del pedido; plugin 0.1.12); en la reseña, la página del hub. Cada toque cuenta como `referral.shared`. Se apaga con «Invitar a referir en la página de gracias» (regla `invite_on_thanks`, encendida de fábrica) y la pantalla del programa muestra el texto como burbuja de WhatsApp y avisa de los sitios con un plugin anterior.
 
 ---
 
