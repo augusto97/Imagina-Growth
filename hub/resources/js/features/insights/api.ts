@@ -11,7 +11,7 @@ export const LIST_STATUSES: InsightListStatus[] = ['open', 'snoozed', 'actioned'
 export const SNOOZE_DAYS = [1, 3, 7, 30] as const;
 
 /** Categorías de App\Domain\Intelligence\Insights\DetectorCatalog::CATEGORIES. */
-export const CATEGORIES = ['sales', 'customers', 'messaging', 'measurement', 'services'] as const;
+export const CATEGORIES = ['conversations', 'sales', 'customers', 'messaging', 'measurement', 'services'] as const;
 export type InsightCategory = (typeof CATEGORIES)[number];
 
 export type TermUnit = 'count' | 'rate' | 'money' | 'days' | 'number';

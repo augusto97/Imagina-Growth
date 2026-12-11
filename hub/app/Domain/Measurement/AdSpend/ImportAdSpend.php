@@ -47,6 +47,7 @@ final class ImportAdSpend
                 // NULL en una clave única permite duplicados en MariaDB: se guarda vacío.
                 'adset_id' => $r->adsetId ?? '',
                 'ad_id' => $r->adId ?? '',
+                'ad_name' => $r->adName !== null ? mb_substr($r->adName, 0, 255) : null,
                 'spend' => $r->spend,
                 'currency' => $r->currency,
                 'impressions' => $r->impressions,
@@ -55,7 +56,7 @@ final class ImportAdSpend
                 'updated_at' => $now,
             ], $rows);
             foreach (array_chunk($records, 500) as $chunk) {
-                AdSpendDaily::query()->upsert($chunk, ['workspace_id', 'platform', 'date', 'campaign_id', 'adset_id', 'ad_id'], ['campaign_name', 'spend', 'currency', 'impressions', 'clicks', 'updated_at']);
+                AdSpendDaily::query()->upsert($chunk, ['workspace_id', 'platform', 'date', 'campaign_id', 'adset_id', 'ad_id'], ['campaign_name', 'ad_name', 'spend', 'currency', 'impressions', 'clicks', 'updated_at']);
             }
 
             return count($records);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Measurement;
 
 use App\Domain\Measurement\Audiences\AudiencesServiceProvider;
+use App\Domain\Measurement\Console\AdChatArrivalsCommand;
 use App\Domain\Measurement\Console\AttributionBackfillCommand;
 use App\Domain\Measurement\Console\ImportAdSpendCommand;
 use App\Domain\Measurement\Listeners\AttributionListener;
@@ -29,7 +30,7 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(EventIngested::class, AttributionListener::class);
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AttributionBackfillCommand::class, ImportAdSpendCommand::class]);
+            $this->commands([AdChatArrivalsCommand::class, AttributionBackfillCommand::class, ImportAdSpendCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

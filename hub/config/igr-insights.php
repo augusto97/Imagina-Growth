@@ -24,6 +24,8 @@ return [
         'search_capture_rate' => ['default' => 0.25, 'unit' => 'rate', 'min' => 0.01, 'max' => 1.0],
         // #13 ciudad con potencial: parte de la brecha de conversión que se cierra.
         'city_fix_share' => ['default' => 0.25, 'unit' => 'rate', 'min' => 0.05, 'max' => 1.0],
+        // #27 enlaces de pago o carritos del chat sin pagar: cuántos se pagan con un seguimiento (0.29.0).
+        'chat_link_recovery_rate' => ['default' => 0.20, 'unit' => 'rate', 'min' => 0.01, 'max' => 0.9],
     ],
 
     'thresholds' => [

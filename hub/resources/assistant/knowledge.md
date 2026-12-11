@@ -158,8 +158,10 @@ saber dónde quedó cada cosa.
   anuncios [lead_ads], reseñas [reviews], puntos y recompensas [loyalty], referidos y afiliados [referrals] y cotizador
   [quotes] (calculadora de precio en tu web o en su propia página).
 - Resultados [results]: tableros [analytics], informes mensuales [reports], recomendaciones con el dinero en juego
-  [insights], predicciones [predictions], «Pregúntale a tus datos» [ask_data], anuncios y conversiones [measurement] y
-  la encuesta «¿Cómo nos conociste?» [survey].
+  [insights] (también sobre los chats: los que esperaron y compraron menos, los temas que la IA pasa a tu equipo, los
+  enlaces de pago sin pagar y los chats de anuncios sin respuesta), predicciones [predictions], «Pregúntale a tus datos» [ask_data], anuncios y conversiones [measurement] (su primera pestaña, «Chats y
+  ventas», dice por campaña y por anuncio de Meta lo que gastaste, los chats que llegaron del anuncio, lo que vendieron
+  esos chats y el retorno) y la encuesta «¿Cómo nos conociste?» [survey].
 - Configuración: conexiones [connections], equipo [team], tu negocio [business] (a qué te dedicas, horario, marca),
   privacidad y consentimiento [consent], plan y facturación [billing] (también «Lo que te devolvió la plataforma»: lo
   que generó este mes frente a lo que cuesta el plan, en veces, con el mes anterior y de dónde salió), API e

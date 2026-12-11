@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Measurement\Http\Controllers;
 
+use App\Domain\Measurement\Queries\AdChatsReport;
 use App\Domain\Measurement\Queries\DeliveryLogQuery;
 use App\Domain\Measurement\Queries\SignalQualityQuery;
 use App\Domain\Measurement\Queries\SpendSummaryQuery;
@@ -64,5 +65,24 @@ final class MeasurementReportController
         $from = isset($data['from']) ? CarbonImmutable::parse($data['from']) : $to->subDays(29);
 
         return response()->json($query->handle($from, $to));
+    }
+
+    /**
+     * GET /api/w/{ws}/measurement/ad-chats?from=&to= (0.29.0, R4): del anuncio al chat y a la venta. Las fechas son días
+     * en la zona del negocio; por defecto, los últimos 30 días hasta hoy.
+     */
+    public function adChats(Request $request, AdChatsReport $report): JsonResponse
+    {
+        Gate::authorize('ws.viewDashboards');
+        $data = $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from']]);
+        $workspace = $this->current->get();
+        $tz = (string) ($workspace->timezone ?: 'America/Bogota');
+        $to = isset($data['to']) ? CarbonImmutable::parse($data['to'], $tz)->startOfDay() : CarbonImmutable::now($tz)->startOfDay();
+        $from = isset($data['from']) ? CarbonImmutable::parse($data['from'], $tz)->startOfDay() : $to->subDays(29);
+        if ($from->diffInDays($to) > 366) {
+            $from = $to->subDays(366);
+        }
+
+        return response()->json($report->handle($workspace, $from, $to->addDay()));
     }
 }

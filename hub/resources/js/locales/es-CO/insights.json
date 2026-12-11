@@ -58,7 +58,12 @@
             "conversions_failing": "Conversiones a anuncios con problemas",
             "leads_unanswered": "Leads sin respuesta",
             "form_low_conversion": "Formulario con baja conversión",
-            "lead_source_close": "Cierre por fuente de leads"
+            "lead_source_close": "Cierre por fuente de leads",
+            "commercial_moment": "Momento comercial cerca",
+            "chats_waited": "Chats que esperaron y compraron menos",
+            "ai_handoff_topics": "Temas que la IA pasa a tu equipo",
+            "chat_links_unpaid": "Enlaces de pago del chat sin pagar",
+            "ad_chats_unanswered": "Chats de anuncios sin respuesta"
         },
         "back": "Recomendaciones",
         "period": "Periodo: {{from}} – {{to}}",
@@ -207,9 +212,33 @@
             "avg_match_keys": "Datos coincidentes por conversión",
             "min_match_keys": "Mínimo recomendado",
             "magnitude": "Magnitud",
-            "payment_recovery_rate": "Recuperación supuesta"
+            "payment_recovery_rate": "Recuperación supuesta",
+            "fast_chats": "Chats atendidos en 5 minutos",
+            "fast_buyers": "De esos, compraron",
+            "fast_rate": "Compra de los atendidos rápido",
+            "slow_chats": "Chats que esperaron más de una hora",
+            "slow_buyers": "De esos, compraron",
+            "slow_rate": "Compra de los que esperaron",
+            "avg_chat_sale": "Venta promedio en el chat",
+            "buy_window_days": "Días para comprar después de escribir",
+            "topic": "Tema",
+            "topic_id": "Tema (ID)",
+            "handoffs": "Chats que pasó a tu equipo",
+            "ai_chats": "Chats del tema con la IA",
+            "handoff_share": "Parte que pasó a tu equipo",
+            "links_sent": "Enlaces de pago o carritos enviados",
+            "opened_unpaid": "Los abrieron y no pagaron",
+            "unpaid_chats": "Chats con un enlace sin pagar",
+            "chat_link_recovery_rate": "Recuperación con un seguimiento",
+            "ad_chats": "Chats que llegaron de anuncios",
+            "unanswered": "Sin respuesta",
+            "answered_late": "Respondidos después de una hora",
+            "missed_share": "Parte sin respuesta a tiempo",
+            "base_chats": "Chats de anuncios atendidos a tiempo (90 días)",
+            "base_buyers": "De esos, compraron"
         },
         "category": {
+            "conversations": "Conversaciones",
             "sales": "Ventas",
             "customers": "Clientes",
             "messaging": "Mensajes",
@@ -264,7 +293,8 @@
             "product_fix_share": "Brecha de conversión que se cierra al mejorar un producto",
             "cart_fix_share": "Abandono de más que se recupera",
             "search_capture_rate": "Búsquedas sin resultado que comprarían",
-            "city_fix_share": "Brecha de conversión que se cierra en una ciudad"
+            "city_fix_share": "Brecha de conversión que se cierra en una ciudad",
+            "chat_link_recovery_rate": "Enlaces de pago del chat que se pagan con un seguimiento"
         },
         "settings": {
             "link": "Ajustes",

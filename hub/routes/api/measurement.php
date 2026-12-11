@@ -17,4 +17,5 @@ Route::prefix('measurement')->group(function (): void {
     Route::get('deliveries', [MeasurementReportController::class, 'deliveries']);
     Route::get('quality', [MeasurementReportController::class, 'quality']);
     Route::get('spend', [MeasurementReportController::class, 'spend']);
+    Route::get('ad-chats', [MeasurementReportController::class, 'adChats']);
 });
