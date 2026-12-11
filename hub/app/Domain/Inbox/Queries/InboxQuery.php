@@ -15,6 +15,7 @@ use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ChatPayments;
 use App\Domain\Inbox\Support\InboxCursor;
@@ -367,6 +368,8 @@ final class InboxQuery
                     $fromPhone => ['kind' => 'phone', 'name' => __('Desde la app de WhatsApp')],
                     $author === null => null,
                     $author === 'ai' => ['kind' => 'ai', 'name' => __('Asistente IA')],
+                    // Bienvenida y ausencia sin IA (0.32.0, C10).
+                    $author === AutoReply::ACTOR => ['kind' => 'auto', 'name' => __('Respuesta automática')],
                     default => ['kind' => 'user', 'name' => $names[$author] ?? __('Equipo')],
                 },
                 'media_url' => is_string($payload['media']['url'] ?? null) ? (string) $payload['media']['url'] : null,

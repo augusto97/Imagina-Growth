@@ -131,6 +131,10 @@ saber dónde quedó cada cosa.
   mensaje: sale solo a su hora con las mismas reglas de un mensaje escrito en ese momento (ventana de 24 h y horario
   legal); si a esa hora la ventana ya estará cerrada, se programa una plantilla. Lo programado se ve sobre el editor
   con «Enviar ahora» y «Cancelar».
+  En los ajustes de la bandeja [inbox], «Respuesta automática cuando la IA no responde»: si la IA está apagada, solo
+  sugiere o se quedó sin servicio, el cliente recibe la bienvenida en tu horario («Te respondemos en unos 30 minutos»)
+  o la ausencia fuera de él y en festivos («te respondemos mañana a las 8:00 a. m.»). Nunca sale si la IA ya responde,
+  ni dos veces en 12 horas en el mismo chat, y no cuenta como respuesta: el chat sigue esperando a una persona.
   En «Desempeño» [agent_quality] cada chat atendido tiene una nota de 1 a 5 con su motivo, quién lo resolvió (la IA
   sola, tu equipo o nadie) y su tema: la nota promedio, cuánto resolvió la IA, las notas bajas, lo vendido desde
   chats, «Qué cambió esta semana» y los temas de los que te hablan con su tendencia. Cada cifra abre sus chats en la

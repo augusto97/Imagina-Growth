@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
+use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -56,7 +57,7 @@ final class LearnFromTeamReply
         // Lo que respondió el equipo después de ese mensaje (bandeja o celular), sin lo que escribió la IA.
         $team = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')
             ->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])->where('id', '>', $inbound->id)
-            ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere('idempotency_key', 'not like', 'agent:%'))
+            ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere(fn ($q) => $q->where('idempotency_key', 'not like', 'agent:%')->where('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%')))
             ->orderBy('id')->limit(5)->get()
             ->map(fn (Message $m) => trim(SharedContent::describe((array) $m->payload)))->filter()->values()->all();
         if ($team === []) {

@@ -181,6 +181,7 @@
             "degraded_header_media": "Sin la imagen del encabezado: este número no manda archivos.",
             "degraded_button": "Un botón de la plantilla no tiene equivalente en texto y no salió.",
             "fromAi": "Agente con IA",
+            "fromAuto": "Respuesta automática",
             "you": "Tú",
             "team": "Equipo",
             "assignMe": "Asignármelo",
@@ -517,6 +518,34 @@
             "rulesHelp": "Por ejemplo: las quejas, siempre a la misma persona.",
             "quickRepliesIdeas": "Ideas para empezar: /horario con tu horario de atención, /precios con tus precios más consultados, /ubicacion con tu dirección y cómo llegar.",
             "shortcutPlaceholder": "horario"
+        },
+        "autoReply": {
+            "title": "Respuesta automática cuando la IA no responde",
+            "help": "Si la IA está apagada, solo sugiere o se quedó sin servicio, el cliente recibe un mensaje según tu horario y sabe cuándo le responden. Nunca sale si la IA ya responde, ni dos veces seguidas en el mismo chat (una vez cada 12 horas).",
+            "welcome": {
+                "label": "Bienvenida en tu horario",
+                "help": "Cuando te escriben en horario de atención y nadie responde al instante.",
+                "text": "Texto de la bienvenida"
+            },
+            "away": {
+                "label": "Ausencia fuera de horario y en festivos",
+                "help": "Cuando te escriben de noche, un fin de semana o un festivo: dice cuándo vuelve el equipo.",
+                "text": "Texto de la ausencia"
+            },
+            "preview": "Así le llega al cliente",
+            "missing": "Agrega {{word}} para que el cliente sepa cuándo le responden.",
+            "minutes": "Tiempo de respuesta esperado",
+            "minutesHelp": "Lo que dice la bienvenida en {{tiempo}}. No cuenta como respuesta: el chat sigue esperando a una persona.",
+            "words": "{{tiempo}} es el tiempo de respuesta y {{regreso}} cuándo vuelve el equipo según tu horario y los festivos.",
+            "hours": "Cambiar el horario",
+            "save": "Guardar la respuesta automática",
+            "saved": "Respuesta automática guardada",
+            "wait": {
+                "minutes": "unos {{count}} minutos",
+                "hour": "una hora",
+                "hours": "unas {{count}} horas",
+                "day": "un día"
+            }
         },
         "channel": {
             "whatsapp": "WhatsApp",

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Listeners;
 
+use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Services\Leads\Models\Lead;
@@ -27,7 +28,9 @@ final class FirstResponseListener
 
     public function created(Message $message): void
     {
-        if ($message->direction !== 'out' || ! in_array($message->source_type, self::SOURCES, true) || $message->contact_id === null) {
+        // La bienvenida o la ausencia automática (0.32.0, `AutoReply`) no es una respuesta de una persona.
+        if ($message->direction !== 'out' || ! in_array($message->source_type, self::SOURCES, true) || $message->contact_id === null
+            || str_starts_with((string) $message->idempotency_key, AutoReply::KEY_PREFIX)) {
             return;
         }
         $workspace = Workspace::query()->find($message->workspace_id);

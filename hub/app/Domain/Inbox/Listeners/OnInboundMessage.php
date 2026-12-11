@@ -11,11 +11,13 @@ use App\Domain\Inbox\Actions\ChatReminders;
 use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
+use App\Domain\Inbox\Jobs\SendAutoReply;
 use App\Domain\Inbox\Jobs\StoreInboundMedia;
 use App\Domain\Inbox\Jobs\WatchUnansweredChat;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
@@ -30,7 +32,7 @@ use App\Support\Tenancy\CurrentWorkspace;
  * Cada entrante en la bandeja (M11): no leídos, reabre el ciclo si estaba
  * cerrada, intención del mensaje, adjuntos (y su descarga, `StoreInboundMedia`), asignación automática, aviso en
  * tiempo real, push a quien la atiende o, sin dueño, a quien escucha todos los chats (InboxAlerts, 0.9.0) y el
- * agente de IA (cola `ai`).
+ * agente de IA (cola `ai`). Si la IA no va a responder, la bienvenida o la ausencia (0.32.0, `AutoReply`).
  *
  * La IA (0.8.0, `AgentAttention`): el chat toma el modo de los ajustes del agente (a todos o solo a contactos nuevos)
  * salvo que una persona lo haya elegido, el equipo esté escribiendo o la IA lo haya pasado a alguien; y el agente se
@@ -71,6 +73,8 @@ final class OnInboundMessage
             // El ciclo sigue abierto si empezó y no se cerró. El estado no sirve para saberlo: quien guarda el mensaje
             // (InboundHandler) ya dejó la conversación en `open`; el cierre deja `resolved_at`.
             $wasOpen = $conversation->getAttribute('opened_at') !== null && $conversation->resolved_at === null;
+            // Ya esperaba respuesta (una ráfaga del cliente): la bienvenida o la ausencia sale solo con el primero.
+            $wasAwaiting = $wasOpen && $conversation->getAttribute('awaiting_since') !== null;
 
             $contact = Contact::query()->find($conversation->contact_id);
             // Qué significa el contacto para el negocio (0.11.0: también los tipos propios): asignación y avisos, y la IA.
@@ -130,6 +134,13 @@ final class OnInboundMessage
                 // «La IA no respondió» (0.16.0): si en un rato el cliente sigue sin respuesta, avisa al equipo.
                 if ($relation['alerts']) {
                     WatchUnansweredChat::schedule($conversation, $message);
+                }
+            }
+            // Bienvenida y ausencia sin IA (0.32.0, C10): si la IA no va a responder, el cliente sabe cuándo le responden.
+            if ($relation['alerts'] && ! $wasAwaiting && ! in_array($intent, ['optout', 'personal'], true)) {
+                $kind = AutoReply::due($workspace, $conversation, $settings, $delay);
+                if ($kind !== null) {
+                    SendAutoReply::dispatch($workspace->id, $conversation->id, $message->id, $kind);
                 }
             }
         });

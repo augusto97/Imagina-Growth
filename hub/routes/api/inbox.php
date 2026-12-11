@@ -45,6 +45,7 @@ Route::post('inbox/presence', [InboxController::class, 'presence']);
 Route::get('inbox/metrics', [InboxController::class, 'metrics']);
 Route::get('inbox/settings', [InboxSettingsController::class, 'show']);
 Route::put('inbox/settings', [InboxSettingsController::class, 'update']);
+Route::put('inbox/auto-reply', [InboxSettingsController::class, 'autoReply']);
 Route::post('inbox/push/subscriptions', [InboxSettingsController::class, 'subscribe']);
 Route::delete('inbox/push/subscriptions', [InboxSettingsController::class, 'unsubscribe']);
 Route::get('inbox/quick-replies', [QuickReplyController::class, 'index']);

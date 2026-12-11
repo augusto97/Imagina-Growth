@@ -132,7 +132,8 @@ export interface ChatMessage {
     template: string | null;
     status: string;
     /** `phone`: lo escribió el negocio desde la app de WhatsApp Business del celular (coexistencia). */
-    author: { kind: 'ai' | 'user' | 'phone'; name: string } | null;
+    /** `auto`: la bienvenida o la ausencia que sale sola cuando la IA no responde (0.32.0). */
+    author: { kind: 'ai' | 'user' | 'phone' | 'auto'; name: string } | null;
     /** Lo que se mandó con el mensaje; `ready`: el archivo está guardado y se ve en `inbox/attachments/{id}` (0.9.0). */
     attachments: ChatAttachment[];
     failed_reason: string | null;
@@ -600,6 +601,27 @@ export interface InboxSettings {
     auto_assign: boolean;
     rules: { intent?: Intent; label?: string; user: string }[];
     push_public_key: string | null;
+    auto_reply: AutoReplySettings;
+}
+
+export type AutoReplyKind = 'welcome' | 'away';
+
+export interface AutoReplyPart {
+    enabled: boolean;
+    /** null: el texto de fábrica (`defaults`). */
+    text: string | null;
+}
+
+/** Bienvenida y ausencia sin IA (0.32.0, C10): lo guardado, los textos de fábrica y cómo sale hoy. */
+export interface AutoReplySettings {
+    welcome: AutoReplyPart;
+    away: AutoReplyPart;
+    reply_minutes: number;
+    defaults: Record<AutoReplyKind, string>;
+    preview: Record<AutoReplyKind, string>;
+    /** Cuándo vuelve el equipo, en palabras («mañana a las 8:00 a. m.»), para la vista previa. */
+    back_words: string;
+    text_max: number;
 }
 
 export interface Seconds {

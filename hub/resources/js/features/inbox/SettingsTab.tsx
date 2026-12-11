@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { AutoReplyCard } from './AutoReply';
 import { useInboxAgents, useInboxSettings, usePushSubscribe, useQuickReplies, useQuickReplyActions, useSaveInboxSettings } from './api';
 import { base64UrlToBytes } from './lib';
 import { subscribePush } from './pwa';
@@ -18,11 +19,12 @@ import type { InboxSettings, Intent } from './types';
 
 const RULE_INTENTS: Intent[] = ['purchase', 'support', 'complaint', 'other'];
 
-/** Ajustes de la bandeja: asignación automática con reglas, respuestas rápidas y notificaciones push. */
+/** Ajustes de la bandeja: asignación automática con reglas, bienvenida y ausencia sin IA, respuestas rápidas y notificaciones push. */
 export function SettingsTab() {
     return (
         <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
             <AssignmentCard />
+            <AutoReplyCard />
             <QuickRepliesCard />
             <PushCard />
         </div>
@@ -44,7 +46,7 @@ function AssignmentCard() {
     );
 }
 
-function AssignmentForm({ initial }: { initial: Omit<InboxSettings, 'push_public_key'> }) {
+function AssignmentForm({ initial }: { initial: Pick<InboxSettings, 'auto_assign' | 'rules'> }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const agents = useInboxAgents(workspace.id);

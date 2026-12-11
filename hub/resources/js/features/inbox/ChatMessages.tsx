@@ -220,7 +220,8 @@ export function ChatMessages({
                                         >
                                             {ai ? <Bot className="igr:size-3" aria-hidden /> : null}
                                             {m.author.kind === 'phone' ? <Smartphone className="igr:size-3" aria-hidden /> : null}
-                                            {m.author.kind === 'phone' ? t('inbox.chat.fromPhone') : ai ? t('inbox.chat.fromAi') : m.author.name}
+                                            {m.author.kind === 'auto' ? <Clock className="igr:size-3" aria-hidden /> : null}
+                                            {m.author.kind === 'phone' ? t('inbox.chat.fromPhone') : m.author.kind === 'auto' ? t('inbox.chat.fromAuto') : ai ? t('inbox.chat.fromAi') : m.author.name}
                                         </p>
                                     ) : null}
                                     {m.quoted ? <QuotedBlock quoted={m.quoted} /> : null}
