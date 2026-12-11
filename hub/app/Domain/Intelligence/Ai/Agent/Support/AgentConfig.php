@@ -598,11 +598,42 @@ final class AgentConfig
         }
     }
 
+    /**
+     * «Copiar el agente» de la agencia (0.31.0, A3): una foto de **otro** espacio de trabajo (`snapshot()` sin IDs ni datos
+     * personales, `Agency\Portable\PortableAgent`) en el borrador de este, como «Volver a esta versión»: reemplaza lo que
+     * hubiera sin publicar, nunca publica ni prende al agente y queda en «Antes / Después» para revisarlo. Una foto de un
+     * esquema más nuevo que `SNAPSHOT_SCHEMA` no se lee. Devuelve cuántos cambios quedaron por publicar.
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    public function importDraft(Workspace $workspace, array $snapshot, ?string $userId, string $from = ''): int
+    {
+        if ((int) ($snapshot['schema'] ?? 0) > self::SNAPSHOT_SCHEMA) {
+            throw new \InvalidArgumentException('La foto del agente es de una versión más nueva.');
+        }
+
+        return DB::transaction(function () use ($workspace, $snapshot, $userId, $from): int {
+            $count = $this->loadSnapshot($workspace->id, $snapshot, $userId, null);
+            $this->audit->handle('agent.config_imported', null, ['from' => mb_substr($from, 0, 120), 'changes' => $count], $workspace->id, null, $userId);
+
+            return $count;
+        });
+    }
+
     /** La versión en el borrador: lo de `restore()` sin auditoría. Devuelve cuántos cambios quedaron por publicar. */
     private function loadIntoDraft(string $workspaceId, AgentVersion $version, ?string $userId): int
     {
+        return $this->loadSnapshot($workspaceId, (array) $version->snapshot, $userId, $version->number);
+    }
+
+    /**
+     * Una foto en el borrador (la de una versión o la que llega de otro espacio de trabajo).
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    private function loadSnapshot(string $workspaceId, array $snapshot, ?string $userId, ?int $restoredFrom): int
+    {
         $this->resetDraft($workspaceId, $userId);
-        $snapshot = (array) $version->snapshot;
         $values = (array) ($snapshot['settings'] ?? []);
         $settings = AgentSettings::query()->where('workspace_id', $workspaceId)->lockForUpdate()->first() ?? AgentSettings::current($workspaceId);
         $edited = clone $settings;
@@ -631,7 +662,7 @@ final class AgentConfig
         if (! array_key_exists('organize', $values)) {
             $edited->setAttribute('organize', null);
         }
-        $settings->setAttribute('draft', ['settings' => [], 'updated_by' => $userId, 'updated_at' => Carbon::now()->toIso8601String(), 'restored_from' => $version->number]);
+        $settings->setAttribute('draft', ['settings' => [], 'updated_by' => $userId, 'updated_at' => Carbon::now()->toIso8601String(), 'restored_from' => $restoredFrom]);
         self::storeDraft($settings, $edited, $userId);
         $settings->fill(['workspace_id' => $workspaceId])->save();
 

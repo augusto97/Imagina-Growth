@@ -17,7 +17,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Un widget de En el sitio (modulos.md M12) creado desde los valores por defecto de su tipo (CreateWidget) y activado
  * con ChangeWidgetStatus. Cuenta cualquier widget de los tipos de la estrategia (también los que creó la persona a
- * mano): si ya hay uno activo, la estrategia está activa; si hay uno en pausa, activar lo reanuda.
+ * mano): si ya hay uno activo, la estrategia está activa; si hay uno en pausa, activar lo reanuda. Si no, usa el borrador
+ * que ya esté listo (el que copió la agencia, 0.31.0 A3; sin sitio, toma el de la tienda) antes de crear uno nuevo.
  */
 final class WidgetBlock implements StrategyBlock
 {
@@ -56,10 +57,13 @@ final class WidgetBlock implements StrategyBlock
         if ($active !== null) {
             return ['widgets' => [(string) $active->id]];
         }
-        $existing = $widgets->firstWhere('status', 'paused');
+        $existing = $widgets->firstWhere('status', 'paused') ?? $widgets->firstWhere('status', 'draft');
         $widget = $existing !== null
             ? OnsiteWidget::query()->findOrFail((string) $existing->id)
             : app(CreateWidget::class)->handle(__('strategies.widgets.'.$this->kinds[0]), $this->kinds[0], $ctx->siteId(true), $userId, $this->overrides($ctx, $options));
+        if ($widget->status === 'draft') {
+            $this->completeDraft($widget, $ctx, $options);
+        }
         try {
             app(ChangeWidgetStatus::class)->handle($widget, 'active');
         } catch (ValidationException $e) {
@@ -83,6 +87,26 @@ final class WidgetBlock implements StrategyBlock
         $content = array_replace(WidgetSchema::defaults($this->kinds[0])['content'], $this->overrides($ctx, [])['content'] ?? []);
 
         return Previews::widget($this->kinds[0], $content);
+    }
+
+    /**
+     * Un borrador que llegó sin sitio ni número (copiado de otro cliente): el sitio de la tienda y el WhatsApp del negocio.
+     *
+     * @param  array<string, mixed>  $options
+     */
+    private function completeDraft(OnsiteWidget $widget, StrategyContext $ctx, array $options): void
+    {
+        if ($widget->site_id === null && $ctx->siteId(true) !== null) {
+            $widget->site_id = $ctx->siteId(true);
+        }
+        $content = (array) $widget->content;
+        if ($widget->kind === 'wa_widget' && trim((string) ($content['wa']['number'] ?? '')) === '') {
+            $content['wa'] = ['number' => Requirements::waNumber($ctx, $options) ?? ''] + (array) ($content['wa'] ?? []);
+            $widget->content = $content;
+        }
+        if ($widget->isDirty()) {
+            $widget->save();
+        }
     }
 
     /**

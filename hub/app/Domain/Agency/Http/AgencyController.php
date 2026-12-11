@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Domain\Agency\Http;
 
 use App\Domain\Agency\Http\Concerns\ResolvesAgency;
+use App\Domain\Agency\Portable\AgencyKits;
+use App\Domain\Agency\Portable\PortableExporter;
 use App\Domain\Agency\Queries\AgencyOverview;
 use App\Domain\Agency\Support\AgencyAccess;
 use App\Domain\Agency\Support\SupportSessions;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Templates\Models\Template;
@@ -45,9 +49,10 @@ final class AgencyController
     /**
      * POST agency/clients — la agencia da de alta un cliente: un espacio de trabajo nuevo en su cuenta de agencia
      * (la agencia lo administra por su rol en la cuenta, sin quedar como miembro directo) y, si se da, la invitación
-     * al dueño o administrador del cliente.
+     * al dueño o administrador del cliente. Con `kit_id` (0.31.0, A3) le aplica un kit de la agencia: el agente y las
+     * estrategias en borrador, sin prender nada (`kit` en la respuesta: lo que llegó y lo que hay que revisar).
      */
-    public function createClient(Request $request, CreateWorkspace $create, InviteToWorkspace $invite): JsonResponse
+    public function createClient(Request $request, CreateWorkspace $create, InviteToWorkspace $invite, AgencyKits $kits): JsonResponse
     {
         $user = $this->agencyUser($request);
         $data = $request->validate([
@@ -59,11 +64,14 @@ final class AgencyController
             'industry' => ['nullable', 'string', 'max:40'],
             'invite_email' => ['nullable', 'email', 'max:190'],
             'invite_role' => ['nullable', Rule::in([WorkspaceRole::Owner->value, WorkspaceRole::Admin->value])],
+            'kit_id' => ['nullable', 'string', 'max:40'],
         ]);
         $account = Account::findByPublicId($data['account_id']);
         if ($account === null || $account->type !== AccountType::Agency || ! in_array(AgencyAccess::role($user, $account->id), ['agency_owner', 'agency_member'], true)) {
             abort(404);
         }
+        // «Cliente nuevo con un kit» (0.31.0, A3): el kit tiene que ser de la misma agencia; se revisa antes de crear nada.
+        $kit = ! empty($data['kit_id']) ? AgencyStrategyController::findKit((string) $data['kit_id'], [$account->id]) : null;
         $country = (string) $data['country'];
         $workspace = $create->createInAccount($account, new WorkspaceData(
             name: (string) $data['name'],
@@ -78,7 +86,9 @@ final class AgencyController
             $url = $invite->handle($workspace, $user, (string) $data['invite_email'], WorkspaceRole::from((string) ($data['invite_role'] ?? WorkspaceRole::Owner->value)))->url;
         }
 
-        return response()->json(['workspace_id' => $workspace->publicId(), 'name' => $workspace->name, 'invite_url' => $url], 201);
+        $applied = $kit !== null ? $kits->apply($workspace, $kit, $user) : null;
+
+        return response()->json(['workspace_id' => $workspace->publicId(), 'name' => $workspace->name, 'invite_url' => $url, 'kit' => $applied], 201);
     }
 
     /** POST agency/clients/{client}/enter — abre una sesión de soporte auditada si no es miembro directo. */
@@ -100,9 +110,11 @@ final class AgencyController
     {
         $user = $this->agencyUser($request);
         $workspace = $this->clientWorkspace($user, $client);
-        $kind = (string) $request->validate(['kind' => ['required', Rule::in(['flow', 'segment', 'widget', 'template', 'campaign'])]])['kind'];
+        $kind = (string) $request->validate(['kind' => ['required', Rule::in(PortableExporter::KINDS)]])['kind'];
 
         $items = $current->run($workspace, fn () => match ($kind) {
+            // El agente es uno por cliente: lo publicado (0.31.0, A3).
+            'agent' => collect([['id' => 'agent', 'name' => self::agentName($workspace->id), 'detail' => AgentSettings::current($workspace->id)->enabled ? 'on' : 'off']]),
             'flow' => Flow::query()->orderBy('name')->limit(500)->get()->map(fn (Flow $f) => ['id' => $f->publicId(), 'name' => $f->name, 'detail' => $f->status]),
             'segment' => Segment::query()->where('kind', Segment::KIND_DYNAMIC)->where('is_system', false)->orderBy('name')->limit(500)->get()
                 ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'detail' => $s->folder]),
@@ -113,5 +125,12 @@ final class AgencyController
         });
 
         return response()->json(['items' => $items->values()]);
+    }
+
+    private static function agentName(string $workspaceId): string
+    {
+        $persona = trim((string) (AgentConfig::published($workspaceId)->settings->persona_name ?? ''));
+
+        return $persona !== '' ? $persona : __('Agente con IA');
     }
 }

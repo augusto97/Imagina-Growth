@@ -169,6 +169,11 @@ saber dónde quedó cada cosa.
   privacidad y consentimiento [consent], plan y facturación [billing] (también «Lo que te devolvió la plataforma»: lo
   que generó este mes frente a lo que cuesta el plan, en veces, con el mes anterior y de dónde salió), API e
   integraciones [integrations].
+- Agencia [agency] (solo para quien administra varios negocios como agencia): todos sus clientes con el dinero que
+  generó cada uno, los reportes mensuales y su marca. En «Kits y estrategias» [agency_kits] copia una estrategia
+  prendida de un cliente a otros («Copiar esta estrategia a…») y guarda kits con el agente con IA y varias estrategias;
+  un cliente nuevo puede empezar con un kit. Todo llega en borrador, sin contactos ni datos personales: el agente queda
+  apagado y cada estrategia se revisa y se prende desde Estrategias de ese cliente.
 
 ## Reglas que conviene explicar
 - Ningún mensaje de marketing sale sin el consentimiento de esa persona para ese canal, fuera del horario legal de su

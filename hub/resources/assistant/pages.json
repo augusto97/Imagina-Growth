@@ -55,5 +55,7 @@
     "business": "ajustes",
     "consent": "consentimiento",
     "billing": "facturacion",
-    "integrations": "integraciones"
+    "integrations": "integraciones",
+    "agency": "agencia",
+    "agency_kits": "agencia?tab=kits"
 }

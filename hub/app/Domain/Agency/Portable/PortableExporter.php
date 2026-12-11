@@ -15,9 +15,10 @@ use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Convierte un flujo, segmento, widget, plantilla o campaña en una definición
- * portable (M22 «Plantillas maestras»): sin IDs del espacio de trabajo de
- * origen, sin contactos ni datos personales.
+ * Convierte un flujo, segmento, widget, plantilla, campaña o el agente con IA
+ * en una definición portable (M22 «Plantillas maestras»): sin IDs del espacio
+ * de trabajo de origen, sin contactos ni datos personales. El agente lo arma
+ * {@see PortableAgent} (lo publicado; `publicId` no se usa).
  *
  * - Las plantillas de correo o SMS que usa se incrustan (`templates`).
  * - Los segmentos se referencian por `system_key` (los del sistema), por nombre
@@ -33,7 +34,7 @@ final class PortableExporter
 {
     public const FORMAT = 'igr.portable/1';
 
-    public const KINDS = ['flow', 'segment', 'widget', 'template', 'campaign'];
+    public const KINDS = ['flow', 'segment', 'widget', 'template', 'campaign', 'agent'];
 
     private const PREFIXED = '/^([a-z]{1,5})_([0-9A-HJKMNP-TV-Z]{26})$/';
 
@@ -51,7 +52,7 @@ final class PortableExporter
     /** @var list<string> */
     private array $warnings = [];
 
-    public function __construct(private readonly CurrentWorkspace $current) {}
+    public function __construct(private readonly CurrentWorkspace $current, private readonly PortableAgent $portableAgent) {}
 
     /**
      * @return array{format: string, kind: string, name: string, description: string|null, item: array<string, mixed>, templates: array<string, array<string, mixed>>, segments: array<string, array<string, mixed>>, warnings: list<string>}
@@ -68,6 +69,7 @@ final class PortableExporter
             'widget' => $this->widget($publicId),
             'template' => $this->template($publicId),
             'campaign' => $this->campaign($publicId),
+            'agent' => $this->agent($workspace),
             default => throw ValidationException::withMessages(['kind' => __('Tipo de plantilla desconocido.')]),
         });
 
@@ -81,6 +83,15 @@ final class PortableExporter
             'segments' => $this->segments,
             'warnings' => array_values(array_unique($this->warnings)),
         ];
+    }
+
+    /** @return array{name: string, description: string|null, item: array<string, mixed>} */
+    private function agent(Workspace $workspace): array
+    {
+        $data = $this->portableAgent->export($workspace);
+        $this->warnings = [...$this->warnings, ...$data['warnings']];
+
+        return ['name' => $data['name'], 'description' => $data['description'], 'item' => $data['item']];
     }
 
     /** @return array{name: string, description: string|null, item: array<string, mixed>} */
@@ -129,6 +140,12 @@ final class PortableExporter
         if ($widget->coupon_config) {
             $this->warnings[] = __('Revisa la configuración del cupón del widget en el destino.');
         }
+        $content = (array) $widget->content;
+        if ($widget->kind === 'wa_widget' && trim((string) ($content['wa']['number'] ?? '')) !== '') {
+            // El número es del cliente de origen (0.31.0): en el destino se usa el suyo.
+            $content['wa']['number'] = '';
+            $this->warnings[] = __('El número de WhatsApp del botón no se copia: al prenderlo se usa el del cliente.');
+        }
 
         return ['name' => $widget->name, 'description' => null, 'item' => [
             'name' => $widget->name,
@@ -136,7 +153,7 @@ final class PortableExporter
             'priority' => $widget->priority,
             'targeting' => $this->walk((array) $widget->targeting, 'targeting'),
             'design' => $this->walk((array) $widget->design, 'design'),
-            'content' => $this->walk((array) $widget->content, 'content'),
+            'content' => $this->walk($content, 'content'),
             'variants' => $this->walk((array) $widget->variants, 'variants'),
             'consent_config' => $this->walk((array) $widget->consent_config, 'consent_config'),
             'coupon_config' => $this->walk((array) $widget->coupon_config, 'coupon_config'),
