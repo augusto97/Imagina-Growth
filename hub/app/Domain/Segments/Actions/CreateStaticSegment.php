@@ -112,6 +112,28 @@ final class CreateStaticSegment
     }
 
     /**
+     * Quita personas de un grupo fijo propio (0.33.0, revisión de módulos K15). Como al agregar, no dispara
+     * automatizaciones de «sale del grupo»: es una corrección a mano de la lista. Devuelve cuántas salieron.
+     *
+     * @param  list<string>  $ids
+     */
+    public function remove(Segment $segment, array $ids, User $user): int
+    {
+        if ($segment->isDynamic() || $segment->is_system) {
+            throw new \InvalidArgumentException('Solo se quitan personas de un grupo fijo propio.');
+        }
+        $workspaceId = $this->current->id();
+        $removed = 0;
+        foreach (array_chunk(array_values(array_unique($ids)), 1000) as $chunk) {
+            $removed += DB::table('segment_memberships')->where('workspace_id', $workspaceId)->where('segment_id', $segment->id)->whereIn('contact_id', $chunk)->delete();
+        }
+        $this->stats->refreshStats($segment);
+        $this->audit->handle('segment.members_removed', $segment, ['name' => $segment->name, 'removed' => $removed], $workspaceId, null, $user->id);
+
+        return $removed;
+    }
+
+    /**
      * @param  list<string>  $ids
      * @param  array<string, mixed>  $auditChanges
      */

@@ -137,7 +137,36 @@
             "city": "Ciudad",
             "orders": "Pedidos",
             "revenue": "Venta",
-            "lastSeen": "Última visita"
+            "lastSeen": "Última visita",
+            "actions": "Acciones",
+            "remove": "Quitar a {{name}} del grupo",
+            "removeShort": "Quitar del grupo",
+            "removed": "Quitamos a {{name}} del grupo",
+            "undo": "Deshacer",
+            "removeFailed": "No pudimos quitar a esa persona del grupo",
+            "restoreFailed": "No pudimos volver a ponerla en el grupo. Agrégala desde Clientes."
+        },
+        "ads": {
+            "open": "Usar en anuncios",
+            "title": "Usar «{{name}}» en anuncios",
+            "help": "El grupo se vuelve una audiencia en tu cuenta de anuncios y se actualiza sola cada 12 horas: quien entra al grupo entra a la audiencia y quien sale, sale.",
+            "noDestinations": "Para usar este grupo en anuncios, conecta tu cuenta de Meta, Google o TikTok.",
+            "connect": "Conectar anuncios",
+            "already": "Este grupo ya va a: {{list}}.",
+            "destination": "Cuenta de anuncios",
+            "purpose": "Para qué",
+            "purposeHelp": {
+                "target": "Muéstrales tus anuncios a estas personas.",
+                "exclusion": "Que no vean tus anuncios (por ejemplo, quienes ya compraron).",
+                "lookalike_seed": "La plataforma busca personas parecidas a este grupo."
+            },
+            "name": "Nombre de la audiencia",
+            "small_one": "El grupo tiene {{formatted}} persona: las plataformas suelen pedir al menos {{min}} para mostrar anuncios.",
+            "small_other": "El grupo tiene {{formatted}} personas: las plataformas suelen pedir al menos {{min}} para mostrar anuncios.",
+            "submit": "Crear audiencia",
+            "created": "Audiencia creada",
+            "createdHelp": "La enviamos en unos minutos y después cada 12 horas.",
+            "see": "Ver en Medición"
         },
         "preview": {
             "title": "Vista previa",

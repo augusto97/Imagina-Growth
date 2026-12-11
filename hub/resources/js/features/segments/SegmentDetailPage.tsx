@@ -1,4 +1,4 @@
-import { Camera, Copy, Download, Lock, Mail, Megaphone, MessageCircle, MoreHorizontal, Pencil, RefreshCw, Trash2, Users, Wallet, Workflow } from 'lucide-react';
+import { Camera, Copy, Download, Lock, Mail, Megaphone, MessageCircle, MoreHorizontal, Pencil, RefreshCw, Target, Trash2, Users, Wallet, Workflow } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -14,7 +14,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { exportUrl, useSegment, useSegmentAction, useSegmentMembers, useSegmentOptions } from './api';
+import { exportUrl, useSegment, useSegmentAction, useSegmentMembers, useSegmentOptions, useStaticMembers } from './api';
 import { BuilderContext } from './builder/context';
 import { GroupEditor } from './builder/GroupEditor';
 import { DeleteSegmentDialog, SnapshotDialog } from './dialogs';
@@ -22,8 +22,9 @@ import { summarize } from './humanize';
 import { explain, lookOf } from './look';
 import { SampleTable } from './PreviewPanel';
 import { UseGroupDialog } from './UseGroupDialog';
+import { UseInAdsDialog } from './UseInAdsDialog';
 import type { DuplicateState } from './SegmentBuilderPage';
-import type { SegmentDetail } from './types';
+import type { SegmentContact, SegmentDetail } from './types';
 
 export function SegmentDetailPage() {
     const { segmentId = '' } = useParams();
@@ -59,9 +60,12 @@ function Detail({ segment }: { segment: SegmentDetail }) {
     const seesAll = useCan('viewAllContacts');
     const usesInbox = useCan('useInbox');
     const canWriteOneByOne = seesAll && usesInbox;
+    // «Usar en anuncios» (K15): crear la audiencia pide manejar el marketing y ver Medición.
+    const seesDashboards = useCan('viewDashboards');
+    const canUseInAds = canManage && seesDashboards;
     const actions = useSegmentAction(workspace.id, segment.id);
     const business = useBusiness();
-    const [dialog, setDialog] = useState<'snapshot' | 'delete' | 'campaign' | 'flow' | null>(null);
+    const [dialog, setDialog] = useState<'snapshot' | 'delete' | 'campaign' | 'flow' | 'ads' | null>(null);
     const look = lookOf(segment);
     const { what, todo } = explain(t, segment);
     const dynamic = segment.kind === 'dynamic';
@@ -151,6 +155,12 @@ function Detail({ segment }: { segment: SegmentDetail }) {
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
+                                    {canUseInAds ? (
+                                        <DropdownMenuItem onSelect={() => setDialog('ads')} disabled={computing}>
+                                            <Target />
+                                            {t('segments.ads.open')}
+                                        </DropdownMenuItem>
+                                    ) : null}
                                     {dynamic ? (
                                         <>
                                             <DropdownMenuItem onSelect={recompute} disabled={actions.recompute.isPending}>
@@ -230,11 +240,12 @@ function Detail({ segment }: { segment: SegmentDetail }) {
 
             {segment.definition ? <Definition segment={segment} /> : null}
 
-            <Members segment={segment} />
+            <Members segment={segment} removable={canManage && seesAll && !dynamic && !segment.is_system} />
 
             {dialog === 'snapshot' ? <SnapshotDialog segment={segment} open onClose={() => setDialog(null)} /> : null}
             {dialog === 'campaign' || dialog === 'flow' ? <UseGroupDialog segment={segment} mode={dialog} onClose={() => setDialog(null)} /> : null}
             {dialog === 'delete' ? <DeleteSegmentDialog segment={segment} open onClose={() => setDialog(null)} /> : null}
+            {dialog === 'ads' ? <UseInAdsDialog segment={segment} onClose={() => setDialog(null)} /> : null}
         </div>
     );
 }
@@ -294,12 +305,22 @@ function Definition({ segment }: { segment: SegmentDetail }) {
     );
 }
 
-function Members({ segment }: { segment: SegmentDetail }) {
+function Members({ segment, removable }: { segment: SegmentDetail; removable: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const business = useBusiness();
     const [page, setPage] = useState(1);
     const members = useSegmentMembers(workspace.id, segment.id, page);
+    const staticMembers = useStaticMembers(workspace.id, segment.id);
+    // Quitar de un grupo fijo (K15): se hace al instante y se puede deshacer, sin pedir confirmación antes.
+    const remove = (row: SegmentContact) =>
+        staticMembers.remove.mutate([row.id], {
+            onSuccess: () =>
+                toast.undo(t('segments.members.removed', { name: row.name }), t('segments.members.undo'), () =>
+                    staticMembers.restore.mutate([row.id], { onError: () => toast.error(t('segments.members.restoreFailed')) }),
+                ),
+            onError: (error) => toast.error(t('segments.members.removeFailed'), isApiError(error) ? error.message : undefined),
+        });
     const meta = members.data?.meta;
     const pages = meta ? Math.max(1, Math.ceil(meta.total / meta.per_page)) : 1;
 
@@ -324,7 +345,13 @@ function Members({ segment }: { segment: SegmentDetail }) {
                     <ErrorState error={members.error} onRetry={() => void members.refetch()} />
                 ) : (
                     <>
-                        <SampleTable rows={members.data.data} dense={false} commerce={business.store} />
+                        <SampleTable
+                            rows={members.data.data}
+                            dense={false}
+                            commerce={business.store}
+                            onRemove={removable ? remove : undefined}
+                            removing={staticMembers.remove.isPending ? (staticMembers.remove.variables[0] ?? null) : null}
+                        />
                         {pages > 1 ? (
                             <div className="igr:mt-3 igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-xs igr:text-muted-foreground">
                                 <span>{t('segments.members.page', { page, pages })}</span>

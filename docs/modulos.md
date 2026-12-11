@@ -262,6 +262,19 @@ y todos los grupos dinámicos al terminar la importación de la historia de la t
 `analytics` y **sin** `segment.entered`/`segment.exited` (nadie entra a una automatización por la importación). Así,
 la lista dice cuántos son desde el primer minuto en lugar de «Calculando…» hasta la noche.
 
+**Estado (0.33.0, revisión de módulos K15): quitar personas de un grupo fijo y «Usar en anuncios».** En el detalle de
+un grupo fijo, cada persona de la lista tiene «Quitar del grupo» (quien maneja el marketing y ve todos los contactos):
+sale al instante, sin confirmación, y el aviso trae «Deshacer», que la vuelve a poner con el mismo `POST contacts/group`
+de Personas. `POST segments/{id}/members/remove {contact_ids}` (hasta 500; `CreateStaticSegment::remove`, auditoría
+`segment.members_removed`) solo borra la membresía y refresca las cifras: no emite `segment.exited` (quitar a alguien a
+mano no la saca de una automatización). Un grupo que se arma con sus condiciones o uno del sistema responde 422 («para
+sacar a alguien, cambia las condiciones») y la pantalla no muestra el botón. «Usar en anuncios» (menú «Más acciones»
+del detalle, quien maneja el marketing y ve los tableros) abre un diálogo con la cuenta de anuncios (solo las
+conectadas y listas), el para qué (llegarles, excluirlos o buscar personas parecidas) y el nombre, y crea la audiencia
+con el mismo `POST measurement/audiences` de Medición (M06); dice a qué cuentas ya va el grupo, la regla de
+consentimiento y si el grupo tiene menos personas de las que suelen pedir las plataformas. Sin cuentas listas, lleva a
+Conexiones con el motivo de cada una.
+
 ---
 
 ## M05 — Analítica e informes · Fase 1
@@ -352,6 +365,7 @@ la lista dice cuántos son desde el primer minuto en lugar de «Calculando…» 
   - **Consentimiento:** con el modo estricto elegido en el panel solo entra quien tiene consentimiento `ads` concedido; en «según el sitio» o informado, todos menos quien lo revocó **[validar]**. Revocar `ads` saca a la persona de todas las audiencias al momento (`RemoveOnAdsConsentRevoked`). Siempre fuera: borrados, fusionados y sin correo ni teléfono.
   - **De dónde sale el consentimiento `ads`:** de la decisión del banner de cookies sobre marketing (`context.consent.marketing` con un banner o CMP real) de un visitante ya identificado: aceptar lo concede (`source = banner:<cmp>`) y rechazar lo revoca. Se escribe solo cuando cambia (`ProjectConsents::projectBanner`) **[validar con el abogado]**.
   - Errores en español (los mismos traductores de las conversiones); un límite temporal no marca la audiencia con error. Atajos en el panel: excluir compradores de 30 días (crea el segmento), semilla con RFM «Campeones» (hasta el CLV de la Fase 4) y reactivar «En riesgo».
+  - **Desde el grupo (0.33.0, K15):** «Usar en anuncios» en el detalle de un grupo de clientes crea la audiencia sin pasar por Medición (ver M04).
 
 - **Conexiones con un clic (lote 3, docs/auditoria-2026-11.md §6):** en **Conexiones** el cliente autoriza Meta (Login for Business), Google (un solo OAuth para Ads/Data Manager y Analytics) o TikTok for Business y después elige el conjunto de datos y la cuenta publicitaria, la cuenta de Google Ads (también bajo una MCC) con sus acciones de conversión y el flujo web de GA4 (el secreto del Measurement Protocol se crea solo), o el anunciante y el píxel de TikTok. El destino de Medición de esa plataforma queda con `oauth_connection_id`: la Conversions API, Data Manager, la Events API, las audiencias y el gasto usan esa conexión, y los datos pegados a mano siguen sirviendo como respaldo. Versiones: Graph/Marketing API v27.0 y Google Ads API v26 (sin developer token: Google dejó de exigirlo el 9 de septiembre de 2026). Guía de las apps: `docs/guia-apps-oauth.md`.
 

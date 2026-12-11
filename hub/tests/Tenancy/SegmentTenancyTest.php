@@ -79,3 +79,21 @@ it('un estático desde correos solo encuentra contactos del propio espacio de tr
     expect($res->json('matched'))->toBe(1);
     expect(DB::table('segment_memberships')->where('segment_id', substr($res->json('segment.id'), 3))->value('contact_id'))->toBe($a['contact']->id);
 });
+
+it('quitar personas de un grupo fijo no toca grupos ni personas de otro espacio de trabajo', function () {
+    $a = $this->a;
+    $b = $this->b;
+    $email = 'misma@persona.co';
+    foreach ([$a, $b] as $x) {
+        DB::table('contacts')->where('id', $x['contact']->id)->update(['email_bidx' => BlindIndex::email($x['ws']->id, $email)]);
+    }
+    $urlA = "/api/w/{$a['ws']->publicId()}/segments";
+    $groupA = $this->actingAs($a['owner'])->postJson("{$urlA}/static", ['name' => 'Lista', 'values' => [$email]])->assertCreated()->json('segment.id');
+    $groupB = $this->actingAs($b['owner'])->postJson("/api/w/{$b['ws']->publicId()}/segments/static", ['name' => 'Lista', 'values' => [$email]])->assertCreated()->json('segment.id');
+
+    // El grupo de B no existe para A, y la persona de B no sale del grupo de A (ni del suyo).
+    $this->actingAs($a['owner'])->postJson("{$urlA}/{$groupB}/members/remove", ['contact_ids' => [$b['contact']->publicId()]])->assertNotFound();
+    $this->actingAs($a['owner'])->postJson("{$urlA}/{$groupA}/members/remove", ['contact_ids' => [$b['contact']->publicId()]])->assertOk()->assertJsonPath('removed', 0);
+    expect(DB::table('segment_memberships')->where('segment_id', substr($groupA, 3))->pluck('contact_id')->all())->toBe([$a['contact']->id])
+        ->and(DB::table('segment_memberships')->where('segment_id', substr($groupB, 3))->pluck('contact_id')->all())->toBe([$b['contact']->id]);
+});
