@@ -1,0 +1,95 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Workspace } from '@/api/types';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { makeFormatters } from '../format';
+import { ConversationsSummary } from './ConversationsSummary';
+import { emptyAction, funnelSteps, salesSplit, type ConversationResults } from './conversations';
+
+/* «Ventas desde conversaciones» arriba de Resultados (0.29.0, R1). */
+
+afterEach(cleanup);
+
+const fmt = makeFormatters('es-CO', 'COP');
+
+const results = (patch: Partial<ConversationResults> = {}): ConversationResults => ({
+    state: 'live',
+    total: 2_190_000,
+    orders: 9,
+    ai: { revenue: 1_500_000, orders: 6 },
+    team: { revenue: 690_000, orders: 3 },
+    leads: { revenue: 0, orders: 0 },
+    share_pct: 18.4,
+    window_days: 5,
+    previous: { total: 1_460_000, orders: 6 },
+    change_pct: 50,
+    funnel: { chats: 120, replied: 96, linked: 30, bought: 9 },
+    quality: { scored: 38, average: 4.24 },
+    ...patch,
+});
+
+function renderBlock(data: ConversationResults, abilities: string[] = ['useInbox', 'manageInbox', 'manageWorkspace']) {
+    const workspace = { id: 'ws_1', currency: 'COP', locale: 'es-CO', timezone: 'America/Bogota', abilities } as unknown as Workspace;
+    return render(
+        <MemoryRouter>
+            <WorkspaceContext.Provider value={{ workspace, workspaces: [workspace] } as never}>
+                <ConversationsSummary data={data} fmt={fmt} base="/w/ws_1" compare="previous" />
+            </WorkspaceContext.Provider>
+        </MemoryRouter>,
+    );
+}
+
+describe('lógica del bloque', () => {
+    it('el embudo da cada paso con su porcentaje sobre los chats', () => {
+        expect(funnelSteps(results())).toEqual([
+            { key: 'chats', value: 120, pct: null },
+            { key: 'replied', value: 96, pct: 0.8 },
+            { key: 'linked', value: 30, pct: 0.25 },
+            { key: 'bought', value: 9, pct: 0.075 },
+        ]);
+        // Sin chats (solo ventas de un lead ganado) no inventa porcentajes.
+        expect(funnelSteps(results({ funnel: { chats: 0, replied: 0, linked: 0, bought: 1 } })).map((s) => s.pct)).toEqual([null, null, null, null]);
+    });
+
+    it('el reparto solo lleva a quien vendió algo', () => {
+        expect(salesSplit(results()).map((p) => [p.key, p.share])).toEqual([
+            ['ai', 1_500_000 / 2_190_000],
+            ['team', 690_000 / 2_190_000],
+        ]);
+    });
+
+    it('sin chats, la acción que sirve', () => {
+        expect(emptyAction('connect')?.to).toBe('conexiones?tarjeta=whatsapp');
+        expect(emptyAction('agent_off')?.to).toBe('bandeja/agente?seccion=atiende&parte=horario');
+        expect(emptyAction('quiet')?.to).toBe('bandeja');
+        expect(emptyAction('live')).toBeNull();
+    });
+});
+
+describe('ConversationsSummary', () => {
+    it('muestra el total, quién lo cerró, el embudo, la nota y el enlace a Desempeño', () => {
+        renderBlock(results());
+        expect(screen.getByText('Ventas desde tus chats')).toBeInTheDocument();
+        expect(screen.getByText(/2\.190\.000/)).toBeInTheDocument();
+        expect(screen.getByText(/↑ 50/)).toBeInTheDocument();
+        expect(screen.getByText('La IA')).toBeInTheDocument();
+        expect(screen.getByText('Tu equipo')).toBeInTheDocument();
+        expect(screen.queryByText('Clientes ganados')).toBeNull();
+        expect(screen.getByText(/con enlace o carrito/)).toBeInTheDocument();
+        expect(screen.getByText(/Nota promedio 4,2 de 5 · 38 chats calificados/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Ver desempeño/ })).toHaveAttribute('href', '/w/ws_1/bandeja/agente?seccion=calidad');
+    });
+
+    it('sin chats no muestra ceros sueltos: dice qué hacer', () => {
+        renderBlock(results({ state: 'connect', total: 0, orders: 0, funnel: { chats: 0, replied: 0, linked: 0, bought: 0 } }));
+        expect(screen.getByText('Conecta tu WhatsApp para vender por chat')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Conectar WhatsApp/ })).toHaveAttribute('href', '/w/ws_1/conexiones?tarjeta=whatsapp');
+        expect(screen.queryByText(/\$\s?0/)).toBeNull();
+        cleanup();
+
+        renderBlock(results({ state: 'agent_off', total: 0, orders: 0 }), ['useInbox']);
+        expect(screen.getByText(/Prende el agente con IA/)).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Prender el agente/ })).toBeNull(); // sin permiso, sin botón
+    });
+});

@@ -796,6 +796,58 @@
                 "step3": "Prende una estrategia y mira cuánto genera cada mes."
             },
             "servicesPurpose": "Cuántos contactos llegaron, cuántos se volvieron clientes y cuánto trajo la plataforma"
+        },
+        "conversations": {
+            "eyebrow": "Ventas desde tus chats",
+            "line_one": "{{formatted}} venta cerrada en un chat · {{share}} de lo que vendiste",
+            "line_other": "{{formatted}} ventas cerradas en un chat · {{share}} de lo que vendiste",
+            "noSales": "Todavía ninguna venta salió de un chat en este periodo.",
+            "versus": {
+                "previous": "frente al periodo anterior",
+                "year": "frente a hace un año",
+                "month": "frente al mismo tramo del mes pasado",
+                "none": ""
+            },
+            "splitLabel": "Quién cerró las ventas",
+            "by": {
+                "ai": "La IA",
+                "team": "Tu equipo",
+                "leads": "Clientes ganados"
+            },
+            "funnelLabel": "Del chat a la venta",
+            "funnel": {
+                "chats_one": "chat",
+                "chats_other": "chats",
+                "replied_one": "con respuesta",
+                "replied_other": "con respuesta",
+                "linked_one": "con enlace o carrito",
+                "linked_other": "con enlace o carrito",
+                "bought_one": "venta",
+                "bought_other": "ventas"
+            },
+            "quality_one": "Nota promedio {{average}} de 5 · {{formatted}} chat calificado",
+            "quality_other": "Nota promedio {{average}} de 5 · {{formatted}} chats calificados",
+            "qualityNone": "Aún no hay chats calificados en este periodo.",
+            "performance": "Ver desempeño",
+            "how_one": "Cuenta las ventas pagadas por un enlace o carrito del chat hasta {{count}} día después, y los clientes ganados por un chat.",
+            "how_other": "Cuenta las ventas pagadas por un enlace o carrito del chat hasta {{count}} días después, y los clientes ganados por un chat.",
+            "empty": {
+                "connect": {
+                    "title": "Conecta tu WhatsApp para vender por chat",
+                    "description": "Aquí verás cuánto vendes por los chats, quién cerró cada venta y cómo atiendes. Empieza por conectar tu número.",
+                    "action": "Conectar WhatsApp"
+                },
+                "agent_off": {
+                    "title": "Prende el agente con IA para atender y vender sin esperar",
+                    "description": "Tu WhatsApp ya está conectado, pero nadie escribió en este periodo y el agente está apagado. Con él, cada chat recibe respuesta al instante.",
+                    "action": "Prender el agente"
+                },
+                "quiet": {
+                    "title": "Nadie escribió en este periodo",
+                    "description": "Todo está listo: cuando tus clientes escriban, aquí verás los chats, las respuestas y las ventas que salgan de ellos.",
+                    "action": "Ir a Conversaciones"
+                }
+            }
         }
     }
 }
