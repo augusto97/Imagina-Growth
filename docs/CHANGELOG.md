@@ -1,5 +1,30 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-11 — Versión 0.31.0: la agencia, a la altura del chat
+
+Se instala con el botón de actualizar. Trae una migración (índices del registro de actividad para filtrar rápido). El
+plugin no cambia (sigue en la **0.1.10**).
+
+El quinto patrón de la [revisión de módulos](revision-modulos-2026-12.md) §1: la agencia veía la web de cada cliente,
+pero no sus conversaciones, y empezar un cliente nuevo era armar todo a mano. Resuelve A3, A4, A8 y A9 (A6, que el
+plugin se actualice solo, queda fuera: lo cubre Imagina Updater).
+
+- **Salud por conversaciones:** cada cliente dice primero cómo van sus chats: WhatsApp (activo, con fallas o caído), el
+  agente con IA (prendido, apagado o sin IA), los chats que esperan a una persona y desde cuándo, si terminó la
+  configuración inicial y lo que vendió por chat este mes (la misma cifra de su Inicio). La lista abre por urgencia, con
+  el motivo en palabras («WhatsApp desconectado: no recibe ni envía mensajes»), y arriba suma «Necesitan atención» y
+  «Chats esperando a una persona».
+- **Copiar el agente y las estrategias entre clientes:** el agente con IA viaja como una plantilla más (lo publicado, sin
+  datos personales ni lo que es de ese negocio) y llega al borrador del destino, nunca prendido. «Copiar esta estrategia
+  a…» lleva una estrategia prendida a varios clientes, en borrador y sin repetir lo que ya tienen.
+- **Kits para clientes nuevos:** «Guardar como kit» guarda el agente y hasta 12 estrategias de tu mejor cliente para un
+  tipo de negocio, y «Cliente nuevo con un kit» lo aplica al crearlo, con un resumen de lo que llegó y lo que hay que
+  revisar.
+- **Registro de actividad legible:** cada acción en palabras, quién la hizo (también «Soporte de la agencia» o «La IA»),
+  qué cambió antes → después, filtros por persona, tipo y fechas, y «Descargar CSV» sin datos personales.
+- **Invitar con enlace:** al invitar a alguien al equipo se muestra el enlace para mandarlo por WhatsApp si el correo no
+  llega; cada invitación pendiente tiene «Copiar enlace» y «Reenviar», y las vencidas se pueden reenviar.
+
 ## 2026-12-11 — Versión 0.30.0: tu web al nivel del chat
 
 Se instala con el botón de actualizar. Trae tres migraciones (los toques de «Recíbelo por WhatsApp», lo que vendieron

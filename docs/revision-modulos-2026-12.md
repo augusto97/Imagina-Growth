@@ -197,13 +197,13 @@ Qué tan completo y cuidado está cada uno hoy, de 1 a 5.
 |---|---|---|---|---|---|
 | A1 | P1 | **El agente en el plan de entrada,** o una prueba del agente de 14 días. Decisión de negocio: ver §5. Resuelto con el plan de entrada «Conversaciones» (bandeja, agente con IA, servicios y agenda; USD 59 / COP 239.000, aprobado por el dueño el 10 de diciembre de 2026). | `config/igr-plans.php:44-46, 57-59, 75-77` ✔ | S o M | ✅ 0.26.1 |
 | A2 | P1 | **«Lo que te devolvió la plataforma» en Plan y facturación:** «Este mes generó $3.899.400; pagas $1.399.000: 2,8 veces», con el mes anterior y el detalle. | La página no muestra el dinero generado | M | ✅ 0.29.0 |
-| A3 | P1 | **Agencia: copiar el agente y las estrategias entre clientes** (`AgentConfig::snapshot()` ya existe), «Copiar esta estrategia a…» y «Cliente nuevo con un kit» por tipo de negocio. | `Agency/Portable/PortableExporter.php:36` no copia el agente | L | ⏳ |
-| A4 | P1 | **Agencia: salud por conversaciones:** WhatsApp caído, agente apagado, chats esperando, asistente sin terminar y ventas desde conversaciones. | `Agency/Queries/AgencyOverview.php:86` solo mira la web | M | ⏳ |
+| A3 | P1 | **Agencia: copiar el agente y las estrategias entre clientes** (`AgentConfig::snapshot()` ya existe), «Copiar esta estrategia a…» y «Cliente nuevo con un kit» por tipo de negocio. | `Agency/Portable/PortableExporter.php:36` no copia el agente | L | ✅ 0.31.0 |
+| A4 | P1 | **Agencia: salud por conversaciones:** WhatsApp caído, agente apagado, chats esperando, asistente sin terminar y ventas desde conversaciones. | `Agency/Queries/AgencyOverview.php:86` solo mira la web | M | ✅ 0.31.0 |
 | A5 | P1 | **Reporte mensual** con chats atendidos, resueltos por la IA, tiempo ahorrado y retorno frente al precio; «Revisar antes de enviar», una nota de la agencia y «Enviar a todos». | `Agency/Reports/MonthlyReportFacts.php:94-104` | M | ✅ 0.29.0 |
 | A6 | P1 | **El plugin se actualiza desde WordPress** (o solo) y la agencia ve los sitios con el plugin viejo. Con 30 clientes no es viable subir el zip a mano en cada versión. | `connector/src/Admin/UpdateNotice.php` solo avisa | M | ⏳ |
 | A7 | P2 | **«Tus estrategias» arriba con su dinero,** su cambio frente al mes anterior y «Ver los pedidos»; en el celular, las cifras en una fila y una sola barra de pestañas. | `StrategiesPage.tsx:131` | M | ⏳ |
-| A8 | P2 | **Registro de actividad legible:** un texto por acción (hoy 144 de 216 salen como «Otro cambio en…»), «antes → después», filtros (equipo, exportaciones y borrados, soporte de la agencia) y exportar. | `AuditLogController.php:18` (200 filas, sin filtros) | M | ⏳ |
-| A9 | P2 | **Invitar con enlace y reenviar** desde Equipo (la agencia y Plataforma ya muestran el enlace). | `MemberController.php:58` | S | ⏳ |
+| A8 | P2 | **Registro de actividad legible:** un texto por acción (hoy 144 de 216 salen como «Otro cambio en…»), «antes → después», filtros (equipo, exportaciones y borrados, soporte de la agencia) y exportar. | `AuditLogController.php:18` (200 filas, sin filtros) | M | ✅ 0.31.0 |
+| A9 | P2 | **Invitar con enlace y reenviar** desde Equipo (la agencia y Plataforma ya muestran el enlace). | `MemberController.php:58` | S | ✅ 0.31.0 |
 | A10 | P2 | **Kit de marca:** subir el logo, tomar logo y colores de la web al conectarla (prometido en M01) y usarlos por defecto en el chat, los widgets y los correos. | `brand_kit` sin uso; `WidgetSchema.php:176` (`#4F46E5`) | M | ✅ 0.30.0 |
 | A11 | P2 | **Un solo horario por día** con «cerrado en festivos», para el negocio y el agente; el asistente lo pide e invita al equipo. | `WorkspaceController.php:62-65` (una franja); la ficha del agente tiene otro horario en texto libre | M | ⏳ |
 | A12 | P2 | **Conexiones con el siguiente paso:** «Siguiente: conecta tu correo» con su botón y esenciales según el tipo de negocio, WhatsApp primero (hoy un negocio sin WordPress nunca llega a 4 de 4). | `ConnectionsPage.tsx:39` | S | ⏳ |
@@ -223,9 +223,11 @@ Por patrón (§1) y por lo que más pesa en la métrica que guía. Cada versión
    métrica que guía en Resultados, los informes, el plan y el reporte de la agencia, con una sola cifra.
 5. **0.30.0 — Tu web al nivel del chat.** W1 a W6, W9 y A10. Los widgets con la marca, una vista previa fiel, captar
    hacia WhatsApp y la fidelización visible en la tienda.
-6. **0.31.0 — Agencia sin esfuerzo.** A3, A4, A6, A8 y A9.
-7. **Después:** C4 (confirmar pagos, necesita un comando nuevo del plugin), K5, K6, C9 a C11, W7, W8, W10 y el resto
-   de P2 y P3.
+6. **0.31.0 — Agencia sin esfuerzo.** A3, A4, A8 y A9. A6 queda fuera por decisión del dueño: el plugin se actualiza
+   con Imagina Updater.
+7. **0.32.0 — El chat completo.** C4 (confirmar pagos, con el comando nuevo del plugin 0.1.11), C5, C6, C7, C9 a C12.
+8. **0.33.0 — Clientes y resultados.** K5, K6, K8 a K15, R6 y R9 a R13.
+9. **0.34.0 — Mensajes, web y cuenta.** M8, M10 a M13, W7, W8, W10 a W12, A7 y A11 a A14.
 
 **Decisión del dueño (A1):** los planes de entrada no traen al agente. Opciones: un plan «Conversaciones» de entrada
 (`estrategia.md` §6) o una prueba del agente de 14 días en todos los planes. Es una decisión de precio, no técnica: el
