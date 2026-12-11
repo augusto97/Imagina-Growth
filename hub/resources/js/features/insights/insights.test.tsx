@@ -19,15 +19,16 @@ function has(path: string): boolean {
     return typeof node === 'string';
 }
 
-/** Los 23 detectores de App\Domain\Intelligence\Insights\DetectorCatalog, en orden. */
+/** Los 28 detectores de App\Domain\Intelligence\Insights\DetectorCatalog, en orden. */
 const DETECTORS = [
     'conversion_drop', 'payment_method', 'viewed_not_bought', 'cart_abandonment_products', 'search_no_results', 'low_stock_stars', 'slow_pages',
     'valuable_at_risk', 'first_purchase_stalled', 'concentration', 'channel_ltv', 'entry_product', 'city_potential', 'discount_dependency',
     'essential_flow_inactive', 'whatsapp_quality', 'email_reputation', 'fatigue', 'conversions_failing', 'data_drift',
-    'leads_unanswered', 'form_low_conversion', 'lead_source_close',
+    'leads_unanswered', 'form_low_conversion', 'lead_source_close', 'commercial_moment',
+    'chats_waited', 'ai_handoff_topics', 'chat_links_unpaid', 'ad_chats_unanswered',
 ];
 /** Supuestos editables de config/igr-insights.php. */
-const ASSUMPTIONS = ['reactivation_rate', 'payment_recovery_rate', 'cart_recovery_rate', 'second_purchase_rate', 'product_fix_share', 'cart_fix_share', 'search_capture_rate', 'city_fix_share'];
+const ASSUMPTIONS = ['reactivation_rate', 'payment_recovery_rate', 'cart_recovery_rate', 'second_purchase_rate', 'product_fix_share', 'cart_fix_share', 'search_capture_rate', 'city_fix_share', 'chat_link_recovery_rate'];
 
 describe('Hallazgos: textos', () => {
     it('tiene texto para cada severidad, estado, pestaña y detector', () => {

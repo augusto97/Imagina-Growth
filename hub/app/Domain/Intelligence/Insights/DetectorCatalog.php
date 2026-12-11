@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Insights;
 
+use App\Domain\Intelligence\Insights\Detectors\AdChatsUnansweredDetector;
+use App\Domain\Intelligence\Insights\Detectors\AiHandoffTopicsDetector;
 use App\Domain\Intelligence\Insights\Detectors\CartAbandonmentProductsDetector;
 use App\Domain\Intelligence\Insights\Detectors\ChannelLtvDetector;
+use App\Domain\Intelligence\Insights\Detectors\ChatLinksUnpaidDetector;
+use App\Domain\Intelligence\Insights\Detectors\ChatsWaitedDetector;
 use App\Domain\Intelligence\Insights\Detectors\CityPotentialDetector;
 use App\Domain\Intelligence\Insights\Detectors\CommercialMomentDetector;
 use App\Domain\Intelligence\Insights\Detectors\ConcentrationDetector;
@@ -30,13 +34,14 @@ use App\Domain\Intelligence\Insights\Detectors\ViewedNotBoughtDetector;
 use App\Domain\Intelligence\Insights\Detectors\WhatsappQualityDetector;
 
 /**
- * Los 24 detectores de inteligencia.md §5.1 con su número, categoría y cadencia.
- * Los de servicios (21 a 23) llegaron en la Fase 5 con los leads (M18) y el 24
- * (momento comercial cerca) con el calendario comercial (rediseño v2 §11.5).
+ * Los 28 detectores de inteligencia.md §5.1 con su número, categoría y cadencia.
+ * Los de servicios (21 a 23) llegaron en la Fase 5 con los leads (M18), el 24
+ * (momento comercial cerca) con el calendario comercial (rediseño v2 §11.5) y los
+ * de los chats (25 a 28, categoría `conversations`) en la 0.29.0 (revisión de módulos R7).
  */
 final class DetectorCatalog
 {
-    public const CATEGORIES = ['sales', 'customers', 'messaging', 'measurement', 'services'];
+    public const CATEGORIES = ['conversations', 'sales', 'customers', 'messaging', 'measurement', 'services'];
 
     /** @var list<array{number: int, key: string, category: string, cadence: 'nightly'|'weekly', class: class-string<Detector>|null, phase: int}> */
     private const ENTRIES = [
@@ -64,6 +69,10 @@ final class DetectorCatalog
         ['number' => 22, 'key' => 'form_low_conversion', 'category' => 'services', 'cadence' => 'weekly', 'class' => FormLowConversionDetector::class, 'phase' => 5],
         ['number' => 23, 'key' => 'lead_source_close', 'category' => 'services', 'cadence' => 'weekly', 'class' => LeadSourceCloseDetector::class, 'phase' => 5],
         ['number' => 24, 'key' => 'commercial_moment', 'category' => 'messaging', 'cadence' => 'nightly', 'class' => CommercialMomentDetector::class, 'phase' => 5],
+        ['number' => 25, 'key' => 'chats_waited', 'category' => 'conversations', 'cadence' => 'weekly', 'class' => ChatsWaitedDetector::class, 'phase' => 5],
+        ['number' => 26, 'key' => 'ai_handoff_topics', 'category' => 'conversations', 'cadence' => 'weekly', 'class' => AiHandoffTopicsDetector::class, 'phase' => 5],
+        ['number' => 27, 'key' => 'chat_links_unpaid', 'category' => 'conversations', 'cadence' => 'nightly', 'class' => ChatLinksUnpaidDetector::class, 'phase' => 5],
+        ['number' => 28, 'key' => 'ad_chats_unanswered', 'category' => 'conversations', 'cadence' => 'nightly', 'class' => AdChatsUnansweredDetector::class, 'phase' => 5],
     ];
 
     /** @return list<array{number: int, key: string, category: string, cadence: 'nightly'|'weekly', class: class-string<Detector>|null, phase: int}> */
