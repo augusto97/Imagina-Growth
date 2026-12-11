@@ -165,7 +165,7 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **Calidad:** Larastan nivel 8, Laravel Pint, PHPCS (WordPress-Extra) en el connector, ESLint, TypeScript `strict`. CI en GitHub Actions; nada entra a `main` en rojo.
 - **Migraciones:** nunca edites una migración ya aplicada; crea una nueva.
 - **Datos personales:** nunca se escriben en logs en claro. Usa `Pii::mask()` en el hub y `Igr\Pii::mask()` en el plugin.
-- **Datos de prueba:** `php artisan igr:seed-demo` y `wp igr demo-store` generan una tienda colombiana creíble (2.000 clientes, 10.000 pedidos en COP, ciudades reales, festivos, pagos PSE, Nequi y contraentrega) para probar analítica y flujos. Con `--validacion`, la demo queda lista para la prueba de uso con clientes (`docs/validacion-clientes.md` §10).
+- **Datos de prueba:** `php artisan igr:seed-demo` y `wp igr demo-store` generan una tienda colombiana creíble (2.000 clientes, 10.000 pedidos en COP, ciudades reales, festivos, pagos PSE, Nequi y contraentrega) para probar analítica y flujos. Con `--validacion`, la demo queda lista para la prueba de uso con clientes (`docs/validacion-clientes.md` §10). Con `--agencia`, crea solo la demo de agencia (una agencia con tres clientes, para el panel de agencia y la franja de soporte).
 - **Commits:** Conventional Commits, con la descripción en español.
 - **Textos de interfaz:** todo pasa por i18n (`__()` en PHP, `t()` en React) desde el primer día.
 - **Cada fase cierra** con un recorrido manual grabado y una nota en `docs/CHANGELOG.md`.
