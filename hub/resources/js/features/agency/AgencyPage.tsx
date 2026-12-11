@@ -5,14 +5,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCan } from '@/hooks/useWorkspace';
 import { BrandTab } from './BrandTab';
 import { ClientsTab } from './ClientsTab';
+import { KitsTab } from './KitsTab';
 import { ReportsTab } from './ReportsTab';
 import { TemplatesTab } from './TemplatesTab';
 
-const TABS = ['clientes', 'plantillas', 'reportes', 'marca'] as const;
+const TABS = ['clientes', 'kits', 'plantillas', 'reportes', 'marca'] as const;
 type Tab = (typeof TABS)[number];
-const LABEL: Record<Tab, string> = { clientes: 'clients', plantillas: 'templates', reportes: 'reports', marca: 'brand' };
+const LABEL: Record<Tab, string> = { clientes: 'clients', kits: 'kits', plantillas: 'templates', reportes: 'reports', marca: 'brand' };
 
-/* Panel de agencia (M22): clientes, plantillas maestras, reportes mensuales y marca blanca. */
+/* Panel de agencia (M22): clientes, kits y estrategias (0.31.0), plantillas maestras, reportes mensuales y marca blanca. */
 export function AgencyPage() {
     const { t } = useTranslation();
     const allowed = useCan('viewAgency');
@@ -35,6 +36,9 @@ export function AgencyPage() {
                 </TabsList>
                 <TabsContent value="clientes">
                     <ClientsTab />
+                </TabsContent>
+                <TabsContent value="kits">
+                    <KitsTab />
                 </TabsContent>
                 <TabsContent value="plantillas">
                     <TemplatesTab />

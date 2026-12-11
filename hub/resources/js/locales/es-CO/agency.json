@@ -6,7 +6,8 @@
             "clients": "Clientes",
             "templates": "Plantillas de la agencia",
             "reports": "Reportes mensuales",
-            "brand": "Marca y dominios"
+            "brand": "Marca y dominios",
+            "kits": "Kits y estrategias"
         },
         "tiles": {
             "generated": "Generado este mes",
@@ -75,7 +76,7 @@
             "quotes": "Cotizador"
         },
         "templates": {
-            "intro": "Guarda una automatización, un grupo, un widget, una plantilla o campaña de un cliente y aplícalo a otros. Se copian en borrador, sin contactos ni datos personales.",
+            "intro": "Guarda una automatización, un grupo, un widget, una plantilla, una campaña o el agente con IA de un cliente y aplícalo a otros. Se copian en borrador, sin contactos ni datos personales.",
             "save": "Guardar desde un cliente",
             "copy": "Copiar entre clientes",
             "kind_filter": "Tipo",
@@ -85,7 +86,8 @@
                 "segment": "Segmento",
                 "widget": "Widget",
                 "template": "Plantilla de mensaje",
-                "campaign": "Campaña"
+                "campaign": "Campaña",
+                "agent": "Agente con IA"
             },
             "source": "Cliente de origen",
             "item": "Qué copiar",
@@ -184,7 +186,16 @@
             "emptyHelp": "Da de alta tu primer cliente y conecta su sitio. Aquí verás cuánto dinero le genera cada mes.",
             "doneTitle": "Cliente creado",
             "doneHelp": "Le enviamos la invitación por correo. Si no le llega, cópiale este enlace.",
-            "done": "Listo"
+            "done": "Listo",
+            "kit": "Empezar con un kit (opcional)",
+            "noKit": "Sin kit",
+            "kitHelp": "El cliente nace con el agente y las estrategias del kit en borrador, para revisarlas y prenderlas.",
+            "kitOption": "{{name}} · {{business}}",
+            "kitDoneTitle": "Llegó con el kit «{{name}}»",
+            "kitAgent": "Agente con IA, en borrador y apagado",
+            "kitStrategy": "{{name}}, en borrador",
+            "kitWarnings": "Para revisar",
+            "kitDoneHelp": "Revísalo y préndelo desde el espacio del cliente: Estrategias y el estudio del agente."
         },
         "monthly": {
             "intro": "Antes de enviar, revisa el PDF de cada cliente y agrégale una nota tuya: va en el reporte, antes del dinero por módulo.",
@@ -226,6 +237,66 @@
                 "already_queued_one": "{{count}} ya estaba en cola",
                 "already_queued_other": "{{count}} ya estaban en cola"
             }
+        },
+        "kits": {
+            "intro": "Copia una estrategia que ya funciona en un cliente a otros, o arma un kit con el agente y tus mejores estrategias para empezar clientes nuevos. Todo llega en borrador, sin contactos ni datos personales.",
+            "copy": "Copiar una estrategia",
+            "save": "Guardar como kit",
+            "empty": "Aún no tienes kits. Guarda el agente y las estrategias de tu mejor cliente para empezar los nuevos en minutos.",
+            "from": "De {{client}}",
+            "business": {
+                "store": "Tienda",
+                "services": "Servicios",
+                "both": "Tienda y servicios"
+            },
+            "agent": "Agente con IA",
+            "strategies_one": "{{count}} estrategia",
+            "strategies_other": "{{count}} estrategias",
+            "warnings_one": "{{count}} aviso para revisar",
+            "warnings_other": "{{count}} avisos para revisar",
+            "delete": "Borrar kit",
+            "deleteTitle": "¿Borrar el kit «{{name}}»?",
+            "deleteHelp": "Los clientes que ya empezaron con él no cambian.",
+            "deleted": "Kit borrado",
+            "saved": "Kit «{{name}}» guardado",
+            "saveHelp": "Elige un cliente que ya funciona bien: el kit se lleva su agente (lo publicado) y las estrategias que marques.",
+            "source": "Cliente de origen",
+            "pickSource": "Elige un cliente…",
+            "name": "Nombre del kit",
+            "namePlaceholder": "Tienda de ropa",
+            "description": "Descripción (opcional)",
+            "businessLabel": "Para qué negocio",
+            "businessHelp": "El cliente nuevo queda con este tipo de negocio si aún no lo eligió.",
+            "agentToggle": "Llevar el agente con IA",
+            "agentHelp": "Su personalidad, instrucciones, procedimientos y lo que sabe. Llega en borrador y apagado.",
+            "strategiesLabel": "Estrategias",
+            "picked": "{{count}} de {{max}}",
+            "noStrategies": "Este cliente no tiene estrategias prendidas que se puedan copiar.",
+            "problems": {
+                "source": "Elige el cliente de origen.",
+                "name": "Ponle un nombre al kit.",
+                "empty": "Elige el agente o al menos una estrategia.",
+                "too_many": "Un kit lleva hasta {{max}} estrategias."
+            }
+        },
+        "copyStrategy": {
+            "title": "Copiar una estrategia",
+            "help": "Llega en borrador a cada cliente: sus automatizaciones y widgets quedan listos para revisarlos y prenderlos desde sus Estrategias.",
+            "source": "Cliente de origen",
+            "pickSource": "Elige un cliente…",
+            "strategy": "Estrategia",
+            "noStrategies": "Este cliente no tiene estrategias prendidas que se puedan copiar.",
+            "partial": "Lo demás (programas, reseñas o el agente) se configura al prenderla en cada cliente.",
+            "targets": "Copiar esta estrategia a…",
+            "noTargets": "No hay otros clientes en esta agencia.",
+            "submit_one": "Copiar a {{count}} cliente",
+            "submit_other": "Copiar a {{count}} clientes",
+            "pickTargets": "Elige a qué clientes",
+            "copied_one": "Copiada a {{count}} cliente",
+            "copied_other": "Copiada a {{count}} clientes",
+            "summary": "{{ok}} listos · {{failed}} sin copiar",
+            "resultOk": "En borrador: {{items}}",
+            "resultError": "No se copió: {{error}}"
         }
     },
     "client_reports": {

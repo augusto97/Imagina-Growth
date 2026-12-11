@@ -181,7 +181,9 @@
             "business": "Ir a Tu negocio",
             "consent": "Ir a Privacidad",
             "billing": "Ir a Plan y facturación",
-            "integrations": "Ir a API e integraciones"
+            "integrations": "Ir a API e integraciones",
+            "agency": "Ir a Agencia",
+            "agency_kits": "Ir a Kits y estrategias"
         },
         "offTitle": "La IA está apagada",
         "budgetTitle": "Se acabó el cupo de IA del mes",

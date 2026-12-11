@@ -6,8 +6,8 @@ import { api } from '@/lib/api';
 /* Capa de agencia (modulos.md M22). Rutas en hub/routes/api/agency.php. */
 
 export type HealthStatus = 'healthy' | 'degraded' | 'disconnected' | 'no_sites';
-export type PortableKind = 'flow' | 'segment' | 'widget' | 'template' | 'campaign';
-export const PORTABLE_KINDS: PortableKind[] = ['flow', 'segment', 'widget', 'template', 'campaign'];
+export type PortableKind = 'flow' | 'segment' | 'widget' | 'template' | 'campaign' | 'agent';
+export const PORTABLE_KINDS: PortableKind[] = ['flow', 'segment', 'widget', 'template', 'campaign', 'agent'];
 
 export interface AgencyClient {
     id: string;
@@ -139,10 +139,68 @@ export interface AgencyBrandingAccount {
     cname_target: string;
 }
 
+/** Para qué negocio es un kit (0.31.0, A3): el cliente nuevo queda con ese tipo si aún no lo eligió. */
+export type KitBusiness = 'store' | 'services' | 'both';
+
+/** Una estrategia prendida de un cliente que se puede copiar, con las piezas que viajan. */
+export interface CopyableStrategy {
+    key: string;
+    name: string;
+    goal: string;
+    audience: KitBusiness;
+    pieces: { kind: 'flow' | 'widget'; id: string; name: string }[];
+    /** Tiene partes que no se copian (programas, reseñas, el agente): se configuran al prenderla. */
+    partial: boolean;
+}
+
+/** Lo que pasó en cada cliente de destino al copiar una estrategia. */
+export interface StrategyCopyResult {
+    workspace_id: string;
+    workspace: string;
+    ok: boolean;
+    key?: string;
+    name?: string;
+    items?: { kind: string; id: string; name: string }[];
+    warnings?: string[];
+    error?: string;
+}
+
+/** Un kit de la agencia: el agente y varias estrategias para empezar un cliente nuevo. */
+export interface AgencyKit {
+    id: string;
+    account_id: string;
+    name: string;
+    description: string | null;
+    business: KitBusiness;
+    agent: boolean;
+    strategies: string[];
+    warnings: string[];
+    source_workspace: string | null;
+    created_at: string | null;
+}
+
+/** Lo que el kit dejó en el cliente nuevo, todo en borrador. */
+export interface KitApplied {
+    name: string;
+    items: { kind: 'agent' | 'strategy'; name: string }[];
+    warnings: string[];
+}
+
+export interface NewKit {
+    source_workspace: string;
+    name: string;
+    description?: string;
+    business: KitBusiness;
+    agent: boolean;
+    strategies: string[];
+}
+
 const base = (ws: string) => `${wsPath(ws)}/agency`;
 const keys = {
     overview: (ws: string) => ['ws', ws, 'agency', 'overview'] as const,
     templates: (ws: string) => ['ws', ws, 'agency', 'templates'] as const,
+    kits: (ws: string) => ['ws', ws, 'agency', 'kits'] as const,
+    strategies: (ws: string, client: string) => ['ws', ws, 'agency', 'strategies', client] as const,
     items: (ws: string, client: string, kind: string) => ['ws', ws, 'agency', 'items', client, kind] as const,
     reports: (ws: string, month: string) => ['ws', ws, 'agency', 'reports', month] as const,
     branding: (ws: string) => ['ws', ws, 'agency', 'branding'] as const,
@@ -161,13 +219,16 @@ export interface NewAgencyClient {
     timezone: string;
     invite_email?: string;
     invite_role?: 'owner' | 'admin';
+    /** Un kit de la misma agencia: el cliente nace con el agente y las estrategias en borrador. */
+    kit_id?: string;
 }
 
 /** Alta de un cliente de la agencia: un espacio nuevo en su cuenta y, si se da, la invitación al dueño. */
 export function useCreateAgencyClient(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (body: NewAgencyClient) => api.post<{ workspace_id: string; name: string; invite_url: string | null }>(`${base(ws)}/clients`, body),
+        mutationFn: (body: NewAgencyClient) =>
+            api.post<{ workspace_id: string; name: string; invite_url: string | null; kit: KitApplied | null }>(`${base(ws)}/clients`, body),
         onSuccess: () => {
             void qc.invalidateQueries({ queryKey: keys.overview(ws) });
             void qc.invalidateQueries({ queryKey: ['me'] });
@@ -223,6 +284,43 @@ export function useDeleteTemplate(ws: string) {
     return useMutation({
         mutationFn: (template: string) => api.delete<{ ok: boolean }>(`${base(ws)}/templates/${encodeURIComponent(template)}`),
         onSuccess: () => void qc.invalidateQueries({ queryKey: keys.templates(ws) }),
+    });
+}
+
+/** Las estrategias prendidas de un cliente que se pueden copiar a otros o guardar en un kit. */
+export function useClientStrategies(ws: string, client: string) {
+    return useQuery({
+        queryKey: keys.strategies(ws, client),
+        enabled: client !== '',
+        queryFn: ({ signal }) => api.get<{ strategies: CopyableStrategy[] }>(`${base(ws)}/clients/${encodeURIComponent(client)}/strategies`, signal),
+    });
+}
+
+/** «Copiar esta estrategia a…»: llega en borrador a cada cliente; uno que falla no detiene a los demás. */
+export function useCopyStrategy(ws: string) {
+    return useMutation({
+        mutationFn: (body: { source_workspace: string; strategy: string; workspaces: string[] }) =>
+            api.post<{ results: StrategyCopyResult[] }>(`${base(ws)}/strategies/copy`, body),
+    });
+}
+
+export function useAgencyKits(ws: string, enabled = true) {
+    return useQuery({ queryKey: keys.kits(ws), enabled, queryFn: ({ signal }) => api.get<{ kits: AgencyKit[] }>(`${base(ws)}/kits`, signal) });
+}
+
+export function useSaveKit(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (body: NewKit) => api.post<{ kit: AgencyKit }>(`${base(ws)}/kits`, body),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: keys.kits(ws) }),
+    });
+}
+
+export function useDeleteKit(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (kit: string) => api.delete<{ ok: boolean }>(`${base(ws)}/kits/${encodeURIComponent(kit)}`),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: keys.kits(ws) }),
     });
 }
 
