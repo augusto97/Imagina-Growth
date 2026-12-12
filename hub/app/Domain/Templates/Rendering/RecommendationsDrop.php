@@ -6,7 +6,7 @@ namespace App\Domain\Templates\Rendering;
 
 use App\Domain\Commerce\Contracts\RecommendationService;
 use App\Domain\Commerce\Data\RecommendationContext;
-use App\Domain\Sites\Models\Site;
+use App\Domain\Templates\Queries\EmailCatalog;
 use Keepsuit\Liquid\Attributes\Cache;
 use Keepsuit\Liquid\Drop;
 
@@ -16,7 +16,7 @@ use Keepsuit\Liquid\Drop;
  * plantilla lo usa. Desde la Fase 3 sale del motor de recomendaciones de M16
  * (RecommendationService) con el primer sitio conectado del espacio de trabajo:
  * «para ti» es la afinidad del contacto (sin lo que ya compró); sin contacto o
- * sin historial, los más vendidos.
+ * sin historial, los más vendidos. Cada producto con la tarjeta de `EmailCatalog::liquidCard`.
  */
 final class RecommendationsDrop extends Drop
 {
@@ -52,22 +52,12 @@ final class RecommendationsDrop extends Drop
     /** @return list<array<string, mixed>> */
     private function present(string $kind, ?string $contactId): array
     {
-        $siteId = Site::withoutWorkspaceScope()->where('workspace_id', $this->workspaceId)
-            ->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->value('id');
-        if (! is_string($siteId)) {
+        $site = EmailCatalog::site($this->workspaceId);
+        if ($site === null) {
             return [];
         }
-        $products = app(RecommendationService::class)->recommend($kind, new RecommendationContext(siteId: $siteId, contactId: $contactId), self::LIMIT);
-        $e = fn (?string $v): string => $this->escape ? htmlspecialchars((string) $v, ENT_QUOTES) : (string) $v;
+        $products = app(RecommendationService::class)->recommend($kind, new RecommendationContext(siteId: $site['id'], contactId: $contactId), self::LIMIT);
 
-        return array_map(fn (array $p) => [
-            'nombre' => $e($p['name']),
-            'url' => $e($p['url']),
-            'imagen' => $e($p['image']),
-            'precio' => $p['sale_price'] ?? $p['price'],
-            'precio_normal' => $p['regular_price'] ?? $p['price'],
-            'en_oferta' => $p['sale_price'] !== null && $p['regular_price'] !== null && (float) $p['sale_price'] < (float) $p['regular_price'],
-            'calificacion' => $p['rating_avg'],
-        ], $products);
+        return array_map(fn (array $p) => EmailCatalog::liquidCard($p, $this->escape), $products);
     }
 }

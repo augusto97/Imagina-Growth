@@ -155,6 +155,8 @@ it('aplicar crea el segmento, la plantilla y campañas en borrador por canal; nu
             ->and($campaigns[0]->send_at?->setTimezone('America/Bogota')->format('Y-m-d H:i'))->toBe('2026-11-27 10:00');
         $segment = Segment::query()->where('name', 'VIP activos')->firstOrFail();
         expect($campaigns[0]->audience['segments_include'])->toBe([$segment->publicId()]);
+        // El cupón único por persona (0.34.0) queda en cada campaña con sus reglas.
+        expect($campaigns->pluck('coupon')->all())->each->toBe(['kind' => 'percent', 'amount' => '20.00', 'expires_in_days' => 3, 'minimum_amount' => null, 'prefix' => 'CMP']);
         $template = Template::query()->findOrFail($campaigns[0]->template_id);
         expect($template->subject)->toBe('Tu 20% de Black Friday')->and($template->library_key)->toBeNull()->and($template->body_html)->toContain('Tienes 20% en toda la tienda.');
     });
@@ -219,8 +221,30 @@ it('sin ninguna aprobada, el copiloto propone un WhatsApp nuevo que queda como b
         $template = Template::query()->findOrFail($campaign->template_id);
         expect($campaign->status)->toBe(Campaign::DRAFT)
             ->and($template->channel)->toBe('whatsapp')->and($template->status)->toBe('draft')
-            ->and($template->wa_template_id)->toBeNull()->and($template->body_text)->toBe($wa['intro'])
+            ->and($template->wa_template_id)->toBeNull()->and($template->body_text)->toStartWith($wa['intro'])
+            // Con cupón por persona (0.34.0), el mensaje nuevo termina con el código de cada uno.
+            ->and($template->body_text)->toContain('{{ cupon.codigo }}')
+            ->and($campaign->coupon)->toMatchArray(['kind' => 'percent', 'amount' => '20.00', 'expires_in_days' => 3])
             ->and($template->wa_compose['footer'] ?? null)->toContain('BAJA');
     });
     expect(DB::table('messages')->count())->toBe(0);
+});
+
+it('cupón por persona: la propuesta dice si no hay tienda o si el mensaje no muestra el código, y sin cupón la campaña no lleva', function () {
+    // Sin sitio conectado y con un WhatsApp que no muestra el código; el diseño winback_2 sí lo muestra.
+    FakeAiGateway::install()->replyJson(copilotProposal($this));
+    $p = $this->actingAs($this->owner)->postJson(copilotApi($this, '/campaigns'), ['prompt' => 'Campaña de Black Friday para VIP con 20%'])->assertCreated()->json('proposal');
+    $warnings = implode(' ', $p['warnings']);
+    expect($warnings)->toContain('No hay una tienda conectada')
+        ->and($warnings)->toContain('El mensaje de WhatsApp no muestra el código del cupón')
+        ->and($warnings)->not->toContain('El mensaje de Correo no muestra')
+        ->and($warnings)->not->toContain('todavía no crean');
+
+    // Con tienda y sin cupón: sin avisos del cupón y la campaña queda sin cupón.
+    $this->connectedSite($this->ws);
+    FakeAiGateway::install()->replyJson(copilotProposal($this, ['coupon' => ['enabled' => false]]));
+    $res = $this->actingAs($this->owner)->postJson(copilotApi($this, '/campaigns'), ['prompt' => 'Campaña de Black Friday para VIP'])->assertCreated();
+    expect(implode(' ', $res->json('proposal.warnings')))->not->toContain('cupón');
+    $this->actingAs($this->owner)->postJson(copilotApi($this, '/drafts/'.$res->json('id').'/apply'))->assertOk();
+    expect($this->inWs(fn () => Campaign::query()->pluck('coupon')->all()))->each->toBeNull();
 });

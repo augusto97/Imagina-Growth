@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Arma los datos que ve una plantilla Liquid (RenderContext::VARIABLES):
  * `contacto` y `tienda` salen del hub; `carrito`, `cupon`, `pedido`, `producto`
- * y `enlaces` llegan del flujo o la campaña; `recomendaciones` es perezoso.
+ * y `enlaces` llegan del flujo o la campaña; `recomendaciones` y `catalogo` son perezosos y siempre
+ * del espacio de trabajo del render (nunca de `vars`).
  *
  * El contacto **nunca** trae correo ni teléfono. En HTML todos los textos se
  * escapan (un nombre con `<script>` no rompe el correo); en el asunto, el texto,
@@ -33,7 +34,7 @@ final class TemplateVariables
         $vars = $context->vars;
         // Sin contacto (vista previa con datos de ejemplo), se acepta un `contacto` de ejemplo.
         $sampleContact = $context->contact === null && is_array($vars['contacto'] ?? null) ? $vars['contacto'] : [];
-        unset($vars['contacto'], $vars['tienda'], $vars['recomendaciones']);
+        unset($vars['contacto'], $vars['tienda'], $vars['recomendaciones'], $vars['catalogo']);
         $data = [
             'contacto' => array_replace(self::contact($context->contact), array_intersect_key($sampleContact, self::contact(null))),
             'tienda' => self::store($context->workspace),
@@ -51,6 +52,7 @@ final class TemplateVariables
             $data = self::escape($data);
         }
         $data['recomendaciones'] = new RecommendationsDrop($context->workspace->id, $context->contact?->id, $escapeHtml);
+        $data['catalogo'] = new CatalogDrop($context->workspace->id, $escapeHtml);
 
         return $data;
     }

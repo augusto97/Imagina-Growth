@@ -1,4 +1,5 @@
 import type { BlockIcon } from './blockIcons';
+import { CAROUSEL_BLOCK_ID, carouselContent } from './carousel';
 import type { Translate } from './liquid';
 
 /*
@@ -274,6 +275,8 @@ export const EMAIL_BLOCKS: EmailBlock[] = [
         audience: 'store',
         content: (ctx) => productCards('recomendaciones.mas_vendidos', c(ctx, 'bestTitle')),
     },
+    // Al soltarlo se elige de dónde salen los productos (EmailCanvas → CarouselSourceDialog); sin elegir, las novedades.
+    { id: CAROUSEL_BLOCK_ID, category: 'store', icon: 'galleryHorizontal', audience: 'store', content: (ctx) => carouselContent(ctx) },
     {
         id: 'igr-cart',
         category: 'store',

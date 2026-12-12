@@ -8,12 +8,21 @@ use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Models\CampaignRecipient;
 use App\Domain\Campaigns\Queries\VariantScores;
+use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Campaigns\Support\SendSchedule;
+use App\Domain\Commerce\Exceptions\CouponIssueException;
+use App\Domain\Consent\Policy\PolicyDecision;
+use App\Domain\Consent\Policy\PolicyRequest;
+use App\Domain\Consent\Policy\SendPolicy;
+use App\Domain\Consent\Support\DeferralLog;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -33,15 +42,41 @@ use Throwable;
  * 3. `pickWinner`: con A/B, pasadas `wait_hours` elige la variante con más clics
  *    (o ingresos) por enviado y la manda al resto.
  * 4. `finishIfDone`: sin pendientes, la campaña queda `sent`.
+ *
+ * Con cupón por persona (0.34.0, revisión de módulos M13): antes de crear el cupón se revisa la política sin reservar
+ * (no se gastan cupones en quien no recibirá el mensaje), el cupón se emite con `IssueCampaignCoupon` (idempotente) y va
+ * en `context.cupon`. Si la tienda falla, el destinatario se aplaza (`coupon_failed`, `COUPON_RETRY_MINUTES`) hasta
+ * `COUPON_ATTEMPTS` intentos, el lote se corta y la campaña espera (`stats.coupon.paused_until`); con
+ * `COUPON_PAUSE_AFTER` fallas seguidas queda pausada hasta que alguien la reanude.
  */
 final class CampaignSender
 {
     public const BATCH = 500;
 
+    /** Con cupón, cada destinatario espera a la tienda (hasta 10 s): lotes más chicos para caber en el job. */
+    public const COUPON_BATCH = 40;
+
+    /** Intentos de crear el cupón de una persona antes de darlo por fallido. */
+    public const COUPON_ATTEMPTS = 4;
+
+    /** Minutos de espera después de cada falla seguida de la tienda (la persona y la campaña). */
+    public const COUPON_RETRY_MINUTES = [5, 15, 60];
+
+    /** Fallas seguidas de la tienda que pausan la campaña. */
+    public const COUPON_PAUSE_AFTER = 5;
+
     public function __construct(
         private readonly AudienceQuery $audience,
         private readonly MessageDispatcher $dispatcher,
+        private readonly SendPolicy $policy,
+        private readonly IssueCampaignCoupon $coupons,
     ) {}
+
+    /** Cuántos destinatarios toma un lote de esta campaña. */
+    public static function batchFor(Campaign $campaign): int
+    {
+        return CampaignCoupon::enabled($campaign) ? self::COUPON_BATCH : self::BATCH;
+    }
 
     public function materialize(Workspace $workspace, Campaign $campaign, ?CarbonImmutable $now = null): int
     {
@@ -85,7 +120,7 @@ final class CampaignSender
 
     /**
      * Despacha un lote de destinatarios con hora vencida. Devuelve cuántos procesó;
-     * si devuelve BATCH, quedan más.
+     * si devuelve `batchFor()`, quedan más.
      */
     public function sendDue(Workspace $workspace, Campaign $campaign, ?CarbonImmutable $now = null): int
     {
@@ -93,12 +128,35 @@ final class CampaignSender
             return 0;
         }
         $now = ($now ?? CarbonImmutable::now())->utc();
+        $coupon = CampaignCoupon::enabled($campaign);
+        if ($coupon && self::couponPausedUntil($campaign, $now) !== null) {
+            return 0; // la tienda falló hace poco: espera antes de volver a pedirle cupones
+        }
         $due = CampaignRecipient::query()->where('campaign_id', $campaign->id)
             ->whereIn('status', [CampaignRecipient::PENDING, CampaignRecipient::DEFERRED])
             ->where('scheduled_for', '<=', $now)
-            ->orderBy('scheduled_for')->orderBy('id')->limit(self::BATCH)->get();
+            ->orderBy('scheduled_for')->orderBy('id')->limit(self::batchFor($campaign))->get();
         $channel = Channel::from($campaign->channel);
+        $processed = 0;
         foreach ($due as $recipient) {
+            $processed++;
+            $context = ['campana' => ['nombre' => $campaign->name, 'variante' => $recipient->variant]];
+            if ($coupon) {
+                $gate = $this->couponGate($workspace, $recipient, $channel, $now);
+                if ($gate !== null) {
+                    $recipient->forceFill($gate)->save();
+
+                    continue;
+                }
+                try {
+                    $context['cupon'] = $this->coupons->handle($workspace, $campaign, $recipient, $now);
+                } catch (CouponIssueException) {
+                    $this->couponFailed($workspace, $campaign, $recipient, $now);
+
+                    break; // si la tienda no responde, no se le insiste con el resto del lote
+                }
+                $this->couponWorked($campaign);
+            }
             try {
                 $result = $this->dispatcher->dispatch(new OutboundMessage(
                     workspaceId: $workspace->id,
@@ -108,7 +166,7 @@ final class CampaignSender
                     sourceType: 'campaign',
                     sourceId: $campaign->id,
                     templateId: $campaign->templateFor($recipient->variant),
-                    context: ['campana' => ['nombre' => $campaign->name, 'variante' => $recipient->variant]],
+                    context: $context,
                     idempotencyKey: 'campaign:'.$campaign->id.':'.$recipient->contact_id,
                     campaignId: $campaign->id,
                 ));
@@ -127,7 +185,91 @@ final class CampaignSender
             $recipient->save();
         }
 
-        return $due->count();
+        return $processed;
+    }
+
+    /** Hasta cuándo espera la campaña a la tienda después de una falla (null = no espera). */
+    public static function couponPausedUntil(Campaign $campaign, ?CarbonImmutable $now = null): ?CarbonImmutable
+    {
+        $until = $campaign->stats['coupon']['paused_until'] ?? null;
+        if (! is_string($until) || $until === '') {
+            return null;
+        }
+        $at = CarbonImmutable::parse($until)->utc();
+
+        return $at->greaterThan(($now ?? CarbonImmutable::now())->utc()) ? $at : null;
+    }
+
+    /**
+     * `stats` sin el estado de las fallas del cupón (al reanudar una campaña pausada por la tienda).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function withoutCouponPause(Campaign $campaign): ?array
+    {
+        $stats = $campaign->stats;
+        if (! is_array($stats) || ! array_key_exists('coupon', $stats)) {
+            return $stats;
+        }
+        unset($stats['coupon']);
+
+        return $stats;
+    }
+
+    /**
+     * Antes de crear el cupón, la política sin reservar (la misma de la revisión): quien no recibirá el mensaje no
+     * gasta un cupón. Un destinatario que ya tiene cupón pasa directo: el despachador decide como siempre.
+     *
+     * @return array<string, mixed>|null los cambios del destinatario si no se envía ahora
+     */
+    private function couponGate(Workspace $workspace, CampaignRecipient $recipient, Channel $channel, CarbonImmutable $now): ?array
+    {
+        if ($recipient->coupon_id !== null) {
+            return null;
+        }
+        $contact = Contact::query()->find($recipient->contact_id);
+        if ($contact === null) {
+            return ['status' => CampaignRecipient::DENIED, 'reason' => PolicyDecision::NO_ADDRESS];
+        }
+        $decision = $this->policy->check(new PolicyRequest($workspace, $contact, $channel, MessageKind::Marketing, 'campaign', ChannelAccount::defaultFor($channel), $now));
+        if ($decision->deferred()) {
+            DeferralLog::record($workspace, $decision->reason, $now);
+
+            return ['status' => CampaignRecipient::DEFERRED, 'scheduled_for' => $decision->until ?? $now->addHour(), 'reason' => $decision->reason];
+        }
+        if ($decision->denied()) {
+            return ['status' => CampaignRecipient::DENIED, 'reason' => (string) $decision->reason];
+        }
+
+        return null;
+    }
+
+    private function couponFailed(Workspace $workspace, Campaign $campaign, CampaignRecipient $recipient, CarbonImmutable $now): void
+    {
+        $attempts = $recipient->coupon_attempts + 1;
+        $wait = fn (int $n): int => self::COUPON_RETRY_MINUTES[min($n, count(self::COUPON_RETRY_MINUTES)) - 1];
+        $recipient->forceFill($attempts >= self::COUPON_ATTEMPTS
+            ? ['status' => CampaignRecipient::FAILED, 'reason' => 'coupon_failed', 'coupon_attempts' => $attempts]
+            : ['status' => CampaignRecipient::DEFERRED, 'reason' => 'coupon_failed', 'coupon_attempts' => $attempts, 'scheduled_for' => $now->addMinutes($wait($attempts))])->save();
+        Log::warning('igr.campaign.coupon_failed', ['campaign' => $campaign->id, 'recipient' => $recipient->id, 'attempt' => $attempts]);
+
+        $failures = (int) ($campaign->stats['coupon']['failures'] ?? 0) + 1;
+        $state = ['failures' => $failures, 'paused_until' => $now->addMinutes($wait($failures))->toIso8601String()];
+        if ($failures < self::COUPON_PAUSE_AFTER) {
+            $campaign->forceFill(['stats' => array_merge($campaign->stats ?? [], ['coupon' => $state])])->save();
+
+            return;
+        }
+        $campaign->forceFill(['status' => Campaign::PAUSED, 'stats' => array_merge($campaign->stats ?? [], ['coupon' => $state + ['paused_at' => $now->toIso8601String()]])])->save();
+        app(RecordAuditLog::class)->handle('campaign.coupon_paused', $campaign, ['failures' => $failures], $workspace->id);
+    }
+
+    /** La tienda respondió: se olvidan las fallas seguidas. */
+    private function couponWorked(Campaign $campaign): void
+    {
+        if (isset($campaign->stats['coupon'])) {
+            $campaign->forceFill(['stats' => self::withoutCouponPause($campaign)])->save();
+        }
     }
 
     /**

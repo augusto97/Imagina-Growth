@@ -8,6 +8,7 @@ use App\Analytics\Ch;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Models\CampaignRecipient;
+use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Messaging\Queries\MessageCosts;
 use App\Domain\Messaging\Queries\ReplySales;
 use App\Domain\Workspaces\Models\Workspace;
@@ -52,7 +53,7 @@ final class CampaignReport
             $status = (string) $row->getAttribute('status');
             $byStatus[$status] = ($byStatus[$status] ?? 0) + $n;
         }
-        $reasons = CampaignRecipient::query()->where('campaign_id', $campaign->id)->whereIn('status', [CampaignRecipient::DENIED, CampaignRecipient::DEFERRED])
+        $reasons = CampaignRecipient::query()->where('campaign_id', $campaign->id)->whereIn('status', [CampaignRecipient::DENIED, CampaignRecipient::DEFERRED, CampaignRecipient::FAILED])
             ->selectRaw('status, reason, COUNT(*) AS n')->groupBy('status', 'reason')->get()
             ->map(fn ($r) => ['status' => (string) $r->getAttribute('status'), 'reason' => (string) $r->getAttribute('reason'), 'count' => (int) $r->getAttribute('n')])->values()->all();
 
@@ -103,6 +104,8 @@ final class CampaignReport
                 'click_rate' => $sent > 0 ? round($clicked / $sent, 4) : null,
             ],
             'revenue' => ['orders' => $sold['orders'], 'total' => $revenue],
+            // Cupón único por persona (0.34.0): cuántos se crearon y cuántos se usaron en un pedido.
+            'coupons' => CampaignCoupon::enabled($campaign) ? self::coupons($workspace, $campaign) : null,
             // Quiénes respondieron en su chat y lo que se vendió después ahí (ReplySales, M6).
             'replies' => ['replied' => $replied['replied'], 'chat_sales' => $replied['chat_sales'], 'window_days' => $replies['window_days']],
             'cost' => MessageCosts::returns($cost[''] ?? null, $revenue, $sold['orders']) + ['meta' => $this->costs->meta($currency)],
@@ -197,5 +200,15 @@ final class CampaignReport
             'significant' => $low > 0 || $high < 0,
             'incremental_revenue' => round(($revT / $nT - $revC / $nC) * $nT, 2),
         ];
+    }
+
+    /** @return array{issued: int, redeemed: int} */
+    private static function coupons(Workspace $workspace, Campaign $campaign): array
+    {
+        $row = DB::table('coupons_issued')->where('workspace_id', $workspace->id)->where('source_type', 'campaign')->where('source_id', $campaign->id)
+            ->selectRaw("SUM(CASE WHEN status IN ('active', 'redeemed', 'expired') THEN 1 ELSE 0 END) AS issued, SUM(CASE WHEN redeemed_at IS NOT NULL OR status = 'redeemed' THEN 1 ELSE 0 END) AS redeemed")
+            ->first();
+
+        return ['issued' => (int) ($row->issued ?? 0), 'redeemed' => (int) ($row->redeemed ?? 0)];
     }
 }

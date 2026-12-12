@@ -1,7 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { Audience, AudienceReach, CalendarResponse, CampaignChannel, CampaignDetail, CampaignList, CampaignOptions, CampaignReport, ReviewResponse, SendMode, SendWindow } from './types';
+import type { Audience, AudienceReach, CalendarResponse, CampaignChannel, CampaignDetail, CampaignList, CampaignOptions, CampaignReport, CouponBody, ReviewResponse, SendMode, SendWindow } from './types';
 
 export const campaignKeys = {
     all: (ws: string) => ['ws', ws, 'campaigns'] as const,
@@ -84,7 +84,10 @@ export function useCreateCampaign(ws: string) {
     });
 }
 
-export type CampaignPatch = Partial<Pick<CampaignDetail, 'name' | 'channel' | 'audience' | 'template_id' | 'variants' | 'ab_config' | 'holdout_pct' | 'send_mode' | 'send_at'>>;
+export type CampaignPatch = Partial<Pick<CampaignDetail, 'name' | 'channel' | 'audience' | 'template_id' | 'variants' | 'ab_config' | 'holdout_pct' | 'send_mode' | 'send_at'>> & {
+    /** Cupón único por persona (0.34.0); null lo quita. */
+    coupon?: CouponBody | null;
+};
 
 /** Acciones sobre una campaña; todas refrescan la lista y el detalle. */
 export function useCampaignActions(ws: string, id: string) {

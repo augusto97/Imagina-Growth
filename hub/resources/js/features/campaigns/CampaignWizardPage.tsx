@@ -22,6 +22,8 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type CampaignPatch, useAudienceReach, useCampaign, useCampaignActions, useCampaignOptions, useSendWindow } from './api';
+import { CouponFields, CouponIssues } from './CampaignCoupon';
+import { couponBody, couponDraft, couponProblem, couponSummary } from './coupon';
 import { StatusBadge } from './labels';
 import { WaCampaignMessage } from './WaCampaignMessage';
 import { approvedChoices, draftTemplateId, initialWaMode, type WaContentMode, waitsOnlyForMeta } from './waContent';
@@ -446,9 +448,10 @@ function ContentStep({ campaign, options, saving, canManage, onSave, onBack, onA
     const [variants, setVariants] = useState<Variant[]>(initial);
     const [ab, setAb] = useState<AbConfig>(campaign.ab_config ?? { sample_pct: 20, metric: 'clicks', wait_hours: 4 });
     const [holdout, setHoldout] = useState(campaign.holdout_pct);
+    const [coupon, setCoupon] = useState(() => couponDraft(campaign.coupon));
     const [previewKey, setPreviewKey] = useState<VariantKey>('A');
     const isAb = variants.length > 1;
-    const complete = name.trim() !== '' && variants.every((v) => v.template_id);
+    const complete = name.trim() !== '' && variants.every((v) => v.template_id) && couponProblem(coupon, options.coupons?.max_days) === null;
     const setTemplate = (key: VariantKey, id: string) => setVariants((vs) => vs.map((v) => (v.key === key ? { ...v, template_id: id || null } : v)));
     const [waMode, setWaMode] = useState<WaContentMode>(() => initialWaMode(templates, initial[0]?.template_id ?? null));
     const pickChannel = (c: CampaignChannel) => {
@@ -477,6 +480,7 @@ function ContentStep({ campaign, options, saving, canManage, onSave, onBack, onA
                     variants: variants.map((v) => ({ ...v, template_id: v.template_id ?? '' })),
                     ab_config: isAb ? ab : null,
                     holdout_pct: holdout,
+                    coupon: couponBody(coupon),
                 });
             }}
         >
@@ -606,6 +610,7 @@ function ContentStep({ campaign, options, saving, canManage, onSave, onBack, onA
                             </div>
                         ))}
                     </div>
+                    <CouponFields draft={coupon} onChange={setCoupon} options={options} variants={variants} currency={options.workspace.currency} workspaceId={workspace.id} canManage={canManage} />
                     <details className="igr:group igr:rounded-lg igr:border">
                         <summary className="igr:flex igr:cursor-pointer igr:list-none igr:items-center igr:justify-between igr:gap-2 igr:px-3 igr:py-2.5 igr:text-support igr:font-medium">
                             {t('campaigns.content.advanced')}
@@ -747,7 +752,8 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
     const cost = campaign.cost_estimate;
     const ran = compliance !== null && cost !== null;
     /** M5: lo único que falta es la aprobación de Meta: la campaña puede quedar esperando. */
-    const onlyMeta = compliance !== null && waitsOnlyForMeta(campaign.channel, compliance.template_issues ?? []);
+    const couponIssues = compliance?.coupon_issues ?? [];
+    const onlyMeta = compliance !== null && couponIssues.length === 0 && waitsOnlyForMeta(campaign.channel, compliance.template_issues ?? []);
     const window_ = useSendWindow(workspace.id, campaign.send_mode, campaign.send_mode === 'now' ? null : campaign.send_at);
     const sentence = window_.data ? describeWindow(t, window_.data, workspace.locale, campaign.send_mode) : null;
     const segmentNames = campaign.audience.all_contacts ? [t('campaigns.audience.all')] : campaign.audience.segments_include.map((id) => options.segments.find((s) => s.id === id)?.name ?? id);
@@ -784,6 +790,11 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                         {campaign.is_ab ? ` · ${t('campaigns.list.ab')}` : ''}
                                     </span>
                                 </SummaryRow>
+                                {campaign.coupon ? (
+                                    <SummaryRow label={t('campaigns.coupon.reviewLabel')} onEdit={() => onEdit('content')}>
+                                        {couponSummary(t, campaign.coupon, options.workspace.currency, workspace.locale)}
+                                    </SummaryRow>
+                                ) : null}
                                 <SummaryRow label={t('campaigns.wizard.step.schedule')} onEdit={() => onEdit('schedule')}>
                                     {sentence ? t(sentence.titleKey, sentence.titleVars) : t(`campaigns.schedule.mode.${campaign.send_mode}`)}
                                 </SummaryRow>
@@ -811,6 +822,7 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                 </Callout>
                             ) : null}
                             <TemplateIssues issues={compliance.template_issues ?? []} workspaceId={workspace.id} />
+                            <CouponIssues issues={couponIssues} workspaceId={workspace.id} />
                             {onlyMeta ? (
                                 <Callout tone="info" title={t('campaigns.waCompose.waitTitle')}>
                                     {t('campaigns.waCompose.waitHelp')}
@@ -925,7 +937,7 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                             ) : (
                                 <Button
                                     loading={actions.schedule.isPending}
-                                    disabled={!compliance.channel_available || (compliance.template_issues ?? []).length > 0 || compliance.will_send + compliance.deferred.reduce((s, d) => s + d.count, 0) === 0}
+                                    disabled={!compliance.channel_available || (compliance.template_issues ?? []).length > 0 || couponIssues.length > 0 || compliance.will_send + compliance.deferred.reduce((s, d) => s + d.count, 0) === 0}
                                     onClick={() =>
                                         actions.schedule.mutate(undefined, {
                                             onSuccess: () => {

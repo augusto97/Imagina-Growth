@@ -18,12 +18,13 @@ use App\Domain\Workspaces\Models\Workspace;
  * - `cupon`: codigo, descuento, vence.
  * - `pedido`: numero, total, estado, url_pago.
  * - `producto` / `recomendaciones`: para_ti, mas_vendidos (listas de productos).
+ * - `catalogo`: novedades, en_oferta y categoria_<id> de la tienda (el carrusel del correo, 0.34.0).
  * - `enlaces`: baja, preferencias (los pone el despachador: cada mensaje los suyos).
  * - `campana`: nombre y variante (A/B) de la campaña que envía.
  */
 final class RenderContext
 {
-    public const VARIABLES = ['contacto', 'tienda', 'carrito', 'cupon', 'pedido', 'producto', 'recomendaciones', 'enlaces', 'campana'];
+    public const VARIABLES = ['contacto', 'tienda', 'carrito', 'cupon', 'pedido', 'producto', 'recomendaciones', 'catalogo', 'enlaces', 'campana'];
 
     /**
      * @param  array<string, mixed>  $vars

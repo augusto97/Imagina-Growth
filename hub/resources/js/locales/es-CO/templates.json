@@ -97,6 +97,9 @@
                 "recomendaciones": {
                     "help": "Productos sugeridos para cada persona."
                 },
+                "catalogo": {
+                    "help": "Lo que hay en tu tienda el día del envío, igual para todos: lo nuevo, las ofertas o una categoría."
+                },
                 "cita": {
                     "help": "En automatizaciones de citas: siempre la hora actual de la cita, aunque la hayan reprogramado."
                 },
@@ -391,6 +394,7 @@
                 "igr-product": "Producto",
                 "igr-recommendations": "Recomendados para cada contacto",
                 "igr-best-sellers": "Los más vendidos",
+                "igr-product-carousel": "Carrusel de productos",
                 "igr-cart": "Carrito del contacto",
                 "igr-coupon": "Cupón destacado",
                 "igr-points": "Puntos y nivel",
@@ -450,9 +454,14 @@
                 "productOldPrice": "Precio anterior",
                 "productUrl": "Enlace al producto",
                 "productImage": "Imagen del producto",
+                "productRegularPrice": "Precio normal",
+                "productOnSale": "Precio rebajado",
                 "itemQuantity": "Cantidad",
                 "recoForYou": "Recomendado para el contacto",
                 "recoBestSellers": "Más vendido",
+                "catalogNew": "Novedad de la tienda",
+                "catalogSale": "Producto en oferta",
+                "catalogCategory": "Producto de la categoría",
                 "apptService": "Servicio de la cita",
                 "apptDate": "Fecha de la cita",
                 "apptTime": "Hora de la cita",
@@ -567,7 +576,16 @@
             "proofAuthor1": "Andrés M.",
             "proofQuote2": "«Todo llegó perfecto y me resolvieron cada duda.»",
             "proofAuthor2": "Paola G.",
-            "proofCta": "Quiero lo mismo"
+            "proofCta": "Quiero lo mismo",
+            "carouselTitle": {
+                "novedades": "Lo nuevo",
+                "en_oferta": "En oferta",
+                "mas_vendidos": "Los más vendidos",
+                "para_ti": "Elegidos para ti",
+                "categoria": "Te puede gustar"
+            },
+            "carouselHint": "Desliza para ver más →",
+            "carouselCta": "Ver toda la tienda"
         },
         "business": {
             "open": "Datos del negocio",
@@ -672,6 +690,48 @@
             "noSubject": "(sin asunto)",
             "failed": "No se pudo armar la vista previa.",
             "notApproved": "Esta plantilla todavía no tiene un texto aprobado por Meta: la vista previa aparece cuando la eliges en el editor."
+        },
+        "carousel": {
+            "title": "¿Qué productos muestra el carrusel?",
+            "description": "Se llena solo al enviar, con lo que hay ese día en tu tienda. Aquí ves cómo quedaría hoy.",
+            "sources": {
+                "novedades": {
+                    "title": "Lo nuevo",
+                    "help": "Los últimos productos que agregaste."
+                },
+                "en_oferta": {
+                    "title": "En oferta",
+                    "help": "Los que tienen precio rebajado, el mayor descuento primero."
+                },
+                "mas_vendidos": {
+                    "title": "Los más vendidos",
+                    "help": "Lo que más se vende en tu tienda."
+                },
+                "para_ti": {
+                    "title": "Para cada persona",
+                    "help": "Según lo que compró cada quien; a quien aún no compra, los más vendidos."
+                },
+                "categoria": {
+                    "title": "Una categoría",
+                    "help": "Los más vendidos de la categoría que elijas."
+                }
+            },
+            "count": {
+                "products_one": "Hoy: {{count}} producto.",
+                "products_other": "Hoy: {{count}} productos.",
+                "categories_one": "{{count}} categoría con productos.",
+                "categories_other": "{{count}} categorías con productos."
+            },
+            "category": "Categoría",
+            "categoryOption": "{{name}} ({{count}})",
+            "sample": "Así se vería hoy",
+            "forYouSample": "Cada persona ve los suyos; aquí, los más vendidos.",
+            "empty": "Esta lista no tiene productos hoy: el correo saldría sin el carrusel.",
+            "noStoreTitle": "Conecta tu tienda",
+            "noStore": "El carrusel toma los productos de tu tienda conectada. Sin ella, el correo sale sin productos.",
+            "noStoreShort": "Sin tienda conectada no hay productos que mostrar.",
+            "keepDefault": "Dejar lo nuevo",
+            "place": "Poner en el correo"
         }
     }
 }

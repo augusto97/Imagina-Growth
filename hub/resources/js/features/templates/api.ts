@@ -279,6 +279,38 @@ export function useVariableCatalog(ws: string) {
     });
 }
 
+/** Un producto del carrusel del correo tal como se ve en el editor (`GET templates/catalog`). */
+export interface EmailCatalogProduct {
+    id: string;
+    name: string;
+    image: string | null;
+    url: string | null;
+    /** El precio que paga hoy (el de oferta si lo hay). */
+    price: string;
+    regular_price: string | null;
+    on_sale: boolean;
+    currency: string;
+}
+
+/** Lo que ofrece el carrusel: si hay tienda, cuántos productos tiene cada lista, las categorías y los de la lista elegida. */
+export interface EmailCatalog {
+    available: boolean;
+    lists: { novedades: number; en_oferta: number };
+    categories: { id: string; name: string; count: number }[];
+    list: string;
+    products: EmailCatalogProduct[];
+}
+
+export function useEmailCatalog(ws: string, list: string | null, enabled = true) {
+    return useQuery({
+        queryKey: ['ws', ws, 'templates', 'catalog', list],
+        queryFn: ({ signal }) => api.get<EmailCatalog>(`${base(ws)}/catalog?list=${encodeURIComponent(list ?? 'novedades')}`, signal),
+        enabled: enabled && list !== null,
+        placeholderData: keepPreviousData,
+        staleTime: 60_000,
+    });
+}
+
 export function useLibrary(ws: string, industry: string | null) {
     return useQuery({
         queryKey: keys.library(ws, industry),

@@ -3,11 +3,13 @@ import 'grapesjs/dist/css/grapes.min.css';
 import grapesjsMjmlImport from 'grapesjs-mjml';
 import mjmlEsImport from 'grapesjs-mjml/locale/es';
 import es from 'grapesjs/locale/es';
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BLANK_EMAIL_MJML } from '../content';
 import { iconSvg } from './blockIcons';
 import { BLOCK_CATEGORIES, type BlockContext, INK, blocksFor, textOn } from './blocks';
+import { CAROUSEL_BLOCK_ID, type CarouselChoice, carouselContent } from './carousel';
+import { CarouselSourceDialog } from './CarouselSourceDialog';
 import './email-editor.css';
 import { LIQUID_ATTR, type Translate, liquidChip, normalizeMjml, wrapLiquid } from './liquid';
 
@@ -19,6 +21,9 @@ import { LIQUID_ATTR, type Translate, liquidChip, normalizeMjml, wrapLiquid } fr
  *
  * En el lienzo, el Liquid del texto se ve como fichas legibles (`liquid.ts`) y al exportar vuelve a ser el Liquid
  * de siempre; las imágenes cuya dirección es una variable se ven como una imagen de muestra.
+ *
+ * Al soltar el carrusel de productos se pregunta de dónde salen (`CarouselSourceDialog`) y el bloque se cambia por el
+ * de esa lista; si se cierra sin elegir, quedan las novedades.
  */
 
 /**
@@ -149,6 +154,8 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
     const editorRef = useRef<Editor | null>(null);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
+    // El carrusel recién soltado, esperando que se elija de dónde salen sus productos.
+    const [carousel, setCarousel] = useState<{ place: (choice: CarouselChoice, title: string | null) => void } | null>(null);
 
     useEffect(() => {
         if (!container.current) return;
@@ -219,6 +226,18 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
         }
         editor.Panels.removeButton('options', 'mjml-import');
 
+        editor.on('block:drag:stop', (component, block) => {
+            if (readOnly || !component || block.getId() !== CAROUSEL_BLOCK_ID) return;
+            setCarousel({
+                place: (choice, title) => {
+                    // Si ya lo quitaron del correo mientras elegían, no se vuelve a poner.
+                    if (!component.parent()) return;
+                    const [placed] = component.replaceWith(carouselContent(ctx, choice, title));
+                    if (placed) editor.select(placed);
+                },
+            });
+        });
+
         if (readOnly) {
             editor.Commands.run('core:preview');
         }
@@ -261,7 +280,20 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
         output: () => (editorRef.current ? compile(editorRef.current) : null),
     }));
 
-    return <div ref={container} className="igr-email-canvas igr:h-full igr:min-h-[560px] igr:overflow-hidden igr:rounded-lg igr:border" />;
+    return (
+        <>
+            <div ref={container} className="igr-email-canvas igr:h-full igr:min-h-[560px] igr:overflow-hidden igr:rounded-lg igr:border" />
+            {carousel ? (
+                <CarouselSourceDialog
+                    open
+                    onOpenChange={(open) => {
+                        if (!open) setCarousel(null);
+                    }}
+                    onPick={carousel.place}
+                />
+            ) : null}
+        </>
+    );
 });
 
 export default EmailCanvas;

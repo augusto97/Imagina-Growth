@@ -13,6 +13,7 @@ use App\Domain\Campaigns\Audience\AudienceReach;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Queries\CampaignListResults;
 use App\Domain\Campaigns\Queries\CampaignReport;
+use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Campaigns\Support\SendWindowExplainer;
 use App\Domain\Campaigns\Support\WaRateCard;
@@ -118,6 +119,13 @@ final class CampaignController
             'ab_config.metric' => ['sometimes', Rule::in(['clicks', 'revenue'])],
             'ab_config.wait_hours' => ['sometimes', 'integer', 'min:1', 'max:72'],
             'holdout_pct' => ['sometimes', 'integer', 'min:0', 'max:50'],
+            // Cupón único por persona (0.34.0, M13): null lo quita.
+            'coupon' => ['sometimes', 'nullable', 'array'],
+            'coupon.kind' => ['required_with:coupon', Rule::in(CampaignCoupon::KINDS)],
+            'coupon.amount' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            'coupon.expires_in_days' => ['sometimes', 'integer', 'min:1', 'max:'.CampaignCoupon::MAX_DAYS],
+            'coupon.minimum_amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100000000'],
+            'coupon.prefix' => ['sometimes', 'nullable', 'string', 'max:'.CampaignCoupon::PREFIX_MAX, 'regex:/^[A-Za-z0-9]*$/'],
             'send_mode' => ['sometimes', Rule::in(Campaign::SEND_MODES)],
             'send_at' => ['sometimes', 'nullable', 'date'],
         ]);
@@ -147,6 +155,9 @@ final class CampaignController
         }
         if (array_key_exists('send_at', $data) && $data['send_at'] !== null) {
             $data['send_at'] = CarbonImmutable::parse((string) $data['send_at'])->utc();
+        }
+        if (array_key_exists('coupon', $data)) {
+            $data['coupon'] = $this->coupon($data['coupon']);
         }
         if (array_key_exists('ab_config', $data) && is_array($data['ab_config'])) {
             $data['ab_config'] = ['sample_pct' => (int) ($data['ab_config']['sample_pct'] ?? 20), 'metric' => (string) ($data['ab_config']['metric'] ?? 'clicks'), 'wait_hours' => (int) ($data['ab_config']['wait_hours'] ?? 4)];
@@ -292,9 +303,12 @@ final class CampaignController
         $templates = DB::table('templates')->leftJoin('wa_templates', function ($j) use ($ws) {
             $j->on('wa_templates.id', '=', 'templates.wa_template_id')->where('wa_templates.workspace_id', '=', $ws->id);
         })->where('templates.workspace_id', $ws->id)->where('templates.status', '!=', 'archived')
-            ->orderBy('templates.name')->get(['templates.id', 'templates.name', 'templates.channel', 'templates.category', 'templates.subject', 'templates.status', 'wa_templates.status as wa_status'])
+            ->orderBy('templates.name')->select(['templates.id', 'templates.name', 'templates.channel', 'templates.category', 'templates.subject', 'templates.status', 'wa_templates.status as wa_status'])
+            // `shows_coupon` (0.34.0, M13): si el mensaje ya muestra el código del cupón; una pista para el asistente, la revisión decide.
+            ->selectRaw("(CONCAT_WS(' ', templates.subject, templates.body_mjml, templates.body_html, templates.body_text, templates.wa_compose) LIKE '%cupon.codigo%') AS shows_coupon")
+            ->get()
             ->map(fn ($t) => ['id' => CampaignPresenter::template((string) $t->id), 'name' => (string) $t->name, 'channel' => (string) $t->channel, 'category' => (string) $t->category, 'subject' => $t->subject, 'status' => (string) $t->status,
-                'wa_status' => $t->wa_status !== null ? strtoupper((string) $t->wa_status) : null])->values();
+                'wa_status' => $t->wa_status !== null ? strtoupper((string) $t->wa_status) : null, 'shows_coupon' => (bool) $t->shows_coupon])->values();
         // Un canal cuenta para campañas solo si alguna de sus cuentas activas manda marketing: un WhatsApp no oficial
         // (Imagina Whats, Zender) no sirve para campañas (cumplimiento.md §5.2, ChannelCapabilities).
         $rows = DB::table('channel_accounts')->where('workspace_id', $ws->id)->where('status', 'active')->get(['channel', 'provider']);
@@ -310,6 +324,8 @@ final class CampaignController
             'marketing_blocked' => $rows->pluck('channel')->unique()->diff($accounts)->values(),
             'rules' => AudienceQuery::RULES,
             'workspace' => ['timezone' => $ws->timezone, 'country' => $ws->country, 'currency' => $ws->currency],
+            // ¿Se puede dar un cupón por persona? Con un sitio conectado que los cree (0.34.0, M13).
+            'coupons' => ['available' => CampaignCoupon::siteAvailable($ws->id), 'max_days' => CampaignCoupon::MAX_DAYS, 'prefix_max' => CampaignCoupon::PREFIX_MAX],
             'wa_rates' => ['effective_from' => WaRateCard::latestEffectiveFrom()?->toDateString(), 'stale' => WaRateCard::isStale(), 'source_url' => WaRateCard::SOURCE_URL],
         ]);
     }
@@ -347,8 +363,9 @@ final class CampaignController
             'pause' => in_array($model->status, [Campaign::SCHEDULED, Campaign::SENDING], true)
                 ? $model->forceFill(['status' => Campaign::PAUSED])->save()
                 : throw ValidationException::withMessages(['status' => __('Solo se pausa una campaña programada o en envío.')]),
+            // Reanudar olvida las fallas de la tienda con los cupones (0.34.0): vuelve a intentar ya.
             'resume' => $model->status === Campaign::PAUSED
-                ? $model->forceFill(['status' => $model->started_at !== null ? Campaign::SENDING : Campaign::SCHEDULED])->save()
+                ? $model->forceFill(['status' => $model->started_at !== null ? Campaign::SENDING : Campaign::SCHEDULED, 'stats' => CampaignSender::withoutCouponPause($model)])->save()
                 : throw ValidationException::withMessages(['status' => __('La campaña no está pausada.')]),
             default => in_array($model->status, [Campaign::SCHEDULED, Campaign::SENDING, Campaign::PAUSED], true)
                 ? $sender->cancel($model)
@@ -357,6 +374,29 @@ final class CampaignController
         $audit->handle('campaign.'.($action === 'pause' ? 'paused' : ($action === 'resume' ? 'resumed' : 'cancelled')), $model, [], $this->current->id());
 
         return response()->json(CampaignPresenter::make($model->refresh(), true));
+    }
+
+    /**
+     * Las reglas del cupón validadas: un porcentaje de 1 a 100 y un monto fijo mayor que 0.
+     *
+     * @param  array<string, mixed>|null  $raw
+     * @return array<string, mixed>|null
+     */
+    private function coupon(?array $raw): ?array
+    {
+        if ($raw === null) {
+            return null;
+        }
+        $kind = (string) ($raw['kind'] ?? '');
+        $amount = is_numeric($raw['amount'] ?? null) ? (float) $raw['amount'] : 0.0;
+        if ($kind === 'percent' && ($amount < 1 || $amount > 100)) {
+            throw ValidationException::withMessages(['coupon.amount' => __('El porcentaje del cupón va de 1 a 100.')]);
+        }
+        if ($kind === 'fixed_cart' && $amount <= 0) {
+            throw ValidationException::withMessages(['coupon.amount' => __('El cupón de monto fijo necesita un monto mayor que 0.')]);
+        }
+
+        return CampaignCoupon::normalize($raw);
     }
 
     private function templateKey(?string $id, string $channel, string $field): ?string

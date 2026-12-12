@@ -54,6 +54,11 @@ final class WaitForMetaApproval
         if (! ($result['compliance']['channel_available'] ?? false)) {
             throw ValidationException::withMessages(['channel' => __('No hay una cuenta activa del canal: conéctala en Canales antes de enviar.')]);
         }
+        // El cupón por persona tampoco puede quedar a medias cuando Meta apruebe (0.34.0).
+        $couponIssues = (array) ($result['compliance']['coupon_issues'] ?? []);
+        if ($couponIssues !== []) {
+            throw ValidationException::withMessages(['coupon' => array_values(array_map(fn (array $i): string => (string) $i['message'], $couponIssues))]);
+        }
         $model->refresh()->forceFill([
             'status' => Campaign::AWAITING_META,
             'meta_wait' => ['since' => CarbonImmutable::now()->utc()->toIso8601String(), 'by' => $userId],
