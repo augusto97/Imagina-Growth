@@ -17,6 +17,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { useCampaignActions, useCampaignReport } from './api';
 import { ChannelLabel, StatusBadge } from './labels';
+import { CouponPauseNotice, CouponResults } from './CampaignCoupon';
 import { repliesLine } from './money';
 import type { CampaignDetail, CampaignReport } from './types';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
@@ -139,6 +140,9 @@ function Header({ campaign }: { campaign: CampaignDetail }) {
                 }
             />
             <FieldError message={error ? errorMessage(error, t) : undefined} />
+            <div className="igr:mb-4 igr:empty:hidden">
+                <CouponPauseNotice campaign={campaign} workspaceId={workspace.id} locale={workspace.locale} timezone={workspace.timezone} />
+            </div>
             <Dialog open={confirmCancel} onOpenChange={setConfirmCancel}>
                 <DialogContent>
                     <DialogHeader>
@@ -220,6 +224,7 @@ function Overview({ campaign, report }: { campaign: CampaignDetail; report: Camp
                     <p className="igr:text-support igr:text-foreground">{t('campaigns.report.incremental', { amount: formatMoney(report.uplift.incremental_revenue, report.currency, locale) })}</p>
                 ) : null}
                 <RepliesNote report={report} />
+                <CouponResults report={report} locale={locale} />
             </HeroCard>
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:lg:grid-cols-4">
                 <Stat

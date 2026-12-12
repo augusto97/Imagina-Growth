@@ -49,6 +49,10 @@ final class ApproveCampaign
         if ($issues !== []) {
             throw ValidationException::withMessages(['template_id' => array_values(array_unique(array_map(fn (array $i): string => (string) $i['message'], $issues)))]);
         }
+        $couponIssues = (array) ($result['compliance']['coupon_issues'] ?? []);
+        if ($couponIssues !== []) {
+            throw ValidationException::withMessages(['coupon' => array_values(array_map(fn (array $i): string => (string) $i['message'], $couponIssues))]);
+        }
         $model->refresh()->forceFill(['status' => Campaign::SCHEDULED, 'meta_wait' => null])->save();
         $this->audit->handle('campaign.approved', $model, [
             'send_mode' => $model->send_mode, 'send_at' => $model->send_at?->toIso8601String(),

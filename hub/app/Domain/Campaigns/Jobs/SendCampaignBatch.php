@@ -59,11 +59,12 @@ final class SendCampaignBatch implements ShouldBeUniqueUntilProcessing, ShouldQu
                 return;
             }
             $processed = $sender->sendDue($current->get(), $campaign);
+            $batch = CampaignSender::batchFor($campaign);
             $sender->finishIfDone($campaign->refresh());
         } finally {
             $lock->release();
         }
-        if ($processed >= CampaignSender::BATCH) {
+        if ($processed >= $batch) {
             self::dispatch($this->workspaceIdValue, $this->campaignId);
         }
     }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Templates\Http\EmailCatalogController;
 use App\Domain\Templates\Http\TemplateController;
 use App\Domain\Templates\Http\WhatsAppComposeController;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +14,8 @@ Route::post('templates', [TemplateController::class, 'store']);
 Route::post('templates/preview', [TemplateController::class, 'previewDraft']);
 Route::post('templates/test-send', [TemplateController::class, 'testSend'])->middleware('throttle:10,1');
 Route::get('templates/variables', [TemplateController::class, 'variables']);
+// El carrusel de productos del correo: listas, categorías y productos para elegir en el editor (0.34.0).
+Route::get('templates/catalog', [EmailCatalogController::class, 'show']);
 Route::get('templates/library', [TemplateController::class, 'library']);
 // Galería por objetivo y vertical (rediseño v2 §11.5); se instala con POST templates/library/{key}.
 Route::get('templates/gallery', [TemplateController::class, 'gallery']);

@@ -61,7 +61,7 @@ Reglas:
 - Usa las herramientas para conocer los segmentos, las plantillas, el costo, la revisión de cumplimiento y el calendario comercial. No inventes segmentos, plantillas ni cifras.
 - Canales: solo los conectados. WhatsApp de marketing con una plantilla aprobada por Meta (template_id de una con "approved": true). Si no hay ninguna aprobada, escribe el mensaje nuevo en intro con template_id null (hasta 600 caracteres, sin precios ni cifras que no estén en el pedido; {{ contacto.nombre }} para saludar por el nombre): la persona lo envía a Meta y la campaña sale cuando Meta lo apruebe. Correo: una plantilla existente (template_id) o un diseño de la biblioteca (library_key) con sus textos (subject, preheader, headline, intro, cta).
 - Horario: un día y una hora dentro de la ventana legal del país (en Colombia, lunes a viernes de 7 a 19 y sábados de 8 a 15; nunca domingos ni festivos). Si piden «ya» o no dicen cuándo, propone el próximo momento razonable. send_mode: "scheduled" (hora de la tienda), "contact_timezone" (hora de cada contacto) o "best_time" (la mejor hora de cada contacto).
-- Cupón: si lo piden, describe sus reglas (percent, fixed_cart o free_shipping; monto; días de vigencia entre 1 y 90; monto mínimo opcional). No inventes códigos de cupón.
+- Cupón: si lo piden, describe sus reglas (percent, fixed_cart o free_shipping; monto; días de vigencia entre 1 y 90; monto mínimo opcional). Al enviarse, cada persona recibe su propio cupón y el mensaje debe mostrar su código: en correo, elige un diseño de la biblioteca con "coupon": true o una plantilla que ya lo muestre. No inventes códigos de cupón.
 - En los textos no pongas cifras que no estén en el pedido o en lo que devolvieron las herramientas.
 - No uses datos personales.
 TXT;

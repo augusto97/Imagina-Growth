@@ -70,6 +70,11 @@ final class VariableCatalog
                 ['expr' => "{% for p in recomendaciones.para_ti limit: 3 %}{{ p.nombre }} — {{ p.precio | moneda }}\n{% endfor %}", 'label' => __('Para ti (3)'), 'example' => 'Rodillo profesional — '.$money($price['rodillo'])],
                 ['expr' => "{% for p in recomendaciones.mas_vendidos limit: 3 %}{{ p.nombre }}\n{% endfor %}", 'label' => __('Más vendidos (3)'), 'example' => 'Pintura Blanca 1 galón'],
             ]],
+            // El catálogo de la tienda al enviar (el carrusel del correo, 0.34.0): igual para todos los destinatarios.
+            ['key' => 'catalogo', 'label' => __('Catálogo de la tienda'), 'items' => [
+                ['expr' => "{% for p in catalogo.novedades limit: 4 %}{{ p.nombre }} — {{ p.precio | moneda }}\n{% endfor %}", 'label' => __('Novedades (4)'), 'example' => 'Pintura Azul Cielo — '.$money($price['oferta'])],
+                ['expr' => "{% for p in catalogo.en_oferta limit: 4 %}{{ p.nombre }} — {{ p.precio | moneda }}\n{% endfor %}", 'label' => __('En oferta (4)'), 'example' => 'Rodillo profesional — '.$money($price['rodillo'])],
+            ]],
             ['key' => 'cita', 'label' => __('Cita'), 'items' => [
                 ['expr' => '{{ cita.servicio }}', 'label' => __('Servicio'), 'example' => 'Valoración inicial', 'phase' => 5],
                 ['expr' => '{{ cita.fecha }}', 'label' => __('Fecha'), 'example' => 'jueves 3 de diciembre', 'phase' => 5],

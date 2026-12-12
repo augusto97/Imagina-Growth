@@ -63,6 +63,42 @@ export interface TemplateIssue {
     name: string | null;
 }
 
+/** Cupón único por persona (0.34.0, M13): las reglas guardadas en la campaña. */
+export type CouponKind = 'percent' | 'fixed_cart' | 'free_shipping';
+
+export interface CampaignCouponRules {
+    kind: CouponKind;
+    /** «10.00»: porcentaje o monto en la moneda de la tienda; «0.00» en envío gratis. */
+    amount: string;
+    expires_in_days: number;
+    minimum_amount: string | null;
+    prefix: string;
+}
+
+/** Lo que se manda a `PATCH campaigns/{id}` (null quita el cupón). */
+export interface CouponBody {
+    kind: CouponKind;
+    amount: number;
+    expires_in_days: number;
+    minimum_amount: number | null;
+    prefix: string | null;
+}
+
+/** Las fallas seguidas de la tienda al crear los cupones (`stats.coupon`). */
+export interface CouponState {
+    failures: number;
+    paused_until: string;
+    /** Solo si la campaña se pausó por las fallas. */
+    paused_at?: string;
+}
+
+/** Lo que impide aprobar la campaña por su cupón: sin tienda conectada o un mensaje que no muestra el código. */
+export interface CouponIssue {
+    code: 'no_site' | 'no_code';
+    message: string;
+    variants: string[];
+}
+
 export interface ComplianceCheck {
     checked_at: string;
     checked: number;
@@ -78,6 +114,8 @@ export interface ComplianceCheck {
     audience: number;
     /** Ausente en las revisiones guardadas antes de la 0.26.1. */
     template_issues?: TemplateIssue[];
+    /** Ausente en las revisiones guardadas antes de la 0.34.0. */
+    coupon_issues?: CouponIssue[];
 }
 
 export interface CostEstimate {
@@ -131,6 +169,9 @@ export interface CampaignDetail extends CampaignSummary {
     compliance_check: ComplianceCheck | null;
     meta_wait?: MetaWait | null;
     editable: boolean;
+    /** Cupón único por persona (0.34.0); null o ausente: sin cupón. */
+    coupon?: CampaignCouponRules | null;
+    coupon_state?: CouponState | null;
 }
 
 export interface CampaignOptions {
@@ -144,12 +185,16 @@ export interface CampaignOptions {
         status: string;
         /** Estado en Meta de una plantilla de WhatsApp (APPROVED, PENDING, REJECTED…), o null si no se ha enviado. */
         wa_status?: string | null;
+        /** Si el mensaje ya muestra el código del cupón (`{{ cupon.codigo }}`), una pista: la revisión decide. */
+        shows_coupon?: boolean;
     }[];
     active_channels: CampaignChannel[];
     /** Canales conectados que no mandan marketing (un WhatsApp no oficial): la campaña dice por qué. */
     marketing_blocked?: CampaignChannel[];
     rules: RuleType[];
     workspace: { timezone: string; country: string; currency: string };
+    /** ¿Hay una tienda conectada que cree los cupones? (0.34.0). */
+    coupons?: { available: boolean; max_days: number; prefix_max: number };
     wa_rates: { effective_from: string | null; stale: boolean; source_url: string };
 }
 
@@ -213,6 +258,8 @@ export interface CampaignReport {
     variants: Record<string, VariantScore>;
     winner_variant: VariantKey | null;
     uplift: Uplift | null;
+    /** Con cupón: cuántos se crearon y cuántos se usaron (0.34.0); null sin cupón. */
+    coupons?: { issued: number; redeemed: number } | null;
 }
 
 export interface ReviewResponse {
