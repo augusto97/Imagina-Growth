@@ -96,6 +96,28 @@ describe('ConversationsSummary', () => {
     });
 });
 
+describe('llamadas de WhatsApp (0.35.0)', () => {
+    const calls = { received: 12, answered: 10, missed: 2, missed_rate: 2 / 12, answer_seconds: 9, duration_seconds: 240, talk_seconds: 2400, by_person: [], by_day: [] };
+
+    it('con llamadas, la línea con las contestadas y las perdidas y el enlace a Métricas', () => {
+        renderBlock(results({ calls }));
+        expect(screen.getByText('12 llamadas de WhatsApp · contestadas: 10 · perdidas: 2')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Ver las llamadas/ })).toHaveAttribute('href', '/w/ws_1/bandeja?tab=metricas');
+    });
+
+    it('sin llamadas o sin ofrecerlas, nada; sin la bandeja, sin enlace', () => {
+        renderBlock(results({ calls: null }));
+        expect(screen.queryByText(/llamadas? de WhatsApp/)).toBeNull();
+        cleanup();
+        renderBlock(results({ calls: { ...calls, received: 0, answered: 0, missed: 0, missed_rate: null } }));
+        expect(screen.queryByText(/llamadas? de WhatsApp/)).toBeNull();
+        cleanup();
+        renderBlock(results({ calls }), ['viewDashboards']);
+        expect(screen.getByText(/12 llamadas de WhatsApp/)).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Ver las llamadas/ })).toBeNull();
+    });
+});
+
 describe('abrir cada cifra (0.33.0, R6)', () => {
     it('el total, quién lo cerró y cada paso del embudo abren su hoja', () => {
         const open = vi.fn<(metric: string) => void>();

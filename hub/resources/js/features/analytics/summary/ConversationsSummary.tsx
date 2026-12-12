@@ -1,4 +1,4 @@
-import { ArrowRight, MessagesSquare, Star } from 'lucide-react';
+import { ArrowRight, MessagesSquare, Phone, Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -9,14 +9,15 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import type { Formatters } from '../format';
 import { Figure } from '@/features/home/Figure';
-import { emptyAction, funnelSteps, QUALITY_LINK, salesSplit, SPLIT_DETAIL, STEP_DETAIL, type ConversationResults } from './conversations';
+import { hasCalls } from '@/features/inbox/calls/stats';
+import { CALLS_LINK, emptyAction, funnelSteps, QUALITY_LINK, salesSplit, SPLIT_DETAIL, STEP_DETAIL, type ConversationResults } from './conversations';
 
 /*
  * «Ventas desde conversaciones» arriba de Resultados (0.29.0, R1): lo que se vendió por los chats en el periodo, quién
  * lo cerró (la IA o el equipo), el embudo chats → con respuesta → con enlace o carrito → venta y la nota promedio de los
  * chats, con el enlace a «Desempeño». Sin chats, qué hacer: conectar WhatsApp, prender el agente o esperar. Cada cifra
  * abre sus chats o sus ventas en la hoja del Inicio con las fechas del periodo (0.33.0, R6; `Figure` con el abridor de
- * ResultsSummaryPage).
+ * ResultsSummaryPage). Con las llamadas de WhatsApp (0.35.0), cuántas entraron, se contestaron y se perdieron.
  */
 export function ConversationsSummary({ data, fmt, base, compare }: { data: ConversationResults; fmt: Formatters; base: string; compare: string }) {
     const { t } = useTranslation();
@@ -129,6 +130,25 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
                             </Link>
                         ) : null}
                     </div>
+                    {hasCalls(data.calls) ? (
+                        <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:text-support">
+                            <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-muted-foreground">
+                                <Phone className="igr:size-3.5" aria-hidden />
+                                {t('analytics.conversations.calls', {
+                                    count: data.calls.received,
+                                    formatted: fmt.number(data.calls.received),
+                                    answered: fmt.number(data.calls.answered),
+                                    missed: fmt.number(data.calls.missed),
+                                })}
+                            </p>
+                            {workspace.abilities.includes('useInbox') ? (
+                                <Link to={`${base}/${CALLS_LINK}`} className="igr:inline-flex igr:items-center igr:gap-1 igr:font-medium igr:text-primary igr:hover:underline">
+                                    {t('analytics.conversations.callsLink')}
+                                    <ArrowRight className="igr:size-3.5" aria-hidden />
+                                </Link>
+                            ) : null}
+                        </div>
+                    ) : null}
                     <p className="igr:text-caption igr:text-muted-foreground">{t('analytics.conversations.how', { count: data.window_days })}</p>
                 </div>
             </CardContent>

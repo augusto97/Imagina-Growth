@@ -861,6 +861,9 @@
             "quality_other": "Nota promedio {{average}} de 5 · {{formatted}} chats calificados",
             "qualityNone": "Aún no hay chats calificados en este periodo.",
             "performance": "Ver desempeño",
+            "calls_one": "{{formatted}} llamada de WhatsApp · contestadas: {{answered}} · perdidas: {{missed}}",
+            "calls_other": "{{formatted}} llamadas de WhatsApp · contestadas: {{answered}} · perdidas: {{missed}}",
+            "callsLink": "Ver las llamadas",
             "how_one": "Cuenta las ventas pagadas por un enlace o carrito del chat hasta {{count}} día después, y los clientes ganados por un chat.",
             "how_other": "Cuenta las ventas pagadas por un enlace o carrito del chat hasta {{count}} días después, y los clientes ganados por un chat.",
             "empty": {

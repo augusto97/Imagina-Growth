@@ -6,6 +6,7 @@
 
 import type { Ability } from '@/api/types';
 import type { DetailMetric } from '@/features/home/types';
+import type { CallStats } from '@/features/inbox/calls/stats';
 
 export type ConversationState = 'live' | 'connect' | 'agent_off' | 'quiet';
 
@@ -27,6 +28,8 @@ export interface ConversationResults {
     change_pct: number | null;
     funnel: { chats: number; replied: number; linked: number; bought: number };
     quality: { scored: number; average: number | null };
+    /** Llamadas de WhatsApp del periodo (0.35.0); null si no se ofrecen. Sus ventas ya están en el total, las del chat. */
+    calls?: CallStats | null;
 }
 
 export const FUNNEL_STEPS = ['chats', 'replied', 'linked', 'bought'] as const;
@@ -68,3 +71,6 @@ export const SPLIT_DETAIL = { ai: 'ai_sales', team: 'team_sales', leads: 'lead_s
 
 /** El enlace a «Desempeño» del agente (la nota de cada chat). */
 export const QUALITY_LINK = 'bandeja/agente?seccion=calidad';
+
+/** Las llamadas del periodo en Métricas de la bandeja (0.35.0). */
+export const CALLS_LINK = 'bandeja?tab=metricas';

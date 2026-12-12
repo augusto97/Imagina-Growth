@@ -9,12 +9,13 @@ import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { useInboxMetrics } from './api';
+import { CallsMetrics } from './calls/CallsMetrics';
 import { formatDuration, sellsOnline } from './lib';
 import { PerfPanel } from './PerfPanel';
 
 /**
  * Métricas de la bandeja: qué tan rápido responde el equipo, cuánto resuelve, qué hace el agente con IA y, si vende en
- * línea, las ventas que salieron del chat; por persona, en la tabla.
+ * línea, las ventas que salieron del chat; por persona, en la tabla. Con las llamadas de WhatsApp (0.35.0), su bloque.
  */
 export function MetricsTab() {
     const { t } = useTranslation();
@@ -123,6 +124,7 @@ export function MetricsTab() {
                             )}
                         </div>
                     </section>
+                    {m.data?.calls ? <CallsMetrics stats={m.data.calls} /> : null}
                     {m.data && m.data.agents.length > 0 ? (
                         <section className="igr:space-y-3">
                             <h3 className="igr:text-body igr:font-semibold">{t('inbox.metrics.byPerson')}</h3>

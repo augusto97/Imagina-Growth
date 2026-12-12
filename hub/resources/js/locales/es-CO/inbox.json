@@ -486,7 +486,25 @@
             "aiMessagesHint": "Respuestas que envió solo",
             "aiHandoffs": "Pasó a tu equipo",
             "aiHandoffsHint": "Conversaciones que necesitaban a una persona",
-            "byPerson": "Por persona"
+            "byPerson": "Por persona",
+            "calls": {
+                "title": "Llamadas de WhatsApp",
+                "received": "Llamadas recibidas",
+                "answered_one": "{{formatted}} contestada",
+                "answered_other": "{{formatted}} contestadas",
+                "missed": "Perdidas",
+                "missedRate": "{{rate}} de las llamadas",
+                "missedHelp": "Llamadas que nadie contestó: sonaron sin respuesta, llegaron fuera de horario, no había nadie disponible o se rechazaron.",
+                "answerTime": "Tiempo en contestar",
+                "answerTimeHelp": "Promedio del tiempo entre que empezó a sonar y alguien contestó.",
+                "duration": "Duración promedio",
+                "talk": "{{time}} en llamadas",
+                "colAnswered": "Contestadas",
+                "colRejected": "Rechazadas",
+                "colTalk": "Tiempo en llamadas",
+                "note": "Las llamadas no se graban. Lo que se vende después de una llamada cuenta en las ventas del chat.",
+                "none": "Todavía no hay llamadas en este periodo."
+            }
         },
         "settings": {
             "assignment": "Quién atiende cada conversación",

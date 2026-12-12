@@ -43,15 +43,4 @@ export function hangupCall(ws: string, id: string): Promise<{ data: InboxCall }>
     return api.post<{ data: InboxCall }>(`${wsPath(ws)}/inbox/calls/${encodeURIComponent(id)}/hangup`, {});
 }
 
-/** Las cifras de llamadas de Métricas (`GET inbox/calls/stats`): null si las llamadas no se ofrecen. */
-export interface CallStats {
-    received: number;
-    answered: number;
-    missed: number;
-    missed_rate: number | null;
-    answer_seconds: number | null;
-    duration_seconds: number | null;
-    talk_seconds: number;
-    by_person: { id: string; name: string; answered: number; rejected: number; answer_seconds: number | null; duration_seconds: number | null; talk_seconds: number }[];
-    by_day: { date: string; received: number; answered: number; missed: number }[];
-}
+export type { CallStats } from './stats';

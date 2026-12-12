@@ -4,6 +4,7 @@ import type { ChatScore } from '@/features/agent/quality';
 import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, Temperature } from '@/features/leads/types';
+import type { CallStats } from './calls/stats';
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
 export type AiMode = 'off' | 'assist' | 'auto';
@@ -675,6 +676,8 @@ export interface Seconds {
 
 export interface InboxMetrics {
     days: number;
+    /** Llamadas de WhatsApp del periodo (0.35.0); null si no se ofrecen. */
+    calls?: CallStats | null;
     opened: number;
     resolved: number;
     first_response: Seconds;
