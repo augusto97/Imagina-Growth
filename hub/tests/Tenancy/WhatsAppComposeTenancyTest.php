@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Calls\Support\CallingAccount;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
@@ -8,7 +10,8 @@ use Illuminate\Support\Facades\Http;
 
 /*
  * El WhatsApp en una sola pantalla (0.28.0, M2 y M9; hub/CLAUDE.md §4): enviar a Meta, la prueba por WhatsApp y la
- * vista previa con un cliente real solo ven las plantillas y los contactos del propio espacio de trabajo.
+ * vista previa con un cliente real solo ven las plantillas y los contactos del propio espacio de trabajo. Las llamadas
+ * (0.36.0): el número con las llamadas activas de otro espacio de trabajo no ofrece ni deja usar el botón de llamar.
  */
 
 beforeEach(function () {
@@ -41,4 +44,27 @@ it('la vista previa con un cliente real nunca toma un contacto de otro espacio d
     ])->assertCreated()->json('id');
     $res = $this->actingAs($this->a['owner'])->postJson("/api/w/{$this->a['ws']->publicId()}/templates/{$draft}/preview", ['real' => true])->assertOk();
     expect($res->json('contact'))->toBeNull()->and($res->json('text'))->not->toContain('Secreta');
+});
+
+it('el número con las llamadas activas de otro espacio de trabajo no ofrece ni deja usar el botón de llamar', function () {
+    config(['igr-messaging.meta.calls.enabled' => true, 'igr-messaging.meta.graph_url' => 'https://graph.test']);
+    app(CurrentWorkspace::class)->run($this->b['ws'], function () {
+        $account = ChannelAccount::query()->create([
+            'workspace_id' => $this->b['ws']->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'WhatsApp',
+            'status' => 'active', 'quality_rating' => 'GREEN', 'is_default' => true, 'external_id' => '1111', 'identity' => '+57 300 0000000',
+            'config' => ['waba_id' => '2222', 'phone_number_id' => '1111', 'access_token' => 'EAAB-token-de-prueba'],
+        ]);
+        CallingAccount::remember($account, ['enabled' => true]);
+    });
+    Http::fake();
+    $url = "/api/w/{$this->a['ws']->publicId()}/templates";
+    $mine = $this->actingAs($this->a['owner'])->postJson($url, ['channel' => 'whatsapp', 'name' => 'Mía', 'body_text' => 'Hola {{ contacto.nombre }}, gracias por tu compra.'])
+        ->assertCreated()->json();
+    expect($mine['wa_numbers']['calls'])->toBeFalse();
+    $this->actingAs($this->a['owner'])->patchJson("{$url}/{$mine['id']}", ['wa_compose' => ['buttons' => [['type' => 'VOICE_CALL', 'text' => 'Llámanos']]]])
+        ->assertUnprocessable()->assertJsonValidationErrors('wa_compose.buttons');
+    expect($this->actingAs($this->a['owner'])->postJson("{$url}/{$mine['id']}/whatsapp/submit")->json('whatsapp_submission.status'))->toBe('not_connected');
+    // Y el de ellos sí lo ofrece en su espacio de trabajo.
+    expect($this->actingAs($this->b['owner'])->getJson("/api/w/{$this->b['ws']->publicId()}/templates/{$this->theirs}")->json('wa_numbers.calls'))->toBeTrue();
+    Http::assertNothingSent();
 });

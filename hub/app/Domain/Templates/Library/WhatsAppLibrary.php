@@ -25,7 +25,7 @@ final class WhatsAppLibrary
     /**
      * @param  array<string, mixed>  $entry
      * @return array{name: string, category: string, body: string, examples: list<string>, footer: string|null,
-     *     buttons: list<array<string, mixed>>, variables: array{body: array<int, string>, buttons: array<int, string>}}
+     *     buttons: list<array<string, mixed>>, call_permission: bool, variables: array{body: array<int, string>, buttons: array<int, string>}}
      */
     public static function compile(array $entry, string $text): array
     {
@@ -46,7 +46,8 @@ final class WhatsAppLibrary
         foreach (array_values((array) ($spec['buttons'] ?? [])) as $i => $button) {
             $button = (array) $button;
             $type = strtoupper((string) ($button['type'] ?? 'QUICK_REPLY'));
-            $buttons[] = array_filter(['type' => $type, 'text' => (string) ($button['text'] ?? ''), 'tracked' => $type === 'URL' ? true : null], fn ($v) => $v !== null);
+            $buttons[] = array_filter(['type' => $type, 'text' => (string) ($button['text'] ?? ''), 'tracked' => $type === 'URL' ? true : null,
+                'ttl_days' => $type === 'VOICE_CALL' && is_numeric($button['ttl_days'] ?? null) ? (int) $button['ttl_days'] : null], fn ($v) => $v !== null);
             if ($type === 'QUICK_REPLY' && is_string($button['payload'] ?? null)) {
                 $buttonMap[(string) $i] = $button['payload'];
             } elseif ($type === 'URL' && is_string($button['value'] ?? null)) {
@@ -61,6 +62,8 @@ final class WhatsAppLibrary
             'examples' => array_values(array_map(fn (string $expr) => self::example($expr), $mapping)),
             'footer' => is_string($spec['footer'] ?? null) ? $spec['footer'] : null,
             'buttons' => $buttons,
+            // Llamadas de WhatsApp (0.36.0): solo el editor de una sola pantalla lo pide; la biblioteca nunca.
+            'call_permission' => ($spec['call_permission'] ?? false) === true,
             'variables' => ['body' => $mapping, 'buttons' => $buttonMap],
         ];
     }
@@ -69,15 +72,17 @@ final class WhatsAppLibrary
      * Componentes de la Graph API listos para `message_templates` (WaTemplateBuilder: valida el orden de las
      * variables y que cada una tenga ejemplo).
      *
-     * @param  array{body: string, examples: list<string>, footer: string|null, buttons: list<array<string, mixed>>}  $compiled
+     * @param  array{body: string, examples: list<string>, footer: string|null, buttons: list<array<string, mixed>>, category?: string, call_permission?: bool}  $compiled
      * @return list<array<string, mixed>>
      */
     public static function components(array $compiled): array
     {
         return WaTemplateBuilder::components([
+            'category' => $compiled['category'] ?? null,
             'body' => ['text' => $compiled['body'], 'examples' => $compiled['examples']],
             'footer' => ['text' => $compiled['footer']],
             'buttons' => $compiled['buttons'],
+            'call_permission' => $compiled['call_permission'] ?? false,
         ]);
     }
 

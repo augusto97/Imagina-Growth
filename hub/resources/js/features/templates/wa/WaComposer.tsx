@@ -1,7 +1,8 @@
-import { Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { PhoneCall, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select, Textarea } from '@/components/ui/input';
@@ -16,12 +17,15 @@ import { type TemplateCategory, type WaButton, type WaCompose, useVariableCatalo
 import { PhoneMock, WaBubble } from '../editor/MessageMock';
 import { VariablePicker } from '../editor/VariablePicker';
 import { useWaLivePreview, useWriteWhatsApp, type WaWriteResult } from './api';
+import { VOICE_CALL_DAYS, VOICE_CALL_DEFAULT_DAYS, VOICE_CALL_TEXT_MAX, bubbleButtons, callsOff, canAddButton, composeButtonTypes, withButtonType, withPermission } from './calls';
 import { bracketMeanings, buildDictionary, extendDictionary, insertToken, normExpr, sampleText, toLiquid, toTokens, usedTokens, waIssues, type WaToken } from './tokens';
 
 /*
  * El editor de un WhatsApp (0.28.0, revisión M2, M9 y M5): el texto con los datos como fichas legibles, pedirle el texto
  * a la IA, el pie y los botones, y al lado la burbuja con los datos de un cliente real. Lo usan el editor de Plantillas
- * y el asistente de campañas.
+ * y el asistente de campañas. Con las llamadas de WhatsApp activas en un número oficial (0.36.0, `calls`) ofrece el botón
+ * «Llamar por WhatsApp» y «Pedir permiso para llamar» (reglas en `calls.ts`). La IA solo escribe el texto: nunca agrega
+ * esos botones.
  */
 
 export interface WaComposeValue {
@@ -51,13 +55,48 @@ export function aiText(res: WaWriteResult): string {
     return res.text ?? bracketMeanings(res.body, res.variables);
 }
 
-export function WaComposer({ value, onChange, disabled = false, errors = {}, top }: { value: WaComposeValue; onChange: (patch: Partial<WaComposeValue>) => void; disabled?: boolean; errors?: Record<string, string>; top?: ReactNode }) {
+/**
+ * `calls`: se ofrecen el botón de llamar y el permiso (la plantilla dice `wa_numbers.calls`; sin ella, el espacio de
+ * trabajo: `workspace.calls.enabled`).
+ */
+export function WaComposer({
+    value,
+    onChange,
+    disabled = false,
+    errors = {},
+    top,
+    calls,
+}: {
+    value: WaComposeValue;
+    onChange: (patch: Partial<WaComposeValue>) => void;
+    disabled?: boolean;
+    errors?: Record<string, string>;
+    top?: ReactNode;
+    calls?: boolean;
+}) {
     const { dict } = useWaDictionary();
+    const { workspace } = useWorkspace();
     if (!dict) return <Skeleton className="igr:h-[420px] igr:rounded-xl" />;
-    return <ComposerBody base={dict} value={value} onChange={onChange} disabled={disabled} errors={errors} top={top} />;
+    return <ComposerBody base={dict} value={value} onChange={onChange} disabled={disabled} errors={errors} top={top} calls={calls ?? workspace.calls?.enabled === true} />;
 }
 
-function ComposerBody({ base, value, onChange, disabled, errors, top }: { base: WaToken[]; value: WaComposeValue; onChange: (patch: Partial<WaComposeValue>) => void; disabled: boolean; errors: Record<string, string>; top?: ReactNode }) {
+function ComposerBody({
+    base,
+    value,
+    onChange,
+    disabled,
+    errors,
+    top,
+    calls,
+}: {
+    base: WaToken[];
+    value: WaComposeValue;
+    onChange: (patch: Partial<WaComposeValue>) => void;
+    disabled: boolean;
+    errors: Record<string, string>;
+    top?: ReactNode;
+    calls: boolean;
+}) {
     const { t } = useTranslation();
     const dict = useMemo(() => extendDictionary(base, value.body_text), [base, value.body_text]);
     const [text, setText] = useState(() => toTokens(value.body_text, dict));
@@ -164,30 +203,71 @@ function ComposerBody({ base, value, onChange, disabled, errors, top }: { base: 
                             <Input id="wa-compose-footer" value={compose.footer ?? ''} maxLength={60} disabled={disabled} placeholder={t('templates.wa.compose.footerPlaceholder')} onChange={(e) => setCompose({ footer: e.target.value || null })} />
                             <FieldError message={errors['wa_compose.footer']} />
                         </div>
+                        {calls || compose.call_permission ? (
+                            <div className="igr:space-y-1 igr:rounded-lg igr:bg-muted/60 igr:p-2.5">
+                                <label className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-medium">
+                                    <input type="checkbox" checked={compose.call_permission === true} disabled={disabled} onChange={(e) => onChange({ wa_compose: withPermission(compose, e.target.checked) })} />
+                                    <PhoneCall className="igr:size-3.5 igr:text-muted-foreground" aria-hidden />
+                                    {t('templates.wa.compose.calls.permission')}
+                                </label>
+                                <p className="igr:text-caption igr:text-muted-foreground">{t('templates.wa.compose.calls.permissionHelp')}</p>
+                                <FieldError message={errors['wa_compose.call_permission']} />
+                            </div>
+                        ) : null}
+                        {callsOff(compose, calls) ? <Callout tone="warning">{t('templates.wa.compose.calls.off')}</Callout> : null}
                         {compose.buttons.map((b, i) => (
                             <div key={i} className="igr:grid igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:p-2.5 igr:sm:grid-cols-[150px_minmax(0,1fr)_auto]">
-                                <Select aria-label={t('templates.wa.compose.buttonType')} value={b.type} disabled={disabled} onChange={(e) => setButton(i, { type: e.target.value === 'URL' ? 'URL' : 'QUICK_REPLY' })}>
-                                    <option value="QUICK_REPLY">{t('templates.wa.compose.buttonReply')}</option>
-                                    <option value="URL">{t('templates.wa.compose.buttonLink')}</option>
+                                <Select
+                                    aria-label={t('templates.wa.compose.buttonType')}
+                                    value={b.type}
+                                    disabled={disabled}
+                                    onChange={(e) => setCompose({ buttons: compose.buttons.map((x, j) => (j === i ? withButtonType(x, e.target.value as WaButton['type'], t('templates.wa.compose.calls.voiceDefault')) : x)) })}
+                                >
+                                    {composeButtonTypes(compose, calls, b.type).map((type) => (
+                                        <option key={type} value={type}>
+                                            {t(`templates.wa.compose.buttonTypes.${type}`)}
+                                        </option>
+                                    ))}
                                 </Select>
                                 <div className="igr:grid igr:gap-2">
-                                    <Input aria-label={t('templates.wa.compose.buttonText', { n: i + 1 })} value={b.text} maxLength={25} disabled={disabled} placeholder={t('templates.wa.compose.buttonTextPlaceholder')} onChange={(e) => setButton(i, { text: e.target.value })} />
+                                    <Input
+                                        aria-label={t('templates.wa.compose.buttonText', { n: i + 1 })}
+                                        value={b.text}
+                                        maxLength={b.type === 'VOICE_CALL' ? VOICE_CALL_TEXT_MAX : 25}
+                                        disabled={disabled}
+                                        placeholder={b.type === 'VOICE_CALL' ? t('templates.wa.compose.calls.voiceDefault') : t('templates.wa.compose.buttonTextPlaceholder')}
+                                        onChange={(e) => setButton(i, { text: e.target.value })}
+                                    />
                                     {b.type === 'URL' ? (
                                         <Input aria-label={t('templates.wa.compose.buttonUrl', { n: i + 1 })} value={b.url ?? ''} maxLength={500} disabled={disabled} placeholder="https://" onChange={(e) => setButton(i, { url: e.target.value })} />
                                     ) : null}
-                                    <FieldError message={errors[`wa_compose.buttons.${i}.text`] ?? errors[`wa_compose.buttons.${i}.url`]} />
+                                    {b.type === 'VOICE_CALL' ? (
+                                        <>
+                                            <Select aria-label={t('templates.wa.compose.calls.days', { n: i + 1 })} value={String(b.ttl_days ?? VOICE_CALL_DEFAULT_DAYS)} disabled={disabled} onChange={(e) => setButton(i, { ttl_days: Number(e.target.value) })}>
+                                                {VOICE_CALL_DAYS.map((d) => (
+                                                    <option key={d} value={d}>
+                                                        {t('templates.wa.compose.calls.daysOption', { count: d })}
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                            <p className="igr:text-caption igr:text-muted-foreground">{t('templates.wa.compose.calls.voiceHelp')}</p>
+                                        </>
+                                    ) : null}
+                                    <FieldError message={errors[`wa_compose.buttons.${i}.text`] ?? errors[`wa_compose.buttons.${i}.url`] ?? errors[`wa_compose.buttons.${i}.ttl_days`]} />
                                 </div>
                                 <Button type="button" variant="ghost" size="icon" disabled={disabled} aria-label={t('templates.wa.compose.removeButton', { n: i + 1 })} onClick={() => setCompose({ buttons: compose.buttons.filter((_, j) => j !== i) })}>
                                     <Trash2 className="igr:size-4" />
                                 </Button>
                             </div>
                         ))}
-                        {compose.buttons.length < 3 && !disabled ? (
+                        <FieldError message={errors['wa_compose.buttons'] ?? errors.wa_compose} />
+                        {canAddButton(compose) && !disabled ? (
                             <Button type="button" variant="outline" size="sm" onClick={() => setCompose({ buttons: [...compose.buttons, { type: 'QUICK_REPLY', text: '' }] })}>
                                 <Plus />
                                 {t('templates.wa.compose.addButton')}
                             </Button>
                         ) : null}
+                        {compose.call_permission ? <p className="igr:text-caption igr:text-muted-foreground">{t('templates.wa.compose.calls.permissionNoButtons')}</p> : null}
                     </CardContent>
                 </Card>
             </div>
@@ -207,7 +287,7 @@ export function WaLiveBubble({ value, sample }: { value: WaComposeValue; sample:
     const data = preview.data;
     const fresh = data && !preview.isPlaceholderData && debounced === value;
     const body = fresh && data.text ? data.text : sample;
-    const buttons = value.wa_compose.buttons.filter((b) => b.text.trim() !== '').map((b) => ({ text: b.text, url: b.type === 'URL' }));
+    const buttons = bubbleButtons(value.wa_compose, t('templates.wa.compose.calls.permissionButton')).map((b) => ({ text: b.text, url: b.kind === 'url', call: b.kind === 'call' }));
     return (
         <div className="igr:space-y-2">
             <PhoneMock business={workspace.name}>

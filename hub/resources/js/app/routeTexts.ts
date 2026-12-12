@@ -13,7 +13,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     assistant: ['analytics', 'assistant', 'contacts', 'copilot', 'intelligence'],
     audit: ['activity'],
     calendar: ['analytics', 'campaigns', 'contacts', 'flows'],
-    campaigns: ['analytics', 'campaigns', 'contacts', 'copilot', 'flows', 'templates'],
+    campaigns: ['analytics', 'campaigns', 'channels', 'contacts', 'copilot', 'flows', 'templates'],
     capture: ['analytics', 'capture', 'contacts'],
     channels: ['business', 'channels', 'connections'],
     connect: ['connect', 'integrations'],

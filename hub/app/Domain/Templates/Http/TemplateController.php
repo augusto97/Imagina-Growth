@@ -8,11 +8,13 @@ use App\Domain\Billing\Support\PlatformSending;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Support\WaTemplateBuilder;
 use App\Domain\Services\Verticals\VerticalCatalog;
 use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
 use App\Domain\Templates\Data\RenderContext;
@@ -456,6 +458,34 @@ final class TemplateController
     }
 
     /**
+     * Llamadas de WhatsApp en el editor de una sola pantalla (0.36.0): las reglas de Meta del botón «Llamar por WhatsApp» y
+     * del permiso para llamar son las de `WaTemplateBuilder::checkCalling` (con los campos de `wa_compose`), y solo se
+     * agregan con el interruptor encendido y un número oficial que recibe llamadas (`CallingAccount::offeredIn`). Lo que la
+     * plantilla ya traía se puede dejar o quitar aunque las llamadas se hayan apagado (al enviarla a Meta se vuelve a revisar).
+     *
+     * @param  array{footer: string, buttons: list<array<string, mixed>>, call_permission?: bool}  $compose
+     */
+    private function guardCalling(array $compose, string $category, ?Template $model): void
+    {
+        $permission = $compose['call_permission'] ?? false;
+        try {
+            WaTemplateBuilder::checkCalling($compose['buttons'], $permission, in_array($category, ['utility', 'transactional'], true) ? 'UTILITY' : 'MARKETING');
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn (array $m, string $k) => ['wa_compose.'.$k => $m])->all());
+        }
+        $voice = fn (array $buttons) => array_values(array_filter($buttons, fn (array $b) => $b['type'] === 'VOICE_CALL'));
+        if ((! $permission && $voice($compose['buttons']) === []) || CallingAccount::offeredIn($this->current->id())) {
+            return;
+        }
+        $before = $model !== null && $model->channel === 'whatsapp' ? SubmitWhatsAppTemplate::compose($model) : null;
+        $keeps = $before !== null && (! $permission || $before['call_permission'])
+            && ($voice($compose['buttons']) === [] || $voice($compose['buttons']) == $voice($before['buttons']));
+        if (! $keeps) {
+            throw ValidationException::withMessages([$permission ? 'wa_compose.call_permission' : 'wa_compose.buttons' => __('Para el botón de llamar o pedir permiso para llamar, activa las llamadas de WhatsApp en tu número oficial (Conexiones → tu número → «Llamadas de WhatsApp»).')]);
+        }
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function validated(Request $request, ?Template $model): array
@@ -482,27 +512,33 @@ final class TemplateController
             'variables.buttons' => ['sometimes', 'array'],
             'variables.buttons.*' => ['nullable', 'string', 'max:500'],
             'variables.header_media' => ['sometimes', 'nullable', 'string', 'max:500'],
-            // Pie y botones de un WhatsApp escrito en el editor (0.28.0): viajan a Meta con el texto.
+            // Pie y botones de un WhatsApp escrito en el editor (0.28.0): viajan a Meta con el texto. Desde la 0.36.0 también
+            // el botón «Llamar por WhatsApp» (`VOICE_CALL`, con los días que sirve) y «Pedir permiso para llamar».
             'wa_compose' => ['sometimes', 'nullable', 'array'],
             'wa_compose.footer' => ['nullable', 'string', 'max:60'],
             'wa_compose.buttons' => ['sometimes', 'array', 'max:3'],
-            'wa_compose.buttons.*.type' => ['required', Rule::in(['URL', 'QUICK_REPLY'])],
+            'wa_compose.buttons.*.type' => ['required', Rule::in(['URL', 'QUICK_REPLY', 'VOICE_CALL'])],
             'wa_compose.buttons.*.text' => ['required', 'string', 'max:25'],
             'wa_compose.buttons.*.url' => ['nullable', 'required_if:wa_compose.buttons.*.type,URL', 'string', 'max:500'],
             'wa_compose.buttons.*.payload' => ['nullable', 'string', 'max:64'],
+            'wa_compose.buttons.*.ttl_days' => ['nullable', 'integer', 'min:'.WaTemplateBuilder::VOICE_CALL_DAYS[0], 'max:'.WaTemplateBuilder::VOICE_CALL_DAYS[1]],
+            'wa_compose.call_permission' => ['sometimes', 'boolean'],
         ]);
         if (array_key_exists('wa_compose', $data) && is_array($data['wa_compose'])) {
-            $data['wa_compose'] = [
+            $data['wa_compose'] = array_filter([
                 'footer' => trim((string) ($data['wa_compose']['footer'] ?? '')),
                 'buttons' => array_values(array_map(fn (array $b) => array_filter([
                     'type' => (string) $b['type'],
                     'text' => trim((string) $b['text']),
                     'url' => $b['type'] === 'URL' ? trim((string) ($b['url'] ?? '')) : null,
                     'payload' => $b['type'] === 'QUICK_REPLY' && is_string($b['payload'] ?? null) && $b['payload'] !== '' ? $b['payload'] : null,
+                    'ttl_days' => $b['type'] === 'VOICE_CALL' && isset($b['ttl_days']) ? (int) $b['ttl_days'] : null,
                 ], fn ($v) => $v !== null), (array) ($data['wa_compose']['buttons'] ?? []))),
-            ];
+                'call_permission' => (bool) ($data['wa_compose']['call_permission'] ?? false) ?: null,
+            ], fn ($v) => $v !== null);
+            $this->guardCalling($data['wa_compose'], (string) ($data['category'] ?? $model->category ?? 'marketing'), $model);
             // Una de la biblioteca cuyo pie y botones no se tocaron sigue con los de su entrada (y su nombre en Meta).
-            $given = ['footer' => $data['wa_compose']['footer'] !== '' ? $data['wa_compose']['footer'] : null, 'buttons' => $data['wa_compose']['buttons']];
+            $given = ['footer' => $data['wa_compose']['footer'] !== '' ? $data['wa_compose']['footer'] : null, 'buttons' => $data['wa_compose']['buttons'], 'call_permission' => isset($data['wa_compose']['call_permission'])];
             if ($model !== null && $model->wa_compose === null && $given == SubmitWhatsAppTemplate::compose($model)) {
                 unset($data['wa_compose']);
             }

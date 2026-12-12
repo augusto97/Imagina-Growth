@@ -108,7 +108,7 @@ function Editor({ template, campaignName, canManage, onAttach }: { template: Tem
 
     return (
         <div className="igr:space-y-3">
-            <WaComposer value={draft} onChange={set} disabled={!canEdit} errors={errors} top={top} />
+            <WaComposer value={draft} onChange={set} disabled={!canEdit} errors={errors} top={top} calls={template?.wa_numbers?.calls} />
             <FieldError message={errors.name ?? errors.status} />
             {canManage ? (
                 <div className="igr:flex igr:flex-wrap igr:gap-2">

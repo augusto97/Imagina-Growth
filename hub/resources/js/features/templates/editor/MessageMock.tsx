@@ -1,4 +1,4 @@
-import { CheckCheck, ExternalLink, Mail, Reply } from 'lucide-react';
+import { CheckCheck, ExternalLink, Mail, PhoneCall, Reply } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
@@ -37,8 +37,11 @@ export function PhoneMock({ business, variant = 'whatsapp', compact = false, chi
     );
 }
 
-/** Una burbuja de WhatsApp de la empresa: encabezado, cuerpo, pie, hora y los botones debajo. */
-export function WaBubble({ header, body, footer, buttons = [], time = '10:00' }: { header?: string | null; body: string; footer?: string | null; buttons?: { text: string; url?: boolean }[]; time?: string }) {
+/**
+ * Una burbuja de WhatsApp de la empresa: encabezado, cuerpo, pie, hora y los botones debajo. `call`: el botón «Llamar por
+ * WhatsApp» o el de aceptar llamadas del permiso (0.36.0), con el ícono del teléfono.
+ */
+export function WaBubble({ header, body, footer, buttons = [], time = '10:00' }: { header?: string | null; body: string; footer?: string | null; buttons?: { text: string; url?: boolean; call?: boolean }[]; time?: string }) {
     return (
         <div className="igr:max-w-[88%] igr:self-start">
             <div className="igr:rounded-lg igr:rounded-tl-none igr:bg-white igr:px-2.5 igr:pt-1.5 igr:pb-1 igr:text-[13.5px] igr:leading-[19px] igr:text-[#111b21] igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]">
@@ -54,7 +57,7 @@ export function WaBubble({ header, body, footer, buttons = [], time = '10:00' }:
                 <div className="igr:mt-0.5 igr:overflow-hidden igr:rounded-lg igr:bg-white igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]">
                     {buttons.map((b, i) => (
                         <p key={`${b.text}-${i}`} className={cn('igr:flex igr:items-center igr:justify-center igr:gap-1.5 igr:px-3 igr:py-2 igr:text-[13.5px] igr:font-medium igr:text-[#027eb5]', i > 0 && 'igr:border-t igr:border-[#e9edef]')}>
-                            {b.url ? <ExternalLink className="igr:size-3.5" aria-hidden /> : <Reply className="igr:size-3.5" aria-hidden />}
+                            {b.call ? <PhoneCall className="igr:size-3.5" aria-hidden /> : b.url ? <ExternalLink className="igr:size-3.5" aria-hidden /> : <Reply className="igr:size-3.5" aria-hidden />}
                             {b.text}
                         </p>
                     ))}

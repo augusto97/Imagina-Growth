@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Calls\Support;
 
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\WaTemplateBuilder;
 use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Phone\Phone;
+use Illuminate\Validation\ValidationException;
 
 /**
  * **La** regla de si un número recibe llamadas de WhatsApp (0.35.0, docs/diseno/llamadas-whatsapp.md):
@@ -19,6 +21,8 @@ use App\Support\Phone\Phone;
  * - `of()`: lo guardado en `channel_accounts.config.calling` (`enabled`, `callback_permission`, `show_icon`, `synced_at`,
  *   `hours_fingerprint` y `last_error`).
  * - `receives()`: todo lo anterior y activado en ese número.
+ * - `guardTemplate()`: el botón «Llamar por WhatsApp» y el permiso para llamar de una plantilla solo van a Meta por un número
+ *   que `receives()` (Las de Meta y el editor de una sola pantalla, 0.36.0).
  */
 final class CallingAccount
 {
@@ -81,6 +85,29 @@ final class CallingAccount
     public static function receives(ChannelAccount $account): bool
     {
         return self::platformOn() && self::supports($account) && $account->isActive() && self::of($account)['enabled'];
+    }
+
+    /**
+     * **La** regla de las plantillas (0.36.0): una que trae el botón «Llamar por WhatsApp» o pide permiso para llamar
+     * (`WaTemplateBuilder::usesCalling`) solo va a Meta por un número que recibe llamadas; si no, el motivo en palabras.
+     * La usan Las de Meta (WaTemplateController) y el editor de una sola pantalla (SubmitWhatsAppTemplate).
+     *
+     * @param  list<array<string, mixed>>  $components
+     */
+    public static function guardTemplate(ChannelAccount $account, array $components, string $field = 'buttons'): void
+    {
+        if (WaTemplateBuilder::usesCalling($components) && ! self::receives($account)) {
+            throw ValidationException::withMessages([$field => __('Activa las llamadas de WhatsApp en este número para usar el botón de llamar o pedir permiso para llamar.')]);
+        }
+    }
+
+    /**
+     * ¿El editor de una sola pantalla ofrece el botón de llamar y el permiso? Con el interruptor encendido y algún número
+     * oficial que recibe llamadas (`receives()`); nunca con solo WhatsApp no oficial.
+     */
+    public static function offeredIn(string $workspaceId): bool
+    {
+        return (self::forWorkspace($workspaceId)['enabled'] ?? false) === true;
     }
 
     /** ¿Algún número oficial conectado de ese espacio de trabajo tiene las llamadas activadas? (la config va cifrada: se lee en PHP) */

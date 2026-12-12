@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Templates\Actions;
 
 use App\Domain\Intelligence\Ai\Copilot\Support\WhatsAppTemplateRules;
+use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaTemplate;
@@ -31,6 +32,9 @@ use RuntimeException;
  * - Enlazada y con el texto cambiado: se edita en Meta y vuelve a revisión (Meta no deja editar mientras revisa).
  * - Sin número oficial: si el negocio solo tiene WhatsApp no oficial (Imagina Whats, Zender) no hay nada que enviar:
  *   el texto queda listo para usar (`WhatsAppApproval::textOnly`). Si no hay ningún WhatsApp, se pide conectarlo.
+ * - Llamadas de WhatsApp (0.36.0): el botón «Llamar por WhatsApp» (`VOICE_CALL`) y «Pedir permiso para llamar»
+ *   (`call_permission`) de `wa_compose` van a Meta con las reglas de `WaTemplateBuilder` y solo por un número que recibe
+ *   llamadas (`CallingAccount::guardTemplate`). Con WhatsApp no oficial no salen: el texto queda listo sin ellos.
  *
  * Nunca se envía ni se activa nada con una plantilla que Meta no aprobó: esto solo la manda a revisión.
  */
@@ -74,8 +78,11 @@ final class SubmitWhatsAppTemplate
                 $template->forceFill(['status' => 'ready'])->save();
             }
 
-            return ['status' => 'text_only', 'message' => __('Tu WhatsApp no es el oficial de Meta: no hace falta aprobación. El texto ya está listo para usar.')];
+            return ['status' => 'text_only', 'message' => WaTemplateBuilder::usesCalling($components)
+                ? __('Tu WhatsApp no es el oficial de Meta: no hace falta aprobación. El texto ya está listo para usar, sin el botón de llamar ni el permiso para llamar: esos van solo con un número oficial que tenga las llamadas activas.')
+                : __('Tu WhatsApp no es el oficial de Meta: no hace falta aprobación. El texto ya está listo para usar.')];
         }
+        CallingAccount::guardTemplate($account, $components, 'wa_compose');
 
         $linked = $template->wa_template_id !== null ? WaTemplate::query()->find($template->wa_template_id) : null;
         if ($linked !== null && $linked->channel_account_id === $account->id) {
@@ -151,15 +158,18 @@ final class SubmitWhatsAppTemplate
                     'type' => $b['type'], 'text' => $b['text'],
                     'value' => $b['type'] === 'URL' ? ($b['url'] ?? null) : null,
                     'payload' => $b['type'] === 'QUICK_REPLY' ? ($b['payload'] ?? null) : null,
+                    'ttl_days' => $b['type'] === 'VOICE_CALL' ? ($b['ttl_days'] ?? null) : null,
                 ], fn ($v) => $v !== null), $compose['buttons']),
+                'call_permission' => $compose['call_permission'],
             ],
         ];
     }
 
     /**
-     * Pie y botones de una de WhatsApp (los del editor o, si nunca se tocaron, los de su entrada de la biblioteca).
+     * Pie y botones de una de WhatsApp (los del editor o, si nunca se tocaron, los de su entrada de la biblioteca). Desde la
+     * 0.36.0 también el botón «Llamar por WhatsApp» (`VOICE_CALL`, con `ttl_days` opcional) y `call_permission`.
      *
-     * @return array{footer: string|null, buttons: list<array{type: string, text: string, url?: string, payload?: string}>}
+     * @return array{footer: string|null, buttons: list<array{type: string, text: string, url?: string, payload?: string, ttl_days?: int}>, call_permission: bool}
      */
     public static function compose(Template $template): array
     {
@@ -175,17 +185,22 @@ final class SubmitWhatsAppTemplate
         $buttons = [];
         foreach (array_slice((array) ($raw['buttons'] ?? []), 0, 3) as $b) {
             $b = (array) $b;
-            $type = strtoupper((string) ($b['type'] ?? '')) === 'URL' ? 'URL' : 'QUICK_REPLY';
-            $text = mb_substr(trim((string) ($b['text'] ?? '')), 0, 25);
+            $type = match (strtoupper((string) ($b['type'] ?? ''))) {
+                'URL' => 'URL',
+                'VOICE_CALL' => 'VOICE_CALL',
+                default => 'QUICK_REPLY',
+            };
+            $text = mb_substr(trim((string) ($b['text'] ?? '')), 0, $type === 'VOICE_CALL' ? WaTemplateBuilder::VOICE_CALL_TEXT_MAX : 25);
             if ($text === '') {
                 continue;
             }
             $buttons[] = array_filter(['type' => $type, 'text' => $text, 'url' => $type === 'URL' ? trim((string) ($b['url'] ?? '')) : null,
-                'payload' => $type === 'QUICK_REPLY' && is_string($b['payload'] ?? null) ? $b['payload'] : null], fn ($v) => $v !== null);
+                'payload' => $type === 'QUICK_REPLY' && is_string($b['payload'] ?? null) ? $b['payload'] : null,
+                'ttl_days' => $type === 'VOICE_CALL' && is_numeric($b['ttl_days'] ?? null) ? (int) $b['ttl_days'] : null], fn ($v) => $v !== null);
         }
         $footer = trim((string) ($raw['footer'] ?? ''));
 
-        return ['footer' => $footer !== '' ? mb_substr($footer, 0, 60) : null, 'buttons' => $buttons];
+        return ['footer' => $footer !== '' ? mb_substr($footer, 0, 60) : null, 'buttons' => $buttons, 'call_permission' => ($raw['call_permission'] ?? false) === true];
     }
 
     private function account(?string $accountId): ?ChannelAccount

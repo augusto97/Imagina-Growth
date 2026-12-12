@@ -54,7 +54,7 @@ final class WaTemplateController
         }
         $components = WaTemplateBuilder::components($data);
         $this->guardCategory($data, $components);
-        $this->guardCalling($account, $components);
+        CallingAccount::guardTemplate($account, $components);
         $template = new WaTemplate([
             'channel_account_id' => $account->id, 'name' => $data['name'], 'language' => $data['language'],
             'category' => $data['category'], 'status' => 'PENDING', 'components' => $components,
@@ -81,7 +81,7 @@ final class WaTemplateController
         $data = $this->validated($request, false) + ['category' => $model->category];
         $components = WaTemplateBuilder::components($data);
         $this->guardCategory($data, $components);
-        $this->guardCalling($account, $components);
+        CallingAccount::guardTemplate($account, $components);
         try {
             $meta->editTemplate($account, $model, $components);
         } catch (HeaderSampleFailed $e) {
@@ -150,14 +150,6 @@ final class WaTemplateController
         $words = WaTemplateBuilder::marketingWords((string) $data['category'], $components);
         if ($words !== [] && empty($data['acknowledge_category_warning'])) {
             throw ValidationException::withMessages(['category' => __('Esta plantilla parece de marketing (:words). Disfrazar marketing de utilidad está prohibido por Meta y puede bloquear el número. Confirma que es una plantilla de utilidad o cámbiala a marketing.', ['words' => implode(', ', $words)])]);
-        }
-    }
-
-    /** @param  list<array<string, mixed>>  $components */
-    private function guardCalling(ChannelAccount $account, array $components): void
-    {
-        if (WaTemplateBuilder::usesCalling($components) && ! CallingAccount::receives($account)) {
-            throw ValidationException::withMessages(['buttons' => __('Activa las llamadas de WhatsApp en este número para usar el botón de llamar o pedir permiso para llamar.')]);
         }
     }
 

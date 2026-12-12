@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Templates\Http;
 
+use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Support\SmsEstimate;
@@ -115,11 +116,14 @@ final class TemplatePresenter
             'variables' => $t->variables ?? (object) [],
             // Pie y botones del WhatsApp escrito en el editor (0.28.0); de la biblioteca si no se han tocado.
             'wa_compose' => $t->channel === 'whatsapp' ? SubmitWhatsAppTemplate::compose($t) : null,
-            // ¿Hay número oficial (se envía a Meta) o solo uno no oficial (el texto sale tal cual)?
+            // ¿Hay número oficial (se envía a Meta) o solo uno no oficial (el texto sale tal cual)? `calls` (0.36.0): el
+            // editor ofrece «Llamar por WhatsApp» y «Pedir permiso para llamar» (interruptor encendido y un número oficial
+            // que recibe llamadas; nunca con solo WhatsApp no oficial).
             'wa_numbers' => $t->channel === 'whatsapp' ? [
                 'official' => DB::table('channel_accounts')->where('workspace_id', $t->workspace_id)->where('channel', 'whatsapp')
                     ->where('provider', 'meta_cloud')->where('status', 'active')->exists(),
                 'text_only' => WhatsAppApproval::textOnly((string) $t->workspace_id),
+                'calls' => CallingAccount::offeredIn((string) $t->workspace_id),
             ] : null,
             'checks' => $checks,
         ];

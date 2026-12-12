@@ -423,7 +423,7 @@ function Editor({ template }: { template: TemplateDetail }) {
                 />
             )}
             {isWa && waMode === 'write' ? (
-                <WaComposer value={{ body_text: draft.body_text, category: draft.category, wa_compose: draft.wa_compose }} onChange={set} disabled={!canEdit} errors={fieldErrors} top={waTop} />
+                <WaComposer value={{ body_text: draft.body_text, category: draft.category, wa_compose: draft.wa_compose }} onChange={set} disabled={!canEdit} errors={fieldErrors} top={waTop} calls={numbers.calls} />
             ) : null}
             {isWa && waMode === 'approved' ? (
                 <>

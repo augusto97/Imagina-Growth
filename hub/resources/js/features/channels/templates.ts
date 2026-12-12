@@ -84,8 +84,11 @@ export function newButton(type: WaButtonType = 'QUICK_REPLY'): WaTemplateForm['b
     return { type, text: '', url: '', tracked: false, phone: '', example: '', ...(type === 'VOICE_CALL' ? { ttl_days: VOICE_CALL_DEFAULT_DAYS } : {}) };
 }
 
-/** ¿La plantilla trae algo de las llamadas (el botón o el permiso)? Solo se envía con las llamadas activas en el número. */
-export function usesCalling(form: Pick<WaTemplateForm, 'buttons' | 'call_permission'>): boolean {
+/**
+ * ¿La plantilla trae algo de las llamadas (el botón o el permiso)? Solo se envía con las llamadas activas en el número. La
+ * usan Las de Meta y el editor de WhatsApp en una sola pantalla (`wa_compose`).
+ */
+export function usesCalling(form: { buttons: ReadonlyArray<{ type: string }>; call_permission?: boolean | null }): boolean {
     return Boolean(form.call_permission) || form.buttons.some((b) => b.type === 'VOICE_CALL');
 }
 

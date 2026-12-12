@@ -77,13 +77,8 @@ final class WaTemplateBuilder
         }
 
         $permission = ! empty($data['call_permission']);
+        self::checkCalling(array_values((array) ($data['buttons'] ?? [])), $permission, (string) ($data['category'] ?? ''));
         if ($permission) {
-            if (! in_array(strtoupper((string) ($data['category'] ?? '')), ['MARKETING', 'UTILITY'], true)) {
-                throw ValidationException::withMessages(['call_permission' => __('El permiso para llamar va en una plantilla de marketing o de utilidad.')]);
-            }
-            if ((array) ($data['buttons'] ?? []) !== []) {
-                throw ValidationException::withMessages(['buttons' => __('Una plantilla que pide permiso para llamar no lleva otros botones: Meta pone el suyo.')]);
-            }
             $components[] = ['type' => self::CALL_PERMISSION];
         }
 
@@ -137,6 +132,33 @@ final class WaTemplateBuilder
         }
 
         return false;
+    }
+
+    /**
+     * **Las** reglas de las llamadas en una plantilla (0.36.0): el permiso para llamar va sin otros botones y solo en una de
+     * marketing o de utilidad; un solo botón «Llamar por WhatsApp», con su texto de 1 a 20 letras y de 1 a 30 días. Las
+     * usan `components()` (Las de Meta, la biblioteca) y el editor de una sola pantalla al guardar (TemplateController).
+     * Quién las puede usar (un número con las llamadas activas) lo decide `CallingAccount::guardTemplate`.
+     *
+     * @param  list<mixed>  $buttons
+     */
+    public static function checkCalling(array $buttons, bool $permission, string $category): void
+    {
+        if ($permission) {
+            if (! in_array(strtoupper($category), ['MARKETING', 'UTILITY'], true)) {
+                throw ValidationException::withMessages(['call_permission' => __('El permiso para llamar va en una plantilla de marketing o de utilidad.')]);
+            }
+            if ($buttons !== []) {
+                throw ValidationException::withMessages(['buttons' => __('Una plantilla que pide permiso para llamar no lleva otros botones: Meta pone el suyo.')]);
+            }
+        }
+        $voiceCalls = 0;
+        foreach ($buttons as $button) {
+            $button = (array) $button;
+            if (strtoupper((string) ($button['type'] ?? '')) === 'VOICE_CALL') {
+                self::voiceCall(trim((string) ($button['text'] ?? '')), $button['ttl_days'] ?? null, ++$voiceCalls);
+            }
+        }
     }
 
     /** @return array<string, mixed> */

@@ -64,21 +64,28 @@ export interface TemplateDetail extends TemplateSummary {
     variables: WaVariables;
     /** Pie y botones del WhatsApp escrito en el editor (0.28.0). */
     wa_compose: WaCompose | null;
-    /** ¿Hay número oficial (se envía a Meta) o solo uno no oficial (el texto sale tal cual)? */
-    wa_numbers: { official: boolean; text_only: boolean } | null;
+    /**
+     * ¿Hay número oficial (se envía a Meta) o solo uno no oficial (el texto sale tal cual)? `calls` (0.36.0): se ofrecen
+     * «Llamar por WhatsApp» y «Pedir permiso para llamar» (interruptor encendido y un número oficial con las llamadas activas).
+     */
+    wa_numbers: { official: boolean; text_only: boolean; calls?: boolean } | null;
     checks: TemplateCheck[];
 }
 
 export interface WaButton {
-    type: 'URL' | 'QUICK_REPLY';
+    /** `VOICE_CALL`: «Llamar por WhatsApp» (0.36.0), con los días que sirve (`ttl_days`). */
+    type: 'URL' | 'QUICK_REPLY' | 'VOICE_CALL';
     text: string;
     url?: string;
     payload?: string;
+    ttl_days?: number;
 }
 
 export interface WaCompose {
     footer: string | null;
     buttons: WaButton[];
+    /** «Pedir permiso para llamar» (0.36.0): Meta pone su botón para aceptar las llamadas; va sin otros botones. */
+    call_permission?: boolean;
 }
 
 export type TemplateInput = Partial<

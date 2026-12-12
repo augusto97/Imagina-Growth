@@ -14,7 +14,9 @@ use App\Domain\Templates\Rendering\WhatsAppComponents;
  * - encabezado de texto, cuerpo y pie, con sus parámetros;
  * - botones de enlace, llamada y código escritos en el texto («Ver mi pedido: https://…»), y las respuestas rápidas
  *   como opciones numeradas (`NumberedOptions`, con su payload como ID: el «1» vuelve como si la hubiera tocado);
- * - el archivo del encabezado (imagen, video o documento) aparte, para mandarlo si el proveedor lo envía.
+ * - el archivo del encabezado (imagen, video o documento) aparte, para mandarlo si el proveedor lo envía;
+ * - llamadas de WhatsApp (0.36.0): el botón «Llamar por WhatsApp» y el permiso para llamar no salen (un WhatsApp no
+ *   oficial no recibe llamadas): el texto no promete una llamada y queda anotado (`voice_call`, `call_permission`).
  */
 final class WaTemplateText
 {
@@ -70,6 +72,11 @@ final class WaTemplateText
 
                 continue;
             }
+            if ($type === WaTemplateBuilder::CALL_PERMISSION) {
+                $dropped[] = 'call_permission';
+
+                continue;
+            }
             if ($type !== 'buttons') {
                 continue;
             }
@@ -90,6 +97,9 @@ final class WaTemplateText
                         break;
                     case 'COPY_CODE':
                         $value !== '' ? $lines[] = __('Código: :code', ['code' => $value]) : $dropped[] = 'button';
+                        break;
+                    case 'VOICE_CALL':
+                        $dropped[] = 'voice_call'; // sin «Llamar por WhatsApp»: este número no recibe llamadas
                         break;
                     case 'QUICK_REPLY':
                         if ($label !== '') {

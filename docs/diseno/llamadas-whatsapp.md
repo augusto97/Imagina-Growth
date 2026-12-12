@@ -120,7 +120,10 @@ El costo por minuto se muestra antes de llamar. La IA nunca inicia llamadas.
 5. **«Llamar por WhatsApp»:** el botón `voice_call` en las plantillas de WhatsApp (editor y envío a Meta; el texto
    hasta 20 caracteres y la vigencia del enlace de 1 a 30 días, **[verificar]** los límites vigentes) y la opción en el
    botón flotante de WhatsApp y en el chat de la web (enlace `https://wa.me/call/<número>`, plugin 0.1.13), solo si el
-   número tiene las llamadas activas.
+   número tiene las llamadas activas. El botón y «Pedir permiso para llamar» están en los dos editores: el de plantillas
+   de Meta y el de WhatsApp en una sola pantalla (M08), con las mismas reglas. Con WhatsApp no oficial no se ofrecen y,
+   si una plantilla ya los traía, el texto sale sin ellos (no promete una llamada). La IA que escribe el texto nunca los
+   agrega.
 6. **Cifras:** llamadas hechas, contestadas, minutos y costo (real o estimado) en Métricas de la bandeja y Resultados.
 
 ### 3.3 Fuera de alcance
@@ -238,23 +241,29 @@ Exportar y borrar los datos del contacto incluyen sus llamadas; al unir contacto
   `POST inbox/conversations/{id}/calls {sdp}` y `POST inbox/conversations/{id}/call-permission {text?, template_id?}`;
   `ws.answerCalls`, la bandeja y ver el chat). `CallStats::outbound`. Plantillas: `WaTemplateBuilder` (`VOICE_CALL` →
   `voice_call` con `ttl_minutes`; `call_permission` → el componente `call_permission_request`, solo de marketing o
-  utilidad y sin botones) y `WaTemplateController` (422 sin las llamadas activas en ese número). En el sitio:
+  utilidad y sin botones; las reglas en `checkCalling`) y `CallingAccount::guardTemplate` (422 sin las llamadas activas
+  en ese número; la usan `WaTemplateController` y `SubmitWhatsAppTemplate`). El editor de una sola pantalla guarda el
+  botón y el permiso en `templates.wa_compose` (`VOICE_CALL` con `ttl_days` y `call_permission`), solo deja agregarlos
+  con `CallingAccount::offeredIn` (`TemplateController`, `wa_numbers.calls`) y, con WhatsApp no oficial,
+  `WaTemplateText::degrade` los deja fuera (`voice_call`, `call_permission`). En el sitio:
   `CallingAccount::callLink`, `wa.call` y `chat.whatsapp_call` en `widgets.json` y `PluginRelease::WA_CALLS` (0.1.13).
 - **SPA:** «Llamar» en la cabecera del chat (`CallButton`) y su diálogo (`CallDialog`: permiso, propósito, costo
   estimado, lo que dice `SendPolicy`, «¿Te podemos llamar?» con el texto o la plantilla), la llamada desde el navegador
   (`offerCall` en `webrtc.ts`, `dial.ts`, `outbound.ts`, `CallsHost`), las líneas del permiso en la historia
   (`callPermissionLine`), las cifras en `CallsMetrics` y Resultados, el botón y la casilla de permiso en el editor de
-  plantillas de Meta (`WaTemplateEditor`) y «Llamar por WhatsApp» en los editores del botón flotante y del chat
+  plantillas de Meta (`WaTemplateEditor`) y en el de una sola pantalla (`WaComposer`, `features/templates/wa/calls.ts`, con
+  la burbuja como la ve el cliente) y «Llamar por WhatsApp» en los editores del botón flotante y del chat
   (`CallOption`).
 - **Navegador:** `igr-w-wa.js` (el segundo botón redondo) e `igr-w-chat.js` (la opción del menú).
 - **Pruebas:** `tests/Feature/Messaging/WhatsAppCallbackTest.php` (permisos y topes, `DISABLED`, `SendPolicy` con
   domingo y festivo en Colombia, servicio frente a venta, interruptor apagado, roles, privacidad y plantillas),
   `tests/Tenancy/WhatsAppCallsTenancyTest.php`, `tests/Feature/Onsite/WaCallLinkTest.php`,
   `features/inbox/calls/outbound.test.tsx`, `features/channels/callTemplates.test.tsx`,
-  `features/onsite/waCall.test.tsx` y las del tracker (`test/wa.test.ts`, `test/chat.test.ts`).
+  `features/onsite/waCall.test.tsx`, `tests/Feature/Templates/WhatsAppComposeCallsTest.php`,
+  `tests/Tenancy/WhatsAppComposeTenancyTest.php`, `features/templates/wa/composeCalls.test.tsx` y las del tracker
+  (`test/wa.test.ts`, `test/chat.test.ts`).
 
 **Pendiente:** la prueba con una app y un número reales (§7, paso 1) y lo marcado **[verificar]**: si el navegador
 alcanza como extremo WebRTC detrás de redes estrictas o hace falta TURN propio, llamadas simultáneas, tope de duración,
 coexistencia, Venezuela, la tabla de tarifas por minuto, la forma del costo real en el webhook y `call_analytics` y los
-límites del botón `voice_call`. El editor de WhatsApp en una sola pantalla (M08) todavía no ofrece el botón
-`voice_call` ni el permiso: van por el editor de plantillas de Meta.
+límites del botón `voice_call`.
