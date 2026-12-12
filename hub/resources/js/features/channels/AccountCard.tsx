@@ -21,6 +21,8 @@ const ICONS = { email: Mail, whatsapp: MessageCircle, sms: Phone, messenger: Mes
 const WhatsAppProfileDialog = lazy(() => import('./dialogs/WhatsAppProfileDialog'));
 // Comentarios de Instagram y Facebook al chat (0.32.0, C12): también se descarga al abrirse.
 const CommentRepliesDialog = lazy(() => import('./dialogs/CommentRepliesDialog'));
+// Llamadas de WhatsApp (0.35.0): se descarga al abrirlo.
+const CallingDialog = lazy(() => import('./dialogs/CallingDialog'));
 
 export function AccountCard({ account, onTest, onDns }: { account: ChannelAccount; onTest: () => void; onDns: () => void }) {
     const { t } = useTranslation();
@@ -39,6 +41,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const [confirm, setConfirm] = useState(false);
     const [profile, setProfile] = useState(false);
     const [comments, setComments] = useState(false);
+    const [calling, setCalling] = useState(false);
     const Icon = ICONS[account.channel];
     const fail = (error: unknown) => toast.error(t('channels.toast.updated'), isApiError(error) ? error.message : undefined);
     const warmup = account.warmup;
@@ -107,6 +110,9 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                                 </DropdownMenuItem>
                             )}
                             {account.provider === 'meta_cloud' && canManage && <DropdownMenuItem onSelect={() => setProfile(true)}>{t('channels.actions.profile')}</DropdownMenuItem>}
+                            {account.provider === 'meta_cloud' && canManage && account.calling ? (
+                                <DropdownMenuItem onSelect={() => setCalling(true)}>{t(account.calling.enabled ? 'channels.actions.callingOn' : 'channels.actions.calling')}</DropdownMenuItem>
+                            ) : null}
                             {(account.provider === 'meta_messenger' || account.provider === 'meta_instagram') && canManage && (
                                 <DropdownMenuItem onSelect={() => setComments(true)}>{t('channels.actions.comments')}</DropdownMenuItem>
                             )}
@@ -139,6 +145,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
             <div className="igr:flex igr:flex-wrap igr:gap-1.5">
                 <QualityBadge account={account} />
                 {account.messaging_limit_tier && <Badge variant="outline">{tierLabel(account.messaging_limit_tier)}</Badge>}
+                {account.calling?.enabled ? <Badge variant="success">{t('channels.calling.badge')}</Badge> : null}
                 {account.caps && <Badge variant="outline">{t('channels.caps', { hourly: account.caps.hourly, daily: account.caps.daily })}</Badge>}
                 {account.domain && account.channel === 'email' && (
                     <Badge variant="outline">
@@ -173,6 +180,11 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
             {comments ? (
                 <Suspense fallback={null}>
                     <CommentRepliesDialog account={account} onClose={() => setComments(false)} />
+                </Suspense>
+            ) : null}
+            {calling ? (
+                <Suspense fallback={null}>
+                    <CallingDialog account={account} onClose={() => setCalling(false)} />
                 </Suspense>
             ) : null}
 

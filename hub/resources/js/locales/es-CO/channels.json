@@ -95,7 +95,9 @@
             "connectInstagram": "Conectar Instagram",
             "check": "Comprobar conexión",
             "profile": "Perfil y preguntas sugeridas",
-            "comments": "Comentarios al chat"
+            "comments": "Comentarios al chat",
+            "calling": "Llamadas de WhatsApp",
+            "callingOn": "Llamadas de WhatsApp (encendidas)"
         },
         "toast": {
             "connected": "Canal conectado",
@@ -512,6 +514,37 @@
             "save": "Guardar",
             "saved": "Listo: respondemos los comentarios con tus reglas",
             "subscriptionFailed": "Guardamos tus reglas, pero Meta no dejó conectar los comentarios de la página"
+        },
+        "calling": {
+            "title": "Llamadas de WhatsApp en {{name}}",
+            "description": "Tus clientes te llaman por WhatsApp y una persona de tu equipo contesta desde la bandeja, en el navegador. Las llamadas no se graban ni se transcriben, y la IA nunca contesta.",
+            "loadFailed": "No pudimos abrir las llamadas de este número.",
+            "metaUnread": "No pudimos leer lo que tiene Meta de este número",
+            "lastError": "Meta no aceptó el último cambio",
+            "requirements": "Lo que necesita tu número",
+            "state": {
+                "ok": "Listo",
+                "missing": "Falta",
+                "unknown": "Sin confirmar"
+            },
+            "hours": "Las llamadas entran solo en tu horario: {{hours}}.",
+            "noHours": "Tu negocio todavía no tiene horario de atención.",
+            "holidays_one": "En {{count}} festivo próximo no entran llamadas.",
+            "holidays_other": "En los {{count}} festivos próximos no entran llamadas.",
+            "ring": "Suenan en la bandeja de quien la tiene abierta y está «Disponible»: primero {{assignee}} segundos solo para quien tiene el chat asignado y después para todos. Si nadie contesta en {{timeout}} segundos, queda como perdida y el chat espera respuesta.",
+            "enabled": "Recibir llamadas en este número",
+            "enabledHelp": "Al apagarlo, WhatsApp deja de ofrecer llamar a tu negocio.",
+            "enabledBlocked": "Para encenderlo, primero resuelve lo que falta arriba.",
+            "showIcon": "Mostrar el botón de llamar en el chat",
+            "showIconHelp": "Si lo apagas, tus clientes no ven el botón de llamada en el chat con tu negocio.",
+            "callback": "Pedir permiso para devolver la llamada",
+            "callbackHelp": "Cuando una llamada se pierde, WhatsApp le pregunta al cliente si te deja llamarlo después.",
+            "privacy": "Las llamadas no se graban ni se transcriben. En la historia del chat queda solo quién contestó, cuándo y cuánto duró.",
+            "saveFailed": "No se guardó",
+            "save": "Guardar",
+            "savedOn": "Las llamadas de WhatsApp quedaron encendidas en este número.",
+            "savedOff": "Las llamadas de WhatsApp quedaron apagadas en este número.",
+            "badge": "Recibe llamadas"
         }
     }
 }

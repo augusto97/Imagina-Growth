@@ -37,6 +37,8 @@ export interface ChannelAccount {
     /** Messenger e Instagram (Fase 5): qué suscribir en la app de Meta. */
     webhook_subscription?: { object: 'page' | 'instagram'; fields: string[] } | null;
     page_id?: string | null;
+    /** Llamadas de WhatsApp (0.35.0): solo en un número oficial con las llamadas ofrecidas por la plataforma; si no, null. */
+    calling?: { enabled: boolean } | null;
     created_at: string | null;
 }
 
