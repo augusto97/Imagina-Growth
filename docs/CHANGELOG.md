@@ -1,5 +1,41 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-12 — Versión 0.35.0: llamadas de WhatsApp (primera parte, en prueba)
+
+Se instala con el botón de actualizar. Trae una migración (la tabla `calls`, solo los datos de cada llamada). El plugin
+no cambia (sigue en la **0.1.12**).
+
+Las llamadas de WhatsApp del [diseño](diseno/llamadas-whatsapp.md): el cliente toca «Llamar» en el chat de WhatsApp
+del negocio y **una persona del equipo contesta desde la bandeja**, en el navegador, sin otro programa ni otro
+teléfono. Solo con la API oficial (Cloud API de Meta); los números no oficiales no tienen llamadas. **Sin grabación ni
+transcripción** (el hub manda siempre `recording` y `transcription` en `DISABLED`, con prueba automática) y **sin IA
+por voz**: la IA nunca contesta ni hace llamadas.
+
+**Llega apagada.** Se enciende con «Llamadas de WhatsApp (en prueba)» en Plataforma → Ajustes → Meta
+(`IGR_WHATSAPP_CALLS`) después de probarla con una app y un número reales de Meta. Apagada, no aparece nada de llamadas.
+
+- **Activar por número:** en Conexiones, el menú del número oficial dice qué falta en palabras (el límite de 2.000
+  destinatarios al día, el campo `calls` del webhook, bloqueos de Meta) y manda a Meta el horario del negocio con sus
+  festivos. Si el horario cambia, se vuelve a mandar; los lunes se actualizan los festivos.
+- **Suena en la bandeja:** primero 15 segundos a quien tiene el chat y después a todos los que están disponibles, tienen
+  la bandeja abierta y pueden ver ese chat. El permiso nuevo «Contestar llamadas» lo tienen el dueño, los
+  administradores, marketing y los agentes. Tarjeta con el nombre y su último mensaje, tono y aviso del navegador.
+- **Contestar:** el navegador pide el micrófono (la primera vez explica por qué); si dos contestan a la vez, gana uno y
+  a los demás deja de sonarles. En la llamada: silenciar, colgar, el tiempo y el chat a la vista. La IA se pausa en ese
+  chat. Sin respuesta a los 45 segundos, la llamada se rechaza.
+- **Fuera de horario o sin nadie disponible:** se rechaza al instante y sale la ausencia automática, si está prendida.
+- **Historia y resultados:** «Llamada de 4 min · la atendió Ana» o «Llamada perdida» en el chat; una perdida deja el
+  chat esperando y sale en «Hoy». Métricas de la bandeja con las recibidas, perdidas, el tiempo en contestar, la
+  duración y la tabla por persona; una línea en Resultados y una recomendación si suben las perdidas. Las ventas siguen
+  saliendo de las conversaciones, sin una cifra aparte.
+- **Privacidad:** se guardan solo quién, cuándo, cuánto duró y quién atendió (24 meses). La descripción técnica de la
+  conexión que manda Meta solo pasa cifrada por la caché, como máximo 2 minutos. Exportar, borrar y fusionar contactos
+  incluyen sus llamadas, y la política de privacidad guiada dice que las llamadas no se graban.
+
+Pendiente: la prueba con una app y un número reales de Meta y lo marcado **[verificar]** en el diseño (si hace falta un
+servidor TURN detrás de redes estrictas, llamadas simultáneas, tope de duración, coexistencia y Venezuela). La segunda
+parte (devolver la llamada con permiso, «¿Te podemos llamar?» y «Llamar por WhatsApp») va en la 0.36.0.
+
 ## 2026-12-12 — Versión 0.34.0: mensajes, web y cuenta
 
 Se instala con el botón de actualizar. Trae nueve migraciones: lo aplazado por día, el cupón de las campañas, los
