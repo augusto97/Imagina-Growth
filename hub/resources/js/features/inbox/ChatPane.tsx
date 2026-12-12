@@ -49,6 +49,7 @@ import { RelationshipMenu, relationshipIcon, relationshipLabel, useMarkRelations
 import { MAYBE_PERSONAL_LABEL, RELATIONSHIP_FLAGS, type Relationship, flagsOf, hasLimits, isBuiltin, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import { ActiveInstructions, HeaderCart, NoReplyNotice } from './AiChatExtras';
 import { AiReviewCard } from './AiReview';
+import { CallButton } from './calls/CallButton';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
 import { ChannelBadge } from './ChannelIcon';
@@ -185,6 +186,8 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
     // Celular: la relación, las etiquetas y las notas van plegadas para dejarle la pantalla a los mensajes.
     const [tools, setTools] = useState(false);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
+    // «Llamar» (0.36.0): con las llamadas de WhatsApp de la plataforma, el permiso «Contestar llamadas» y el número del chat.
+    const canCall = useCan('answerCalls') && workspace.calls?.enabled === true;
 
     return (
         <div className="igr:border-b igr:bg-card">
@@ -207,6 +210,7 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
                     </div>
                 </div>
                 <ChatViewers conversationId={c.id} me={me} />
+                {canCall && c.account?.calls === true ? <CallButton conversationId={c.id} name={c.contact?.name ?? null} /> : null}
                 <AssigneeMenu c={c} />
                 <StatusMenu value={c.status} onChange={undoable.setStatus} />
                 <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} />

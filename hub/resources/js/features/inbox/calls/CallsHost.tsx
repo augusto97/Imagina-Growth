@@ -12,12 +12,13 @@ import { cn } from '@/lib/cn';
 import { usePrivateChannel } from '@/lib/realtime';
 import { useChatPrefs } from '../prefs';
 import { unlockSound } from '../sound';
-import { answerCall, callKeys, fetchCall, hangupCall, rejectCall, useCalls } from './api';
+import { answerCall, callKeys, fetchCall, hangupCall, placeCall, rejectCall, useCalls } from './api';
 import {
     type ActiveCall,
     apiProblem,
     type CallProblem,
     type CallSignalPayload,
+    type DialTarget,
     callReducer,
     callsChannel,
     formatElapsed,
@@ -32,8 +33,9 @@ import {
     ringLeft,
     secondsSince,
 } from './calls';
+import { useDialer } from './dial';
 import { startRingtone } from './ring';
-import { answerOffer, CallSetupError, type CallSession, webrtcSupported } from './webrtc';
+import { answerOffer, CallSetupError, type CallSession, offerCall, type OutboundSession, webrtcSupported } from './webrtc';
 
 /**
  * Las llamadas de WhatsApp dentro de la bandeja (0.35.0, docs/diseno/llamadas-whatsapp.md §3.1). Se monta en
@@ -45,7 +47,11 @@ import { answerOffer, CallSetupError, type CallSession, webrtcSupported } from '
  * - En la llamada: el tiempo que lleva, silenciar y colgar, en una barra arriba de la bandeja; el chat sigue a la vista.
  *   Salir de la bandeja corta la llamada (lo pregunta antes).
  *
- * Contesta una persona: no hay grabación, ni transcripción, ni IA por voz.
+ * Desde la 0.36.0 también llama (§3.2): «Llamar ahora» del diálogo del chat deja el objetivo en `useDialer`; aquí se pide
+ * el micrófono, se arma la oferta, el hub la manda a Meta y la respuesta SDP llega con `call.connect` (o pidiendo la
+ * llamada cada pocos segundos mientras timbra). «Llamando…» hasta que contesta (`call.accepted`); colgar antes la corta.
+ *
+ * Contesta y llama una persona: no hay grabación, ni transcripción, ni IA por voz.
  */
 export default function CallsHost() {
     const { t } = useTranslation();
@@ -60,6 +66,10 @@ export default function CallsHost() {
     const [busy, setBusy] = useState<string | null>(null);
     const [micNote] = useState(() => needsMicNote());
     const session = useRef<CallSession | null>(null);
+    // La llamada que hago (0.36.0): la misma sesión, con `accept` para la respuesta de Meta.
+    const outbound = useRef<OutboundSession | null>(null);
+    // Colgó antes de que el hub devolviera la llamada: al volver, se cuelga.
+    const cancelled = useRef(false);
     const speaker = useRef<HTMLAudioElement | null>(null);
     const activeRef = useRef<ActiveCall | null>(active);
     useEffect(() => {
@@ -78,6 +88,7 @@ export default function CallsHost() {
     const closeSession = useCallback(() => {
         session.current?.close();
         session.current = null;
+        outbound.current = null;
         if (speaker.current) {
             speaker.current.srcObject = null;
             speaker.current = null;
@@ -100,6 +111,56 @@ export default function CallsHost() {
     usePrivateChannel(channel, 'call.ringing', refresh);
     usePrivateChannel(channel, 'call.stopped', refresh);
     usePrivateChannel(channel, 'call.ended', onEnded);
+
+    // La llamada que hago (0.36.0): la respuesta SDP de Meta y si ya contestó salen de `GET inbox/calls/{id}`.
+    const followDial = useCallback(
+        async (id: string) => {
+            const s = outbound.current;
+            if (s === null || activeRef.current?.id !== id) return;
+            try {
+                const detail = (await fetchCall(ws, id)).data;
+                // Pudo colgar o terminar mientras se pedía.
+                if (!isActive(activeRef, id)) return;
+                if (detail.answer) await s.accept(detail.answer);
+                if (detail.status === 'answered') dispatch({ type: 'accepted', at: Date.now() });
+                else if (detail.status !== 'ringing') {
+                    closeSession();
+                    dispatch({ type: 'ended', at: Date.now(), seconds: detail.duration_seconds });
+                    refresh();
+                }
+            } catch (error) {
+                if (error instanceof CallSetupError) {
+                    void hangupCall(ws, id).catch(() => undefined);
+                    closeSession();
+                    dispatch({ type: 'fail', problem: error.problem });
+                }
+                // Una falla de red al consultar: la siguiente vuelta (o la señal) lo vuelve a intentar.
+            }
+        },
+        [ws, closeSession, refresh],
+    );
+    const onDialSignal = useCallback(
+        (payload: unknown) => {
+            const id = ((payload ?? {}) as CallSignalPayload).call;
+            if (id !== undefined) void followDial(id);
+        },
+        [followDial],
+    );
+    usePrivateChannel(channel, 'call.connect', onDialSignal);
+    usePrivateChannel(channel, 'call.accepted', onDialSignal);
+
+    // Sin tiempo real (o si la señal se pierde): mientras timbra, se pregunta cada 2,5 s.
+    const dialingId = active?.outbound && active.phase === 'dialing' ? active.id : null;
+    useEffect(() => {
+        if (dialingId === null) return undefined;
+        const timer = window.setInterval(() => void followDial(dialingId), 2_500);
+        return () => window.clearInterval(timer);
+    }, [dialingId, followDial]);
+
+    // «Llamar ahora» del chat: esta pestaña está ocupada mientras haya una llamada.
+    const setDialBusy = useDialer((s) => s.setBusy);
+    useEffect(() => setDialBusy(talking), [talking, setDialBusy]);
+    useEffect(() => () => setDialBusy(false), [setDialBusy]);
 
     // Recargó la página con una llamada contestada: el audio se perdió, solo queda colgar.
     useEffect(() => {
@@ -147,7 +208,7 @@ export default function CallsHost() {
     useEffect(
         () => () => {
             const current = activeRef.current;
-            if (session.current !== null && current !== null) void hangupCall(ws, current.id).catch(() => undefined);
+            if (session.current !== null && current !== null && current.id !== '') void hangupCall(ws, current.id).catch(() => undefined);
             closeSession();
         },
         [ws, closeSession],
@@ -184,6 +245,57 @@ export default function CallsHost() {
         }
     };
 
+    const dial = async (target: DialTarget) => {
+        if (inCall(activeRef.current)) return;
+        unlockSound();
+        cancelled.current = false;
+        dispatch({ type: 'dial', target });
+        try {
+            const s = await offerCall({ onRemote: playRemote });
+            if (isCancelled(cancelled)) {
+                s.close();
+                return;
+            }
+            session.current = s;
+            outbound.current = s;
+            rememberMic();
+            s.onState((state) => dispatch({ type: 'audio', state }));
+            let placed;
+            try {
+                placed = (await placeCall(ws, target.conversationId, s.sdp)).data;
+            } catch (error) {
+                closeSession();
+                throw error;
+            }
+            if (isCancelled(cancelled)) {
+                void hangupCall(ws, placed.id).catch(() => undefined);
+                closeSession();
+                return;
+            }
+            dispatch({ type: 'placed', id: placed.id });
+            // La respuesta de Meta pudo llegar antes que esta respuesta del hub.
+            void followDial(placed.id);
+        } catch (error) {
+            if (isCancelled(cancelled)) return;
+            if (error instanceof CallSetupError) dispatch({ type: 'fail', problem: error.problem });
+            else dispatch({ type: 'fail', ...apiProblem(error) });
+        } finally {
+            refresh();
+            void queryClient.invalidateQueries({ queryKey: callKeys.calling(ws, target.conversationId) });
+        }
+    };
+
+    // Lo que dejó «Llamar ahora» en el chat.
+    const dialTarget = useDialer((s) => s.target);
+    const takeTarget = useDialer((s) => s.take);
+    useEffect(() => {
+        if (dialTarget === null) return;
+        const target = takeTarget();
+        if (target !== null) void dial(target);
+        // `dial` cambia en cada render; solo importa el objetivo nuevo.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [dialTarget]);
+
     const reject = async (call: InboxCall) => {
         setBusy(call.id);
         try {
@@ -200,6 +312,13 @@ export default function CallsHost() {
     const hangup = async () => {
         const current = activeRef.current;
         if (current === null) return;
+        // Todavía no salió (micrófono u oferta): se suelta aquí y, si el hub la devuelve, se cuelga al volver.
+        if (current.outbound && current.id === '') {
+            cancelled.current = true;
+            closeSession();
+            dispatch({ type: 'clear' });
+            return;
+        }
         dispatch({ type: 'hangup' });
         let seconds: number | null = null;
         try {
@@ -273,6 +392,15 @@ export default function CallsHost() {
     );
 }
 
+/** Lee la referencia otra vez después de un `await` (TypeScript la da por igual que antes). */
+function isCancelled(ref: { readonly current: boolean }): boolean {
+    return ref.current;
+}
+
+function isActive(ref: { readonly current: ActiveCall | null }, id: string): boolean {
+    return ref.current?.id === id;
+}
+
 /**
  * El audio del cliente por el parlante: un `<audio>` fuera de la página (sigue sonando aunque cambie el chat abierto).
  * El clic en «Contestar» ya habilitó el sonido; si el navegador igual no deja, no hay nada más que hacer aquí.
@@ -302,7 +430,8 @@ function useNow(on: boolean): number {
 
 function problemText(t: TFunction, problem: CallProblem | null, message: string | null): string {
     if (problem === null) return '';
-    if (problem === 'meta' && message) return message;
+    // Meta no aceptó, o el hub no dejó llamar (0.36.0): el motivo ya viene en palabras.
+    if ((problem === 'meta' || problem === 'refused') && message) return message;
     return t(`inbox.calls.problem.${problem}`);
 }
 
@@ -404,7 +533,15 @@ function CallBar({ call, onMute, onHangup, onOpenChat }: { call: ActiveCall; onM
             </span>
             <div className="igr:min-w-0 igr:flex-1">
                 <p className="igr:truncate igr:text-support igr:font-semibold">
-                    {ended ? t('inbox.calls.ended', { name: call.name }) : call.phase === 'connecting' ? t('inbox.calls.connectingWith', { name: call.name }) : t('inbox.calls.with', { name: call.name })}
+                    {ended
+                        ? call.outbound && call.since === null
+                            ? t('inbox.calls.noAnswer', { name: call.name })
+                            : t('inbox.calls.ended', { name: call.name })
+                        : call.phase === 'dialing' || (call.outbound && call.phase === 'connecting')
+                          ? t('inbox.calls.dialing', { name: call.name })
+                          : call.phase === 'connecting'
+                            ? t('inbox.calls.connectingWith', { name: call.name })
+                            : t('inbox.calls.with', { name: call.name })}
                 </p>
                 <p className="igr:text-xs igr:text-muted-foreground igr:tabular-nums" aria-live="polite">
                     {ended
@@ -413,11 +550,15 @@ function CallBar({ call, onMute, onHangup, onOpenChat }: { call: ActiveCall; onM
                             : t('inbox.calls.endedShort')
                         : call.orphan
                           ? t('inbox.calls.orphan')
-                          : call.audioLost
-                            ? t('inbox.calls.audioLost')
-                            : call.muted
-                              ? `${elapsed ?? ''} · ${t('inbox.calls.muted')}`
-                              : (elapsed ?? t('inbox.calls.connecting'))}
+                          : call.phase === 'dialing'
+                            ? t('inbox.calls.ringingThem')
+                            : call.outbound && call.phase === 'connecting'
+                              ? t('inbox.calls.preparing')
+                              : call.audioLost
+                                ? t('inbox.calls.audioLost')
+                                : call.muted
+                                  ? `${elapsed ?? ''} · ${t('inbox.calls.muted')}`
+                                  : (elapsed ?? t('inbox.calls.connecting'))}
                 </p>
             </div>
             {!ended ? (

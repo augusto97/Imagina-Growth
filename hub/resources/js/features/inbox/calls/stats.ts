@@ -15,6 +15,18 @@ export interface CallPersonStats {
     talk_seconds: number;
 }
 
+/** Las llamadas que hizo el negocio (0.36.0, `CallStats::outbound`): costo real de Meta o estimado por la tabla de tarifas. */
+export interface CallOutboundStats {
+    made: number;
+    answered: number;
+    talk_seconds: number;
+    /** En la moneda del negocio; null si falta una tasa de cambio. */
+    cost: number | null;
+    currency: string;
+    /** Al menos una sin el costo real de Meta: se calculó con la tabla de tarifas (**[verificar]**). */
+    estimated: boolean;
+}
+
 /** Las cifras de un periodo; null en la API cuando las llamadas no se ofrecen en ese espacio de trabajo. */
 export interface CallStats {
     received: number;
@@ -30,11 +42,18 @@ export interface CallStats {
     talk_seconds: number;
     by_person: CallPersonStats[];
     by_day: { date: string; received: number; answered: number; missed: number }[];
+    /** 0.36.0: las que hizo el negocio desde el chat. */
+    outbound?: CallOutboundStats;
 }
 
 /** Hay llamadas que mostrar (sin llamadas no se pintan ceros sueltos). */
 export function hasCalls(stats: CallStats | null | undefined): stats is CallStats {
     return stats !== null && stats !== undefined && stats.received > 0;
+}
+
+/** Hizo llamadas en el periodo (0.36.0). */
+export function hasOutbound(stats: CallStats | null | undefined): stats is CallStats & { outbound: CallOutboundStats } {
+    return stats !== null && stats !== undefined && (stats.outbound?.made ?? 0) > 0;
 }
 
 /** Las personas que contestaron o rechazaron alguna, de la que más contestó a la que menos. */

@@ -9,7 +9,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import type { Formatters } from '../format';
 import { Figure } from '@/features/home/Figure';
-import { hasCalls } from '@/features/inbox/calls/stats';
+import { hasCalls, hasOutbound } from '@/features/inbox/calls/stats';
 import { CALLS_LINK, emptyAction, funnelSteps, QUALITY_LINK, salesSplit, SPLIT_DETAIL, STEP_DETAIL, type ConversationResults } from './conversations';
 
 /*
@@ -130,16 +130,28 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
                             </Link>
                         ) : null}
                     </div>
-                    {hasCalls(data.calls) ? (
+                    {hasCalls(data.calls) || hasOutbound(data.calls) ? (
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:text-support">
-                            <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-muted-foreground">
+                            <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:text-muted-foreground">
                                 <Phone className="igr:size-3.5" aria-hidden />
-                                {t('analytics.conversations.calls', {
-                                    count: data.calls.received,
-                                    formatted: fmt.number(data.calls.received),
-                                    answered: fmt.number(data.calls.answered),
-                                    missed: fmt.number(data.calls.missed),
-                                })}
+                                {hasCalls(data.calls)
+                                    ? t('analytics.conversations.calls', {
+                                          count: data.calls.received,
+                                          formatted: fmt.number(data.calls.received),
+                                          answered: fmt.number(data.calls.answered),
+                                          missed: fmt.number(data.calls.missed),
+                                      })
+                                    : null}
+                                {hasOutbound(data.calls) ? (
+                                    <span>
+                                        {hasCalls(data.calls) ? '· ' : ''}
+                                        {t('analytics.conversations.callsMade', {
+                                            count: data.calls.outbound.made,
+                                            formatted: fmt.number(data.calls.outbound.made),
+                                            answered: fmt.number(data.calls.outbound.answered),
+                                        })}
+                                    </span>
+                                ) : null}
                             </p>
                             {workspace.abilities.includes('useInbox') ? (
                                 <Link to={`${base}/${CALLS_LINK}`} className="igr:inline-flex igr:items-center igr:gap-1 igr:font-medium igr:text-primary igr:hover:underline">

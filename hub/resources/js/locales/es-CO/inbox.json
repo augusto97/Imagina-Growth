@@ -503,7 +503,13 @@
                 "colRejected": "Rechazadas",
                 "colTalk": "Tiempo en llamadas",
                 "note": "Las llamadas no se graban. Lo que se vende después de una llamada cuenta en las ventas del chat.",
-                "none": "Todavía no hay llamadas en este periodo."
+                "none": "Todavía no hay llamadas en este periodo.",
+                "made": "Llamadas hechas",
+                "madeTalk": "Tiempo en las que hiciste",
+                "cost": "Costo de las llamadas",
+                "costEstimated": "Estimado con la tarifa de Meta por minuto",
+                "costReal": "Lo que cobró WhatsApp",
+                "costHelp": "WhatsApp cobra las llamadas que hace el negocio por minuto, en pulsos de 6 segundos, según el país del número. Las que te hacen son gratis. Si Meta no manda el costo real, se estima con la tabla de tarifas."
             }
         },
         "settings": {
@@ -716,7 +722,19 @@
             "callMissed_out_of_hours": "Llamada perdida: llegó fuera de tu horario",
             "callMissed_no_one_available": "Llamada perdida: nadie estaba disponible para contestar",
             "callMissed_timeout": "Llamada perdida: nadie contestó a tiempo",
-            "callFailed": "La llamada no se pudo conectar"
+            "callFailed": "La llamada no se pudo conectar",
+            "callOutCompleted": "Llamada de {{time}} · la hizo {{name}}",
+            "callOutRejected": "No aceptó la llamada",
+            "callOutMissed": "{{name}} llamó y no contestó",
+            "callOutMissedNoName": "Llamada sin contestar",
+            "callPermissionRequested": "{{name}} le preguntó si se le puede llamar",
+            "callPermissionRequestedNoName": "Le preguntamos si se le puede llamar",
+            "callPermissionUntil": "Aceptó que lo llamen hasta el {{when}}",
+            "callPermissionPermanent": "Aceptó que lo llamen (permiso permanente)",
+            "callPermissionGranted": "Aceptó que lo llamen",
+            "callPermissionDenied": "No quiere que lo llamen",
+            "callPermissionUnanswered": "Se quitó el permiso para llamarle: no contestó 4 llamadas seguidas",
+            "callPermissionRevoked": "Se quitó el permiso para llamarle"
         },
         "emoji": {
             "faces": "Caras",
@@ -1219,7 +1237,57 @@
                 "ended": "La llamada ya terminó.",
                 "not_yours": "Esta llamada la contestó otra persona del equipo.",
                 "meta": "WhatsApp no aceptó la llamada. Vuelve a intentarlo.",
-                "network": "No hubo conexión con el servidor. Revisa tu internet y vuelve a intentarlo."
+                "network": "No hubo conexión con el servidor. Revisa tu internet y vuelve a intentarlo.",
+                "refused": "Ahora no se puede llamar.",
+                "no_answer": "No contestó la llamada."
+            },
+            "dialing": "Llamando a {{name}}…",
+            "ringingThem": "Le está timbrando. La llamada no se graba.",
+            "preparing": "Preparando el micrófono…",
+            "noAnswer": "{{name}} no contestó"
+        },
+        "dial": {
+            "open": "Llamar por WhatsApp",
+            "title": "Llamar a {{name}}",
+            "subtitle": "La llamada sale por WhatsApp desde tu navegador. Llama una persona del equipo; no se graba ni se transcribe.",
+            "loadFailed": "No pudimos revisar si se puede llamar. Vuelve a intentarlo.",
+            "notOffered": "El número de este chat no tiene las llamadas de WhatsApp activadas. Actívalas en Conexiones → WhatsApp → Llamadas de WhatsApp.",
+            "permission": {
+                "callback": "Te llamó hace poco: puedes devolverle la llamada hasta el {{when}}.",
+                "temporary": "Te dio permiso para llamarle hasta el {{when}}.",
+                "temporaryNoDate": "Te dio permiso para llamarle por unos días.",
+                "permanent": "Te dio permiso permanente para llamarle (lo puede quitar desde su WhatsApp).",
+                "expired": "El permiso para llamarle ya venció.",
+                "denied": "Dijo que no quiere llamadas.",
+                "unanswered": "El permiso se quitó porque no contestó 4 llamadas seguidas.",
+                "none": "Todavía no tienes su permiso para llamarle."
+            },
+            "streak_one": "Lleva varias llamadas sin contestar: si no contesta {{count}} más, WhatsApp quita el permiso.",
+            "streak_other": "Lleva varias llamadas sin contestar: si no contesta {{count}} más, WhatsApp quita el permiso.",
+            "purpose": {
+                "service": "Es para devolverle la llamada: no cuenta como mensaje de marketing, pero respeta el horario legal.",
+                "sales": "Es una llamada para vender: respeta el horario legal, nunca domingos ni festivos, y cuenta en el límite de mensajes de marketing del día."
+            },
+            "cost": "Cuesta unos {{amount}} por minuto (estimado).",
+            "costNote": "WhatsApp la cobra por minuto, en pulsos de 6 segundos, según el país del número. Las llamadas que te hacen son gratis.",
+            "costUnverified": "Tarifa por confirmar: WhatsApp la cobra por minuto, en pulsos de 6 segundos, según el país del número. Las llamadas que te hacen son gratis.",
+            "costSource": "Ver las tarifas de Meta",
+            "daily": "Este número lleva {{used}} de {{max}} llamadas conectadas en las últimas 24 horas (el límite de WhatsApp).",
+            "until": "Se puede desde el {{when}}.",
+            "talking": "Estás en otra llamada: cuélgala para llamar.",
+            "call": "Llamar ahora",
+            "privacy": "La IA nunca llama ni pide el permiso. Lo que hablen no se graba; en el chat queda solo que hubo una llamada y cuánto duró.",
+            "request": {
+                "title": "¿Te podemos llamar?",
+                "text": "Mensaje",
+                "interactiveHelp": "Le llega con un botón para aceptar o no. La respuesta queda en la historia del chat.",
+                "template": "Plantilla con el botón de permiso",
+                "templateHelp": "La ventana de 24 horas está cerrada: el permiso se pide con una plantilla aprobada por Meta.",
+                "limits": "WhatsApp deja pedirlo una vez al día y dos veces por semana a cada persona.",
+                "nextAt": "Podrás volver a pedirlo desde el {{when}}.",
+                "send": "Pedir permiso para llamar",
+                "sent": "Le preguntamos si se le puede llamar.",
+                "failed": "No pudimos pedir el permiso. Vuelve a intentarlo."
             }
         }
     }

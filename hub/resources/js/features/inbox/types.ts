@@ -356,7 +356,8 @@ export interface ChatEvent {
         | 'optin_asked'
         | 'optin_answered'
         // Llamadas de WhatsApp (0.35.0): cómo terminó (`call_status`), cuánto duró (`seconds`) y quién contestó o rechazó (`user`).
-        | 'call';
+        | 'call'
+        | 'call_permission';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -399,6 +400,13 @@ export interface ChatEvent {
         /** 0.35.0 (`call`): `completed`, `missed`, `rejected` o `failed`, y la duración en segundos. */
         call_status?: string;
         seconds?: number;
+        /** 0.36.0 (`call`): `out` si la hizo el negocio. */
+        direction?: 'out' | null;
+        /** 0.36.0 (`call_permission`): `requested`, `granted`, `denied` o `revoked`; `permission` temporal o permanente, `via` y hasta cuándo. */
+        state?: string | null;
+        permission?: string | null;
+        via?: string | null;
+        until?: string | null;
     };
 }
 
@@ -423,6 +431,8 @@ export interface ConversationAccount {
     options_as: 'buttons' | 'numbered';
     /** «Responder a este mensaje» (0.27.0): el número le muestra la cita al cliente (WhatsApp oficial e Imagina Whats). */
     replies?: boolean;
+    /** El número tiene las llamadas de WhatsApp activadas (0.36.0): el botón «Llamar» del chat. */
+    calls?: boolean;
 }
 
 export interface ConversationDetail extends ConversationSummary {

@@ -3,7 +3,8 @@ import { isApiError } from '@/lib/api';
 /*
  * Llamadas de WhatsApp en la bandeja (0.35.0, docs/diseno/llamadas-whatsapp.md §3.1): los tipos de la API y la lógica
  * pura de la tarjeta que suena y de la llamada en curso (sin React ni el navegador, con pruebas en `calls.test.ts`).
- * Contesta una persona; no hay grabación, ni transcripción, ni IA por voz.
+ * Desde la 0.36.0 (§3.2) también la que hace una persona desde el chat, con el permiso del cliente.
+ * Contesta y llama una persona; no hay grabación, ni transcripción, ni IA por voz.
  */
 
 export type CallStatus = 'ringing' | 'answered' | 'completed' | 'missed' | 'rejected' | 'failed';
@@ -22,13 +23,21 @@ export interface InboxCall {
     ended_at: string | null;
     duration_seconds: number | null;
     answered_by: { id: string; name: string } | null;
-    /** La contesté yo. */
+    /** Quien la hizo (0.36.0, solo las del negocio). */
+    placed_by?: { id: string; name: string } | null;
+    /** `service` (devolverle la llamada a quien llamó hace poco) o `sales` (0.36.0, solo las del negocio). */
+    purpose?: 'service' | 'sales' | null;
+    /** La contesté yo (o la hice yo, si es del negocio). */
     mine: boolean;
     /** Suena y la puedo contestar (permiso «Contestar llamadas» y veo ese chat). */
     can_answer: boolean;
     end_reason: string | null;
     /** La oferta SDP de Meta: solo en `GET inbox/calls/{id}`, mientras suena y si la puedo contestar. */
     offer: string | null;
+    /** La respuesta SDP de Meta a la llamada que hago yo (0.36.0): solo en `GET inbox/calls/{id}`. */
+    answer?: string | null;
+    /** El costo real que mandó Meta (0.36.0, las del negocio). */
+    cost?: { amount: number; currency: string } | null;
     ring_timeout_seconds: number;
 }
 
@@ -39,7 +48,7 @@ export interface CallSignalPayload {
     status?: string | null;
 }
 
-export const CALL_EVENTS = ['call.ringing', 'call.stopped', 'call.ended'] as const;
+export const CALL_EVENTS = ['call.ringing', 'call.stopped', 'call.ended', 'call.connect', 'call.accepted'] as const;
 
 /** El canal privado de las llamadas de una persona en un espacio de trabajo (`routes/channels.php`). */
 export function callsChannel(workspaceId: string, userId: string): string {
@@ -47,7 +56,21 @@ export function callsChannel(workspaceId: string, userId: string): string {
 }
 
 /** Lo que puede salir mal al contestar, rechazar o colgar, con su texto en `inbox.calls.problem.*`. */
-export type CallProblem = 'mic_denied' | 'no_mic' | 'mic_busy' | 'unsupported' | 'webrtc' | 'taken' | 'ended' | 'not_yours' | 'meta' | 'network';
+export type CallProblem =
+    | 'mic_denied'
+    | 'no_mic'
+    | 'mic_busy'
+    | 'unsupported'
+    | 'webrtc'
+    | 'taken'
+    | 'ended'
+    | 'not_yours'
+    | 'meta'
+    | 'network'
+    /** Al llamar (0.36.0): el hub no dejó (sin permiso, fuera de horario, tope de Meta…); su mensaje va en palabras. */
+    | 'refused'
+    /** Al llamar: el cliente no contestó o rechazó. */
+    | 'no_answer';
 
 export const MIC_PROBLEMS: readonly CallProblem[] = ['mic_denied', 'no_mic', 'mic_busy'];
 
@@ -67,6 +90,8 @@ export function apiProblem(error: unknown): { problem: CallProblem; message: str
     if (reason === 'taken' || reason === 'ended' || reason === 'not_yours') return { problem: reason, message: null };
     // Meta no aceptó: su mensaje ya viene en palabras del hub.
     if (reason === 'meta') return { problem: 'meta', message: error.message || null };
+    // Al llamar (0.36.0): sin permiso, fuera de horario, el tope de Meta…; el hub ya lo dice en palabras.
+    if (error.status === 409 && typeof reason === 'string' && error.message) return { problem: 'refused', message: error.message };
     if (error.status === 404) return { problem: 'ended', message: null };
     return { problem: 'network', message: null };
 }
@@ -79,9 +104,12 @@ export function incoming(calls: readonly InboxCall[], exceptId: string | null = 
         .sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at));
 }
 
-/** La llamada que contesté y sigue abierta (al recargar la página el audio se pierde: hay que colgarla). */
+/**
+ * La llamada que contesté (o que hice y sigue timbrando, 0.36.0) y sigue abierta: al recargar la página el audio se
+ * pierde y hay que colgarla.
+ */
 export function mineLive(calls: readonly InboxCall[]): InboxCall | null {
-    return calls.find((c) => c.status === 'answered' && c.mine) ?? null;
+    return calls.find((c) => c.mine && (c.status === 'answered' || (c.direction === 'out' && c.status === 'ringing'))) ?? null;
 }
 
 /** Segundos enteros entre una hora (ISO o milisegundos) y ahora; nunca negativos. */
@@ -116,7 +144,8 @@ export function leavesInbox(workspaceId: string, pathname: string): boolean {
 
 /* La llamada que atiende esta pestaña. */
 
-export type CallPhase = 'connecting' | 'live' | 'ending' | 'ended' | 'failed';
+/** `dialing` (0.36.0): la llamada que hice ya salió y le timbra al cliente. */
+export type CallPhase = 'connecting' | 'dialing' | 'live' | 'ending' | 'ended' | 'failed';
 
 export interface ActiveCall {
     id: string;
@@ -134,6 +163,14 @@ export interface ActiveCall {
     message: string | null;
     /** Cuánto duró, al terminar. */
     seconds: number | null;
+    /** La hice yo desde el chat (0.36.0). */
+    outbound: boolean;
+}
+
+/** Lo que hace falta para llamar desde un chat (0.36.0). */
+export interface DialTarget {
+    conversationId: string;
+    name: string;
 }
 
 export type CallAction =
@@ -145,7 +182,11 @@ export type CallAction =
     | { type: 'hangup' }
     | { type: 'ended'; at: number; seconds?: number | null }
     | { type: 'resume'; call: InboxCall }
-    | { type: 'clear' };
+    | { type: 'clear' }
+    /* 0.36.0: llamar desde el chat (micrófono y oferta → el hub la manda a Meta → le timbra → contesta). */
+    | { type: 'dial'; target: DialTarget }
+    | { type: 'placed'; id: string }
+    | { type: 'accepted'; at: number };
 
 function fresh(call: InboxCall, phase: CallPhase): ActiveCall {
     return {
@@ -160,6 +201,7 @@ function fresh(call: InboxCall, phase: CallPhase): ActiveCall {
         problem: null,
         message: null,
         seconds: null,
+        outbound: call.direction === 'out',
     };
 }
 
@@ -168,7 +210,7 @@ export function callReducer(state: ActiveCall | null, action: CallAction): Activ
     switch (action.type) {
         case 'answer':
             // Contestar otra mientras hablo no se puede: primero se cuelga.
-            if (state !== null && (state.phase === 'live' || state.phase === 'connecting' || state.phase === 'ending')) return state;
+            if (state !== null && (state.phase === 'live' || state.phase === 'connecting' || state.phase === 'dialing' || state.phase === 'ending')) return state;
             return fresh(action.call, 'connecting');
         case 'connected':
             return state && state.phase === 'connecting' ? { ...state, phase: 'live', since: action.at } : state;
@@ -179,7 +221,7 @@ export function callReducer(state: ActiveCall | null, action: CallAction): Activ
         case 'audio':
             return state && state.phase === 'live' ? { ...state, audioLost: action.state !== 'connected' } : state;
         case 'hangup':
-            return state && (state.phase === 'live' || state.phase === 'connecting') ? { ...state, phase: 'ending' } : state;
+            return state && (state.phase === 'live' || state.phase === 'connecting' || state.phase === 'dialing') ? { ...state, phase: 'ending' } : state;
         case 'ended': {
             if (state === null || state.phase === 'ended') return state;
             const seconds = action.seconds ?? (state.since !== null ? secondsSince(state.since, action.at) : null);
@@ -190,12 +232,33 @@ export function callReducer(state: ActiveCall | null, action: CallAction): Activ
             return { ...fresh(action.call, 'live'), orphan: true, since: action.call.answered_at ? Date.parse(action.call.answered_at) : null };
         case 'clear':
             return null;
+        case 'dial':
+            // Igual que al contestar: no se llama mientras se está en otra llamada.
+            if (state !== null && (state.phase === 'live' || state.phase === 'connecting' || state.phase === 'dialing' || state.phase === 'ending')) return state;
+            return {
+                id: '',
+                conversationId: action.target.conversationId,
+                name: action.target.name,
+                phase: 'connecting',
+                since: null,
+                muted: false,
+                audioLost: false,
+                orphan: false,
+                problem: null,
+                message: null,
+                seconds: null,
+                outbound: true,
+            };
+        case 'placed':
+            return state && state.outbound && state.phase === 'connecting' ? { ...state, id: action.id, phase: 'dialing' } : state;
+        case 'accepted':
+            return state && state.outbound && (state.phase === 'dialing' || state.phase === 'connecting') ? { ...state, phase: 'live', since: action.at } : state;
     }
 }
 
 /** ¿Hay una llamada que no se debe cortar al salir de la bandeja o cerrar la pestaña? */
 export function inCall(state: ActiveCall | null): boolean {
-    return state !== null && !state.orphan && (state.phase === 'connecting' || state.phase === 'live' || state.phase === 'ending');
+    return state !== null && !state.orphan && (state.phase === 'connecting' || state.phase === 'dialing' || state.phase === 'live' || state.phase === 'ending');
 }
 
 /* El micrófono: la primera vez la tarjeta explica por qué el navegador lo va a pedir. */

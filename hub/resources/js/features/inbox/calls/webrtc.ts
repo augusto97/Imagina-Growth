@@ -6,6 +6,8 @@ import { type CallProblem, micProblem } from './calls';
  * hub, que hace `pre_accept` y `accept` (con `recording` y `transcription` en `DISABLED`). No se graba nada: el audio solo
  * va del micrófono a Meta y de Meta al parlante.
  *
+ * Desde la 0.36.0 también llama (`offerCall`): el navegador arma la oferta y Meta contesta por el webhook.
+ *
  * Meta usa ICE-lite y siempre toma el papel controlado: el navegador no necesita STUN ni TURN para que Meta lo encuentre
  * (lo reconoce por las pruebas de conectividad) y no hace falta mandar candidatos después de la respuesta. Por eso se
  * espera a juntar los candidatos propios un momento (`GATHER_MS`) y la respuesta sale completa. Si una red corporativa
@@ -92,6 +94,66 @@ export async function answerOffer(offer: string, options: AnswerOptions = {}): P
         const sdp = pc.localDescription?.sdp ?? answer.sdp ?? '';
         if (!sdp.startsWith('v=0')) throw new CallSetupError('webrtc');
         return session(pc, stream, sdp);
+    } catch (error) {
+        stopTracks(stream);
+        peer?.close();
+        throw error instanceof CallSetupError ? error : new CallSetupError('webrtc');
+    }
+}
+
+/** La llamada que hace el navegador (0.36.0): la oferta va al hub y la respuesta de Meta llega después. */
+export interface OutboundSession extends CallSession {
+    /** Pone la respuesta SDP de Meta (idempotente: la segunda vez no hace nada). */
+    accept: (answer: string) => Promise<void>;
+    readonly accepted: boolean;
+}
+
+/**
+ * Llama (0.36.0, docs/diseno/llamadas-whatsapp.md §3.2): micrófono, conexión y la oferta SDP completa para
+ * `POST …/calls`. Meta contesta con su respuesta SDP por el webhook (la bandeja la recibe con `call.connect` o al pedir la
+ * llamada) y se pone con `accept`. Igual que al contestar: sin STUN ni TURN, sin grabación.
+ */
+export async function offerCall(options: AnswerOptions = {}): Promise<OutboundSession> {
+    const media = options.media ?? browserMedia;
+    if (options.media === undefined && !webrtcSupported()) throw new CallSetupError('unsupported');
+    let stream: MediaStream;
+    try {
+        stream = await media.getUserMedia(AUDIO_CONSTRAINTS);
+    } catch (error) {
+        throw new CallSetupError(micProblem(error));
+    }
+    let peer: RTCPeerConnection | null = null;
+    try {
+        peer = media.createPeer({ bundlePolicy: 'max-bundle', iceServers: [] });
+        const pc = peer;
+        pc.ontrack = (event) => {
+            const remote = event.streams[0] ?? (typeof MediaStream === 'function' ? new MediaStream([event.track]) : null);
+            if (remote) options.onRemote?.(remote);
+        };
+        for (const track of stream.getAudioTracks()) pc.addTrack(track, stream);
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await gathered(pc, options.gatherMs ?? GATHER_MS);
+        const sdp = pc.localDescription?.sdp ?? offer.sdp ?? '';
+        if (!sdp.startsWith('v=0')) throw new CallSetupError('webrtc');
+        const base = session(pc, stream, sdp);
+        let accepted = false;
+        return {
+            ...base,
+            get accepted() {
+                return accepted;
+            },
+            accept: async (answer: string) => {
+                if (accepted) return;
+                accepted = true;
+                try {
+                    await pc.setRemoteDescription({ type: 'answer', sdp: answer });
+                } catch {
+                    accepted = false;
+                    throw new CallSetupError('webrtc');
+                }
+            },
+        };
     } catch (error) {
         stopTracks(stream);
         peer?.close();

@@ -882,7 +882,9 @@
                     "description": "Todo está listo: cuando tus clientes escriban, aquí verás los chats, las respuestas y las ventas que salgan de ellos.",
                     "action": "Ir a Conversaciones"
                 }
-            }
+            },
+            "callsMade_one": "hiciste {{formatted}} llamada (contestadas: {{answered}})",
+            "callsMade_other": "hiciste {{formatted}} llamadas (contestadas: {{answered}})"
         }
     }
 }

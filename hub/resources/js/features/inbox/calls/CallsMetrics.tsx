@@ -1,17 +1,18 @@
-import { Clock, Phone, PhoneIncoming, PhoneMissed } from 'lucide-react';
+import { Clock, Coins, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/card';
 import { StatCard, StatGrid } from '@/components/ui/stat-card';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { formatNumber, formatPercent } from '@/lib/format';
+import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { formatDuration } from '../lib';
-import { callPeople, hasCalls, missedTone, type CallStats } from './stats';
+import { callPeople, hasCalls, hasOutbound, missedTone, type CallStats } from './stats';
 
 /*
  * «Llamadas de WhatsApp» en Métricas de la bandeja (0.35.0, docs/diseno/llamadas-whatsapp.md §6): recibidas, contestadas,
  * perdidas con su porcentaje, cuánto tardan en contestar y cuánto duran, y por persona. Solo se pinta si el hub las da
- * (`calls` no nulo: la plataforma las ofrece y el negocio prendió algún número o ya recibió llamadas).
+ * (`calls` no nulo: la plataforma las ofrece y el negocio prendió algún número o ya recibió llamadas). Desde la 0.36.0, también
+ * las que hizo el equipo desde el chat: hechas, contestadas, tiempo y costo (el real de Meta o el estimado).
  */
 export function CallsMetrics({ stats }: { stats: CallStats }) {
     const { t } = useTranslation();
@@ -25,6 +26,26 @@ export function CallsMetrics({ stats }: { stats: CallStats }) {
                 <Phone className="igr:size-4 igr:text-primary" aria-hidden />
                 {t('inbox.metrics.calls.title')}
             </h3>
+            {hasOutbound(stats) ? (
+                <StatGrid>
+                    <StatCard
+                        icon={PhoneOutgoing}
+                        tone="emerald"
+                        label={t('inbox.metrics.calls.made')}
+                        value={n(stats.outbound.made)}
+                        hint={t('inbox.metrics.calls.answered', { count: stats.outbound.answered, formatted: n(stats.outbound.answered) })}
+                    />
+                    <StatCard icon={Phone} tone="indigo" label={t('inbox.metrics.calls.madeTalk')} value={formatDuration(stats.outbound.talk_seconds)} />
+                    <StatCard
+                        icon={Coins}
+                        tone="amber"
+                        label={t('inbox.metrics.calls.cost')}
+                        value={stats.outbound.cost !== null ? formatMoney(stats.outbound.cost, stats.outbound.currency, workspace.locale) : '—'}
+                        hint={stats.outbound.estimated ? t('inbox.metrics.calls.costEstimated') : t('inbox.metrics.calls.costReal')}
+                        help={t('inbox.metrics.calls.costHelp')}
+                    />
+                </StatGrid>
+            ) : null}
             {hasCalls(stats) ? (
                 <>
                     <StatGrid>
@@ -76,7 +97,7 @@ export function CallsMetrics({ stats }: { stats: CallStats }) {
                     ) : null}
                     <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.metrics.calls.note')}</p>
                 </>
-            ) : (
+            ) : hasOutbound(stats) ? null : (
                 <p className="igr:text-support igr:text-muted-foreground">{t('inbox.metrics.calls.none')}</p>
             )}
         </section>

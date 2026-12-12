@@ -283,6 +283,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // Llamadas de WhatsApp (0.35.0): «Llamada de 4 min · la atendió Ana» o «Llamada perdida» con el motivo.
         case 'call':
             return callEventLine(e);
+        // «¿Te podemos llamar?» (0.36.0): el pedido, la respuesta del cliente y el permiso que quitó Meta.
+        case 'call_permission':
+            return callPermissionLine(e, who);
         default:
             return null;
     }
@@ -304,6 +307,24 @@ export function callDurationWords(seconds: number): string {
 
 function callEventLine(e: ChatEvent): { key: string; values: Record<string, string> } | null {
     const name = e.data.user ?? '';
+    // Las que hace el negocio (0.36.0): «Llamada de 4 min · la hizo Ana», «No contestó», «No aceptó la llamada».
+    if (e.data.direction === 'out') {
+        switch (e.data.call_status) {
+            case 'completed':
+            case 'answered': {
+                const time = callDurationWords(e.data.seconds ?? 0);
+                return name !== '' ? { key: 'inbox.timeline.callOutCompleted', values: { time, name } } : { key: 'inbox.timeline.callCompletedNoName', values: { time } };
+            }
+            case 'rejected':
+                return { key: 'inbox.timeline.callOutRejected', values: {} };
+            case 'missed':
+                return name !== '' ? { key: 'inbox.timeline.callOutMissed', values: { name } } : { key: 'inbox.timeline.callOutMissedNoName', values: {} };
+            case 'failed':
+                return { key: 'inbox.timeline.callFailed', values: {} };
+            default:
+                return null;
+        }
+    }
     switch (e.data.call_status) {
         case 'completed':
         case 'answered': {
@@ -316,6 +337,23 @@ function callEventLine(e: ChatEvent): { key: string; values: Record<string, stri
             return MISSED_REASONS.includes(e.data.reason ?? '') ? { key: `inbox.timeline.callMissed_${e.data.reason}`, values: {} } : { key: 'inbox.timeline.callMissed', values: {} };
         case 'failed':
             return { key: 'inbox.timeline.callFailed', values: {} };
+        default:
+            return null;
+    }
+}
+
+/** El permiso para llamar en la historia del chat (0.36.0): pedido, dado (hasta cuándo o permanente), negado o quitado. */
+export function callPermissionLine(e: ChatEvent, who = e.actor.name ?? ''): { key: string; values: Record<string, string> } | null {
+    switch (e.data.state) {
+        case 'requested':
+            return who !== '' && who !== 'phone' ? { key: 'inbox.timeline.callPermissionRequested', values: { name: who } } : { key: 'inbox.timeline.callPermissionRequestedNoName', values: {} };
+        case 'granted':
+            if (e.data.permission === 'permanent') return { key: 'inbox.timeline.callPermissionPermanent', values: {} };
+            return e.data.until ? { key: 'inbox.timeline.callPermissionUntil', values: { when: e.data.until } } : { key: 'inbox.timeline.callPermissionGranted', values: {} };
+        case 'denied':
+            return { key: 'inbox.timeline.callPermissionDenied', values: {} };
+        case 'revoked':
+            return e.data.reason === 'unanswered' ? { key: 'inbox.timeline.callPermissionUnanswered', values: {} } : { key: 'inbox.timeline.callPermissionRevoked', values: {} };
         default:
             return null;
     }
