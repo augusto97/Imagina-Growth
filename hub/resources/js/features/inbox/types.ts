@@ -353,7 +353,9 @@ export interface ChatEvent {
         | 'comment_reply'
         // Pedir permiso de promociones (K12): quién preguntó y qué respondió (`answer`: yes|no).
         | 'optin_asked'
-        | 'optin_answered';
+        | 'optin_answered'
+        // Llamadas de WhatsApp (0.35.0): cómo terminó (`call_status`), cuánto duró (`seconds`) y quién contestó o rechazó (`user`).
+        | 'call';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -393,6 +395,9 @@ export interface ChatEvent {
         network?: string;
         /** K12 (`optin_answered`): `yes` o `no`. */
         answer?: string;
+        /** 0.35.0 (`call`): `completed`, `missed`, `rejected` o `failed`, y la duración en segundos. */
+        call_status?: string;
+        seconds?: number;
     };
 }
 

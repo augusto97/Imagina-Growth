@@ -57,7 +57,7 @@ final class CallLifecycle
         }
         $conversation = $call->conversation_id !== null ? Conversation::query()->find($call->conversation_id) : null;
         if ($conversation !== null) {
-            ConversationEvent::record($call->workspace_id, $conversation->id, 'call', $call->answered_by ?? 'contact', self::eventData($call));
+            ConversationEvent::record($call->workspace_id, $conversation->id, 'call', $call->answered_by ?? $call->rejected_by ?? 'contact', self::eventData($call));
             if (in_array($call->status, [Call::MISSED, Call::REJECTED], true) || ($call->status === Call::FAILED && $call->answered_at === null)) {
                 // Una llamada perdida deja el chat esperando a una persona (WaitingChats y «Hoy»).
                 $conversation->forceFill([
@@ -106,15 +106,17 @@ final class CallLifecycle
         }
     }
 
-    /** @return array<string, mixed> lo que va en el evento `call` de la historia del chat */
+    /** @return array<string, mixed> lo que va en el evento `call` de la historia del chat (`user`: quien contestó o rechazó) */
     public static function eventData(Call $call): array
     {
+        $user = $call->answered_by ?? $call->rejected_by;
+
         return array_filter([
             'call' => $call->publicId(),
             'status' => $call->status,
             'direction' => $call->direction,
             'seconds' => $call->duration_seconds ?? self::seconds($call),
-            'user' => $call->answered_by !== null ? PrefixedId::encode(User::ID_PREFIX, $call->answered_by) : null,
+            'user' => $user !== null ? PrefixedId::encode(User::ID_PREFIX, $user) : null,
             'reason' => $call->end_reason,
         ], fn ($v) => $v !== null);
     }

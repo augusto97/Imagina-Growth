@@ -1,0 +1,461 @@
+import { Mic, MicOff, MessageCircle, Phone, PhoneIncoming, PhoneOff, VolumeX, X } from 'lucide-react';
+import type { TFunction } from 'i18next';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { useBlocker, useNavigate } from 'react-router';
+import { Avatar } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
+import { usePrivateChannel } from '@/lib/realtime';
+import { useChatPrefs } from '../prefs';
+import { unlockSound } from '../sound';
+import { answerCall, callKeys, fetchCall, hangupCall, rejectCall, useCalls } from './api';
+import {
+    type ActiveCall,
+    apiProblem,
+    type CallProblem,
+    type CallSignalPayload,
+    callReducer,
+    callsChannel,
+    formatElapsed,
+    type InboxCall,
+    inCall,
+    incoming,
+    leavesInbox,
+    MIC_PROBLEMS,
+    mineLive,
+    needsMicNote,
+    rememberMic,
+    ringLeft,
+    secondsSince,
+} from './calls';
+import { startRingtone } from './ring';
+import { answerOffer, CallSetupError, type CallSession, webrtcSupported } from './webrtc';
+
+/**
+ * Las llamadas de WhatsApp dentro de la bandeja (0.35.0, docs/diseno/llamadas-whatsapp.md §3.1). Se monta en
+ * `InboxPage` (no en el marco de la app): suena a quien tiene la bandeja abierta y «Disponible», como pide el reparto.
+ *
+ * - La tarjeta de la llamada que suena: nombre, último mensaje, «Contestar» y «Rechazar», con timbre (Web Audio, sin
+ *   archivos) y el aviso del navegador si la pestaña está en segundo plano. La primera vez explica el micrófono.
+ * - Al contestar abre el chat, pide el micrófono, arma la respuesta WebRTC con la oferta de Meta y la manda al hub.
+ * - En la llamada: el tiempo que lleva, silenciar y colgar, en una barra arriba de la bandeja; el chat sigue a la vista.
+ *   Salir de la bandeja corta la llamada (lo pregunta antes).
+ *
+ * Contesta una persona: no hay grabación, ni transcripción, ni IA por voz.
+ */
+export default function CallsHost() {
+    const { t } = useTranslation();
+    const { workspace, me } = useWorkspace();
+    const ws = workspace.id;
+    const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    const desktop = useChatPrefs((s) => s.desktop);
+    const calls = useCalls(ws, true);
+    const [active, dispatch] = useReducer(callReducer, null);
+    const [silenced, setSilenced] = useState<string[]>([]);
+    const [busy, setBusy] = useState<string | null>(null);
+    const [micNote] = useState(() => needsMicNote());
+    const session = useRef<CallSession | null>(null);
+    const speaker = useRef<HTMLAudioElement | null>(null);
+    const activeRef = useRef<ActiveCall | null>(active);
+    useEffect(() => {
+        activeRef.current = active;
+    }, [active]);
+
+    const list = calls.data?.data ?? [];
+    const failedHere = active?.phase === 'failed' ? active : null;
+    const ringing = incoming(list, active !== null && active.phase !== 'failed' ? active.id : null);
+    const first = ringing[0] ?? null;
+    const orphan = active === null ? mineLive(list) : null;
+    const talking = inCall(active);
+
+    const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: callKeys.list(ws) }), [queryClient, ws]);
+
+    const closeSession = useCallback(() => {
+        session.current?.close();
+        session.current = null;
+        if (speaker.current) {
+            speaker.current.srcObject = null;
+            speaker.current = null;
+        }
+    }, []);
+
+    // Las señales del hub (solo IDs): vuelve a pedir la lista; si terminó la llamada que atiendo, suelta el audio.
+    const channel = callsChannel(ws, me.user.id);
+    const onEnded = useCallback(
+        (payload: unknown) => {
+            const id = ((payload ?? {}) as CallSignalPayload).call;
+            if (id !== undefined && activeRef.current?.id === id) {
+                closeSession();
+                dispatch({ type: 'ended', at: Date.now() });
+            }
+            refresh();
+        },
+        [closeSession, refresh],
+    );
+    usePrivateChannel(channel, 'call.ringing', refresh);
+    usePrivateChannel(channel, 'call.stopped', refresh);
+    usePrivateChannel(channel, 'call.ended', onEnded);
+
+    // Recargó la página con una llamada contestada: el audio se perdió, solo queda colgar.
+    useEffect(() => {
+        if (orphan !== null) dispatch({ type: 'resume', call: orphan });
+    }, [orphan]);
+
+    // Al terminar, «Llamada terminada · 4:12» unos segundos y se va.
+    useEffect(() => {
+        if (active?.phase !== 'ended') return undefined;
+        const timer = window.setTimeout(() => dispatch({ type: 'clear' }), 5_000);
+        return () => window.clearTimeout(timer);
+    }, [active?.phase]);
+
+    // El timbre: mientras suena una llamada que no silencié y no estoy hablando.
+    const ringId = first !== null && !silenced.includes(first.id) && !talking ? first.id : null;
+    useEffect(() => {
+        if (ringId === null) return undefined;
+        return startRingtone();
+    }, [ringId]);
+
+    // El aviso del navegador con la pestaña en segundo plano (si la persona dejó los avisos del sistema).
+    const ringName = first?.contact.name ?? '';
+    useEffect(() => {
+        if (first === null || typeof Notification === 'undefined' || Notification.permission !== 'granted' || !desktop) return undefined;
+        if (document.visibilityState === 'visible' && document.hasFocus()) return undefined;
+        const n = new Notification(t('inbox.calls.notifyTitle', { name: ringName }), { body: t('inbox.calls.notifyBody'), tag: `igr-call-${first.id}`, requireInteraction: true });
+        n.onclick = () => {
+            window.focus();
+            n.close();
+        };
+        return () => n.close();
+        // Solo cuando cambia la llamada que suena.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [first?.id]);
+
+    // Cerrar la pestaña o recargar en plena llamada: el navegador pregunta antes.
+    useEffect(() => {
+        if (!talking) return undefined;
+        const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [talking]);
+
+    // Al salir de la bandeja (cambio de espacio de trabajo, cerrar sesión): se cuelga para no dejar al cliente esperando.
+    useEffect(
+        () => () => {
+            const current = activeRef.current;
+            if (session.current !== null && current !== null) void hangupCall(ws, current.id).catch(() => undefined);
+            closeSession();
+        },
+        [ws, closeSession],
+    );
+
+    const playRemote = useCallback((stream: MediaStream) => {
+        speaker.current = playStream(speaker.current, stream);
+    }, []);
+
+    const answer = async (call: InboxCall) => {
+        if (talking) return;
+        unlockSound();
+        dispatch({ type: 'answer', call });
+        if (call.conversation_id !== null) void navigate(`/w/${ws}/bandeja/${call.conversation_id}`);
+        try {
+            const detail = (await fetchCall(ws, call.id)).data;
+            if (detail.offer === null) throw new CallSetupError(detail.status === 'answered' ? 'taken' : 'ended');
+            const s = await answerOffer(detail.offer, { onRemote: playRemote });
+            session.current = s;
+            rememberMic();
+            s.onState((state) => dispatch({ type: 'audio', state }));
+            try {
+                await answerCall(ws, call.id, s.sdp);
+            } catch (error) {
+                closeSession();
+                throw error;
+            }
+            dispatch({ type: 'connected', at: Date.now() });
+        } catch (error) {
+            if (error instanceof CallSetupError) dispatch({ type: 'fail', problem: error.problem });
+            else dispatch({ type: 'fail', ...apiProblem(error) });
+        } finally {
+            refresh();
+        }
+    };
+
+    const reject = async (call: InboxCall) => {
+        setBusy(call.id);
+        try {
+            await rejectCall(ws, call.id);
+            if (activeRef.current?.id === call.id) dispatch({ type: 'clear' });
+        } catch {
+            // Ya no sonaba (la contestó otra persona o colgó el cliente): la lista se pone al día sola.
+        } finally {
+            setBusy(null);
+            refresh();
+        }
+    };
+
+    const hangup = async () => {
+        const current = activeRef.current;
+        if (current === null) return;
+        dispatch({ type: 'hangup' });
+        let seconds: number | null = null;
+        try {
+            seconds = (await hangupCall(ws, current.id)).data.duration_seconds;
+        } catch {
+            // Ya había terminado (el cliente colgó) o Meta no respondió: igual se suelta el audio aquí.
+        }
+        closeSession();
+        dispatch({ type: 'ended', at: Date.now(), seconds });
+        refresh();
+    };
+
+    const toggleMute = () => {
+        if (active === null) return;
+        session.current?.mute(!active.muted);
+        dispatch({ type: 'mute', muted: !active.muted });
+    };
+
+    // Salir de la bandeja corta la llamada: se pregunta antes.
+    const blocker = useBlocker(({ currentLocation, nextLocation }) => talking && currentLocation.pathname !== nextLocation.pathname && leavesInbox(ws, nextLocation.pathname));
+
+    const cardProblem = first !== null && failedHere?.id === first.id ? failedHere : null;
+    const strayProblem = failedHere !== null && (first === null || failedHere.id !== first.id) ? failedHere : null;
+
+    return (
+        <>
+            {active !== null && active.phase !== 'failed' ? (
+                <CallBar call={active} onMute={toggleMute} onHangup={() => void hangup()} onOpenChat={active.conversationId ? () => void navigate(`/w/${ws}/bandeja/${active.conversationId}`) : undefined} />
+            ) : null}
+            {strayProblem !== null ? <ProblemBar call={strayProblem} onClose={() => dispatch({ type: 'clear' })} /> : null}
+            {first !== null ? (
+                <IncomingCard
+                    call={first}
+                    others={ringing.length - 1}
+                    talking={talking}
+                    connecting={active?.id === first.id && active.phase === 'connecting'}
+                    busy={busy === first.id}
+                    micNote={micNote}
+                    problem={cardProblem}
+                    ringingSound={ringId === first.id}
+                    onAnswer={() => void answer(first)}
+                    onReject={() => void reject(first)}
+                    onSilence={() => setSilenced((s) => [...s, first.id])}
+                />
+            ) : null}
+            <Dialog open={blocker.state === 'blocked'} onOpenChange={(open) => !open && blocker.state === 'blocked' && blocker.reset()}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{t('inbox.calls.leaveTitle')}</DialogTitle>
+                        <DialogDescription>{t('inbox.calls.leaveBody')}</DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => blocker.state === 'blocked' && blocker.reset()}>
+                            {t('inbox.calls.stay')}
+                        </Button>
+                        <Button
+                            variant="destructive"
+                            onClick={() => {
+                                void hangup().finally(() => {
+                                    if (blocker.state === 'blocked') blocker.proceed();
+                                });
+                            }}
+                        >
+                            <PhoneOff aria-hidden />
+                            {t('inbox.calls.leave')}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}
+
+/**
+ * El audio del cliente por el parlante: un `<audio>` fuera de la página (sigue sonando aunque cambie el chat abierto).
+ * El clic en «Contestar» ya habilitó el sonido; si el navegador igual no deja, no hay nada más que hacer aquí.
+ */
+function playStream(current: HTMLAudioElement | null, stream: MediaStream): HTMLAudioElement {
+    const audio = current ?? new Audio();
+    audio.autoplay = true;
+    audio.srcObject = stream;
+    try {
+        void Promise.resolve(audio.play()).catch(() => undefined);
+    } catch {
+        // Sin reproducción automática.
+    }
+    return audio;
+}
+
+/** Un segundo de reloj mientras haga falta (el tiempo que lleva la llamada o lo que queda para contestar). */
+function useNow(on: boolean): number {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        if (!on) return undefined;
+        const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+        return () => window.clearInterval(timer);
+    }, [on]);
+    return now;
+}
+
+function problemText(t: TFunction, problem: CallProblem | null, message: string | null): string {
+    if (problem === null) return '';
+    if (problem === 'meta' && message) return message;
+    return t(`inbox.calls.problem.${problem}`);
+}
+
+/** La tarjeta de la llamada que suena, arriba a la derecha (en el celular, arriba a lo ancho). */
+function IncomingCard(props: {
+    call: InboxCall;
+    others: number;
+    talking: boolean;
+    connecting: boolean;
+    busy: boolean;
+    micNote: boolean;
+    problem: ActiveCall | null;
+    ringingSound: boolean;
+    onAnswer: () => void;
+    onReject: () => void;
+    onSilence: () => void;
+}) {
+    const { t } = useTranslation();
+    const { call } = props;
+    const now = useNow(true);
+    const left = ringLeft(call, now);
+    const supported = webrtcSupported();
+    const mic = props.problem?.problem !== undefined && props.problem.problem !== null && MIC_PROBLEMS.includes(props.problem.problem);
+    const titleId = `igr-call-${call.id}`;
+    return (
+        <div
+            role="alertdialog"
+            aria-labelledby={titleId}
+            className="igr:fixed igr:inset-x-3 igr:top-[calc(0.75rem+env(safe-area-inset-top))] igr:z-[60] igr:rounded-2xl igr:border igr:border-success/40 igr:bg-popover igr:p-3.5 igr:shadow-xl igr:ring-1 igr:ring-black/5 igr-enter igr:sm:left-auto igr:sm:w-[22rem]"
+        >
+            <div className="igr:flex igr:items-start igr:gap-3">
+                <span className="igr:relative igr:shrink-0">
+                    <Avatar name={call.contact.name} seed={call.contact.id ?? call.id} />
+                    <span className="igr:absolute igr:-right-1 igr:-bottom-1 igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded-full igr:bg-success igr:text-success-foreground igr:ring-2 igr:ring-popover">
+                        <PhoneIncoming className="igr:size-3 igr:motion-safe:animate-pulse" aria-hidden />
+                    </span>
+                </span>
+                <div className="igr:min-w-0 igr:flex-1">
+                    <p className="igr:text-[11px] igr:font-medium igr:tracking-wide igr:text-success igr:uppercase">{t('inbox.calls.incoming')}</p>
+                    <p id={titleId} className="igr:truncate igr:text-support igr:font-semibold">
+                        {call.contact.name}
+                    </p>
+                    {call.last_message ? <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-xs igr:text-muted-foreground">{t('inbox.calls.lastMessage', { text: call.last_message.text })}</p> : null}
+                    <p className="igr:mt-0.5 igr:text-[11px] igr:text-muted-foreground igr:tabular-nums">
+                        {call.channel ? `${t('inbox.calls.via', { channel: call.channel.name })} · ` : ''}
+                        {t('inbox.calls.left', { seconds: left })}
+                    </p>
+                </div>
+                {props.ringingSound ? (
+                    <Button size="icon" variant="ghost" className="igr:-mt-1 igr:-mr-1 igr:size-7" onClick={props.onSilence} aria-label={t('inbox.calls.silence')} title={t('inbox.calls.silence')}>
+                        <VolumeX aria-hidden />
+                    </Button>
+                ) : null}
+            </div>
+            {props.problem !== null ? (
+                <p role="alert" className="igr:mt-2.5 igr:rounded-lg igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">
+                    {problemText(t, props.problem.problem, props.problem.message)}
+                </p>
+            ) : !supported ? (
+                <p className="igr:mt-2.5 igr:rounded-lg igr:bg-warning/12 igr:p-2 igr:text-xs igr:text-foreground">{t('inbox.calls.problem.unsupported')}</p>
+            ) : props.talking ? (
+                <p className="igr:mt-2.5 igr:text-xs igr:text-muted-foreground">{t('inbox.calls.busyNote')}</p>
+            ) : props.micNote || mic ? (
+                <p className="igr:mt-2.5 igr:rounded-lg igr:bg-muted igr:p-2 igr:text-xs igr:text-muted-foreground">{t('inbox.calls.micNote')}</p>
+            ) : null}
+            <div className="igr:mt-3 igr:grid igr:grid-cols-2 igr:gap-2">
+                <Button variant="destructive" onClick={props.onReject} loading={props.busy} disabled={props.connecting}>
+                    <PhoneOff aria-hidden />
+                    {t('inbox.calls.reject')}
+                </Button>
+                <Button className="igr:bg-success igr:text-success-foreground igr:hover:bg-success/90" onClick={props.onAnswer} loading={props.connecting} disabled={!supported || props.talking || props.busy}>
+                    <Phone aria-hidden />
+                    {props.connecting ? t('inbox.calls.connecting') : t('inbox.calls.answer')}
+                </Button>
+            </div>
+            {props.others > 0 ? <p className="igr:mt-2 igr:text-center igr:text-[11px] igr:text-muted-foreground">{t('inbox.calls.others', { count: props.others })}</p> : null}
+        </div>
+    );
+}
+
+/** La barra de la llamada en curso, arriba de la bandeja: el chat sigue a la vista para escribir o anotar. */
+function CallBar({ call, onMute, onHangup, onOpenChat }: { call: ActiveCall; onMute: () => void; onHangup: () => void; onOpenChat?: () => void }) {
+    const { t } = useTranslation();
+    const live = call.phase === 'live';
+    const now = useNow(live);
+    const elapsed = live && call.since !== null ? formatElapsed(secondsSince(call.since, now)) : null;
+    const ended = call.phase === 'ended';
+    return (
+        <div
+            role="region"
+            aria-label={t('inbox.calls.region')}
+            className={cn(
+                'igr:mx-3 igr:mt-2 igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2 igr:rounded-xl igr:border igr:px-3 igr:py-2 igr:md:mx-0 igr:md:mt-0 igr:md:mb-3',
+                ended ? 'igr:bg-muted' : 'igr:border-success/40 igr:bg-success/8',
+            )}
+        >
+            <span className={cn('igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full', ended ? 'igr:bg-card igr:text-muted-foreground' : 'igr:bg-success igr:text-success-foreground')}>
+                {ended ? <PhoneOff className="igr:size-4" aria-hidden /> : <Phone className="igr:size-4" aria-hidden />}
+            </span>
+            <div className="igr:min-w-0 igr:flex-1">
+                <p className="igr:truncate igr:text-support igr:font-semibold">
+                    {ended ? t('inbox.calls.ended', { name: call.name }) : call.phase === 'connecting' ? t('inbox.calls.connectingWith', { name: call.name }) : t('inbox.calls.with', { name: call.name })}
+                </p>
+                <p className="igr:text-xs igr:text-muted-foreground igr:tabular-nums" aria-live="polite">
+                    {ended
+                        ? call.seconds !== null
+                            ? t('inbox.calls.lasted', { time: formatElapsed(call.seconds) })
+                            : t('inbox.calls.endedShort')
+                        : call.orphan
+                          ? t('inbox.calls.orphan')
+                          : call.audioLost
+                            ? t('inbox.calls.audioLost')
+                            : call.muted
+                              ? `${elapsed ?? ''} · ${t('inbox.calls.muted')}`
+                              : (elapsed ?? t('inbox.calls.connecting'))}
+                </p>
+            </div>
+            {!ended ? (
+                <div className="igr:flex igr:items-center igr:gap-1.5">
+                    {onOpenChat ? (
+                        <Button size="sm" variant="ghost" onClick={onOpenChat} aria-label={t('inbox.calls.openChat')} title={t('inbox.calls.openChat')}>
+                            <MessageCircle aria-hidden />
+                            <span className="igr:max-sm:sr-only">{t('inbox.calls.openChat')}</span>
+                        </Button>
+                    ) : null}
+                    {!call.orphan ? (
+                        <Button size="sm" variant="outline" onClick={onMute} disabled={!live} aria-pressed={call.muted}>
+                            {call.muted ? <MicOff aria-hidden /> : <Mic aria-hidden />}
+                            {call.muted ? t('inbox.calls.unmute') : t('inbox.calls.mute')}
+                        </Button>
+                    ) : null}
+                    <Button size="sm" variant="destructive" onClick={onHangup} loading={call.phase === 'ending'}>
+                        <PhoneOff aria-hidden />
+                        {t('inbox.calls.hangup')}
+                    </Button>
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+/** Una llamada que falló y ya no suena (la contestó otra persona, terminó o Meta no la aceptó). */
+function ProblemBar({ call, onClose }: { call: ActiveCall; onClose: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <div role="alert" className="igr:mx-3 igr:mt-2 igr:flex igr:items-center igr:gap-3 igr:rounded-xl igr:border igr:border-destructive/30 igr:bg-destructive/8 igr:px-3 igr:py-2 igr:md:mx-0 igr:md:mt-0 igr:md:mb-3">
+            <PhoneOff className="igr:size-4 igr:shrink-0 igr:text-destructive" aria-hidden />
+            <p className="igr:min-w-0 igr:flex-1 igr:text-xs">
+                <span className="igr:font-semibold">{call.name}</span> · {problemText(t, call.problem, call.message)}
+            </p>
+            <Button size="icon" variant="ghost" className="igr:size-7" onClick={onClose} aria-label={t('inbox.calls.dismiss')}>
+                <X aria-hidden />
+            </Button>
+        </div>
+    );
+}

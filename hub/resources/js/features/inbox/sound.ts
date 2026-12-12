@@ -6,7 +6,8 @@
 
 let context: AudioContext | null = null;
 
-function audio(): AudioContext | null {
+/** El contexto de audio de la bandeja (uno por pestaña); también lo usa el timbre de las llamadas (`calls/ring.ts`). */
+export function audio(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     const Ctor: typeof AudioContext | undefined = 'AudioContext' in window ? window.AudioContext : (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (Ctor === undefined) return null;

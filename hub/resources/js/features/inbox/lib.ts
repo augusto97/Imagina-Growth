@@ -280,6 +280,42 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // Comentarios al chat (0.32.0, C12): la palabra que comentó y la red; el mensaje privado va como burbuja.
         case 'comment_reply':
             return e.data.keyword ? { key: 'inbox.timeline.commentReply', values: { keyword: e.data.keyword, network: e.data.network === 'instagram' ? 'Instagram' : 'Facebook' } } : null;
+        // Llamadas de WhatsApp (0.35.0): «Llamada de 4 min · la atendió Ana» o «Llamada perdida» con el motivo.
+        case 'call':
+            return callEventLine(e);
+        default:
+            return null;
+    }
+}
+
+/** Los motivos de una llamada perdida que se dicen en la historia del chat (los demás, solo «Llamada perdida»). */
+const MISSED_REASONS = ['out_of_hours', 'no_one_available', 'timeout'];
+
+/** La duración de una llamada en palabras cortas: «45 s», «4 min», «1 h 5 min». */
+export function callDurationWords(seconds: number): string {
+    const s = Math.max(0, Math.round(seconds));
+    if (s < 60) return `${s} s`;
+    const minutes = Math.round(s / 60);
+    if (minutes < 60) return `${minutes} min`;
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+function callEventLine(e: ChatEvent): { key: string; values: Record<string, string> } | null {
+    const name = e.data.user ?? '';
+    switch (e.data.call_status) {
+        case 'completed':
+        case 'answered': {
+            const time = callDurationWords(e.data.seconds ?? 0);
+            return name !== '' ? { key: 'inbox.timeline.callCompleted', values: { time, name } } : { key: 'inbox.timeline.callCompletedNoName', values: { time } };
+        }
+        case 'rejected':
+            return name !== '' ? { key: 'inbox.timeline.callRejected', values: { name } } : { key: 'inbox.timeline.callMissed', values: {} };
+        case 'missed':
+            return MISSED_REASONS.includes(e.data.reason ?? '') ? { key: `inbox.timeline.callMissed_${e.data.reason}`, values: {} } : { key: 'inbox.timeline.callMissed', values: {} };
+        case 'failed':
+            return { key: 'inbox.timeline.callFailed', values: {} };
         default:
             return null;
     }

@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
+import { AlertCircle, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, PhoneIncoming, PhoneMissed, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
@@ -608,6 +608,10 @@ function EventIcon({ e }: { e: ChatEvent }) {
     if (e.kind === 'review_requested') return <ShieldAlert className={cn(cls, 'igr:text-warning')} aria-hidden />;
     if (e.kind === 'agent_routed' || e.kind === 'agent_transferred' || e.kind === 'agent_changed') return <ArrowRightLeft className={cn(cls, 'igr:text-primary')} aria-hidden />;
     if (e.kind === 'visitor_rating') return <Star className={cn(cls, 'igr:text-warning')} aria-hidden />;
+    if (e.kind === 'call') {
+        const talked = e.data.call_status === 'completed' || e.data.call_status === 'answered';
+        return talked ? <PhoneIncoming className={cn(cls, 'igr:text-success')} aria-hidden /> : <PhoneMissed className={cn(cls, 'igr:text-destructive')} aria-hidden />;
+    }
     return <UserRoundCheck className={cls} aria-hidden />;
 }
 

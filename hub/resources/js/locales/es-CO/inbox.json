@@ -690,7 +690,15 @@
             "commentReply": "Comentó «{{keyword}}» en una publicación de {{network}} y le escribimos por privado",
             "optinAsked": "{{name}} le pidió permiso de promociones",
             "optinYes": "Aceptó recibir promociones por WhatsApp",
-            "optinNo": "No quiso recibir promociones"
+            "optinNo": "No quiso recibir promociones",
+            "callCompleted": "Llamada de {{time}} · la atendió {{name}}",
+            "callCompletedNoName": "Llamada de {{time}}",
+            "callRejected": "Llamada perdida: {{name}} la rechazó",
+            "callMissed": "Llamada perdida",
+            "callMissed_out_of_hours": "Llamada perdida: llegó fuera de tu horario",
+            "callMissed_no_one_available": "Llamada perdida: nadie estaba disponible para contestar",
+            "callMissed_timeout": "Llamada perdida: nadie contestó a tiempo",
+            "callFailed": "La llamada no se pudo conectar"
         },
         "emoji": {
             "faces": "Caras",
@@ -1148,6 +1156,52 @@
             "blocked": {
                 "channel": "Este canal no manda ese tipo de archivo: el texto quedó listo sin el archivo.",
                 "missing": "El archivo de esta respuesta ya no está. Vuelve a subirlo en Ajustes de la bandeja."
+            }
+        },
+        "calls": {
+            "incoming": "Llamada de WhatsApp",
+            "region": "Llamada de WhatsApp en curso",
+            "lastMessage": "Último mensaje: «{{text}}»",
+            "via": "Por {{channel}}",
+            "left": "Quedan {{seconds}} s para contestar",
+            "answer": "Contestar",
+            "reject": "Rechazar",
+            "connecting": "Conectando…",
+            "silence": "Silenciar el timbre",
+            "others_one": "Hay {{count}} llamada más esperando",
+            "others_other": "Hay {{count}} llamadas más esperando",
+            "micNote": "Al contestar, el navegador te pedirá usar el micrófono: toca «Permitir». La llamada no se graba.",
+            "busyNote": "Estás en otra llamada: cuélgala para contestar esta.",
+            "with": "En llamada con {{name}}",
+            "connectingWith": "Conectando con {{name}}…",
+            "mute": "Silenciar",
+            "unmute": "Activar micrófono",
+            "muted": "tu micrófono está silenciado",
+            "hangup": "Colgar",
+            "openChat": "Ver el chat",
+            "audioLost": "Se cortó el audio. Si no vuelve en unos segundos, cuelga y escríbele por el chat.",
+            "orphan": "Recargaste la página y el audio se perdió. Cuelga para que el cliente no se quede esperando.",
+            "ended": "Llamada con {{name}} terminada",
+            "endedShort": "La llamada terminó",
+            "lasted": "Duró {{time}}",
+            "dismiss": "Cerrar",
+            "notifyTitle": "{{name}} te está llamando por WhatsApp",
+            "notifyBody": "Abre la bandeja para contestar.",
+            "leaveTitle": "Estás en una llamada",
+            "leaveBody": "Si sales de la bandeja se corta la llamada. ¿Quieres colgar y salir?",
+            "stay": "Seguir en la llamada",
+            "leave": "Colgar y salir",
+            "problem": {
+                "mic_denied": "El navegador no dejó usar el micrófono. Permítelo en el candado de la barra de direcciones y vuelve a contestar.",
+                "no_mic": "No encontramos un micrófono. Conecta uno y vuelve a contestar.",
+                "mic_busy": "Otro programa está usando el micrófono. Ciérralo y vuelve a contestar.",
+                "unsupported": "Este navegador no puede contestar llamadas. Usa Chrome, Edge, Firefox o Safari actualizados.",
+                "webrtc": "No pudimos conectar el audio de la llamada. Vuelve a intentarlo.",
+                "taken": "Otra persona del equipo ya contestó esta llamada.",
+                "ended": "La llamada ya terminó.",
+                "not_yours": "Esta llamada la contestó otra persona del equipo.",
+                "meta": "WhatsApp no aceptó la llamada. Vuelve a intentarlo.",
+                "network": "No hubo conexión con el servidor. Revisa tu internet y vuelve a intentarlo."
             }
         }
     }

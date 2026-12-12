@@ -84,6 +84,11 @@ export interface Workspace {
     in_use?: string[];
     /** Las herramientas que esta persona fijó en el menú en este espacio de trabajo (`PUT nav-pins`). */
     nav_pins?: string[];
+    /**
+     * Llamadas de WhatsApp (0.35.0, docs/diseno/llamadas-whatsapp.md): null si no se ofrecen (interruptor de la plataforma
+     * apagado o sin un número oficial); si no, si algún número ya las tiene activadas.
+     */
+    calls?: { enabled: boolean } | null;
 }
 
 /**

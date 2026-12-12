@@ -1,5 +1,5 @@
 import { BarChart3, Bell, BellOff, Bot, MoreHorizontal, RefreshCw, Settings2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { inboxQualityFilter } from '@/features/agent/quality';
@@ -32,6 +32,10 @@ import { useChatPrefs } from './prefs';
 import { installPwa } from './pwa';
 import type { InboxAccount } from './types';
 
+// Llamadas de WhatsApp (0.35.0): solo con las llamadas activadas en un número y el permiso «Contestar llamadas»; se
+// descarga aparte.
+const CallsHost = lazy(() => import('./calls/CallsHost'));
+
 const TABS = ['conversaciones', 'metricas', 'ajustes'] as const;
 type Tab = (typeof TABS)[number];
 
@@ -43,6 +47,7 @@ export function InboxPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageInbox');
+    const canCall = useCan('answerCalls') && workspace.calls?.enabled === true;
     const [params, setParams] = useSearchParams();
     const { conversation } = useParams();
     const navigate = useNavigate();
@@ -107,6 +112,11 @@ export function InboxPage() {
          * cuenta. Celular: la lista o el chat (con «Volver»); tableta: lista y chat; desde xl, también el perfil.
          */
         <div className="igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
+            {canCall ? (
+                <Suspense fallback={null}>
+                    <CallsHost />
+                </Suspense>
+            ) : null}
             <div className={cn('igr:px-3 igr:pt-3 igr:md:p-0', compactHeader && 'igr:pt-2', chatOnly && 'igr:max-md:hidden')}>
                 {compactHeader ? (
                     <div className="igr:mb-2 igr:flex igr:items-center igr:gap-1.5">
