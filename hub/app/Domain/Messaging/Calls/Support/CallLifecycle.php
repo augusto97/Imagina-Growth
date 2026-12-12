@@ -30,6 +30,9 @@ use Illuminate\Support\Facades\Log;
  *   («Llamada de 4 min · la atendió Ana» o «Llamada perdida»), y una perdida deja el chat esperando a una persona.
  * - `rejectByRule()`: `reject` a Meta y `missed` con el motivo; si nadie podía contestar, la ausencia o la bienvenida
  *   automática de la 0.32.0 si está prendida.
+ *
+ * En las que hace el negocio (0.36.0) el aviso va a quien llamó, una sin contestar no deja el chat esperando y la racha
+ * del permiso se actualiza (`CallPermissions::afterOutbound`; si llega a 4, el evento `call_permission` `revoked`).
  */
 final class CallLifecycle
 {
@@ -51,14 +54,25 @@ final class CallLifecycle
         }
         $call->refresh();
         CallOffer::forget($call->workspace_id, $call->id);
-        $this->ringing->stop($call, $call->answered_by);
-        if ($call->answered_by !== null) {
-            event(new CallSignal($call->workspace_id, $call->answered_by, 'call.ended', $call->id, $call->conversation_id, $call->status));
+        CallOffer::forgetAnswer($call->workspace_id, $call->id);
+        $outbound = $call->isOutbound();
+        if (! $outbound) {
+            $this->ringing->stop($call, $call->answered_by);
         }
+        $signalTo = $outbound ? $call->placed_by : $call->answered_by;
+        if ($signalTo !== null) {
+            event(new CallSignal($call->workspace_id, $signalTo, 'call.ended', $call->id, $call->conversation_id, $call->status));
+        }
+        // Las llamadas del negocio (0.36.0): la racha de «no contestó» del permiso; 4 seguidas lo quitan.
+        $revoked = $outbound && CallPermissions::afterOutbound($call);
         $conversation = $call->conversation_id !== null ? Conversation::query()->find($call->conversation_id) : null;
         if ($conversation !== null) {
-            ConversationEvent::record($call->workspace_id, $conversation->id, 'call', $call->answered_by ?? $call->rejected_by ?? 'contact', self::eventData($call));
-            if (in_array($call->status, [Call::MISSED, Call::REJECTED], true) || ($call->status === Call::FAILED && $call->answered_at === null)) {
+            $actor = $outbound ? ($call->placed_by ?? 'system') : ($call->answered_by ?? $call->rejected_by ?? 'contact');
+            ConversationEvent::record($call->workspace_id, $conversation->id, 'call', $actor, self::eventData($call));
+            if ($revoked) {
+                ConversationEvent::record($call->workspace_id, $conversation->id, 'call_permission', 'system', ['state' => 'revoked', 'reason' => 'unanswered']);
+            }
+            if (! $outbound && (in_array($call->status, [Call::MISSED, Call::REJECTED], true) || ($call->status === Call::FAILED && $call->answered_at === null))) {
                 // Una llamada perdida deja el chat esperando a una persona (WaitingChats y «Hoy»).
                 $conversation->forceFill([
                     'unread_count' => (int) $conversation->unread_count + 1,
@@ -109,7 +123,7 @@ final class CallLifecycle
     /** @return array<string, mixed> lo que va en el evento `call` de la historia del chat (`user`: quien contestó o rechazó) */
     public static function eventData(Call $call): array
     {
-        $user = $call->answered_by ?? $call->rejected_by;
+        $user = $call->isOutbound() ? $call->placed_by : ($call->answered_by ?? $call->rejected_by);
 
         return array_filter([
             'call' => $call->publicId(),
@@ -118,6 +132,7 @@ final class CallLifecycle
             'seconds' => $call->duration_seconds ?? self::seconds($call),
             'user' => $user !== null ? PrefixedId::encode(User::ID_PREFIX, $user) : null,
             'reason' => $call->end_reason,
+            'purpose' => $call->purpose,
         ], fn ($v) => $v !== null);
     }
 

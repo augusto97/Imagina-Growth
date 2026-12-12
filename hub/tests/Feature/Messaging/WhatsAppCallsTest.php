@@ -310,8 +310,8 @@ it('a los 15 segundos suena a todos y si nadie contesta a tiempo se rechaza', fu
     Event::assertDispatched(CallSignal::class, fn (CallSignal $s) => $s->event === 'call.ringing' && $s->userId === $admin->id);
 
     $timeout = new RejectUnansweredCall($this->ws->id, $call->id);
-    ($this->in)(fn () => $timeout->handle(app(CallLifecycle::class)));
-    ($this->in)(fn () => $timeout->handle(app(CallLifecycle::class))); // una sola vez
+    ($this->in)(fn () => $timeout->handle(app(CallLifecycle::class), app(MetaCalling::class)));
+    ($this->in)(fn () => $timeout->handle(app(CallLifecycle::class), app(MetaCalling::class))); // una sola vez
 
     $call->refresh();
     expect($call->status)->toBe('missed')->and($call->end_reason)->toBe('timeout')

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Channels\Drivers;
 
+use App\Domain\Messaging\Calls\Support\CallCost;
 use App\Domain\Messaging\Calls\Support\MetaCalling;
 use App\Domain\Messaging\Channels\ChannelCapabilities;
 use App\Domain\Messaging\Channels\ChannelDriver;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
 use App\Domain\Messaging\Channels\Data\CallEvent;
+use App\Domain\Messaging\Channels\Data\CallPermissionReply;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\Data\SendResult;
@@ -196,6 +198,15 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         }
         foreach ((array) ($value['messages'] ?? []) as $m) {
             $type = (string) ($m['type'] ?? 'other');
+            // La respuesta al permiso para llamar (0.36.0): no es un mensaje del chat, va aparte.
+            if ($type === 'interactive' && ($m['interactive']['type'] ?? null) === 'call_permission_reply') {
+                $reply = self::callPermissionReply($m);
+                if ($reply !== null) {
+                    $batch->callPermissions[] = ['account' => $phoneId, 'reply' => $reply];
+                }
+
+                continue;
+            }
             $text = match ($type) {
                 'text' => $m['text']['body'] ?? null,
                 'button' => $m['button']['text'] ?? null,
@@ -235,10 +246,45 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
     }
 
     /**
+     * `interactive.call_permission_reply` (0.36.0): `response` (`accept` | `reject`), `is_permanent`,
+     * `expiration_timestamp` y `response_source` (`user_action` | `automatic`); `context.id` es el mensaje que lo pidió
+     * o la llamada que lo dio.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/user-call-permissions
+     *
+     * @param  array<string, mixed>  $m
+     */
+    private static function callPermissionReply(array $m): ?CallPermissionReply
+    {
+        $reply = is_array($m['interactive']['call_permission_reply'] ?? null) ? $m['interactive']['call_permission_reply'] : [];
+        $response = strtolower(is_scalar($reply['response'] ?? null) ? (string) $reply['response'] : '');
+        if (! in_array($response, ['accept', 'reject'], true)) {
+            return null;
+        }
+        $expires = $reply['expiration_timestamp'] ?? null;
+        $source = strtolower(is_scalar($reply['response_source'] ?? null) ? (string) $reply['response_source'] : 'user_action');
+        $from = is_scalar($m['from'] ?? null) ? preg_replace('/\D/', '', (string) $m['from']) : null;
+
+        return new CallPermissionReply(
+            is_scalar($m['id'] ?? null) ? (string) $m['id'] : '',
+            is_numeric($m['timestamp'] ?? null) ? CarbonImmutable::createFromTimestamp((int) $m['timestamp']) : CarbonImmutable::now(),
+            $response,
+            filter_var($reply['is_permanent'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            is_numeric($expires) ? CarbonImmutable::createFromTimestamp((int) $expires) : null,
+            $source === 'automatic' ? 'automatic' : 'user_action',
+            is_scalar($m['context']['id'] ?? null) ? (string) $m['context']['id'] : null,
+            $from !== null && $from !== '' ? $from : null,
+            is_scalar($m['from_user_id'] ?? null) ? (string) $m['from_user_id'] : null,
+        );
+    }
+
+    /**
      * `calls` (llamadas de WhatsApp, 0.35.0): `connect` trae la oferta SDP (`session.sdp_type = offer`) y `terminate`
-     * el estado (`COMPLETED` o `FAILED`; a veces como lista), inicio, fin y, si se contestó, la duración. Los `statuses`
-     * del mismo campo son de las llamadas que hace el negocio (segunda parte) y no se leen todavía.
+     * el estado (`COMPLETED` o `FAILED`; a veces como lista, y en minúsculas en algunos ejemplos), inicio, fin y, si se
+     * contestó, la duración. En las que hace el negocio (0.36.0, `direction = BUSINESS_INITIATED`) `connect` trae la
+     * respuesta SDP (`sdp_type = answer`) y los `statuses` del mismo campo (`type = call`) dicen `RINGING`, `ACCEPTED` o
+     * `REJECTED`; el costo real, si llega en `terminate` (`pricing` o `cost`), va en `cost` (**[verificar]**).
      * https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/user-initiated-calls
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/business-initiated-calls
      *
      * @param  array<string, mixed>  $value
      */
@@ -267,13 +313,21 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             $status = $call['status'] ?? null;
             $status = is_array($status) ? ($status[0] ?? null) : $status;
             $session = is_array($call['session'] ?? null) ? $call['session'] : [];
-            $sdp = ($session['sdp_type'] ?? null) === 'offer' && is_string($session['sdp'] ?? null) && trim($session['sdp']) !== '' ? MetaCalling::sdp($session['sdp']) : null;
+            $hasSdp = is_string($session['sdp'] ?? null) && trim($session['sdp']) !== '';
+            $sdp = ($session['sdp_type'] ?? null) === 'offer' && $hasSdp ? MetaCalling::sdp($session['sdp']) : null;
+            $answer = ($session['sdp_type'] ?? null) === 'answer' && $hasSdp ? MetaCalling::sdp($session['sdp']) : null;
             $error = is_array($call['errors'][0] ?? null) ? $call['errors'][0] : null;
+            $out = strtoupper((string) ($call['direction'] ?? 'USER_INITIATED')) === 'BUSINESS_INITIATED';
+            // En una llamada del negocio, `from` es nuestro número: la persona va en `to`.
+            if ($out) {
+                $from = is_scalar($call['to'] ?? null) ? preg_replace('/\D/', '', (string) $call['to']) : null;
+                $userId = is_scalar($call['to_user_id'] ?? null) ? (string) $call['to_user_id'] : null;
+            }
             $batch->calls[] = ['account' => $phoneId, 'call' => new CallEvent(
                 (string) $call['id'],
                 $event,
                 $time($call['timestamp'] ?? null) ?? CarbonImmutable::now(),
-                strtoupper((string) ($call['direction'] ?? 'USER_INITIATED')) === 'BUSINESS_INITIATED' ? 'out' : 'in',
+                $out ? 'out' : 'in',
                 $from !== null && $from !== '' ? $from : null,
                 $userId,
                 $names[(string) ($from ?? '')] ?? ($userId !== null ? ($names[$userId] ?? null) : null),
@@ -283,6 +337,27 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 $time($call['end_time'] ?? null),
                 is_numeric($call['duration'] ?? null) ? max(0, (int) $call['duration']) : null,
                 $error !== null && is_scalar($error['code'] ?? null) ? (string) $error['code'] : null,
+                $answer,
+                CallCost::fromMeta($call['pricing'] ?? $call['cost'] ?? null),
+            )];
+        }
+        // Los avances de las llamadas que hace el negocio (0.36.0): `RINGING`, `ACCEPTED` y `REJECTED`.
+        foreach ((array) ($value['statuses'] ?? []) as $status) {
+            if (! is_array($status) || ! is_scalar($status['id'] ?? null) || (string) $status['id'] === '') {
+                continue;
+            }
+            $type = strtolower(is_scalar($status['type'] ?? null) ? (string) $status['type'] : 'call');
+            $state = strtoupper(is_scalar($status['status'] ?? null) ? (string) $status['status'] : '');
+            if ($type !== 'call' || ! in_array($state, ['RINGING', 'ACCEPTED', 'REJECTED'], true)) {
+                continue;
+            }
+            $batch->calls[] = ['account' => $phoneId, 'call' => new CallEvent(
+                (string) $status['id'],
+                'status',
+                $time($status['timestamp'] ?? null) ?? CarbonImmutable::now(),
+                'out',
+                is_scalar($status['recipient_id'] ?? null) ? (string) preg_replace('/\D/', '', (string) $status['recipient_id']) : null,
+                status: $state,
             )];
         }
     }

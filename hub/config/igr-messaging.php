@@ -31,6 +31,31 @@ return [
             'ring_assignee_seconds' => 15,   // primero suena a quien tiene el chat; después, a todos los disponibles
             'ring_timeout_seconds' => 45,    // Meta corta a los 30–60 s sin contestar: rechazamos antes
             'offer_ttl_seconds' => 120,      // la oferta SDP vive cifrada en la caché, nunca en MariaDB
+            // Devolver la llamada (0.36.0, docs/diseno/llamadas-whatsapp.md §3.2): las reglas de Meta del permiso.
+            'outbound_timeout_seconds' => 75, // Meta deja sonar unos 60 s; si no avisa, el hub cuelga
+            'permission' => [
+                'temporary_days' => 7,       // el permiso temporal dura 7 días (168 h)
+                'unanswered_revoke' => 4,    // 4 llamadas seguidas sin contestar o rechazadas lo quitan
+                'connected_per_day' => 100,  // hasta 100 llamadas conectadas cada 24 h por número
+                'requests_per_day' => 1,     // «¿Te podemos llamar?»: 1 cada 24 h por persona…
+                'requests_per_week' => 2,    // …y 2 cada 7 días (se reinician con una llamada conectada)
+            ],
+            // Lo que cobra Meta por minuto (pulsos de 6 s) según el país del número llamado; las entrantes son gratis.
+            // **[verificar]**: valores de referencia en USD del primer tramo de volumen. Cópialos de la tabla oficial
+            // (CSV de USD, COP o MXN) antes de mostrarlos como algo más que un estimado. La pantalla dice «unos $X por
+            // minuto (estimado)» con la fuente.
+            'rates' => [
+                'currency' => 'USD',
+                'verified' => false,
+                'source' => 'https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/pricing/',
+                'per_minute' => [
+                    'CO' => 0.008,
+                    'MX' => 0.014,
+                    'VE' => 0.03,
+                    'US' => 0.01,
+                    'other' => 0.03,
+                ],
+            ],
         ],
     ],
     'zender' => [

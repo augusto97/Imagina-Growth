@@ -162,7 +162,10 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                 // escrita vuelve como si los hubiera tocado (NumberedOptions, InboundHandler).
                 $interactive = $message->templateId === null && WhatsAppInteractive::valid($message->context['interactive'] ?? null) ? (array) $message->context['interactive'] : null;
                 if ($interactive !== null) {
-                    if ($message->channel === Channel::WhatsApp && $caps->buttons && (($interactive['type'] ?? '') !== 'list' || $caps->lists)) {
+                    $type = (string) ($interactive['type'] ?? '');
+                    // «¿Te podemos llamar?» (0.36.0) solo existe en la API oficial; por otro proveedor sale el texto.
+                    $official = $message->channel === Channel::WhatsApp && $caps->official;
+                    if ($message->channel === Channel::WhatsApp && $caps->buttons && ($type !== 'list' || $caps->lists) && ($type !== WhatsAppInteractive::CALL_PERMISSION || $official)) {
                         $payload['interactive'] = $interactive;
                     } elseif (($options = NumberedOptions::fromInteractive($interactive)) !== []) {
                         $payload['text'] = $links->text(NumberedOptions::text((string) ($interactive['body']['text'] ?? ''), $options));

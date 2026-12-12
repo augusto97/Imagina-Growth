@@ -12,9 +12,11 @@ use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Messaging\Calls\Jobs\RejectUnansweredCall;
 use App\Domain\Messaging\Calls\Jobs\RingEveryone;
 use App\Domain\Messaging\Calls\Models\Call;
+use App\Domain\Messaging\Calls\Models\CallPermission;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Calls\Support\CallLifecycle;
 use App\Domain\Messaging\Calls\Support\CallOffer;
+use App\Domain\Messaging\Calls\Support\CallPermissions;
 use App\Domain\Messaging\Calls\Support\CallRinging;
 use App\Domain\Messaging\Channels\Data\CallEvent;
 use App\Domain\Messaging\Coexistence\BusinessAppContacts;
@@ -39,7 +41,8 @@ use Illuminate\Support\Facades\DB;
  *    `ring_assignee_seconds` (15 s), a todos los disponibles con «Contestar llamadas» que ven el chat; a los
  *    `ring_timeout_seconds` sin contestar, `reject`.
  *
- * La IA nunca contesta ni hace llamadas: aquí no se despierta al agente.
+ * La IA nunca contesta ni hace llamadas: aquí no se despierta al agente. Desde la 0.36.0, quien llama deja el permiso
+ * temporal para devolverle la llamada (`CallPermissions::grant`, origen `callback`) si el número lo tiene prendido.
  */
 final class ReceiveCall
 {
@@ -100,6 +103,11 @@ final class ReceiveCall
         }
         if ($conversation !== null && $opened) {
             ConversationEvent::record($workspace->id, $conversation->id, 'opened', 'system');
+        }
+        // Devolver la llamada (0.36.0): con «permiso para devolver la llamada» prendido, Meta le da al negocio 7 días para
+        // llamar a quien llamó (aunque nadie contestara); el webhook `call_permission_reply` lo confirma.
+        if ($contact !== null && CallingAccount::of($account)['callback_permission']) {
+            CallPermissions::grant($account, $contact->id, CallPermission::TEMPORARY, 'callback', null, $in->at);
         }
 
         if ($conversation === null) {

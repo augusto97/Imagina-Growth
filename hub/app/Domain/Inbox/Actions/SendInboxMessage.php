@@ -26,6 +26,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
@@ -111,6 +112,8 @@ final class SendInboxMessage
             // La ubicación del local (0.32.0, C6): el texto con el enlace de mapas es lo que lee la IA y lo que sale por
             // un proveedor que no manda ubicaciones; el despachador la manda como ubicación si el proveedor puede.
             'location' => [MessageKind::Service, null, [], QuickReplyContent::locationText(self::place($input))],
+            // «¿Te podemos llamar?» (0.36.0): solo desde `RequestCallPermission` (el envío de la bandeja no acepta este tipo).
+            'call_permission' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
             default => throw new InvalidArgumentException(__('Tipo de envío desconocido.')),
         };
         $upload = $type === 'media' ? $this->upload($conversation, $account, (string) ($input['upload_id'] ?? '')) : null;
@@ -121,6 +124,9 @@ final class SendInboxMessage
             $context = ['text' => (string) $text];
             if ($type === 'location') {
                 $context['location'] = self::place($input);
+            }
+            if ($type === 'call_permission') {
+                $context['interactive'] = WhatsAppInteractive::callPermission((string) $text);
             }
             if ($upload !== null) {
                 $context['media'] = ['type' => $upload['kind'], 'url' => InboxMedia::publicUrl($upload['path'], $upload['name']), 'filename' => $upload['name']];

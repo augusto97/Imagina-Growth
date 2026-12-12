@@ -15,7 +15,9 @@ namespace App\Domain\Messaging\Channels\Data;
  * `optOuts`: personas que se dieron de baja en el proveedor (Imagina Whats `contact.unsubscribed`): se revoca su
  * marketing de WhatsApp en el hub.
  *
- * `calls`: llamadas de WhatsApp de un número oficial (0.35.0): `connect` y `terminate` (docs/diseno/llamadas-whatsapp.md).
+ * `calls`: llamadas de WhatsApp de un número oficial (0.35.0): `connect` y `terminate` (docs/diseno/llamadas-whatsapp.md);
+ * desde la 0.36.0 también los avances (`status`) de las que hace el negocio. `callPermissions`: la respuesta de una
+ * persona al permiso para llamarla.
  */
 final class WebhookBatch
 {
@@ -31,6 +33,7 @@ final class WebhookBatch
      * @param  list<array{waba: string, event: string, reason: string|null}>  $accountUpdates
      * @param  list<array{account: string|null, phone: string}>  $optOuts
      * @param  list<array{account: string|null, call: CallEvent}>  $calls
+     * @param  list<array{account: string|null, reply: CallPermissionReply}>  $callPermissions
      */
     public function __construct(
         public array $statuses = [],
@@ -45,5 +48,6 @@ final class WebhookBatch
         public array $accountUpdates = [],
         public array $optOuts = [],
         public array $calls = [],
+        public array $callPermissions = [],
     ) {}
 }

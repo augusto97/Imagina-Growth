@@ -117,6 +117,63 @@ final class SendPolicy
         return $closed === null ? PolicyDecision::allow() : PolicyDecision::defer(LegalWindow::nextOpen($country, $at, $tz), $closed);
     }
 
+    /**
+     * Una llamada de WhatsApp que hace el negocio (0.36.0, docs/diseno/llamadas-whatsapp.md §3.2, cumplimiento.md §4).
+     * Se llama solo con permiso para llamar (`CallPermissions`), que hace las veces del consentimiento del canal; aquí van
+     * las demás reglas:
+     *
+     * - Las dos: negocio abierto, número oficial activo, el teléfono del contacto sin supresión dura (rebote, queja,
+     *   bloqueo o manual) y **siempre** la ventana legal del país del contacto (horario, domingos y festivos), también
+     *   la de servicio: una llamada interrumpe más que un mensaje.
+     * - La comercial (`kind` de marketing: llamar para vender): sin baja ni registro de exclusión, que no sea familia,
+     *   equipo o proveedor, y el límite de frecuencia de marketing (`reserve` lo aparta, como un mensaje).
+     * - La de servicio (devolver la llamada de quien acaba de llamar) no cuenta como marketing.
+     *
+     * La IA nunca llama: esto solo lo usa `PlaceCall`, desde la bandeja.
+     */
+    public function call(PolicyRequest $request, bool $reserve = false): PolicyDecision
+    {
+        if (WorkspaceClosure::isClosed($request->workspace)) {
+            return PolicyDecision::deny(PolicyDecision::WORKSPACE_CLOSED);
+        }
+        $commercial = $request->kind->isCommercial();
+        $account = $request->account;
+        if ($account === null || ! $account->isActive() || $account->provider !== 'meta_cloud') {
+            return PolicyDecision::deny(PolicyDecision::CHANNEL_UNAVAILABLE);
+        }
+        $contact = $request->contact;
+        if ($contact === null || $contact->phone_bidx === null || $contact->phone_bidx === '') {
+            return PolicyDecision::deny(PolicyDecision::NO_ADDRESS);
+        }
+        $suppressions = DB::table('suppressions')->where('workspace_id', $request->workspace->id)
+            ->where('channel', Channel::WhatsApp->value)->where('value_bidx', $contact->phone_bidx)->pluck('reason')->all();
+        if (array_intersect($suppressions, self::HARD_SUPPRESSIONS) !== []) {
+            return PolicyDecision::deny(PolicyDecision::SUPPRESSED);
+        }
+        if ($commercial) {
+            if (strtoupper((string) $account->quality_rating) === 'RED') {
+                return PolicyDecision::deny(PolicyDecision::QUALITY_LOW);
+            }
+            if (in_array('unsubscribe', $suppressions, true)) {
+                return PolicyDecision::deny(PolicyDecision::UNSUBSCRIBED);
+            }
+            if (array_intersect($suppressions, ['rne', 'repep']) !== []) {
+                return PolicyDecision::deny(PolicyDecision::EXCLUDED_REGISTRY);
+            }
+            if (! ContactRelationship::contactAllowsMarketing($contact)) {
+                return PolicyDecision::deny(PolicyDecision::NOT_CUSTOMER);
+            }
+        }
+        [$country, $tz] = $this->locale($request);
+        $at = $request->at();
+        $closed = LegalWindow::closedReason($country, $at, $tz);
+        if ($closed !== null) {
+            return PolicyDecision::defer(LegalWindow::nextOpen($country, $at, $tz), $closed);
+        }
+
+        return $commercial ? $this->frequency($request, $reserve) : PolicyDecision::allow();
+    }
+
     private function evaluate(PolicyRequest $request, bool $reserve): PolicyDecision
     {
         if (WorkspaceClosure::isClosed($request->workspace)) {

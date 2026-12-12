@@ -31,6 +31,7 @@ use App\Domain\Intelligence\Ai\Agent\Queries\ConversationQuality;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
+use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Comments\ReplyToComment;
@@ -267,6 +268,8 @@ final class InboxQuery
             'account' => $account === null || $caps === null ? null : [
                 'name' => (string) $account->display_name, 'provider' => (string) $account->provider, 'official' => $caps->official,
                 'templates' => $caps->templates, 'buttons' => $caps->buttons, 'media' => $caps->media !== [], 'media_types' => $caps->media, 'options_as' => $caps->optionsAs(), 'replies' => $caps->replies,
+                // 0.36.0: el número tiene las llamadas de WhatsApp activadas (el botón «Llamar» del chat).
+                'calls' => CallingAccount::receives($account),
             ],
             'messages' => $this->messageRows($c, $page['messages']),
             'has_more' => $page['has_more'],
@@ -603,9 +606,10 @@ final class InboxQuery
         // comentario que abrió el chat (0.32.0, C12), con la palabra y la red.
         // «Enviar más tarde» (0.32.0, C7): `scheduled {at}` y `scheduled_failed {reason}`; el recordatorio es de una persona.
         // Pedir permiso de promociones (K12): quién preguntó y qué respondió.
-        // Llamadas de WhatsApp (0.35.0): `call {status, seconds, user, reason}`, «Llamada de 4 min · la atendió Ana».
+        // Llamadas de WhatsApp (0.35.0): `call {status, seconds, user, reason}`, «Llamada de 4 min · la atendió Ana»; desde
+        // la 0.36.0 también las que hace el negocio (`direction = out`) y el permiso para llamar (`call_permission`).
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -665,6 +669,12 @@ final class InboxQuery
                     // 0.35.0: cómo terminó la llamada y cuánto duró (sin audio ni texto de la llamada).
                     'call_status' => $e->kind === 'call' && is_string($data['status'] ?? null) ? $data['status'] : null,
                     'seconds' => $e->kind === 'call' && is_int($data['seconds'] ?? null) ? $data['seconds'] : null,
+                    'direction' => $e->kind === 'call' && ($data['direction'] ?? null) === 'out' ? 'out' : null,
+                    // 0.36.0: `call_permission {state, kind?, via?, expires_at?}` (pedido, dado, negado o quitado).
+                    'state' => $e->kind === 'call_permission' && is_string($data['state'] ?? null) ? $data['state'] : null,
+                    'permission' => $e->kind === 'call_permission' && is_string($data['kind'] ?? null) ? $data['kind'] : null,
+                    'via' => $e->kind === 'call_permission' && is_string($data['via'] ?? null) ? $data['via'] : null,
+                    'until' => $e->kind === 'call_permission' && is_string($data['expires_at'] ?? null) ? $data['expires_at'] : null,
                 ], fn ($v) => $v !== null),
             ];
         })->all());

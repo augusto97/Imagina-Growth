@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Una llamada de WhatsApp de un número oficial (0.35.0, docs/diseno/llamadas-whatsapp.md §4). Solo los datos de la
  * llamada: **sin audio ni texto** (el hub manda siempre `recording` y `transcription` en `DISABLED`) y sin la oferta
- * SDP, que vive cifrada en la caché mientras suena (`CallOffer`).
+ * SDP, que vive cifrada en la caché mientras suena (`CallOffer`). Desde la 0.36.0 también las que hace el negocio
+ * (`direction = out`, con `placed_by`, `purpose` y `country`; el costo real en `cost_minor` y `currency` si Meta lo da).
  *
  * @property string $id
  * @property string $workspace_id
@@ -24,6 +25,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $status ringing | answered | completed | missed | rejected | failed
  * @property string|null $answered_by
  * @property string|null $rejected_by
+ * @property string|null $placed_by quien llamó (solo las salientes, 0.36.0)
+ * @property string|null $purpose service | sales (solo las salientes)
+ * @property string|null $country país del número llamado (solo las salientes: el precio por minuto)
  * @property CarbonInterface $started_at
  * @property CarbonInterface|null $answered_at
  * @property CarbonInterface|null $ended_at
@@ -56,7 +60,12 @@ class Call extends Model
     public const ENDED = [self::COMPLETED, self::MISSED, self::REJECTED, self::FAILED];
 
     /** Por qué terminó (o por qué el hub la rechazó). */
-    public const REASONS = ['no_one_available', 'out_of_hours', 'timeout', 'rejected', 'customer', 'agent', 'failed', 'unknown_caller', 'disabled'];
+    public const REASONS = ['no_one_available', 'out_of_hours', 'timeout', 'rejected', 'customer', 'agent', 'failed', 'unknown_caller', 'disabled', 'unanswered'];
+
+    /** Para qué llama el negocio (0.36.0): `service` devuelve la llamada de quien acaba de llamar; `sales` es comercial. */
+    public const SERVICE = 'service';
+
+    public const SALES = 'sales';
 
     protected $guarded = [];
 
@@ -74,6 +83,11 @@ class Call extends Model
     public function isRinging(): bool
     {
         return $this->status === self::RINGING;
+    }
+
+    public function isOutbound(): bool
+    {
+        return $this->direction === 'out';
     }
 
     public function isEnded(): bool

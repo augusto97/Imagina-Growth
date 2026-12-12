@@ -18,6 +18,11 @@ use Illuminate\Support\Facades\Http;
  *   `accept` llevan la respuesta SDP del navegador (`session {sdp_type: answer, sdp}`, la misma en las dos); `reject` y
  *   `terminate` solo el ID. **`accept` lleva siempre `recording` y `transcription` en `DISABLED`** (`payload()` es la
  *   única forma de armar el cuerpo; una prueba lo amarra).
+ * - **Llamar** (0.36.0) `POST /{phone-number-id}/calls` con `{messaging_product, to, action: connect, session {sdp_type:
+ *   offer, sdp}}`: la oferta SDP es la del navegador de quien llama; Meta responde el ID (`calls[0].id`) y la respuesta
+ *   SDP llega por el webhook (`connect` con `direction = BUSINESS_INITIATED`). **También lleva `recording` y
+ *   `transcription` en `DISABLED`** (`connectPayload()`, amarrado por una prueba). Sin permiso vigente Meta responde
+ *   el error 138006.
  * - **Ajustes** `GET|POST /{phone-number-id}/settings` con `calling` (`status`, `call_icon_visibility`, `call_hours`,
  *   `callback_permission_status`) y el buzón de voz apagado (`voicemail.status = DISABLED`: el buzón graba audio). La
  *   lectura trae `restrictions.restrictions_list` (Meta bloqueó las llamadas del número).
@@ -58,6 +63,35 @@ final class MetaCalling
     }
 
     /**
+     * El cuerpo de una llamada del negocio (0.36.0): siempre con `recording` y `transcription` en `DISABLED`.
+     *
+     * @return array<string, mixed>
+     */
+    public static function connectPayload(string $to, string $sdp, ?string $tracking = null): array
+    {
+        $to = (string) preg_replace('/\D/', '', $to);
+        if ($to === '') {
+            throw new \InvalidArgumentException('Falta el número al que se llama');
+        }
+        if (trim($sdp) === '') {
+            throw new \InvalidArgumentException('Falta la oferta SDP');
+        }
+        $body = [
+            'messaging_product' => 'whatsapp',
+            'to' => $to,
+            'action' => 'connect',
+            'session' => ['sdp_type' => 'offer', 'sdp' => self::sdp($sdp)],
+            'recording' => self::DISABLED,
+            'transcription' => self::DISABLED,
+        ];
+        if ($tracking !== null && $tracking !== '') {
+            $body['biz_opaque_callback_data'] = mb_substr($tracking, 0, 512);
+        }
+
+        return $body;
+    }
+
+    /**
      * Una descripción SDP con sus líneas en CRLF y el CRLF final (RFC 4566 §5): la petición JSON pasa por `TrimStrings`,
      * que le quita el último salto, y el navegador o Meta pueden rechazarla sin él.
      */
@@ -70,6 +104,22 @@ final class MetaCalling
     public function act(ChannelAccount $account, string $callId, string $action, ?string $sdp = null): void
     {
         $this->call(fn () => $this->http($account)->post($this->url($account, 'calls'), self::payload($callId, $action, $sdp)), __('Meta no aceptó la acción de la llamada'));
+    }
+
+    /**
+     * Llama a una persona (0.36.0) y devuelve el ID de Meta de la llamada (`wacid.…`).
+     *
+     * @throws CallingFailed
+     */
+    public function connect(ChannelAccount $account, string $to, string $sdp, ?string $tracking = null): string
+    {
+        $response = $this->call(fn () => $this->http($account)->post($this->url($account, 'calls'), self::connectPayload($to, $sdp, $tracking)), __('Meta no hizo la llamada'));
+        $id = $response->json('calls.0.id');
+        if (! is_string($id) || $id === '') {
+            throw new CallingFailed(__('Meta no devolvió el ID de la llamada.'));
+        }
+
+        return $id;
     }
 
     /**

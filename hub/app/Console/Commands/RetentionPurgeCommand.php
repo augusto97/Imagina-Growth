@@ -35,6 +35,7 @@ use Throwable;
  * | `ai_conversation_scores` (la calificación de cada chat), igual que los mensajes | 730 |
  * | `send_deferral_days` (cuántos mensajes se aplazaron por día y motivo, 0.34.0; la pantalla mira dos semanas) | 180 |
  * | `calls` (las llamadas de WhatsApp, 0.35.0: fecha, duración y quién atendió; sin audio ni texto), igual que los mensajes | 730 |
+ * | `call_permission_requests` (cuándo se pidió permiso para llamar y qué respondió, 0.36.0), igual que los mensajes | 730 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
@@ -89,6 +90,8 @@ final class RetentionPurgeCommand extends Command
             // Llamadas de WhatsApp (0.35.0): 24 meses, como los mensajes (nunca las que siguen sonando o en curso).
             'calls' => $this->purge(DB::table('calls')->where('started_at', '<', $now->copy()->subDays($days('messages', 730)))
                 ->whereNotIn('status', ['ringing', 'answered'])),
+            // Permiso para llamar (0.36.0): los pedidos viejos (los topes de Meta miran 7 días); el permiso vigente queda.
+            'call_permission_requests' => $this->purge(DB::table('call_permission_requests')->where('sent_at', '<', $now->copy()->subDays($days('messages', 730)))),
         ];
         try {
             $results += $messages->handle((bool) $this->option('dry-run'));

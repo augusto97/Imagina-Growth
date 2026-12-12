@@ -56,6 +56,13 @@ final class MergeContacts
             DB::table('ad_chat_arrivals')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
             // Llamadas de WhatsApp (0.35.0): pasan al contacto que queda, como sus mensajes.
             DB::table('calls')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
+            // Permiso para llamar (0.36.0): el del perdedor pasa solo si el ganador no tiene uno con ese número; los pedidos
+            // siguen a la persona (cuentan para los topes de Meta).
+            $hasPermission = DB::table('call_permissions')->where('workspace_id', $winner->workspace_id)->where('contact_id', $winner->id)->pluck('channel_account_id')->all();
+            DB::table('call_permissions')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)
+                ->whereNotIn('channel_account_id', $hasPermission)->update(['contact_id' => $winner->id]);
+            DB::table('call_permissions')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->delete();
+            DB::table('call_permission_requests')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
             $consents = $this->mergeConsents($winner, $loser);
             // Lo que la IA recordaba del perdedor pasa al ganador (0.12.0).
             AgentMemory::merge($winner->workspace_id, $winner->id, $loser->id);

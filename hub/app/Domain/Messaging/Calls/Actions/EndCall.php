@@ -15,6 +15,9 @@ use App\Support\Tenancy\CurrentWorkspace;
  * Terminó una llamada de WhatsApp (`terminate`, 0.35.0): una que sonaba queda `missed` (colgó el cliente o Meta la
  * cortó sin respuesta), una contestada `completed` con la duración de Meta (o `failed` si se cayó). Idempotente: si ya
  * terminó aquí (alguien colgó desde la bandeja o el hub la rechazó), solo completa la duración y la hora del final.
+ *
+ * Una que hizo el negocio (0.36.0) y nadie contestó queda `missed` con `unanswered` (cuenta para la racha del permiso).
+ * Si Meta manda el costo real, va a `cost_minor` y `currency`.
  */
 final class EndCall
 {
@@ -40,8 +43,12 @@ final class EndCall
             }
             $failed = $in->status === 'FAILED';
             $ended = $in->endedAt ?? now();
+            if ($in->cost !== null) {
+                $call->forceFill(['cost_minor' => $in->cost['minor'], 'currency' => $in->cost['currency']])->save();
+            }
             if ($call->status === Call::RINGING) {
-                $this->lifecycle->finish($call, [Call::RINGING], Call::MISSED, ['end_reason' => $failed ? 'failed' : 'customer', 'ended_at' => $ended]);
+                $reason = $failed ? 'failed' : ($call->isOutbound() ? 'unanswered' : 'customer');
+                $this->lifecycle->finish($call, [Call::RINGING], Call::MISSED, ['end_reason' => $reason, 'ended_at' => $ended]);
             } elseif ($call->status === Call::ANSWERED) {
                 $duration = $in->duration ?? ($call->answered_at !== null ? max(0, (int) $call->answered_at->diffInSeconds($ended)) : null);
                 $this->lifecycle->finish($call, [Call::ANSWERED], $failed && ! $duration ? Call::FAILED : Call::COMPLETED, [

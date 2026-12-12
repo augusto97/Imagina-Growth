@@ -12,6 +12,7 @@ use App\Domain\Messaging\Calls\Actions\HangUpCall;
 use App\Domain\Messaging\Calls\Actions\RejectCall;
 use App\Domain\Messaging\Calls\Models\Call;
 use App\Domain\Messaging\Calls\Queries\CallStats;
+use App\Domain\Messaging\Calls\Support\CallCost;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Calls\Support\CallOffer;
 use App\Domain\Messaging\Calls\Support\CallRinging;
@@ -51,16 +52,19 @@ final class InboxCallController
     {
         $this->gate();
         $user = InboxAccess::userId($request);
-        $ringing = Call::query()->where('status', Call::RINGING)->where('started_at', '>=', now()->subMinutes(5))->orderBy('started_at')->limit(10)->get();
+        $ringing = Call::query()->where('status', Call::RINGING)->where('direction', 'in')->where('started_at', '>=', now()->subMinutes(5))->orderBy('started_at')->limit(10)->get();
         $mine = Call::query()->where('status', Call::ANSWERED)->where('answered_by', $user)
             ->where('answered_at', '>=', now()->subHours(self::LIVE_HOURS))->orderByDesc('answered_at')->limit(3)->get();
-        $calls = $ringing->merge($mine);
+        // 0.36.0: la que estoy haciendo y todavía timbra (al recargar la página se cuelga: el navegador perdió el audio).
+        $dialing = Call::query()->where('status', Call::RINGING)->where('direction', 'out')->where('placed_by', $user)
+            ->where('started_at', '>=', now()->subMinutes(5))->orderByDesc('started_at')->limit(1)->get();
+        $calls = $ringing->merge($mine)->merge($dialing);
         $conversations = Conversation::query()->whereIn('id', $calls->pluck('conversation_id')->filter()->unique()->values())->get()->keyBy('id');
         $out = [];
         foreach ($calls as $call) {
             $conversation = $call->conversation_id !== null ? $conversations->get($call->conversation_id) : null;
             // Solo lo que de verdad le sonó (primero suena a quien tiene el chat) y que todavía puede contestar.
-            if ($call->status === Call::RINGING && (! in_array($user, $this->ringing->rung($call), true) || ! $this->canAnswer($user, $conversation))) {
+            if ($call->status === Call::RINGING && ! $call->isOutbound() && (! in_array($user, $this->ringing->rung($call), true) || ! $this->canAnswer($user, $conversation))) {
                 continue;
             }
             $out[] = $this->present($call, $conversation, $user, false);
@@ -142,7 +146,10 @@ final class InboxCallController
         $account = ChannelAccount::query()->find($call->channel_account_id);
         $last = $contact !== null ? (LastInbound::forContacts([$contact->id])[$contact->id] ?? null) : null;
         $answeredBy = $call->answered_by !== null ? User::query()->find($call->answered_by) : null;
-        $canAnswer = $call->status === Call::RINGING && $this->canAnswer($user, $conversation);
+        $outbound = $call->isOutbound();
+        $canAnswer = ! $outbound && $call->status === Call::RINGING && $this->canAnswer($user, $conversation);
+        $placedBy = $call->placed_by !== null ? User::query()->find($call->placed_by) : null;
+        $myDial = $outbound && $call->placed_by === $user;
 
         return [
             'id' => $call->publicId(),
@@ -160,12 +167,18 @@ final class InboxCallController
             'ended_at' => $call->ended_at?->toIso8601String(),
             'duration_seconds' => $call->duration_seconds,
             'answered_by' => $answeredBy !== null ? ['id' => $answeredBy->publicId(), 'name' => (string) $answeredBy->name] : null,
-            'mine' => $call->answered_by === $user,
+            'placed_by' => $placedBy !== null ? ['id' => $placedBy->publicId(), 'name' => (string) $placedBy->name] : null,
+            'purpose' => $call->purpose,
+            'mine' => $outbound ? $myDial : $call->answered_by === $user,
             'can_answer' => $canAnswer,
             'end_reason' => $call->end_reason,
             // La oferta de Meta solo a quien la puede contestar y mientras suena (la caché la borra al contestar).
             'offer' => $withOffer && $canAnswer ? CallOffer::get($call->workspace_id, $call->id) : null,
-            'ring_timeout_seconds' => (int) config('igr-messaging.meta.calls.ring_timeout_seconds', 45),
+            // 0.36.0: la respuesta SDP de Meta a una llamada que hago yo (por si la señal en tiempo real no llegó).
+            'answer' => $withOffer && $myDial && in_array($call->status, [Call::RINGING, Call::ANSWERED], true) ? CallOffer::answer($call->workspace_id, $call->id) : null,
+            'cost' => $outbound && $call->cost_minor !== null && $call->currency !== null
+                ? ['amount' => CallCost::major((int) $call->cost_minor, (string) $call->currency), 'currency' => $call->currency] : null,
+            'ring_timeout_seconds' => (int) ($outbound ? config('igr-messaging.meta.calls.outbound_timeout_seconds', 75) : config('igr-messaging.meta.calls.ring_timeout_seconds', 45)),
         ];
     }
 

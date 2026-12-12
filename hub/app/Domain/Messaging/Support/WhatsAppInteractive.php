@@ -53,6 +53,9 @@ final class WhatsAppInteractive
 
     public const FOOTER = 60;
 
+    /** «¿Te podemos llamar?» (0.36.0): el mensaje interactivo de Meta que pide permiso para llamar por WhatsApp. */
+    public const CALL_PERMISSION = 'call_permission_request';
+
     /**
      * Botones de respuesta (1 a 3).
      *
@@ -163,6 +166,27 @@ final class WhatsAppInteractive
     }
 
     /** ¿Es un objeto `interactive` que este módulo sabe enviar? */
+    /**
+     * «¿Te podemos llamar?» (0.36.0, docs/diseno/llamadas-whatsapp.md §3.2): solo dentro de la ventana de 24 h; fuera de
+     * ella va una plantilla con el componente de permiso. La respuesta llega como `call_permission_reply`.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/user-call-permissions
+     *
+     * @return array<string, mixed>
+     */
+    public static function callPermission(string $body): array
+    {
+        $body = trim($body);
+        if ($body === '') {
+            throw new InvalidArgumentException('El mensaje no puede estar vacío.');
+        }
+
+        return [
+            'type' => self::CALL_PERMISSION,
+            'action' => ['name' => self::CALL_PERMISSION],
+            'body' => ['text' => self::cut($body, self::BUTTONS_BODY)],
+        ];
+    }
+
     public static function valid(mixed $interactive): bool
     {
         if (! is_array($interactive) || ! is_string($interactive['body']['text'] ?? null) || trim($interactive['body']['text']) === '') {
@@ -172,6 +196,7 @@ final class WhatsAppInteractive
         return match ($interactive['type'] ?? null) {
             'button' => is_array($interactive['action']['buttons'] ?? null) && $interactive['action']['buttons'] !== [],
             'list' => is_array($interactive['action']['sections'] ?? null) && $interactive['action']['sections'] !== [] && is_string($interactive['action']['button'] ?? null),
+            self::CALL_PERMISSION => ($interactive['action']['name'] ?? null) === self::CALL_PERMISSION,
             default => false,
         };
     }

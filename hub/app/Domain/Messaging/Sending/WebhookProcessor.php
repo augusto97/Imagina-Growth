@@ -12,6 +12,8 @@ use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Actions\DisconnectWhatsAppFromMeta;
 use App\Domain\Messaging\Calls\Actions\EndCall;
 use App\Domain\Messaging\Calls\Actions\ReceiveCall;
+use App\Domain\Messaging\Calls\Actions\RecordCallPermissionReply;
+use App\Domain\Messaging\Calls\Actions\TrackOutboundCall;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
@@ -55,6 +57,8 @@ final class WebhookProcessor
         private readonly DisconnectWhatsAppFromMeta $offboarding,
         private readonly ReceiveCall $receiveCall,
         private readonly EndCall $endCall,
+        private readonly TrackOutboundCall $outboundCall,
+        private readonly RecordCallPermissionReply $permissionReply,
     ) {}
 
     /** @param list<string> $providers proveedores de este webhook (para buscar la cuenta) */
@@ -103,7 +107,20 @@ final class WebhookProcessor
         foreach ($batch->calls as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
             if ($target !== null && $target->provider === 'meta_cloud' && CallingAccount::platformOn()) {
-                $item['call']->event === 'connect' ? $this->receiveCall->handle($target, $item['call']) : $this->endCall->handle($target, $item['call']);
+                $call = $item['call'];
+                match (true) {
+                    $call->event === 'terminate' => $this->endCall->handle($target, $call),
+                    // Las que hace el negocio (0.36.0): la respuesta SDP y los avances.
+                    $call->direction === 'out' => $this->outboundCall->handle($target, $call),
+                    default => $this->receiveCall->handle($target, $call),
+                };
+            }
+        }
+        // El permiso para llamar (0.36.0): la persona lo dio, lo negó o Meta lo quitó.
+        foreach ($batch->callPermissions as $item) {
+            $target = $account ?? $this->account($providers, $item['account']);
+            if ($target !== null && $target->provider === 'meta_cloud' && CallingAccount::platformOn()) {
+                $this->permissionReply->handle($target, $item['reply']);
             }
         }
         foreach ($batch->accountUpdates as $item) {

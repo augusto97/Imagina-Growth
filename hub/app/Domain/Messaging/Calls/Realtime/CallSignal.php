@@ -23,13 +23,16 @@ use Illuminate\Foundation\Events\Dispatchable;
  *
  * - `call.ringing`: le está sonando a esa persona.
  * - `call.stopped`: dejó de sonarle (la contestó otra persona, la rechazaron, colgó el cliente o se acabó el tiempo).
- * - `call.ended`: terminó la llamada que esa persona tenía contestada.
+ * - `call.ended`: terminó la llamada que esa persona tenía contestada (o hizo, 0.36.0).
+ * - `call.connect` (0.36.0): llegó la respuesta SDP de Meta a la llamada que esa persona hizo (la pide por
+ *   `GET inbox/calls/{id}`).
+ * - `call.accepted` (0.36.0): la persona llamada contestó.
  */
 final class CallSignal implements ShouldBroadcastNow, ShouldDispatchAfterCommit, ShouldRescue
 {
     use Dispatchable, InteractsWithSockets;
 
-    public const EVENTS = ['call.ringing', 'call.stopped', 'call.ended'];
+    public const EVENTS = ['call.ringing', 'call.stopped', 'call.ended', 'call.connect', 'call.accepted'];
 
     public function __construct(
         public readonly string $workspaceId,

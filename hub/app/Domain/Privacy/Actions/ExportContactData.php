@@ -95,6 +95,11 @@ final class ExportContactData
             // Llamadas de WhatsApp (0.35.0): cuándo llamó, cómo terminó y cuánto duró. No se graban: no hay audio ni texto.
             'calls' => DB::table('calls')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('started_at')
                 ->get(['direction', 'status', 'started_at', 'answered_at', 'ended_at', 'duration_seconds', 'end_reason'])->map(fn ($r) => (array) $r)->all(),
+            // Permiso para llamar (0.36.0): si lo dio, de qué tipo, hasta cuándo, y cuándo se le pidió y qué respondió.
+            'call_permissions' => DB::table('call_permissions')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
+                ->get(['status', 'kind', 'source', 'granted_at', 'expires_at', 'ended_reason', 'updated_at'])->map(fn ($r) => (array) $r)->all(),
+            'call_permission_requests' => DB::table('call_permission_requests')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('sent_at')
+                ->get(['via', 'sent_at', 'response', 'responded_at'])->map(fn ($r) => (array) $r)->all(),
             // Escucha y ve (0.16.0): lo que se entendió de sus notas de voz, fotos y PDF.
             'media_understood' => self::mediaUnderstood($ids),
             'loyalty' => [
