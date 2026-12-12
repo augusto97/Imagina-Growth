@@ -30,6 +30,8 @@ export interface PolicyInput {
     /** Y-m-d de la vigencia. */
     date: string;
     locale: string;
+    /** Recibe llamadas de WhatsApp (0.35.0): se dice qué se guarda de una llamada y que no se graba. */
+    calls?: boolean;
 }
 
 export interface PolicySection {
@@ -50,11 +52,11 @@ export function defaultPurposes(modules: readonly PlanModule[] | null | undefine
     return { whatsapp: true, email: true, sms: false, analytics: true, ads: false, ai };
 }
 
-/** Los proveedores que hay que nombrar según lo que el negocio usa (el alojamiento, siempre). */
-export function policyProcessors(p: PolicyPurposes): PolicyProcessor[] {
+/** Los proveedores que hay que nombrar según lo que el negocio usa (el alojamiento, siempre; Meta también con las llamadas de WhatsApp). */
+export function policyProcessors(p: PolicyPurposes, calls = false): PolicyProcessor[] {
     const on: Record<PolicyProcessor, boolean> = {
         hetzner: true,
-        meta: p.whatsapp || p.ads,
+        meta: p.whatsapp || p.ads || calls,
         amazon_ses: p.email,
         twilio: p.sms,
         anthropic: p.ai,
@@ -96,6 +98,8 @@ export function policySections(t: TFunction, input: PolicyInput): PolicySection[
 
     const data = [k('data.base'), k('data.orders')];
     if (p.analytics) data.push(k('data.browsing'));
+    // Llamadas de WhatsApp (0.35.0): se guarda cuándo, cuánto duró y quién atendió; nunca el audio ni el texto.
+    if (input.calls === true) data.push(k('data.calls'));
     data.push(k('data.none'));
 
     const purposes = [k('purposes.primary')];
@@ -116,7 +120,7 @@ export function policySections(t: TFunction, input: PolicyInput): PolicySection[
             key: 'processors',
             title: k('processors.title'),
             paragraphs: [k('processors.body', { platform: input.platform })],
-            items: policyProcessors(p).map((x) => t(`consent.policyGuide.processor.${x}`)),
+            items: policyProcessors(p, input.calls === true).map((x) => t(`consent.policyGuide.processor.${x}`)),
         },
         { key: 'transfer', title: k('transfer.title'), paragraphs: [k('transfer.body', { where: t(`consent.policyGuide.outside.${law}`) })] },
         { key: 'rights', title: k('rights.title'), paragraphs: [k(`rights.${law}`)] },

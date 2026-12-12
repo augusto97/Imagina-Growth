@@ -1,9 +1,14 @@
-# Llamadas de WhatsApp en la bandeja (0.35.0, en la hoja de ruta)
+# Llamadas de WhatsApp en la bandeja (0.35.0: primera parte construida)
 
 > Parte de la hoja de ruta de `docs/estrategia.md` §8. Lee antes `docs/modulos.md` M07 y M11, `docs/cumplimiento.md`
 > §4 y §5 y `hub/CLAUDE.md` §8. Métrica que mueve: ventas desde conversaciones. Validado contra la documentación
 > oficial de Meta (Cloud API Calling) el 11 de diciembre de 2026; lo marcado **[verificar]** se confirma con una app y
-> un número reales antes de construir.
+> un número reales.
+>
+> **Estado (diciembre de 2026):** la primera parte (§3.1) está construida y probada con pruebas automáticas, detrás del
+> interruptor de la plataforma «Llamadas de WhatsApp (en prueba)» (§7), apagado de fábrica. **Falta la prueba con una
+> app y un número reales de Meta** (§7, paso 1) antes de encenderlo para clientes. La segunda parte (§3.2) no está
+> construida. Lo construido, en §8.
 
 ---
 
@@ -50,13 +55,18 @@ en coexistencia y Venezuela.
 
 ### 3.1 Primera parte: el cliente llama y una persona contesta
 
-1. **Activar** (Conexiones → WhatsApp → el número oficial → «Llamadas»): solo el dueño o un administrador. La pantalla
+1. **Activar** (Conexiones → el número oficial → menú «Más acciones» → «Llamadas de WhatsApp»): solo el dueño o un
+   administrador, y solo con el interruptor de la plataforma encendido. La pantalla
    revisa los requisitos y dice cuál falta («Tu número todavía puede escribirles a 250 personas al día; las llamadas
    necesitan 2.000»). Al activar, el hub manda `calling.status = ENABLED`, el horario del negocio como `call_hours`
    (con los festivos del país) y `callback_permission_status`. Si el horario cambia, se vuelve a mandar.
-2. **Quién recibe:** las personas del equipo que atienden la bandeja y tienen el permiso «Contestar llamadas», con la
-   bandeja abierta y su estado «Disponible». Se respeta el reparto de chats: suena primero quien tiene el chat
-   asignado; si no contesta en 15 segundos, o el chat no tiene a nadie, suena a todos los disponibles.
+2. **Quién recibe:** las personas del equipo que atienden la bandeja y tienen el permiso «Contestar llamadas»
+   (`answerCalls`: dueño, administradores, marketing y agentes; quien solo ve, no), **con la bandeja abierta y su
+   estado «Disponible»** (la presencia de la bandeja, que el navegador renueva cada minuto y vence a los 2) y que
+   pueden ver ese chat. Una llamada nunca suena a quien no tiene la bandeja abierta, aunque esté conectado en otra
+   pantalla. Se respeta el reparto de chats: suena primero quien tiene el chat asignado; si no contesta en 15 segundos,
+   o el chat no tiene a nadie, suena a todos los disponibles. A los 45 segundos sin respuesta, el hub manda `reject`
+   (Meta corta entre 30 y 60).
 3. **Suena:** llega `connect` → el hub crea la llamada (`ringing`), la asocia al contacto y a su conversación (la crea
    si no existe, como un mensaje entrante) y avisa por Reverb. En la bandeja aparece la tarjeta de la llamada con el
    nombre, su último mensaje y «Contestar» o «Rechazar», con sonido y aviso del navegador.
@@ -65,7 +75,10 @@ en coexistencia y Venezuela.
    `transcription` en `DISABLED`. La primera persona que contesta se queda la llamada; a las demás deja de sonarles.
    Si nadie contesta antes del tiempo de Meta, el hub manda `reject`.
 5. **En la llamada:** silenciar, colgar, el tiempo que lleva y el chat a la vista para escribir o anotar mientras
-   habla. El agente con IA se pausa en ese chat mientras dura la llamada, como cuando una persona responde.
+   habla. El agente con IA se pausa en ese chat mientras dura la llamada, como cuando una persona responde. La barra de
+   la llamada sigue arriba mientras se cambia de chat dentro de la bandeja; **salir de la bandeja durante una llamada
+   pregunta** («Estás en una llamada») y, si sale, cuelga. Cerrar o recargar la pestaña también lo pregunta; si la
+   página se recargó igual, la barra ofrece colgar la llamada que quedó abierta.
 6. **Al colgar:** `terminate` → la llamada queda `completed` con su duración y quién la atendió. En la historia del
    chat: «Llamada de 4 min · la atendió Ana» o «Llamada perdida». Una llamada perdida deja el chat esperando a una
    persona (`WaitingChats`) y sale en «Hoy».
@@ -93,14 +106,25 @@ Tabla nueva `calls` (todo con `workspace_id`): `conversation_id`, `contact_id`, 
 `provider_call_id` (único por cuenta), `direction` (`in` | `out`), `status` (`ringing`, `answered`, `completed`,
 `missed`, `rejected`, `failed`), `answered_by` (usuario), `started_at`, `answered_at`, `ended_at`,
 `duration_seconds`, `cost_minor` y `currency` (solo las salientes, de `call_analytics`) y `end_reason`. **Sin audio ni
-texto de la llamada.** El SDP no se guarda: solo pasa por la memoria del proceso y por el canal privado de Reverb de
-quien contesta. Exportar y borrar los datos del contacto incluyen sus llamadas. El evento de la historia del chat es
-`call` (`ConversationEvent`), con la duración y quién atendió.
+texto de la llamada.** También `rejected_by` (quien tocó «Rechazar»; null si la rechazó el hub por la regla) y
+`end_reason` (`no_one_available`, `out_of_hours`, `timeout`, `rejected`, `customer`, `agent` o `failed`). Migración
+`2027_01_11_350100_create_calls_table`.
+
+**El SDP nunca va a MariaDB.** La oferta de Meta va **cifrada** (`Crypt`) a la caché por
+`igr-messaging.meta.calls.offer_ttl_seconds` (120 s como máximo, `CallOffer::MAX_TTL`: lo que Meta deja sonar) y se
+borra al contestar, rechazar o terminar. El canal privado de Reverb (`workspace.{ws}.calls.{usuario}`) solo lleva IDs:
+el navegador pide la oferta por la API (`GET inbox/calls/{id}`), que vuelve a revisar el permiso y si ve ese chat. La
+respuesta SDP del navegador solo pasa por la memoria del proceso hacia Meta.
+
+Exportar y borrar los datos del contacto incluyen sus llamadas; al unir contactos pasan al que queda y se purgan a los
+24 meses, como los mensajes (nunca las que suenan o están en curso). El evento de la historia del chat es `call`
+(`ConversationEvent`, `{status, seconds, user, reason}`), con la duración y quién atendió.
 
 ## 5. Medición
 
-- **Estudio y Resultados:** llamadas recibidas, contestadas, perdidas, tiempo hasta contestar y duración promedio,
-  por persona y por día. La tasa de llamadas perdidas sale en las recomendaciones si sube.
+- **Métricas de la bandeja y Resultados:** llamadas recibidas, contestadas, perdidas, tiempo hasta contestar y
+  duración promedio, por persona y por día (`CallStats`). La tasa de llamadas perdidas sale en las recomendaciones si
+  sube (detector `calls_missed`, `inteligencia.md` §5.1 #29).
 - **Ventas:** una llamada es parte de la conversación. Un pedido que llega después de una llamada cuenta en «ventas
   desde conversaciones» con la misma regla del chat (`MoneyGenerated::fromConversations`), sin una cifra aparte.
 
@@ -116,11 +140,44 @@ quien contesta. Exportar y borrar los datos del contacto incluyen sus llamadas. 
 
 ## 7. Plan
 
-1. **Prueba con una app real** (antes de escribir la versión): activar llamadas en un número oficial con límite de
-   2.000, contestar desde Chrome y Safari solo con WebRTC del navegador, medir el tiempo de conexión, probar detrás de
-   una red corporativa (¿hace falta TURN?), dos llamadas a la vez, coexistencia y un número de Venezuela.
+1. **Prueba con una app real** (pendiente, antes de encender el interruptor para clientes): activar llamadas en un
+   número oficial con límite de 2.000, contestar desde Chrome y Safari solo con WebRTC del navegador, medir el tiempo
+   de conexión, probar detrás de una red corporativa (¿hace falta TURN?), dos llamadas a la vez, coexistencia y un
+   número de Venezuela.
 2. **0.35.0 — Primera parte:** activar con requisitos en palabras, horario desde el horario único, sonar y contestar en
    la bandeja, llamada perdida, historia del chat, cifras y pruebas (webhook con firma, aislamiento por espacio de
-   trabajo, quien no tiene el permiso no recibe la señal, `recording` siempre `DISABLED`).
+   trabajo, quien no tiene el permiso no recibe la señal, `recording` siempre `DISABLED`). **Construida** detrás del
+   interruptor de la plataforma **«Llamadas de WhatsApp (en prueba)»** (Plataforma → Ajustes → Meta;
+   `meta.whatsapp_calls`, respaldo `IGR_WHATSAPP_CALLS`, apagado de fábrica). Apagado, no se ofrece nada de llamadas:
+   las rutas responden 404, el número no muestra «Llamadas de WhatsApp», la bandeja no monta la tarjeta y las cifras
+   no salen. Con el interruptor encendido, cada negocio todavía tiene que activar las llamadas en su número.
 3. **Después — Segunda parte:** devolver la llamada con permiso, «¿Te podemos llamar?», costo antes de llamar y
    `SendPolicy`, y el botón «Llamar por WhatsApp» en el botón flotante, el chat de la web y las plantillas.
+
+## 8. Lo construido (0.35.0, primera parte)
+
+- **Hub** (`app/Domain/Messaging/Calls`): `MetaCalling` (acciones y ajustes de Meta; `payload()` es la única forma de
+  armar el cuerpo y `accept` lleva siempre `recording` y `transcription` en `DISABLED`, con el buzón de voz apagado),
+  `CallingRequirements` (límite de 2.000, horario, bloqueos de Meta, SIP y el campo `calls` del webhook, en palabras),
+  `CallHours` (el horario único con los festivos como días cerrados, hasta 20), `SyncCallingSettings`
+  (`WorkspaceHoursChanged` → `ResyncCallHours`, e `igr:calls:sync-hours` los lunes a las 03:23 para que avancen los
+  festivos), `ReceiveCall` (idempotente; rechazo al instante fuera de horario o sin nadie disponible, con la ausencia
+  o la bienvenida automática de la 0.32.0), `CallRinging` (a quién le suena), `RingEveryone` y `RejectUnansweredCall`,
+  `AnswerCall` (la primera persona gana con un `UPDATE` condicional; pausa la IA en ese chat), `RejectCall`,
+  `HangUpCall`, `EndCall` y `CallLifecycle` (un solo final: evento `call`, deja de sonar, perdida → el chat espera).
+  HTTP: `CallingController` (`GET|PUT channels/{id}/calling`, `ws.manageWorkspace`, auditoría
+  `channel.calling_saved`) e `InboxCallController` (`GET inbox/calls`, `GET inbox/calls/{id}`, `GET inbox/calls/stats`,
+  `POST inbox/calls/{id}/answer|reject|hangup`, `ws.answerCalls`). Webhook `calls` en `MetaCloudDriver` (con la firma de
+  siempre). Cifras en `CallStats` (`GET inbox/metrics` → `calls` y `GET analytics/summary` → `conversations.calls`).
+- **SPA:** `features/inbox/calls/` (`CallsHost` en la bandeja, perezoso, con la tarjeta que suena, la barra de la
+  llamada, el tono, el aviso del navegador y la pregunta al salir; `webrtc.ts` sin STUN ni TURN, porque Meta es ICE
+  lite; `calls.ts` y `stats.ts` con la lógica pura; `CallsMetrics` en Métricas), la línea de la historia del chat
+  (`eventLine`), la línea de llamadas en Resultados y `features/channels/dialogs/CallingDialog.tsx` en Conexiones.
+- **Pruebas:** `tests/Feature/Messaging/WhatsAppCallsTest.php` (webhook firmado, idempotencia, carrera al contestar,
+  `recording` y `transcription` siempre `DISABLED`, quien no tiene el permiso no recibe la señal, fuera de horario,
+  perdida, cifras), `tests/Tenancy/WhatsAppCallsTenancyTest.php`, `features/inbox/calls/*.test.ts(x)` y
+  `features/channels/calling.test.tsx`.
+
+**Pendiente:** la prueba con una app y un número reales (§7, paso 1) y lo marcado **[verificar]**: si el navegador
+alcanza como extremo WebRTC detrás de redes estrictas o hace falta TURN propio, llamadas simultáneas, tope de duración,
+coexistencia y Venezuela. Después, la segunda parte (§3.2).

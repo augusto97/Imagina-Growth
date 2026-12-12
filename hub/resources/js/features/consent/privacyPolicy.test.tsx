@@ -76,6 +76,15 @@ describe('el texto de la política', () => {
         expect(all(minimal)).not.toContain('las páginas que ves');
     });
 
+    it('con llamadas de WhatsApp dice qué se guarda, que no se graban y nombra a Meta (0.35.0)', () => {
+        const none = { whatsapp: false, email: false, sms: false, analytics: false, ads: false, ai: false };
+        const withCalls = all(policySections(t, input({ purposes: none, calls: true })));
+        expect(withCalls).toContain('No grabamos ni transcribimos las llamadas.');
+        expect(withCalls).toContain(t('consent.policyGuide.processor.meta'));
+        expect(all(policySections(t, input()))).not.toContain('No grabamos');
+        expect(policyProcessors(none, true)).toEqual(['hetzner', 'meta']);
+    });
+
     it('los proveedores según el uso: Meta con WhatsApp o anuncios; Google y TikTok solo con anuncios', () => {
         const none = { whatsapp: false, email: false, sms: false, analytics: false, ads: false, ai: false };
         expect(policyProcessors(none)).toEqual(['hetzner']);

@@ -271,6 +271,7 @@
                     "base": "Los datos que nos das: tu nombre, tu correo y tu número de WhatsApp o celular.",
                     "orders": "Tus compras, pedidos y citas, y las conversaciones que tienes con nosotros.",
                     "browsing": "Lo que haces en nuestro sitio: las páginas que ves, lo que buscas y lo que agregas al carrito. No guardamos tu dirección IP completa.",
+                    "calls": "Si nos llamas por WhatsApp, guardamos la fecha y la duración de la llamada y quién de nuestro equipo te atendió. No grabamos ni transcribimos las llamadas.",
                     "none": "No pedimos datos sensibles ni números de documento."
                 },
                 "purposes": {

@@ -55,9 +55,10 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
                       purposes,
                       date,
                       locale: workspace.locale,
+                      calls: workspace.calls?.enabled === true,
                   })
                 : [],
-        [ready, t, business, workspace.branding?.name, workspace.country, workspace.locale, contact, purposes, date],
+        [ready, t, business, workspace.branding?.name, workspace.country, workspace.locale, contact, purposes, date, workspace.calls?.enabled],
     );
     const text = ready ? policyText(title, sections) : '';
 

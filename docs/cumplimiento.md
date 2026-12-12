@@ -179,9 +179,9 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 - **Instagram:** fuera de la ventana no sale nada hasta que el cliente vuelva a escribir (la bandeja muestra «Ventana cerrada»).
 - Estos mensajes no tienen costo de Meta. Las palabras de baja («baja», «STOP») se procesan igual que en WhatsApp.
 
-### 5.1.2 Llamadas de WhatsApp (0.35.0, en la hoja de ruta)
+### 5.1.2 Llamadas de WhatsApp (0.35.0: contestar construido; devolver la llamada, pendiente)
 - Solo por la Cloud API oficial (`docs/diseno/llamadas-whatsapp.md`). Las llamadas que hace el cliente son gratis; las que hace el negocio las cobra Meta por minuto en la cuenta del negocio, como los mensajes.
-- **Sin grabación ni transcripción:** el hub manda `recording` y `transcription` en `DISABLED` y solo guarda los datos de la llamada (fecha, duración, dirección y quién atendió). La política de privacidad lo dice.
+- **Sin grabación ni transcripción:** el hub manda `recording` y `transcription` en `DISABLED` (y el buzón de voz apagado) y solo guarda los datos de la llamada (fecha, duración, dirección y quién atendió). La oferta SDP de Meta nunca va a la base de datos: va cifrada a la caché hasta 2 minutos. La política de privacidad guiada lo dice cuando el negocio recibe llamadas.
 - **Ninguna IA contesta, habla ni escucha** una llamada.
 - Devolver una llamada necesita el permiso del cliente que da Meta (temporal de 7 días o permanente). Si la llamada es para vender, es comercial: va por la ventana legal y la frecuencia de `SendPolicy` (§4), nunca domingos ni festivos en Colombia.
 
