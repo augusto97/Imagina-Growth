@@ -15,6 +15,21 @@
             "retry": "Intentar de nuevo",
             "waiting": "Esperando a tu tienda… Esta pantalla avanza sola cuando se conecte.",
             "waitingWeb": "Esperando a tu web… Esta pantalla avanza sola cuando se conecte."
+        },
+        "product": {
+            "title": "Conectar {{name}} con tu negocio",
+            "titleUnknown": "Conectar un producto de Imagina",
+            "description": "{{name}} pide acceso a tu negocio en Imagina Growth. Al aprobar, vuelves a {{host}} con todo conectado, sin copiar claves.",
+            "invalid": "El enlace para conectar no es válido o venció. Vuelve a empezar desde el producto.",
+            "chooseWorkspace": "¿Qué negocio conectas?",
+            "chooseHelp": "Elígelo con cuidado: {{name}} va a ver y cambiar los datos de ese negocio.",
+            "noApi": "Su plan no incluye la API",
+            "noWorkspace": "No administras ningún negocio donde se puedan conectar productos. Pídele al dueño que lo conecte o que te dé el rol de administrador.",
+            "allows": "Lo que podrá hacer {{name}}",
+            "webhook": "Recibir avisos al instante de lo que pasa en tu negocio (webhooks).",
+            "revoke": "Puedes desconectarlo cuando quieras en API e integraciones.",
+            "cancel": "Cancelar",
+            "submit": "Aprobar y volver"
         }
     }
 }

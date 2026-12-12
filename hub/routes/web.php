@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Connections\Http\OAuthCallbackController;
+use App\Domain\Messaging\Http\ImaginaWhatsCallbackController;
 use Illuminate\Support\Facades\Route;
 
 // Enlace del correo «olvidé mi contraseña»: Fortify no registra vistas, así que la
@@ -10,6 +11,10 @@ Route::get('/restablecer/{token}', fn () => view('app'))->name('password.reset')
 // Vuelta del consentimiento de Meta, Google y TikTok (Conexiones con un clic): con la sesión, para amarrar el state
 // a la persona que empezó. Es la URL de retorno que se registra en cada app ({APP_URL}/oauth/{proveedor}/callback).
 Route::get('/oauth/{provider}/callback', OAuthCallbackController::class)->whereIn('provider', ['meta', 'google', 'tiktok'])->middleware('throttle:30,1');
+
+// Vuelta de la autorización de Imagina Whats (0.34.0, A14): conectar sin copiar la clave. Se registra en Imagina Whats
+// como {APP_URL}/oauth/imagina-whats/callback.
+Route::get('/oauth/imagina-whats/callback', ImaginaWhatsCallbackController::class)->middleware('throttle:30,1');
 
 // SPA: cualquier ruta que no sea de la API, la autenticación, la ingesta, Horizon
 // o los endpoints públicos de routes/public (c/ enlaces, u/ bajas, r/ reseñas, m/ archivos de la bandeja, creadores,

@@ -15,6 +15,9 @@ Route::get('integrations/tokens', [IntegrationsController::class, 'tokens']);
 Route::post('integrations/tokens', [IntegrationsController::class, 'createToken'])->middleware('throttle:20,1');
 Route::delete('integrations/tokens/{client}', [IntegrationsController::class, 'revokeToken'])->where('client', 'apc_[0-9A-Z]{26}');
 Route::post('integrations/ecosystem/{preset}', [IntegrationsController::class, 'connectPreset'])->where('preset', '[a-z]+')->middleware('throttle:20,1');
+// 0.34.0 (A14): la persona aprueba la conexión que pidió el producto (docs/api-publica.md §8.1) y lo desconecta.
+Route::post('integrations/ecosystem/{preset}/authorize', [IntegrationsController::class, 'authorizePreset'])->where('preset', '[a-z]+')->middleware('throttle:20,1');
+Route::delete('integrations/ecosystem/{preset}', [IntegrationsController::class, 'disconnectPreset'])->where('preset', '[a-z]+')->middleware('throttle:20,1');
 
 Route::get('integrations/mcp-drafts', [McpDraftController::class, 'index']);
 Route::post('integrations/mcp-drafts/{draft}/approve', [McpDraftController::class, 'approve'])->where('draft', 'aid_[0-9A-Z]{26}');

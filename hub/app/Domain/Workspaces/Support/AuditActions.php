@@ -57,6 +57,7 @@ final class AuditActions
         'surveys' => 'capture',
         'site' => 'connections', 'channel' => 'connections', 'connection' => 'connections',
         'measurement' => 'connections', 'api_token' => 'connections', 'webhook' => 'connections',
+        'integration' => 'connections', 'mcp' => 'connections',
         'agency' => 'agency',
         'platform' => 'platform',
     ];

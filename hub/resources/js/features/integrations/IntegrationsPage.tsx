@@ -12,13 +12,11 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber } from '@/lib/format';
 import { useIntegrations } from './api';
 import { EcosystemTab } from './EcosystemTab';
+import { DEFAULT_INTEGRATION_TAB, INTEGRATION_TABS, integrationTab } from './ecosystem';
 import { McpTab } from './McpTab';
 import { CopyLine } from './SecretReveal';
 import { CreateTokenDialog, TokensTab } from './TokensTab';
 import { WebhooksTab } from './WebhooksTab';
-
-const TABS = ['tokens', 'webhooks', 'mcp', 'ecosystem'] as const;
-type Tab = (typeof TABS)[number];
 
 /** «API e integraciones» (M19): API pública, webhooks, servidor MCP y ecosistema Imagina. */
 export function IntegrationsPage() {
@@ -28,7 +26,8 @@ export function IntegrationsPage() {
     const [params, setParams] = useSearchParams();
     const draft = params.get('borrador');
     const requested = params.get('tab');
-    const tab: Tab = draft ? 'mcp' : TABS.includes(requested as Tab) ? (requested as Tab) : 'tokens';
+    // Ecosistema primero (0.34.0, A14): los productos de Imagina se conectan sin copiar claves.
+    const tab = integrationTab(requested, draft);
     const [creating, setCreating] = useState<'token' | 'mcp' | null>(null);
 
     return (
@@ -97,12 +96,12 @@ export function IntegrationsPage() {
                         value={tab}
                         onValueChange={(v) => {
                             const next = new URLSearchParams();
-                            if (v !== 'tokens') next.set('tab', v);
+                            if (v !== DEFAULT_INTEGRATION_TAB) next.set('tab', v);
                             setParams(next, { replace: true });
                         }}
                     >
                         <TabsList>
-                            {TABS.map((k) => (
+                            {INTEGRATION_TABS.map((k) => (
                                 <TabsTrigger key={k} value={k}>
                                     {t(`integrations.tabs.${k}`)}
                                 </TabsTrigger>

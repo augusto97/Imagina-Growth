@@ -1,5 +1,5 @@
-import { ExternalLink, ShieldAlert } from 'lucide-react';
-import { type SyntheticEvent, useState } from 'react';
+import { ExternalLink, LogIn, ShieldAlert } from 'lucide-react';
+import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
-import { type ChannelsResponse, type ImaginaWhatsCheck, useCheckImaginaWhats, useConnectImaginaWhats } from '../api';
+import { type ChannelsResponse, type ImaginaWhatsCheck, type ImaginaWhatsCredential, useAuthorizeImaginaWhats, useCheckImaginaWhats, useConnectImaginaWhats } from '../api';
 import { fieldError } from '../shared';
 
 type IwNumber = ImaginaWhatsCheck['numbers'][number];
@@ -34,15 +34,32 @@ export function numberStatusKey(status: string): string {
 /** Un número se puede usar si Imagina Whats lo tiene conectado y habilitado. */
 export const usableNumber = (n: IwNumber): boolean => n.status === 'connected' && n.enabled;
 
+/** Con qué se revisa y se conecta: la clave pegada o la autorización hecha en Imagina Whats. */
+export const iwCredential = (apiKey: string, authorized: boolean): ImaginaWhatsCredential =>
+    authorized && apiKey.trim() === '' ? { authorized: true } : { api_key: apiKey.trim() };
+
 /**
- * Imagina Whats (WhatsApp Web por API, cumplimiento.md §5.2): el dueño pega su clave de API, elige el número
- * vinculado allá y acepta el riesgo. El hub registra solo el webhook firmado de entrantes, estados y bajas.
+ * Imagina Whats (WhatsApp Web por API, cumplimiento.md §5.2): el dueño conecta con la autorización de Imagina Whats
+ * (0.34.0, A14: sin copiar claves, si la instalación tiene el `client_id`) o pega su clave de API, elige el número
+ * vinculado allá y acepta el riesgo. Con `authorized` (la vuelta de la autorización) revisa la cuenta en cuanto abre.
+ * El hub registra solo el webhook firmado de entrantes, estados y bajas.
  */
-export function ImaginaWhatsDialog({ open, onClose, meta }: { open: boolean; onClose: () => void; meta: ChannelsResponse['meta'] | undefined }) {
+export function ImaginaWhatsDialog({
+    open,
+    onClose,
+    meta,
+    authorized = false,
+}: {
+    open: boolean;
+    onClose: () => void;
+    meta: ChannelsResponse['meta'] | undefined;
+    authorized?: boolean;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const check = useCheckImaginaWhats(workspace.id);
     const connect = useConnectImaginaWhats(workspace.id);
+    const authorize = useAuthorizeImaginaWhats(workspace.id);
     const info = meta?.imagina_whats;
     const caps = info?.caps ?? meta?.zender_caps ?? { hourly: 30, daily: 200 };
     const [apiKey, setApiKey] = useState('');
@@ -51,6 +68,8 @@ export function ImaginaWhatsDialog({ open, onClose, meta }: { open: boolean; onC
     const [name, setName] = useState('');
     const [accept, setAccept] = useState(false);
     const [problem, setProblem] = useState<string | null | undefined>(undefined);
+    const [viaAuth, setViaAuth] = useState(false);
+    const autoChecked = useRef(false);
 
     const close = () => {
         setApiKey('');
@@ -59,31 +78,48 @@ export function ImaginaWhatsDialog({ open, onClose, meta }: { open: boolean; onC
         setName('');
         setAccept(false);
         setProblem(undefined);
+        setViaAuth(false);
+        autoChecked.current = false;
         check.reset();
         connect.reset();
         onClose();
     };
 
+    const runCheck = (credential: ImaginaWhatsCredential) =>
+        check.mutate(credential, {
+            onSuccess: (r) => {
+                setViaAuth('authorized' in credential);
+                setFound(r.data);
+                const first = r.data.numbers.find(usableNumber) ?? null;
+                setNumber(first?.id ?? null);
+                setName(first?.name ?? '');
+            },
+        });
+
+    // La vuelta de la autorización: revisa la cuenta una sola vez, sin pedir la clave.
+    useEffect(() => {
+        if (!open || !authorized || autoChecked.current) return;
+        autoChecked.current = true;
+        runCheck({ authorized: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, authorized]);
+
     const verify = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
-        check.mutate(
-            { api_key: apiKey.trim() },
-            {
-                onSuccess: (r) => {
-                    setFound(r.data);
-                    const first = r.data.numbers.find(usableNumber) ?? null;
-                    setNumber(first?.id ?? null);
-                    setName(first?.name ?? '');
-                },
-            },
-        );
+        runCheck({ api_key: apiKey.trim() });
     };
+
+    const startAuthorize = () =>
+        authorize.mutate(undefined, {
+            onSuccess: (r) => window.location.assign(r.url),
+            onError: () => toast.error(t('channels.imaginaWhats.authorizeError')),
+        });
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (number === null) return;
         connect.mutate(
-            { api_key: apiKey.trim(), wa_account_id: number, display_name: name.trim() || undefined, accept_risk: accept },
+            { ...iwCredential(apiKey, viaAuth), wa_account_id: number, display_name: name.trim() || undefined, accept_risk: accept },
             {
                 onSuccess: (r) => {
                     toast.success(t('channels.toast.connected'));
@@ -119,8 +155,27 @@ export function ImaginaWhatsDialog({ open, onClose, meta }: { open: boolean; onC
                             {t('channels.imaginaWhats.done')}
                         </Callout>
                     )
+                ) : !ready && check.isPending && 'authorized' in check.variables ? (
+                    <p className="igr:text-support igr:text-muted-foreground" role="status">
+                        {t('channels.imaginaWhats.authorizedChecking')}
+                    </p>
                 ) : !ready ? (
                     <form id="igr-iw-check" onSubmit={verify} className="igr:space-y-3">
+                        {fieldError(check.error, 'authorized') ? (
+                            <Callout tone="warning" title={t('channels.imaginaWhats.authorizedExpiredTitle')}>
+                                {t('channels.imaginaWhats.authorizedExpired')}
+                            </Callout>
+                        ) : null}
+                        {info?.oauth ? (
+                            <div className="igr:space-y-2 igr:rounded-lg igr:border igr:p-3">
+                                <Button type="button" onClick={startAuthorize} loading={authorize.isPending}>
+                                    <LogIn aria-hidden />
+                                    {t('channels.imaginaWhats.authorize')}
+                                </Button>
+                                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.authorizeHelp')}</p>
+                            </div>
+                        ) : null}
+                        {info?.oauth ? <p className="igr:text-support igr:font-medium">{t('channels.imaginaWhats.orKey')}</p> : null}
                         <ol className="igr:list-decimal igr:space-y-1 igr:pl-5 igr:text-support igr:text-muted-foreground">
                             <li>{t('channels.imaginaWhats.step1')}</li>
                             <li>
@@ -183,7 +238,7 @@ export function ImaginaWhatsDialog({ open, onClose, meta }: { open: boolean; onC
                                 ))}
                             </fieldset>
                         )}
-                        <FieldError message={fieldError(connect.error, 'wa_account_id') ?? fieldError(connect.error, 'api_key')} />
+                        <FieldError message={fieldError(connect.error, 'wa_account_id') ?? fieldError(connect.error, 'api_key') ?? fieldError(connect.error, 'authorized')} />
                         <div className="igr:space-y-1">
                             <Label htmlFor="iw-name">{t('channels.wa.displayName')}</Label>
                             <Input id="iw-name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />

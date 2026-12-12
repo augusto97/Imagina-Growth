@@ -33,6 +33,10 @@
             "tiktok": {
                 "name": "TikTok",
                 "description": "Envía tus ventas a TikTok para que tus anuncios rindan más, sincroniza audiencias y trae el gasto de tus campañas."
+            },
+            "imagina_whats": {
+                "name": "Imagina Whats",
+                "description": "Tu número de WhatsApp vinculado en Imagina Whats (no oficial), para responder y enviar avisos."
             }
         },
         "uses": {
@@ -485,6 +489,14 @@
                     "connect": "Conectar",
                     "fix": "Revisar"
                 }
+            },
+            "ecosystem": {
+                "title": "Productos de Imagina",
+                "none": "Conecta Imagina CRM, Base, Reports y los demás sin copiar claves: se aprueba con un clic desde cada producto.",
+                "connected_one": "{{names}} está conectado.",
+                "connected_other": "{{count}} conectados: {{names}}.",
+                "connect": "Ver productos",
+                "manage": "Administrar"
             }
         }
     }

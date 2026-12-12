@@ -4,7 +4,7 @@ import type { ChannelAccount } from '@/features/channels/api';
 import type { Destination } from '@/features/measurement/api';
 import texts from '@/locales/es-CO/connections.json';
 import type { Connection, ProviderInfo } from './api';
-import { adsStatus, calendarStatus, CARD_KEYS, cardFromParam, channelStatus, channelsTabTarget, emailStatus, essentialsFor, GROUPS, nextStep, sendsCtaClicks, summarize, toggleCtaClicks, webStatus } from './hub';
+import { adsStatus, authorizedImaginaWhats, calendarStatus, CARD_KEYS, cardFromParam, channelStatus, channelsTabTarget, emailStatus, essentialsFor, GROUPS, nextStep, sendsCtaClicks, summarize, toggleCtaClicks, webStatus } from './hub';
 
 const site = (over: Partial<Site> = {}): Site => ({
     id: 'sit_1',
@@ -95,11 +95,19 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
         expect(cardFromParam('correo')).toBe('email');
         expect(cardFromParam('whatsapp')).toBe('whatsapp');
         expect(cardFromParam('meta_whatsapp')).toBe('whatsapp');
+        expect(cardFromParam('imagina_whats')).toBe('whatsapp');
         expect(cardFromParam('nada')).toBeNull();
         expect(channelsTabTarget('email')).toEqual({ to: 'card', card: 'email' });
         expect(channelsTabTarget('sms')).toEqual({ to: 'card', card: 'sms' });
         expect(channelsTabTarget('suppressions')).toEqual({ to: 'suppressions' });
         expect(channelsTabTarget(null)).toEqual({ to: 'hub' });
+    });
+
+    it('al volver autorizado de Imagina Whats abre el diálogo en lugar del aviso (0.34.0, A14)', () => {
+        expect(authorizedImaginaWhats('imagina_whats', 'ok')).toBe(true);
+        expect(authorizedImaginaWhats('imagina_whats', 'error')).toBe(false);
+        expect(authorizedImaginaWhats('meta_whatsapp', 'ok')).toBe(false);
+        expect(authorizedImaginaWhats(null, null)).toBe(false);
     });
 
     it('el resumen cuenta lo que funciona y lo que pide atención', () => {

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Api\Http\Spa\EcosystemConsentController;
 use App\Http\Controllers\Connector\ExchangeController;
 use App\Http\Controllers\Spa\AuditLogController;
 use App\Http\Controllers\Spa\ContactController;
@@ -34,6 +35,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::delete('me/sessions/{session}', [SessionController::class, 'destroy'])->middleware('throttle:30,1');
     Route::post('me/sessions/close-others', [SessionController::class, 'closeOthers'])->middleware('throttle:10,1');
     Route::post('workspaces', [WorkspaceController::class, 'store']);
+    // 0.34.0 (A14): la pantalla «Conectar un producto de Imagina» (docs/api-publica.md §8.1).
+    Route::get('ecosystem/authorize', EcosystemConsentController::class)->middleware('throttle:60,1');
     Route::post('invitations/{token}/accept', [InvitationController::class, 'accept']);
 
     Route::prefix('w/{workspace}')->middleware(ResolveWorkspace::class)->group(function (): void {

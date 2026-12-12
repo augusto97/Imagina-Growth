@@ -1,7 +1,7 @@
 import { ArrowRight, Check, Copy, Download, ExternalLink, FileText, Globe, LogIn, Plug, Plus, QrCode, ShieldAlert, ShoppingCart } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import type { Site } from '@/api/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -31,7 +31,7 @@ import { formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import type { Connection, ProviderInfo, RedirectProvider } from './api';
 import { useStartConnection } from './api';
-import { type CardKey, sendsCtaClicks, toggleCtaClicks } from './hub';
+import { type CardKey, IW_AUTHORIZED, sendsCtaClicks, toggleCtaClicks } from './hub';
 import { ProviderConnection, ProviderUnavailable, WhatsAppConnections } from './ProviderParts';
 import { WhatsAppOneClick } from './WhatsAppOneClick';
 
@@ -273,9 +273,24 @@ export function WhatsAppSheet({ accounts, meta, signup }: { accounts: ChannelAcc
     const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
     const canMarketing = useCan('manageMarketing');
-    const [dialog, setDialog] = useState<'manual' | 'zender' | 'imagina_whats' | null>(null);
+    // `?iw=autorizado`: la vuelta de la autorización de Imagina Whats (ConnectionsPage) abre el paso de elegir el número.
+    const [params, setParams] = useSearchParams();
+    const iwAuthorized = params.get('iw') === IW_AUTHORIZED;
+    const [dialog, setDialog] = useState<'manual' | 'zender' | 'imagina_whats' | null>(iwAuthorized ? 'imagina_whats' : null);
     const [testFor, setTestFor] = useState<ChannelAccount | null>(null);
     const mine = accounts.filter((a) => a.channel === 'whatsapp');
+    const closeImaginaWhats = () => {
+        setDialog(null);
+        if (iwAuthorized) {
+            setParams(
+                (p) => {
+                    p.delete('iw');
+                    return p;
+                },
+                { replace: true },
+            );
+        }
+    };
     const isOwner = workspace.role === 'owner';
     const configured = signup?.configured ?? meta?.embedded_signup.configured ?? false;
     return (
@@ -337,7 +352,7 @@ export function WhatsAppSheet({ accounts, meta, signup }: { accounts: ChannelAcc
             </SheetSection>
             <WhatsAppDialog open={dialog === 'manual'} meta={meta} onClose={() => setDialog(null)} onZender={() => setDialog('zender')} />
             <ZenderDialog open={dialog === 'zender'} caps={meta?.zender_caps ?? { hourly: 30, daily: 200 }} onClose={() => setDialog(null)} />
-            <ImaginaWhatsDialog open={dialog === 'imagina_whats'} meta={meta} onClose={() => setDialog(null)} />
+            <ImaginaWhatsDialog open={dialog === 'imagina_whats'} meta={meta} authorized={iwAuthorized} onClose={closeImaginaWhats} />
             <TestSendDialog account={testFor} onClose={() => setTestFor(null)} />
         </>
     );

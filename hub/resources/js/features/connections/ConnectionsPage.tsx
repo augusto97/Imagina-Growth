@@ -18,9 +18,26 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { ConnectionGuide } from '@/features/guides/ConnectionGuide';
 import { ConnectionAlertsNotice } from './AlertsNotice';
+import { EcosystemBand } from './EcosystemBand';
 import { type Connection, type RedirectProvider, useAdDestinations, useConnections } from './api';
 import { ProviderMark } from './bits';
-import { adsStatus, calendarStatus, type CardKey, type CardStatus, cardFromParam, channelStatus, destinationFor, emailStatus, essentialsFor, GROUPS, nextStep, summarize, webStatus } from './hub';
+import {
+    adsStatus,
+    authorizedImaginaWhats,
+    calendarStatus,
+    type CardKey,
+    type CardStatus,
+    cardFromParam,
+    channelStatus,
+    destinationFor,
+    emailStatus,
+    essentialsFor,
+    GROUPS,
+    IW_AUTHORIZED,
+    nextStep,
+    summarize,
+    webStatus,
+} from './hub';
 import { AssetsDialog } from './Pickers';
 import { AdsSheet, CalendarSheet, CaptureSheet, EmailSheet, SmsSheet, SocialSheet, WebSheet, WhatsAppSheet } from './Sheets';
 
@@ -47,6 +64,7 @@ export function ConnectionsPage() {
     const { workspace } = useWorkspace();
     const canSeeSites = useCan('viewSites');
     const canSeeDestinations = useCan('viewDashboards');
+    const canManageApi = useCan('manageApi');
     const sites = useSites(workspace.id, canSeeSites);
     const channels = useChannels(workspace.id);
     const list = useConnections(workspace.id);
@@ -76,11 +94,13 @@ export function ConnectionsPage() {
         if (status === null || provider === null) return;
         const name = t(`connections.provider.${provider}.name`, { defaultValue: provider });
         const id = params.get('id');
-        if (status === 'ok') {
+        // Imagina Whats autorizado todavía no está conectado: falta elegir el número en su tarjeta (`?iw=autorizado`).
+        const iwAuthorized = authorizedImaginaWhats(provider, status);
+        if (status === 'ok' && !iwAuthorized) {
             toast.success(t('connections.toast.connected', { provider: name }));
         } else if (status === 'cancelado') {
             toast.info(t('connections.toast.cancelled', { provider: name }));
-        } else {
+        } else if (status !== 'ok') {
             const reason = params.get('motivo') ?? 'provider';
             toast.error(t('connections.toast.error', { provider: name }), t(`connections.reason.${reason}`, { defaultValue: t('connections.reason.provider') }));
         }
@@ -88,6 +108,7 @@ export function ConnectionsPage() {
             (p) => {
                 ['conexion', 'estado', 'motivo', 'id'].forEach((k) => p.delete(k));
                 if (status === 'ok' && id !== null) p.set('elegir', id);
+                if (iwAuthorized) p.set('iw', IW_AUTHORIZED);
                 if (!p.has('tarjeta') && cardFromParam(provider) !== null) p.set('tarjeta', cardFromParam(provider) ?? '');
                 return p;
             },
@@ -182,6 +203,7 @@ export function ConnectionsPage() {
                     </div>
                 ) : null}
             </Card>
+            {canManageApi ? <EcosystemBand className="igr:-mt-4 igr:mb-8" /> : null}
             <div className="igr:space-y-10">
                 {groups.map((group) => (
                     <section key={group.key} aria-labelledby={`grupo-${group.key}`}>

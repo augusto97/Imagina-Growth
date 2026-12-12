@@ -168,7 +168,7 @@
             "newToken": "Nuevo token",
             "events": "Eventos",
             "connectTitle": "Conectar {{name}}",
-            "connectHint": "Creamos un token con los alcances que necesita. Pégalo en la configuración del producto.",
+            "connectHint": "Creamos un token con los alcances que necesita. Pégalo en la configuración del producto. Si el producto tiene «Conectar con Imagina Growth», usa mejor ese botón: no hay que copiar nada.",
             "webhookUrl": "URL de webhooks del producto (opcional)",
             "webhookUrlHint": "Si la tienes, le avisamos en tiempo real de los eventos de la lista.",
             "crm": "Leads, contactos, citas y cotizaciones sincronizados con tu CRM.",
@@ -176,7 +176,18 @@
             "proposals": "Del lead a la propuesta: avisa cuando un lead avanza o se gana.",
             "reports": "Los KPI de Growth en el reporte mensual del cliente.",
             "search": "Búsquedas y búsquedas sin resultados para mejorar el catálogo.",
-            "turbo": "Web Vitals por página para detectar la lentitud que hace perder ventas."
+            "turbo": "Web Vitals por página para detectar la lentitud que hace perder ventas.",
+            "introTitle": "Conecta tus productos de Imagina sin copiar claves",
+            "intro": "Desde el producto (Imagina CRM, Base, Reports…) toca «Conectar con Imagina Growth», elige este negocio y aprueba. El producto queda conectado con sus permisos y lo puedes desconectar aquí cuando quieras.",
+            "fromProduct": "Se conecta desde {{name}}: busca «Conectar con Imagina Growth» en su configuración.",
+            "since": "Conectado desde el {{date}}",
+            "lastUsed": "último uso {{when}}",
+            "neverUsed": "todavía sin usar",
+            "manual": "Conectar a mano",
+            "disconnect": "Desconectar",
+            "disconnectTitle": "¿Desconectar {{name}}?",
+            "disconnectBody": "{{name}} deja de leer y escribir en este negocio y de recibir sus avisos. Para volver a usarlo, conéctalo otra vez desde el producto.",
+            "disconnected": "{{name}} quedó desconectado."
         }
     },
     "integrationsPage": {

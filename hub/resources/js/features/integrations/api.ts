@@ -10,6 +10,12 @@ export interface EcosystemPreset {
     scopes: string[];
     events: string[];
     connected: boolean;
+    /** Tokens activos del producto (0.34.0, A14). */
+    connections?: number;
+    connected_at?: string | null;
+    last_used_at?: string | null;
+    /** Dónde empieza «Conectar» en el producto (https), si su equipo ya lo ofrece. */
+    connect_url?: string | null;
 }
 
 export interface IntegrationsOverview {
@@ -23,6 +29,9 @@ export interface IntegrationsOverview {
     default_scopes: string[];
     events: Record<string, string[]>;
     ecosystem: EcosystemPreset[];
+    /** El flujo de autorización de los productos (docs/api-publica.md §8.1). */
+    authorize_url?: string;
+    token_url?: string;
 }
 
 export interface ApiClientRow {
@@ -133,6 +142,15 @@ export function useConnectPreset(ws: string) {
             }>(`${wsPath(ws)}/integrations/ecosystem/${input.preset}`, {
                 webhook_url: input.webhook_url,
             }),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: base(ws) }),
+    });
+}
+
+/** «Desconectar» un producto de Imagina: revoca sus tokens y borra sus webhooks. */
+export function useDisconnectPreset(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (preset: string) => api.delete<{ revoked: number }>(`${wsPath(ws)}/integrations/ecosystem/${preset}`),
         onSuccess: () => void qc.invalidateQueries({ queryKey: base(ws) }),
     });
 }

@@ -221,7 +221,14 @@
             },
             "doneTitle": "Imagina Whats quedó conectado",
             "done": "Los mensajes que te escriban a ese número llegan a la bandeja, y las confirmaciones y recordatorios salen por ahí.",
-            "webhookProblemTitle": "Ya puedes enviar, pero falta recibir"
+            "webhookProblemTitle": "Ya puedes enviar, pero falta recibir",
+            "authorize": "Conectar con Imagina Whats",
+            "authorizeHelp": "Te lleva a Imagina Whats para aprobar el acceso, sin copiar claves. Al volver eliges el número.",
+            "orKey": "O pega una clave de API",
+            "authorizeError": "No se pudo abrir la autorización de Imagina Whats. Pega la clave de API.",
+            "authorizedChecking": "Revisando la cuenta que autorizaste en Imagina Whats…",
+            "authorizedExpiredTitle": "La autorización venció",
+            "authorizedExpired": "Vuelve a conectar con Imagina Whats o pega la clave de API."
         },
         "sms": {
             "title": "Conectar Twilio",

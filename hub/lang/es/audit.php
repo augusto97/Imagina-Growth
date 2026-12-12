@@ -274,6 +274,9 @@ return [
         'measurement.audience_deleted' => 'Borró una audiencia para anuncios',
         'api_token.created' => 'Creó un token de la API',
         'api_token.revoked' => 'Revocó un token de la API',
+        'integration.ecosystem_authorized' => 'Autorizó un producto de Imagina',
+        'integration.ecosystem_connected' => 'Conectó un producto de Imagina',
+        'integration.ecosystem_disconnected' => 'Desconectó un producto de Imagina',
         'webhook.created' => 'Creó un webhook',
         'webhook.updated' => 'Cambió un webhook',
         'webhook.deleted' => 'Borró un webhook',
@@ -381,6 +384,11 @@ return [
 
     'fields' => [
         'name' => 'Nombre',
+        'preset' => 'Producto de Imagina',
+        'via' => 'Cómo se conectó',
+        'webhook' => 'Webhook',
+        'scopes' => 'Permisos',
+        'caps' => 'Topes de envío',
         'business_name' => 'Nombre del negocio',
         'title' => 'Título',
         'description' => 'Descripción',

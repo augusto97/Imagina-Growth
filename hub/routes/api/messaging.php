@@ -12,6 +12,7 @@ Route::get('channels', [ChannelController::class, 'index']);
 Route::post('channels/email', [ChannelController::class, 'storeEmail']);
 Route::post('channels/whatsapp/manual', [ChannelController::class, 'whatsappManual']);
 Route::post('channels/whatsapp/zender', [ChannelController::class, 'zender']);
+Route::post('channels/whatsapp/imagina-whats/authorize', [ChannelController::class, 'imaginaWhatsAuthorize'])->middleware('throttle:20,1');
 Route::post('channels/whatsapp/imagina-whats/check', [ChannelController::class, 'imaginaWhatsCheck']);
 Route::post('channels/whatsapp/imagina-whats', [ChannelController::class, 'imaginaWhats']);
 Route::post('channels/sms/twilio', [ChannelController::class, 'twilio']);

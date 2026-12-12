@@ -113,6 +113,23 @@ return [
     // API pública y servidor MCP (M19): peticiones por minuto si el plan no fija `api_requests_per_minute`.
     'api' => [
         'per_minute' => (int) env('IGR_API_PER_MINUTE', 120),
+        // Conectar los productos de Imagina sin copiar el token (0.34.0, A14; docs/api-publica.md §8.1): a qué dominios
+        // puede volver la autorización (el mismo o un subdominio, solo https; separados por comas) y cuánto vive el
+        // código. Una URL de vuelta fuera de esta lista no se usa nunca.
+        'ecosystem' => [
+            'redirect_hosts' => explode(',', (string) env('IGR_ECOSYSTEM_REDIRECT_HOSTS', 'imagina.cloud,imaginalaweb.com')),
+            'code_minutes' => 10,
+            // Dónde empieza «Conectar» en cada producto (opcional, https): con ella, el botón del hub lleva al producto,
+            // que pide la autorización; sin ella, el panel explica cómo hacerlo desde el producto o a mano.
+            'connect_urls' => [
+                'crm' => env('IGR_ECOSYSTEM_CRM_CONNECT_URL'),
+                'base' => env('IGR_ECOSYSTEM_BASE_CONNECT_URL'),
+                'proposals' => env('IGR_ECOSYSTEM_PROPOSALS_CONNECT_URL'),
+                'reports' => env('IGR_ECOSYSTEM_REPORTS_CONNECT_URL'),
+                'search' => env('IGR_ECOSYSTEM_SEARCH_CONNECT_URL'),
+                'turbo' => env('IGR_ECOSYSTEM_TURBO_CONNECT_URL'),
+            ],
+        ],
     ],
 
     // Webhooks salientes (M19): se pausan tras N fallos seguidos. Las URLs privadas (localhost,

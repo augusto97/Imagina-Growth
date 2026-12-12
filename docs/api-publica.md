@@ -129,6 +129,61 @@ En **API e integraciones → Ecosistema Imagina**, «Conectar» crea un token co
 
 [verificar] Nombres y URL de cada producto con su equipo.
 
+**Ecosistema primero (0.34.0, revisión de módulos A14):** «Ecosistema Imagina» es la primera pestaña de API e integraciones y la de entrada, y Conexiones muestra arriba cuántos productos de Imagina están conectados con un enlace a esa pestaña. Cada tarjeta dice desde cuándo está conectado y su último uso, y tiene «Desconectar» (revoca los tokens del producto y borra sus webhooks, `DELETE integrations/ecosystem/{producto}`; auditoría `integration.ecosystem_disconnected`). «Conectar» abre la página del producto donde empieza la conexión si su URL https está configurada (`IGR_ECOSYSTEM_{CRM|BASE|PROPOSALS|REPORTS|SEARCH|TURBO}_CONNECT_URL`, `igr.api.ecosystem.connect_urls`); si no, la tarjeta dice que se conecta desde el producto. «Conectar a mano» (crear el token y pegarlo) sigue funcionando igual.
+
+### 8.1 Conectar un producto sin copiar el token
+
+El hub es el **servidor de autorización de OAuth 2.1** de sus productos (RFC 6749, RFC 7636 y RFC 9700). Cada producto es un **cliente público** con PKCE: su `client_id` es su clave (`crm`, `base`, `proposals`, `reports`, `search`, `turbo`), no hay secreto y el desafío `S256` es obligatorio.
+
+1. **El producto manda a la persona a** `GET https://growth.imagina.cloud/oauth/ecosystem/authorize` con:
+
+| Parámetro | |
+|---|---|
+| `client_id` | La clave del producto |
+| `redirect_uri` | https, sin usuario ni fragmento, de un dominio de `IGR_ECOSYSTEM_REDIRECT_HOSTS` (por defecto `imagina.cloud,imaginalaweb.com`; el mismo dominio o un subdominio) |
+| `state` | Opcional, hasta 500 caracteres; vuelve tal cual |
+| `code_challenge` | `BASE64URL(SHA256(code_verifier))`, 43 caracteres |
+| `code_challenge_method` | `S256` |
+| `webhook_url` | Opcional, https: el hub crea el webhook con los eventos del producto (tabla de arriba) |
+
+   Con un `client_id` o una `redirect_uri` que no sirven, el hub **nunca** redirige a esa URL: muestra el error en su pantalla. Con lo demás mal, vuelve a la `redirect_uri` con `error=invalid_request` y el `state`.
+
+2. **La persona aprueba** en `/conectar-producto` (con su sesión del hub y la 2FA si el negocio la exige): ve el producto, lo que podrá hacer, a qué dominio vuelve y elige el negocio (solo los que administra con `manageApi`; con varios, ninguno por defecto; uno sin la API en el plan no se puede elegir). «Cancelar» vuelve con `error=access_denied`. Al aprobar (`POST /api/w/{ws}/integrations/ecosystem/{producto}/authorize`, auditoría `integration.ecosystem_authorized`) vuelve a la `redirect_uri` con `code` y `state`. El código es de **un solo uso** y vence a los 10 minutos (`igr.api.ecosystem.code_minutes`); en la base solo queda su hash y lo demás cifrado (`ecosystem_auth_codes`).
+
+3. **El producto canjea el código** desde su servidor:
+
+```http
+POST /oauth/ecosystem/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code&client_id=crm&code=…&redirect_uri=https%3A%2F%2Fcrm.imagina.cloud%2Fgrowth%2Fcallback&code_verifier=…
+```
+
+```json
+{
+  "access_token": "igr_…",
+  "token_type": "Bearer",
+  "scope": "contacts:read contacts:write contacts:pii leads:read leads:write orders:read",
+  "workspace": { "id": "ws_…", "name": "Café del Eje" },
+  "api_base": "https://growth.imagina.cloud/api/v1",
+  "webhook": { "id": "whk_…", "url": "https://crm.imagina.cloud/hooks/growth", "events": ["…"], "secret": "whsec_…" },
+  "webhook_error": null
+}
+```
+
+   El token es el de siempre (`api_clients` con `preset`, los alcances del producto), del espacio de trabajo y no de la persona; queda en la auditoría `integration.ecosystem_connected` con `via = authorization`. Si el webhook no se pudo crear (p. ej. el tope de webhooks), el token se entrega igual con el motivo en `webhook_error`. Las respuestas llevan `Cache-Control: no-store`. Errores (RFC 6749 §5.2, `{error, error_description}`): `unsupported_grant_type`, `invalid_client` (401), `invalid_request` e `invalid_grant` (el código no existe, venció, ya se usó, es de otro producto o de otra `redirect_uri`, el verificador no corresponde, quien aprobó ya no administra la API de ese negocio, el negocio está cerrado o su plan ya no incluye la API, o se llegó al tope de tokens). Un código se borra al primer intento de canje, aunque falle.
+
+**Qué debe hacer cada producto:** guardar `code_verifier` y `state` en su sesión antes de redirigir, comparar el `state` a la vuelta, canjear desde el servidor (nunca desde el navegador) y guardar el token y el secreto del webhook cifrados. [verificar] Que cada producto (CRM, Base, Proposals, Reports, Search, Turbo) tenga su botón «Conectar con Imagina Growth» y su URL de vuelta en un dominio permitido.
+
+### 8.2 Imagina Whats sin copiar la clave
+
+Para Imagina Whats el hub es el **cliente**: en Conexiones → WhatsApp → Imagina Whats, «Conectar con Imagina Whats» lleva a autorizar allá y vuelve con la clave, sin pegarla. El hub ya está listo y probado con un doble (`tests/Feature/Messaging/ImaginaWhatsAuthorizationTest.php`); se enciende con `IGR_IMAGINA_WHATS_CLIENT_ID` (sin él, solo se ofrece pegar la clave, que sigue funcionando igual). **Imagina Whats todavía no ofrece este flujo.** Lo que debe ofrecer:
+
+- **`GET {IGR_IMAGINA_WHATS_URL}/oauth/authorize`** (`igr-messaging.imagina_whats.oauth.authorize_path`): con `response_type=code`, `client_id`, `redirect_uri` = `https://growth.imagina.cloud/oauth/imagina-whats/callback` (registrada para ese cliente; comparación exacta), `scope` = los permisos de la clave separados por espacios (`account.view wa.send wa.read wa.accounts.view webhooks.view webhooks.manage`), `state`, `code_challenge` y `code_challenge_method=S256`. La persona inicia sesión en Imagina Whats, ve los permisos y aprueba; vuelve a la `redirect_uri` con `code` y `state`, o con `error` (`access_denied` si cancela) y `state`.
+- **`POST {IGR_IMAGINA_WHATS_URL}/oauth/token`** (`token_path`): formulario con `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` y `code_verifier`. Cliente **público** (sin secreto), PKCE S256 obligatorio, código de un solo uso y corto (10 minutos o menos). Responde `200 {"access_token": "<clave de API con esos permisos>", "token_type": "Bearer"}`: el `access_token` **es una clave de API** de la cuenta, la misma que hoy se crea a mano (10 a 300 caracteres), así el resto de la integración no cambia. Errores con `{error, error_description}` y código 4xx.
+
+El hub canjea el código en el servidor y guarda la clave cifrada en su caché 15 minutos (`grant_minutes`), amarrada a la persona y al negocio; nunca va al navegador ni a la URL. De vuelta en Conexiones, el diálogo se abre solo, revisa la cuenta (`authorized: true` en `check` y `connect` en lugar de `api_key`) y la persona elige el número y acepta el riesgo como siempre. La auditoría `channel.imagina_whats_risk_accepted` dice `via` (`key` o `authorization`).
+
 ## 9. Webhooks salientes
 
 ### 9.1 Suscripción
