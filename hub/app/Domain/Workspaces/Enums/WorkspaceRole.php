@@ -42,6 +42,9 @@ enum WorkspaceRole: string
         'useInbox' => ['owner', 'admin', 'marketing', 'agent'],
         'manageInbox' => ['owner', 'admin'],
         'useAi' => ['owner', 'admin', 'marketing'],
+        // 0.35.0: «Contestar llamadas» de WhatsApp en la bandeja (docs/diseno/llamadas-whatsapp.md §3.1). Solo quien lo
+        // tiene recibe la señal de una llamada; el canal de Reverb es privado por persona.
+        'answerCalls' => ['owner', 'admin', 'marketing', 'agent'],
         // Fase 5: leads y agenda (M18), API e integraciones (M19) y agencia (M22). `viewAgency` no
         // sale de ningún rol del espacio de trabajo: solo la tienen las personas de la cuenta de
         // agencia dueña (account_user), ver AgencyAccess::extraAbilities. Un dueño directo del

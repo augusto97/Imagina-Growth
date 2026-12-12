@@ -26,6 +26,10 @@ Broadcast::channel('workspace.{workspaceId}.inbox', fn (User $user, string $work
 // Centro de avisos (lote 0.4.0): los avisos de una persona, solo para ella y mientras siga en el espacio de trabajo.
 Broadcast::channel('workspace.{workspaceId}.notices.{userId}', fn (User $user, string $workspaceId, string $userId) => $user->publicId() === $userId && $allows($user, $workspaceId, 'viewWorkspace'));
 
+// Llamadas de WhatsApp (0.35.0): suena y deja de sonar, solo para esa persona y solo con «Contestar llamadas». Solo IDs:
+// la oferta SDP se pide por la API (`GET inbox/calls/{id}`), que vuelve a revisar el permiso y si ve ese chat.
+Broadcast::channel('workspace.{workspaceId}.calls.{userId}', fn (User $user, string $workspaceId, string $userId) => $user->publicId() === $userId && $allows($user, $workspaceId, 'answerCalls'));
+
 // Tablero «En este momento» (M05): actividad en vivo.
 Broadcast::channel('workspace.{workspaceId}.live', fn (User $user, string $workspaceId) => $allows($user, $workspaceId, 'viewDashboards'));
 

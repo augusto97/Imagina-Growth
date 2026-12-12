@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging;
 
+use App\Domain\Messaging\Calls\Console\SyncCallHoursCommand;
+use App\Domain\Messaging\Calls\Listeners\ResyncCallHours;
 use App\Domain\Messaging\Console\RequeueDeferredCommand;
 use App\Domain\Messaging\Console\ResolveStuckMessagesCommand;
 use App\Domain\Messaging\Console\SesSetupCommand;
@@ -12,7 +14,9 @@ use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Sending\DefaultMessageDispatcher;
 use App\Domain\Messaging\Support\DnsResolver;
 use App\Domain\Messaging\Support\SesClientFactory;
+use App\Domain\Workspaces\Events\WorkspaceHoursChanged;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 /** Mensajería (M07, hub/CLAUDE.md §8): despachador, drivers, webhooks y enlaces. */
@@ -27,14 +31,18 @@ final class ModuleServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Llamadas de WhatsApp (0.35.0): si cambia el horario del negocio, el horario de llamadas se vuelve a mandar a Meta.
+        Event::listen(WorkspaceHoursChanged::class, ResyncCallHours::class);
         if ($this->app->runningInConsole()) {
-            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class]);
+            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, SyncCallHoursCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:messages:requeue')->everyMinute()->withoutOverlapping()->onOneServer();
             $schedule->command('igr:messages:stuck')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             // Lo que el equipo respondió desde la app de WhatsApp con Imagina Whats y no llegó por webhook (0.8.1).
             $schedule->command('igr:imagina-whats:sync-replies')->everyTenMinutes()->withoutOverlapping()->onOneServer();
+            // Los festivos del horario de llamadas de WhatsApp avanzan (Meta guarda hasta 20 y rechaza los pasados).
+            $schedule->command('igr:calls:sync-hours')->weeklyOn(1, '03:23')->withoutOverlapping()->onOneServer();
         });
     }
 }

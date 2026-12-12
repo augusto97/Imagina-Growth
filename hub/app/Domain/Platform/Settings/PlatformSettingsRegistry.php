@@ -114,6 +114,8 @@ final class PlatformSettingsRegistry
             new SettingDefinition('meta.webhook_verify_token', 'secret', ['igr-messaging.meta.webhook_verify_token'], 'IGR_META_WEBHOOK_VERIFY_TOKEN', ['min:12', 'max:255', 'regex:/^\S+$/'], generate: 'token'),
             new SettingDefinition('meta.es_config_id', 'text', ['igr-connections.meta.whatsapp_config_id', 'igr-messaging.meta.embedded_signup_config_id'], 'IGR_META_ES_CONFIG_ID', ['regex:'.self::DIGITS]),
             new SettingDefinition('meta.login_config_id', 'text', ['igr-connections.meta.login_config_id'], 'IGR_META_LOGIN_CONFIG_ID', ['regex:'.self::DIGITS]),
+            // Llamadas de WhatsApp (0.35.0, en prueba): apagado no se ofrece nada de llamadas (docs/diseno/llamadas-whatsapp.md §7).
+            new SettingDefinition('meta.whatsapp_calls', 'bool', ['igr-messaging.meta.calls.enabled'], 'IGR_WHATSAPP_CALLS'),
 
             // ── Google: un solo cliente OAuth (Ads, Data Manager, Analytics y Calendar) ──
             new SettingDefinition('google.client_id', 'text', ['igr-connections.google.client_id'], 'IGR_GOOGLE_CLIENT_ID', ['max:255', 'regex:/^\S+$/']),

@@ -54,7 +54,8 @@ final class SetupGuideValues
                 'domain' => $host,
                 'callback_url' => ConnectionProvider::Meta->callbackUrl(),
                 'webhook_url' => $panel.'/webhooks/meta',
-                'whatsapp_fields' => self::META_WHATSAPP_FIELDS,
+                // Con las llamadas de WhatsApp encendidas (0.35.0), también `calls`.
+                'whatsapp_fields' => (bool) config('igr-messaging.meta.calls.enabled') ? [...self::META_WHATSAPP_FIELDS, 'calls'] : self::META_WHATSAPP_FIELDS,
                 'page_fields' => self::META_PAGE_FIELDS,
                 'instagram_fields' => self::META_INSTAGRAM_FIELDS,
                 'whatsapp_permissions' => self::META_WHATSAPP_PERMISSIONS,

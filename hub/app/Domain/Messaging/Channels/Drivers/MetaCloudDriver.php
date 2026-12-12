@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Channels\Drivers;
 use App\Domain\Messaging\Channels\ChannelCapabilities;
 use App\Domain\Messaging\Channels\ChannelDriver;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
+use App\Domain\Messaging\Channels\Data\CallEvent;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\Data\SendResult;
@@ -135,6 +136,8 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 $phoneId = isset($value['metadata']['phone_number_id']) ? (string) $value['metadata']['phone_number_id'] : null;
                 if ($field === 'messages') {
                     $this->parseMessages($batch, $value, $phoneId);
+                } elseif ($field === 'calls') {
+                    $this->parseCalls($batch, $value, $phoneId);
                 } elseif ($field === 'smb_message_echoes') {
                     $this->parseEchoes($batch, $value, $phoneId);
                 } elseif ($field === 'history') {
@@ -226,6 +229,59 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 isset($media['caption']) ? (string) $media['caption'] : null,
                 location: $type === 'location' ? SharedContent::location($m['location'] ?? null) : null,
                 contacts: $type === 'contacts' ? SharedContent::contacts($m['contacts'] ?? null) : null,
+            )];
+        }
+    }
+
+    /**
+     * `calls` (llamadas de WhatsApp, 0.35.0): `connect` trae la oferta SDP (`session.sdp_type = offer`) y `terminate`
+     * el estado (`COMPLETED` o `FAILED`; a veces como lista), inicio, fin y, si se contestó, la duración. Los `statuses`
+     * del mismo campo son de las llamadas que hace el negocio (segunda parte) y no se leen todavía.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/user-initiated-calls
+     *
+     * @param  array<string, mixed>  $value
+     */
+    private function parseCalls(WebhookBatch $batch, array $value, ?string $phoneId): void
+    {
+        $names = [];
+        foreach ((array) ($value['contacts'] ?? []) as $c) {
+            $name = is_array($c) ? ($c['profile']['name'] ?? null) : null;
+            foreach (['wa_id', 'user_id'] as $key) {
+                if (is_array($c) && is_scalar($c[$key] ?? null) && is_string($name)) {
+                    $names[(string) $c[$key]] = $name;
+                }
+            }
+        }
+        $time = static fn (mixed $v): ?CarbonImmutable => is_numeric($v) ? CarbonImmutable::createFromTimestamp((int) $v) : null;
+        foreach ((array) ($value['calls'] ?? []) as $call) {
+            if (! is_array($call) || ! is_scalar($call['id'] ?? null) || (string) $call['id'] === '') {
+                continue;
+            }
+            $event = strtolower(is_scalar($call['event'] ?? null) ? (string) $call['event'] : '');
+            if (! in_array($event, ['connect', 'terminate'], true)) {
+                continue;
+            }
+            $from = is_scalar($call['from'] ?? null) ? preg_replace('/\D/', '', (string) $call['from']) : null;
+            $userId = is_scalar($call['from_user_id'] ?? null) ? (string) $call['from_user_id'] : null;
+            $status = $call['status'] ?? null;
+            $status = is_array($status) ? ($status[0] ?? null) : $status;
+            $session = is_array($call['session'] ?? null) ? $call['session'] : [];
+            $sdp = ($session['sdp_type'] ?? null) === 'offer' && is_string($session['sdp'] ?? null) ? $session['sdp'] : null;
+            $error = is_array($call['errors'][0] ?? null) ? $call['errors'][0] : null;
+            $batch->calls[] = ['account' => $phoneId, 'call' => new CallEvent(
+                (string) $call['id'],
+                $event,
+                $time($call['timestamp'] ?? null) ?? CarbonImmutable::now(),
+                strtoupper((string) ($call['direction'] ?? 'USER_INITIATED')) === 'BUSINESS_INITIATED' ? 'out' : 'in',
+                $from !== null && $from !== '' ? $from : null,
+                $userId,
+                $names[(string) ($from ?? '')] ?? ($userId !== null ? ($names[$userId] ?? null) : null),
+                $sdp,
+                is_scalar($status) ? strtoupper((string) $status) : null,
+                $time($call['start_time'] ?? null),
+                $time($call['end_time'] ?? null),
+                is_numeric($call['duration'] ?? null) ? max(0, (int) $call['duration']) : null,
+                $error !== null && is_scalar($error['code'] ?? null) ? (string) $error['code'] : null,
             )];
         }
     }

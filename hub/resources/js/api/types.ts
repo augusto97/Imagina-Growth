@@ -23,6 +23,7 @@ export type Ability =
     | 'useInbox'
     | 'manageInbox'
     | 'useAi'
+    | 'answerCalls'
     | 'useLeads'
     | 'manageServices'
     | 'manageApi'

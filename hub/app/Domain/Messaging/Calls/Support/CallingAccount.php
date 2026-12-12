@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Messaging\Calls\Support;
+
+use App\Domain\Messaging\Models\ChannelAccount;
+
+/**
+ * **La** regla de si un número recibe llamadas de WhatsApp (0.35.0, docs/diseno/llamadas-whatsapp.md):
+ *
+ * - `platformOn()`: el interruptor de la plataforma «Llamadas de WhatsApp (en prueba)» (Plataforma → Ajustes → Meta,
+ *   `igr-messaging.meta.calls.enabled`, respaldo `IGR_WHATSAPP_CALLS`, apagado de fábrica). Apagado, no se ofrece nada de
+ *   llamadas: ni la pantalla, ni el menú, ni se atiende el webhook.
+ * - `supports()`: solo un número oficial (`meta_cloud`) conectado. Imagina Whats y Zender nunca tienen llamadas.
+ * - `of()`: lo guardado en `channel_accounts.config.calling` (`enabled`, `callback_permission`, `show_icon`, `synced_at`,
+ *   `hours_fingerprint` y `last_error`).
+ * - `receives()`: todo lo anterior y activado en ese número.
+ */
+final class CallingAccount
+{
+    public static function platformOn(): bool
+    {
+        return (bool) config('igr-messaging.meta.calls.enabled', false);
+    }
+
+    public static function supports(ChannelAccount $account): bool
+    {
+        return $account->provider === 'meta_cloud' && $account->status !== 'disconnected';
+    }
+
+    /**
+     * @return array{enabled: bool, callback_permission: bool, show_icon: bool, synced_at: string|null, hours_fingerprint: string|null, last_error: array{message: string, at: string}|null}
+     */
+    public static function of(ChannelAccount $account): array
+    {
+        $raw = is_array($account->config['calling'] ?? null) ? $account->config['calling'] : [];
+        $error = is_array($raw['last_error'] ?? null) && is_string($raw['last_error']['message'] ?? null) && is_string($raw['last_error']['at'] ?? null)
+            ? ['message' => $raw['last_error']['message'], 'at' => $raw['last_error']['at']] : null;
+
+        return [
+            'enabled' => (bool) ($raw['enabled'] ?? false),
+            'callback_permission' => (bool) ($raw['callback_permission'] ?? true),
+            'show_icon' => (bool) ($raw['show_icon'] ?? true),
+            'synced_at' => is_string($raw['synced_at'] ?? null) ? $raw['synced_at'] : null,
+            'hours_fingerprint' => is_string($raw['hours_fingerprint'] ?? null) ? $raw['hours_fingerprint'] : null,
+            'last_error' => $error,
+        ];
+    }
+
+    /** @param  array<string, mixed>  $values */
+    public static function remember(ChannelAccount $account, array $values): void
+    {
+        $account->mergeConfig(['calling' => array_replace(is_array($account->config['calling'] ?? null) ? $account->config['calling'] : [], $values)]);
+        $account->save();
+    }
+
+    public static function receives(ChannelAccount $account): bool
+    {
+        return self::platformOn() && self::supports($account) && $account->isActive() && self::of($account)['enabled'];
+    }
+
+    /** ¿Algún número oficial conectado de ese espacio de trabajo tiene las llamadas activadas? (la config va cifrada: se lee en PHP) */
+    public static function anyEnabled(string $workspaceId): bool
+    {
+        if (! self::platformOn()) {
+            return false;
+        }
+
+        return ChannelAccount::query()->withoutGlobalScopes()->where('workspace_id', $workspaceId)->where('provider', 'meta_cloud')
+            ->where('status', '!=', 'disconnected')->get()->contains(fn (ChannelAccount $a) => self::of($a)['enabled']);
+    }
+
+    /**
+     * Lo que va en el espacio de trabajo para la SPA: null si las llamadas no se ofrecen (interruptor apagado o sin un
+     * número oficial); si no, si alguno ya las tiene activadas.
+     *
+     * @return array{enabled: bool}|null
+     */
+    public static function forWorkspace(string $workspaceId): ?array
+    {
+        if (! self::platformOn()) {
+            return null;
+        }
+        $accounts = ChannelAccount::query()->withoutGlobalScopes()->where('workspace_id', $workspaceId)->where('provider', 'meta_cloud')
+            ->where('status', '!=', 'disconnected')->get();
+        if ($accounts->isEmpty()) {
+            return null;
+        }
+
+        return ['enabled' => $accounts->contains(fn (ChannelAccount $a) => $a->isActive() && self::of($a)['enabled'])];
+    }
+
+    /**
+     * Lo que va en la lista de canales: null si no se ofrece (interruptor apagado o un número que no es oficial).
+     *
+     * @return array{enabled: bool}|null
+     */
+    public static function summary(ChannelAccount $account): ?array
+    {
+        return self::platformOn() && self::supports($account) ? ['enabled' => self::of($account)['enabled']] : null;
+    }
+}

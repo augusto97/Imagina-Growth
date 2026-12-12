@@ -23,6 +23,15 @@ return [
         'embedded_signup_config_id' => env('IGR_META_ES_CONFIG_ID'),           // config/igr-connections.php
         'webhook_verify_token' => env('IGR_META_WEBHOOK_VERIFY_TOKEN'),
         'rate_per_second' => (int) env('IGR_META_RATE', 50),
+        // Llamadas de WhatsApp (0.35.0, docs/diseno/llamadas-whatsapp.md): solo por la API oficial, una persona contesta
+        // desde la bandeja, sin grabación, sin transcripción y sin IA por voz. Apagado: no se ofrece nada de llamadas.
+        // Se enciende en Plataforma → Ajustes → Meta («Llamadas de WhatsApp (en prueba)»; respaldo IGR_WHATSAPP_CALLS).
+        'calls' => [
+            'enabled' => (bool) env('IGR_WHATSAPP_CALLS', false),
+            'ring_assignee_seconds' => 15,   // primero suena a quien tiene el chat; después, a todos los disponibles
+            'ring_timeout_seconds' => 45,    // Meta corta a los 30–60 s sin contestar: rechazamos antes
+            'offer_ttl_seconds' => 120,      // la oferta SDP vive cifrada en la caché, nunca en MariaDB
+        ],
     ],
     'zender' => [
         // Tope fijo de la plataforma (cumplimiento.md §5.2): el cliente no lo puede subir.

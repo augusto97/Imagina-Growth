@@ -10,6 +10,9 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Actions\DisconnectWhatsAppFromMeta;
+use App\Domain\Messaging\Calls\Actions\EndCall;
+use App\Domain\Messaging\Calls\Actions\ReceiveCall;
+use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
@@ -35,7 +38,7 @@ use Illuminate\Support\Facades\Log;
  * los mensajes (cada evento message.* una sola vez), rebotes y quejas a la
  * supresión, mensajes entrantes, estado de las plantillas y calidad del número y, en coexistencia de WhatsApp, lo
  * que el negocio escribe desde el celular, el historial, la libreta y la salida del número (lote 4, hub/CLAUDE.md §8),
- * y las bajas que avisa el proveedor (Imagina Whats).
+ * y las bajas que avisa el proveedor (Imagina Whats), y las llamadas de WhatsApp de un número oficial (0.35.0).
  * Los webhooks llegan sin espacio de trabajo: se busca por el ID del proveedor
  * y se trabaja dentro del contexto del mensaje o la cuenta.
  */
@@ -50,6 +53,8 @@ final class WebhookProcessor
         private readonly RecordBusinessAppEcho $echoes,
         private readonly ImportBusinessAppHistory $history,
         private readonly DisconnectWhatsAppFromMeta $offboarding,
+        private readonly ReceiveCall $receiveCall,
+        private readonly EndCall $endCall,
     ) {}
 
     /** @param list<string> $providers proveedores de este webhook (para buscar la cuenta) */
@@ -91,6 +96,14 @@ final class WebhookProcessor
             $target = $account ?? $this->account($providers, $item['account']);
             if ($target !== null && $target->isActive()) {
                 SyncBusinessAppContactsJob::dispatch($target->workspace_id, $target->id, $item['contacts']);
+            }
+        }
+        // Llamadas de WhatsApp (0.35.0): solo números oficiales con las llamadas activadas y el interruptor de la
+        // plataforma encendido (`CallingAccount::receives`); si no, el webhook no hace nada.
+        foreach ($batch->calls as $item) {
+            $target = $account ?? $this->account($providers, $item['account']);
+            if ($target !== null && $target->provider === 'meta_cloud' && CallingAccount::platformOn()) {
+                $item['call']->event === 'connect' ? $this->receiveCall->handle($target, $item['call']) : $this->endCall->handle($target, $item['call']);
             }
         }
         foreach ($batch->accountUpdates as $item) {

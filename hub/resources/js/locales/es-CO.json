@@ -218,7 +218,8 @@
         "admin": "Todo menos la facturación.",
         "marketing": "Grupos de clientes, automatizaciones, campañas, popups y resultados. No ve datos de pago ni exporta contactos.",
         "agent": "La bandeja y los contactos que tiene asignados.",
-        "viewer": "Solo ve los tableros."
+        "viewer": "Solo ve los tableros.",
+        "answerCalls": "Contestar llamadas de WhatsApp: el dueño, los administradores, marketing y los agentes, desde la bandeja. Quien solo ve no recibe llamadas."
     },
     "stages": {
         "visitor": "Visitante",

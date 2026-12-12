@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Actions;
 
+use App\Domain\Workspaces\Events\WorkspaceHoursChanged;
 use App\Domain\Workspaces\Events\WorkspaceVerticalChanged;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\BusinessHours;
 
 final class UpdateWorkspaceSettings
 {
@@ -16,6 +18,7 @@ final class UpdateWorkspaceSettings
      */
     public function handle(Workspace $workspace, array $attributes): Workspace
     {
+        $hoursBefore = BusinessHours::of($workspace);
         $workspace->fill($attributes);
         $changes = $workspace->getDirty();
         if ($changes !== []) {
@@ -27,6 +30,10 @@ final class UpdateWorkspaceSettings
             $this->audit->handle('workspace.updated', $workspace, ['before' => $before, 'after' => $after], $workspace->id, $workspace->account_id);
             if (array_key_exists('vertical', $changes)) {
                 WorkspaceVerticalChanged::dispatch($workspace, is_string($changes['vertical']) ? $changes['vertical'] : null);
+            }
+            // El horario de llamadas de WhatsApp sale de aquí (0.35.0): si cambió, se vuelve a mandar a Meta.
+            if (array_key_exists('timezone', $changes) || array_key_exists('country', $changes) || BusinessHours::of($workspace) !== $hoursBefore) {
+                WorkspaceHoursChanged::dispatch($workspace);
             }
         }
 
