@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Ability, Me, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
-import { ClosedBusinessScreen, CloseBusinessCard } from './CloseBusiness';
+import { CloseBusinessCard } from './CloseBusiness';
+import { ClosedBusinessScreen } from './ClosedBusinessScreen';
 import { closedDownloads, landingWorkspace, nameMatches } from './closure';
 
 /*
