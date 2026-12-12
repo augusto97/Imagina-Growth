@@ -603,8 +603,9 @@ final class InboxQuery
         // comentario que abrió el chat (0.32.0, C12), con la palabra y la red.
         // «Enviar más tarde» (0.32.0, C7): `scheduled {at}` y `scheduled_failed {reason}`; el recordatorio es de una persona.
         // Pedir permiso de promociones (K12): quién preguntó y qué respondió.
+        // Llamadas de WhatsApp (0.35.0): `call {status, seconds, user, reason}`, «Llamada de 4 min · la atendió Ana».
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -661,6 +662,9 @@ final class InboxQuery
                     // 0.32.0, C12: la palabra que comentó y dónde (`facebook` | `instagram`).
                     'keyword' => $e->kind === 'comment_reply' && is_string($data['keyword'] ?? null) ? $data['keyword'] : null,
                     'network' => $e->kind === 'comment_reply' && is_string($data['network'] ?? null) ? $data['network'] : null,
+                    // 0.35.0: cómo terminó la llamada y cuánto duró (sin audio ni texto de la llamada).
+                    'call_status' => $e->kind === 'call' && is_string($data['status'] ?? null) ? $data['status'] : null,
+                    'seconds' => $e->kind === 'call' && is_int($data['seconds'] ?? null) ? $data['seconds'] : null,
                 ], fn ($v) => $v !== null),
             ];
         })->all());

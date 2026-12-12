@@ -128,6 +128,11 @@ final class DeleteContactData
                 $ws('notices')->where('subject_type', 'conversation')->whereIn('subject_id', $chunk)->delete();
             }
             $counts['ad_chat_arrivals'] = $ws('ad_chat_arrivals')->whereIn('contact_id', $ids)->delete();
+            // Llamadas de WhatsApp (0.35.0): las suyas y las de sus chats se van (fecha, duración y quién atendió).
+            $counts['calls'] = $ws('calls')->whereIn('contact_id', $ids)->delete();
+            foreach (array_chunk($conversationIds, 500) as $chunk) {
+                $counts['calls'] += $ws('calls')->whereIn('conversation_id', $chunk)->delete();
+            }
             $counts['messages'] = $ws('messages')->whereIn('contact_id', $ids)->delete();
             // Con el chat se va también el último traspaso entre agentes (`ai_transfer`, 0.23.0: motivo y resumen cifrados).
             $counts['conversations'] = $ws('conversations')->whereIn('contact_id', $ids)->delete();

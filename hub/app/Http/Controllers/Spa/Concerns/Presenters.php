@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Spa\Concerns;
 
 use App\Domain\Agency\Support\AgencyAccess;
+use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
@@ -73,6 +74,8 @@ final class Presenters
             // 0.15.0 (enfoque-v3.md §3): las herramientas de Estrategias en uso y las que la persona fijó en el menú.
             'in_use' => $features['in_use'],
             'nav_pins' => $pins,
+            // 0.35.0: llamadas de WhatsApp (null si no se ofrecen; `enabled` si algún número ya las tiene activadas).
+            'calls' => CallingAccount::forWorkspace($ws->id),
         ];
     }
 

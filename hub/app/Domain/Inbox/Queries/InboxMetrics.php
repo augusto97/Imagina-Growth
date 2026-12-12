@@ -8,6 +8,7 @@ use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Messaging\Calls\Queries\CallStats;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\User;
@@ -103,6 +104,8 @@ final class InboxMetrics
                 'messages' => ($byKind->get('message') ?? collect())->where('actor', 'ai')->count(),
             ],
             'agents' => $rows,
+            // Llamadas de WhatsApp (0.35.0): recibidas, contestadas, perdidas y tiempos por persona y día; null si no se ofrecen.
+            'calls' => CallStats::offered($workspace, CarbonImmutable::instance($from), CarbonImmutable::now()->addSecond()),
         ];
     }
 

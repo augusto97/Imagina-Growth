@@ -9,6 +9,7 @@ use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Queries\ConversationQuality;
+use App\Domain\Messaging\Calls\Queries\CallStats;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Reports\Queries\ChatResults;
 use App\Domain\Strategies\Support\StrategyContext;
@@ -65,6 +66,8 @@ final class ConversationResults
             'change_pct' => $previous !== null && $previous > 0 ? round(($total - $previous) / $previous * 100, 1) : null,
             'funnel' => $funnel,
             'quality' => $this->quality->average($workspace->id, $period->from->utc(), $period->to->utc()),
+            // Llamadas de WhatsApp del periodo (0.35.0): null si no se ofrecen. Sus ventas ya están en el total (las del chat).
+            'calls' => CallStats::offered($workspace, $period->from, $period->to),
         ];
     }
 

@@ -34,6 +34,7 @@ use Throwable;
  * | lo que hicieron las acciones propias del agente (`ai_agent_action_runs`, 0.22.0: lo que se mandó y lo que volvió) | 180 |
  * | `ai_conversation_scores` (la calificación de cada chat), igual que los mensajes | 730 |
  * | `send_deferral_days` (cuántos mensajes se aplazaron por día y motivo, 0.34.0; la pantalla mira dos semanas) | 180 |
+ * | `calls` (las llamadas de WhatsApp, 0.35.0: fecha, duración y quién atendió; sin audio ni texto), igual que los mensajes | 730 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
@@ -85,6 +86,9 @@ final class RetentionPurgeCommand extends Command
             'ai_agent_action_runs' => $this->purge(DB::table('ai_agent_action_runs')->where('created_at', '<', $now->copy()->subDays($days('ai_agent_turns', 180)))),
             // Reglas de envío (0.34.0, M10): el conteo de aplazamientos por día; «Reglas de envío» mira esta semana y la anterior.
             'send_deferral_days' => $this->purge(DB::table('send_deferral_days')->where('day', '<', $now->copy()->subDays($days('send_deferral_days', 180))->toDateString())),
+            // Llamadas de WhatsApp (0.35.0): 24 meses, como los mensajes (nunca las que siguen sonando o en curso).
+            'calls' => $this->purge(DB::table('calls')->where('started_at', '<', $now->copy()->subDays($days('messages', 730)))
+                ->whereNotIn('status', ['ringing', 'answered'])),
         ];
         try {
             $results += $messages->handle((bool) $this->option('dry-run'));

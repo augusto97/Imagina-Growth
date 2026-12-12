@@ -54,6 +54,8 @@ final class MergeContacts
             DB::table('segment_memberships')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->delete();
             // Los chats que llegaron de anuncios (0.29.0) siguen a la persona: sus ventas cuentan para ese anuncio.
             DB::table('ad_chat_arrivals')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
+            // Llamadas de WhatsApp (0.35.0): pasan al contacto que queda, como sus mensajes.
+            DB::table('calls')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
             $consents = $this->mergeConsents($winner, $loser);
             // Lo que la IA recordaba del perdedor pasa al ganador (0.12.0).
             AgentMemory::merge($winner->workspace_id, $winner->id, $loser->id);

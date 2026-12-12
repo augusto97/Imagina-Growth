@@ -63,7 +63,8 @@
             "chats_waited": "Chats que esperaron y compraron menos",
             "ai_handoff_topics": "Temas que la IA pasa a tu equipo",
             "chat_links_unpaid": "Enlaces de pago del chat sin pagar",
-            "ad_chats_unanswered": "Chats de anuncios sin respuesta"
+            "ad_chats_unanswered": "Chats de anuncios sin respuesta",
+            "calls_missed": "Llamadas de WhatsApp perdidas"
         },
         "back": "Recomendaciones",
         "period": "Periodo: {{from}} – {{to}}",
@@ -235,7 +236,22 @@
             "answered_late": "Respondidos después de una hora",
             "missed_share": "Parte sin respuesta a tiempo",
             "base_chats": "Chats de anuncios atendidos a tiempo (90 días)",
-            "base_buyers": "De esos, compraron"
+            "base_buyers": "De esos, compraron",
+            "calls": "Llamadas de WhatsApp",
+            "missed": "Perdidas",
+            "missed_rate": "Parte perdida",
+            "base_calls": "Llamadas de las 4 semanas anteriores",
+            "base_missed": "Perdidas en esas semanas",
+            "base_rate": "Parte perdida antes",
+            "reasons": "Por qué se perdieron",
+            "no_one_available": "Nadie disponible para contestar",
+            "out_of_hours": "Fuera del horario de atención",
+            "timeout": "Nadie contestó a tiempo",
+            "rejected": "Las rechazó tu equipo",
+            "customer": "El cliente colgó antes",
+            "unknown": "Sin motivo",
+            "answered_calls": "Llamadas contestadas (90 días)",
+            "answered_buyers": "De esas personas, compraron"
         },
         "category": {
             "conversations": "Conversaciones",

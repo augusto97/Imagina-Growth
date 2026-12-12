@@ -92,6 +92,9 @@ final class ExportContactData
                 ->whereIn('status', ['scheduled', 'sending', 'failed'])->orderBy('send_at')->get()
                 ->map(fn (ScheduledInboxMessage $s) => ['type' => $s->type, 'status' => $s->status, 'send_at' => $s->send_at->toIso8601String(),
                     'text' => (string) (((array) $s->payload)['text'] ?? ''), 'file' => ((array) $s->payload)['upload']['name'] ?? null])->all(),
+            // Llamadas de WhatsApp (0.35.0): cuándo llamó, cómo terminó y cuánto duró. No se graban: no hay audio ni texto.
+            'calls' => DB::table('calls')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('started_at')
+                ->get(['direction', 'status', 'started_at', 'answered_at', 'ended_at', 'duration_seconds', 'end_reason'])->map(fn ($r) => (array) $r)->all(),
             // Escucha y ve (0.16.0): lo que se entendió de sus notas de voz, fotos y PDF.
             'media_understood' => self::mediaUnderstood($ids),
             'loyalty' => [

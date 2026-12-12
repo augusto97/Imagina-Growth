@@ -26,6 +26,7 @@ use App\Domain\Intelligence\Insights\Detectors\FormLowConversionDetector;
 use App\Domain\Intelligence\Insights\Detectors\LeadSourceCloseDetector;
 use App\Domain\Intelligence\Insights\Detectors\LeadsUnansweredDetector;
 use App\Domain\Intelligence\Insights\Detectors\LowStockStarsDetector;
+use App\Domain\Intelligence\Insights\Detectors\MissedCallsDetector;
 use App\Domain\Intelligence\Insights\Detectors\PaymentMethodDetector;
 use App\Domain\Intelligence\Insights\Detectors\SearchNoResultsDetector;
 use App\Domain\Intelligence\Insights\Detectors\SlowPagesDetector;
@@ -34,10 +35,11 @@ use App\Domain\Intelligence\Insights\Detectors\ViewedNotBoughtDetector;
 use App\Domain\Intelligence\Insights\Detectors\WhatsappQualityDetector;
 
 /**
- * Los 28 detectores de inteligencia.md §5.1 con su número, categoría y cadencia.
+ * Los 29 detectores de inteligencia.md §5.1 con su número, categoría y cadencia.
  * Los de servicios (21 a 23) llegaron en la Fase 5 con los leads (M18), el 24
  * (momento comercial cerca) con el calendario comercial (rediseño v2 §11.5) y los
- * de los chats (25 a 28, categoría `conversations`) en la 0.29.0 (revisión de módulos R7).
+ * de los chats (25 a 28, categoría `conversations`) en la 0.29.0 (revisión de módulos R7) y el de las llamadas
+ * perdidas (29) en la 0.35.0.
  */
 final class DetectorCatalog
 {
@@ -73,6 +75,7 @@ final class DetectorCatalog
         ['number' => 26, 'key' => 'ai_handoff_topics', 'category' => 'conversations', 'cadence' => 'weekly', 'class' => AiHandoffTopicsDetector::class, 'phase' => 5],
         ['number' => 27, 'key' => 'chat_links_unpaid', 'category' => 'conversations', 'cadence' => 'nightly', 'class' => ChatLinksUnpaidDetector::class, 'phase' => 5],
         ['number' => 28, 'key' => 'ad_chats_unanswered', 'category' => 'conversations', 'cadence' => 'nightly', 'class' => AdChatsUnansweredDetector::class, 'phase' => 5],
+        ['number' => 29, 'key' => 'calls_missed', 'category' => 'conversations', 'cadence' => 'nightly', 'class' => MissedCallsDetector::class, 'phase' => 5],
     ];
 
     /** @return list<array{number: int, key: string, category: string, cadence: 'nightly'|'weekly', class: class-string<Detector>|null, phase: int}> */
