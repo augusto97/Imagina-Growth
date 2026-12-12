@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SupportBanner } from '@/features/agency/SupportBanner';
 import { BillingBanner } from '@/features/billing/BillingBanner';
-import { ClosedBusinessScreen } from '@/features/settings/CloseBusiness';
+import { ClosedBusinessScreen } from '@/features/settings/ClosedBusinessScreen';
 import { isClosed, landingWorkspace } from '@/features/settings/closure';
 import { Link, Navigate, Outlet, useLocation, useMatches, useNavigate, useParams } from 'react-router';
 import { Compass } from 'lucide-react';
