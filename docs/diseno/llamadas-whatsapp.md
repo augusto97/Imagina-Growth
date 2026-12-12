@@ -1,14 +1,14 @@
-# Llamadas de WhatsApp en la bandeja (0.35.0: primera parte construida)
+# Llamadas de WhatsApp en la bandeja (0.35.0 y 0.36.0: las dos partes construidas)
 
 > Parte de la hoja de ruta de `docs/estrategia.md` §8. Lee antes `docs/modulos.md` M07 y M11, `docs/cumplimiento.md`
 > §4 y §5 y `hub/CLAUDE.md` §8. Métrica que mueve: ventas desde conversaciones. Validado contra la documentación
 > oficial de Meta (Cloud API Calling) el 11 de diciembre de 2026; lo marcado **[verificar]** se confirma con una app y
 > un número reales.
 >
-> **Estado (diciembre de 2026):** la primera parte (§3.1) está construida y probada con pruebas automáticas, detrás del
-> interruptor de la plataforma «Llamadas de WhatsApp (en prueba)» (§7), apagado de fábrica. **Falta la prueba con una
-> app y un número reales de Meta** (§7, paso 1) antes de encenderlo para clientes. La segunda parte (§3.2) no está
-> construida. Lo construido, en §8.
+> **Estado (diciembre de 2026):** la primera parte (§3.1, 0.35.0) y la segunda (§3.2, 0.36.0) están construidas y
+> probadas con pruebas automáticas, detrás del interruptor de la plataforma «Llamadas de WhatsApp (en prueba)» (§7),
+> apagado de fábrica. **Falta la prueba con una app y un número reales de Meta** (§7, paso 1) antes de encenderlo para
+> clientes. Lo construido, en §8 y §9.
 
 ---
 
@@ -93,6 +93,36 @@ días) y la ventana de 24 horas. Una llamada que hace el negocio para vender es 
 `SendPolicy` (Ley 2300 en Colombia, `cumplimiento.md` §4; nunca domingos ni festivos) y por el límite de frecuencia.
 El costo por minuto se muestra antes de llamar. La IA nunca inicia llamadas.
 
+**Construida en la 0.36.0** (§9):
+
+1. **«Llamar» en el chat**, solo con permiso vigente: el temporal de 7 días que da quien acaba de llamar
+   (`callback_permission_status`), el que aceptó «¿Te podemos llamar?» o el que dio desde el perfil del negocio. El hub
+   es más estricto que Meta: aunque Meta deje llamar sin permiso a algunos números de Colombia y México por la calidad
+   del número, aquí no se llama sin permiso. Se respetan las reglas de Meta: 4 llamadas seguidas sin contestar quitan el
+   permiso y hay hasta 100 llamadas conectadas cada 24 h por número. La persona llama desde el navegador: la oferta SDP
+   sale de su navegador, el hub la manda con `POST /{phone-number-id}/calls` (`action: connect`) y la respuesta SDP de
+   Meta llega por el webhook. `recording` y `transcription` siempre en `DISABLED`.
+2. **«¿Te podemos llamar?»:** dentro de la ventana de 24 h, el mensaje interactivo de Meta (`call_permission_request`)
+   con un texto que la persona puede cambiar; fuera de ella, una plantilla aprobada con el componente de permiso
+   (`call_permission_request`), que pasa por `SendPolicy` como cualquier plantilla. Topes de Meta: 1 pedido cada 24 h y
+   2 cada 7 días por persona (una llamada conectada los reinicia). La respuesta (aceptó, temporal o permanente, o negó)
+   llega por el webhook (`call_permission_reply`) y queda en la historia del chat.
+3. **Costo antes de llamar:** «unos $X por minuto (estimado)» en la moneda del negocio, con la tabla de tarifas de
+   `igr-messaging.meta.calls.rates` (USD por minuto del primer tramo, por país del número llamado, **[verificar]** contra
+   la tabla oficial, con la fuente en la pantalla). Meta cobra en pulsos de 6 segundos (un pulso empezado cuenta
+   entero). Las entrantes siguen gratis. Si llega el costo real (en el webhook o `call_analytics`, **[verificar]** la
+   forma), va a `cost_minor` y `currency`.
+4. **`SendPolicy::call`:** una llamada para vender es comercial (horario legal del país del contacto, nunca domingos ni
+   festivos, sin baja ni registro de exclusión, sin familia ni equipo y el límite de frecuencia de marketing, que
+   aparta el cupo como un mensaje). Devolver la llamada de quien llamó en los últimos 7 días es de servicio: no cuenta
+   como marketing, pero también respeta el horario legal (una llamada interrumpe más que un mensaje). Fuera de horario,
+   «Llamar» dice desde cuándo se puede.
+5. **«Llamar por WhatsApp»:** el botón `voice_call` en las plantillas de WhatsApp (editor y envío a Meta; el texto
+   hasta 20 caracteres y la vigencia del enlace de 1 a 30 días, **[verificar]** los límites vigentes) y la opción en el
+   botón flotante de WhatsApp y en el chat de la web (enlace `https://wa.me/call/<número>`, plugin 0.1.13), solo si el
+   número tiene las llamadas activas.
+6. **Cifras:** llamadas hechas, contestadas, minutos y costo (real o estimado) en Métricas de la bandeja y Resultados.
+
 ### 3.3 Fuera de alcance
 
 Grabar o transcribir llamadas, el agente con IA por voz, contestador o menú por voz, SIP o centrales telefónicas,
@@ -110,6 +140,19 @@ texto de la llamada.** También `rejected_by` (quien tocó «Rechazar»; null si
 `end_reason` (`no_one_available`, `out_of_hours`, `timeout`, `rejected`, `customer`, `agent` o `failed`). Migración
 `2027_01_11_350100_create_calls_table`.
 
+**Segunda parte (0.36.0, migración `2027_01_18_360100_create_call_permissions_tables`):** `calls` suma `placed_by`
+(quien llamó), `purpose` (`service` | `sales`) y `country` (el país del número llamado, para el precio). Tablas nuevas,
+**sin datos personales en claro** (solo IDs, fechas y estados):
+
+- `call_permissions`: el permiso de una persona con un número (uno por par): `status` (`granted`, `denied`, `none`),
+  `kind` (`temporary` | `permanent`), `source` (`callback`, `request`, `profile`), `granted_at`, `expires_at` (null en
+  el permanente), `unanswered_streak` y `ended_reason` (`customer`, `unanswered`, `meta`).
+- `call_permission_requests`: cada «¿Te podemos llamar?» (`via` `interactive` | `template`, `requested_by`, el ID
+  público del mensaje, `sent_at`, `response` y `responded_at`), para los topes de Meta y la historia.
+
+Exportar, borrar, unir contactos y la purga a los 730 días los incluyen. La respuesta SDP de una llamada que hace el
+negocio va cifrada a la caché, como la oferta de las que entran.
+
 **El SDP nunca va a MariaDB.** La oferta de Meta va **cifrada** (`Crypt`) a la caché por
 `igr-messaging.meta.calls.offer_ttl_seconds` (120 s como máximo, `CallOffer::MAX_TTL`: lo que Meta deja sonar) y se
 borra al contestar, rechazar o terminar. El canal privado de Reverb (`workspace.{ws}.calls.{usuario}`) solo lleva IDs:
@@ -125,6 +168,8 @@ Exportar y borrar los datos del contacto incluyen sus llamadas; al unir contacto
 - **Métricas de la bandeja y Resultados:** llamadas recibidas, contestadas, perdidas, tiempo hasta contestar y
   duración promedio, por persona y por día (`CallStats`). La tasa de llamadas perdidas sale en las recomendaciones si
   sube (detector `calls_missed`, `inteligencia.md` §5.1 #29).
+- **Llamadas que hace el negocio (0.36.0):** hechas, contestadas, minutos y costo en la moneda del negocio: el real
+  de Meta si llegó o el estimado con la tarifa por país y la duración (marcado «estimado»).
 - **Ventas:** una llamada es parte de la conversación. Un pedido que llega después de una llamada cuenta en «ventas
   desde conversaciones» con la misma regla del chat (`MoneyGenerated::fromConversations`), sin una cifra aparte.
 
@@ -151,8 +196,9 @@ Exportar y borrar los datos del contacto incluyen sus llamadas; al unir contacto
    `meta.whatsapp_calls`, respaldo `IGR_WHATSAPP_CALLS`, apagado de fábrica). Apagado, no se ofrece nada de llamadas:
    las rutas responden 404, el número no muestra «Llamadas de WhatsApp», la bandeja no monta la tarjeta y las cifras
    no salen. Con el interruptor encendido, cada negocio todavía tiene que activar las llamadas en su número.
-3. **Después — Segunda parte:** devolver la llamada con permiso, «¿Te podemos llamar?», costo antes de llamar y
+3. **0.36.0 — Segunda parte:** devolver la llamada con permiso, «¿Te podemos llamar?», costo antes de llamar y
    `SendPolicy`, y el botón «Llamar por WhatsApp» en el botón flotante, el chat de la web y las plantillas.
+   **Construida** detrás del mismo interruptor (§9); con él apagado, nada de esto se ofrece.
 
 ## 8. Lo construido (0.35.0, primera parte)
 
@@ -178,6 +224,37 @@ Exportar y borrar los datos del contacto incluyen sus llamadas; al unir contacto
   perdida, cifras), `tests/Tenancy/WhatsAppCallsTenancyTest.php`, `features/inbox/calls/*.test.ts(x)` y
   `features/channels/calling.test.tsx`.
 
+## 9. Lo construido (0.36.0, segunda parte)
+
+- **Hub** (`app/Domain/Messaging/Calls`): `CallPermissions` (**la** regla del permiso: `valid`, `grant`, `end`,
+  `afterOutbound` con la racha de 4, `connectedToday` con el tope de 100 y `requestLimit` con 1 cada 24 h y 2 cada 7
+  días; `igr-messaging.meta.calls.permission`), `OutboundCalls` (si se puede llamar ahora: `purpose` —`service` o
+  `sales`—, `blocker` en el orden en que se explica, `permissionTemplates`), `CallCost` (pulsos de 6 s, `quote` en la
+  moneda del negocio, `estimateUsd` y `fromMeta`), `PlaceCall` (`connect` con la oferta del navegador, `SendPolicy::call`
+  y el cupo devuelto si Meta falla; 138006 deja el permiso sin efecto), `TrackOutboundCall` (la respuesta SDP cifrada a
+  la caché, `ACCEPTED` y `REJECTED`), `RequestCallPermission` (interactivo dentro de la ventana o plantilla fuera, por
+  `SendInboxMessage`) y `RecordCallPermissionReply` (el webhook `call_permission_reply`, idempotente). `SendPolicy::call`
+  en `Consent/Policy`. HTTP `OutboundCallController` (`GET inbox/conversations/{id}/calling`,
+  `POST inbox/conversations/{id}/calls {sdp}` y `POST inbox/conversations/{id}/call-permission {text?, template_id?}`;
+  `ws.answerCalls`, la bandeja y ver el chat). `CallStats::outbound`. Plantillas: `WaTemplateBuilder` (`VOICE_CALL` →
+  `voice_call` con `ttl_minutes`; `call_permission` → el componente `call_permission_request`, solo de marketing o
+  utilidad y sin botones) y `WaTemplateController` (422 sin las llamadas activas en ese número). En el sitio:
+  `CallingAccount::callLink`, `wa.call` y `chat.whatsapp_call` en `widgets.json` y `PluginRelease::WA_CALLS` (0.1.13).
+- **SPA:** «Llamar» en la cabecera del chat (`CallButton`) y su diálogo (`CallDialog`: permiso, propósito, costo
+  estimado, lo que dice `SendPolicy`, «¿Te podemos llamar?» con el texto o la plantilla), la llamada desde el navegador
+  (`offerCall` en `webrtc.ts`, `dial.ts`, `outbound.ts`, `CallsHost`), las líneas del permiso en la historia
+  (`callPermissionLine`), las cifras en `CallsMetrics` y Resultados, el botón y la casilla de permiso en el editor de
+  plantillas de Meta (`WaTemplateEditor`) y «Llamar por WhatsApp» en los editores del botón flotante y del chat
+  (`CallOption`).
+- **Navegador:** `igr-w-wa.js` (el segundo botón redondo) e `igr-w-chat.js` (la opción del menú).
+- **Pruebas:** `tests/Feature/Messaging/WhatsAppCallbackTest.php` (permisos y topes, `DISABLED`, `SendPolicy` con
+  domingo y festivo en Colombia, servicio frente a venta, interruptor apagado, roles, privacidad y plantillas),
+  `tests/Tenancy/WhatsAppCallsTenancyTest.php`, `tests/Feature/Onsite/WaCallLinkTest.php`,
+  `features/inbox/calls/outbound.test.tsx`, `features/channels/callTemplates.test.tsx`,
+  `features/onsite/waCall.test.tsx` y las del tracker (`test/wa.test.ts`, `test/chat.test.ts`).
+
 **Pendiente:** la prueba con una app y un número reales (§7, paso 1) y lo marcado **[verificar]**: si el navegador
 alcanza como extremo WebRTC detrás de redes estrictas o hace falta TURN propio, llamadas simultáneas, tope de duración,
-coexistencia y Venezuela. Después, la segunda parte (§3.2).
+coexistencia, Venezuela, la tabla de tarifas por minuto, la forma del costo real en el webhook y `call_analytics` y los
+límites del botón `voice_call`. El editor de WhatsApp en una sola pantalla (M08) todavía no ofrece el botón
+`voice_call` ni el permiso: van por el editor de plantillas de Meta.

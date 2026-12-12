@@ -140,6 +140,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
    **[validar]** el alcance exacto de la frecuencia para mensajes comerciales.
 
+   **Llamadas de WhatsApp (0.36.0):** una llamada que hace el negocio para vender cuenta como un mensaje comercial: la misma ventana, los mismos festivos y el mismo cupo de frecuencia (`SendPolicy::call`, §5.1.2). Devolver la llamada de quien acaba de llamar no gasta el cupo, pero tampoco sale fuera de la ventana.
+
    **A la vista (0.34.0, M10):** Configuración → Consentimiento → «Reglas de envío» muestra el horario legal de cada país con contactos, los próximos festivos, los límites y lo aplazado esta semana con su motivo. El negocio ajusta el tope semanal de 1 a 6 y «Un canal por semana»; uno al día es fijo, y el horario y los festivos no se cambian (docs/modulos.md M20).
 4. **Solo canales autorizados** con consentimiento `granted` para `marketing`.
 5. **Registro de Números Excluidos (RNE) de la CRC:** antes de cada envío comercial se cruza contra la lista importada en `suppressions` (reason `rne`). Como no tenemos confirmado un mecanismo de consulta masiva por API, la v1 importa el archivo que el cliente descarga **[validar el mecanismo vigente]**.
@@ -179,11 +181,15 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 - **Instagram:** fuera de la ventana no sale nada hasta que el cliente vuelva a escribir (la bandeja muestra «Ventana cerrada»).
 - Estos mensajes no tienen costo de Meta. Las palabras de baja («baja», «STOP») se procesan igual que en WhatsApp.
 
-### 5.1.2 Llamadas de WhatsApp (0.35.0: contestar construido; devolver la llamada, pendiente)
+### 5.1.2 Llamadas de WhatsApp (0.35.0: contestar; 0.36.0: devolver la llamada)
 - Solo por la Cloud API oficial (`docs/diseno/llamadas-whatsapp.md`). Las llamadas que hace el cliente son gratis; las que hace el negocio las cobra Meta por minuto en la cuenta del negocio, como los mensajes.
 - **Sin grabación ni transcripción:** el hub manda `recording` y `transcription` en `DISABLED` (y el buzón de voz apagado) y solo guarda los datos de la llamada (fecha, duración, dirección y quién atendió). La oferta SDP de Meta nunca va a la base de datos: va cifrada a la caché hasta 2 minutos. La política de privacidad guiada lo dice cuando el negocio recibe llamadas.
 - **Ninguna IA contesta, habla ni escucha** una llamada.
-- Devolver una llamada necesita el permiso del cliente que da Meta (temporal de 7 días o permanente). Si la llamada es para vender, es comercial: va por la ventana legal y la frecuencia de `SendPolicy` (§4), nunca domingos ni festivos en Colombia.
+- **Llamar a un cliente necesita su permiso** (0.36.0): el temporal de 7 días que da quien acaba de llamar, el que acepta con «¿Te podemos llamar?» (temporal o permanente) o el que da desde el perfil del negocio. El hub no llama sin permiso aunque Meta lo permita por la calidad del número en Colombia y México. Se guarda solo el tipo, el origen, cuándo vence y la racha de llamadas sin contestar (`call_permissions`), sin datos personales en claro. 4 llamadas seguidas sin contestar quitan el permiso; quien lo niega no recibe llamadas.
+- **Pedir el permiso** respeta los topes de Meta (1 pedido cada 24 h y 2 cada 7 días por persona). Dentro de la ventana de 24 h va como mensaje interactivo de servicio; fuera de ella, con una plantilla aprobada que pasa por `SendPolicy` como cualquier plantilla (la de marketing pide el consentimiento de marketing, el horario legal y la frecuencia).
+- **Una llamada para vender es comercial:** `SendPolicy::call` aplica la ventana legal del país del contacto (nunca domingos ni festivos en Colombia), la baja, el Registro de Números Excluidos, la relación del contacto y el límite de frecuencia de marketing (§4), igual que un mensaje. **Devolver la llamada** de quien llamó en los últimos 7 días es de servicio: no cuenta como marketing, pero también respeta el horario legal.
+- **Costo:** las llamadas que hace el negocio las cobra Meta por minuto en su cuenta; la pantalla muestra un estimado antes de llamar, con la fuente de la tabla de tarifas **[verificar]**.
+- **La IA nunca llama ni pide el permiso.** Solo una persona del equipo, desde la bandeja.
 
 ### 5.2 WhatsApp no oficial (Zender e Imagina Whats)
 - Usa WhatsApp Web, que **no está autorizado** por los términos de WhatsApp para automatizar, así que el número puede ser **bloqueado**.
