@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { INBOX_MANIFESTS, SYSTEM_BAR_COLORS, syncManifest, syncSystemBars } from './systemBars';
+import { INBOX_MANIFESTS, SYSTEM_BAR_COLORS, manifestFor, syncManifest, syncSystemBars } from './systemBars';
 
 /** oklch → sRGB en hexadecimal (CSS Color 4). */
 function oklchToHex(l: number, c: number, h: number): string {
@@ -59,9 +59,9 @@ describe('Barras del sistema', () => {
         expect(html).toContain(`content="${SYSTEM_BAR_COLORS.dark}" media="(prefers-color-scheme: dark)"`);
     });
 
-    it('la barra de gestos de la app instalada: un manifiesto por tema, la misma app (0.23.3)', () => {
+    it('la barra de gestos de la app instalada: un manifiesto por modo, la misma app (0.23.3)', () => {
         // Desde Plataforma → Marca los manifiestos los arma el hub (`BrandManifest`, rutas de routes/public/brand.php)
-        // sobre resources/brand/manifest.json: «Claro» y «Oscuro» con el fondo de app.css, «Sistema» sin color.
+        // sobre resources/brand/manifest.json: el claro y el oscuro con el fondo de app.css.
         const { themes, manifest } = manifestBase();
         expect([themes.light, themes.dark]).toEqual([SYSTEM_BAR_COLORS.light, SYSTEM_BAR_COLORS.dark]);
         expect(manifest).not.toHaveProperty('theme_color');
@@ -72,19 +72,24 @@ describe('Barras del sistema', () => {
         for (const href of Object.values(INBOX_MANIFESTS)) expect(routes).toContain(`'${href.slice(1)}'`);
     });
 
-    it('el manifiesto de la página cambia con el tema elegido', () => {
-        syncManifest('dark'); // sin la bandeja abierta no hay manifiesto: no lo agrega
-        expect(document.querySelector('link[rel="manifest"]')).toBeNull();
-        const link = document.createElement('link');
-        link.rel = 'manifest';
-        link.href = INBOX_MANIFESTS.system;
-        document.head.appendChild(link);
-        syncManifest('dark');
-        expect(link.getAttribute('href')).toBe(INBOX_MANIFESTS.dark);
-        syncManifest('light');
-        expect(link.getAttribute('href')).toBe(INBOX_MANIFESTS.light);
-        syncManifest('system');
-        expect(link.getAttribute('href')).toBe(INBOX_MANIFESTS.system);
+    it('la página trae el manifiesto del modo que se ve desde el primer pintado, en todas las pantallas (0.36.2)', () => {
+        // Chrome revisa el manifiesto al abrir la app, que abre en Inicio: no puede esperar a la bandeja.
+        const html = bladeMetas();
+        expect(html).toContain(`m.rel='manifest';m.href=k?'${INBOX_MANIFESTS.dark}':'${INBOX_MANIFESTS.light}'`);
+        // Nunca el de antes, sin color: con él la barra quedaba clara en un celular oscuro.
+        expect(html).not.toContain('/inbox.webmanifest');
+    });
+
+    it('el manifiesto sigue al modo que se ve, también en «Sistema», sin duplicarse', () => {
+        expect(manifestFor(true)).toBe(INBOX_MANIFESTS.dark);
+        expect(manifestFor(false)).toBe(INBOX_MANIFESTS.light);
+        syncManifest(true); // si la página no lo trae, lo agrega
+        const link = document.querySelector('link[rel="manifest"]');
+        expect(link?.getAttribute('href')).toBe(INBOX_MANIFESTS.dark);
+        syncManifest(false);
+        syncManifest(false);
+        expect(document.querySelectorAll('link[rel="manifest"]')).toHaveLength(1);
+        expect(link?.getAttribute('href')).toBe(INBOX_MANIFESTS.light);
     });
 
     it('la página llega detrás de la barra de gestos (su fondo, no un color aparte) y lo que se toca queda fuera', () => {

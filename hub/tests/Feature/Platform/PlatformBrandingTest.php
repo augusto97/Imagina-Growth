@@ -199,7 +199,8 @@ it('el HTML trae el nombre, el favicon, el tema por defecto y los colores de la 
         ->and($html)->toContain('--radius:0.375rem;')
         ->and($html)->toContain('"default_theme":"dark"')
         ->and($html)->toContain('auto.svg?c='.ltrim($palette['swatches']['primary'], '#').'&amp;l=A')
-        ->and($html)->not->toContain('apple-touch-icon');
+        // El ícono de iOS: el PNG generado con el color y la inicial, lleno (iOS le redondea las esquinas).
+        ->and($html)->toContain('rel="apple-touch-icon" href="/marca/auto.png?c='.ltrim($palette['swatches']['primary'], '#').'&amp;l=A&amp;s=192&amp;m=1"');
 
     // Los correos y los PDF del sistema llevan el nombre de la plataforma.
     $ws = $this->workspaceFor($this->userWith2fa());
@@ -262,8 +263,10 @@ it('los manifiestos de la app instalada llevan la marca y siguen siendo la misma
     $branded = $this->get('/inbox.webmanifest')->assertOk()->json();
     expect($branded['name'])->toBe('Acme Growth · Bandeja')
         ->and($branded['id'])->toBe('/')
-        ->and(array_column($branded['icons'], 'sizes'))->toBe(['192x192', '512x512'])
-        ->and($branded['icons'][0]['src'])->toStartWith('/marca/icon-192-');
+        ->and(array_column($branded['icons'], 'sizes'))->toBe(['192x192', '512x512', '192x192', '512x512'])
+        ->and(array_column($branded['icons'], 'purpose'))->toBe(['any', 'any', 'maskable', 'maskable'])
+        ->and($branded['icons'][0]['src'])->toStartWith('/marca/icon-192-')
+        ->and($branded['icons'][2]['src'])->toStartWith('/marca/adaptable/icon-192-');
 });
 
 it('el favicon generado y /favicon.ico', function () {

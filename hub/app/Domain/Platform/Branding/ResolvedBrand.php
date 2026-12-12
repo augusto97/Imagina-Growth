@@ -12,7 +12,7 @@ namespace App\Domain\Platform\Branding;
 final class ResolvedBrand
 {
     /**
-     * @param  array{name: string, logo_url: string|null, color: string|null, css: string, favicon: string}|null  $agency
+     * @param  array{name: string, logo_url: string|null, color: string|null, css: string, favicon: string, mark_color: string}|null  $agency
      * @param  'platform'|'domain'|'workspace'  $source
      */
     public function __construct(
@@ -36,9 +36,12 @@ final class ResolvedBrand
         return $this->agency['favicon'] ?? $this->platform->faviconUrl();
     }
 
+    /** El ícono de la pantalla de inicio de iOS (PNG que llena el cuadro: iOS le redondea las esquinas). */
     public function touchIconUrl(): ?string
     {
-        return $this->agency === null ? $this->platform->touchIconUrl() : null;
+        return $this->agency === null
+            ? $this->platform->touchIconUrl()
+            : AppIcons::markUrl($this->agency['mark_color'], $this->agency['name'], 192, true);
     }
 
     /** Una clave del estilo que pintó el servidor: la SPA no lo vuelve a escribir si es el mismo. */

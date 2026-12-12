@@ -103,6 +103,7 @@ final class BrandResolver
             'color' => $color,
             'css' => $css,
             'favicon' => BrandMark::autoUrl($markColor, $name),
+            'mark_color' => $markColor,
         ], $source);
     }
 }

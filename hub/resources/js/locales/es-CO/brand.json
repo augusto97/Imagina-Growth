@@ -46,7 +46,7 @@
                 },
                 "icon": {
                     "title": "Ícono",
-                    "help": "Cuadrado, de 512 px idealmente (mínimo 192), hasta {{max}}. Va en el menú contraído y en la app instalada."
+                    "help": "Cuadrado, de 512 px idealmente (mínimo 192), hasta {{max}}. Va en el menú contraído y en la app instalada: en PNG, el celular lo muestra sin borde blanco."
                 },
                 "favicon": {
                     "title": "Favicon",

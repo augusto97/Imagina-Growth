@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Platform\Branding;
 
 /**
- * Los manifiestos de la app instalada (la bandeja en el celular), con el nombre y el ícono de la marca: el de «Sistema»
- * sin color y los de «Claro» y «Oscuro» con el fondo de app.css (la barra de gestos de Android, systemBars.ts). Los
- * tres con `id: "/"`: cambiar de tema o de marca no instala otra app. La base es `resources/brand/manifest.json`.
+ * Los manifiestos de la app instalada (la bandeja en el celular), con el nombre y el ícono de la marca: los de «Claro»
+ * y «Oscuro» con el fondo de app.css (la barra de gestos de Android, systemBars.ts; la página enlaza el del modo que se
+ * ve, 0.36.2) y el de antes, `/inbox.webmanifest`, sin color. Los tres con `id: "/"`: cambiar de tema o de marca no
+ * instala otra app. La base es `resources/brand/manifest.json`.
  */
 final class BrandManifest
 {
@@ -45,7 +46,9 @@ final class BrandManifest
     }
 
     /**
-     * Los íconos de la marca, o null para dejar los de fábrica.
+     * Los íconos de la marca, o null para dejar los de fábrica. Siempre en PNG con uno `maskable` (`AppIcons`): con
+     * solo `any`, Android achica el ícono y le pone fondo blanco. Un ícono subido solo en SVG va tal cual (no hay cómo
+     * pasarlo a PNG aquí).
      *
      * @return list<array<string, string>>|null
      */
@@ -53,12 +56,17 @@ final class BrandManifest
     {
         $p = $brand->platform;
         if ($brand->agency !== null) {
-            return [['src' => $brand->agency['favicon'], 'sizes' => 'any', 'type' => 'image/svg+xml', 'purpose' => 'any']];
+            return AppIcons::markIcons($brand->agency['mark_color'], $brand->agency['name']);
         }
         if ($p->icon192 !== null) {
-            $icons = [['src' => PlatformBrand::assetPath($p->icon192), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any']];
-            if ($p->icon512 !== null) {
-                $icons[] = ['src' => PlatformBrand::assetPath($p->icon512), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'];
+            $icons = [];
+            foreach (['any', 'maskable'] as $purpose) {
+                foreach ([[$p->icon192, 192], [$p->icon512, 512]] as [$file, $px]) {
+                    if ($file !== null) {
+                        $src = $purpose === 'any' ? PlatformBrand::assetPath($file) : AppIcons::maskableUrl($file);
+                        $icons[] = ['src' => $src, 'sizes' => "{$px}x{$px}", 'type' => 'image/png', 'purpose' => $purpose];
+                    }
+                }
             }
 
             return $icons;
@@ -67,7 +75,7 @@ final class BrandManifest
             return [['src' => PlatformBrand::assetPath($p->icon), 'sizes' => 'any', 'type' => BrandAssets::mimeOf($p->icon), 'purpose' => 'any']];
         }
         if ($p->customName !== null || $p->hasColors()) {
-            return [['src' => $p->faviconUrl(), 'sizes' => 'any', 'type' => 'image/svg+xml', 'purpose' => 'any']];
+            return AppIcons::markIcons($p->markColor(), $p->customName !== null ? $p->name() : null);
         }
 
         return null;

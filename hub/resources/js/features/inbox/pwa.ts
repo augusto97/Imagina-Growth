@@ -1,20 +1,14 @@
 /*
- * PWA de la bandeja: manifiesto y service worker (notificaciones push), que se agregan al abrir la bandeja. El color de
- * las barras del celular es el del fondo de la app: `theme-color` y el manifiesto del tema elegido los pone
- * `lib/systemBars.ts` (el manifiesto también cambia cuando se cambia el tema).
+ * PWA de la bandeja: el service worker (notificaciones push), que se registra al abrir la bandeja. El manifiesto ya lo
+ * trae la página en todas las pantallas, con el color del modo que se ve (`app.blade.php` y `lib/systemBars.ts`, que
+ * lo cambia con el tema); aquí solo se pone si faltara.
  */
 
-import { INBOX_MANIFESTS } from '@/lib/systemBars';
-import { effectiveTheme, useUi } from '@/stores/ui';
+import { syncManifest } from '@/lib/systemBars';
 
 export function installPwa(): void {
     if (typeof document === 'undefined') return;
-    if (!document.querySelector('link[rel="manifest"]')) {
-        const link = document.createElement('link');
-        link.rel = 'manifest';
-        link.href = INBOX_MANIFESTS[effectiveTheme(useUi.getState())];
-        document.head.appendChild(link);
-    }
+    if (!document.querySelector('link[rel="manifest"]')) syncManifest(document.documentElement.classList.contains('dark'));
     if ('serviceWorker' in navigator && window.isSecureContext) {
         void navigator.serviceWorker.register('/inbox-sw.js', { scope: '/' }).catch(() => undefined);
     }

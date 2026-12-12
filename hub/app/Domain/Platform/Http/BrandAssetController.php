@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Platform\Http;
 
+use App\Domain\Platform\Branding\AppIcons;
 use App\Domain\Platform\Branding\BrandAssets;
 use App\Domain\Platform\Branding\BrandManifest;
 use App\Domain\Platform\Branding\BrandMark;
@@ -18,6 +19,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * - `/marca/{archivo}`: lo subido en Plataforma → Marca. El nombre lleva el hash del contenido: caché de un año.
  *   Con `nosniff` y una CSP que no deja correr nada (un SVG abierto solo tampoco).
  * - `/marca/auto.svg?c=RRGGBB&l=A`: el ícono generado (la marca de fábrica o la inicial en el color).
+ * - `/marca/auto.png?c=RRGGBB&l=A&s=192|512&m=1` y `/marca/adaptable/{icon-192|icon-512}`: los PNG de la app
+ *   instalada (`AppIcons`; `m=1` y `adaptable` son los que Android recorta con su forma).
  * - `/favicon.ico`: lleva al favicon de ahora (lo piden los navegadores y las notificaciones).
  * - `/inbox.webmanifest` y los de cada tema: el manifiesto de la app instalada con la marca del dominio.
  */
@@ -55,6 +58,27 @@ final class BrandAssetController
         ]);
     }
 
+    public function autoPng(Request $request): Response
+    {
+        $color = (string) $request->query('c', '');
+        $letter = (string) $request->query('l', '');
+        $size = (string) $request->query('s', '');
+        $maskable = (string) $request->query('m', '');
+        abort_unless(preg_match('/^[0-9A-Fa-f]{6}$/', $color) === 1, 404);
+        abort_unless($letter === '' || BrandMark::validInitial($letter), 404);
+        abort_unless(in_array($size, ['192', '512'], true) && in_array($maskable, ['', '1'], true), 404);
+
+        return $this->png(AppIcons::markPng('#'.$color, $letter !== '' ? $letter : null, $size === '192' ? 192 : 512, $maskable === '1'));
+    }
+
+    public function maskable(string $file): Response
+    {
+        $png = AppIcons::maskablePng($file);
+        abort_if($png === null, 404);
+
+        return $this->png($png);
+    }
+
     public function favicon(Request $request, BrandResolver $resolver): Response
     {
         return response('', 302, [
@@ -72,6 +96,17 @@ final class BrandAssetController
             'Content-Type' => 'application/manifest+json',
             'Cache-Control' => 'public, max-age=300',
             'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    private function png(string $bytes): Response
+    {
+        return response($bytes, 200, [
+            'Content-Type' => 'image/png',
+            'Cache-Control' => self::IMMUTABLE,
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => self::CSP,
+            'Cross-Origin-Resource-Policy' => 'cross-origin',
         ]);
     }
 }

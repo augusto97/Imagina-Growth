@@ -142,14 +142,23 @@ final class PlatformBrand
         return BrandMark::autoUrl($this->markColor(), $this->customName !== null ? $this->name() : null);
     }
 
-    /** El ícono de la pantalla de inicio de iOS (PNG): el del ícono subido o el de fábrica, si nada cambió. */
+    /**
+     * El ícono de la pantalla de inicio de iOS (PNG): el del ícono subido, el generado con el color y la inicial
+     * (`AppIcons`, lleno: iOS le redondea las esquinas) o el de fábrica, si nada cambió. Un ícono subido solo en SVG
+     * no tiene (iOS no lo lee).
+     */
     public function touchIconUrl(): ?string
     {
         if ($this->icon192 !== null) {
             return self::assetPath($this->icon192);
         }
+        if ($this->icon !== null) {
+            return null;
+        }
 
-        return $this->icon === null && $this->customName === null && ! $this->hasColors() ? '/inbox-icon-192.png' : null;
+        return $this->customName === null && ! $this->hasColors()
+            ? '/inbox-icon-192.png'
+            : AppIcons::markUrl($this->markColor(), $this->customName !== null ? $this->name() : null, 192, true);
     }
 
     /** Un logo para los correos y los PDF del sistema (URL absoluta; el de fondo claro). */

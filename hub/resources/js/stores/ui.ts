@@ -79,11 +79,11 @@ export function useEffectiveTheme(): ThemePreference {
 
 /**
  * Aplica la clase .dark a <html> según la preferencia y el sistema, el mismo fondo a las barras del celular y el
- * manifiesto de ese tema (la barra de gestos de la app instalada, lib/systemBars.ts).
+ * manifiesto de ese modo, claro u oscuro (la barra de gestos de la app instalada, lib/systemBars.ts).
  */
 export function applyTheme(theme: ThemePreference): void {
     const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.classList.toggle('dark', dark);
     syncSystemBars(dark);
-    syncManifest(theme);
+    syncManifest(dark);
 }

@@ -1,5 +1,27 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-12 — Versión 0.36.2: la barra de abajo y el ícono de la app en el celular
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin (sigue en la
+**0.1.13**) y no pide ajustes nuevos.
+
+- **La barra de abajo ya no queda blanca en modo oscuro** en la app instalada en Android. Chrome la pinta con el color
+  del manifiesto y lo revisa al abrir la app, que abre en Inicio, pero el manifiesto solo lo ponía la bandeja, y en
+  «Sistema» iba sin color. Ahora todas las páginas traen desde el primer pintado el manifiesto del modo que se ve
+  (oscuro o claro, también en «Sistema») y cambia con el tema.
+- **El ícono de la app ya no queda con borde blanco.** Con la marca de la plataforma (nombre o colores), el manifiesto
+  solo llevaba el ícono en SVG, y Android lo achicaba sobre un fondo blanco. Ahora lleva PNG de 192 y 512 px y uno
+  «adaptable» que llena todo el círculo:
+  - Sin ícono subido: el mismo ícono de la marca de la cabecera (la línea que sube o la inicial, en el color de la
+    marca), dibujado en el servidor.
+  - Con el ícono subido en PNG: ese ícono sobre el color de su borde, o sobre blanco si es un logo suelto.
+  - La marca blanca de una agencia en su dominio lleva el suyo, y el ícono de la pantalla de inicio del iPhone también
+    sale de ahí.
+  - Un ícono subido solo en SVG sigue igual: súbelo en PNG para que el celular no le ponga borde.
+- **Para verlo ya:** quitar la app de la pantalla de inicio y volver a instalarla. Sin reinstalar, Chrome revisa el
+  manifiesto al abrir la app (como mucho una vez al día), cambia el color de la barra y puede preguntar si se
+  actualiza el ícono.
+
 ## 2026-12-12 — Versión 0.36.1: el botón de llamada en el editor de WhatsApp
 
 Se instala con el botón de actualizar. No trae migraciones y el plugin no cambia (sigue en la **0.1.13**).
