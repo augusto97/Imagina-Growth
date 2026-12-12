@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Api\Http\Spa\EcosystemConsentController;
+use App\Domain\Api\Http\Spa\McpOAuthController;
 use App\Http\Controllers\Connector\ExchangeController;
 use App\Http\Controllers\Spa\AuditLogController;
 use App\Http\Controllers\Spa\ContactController;
@@ -37,6 +38,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('workspaces', [WorkspaceController::class, 'store']);
     // 0.34.0 (A14): la pantalla «Conectar un producto de Imagina» (docs/api-publica.md §8.1).
     Route::get('ecosystem/authorize', EcosystemConsentController::class)->middleware('throttle:60,1');
+    // Conectar Claude con OAuth (0.34.0, A14): la solicitud pendiente y cancelarla; aprobar va con el negocio elegido.
+    Route::get('mcp/oauth/request', [McpOAuthController::class, 'show'])->middleware('throttle:60,1');
+    Route::post('mcp/oauth/deny', [McpOAuthController::class, 'deny'])->middleware('throttle:20,1');
     Route::post('invitations/{token}/accept', [InvitationController::class, 'accept']);
 
     Route::prefix('w/{workspace}')->middleware(ResolveWorkspace::class)->group(function (): void {

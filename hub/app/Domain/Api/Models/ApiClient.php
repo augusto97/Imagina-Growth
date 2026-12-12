@@ -24,6 +24,8 @@ use Laravel\Sanctum\HasApiTokens;
  * @property list<string> $scopes
  * @property string|null $token_prefix
  * @property string|null $created_by
+ * @property string|null $user_id la persona que lo conectó con OAuth (solo los del MCP con OAuth)
+ * @property string|null $oauth_client_id el cliente OAuth (Passport) de esa conexión
  * @property Carbon|null $last_used_at
  * @property Carbon|null $revoked_at
  * @property Carbon|null $created_at
@@ -34,7 +36,7 @@ class ApiClient extends Model
 
     public const ID_PREFIX = 'apc';
 
-    protected $fillable = ['workspace_id', 'name', 'kind', 'preset', 'scopes', 'token_prefix', 'created_by', 'last_used_at', 'revoked_at'];
+    protected $fillable = ['workspace_id', 'name', 'kind', 'preset', 'scopes', 'token_prefix', 'created_by', 'user_id', 'oauth_client_id', 'last_used_at', 'revoked_at'];
 
     protected function casts(): array
     {

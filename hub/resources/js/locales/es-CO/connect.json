@@ -30,6 +30,21 @@
             "revoke": "Puedes desconectarlo cuando quieras en API e integraciones.",
             "cancel": "Cancelar",
             "submit": "Aprobar y volver"
+        },
+        "mcp": {
+            "title": "Conectar {{name}} con tu negocio",
+            "titleUnknown": "Conectar Claude con tu negocio",
+            "description": "{{name}} pide acceso a tu negocio en Imagina Growth para responder con tus datos reales. Al aprobar, vuelves a {{host}} con todo conectado, sin copiar tokens.",
+            "invalid": "No hay una conexión pendiente o ya venció. Vuelve a empezar desde Claude.",
+            "chooseWorkspace": "¿Qué negocio conectas?",
+            "chooseHelp": "{{name}} va a ver los datos de ese negocio. Para usar otro, vuelve a conectarlo y elígelo.",
+            "noPlan": "Su plan no incluye el servidor MCP",
+            "noWorkspace": "No tienes acceso a los tableros de ningún negocio. Pídele al dueño que te dé acceso.",
+            "allows": "Lo que podrá hacer {{name}}",
+            "byRole": "Es lo que permite tu rol en este negocio. Si te lo cambian, cambia también aquí.",
+            "revoke": "Puedes desconectarlo cuando quieras en API e integraciones, y deja de servir si sales del equipo.",
+            "cancel": "Cancelar",
+            "submit": "Aprobar y volver"
         }
     }
 }

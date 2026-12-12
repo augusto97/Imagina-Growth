@@ -16,6 +16,7 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Webhooks\Http\WebhookPresenter;
 use App\Domain\Webhooks\Support\WebhookEvents;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\User;
 use App\Support\Net\SafeUrl;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -76,7 +77,11 @@ final class IntegrationsController
     {
         Gate::authorize('ws.manageApi');
 
-        return new JsonResponse(['data' => ApiClient::query()->orderByDesc('created_at')->limit(200)->get()->map(fn (ApiClient $c) => self::client($c))->values()->all()]);
+        $clients = ApiClient::query()->orderByDesc('created_at')->limit(200)->get();
+        // Conectados con OAuth (Claude): quién lo conectó, para saber de quién es cada conexión.
+        $people = User::query()->whereIn('id', $clients->pluck('user_id')->filter()->unique()->values())->pluck('name', 'id');
+
+        return new JsonResponse(['data' => $clients->map(fn (ApiClient $c) => self::client($c, $c->user_id !== null ? (string) ($people[$c->user_id] ?? '') : null))->values()->all()]);
     }
 
     /** POST integrations/tokens — el token se muestra una sola vez. */
@@ -162,7 +167,7 @@ final class IntegrationsController
     }
 
     /** @return array<string, mixed> */
-    public static function client(ApiClient $c): array
+    public static function client(ApiClient $c, ?string $connectedBy = null): array
     {
         return [
             'id' => $c->publicId(),
@@ -174,6 +179,8 @@ final class IntegrationsController
             'last_used_at' => $c->last_used_at?->toIso8601String(),
             'revoked_at' => $c->revoked_at?->toIso8601String(),
             'created_at' => $c->created_at?->toIso8601String(),
+            'oauth' => $c->oauth_client_id !== null,
+            'connected_by' => $connectedBy,
         ];
     }
 }

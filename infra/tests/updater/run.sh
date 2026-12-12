@@ -37,6 +37,7 @@ test_update_ok() {
     assert_contains "$c" "artisan event:cache" "event:cache"
     assert_contains "$c" "artisan migrate --force --no-interaction (releases/0.2.0/hub)" "migraciones de MariaDB"
     assert_contains "$c" "artisan igr:clickhouse:migrate" "migraciones de ClickHouse"
+    assert_contains "$c" "artisan igr:mcp:keys --no-interaction (releases/0.2.0/hub)" "llaves de OAuth del MCP"
     assert_contains "$c" "uv as=growth sync --frozen --no-dev --quiet (releases/0.2.0/hub/ml) env=shared/venvs/0.2.0" "uv sync como growth, entorno en shared/"
     assert_eq "$(readlink "$GROWTH_ROOT/releases/0.2.0/hub/ml/.venv")" "$GROWTH_ROOT/shared/venvs/0.2.0" ".venv apunta a shared/venvs"
     # releases/ es de root: solo bootstrap/cache se presta a growth para las cachés y vuelve a root.

@@ -13,7 +13,7 @@ import { toast } from '@/stores/toast';
 import { type IntegrationsOverview, claudeCodeCommand, useMcpDrafts, useReviewMcpDraft } from './api';
 import { CopyLine } from './SecretReveal';
 
-/** Servidor MCP: cómo conectarlo en Claude y los borradores que propuso un agente. */
+/** Servidor MCP: cómo conectarlo en Claude (con OAuth o con un token) y los borradores que propuso un agente. */
 export function McpTab({ ws, overview, highlight, onCreateToken }: { ws: string; overview: IntegrationsOverview; highlight: string | null; onCreateToken: () => void }) {
     const { t } = useTranslation();
     const canReview = useCan('manageMarketing');
@@ -37,20 +37,20 @@ export function McpTab({ ws, overview, highlight, onCreateToken }: { ws: string;
                         <CopyLine value={overview.mcp_url} label={t('integrations.copy')} />
                     </div>
                     <ol className="igr:list-decimal igr:space-y-1.5 igr:pl-5">
-                        <li>
-                            {t('integrations.mcp.step1')}{' '}
-                            <Button variant="link" size="sm" onClick={onCreateToken} disabled={!overview.plan.mcp}>
-                                {t('integrations.tokens.createMcp')}
-                            </Button>
-                        </li>
+                        <li>{t('integrations.mcp.step1')}</li>
                         <li>{t('integrations.mcp.step2')}</li>
                         <li>{t('integrations.mcp.step3')}</li>
                     </ol>
-                    <div className="igr:space-y-1.5">
+                    <div className="igr:space-y-1.5 igr:border-t igr:pt-3">
+                        <p className="igr:text-muted-foreground">
+                            {t('integrations.mcp.tokenAlt')}{' '}
+                            <Button variant="link" size="sm" onClick={onCreateToken} disabled={!overview.plan.mcp}>
+                                {t('integrations.tokens.createMcp')}
+                            </Button>
+                        </p>
                         <p className="igr:font-medium">{t('integrations.mcp.claudeCode')}</p>
                         <CopyLine value={claudeCodeCommand(overview.mcp_url)} label={t('integrations.copy')} />
                     </div>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('integrations.mcp.oauthPending')}</p>
                     <p className="igr:text-xs igr:text-muted-foreground">{t('integrations.mcp.tools')}</p>
                 </CardContent>
             </Card>

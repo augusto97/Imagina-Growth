@@ -44,6 +44,9 @@ export interface ApiClientRow {
     last_used_at: string | null;
     revoked_at: string | null;
     created_at: string | null;
+    /** Conectado con OAuth (Claude como conector, 0.34.0): no tiene token que mostrar, sino quién lo conectó. */
+    oauth?: boolean;
+    connected_by?: string | null;
 }
 
 export interface WebhookRow {

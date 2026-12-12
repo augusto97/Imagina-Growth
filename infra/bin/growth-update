@@ -590,6 +590,8 @@ if [[ $MODE == update ]]; then
 fi
 artisan "$NEW_DIR/hub" migrate --force
 artisan "$NEW_DIR/hub" igr:clickhouse:migrate
+# Llaves de OAuth del servidor MCP (Claude como conector): solo si faltan, en storage/ (compartido entre versiones).
+artisan "$NEW_DIR/hub" igr:mcp:keys
 done_step
 
 # 8. Cambio atómico del symlink y reinicio sin cortes.

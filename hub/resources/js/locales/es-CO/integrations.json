@@ -47,7 +47,9 @@
             "revokedToast": "Token revocado",
             "yourToken": "Tu token",
             "empty": "Aún no hay tokens",
-            "emptyHint": "Crea uno para usar la API en {{url}}."
+            "emptyHint": "Crea uno para usar la API en {{url}}.",
+            "oauthBy": "OAuth · {{name}}",
+            "oauth": "OAuth"
         },
         "scope": {
             "contacts_read": "Ver y buscar contactos (datos enmascarados)",
@@ -143,11 +145,10 @@
             "title": "Servidor MCP",
             "description": "Pregúntale a Claude por tus ventas, segmentos, clientes y hallazgos, con tus datos reales.",
             "url": "URL del servidor",
-            "step1": "Crea un token con alcance MCP:",
-            "step2": "Conéctalo desde un cliente que acepte el token en el encabezado «Authorization: Bearer igr_…»: Claude Code (el comando de abajo) o Claude Desktop con su archivo de configuración.",
+            "step1": "En claude.ai, abre Ajustes → Conectores → Agregar conector personalizado y pega la URL del servidor.",
+            "step2": "Claude te pide entrar a Imagina Growth: elige el negocio y aprueba. Claude podrá lo que permite tu rol, sin copiar tokens.",
             "step3": "Pregunta, por ejemplo: «¿Cómo fueron las ventas de octubre frente a septiembre?».",
             "claudeCode": "En Claude Code",
-            "oauthPending": "El conector personalizado de claude.ai pide iniciar sesión con OAuth, y este servidor todavía solo acepta el token: por ahora no se conecta desde ahí.",
             "tools": "Herramientas: get_kpis, run_metric_query, list_segments, list_insights, get_contact_summary, get_setup_status, list_delivery_issues, draft_campaign y draft_segment. Las dos últimas solo crean borradores.",
             "drafts": "Borradores propuestos por agentes",
             "draftsHint": "Los segmentos que propone un agente no existen hasta que alguien los aprueba aquí. Las campañas borrador se revisan en Campañas.",
@@ -160,7 +161,8 @@
                 "draft": "Pendiente",
                 "applied": "Aprobado",
                 "discarded": "Descartado"
-            }
+            },
+            "tokenAlt": "¿Tu cliente no acepta OAuth (Claude Code, Claude Desktop con archivo de configuración)? Úsalo con un token con alcance MCP:"
         },
         "ecosystem": {
             "connected": "Conectado",

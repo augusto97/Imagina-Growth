@@ -2,6 +2,7 @@
 
 use App\Domain\Api\Http\Spa\IntegrationsController;
 use App\Domain\Api\Http\Spa\McpDraftController;
+use App\Domain\Api\Http\Spa\McpOAuthController;
 use App\Domain\Webhooks\Http\WebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -31,3 +32,6 @@ Route::post('webhooks/{webhook}/rotate-secret', [WebhookController::class, 'rota
 Route::post('webhooks/{webhook}/ping', [WebhookController::class, 'ping'])->where('webhook', 'whk_[0-9A-Z]{26}')->middleware('throttle:10,1');
 Route::get('webhooks/{webhook}/deliveries', [WebhookController::class, 'deliveries'])->where('webhook', 'whk_[0-9A-Z]{26}');
 Route::post('webhook-deliveries/{delivery}/replay', [WebhookController::class, 'replay'])->where('delivery', 'whd_[0-9]+')->middleware('throttle:30,1');
+
+// Conectar Claude con OAuth en este negocio (0.34.0, A14): quien ve los tableros, con lo que su rol permite.
+Route::post('mcp/oauth/approve', [McpOAuthController::class, 'approve'])->middleware('throttle:20,1');
