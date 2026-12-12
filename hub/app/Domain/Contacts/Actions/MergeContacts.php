@@ -9,6 +9,7 @@ use App\Domain\Contacts\Jobs\RecalculateContactStats;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Models\ContactMerge;
+use App\Domain\Contacts\Support\ContactName;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Illuminate\Support\Facades\DB;
@@ -69,6 +70,14 @@ final class MergeContacts
 
             // El ganador completa los datos que no tenía.
             $previous = [];
+            // Un nombre de verdad del perdedor reemplaza al provisional del perfil de WhatsApp del ganador (0.36.3).
+            $realName = ContactName::provisional($winner) && ContactName::hasRealName($loser);
+            if ($realName) {
+                foreach (['first_name', 'last_name', 'name_prefix_bidx', 'name_source'] as $field) {
+                    $previous[$field] = $winner->getAttribute($field);
+                    $winner->setAttribute($field, $loser->getAttribute($field));
+                }
+            }
             foreach (self::PROFILE_FIELDS as $field) {
                 $mine = $winner->getAttribute($field);
                 $theirs = $loser->getAttribute($field);
@@ -76,6 +85,11 @@ final class MergeContacts
                     $previous[$field] = $mine;
                     $winner->setAttribute($field, $theirs);
                 }
+            }
+            // Si el nombre vino del perdedor, viene con su origen (provisional o no).
+            if (! $realName && array_key_exists('first_name', $previous)) {
+                $previous['name_source'] = $winner->getAttribute('name_source');
+                $winner->setAttribute('name_source', $loser->getAttribute('name_source'));
             }
             foreach (['first_seen_at' => 'min', 'last_seen_at' => 'max'] as $field => $fn) {
                 $a = $winner->getAttribute($field);

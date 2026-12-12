@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Calls\Actions;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Support\ContactName;
 use App\Domain\Contacts\Support\PhoneContact;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
@@ -74,6 +75,9 @@ final class ReceiveCall
             return $existing;
         }
         $contact = $this->contact($workspace, $in);
+        if ($contact !== null) {
+            ContactName::fromWhatsApp($contact, $in->profileName); // el nombre de su WhatsApp, como en un mensaje (0.36.3)
+        }
         try {
             [$call, $conversation, $opened] = DB::transaction(function () use ($workspace, $account, $in, $contact): array {
                 $conversation = null;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Channels\Drivers;
 
+use App\Domain\Contacts\Support\ContactName;
 use App\Domain\Messaging\Channels\ChannelCapabilities;
 use App\Domain\Messaging\Channels\ChannelDriver;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
@@ -232,8 +233,21 @@ final class ImaginaWhatsDriver implements ChannelDriver
         );
     }
 
+    /**
+     * El nombre del perfil de WhatsApp de quien escribió (`sender`: texto u objeto con `name`), limpio con
+     * `ContactName::clean`, o null (0.36.3). Lo usan el webhook y `FillImaginaWhatsNames`.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function senderName(array $payload): ?string
+    {
+        $sender = $payload['sender'] ?? null;
+
+        return ContactName::clean(is_string($sender) ? $sender : (is_array($sender) && is_string($sender['name'] ?? null) ? $sender['name'] : null));
+    }
+
     /** Un teléfono de persona en E.164 (no un grupo `…@g.us` ni un usuario). */
-    private static function phone(mixed $raw): ?string
+    public static function phone(mixed $raw): ?string
     {
         if (! is_string($raw) || str_contains($raw, '@')) {
             return null;
@@ -266,8 +280,6 @@ final class ImaginaWhatsDriver implements ChannelDriver
         // La transcripción de una nota de voz que trae Imagina Whats queda aparte del texto (0.16.0): la bandeja la muestra
         // plegada bajo el reproductor y el agente la lee como nota de voz, sin volver a transcribirla.
         $transcript = $attachment['transcript'] ?? null;
-        $sender = $payload['sender'] ?? null;
-        $name = is_string($sender) ? $sender : (is_array($sender) && is_string($sender['name'] ?? null) ? $sender['name'] : null);
         $replyTo = $payload['reply_to'] ?? null;
         $replyTo = is_array($replyTo) ? ($replyTo['id'] ?? null) : $replyTo;
 
@@ -278,7 +290,7 @@ final class ImaginaWhatsDriver implements ChannelDriver
             at: $at,
             text: $body,
             contextMessageId: is_scalar($replyTo) ? (string) $replyTo : null,
-            profileName: $name !== null && trim($name) !== '' && ! str_starts_with(trim($name), '+') ? mb_substr(trim($name), 0, 120) : null,
+            profileName: self::senderName($payload),
             // Sin URL todavía: el ID del mensaje, para pedirla por la API (`GET /messages/{id}`).
             mediaId: $attachment !== null && ($attachment['url'] ?? null) === null ? $id : null,
             mediaMime: $mime,

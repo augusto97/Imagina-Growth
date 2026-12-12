@@ -6,7 +6,7 @@ namespace App\Domain\Messaging\Coexistence;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
-use App\Domain\Identity\IdentityResolver;
+use App\Domain\Contacts\Support\ContactName;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Phone\Phone;
 use App\Support\Pii\BlindIndex;
@@ -83,25 +83,13 @@ final class BusinessAppContacts
         return $contact;
     }
 
-    /** Llena el nombre solo si estaba vacío: el del pedido o el que escribió una persona gana sobre la libreta. */
+    /**
+     * Llena el nombre solo si estaba vacío o era el provisional del perfil de WhatsApp: el del pedido o el que
+     * escribió una persona gana sobre la libreta (`ContactName::fill`).
+     */
     private function fillName(Contact $contact, ?string $fullName, ?string $firstName): void
     {
-        if ($contact->first_name !== null && $contact->first_name !== '') {
-            return;
-        }
-        $full = trim((string) ($fullName ?? $firstName));
-        if ($full === '') {
-            return;
-        }
-        $first = trim((string) $firstName);
-        if ($first === '' || ! str_starts_with(mb_strtolower($full), mb_strtolower($first))) {
-            $first = (string) (preg_split('/\s+/u', $full)[0] ?? $full);
-        }
-        $last = trim(mb_substr($full, mb_strlen($first)));
-        $contact->first_name = mb_substr($first, 0, 100);
-        $contact->last_name = $last !== '' && ($contact->last_name === null || $contact->last_name === '') ? mb_substr($last, 0, 100) : $contact->last_name;
-        $contact->name_prefix_bidx = IdentityResolver::namePrefixes($contact->workspace_id, $contact->first_name.' '.($contact->last_name ?? ''));
-        $contact->save();
+        ContactName::fill($contact, $fullName ?? $firstName, $firstName);
     }
 
     private function identity(Workspace $workspace, Contact $contact, string $type, string $value): void

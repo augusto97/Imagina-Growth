@@ -127,6 +127,7 @@ final class ProfileController
         }
         $model->fill($data);
         if ($model->isDirty('first_name') || $model->isDirty('last_name')) {
+            $model->setAttribute('name_source', null); // lo escribió el equipo: deja de ser el provisional de WhatsApp (0.36.3)
             $model->setAttribute('name_prefix_bidx', IdentityResolver::namePrefixes($model->workspace_id, ($model->first_name ?? '').' '.($model->last_name ?? '')));
         }
         $changed = array_keys($model->getDirty());

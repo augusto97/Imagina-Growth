@@ -91,6 +91,23 @@ final class ImaginaWhatsClient
         return array_values(array_filter($this->data('GET', '/messages?'.http_build_query(['channel' => 'wa'] + $filters)), 'is_array'));
     }
 
+    /**
+     * Una página de GET /messages (`wa.read`) con el cursor de la siguiente (`meta.next_cursor`, opaco), del más nuevo
+     * al más viejo. Lo usa `FillImaginaWhatsNames` (0.36.3) para recorrer los entrantes de varios días.
+     *
+     * @param  array<string, scalar>  $filters
+     * @return array{rows: list<array<string, mixed>>, next: string|null}
+     */
+    public function messagesPage(array $filters, ?string $cursor = null): array
+    {
+        $query = ['channel' => 'wa'] + $filters + ($cursor !== null ? ['cursor' => $cursor] : []);
+        $json = $this->call('GET', '/messages?'.http_build_query($query))->json();
+        $data = is_array($json) && is_array($json['data'] ?? null) ? $json['data'] : [];
+        $next = is_array($json) ? ($json['meta']['next_cursor'] ?? null) : null;
+
+        return ['rows' => array_values(array_filter($data, 'is_array')), 'next' => is_string($next) && $next !== '' ? $next : null];
+    }
+
     /** @return list<array<string, mixed>> */
     public function webhooks(): array
     {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Jobs;
 
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Identity\IdentityResolver;
+use App\Domain\Contacts\Support\ContactName;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\Drivers\MetaSocialDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -50,7 +50,7 @@ final class FetchSocialProfile implements ShouldBeEncrypted, ShouldQueue, Worksp
     {
         $account = ChannelAccount::query()->find($this->accountId);
         $contact = Contact::query()->find($this->contactId);
-        if ($account === null || $contact === null || $contact->first_name !== null) {
+        if ($account === null || $contact === null || ContactName::hasRealName($contact)) {
             return;
         }
         $driver = $drivers->for($account->provider);
@@ -58,9 +58,6 @@ final class FetchSocialProfile implements ShouldBeEncrypted, ShouldQueue, Worksp
         if ($profile === null || $profile['first_name'] === null) {
             return;
         }
-        $contact->first_name = mb_substr($profile['first_name'], 0, 100);
-        $contact->last_name = $profile['last_name'] !== null ? mb_substr($profile['last_name'], 0, 100) : null;
-        $contact->name_prefix_bidx = IdentityResolver::namePrefixes($contact->workspace_id, $contact->first_name.' '.($contact->last_name ?? ''));
-        $contact->save();
+        ContactName::fill($contact, null, $profile['first_name'], $profile['last_name'] ?? '');
     }
 }

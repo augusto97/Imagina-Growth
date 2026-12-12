@@ -9,6 +9,7 @@ use App\Domain\Consent\Support\ConsentDeclaration;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Models\ContactImport;
+use App\Domain\Contacts\Support\ContactName;
 use App\Domain\Contacts\Support\CsvReader;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Segments\Actions\ComputeSegmentsQuietly;
@@ -170,6 +171,10 @@ final class ImportContacts implements ShouldQueue, WorkspaceAware
                 if ($phone !== null && ($owners->get((string) $phoneBidx) ?? $contact->id) === $contact->id) {
                     $fill('phone', $phone);
                     $fill('phone_bidx', $phoneBidx);
+                }
+                // El nombre de la importación reemplaza al provisional del perfil de WhatsApp (0.36.3).
+                if (ContactName::replaceProvisional($contact, $data['first_name'] ?? null, $data['last_name'] ?? null)) {
+                    $changed = true;
                 }
                 foreach (['first_name' => 120, 'last_name' => 120, 'city' => 120, 'region_code' => 16] as $field => $max) {
                     $fill($field, isset($data[$field]) ? mb_substr($data[$field], 0, $max) : null);

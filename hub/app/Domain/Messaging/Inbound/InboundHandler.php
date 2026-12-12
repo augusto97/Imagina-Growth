@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Inbound;
 use App\Analytics\Ch;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Contacts\Support\ContactName;
 use App\Domain\Contacts\Support\PhoneContact;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Realtime\InboxUpdated;
@@ -78,6 +79,8 @@ final class InboundHandler
                     return null;
                 }
                 $contact = $this->contact($workspace, $e164);
+                // El nombre que la persona puso en su WhatsApp (0.36.3): llena un contacto sin nombre, nunca pisa uno de verdad.
+                ContactName::fromWhatsApp($contact, $in->profileName);
             }
             if ($contact === null) {
                 return null;

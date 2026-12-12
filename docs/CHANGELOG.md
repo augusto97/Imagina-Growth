@@ -1,5 +1,24 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-12 — Versión 0.36.3: el nombre de WhatsApp de cada contacto
+
+Se instala con el botón de actualizar. Trae una migración pequeña (`contacts.name_source`), no cambia el contrato de
+eventos ni el plugin (sigue en la **0.1.13**) y no pide ajustes nuevos.
+
+- **Los chats muestran el nombre de la persona en vez del número.** Meta (número oficial) e Imagina Whats mandan con
+  cada mensaje el nombre que la persona puso en su WhatsApp, pero el hub no lo guardaba: el contacto quedaba sin
+  nombre y el Inicio y la bandeja mostraban el número tapado («+58•••180»). Ahora cada mensaje (y cada llamada) llena
+  al contacto que no tiene nombre.
+- **Es un nombre provisional, nunca pisa uno de verdad.** Si la persona ya tenía nombre (de un pedido, un formulario,
+  una importación, la libreta del celular o porque el equipo lo escribió), se queda ese. Y al revés: cuando llega el
+  nombre de verdad, reemplaza al de WhatsApp. Si la persona cambia su nombre en WhatsApp, el provisional se actualiza
+  con su siguiente mensaje. No se guardan nombres que son solo un número, emojis o un identificador.
+- **Los contactos de antes:**
+  - Imagina Whats: se llenan solos en la primera hora después de actualizar, con los mensajes de los últimos 90 días
+    (`igr:imagina-whats:names`; no crea contactos ni cambia nombres que ya estaban). Un número que se conecta después
+    también.
+  - Número oficial de Meta: Meta no deja pedir el nombre de alguien; llega con su siguiente mensaje.
+
 ## 2026-12-12 — Versión 0.36.2: la barra de abajo y el ícono de la app en el celular
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin (sigue en la

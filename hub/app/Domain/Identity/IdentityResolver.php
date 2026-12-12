@@ -7,6 +7,7 @@ namespace App\Domain\Identity;
 use App\Domain\Contacts\Actions\MergeContacts;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Contacts\Support\ContactName;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Phone\Phone;
@@ -311,6 +312,8 @@ final class IdentityResolver
                 $contact->phone_bidx = $bidx;
             }
         }
+        // El nombre provisional del perfil de WhatsApp lo reemplaza el de un pedido o un formulario (0.36.3).
+        ContactName::replaceProvisional($contact, $in->firstName, $in->lastName);
         $set('first_name', $in->firstName !== null ? mb_substr($in->firstName, 0, 120) : null);
         $set('last_name', $in->lastName !== null ? mb_substr($in->lastName, 0, 120) : null);
         $set('city', $in->city !== null ? mb_substr($in->city, 0, 120) : null);
