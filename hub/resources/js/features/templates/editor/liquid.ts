@@ -156,6 +156,8 @@ const VAR_KEYS: Record<string, string> = {
     'p.precio': 'productPrice',
     'p.url': 'productUrl',
     'p.imagen': 'productImage',
+    'p.precio_normal': 'productRegularPrice',
+    'p.en_oferta': 'productOnSale',
     'item.nombre': 'productName',
     'item.precio': 'productPrice',
     'item.url': 'productUrl',
@@ -163,6 +165,8 @@ const VAR_KEYS: Record<string, string> = {
     'item.cantidad': 'itemQuantity',
     'recomendaciones.para_ti': 'recoForYou',
     'recomendaciones.mas_vendidos': 'recoBestSellers',
+    'catalogo.novedades': 'catalogNew',
+    'catalogo.en_oferta': 'catalogSale',
     'cita.servicio': 'apptService',
     'cita.fecha': 'apptDate',
     'cita.hora': 'apptTime',
@@ -194,7 +198,8 @@ function humanize(path: string): string {
 }
 
 function varLabel(path: string, t: Translate): string {
-    const key = VAR_KEYS[path];
+    // Una categoría de la tienda (`catalogo.categoria_<id>`, el carrusel del correo): el ID no dice nada.
+    const key = /^catalogo\.categoria_[0-9A-Za-z]+$/.test(path) ? 'catalogCategory' : VAR_KEYS[path];
     return key ? t(`templates.liquid.vars.${key}`) : humanize(path);
 }
 

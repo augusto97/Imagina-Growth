@@ -7,7 +7,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { useVariableCatalog, type VariableGroup } from '../api';
 
 /** Grupos que solo tienen datos en una tienda o en un negocio de servicios (nunca «carrito» ni «pedido» sin tienda). */
-const STORE_GROUPS = ['carrito', 'cupon', 'pedido', 'producto', 'recomendaciones'];
+const STORE_GROUPS = ['carrito', 'cupon', 'pedido', 'producto', 'recomendaciones', 'catalogo'];
 const SERVICE_GROUPS = ['cita', 'lead', 'cotizacion', 'evento'];
 
 /** Los grupos que aplican al negocio, los de servicios primero en un negocio de servicios. */

@@ -6,6 +6,7 @@ namespace App\Domain\Templates\Support;
 
 use App\Domain\Messaging\Support\SmsText;
 use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Queries\EmailCatalog;
 use App\Domain\Templates\Rendering\WhatsAppComponents;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\DB;
  * - SMS: que en el peor caso (variables a su largo máximo, SmsEstimate) quepa en un mensaje, o en dos si la
  *   plantilla lo permite; qué letra lo pasa a UCS-2 y, en marketing, cómo darse de baja.
  * - WhatsApp: plantilla aprobada y cada parámetro con su variable.
+ * - Carrusel de productos (`catalogo.*`, 0.34.0): avisa si no hay tienda o si una lista está vacía hoy.
  */
 final class TemplateChecks
 {
@@ -56,6 +58,7 @@ final class TemplateChecks
         if (preg_match('#/images/email/placeholder-[a-z]+\.png#', $body) === 1) {
             $out[] = self::item('warning', 'placeholder_image', __('Todavía hay imágenes de muestra: cámbialas por las tuyas antes de enviar.'));
         }
+        array_push($out, ...self::catalog($body, $workspace));
         if (! $template->isMarketing()) {
             return $out;
         }
@@ -183,6 +186,34 @@ final class TemplateChecks
         $m = SmsText::measure($text);
 
         return ['encoding' => $m['encoding'], 'length' => $m['length'], 'segments' => max(1, $m['segments'])];
+    }
+
+    /**
+     * El carrusel de productos (0.34.0, `catalogo.*`): sin tienda conectada o con una lista vacía hoy, el correo
+     * saldría sin productos. Solo avisa: la lista puede llenarse antes de enviar.
+     *
+     * @return list<array{level: string, code: string, message: string}>
+     */
+    private static function catalog(string $body, Workspace $workspace): array
+    {
+        if (preg_match_all('/\{%-?\s*for\s+\w+\s+in\s+catalogo\.([0-9A-Za-z_]+)/', $body, $m) === 0) {
+            return [];
+        }
+        if (EmailCatalog::site($workspace->id) === null) {
+            return [self::item('warning', 'catalog_no_store', __('El carrusel de productos necesita tu tienda conectada: sin ella, el correo sale sin productos.'))];
+        }
+        $empty = [];
+        foreach (array_unique($m[1]) as $list) {
+            if (EmailCatalog::isList($list) && EmailCatalog::products($workspace->id, $list, 1) === []) {
+                $empty[] = match ($list) {
+                    'novedades' => __('novedades'),
+                    'en_oferta' => __('productos en oferta'),
+                    default => __('una categoría'),
+                };
+            }
+        }
+
+        return $empty === [] ? [] : [self::item('warning', 'catalog_empty', __('El carrusel de productos (:lists) no tiene productos hoy: el correo saldría sin ellos.', ['lists' => implode(', ', array_unique($empty))]))];
     }
 
     /** @param list<array{level: string, code: string, message: string}> $checks */
