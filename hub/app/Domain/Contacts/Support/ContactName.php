@@ -14,13 +14,22 @@ use App\Domain\Identity\IdentityResolver;
  *   (`contacts[].profile.name`) e Imagina Whats (`sender`) con cada mensaje o llamada. Llena un contacto sin nombre
  *   y queda marcado como provisional (`contacts.name_source = whatsapp_profile`): si la persona cambia su nombre en
  *   WhatsApp, se actualiza con el siguiente mensaje.
+ * - **Nombre de los contactos de WhatsApp del negocio** (`fromContactBook`, 0.36.4): el que el negocio le puso a la
+ *   persona en sus contactos y que guarda Imagina Whats (`GET /contacts/lookup`, permiso `contacts.view`). Va por
+ *   encima del perfil (`contacts.name_source = whatsapp_contacts`: el del perfil ya no lo pisa) y sigue siendo
+ *   provisional frente a un nombre de verdad.
  * - **Un nombre de verdad gana siempre:** el de un pedido, un formulario, una importación, la libreta del celular o
  *   el que escribe el equipo reemplaza al provisional y quita la marca (`fill`, `IdentityResolver`, `ImportContacts`,
  *   `ProfileController`, `MergeContacts`). Un nombre de verdad nunca lo pisa el de WhatsApp.
+ *
+ * El orden es `rank()`: sin nombre (0) < perfil de WhatsApp (1) < contactos de WhatsApp del negocio (2) < de verdad (3).
  */
 final class ContactName
 {
     public const WHATSAPP_PROFILE = 'whatsapp_profile';
+
+    /** El nombre con el que el negocio guardó a la persona en sus contactos de WhatsApp (Imagina Whats, 0.36.4). */
+    public const WHATSAPP_CONTACTS = 'whatsapp_contacts';
 
     /** Largo máximo de un nombre del perfil (WhatsApp permite 25; se deja margen para otros proveedores). */
     public const PROFILE_MAX = 120;
@@ -50,10 +59,24 @@ final class ContactName
         return mb_substr($name, 0, self::PROFILE_MAX);
     }
 
-    /** El nombre que tiene es el provisional del perfil de WhatsApp (se puede reemplazar). */
+    /** El nombre que tiene vino de WhatsApp (perfil o contactos): un nombre de verdad lo reemplaza. */
     public static function provisional(Contact $contact): bool
     {
-        return $contact->getAttribute('name_source') === self::WHATSAPP_PROFILE;
+        return in_array($contact->getAttribute('name_source'), [self::WHATSAPP_PROFILE, self::WHATSAPP_CONTACTS], true);
+    }
+
+    /** Qué tan bueno es el nombre que tiene: 0 sin nombre, 1 perfil, 2 contactos del negocio, 3 de verdad. */
+    public static function rank(Contact $contact): int
+    {
+        if ($contact->first_name === null || $contact->first_name === '') {
+            return 0;
+        }
+
+        return match ($contact->getAttribute('name_source')) {
+            self::WHATSAPP_PROFILE => 1,
+            self::WHATSAPP_CONTACTS => 2,
+            default => 3,
+        };
     }
 
     /** Tiene un nombre que escribió alguien (un pedido, un formulario, el equipo…): ese no se toca. */
@@ -68,18 +91,17 @@ final class ContactName
      */
     public static function fromWhatsApp(Contact $contact, ?string $profileName): bool
     {
-        $name = self::clean($profileName);
-        if ($name === null || self::hasRealName($contact)) {
-            return false;
-        }
-        [$first, $last] = self::split($name, null);
-        if (self::provisional($contact) && $contact->first_name === $first && $contact->last_name === $last) {
-            return false;
-        }
-        self::put($contact, $first, $last, self::WHATSAPP_PROFILE);
-        $contact->save();
+        return self::provisionalName($contact, $profileName, self::WHATSAPP_PROFILE);
+    }
 
-        return true;
+    /**
+     * El nombre con el que el negocio guardó a la persona en sus contactos de WhatsApp (0.36.4): llena un contacto sin
+     * nombre, reemplaza el del perfil y actualiza el de los contactos si cambió. Guarda y devuelve si cambió algo.
+     * Nunca pisa un nombre de verdad.
+     */
+    public static function fromContactBook(Contact $contact, ?string $savedName): bool
+    {
+        return self::provisionalName($contact, $savedName, self::WHATSAPP_CONTACTS);
     }
 
     /**
@@ -123,6 +145,24 @@ final class ContactName
         $contact->first_name = mb_substr($first, 0, $max);
         $contact->last_name = $last !== '' ? mb_substr($last, 0, $max) : null;
         $contact->setAttribute('name_source', null);
+
+        return true;
+    }
+
+    /** Un nombre provisional de `$source`: solo si no hay uno mejor y si cambió. */
+    private static function provisionalName(Contact $contact, ?string $raw, string $source): bool
+    {
+        $name = self::clean($raw);
+        $mine = $source === self::WHATSAPP_CONTACTS ? 2 : 1;
+        if ($name === null || self::rank($contact) > $mine) {
+            return false;
+        }
+        [$first, $last] = self::split($name, null);
+        if ($contact->getAttribute('name_source') === $source && $contact->first_name === $first && $contact->last_name === $last) {
+            return false;
+        }
+        self::put($contact, $first, $last, $source);
+        $contact->save();
 
         return true;
     }

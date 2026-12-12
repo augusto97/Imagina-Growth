@@ -108,6 +108,26 @@ final class ImaginaWhatsClient
         return ['rows' => array_values(array_filter($data, 'is_array')), 'next' => is_string($next) && $next !== '' ? $next : null];
     }
 
+    /**
+     * El contacto de Imagina Whats con ese teléfono (`GET /contacts/lookup?phone=`, permiso `contacts.view`; 0.36.4), o
+     * null si no está. Lo usa `FillImaginaWhatsContactNames` para el nombre con el que el negocio lo guardó.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function lookupContact(string $e164): ?array
+    {
+        try {
+            $data = $this->data('GET', '/contacts/lookup?'.http_build_query(['phone' => $e164]));
+        } catch (ImaginaWhatsError $e) {
+            if ($e->status === 404) {
+                return null;
+            }
+            throw $e;
+        }
+
+        return $data !== [] && ! array_is_list($data) ? $data : null;
+    }
+
     /** @return list<array<string, mixed>> */
     public function webhooks(): array
     {

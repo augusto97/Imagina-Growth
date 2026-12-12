@@ -13,6 +13,7 @@ import { formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type ChannelAccount, UNOFFICIAL_PROVIDERS, useDisconnectChannel, useSyncChannel, useUpdateChannel } from './api';
 import { CapabilityNotes } from './CapabilityNotes';
+import { CONTACTS_ABILITY, contactNamesNotice } from './iwContactNames';
 import { QualityBadge, StatusBadge } from './shared';
 
 const ICONS = { email: Mail, whatsapp: MessageCircle, sms: Phone, messenger: MessagesSquare, instagram: Camera } as const;
@@ -40,6 +41,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const disconnect = useDisconnectChannel(workspace.id);
     const [confirm, setConfirm] = useState(false);
     const [profile, setProfile] = useState(false);
+    const namesNotice = contactNamesNotice(account);
     const [comments, setComments] = useState(false);
     const [calling, setCalling] = useState(false);
     const Icon = ICONS[account.channel];
@@ -171,6 +173,9 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                 </div>
             )}
             {account.last_error && <p className="igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">{account.last_error}</p>}
+            {namesNotice ? (
+                <p className="igr:rounded-md igr:bg-muted igr:p-2.5 igr:text-xs igr:text-muted-foreground">{t(`channels.imaginaWhats.namesCard.${namesNotice}`, { ability: CONTACTS_ABILITY })}</p>
+            ) : null}
 
             {profile ? (
                 <Suspense fallback={null}>

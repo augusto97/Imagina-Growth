@@ -13,8 +13,8 @@ use Throwable;
 /**
  * Conectar Imagina Whats (M07, cumplimiento.md §5.2):
  *
- * - `inspect`: con la clave de API, qué cuenta es, qué permisos le faltan (`igr-messaging.imagina_whats.abilities`)
- *   y qué números de WhatsApp puede usar.
+ * - `inspect`: con la clave de API, qué cuenta es, qué permisos le faltan (`igr-messaging.imagina_whats.abilities`
+ *   y, aparte, los opcionales) y qué números de WhatsApp puede usar.
  * - `registerWebhook`: el webhook firmado que avisa al hub de los mensajes entrantes, los estados y las bajas. No
  *   duplica: si ya hay uno con la URL de la cuenta, lo reutiliza con un secreto nuevo (el anterior no se puede leer).
  *   Guarda `webhook_id` y `webhook_secret` cifrados y manda un `webhook.test`.
@@ -23,14 +23,19 @@ use Throwable;
 final class ImaginaWhatsSetup
 {
     /**
-     * @return array{workspace: string|null, credits: float|null, missing: list<string>, numbers: list<array{id: int, phone: string|null, name: string|null, status: string, enabled: bool}>}
+     * `optional_missing` (0.36.4): los permisos opcionales que no tiene (`igr-messaging.imagina_whats.optional_abilities`);
+     * sin ellos se conecta igual.
+     *
+     * @return array{workspace: string|null, credits: float|null, missing: list<string>, optional_missing: list<string>, numbers: list<array{id: int, phone: string|null, name: string|null, status: string, enabled: bool}>}
      */
     public function inspect(string $apiKey, string $country): array
     {
         $client = new ImaginaWhatsClient($apiKey);
         $me = $client->me();
         $abilities = is_array($me['token']['abilities'] ?? null) ? array_values(array_filter($me['token']['abilities'], 'is_string')) : [];
-        $missing = in_array('*', $abilities, true) ? [] : array_values(array_diff((array) config('igr-messaging.imagina_whats.abilities'), $abilities));
+        $all = in_array('*', $abilities, true);
+        $missing = $all ? [] : array_values(array_diff((array) config('igr-messaging.imagina_whats.abilities'), $abilities));
+        $optionalMissing = $all ? [] : array_values(array_diff((array) config('igr-messaging.imagina_whats.optional_abilities'), $abilities));
         $numbers = [];
         if (! in_array('wa.accounts.view', $missing, true)) {
             foreach ($client->waAccounts() as $row) {
@@ -52,6 +57,7 @@ final class ImaginaWhatsSetup
             'workspace' => is_string($me['workspace']['name'] ?? null) ? $me['workspace']['name'] : null,
             'credits' => is_numeric($me['credits']['balance'] ?? null) ? (float) $me['credits']['balance'] : null,
             'missing' => $missing,
+            'optional_missing' => $optionalMissing,
             'numbers' => $numbers,
         ];
     }

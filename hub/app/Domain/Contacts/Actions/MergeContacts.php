@@ -70,8 +70,9 @@ final class MergeContacts
 
             // El ganador completa los datos que no tenía.
             $previous = [];
-            // Un nombre de verdad del perdedor reemplaza al provisional del perfil de WhatsApp del ganador (0.36.3).
-            $realName = ContactName::provisional($winner) && ContactName::hasRealName($loser);
+            // Un nombre mejor del perdedor reemplaza al provisional de WhatsApp del ganador (0.36.3): uno de verdad, o el
+            // de los contactos del negocio frente al del perfil (0.36.4, `ContactName::rank`).
+            $realName = ContactName::provisional($winner) && ContactName::rank($loser) > ContactName::rank($winner);
             if ($realName) {
                 foreach (['first_name', 'last_name', 'name_prefix_bidx', 'name_source'] as $field) {
                     $previous[$field] = $winner->getAttribute($field);

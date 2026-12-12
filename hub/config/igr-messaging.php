@@ -71,6 +71,9 @@ return [
         'daily_cap' => 200,
         // Permisos mínimos de la clave: probar la conexión, ver y usar el número, leer estados y registrar el webhook.
         'abilities' => ['account.view', 'wa.send', 'wa.read', 'wa.accounts.view', 'webhooks.view', 'webhooks.manage'],
+        // Permisos opcionales (0.36.4): sin ellos se conecta igual. `contacts.view` deja leer el nombre con el que el
+        // negocio guardó a cada persona en sus contactos de WhatsApp (ImaginaWhatsContactNames). Van en la autorización.
+        'optional_abilities' => ['contacts.view'],
         // Eventos del webhook que escucha el hub.
         'events' => ['wa.message.received', 'wa.message.sent', 'wa.message.delivered', 'wa.message.read', 'wa.message.failed', 'wa.message.canceled', 'contact.unsubscribed'],
         'timeout' => 20,

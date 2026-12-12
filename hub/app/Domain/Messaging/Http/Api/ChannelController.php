@@ -15,12 +15,14 @@ use App\Domain\Messaging\Channels\Drivers\MetaSocialDriver;
 use App\Domain\Messaging\Channels\Drivers\SesDriver;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsAuthorization;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsClient;
+use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsContactNames;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsError;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Jobs\FillImaginaWhatsContactNames;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\EmailDomain;
 use App\Domain\Messaging\Support\SesClientFactory;
@@ -69,6 +71,7 @@ final class ChannelController
                     'url' => rtrim((string) config('igr-messaging.imagina_whats.url'), '/'),
                     'caps' => ['hourly' => (int) config('igr-messaging.imagina_whats.hourly_cap'), 'daily' => (int) config('igr-messaging.imagina_whats.daily_cap')],
                     'abilities' => array_values((array) config('igr-messaging.imagina_whats.abilities')),
+                    'optional_abilities' => array_values((array) config('igr-messaging.imagina_whats.optional_abilities')),
                     // 0.34.0 (A14): conectar con la autorización de Imagina Whats, sin copiar la clave.
                     'oauth' => ImaginaWhatsAuthorization::configured(),
                 ],
@@ -269,7 +272,8 @@ final class ChannelController
             throw ValidationException::withMessages(['wa_account_id' => __('Ese número no está conectado en Imagina Whats. Vincúlalo allá (QR o código) y vuelve a intentarlo.')]);
         }
         $externalId = (string) $number['id'];
-        $config = ['api_key' => $apiKey, 'wa_account_id' => $externalId];
+        // El nombre de los contactos del negocio (0.36.4): una clave nueva vuelve a intentar desde cero.
+        $config = ['api_key' => $apiKey, 'wa_account_id' => $externalId, 'contact_names' => array_filter(ImaginaWhatsContactNames::onConnect(! in_array('contacts.view', $info['optional_missing'], true)), fn ($v) => $v !== null)];
         $account = ChannelAccount::query()->where('provider', ChannelAccount::IMAGINA_WHATS)->where('external_id', $externalId)->where('status', '!=', 'disconnected')->first();
         if ($account !== null) {
             $account->mergeConfig($config);
@@ -285,6 +289,10 @@ final class ChannelController
             $authorization->forget($this->current->id(), (string) $request->user()?->getAuthIdentifier());
         }
         $this->audit->handle('channel.imagina_whats_risk_accepted', $account, ['caps' => $account->unofficialCaps(), 'webhook' => $problem === null, 'via' => $via], $account->workspace_id);
+        // Con el permiso de los contactos, los nombres de quienes ya escribieron se buscan ya (0.36.4), no en la próxima hora.
+        if (! ImaginaWhatsContactNames::denied($account)) {
+            FillImaginaWhatsContactNames::dispatch($account->workspace_id, $account->id);
+        }
 
         return response()->json(['data' => ChannelAccountPresenter::present($account->refresh()), 'webhook_problem' => $problem], 201);
     }
@@ -455,7 +463,7 @@ final class ChannelController
     }
 
     /**
-     * @return array{workspace: string|null, credits: float|null, missing: list<string>, numbers: list<array{id: int, phone: string|null, name: string|null, status: string, enabled: bool}>}
+     * @return array{workspace: string|null, credits: float|null, missing: list<string>, optional_missing: list<string>, numbers: list<array{id: int, phone: string|null, name: string|null, status: string, enabled: bool}>}
      */
     private function inspectImaginaWhats(ImaginaWhatsSetup $setup, string $apiKey): array
     {

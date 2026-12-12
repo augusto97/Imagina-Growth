@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Http\Api;
 
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsContactNames;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ContactLinkToken;
 use App\Domain\Messaging\Support\SendCaps;
@@ -58,6 +59,8 @@ final class ChannelAccountPresenter
             'page_id' => $account->channel->isSocial() ? $account->credential('page_id') : null,
             // 0.35.0: llamadas de WhatsApp (null si no se ofrecen: interruptor apagado o un número que no es oficial).
             'calling' => CallingAccount::summary($account),
+            // 0.36.4: Imagina Whats, si se leen los nombres de los contactos del negocio (`ok`, `permission`, `plan`, `unknown`).
+            'contact_names' => ImaginaWhatsContactNames::state($account),
             'created_at' => $account->created_at?->toIso8601String(),
         ];
     }

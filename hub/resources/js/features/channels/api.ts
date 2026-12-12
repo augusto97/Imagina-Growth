@@ -39,6 +39,8 @@ export interface ChannelAccount {
     page_id?: string | null;
     /** Llamadas de WhatsApp (0.35.0): solo en un número oficial con las llamadas ofrecidas por la plataforma; si no, null. */
     calling?: { enabled: boolean } | null;
+    /** Imagina Whats (0.36.4): si se leen los nombres de los contactos del negocio; null en los demás proveedores. */
+    contact_names?: 'ok' | 'permission' | 'plan' | 'unknown' | null;
     created_at: string | null;
 }
 
@@ -50,7 +52,7 @@ export interface ChannelsResponse {
         meta_login?: { configured: boolean; missing: string[] };
         zender_caps: { hourly: number; daily: number };
         /** Imagina Whats: la URL de la plataforma, los topes fijos y los permisos que pide la clave. */
-        imagina_whats?: { url: string; caps: { hourly: number; daily: number }; abilities: string[]; oauth?: boolean };
+        imagina_whats?: { url: string; caps: { hourly: number; daily: number }; abilities: string[]; optional_abilities?: string[]; oauth?: boolean };
     };
 }
 
@@ -59,6 +61,8 @@ export interface ImaginaWhatsCheck {
     workspace: string | null;
     credits: number | null;
     missing: string[];
+    /** Permisos opcionales que no tiene (0.36.4): se conecta igual. */
+    optional_missing?: string[];
     numbers: { id: number; phone: string | null; name: string | null; status: string; enabled: boolean }[];
 }
 

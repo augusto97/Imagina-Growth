@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Http;
  * público de OAuth 2.1 con PKCE (RFC 6749, RFC 7636) en Imagina Whats.
  *
  * 1. `start`: la URL de autorización de Imagina Whats con `client_id`, `redirect_uri` (la vuelta del hub), los
- *    permisos de `igr-messaging.imagina_whats.abilities` en `scope`, el `state` de `OAuthStates` (clave
+ *    permisos de `igr-messaging.imagina_whats.abilities` (y los opcionales, 0.36.4) en `scope`, el `state` de `OAuthStates` (clave
  *    `imagina_whats`, amarrado a la persona y al espacio de trabajo) y el desafío S256.
  * 2. `complete`: con el `state` de vuelta y el `code`, canjea el código en el `token_path` de Imagina Whats y recibe la
  *    clave de API (`access_token`). La clave nunca viaja al navegador ni a la URL: queda cifrada en la caché durante
@@ -53,7 +53,7 @@ final class ImaginaWhatsAuthorization
             'response_type' => 'code',
             'client_id' => (string) config('igr-messaging.imagina_whats.oauth.client_id'),
             'redirect_uri' => self::callbackUrl(),
-            'scope' => implode(' ', (array) config('igr-messaging.imagina_whats.abilities')),
+            'scope' => implode(' ', array_merge((array) config('igr-messaging.imagina_whats.abilities'), (array) config('igr-messaging.imagina_whats.optional_abilities'))),
             'state' => $state,
             'code_challenge' => $challenge,
             'code_challenge_method' => 'S256',

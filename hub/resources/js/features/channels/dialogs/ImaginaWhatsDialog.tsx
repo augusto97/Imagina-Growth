@@ -11,6 +11,7 @@ import { FieldError } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { type ChannelsResponse, type ImaginaWhatsCheck, type ImaginaWhatsCredential, useAuthorizeImaginaWhats, useCheckImaginaWhats, useConnectImaginaWhats } from '../api';
+import { CONTACTS_ABILITY, lacksContactsView } from '../iwContactNames';
 import { fieldError } from '../shared';
 
 type IwNumber = ImaginaWhatsCheck['numbers'][number];
@@ -187,6 +188,16 @@ export function ImaginaWhatsDialog({
                                         </code>
                                     ))}
                                 </span>
+                                {(info?.optional_abilities ?? []).length > 0 ? (
+                                    <span className="igr:mt-1 igr:block">
+                                        {t('channels.imaginaWhats.optional')}{' '}
+                                        {(info?.optional_abilities ?? []).map((a) => (
+                                            <code key={a} className="igr:mr-1 igr:rounded igr:bg-muted igr:px-1 igr:py-0.5 igr:text-caption igr:text-foreground">
+                                                {a}
+                                            </code>
+                                        ))}
+                                    </span>
+                                ) : null}
                             </li>
                             <li>{t('channels.imaginaWhats.step3')}</li>
                         </ol>
@@ -213,6 +224,11 @@ export function ImaginaWhatsDialog({
                         <p className="igr:text-support igr:text-muted-foreground">
                             {found.workspace ? t('channels.imaginaWhats.account', { name: found.workspace }) : null} {t('channels.imaginaWhats.pick')}
                         </p>
+                        {lacksContactsView(found) ? (
+                            <Callout tone="info" title={t('channels.imaginaWhats.namesTitle')}>
+                                {t('channels.imaginaWhats.names', { ability: CONTACTS_ABILITY })}
+                            </Callout>
+                        ) : null}
                         {found.numbers.length === 0 ? (
                             <Callout tone="warning" title={t('channels.imaginaWhats.noNumbersTitle')}>
                                 {t('channels.imaginaWhats.noNumbers')}

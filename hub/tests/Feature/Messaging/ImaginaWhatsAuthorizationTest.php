@@ -71,7 +71,7 @@ it('la URL de autorización lleva el cliente, la vuelta, los permisos, el state 
     [$state, $query] = iwAuthorize($this);
     expect($query)->toMatchArray(['response_type' => 'code', 'client_id' => 'growth-hub', 'code_challenge_method' => 'S256',
         'redirect_uri' => rtrim((string) config('app.url'), '/').'/oauth/imagina-whats/callback'])
-        ->and(explode(' ', $query['scope']))->toContain('wa.send', 'webhooks.manage')
+        ->and(explode(' ', $query['scope']))->toContain('wa.send', 'webhooks.manage', 'contacts.view')
         ->and(strlen($query['code_challenge']))->toBe(43)
         ->and(DB::table('oauth_states')->where('provider', 'imagina_whats')->count())->toBe(1);
 

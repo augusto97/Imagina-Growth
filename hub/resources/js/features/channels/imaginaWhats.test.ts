@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import channels from '@/locales/es-CO/channels.json';
 import { UNOFFICIAL_PROVIDERS } from './api';
 import { iwCredential, numberStatusKey, usableNumber } from './dialogs/ImaginaWhatsDialog';
+import { CONTACTS_ABILITY, contactNamesNotice, lacksContactsView } from './iwContactNames';
 
 describe('Imagina Whats', () => {
     it('es WhatsApp no oficial, como Zender', () => {
@@ -30,5 +31,26 @@ describe('Imagina Whats', () => {
         for (const key of ['authorize', 'authorizeHelp', 'orKey', 'authorizeError', 'authorizedChecking', 'authorizedExpiredTitle', 'authorizedExpired']) {
             expect(iw[key], key).toBeTypeOf('string');
         }
+    });
+
+    it('el permiso de los contactos es opcional: se avisa al conectar y en la tarjeta del número (0.36.4)', () => {
+        expect(CONTACTS_ABILITY).toBe('contacts.view');
+        expect(lacksContactsView({ optional_missing: ['contacts.view'] })).toBe(true);
+        expect(lacksContactsView({ optional_missing: [] })).toBe(false);
+        expect(lacksContactsView({})).toBe(false);
+        expect(lacksContactsView(null)).toBe(false);
+        expect(contactNamesNotice({ provider: 'imagina_whats', contact_names: 'permission' })).toBe('permission');
+        expect(contactNamesNotice({ provider: 'imagina_whats', contact_names: 'plan' })).toBe('plan');
+        expect(contactNamesNotice({ provider: 'imagina_whats', contact_names: 'ok' })).toBeNull();
+        expect(contactNamesNotice({ provider: 'imagina_whats', contact_names: 'unknown' })).toBeNull();
+        expect(contactNamesNotice({ provider: 'meta_cloud', contact_names: null })).toBeNull();
+        const iw = channels.channels.imaginaWhats as Record<string, unknown>;
+        for (const key of ['optional', 'namesTitle', 'names']) {
+            expect(iw[key], key).toBeTypeOf('string');
+        }
+        const card = iw.namesCard as Record<string, string>;
+        expect(card.permission).toContain('{{ability}}');
+        expect(card.plan).toBeTypeOf('string');
+        expect(iw.names as string).toContain('{{ability}}');
     });
 });

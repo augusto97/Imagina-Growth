@@ -13,6 +13,7 @@ use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Measurement\AdChats\AdChatOrigin;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
+use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsContactNames;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
@@ -81,6 +82,8 @@ final class InboundHandler
                 $contact = $this->contact($workspace, $e164);
                 // El nombre que la persona puso en su WhatsApp (0.36.3): llena un contacto sin nombre, nunca pisa uno de verdad.
                 ContactName::fromWhatsApp($contact, $in->profileName);
+                // Por Imagina Whats, el nombre con el que el negocio la guardó en sus contactos (0.36.4), si le falta.
+                ImaginaWhatsContactNames::afterInbound($account, $contact);
             }
             if ($contact === null) {
                 return null;

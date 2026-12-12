@@ -1,5 +1,25 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-12 — Versión 0.36.4: el nombre con el que guardaste a tus contactos
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin (sigue en la
+**0.1.13**) y no pide ajustes nuevos en la plataforma.
+
+- **Por Imagina Whats, la bandeja muestra el nombre con el que guardaste a cada persona.** La 0.36.3 usaba el nombre
+  que la persona puso en su propio WhatsApp, que a veces no llega o no es el que conoces («Mamá», «Pedro del taller»).
+  Ahora el hub lee de Imagina Whats el nombre que tú le pusiste en tus contactos, el mismo que ves allá, y lo usa en
+  vez del número tapado.
+- **Necesita un permiso más en la clave de Imagina Whats: `contacts.view` (ver contactos).** Es opcional: sin él se
+  conecta igual y se ve el nombre del perfil. Para activarlo, crea en Imagina Whats una clave con ese permiso (o usa
+  «Conectar con Imagina Whats», que ya lo pide) y vuelve a conectar el número desde Conexiones. La tarjeta del número
+  avisa si falta.
+- **Cuándo aparece:** al conectar con el permiso, los nombres de quienes ya te escribieron se buscan enseguida (hasta
+  30 por vuelta, una búsqueda cada segundo y medio para no gastar el límite de Imagina Whats, y el resto cada hora). Una
+  persona nueva se busca con su primer mensaje.
+- **El orden de los nombres:** un nombre de verdad (de un pedido, un formulario, una importación o el que escribe el
+  equipo) gana siempre; después, el de tus contactos de WhatsApp; al final, el que la persona puso en su perfil. El del
+  perfil ya no reemplaza al de tus contactos.
+
 ## 2026-12-12 — Versión 0.36.3: el nombre de WhatsApp de cada contacto
 
 Se instala con el botón de actualizar. Trae una migración pequeña (`contacts.name_source`), no cambia el contrato de

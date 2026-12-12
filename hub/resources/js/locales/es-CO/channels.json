@@ -234,7 +234,14 @@
             "authorizeError": "No se pudo abrir la autorización de Imagina Whats. Pega la clave de API.",
             "authorizedChecking": "Revisando la cuenta que autorizaste en Imagina Whats…",
             "authorizedExpiredTitle": "La autorización venció",
-            "authorizedExpired": "Vuelve a conectar con Imagina Whats o pega la clave de API."
+            "authorizedExpired": "Vuelve a conectar con Imagina Whats o pega la clave de API.",
+            "optional": "Opcional, para ver en la bandeja el nombre con el que guardaste a cada persona:",
+            "namesTitle": "Sin los nombres de tus contactos",
+            "names": "A esta clave le falta el permiso {{ability}}. Puedes conectar igual: en la bandeja verás el nombre que cada persona puso en su WhatsApp, no el que tú le pusiste. Para verlo, agrégale ese permiso en Imagina Whats y vuelve a verificar.",
+            "namesCard": {
+                "permission": "No vemos los nombres con los que guardaste a tus contactos: a la clave le falta el permiso {{ability}}. Agrégalo en Imagina Whats y vuelve a conectar el número (o conéctalo con «Conectar con Imagina Whats»).",
+                "plan": "Tu plan de Imagina Whats no incluye los contactos: en la bandeja verás el nombre que cada persona puso en su WhatsApp."
+            }
         },
         "sms": {
             "title": "Conectar Twilio",
