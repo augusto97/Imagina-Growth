@@ -1,4 +1,4 @@
-import { Link2, MessageCircle, Phone, Plus, Reply, TriangleAlert, X } from 'lucide-react';
+import { Link2, MessageCircle, Phone, PhoneCall, Plus, Reply, TriangleAlert, X } from 'lucide-react';
 import { type SyntheticEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -11,10 +11,16 @@ import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { type WaTemplate, type WaTemplateForm, useSaveWaTemplate } from './api';
-import { emptyForm, fill, formErrors, formFromTemplate, marketingWords, slugName, variables } from './templates';
+import { VOICE_CALL_DAYS, VOICE_CALL_DEFAULT_DAYS, VOICE_CALL_TEXT_MAX, buttonTypes, emptyForm, fill, formErrors, formFromTemplate, marketingWords, newButton, slugName, variables } from './templates';
 
 const LANGUAGES = ['es', 'es_CO', 'es_MX', 'es_AR', 'en_US', 'pt_BR'];
-const BUTTON_ICONS = { URL: Link2, QUICK_REPLY: Reply, PHONE_NUMBER: Phone, COPY_CODE: X } as const;
+const BUTTON_ICONS = { URL: Link2, QUICK_REPLY: Reply, PHONE_NUMBER: Phone, COPY_CODE: X, VOICE_CALL: PhoneCall } as const;
+
+/** Cambia el tipo de un botón; el de llamar nace con su texto y los días de Meta. */
+function changeType(button: WaTemplateForm['buttons'][number], type: WaTemplateForm['buttons'][number]['type'], voiceText: string): WaTemplateForm['buttons'][number] {
+    if (type !== 'VOICE_CALL') return { ...button, type };
+    return { ...button, type, text: button.text.trim() === '' || button.text.length > VOICE_CALL_TEXT_MAX ? voiceText : button.text, ttl_days: button.ttl_days ?? VOICE_CALL_DEFAULT_DAYS };
+}
 
 /** Vista previa con la burbuja de WhatsApp y los ejemplos puestos. */
 export function WaPreview({ form }: { form: WaTemplateForm }) {
@@ -31,6 +37,12 @@ export function WaPreview({ form }: { form: WaTemplateForm }) {
                 <p className="igr:whitespace-pre-wrap igr:break-words">{fill(form.body.text, form.body.examples) || '…'}</p>
                 {form.footer.text && <p className="igr:mt-1 igr:text-[11px] igr:text-black/45 igr:dark:text-white/45">{form.footer.text}</p>}
             </div>
+            {form.call_permission && (
+                <div className="igr:mt-1 igr:flex igr:max-w-[300px] igr:items-center igr:justify-center igr:gap-1.5 igr:rounded-lg igr:bg-white igr:py-2 igr:text-[13px] igr:font-medium igr:text-[#027eb5] igr:shadow-sm igr:dark:bg-[#202c33] igr:dark:text-[#53bdeb]">
+                    <PhoneCall className="igr:size-3.5" aria-hidden="true" />
+                    {t('channels.wa_editor.permissionPreview')}
+                </div>
+            )}
             {form.buttons.length > 0 && (
                 <div className="igr:mt-1 igr:max-w-[300px] igr:space-y-1">
                     {form.buttons.map((b, i) => {
@@ -48,7 +60,11 @@ export function WaPreview({ form }: { form: WaTemplateForm }) {
     );
 }
 
-export function WaTemplateEditor({ open, onClose, account, template, linksBase }: { open: boolean; onClose: () => void; account: string; template: WaTemplate | null; linksBase: string }) {
+/**
+ * Crear o editar una plantilla de Meta. `calls`: el número tiene las llamadas de WhatsApp activas (0.36.0): ofrece el
+ * botón «Llamar por WhatsApp» y «Pedir permiso para llamar».
+ */
+export function WaTemplateEditor({ open, onClose, account, template, linksBase, calls = false }: { open: boolean; onClose: () => void; account: string; template: WaTemplate | null; linksBase: string; calls?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveWaTemplate(workspace.id);
@@ -66,7 +82,7 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase }
         e.preventDefault();
         setTouched(true);
         if (Object.keys(formErrors(form, creating)).length > 0 || (words.length > 0 && !form.acknowledge_category_warning)) return;
-        const payload: WaTemplateForm = creating ? { ...form, account } : { header: form.header, body: form.body, footer: form.footer, buttons: form.buttons, acknowledge_category_warning: form.acknowledge_category_warning };
+        const payload: WaTemplateForm = creating ? { ...form, account } : { header: form.header, body: form.body, footer: form.footer, buttons: form.buttons, call_permission: form.call_permission, acknowledge_category_warning: form.acknowledge_category_warning };
         save.mutate(
             { id: template?.id ?? null, form: payload },
             {
@@ -174,12 +190,24 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase }
                             <Input id="tpl-footer" maxLength={60} value={form.footer.text} onChange={(e) => set({ footer: { text: e.target.value } })} />
                             <FieldError message={err('footer.text')} />
                         </div>
+                        {(calls || form.call_permission) && (
+                            <fieldset className="igr:space-y-1 igr:rounded-lg igr:border igr:p-3">
+                                <legend className="igr:px-1 igr:text-[13px] igr:font-semibold">{t('channels.wa_editor.calls')}</legend>
+                                <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                                    <input type="checkbox" checked={Boolean(form.call_permission)} onChange={(e) => set({ call_permission: e.target.checked, ...(e.target.checked ? { buttons: [] } : {}) })} />
+                                    {t('channels.wa_editor.permission')}
+                                </label>
+                                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.wa_editor.permissionHelp')}</p>
+                                <FieldError message={err('call_permission')} />
+                            </fieldset>
+                        )}
                         <fieldset className="igr:space-y-2">
                             <legend className="igr:text-[13px] igr:font-semibold">{t('channels.wa_editor.buttons')}</legend>
+                            {form.call_permission && <p className="igr:text-xs igr:text-muted-foreground">{t('channels.wa_editor.permissionNoButtons')}</p>}
                             {form.buttons.map((b, i) => (
                                 <div key={i} className="igr:grid igr:gap-2 igr:rounded-lg igr:border igr:p-2 igr:sm:grid-cols-[180px_1fr_auto]">
-                                    <Select aria-label={t('channels.wa_editor.buttons')} value={b.type} onChange={(e) => set({ buttons: form.buttons.map((x, j) => (j === i ? { ...x, type: e.target.value as typeof b.type } : x)) })}>
-                                        {(['URL', 'QUICK_REPLY', 'PHONE_NUMBER', 'COPY_CODE'] as const).map((type) => (
+                                    <Select aria-label={t('channels.wa_editor.buttons')} value={b.type} onChange={(e) => set({ buttons: form.buttons.map((x, j) => (j === i ? changeType(x, e.target.value as typeof b.type, t('channels.wa_editor.voiceCallDefault')) : x)) })}>
+                                        {buttonTypes(calls, b.type).map((type) => (
                                             <option key={type} value={type}>
                                                 {t(`channels.wa_editor.buttonTypes.${type}`)}
                                             </option>
@@ -187,7 +215,7 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase }
                                     </Select>
                                     <div className="igr:space-y-1">
                                         {b.type !== 'COPY_CODE' && (
-                                            <Input aria-label={t('channels.wa_editor.buttonText')} placeholder={t('channels.wa_editor.buttonText')} maxLength={25} value={b.text} onChange={(e) => set({ buttons: form.buttons.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) })} />
+                                            <Input aria-label={t('channels.wa_editor.buttonText')} placeholder={t('channels.wa_editor.buttonText')} maxLength={b.type === 'VOICE_CALL' ? VOICE_CALL_TEXT_MAX : 25} value={b.text} onChange={(e) => set({ buttons: form.buttons.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) })} />
                                         )}
                                         {b.type === 'URL' && (
                                             <>
@@ -199,6 +227,18 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase }
                                             </>
                                         )}
                                         {b.type === 'PHONE_NUMBER' && <Input aria-label={t('channels.wa_editor.phone')} type="tel" placeholder={t('channels.wa_editor.phonePlaceholder')} value={b.phone} onChange={(e) => set({ buttons: form.buttons.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)) })} />}
+                                        {b.type === 'VOICE_CALL' && (
+                                            <>
+                                                <Select aria-label={t('channels.wa_editor.voiceCallDays')} value={String(b.ttl_days ?? VOICE_CALL_DEFAULT_DAYS)} onChange={(e) => set({ buttons: form.buttons.map((x, j) => (j === i ? { ...x, ttl_days: Number(e.target.value) } : x)) })}>
+                                                    {VOICE_CALL_DAYS.map((d) => (
+                                                        <option key={d} value={d}>
+                                                            {t('channels.wa_editor.voiceCallDaysOption', { count: d })}
+                                                        </option>
+                                                    ))}
+                                                </Select>
+                                                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.wa_editor.voiceCallHelp')}</p>
+                                            </>
+                                        )}
                                         {b.type === 'COPY_CODE' && <Input aria-label={t('channels.wa_editor.code')} placeholder="CUPON10" maxLength={20} value={b.example} onChange={(e) => set({ buttons: form.buttons.map((x, j) => (j === i ? { ...x, example: e.target.value } : x)) })} />}
                                         <FieldError message={err(`buttons.${i}.text`) ?? err(`buttons.${i}.url`)} />
                                     </div>
@@ -208,8 +248,8 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase }
                                 </div>
                             ))}
                             <FieldError message={err('buttons')} />
-                            {form.buttons.length < 10 && (
-                                <Button type="button" variant="outline" size="sm" onClick={() => set({ buttons: [...form.buttons, { type: 'QUICK_REPLY', text: '', url: '', tracked: false, phone: '', example: '' }] })}>
+                            {form.buttons.length < 10 && !form.call_permission && (
+                                <Button type="button" variant="outline" size="sm" onClick={() => set({ buttons: [...form.buttons, newButton()] })}>
                                     <Plus />
                                     {t('channels.wa_editor.addButton')}
                                 </Button>

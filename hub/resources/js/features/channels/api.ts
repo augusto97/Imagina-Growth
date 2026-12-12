@@ -78,11 +78,15 @@ export interface DnsResponse {
     verified: boolean;
 }
 
+/** Tipos de botón de una plantilla de WhatsApp; `VOICE_CALL` es «Llamar por WhatsApp» (0.36.0; Meta lo guarda como `voice_call`). */
+export type WaButtonType = 'URL' | 'QUICK_REPLY' | 'PHONE_NUMBER' | 'COPY_CODE' | 'VOICE_CALL';
+
 export interface WaTemplateComponent {
-    type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS';
+    /** `call_permission_request`: la plantilla pide permiso para llamar (0.36.0). Meta puede devolver los tipos en minúsculas. */
+    type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS' | 'call_permission_request' | 'CALL_PERMISSION_REQUEST';
     format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT';
     text?: string;
-    buttons?: { type: 'URL' | 'QUICK_REPLY' | 'PHONE_NUMBER' | 'COPY_CODE'; text?: string; url?: string; phone_number?: string; example?: string[] | string }[];
+    buttons?: { type: WaButtonType | 'voice_call'; text?: string; url?: string; phone_number?: string; example?: string[] | string; ttl_minutes?: number }[];
     example?: Record<string, unknown>;
 }
 
@@ -107,7 +111,10 @@ export interface WaTemplateForm {
     header: { format: 'NONE' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT'; text: string; example: string };
     body: { text: string; examples: string[] };
     footer: { text: string };
-    buttons: { type: 'URL' | 'QUICK_REPLY' | 'PHONE_NUMBER' | 'COPY_CODE'; text: string; url: string; tracked: boolean; phone: string; example: string }[];
+    /** `ttl_days`: los días que sirve el botón «Llamar por WhatsApp» (1 a 30; sin él, Meta usa 7). */
+    buttons: { type: WaButtonType; text: string; url: string; tracked: boolean; phone: string; example: string; ttl_days?: number }[];
+    /** «Pedir permiso para llamar» (`call_permission_request`): sin otros botones, de marketing o de utilidad. */
+    call_permission?: boolean;
     acknowledge_category_warning?: boolean;
 }
 

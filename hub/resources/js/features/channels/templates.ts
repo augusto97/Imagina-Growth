@@ -1,4 +1,4 @@
-import type { ChannelAccount, WaTemplate, WaTemplateComponent, WaTemplateForm } from './api';
+import type { ChannelAccount, WaButtonType, WaTemplate, WaTemplateComponent, WaTemplateForm } from './api';
 
 /* Reglas del editor de plantillas de WhatsApp: las mismas que valida el hub (WaTemplateBuilder). */
 
@@ -67,9 +67,31 @@ export function emptyForm(account: string): WaTemplateForm {
     };
 }
 
+/** Largo del texto del botón «Llamar por WhatsApp» (igual que `WaTemplateBuilder::VOICE_CALL_TEXT_MAX`). */
+export const VOICE_CALL_TEXT_MAX = 20;
+/** Días que sirve el botón de llamar (`ttl_minutes` de Meta de 1 a 30 días); sin elegir, Meta usa 7. */
+export const VOICE_CALL_DAYS = [1, 3, 7, 14, 30] as const;
+export const VOICE_CALL_DEFAULT_DAYS = 7;
+
+/** Los tipos de botón que se ofrecen: «Llamar por WhatsApp» solo en un número con las llamadas activas (o si ya lo tenía). */
+export function buttonTypes(calls: boolean, current?: WaButtonType): WaButtonType[] {
+    const base: WaButtonType[] = ['URL', 'QUICK_REPLY', 'PHONE_NUMBER', 'COPY_CODE'];
+    return calls || current === 'VOICE_CALL' ? [...base, 'VOICE_CALL'] : base;
+}
+
+/** Un botón nuevo; el de llamar nace con su texto y los 7 días de Meta. */
+export function newButton(type: WaButtonType = 'QUICK_REPLY'): WaTemplateForm['buttons'][number] {
+    return { type, text: '', url: '', tracked: false, phone: '', example: '', ...(type === 'VOICE_CALL' ? { ttl_days: VOICE_CALL_DEFAULT_DAYS } : {}) };
+}
+
+/** ¿La plantilla trae algo de las llamadas (el botón o el permiso)? Solo se envía con las llamadas activas en el número. */
+export function usesCalling(form: Pick<WaTemplateForm, 'buttons' | 'call_permission'>): boolean {
+    return Boolean(form.call_permission) || form.buttons.some((b) => b.type === 'VOICE_CALL');
+}
+
 /** De los componentes de Meta al formulario (para editar una plantilla existente). */
 export function formFromTemplate(t: WaTemplate, linksBase: string): WaTemplateForm {
-    const by = (type: WaTemplateComponent['type']) => t.components.find((c) => c.type === type);
+    const by = (type: string) => t.components.find((c) => c.type.toUpperCase() === type);
     const header = by('HEADER');
     const body = by('BODY');
     const bodyExamples = (body?.example?.['body_text'] as string[][] | undefined)?.[0] ?? [];
@@ -81,15 +103,25 @@ export function formFromTemplate(t: WaTemplate, linksBase: string): WaTemplateFo
         },
         body: { text: body?.text ?? '', examples: bodyExamples.map(String) },
         footer: { text: by('FOOTER')?.text ?? '' },
-        buttons: (by('BUTTONS')?.buttons ?? []).map((b) => ({
-            type: b.type,
-            text: b.text ?? '',
-            url: b.type === 'URL' && !(b.url ?? '').startsWith(`${linksBase}/c/`) ? (b.url ?? '') : '',
-            tracked: b.type === 'URL' && (b.url ?? '').startsWith(`${linksBase}/c/`),
-            phone: b.phone_number ?? '',
-            example: typeof b.example === 'string' ? b.example : '',
-        })),
+        buttons: (by('BUTTONS')?.buttons ?? []).map((b) => {
+            const type = b.type.toUpperCase() as WaButtonType;
+            return {
+                type,
+                text: b.text ?? '',
+                url: type === 'URL' && !(b.url ?? '').startsWith(`${linksBase}/c/`) ? (b.url ?? '') : '',
+                tracked: type === 'URL' && (b.url ?? '').startsWith(`${linksBase}/c/`),
+                phone: b.phone_number ?? '',
+                example: typeof b.example === 'string' ? b.example : '',
+                ...(type === 'VOICE_CALL' && typeof b.ttl_minutes === 'number' ? { ttl_days: Math.round(b.ttl_minutes / 1440) } : {}),
+            };
+        }),
+        call_permission: by('CALL_PERMISSION_REQUEST') !== undefined,
     };
+}
+
+/** El componente de Meta en la lista de una plantilla (para marcarla en Las de Meta). */
+export function asksCallPermission(t: Pick<WaTemplate, 'components'>): boolean {
+    return t.components.some((c: WaTemplateComponent) => c.type.toUpperCase() === 'CALL_PERMISSION_REQUEST');
 }
 
 /** Encabezados de archivo: Meta revisa un ejemplo (el hub lo sube con la carga reanudable al enviarla). */
@@ -107,8 +139,12 @@ export function formErrors(form: WaTemplateForm, creating: boolean): Record<stri
     if (MEDIA_HEADERS.includes(form.header.format) && !/^https?:\/\//i.test(form.header.example.trim())) errors['header.example'] = 'channels.wa.errors.headerExample';
     if (form.footer.text.length > 60) errors['footer.text'] = 'channels.wa.errors.footerLong';
     if (form.buttons.filter((b) => b.type === 'URL').length > 2) errors['buttons'] = 'channels.wa.errors.tooManyUrls';
+    if (form.buttons.filter((b) => b.type === 'VOICE_CALL').length > 1) errors['buttons'] = 'channels.wa.errors.oneVoiceCall';
+    if (form.call_permission && form.buttons.length > 0) errors['buttons'] = 'channels.wa.errors.permissionNoButtons';
+    if (form.call_permission && form.category === 'AUTHENTICATION') errors['call_permission'] = 'channels.wa.errors.permissionCategory';
     form.buttons.forEach((b, i) => {
         if (b.type !== 'COPY_CODE' && b.text.trim() === '') errors[`buttons.${i}.text`] = 'channels.wa.errors.buttonText';
+        else if (b.type === 'VOICE_CALL' && b.text.trim().length > VOICE_CALL_TEXT_MAX) errors[`buttons.${i}.text`] = 'channels.wa.errors.voiceCallLong';
         if (b.type === 'URL' && !b.tracked && !/^https?:\/\//.test(b.url)) errors[`buttons.${i}.url`] = 'channels.wa.errors.buttonUrl';
     });
     return errors;

@@ -27,6 +27,7 @@ use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Templates\Contracts\TemplateRenderer;
 use App\Domain\Templates\Data\RenderContext;
 use App\Domain\Templates\Data\RenderedMessage;
+use App\Domain\Templates\Rendering\WhatsAppComponents;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -599,6 +600,45 @@ it('solo quien puede contestar llamadas y ve el chat', function () {
     $this->actingAs($agent)->postJson("{$this->chat}/call-permission", [])->assertNotFound();
 
     expect(cbSent('calls'))->toBe([]);
+});
+
+it('plantillas: el botón «Llamar por WhatsApp» y el permiso para llamar van a Meta solo con las llamadas activas', function () {
+    $base = ['account' => $this->wa->publicId(), 'language' => 'es', 'category' => 'MARKETING', 'body' => ['text' => '¿Hablamos?', 'examples' => []]];
+    $call = $base + ['name' => 'llamanos', 'buttons' => [['type' => 'VOICE_CALL', 'text' => 'Llamar por WhatsApp', 'ttl_days' => 7]]];
+
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", $call)->assertCreated();
+    $sent = collect(Http::recorded()->all())->first(fn ($p) => str_contains($p[0]->url(), 'message_templates'))[0]->data();
+    expect(collect($sent['components'])->firstWhere('type', 'BUTTONS')['buttons'])->toBe([['type' => 'voice_call', 'text' => 'Llamar por WhatsApp', 'ttl_minutes' => 10080]])
+        ->and($res->json('data.components.1.buttons.0.type'))->toBe('voice_call');
+
+    // El permiso: cuerpo + `call_permission_request`, sin otros botones y solo de marketing o utilidad.
+    $ask = $base + ['name' => 'te_llamamos', 'category' => 'UTILITY', 'call_permission' => true];
+    $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", $ask)->assertCreated()->assertJsonPath('data.components.1.type', 'call_permission_request');
+    $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", ['name' => 'te_llamamos_2', 'buttons' => [['type' => 'QUICK_REPLY', 'text' => 'Sí']]] + $ask)
+        ->assertUnprocessable()->assertJsonValidationErrors('buttons');
+    $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", ['name' => 'te_llamamos_3', 'category' => 'AUTHENTICATION'] + $ask)
+        ->assertUnprocessable()->assertJsonValidationErrors('call_permission');
+    // Un solo botón de llamar, con su texto corto y de 1 a 30 días.
+    $two = ['name' => 'llamanos_2', 'buttons' => [['type' => 'VOICE_CALL', 'text' => 'Llamar'], ['type' => 'VOICE_CALL', 'text' => 'Otra vez']]] + $call;
+    $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", $two)->assertUnprocessable()->assertJsonValidationErrors('buttons');
+    $long = ['name' => 'llamanos_3', 'buttons' => [['type' => 'VOICE_CALL', 'text' => str_repeat('a', 21)]]] + $call;
+    $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", $long)->assertUnprocessable()->assertJsonValidationErrors('buttons');
+    $days = ['name' => 'llamanos_4', 'buttons' => [['type' => 'VOICE_CALL', 'text' => 'Llamar', 'ttl_days' => 31]]] + $call;
+    $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", $days)->assertUnprocessable()->assertJsonValidationErrors('buttons.0.ttl_days');
+
+    // Al enviarla no pide nada para el botón de llamar ni para el permiso (Meta pone los suyos).
+    $components = WhatsAppComponents::build([['type' => 'BODY', 'text' => 'Hola'], ['type' => 'call_permission_request'], ['type' => 'BUTTONS', 'buttons' => [['type' => 'VOICE_CALL', 'text' => 'Llamar']]]], [], fn (string $s) => $s);
+    expect($components)->toBe([]);
+
+    // Sin las llamadas activas en el número (o con el interruptor apagado), no.
+    ($this->in)(fn () => CallingAccount::remember($this->wa, ['enabled' => false]));
+    $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", ['name' => 'llamanos_5'] + $call)->assertUnprocessable()->assertJsonValidationErrors('buttons');
+    $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", ['name' => 'te_llamamos_4'] + $ask)->assertUnprocessable()->assertJsonValidationErrors('buttons');
+    ($this->in)(fn () => CallingAccount::remember($this->wa, ['enabled' => true]));
+    config(['igr-messaging.meta.calls.enabled' => false]);
+    $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", ['name' => 'llamanos_6'] + $call)->assertUnprocessable()->assertJsonValidationErrors('buttons');
+    // Una plantilla sin nada de llamadas sigue igual.
+    $this->actingAs($this->owner)->postJson("{$this->api}/wa-templates", $base + ['name' => 'normal'])->assertCreated();
 });
 
 it('la exportación y el borrado de datos incluyen el permiso y los pedidos', function () {

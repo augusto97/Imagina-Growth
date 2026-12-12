@@ -11,10 +11,24 @@ use Illuminate\Validation\ValidationException;
  * WhatsApp): encabezado, cuerpo con variables {{1}}…{{n}} y sus ejemplos, pie y
  * botones. Un botón URL «con seguimiento» apunta a `{links_url}/c/{{1}}`: al
  * enviar, el parámetro es el código del enlace rastreado (LinkRewriter).
+ *
+ * Llamadas de WhatsApp (0.36.0, docs/diseno/llamadas-whatsapp.md): el botón «Llamar por WhatsApp» (`voice_call`, con
+ * `ttl_minutes` opcional: cuánto sirve el botón; Meta usa 7 días si no se dice) y el componente
+ * `call_permission_request` («¿Te podemos llamar?»: cuerpo obligatorio, encabezado y pie opcionales, sin otros botones,
+ * solo de marketing o de utilidad). Quién los puede usar lo decide WaTemplateController (número con las llamadas activas).
  */
 final class WaTemplateBuilder
 {
     /** Palabras que delatan marketing en una plantilla de utilidad (cumplimiento.md §5.1). */
+    /** Largo del texto del botón «Llamar por WhatsApp» [verificar con Meta]. */
+    public const VOICE_CALL_TEXT_MAX = 20;
+
+    /** Días que sirve el botón «Llamar por WhatsApp» (`ttl_minutes` de 1.440 a 43.200 minutos) [verificar con Meta]. */
+    public const VOICE_CALL_DAYS = [1, 30];
+
+    /** Componente de Meta para pedir el permiso de llamar en una plantilla. */
+    public const CALL_PERMISSION = 'call_permission_request';
+
     public const MARKETING_WORDS = ['descuento', 'oferta', 'promo', 'promoción', 'cupón', 'cupon', 'gratis', 'rebaja', 'aprovecha', 'compra ya', 'compra ahora', 'black friday', 'liquidación', '%', 'últimas unidades', '2x1', 'novedades', 'lanzamiento'];
 
     /**
@@ -62,10 +76,27 @@ final class WaTemplateBuilder
             $components[] = ['type' => 'FOOTER', 'text' => trim((string) $data['footer']['text'])];
         }
 
+        $permission = ! empty($data['call_permission']);
+        if ($permission) {
+            if (! in_array(strtoupper((string) ($data['category'] ?? '')), ['MARKETING', 'UTILITY'], true)) {
+                throw ValidationException::withMessages(['call_permission' => __('El permiso para llamar va en una plantilla de marketing o de utilidad.')]);
+            }
+            if ((array) ($data['buttons'] ?? []) !== []) {
+                throw ValidationException::withMessages(['buttons' => __('Una plantilla que pide permiso para llamar no lleva otros botones: Meta pone el suyo.')]);
+            }
+            $components[] = ['type' => self::CALL_PERMISSION];
+        }
+
         $buttons = [];
+        $voiceCalls = 0;
         foreach ((array) ($data['buttons'] ?? []) as $button) {
             $type = strtoupper((string) ($button['type'] ?? ''));
             $text = trim((string) ($button['text'] ?? ''));
+            if ($type === 'VOICE_CALL') {
+                $buttons[] = self::voiceCall($text, $button['ttl_days'] ?? null, ++$voiceCalls);
+
+                continue;
+            }
             $buttons[] = match ($type) {
                 'URL' => ! empty($button['tracked'])
                     ? ['type' => 'URL', 'text' => $text, 'url' => ContactLinkToken::base().'/c/{{1}}', 'example' => [ContactLinkToken::base().'/c/Ab3dEf7h']]
@@ -81,6 +112,53 @@ final class WaTemplateBuilder
         }
 
         return $components;
+    }
+
+    /**
+     * ¿La plantilla trae algo de las llamadas de WhatsApp (el botón o el permiso)? Solo un número con las llamadas
+     * activas las puede crear.
+     *
+     * @param  list<array<string, mixed>>  $components
+     */
+    public static function usesCalling(array $components): bool
+    {
+        foreach ($components as $component) {
+            $type = strtolower((string) ($component['type'] ?? ''));
+            if ($type === self::CALL_PERMISSION) {
+                return true;
+            }
+            if ($type === 'buttons') {
+                foreach ((array) ($component['buttons'] ?? []) as $button) {
+                    if (is_array($button) && strtolower((string) ($button['type'] ?? '')) === 'voice_call') {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** @return array<string, mixed> */
+    private static function voiceCall(string $text, mixed $days, int $count): array
+    {
+        if ($count > 1) {
+            throw ValidationException::withMessages(['buttons' => __('Solo un botón de «Llamar por WhatsApp» por plantilla.')]);
+        }
+        if ($text === '' || mb_strlen($text) > self::VOICE_CALL_TEXT_MAX) {
+            throw ValidationException::withMessages(['buttons' => __('El texto del botón de llamar va de 1 a :max letras.', ['max' => self::VOICE_CALL_TEXT_MAX])]);
+        }
+        $button = ['type' => 'voice_call', 'text' => $text];
+        if ($days !== null && $days !== '') {
+            $days = (int) $days;
+            [$min, $max] = self::VOICE_CALL_DAYS;
+            if ($days < $min || $days > $max) {
+                throw ValidationException::withMessages(['buttons' => __('El botón de llamar sirve de :min a :max días.', ['min' => $min, 'max' => $max])]);
+            }
+            $button['ttl_minutes'] = $days * 1440;
+        }
+
+        return $button;
     }
 
     /** @return list<int> números de las variables {{n}} en orden de aparición, sin repetir */

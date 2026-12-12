@@ -350,7 +350,8 @@
                 "sync": "Traer de Meta",
                 "advanced": "Crear en Meta (avanzado)",
                 "empty": "Tu número todavía no tiene plantillas en Meta.",
-                "use": "Usar"
+                "use": "Usar",
+                "asksCallPermission": "Pide permiso para llamar: úsala para pedirlo con la ventana cerrada."
             },
             "newName": {
                 "email": "Correo nuevo",

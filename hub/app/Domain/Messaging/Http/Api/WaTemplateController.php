@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Http\Api;
 
+use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaTemplate;
@@ -21,7 +22,8 @@ use RuntimeException;
  * Plantillas de WhatsApp de cada número (M07/M08): se crean y editan desde la
  * app y se envían a revisión de Meta. Una plantilla de utilidad con palabras de
  * marketing pide confirmación explícita (cumplimiento.md §5.1: disfrazar marketing
- * de utilidad está prohibido).
+ * de utilidad está prohibido). El botón «Llamar por WhatsApp» y el permiso para llamar (0.36.0) solo en un número con
+ * las llamadas de WhatsApp activas.
  */
 final class WaTemplateController
 {
@@ -52,6 +54,7 @@ final class WaTemplateController
         }
         $components = WaTemplateBuilder::components($data);
         $this->guardCategory($data, $components);
+        $this->guardCalling($account, $components);
         $template = new WaTemplate([
             'channel_account_id' => $account->id, 'name' => $data['name'], 'language' => $data['language'],
             'category' => $data['category'], 'status' => 'PENDING', 'components' => $components,
@@ -78,6 +81,7 @@ final class WaTemplateController
         $data = $this->validated($request, false) + ['category' => $model->category];
         $components = WaTemplateBuilder::components($data);
         $this->guardCategory($data, $components);
+        $this->guardCalling($account, $components);
         try {
             $meta->editTemplate($account, $model, $components);
         } catch (HeaderSampleFailed $e) {
@@ -125,12 +129,14 @@ final class WaTemplateController
             'footer' => ['nullable', 'array'],
             'footer.text' => ['nullable', 'string', 'max:60'],
             'buttons' => ['nullable', 'array', 'max:10'],
-            'buttons.*.type' => ['required', Rule::in(['URL', 'QUICK_REPLY', 'PHONE_NUMBER', 'COPY_CODE'])],
+            'buttons.*.type' => ['required', Rule::in(['URL', 'QUICK_REPLY', 'PHONE_NUMBER', 'COPY_CODE', 'VOICE_CALL'])],
             'buttons.*.text' => ['nullable', 'string', 'max:25'],
             'buttons.*.url' => ['nullable', 'url', 'max:2000'],
             'buttons.*.tracked' => ['nullable', 'boolean'],
             'buttons.*.phone' => ['nullable', 'string', 'max:20'],
             'buttons.*.example' => ['nullable', 'string', 'max:20'],
+            'buttons.*.ttl_days' => ['nullable', 'integer', 'min:'.WaTemplateBuilder::VOICE_CALL_DAYS[0], 'max:'.WaTemplateBuilder::VOICE_CALL_DAYS[1]],
+            'call_permission' => ['nullable', 'boolean'],
             'acknowledge_category_warning' => ['nullable', 'boolean'],
         ]));
     }
@@ -144,6 +150,14 @@ final class WaTemplateController
         $words = WaTemplateBuilder::marketingWords((string) $data['category'], $components);
         if ($words !== [] && empty($data['acknowledge_category_warning'])) {
             throw ValidationException::withMessages(['category' => __('Esta plantilla parece de marketing (:words). Disfrazar marketing de utilidad está prohibido por Meta y puede bloquear el número. Confirma que es una plantilla de utilidad o cámbiala a marketing.', ['words' => implode(', ', $words)])]);
+        }
+    }
+
+    /** @param  list<array<string, mixed>>  $components */
+    private function guardCalling(ChannelAccount $account, array $components): void
+    {
+        if (WaTemplateBuilder::usesCalling($components) && ! CallingAccount::receives($account)) {
+            throw ValidationException::withMessages(['buttons' => __('Activa las llamadas de WhatsApp en este número para usar el botón de llamar o pedir permiso para llamar.')]);
         }
     }
 

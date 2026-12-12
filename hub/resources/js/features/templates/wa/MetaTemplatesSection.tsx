@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { type WaTemplate, useChannels, useDeleteWaTemplate, useSyncChannel, useWaTemplates } from '@/features/channels/api';
 import { WaTemplateEditor } from '@/features/channels/WaTemplateEditor';
-import { talksToMeta, templateNumbers } from '@/features/channels/templates';
+import { asksCallPermission, talksToMeta, templateNumbers } from '@/features/channels/templates';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -50,6 +50,8 @@ export function MetaTemplatesSection() {
     const templates = useWaTemplates(workspace.id, account);
     const current = numbers.find((n) => n.id === account);
     const editable = canManage && talksToMeta(current);
+    // Llamadas de WhatsApp (0.36.0): el botón «Llamar por WhatsApp» y el permiso para llamar, solo con las llamadas activas.
+    const calls = workspace.calls?.enabled === true && current?.calling?.enabled === true;
     const sync = useSyncChannel(workspace.id);
     const remove = useDeleteWaTemplate(workspace.id);
     const create = useCreateTemplate(workspace.id);
@@ -142,6 +144,7 @@ export function MetaTemplatesSection() {
                                         <span className="igr:block igr:text-caption igr:text-muted-foreground">
                                             {tpl.name} · {tpl.language}
                                         </span>
+                                        {asksCallPermission(tpl) && <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('templates.wa.meta.asksCallPermission')}</span>}
                                         {tpl.rejected_reason && <p className="igr:mt-0.5 igr:text-xs igr:text-destructive">{t('channels.templates.rejected', { reason: tpl.rejected_reason })}</p>}
                                     </TD>
                                     <TD>{t(`channels.templates.categories.${tpl.category}`)}</TD>
@@ -171,7 +174,7 @@ export function MetaTemplatesSection() {
                     </Table>
                 )}
             </CardContent>
-            {editing && <WaTemplateEditor open account={account} template={editing.template} linksBase={linksBase} onClose={() => setEditing(null)} />}
+            {editing && <WaTemplateEditor open account={account} template={editing.template} linksBase={linksBase} calls={calls} onClose={() => setEditing(null)} />}
             <ConfirmDialog
                 open={deleting !== null}
                 onOpenChange={(o) => !o && setDeleting(null)}

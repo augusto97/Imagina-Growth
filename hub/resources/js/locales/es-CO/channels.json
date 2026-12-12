@@ -179,7 +179,11 @@
                 "footerLong": "Máximo 60 caracteres.",
                 "tooManyUrls": "Máximo 2 botones de enlace.",
                 "buttonText": "Escribe el texto del botón.",
-                "buttonUrl": "Escribe una URL que empiece por https://"
+                "buttonUrl": "Escribe una URL que empiece por https://",
+                "voiceCallLong": "El botón de llamar admite hasta 20 letras.",
+                "oneVoiceCall": "Solo un botón de «Llamar por WhatsApp» por plantilla.",
+                "permissionNoButtons": "Una plantilla que pide permiso para llamar no lleva otros botones: Meta pone el suyo.",
+                "permissionCategory": "El permiso para llamar va en una plantilla de marketing o de utilidad."
             }
         },
         "zender": {
@@ -319,7 +323,8 @@
                 "URL": "Enlace",
                 "QUICK_REPLY": "Respuesta rápida",
                 "PHONE_NUMBER": "Llamar",
-                "COPY_CODE": "Copiar cupón"
+                "COPY_CODE": "Copiar cupón",
+                "VOICE_CALL": "Llamar por WhatsApp"
             },
             "buttonText": "Texto del botón",
             "buttonUrl": "URL",
@@ -327,6 +332,16 @@
             "phone": "Teléfono",
             "phonePlaceholder": "+573001234567",
             "code": "Código de ejemplo",
+            "calls": "Llamadas de WhatsApp",
+            "permission": "Pedir permiso para llamar",
+            "permissionHelp": "Para llamar a quien tiene la ventana de 24 horas cerrada. Meta agrega su botón para aceptar las llamadas y la respuesta llega al chat. Va sin otros botones, en una plantilla de marketing o de utilidad.",
+            "permissionNoButtons": "Con el permiso para llamar, Meta pone su botón: no se agregan otros.",
+            "permissionPreview": "Aceptar llamadas",
+            "voiceCallDefault": "Llamar por WhatsApp",
+            "voiceCallDays": "El botón sirve durante",
+            "voiceCallDaysOption_one": "{{count}} día",
+            "voiceCallDaysOption_other": "{{count}} días",
+            "voiceCallHelp": "Quien lo toca te llama por WhatsApp y una persona contesta desde la bandeja. Meta lo cobra como una llamada que te hacen: gratis.",
             "remove": "Quitar",
             "preview": "Vista previa",
             "previewHelp": "Así lo verá tu cliente, con los ejemplos.",
