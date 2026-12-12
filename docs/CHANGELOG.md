@@ -1,5 +1,22 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-12 — Versión 0.36.1: el botón de llamada en el editor de WhatsApp
+
+Se instala con el botón de actualizar. No trae migraciones y el plugin no cambia (sigue en la **0.1.13**).
+
+Lo pendiente de la 0.36.0: el **editor de WhatsApp en una sola pantalla** ofrece ahora «Llamar por WhatsApp» y «Pedir
+permiso para llamar», como el editor de plantillas de Meta y con sus mismas reglas.
+
+- Solo aparecen con «Llamadas de WhatsApp (en prueba)» encendido y un número oficial con las llamadas activas. Si no,
+  no se ofrecen y el hub las rechaza con el motivo en palabras al guardar y al mandar a Meta.
+- Una plantilla que ya los traía se puede seguir editando aunque las llamadas se apaguen, y el editor lo avisa.
+- La vista previa muestra el botón con el ícono de llamada y el permiso como «Aceptar llamadas».
+- Por un WhatsApp no oficial (Imagina Whats o Zender) no se ofrecen, y el texto que sale no promete una llamada.
+- «Crear con IA» y «Corregir con IA» solo cambian el texto: nunca agregan estos botones.
+
+Pendiente: la prueba con una app y un número reales de Meta (los límites vigentes del botón, las tarifas y el costo
+real, marcados **[verificar]** en el [diseño](diseno/llamadas-whatsapp.md)).
+
 ## 2026-12-12 — Versión 0.36.0: llamadas de WhatsApp (segunda parte, en prueba)
 
 Se instala con el botón de actualizar. Trae una migración (el permiso para llamar y los pedidos de ese permiso). El
