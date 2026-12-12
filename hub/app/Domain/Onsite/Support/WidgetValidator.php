@@ -370,7 +370,8 @@ final class WidgetValidator
                 'open_text' => $this->text($wa['open_text'] ?? '', 80) ?: $extras['open_text'],
                 'closed_text' => $this->text($wa['closed_text'] ?? '', 80) ?: $extras['closed_text'],
                 'product' => (bool) ($wa['product'] ?? false),
-                'product_text' => $this->text($wa['product_text'] ?? '', 300) ?: $extras['product_text']];
+                'product_text' => $this->text($wa['product_text'] ?? '', 300) ?: $extras['product_text'],
+                'call' => (bool) ($wa['call'] ?? false)];
             $out['fields'] = [];
         }
 
@@ -391,6 +392,8 @@ final class WidgetValidator
         }
         $p = is_array($c['proactive'] ?? null) ? $c['proactive'] : [];
         $out['whatsapp'] = (bool) ($c['whatsapp'] ?? false);
+        // «Llamar por WhatsApp» en el menú del chat (0.36.0): solo con WhatsApp en el chat.
+        $out['whatsapp_call'] = $out['whatsapp'] && (bool) ($c['whatsapp_call'] ?? false);
         // 0.26.0 (chat-web.md §7): preguntas sugeridas, cuándo ofrecer dejar el contacto, calificación y sonido.
         $suggestions = [];
         foreach ((array) ($c['suggestions'] ?? []) as $q) {

@@ -125,6 +125,27 @@ describe('botón', () => {
         expect(overlay('wa').querySelector('p')).toBeNull();
     });
 
+    it('«Llamar por WhatsApp» (0.36.0): solo si el hub manda el enlace, arriba del botón y con el saludo más arriba', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(bogota('2026-12-10T19:00:00'));
+        fakeTracker(true);
+        const w = cfg({ number: '573001234567', text: 'Hola', position: 'left', hours, call: { url: 'https://wa.me/call/573001234567', label: 'Llamar por WhatsApp' } });
+        const x = await ctx([w]);
+        await import('../widgets/wa');
+        renderer('wa_widget')(null, x.live(w), x, {});
+        const root = overlay('wa');
+        const call = root.querySelector('a.c') as HTMLAnchorElement;
+        expect(call.getAttribute('href')).toBe('https://wa.me/call/573001234567');
+        expect(call.getAttribute('aria-label')).toBe('Llamar por WhatsApp');
+        expect(call.className).toBe('c left');
+        expect((root.querySelector('p[role=status]') as HTMLElement).className).toBe('left u');
+
+        document.body.innerHTML = '';
+        renderer('wa_widget')(null, x.live(cfg({ number: '573001234567', text: 'Hola' })), x, {});
+        expect(overlay('wa').querySelector('a.c')).toBeNull();
+        expect(overlay('wa').querySelectorAll('a')).toHaveLength(1);
+    });
+
     it('en la ficha prellena el producto y su dirección sin la consulta, con la referencia de atribución', async () => {
         setUrl('https://tienda.co/producto/cafe-origen/?utm_source=ig&fbclid=abc');
         W['igrPage'] = { type: 'product', product: { id: '88', name: 'Café de origen' } };

@@ -82,7 +82,7 @@ it('un botón guardado antes de la 0.30.0 sigue como antes: verde, sin saludo ni
     OnsiteWidget::query()->create(['workspace_id' => $this->ws->id, 'site_id' => null, 'name' => 'Viejo', 'kind' => 'wa_widget', 'status' => 'active',
         'variants' => [['key' => 'a', 'weight' => 100, 'design' => ['position' => 'left'], 'content' => ['title' => 'Escríbenos', 'wa' => ['number' => '573001234567', 'text' => 'Hola']]]]]);
 
-    expect(waContextEntry($this))->toBe(['number' => '573001234567', 'text' => 'Hola', 'position' => 'left', 'bg' => BrandKit::WHATSAPP_GREEN, 'fg' => '#FFFFFF', 'hours' => null, 'product' => null]);
+    expect(waContextEntry($this))->toBe(['number' => '573001234567', 'text' => 'Hola', 'position' => 'left', 'bg' => BrandKit::WHATSAPP_GREEN, 'fg' => '#FFFFFF', 'hours' => null, 'product' => null, 'call' => null]);
 });
 
 it('valida el color y deja los textos vacíos en los de fábrica', function () {

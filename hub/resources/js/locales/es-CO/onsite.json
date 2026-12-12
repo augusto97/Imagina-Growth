@@ -254,6 +254,7 @@
                 "placeholder": "Texto de la caja",
                 "whatsapp": "Botón «Seguir por WhatsApp»",
                 "whatsappHelp": "Una tarjeta en el inicio y una opción en el menú del chat para seguir por tu WhatsApp. Con el chat prendido, el botón de WhatsApp aparte no se muestra.",
+                "callHelp": "Una opción más en el menú del chat: quien la toca te llama por WhatsApp y una persona de tu equipo contesta desde la bandeja. Sale solo si tu número tiene las llamadas de WhatsApp activas.",
                 "proactive": {
                     "title": "Apertura cuando duda",
                     "help": "Un globo corto sobre la burbuja cuando alguien se queda un rato en una página sin escribir. Una vez por visita y nunca en el pago; tu agente no responde hasta que la persona escribe.",
@@ -800,6 +801,11 @@
             "change": "Cambiar las reglas"
         },
         "waButton": {
+            "call": "Agregar «Llamar por WhatsApp»",
+            "callHelp": "Un botón redondo arriba del de WhatsApp: quien lo toca te llama por WhatsApp y una persona de tu equipo contesta desde la bandeja. Para ti es gratis. Sale solo si el número del botón tiene las llamadas de WhatsApp activas.",
+            "callOff": "Ninguno de tus números tiene las llamadas de WhatsApp activas: el botón de llamar no se muestra hasta que las actives en Conexiones.",
+            "callOldPlugin_one": "Un sitio tiene un plugin anterior al {{version}}: ahí no aparece hasta que lo actualices.",
+            "callOldPlugin_other": "{{count}} sitios tienen un plugin anterior al {{version}}: ahí no aparece hasta que lo actualices.",
             "color": "Color del botón",
             "colorHelp": "El verde de WhatsApp es el que todos reconocen; con tu marca combina con tu web. El texto se ajusta solo para que se lea.",
             "colors": {

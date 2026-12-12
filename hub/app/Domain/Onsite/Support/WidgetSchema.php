@@ -127,7 +127,9 @@ final class WidgetSchema
     public static function waExtras(): array
     {
         return ['color' => 'whatsapp', 'greeting' => true, 'open_text' => __('Te respondemos en minutos'),
-            'closed_text' => __('Te respondemos {cuando}'), 'product' => true, 'product_text' => __('Hola, me interesa {producto}: {url}')];
+            'closed_text' => __('Te respondemos {cuando}'), 'product' => true, 'product_text' => __('Hola, me interesa {producto}: {url}'),
+            // «Llamar por WhatsApp» (0.36.0): apagado de fábrica; sale solo si el número tiene las llamadas activas.
+            'call' => false];
     }
 
     /** @return list<string> las preguntas sugeridas de fábrica (sirven a una tienda y a un negocio de servicios) */

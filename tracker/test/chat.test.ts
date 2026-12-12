@@ -427,6 +427,21 @@ describe('chat de la web', () => {
         expect(root2.querySelector('.ls .kc')).toBeNull();
     });
 
+    it('«Llamar por WhatsApp» (0.36.0) en el menú solo con el enlace del hub y WhatsApp encendido', async () => {
+        fakeTracker(true);
+        hubFetch({});
+        const root = await mount({ ...chatCfg, chat: { ...chatCfg.chat, whatsapp_call: 'https://wa.me/call/573001234567' } });
+        const call = Array.from(root.querySelectorAll<HTMLAnchorElement>('.mu a')).find((a) => a.textContent === 'Llamar por WhatsApp');
+        expect(call?.getAttribute('href')).toBe('https://wa.me/call/573001234567');
+
+        // Un enlace que no es de llamadas de WhatsApp no se pinta.
+        reset();
+        vi.resetModules();
+        fakeTracker(true);
+        const root2 = await mount({ ...chatCfg, chat: { ...chatCfg.chat, whatsapp_call: 'https://otro.co/llamar' } });
+        expect(Array.from(root2.querySelectorAll('.mu a')).some((a) => a.textContent === 'Llamar por WhatsApp')).toBe(false);
+    });
+
     it('apertura cuando duda: una vez por sesión, solo en los tipos de página elegidos y sin llamar al hub', async () => {
         const pushed = fakeTracker(true);
         const calls = hubFetch({});

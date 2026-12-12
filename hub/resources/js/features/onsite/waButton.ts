@@ -60,6 +60,19 @@ export function waProductSample(wa: WaContent | undefined, product: string, url:
     return text(wa, 'product_text').split('{producto}').join(product).split('{url}').join(url);
 }
 
+/**
+ * «Llamar por WhatsApp» (0.36.0): la opción se ve si algún número tiene las llamadas activas, o si ya estaba encendida
+ * (para poder apagarla). El hub la saca de `widgets.json` si el número del botón no las tiene.
+ */
+export function callsOffered(options: OnsiteOptions | undefined, on: boolean | undefined): boolean {
+    return options?.calls?.available === true || on === true;
+}
+
+/** Los sitios (o el del widget) con un plugin anterior al de «Llamar por WhatsApp». */
+export function callOldSites(options: OnsiteOptions | undefined, siteId: string | null): { id: string; name: string; plugin_version: string | null }[] {
+    return (options?.calls?.old_sites ?? []).filter((s) => siteId === null || s.id === siteId);
+}
+
 /** Los sitios que todavía muestran el botón de antes (sin color, saludo ni producto). Con un sitio elegido, solo ese. */
 export function waOldSites(options: WaOptions, siteId: string | null): { id: string; name: string; plugin_version: string | null }[] {
     return (options?.old_sites ?? []).filter((s) => siteId === null || s.id === siteId);

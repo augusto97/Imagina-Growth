@@ -6,6 +6,7 @@ namespace App\Domain\Onsite\Support;
 
 use App\Domain\Capture\Support\WhatsAppNumber;
 use App\Domain\Consent\Actions\ConsentTexts;
+use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\WebChat\WebChat;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Sites\Models\Site;
@@ -143,10 +144,24 @@ final class PublicWidgetConfig
         if ($widget->kind === 'wa_widget') {
             $wa = (array) (WidgetSchema::variants($widget)[0]['content']['wa'] ?? []);
             $entry['wa'] = ['number' => (string) ($wa['number'] ?? ''), 'text' => (string) ($wa['text'] ?? ''), 'position' => (string) ($variants[0]['design']['position'] ?? 'right')]
-                + self::waContext($workspace, $wa);
+                + self::waContext($workspace, $wa) + ['call' => self::waCall($workspace, $wa)];
         }
 
         return $entry;
+    }
+
+    /**
+     * «Llamar por WhatsApp» del botón flotante (0.36.0, plugin 0.1.13): con la opción encendida y el número del botón
+     * con las llamadas activas (`CallingAccount::callLink`), el enlace y su texto; si no, null y el botón sale como antes.
+     *
+     * @param  array<string, mixed>  $wa
+     * @return array{url: string, label: string}|null
+     */
+    public static function waCall(Workspace $workspace, array $wa): ?array
+    {
+        $link = (bool) ($wa['call'] ?? false) ? CallingAccount::callLink($workspace, (string) ($wa['number'] ?? '')) : null;
+
+        return $link !== null ? ['url' => $link, 'label' => __('Llamar por WhatsApp')] : null;
     }
 
     /**
@@ -287,7 +302,10 @@ final class PublicWidgetConfig
 
         return [
             'agent_name' => WebChat::agentName($workspace),
-            'whatsapp_number' => $this->chatWhatsApp($widget, $workspace),
+            'whatsapp_number' => $whatsapp = $this->chatWhatsApp($widget, $workspace),
+            // «Llamar por WhatsApp» (0.36.0, plugin 0.1.13): el hub decide; el chat solo pinta el enlace.
+            'whatsapp_call' => $whatsapp !== null && (bool) (WidgetSchema::variants($widget)[0]['content']['whatsapp_call'] ?? false)
+                ? CallingAccount::callLink($workspace, $whatsapp) : null,
             'privacy_url' => is_string($privacy) && preg_match('#^https?://#i', $privacy) === 1 ? $privacy : null,
             'consent' => $consent,
         ];

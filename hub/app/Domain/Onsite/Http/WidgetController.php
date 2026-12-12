@@ -7,6 +7,7 @@ namespace App\Domain\Onsite\Http;
 use App\Domain\Capture\Support\WhatsAppNumber;
 use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Queries\WebChatStats;
 use App\Domain\Messaging\WebChat\WebChat;
 use App\Domain\Onsite\Actions\ChangeWidgetStatus;
@@ -115,6 +116,13 @@ final class WidgetController
             ],
             // Widgets de la tienda (0.26.1): con un plugin anterior al 0.1.9 el clic en un elemento no abre nada, la barra
             // de arriba tapa el encabezado y la ruleta no usa el color de la marca.
+            // «Llamar por WhatsApp» (0.36.0): la opción del botón flotante y del chat solo con un número con las llamadas
+            // activas; los sitios con un plugin anterior al 0.1.13 no la muestran hasta actualizar.
+            'calls' => [
+                'available' => CallingAccount::anyEnabled($ws->id),
+                'plugin' => PluginRelease::WA_CALLS,
+                'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::WA_CALLS)),
+            ],
             'store_widgets' => [
                 'plugin' => PluginRelease::STORE_WIDGETS,
                 'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS)),

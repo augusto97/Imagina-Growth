@@ -7,6 +7,10 @@
  * un saludo arriba del botón según el horario del negocio (`hours`, en la hora del negocio: «Te respondemos en minutos»
  * o «Te respondemos mañana a las 8:00»; se cierra con su X y no vuelve en la sesión) y, en la ficha de un producto, el
  * texto con el nombre y la dirección del producto (`product`).
+ *
+ * «Llamar por WhatsApp» (0.36.0, plugin 0.1.13): si el hub manda `call` (el número tiene las llamadas de WhatsApp
+ * activas y el comerciante lo encendió), un segundo botón redondo arriba del principal con el enlace `wa.me/call/…`.
+ * El hub decide todo; aquí solo se pinta el enlace (el paquete tiene un tope de 3 KB).
  */
 import { h, overlayHost, register, shadow } from './lib/dom';
 import { waGreeting, waLink, waProductText } from './lib/wa';
@@ -15,6 +19,7 @@ const CSS =
     'a{position:fixed;bottom:20px;right:20px;z-index:2147482998;display:flex;align-items:center;gap:8px;min-width:56px;height:56px;padding:0 16px;border-radius:999px;background:var(--b);color:var(--f);text-decoration:none;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25)}' +
     '.left{right:auto;left:20px}svg{width:28px;height:28px;flex:none;fill:currentColor}a span{white-space:nowrap}' +
     'p{position:fixed;bottom:86px;right:20px;z-index:2147482998;margin:0;max-width:min(260px,calc(100vw - 40px));padding:10px 34px 10px 14px;border-radius:14px;background:#fff;color:#111827;font-size:14px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer}' +
+    '.c{bottom:86px;min-width:44px;height:44px;padding:0;justify-content:center;font-size:20px}.u{bottom:142px}' +
     'p button{position:absolute;top:4px;right:4px;width:26px;height:26px;border:0;border-radius:99px;background:none;color:#4b5563;font-size:18px;line-height:1;cursor:pointer}' +
     '@media (max-width:600px){a span{display:none}a{padding:0 14px}}';
 
@@ -41,6 +46,8 @@ register({
         a.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="' + ICON + '"/></svg>';
         a.append(h('span', null, label));
         root.append(a);
+        const call = wa.call;
+        if (call) root.append(h('a', { href: call.url, target: '_blank', rel: 'noopener', class: side ? 'c left' : 'c', 'aria-label': call.label, title: call.label }, '📞'));
         a.addEventListener('click', () => {
             // Referencia corta en el mensaje si el sitio tiene activa la atribución de WhatsApp.
             a.href = waLink(x, number, text, label);
@@ -57,7 +64,7 @@ register({
         const greeting = wa.hours && !seen ? waGreeting(wa.hours) : '';
         if (greeting) {
             const close = h('button', { type: 'button', 'aria-label': 'Cerrar' }, '×');
-            const p = h('p', { role: 'status', class: side }, greeting, close);
+            const p = h('p', { role: 'status', class: (side || '') + (call ? ' u' : '') }, greeting, close);
             p.addEventListener('click', (e) => {
                 if (e.target !== close) return a.click();
                 p.remove();

@@ -77,6 +77,8 @@ export interface WidgetContent {
     greeting?: string;
     placeholder?: string;
     whatsapp?: boolean;
+    /** «Llamar por WhatsApp» en el menú del chat (0.36.0), solo con `whatsapp` y un número con las llamadas activas. */
+    whatsapp_call?: boolean;
     proactive?: ChatProactive;
     /** 0.26.0: el texto del botón con texto, las preguntas sugeridas del inicio, cuándo pedir los datos, calificar y sonido. */
     launcher_text?: string;
@@ -244,6 +246,8 @@ export interface WaContent {
     closed_text?: string;
     product?: boolean;
     product_text?: string;
+    /** «Llamar por WhatsApp» (0.36.0): sale solo si el número tiene las llamadas de WhatsApp activas (lo decide el hub). */
+    call?: boolean;
 }
 
 /** Una plantilla de la galería (WidgetTemplates en el hub). Sus textos van en onsite.templates.<key>. */
@@ -304,6 +308,12 @@ export interface OnsiteOptions {
      * 0.30.0 (W9): el horario del saludo (null = sin guardar, va `default_hours`; un horario por día desde la 0.34.0,
      * `features/settings/hours.ts`), los colores y los sitios con un plugin anterior al `plugin`.
      */
+    /** 0.36.0: «Llamar por WhatsApp» se ofrece si algún número tiene las llamadas activas; con un plugin anterior a `plugin` no sale. */
+    calls?: {
+        available: boolean;
+        plugin: string;
+        old_sites: { id: string; name: string; plugin_version: string | null }[];
+    };
     wa_button?: {
         hours: BusinessHours | null;
         default_hours: BusinessHours;

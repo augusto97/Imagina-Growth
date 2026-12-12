@@ -127,7 +127,8 @@ export interface WidgetCfg {
     design?: Design;
     quiz?: { questions: Question[] };
     /** Botón de WhatsApp; desde la 0.30.0 (W9) con su color ya legible, el horario para el saludo y el texto de la ficha. */
-    wa?: { number: string; text?: string; position?: 'left' | 'right'; bg?: string; fg?: string; hours?: WaHours | null; product?: string | null };
+    /** `call`: «Llamar por WhatsApp» (0.36.0, plugin 0.1.13): el enlace `wa.me/call/…` y su texto, solo si el hub lo decide. */
+    wa?: { number: string; text?: string; position?: 'left' | 'right'; bg?: string; fg?: string; hours?: WaHours | null; product?: string | null; call?: { url: string; label: string } | null };
     chat?: ChatCfg;
     [k: string]: unknown;
 }
@@ -150,6 +151,8 @@ export interface WaHours {
 export interface ChatCfg {
     agent_name?: string;
     whatsapp_number?: string | null;
+    /** «Llamar por WhatsApp» en el menú del chat (0.36.0, plugin 0.1.13): el enlace `wa.me/call/…`, solo si el hub lo decide. */
+    whatsapp_call?: string | null;
     privacy_url?: string | null;
     /** Texto legal vigente de cada canal: `{email: {label, version}, whatsapp: {…}}` (o la lista de siempre). */
     consent?: Record<string, { label?: string; version?: string } | null> | ConsentText[];

@@ -272,9 +272,12 @@ register({
             });
             return a;
         };
+        // «Llamar por WhatsApp» (0.36.0): el hub manda el enlace solo si el número tiene las llamadas activas.
+        const callUrl = c.whatsapp && /^https:\/\/wa\.me\/call\/\d{8,15}$/.test(cfg.whatsapp_call ?? '') ? cfg.whatsapp_call : null;
+        const callA = callUrl ? h('a', { href: callUrl, target: '_blank', rel: 'noopener' }, 'Llamar por WhatsApp') : null;
         const leave = h('button', { type: 'button' }, 'Dejar mi WhatsApp o correo');
         const sound = c.sound !== false ? h('button', { type: 'button' }) : null;
-        const mu = h('div', { class: 'mu', hidden: true }, waA(null), leave, sound);
+        const mu = h('div', { class: 'mu', hidden: true }, waA(null), callA, leave, sound);
         const list = h('div', { class: 'ls', role: 'log', 'aria-live': 'polite', 'aria-labelledby': hid });
         const typing = h('div', { class: 'ty', role: 'status', hidden: true }, h('span', { class: 'sr' }, 'Escribiendo…'), h('i'), h('i'), h('i'));
         const ta = h('textarea', { rows: 1, maxlength: 1000, placeholder: c.placeholder || 'Escribe tu mensaje…', 'aria-label': c.placeholder || 'Escribe tu mensaje' });

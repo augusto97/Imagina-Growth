@@ -178,7 +178,8 @@ it('widgets.json: la forma de cada widget, las casillas con texto legal y nada s
         ->and(array_diff(array_keys($byKind['quiz']['quiz']['questions'][0]['options'][0]), ['image', 'key', 'label', 'next']))->toBe([])
         ->and($byKind['quiz']['content'])->toHaveKeys(['start', 'contact_optional'])
         // 0.30.0 (W9): el color ya legible y, con el saludo o el texto de la ficha encendidos, el horario y la plantilla.
-        ->and($byKind['wa_widget']['wa'])->toBe(['number' => '573001234567', 'text' => 'Hola', 'position' => 'right', 'bg' => '#13803A', 'fg' => '#FFFFFF', 'hours' => null, 'product' => null]);
+        // 0.36.0: `call` ({url, label} de «Llamar por WhatsApp») solo con la opción y el número con las llamadas activas.
+        ->and($byKind['wa_widget']['wa'])->toBe(['number' => '573001234567', 'text' => 'Hola', 'position' => 'right', 'bg' => '#13803A', 'fg' => '#FFFFFF', 'hours' => null, 'product' => null, 'call' => null]);
     expect($res->getContent())->not->toContain('weight":50')->not->toContain('coupon_config')->not->toContain('expires_in_days')
         ->not->toContain('ana@ejemplo.com')->not->toContain('outcomes');
 
@@ -323,7 +324,8 @@ it('chat de la web (docs/diseno/chat-web.md §4): widgets.json, envío, consulta
         ->and($entry['design']['mode'])->toBe('light')->and($entry['design']['launcher'])->toBe('icon')->and($entry['design']['avatar'])->toBeNull()
         ->and($entry['content']['suggestions'])->toBeArray()->and($entry['content']['contact'])->toBe('handoff')->and($entry['content']['rating'])->toBeTrue()
         ->and(contractKeys($entry['content']['proactive']))->toBe(['delay', 'enabled', 'page_types', 'text'])
-        ->and(contractKeys($entry['chat']))->toBe(['agent_name', 'consent', 'privacy_url', 'whatsapp_number'])
+        // 0.36.0: `whatsapp_call` (el enlace `wa.me/call/…` o null).
+        ->and(contractKeys($entry['chat']))->toBe(['agent_name', 'consent', 'privacy_url', 'whatsapp_call', 'whatsapp_number'])
         ->and(contractKeys($entry['chat']['consent']))->toBe(['email', 'whatsapp']);
     foreach ($entry['chat']['consent'] as $consent) {
         expect($consent === null || contractKeys($consent) === ['label', 'version'])->toBeTrue();

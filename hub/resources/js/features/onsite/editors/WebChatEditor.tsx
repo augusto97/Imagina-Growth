@@ -8,7 +8,9 @@ import { cn } from '@/lib/cn';
 import { useAudience } from '../audience';
 import { CHAT_COLOR, CHAT_OFFSET, CHAT_SUGGESTIONS, CHAT_SWATCHES, chatAvatar, chatColor, chatInitial, chatProactive, chatSettings, chatTextColor } from '../model';
 import type { ChatContactMode, ChatLauncher, ChatMode, ChatProactive, OnsiteOptions, WidgetContent, WidgetDesign, WidgetDraft } from '../types';
+import { callsOffered } from '../waButton';
 import { Check, Field, MultiCheck, Section } from './fields';
+import { CallOption } from './WaButtonEditor';
 
 interface Props {
     draft: WidgetDraft;
@@ -286,6 +288,9 @@ export function WebChatEditor({ draft, variant, options, onChange }: Props) {
                     {t('onsite.editor.webChat.whatsapp')}
                 </Check>
                 {s.whatsapp && options?.web_chat?.has_whatsapp === false ? <Callout tone="warning">{t('onsite.editor.webChat.whatsappMissing')}</Callout> : null}
+                {s.whatsapp && callsOffered(options, c.whatsapp_call) ? (
+                    <CallOption on={Boolean(c.whatsapp_call)} options={options} onChange={(whatsapp_call) => update({ content: { whatsapp_call } })} help={t('onsite.editor.webChat.callHelp')} />
+                ) : null}
             </Section>
 
             <Section title={t('onsite.editor.webChat.proactive.title')} description={t('onsite.editor.webChat.proactive.help')}>

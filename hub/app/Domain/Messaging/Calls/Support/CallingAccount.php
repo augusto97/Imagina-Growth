@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Calls\Support;
 
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Onsite\Support\WidgetsCache;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Phone\Phone;
 
 /**
  * **La** regla de si un número recibe llamadas de WhatsApp (0.35.0, docs/diseno/llamadas-whatsapp.md):
@@ -53,6 +56,26 @@ final class CallingAccount
     {
         $account->mergeConfig(['calling' => array_replace(is_array($account->config['calling'] ?? null) ? $account->config['calling'] : [], $values)]);
         $account->save();
+        // «Llamar por WhatsApp» en el sitio (0.36.0) depende de esto: widgets.json se vuelve a armar.
+        WidgetsCache::bump((string) $account->workspace_id);
+    }
+
+    /**
+     * «Llamar por WhatsApp» en el sitio (0.36.0): el enlace `wa.me/call/…` de ese número si es un número oficial de ese
+     * espacio de trabajo con las llamadas activas; null si no. Se compara en E.164 sin el «+» (como lo pide wa.me).
+     */
+    public static function callLink(Workspace $workspace, ?string $digits): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) $digits) ?? '';
+        if (! self::platformOn() || strlen($digits) < 8 || strlen($digits) > 15) {
+            return null;
+        }
+        $country = strtoupper((string) ($workspace->country ?: 'CO'));
+        $match = ChannelAccount::query()->withoutGlobalScopes()->where('workspace_id', $workspace->id)->where('provider', 'meta_cloud')
+            ->where('status', 'active')->get()
+            ->contains(fn (ChannelAccount $a) => self::receives($a) && ltrim((string) Phone::toE164((string) $a->identity, $country), '+') === $digits);
+
+        return $match ? 'https://wa.me/call/'.$digits : null;
     }
 
     public static function receives(ChannelAccount $account): bool

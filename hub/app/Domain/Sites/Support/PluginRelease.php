@@ -98,6 +98,13 @@ final class PluginRelease
      */
     public const STORE_WIDGETS_V3 = '0.1.12';
 
+    /**
+     * El plugin con «Llamar por WhatsApp» (0.36.0, docs/diseno/llamadas-whatsapp.md §3.2): el botón flotante de WhatsApp
+     * pinta el enlace `wa.me/call/…` y el chat de la web lo pone en su menú, cuando `widgets.json` lo trae (el número
+     * tiene las llamadas activas y la opción está encendida). Con uno anterior el sitio sigue como antes.
+     */
+    public const WA_CALLS = '0.1.13';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

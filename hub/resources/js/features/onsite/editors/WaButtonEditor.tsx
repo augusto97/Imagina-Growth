@@ -7,7 +7,7 @@ import { describeHours } from '@/features/settings/hours';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import type { OnsiteOptions, WaContent } from '../types';
-import { shortHour, WA_DEFAULTS, waColors, waGreetings, waHours, waOldSites, waProductSample } from '../waButton';
+import { callOldSites, callsOffered, shortHour, WA_DEFAULTS, waColors, waGreetings, waHours, waOldSites, waProductSample } from '../waButton';
 import { Check, Field } from './fields';
 
 /**
@@ -92,6 +92,23 @@ export function WaButtonEditor({ wa, options, onChange }: { wa: WaContent | unde
                     </Field>
                 ) : null}
             </div>
+
+            {callsOffered(options, wa?.call) ? <CallOption on={Boolean(wa?.call)} options={options} onChange={(call) => onChange({ call })} help={t('onsite.waButton.callHelp')} /> : null}
+        </div>
+    );
+}
+
+/** «Llamar por WhatsApp» (0.36.0) en el botón flotante y en el chat de la web: la casilla y el aviso del plugin viejo. */
+export function CallOption({ on, options, onChange, help, siteId = null }: { on: boolean; options: OnsiteOptions | undefined; onChange: (on: boolean) => void; help: string; siteId?: string | null }) {
+    const { t } = useTranslation();
+    const old = callOldSites(options, siteId);
+    return (
+        <div className="igr:space-y-2 igr:rounded-lg igr:bg-muted/60 igr:p-3">
+            <Check checked={on} onChange={onChange} help={help}>
+                {t('onsite.waButton.call')}
+            </Check>
+            {on && options?.calls?.available === false ? <p className="igr:text-xs igr:text-warning">{t('onsite.waButton.callOff')}</p> : null}
+            {on && old.length > 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.waButton.callOldPlugin', { version: options?.calls?.plugin ?? '', count: old.length })}</p> : null}
         </div>
     );
 }
