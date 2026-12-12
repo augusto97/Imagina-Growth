@@ -49,6 +49,16 @@ return [
         // Eventos del webhook que escucha el hub.
         'events' => ['wa.message.received', 'wa.message.sent', 'wa.message.delivered', 'wa.message.read', 'wa.message.failed', 'wa.message.canceled', 'contact.unsubscribed'],
         'timeout' => 20,
+        // Conectar sin copiar la clave (0.34.0, revisión de módulos A14; modulos.md M07): autorización OAuth 2.1 con PKCE
+        // en Imagina Whats. El hub es un cliente público (sin secreto): solo el ID que Imagina Whats le dio. Sin él, el
+        // panel solo ofrece pegar la clave. La vuelta es {APP_URL}/oauth/imagina-whats/callback.
+        'oauth' => [
+            'client_id' => env('IGR_IMAGINA_WHATS_CLIENT_ID'),
+            'authorize_path' => '/oauth/authorize',
+            'token_path' => '/oauth/token',
+            // Minutos que la clave recién autorizada espera a que el dueño elija el número.
+            'grant_minutes' => 15,
+        ],
     ],
     'twilio' => [
         'api_url' => env('IGR_TWILIO_API_URL', 'https://api.twilio.com'),

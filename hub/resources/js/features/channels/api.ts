@@ -50,7 +50,7 @@ export interface ChannelsResponse {
         meta_login?: { configured: boolean; missing: string[] };
         zender_caps: { hourly: number; daily: number };
         /** Imagina Whats: la URL de la plataforma, los topes fijos y los permisos que pide la clave. */
-        imagina_whats?: { url: string; caps: { hourly: number; daily: number }; abilities: string[] };
+        imagina_whats?: { url: string; caps: { hourly: number; daily: number }; abilities: string[]; oauth?: boolean };
     };
 }
 
@@ -185,11 +185,18 @@ export const useConnectZender = (ws: string) =>
         api.post<{ data: ChannelAccount; webhook_secret: string }>(`${wsPath(ws)}/channels/whatsapp/zender`, body),
     );
 
+/** La clave pegada o, después de autorizar en Imagina Whats, `authorized` (la clave nunca pasa por el navegador). */
+export type ImaginaWhatsCredential = { api_key: string } | { authorized: true };
+
 export const useCheckImaginaWhats = (ws: string) =>
-    useMutation({ mutationFn: (body: { api_key: string }) => api.post<{ data: ImaginaWhatsCheck }>(`${wsPath(ws)}/channels/whatsapp/imagina-whats/check`, body) });
+    useMutation({ mutationFn: (body: ImaginaWhatsCredential) => api.post<{ data: ImaginaWhatsCheck }>(`${wsPath(ws)}/channels/whatsapp/imagina-whats/check`, body) });
+
+/** «Conectar con Imagina Whats» (0.34.0, A14): la URL de su autorización; la vuelta llega a Conexiones. */
+export const useAuthorizeImaginaWhats = (ws: string) =>
+    useMutation({ mutationFn: () => api.post<{ url: string }>(`${wsPath(ws)}/channels/whatsapp/imagina-whats/authorize`) });
 
 export const useConnectImaginaWhats = (ws: string) =>
-    useChannelMutation(ws, (body: { api_key: string; wa_account_id: number; display_name?: string; accept_risk: boolean }) =>
+    useChannelMutation(ws, (body: ImaginaWhatsCredential & { wa_account_id: number; display_name?: string; accept_risk: boolean }) =>
         api.post<{ data: ChannelAccount; webhook_problem: string | null }>(`${wsPath(ws)}/channels/whatsapp/imagina-whats`, body),
     );
 

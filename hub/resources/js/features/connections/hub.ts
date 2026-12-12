@@ -38,11 +38,29 @@ export const CARD_KEYS: CardKey[] = GROUPS.flatMap((g) => g.cards);
 
 /** `?tarjeta=` válida (las rutas viejas y los avisos abren la tarjeta así). */
 export function cardFromParam(value: string | null | undefined): CardKey | null {
-    const aliases: Record<string, CardKey> = { correo: 'email', sitio: 'web', sitios: 'web', captura: 'capture', agenda: 'calendar', calendario: 'calendar', meta_whatsapp: 'whatsapp' };
+    const aliases: Record<string, CardKey> = {
+        correo: 'email',
+        sitio: 'web',
+        sitios: 'web',
+        captura: 'capture',
+        agenda: 'calendar',
+        calendario: 'calendar',
+        meta_whatsapp: 'whatsapp',
+        imagina_whats: 'whatsapp',
+    };
     if (!value) return null;
     if ((CARD_KEYS as string[]).includes(value)) return value as CardKey;
     return aliases[value] ?? null;
 }
+
+/** `?iw=autorizado`: volvió de autorizar en Imagina Whats y falta elegir el número (WhatsAppSheet). */
+export const IW_AUTHORIZED = 'autorizado';
+
+/**
+ * La vuelta de autorizar Imagina Whats (0.34.0, A14) no es una conexión terminada: con `estado=ok` no se avisa
+ * «conectado», se abre la tarjeta de WhatsApp con el paso de elegir el número.
+ */
+export const authorizedImaginaWhats = (provider: string | null, status: string | null): boolean => provider === 'imagina_whats' && status === 'ok';
 
 /** De `canales?tab=…` (la pantalla de antes) a la tarjeta que corresponde; la supresión vive en Privacidad. */
 export function channelsTabTarget(tab: string | null): { to: 'card'; card: CardKey } | { to: 'suppressions' } | { to: 'hub' } {

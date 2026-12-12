@@ -13,6 +13,7 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaSocialDriver;
 use App\Domain\Messaging\Channels\Drivers\SesDriver;
+use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsAuthorization;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsClient;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsError;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
@@ -68,6 +69,8 @@ final class ChannelController
                     'url' => rtrim((string) config('igr-messaging.imagina_whats.url'), '/'),
                     'caps' => ['hourly' => (int) config('igr-messaging.imagina_whats.hourly_cap'), 'daily' => (int) config('igr-messaging.imagina_whats.daily_cap')],
                     'abilities' => array_values((array) config('igr-messaging.imagina_whats.abilities')),
+                    // 0.34.0 (A14): conectar con la autorización de Imagina Whats, sin copiar la clave.
+                    'oauth' => ImaginaWhatsAuthorization::configured(),
                 ],
                 // Si el plan incluye correo por la cuenta de SES de la plataforma (S3); si no, solo SMTP propio.
                 'platform_email' => PlatformSending::emailAllowed($this->current->get()),
@@ -208,15 +211,33 @@ final class ChannelController
     }
 
     /**
-     * POST /api/w/{ws}/channels/whatsapp/imagina-whats/check — con la clave de API: la cuenta de Imagina Whats, los
-     * permisos que le faltan y los números que puede usar. No guarda nada.
+     * POST /api/w/{ws}/channels/whatsapp/imagina-whats/authorize — conectar sin copiar la clave (0.34.0, A14): la URL
+     * de la autorización de Imagina Whats para esta persona. Vuelve por /oauth/imagina-whats/callback y, después,
+     * `authorized: true` reemplaza a la clave en `check` y en la conexión.
      */
-    public function imaginaWhatsCheck(Request $request, ImaginaWhatsSetup $setup): JsonResponse
+    public function imaginaWhatsAuthorize(Request $request, ImaginaWhatsAuthorization $authorization): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
-        $data = $request->validate(['api_key' => ['required', 'string', 'min:10', 'max:300']]);
+        if (! ImaginaWhatsAuthorization::configured()) {
+            return response()->json(['message' => __('Conectar Imagina Whats sin copiar la clave todavía no está disponible. Pega la clave de API.')], 422);
+        }
 
-        return response()->json(['data' => $this->inspectImaginaWhats($setup, $data['api_key'])]);
+        return response()->json(['url' => $authorization->start($this->current->id(), (string) $request->user()?->getAuthIdentifier())]);
+    }
+
+    /**
+     * POST /api/w/{ws}/channels/whatsapp/imagina-whats/check — con la clave de API (o `authorized` después de autorizar): la
+     * cuenta de Imagina Whats, los permisos que le faltan y los números que puede usar. No guarda nada.
+     */
+    public function imaginaWhatsCheck(Request $request, ImaginaWhatsSetup $setup, ImaginaWhatsAuthorization $authorization): JsonResponse
+    {
+        Gate::authorize('ws.manageWorkspace');
+        $data = $request->validate([
+            'api_key' => ['required_without:authorized', 'nullable', 'string', 'min:10', 'max:300'],
+            'authorized' => ['sometimes', 'boolean'],
+        ]);
+
+        return response()->json(['data' => $this->inspectImaginaWhats($setup, $this->imaginaWhatsKey($request, $authorization, $data))]);
     }
 
     /**
@@ -224,17 +245,19 @@ final class ChannelController
      * número debe estar conectado en Imagina Whats. Registra el webhook firmado de los entrantes y estados; si falla
      * (p. ej. el panel no es público), la cuenta queda activa para enviar con el motivo en `last_error`.
      */
-    public function imaginaWhats(Request $request, ImaginaWhatsSetup $setup): JsonResponse
+    public function imaginaWhats(Request $request, ImaginaWhatsSetup $setup, ImaginaWhatsAuthorization $authorization): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         abort_unless($this->current->role() === WorkspaceRole::Owner, 403, __('Solo el dueño del espacio de trabajo puede activar la conexión no oficial.'));
         $data = $request->validate([
-            'api_key' => ['required', 'string', 'min:10', 'max:300'],
+            'api_key' => ['required_without:authorized', 'nullable', 'string', 'min:10', 'max:300'],
+            'authorized' => ['sometimes', 'boolean'],
             'wa_account_id' => ['required', 'integer', 'min:1'],
             'display_name' => ['nullable', 'string', 'max:120'],
             'accept_risk' => ['accepted'],
         ]);
-        $info = $this->inspectImaginaWhats($setup, $data['api_key']);
+        $apiKey = $this->imaginaWhatsKey($request, $authorization, $data);
+        $info = $this->inspectImaginaWhats($setup, $apiKey);
         if ($info['missing'] !== []) {
             throw ValidationException::withMessages(['api_key' => __('A la clave de API le faltan estos permisos en Imagina Whats: :list.', ['list' => implode(', ', $info['missing'])])]);
         }
@@ -246,7 +269,7 @@ final class ChannelController
             throw ValidationException::withMessages(['wa_account_id' => __('Ese número no está conectado en Imagina Whats. Vincúlalo allá (QR o código) y vuelve a intentarlo.')]);
         }
         $externalId = (string) $number['id'];
-        $config = ['api_key' => $data['api_key'], 'wa_account_id' => $externalId];
+        $config = ['api_key' => $apiKey, 'wa_account_id' => $externalId];
         $account = ChannelAccount::query()->where('provider', ChannelAccount::IMAGINA_WHATS)->where('external_id', $externalId)->where('status', '!=', 'disconnected')->first();
         if ($account !== null) {
             $account->mergeConfig($config);
@@ -257,7 +280,11 @@ final class ChannelController
         $account->forceFill(['risk_accepted_at' => now(), 'risk_accepted_by' => (string) $request->user()?->getAuthIdentifier()])->save();
         $problem = $setup->registerWebhook($account);
         $account->forceFill(['last_error' => $problem])->save();
-        $this->audit->handle('channel.imagina_whats_risk_accepted', $account, ['caps' => $account->unofficialCaps(), 'webhook' => $problem === null], $account->workspace_id);
+        $via = is_string($data['api_key'] ?? null) && $data['api_key'] !== '' ? 'key' : 'authorization';
+        if ($via === 'authorization') {
+            $authorization->forget($this->current->id(), (string) $request->user()?->getAuthIdentifier());
+        }
+        $this->audit->handle('channel.imagina_whats_risk_accepted', $account, ['caps' => $account->unofficialCaps(), 'webhook' => $problem === null, 'via' => $via], $account->workspace_id);
 
         return response()->json(['data' => ChannelAccountPresenter::present($account->refresh()), 'webhook_problem' => $problem], 201);
     }
@@ -407,6 +434,24 @@ final class ChannelController
         }
 
         return $account;
+    }
+
+    /**
+     * La clave pegada o la que dejó la autorización (solo de esta persona y este espacio de trabajo).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function imaginaWhatsKey(Request $request, ImaginaWhatsAuthorization $authorization, array $data): string
+    {
+        if (is_string($data['api_key'] ?? null) && $data['api_key'] !== '') {
+            return $data['api_key'];
+        }
+        $key = ($data['authorized'] ?? false) ? $authorization->key($this->current->id(), (string) $request->user()?->getAuthIdentifier()) : null;
+        if ($key === null) {
+            throw ValidationException::withMessages(['authorized' => __('La autorización de Imagina Whats venció. Vuelve a conectar con Imagina Whats o pega la clave de API.')]);
+        }
+
+        return $key;
     }
 
     /**

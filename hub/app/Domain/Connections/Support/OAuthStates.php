@@ -15,13 +15,16 @@ use Illuminate\Support\Facades\DB;
  *
  * Es de un solo uso: `consume` borra la fila y solo acepta si el borrado afectó exactamente una (dos pestañas
  * o un atacante que repite la URL no pasan). Vence en `igr-connections.state_ttl_minutes`.
+ *
+ * El proveedor es uno de `ConnectionProvider` o una clave propia de otro flujo de autorización (0.34.0: `imagina_whats`,
+ * `ImaginaWhatsAuthorization`); la firma y la fila quedan amarradas a esa clave igual.
  */
 final class OAuthStates
 {
     /**
      * @param  array<string, mixed>  $payload  `subject`, `purpose`, `return` y, si aplica, `code_verifier`
      */
-    public function issue(string $workspaceId, string $userId, ConnectionProvider $provider, array $payload): string
+    public function issue(string $workspaceId, string $userId, ConnectionProvider|string $provider, array $payload): string
     {
         DB::table('oauth_states')->where('expires_at', '<', now())->delete();
         $nonce = self::base64url(random_bytes(32));
@@ -29,7 +32,7 @@ final class OAuthStates
             'id' => hash('sha256', $nonce),
             'workspace_id' => $workspaceId,
             'user_id' => $userId,
-            'provider' => $provider->value,
+            'provider' => self::key($provider),
             'payload' => Crypt::encryptString((string) json_encode($payload)),
             'expires_at' => now()->addMinutes((int) config('igr-connections.state_ttl_minutes', 10)),
         ]);
@@ -43,7 +46,7 @@ final class OAuthStates
      *
      * @return array{workspace_id: string, user_id: string, payload: array<string, mixed>}|null
      */
-    public function consume(string $state, ConnectionProvider $provider, ?string $userId): ?array
+    public function consume(string $state, ConnectionProvider|string $provider, ?string $userId): ?array
     {
         $parts = explode('.', $state, 2);
         if (count($parts) !== 2 || strlen($parts[0]) < 40 || ! hash_equals(self::sign($parts[0], $provider), $parts[1])) {
@@ -55,7 +58,7 @@ final class OAuthStates
         if ($row === null || DB::table('oauth_states')->where('id', $id)->delete() !== 1) {
             return null;
         }
-        if ((string) $row->provider !== $provider->value || $userId === null || ! hash_equals((string) $row->user_id, $userId)
+        if ((string) $row->provider !== self::key($provider) || $userId === null || ! hash_equals((string) $row->user_id, $userId)
             || now()->greaterThan((string) $row->expires_at)) {
             return null;
         }
@@ -80,9 +83,14 @@ final class OAuthStates
         return [$verifier, self::base64url(hash('sha256', $verifier, true))];
     }
 
-    private static function sign(string $nonce, ConnectionProvider $provider): string
+    private static function sign(string $nonce, ConnectionProvider|string $provider): string
     {
-        return self::base64url(hash_hmac('sha256', 'igr-oauth-state|'.$provider->value.'|'.$nonce, (string) config('app.key'), true));
+        return self::base64url(hash_hmac('sha256', 'igr-oauth-state|'.self::key($provider).'|'.$nonce, (string) config('app.key'), true));
+    }
+
+    private static function key(ConnectionProvider|string $provider): string
+    {
+        return $provider instanceof ConnectionProvider ? $provider->value : $provider;
     }
 
     private static function base64url(string $bytes): string

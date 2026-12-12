@@ -28,7 +28,12 @@ final class AuthenticateApiClient
         if (isset($result['error'])) {
             [$status, $code, $message] = $result['error'];
 
-            return ApiError::make($status, $code, $message, headers: $status === 401 ? ['WWW-Authenticate' => 'Bearer'] : []);
+            // El MCP dice dónde están sus metadatos de OAuth (RFC 9728): así Claude sabe cómo pedir que la persona entre.
+            $challenge = $module === 'mcp'
+                ? 'Bearer resource_metadata="'.rtrim((string) config('app.url'), '/').'/.well-known/oauth-protected-resource/api/mcp"'
+                : 'Bearer';
+
+            return ApiError::make($status, $code, $message, headers: $status === 401 ? ['WWW-Authenticate' => $challenge] : []);
         }
         $client = $result['client'];
         $request->attributes->set(ApiContext::ATTRIBUTE, $client);

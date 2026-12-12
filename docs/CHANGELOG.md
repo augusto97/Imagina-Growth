@@ -1,5 +1,78 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-12 — Versión 0.34.0: mensajes, web y cuenta
+
+Se instala con el botón de actualizar. Trae nueve migraciones: lo aplazado por día, el cupón de las campañas, los
+resúmenes de reseñas, el horario por día (convierte el de antes y copia el del agente a Tu negocio, sin borrar nada),
+las sesiones abiertas, el cierre de un negocio, los códigos de los productos de Imagina y las tablas de OAuth del MCP.
+Suma una dependencia, **Laravel Passport** (OAuth del MCP): el actualizador crea las llaves del servidor si faltan
+(`igr:mcp:keys`). El plugin pasa a la **0.1.12** (el hub avisa a cada sitio): las tarjetas que venden, las
+recomendaciones solas en la ficha y el carrito y la invitación a referir en la página de gracias la necesitan; con un
+plugin anterior todo sigue como antes y cada pantalla dice qué sitios hay que actualizar.
+
+Lo último de la [revisión de módulos](revision-modulos-2026-12.md): Mensajes, la web y la cuenta. Con esta versión
+queda resuelta toda la lista salvo A6 (el plugin se actualiza con Imagina Updater). Resuelve M8, M10 a M13, W7, W8,
+W10 a W12, A7 y A11 a A14.
+
+**Mensajes**
+- **Automatizaciones sugeridas:** debajo de la lista, tres para recuperar ventas, que vuelvan a comprar y cuidar al
+  cliente, con lo que está en juego y «Activar». Cada fila dice el recorrido del mes («entraron → recibieron →
+  compraron») y «Medir con grupo de control» se pone en un clic. En el celular se pausan, se activan y se ven sus
+  resultados.
+- **Reglas de envío a la vista:** el horario legal y los próximos festivos del país del negocio y de los países de tus
+  contactos, si ahora se puede enviar y cuándo abre, los topes y lo aplazado esta semana y por qué. El horario y los
+  festivos son de la ley; los topes se ajustan dentro de ella.
+- **«Cuántos te dejan escribirles»** arriba de Consentimiento: por canal, en número y en %, cómo cambió en ocho
+  semanas, de dónde llegan los permisos y hasta tres formas de subirlo.
+- **Cupón único por persona en campañas:** cada destinatario recibe su propio código, creado en la tienda justo antes
+  de enviarle. Si la tienda falla, la persona se reintenta y, tras cinco fallas seguidas, la campaña se pausa y lo
+  dice. El informe cuenta los cupones emitidos y usados.
+- **Carrusel de productos en el correo:** un bloque con las novedades, lo que está en oferta o una categoría de la
+  tienda, que se elige al soltarlo en el editor.
+- **Calendario comercial por mes** con tus campañas; **ideas de «Crear con IA» con tus números** (los grupos reales y
+  la próxima fecha comercial); «Crear con IA» sale del menú y se abre desde Plantillas.
+- **Política de privacidad guiada:** el texto se arma según el país y lo que usa el negocio, para revisarlo con un
+  abogado antes de publicarlo.
+
+**Tu web**
+- **Invitar a referir en la página de gracias** del pedido y de la reseña, con «Comparte por WhatsApp» y el regalo del
+  amigo; en el panel, el texto para compartir se ve como una burbuja de WhatsApp.
+- **Tarjetas que venden:** «Agregar al carrito» en cada tarjeta de un producto simple con stock y «Llévalos juntos» en
+  la ficha con el total. «Se compran juntos» en la ficha y «Completa tu compra» en el carrito aparecen solos, sin
+  shortcodes, con un interruptor (apagados de fábrica).
+- **Reseñas que venden:** resumen con IA en la ficha (solo con tres reseñas o más y con las cifras validadas; sin IA no
+  se muestra), filtros «Con fotos» y por estrellas, «Escribir reseña» (queda pendiente de aprobar) y los formularios
+  públicos con el logo y el color del negocio.
+- **Galería y editor:** la miniatura real de cada plantilla, estilos de diseño y subir la imagen en lugar de pegar una
+  dirección.
+- **Quiz** con barra de progreso, opciones con imagen y resultados en rejilla; los widgets en tarjetas en el celular y,
+  en cada pantalla, dónde aparece en la tienda con los shortcodes para copiar.
+
+**Cuenta y agencia**
+- **«Tus estrategias» arriba con su dinero,** el cambio frente al mes anterior y «Ver los pedidos».
+- **Un solo horario por día** con «Cerrado en festivos», para el negocio y el agente. Lo leen la IA, la bienvenida y
+  la ausencia, «Mientras dormías», el botón de WhatsApp y el perfil de WhatsApp Business. El asistente lo pide e
+  invita al equipo.
+- **Conexiones con el siguiente paso:** WhatsApp primero, lo esencial según el tipo de negocio (uno de servicios sin
+  sitio llega a completo) y «Siguiente: conecta tu correo» con su botón.
+- **El plan en palabras:** «De diciembre de 2026», «Aún no calculamos tu uso de este mes · Actualizar» y sin conteos
+  internos.
+- **Sesiones abiertas:** se ve dónde está abierta la cuenta y se puede cerrar una o todas las demás.
+- **Cerrar este negocio:** solo el dueño. Todo lo automático se detiene y durante 30 días puede descargar sus datos o
+  volver a abrirlo; a los 60 días se borra todo.
+- **Ecosistema Imagina primero** en API e integraciones, y los productos de Imagina se conectan con un inicio de sesión
+  en lugar de copiar una clave. Imagina Whats ya puede conectarse así cuando ofrezca su parte; mientras tanto se pega
+  la clave como siempre.
+- **Claude conectado con OAuth:** en claude.ai se agrega el conector con la dirección del MCP, la persona entra, elige
+  el negocio y aprueba. Ve lo que su rol le permite y deja de servir si sale del equipo o se revoca; el token de antes
+  sigue funcionando.
+- **Agencia:** la franja «Estás como soporte en X · Volver a la agencia», la demo de agencia (`igr:seed-demo
+  --agencia`) y, en la consola de la plataforma, el resumen del negocio y «Facturar el mes» en lote.
+
+Pendiente: que un abogado valide los textos de la política de privacidad guiada; «Agregar al carrito» en los
+resultados del quiz y un bloque de Gutenberg para los banners; que Imagina Whats ofrezca su parte de la conexión sin
+clave. Las exportaciones programadas de Resultados (M05) siguen pendientes desde la 0.33.0.
+
 ## 2026-12-11 — Especificación: llamadas de WhatsApp en la hoja de ruta
 
 Validada la API de llamadas de WhatsApp de Meta (Cloud API Calling) y agregada como la **0.35.0**

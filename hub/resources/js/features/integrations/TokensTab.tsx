@@ -71,7 +71,15 @@ export function TokensTab({ ws, overview, onCreate }: { ws: string; overview: In
                                         ))}
                                     </div>
                                 </TD>
-                                <TD className="igr:font-mono igr:text-xs">{c.token_prefix ? `${c.token_prefix}…` : '—'}</TD>
+                                <TD className="igr:font-mono igr:text-xs">
+                                    {c.oauth ? (
+                                        <span className="igr:font-sans">{c.connected_by ? t('integrations.tokens.oauthBy', { name: c.connected_by }) : t('integrations.tokens.oauth')}</span>
+                                    ) : c.token_prefix ? (
+                                        `${c.token_prefix}…`
+                                    ) : (
+                                        '—'
+                                    )}
+                                </TD>
                                 <TD className="igr:text-xs igr:text-muted-foreground">{c.last_used_at ? formatDateTime(c.last_used_at) : t('integrations.tokens.never')}</TD>
                                 <TD className="igr:text-right">
                                     {!c.revoked_at && (

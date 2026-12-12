@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import channels from '@/locales/es-CO/channels.json';
 import { UNOFFICIAL_PROVIDERS } from './api';
-import { numberStatusKey, usableNumber } from './dialogs/ImaginaWhatsDialog';
+import { iwCredential, numberStatusKey, usableNumber } from './dialogs/ImaginaWhatsDialog';
 
 describe('Imagina Whats', () => {
     it('es WhatsApp no oficial, como Zender', () => {
@@ -19,5 +19,16 @@ describe('Imagina Whats', () => {
         }
         expect(numberStatusKey('pending_pair')).toBe('pairing');
         expect(numberStatusKey('raro')).toBe('other');
+    });
+
+    it('con la autorización de Imagina Whats no se pide la clave; una clave escrita gana (0.34.0, A14)', () => {
+        expect(iwCredential('', true)).toEqual({ authorized: true });
+        expect(iwCredential('  ', true)).toEqual({ authorized: true });
+        expect(iwCredential('iw_clave_1234', true)).toEqual({ api_key: 'iw_clave_1234' });
+        expect(iwCredential('iw_clave_1234', false)).toEqual({ api_key: 'iw_clave_1234' });
+        const iw = channels.channels.imaginaWhats as Record<string, unknown>;
+        for (const key of ['authorize', 'authorizeHelp', 'orKey', 'authorizeError', 'authorizedChecking', 'authorizedExpiredTitle', 'authorizedExpired']) {
+            expect(iw[key], key).toBeTypeOf('string');
+        }
     });
 });

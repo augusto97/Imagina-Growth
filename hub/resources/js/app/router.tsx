@@ -27,7 +27,13 @@ export const router = createBrowserRouter([
                 element: <RequireAuth />,
                 children: [
                     { path: '/', element: <RootRedirect /> },
-                    ...withFeatureTexts('connect', [{ path: '/connect', lazy: async () => ({ Component: (await import('@/features/connect/ConnectPage')).ConnectPage }) }]),
+                    ...withFeatureTexts('connect', [
+                        { path: '/connect', lazy: async () => ({ Component: (await import('@/features/connect/ConnectPage')).ConnectPage }) },
+                        // Un producto de Imagina pide conectarse sin copiar el token (0.34.0, A14; docs/api-publica.md §8.1).
+                        { path: '/conectar-producto', lazy: async () => ({ Component: (await import('@/features/connect/ConnectProductPage')).ConnectProductPage }) },
+                        // Claude pide conectarse al servidor MCP con OAuth (0.34.0, A14; docs/api-publica.md §11).
+                        { path: '/conectar-mcp', lazy: async () => ({ Component: (await import('@/features/connect/ConnectMcpPage')).ConnectMcpPage }) },
+                    ]),
                     ...withFeatureTexts('security', [{ path: '/seguridad', lazy: async () => ({ Component: (await import('@/features/security/SecurityPage')).SecurityPage }) }]),
                     ...withFeatureTexts('onboarding', [
                         { path: '/onboarding', lazy: async () => ({ Component: (await import('@/features/onboarding/CreateWorkspacePage')).CreateWorkspacePage }) },

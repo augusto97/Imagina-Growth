@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Connections\Http\OAuthCallbackController;
+use App\Domain\Messaging\Http\ImaginaWhatsCallbackController;
 use Illuminate\Support\Facades\Route;
 
 // Enlace del correo «olvidé mi contraseña»: Fortify no registra vistas, así que la
@@ -11,8 +12,12 @@ Route::get('/restablecer/{token}', fn () => view('app'))->name('password.reset')
 // a la persona que empezó. Es la URL de retorno que se registra en cada app ({APP_URL}/oauth/{proveedor}/callback).
 Route::get('/oauth/{provider}/callback', OAuthCallbackController::class)->whereIn('provider', ['meta', 'google', 'tiktok'])->middleware('throttle:30,1');
 
+// Vuelta de la autorización de Imagina Whats (0.34.0, A14): conectar sin copiar la clave. Se registra en Imagina Whats
+// como {APP_URL}/oauth/imagina-whats/callback.
+Route::get('/oauth/imagina-whats/callback', ImaginaWhatsCallbackController::class)->middleware('throttle:30,1');
+
 // SPA: cualquier ruta que no sea de la API, la autenticación, la ingesta, Horizon
 // o los endpoints públicos de routes/public (c/ enlaces, u/ bajas, r/ reseñas, m/ archivos de la bandeja, creadores,
 // preferencias, webhooks, marca/ y el favicon y los manifiestos de la marca de la plataforma).
 Route::get('/{any?}', fn () => view('app'))
-    ->where('any', '^(?!api|auth|v1|p/|c/|u/|r/|m/|marca/|onsite-preview/|favicon\.ico$|inbox(?:-light|-dark)?\.webmanifest$|oauth/|creadores|preferencias|webhooks|internal|health|sanctum|horizon|up|build).*$');
+    ->where('any', '^(?!api|auth|v1|p/|c/|u/|r/|m/|marca/|onsite-preview/|favicon\.ico$|inbox(?:-light|-dark)?\.webmanifest$|oauth/|\.well-known/|creadores|preferencias|webhooks|internal|health|sanctum|horizon|up|build).*$');

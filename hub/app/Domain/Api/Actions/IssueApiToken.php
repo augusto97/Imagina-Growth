@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Api\Actions;
 
 use App\Domain\Api\Models\ApiClient;
+use App\Domain\Api\Support\McpOAuthTokens;
 use App\Domain\Api\Support\Scopes;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 
@@ -43,6 +44,10 @@ final class IssueApiToken
         }
         $client->forceFill(['revoked_at' => now()])->save();
         $client->tokens()->delete();
+        // Conectado con OAuth (Claude): sus tokens y los de renovación dejan de servir al instante.
+        if ($client->oauth_client_id !== null && $client->user_id !== null) {
+            McpOAuthTokens::revoke($client->oauth_client_id, $client->user_id);
+        }
         $this->audit->handle('api_token.revoked', $client, ['name' => $client->name], $client->workspace_id);
     }
 }

@@ -47,7 +47,9 @@
             "revokedToast": "Token revocado",
             "yourToken": "Tu token",
             "empty": "Aún no hay tokens",
-            "emptyHint": "Crea uno para usar la API en {{url}}."
+            "emptyHint": "Crea uno para usar la API en {{url}}.",
+            "oauthBy": "OAuth · {{name}}",
+            "oauth": "OAuth"
         },
         "scope": {
             "contacts_read": "Ver y buscar contactos (datos enmascarados)",
@@ -143,11 +145,10 @@
             "title": "Servidor MCP",
             "description": "Pregúntale a Claude por tus ventas, segmentos, clientes y hallazgos, con tus datos reales.",
             "url": "URL del servidor",
-            "step1": "Crea un token con alcance MCP:",
-            "step2": "Conéctalo desde un cliente que acepte el token en el encabezado «Authorization: Bearer igr_…»: Claude Code (el comando de abajo) o Claude Desktop con su archivo de configuración.",
+            "step1": "En claude.ai, abre Ajustes → Conectores → Agregar conector personalizado y pega la URL del servidor.",
+            "step2": "Claude te pide entrar a Imagina Growth: elige el negocio y aprueba. Claude podrá lo que permite tu rol, sin copiar tokens.",
             "step3": "Pregunta, por ejemplo: «¿Cómo fueron las ventas de octubre frente a septiembre?».",
             "claudeCode": "En Claude Code",
-            "oauthPending": "El conector personalizado de claude.ai pide iniciar sesión con OAuth, y este servidor todavía solo acepta el token: por ahora no se conecta desde ahí.",
             "tools": "Herramientas: get_kpis, run_metric_query, list_segments, list_insights, get_contact_summary, get_setup_status, list_delivery_issues, draft_campaign y draft_segment. Las dos últimas solo crean borradores.",
             "drafts": "Borradores propuestos por agentes",
             "draftsHint": "Los segmentos que propone un agente no existen hasta que alguien los aprueba aquí. Las campañas borrador se revisan en Campañas.",
@@ -160,7 +161,8 @@
                 "draft": "Pendiente",
                 "applied": "Aprobado",
                 "discarded": "Descartado"
-            }
+            },
+            "tokenAlt": "¿Tu cliente no acepta OAuth (Claude Code, Claude Desktop con archivo de configuración)? Úsalo con un token con alcance MCP:"
         },
         "ecosystem": {
             "connected": "Conectado",
@@ -168,7 +170,7 @@
             "newToken": "Nuevo token",
             "events": "Eventos",
             "connectTitle": "Conectar {{name}}",
-            "connectHint": "Creamos un token con los alcances que necesita. Pégalo en la configuración del producto.",
+            "connectHint": "Creamos un token con los alcances que necesita. Pégalo en la configuración del producto. Si el producto tiene «Conectar con Imagina Growth», usa mejor ese botón: no hay que copiar nada.",
             "webhookUrl": "URL de webhooks del producto (opcional)",
             "webhookUrlHint": "Si la tienes, le avisamos en tiempo real de los eventos de la lista.",
             "crm": "Leads, contactos, citas y cotizaciones sincronizados con tu CRM.",
@@ -176,7 +178,18 @@
             "proposals": "Del lead a la propuesta: avisa cuando un lead avanza o se gana.",
             "reports": "Los KPI de Growth en el reporte mensual del cliente.",
             "search": "Búsquedas y búsquedas sin resultados para mejorar el catálogo.",
-            "turbo": "Web Vitals por página para detectar la lentitud que hace perder ventas."
+            "turbo": "Web Vitals por página para detectar la lentitud que hace perder ventas.",
+            "introTitle": "Conecta tus productos de Imagina sin copiar claves",
+            "intro": "Desde el producto (Imagina CRM, Base, Reports…) toca «Conectar con Imagina Growth», elige este negocio y aprueba. El producto queda conectado con sus permisos y lo puedes desconectar aquí cuando quieras.",
+            "fromProduct": "Se conecta desde {{name}}: busca «Conectar con Imagina Growth» en su configuración.",
+            "since": "Conectado desde el {{date}}",
+            "lastUsed": "último uso {{when}}",
+            "neverUsed": "todavía sin usar",
+            "manual": "Conectar a mano",
+            "disconnect": "Desconectar",
+            "disconnectTitle": "¿Desconectar {{name}}?",
+            "disconnectBody": "{{name}} deja de leer y escribir en este negocio y de recibir sus avisos. Para volver a usarlo, conéctalo otra vez desde el producto.",
+            "disconnected": "{{name}} quedó desconectado."
         }
     },
     "integrationsPage": {

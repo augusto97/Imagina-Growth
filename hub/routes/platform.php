@@ -43,6 +43,8 @@ Route::put('accounts/{account}/billing-status', [PlatformController::class, 'set
 Route::get('accounts/{account}/invoice-draft', [PlatformController::class, 'invoiceDraft']);
 Route::post('accounts/{account}/invoices', [PlatformController::class, 'createInvoice']);
 Route::put('workspaces/{workspace}/features/{feature}', [PlatformController::class, 'setFeature']);
+Route::get('invoices/batch', [PlatformController::class, 'invoiceBatch']);
+Route::post('invoices/batch', [PlatformController::class, 'issueBatch'])->middleware('throttle:6,1');
 Route::post('invoices/{invoice}/{action}', [PlatformController::class, 'invoiceAction'])->whereIn('action', ['send', 'paid', 'void']);
 Route::get('invoices/{invoice}/pdf', [PlatformController::class, 'invoicePdf']);
 Route::post('plan-requests/{planRequest}/{action}', [PlatformController::class, 'planRequest'])->whereIn('action', ['apply', 'reject']);
