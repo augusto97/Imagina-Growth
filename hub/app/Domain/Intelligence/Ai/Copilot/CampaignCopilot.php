@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Copilot;
 
 use App\Domain\Campaigns\Http\CampaignPresenter;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Consent\Policy\LegalWindow;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
@@ -183,7 +184,7 @@ final class CampaignCopilot
                     // El mensaje nuevo de WhatsApp: borrador que se envía a Meta desde la campaña (0.28.0, M5).
                     $template = Template::query()->create([
                         'workspace_id' => $workspace->id, 'created_by' => $user->id, 'channel' => 'whatsapp', 'category' => 'marketing', 'status' => 'draft',
-                        'name' => mb_substr($proposal['name'].' · '.__('IA'), 0, 160), 'body_text' => (string) ($channel['template']['copy']['intro'] ?? ''),
+                        'name' => mb_substr($proposal['name'].' · '.__('IA'), 0, 160), 'body_text' => self::whatsappText((string) ($channel['template']['copy']['intro'] ?? ''), (bool) $proposal['coupon']['enabled']),
                         'wa_compose' => ['footer' => __('Responde BAJA si no quieres recibir más mensajes.'), 'buttons' => []],
                     ]);
                     $templateId = $template->id;
@@ -196,6 +197,8 @@ final class CampaignCopilot
                     'audience' => ['segments_include' => [$segmentId], 'segments_exclude' => [], 'all_contacts' => false, 'rules_include' => [], 'rules_exclude' => []],
                     'template_id' => $templateId, 'send_mode' => $proposal['schedule']['send_mode'],
                     'send_at' => CarbonImmutable::parse((string) $proposal['schedule']['send_at']), 'holdout_pct' => (int) $proposal['holdout_pct'],
+                    // El cupón único por persona (0.34.0): se crea al enviarse, uno por destinatario.
+                    'coupon' => $proposal['coupon']['enabled'] ? CampaignCoupon::normalize((array) $proposal['coupon']) : null,
                     'created_by' => $user->id, 'status' => Campaign::DRAFT,
                 ]);
                 app(RecordAuditLog::class)->handle('campaign.created', $campaign, ['name' => $campaign->name, 'channel' => $campaign->channel, 'source' => 'copilot', 'draft' => $draft->publicId()], $workspace->id);
@@ -206,6 +209,16 @@ final class CampaignCopilot
 
             return $campaigns;
         });
+    }
+
+    /** El WhatsApp nuevo con cupón termina con el código de cada persona (las variables las numera `SubmitWhatsAppTemplate`). */
+    public static function whatsappText(string $text, bool $coupon): string
+    {
+        if (! $coupon || CampaignCoupon::mentionsCode($text)) {
+            return $text;
+        }
+
+        return rtrim($text)."\n\n".__('Tu código de descuento: {{ cupon.codigo }} ({{ cupon.descuento }}). Vence el {{ cupon.vence | fecha }}.');
     }
 
     // ── Llamada al modelo ──────────────────────────────────────────────────
@@ -371,7 +384,9 @@ final class CampaignCopilot
                 $coupon['expires_in_days'] = max(1, min(90, $coupon['expires_in_days']));
                 $warnings[] = __('La vigencia del cupón se ajustó a :n días.', ['n' => $coupon['expires_in_days']]);
             }
-            $warnings[] = __('Las campañas todavía no crean un cupón por persona: crea en WooCommerce el cupón con estas reglas o usa un flujo con el paso «Cupón».');
+            if (! CampaignCoupon::siteAvailable($workspace->id)) {
+                $warnings[] = __('No hay una tienda conectada que cree los cupones: conéctala antes de aprobar la campaña.');
+            }
         }
         $copyFacts = ['pedido' => $prompt, 'cupon' => $coupon];
 
@@ -468,6 +483,14 @@ final class CampaignCopilot
                 $entry['template'] = ['mode' => 'existing', 'template_id' => $templateId, 'library_key' => null, 'name' => $tpl['name'], 'copy' => []];
             }
             $channels[$channel] = $entry;
+            // Cada persona recibe su cupón al enviarse (0.34.0): el mensaje tiene que mostrar el código. Un WhatsApp nuevo
+            // no llega aquí: al aplicar se le suma la línea del código (`whatsappText`).
+            $showsCoupon = $entry['template']['mode'] === 'library'
+                ? (bool) ($layouts[(string) $entry['template']['library_key']]['coupon'] ?? false)
+                : (bool) ($templates[(string) $entry['template']['template_id']]['coupon'] ?? false);
+            if ($coupon['enabled'] && ! $showsCoupon) {
+                $warnings[] = __('El mensaje de :channel no muestra el código del cupón: agrégale el bloque «Cupón» antes de aprobar la campaña.', ['channel' => self::channelLabel($channel)]);
+            }
         }
         if ($channels === [] && ! isset($problems['channels'])) {
             $problems['channels'] = __('La campaña necesita al menos un canal conectado con su plantilla.');

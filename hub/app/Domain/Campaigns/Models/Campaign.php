@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Model;
  * `audience`: {segments_include[], segments_exclude[], all_contacts, rules_include[], rules_exclude[]}
  * `variants`: [{key: A|B|C|D, template_id, weight}] (A/B); sin variantes usa `template_id`.
  * `ab_config`: {sample_pct, metric: clicks|revenue, wait_hours}.
+ * `coupon` (0.34.0): {kind, amount, expires_in_days, minimum_amount, prefix} del cupón único de cada persona
+ * (`CampaignCoupon`); null = sin cupón. `stats.coupon`: {failures, paused_until, paused_at} si la tienda no lo crea.
  *
  * @property string $id
  * @property string $workspace_id
@@ -30,6 +32,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property array{sample_pct?: int, metric?: string, wait_hours?: int}|null $ab_config
  * @property string|null $winner_variant
  * @property int $holdout_pct
+ * @property array<string, mixed>|null $coupon
  * @property CarbonInterface|null $send_at
  * @property string $send_mode
  * @property array<string, mixed>|null $cost_estimate
@@ -69,7 +72,7 @@ class Campaign extends Model
 
     protected $fillable = [
         'workspace_id', 'name', 'channel', 'status', 'audience', 'template_id', 'variants', 'ab_config', 'winner_variant',
-        'holdout_pct', 'send_at', 'send_mode', 'cost_estimate', 'compliance_check', 'meta_wait', 'stats', 'created_by', 'started_at', 'finished_at',
+        'holdout_pct', 'coupon', 'send_at', 'send_mode', 'cost_estimate', 'compliance_check', 'meta_wait', 'stats', 'created_by', 'started_at', 'finished_at',
     ];
 
     protected $attributes = ['status' => self::DRAFT, 'send_mode' => 'now', 'holdout_pct' => 0, 'audience' => '{}'];
@@ -84,6 +87,7 @@ class Campaign extends Model
             'compliance_check' => 'array',
             'meta_wait' => 'array',
             'stats' => 'array',
+            'coupon' => 'array',
             'holdout_pct' => 'integer',
             'send_at' => 'datetime',
             'started_at' => 'datetime',

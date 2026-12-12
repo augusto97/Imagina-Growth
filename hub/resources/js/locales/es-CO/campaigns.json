@@ -308,7 +308,8 @@
             "sms_too_long": "El SMS no cabe en un mensaje (ni sin tildes)",
             "holdout": "Grupo de control",
             "cancelled": "Campaña cancelada",
-            "dispatch_error": "Error al despachar"
+            "dispatch_error": "Error al despachar",
+            "coupon_failed": "La tienda no creó su cupón"
         },
         "window": {
             "at": "{{day}} a las {{time}}",
@@ -422,6 +423,50 @@
             "stopWaiting": "Dejar de esperar",
             "rejectedTitle": "Meta no aprobó el mensaje «{{name}}»",
             "fix": "Corregir el mensaje"
+        },
+        "coupon": {
+            "title": "Cupón para cada persona",
+            "toggle": "Dar un cupón único a cada persona",
+            "help": "Cada persona recibe su propio código, que tu tienda crea al enviarle el mensaje. Solo ella lo puede usar.",
+            "kind": "Tipo de descuento",
+            "kinds": {
+                "percent": "Porcentaje",
+                "fixed_cart": "Monto fijo",
+                "free_shipping": "Envío gratis"
+            },
+            "amountPercent": "Descuento (%)",
+            "amountFixed": "Descuento ({{currency}})",
+            "days": "Vence a los (días)",
+            "minimum": "Compra mínima ({{currency}}, opcional)",
+            "prefix": "Inicio del código (opcional)",
+            "prefixHelp": "Letras y números, hasta 12. Los códigos se verán así: {{example}}",
+            "codeHint": "Para que la persona vea su código, el mensaje debe llevar el bloque «Cupón» o la variable {{code}}.",
+            "noCode": "El mensaje elegido no muestra el código del cupón: agrégale el bloque «Cupón» en Plantillas o elige otro.",
+            "noSite": "Para dar cupones necesitas tu tienda WooCommerce conectada: ella crea cada código.",
+            "goStore": "Revisar la tienda",
+            "problems": {
+                "percent": "El descuento va de 1 % a 100 %.",
+                "fixed": "Escribe un monto mayor que 0.",
+                "days": "La vigencia va de 1 a {{max}} días.",
+                "minimum": "Escribe una compra mínima válida o déjala vacía.",
+                "prefix": "El inicio del código lleva solo letras y números, hasta 12."
+            },
+            "summary": {
+                "percent": "{{pct}} % de descuento",
+                "fixed": "{{amount}} de descuento",
+                "free_shipping": "Envío gratis",
+                "days_one": "vence en {{count}} día",
+                "days_other": "vence en {{count}} días",
+                "minimum": "en compras desde {{amount}}"
+            },
+            "reviewLabel": "Cupón",
+            "issuesTitle": "Esta campaña no se puede aprobar con su cupón",
+            "waiting": "Tu tienda no respondió al crear los cupones: volvemos a intentar el {{when}}.",
+            "pausedTitle": "Pausamos la campaña: tu tienda no creó los cupones",
+            "paused_one": "Falló {{count}} vez seguida. Revisa que la tienda esté conectada y reanuda la campaña: seguimos con quienes faltan.",
+            "paused_other": "Falló {{count}} veces seguidas. Revisa que la tienda esté conectada y reanuda la campaña: seguimos con quienes faltan.",
+            "report_one": "{{issued}} cupón creado · {{redeemed}} usados",
+            "report_other": "{{issued}} cupones creados · {{redeemed}} usados"
         }
     }
 }

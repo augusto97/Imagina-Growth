@@ -40,6 +40,9 @@ final class CampaignPresenter
                 'template_id' => self::template($c->template_id),
                 'variants' => array_map(fn (array $v) => ['key' => $v['key'], 'template_id' => self::template($v['template_id']), 'weight' => $v['weight']], $c->variants === null ? [] : $c->variantList()),
                 'ab_config' => $c->ab_config,
+                // Cupón único por persona (0.34.0): las reglas y, si la tienda falló, `{failures, paused_until, paused_at}`.
+                'coupon' => $c->coupon,
+                'coupon_state' => $c->stats['coupon'] ?? null,
                 'cost_estimate' => $c->cost_estimate,
                 'compliance_check' => $c->compliance_check,
                 'editable' => $c->isEditable(),

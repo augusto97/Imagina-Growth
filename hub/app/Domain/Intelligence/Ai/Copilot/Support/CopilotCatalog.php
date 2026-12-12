@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Copilot\Support;
 
 use App\Domain\Campaigns\Http\CampaignPresenter;
+use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Templates\Library\TemplateLibrary;
@@ -54,7 +55,10 @@ final class CopilotCatalog
         $rows = DB::table('templates as t')->leftJoin('wa_templates as w', 'w.id', '=', 't.wa_template_id')
             ->where('t.workspace_id', $workspace->id)->where('t.channel', $channel)->where('t.status', '!=', 'archived')
             ->orderByDesc('t.updated_at')->limit(60)
-            ->get(['t.id', 't.name', 't.category', 't.subject', 't.library_key', 't.body_text', 'w.status as wa_status', 'w.name as wa_name', 'w.category as wa_category']);
+            ->select(['t.id', 't.name', 't.category', 't.subject', 't.library_key', 't.body_text', 'w.status as wa_status', 'w.name as wa_name', 'w.category as wa_category'])
+            // ¿Muestra el código del cupón? (0.34.0: cada persona recibe el suyo al enviarse la campaña)
+            ->selectRaw("(COALESCE(t.subject, '') LIKE '%cupon.codigo%' OR COALESCE(t.body_mjml, '') LIKE '%cupon.codigo%' OR COALESCE(t.body_text, '') LIKE '%cupon.codigo%') AS shows_coupon")
+            ->get();
 
         return $rows->map(fn ($t) => array_filter([
             'id' => CampaignPresenter::template((string) $t->id),
@@ -65,13 +69,14 @@ final class CopilotCatalog
             'text' => $channel !== 'email' ? mb_substr((string) $t->body_text, 0, 300) : null,
             'approved' => $channel === 'whatsapp' ? $t->wa_status === 'APPROVED' : null,
             'meta_category' => $t->wa_category,
+            'coupon' => (bool) $t->shows_coupon ?: null,
         ], fn ($v) => $v !== null && $v !== ''))->values()->all();
     }
 
     /**
      * Diseños de correo de marketing de la biblioteca (M08) con sus textos editables.
      *
-     * @return list<array{key: string, name: string, description: string, slots: list<string>}>
+     * @return list<array{key: string, name: string, description: string, slots: list<string>, coupon: bool}>
      */
     public function emailLayouts(): array
     {
@@ -80,7 +85,8 @@ final class CopilotCatalog
             if ($entry['channel'] !== 'email' || $entry['category'] !== 'marketing') {
                 continue;
             }
-            $out[] = ['key' => (string) $entry['key'], 'name' => (string) $entry['name'], 'description' => (string) $entry['description'], 'slots' => self::slots((string) $entry['key'])];
+            $out[] = ['key' => (string) $entry['key'], 'name' => (string) $entry['name'], 'description' => (string) $entry['description'], 'slots' => self::slots((string) $entry['key']),
+                'coupon' => self::showsCoupon((string) $entry['key'])];
         }
 
         return $out;
@@ -93,6 +99,14 @@ final class CopilotCatalog
         $found = is_file($file) && preg_match_all('/\[\[([a-z_]+)\]\]/', (string) file_get_contents($file), $m) > 0 ? $m[1] : [];
 
         return array_values(array_intersect(self::COPY_SLOTS, array_unique(['subject', 'preheader', ...$found])));
+    }
+
+    /** ¿El diseño de la biblioteca muestra el código del cupón (`{{ cupon.codigo }}`)? (0.34.0, cupón por persona) */
+    public static function showsCoupon(string $libraryKey): bool
+    {
+        $file = app_path('Domain/Templates/Library/email/'.basename($libraryKey).'.mjml');
+
+        return is_file($file) && CampaignCoupon::mentionsCode((string) file_get_contents($file));
     }
 
     /** @return list<array<string, mixed>> */

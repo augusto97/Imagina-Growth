@@ -6,6 +6,7 @@ namespace App\Domain\Campaigns\Actions;
 
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Campaigns\Support\SendSchedule;
 use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Consent\Policy\PolicyDecision;
@@ -57,6 +58,7 @@ final class ReviewCampaign
         $compliance['holdout'] = $holdout;
         $compliance['audience'] = $total;
         $compliance['template_issues'] = self::templateIssues($campaign);
+        $compliance['coupon_issues'] = self::couponIssues($campaign);
 
         $campaign->forceFill(['cost_estimate' => $cost, 'compliance_check' => $compliance])->save();
 
@@ -135,6 +137,30 @@ final class ReviewCampaign
             if ($issue !== null) {
                 $issues[] = ['variant' => $variant['key']] + $issue;
             }
+        }
+
+        return $issues;
+    }
+
+    /**
+     * Lo que impide dar el cupón único por persona (0.34.0, revisión de módulos M13): sin un sitio conectado no hay
+     * quién lo cree, y un mensaje sin `{{ cupon.codigo }}` crearía cupones que nadie ve. `schedule` no aprueba con
+     * ninguno de los dos. Vacío sin cupón.
+     *
+     * @return list<array{code: string, message: string, variants: list<string>}>
+     */
+    public static function couponIssues(Campaign $campaign): array
+    {
+        if (! CampaignCoupon::enabled($campaign)) {
+            return [];
+        }
+        $issues = [];
+        if (! CampaignCoupon::siteAvailable((string) $campaign->workspace_id)) {
+            $issues[] = ['code' => 'no_site', 'message' => __('No hay una tienda conectada que cree los cupones: conéctala o quita el cupón de la campaña.'), 'variants' => []];
+        }
+        $missing = CampaignCoupon::variantsWithoutCode($campaign);
+        if ($missing !== []) {
+            $issues[] = ['code' => 'no_code', 'message' => __('El mensaje no muestra el código del cupón: agrégale el bloque «Cupón» (o la variable del código) o quita el cupón.'), 'variants' => $missing];
         }
 
         return $issues;

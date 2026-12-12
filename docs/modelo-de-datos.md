@@ -78,7 +78,7 @@ Convenciones para MariaDB:
 | `flow_versions` | id, flow_id, version, graph (json: nodos y aristas), published_at, published_by |
 | `flow_runs` | id, workspace_id, flow_id, flow_version_id, contact_id, status (`active`, `waiting`, `completed`, `exited`, `failed`), current_node_id, next_run_at, context (json: datos del disparador), is_holdout, started_at, ended_at, exit_reason. Índice (status, next_run_at) |
 | `flow_run_steps` | id, run_id, node_id, outcome, details (json), executed_at. Particionada por mes; se purga a los 6 meses |
-| `campaigns` | id, workspace_id, name, channel, status (`draft`, `scheduled`, `sending`, `sent`, `cancelled`), audience (json: segmentos incluidos, excluidos y reglas), template_id, variants (json A/B), holdout_pct, send_at, send_mode (`now`, `scheduled`, `contact_timezone`, `best_time`), cost_estimate (json), compliance_check (json), stats (json) |
+| `campaigns` | id, workspace_id, name, channel, status (`draft`, `scheduled`, `sending`, `sent`, `cancelled`), audience (json: segmentos incluidos, excluidos y reglas), template_id, variants (json A/B), holdout_pct, coupon (json, 0.34.0: reglas del cupón único por persona `{kind, amount, expires_in_days, minimum_amount, prefix}`; null = sin cupón), send_at, send_mode (`now`, `scheduled`, `contact_timezone`, `best_time`), cost_estimate (json), compliance_check (json), stats (json; `coupon {failures, paused_until, paused_at}` mientras la tienda no crea los cupones) |
 | `templates` | id, workspace_id, channel, name, subject?, preheader?, body_mjml?, body_html?, body_text?, sms_allow_multipart (bool, por defecto `false`: el SMS no pasa de un mensaje; `true`, hasta 2 partes; solo el dueño lo cambia; `2026_12_01_300100`), wa_template_id?, variables (json), category (`marketing`, `utility`, `transactional`) |
 | `wa_rates` | country (el mercado de Meta: el país, o `LA` resto de América Latina, `NA` Norteamérica, `ZZ` otros), category (`marketing`, `utility`, `authentication`, `service`), rate_usd, effective_from, source_url. Se actualiza cada trimestre según la tabla de Meta |
 | `wa_templates` | id, workspace_id, channel_account_id, name, language, category, status, quality, components (json), meta_template_id, synced_at |
@@ -253,7 +253,7 @@ Migración `2026_11_20_000100_create_phase2_tables`. Diferencias con §3 a §5, 
 - `flows`: `exclusions`, `holdout_pct`, `test_recipients` y `activated_at` como columnas propias en lugar de dentro de `trigger`.
 - `campaigns`: `ab_config`, `winner_variant`, `started_at` y `finished_at`.
 - Nuevas:
-  - `campaign_recipients`: un destinatario por campaña, con variante, grupo de control, estado y mensaje. Sirve para el envío por lotes, la idempotencia y el incremento.
+  - `campaign_recipients`: un destinatario por campaña, con variante, grupo de control, estado y mensaje. Sirve para el envío por lotes, la idempotencia y el incremento. Desde la 0.34.0 (revisión de módulos M13), `coupon_id` (char 26: el cupón de `coupons_issued` de esa persona, guardado antes de enviar para no crear dos) y `coupon_attempts` (cuántas veces la tienda no lo creó; con 4 el destinatario queda `failed` con `coupon_failed`); migración `2027_01_04_340101_add_coupon_to_campaigns`.
   - `contact_preferences`: temas y frecuencia del centro de preferencias.
   - `holiday_overrides`: excepciones de festivos que edita el admin de la plataforma en Plataforma → Ajustes → Festivos (cumplimiento.md §4.2).
   - `conversations`: se adelanta de la Fase 4 porque la ventana de 24 h de WhatsApp la necesita SendPolicy.
