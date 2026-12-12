@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Channels\Drivers;
 
+use App\Domain\Messaging\Calls\Support\MetaCalling;
 use App\Domain\Messaging\Channels\ChannelCapabilities;
 use App\Domain\Messaging\Channels\ChannelDriver;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
@@ -266,7 +267,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             $status = $call['status'] ?? null;
             $status = is_array($status) ? ($status[0] ?? null) : $status;
             $session = is_array($call['session'] ?? null) ? $call['session'] : [];
-            $sdp = ($session['sdp_type'] ?? null) === 'offer' && is_string($session['sdp'] ?? null) ? $session['sdp'] : null;
+            $sdp = ($session['sdp_type'] ?? null) === 'offer' && is_string($session['sdp'] ?? null) && trim($session['sdp']) !== '' ? MetaCalling::sdp($session['sdp']) : null;
             $error = is_array($call['errors'][0] ?? null) ? $call['errors'][0] : null;
             $batch->calls[] = ['account' => $phoneId, 'call' => new CallEvent(
                 (string) $call['id'],

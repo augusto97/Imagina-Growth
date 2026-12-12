@@ -47,7 +47,7 @@ final class MetaCalling
             if ($sdp === null || trim($sdp) === '') {
                 throw new \InvalidArgumentException('Falta la respuesta SDP');
             }
-            $body['session'] = ['sdp_type' => 'answer', 'sdp' => $sdp];
+            $body['session'] = ['sdp_type' => 'answer', 'sdp' => self::sdp($sdp)];
         }
         if ($action === 'accept') {
             $body['recording'] = self::DISABLED;
@@ -55,6 +55,15 @@ final class MetaCalling
         }
 
         return $body;
+    }
+
+    /**
+     * Una descripción SDP con sus líneas en CRLF y el CRLF final (RFC 4566 §5): la petición JSON pasa por `TrimStrings`,
+     * que le quita el último salto, y el navegador o Meta pueden rechazarla sin él.
+     */
+    public static function sdp(string $sdp): string
+    {
+        return (string) preg_replace("/\r?\n/", "\r\n", rtrim($sdp))."\r\n";
     }
 
     /** @throws CallingFailed */
