@@ -185,7 +185,8 @@ it('«Escribir reseña» frena a los robots y el abuso sin decirles nada', funct
     $base = ['rating' => 5, 'body' => 'Excelente', 'author_name' => 'Bot'];
     // Campo trampa, marca adulterada o envío instantáneo: las gracias, pero no se guarda.
     $this->post("/r/escribir/{$this->key}?p=88", $base + ['t' => $old(), 'website' => 'https://spam.example'])->assertRedirect();
-    $this->post("/r/escribir/{$this->key}?p=88", $base + ['t' => substr($old(), 0, -1).'0'])->assertRedirect();
+    $stamp = $old();   // la última letra cambia siempre (si ya era «0», no sería adulterada)
+    $this->post("/r/escribir/{$this->key}?p=88", $base + ['t' => substr($stamp, 0, -1).($stamp[-1] === '0' ? '1' : '0')])->assertRedirect();
     $this->post("/r/escribir/{$this->key}?p=88", $base + ['t' => OpenReviewController::stamp($this->site)])->assertRedirect();
     expect($this->reviewsInWs(fn () => Review::query()->count()))->toBe(0);
 
