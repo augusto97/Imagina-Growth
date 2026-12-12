@@ -1,5 +1,37 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-12 — Versión 0.36.0: llamadas de WhatsApp (segunda parte, en prueba)
+
+Se instala con el botón de actualizar. Trae una migración (el permiso para llamar y los pedidos de ese permiso). El
+plugin pasa a la **0.1.13** (el hub avisa a cada sitio): «Llamar por WhatsApp» en el botón flotante y en el chat de la
+web la necesita; con un plugin anterior todo sigue como antes.
+
+La segunda parte de las [llamadas de WhatsApp](diseno/llamadas-whatsapp.md) (§3.2): el negocio también puede llamar,
+pero solo con permiso del cliente. Sigue detrás del interruptor «Llamadas de WhatsApp (en prueba)», apagado de fábrica,
+con las mismas reglas: solo la API oficial, **sin grabación ni transcripción** y **sin IA por voz**. La IA nunca llama
+ni pide el permiso.
+
+- **Devolver la llamada:** «Llamar» en la cabecera del chat solo cuando hay permiso: el de 7 días de quien acaba de
+  llamar o uno pedido. La persona llama desde el navegador. Se cumplen las reglas de Meta: cuatro llamadas seguidas sin
+  contestar quitan el permiso y hay un tope de 100 llamadas conectadas cada 24 horas por número.
+- **«¿Te podemos llamar?»:** pide el permiso con el mensaje de Meta dentro de las 24 horas o con una plantilla fuera de
+  ellas, como máximo una vez cada 24 horas y dos cada 7 días por persona. La respuesta del cliente queda en la historia
+  del chat.
+- **El costo antes de llamar:** un estimado por minuto según el país del número llamado; si Meta manda el costo real,
+  se guarda. Las llamadas que hace el cliente siguen gratis.
+- **Dentro de la ley:** una llamada para vender sigue el horario legal del país del contacto, nunca domingos ni
+  festivos, y cuenta en el límite de promociones como un mensaje de marketing. Devolver la llamada de quien acaba de
+  llamar no cuenta como promoción, pero también respeta el horario legal.
+- **«Llamar por WhatsApp»:** el botón en las plantillas de Meta (y «Pedir permiso para llamar»), en el botón flotante
+  de WhatsApp y en el chat de la web, solo si el número tiene las llamadas activas.
+- **Cifras:** llamadas hechas, contestadas y su costo, junto a las recibidas.
+- **Privacidad:** exportar, borrar, fusionar y la purga de 24 meses incluyen los permisos y los pedidos.
+
+Pendiente: la prueba con una app y un número reales de Meta y lo marcado **[verificar]** en el diseño. Esto incluye la
+tabla de tarifas por minuto (valores de referencia, que la pantalla muestra como estimado), la forma del costo real y
+los límites del botón de llamada. El editor de WhatsApp en una sola pantalla todavía no ofrece el botón ni el permiso:
+por ahora van por el editor de plantillas de Meta.
+
 ## 2026-12-12 — Versión 0.35.0: llamadas de WhatsApp (primera parte, en prueba)
 
 Se instala con el botón de actualizar. Trae una migración (la tabla `calls`, solo los datos de cada llamada). El plugin
