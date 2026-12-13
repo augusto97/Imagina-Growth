@@ -1,5 +1,34 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-13 — Versión 0.38.0: «Entrenar», un chat para enseñarle y corregir al agente
+
+Se instala con el botón de actualizar. Trae una migración (`ai_agent_trainings` y `ai_agent_training_messages`), no
+cambia el contrato de eventos ni el plugin (sigue en la **0.1.13**) y no pide ajustes nuevos en la plataforma.
+
+- **Nueva sección «Entrenar» en el estudio del agente.** Es un chat donde el agente te hace preguntas y aprende de lo que
+  le respondes (inteligencia.md §6.20, modulos.md M11):
+  - «Hazme preguntas»: primero lo que espera en «Te pregunta», después lo que falta en la ficha. Sirve para llenar la
+    ficha la primera vez sin saber qué va en cada campo.
+  - «Corregir o enseñar»: le dices qué hizo mal o qué debe saber.
+- **Ordena lo que le dices.** Con cada respuesta dice lo que entendió y propone dónde guardarlo: la ficha, una pregunta
+  frecuente, una regla o una sección de las instrucciones. Si choca con algo de antes o lo repite, lo cambia o lo borra
+  en lugar de duplicarlo. Nunca toca los documentos, las páginas ni los procedimientos.
+- **Nada cambia solo.** Cada cambio se ve con el antes y el después; puedes editarlo, quitar uno o descartarlos.
+  - Quien administra la bandeja lo aplica con un clic.
+  - Quien solo atiende lo manda a «Por revisar» («Enseñado en el chat») y el chat le dice si se aplicó.
+  - Si lo que toca cambió mientras tanto, el cambio queda como «Ya no aplica» y el agente pide contarlo otra vez.
+- **Corregir cuando quieras.** «Corregir» en cada respuesta de la IA en la bandeja, «Corregir en el chat» en «Revisar»,
+  «Responder en el chat» en cada pregunta de «Te pregunta» y «Hazme preguntas» en «Lo que sabe». Al corregir una
+  respuesta, el chat muestra lo que escribió el cliente y lo que respondió el agente (sin correos, teléfonos ni el nombre
+  del contacto); al aplicar, la respuesta queda marcada como equivocada y la regla nueva se guarda con su ejemplo.
+- **La IA no inventa números.** Un texto nuevo solo lleva cifras que dijiste en la conversación o que ya estaban; si no,
+  el cambio se descarta. Sin IA (apagada, sin cupo o con una falla) ordena con reglas y lo dice («Ordenado sin IA»).
+- **Privacidad:** los textos van cifrados, borrar a una persona quita su contexto y las conversaciones sin actividad se
+  borran a los 180 días (lo aplicado queda en lo que sabe).
+- Por dentro: `TrainAgent` y `AgentTrainingController`; `ApplyKnowledgeChanges` y `KnowledgeChanges` salen de «Ordena
+  lo que sabe» para que «Entrenar» use la misma regla; la bandeja da `ai_turn` en cada respuesta de la IA. Pruebas:
+  `AgentTrainingTest`, `AgentTrainingTenancyTest` y `features/agent/training.test.tsx`.
+
 ## 2026-12-13 — Versión 0.37.1: editor compacto en el celular
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin (sigue en la

@@ -155,6 +155,7 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **0.24.0 El agente ordena el chat:** etiquetas de una lista, campos propios del contacto, nota interna y cierre cuando cumplió su objetivo (`docs/inteligencia.md` §6.19).
 - **0.35.0 Llamadas de WhatsApp:** solo con la API oficial, una persona contesta desde la bandeja, sin grabación y sin IA por voz (`docs/diseno/llamadas-whatsapp.md`).
 - **0.36.0 Devolver la llamada:** una persona llama desde el chat solo con el permiso del cliente, con el costo a la vista y las reglas de `SendPolicy`, y «Llamar por WhatsApp» en las plantillas, el botón flotante y el chat de la web (`docs/diseno/llamadas-whatsapp.md` §3.2).
+- **0.38.0 Entrenar:** un chat donde el agente pregunta, la persona responde o lo corrige y cada cosa queda en su lugar (ficha, preguntas frecuentes, reglas o instrucciones) con el antes y el después para aplicar o mandar a revisión (`docs/inteligencia.md` §6.20).
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---

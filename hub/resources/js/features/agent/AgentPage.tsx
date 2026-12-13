@@ -4,6 +4,7 @@ import {
     BellRing,
     BookOpen,
     Bot,
+    BotMessageSquare,
     CalendarCheck,
     Check,
     CircleAlert,
@@ -57,6 +58,8 @@ import { AgentIntro, SummarySection, TodayOrIntro, TodayStrip } from './Summary'
 import { KnowledgeHealth, ReviewKnowledgeButton, ReviewSection, useReviewCounts } from './Review';
 import { aiUnavailableNotice } from './aiUnavailable';
 import { TestCasesPart } from './TestCases';
+import { TrainingSection } from './Training';
+import { trainingLink } from './training';
 import { sourceTitles } from './knowledge';
 import {
     appendSandboxReply,
@@ -196,6 +199,7 @@ export function AgentPage() {
                                     <ReviewTab key={reviewFilter} initialFilter={reviewFilter} />
                                 </>
                             ) : null}
+                            {section === 'entrenar' ? <TrainingSection /> : null}
                         </div>
                     </div>
                 </>
@@ -423,8 +427,9 @@ function SettingsStudio({
                             {scope === 'agent' && agentKey === MAIN_AGENT ? <span className="igr:text-support igr:text-muted-foreground">{t('agent.agents.editingMain')}</span> : null}
                         </div>
                     ) : null}
-                    {hasAgents && (scope === 'shared' || section === 'revisar' || section === 'aprendizaje') ? <SharedNotice className="igr:mb-4" /> : null}
+                    {hasAgents && (scope === 'shared' || section === 'revisar' || section === 'entrenar' || section === 'aprendizaje') ? <SharedNotice className="igr:mb-4" /> : null}
                     {section === 'resumen' ? <SummarySection params={params} onGo={onSection} review={review} /> : null}
+                    {section === 'entrenar' ? <TrainingSection /> : null}
                     {section === 'agentes' ? <AgentsSection lookup={lookup} onConfigure={(key) => onAgent(key, 'atiende')} /> : null}
                     {section === 'revisar' ? (
                         <ReviewSection
@@ -440,8 +445,21 @@ function SettingsStudio({
                             <SectionHeader section="conocimiento">
                                 <ReviewKnowledgeButton />
                             </SectionHeader>
-                            <div className="igr:mb-4">
+                            <div className="igr:mb-4 igr:space-y-3">
                                 <KnowledgeHealth onGo={onSection} />
+                                {/* 0.38.0: quien no sabe qué poner en cada lugar lo cuenta en «Entrenar» y el agente lo ordena. */}
+                                <Callout
+                                    tone="brand"
+                                    icon={BotMessageSquare}
+                                    title={t('agent.train.knowledgeTitle')}
+                                    action={
+                                        <Button asChild size="sm" variant="outline">
+                                            <Link to={`/w/${workspace.id}/${trainingLink({ begin: 'preguntas' })}`}>{t('agent.train.start.interview')}</Link>
+                                        </Button>
+                                    }
+                                >
+                                    {t('agent.train.knowledgeBody')}
+                                </Callout>
                             </div>
                             <PartNav section="conocimiento" parts={KNOW_PARTS} value={knowPart} onChange={(p) => onSection('conocimiento', p === 'biblioteca' ? undefined : p)} />
                             {knowPart === 'biblioteca' ? <KnowledgeTabFor /> : null}
@@ -1332,6 +1350,14 @@ function ReviewTab({ initialFilter = 'all' }: { initialFilter?: ReviewFilter }) 
                                             <Button size="sm" variant="ghost" onClick={() => setOpen(row.id)}>
                                                 {t('agent.review.details')}
                                             </Button>
+                                            {/* «Corregir en el chat» (0.38.0): abre «Entrenar» con esta respuesta. */}
+                                            {!row.is_test ? (
+                                                <Button asChild size="icon" variant="ghost" title={t('agent.train.correctInChat')}>
+                                                    <Link to={`/w/${workspace.id}/${trainingLink({ turn: row.id })}`} aria-label={t('agent.train.correctInChat')}>
+                                                        <BotMessageSquare aria-hidden />
+                                                    </Link>
+                                                </Button>
+                                            ) : null}
                                             <Button size="icon" variant={row.review_status === 'ok' ? 'secondary' : 'ghost'} aria-label={t('agent.review.markOk')} onClick={() => onMark(row, 'ok')}>
                                                 <Check aria-hidden />
                                             </Button>
@@ -1484,6 +1510,17 @@ function TurnDialog({ id, onClose }: { id: string | null; onClose: () => void })
                                         </p>
                                     </div>
                                 ) : null}
+                            </div>
+                        ) : null}
+                        {id !== null && !turn.data.is_test && (turn.data.reply_text || turn.data.suggestion) ? (
+                            <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:rounded-lg igr:bg-brand-soft igr:px-3 igr:py-2">
+                                <span className="igr:text-support">{t('agent.train.correctHint')}</span>
+                                <Button asChild size="sm" variant="outline">
+                                    <Link to={`/w/${workspace.id}/${trainingLink({ turn: id })}`}>
+                                        <BotMessageSquare aria-hidden />
+                                        {t('agent.train.correctInChat')}
+                                    </Link>
+                                </Button>
                             </div>
                         ) : null}
                         {canTeach && id !== null ? <TeachForm key={id} id={id} turn={turn.data} /> : null}

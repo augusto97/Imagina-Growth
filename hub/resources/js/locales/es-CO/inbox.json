@@ -183,6 +183,7 @@
             "degraded_voice_call": "Sin el botón «Llamar por WhatsApp»: este número no recibe llamadas.",
             "degraded_call_permission": "Sin el pedido de permiso para llamar: este número no recibe llamadas.",
             "fromAi": "Agente con IA",
+            "correctAi": "Corregir",
             "fromAuto": "Respuesta automática",
             "you": "Tú",
             "team": "Equipo",

@@ -1,6 +1,7 @@
-import { Check, CircleHelp, MessageSquareQuote, RefreshCw, Sparkles, Users, X } from 'lucide-react';
+import { BotMessageSquare, Check, CircleHelp, MessageSquareQuote, RefreshCw, Sparkles, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/input';
@@ -18,6 +19,7 @@ import { useConflictGuard } from './Conflicts';
 import { PROFILE_KEYS, type ProfileKey } from './knowledge';
 import { QUESTION_ANSWER_MAX, QUESTION_RULE_MAX, answerProblem, defaultSaveAs } from './logic';
 import { StudioCard } from './Studio';
+import { trainingLink } from './training';
 import { type AgentQuestion, QUESTION_SAVE_AS, type QuestionSaveAs, type QuestionStatus } from './types';
 
 /**
@@ -239,6 +241,13 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
                 ) : null}
             </div>
             <div className="igr:flex igr:flex-wrap igr:justify-end igr:gap-2">
+                {/* «Responder en el chat» (0.38.0): el agente pregunta en «Entrenar» y ordena la respuesta donde va. */}
+                <Button asChild variant="ghost" size="sm" className="igr:mr-auto">
+                    <Link to={`/w/${workspace.id}/${trainingLink({ question: question.id })}`}>
+                        <BotMessageSquare aria-hidden />
+                        {t('agent.train.answerInChat')}
+                    </Link>
+                </Button>
                 <Button
                     type="button"
                     variant="ghost"

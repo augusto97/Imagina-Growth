@@ -83,7 +83,7 @@ function proposals(data: AgentProposal[], patch: Partial<ProposalsResponse> = {}
         changed_since_review: false,
         max_pending: 10,
         counts: { pending: data.length, applied: 0, dismissed: 0, stale: 0 },
-        pending_by_kind: { conflict: data.filter((p) => p.kind === 'conflict').length, duplicate: 0, move: 0, clarify: 0 },
+        pending_by_kind: { conflict: data.filter((p) => p.kind === 'conflict').length, duplicate: 0, move: 0, clarify: 0, taught: 0 },
         data,
         ...patch,
     };

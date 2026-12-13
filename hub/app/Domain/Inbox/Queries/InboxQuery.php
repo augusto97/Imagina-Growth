@@ -352,8 +352,10 @@ final class InboxQuery
         // Lo que ve el cliente (0.27.0): tarjetas de producto, carrito o pago (las mismas del chat de la web) y la cita.
         $cards = WebChatRich::cards($c->workspace_id, $messages);
         $quotes = $this->quotes($c, $messages);
+        // «Corregir» en la respuesta de la IA (0.38.0): el turno que la escribió, para abrir «Entrenar» con ella.
+        $turns = $this->aiTurns($c, $messages);
 
-        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes): array {
+        return array_values($messages->map(function (Message $m) use ($authors, $names, $attachments, $sells, $cards, $quotes, $turns): array {
             $payload = (array) $m->payload;
             $author = $authors[$m->publicId()] ?? null;
             // Coexistencia: lo que el negocio escribió en la app del celular (en el momento o en el historial copiado).
@@ -390,6 +392,7 @@ final class InboxQuery
                 'sell' => $sells[$m->id] ?? null,
                 'cards' => $cards[$m->id] ?? [],
                 'quoted' => $quotes[$m->id] ?? null,
+                'ai_turn' => $turns[$m->id] ?? null,
                 // El archivo se ve en el chat por `GET inbox/attachments/{id}` cuando ya está guardado (`ready`, 0.9.0).
                 'attachments' => ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
                     'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
@@ -409,6 +412,29 @@ final class InboxQuery
                 'read_at' => $m->getAttribute('read_at')?->toIso8601String(),
             ];
         })->all());
+    }
+
+    /**
+     * El turno del agente que escribió cada saliente de la página (0.38.0), en una consulta: el ID público del turno
+     * por el ID del mensaje. Solo los turnos reales (no los de prueba) de esta conversación.
+     *
+     * @param  Collection<int, Message>  $messages
+     * @return array<string, string>
+     */
+    private function aiTurns(Conversation $c, $messages): array
+    {
+        $out = $messages->filter(fn (Message $m): bool => $m->direction === 'out')->pluck('id')->all();
+        if ($out === []) {
+            return [];
+        }
+
+        $turns = [];
+        foreach (AgentTurn::query()->where('workspace_id', $c->workspace_id)->where('conversation_id', $c->id)
+            ->whereIn('reply_message_id', $out)->where('is_test', false)->get(['id', 'reply_message_id']) as $t) {
+            $turns[(string) $t->reply_message_id] = $t->publicId();
+        }
+
+        return $turns;
     }
 
     /**

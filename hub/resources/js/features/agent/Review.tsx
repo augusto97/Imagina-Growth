@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CircleHelp, CopyCheck, ListChecks, MessageSquareWarning, MoveRight, PartyPopper, Search, Split, ThumbsUp, Wand2, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, CircleHelp, CopyCheck, GraduationCap, ListChecks, MessageSquareWarning, MoveRight, PartyPopper, Search, Split, ThumbsUp, Wand2, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -211,6 +211,7 @@ const KIND_ICON: Record<ProposalKind, LucideIcon> = {
     duplicate: CopyCheck,
     move: MoveRight,
     clarify: CircleHelp,
+    taught: GraduationCap,
 };
 
 function ProposalsPart() {

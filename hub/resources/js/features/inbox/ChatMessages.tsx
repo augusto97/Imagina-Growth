@@ -1,6 +1,7 @@
 import { AlertCircle, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, PhoneIncoming, PhoneMissed, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -251,6 +252,15 @@ export function ChatMessages({
                                         <MediaUnderstood m={m} conversationId={c.id} />
                                         {m.direction === 'out' && m.sell ? <SellBadge sell={m.sell} /> : null}
                                         <p className="igr:mt-0.5 igr:flex igr:items-center igr:justify-end igr:gap-1 igr:text-[10px] igr:tabular-nums igr:opacity-60">
+                                            {/* «Corregir» (0.38.0): abre «Entrenar» con esta respuesta para decirle cómo debió responder. */}
+                                            {ai && m.ai_turn ? (
+                                                <Link
+                                                    to={`/w/${workspace.id}/bandeja/agente?seccion=entrenar&respuesta=${encodeURIComponent(m.ai_turn)}`}
+                                                    className="igr:mr-auto igr:font-medium igr:text-violet-700 igr:underline-offset-2 igr:hover:underline igr:dark:text-violet-200"
+                                                >
+                                                    {t('inbox.chat.correctAi')}
+                                                </Link>
+                                            ) : null}
                                             {m.edited ? <span>{t('inbox.chat.edited')}</span> : null}
                                             {time(m.at)}
                                             {m.direction === 'out' ? <DeliveryIcon m={m} /> : null}

@@ -231,8 +231,11 @@ export interface ReviewSettings {
 
 /* ---- El agente ordena lo que sabe (0.14.0, `GET agent/proposals`) ---- */
 
-/** `conflict`: dos cosas dicen algo distinto; `duplicate`: lo mismo dos veces; `move`: está en el lugar equivocado; `clarify`: algo confuso. */
-export const PROPOSAL_KINDS = ['conflict', 'duplicate', 'move', 'clarify'] as const;
+/**
+ * `conflict`: dos cosas dicen algo distinto; `duplicate`: lo mismo dos veces; `move`: está en el lugar equivocado;
+ * `clarify`: algo confuso; `taught` (0.38.0): lo que alguien del equipo le enseñó en «Entrenar» y espera aprobación.
+ */
+export const PROPOSAL_KINDS = ['conflict', 'duplicate', 'move', 'clarify', 'taught'] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 export type ProposalStatus = 'pending' | 'applied' | 'dismissed' | 'stale';
 
@@ -270,7 +273,8 @@ export interface AgentProposal {
     items: { ref: string; type: KnowledgeItemType; label: string; question: string | null; text: string | null; exists: boolean }[];
     status: ProposalStatus;
     chosen: number | null;
-    origin: 'ai' | 'rules';
+    /** `training`: lo mandó alguien desde «Entrenar» (0.38.0). */
+    origin: 'ai' | 'rules' | 'training';
     created_at: string | null;
     resolved_at: string | null;
 }
@@ -301,7 +305,7 @@ export interface KnowledgeConflict {
 
 /** Una lección del agente (0.12.0, `GET agent/lessons`). */
 export type LessonStatus = 'active' | 'pending' | 'dismissed';
-export type LessonSource = 'correction' | 'team_reply' | 'edited' | 'manual' | 'question';
+export type LessonSource = 'correction' | 'team_reply' | 'edited' | 'manual' | 'question' | 'review' | 'training';
 
 export interface AgentLesson {
     id: string;

@@ -799,3 +799,40 @@ personas queda para cuando existan los equipos.
   texto de la nota (el turno no va cifrado).
 - **Costo:** sin llamadas de más; son herramientas del mismo turno. Con todo apagado el system y las herramientas no
   cambian.
+
+### 6.20 Entrenar al agente en un chat (0.38.0)
+
+«Te pregunta» (§6.10) solo deja corregir lo que el agente detecta solo, y la ficha tiene muchos campos que un negocio
+que empieza no sabe cómo llenar. «Entrenar» es un chat donde **el agente pregunta y la persona responde**, y con cada
+respuesta el agente propone dónde guardar lo que aprendió. Sirve para la primera vez (ir llenando la ficha conversando),
+para corregir una respuesta mala («así no se responde a eso») y para que cualquier persona del equipo lo mejore por su
+cuenta. Está en el estudio del agente («Entrenar», modulos.md M11), también para quien solo atiende la bandeja.
+
+- **Cómo empieza:** «Hazme preguntas» (entrevista), «Corregir o enseñar» (libre), «Corregir» desde una respuesta de
+  la IA en la bandeja o en «Revisar» (con lo que escribió el cliente y lo que respondió el agente) o «Responder en el
+  chat» desde una pregunta de «Te pregunta». Cada persona tiene una conversación abierta; empezar otra cierra la de
+  antes.
+- **Qué pregunta:** primero lo que espera respuesta en «Te pregunta», después las partes vacías de la ficha (sin envíos
+  ni cambios si no vende productos y sin horario si ya está en Tu negocio) y, cuando no falta nada, una pregunta abierta.
+  Nunca repite una pregunta en la misma conversación.
+- **Dónde lo guarda:** la función `agent_trainer` (grupo principal, salida estructurada) recibe todo lo que sabe
+  (§6.11, `KnowledgeInventory`) y propone hasta 6 cambios: agregar, cambiar o borrar una parte de la ficha, una pregunta
+  frecuente, una regla o una sección de las instrucciones. Así ordena: si lo nuevo choca con algo de antes, lo cambia o
+  lo borra en lugar de repetirlo. Nunca toca los documentos, las páginas ni los procedimientos.
+- **La IA no inventa números (§1):** un texto nuevo solo lleva cifras que la persona dijo en esa conversación o que ya
+  estaban en lo que se cambia; un cambio que no cumple se descarta.
+- **Nada cambia solo:** cada cambio se ve con el antes y el después. La persona lo puede editar, quitar uno o descartar
+  todos. Quien administra la bandeja lo aplica (se publica y queda en el borrador del agente, como «Ordena lo que sabe»).
+  Quien solo atiende lo manda a «Por revisar» como «Enseñado en el chat» y el chat le dice después si se aplicó. Si lo
+  que toca cambió mientras tanto, el cambio queda como «Ya no aplica» y el agente pide contarlo otra vez.
+- **Corregir una respuesta:** al aplicar, la respuesta queda marcada como equivocada en «Revisar» y la regla nueva se
+  guarda como lección con su ejemplo (fuente «Se la enseñaste en Entrenar»). Lo que escribió el cliente va sin correos,
+  teléfonos ni el nombre del contacto.
+- **Responder una pregunta:** al aplicar, la pregunta de «Te pregunta» queda respondida con lo que se guardó.
+- **Sin IA** (apagada, sin cupo, una falla o más de 200 mensajes al día por espacio de trabajo): ordena con reglas. La
+  respuesta a una parte de la ficha va a esa parte, la respuesta a «Te pregunta» va como pregunta frecuente y una
+  corrección corta, como regla. La pantalla lo dice («Ordenado sin IA»).
+- **Privacidad y retención:** los textos, los cambios y el contexto van cifrados; borrar a una persona quita el contexto
+  de sus chats y las conversaciones sin actividad se borran a los 180 días (lo aplicado queda en lo que sabe).
+- **Costo:** una llamada por mensaje de la persona, con el system estable en la caché de prompts. Lo que sabe va
+  recortado (hasta 1.500 caracteres por parte) y la historia, hasta los últimos 12 mensajes.

@@ -654,6 +654,11 @@
                     "hint": "Lo que espera tu respuesta",
                     "description": "Todo lo que tu agente necesita de ti para mejorar, en un solo lugar: lo que propone ordenar en lo que sabe, lo que te pregunta, las reglas nuevas que aprendió, lo que tus clientes preguntaron y no supo responder y, en «Sus respuestas», lo que respondió en los chats para que lo corrijas y le enseñes. Lo más importante va primero."
                 },
+                "entrenar": {
+                    "title": "Entrenar",
+                    "hint": "Enséñale o corrígelo conversando",
+                    "description": "Un chat para enseñarle a tu agente: te pregunta lo que le falta, le cuentas con tus palabras cómo es tu negocio o qué hizo mal, y pone cada cosa donde va (la ficha, las preguntas frecuentes o las reglas). Antes de cambiar algo te muestra cómo está hoy y cómo quedaría."
+                },
                 "conocimiento": {
                     "title": "Lo que sabe",
                     "hint": "Ficha, biblioteca, reglas e instrucciones",
@@ -1043,7 +1048,9 @@
                     "team_reply": "Respondió tu equipo",
                     "edited": "Tu equipo cambió la sugerencia",
                     "manual": "La escribió tu equipo",
-                    "question": "Respondiste una pregunta del agente"
+                    "question": "Respondiste una pregunta del agente",
+                    "review": "Aplicaste lo que propuso ordenar",
+                    "training": "Se la enseñaste en «Entrenar»"
                 },
                 "times_one": "aprendida {{count}} vez",
                 "times_other": "aprendida {{count}} veces",
@@ -1220,7 +1227,8 @@
                 "conflict": "Se contradice",
                 "duplicate": "Repetido",
                 "move": "En el lugar equivocado",
-                "clarify": "Poco claro"
+                "clarify": "Poco claro",
+                "taught": "Enseñado en el chat"
             },
             "important": "Importante",
             "found_one": "Lo que encontró ({{count}})",
@@ -2600,6 +2608,80 @@
                 "on": "Prendido",
                 "off": "Apagado"
             }
+        },
+        "train": {
+            "new": "Nueva conversación",
+            "back": "Volver a la conversación",
+            "conversation": "Conversación para entrenar al agente",
+            "thinking": "El agente está pensando…",
+            "placeholder": "Escribe tu respuesta o lo que quieres enseñarle…",
+            "send": "Enviar",
+            "enterHint": "Enter envía · Shift + Enter hace un salto de línea",
+            "agentSays": "El agente dice:",
+            "noAiTitle": "Sin IA, ordena con reglas simples",
+            "noAi": "Puedes seguir entrenándolo: guarda cada respuesta en el lugar más probable. Revisa bien dónde queda cada cambio antes de aplicarlo.",
+            "start": {
+                "interviewTitle": "Hazme preguntas",
+                "interviewBody": "Te pregunto lo que le falta a la ficha de tu negocio, una cosa a la vez. Respondes con tus palabras y yo lo ordeno.",
+                "interviewPending_one": "Empiezo por la pregunta que espera en «Te pregunta» y sigo con lo que le falta a tu ficha.",
+                "interviewPending_other": "Empiezo por las {{count}} preguntas que esperan en «Te pregunta» y sigo con lo que le falta a tu ficha.",
+                "interview": "Hazme preguntas",
+                "freeTitle": "Quiero corregir algo",
+                "freeBody": "Cuéntale qué hizo mal, cómo no debe responder a algo o un dato nuevo de tu negocio. Te dice dónde lo guarda.",
+                "free": "Corregir o enseñar",
+                "howApply": "Nada cambia hasta que tocas «Aplicar»: antes ves cómo está hoy y cómo quedaría.",
+                "howReview": "Lo que le enseñes llega a «Por revisar» y quien administra la bandeja lo aplica.",
+                "fromInbox": "También puedes tocar «Corregir» en una respuesta del agente, en la bandeja o en «Por revisar», para corregirla aquí."
+            },
+            "confirmNew": {
+                "title": "¿Empezar otra conversación?",
+                "body": "En esta conversación hay cambios sin aplicar. Si empiezas otra, se quedan sin aplicar.",
+                "confirm": "Empezar otra"
+            },
+            "context": {
+                "title": "La respuesta que estás corrigiendo",
+                "customer": "El cliente escribió:",
+                "reply": "El agente respondió:"
+            },
+            "changes": {
+                "title_one": "Propongo este cambio",
+                "title_other": "Propongo {{count}} cambios",
+                "done": "Cambios",
+                "rules": "Ordenado sin IA",
+                "rulesHint": "Lo ordené sin IA: revisa que cada cosa quede en el lugar correcto o edítala.",
+                "edit": "Editar",
+                "doneEditing": "Listo",
+                "skip": "Quitar",
+                "keep": "Dejar",
+                "question": "Pregunta",
+                "text": "Cómo quedaría"
+            },
+            "apply_one": "Aplicar el cambio",
+            "apply_other": "Aplicar {{count}} cambios",
+            "sendReview": "Enviar a revisión",
+            "reviewHint": "Quien administra la bandeja lo aplica desde «Por revisar».",
+            "dismiss": "Descartar",
+            "appliedToast": "Listo: ya lo sabe.",
+            "sentToast": "Enviado a «Por revisar».",
+            "status": {
+                "pending": "Por aplicar",
+                "applied": "Aplicado",
+                "sent": "Enviado a revisión",
+                "dismissed": "Descartado",
+                "stale": "Ya no aplica"
+            },
+            "statusHint": {
+                "pending": "Espera que lo apliques.",
+                "applied": "Aplicado: ya forma parte de lo que sabe.",
+                "sent": "Espera en «Por revisar» a que quien administra la bandeja lo aplique.",
+                "dismissed": "No se cambió nada.",
+                "stale": "Algo de lo que tocaba cambió mientras tanto. Cuéntamelo otra vez y lo vuelvo a ordenar."
+            },
+            "correctInChat": "Corregir en el chat",
+            "correctHint": "¿Respondió mal? Cuéntale cómo debió responder y ordena lo que tiene que aprender.",
+            "answerInChat": "Responder en el chat",
+            "knowledgeTitle": "¿No sabes qué poner en cada lugar?",
+            "knowledgeBody": "Te hago preguntas y guardo cada respuesta donde va: la ficha, las preguntas frecuentes o las reglas."
         }
     }
 }

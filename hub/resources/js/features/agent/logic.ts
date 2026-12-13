@@ -189,11 +189,14 @@ export function attentionSummary(t: TFunction, a: AgentAttention): string {
  * seguimiento), los agentes por función (0.23.0, solo quien administra el agente), cómo aprende y la prueba en vivo (con
  * los casos de prueba y el historial de versiones).
  */
-export const STUDIO_SECTIONS = ['resumen', 'revisar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar'] as const;
+export const STUDIO_SECTIONS = ['resumen', 'revisar', 'entrenar', 'conocimiento', 'atiende', 'agentes', 'aprendizaje', 'probar'] as const;
 export type StudioSection = (typeof STUDIO_SECTIONS)[number];
 
-/** Lo que ve quien no administra la bandeja: el resumen (con el desempeño de sus chats) y la revisión de las respuestas. */
-export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'revisar'];
+/**
+ * Lo que ve quien no administra la bandeja: el resumen (con el desempeño de sus chats), la revisión de las respuestas y
+ * «Entrenar» (0.38.0), donde sus correcciones van a «Por revisar».
+ */
+export const VIEWER_SECTIONS: readonly StudioSection[] = ['resumen', 'revisar', 'entrenar'];
 
 /* Las partes de cada sección (`?parte=`). La primera es la que abre. */
 

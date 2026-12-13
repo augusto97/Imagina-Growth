@@ -161,6 +161,8 @@ export interface ChatMessage {
     cards?: ChatCard[];
     /** El mensaje que cita (0.27.0); `id` null: no está en la bandeja (anterior o borrado). */
     quoted?: ChatQuoted | null;
+    /** El turno del agente que escribió esta respuesta (0.38.0): «Corregir» abre «Entrenar» con ella. */
+    ai_turn?: string | null;
     at: string | null;
     delivered_at: string | null;
     read_at: string | null;

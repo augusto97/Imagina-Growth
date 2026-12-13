@@ -1,6 +1,7 @@
 import {
     ArrowUpRight,
     BarChart3,
+    BotMessageSquare,
     BookOpen,
     Bot,
     Calculator,
@@ -62,6 +63,7 @@ import { type AgentPersonality, type AgentSettings, type AgentSkill } from './ty
 const SECTION_ICON: Record<StudioSection, LucideIcon> = {
     resumen: BarChart3,
     revisar: Inbox,
+    entrenar: BotMessageSquare,
     conocimiento: BookOpen,
     atiende: MessagesSquare,
     agentes: UsersRound,

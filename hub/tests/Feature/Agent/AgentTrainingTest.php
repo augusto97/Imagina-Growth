@@ -206,6 +206,10 @@ it('corregir una respuesta: sin datos del cliente, la marca como equivocada y la
     $turn = ($this->in)(fn () => AgentTurn::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $conversation->id,
         'inbound_message_id' => $in->id, 'reply_message_id' => $out->id, 'mode' => 'auto', 'is_test' => false, 'status' => 'replied']));
 
+    // En la bandeja, la respuesta lleva su turno para el enlace «Corregir»; el mensaje del cliente no.
+    $rows = collect($this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$conversation->publicId()}")->assertOk()->json('messages'))->keyBy('id');
+    expect($rows[$out->publicId()]['ai_turn'])->toBe($turn->publicId())->and($rows[$in->publicId()]['ai_turn'])->toBeNull();
+
     $res = $this->actingAs($this->owner)->postJson("{$this->api}/agent/training", ['kind' => 'turn', 'turn' => $turn->publicId()])->assertCreated();
     $context = $res->json('data.context');
     expect($context['customer'])->toContain('¿Hacen envíos a Cali?')->not->toContain('laura@correo.com')->not->toContain('Laura')
