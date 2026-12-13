@@ -172,6 +172,10 @@ Lo que se ajustó después de usar la 0.25.0 en el celular, en modo oscuro (capt
 - **La nota interna se veía pegada.** Las pestañas del editor eran píldoras con borde que se partían en dos líneas y el
   cuadro de la nota tenía un borde ámbar grueso. Ahora son una fila de pestañas que se desplaza de lado y la nota (ámbar)
   y la instrucción para la IA (violeta) solo tiñen el cuadro.
+- **La barra del editor se partía en el celular (0.37.1).** Con el micrófono, «Enviar» bajaba a una segunda línea. Ahora
+  la barra va siempre en una línea: las herramientas se deslizan de lado con el borde desvanecido, y el reloj, el
+  micrófono y «Enviar» quedan fijos a la derecha. Por debajo de `sm`, «Enviar», «Agregar nota», «Guardar instrucción» y
+  «La IA sigue» se ven solo con su ícono, y el lector de pantalla los nombra igual.
 - **El texto del chat casi no se podía ajustar.** Tres tamaños fijos y un interruptor de «compacto». Ahora hay
   **tamaño de letra** de 12 a 18 px (barra y botones «A»), **interlineado** (compacto, normal, amplio) y **espacio entre
   mensajes** (juntos, normal, separados), con la vista previa en vivo. Lo elegido antes se traduce solo.

@@ -53,6 +53,9 @@ interface Pending {
     preview: string | null;
 }
 
+/** El texto de un botón de la barra que en el celular se ve solo con su ícono (y lo sigue leyendo el lector de pantalla). */
+const COMPACT_LABEL = 'igr:sr-only igr:sm:not-sr-only';
+
 /**
  * Editor (0.9.0): «Responder» al cliente o «Nota interna» para el equipo (el cliente nunca la ve). Responder: texto
  * libre dentro de la ventana (en WhatsApp no oficial, siempre), archivos (imagen, PDF, video o audio: botón, pegar o
@@ -64,6 +67,9 @@ interface Pending {
  * 0.37.0: el micrófono junto a «Enviar» graba una nota de voz con la voz de quien atiende (sin IA, `VoiceRecorder`):
  * «Enviar» la manda enseguida y «Escuchar antes» la deja lista para revisarla. Un audio no lleva pie: lo escrito sale
  * después, como un texto aparte (`mediaSendPlan`).
+ *
+ * 0.37.1: en el celular la barra va en una sola línea: «Enviar» (y «Agregar nota» o «Guardar instrucción») y «La IA
+ * sigue» muestran solo su ícono (`COMPACT_LABEL`) y las herramientas se deslizan de lado.
  *
  * 0.16.0: en «Nota interna», «Para la IA» deja una instrucción que la IA sigue en este chat (hasta 500 caracteres, hasta
  * que la quiten o se cierre); con la IA atendiendo, «La IA sigue» responde sin pausarla («Responder yo»); la sugerencia
@@ -132,6 +138,7 @@ export function Composer({
     const voiceBrowser = useMemo(() => browserVoice(), []);
     const instruction = note && forAi && agentOn;
     const left = instruction ? instructionLeft(text) : INSTRUCTION_MAX;
+    const submitLabel = instruction ? t('inbox.instructions.save') : note ? t('inbox.notes.add') : t('inbox.composer.send');
     // «La IA sigue» solo tiene sentido si la IA está respondiendo sola en este chat.
     const offerKeepAi = agentOn && c.ai_mode === 'auto' && !note;
     // Fuera de la ventana de WhatsApp lo único que se puede enviar es una plantilla: se muestran sin abrir nada.
@@ -571,128 +578,142 @@ export function Composer({
                         }
                     }}
                 />
-                <div className={cn('igr:flex igr:flex-wrap igr:items-center igr:gap-0.5 igr:px-1.5 igr:pb-1.5', recording && 'igr:hidden')}>
-                    <EmojiPicker disabled={!canType} onPick={addEmoji} />
-                    {!note ? (
-                        <>
-                            <input
-                                ref={fileRef}
-                                type="file"
-                                className="igr:hidden"
-                                accept={acceptFor(mediaTypes)}
-                                onChange={(e) => {
-                                    attach(e.target.files?.[0]);
-                                    e.target.value = '';
-                                }}
-                            />
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                className="igr:px-2"
-                                disabled={!canAttach || actions.upload.isPending}
-                                onClick={() => fileRef.current?.click()}
-                                title={mediaTypes.length === 0 ? t('inbox.composer.noFiles') : t('inbox.composer.attachHelp')}
-                            >
-                                <Paperclip aria-hidden />
-                                <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.attach')}</span>
-                            </Button>
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button size="sm" variant="ghost" className="igr:px-2" disabled={!canType} title={t('inbox.composer.quickReplies')}>
-                                        <Zap aria-hidden />
-                                        <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.quickReplies')}</span>
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="start" className="igr:w-80 igr:max-w-[calc(100vw-2rem)]">
-                                    <DropdownMenuLabel>{t('inbox.composer.quickRepliesHint')}</DropdownMenuLabel>
-                                    {(replies.data?.data ?? []).length === 0 ? (
-                                        <p className="igr:px-2 igr:py-1.5 igr:text-xs igr:text-muted-foreground">{t('inbox.composer.noQuickReplies')}</p>
-                                    ) : (
-                                        (replies.data?.data ?? []).slice(0, 12).map((r) => (
-                                            <DropdownMenuItem key={r.id} onSelect={() => quick.pick(r)} className="igr:flex-col igr:items-start igr:gap-0.5">
-                                                <span className="igr:text-xs igr:font-medium">
-                                                    /{r.shortcut} · {r.title}
-                                                </span>
-                                                <span className="igr:line-clamp-2 igr:text-xs igr:text-muted-foreground">{r.body}</span>
-                                                <ReplyExtras reply={r} />
-                                            </DropdownMenuItem>
-                                        ))
-                                    )}
-                                    {canManage ? (
-                                        <>
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem asChild>
-                                                <Link to={`/w/${workspace.id}/bandeja?tab=ajustes`}>{t('inbox.composer.manageQuickReplies')}</Link>
-                                            </DropdownMenuItem>
-                                        </>
-                                    ) : null}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                            {c.channel === 'whatsapp' ? (
-                                <Button size="sm" variant="ghost" className="igr:px-2" onClick={() => pickTemplate(null)} title={t('inbox.composer.template')}>
-                                    <FileText aria-hidden />
-                                    <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.template')}</span>
+                {/* En el celular todo va en una sola línea (0.37.1): las herramientas se deslizan de lado (el borde se desvanece
+                    para que se note que hay más) y las acciones («La IA sigue», el reloj, el micrófono y «Enviar», solo con su
+                    ícono) quedan fijas a la derecha. */}
+                <div className={cn('igr:flex igr:items-center igr:gap-0.5 igr:px-1.5 igr:pb-1.5', recording && 'igr:hidden')}>
+                    <div className="igr:-my-1 igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-0.5 igr:overflow-x-auto igr:py-1 igr:pr-4 igr:scrollbar-none igr:[mask-image:linear-gradient(to_right,#000_calc(100%-1.25rem),transparent)] igr:sm:my-0 igr:sm:flex-wrap igr:sm:overflow-visible igr:sm:py-0 igr:sm:pr-0 igr:sm:[mask-image:none]">
+                        <EmojiPicker disabled={!canType} onPick={addEmoji} />
+                        {!note ? (
+                            <>
+                                <input
+                                    ref={fileRef}
+                                    type="file"
+                                    className="igr:hidden"
+                                    accept={acceptFor(mediaTypes)}
+                                    onChange={(e) => {
+                                        attach(e.target.files?.[0]);
+                                        e.target.value = '';
+                                    }}
+                                />
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="igr:px-2"
+                                    disabled={!canAttach || actions.upload.isPending}
+                                    onClick={() => fileRef.current?.click()}
+                                    title={mediaTypes.length === 0 ? t('inbox.composer.noFiles') : t('inbox.composer.attachHelp')}
+                                >
+                                    <Paperclip aria-hidden />
+                                    <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.attach')}</span>
                                 </Button>
-                            ) : null}
-                            {store ? (
-                                <>
-                                    <Button size="sm" variant="ghost" className="igr:px-2" disabled={!canType} onClick={() => setDialog('product')} title={t('inbox.composer.product')}>
-                                        <Package aria-hidden />
-                                        <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.product')}</span>
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button size="sm" variant="ghost" className="igr:px-2" disabled={!canType} title={t('inbox.composer.quickReplies')}>
+                                            <Zap aria-hidden />
+                                            <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.quickReplies')}</span>
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="start" className="igr:w-80 igr:max-w-[calc(100vw-2rem)]">
+                                        <DropdownMenuLabel>{t('inbox.composer.quickRepliesHint')}</DropdownMenuLabel>
+                                        {(replies.data?.data ?? []).length === 0 ? (
+                                            <p className="igr:px-2 igr:py-1.5 igr:text-xs igr:text-muted-foreground">{t('inbox.composer.noQuickReplies')}</p>
+                                        ) : (
+                                            (replies.data?.data ?? []).slice(0, 12).map((r) => (
+                                                <DropdownMenuItem key={r.id} onSelect={() => quick.pick(r)} className="igr:flex-col igr:items-start igr:gap-0.5">
+                                                    <span className="igr:text-xs igr:font-medium">
+                                                        /{r.shortcut} · {r.title}
+                                                    </span>
+                                                    <span className="igr:line-clamp-2 igr:text-xs igr:text-muted-foreground">{r.body}</span>
+                                                    <ReplyExtras reply={r} />
+                                                </DropdownMenuItem>
+                                            ))
+                                        )}
+                                        {canManage ? (
+                                            <>
+                                                <DropdownMenuSeparator />
+                                                <DropdownMenuItem asChild>
+                                                    <Link to={`/w/${workspace.id}/bandeja?tab=ajustes`}>{t('inbox.composer.manageQuickReplies')}</Link>
+                                                </DropdownMenuItem>
+                                            </>
+                                        ) : null}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                                {c.channel === 'whatsapp' ? (
+                                    <Button size="sm" variant="ghost" className="igr:px-2" onClick={() => pickTemplate(null)} title={t('inbox.composer.template')}>
+                                        <FileText aria-hidden />
+                                        <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.template')}</span>
                                     </Button>
-                                    <Button size="sm" variant="ghost" className="igr:px-2" disabled={!canType} onClick={() => setDialog('coupon')} title={t('inbox.composer.coupon')}>
-                                        <TicketPercent aria-hidden />
-                                        <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.coupon')}</span>
-                                    </Button>
-                                </>
-                            ) : null}
-                            <Button size="sm" variant="ghost" className="igr:px-2" disabled={!open} loading={actions.suggest.isPending} onClick={suggest} title={t('inbox.composer.suggest')}>
-                                <Sparkles aria-hidden className="igr:text-primary" />
-                                <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.suggest')}</span>
+                                ) : null}
+                                {store ? (
+                                    <>
+                                        <Button size="sm" variant="ghost" className="igr:px-2" disabled={!canType} onClick={() => setDialog('product')} title={t('inbox.composer.product')}>
+                                            <Package aria-hidden />
+                                            <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.product')}</span>
+                                        </Button>
+                                        <Button size="sm" variant="ghost" className="igr:px-2" disabled={!canType} onClick={() => setDialog('coupon')} title={t('inbox.composer.coupon')}>
+                                            <TicketPercent aria-hidden />
+                                            <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.coupon')}</span>
+                                        </Button>
+                                    </>
+                                ) : null}
+                                <Button size="sm" variant="ghost" className="igr:px-2" disabled={!open} loading={actions.suggest.isPending} onClick={suggest} title={t('inbox.composer.suggest')}>
+                                    <Sparkles aria-hidden className="igr:text-primary" />
+                                    <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.suggest')}</span>
+                                </Button>
+                                <ImproveMenu conversationId={c.id} text={text} onChange={setText} disabled={!canType} />
+                            </>
+                        ) : null}
+                    </div>
+                    <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-0.5">
+                        {instruction ? (
+                            <span id={`inbox-composer-left-${c.id}`} className={cn('igr:px-1 igr:text-[11px] igr:tabular-nums', left < 0 ? 'igr:font-medium igr:text-destructive' : 'igr:text-muted-foreground')} aria-live="polite">
+                                {t('inbox.instructions.left', { count: left })}
+                            </span>
+                        ) : null}
+                        {offerKeepAi ? (
+                            <button
+                                type="button"
+                                aria-pressed={keepAi}
+                                onClick={() => setKeepAi((v) => !v)}
+                                title={t('inbox.composer.keepAiHelp')}
+                                className={cn(
+                                    'igr:inline-flex igr:h-7 igr:items-center igr:gap-1 igr:rounded-full igr:border igr:px-2 igr:text-[11px] igr:font-medium igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                    keepAi ? 'igr:border-primary/40 igr:bg-brand-soft igr:text-primary' : 'igr:border-border igr:text-muted-foreground igr:hover:bg-muted',
+                                )}
+                            >
+                                <Bot className="igr:size-3.5" aria-hidden />
+                                <span className={COMPACT_LABEL}>{t('inbox.composer.keepAi')}</span>
+                            </button>
+                        ) : null}
+                        <span className="igr:hidden igr:text-[11px] igr:text-muted-foreground igr:min-[1800px]:inline">{enterSends ? t('inbox.composer.hint') : t('inbox.composer.hintCtrl')}</span>
+                        {!note && canType ? (
+                            <Button
+                                size="icon"
+                                variant="ghost"
+                                className="igr:size-8"
+                                disabled={!canScheduleDraft({ note, canType, text, hasFile: pending !== null })}
+                                onClick={() => setLaterOpen(true)}
+                                aria-label={t('inbox.later.schedule')}
+                                title={t('inbox.later.schedule')}
+                            >
+                                <Clock aria-hidden />
                             </Button>
-                            <ImproveMenu conversationId={c.id} text={text} onChange={setText} disabled={!canType} />
-                        </>
-                    ) : null}
-                    <span className="igr:flex-1" />
-                    {instruction ? (
-                        <span id={`inbox-composer-left-${c.id}`} className={cn('igr:px-1 igr:text-[11px] igr:tabular-nums', left < 0 ? 'igr:font-medium igr:text-destructive' : 'igr:text-muted-foreground')} aria-live="polite">
-                            {t('inbox.instructions.left', { count: left })}
-                        </span>
-                    ) : null}
-                    {offerKeepAi ? (
-                        <button
-                            type="button"
-                            aria-pressed={keepAi}
-                            onClick={() => setKeepAi((v) => !v)}
-                            title={t('inbox.composer.keepAiHelp')}
-                            className={cn(
-                                'igr:inline-flex igr:h-7 igr:items-center igr:gap-1 igr:rounded-full igr:border igr:px-2 igr:text-[11px] igr:font-medium igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
-                                keepAi ? 'igr:border-primary/40 igr:bg-brand-soft igr:text-primary' : 'igr:border-border igr:text-muted-foreground igr:hover:bg-muted',
-                            )}
-                        >
-                            <Bot className="igr:size-3.5" aria-hidden />
-                            {t('inbox.composer.keepAi')}
-                        </button>
-                    ) : null}
-                    <span className="igr:hidden igr:text-[11px] igr:text-muted-foreground igr:min-[1800px]:inline">{enterSends ? t('inbox.composer.hint') : t('inbox.composer.hintCtrl')}</span>
-                    {!note && canType ? (
+                        ) : null}
+                        {!note && canType ? <VoiceButton blocked={voiceBlock} starting={voice.state === 'starting'} onStart={() => void voice.start()} /> : null}
                         <Button
-                            size="icon"
-                            variant="ghost"
-                            className="igr:size-8"
-                            disabled={!canScheduleDraft({ note, canType, text, hasFile: pending !== null })}
-                            onClick={() => setLaterOpen(true)}
-                            aria-label={t('inbox.later.schedule')}
-                            title={t('inbox.later.schedule')}
+                            size="sm"
+                            variant={note ? 'outline' : 'default'}
+                            className="igr:w-8 igr:px-0 igr:sm:w-auto igr:sm:px-3"
+                            disabled={!canSend}
+                            loading={busy}
+                            onClick={submit}
+                            title={submitLabel}
                         >
-                            <Clock aria-hidden />
+                            {instruction ? <Sparkles aria-hidden /> : note ? <StickyNote aria-hidden /> : <Send aria-hidden />}
+                            <span className={COMPACT_LABEL}>{submitLabel}</span>
                         </Button>
-                    ) : null}
-                    {!note && canType ? <VoiceButton blocked={voiceBlock} starting={voice.state === 'starting'} onStart={() => void voice.start()} /> : null}
-                    <Button size="sm" variant={note ? 'outline' : 'default'} disabled={!canSend} loading={busy} onClick={submit}>
-                        {instruction ? <Sparkles aria-hidden /> : note ? <StickyNote aria-hidden /> : <Send aria-hidden />}
-                        {instruction ? t('inbox.instructions.save') : note ? t('inbox.notes.add') : t('inbox.composer.send')}
-                    </Button>
+                    </div>
                 </div>
             </div>
             <TemplateDialog

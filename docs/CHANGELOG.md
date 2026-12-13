@@ -1,5 +1,20 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-13 — Versión 0.37.1: editor compacto en el celular
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin (sigue en la
+**0.1.13**) y no pide ajustes nuevos en la plataforma.
+
+- **En el celular, la barra del editor va siempre en una sola línea.** Con el micrófono nuevo, «Enviar» bajaba a otra
+  línea y la caja crecía (de 118 a 152 px de alto, y a 186 px con «La IA sigue»). Ahora mide lo mismo que en el
+  escritorio.
+- **«Enviar» muestra solo el ícono en el celular.** Lo mismo «Agregar nota», «Guardar instrucción» y «La IA sigue».
+  Desde la tableta se ven con su texto. El lector de pantalla los sigue nombrando igual.
+- **El reloj, el micrófono y «Enviar» quedan fijos a la derecha.** Las demás herramientas (emojis, adjuntar,
+  respuestas rápidas, plantillas, producto, cupón y la IA) van en una fila que se desliza de lado, con el borde
+  desvanecido para que se note que hay más.
+- En el escritorio no cambia nada.
+
 ## 2026-12-13 — Versión 0.37.0: notas de voz desde la bandeja
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin (sigue en la
