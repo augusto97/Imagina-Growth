@@ -191,7 +191,8 @@ describe('la historia del chat', () => {
         answerGets();
         const user = userEvent.setup();
         Element.prototype.scrollIntoView = vi.fn();
-        const at = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+        // Hora fija al mediodía: con «ahora», pasada la medianoche los tres eventos caían en dos días y no se plegaban.
+        const at = (m: number) => new Date(Date.parse('2026-12-10T17:00:00Z') - m * 60_000).toISOString();
         const c = detail({
             events: [
                 { id: 1, kind: 'agent_routed', at: at(30), actor: { kind: 'ai', name: null }, data: { to: 'soporte', rule: 0, topic: 'order' } },
