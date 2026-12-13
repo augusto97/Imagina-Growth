@@ -161,7 +161,7 @@ final class AgentReviewController
     }
 
     /** Lo que respondió el agente: el mensaje que envió o la sugerencia. */
-    private static function replyText(AgentTurn $t): ?string
+    public static function replyText(AgentTurn $t): ?string
     {
         $message = $t->reply_message_id !== null ? Message::query()->find($t->reply_message_id) : null;
         $text = $message !== null ? trim((string) (((array) $message->payload)['text'] ?? '')) : trim((string) ($t->suggestion ?? ''));
@@ -170,7 +170,7 @@ final class AgentReviewController
     }
 
     /** El mensaje del cliente que atendió el turno (para proponerlo como pregunta al enseñar). */
-    private static function customerText(AgentTurn $t): ?string
+    public static function customerText(AgentTurn $t): ?string
     {
         $message = $t->inbound_message_id !== null ? Message::query()->find($t->inbound_message_id) : null;
         $text = $message !== null ? trim((string) (((array) $message->payload)['text'] ?? '')) : '';

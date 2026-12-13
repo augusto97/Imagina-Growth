@@ -59,6 +59,16 @@ final class AnswerAgentQuestion
             'handoff' => $this->lesson($workspace, self::handoffLesson($situation, $answer), $question, $userId),
             default => throw ValidationException::withMessages(['save_as' => __('Elige dónde guardar la respuesta.')]),
         };
+
+        return $this->markAnswered($workspace, $question, $answer, $saveAs, $resultId, $userId);
+    }
+
+    /**
+     * Deja la pregunta respondida con lo que ya se guardó (también desde «Entrenar», 0.38.0, que guarda por su cuenta) y
+     * cierra lo que el agente no supo responder.
+     */
+    public function markAnswered(Workspace $workspace, AgentQuestion $question, string $answer, string $saveAs, ?string $resultId, string $userId): AgentQuestion
+    {
         $question->forceFill([
             'status' => 'answered', 'answer' => $answer !== '' ? $answer : null, 'saved_as' => $saveAs, 'result_id' => $resultId,
             'answered_by' => $userId, 'answered_at' => Carbon::now(),

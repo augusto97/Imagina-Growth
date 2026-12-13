@@ -396,6 +396,14 @@
                     "label": "Esfuerzo: Orden de lo que sabe el agente",
                     "help": "Solo para esta función. Vacío: el de su grupo."
                 },
+                "feature_agent_trainer_model": {
+                    "label": "Modelo: Entrenar al agente",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_agent_trainer_effort": {
+                    "label": "Esfuerzo: Entrenar al agente",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
                 "feature_agent_setup_model": {
                     "label": "Modelo: Primera vez del agente",
                     "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
@@ -984,6 +992,10 @@
                 "agent_knowledge_review": {
                     "name": "Orden de lo que sabe el agente",
                     "help": "Una vez al día revisa todo lo que sabe el agente y te propone ordenar lo que choca, se repite o está en el lugar equivocado."
+                },
+                "agent_trainer": {
+                    "name": "Entrenar al agente",
+                    "help": "El chat donde tu equipo le enseña al agente y lo corrige: entiende cada respuesta y propone dónde guardarla."
                 },
                 "agent_setup": {
                     "name": "Primera vez del agente",

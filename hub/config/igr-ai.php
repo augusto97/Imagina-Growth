@@ -213,6 +213,7 @@ $config['learning'] = [
     'lesson_delay_seconds' => 90,
     'questions_every_hours' => 24, // cada cuánto revisa sus conversaciones para preguntarle al dueño (0.13.0)
     'organize_every_hours' => 24,  // como mucho cada cuánto ordena lo que sabe, y solo si algo cambió (0.14.0)
+    'trainer_daily_calls' => 200,  // mensajes de «Entrenar» que pasan por la IA al día por espacio de trabajo (0.38.0); después, con reglas
 ];
 
 /*
@@ -341,6 +342,15 @@ $config['features'] += [
 ];
 $config['agents'] = [
     'max' => (int) env('IGR_AGENTS_MAX', 10),
+];
+
+/*
+ * «Entrenar» (0.38.0, inteligencia.md §6.20): el chat donde una persona del equipo le enseña al agente y lo corrige. Con
+ * cada mensaje entiende lo que le dicen y propone dónde guardarlo (`agent_trainer`, del grupo principal: razona sobre todo
+ * lo que sabe para no repetir ni contradecir; salida estructurada).
+ */
+$config['features'] += [
+    'agent_trainer' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'low', 'max_tokens' => 3000],
 ];
 
 foreach (array_keys($config['features']) as $feature) {

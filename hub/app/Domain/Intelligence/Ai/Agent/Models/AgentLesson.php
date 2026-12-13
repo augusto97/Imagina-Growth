@@ -50,7 +50,7 @@ class AgentLesson extends Model
 
     public const STATUSES = ['active', 'pending', 'dismissed'];
 
-    public const SOURCES = ['correction', 'team_reply', 'edited', 'manual', 'question', 'review'];
+    public const SOURCES = ['correction', 'team_reply', 'edited', 'manual', 'question', 'review', 'training'];
 
     /** El largo de una lección: una o dos frases. */
     public const MAX_CHARS = 280;

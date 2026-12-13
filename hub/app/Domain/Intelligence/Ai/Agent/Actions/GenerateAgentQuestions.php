@@ -51,9 +51,9 @@ final class GenerateAgentQuestions
     private const LOOKBACK_DAYS = 14;
 
     /** Las partes de la ficha que el agente pide si están vacías, en orden (envíos y cambios, solo si vende productos). */
-    private const PROFILE_ASKS = ['about', 'offer', 'hours', 'payment_methods', 'contact', 'shipping', 'returns'];
+    public const PROFILE_ASKS = ['about', 'offer', 'hours', 'payment_methods', 'contact', 'shipping', 'returns'];
 
-    private const STORE_ONLY = ['shipping', 'returns'];
+    public const STORE_ONLY = ['shipping', 'returns'];
 
     public function __construct(private readonly AiGateway $ai, private readonly NumberValidator $numbers) {}
 
@@ -240,7 +240,7 @@ final class GenerateAgentQuestions
         return array_slice($drafts, 0, $room);
     }
 
-    private static function profileQuestion(string $key): string
+    public static function profileQuestion(string $key): string
     {
         return match ($key) {
             'about' => __('¿Cómo describirías tu negocio en pocas palabras: qué hacen y para quién?'),

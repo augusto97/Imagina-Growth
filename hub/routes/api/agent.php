@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentQuestionController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentReviewController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentSettingsController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTestController;
+use App\Domain\Intelligence\Ai\Agent\Http\AgentTrainingController;
 use App\Domain\Knowledge\Http\KnowledgeController;
 use Illuminate\Support\Facades\Route;
 
@@ -45,6 +46,14 @@ Route::post('agent/proposals/review', [AgentProposalController::class, 'review']
 Route::post('agent/proposals/{proposal}/apply', [AgentProposalController::class, 'apply'])->where('proposal', 'akp_[0-9A-Z]{26}')->middleware('throttle:60,1');
 Route::post('agent/proposals/{proposal}/dismiss', [AgentProposalController::class, 'dismiss'])->where('proposal', 'akp_[0-9A-Z]{26}');
 Route::post('agent/knowledge/check', [AgentProposalController::class, 'check'])->middleware('throttle:30,1');
+
+// «Entrenar» (0.38.0, inteligencia.md §6.20): el chat donde el agente aprende de una persona del equipo.
+$atm = 'atm_[0-9A-Z]{26}';
+Route::get('agent/training', [AgentTrainingController::class, 'show']);
+Route::post('agent/training', [AgentTrainingController::class, 'start'])->middleware('throttle:30,1');
+Route::post('agent/training/{training}/messages', [AgentTrainingController::class, 'message'])->where('training', 'ats_[0-9A-Z]{26}')->middleware('throttle:20,1');
+Route::post('agent/training/messages/{message}/apply', [AgentTrainingController::class, 'apply'])->where('message', $atm)->middleware('throttle:60,1');
+Route::post('agent/training/messages/{message}/dismiss', [AgentTrainingController::class, 'dismiss'])->where('message', $atm);
 
 // Procedimientos (0.17.0, inteligencia.md §6.14): se editan en el borrador; las propuestas de la IA esperan en «Por revisar».
 $apr = 'apr_[0-9A-Z]{26}';

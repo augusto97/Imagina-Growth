@@ -97,6 +97,8 @@ final class DeleteContactData
                 array_push($turnIds, ...$ws('ai_agent_turns')->whereIn('conversation_id', $chunk)->pluck('id')->map(fn ($v) => (string) $v)->all());
                 $counts['ai_agent_turns'] += $ws('ai_agent_turns')->whereIn('conversation_id', $chunk)->delete();
                 $ws('ai_agent_lessons')->whereIn('conversation_id', $chunk)->update(['example' => null, 'conversation_id' => null, 'turn_id' => null]);
+                // «Entrenar» (0.38.0): la respuesta que se corrigió (lo que escribió la persona, sin datos personales) se va.
+                $ws('ai_agent_trainings')->whereIn('conversation_id', $chunk)->update(['context' => null, 'conversation_id' => null]);
             }
             // Calidad medible (0.18.0): la nota de sus chats se borra, y los casos de prueba que salieron de sus chats también
             // (llevan sus palabras, aunque sin datos de contacto), con sus resultados.

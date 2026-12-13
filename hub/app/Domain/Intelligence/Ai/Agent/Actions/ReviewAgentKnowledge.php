@@ -4,16 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
-use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProposal;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
+use App\Domain\Intelligence\Ai\Agent\Support\KnowledgeChanges;
 use App\Domain\Intelligence\Ai\Agent\Support\KnowledgeInventory;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
-use App\Domain\Knowledge\Support\KnowledgeLimits;
 use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
@@ -349,7 +348,7 @@ final class ReviewAgentKnowledge
             }
             $changes = [];
             foreach (array_slice((array) ($o['changes'] ?? []), 0, self::MAX_CHANGES) as $c) {
-                $change = self::validChange((array) $c, $refs, $byRef);
+                $change = KnowledgeChanges::valid((array) $c, $refs, $byRef);
                 if ($change !== null && $ok(trim(($change['question'] ?? '').' '.($change['text'] ?? '')))) {
                     $changes[] = $change;
                 }
@@ -380,60 +379,6 @@ final class ReviewAgentKnowledge
         } catch (UniqueConstraintViolationException) {
             return null;
         }
-    }
-
-    /**
-     * Un cambio posible o null: editar o borrar algo de la propuesta que se puede cambiar, o crear una pregunta frecuente,
-     * una regla o una parte de la ficha, dentro de los topes.
-     *
-     * @param  array<string, mixed>  $c
-     * @param  list<string>  $refs
-     * @param  array<string, array{ref: string, type: string, label: string, question: string|null, text: string, version: string, editable: bool}>  $byRef
-     * @return array<string, string>|null
-     */
-    private static function validChange(array $c, array $refs, array $byRef): ?array
-    {
-        $op = (string) ($c['op'] ?? '');
-        $text = trim((string) ($c['text'] ?? ''));
-        $question = trim((string) ($c['question'] ?? ''));
-        if ($op === 'create') {
-            $target = (string) ($c['target'] ?? '');
-
-            return match (true) {
-                $target === 'faq' && $question !== '' && $text !== '' && mb_strlen($question) <= 500 && mb_strlen($text) <= 5000 => ['op' => 'create', 'target' => 'faq', 'question' => $question, 'text' => $text],
-                $target === 'rule' && $text !== '' && mb_strlen($text) <= AgentLesson::MAX_CHARS => ['op' => 'create', 'target' => 'rule', 'text' => $text],
-                $target === 'profile' && $text !== '' && in_array((string) ($c['key'] ?? ''), AgentSettings::PROFILE_KEYS, true)
-                    && KnowledgeText::wordCount($text) <= KnowledgeLimits::profileWords() => ['op' => 'create', 'target' => 'profile', 'key' => (string) $c['key'], 'text' => $text],
-                default => null,
-            };
-        }
-        $ref = (string) ($c['ref'] ?? '');
-        $item = $byRef[$ref] ?? null;
-        if ($item === null || ! in_array($ref, $refs, true) || ! $item['editable']) {
-            return null;
-        }
-        if ($op === 'delete') {
-            return ['op' => 'delete', 'ref' => $ref];
-        }
-        if ($op !== 'edit' || $text === '') {
-            return null;
-        }
-        $fits = match ($item['type']) {
-            'rule' => mb_strlen($text) <= AgentLesson::MAX_CHARS,
-            'faq' => mb_strlen($text) <= 5000 && mb_strlen($question) <= 500,
-            'profile' => KnowledgeText::wordCount($text) <= KnowledgeLimits::profileWords(),
-            'instructions' => mb_strlen($text) <= AgentSettings::SECTION_MAX,
-            'text' => mb_strlen($text) <= KnowledgeInventory::EDITABLE_TEXT_CHARS * 2,
-            default => false,
-        };
-        // Editar para dejar lo mismo no es un cambio.
-        $same = KnowledgeText::normalize($text) === KnowledgeText::normalize($item['text'])
-            && ($question === '' || KnowledgeText::normalize($question) === KnowledgeText::normalize((string) $item['question']));
-        if (! $fits || $same) {
-            return null;
-        }
-
-        return array_filter(['op' => 'edit', 'ref' => $ref, 'question' => $item['type'] === 'faq' && $question !== '' ? $question : null, 'text' => $text], fn ($v) => $v !== null);
     }
 
     /** @param list<array{label: string, note?: string, changes?: list<array<string, string>>}> $options */

@@ -126,21 +126,8 @@ final class AgentProposalController
         }
         $options = [];
         foreach ((array) $p->options as $o) {
-            $changes = [];
-            foreach ((array) ($o['changes'] ?? []) as $c) {
-                $ref = isset($c['ref']) ? (string) $c['ref'] : null;
-                $before = $ref !== null ? KnowledgeInventory::find($workspace, $ref) : null;
-                $changes[] = [
-                    'op' => (string) ($c['op'] ?? ''),
-                    'ref' => $ref,
-                    'type' => $before['type'] ?? self::targetType($c),
-                    'label' => $before !== null ? $before['label'] : self::targetLabel($c),
-                    'question' => isset($c['question']) && $c['question'] !== '' ? (string) $c['question'] : ($before['question'] ?? null),
-                    'before' => $before !== null ? $before['text'] : null,
-                    'after' => ($c['op'] ?? '') === 'delete' ? null : (string) ($c['text'] ?? ''),
-                ];
-            }
-            $options[] = ['label' => (string) ($o['label'] ?? ''), 'note' => isset($o['note']) && $o['note'] !== '' ? (string) $o['note'] : null, 'changes' => $changes];
+            $options[] = ['label' => (string) ($o['label'] ?? ''), 'note' => isset($o['note']) && $o['note'] !== '' ? (string) $o['note'] : null,
+                'changes' => self::changeRows($workspace, (array) ($o['changes'] ?? []))];
         }
 
         return [
@@ -148,6 +135,32 @@ final class AgentProposalController
             'options' => $options, 'items' => $items, 'status' => $p->status, 'chosen' => $p->chosen, 'origin' => $p->origin,
             'created_at' => $p->created_at?->toIso8601String(), 'resolved_at' => $p->resolved_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Cada cambio como se muestra: qué parte, el antes (como está ahora) y el después. También para «Entrenar» (0.38.0).
+     *
+     * @param  array<int, array<string, mixed>>  $changes
+     * @return list<array{op: string, ref: string|null, type: string, label: string, question: string|null, before: string|null, after: string|null}>
+     */
+    public static function changeRows(Workspace $workspace, array $changes): array
+    {
+        $rows = [];
+        foreach ($changes as $c) {
+            $ref = isset($c['ref']) ? (string) $c['ref'] : null;
+            $before = $ref !== null ? KnowledgeInventory::find($workspace, $ref) : null;
+            $rows[] = [
+                'op' => (string) ($c['op'] ?? ''),
+                'ref' => $ref,
+                'type' => $before['type'] ?? self::targetType($c),
+                'label' => $before !== null ? $before['label'] : self::targetLabel($c),
+                'question' => isset($c['question']) && $c['question'] !== '' ? (string) $c['question'] : ($before['question'] ?? null),
+                'before' => $before !== null ? $before['text'] : null,
+                'after' => ($c['op'] ?? '') === 'delete' ? null : (string) ($c['text'] ?? ''),
+            ];
+        }
+
+        return $rows;
     }
 
     /** @return array{ref: string, type: string, label: string, question: string|null, text: string|null, exists: bool} */
