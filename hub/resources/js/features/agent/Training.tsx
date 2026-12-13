@@ -1,5 +1,5 @@
 import { ArrowLeft, BotMessageSquare, Check, ListChecks, type LucideIcon, MessageCircleQuestion, Pencil, PenLine, Plus, Send, Undo2, X } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -186,10 +186,10 @@ function TrainingChat({ data, training }: { data: TrainingResponse; training: Tr
     const count = training.messages.length;
 
     useEffect(() => {
-        end.current?.scrollIntoView?.({ block: 'nearest' });
+        end.current?.scrollIntoView({ block: 'nearest' });
     }, [count, sending]);
 
-    const submit = (e?: FormEvent) => {
+    const submit = (e?: SyntheticEvent) => {
         e?.preventDefault();
         if (!canSend(text, data.text_max, send.isPending)) return;
         const body = text.trim();

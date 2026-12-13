@@ -116,6 +116,9 @@ function mockGet(res: TrainingResponse) {
     return vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.endsWith('/agent/training') ? res : {}));
 }
 
+// jsdom no desplaza: el chat baja a la última respuesta con scrollIntoView.
+Element.prototype.scrollIntoView = vi.fn();
+
 beforeEach(async () => {
     await i18n.changeLanguage('es-CO');
     useToasts.setState({ toasts: [] });
@@ -179,12 +182,12 @@ describe('«Entrenar»: la lógica', () => {
 describe('«Entrenar»: la pantalla', () => {
     it('sin conversación ofrece «Hazme preguntas» (con las de «Te pregunta») y «Quiero corregir algo»; empezar abre el chat', async () => {
         mockGet(response({ pending_questions: 3 }));
-        const post = vi.spyOn(api, 'post').mockResolvedValue({ data: training({ kind: 'interview', messages: [{ ...training().messages[0]!, text: '¿Cuál es tu horario de atención?' }] }) });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ data: training({ kind: 'interview', messages: [{ ...(training().messages[0] as TrainingMessage), text: '¿Cuál es tu horario de atención?' }] }) });
         render(wrap(<TrainingSection />));
 
         expect(await screen.findByText(/Empiezo por las 3 preguntas que esperan en «Te pregunta»/)).toBeTruthy();
         expect(screen.getByText('Quiero corregir algo')).toBeTruthy();
-        await userEvent.click(screen.getAllByRole('button', { name: 'Hazme preguntas' })[0]!);
+        await userEvent.click(screen.getAllByRole('button', { name: 'Hazme preguntas' })[0] as HTMLElement);
 
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/training', { kind: 'interview' });
         expect(await screen.findByText('¿Cuál es tu horario de atención?')).toBeTruthy();
@@ -209,12 +212,12 @@ describe('«Entrenar»: la pantalla', () => {
         expect(screen.getByText('Solo Bogotá.')).toBeTruthy();
         expect(screen.getByText('Bogotá y Cali.')).toBeTruthy();
 
-        await userEvent.click(screen.getAllByRole('button', { name: 'Editar' })[0]!);
+        await userEvent.click(screen.getAllByRole('button', { name: 'Editar' })[0] as HTMLElement);
         const text = screen.getByRole('textbox', { name: 'Cómo quedaría' });
         await userEvent.clear(text);
         await userEvent.type(text, 'Sí, a Cali en 3 días.');
         await userEvent.click(screen.getByRole('button', { name: 'Listo' }));
-        await userEvent.click(screen.getAllByRole('button', { name: 'Quitar' })[1]!);
+        await userEvent.click(screen.getAllByRole('button', { name: 'Quitar' })[1] as HTMLElement);
         await userEvent.click(screen.getByRole('button', { name: 'Aplicar el cambio' }));
 
         expect(post).toHaveBeenLastCalledWith('/api/w/ws_1/agent/training/messages/atm_2/apply', { edits: { 0: { text: 'Sí, a Cali en 3 días.' }, 1: { skip: true } } });
@@ -240,7 +243,7 @@ describe('«Entrenar»: la pantalla', () => {
             data: training({
                 kind: 'turn',
                 context: { kind: 'turn', turn: TURN, question: null, customer: '¿Hacen envíos a Cali?', reply: 'No hacemos envíos a Cali.' },
-                messages: [{ ...training().messages[0]!, text: 'Revisemos esta respuesta mía. ¿Qué hice mal?' }],
+                messages: [{ ...(training().messages[0] as TrainingMessage), text: 'Revisemos esta respuesta mía. ¿Qué hice mal?' }],
             }),
         });
         render(wrap(<TrainingSection />, `/w/ws_1/bandeja/agente?seccion=entrenar&respuesta=${TURN}`));
@@ -324,6 +327,6 @@ describe('«Corregir» en la bandeja', () => {
 
         const links = await screen.findAllByRole('link', { name: 'Corregir' });
         expect(links).toHaveLength(1);
-        expect(links[0]!.getAttribute('href')).toBe(`/w/ws_1/bandeja/agente?seccion=entrenar&respuesta=${TURN}`);
+        expect((links[0] as HTMLElement).getAttribute('href')).toBe(`/w/ws_1/bandeja/agente?seccion=entrenar&respuesta=${TURN}`);
     });
 });
