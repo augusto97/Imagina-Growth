@@ -1,5 +1,5 @@
-import { Bot, Clock, FileText, Lock, MessageSquareText, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X, Zap } from 'lucide-react';
-import { type ClipboardEvent, type DragEvent, useEffect, useRef, useState } from 'react';
+import { Bot, Clock, FileText, Lock, MessageSquareText, Mic, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X, Zap } from 'lucide-react';
+import { type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useMe } from '@/api/queries';
@@ -42,6 +42,8 @@ import { CouponDialog, ProductDialog, TemplateDialog } from './SellDialogs';
 import { sendsPhotos } from './sellPhotos';
 import type { AiSuggestion, ConversationDetail, InboxUpload, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
+import { browserVoice, mediaSendPlan, voiceBlocked } from './voiceNote';
+import { useVoiceRecorder, VoiceButton, type VoiceThen, VoiceRecordingBar } from './VoiceRecorder';
 
 type Dialog = 'template' | 'product' | 'coupon' | null;
 
@@ -58,6 +60,10 @@ interface Pending {
  * es lo único que se puede enviar, y se ofrecen a la vista), sugerencia de la IA y, si vende en línea, producto, carrito
  * o enlace de pago y cupón. En Messenger, pasadas 24 h, solo una persona escribe (HUMAN_AGENT). Enter envía o hace una
  * línea nueva según «Avisos y apariencia».
+ *
+ * 0.37.0: el micrófono junto a «Enviar» graba una nota de voz con la voz de quien atiende (sin IA, `VoiceRecorder`):
+ * «Enviar» la manda enseguida y «Escuchar antes» la deja lista para revisarla. Un audio no lleva pie: lo escrito sale
+ * después, como un texto aparte (`mediaSendPlan`).
  *
  * 0.16.0: en «Nota interna», «Para la IA» deja una instrucción que la IA sigue en este chat (hasta 500 caracteres, hasta
  * que la quiten o se cierre); con la IA atendiendo, «La IA sigue» responde sin pausarla («Responder yo»); la sugerencia
@@ -122,6 +128,8 @@ export function Composer({
     const store = sellsOnline(workspace);
     const mediaTypes = c.account?.media_types ?? [];
     const canAttach = !note && open && mediaTypes.length > 0;
+    // Lo que deja grabar el navegador (HTTPS, micrófono y MediaRecorder), una vez.
+    const voiceBrowser = useMemo(() => browserVoice(), []);
     const instruction = note && forAi && agentOn;
     const left = instruction ? instructionLeft(text) : INSTRUCTION_MAX;
     // «La IA sigue» solo tiene sentido si la IA está respondiendo sola en este chat.
@@ -149,7 +157,8 @@ export function Composer({
     );
 
     const clearPending = () => {
-        if (pending?.preview) URL.revokeObjectURL(pending.preview);
+        if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+        previewRef.current = null;
         setPending(null);
     };
     // Respuestas rápidas con datos de la persona, archivo y ubicación (0.32.0, C6).
@@ -165,7 +174,7 @@ export function Composer({
         },
         focus: () => window.requestAnimationFrame(() => textRef.current?.focus()),
     });
-    const attach = (file: File | null | undefined) => {
+    const attach = (file: File | null | undefined, options: { voice?: boolean; then?: VoiceThen } = {}) => {
         if (!file) return;
         if (!canAttach) {
             toast.error(t('inbox.composer.noFiles'));
@@ -180,17 +189,49 @@ export function Composer({
             toast.error(t('inbox.composer.fileTooBig'));
             return;
         }
-        const preview = kind === 'image' ? URL.createObjectURL(file) : null;
-        actions.upload.mutate(file, {
-            onSuccess: (upload) => {
-                clearPending();
-                setPending({ upload, preview });
-                textRef.current?.focus();
+        // Una foto se ve y un audio (también la nota de voz) se escucha antes de enviarlo.
+        const preview = kind === 'image' || kind === 'audio' ? URL.createObjectURL(file) : null;
+        actions.upload.mutate(
+            { file, voice: options.voice === true },
+            {
+                onSuccess: (upload) => {
+                    clearPending();
+                    const next = { upload, preview };
+                    previewRef.current = preview;
+                    setPending(next);
+                    if (options.then === 'send') sendPending(next);
+                    else textRef.current?.focus();
+                },
+                onError: (e) => {
+                    if (preview) URL.revokeObjectURL(preview);
+                    toast.error(errorMessage(e, t));
+                },
             },
-            onError: (e) => {
-                if (preview) URL.revokeObjectURL(preview);
-                toast.error(errorMessage(e, t));
-            },
+        );
+    };
+    // Una nota de voz grabada en el editor (0.37.0): se sube como cualquier audio, marcada como nota de voz.
+    const voice = useVoiceRecorder({
+        onDone: ({ file, voice: isVoice, then }) => attach(file, { voice: isVoice, then }),
+        onError: (key) => (key === 'limit' ? toast.info(t('inbox.voice.errors.limit')) : toast.error(t(`inbox.voice.errors.${key}`))),
+    });
+    const recording = voice.state === 'recording' || voice.state === 'preparing';
+
+    // El archivo listo (o la nota de voz): un audio no lleva pie, así que lo escrito sale después como un texto aparte; la
+    // ubicación de una respuesta rápida, al final.
+    const sendPending = (file: Pending) => {
+        const plan = mediaSendPlan(file.upload.kind, latestText.current);
+        const place = quick.place;
+        const sendPlace = () => {
+            if (!place) return;
+            quick.clearPlace();
+            send({ type: 'location', location: place }, undefined, () => quick.restorePlace(place));
+        };
+        send({ type: 'media', upload_id: file.upload.id, text: plan.caption, ...quote.body() }, () => {
+            setText('');
+            clearPending();
+            quote.clear();
+            if (plan.after) send({ type: 'text', text: plan.after }, sendPlace);
+            else sendPlace();
         });
     };
 
@@ -230,12 +271,7 @@ export function Composer({
             send({ type: 'location', location: place }, undefined, () => quick.restorePlace(place));
         };
         if (pending) {
-            send({ type: 'media', upload_id: pending.upload.id, text: value === '' ? undefined : value, ...quote.body() }, () => {
-                setText('');
-                clearPending();
-                quote.clear();
-                sendPlace();
-            });
+            sendPending(pending);
             return;
         }
         if (value === '') {
@@ -387,7 +423,8 @@ export function Composer({
     }
 
     const canSend =
-        canType && !busy && !actions.upload.isPending && !quick.loading && left >= 0 && (text.trim() !== '' || (!note && (pending !== null || quick.place !== null)));
+        canType && !busy && !recording && !actions.upload.isPending && !quick.loading && left >= 0 && (text.trim() !== '' || (!note && (pending !== null || quick.place !== null)));
+    const voiceBlock = voiceBlocked({ note, open, mediaTypes, busy: busy || pending !== null || actions.upload.isPending, browser: voiceBrowser });
 
     return (
         <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-2 igr:pb-3 igr:md:px-4">
@@ -486,6 +523,9 @@ export function Composer({
                 {pending && !note ? <PendingFile pending={pending} onRemove={clearPending} /> : null}
                 {quick.place && !note ? <PendingPlace place={quick.place} onRemove={quick.clearPlace} /> : null}
                 {actions.upload.isPending ? <p className="igr:px-3 igr:pt-2 igr:text-xs igr:text-muted-foreground">{t('inbox.composer.uploading')}</p> : null}
+                {recording ? (
+                    <VoiceRecordingBar elapsed={voice.elapsed} levels={voice.levels} preparing={voice.state === 'preparing'} onCancel={voice.cancel} onReview={voice.review} onSend={voice.send} />
+                ) : null}
                 <label htmlFor={`inbox-composer-${c.id}`} className="igr:sr-only">
                     {instruction ? t('inbox.instructions.label') : note ? t('inbox.notes.add') : t('inbox.composer.label')}
                 </label>
@@ -494,9 +534,22 @@ export function Composer({
                     id={`inbox-composer-${c.id}`}
                     rows={1}
                     disabled={!canType}
-                    className="igr:block igr:max-h-48 igr:min-h-11 igr:w-full igr:resize-none igr:bg-transparent igr:px-3 igr:pt-2 igr:pb-1 igr:text-[13.5px] igr:outline-none igr:[field-sizing:content] igr:disabled:opacity-60"
+                    className={cn(
+                        'igr:block igr:max-h-48 igr:min-h-11 igr:w-full igr:resize-none igr:bg-transparent igr:px-3 igr:pt-2 igr:pb-1 igr:text-[13.5px] igr:outline-none igr:[field-sizing:content] igr:disabled:opacity-60',
+                        recording && 'igr:hidden',
+                    )}
                     aria-describedby={instruction ? `inbox-composer-left-${c.id}` : undefined}
-                    placeholder={instruction ? t('inbox.instructions.placeholder') : note ? t('inbox.notes.placeholder') : canType ? (pending ? t('inbox.composer.captionPlaceholder') : t('inbox.composer.placeholder')) : t('inbox.composer.placeholderNone')}
+                    placeholder={
+                        instruction
+                            ? t('inbox.instructions.placeholder')
+                            : note
+                              ? t('inbox.notes.placeholder')
+                              : canType
+                                ? pending
+                                    ? t(pending.upload.kind === 'audio' ? 'inbox.voice.afterPlaceholder' : 'inbox.composer.captionPlaceholder')
+                                    : t('inbox.composer.placeholder')
+                                : t('inbox.composer.placeholderNone')
+                    }
                     value={text}
                     onPaste={onPaste}
                     onChange={(e) => {
@@ -518,7 +571,7 @@ export function Composer({
                         }
                     }}
                 />
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-0.5 igr:px-1.5 igr:pb-1.5">
+                <div className={cn('igr:flex igr:flex-wrap igr:items-center igr:gap-0.5 igr:px-1.5 igr:pb-1.5', recording && 'igr:hidden')}>
                     <EmojiPicker disabled={!canType} onPick={addEmoji} />
                     {!note ? (
                         <>
@@ -635,6 +688,7 @@ export function Composer({
                             <Clock aria-hidden />
                         </Button>
                     ) : null}
+                    {!note && canType ? <VoiceButton blocked={voiceBlock} starting={voice.state === 'starting'} onStart={() => void voice.start()} /> : null}
                     <Button size="sm" variant={note ? 'outline' : 'default'} disabled={!canSend} loading={busy} onClick={submit}>
                         {instruction ? <Sparkles aria-hidden /> : note ? <StickyNote aria-hidden /> : <Send aria-hidden />}
                         {instruction ? t('inbox.instructions.save') : note ? t('inbox.notes.add') : t('inbox.composer.send')}
@@ -714,24 +768,29 @@ function ModeTab({ active, onClick, icon: Icon, label, tone }: { active: boolean
     );
 }
 
-/** El archivo listo para enviar: miniatura o ícono, nombre, peso y quitar. */
+/** El archivo listo para enviar: miniatura o ícono, nombre, peso y quitar; un audio (o la nota de voz) se escucha. */
 function PendingFile({ pending, onRemove }: { pending: Pending; onRemove: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { upload, preview } = pending;
+    const label = upload.voice ? t('inbox.voice.voiceNote') : t(`inbox.attachment.${upload.kind}`);
     return (
         <div className="igr:flex igr:items-center igr:gap-3 igr:border-b igr:px-3 igr:py-2">
-            {preview ? (
+            {preview && upload.kind === 'image' ? (
                 <img src={preview} alt="" className="igr:size-12 igr:rounded-lg igr:object-cover" />
             ) : (
-                <span className="igr:flex igr:size-12 igr:items-center igr:justify-center igr:rounded-lg igr:bg-muted igr:text-muted-foreground">
-                    <FileText className="igr:size-5" aria-hidden />
+                <span className="igr:flex igr:size-12 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-muted igr:text-muted-foreground">
+                    {upload.kind === 'audio' ? <Mic className="igr:size-5" aria-hidden /> : <FileText className="igr:size-5" aria-hidden />}
                 </span>
             )}
             <div className="igr:min-w-0 igr:flex-1">
-                <p className="igr:truncate igr:text-xs igr:font-medium">{upload.name}</p>
+                {upload.kind === 'audio' && preview ? (
+                    <audio controls preload="metadata" src={preview} className="igr:h-9 igr:w-full igr:max-w-80" aria-label={label} />
+                ) : (
+                    <p className="igr:truncate igr:text-xs igr:font-medium">{upload.name}</p>
+                )}
                 <p className="igr:text-[11px] igr:text-muted-foreground">
-                    {t(`inbox.attachment.${upload.kind}`)} · {formatBytes(upload.size, workspace.locale)}
+                    {label} · {formatBytes(upload.size, workspace.locale)}
                 </p>
             </div>
             <Button size="icon" variant="ghost" className="igr:size-7" onClick={onRemove} aria-label={t('inbox.composer.removeFile')}>

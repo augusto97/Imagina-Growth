@@ -98,7 +98,8 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             ], fn ($v) => $v !== null);
         } elseif ($message->media !== null) {
             // Un archivo desde la bandeja (0.9.0): Meta lo baja de la URL pública firmada; el texto va como pie (el
-            // audio no lleva pie) y el documento con su nombre.
+            // audio no lleva pie) y el documento con su nombre. Una nota de voz grabada en la bandeja (0.37.0) va con
+            // `voice: true` (Ogg con Opus): el cliente la ve como nota de voz y no como un archivo de audio.
             $type = $message->media['type'];
             $caption = trim((string) $message->text);
             $body['type'] = $type;
@@ -106,6 +107,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 'link' => $message->media['url'],
                 'caption' => $type !== 'audio' && $caption !== '' ? mb_substr($caption, 0, 1024) : null,
                 'filename' => $type === 'document' ? ($message->media['filename'] ?? null) : null,
+                'voice' => $type === 'audio' && ($message->media['voice'] ?? false) === true ? true : null,
             ], fn ($v) => $v !== null);
         } else {
             $body['type'] = 'text';

@@ -266,6 +266,8 @@ export interface InboxUpload {
     kind: 'image' | 'document' | 'video' | 'audio';
     mime: string;
     size: number;
+    /** Una nota de voz grabada en la bandeja (Ogg con Opus, 0.37.0): WhatsApp oficial la muestra como nota de voz. */
+    voice?: boolean;
 }
 
 /** Los números de la bandeja para la pestaña del navegador y los avisos (0.9.0). */

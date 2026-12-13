@@ -327,6 +327,36 @@
             "keepAi": "La IA sigue",
             "keepAiHelp": "Respondes tú y la IA sigue atendiendo este chat. Apágalo para pausarla mientras escribes."
         },
+        "voice": {
+            "record": "Grabar nota de voz",
+            "recordHelp": "Graba una nota de voz con tu micrófono",
+            "recording": "Grabando nota de voz",
+            "preparing": "Preparando la nota de voz",
+            "cancel": "Descartar",
+            "cancelHelp": "Descartar la grabación (Esc)",
+            "review": "Escuchar antes",
+            "reviewHelp": "Detener y escucharla antes de enviarla",
+            "send": "Enviar",
+            "max": "hasta {{clock}}",
+            "voiceNote": "Nota de voz",
+            "afterPlaceholder": "Escribe algo para enviar después del audio (opcional)…",
+            "blocked": {
+                "window": "Fuera de la ventana de 24 h solo se puede enviar una plantilla.",
+                "channel": "Este canal no recibe audios.",
+                "busy": "Envía o quita el archivo adjunto para grabar.",
+                "browser": "Tu navegador no deja grabar audio aquí. Usa Chrome, Edge, Firefox o Safari actualizados."
+            },
+            "errors": {
+                "denied": "Permite el micrófono en tu navegador para grabar (en el candado junto a la dirección).",
+                "missing": "No encontramos un micrófono en este equipo.",
+                "busy": "Otra aplicación está usando el micrófono.",
+                "failed": "No se pudo abrir el micrófono. Inténtalo de nuevo.",
+                "short": "La nota de voz quedó muy corta.",
+                "convert": "No pudimos preparar la nota de voz. Inténtalo de nuevo.",
+                "browser": "Tu navegador no deja grabar audio aquí.",
+                "limit": "Llegaste a 10 minutos: la nota de voz quedó lista para escucharla y enviarla."
+            }
+        },
         "template": {
             "title": "Enviar plantilla",
             "description": "Las plantillas aprobadas por Meta se pueden enviar aunque la ventana de 24 h esté cerrada.",

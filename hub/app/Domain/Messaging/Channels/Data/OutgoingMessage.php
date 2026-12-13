@@ -12,7 +12,8 @@ namespace App\Domain\Messaging\Channels\Data;
  * los drivers que no lo muestran mandan `text`, que ya trae las opciones.
  * `media` es un archivo suelto ({type: image|video|document|audio, url, filename?}) que va con
  * `text` como pie: el despachador solo lo pone si el proveedor lo manda (ChannelCapabilities). Los
- * archivos que manda el equipo desde la bandeja (0.9.0) llevan el nombre con el que los ve el cliente.
+ * archivos que manda el equipo desde la bandeja (0.9.0) llevan el nombre con el que los ve el cliente; una nota de voz
+ * grabada en la bandeja (0.37.0) es un audio Ogg con Opus con `voice: true`.
  * `replyTo` (0.27.0) es el ID del proveedor del mensaje que se cita («Responder a este mensaje»): Meta Cloud lo manda en
  * `context.message_id` e Imagina Whats en `reply_to_message_id`; los demás lo ignoran y el mensaje sale sin cita.
  */
@@ -22,7 +23,7 @@ final class OutgoingMessage
      * @param  array<string, string>  $headers
      * @param  list<array<string, mixed>>  $waComponents
      * @param  array<string, mixed>|null  $interactive
-     * @param  array{type: string, url: string, filename?: string}|null  $media
+     * @param  array{type: string, url: string, filename?: string, voice?: bool}|null  $media
      * @param  array{lat: float, lng: float, name?: string, address?: string}|null  $location  la ubicación del local (0.32.0, C6), solo si el proveedor la manda
      */
     public function __construct(

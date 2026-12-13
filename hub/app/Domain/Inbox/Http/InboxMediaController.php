@@ -23,7 +23,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * agente solo los de sus conversaciones):
  *
  * - `POST inbox/conversations/{id}/attachments`: sube una imagen, un PDF, un video o un audio para enviarlo (queda una
- *   hora a la espera; se envía con `type = media` y su `upload_id`).
+ *   hora a la espera; se envía con `type = media` y su `upload_id`). `voice=1`: una nota de voz grabada en la bandeja
+ *   (0.37.0, `InboxMedia::upload`).
  * - `GET inbox/attachments/{id}`: el archivo de un mensaje (lo que mandó el cliente o el equipo), para verlo en el chat.
  */
 final class InboxMediaController
@@ -35,7 +36,7 @@ final class InboxMediaController
         $c = $this->conversation($request, $conversation);
         $request->validate(['file' => ['required', 'file', 'max:'.(InboxMedia::MAX_BYTES / 1024)]]);
         try {
-            $upload = InboxMedia::upload($c->workspace_id, $c->id, $request->file('file'));
+            $upload = InboxMedia::upload($c->workspace_id, $c->id, $request->file('file'), $request->boolean('voice'));
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

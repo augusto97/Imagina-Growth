@@ -193,7 +193,9 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                 $file = $message->templateId === null && is_array($message->context['media'] ?? null) ? (array) $message->context['media'] : null;
                 if ($file !== null && is_string($file['type'] ?? null) && is_string($file['url'] ?? null) && $caps->sends($file['type'])
                     && self::sendableMedia(['type' => $file['type'], 'url' => $file['url']])) {
-                    $payload['media'] = ['type' => $file['type'], 'url' => $file['url']] + (is_string($file['filename'] ?? null) ? ['filename' => mb_substr($file['filename'], 0, 120)] : []);
+                    $payload['media'] = ['type' => $file['type'], 'url' => $file['url']] + (is_string($file['filename'] ?? null) ? ['filename' => mb_substr($file['filename'], 0, 120)] : [])
+                        // Una nota de voz grabada en la bandeja (0.37.0): WhatsApp oficial la muestra como nota de voz.
+                        + ($file['type'] === 'audio' && ($file['voice'] ?? false) === true ? ['voice' => true] : []);
                 }
                 // La ubicación del local (0.32.0, C6): sale como ubicación solo si el proveedor la manda; si no, sale el texto
                 // (con el enlace de mapas, `QuickReplyContent::locationText`).

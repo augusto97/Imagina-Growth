@@ -27,6 +27,7 @@ use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use RuntimeException;
@@ -174,6 +175,19 @@ final class ScheduledMessages
     }
 
     /**
+     * El texto que iba con un audio programado, justo después del audio (con su propia clave: un reintento no lo repite).
+     * Si no sale, el audio ya salió: queda en el log y no se marca como fallido.
+     */
+    private function sendAfter(Conversation $conversation, ScheduledInboxMessage $scheduled, string $text): void
+    {
+        try {
+            $this->send->handle($conversation, ['type' => 'text', 'text' => $text, 'client_id' => 'sched-'.$scheduled->id.'-text', 'keep_ai' => $scheduled->keep_ai], $scheduled->user_id);
+        } catch (InvalidArgumentException|RuntimeException $e) {
+            Log::warning('igr.inbox.scheduled_after_text_failed', ['scheduled' => $scheduled->id, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /**
      * Manda uno ya tomado (`claim`). Corre con el espacio de trabajo activo.
      *
      * @return array{status: string, message_id: string|null, until: string|null, reason: string|null}
@@ -200,6 +214,7 @@ final class ScheduledMessages
         } else {
             $input['text'] = (string) ($payload['text'] ?? '');
         }
+        $kind = null;
         if ($scheduled->type === 'media') {
             $upload = is_array($payload['upload'] ?? null) ? $payload['upload'] : null;
             // Un reintento después de un envío que sí salió no necesita el archivo: el despachador responde `duplicate`.
@@ -208,6 +223,14 @@ final class ScheduledMessages
                 return $this->fail($workspace, $conversation, $scheduled, 'file_gone', __('El archivo ya no está.'));
             }
             $input['upload_id'] = (string) ($upload['id'] ?? '');
+            $kind = $upload['kind'] ?? null;
+        }
+        // Un audio no lleva pie (0.37.0): lo escrito sale después, como un texto aparte, igual que desde el editor.
+        $after = null;
+        $text = (string) ($input['text'] ?? '');
+        if ($kind === 'audio' && trim($text) !== '') {
+            $after = $text;
+            $input['text'] = '';
         }
 
         try {
@@ -218,6 +241,9 @@ final class ScheduledMessages
 
         $out = ['status' => $result['status'], 'message_id' => $result['message_id'], 'until' => $result['until'], 'reason' => $result['reason']];
         if (in_array($result['status'], [DispatchResult::QUEUED, DispatchResult::DUPLICATE], true)) {
+            if ($after !== null) {
+                $this->sendAfter($conversation, $scheduled, $after);
+            }
             $scheduled->forceFill([
                 'status' => 'sent', 'sent_at' => now(), 'locked_until' => null, 'reason' => null,
                 'message_id' => $result['message_id'] !== null ? PrefixedId::decode(Message::ID_PREFIX, $result['message_id']) : null,

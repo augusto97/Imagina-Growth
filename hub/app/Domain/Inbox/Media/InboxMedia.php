@@ -139,26 +139,36 @@ final class InboxMedia
     /**
      * Sube un archivo para enviarlo desde un chat. Queda una hora a la espera del envío (`upload` → `pending`).
      *
-     * @return array{id: string, name: string, kind: string, mime: string, size: int}
+     * Una nota de voz grabada en la bandeja (0.37.0) llega con `$voice`: solo queda marcada (`voice`) si de verdad es
+     * un Ogg con Opus (`isOggOpus`), que es lo único que WhatsApp muestra como nota de voz; si no, sale como un audio.
+     *
+     * @return array{id: string, name: string, kind: string, mime: string, size: int, voice: bool}
      */
-    public static function upload(string $workspaceId, string $conversationId, UploadedFile $file): array
+    public static function upload(string $workspaceId, string $conversationId, UploadedFile $file, bool $voice = false): array
     {
         $mime = strtolower((string) $file->getMimeType());
         $kind = self::SENDABLE[$mime] ?? throw new \InvalidArgumentException(__('Ese tipo de archivo no se puede enviar. Usa una imagen (JPG, PNG o WebP), un PDF, un video MP4 o un audio.'));
         if ((int) $file->getSize() > self::MAX_BYTES) {
             throw new \InvalidArgumentException(__('El archivo pesa más de 16 MB.'));
         }
+        $voice = $voice && $mime === 'audio/ogg' && self::isOggOpus((string) @file_get_contents($file->getPathname(), false, null, 0, 64));
         $id = strtolower((string) Str::ulid());
         $name = self::safeName($file->getClientOriginalName(), $mime);
         $path = 'inbox/'.$workspaceId.'/out/'.now()->format('Y/m').'/'.$id.self::extension($mime);
         Storage::disk(self::DISK)->putFileAs(dirname($path), $file, basename($path));
-        $upload = ['id' => $id, 'name' => $name, 'kind' => $kind, 'mime' => $mime, 'size' => (int) $file->getSize()];
+        $upload = ['id' => $id, 'name' => $name, 'kind' => $kind, 'mime' => $mime, 'size' => (int) $file->getSize(), 'voice' => $voice];
         Cache::put(self::uploadKey($workspaceId, $conversationId, $id), $upload + ['path' => $path], now()->addHour());
 
         return $upload;
     }
 
-    /** @return array{id: string, name: string, kind: string, mime: string, size: int, path: string}|null */
+    /** ¿Empieza como un Ogg con Opus? (la primera página trae la cabecera `OpusHead`, RFC 7845). */
+    public static function isOggOpus(string $head): bool
+    {
+        return str_starts_with($head, 'OggS') && substr($head, 28, 8) === 'OpusHead';
+    }
+
+    /** @return array{id: string, name: string, kind: string, mime: string, size: int, voice: bool, path: string}|null */
     public static function pending(string $workspaceId, string $conversationId, string $id): ?array
     {
         $upload = Cache::get(self::uploadKey($workspaceId, $conversationId, $id));
@@ -168,7 +178,7 @@ final class InboxMedia
 
         return [
             'id' => (string) ($upload['id'] ?? $id), 'name' => (string) ($upload['name'] ?? 'archivo'), 'kind' => (string) ($upload['kind'] ?? 'document'),
-            'mime' => (string) ($upload['mime'] ?? ''), 'size' => (int) ($upload['size'] ?? 0), 'path' => $upload['path'],
+            'mime' => (string) ($upload['mime'] ?? ''), 'size' => (int) ($upload['size'] ?? 0), 'voice' => ($upload['voice'] ?? false) === true, 'path' => $upload['path'],
         ];
     }
 

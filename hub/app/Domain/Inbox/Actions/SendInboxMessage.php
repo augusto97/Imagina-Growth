@@ -129,7 +129,8 @@ final class SendInboxMessage
                 $context['interactive'] = WhatsAppInteractive::callPermission((string) $text);
             }
             if ($upload !== null) {
-                $context['media'] = ['type' => $upload['kind'], 'url' => InboxMedia::publicUrl($upload['path'], $upload['name']), 'filename' => $upload['name']];
+                $context['media'] = ['type' => $upload['kind'], 'url' => InboxMedia::publicUrl($upload['path'], $upload['name']), 'filename' => $upload['name']]
+                    + ($upload['voice'] ? ['voice' => true] : []);
             }
             $quote = $this->quoteOf($conversation, $input['reply_to'] ?? null);
             if ($quote !== null) {
@@ -314,7 +315,7 @@ final class SendInboxMessage
      * El archivo subido para este chat, si el canal manda ese tipo y la plataforma lo puede servir por HTTPS (el
      * proveedor lo baja de ahí).
      *
-     * @return array{id: string, name: string, kind: string, mime: string, size: int, path: string}
+     * @return array{id: string, name: string, kind: string, mime: string, size: int, voice: bool, path: string}
      */
     private function upload(Conversation $conversation, ?ChannelAccount $account, string $uploadId): array
     {

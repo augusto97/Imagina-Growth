@@ -1,5 +1,32 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-13 — Versión 0.37.0: notas de voz desde la bandeja
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin (sigue en la
+**0.1.13**) y no pide ajustes nuevos en la plataforma.
+
+- **Ahora se graban y se envían notas de voz desde el chat.** El micrófono está junto a «Enviar». Graba tu voz y sale
+  como nota de voz de WhatsApp (con la onda y el micrófono), no como un archivo de audio. Es tu voz tal cual: no hay IA
+  ni voz generada.
+- **Mientras grabas** ves el tiempo y el volumen, y tienes tres botones:
+  - «Descartar» (o Esc).
+  - «Escuchar antes»: la deja lista para oírla, quitarla o enviarla.
+  - «Enviar».
+- **Duración:** hasta 10 minutos. Lo que dura menos de un segundo no sale.
+- **Lo que escribas va después del audio, como un mensaje aparte.** WhatsApp no deja texto junto a un audio. Antes, ese
+  texto se perdía, también con un audio adjunto. Pasa lo mismo con «Enviar más tarde».
+- **Por dónde sale:**
+  - Número oficial de Meta: como nota de voz (Ogg con Opus en mono, lo que pide Meta).
+  - Imagina Whats: el mismo audio. Cómo se ve allá depende de Imagina Whats, porque su API no tiene el aviso de nota de
+    voz.
+  - Messenger: como audio.
+- **Navegadores:** Chrome, Edge, Firefox y Safari actualizados. Lo que graban Chrome, Edge y Safari se convierte en el
+  navegador al formato de WhatsApp, sin perder calidad. Un Safari antiguo que solo graba MP4 la manda como un audio
+  normal.
+- **El botón está apagado** fuera de la ventana de 24 h, en Instagram, en el chat de la web y sin HTTPS. En una nota
+  interna no aparece. El botón dice el motivo.
+- **Si el navegador no deja usar el micrófono,** te dice cómo darle permiso.
+
 ## 2026-12-12 — Versión 0.36.4: el nombre con el que guardaste a tus contactos
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin (sigue en la

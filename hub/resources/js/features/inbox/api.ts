@@ -347,11 +347,12 @@ export function useConversationActions(ws: string, id: string) {
             mutationFn: (noteId: string) => api.delete<{ ok: boolean }>(`${base}/ai-instructions/${noteId}`),
             onSuccess: chat,
         }),
-        /** Sube un archivo para enviarlo (imagen, PDF, video o audio; 0.9.0). */
+        /** Sube un archivo para enviarlo (imagen, PDF, video o audio; 0.9.0) o una nota de voz grabada (`voice`, 0.37.0). */
         upload: useMutation({
-            mutationFn: (file: File) => {
+            mutationFn: ({ file, voice = false }: { file: File; voice?: boolean }) => {
                 const form = new FormData();
                 form.append('file', file);
+                if (voice) form.append('voice', '1');
                 return api.post<InboxUpload>(`${base}/attachments`, form);
             },
         }),
