@@ -17,6 +17,14 @@ Se instala con el botón de actualizar. No trae migraciones, no cambia el contra
 - **«Volver a intentar» en la tarjeta del número.** Con el aviso sin registrar, la tarjeta lo dice y trae el botón, sin
   pegar la clave otra vez. «Comprobar conexión» también lo registra de nuevo (antes solo borraba el error aunque el
   aviso no estuviera). **Los clientes a los que les salió el error deben tocar «Volver a intentar» una vez.**
+- **La conexión dice que hace falta el webhook.** El diálogo de Imagina Whats explica que, para recibir, Imagina Growth
+  crea solo en la cuenta de Imagina Whats el webhook que avisa de cada mensaje (sin él, el número envía pero no
+  recibe), y que para eso la clave lleva los permisos de webhooks y el plan de Imagina Whats debe incluirlos.
+- **Conectarlo a mano.** Si no se puede crear solo, la tarjeta del número (y el diálogo al terminar) trae «Conectarlo a
+  mano»: la URL para copiar, los eventos que se marcan y dónde pegar el secreto que Imagina Whats muestra una sola vez.
+  Ese webhook no se toca al revisar la conexión y queda en el registro de actividad.
+- **Cuándo llegó el último aviso.** La tarjeta del número dice cuándo llegó el último aviso firmado de Imagina Whats (un
+  mensaje, un estado o la prueba), así se ve de una vez si está recibiendo.
 
 ## 2026-12-14 — Versión 0.43.0: Tableros con columnas propias
 

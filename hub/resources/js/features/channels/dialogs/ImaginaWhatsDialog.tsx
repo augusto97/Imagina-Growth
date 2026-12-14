@@ -10,7 +10,8 @@ import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
-import { type ChannelsResponse, type ImaginaWhatsCheck, type ImaginaWhatsCredential, useAuthorizeImaginaWhats, useCheckImaginaWhats, useConnectImaginaWhats } from '../api';
+import { type ChannelAccount, type ChannelsResponse, type ImaginaWhatsCheck, type ImaginaWhatsCredential, useAuthorizeImaginaWhats, useCheckImaginaWhats, useConnectImaginaWhats } from '../api';
+import { IwManualWebhook } from '../IwManualWebhook';
 import { CONTACTS_ABILITY, lacksContactsView } from '../iwContactNames';
 import { fieldError } from '../shared';
 
@@ -43,7 +44,8 @@ export const iwCredential = (apiKey: string, authorized: boolean): ImaginaWhatsC
  * Imagina Whats (WhatsApp Web por API, cumplimiento.md §5.2): el dueño conecta con la autorización de Imagina Whats
  * (0.34.0, A14: sin copiar claves, si la instalación tiene el `client_id`) o pega su clave de API, elige el número
  * vinculado allá y acepta el riesgo. Con `authorized` (la vuelta de la autorización) revisa la cuenta en cuanto abre.
- * El hub registra solo el webhook firmado de entrantes, estados y bajas.
+ * El hub registra solo el webhook firmado de entrantes, estados y bajas (el aviso «Para recibir mensajes» lo explica: sin él,
+ * el número envía pero no recibe); si no puede (plan o permisos de Imagina Whats), ofrece crearlo a mano (`IwManualWebhook`, 0.43.1).
  */
 export function ImaginaWhatsDialog({
     open,
@@ -69,6 +71,8 @@ export function ImaginaWhatsDialog({
     const [name, setName] = useState('');
     const [accept, setAccept] = useState(false);
     const [problem, setProblem] = useState<string | null | undefined>(undefined);
+    const [connected, setConnected] = useState<ChannelAccount | null>(null);
+    const [fixed, setFixed] = useState(false);
     const [viaAuth, setViaAuth] = useState(false);
     const autoChecked = useRef(false);
 
@@ -79,6 +83,8 @@ export function ImaginaWhatsDialog({
         setName('');
         setAccept(false);
         setProblem(undefined);
+        setConnected(null);
+        setFixed(false);
         setViaAuth(false);
         autoChecked.current = false;
         check.reset();
@@ -125,6 +131,7 @@ export function ImaginaWhatsDialog({
                 onSuccess: (r) => {
                     toast.success(t('channels.toast.connected'));
                     setProblem(r.webhook_problem);
+                    setConnected(r.data);
                 },
             },
         );
@@ -147,10 +154,17 @@ export function ImaginaWhatsDialog({
                 </DialogDescription>
 
                 {done ? (
-                    problem ? (
-                        <Callout tone="warning" title={t('channels.imaginaWhats.webhookProblemTitle')}>
-                            <p>{problem}</p>
-                            <p className="igr:mt-1">{t('channels.imaginaWhats.webhookProblemHelp')}</p>
+                    problem && !fixed ? (
+                        <div className="igr:space-y-3">
+                            <Callout tone="warning" title={t('channels.imaginaWhats.webhookProblemTitle')}>
+                                <p>{problem}</p>
+                                <p className="igr:mt-1">{t('channels.imaginaWhats.webhookProblemHelp')}</p>
+                            </Callout>
+                            {connected ? <IwManualWebhook account={connected} onSaved={() => setFixed(true)} /> : null}
+                        </div>
+                    ) : fixed ? (
+                        <Callout tone="success" title={t('channels.imaginaWhats.doneTitle')}>
+                            {t('channels.imaginaWhats.manual.waiting')}
                         </Callout>
                     ) : (
                         <Callout tone="success" title={t('channels.imaginaWhats.doneTitle')}>
@@ -202,6 +216,9 @@ export function ImaginaWhatsDialog({
                             </li>
                             <li>{t('channels.imaginaWhats.step3')}</li>
                         </ol>
+                        <Callout tone="info" title={t('channels.imaginaWhats.webhookStepTitle')}>
+                            {t('channels.imaginaWhats.webhookStep')}
+                        </Callout>
                         {info?.url ? (
                             <a href={`${info.url}/`} target="_blank" rel="noreferrer" className="igr:inline-flex igr:items-center igr:gap-1 igr:text-support igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
                                 {t('channels.imaginaWhats.open')}

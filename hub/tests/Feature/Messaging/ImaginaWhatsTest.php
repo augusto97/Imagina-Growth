@@ -282,6 +282,63 @@ it('«Comprobar conexión» y «Volver a intentar» registran otra vez el aviso 
 
 });
 
+it('si no se puede crear solo, el webhook se conecta a mano con el secreto de Imagina Whats y revisar no lo toca (0.43.1)', function () {
+    $account = iwAccountWithoutWebhook($this);
+    $url = "{$this->api}/channels/{$account->publicId()}/imagina-whats-webhook";
+    $row = collect($this->actingAs($this->owner)->getJson("{$this->api}/channels")->assertOk()->json('data'))->firstWhere('id', $account->publicId());
+    expect($row['webhook_url'])->toBe('https://go.test/webhooks/imagina-whats/'.$account->publicId())
+        ->and($row['webhook_events'])->toBe(config('igr-messaging.imagina_whats.events'))
+        ->and($row['webhook_manual'])->toBeFalse()
+        ->and($row['webhook_seen_at'])->toBeNull();
+
+    // Solo quien maneja los mensajes, con un secreto de verdad y en una cuenta de Imagina Whats.
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
+    $this->actingAs($viewer)->postJson($url, ['secret' => 'whsec_manual_123'])->assertForbidden();
+    $this->actingAs($this->owner)->postJson($url, ['secret' => 'corto'])->assertUnprocessable()->assertJsonValidationErrors('secret');
+    $this->actingAs($this->owner)->postJson($url, ['secret' => 'con espacios dentro'])->assertUnprocessable()->assertJsonValidationErrors('secret');
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$this->wa->publicId()}/imagina-whats-webhook", ['secret' => 'whsec_manual_123'])->assertNotFound();
+
+    $res = $this->actingAs($this->owner)->postJson($url, ['secret' => '  whsec_manual_123 '])->assertOk();
+    expect($res->json('data.webhook_ready'))->toBeTrue()->and($res->json('data.webhook_manual'))->toBeTrue()
+        ->and($res->json('data.last_error'))->toBeNull()
+        ->and(json_encode($res->json()))->not->toContain('whsec_manual_123')
+        ->and($account->refresh()->credential('webhook_secret'))->toBe('whsec_manual_123')
+        ->and(DB::table('audit_logs')->where('action', 'channel.imagina_whats_webhook_manual')->count())->toBe(1);
+
+    // Los avisos firmados con ese secreto entran, y la tarjeta dice cuándo llegó el último.
+    iwPost($this, $account, ['event' => 'webhook.test', 'payload' => ['webhook_id' => 77, 'message' => 'Prueba']], 'whsec_manual_123')->assertOk();
+    iwPost($this, $account, ['event' => 'webhook.test', 'payload' => []], 'otro-secreto')->assertUnauthorized();
+    $row = collect($this->actingAs($this->owner)->getJson("{$this->api}/channels")->assertOk()->json('data'))->firstWhere('id', $account->publicId());
+    expect($row['webhook_seen_at'])->toBe(now()->toIso8601String());
+
+    // Revisar comprueba el número, pero no rota ni borra un webhook que el dueño creó a mano.
+    $this->iw['webhooks'] = [['id' => 77, 'url' => 'https://go.test/webhooks/imagina-whats/'.$account->publicId(), 'is_active' => true]];
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk()->assertJsonPath('data.last_error', null);
+    expect(iwRequests('/webhooks', 'GET'))->toHaveCount(0)
+        ->and(iwRequests('/webhooks/77/rotate-secret', 'POST'))->toHaveCount(0)
+        ->and($account->refresh()->credential('webhook_secret'))->toBe('whsec_manual_123');
+
+    // Al desconectar no hay ID nuestro que borrar: el hub responde 410 y Imagina Whats lo apaga.
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/channels/{$account->publicId()}")->assertOk();
+    expect(collect(Http::recorded())->filter(fn ($pair) => $pair[0]->method() === 'DELETE')->count())->toBe(0);
+    iwPost($this, $account->refresh(), ['event' => 'webhook.test', 'payload' => []], 'whsec_manual_123')->assertStatus(410);
+});
+
+it('el último aviso se anota como mucho una vez por minuto y por cuenta (0.43.1)', function () {
+    $account = iwAccount($this);
+    iwPost($this, $account, ['event' => 'webhook.test', 'payload' => []])->assertOk();
+    $first = now()->toIso8601String();
+    $this->travel(20)->seconds();
+    iwPost($this, $account, ['event' => 'webhook.test', 'payload' => []])->assertOk();
+    $row = collect($this->actingAs($this->owner)->getJson("{$this->api}/channels")->assertOk()->json('data'))->firstWhere('id', $account->publicId());
+    expect($row['webhook_seen_at'])->toBe($first);
+
+    $this->travel(2)->minutes();
+    iwPost($this, $account, ['event' => 'webhook.test', 'payload' => []])->assertOk();
+    $row = collect($this->actingAs($this->owner)->getJson("{$this->api}/channels")->assertOk()->json('data'))->firstWhere('id', $account->publicId());
+    expect($row['webhook_seen_at'])->toBe(now()->toIso8601String());
+});
+
 it('el secreto del webhook se lee aunque Imagina Whats no lo envuelva igual (0.43.1)', function () {
     $account = iwAccountWithoutWebhook($this);
     $this->iw['create'] = Http::response(['data' => ['webhook' => ['id' => 44, 'url' => 'x', 'is_active' => true], 'secret' => 'sec-anidado']], 201);

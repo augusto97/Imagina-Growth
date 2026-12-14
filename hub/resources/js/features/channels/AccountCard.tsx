@@ -9,12 +9,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Progress } from '@/components/ui/progress';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type ChannelAccount, UNOFFICIAL_PROVIDERS, useDisconnectChannel, useSyncChannel, useUpdateChannel } from './api';
 import { CapabilityNotes } from './CapabilityNotes';
 import { CONTACTS_ABILITY, contactNamesNotice } from './iwContactNames';
-import { webhookRetry } from './iwWebhook';
+import { IwManualWebhook } from './IwManualWebhook';
+import { webhookRetry, webhookSeen } from './iwWebhook';
 import { QualityBadge, StatusBadge } from './shared';
 
 const ICONS = { email: Mail, whatsapp: MessageCircle, sms: Phone, messenger: MessagesSquare, instagram: Camera } as const;
@@ -44,6 +45,8 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const [profile, setProfile] = useState(false);
     const namesNotice = contactNamesNotice(account);
     const retry = canMarketing ? webhookRetry(account) : null;
+    const seen = webhookSeen(account);
+    const [manual, setManual] = useState(false);
     const [comments, setComments] = useState(false);
     const [calling, setCalling] = useState(false);
     const Icon = ICONS[account.channel];
@@ -191,7 +194,16 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                     >
                         {t('channels.imaginaWhats.webhookRetry')}
                     </Button>
+                    <Button size="sm" variant="ghost" aria-expanded={manual} onClick={() => setManual((v) => !v)}>
+                        {t('channels.imaginaWhats.manual.open')}
+                    </Button>
                 </div>
+            ) : null}
+            {retry && manual ? <IwManualWebhook account={account} onSaved={() => setManual(false)} /> : null}
+            {seen === 'seen' ? (
+                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.seen', { when: formatRelative(account.webhook_seen_at, workspace.locale) })}</p>
+            ) : seen === 'waiting' ? (
+                <p className="igr:rounded-md igr:bg-muted igr:p-2.5 igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.manual.waiting')}</p>
             ) : null}
             {namesNotice ? (
                 <p className="igr:rounded-md igr:bg-muted igr:p-2.5 igr:text-xs igr:text-muted-foreground">{t(`channels.imaginaWhats.namesCard.${namesNotice}`, { ability: CONTACTS_ABILITY })}</p>

@@ -7,6 +7,8 @@ namespace App\Domain\Messaging\Channels\ImaginaWhats;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ContactLinkToken;
 use App\Support\Phone\Phone;
+use App\Support\Tenancy\RedisKey;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
@@ -21,9 +23,20 @@ use Throwable;
  *   Guarda `webhook_id` y `webhook_secret` cifrados y manda un `webhook.test`. «Revisar» en la tarjeta del número lo
  *   vuelve a correr (0.43.1): «Comprobar conexión» y «Volver a intentar».
  * - `forget`: al desconectar, borra el webhook en Imagina Whats (si falla, el hub responde 410 y allá se apaga solo).
+ * - A mano (0.43.1): si el plan o la clave no dejan crearlo por la API, el dueño lo crea en Imagina Whats con la URL
+ *   y los eventos que le muestra la tarjeta y pega aquí el secreto (`useManualWebhook`). Ese webhook no se toca al
+ *   revisar (`isManual`): rotarle el secreto lo dejaría sin firmar lo que el dueño configuró.
+ * - `markSeen` / `lastSeen`: cuándo llegó el último aviso firmado (incluida la prueba), para que la tarjeta diga si de
+ *   verdad está recibiendo.
  */
 final class ImaginaWhatsSetup
 {
+    /** `webhook_id` de un webhook creado a mano en Imagina Whats (no tiene ID nuestro que borrar ni rotar). */
+    public const MANUAL_ID = 'manual';
+
+    /** Días que se recuerda el último aviso recibido. */
+    private const SEEN_DAYS = 30;
+
     /**
      * `optional_missing` (0.36.4): los permisos opcionales que no tiene (`igr-messaging.imagina_whats.optional_abilities`);
      * sin ellos se conecta igual.
@@ -201,6 +214,41 @@ final class ImaginaWhatsSetup
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    /** Guarda el secreto de un webhook que el dueño creó a mano en Imagina Whats. */
+    public function useManualWebhook(ChannelAccount $account, string $secret): void
+    {
+        $account->mergeConfig(['webhook_id' => self::MANUAL_ID, 'webhook_secret' => trim($secret)]);
+        $account->forceFill(['last_error' => null])->save();
+        Cache::forget(self::seenKey($account));
+        Cache::forget(self::seenKey($account).':lock');
+    }
+
+    public static function isManual(ChannelAccount $account): bool
+    {
+        return $account->credential('webhook_id') === self::MANUAL_ID;
+    }
+
+    /** Desde el receptor, con la firma ya verificada: como mucho una escritura por minuto. */
+    public static function markSeen(ChannelAccount $account): void
+    {
+        $key = self::seenKey($account);
+        if (Cache::add($key.':lock', 1, 60)) {
+            Cache::put($key, now()->toIso8601String(), now()->addDays(self::SEEN_DAYS));
+        }
+    }
+
+    public static function lastSeen(ChannelAccount $account): ?string
+    {
+        $value = Cache::get(self::seenKey($account));
+
+        return is_string($value) ? $value : null;
+    }
+
+    private static function seenKey(ChannelAccount $account): string
+    {
+        return RedisKey::for((string) $account->workspace_id, 'iw:webhook_seen:'.$account->id);
     }
 
     public static function webhookUrl(ChannelAccount $account): string

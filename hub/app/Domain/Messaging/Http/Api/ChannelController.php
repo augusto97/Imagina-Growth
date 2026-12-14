@@ -395,6 +395,25 @@ final class ChannelController
         return response()->json(['data' => ChannelAccountPresenter::present($account), 'templates' => $count]);
     }
 
+    /**
+     * POST /api/w/{ws}/channels/{id}/imagina-whats-webhook {secret} — el webhook que el dueño creó a mano en Imagina
+     * Whats (0.43.1), cuando el plan o la clave no dejan crearlo por la API: la tarjeta le muestra la URL y los eventos
+     * y aquí pega el secreto que Imagina Whats muestra una sola vez.
+     */
+    public function imaginaWhatsWebhook(Request $request, string $channel, ImaginaWhatsSetup $setup): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $account = $this->find($channel);
+        abort_unless($account->provider === ChannelAccount::IMAGINA_WHATS, 404);
+        $data = $request->validate([
+            'secret' => ['required', 'string', 'min:8', 'max:255', 'regex:/^\S+$/'],
+        ], [], ['secret' => __('secreto')]);
+        $setup->useManualWebhook($account, (string) $data['secret']);
+        $this->audit->handle('channel.imagina_whats_webhook_manual', $account, [], $account->workspace_id);
+
+        return response()->json(['data' => ChannelAccountPresenter::present($account)]);
+    }
+
     /** POST /api/w/{ws}/channels/{id}/test — mensaje de prueba (modo prueba: sin ventana ni frecuencia). */
     public function test(Request $request, string $channel, MessageDispatcher $dispatcher, SesEventSetup $setup): JsonResponse
     {
@@ -500,7 +519,8 @@ final class ChannelController
             $status === 'connected' => __('El número está deshabilitado en Imagina Whats.'),
             default => __('El número no está conectado en Imagina Whats (:status). Vincúlalo otra vez allá.', ['status' => $status]),
         };
-        $problem ??= $setup->registerWebhook($account);
+        // Un webhook creado a mano (0.43.1) no se toca: rotarle el secreto lo dejaría sin firmar.
+        $problem ??= ImaginaWhatsSetup::isManual($account) ? null : $setup->registerWebhook($account);
         $account->forceFill(['last_error' => $problem])->save();
 
         return $account;

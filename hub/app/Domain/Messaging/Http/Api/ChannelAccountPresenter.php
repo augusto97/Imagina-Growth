@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Http\Api;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsContactNames;
+use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ContactLinkToken;
 use App\Domain\Messaging\Support\SendCaps;
@@ -63,6 +64,11 @@ final class ChannelAccountPresenter
             'contact_names' => ImaginaWhatsContactNames::state($account),
             // 0.43.1: Imagina Whats, si el aviso de mensajes entrantes (webhook) quedó registrado; null en los demás.
             'webhook_ready' => $account->provider === ChannelAccount::IMAGINA_WHATS ? ($account->credential('webhook_id') !== null && $account->credential('webhook_secret') !== null) : null,
+            // 0.43.1: si el webhook se creó a mano en Imagina Whats, los eventos que se marcan para crearlo así y cuándo
+            // llegó el último aviso firmado.
+            'webhook_manual' => $account->provider === ChannelAccount::IMAGINA_WHATS ? ImaginaWhatsSetup::isManual($account) : null,
+            'webhook_events' => $account->provider === ChannelAccount::IMAGINA_WHATS ? array_values((array) config('igr-messaging.imagina_whats.events')) : null,
+            'webhook_seen_at' => $account->provider === ChannelAccount::IMAGINA_WHATS ? ImaginaWhatsSetup::lastSeen($account) : null,
             'created_at' => $account->created_at?->toIso8601String(),
         ];
     }

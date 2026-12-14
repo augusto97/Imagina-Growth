@@ -43,6 +43,12 @@ export interface ChannelAccount {
     contact_names?: 'ok' | 'permission' | 'plan' | 'unknown' | null;
     /** Imagina Whats (0.43.1): si el aviso de mensajes entrantes quedó registrado; null en los demás proveedores. */
     webhook_ready?: boolean | null;
+    /** Imagina Whats (0.43.1): el webhook se creó a mano en Imagina Whats (con la URL y el secreto pegado aquí). */
+    webhook_manual?: boolean | null;
+    /** Imagina Whats (0.43.1): los eventos que se marcan al crear el webhook a mano. */
+    webhook_events?: string[] | null;
+    /** Imagina Whats (0.43.1): cuándo llegó el último aviso firmado (un mensaje, un estado o la prueba). */
+    webhook_seen_at?: string | null;
     created_at: string | null;
 }
 
@@ -235,6 +241,12 @@ export const useUpdateChannel = (ws: string) =>
     );
 
 export const useDisconnectChannel = (ws: string) => useChannelMutation(ws, (id: string) => api.delete<{ ok: true }>(`${wsPath(ws)}/channels/${id}`));
+
+/** Imagina Whats (0.43.1): el secreto del webhook que el dueño creó a mano allá. */
+export const useImaginaWhatsWebhook = (ws: string) =>
+    useChannelMutation(ws, ({ id, secret }: { id: string; secret: string }) =>
+        api.post<{ data: ChannelAccount }>(`${wsPath(ws)}/channels/${id}/imagina-whats-webhook`, { secret }),
+    );
 
 export const useSyncChannel = (ws: string) =>
     useChannelMutation(ws, (id: string) => api.post<{ data: ChannelAccount; templates: number }>(`${wsPath(ws)}/channels/${id}/sync`));

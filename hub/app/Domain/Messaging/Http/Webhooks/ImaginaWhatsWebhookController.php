@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Http\Webhooks;
 
 use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSignature;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Sending\WebhookProcessor;
@@ -34,6 +35,8 @@ final class ImaginaWhatsWebhookController
         if ($secret === null || ! ImaginaWhatsSignature::valid($request->getContent(), (string) $request->header('X-Webhook-Signature'), $secret)) {
             return response('', 401);
         }
+        // 0.43.1: la tarjeta del número dice cuándo llegó el último aviso (también la prueba de Imagina Whats).
+        ImaginaWhatsSetup::markSeen($model);
         $key = self::deliveryKey($model->id, $request->input('id'), $request->getContent());
         if (Cache::has($key)) {
             return response('', 200);
