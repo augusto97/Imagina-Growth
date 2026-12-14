@@ -10,6 +10,7 @@ use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
+use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadTask;
@@ -82,6 +83,8 @@ function svcBooked(Appointment $a): array
 function svcLead($test, string $stage = 'new', array $attrs = []): Lead
 {
     return app(CurrentWorkspace::class)->run($test->ws, function () use ($test, $stage, $attrs) {
+        // Un negocio de servicios que lo dijo en la bienvenida: el embudo simple, no el de una tienda (0.41.0).
+        WorkspaceOnboarding::query()->firstOrCreate(['workspace_id' => $test->ws->id], ['business_type' => 'services']);
         $pipeline = Pipelines::default($test->ws->id);
 
         return Lead::query()->create($attrs + [

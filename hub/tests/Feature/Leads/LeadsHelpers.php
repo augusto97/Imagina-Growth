@@ -2,6 +2,7 @@
 
 use App\Analytics\Ch;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadSettings;
@@ -23,6 +24,9 @@ function leadsSetUp($test): void
     $test->owner = $test->userWith2fa(['name' => 'Dueña', 'email' => 'duena@negocio.co']);
     $test->ws = $test->workspaceFor($test->owner, 'Asesorías Ruiz');
     [$test->site] = $test->connectedSite($test->ws, 'asesorias.co');
+    // Un negocio de servicios que lo dijo en la bienvenida: el embudo simple, no el de una tienda (0.41.0), aunque el
+    // sitio de prueba tenga WooCommerce.
+    leadsRun($test, fn () => WorkspaceOnboarding::query()->create(['workspace_id' => $test->ws->id, 'business_type' => 'services']));
 }
 
 function leadsRun($test, Closure $fn): mixed

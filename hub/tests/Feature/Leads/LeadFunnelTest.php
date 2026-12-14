@@ -128,7 +128,8 @@ it('va en el informe semanal por correo con dónde se cae la venta y por qué', 
 });
 
 it('E18: un negocio de servicios recibe sus cifras (contactos, citas, ganados), nunca «Ventas $0, Pedidos 0»', function () {
-    WorkspaceOnboarding::query()->create(['workspace_id' => $this->ws->id, 'business_type' => 'services']);
+    // leadsSetUp ya lo declaró de servicios en la bienvenida.
+    expect(leadsRun($this, fn () => WorkspaceOnboarding::query()->value('business_type')))->toBe('services');
     Mail::fake();
     $this->ai->enabled = false;
     expect(app(SendWeeklyReport::class)->handle($this->ws)['status'])->toBe('sent');
