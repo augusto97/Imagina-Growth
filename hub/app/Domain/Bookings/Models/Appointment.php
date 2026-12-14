@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Models;
 
+use App\Domain\Bookings\Support\ManageToken;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 
 /**
  * Cita (M18). `reminders`: `{"24h": ISO, "2h": ISO, "confirmation": ISO}` (cuándo
  * se envió cada mensaje). `manage_token` firma el enlace para reprogramar o
- * cancelar sin iniciar sesión.
+ * cancelar sin iniciar sesión: se lee en claro, se guarda cifrado y se busca por
+ * `manage_token_hash` (`ManageToken`).
  *
  * @property string $id
  * @property string $workspace_id
@@ -43,11 +46,22 @@ class Appointment extends Model
     protected $fillable = ['workspace_id', 'contact_id', 'service_id', 'staff_id', 'lead_id', 'starts_at', 'ends_at', 'status', 'channel',
         'manage_token', 'external_calendar_event_id', 'reminders', 'notes'];
 
-    protected $hidden = ['manage_token', 'notes'];
+    protected $hidden = ['manage_token', 'manage_token_hash', 'notes'];
 
     protected function casts(): array
     {
         return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'reminders' => 'array', 'notes' => 'encrypted'];
+    }
+
+    /** @return Attribute<string|null, string|null> */
+    protected function manageToken(): Attribute
+    {
+        return Attribute::make(
+            get: fn (?string $value) => ManageToken::reveal($value),
+            set: fn (?string $value) => $value === null || $value === ''
+                ? ['manage_token' => null, 'manage_token_hash' => null]
+                : ['manage_token' => ManageToken::seal($value), 'manage_token_hash' => ManageToken::hash($value)],
+        );
     }
 
     public function isActive(): bool

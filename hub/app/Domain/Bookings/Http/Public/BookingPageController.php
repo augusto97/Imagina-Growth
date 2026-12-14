@@ -12,6 +12,7 @@ use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Bookings\Support\AppointmentNoticeLog;
 use App\Domain\Bookings\Support\BookingSettings;
+use App\Domain\Bookings\Support\ManageToken;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Bookings\Support\SlotTaken;
 use App\Domain\Capture\Support\WhatsAppNumber;
@@ -421,13 +422,13 @@ final class BookingPageController
     private function appointment(Request $request, string $key, string $token, int $perMinute): array|Response
     {
         $ctx = $this->public->resolve($key);
-        if ($ctx === null || ! preg_match('/^[A-Za-z0-9]{40}$/', $token)) {
+        if ($ctx === null || ! preg_match(ManageToken::PATTERN, $token)) {
             return $this->public->missing(null);
         }
         if ($this->public->limited($request, 'manage', $perMinute)) {
             return $this->public->missing($ctx[0], 429);
         }
-        $appointment = Appointment::withoutWorkspaceScope()->where('workspace_id', $ctx[0]->id)->where('manage_token', $token)->first();
+        $appointment = ManageToken::find($ctx[0]->id, $token);
 
         return $appointment === null ? $this->public->missing($ctx[0]) : [$ctx[0], $appointment];
     }
