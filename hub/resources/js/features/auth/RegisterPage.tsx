@@ -14,6 +14,7 @@ import { api, ensureCsrf } from '@/lib/api';
 import { applyServerErrors, safeNext } from '@/lib/forms';
 import { registrationOpen } from '@/lib/runtime';
 import { AuthLayout } from './AuthLayout';
+import { PASSWORD_MIN } from './password';
 
 export function RegisterPage() {
     const { t } = useTranslation();
@@ -27,7 +28,7 @@ export function RegisterPage() {
         .object({
             name: z.string().trim().min(2, t('validation.min', { count: 2 })).max(255),
             email: z.string().trim().pipe(z.email(t('validation.email'))),
-            password: z.string().min(8, t('validation.passwordMin', { count: 8 })),
+            password: z.string().min(PASSWORD_MIN, t('validation.passwordMin', { count: PASSWORD_MIN })),
             password_confirmation: z.string(),
         })
         .refine((v) => v.password === v.password_confirmation, { path: ['password_confirmation'], message: t('validation.passwordMatch') });

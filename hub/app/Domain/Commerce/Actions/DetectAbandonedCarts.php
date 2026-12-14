@@ -11,6 +11,7 @@ use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
+use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
@@ -51,7 +52,7 @@ final class DetectAbandonedCarts
                 $abandoned += $this->current->run($workspace, fn (): int => $this->forWorkspace($workspace, $now));
             } catch (Throwable $e) {
                 report($e);
-                Log::error('igr.carts.abandon_failed', ['workspace' => $workspace->id, 'error' => $e->getMessage()]);
+                Log::error('igr.carts.abandon_failed', ['workspace' => $workspace->id, 'error' => Pii::error($e)]);
             }
         }
 

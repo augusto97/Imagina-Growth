@@ -15,8 +15,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Webhooks de Imagina Whats (`/webhooks/imagina-whats/{cuenta}`): firma `X-Webhook-Signature` sobre el cuerpo crudo
- * con el secreto de la cuenta (5 minutos de tolerancia) y una sola vez por entrega (`X-Webhook-Delivery-Id`, que se
- * repite en los reintentos). Responde rápido: lo pesado (bandeja, agente) va a las colas por los eventos del dominio.
+ * con el secreto de la cuenta (5 minutos de tolerancia) y una sola vez por entrega: el `id` del cuerpo firmado (el mismo
+ * UUID que `X-Webhook-Delivery-Id`, estable entre reintentos) o, si no viene, el hash del cuerpo. La cabecera no se usa
+ * para esto desde la 0.42.0: no va firmada y cambiarla dejaba repetir una entrega capturada dentro de los 5 minutos.
+ * Responde rápido: lo pesado (bandeja, agente) va a las colas por los eventos del dominio.
  * Una cuenta borrada o desconectada responde 410 Gone: Imagina Whats apaga ese webhook y deja de insistir.
  */
 final class ImaginaWhatsWebhookController
@@ -32,18 +34,23 @@ final class ImaginaWhatsWebhookController
         if ($secret === null || ! ImaginaWhatsSignature::valid($request->getContent(), (string) $request->header('X-Webhook-Signature'), $secret)) {
             return response('', 401);
         }
-        $delivery = $request->header('X-Webhook-Delivery-Id') ?: $request->input('id');
-        $key = is_string($delivery) && $delivery !== '' ? 'igr:iw:delivery:'.$model->id.':'.mb_substr($delivery, 0, 64) : null;
-        if ($key !== null && Cache::has($key)) {
+        $key = self::deliveryKey($model->id, $request->input('id'), $request->getContent());
+        if (Cache::has($key)) {
             return response('', 200);
         }
         if ($request->input('event') !== 'webhook.test') {
             $processor->apply($drivers->for(ChannelAccount::IMAGINA_WHATS)->handleWebhook($request, $model), [ChannelAccount::IMAGINA_WHATS], $model);
         }
-        if ($key !== null) {
-            Cache::put($key, 1, now()->addDays(4)); // los reintentos de Imagina Whats llegan hasta 72 h después
-        }
+        Cache::put($key, 1, now()->addDays(4)); // los reintentos de Imagina Whats llegan hasta 72 h después
 
         return response('', 200);
+    }
+
+    /** La clave de una entrega: solo lo que va firmado (el `id` del cuerpo o el cuerpo entero). */
+    public static function deliveryKey(int|string $accountId, mixed $bodyId, string $rawBody): string
+    {
+        $delivery = is_string($bodyId) && $bodyId !== '' ? mb_substr($bodyId, 0, 64) : 'b:'.hash('sha256', $rawBody);
+
+        return 'igr:iw:delivery:'.$accountId.':'.$delivery;
     }
 }

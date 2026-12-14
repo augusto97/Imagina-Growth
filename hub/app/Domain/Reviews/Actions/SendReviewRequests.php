@@ -14,6 +14,7 @@ use App\Domain\Reviews\Support\ReviewToken;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
+use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +59,7 @@ final class SendReviewRequests
                 }
             } catch (Throwable $e) {
                 report($e);
-                Log::error('igr.reviews.requests_failed', ['workspace' => $workspace->id, 'error' => $e->getMessage()]);
+                Log::error('igr.reviews.requests_failed', ['workspace' => $workspace->id, 'error' => Pii::error($e)]);
             }
         }
 

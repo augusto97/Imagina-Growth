@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Translation\FileLoader;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -68,6 +69,10 @@ class AppServiceProvider extends ServiceProvider
         foreach (WorkspaceRole::abilities() as $ability) {
             Gate::define('ws.'.$ability, fn (User $user): bool => app(CurrentWorkspace::class)->role()?->can($ability) ?? false);
         }
+
+        // Contraseñas de al menos 10 caracteres (registro, restablecer, cambiarla e igr:admin:create; Password::default()).
+        // Sin `uncompromised()`: pide la red en cada validación.
+        Password::defaults(fn (): Password => Password::min(10));
 
         // El enlace de restablecer va siempre al dominio del panel, nunca al `Host` de la petición: con proxies de
         // confianza `*`, alguien podría pedir el correo de otra persona con su dominio y robarle el token (S4).

@@ -146,5 +146,13 @@ it('el panel no se deja incrustar en otro sitio (S12)', function () {
     $this->withoutVite(); // en la CI no hay public/build
     $this->get('/login')->assertOk()
         ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
-        ->assertHeader('Content-Security-Policy', "frame-ancestors 'self'");
+        ->assertHeader('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
+});
+
+it('pide contraseñas de al menos 10 caracteres', function () {
+    $this->postJson('/auth/register', ['name' => 'Ana', 'email' => 'ana@tienda.co', 'password' => 'Clave-123', 'password_confirmation' => 'Clave-123'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('password');
+    $this->postJson('/auth/register', ['name' => 'Ana', 'email' => 'ana@tienda.co', 'password' => 'Clave-1234', 'password_confirmation' => 'Clave-1234'])
+        ->assertCreated();
 });

@@ -6,7 +6,7 @@ import { CONSENT_EVENTS, detectConsent } from './consent';
 import { adCookies, anonymousId, currentTouch, readSources, refCode, session, touchSession, updateSources, type Sources } from './ids';
 import { enqueue, flush, initTransport, retryPending } from './transport';
 import type { Config, Consent, Envelope, OrderData, PageData, Props, Touch } from './types';
-import { cut, idle, shortToken, store, uuid7 } from './util';
+import { cleanUrl, cut, idle, shortToken, store, uuid7 } from './util';
 
 declare const __VERSION__: string;
 
@@ -60,8 +60,7 @@ function touchCtx(t: Touch | undefined): Record<string, unknown> | undefined {
 }
 
 function context(): Record<string, unknown> {
-    const url = new URL(location.href);
-    url.searchParams.delete('_igr');
+    const url = cleanUrl(location.href);
     const ctx: Record<string, unknown> = {
         page: { url: cut(consent.analytics ? url.href : url.origin + url.pathname, 2048), path: cut(url.pathname, 2048), title: cut(document.title, 500) },
         page_type: pageType(),
@@ -75,7 +74,7 @@ function context(): Record<string, unknown> {
     if (refc) ctx['referral_code'] = refc;
     if (!consent.analytics) return ctx;
     const ref = document.referrer;
-    if (ref) (ctx['page'] as Record<string, string>)['referrer'] = cut(ref, 2048);
+    if (ref) (ctx['page'] as Record<string, string>)['referrer'] = cut(cleanUrl(ref).href, 2048);
     if (entry?.utm) ctx['utm'] = entry.utm;
     if (entry?.click_ids) ctx['click_ids'] = entry.click_ids;
     const src = readSources();

@@ -1,0 +1,58 @@
+<?php
+
+/*
+ * El registro de Caddy nunca guarda tokens ni la consulta (CLAUDE.md §3.9, docs/despliegue.md §7): la expresión de
+ * `request>uri` del Caddyfile se prueba aquí con las rutas públicas que llevan un token en el camino (0.42.0).
+ * PCRE y el regexp de Go dan lo mismo con esta expresión (sin lookarounds ni referencias atrás).
+ */
+
+function caddyUriFilter(): array
+{
+    $caddyfile = dirname(base_path()).'/infra/caddy/Caddyfile';
+    if (! is_file($caddyfile)) {
+        test()->markTestSkipped('Sin el monorepo (infra/caddy/Caddyfile).');
+    }
+    preg_match('/request>uri regexp "((?:[^"\\\\]|\\\\.)*)" "([^"]*)"/', (string) file_get_contents($caddyfile), $m);
+    expect($m)->not->toBe([]);
+
+    // En el Caddyfile las comillas y las barras van escapadas como en una cadena de Caddy.
+    return ['#'.str_replace(['\\"', '\\\\', '#'], ['"', '\\', '\\#'], $m[1]).'#', $m[2]];
+}
+
+it('borra los tokens de las rutas públicas y la consulta del registro', function (string $uri, string $logged) {
+    [$pattern, $replacement] = caddyUriFilter();
+
+    expect(preg_replace($pattern, $replacement, $uri))->toBe($logged);
+})->with([
+    'baja' => ['/u/eyJhbGciOi.abc', '/u/***'],
+    'preferencias' => ['/preferencias/tok123?x=1', '/preferencias/***?***'],
+    'reseña' => ['/r/abc_def.0123456789abcdef0123456789abcdef/gracias', '/r/***'],
+    'nps' => ['/r/nps/abc.0123456789abcdef0123456789abcdef', '/r/nps/***'],
+    'enlace rastreado' => ['/c/AbCd1234', '/c/***'],
+    'restablecer' => ['/restablecer/t0k3n?email=ana%40ejemplo.com', '/restablecer/***?***'],
+    'invitación de la API' => ['/api/invitations/inv-token/accept', '/api/invitations/***'],
+    'cita' => ['/p/pk_live_abc/cita/tok.abc/calendario.ics', '/p/pk_live_abc/cita/***'],
+    'acción de la cita' => ['/p/pk_live_abc/cita/tok.abc/cancelar', '/p/pk_live_abc/cita/***'],
+    'confirmar el correo' => ['/p/pk_live_abc/confirmar/abc.0123456789abcdef0123456789abcdef', '/p/pk_live_abc/confirmar/***'],
+    'resultado de la cotización' => ['/p/pk_live_abc/cotizar/qc_01ABC/r/qt_01XYZ/firma123', '/p/pk_live_abc/cotizar/qc_01ABC/r/***'],
+    'archivo de la bandeja' => ['/m/tokenfirmado/foto-de-ana.jpg', '/m/***'],
+    'portal de creadores' => ['/creadores/tok.firma', '/creadores/***'],
+    'webhook de un flujo' => ['/webhooks/flows/whk_secreto', '/webhooks/flows/***'],
+    'formularios de Google' => ['/webhooks/google/lead-forms/glf_secreto', '/webhooks/google/lead-forms/***'],
+    'solo la consulta' => ['/api/w/ws_1/contacts?q=ana%40ejemplo.com', '/api/w/ws_1/contacts?***'],
+    'sin nada que borrar' => ['/api/w/ws_1/inbox/conversations', '/api/w/ws_1/inbox/conversations'],
+]);
+
+it('guarda la plantilla anterior del Caddyfile para reconocer los que nadie editó', function () {
+    $history = dirname(base_path()).'/infra/caddy/history';
+    if (! is_dir($history)) {
+        test()->markTestSkipped('Sin el monorepo (infra/caddy/history).');
+    }
+    $strip = fn (string $file) => preg_replace('/^\s*#.*$|\s+/m', '', (string) file_get_contents($file));
+    $current = $strip(dirname(base_path()).'/infra/caddy/Caddyfile');
+    $previous = array_map($strip, glob($history.'/*.Caddyfile') ?: []);
+
+    // La plantilla actual no es una de las anteriores (si no, se cambió sin guardar la de antes) y la de la 0.1.9 sigue.
+    expect($previous)->not->toContain($current)
+        ->and(is_file($history.'/0.1.9.Caddyfile'))->toBeTrue();
+});

@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Insights;
 
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\RedisKey;
 use App\Support\Tenancy\WorkspaceLocale;
@@ -83,7 +84,7 @@ final class InsightEngine
 
                     continue;
                 } catch (Throwable $e) {
-                    Log::warning('igr.insights.detector_failed', ['detector' => $key, 'workspace' => $workspace->id, 'error' => mb_substr($e->getMessage(), 0, 300)]);
+                    Log::warning('igr.insights.detector_failed', ['detector' => $key, 'workspace' => $workspace->id, 'error' => Pii::error($e, 300)]);
                     $runs[$key] = ['status' => 'failed', 'at' => $now->toIso8601String()];
 
                     continue;

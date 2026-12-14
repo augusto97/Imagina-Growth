@@ -24,6 +24,7 @@ use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use App\Support\Pii\Pii;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -183,7 +184,7 @@ final class ScheduledMessages
         try {
             $this->send->handle($conversation, ['type' => 'text', 'text' => $text, 'client_id' => 'sched-'.$scheduled->id.'-text', 'keep_ai' => $scheduled->keep_ai], $scheduled->user_id);
         } catch (InvalidArgumentException|RuntimeException $e) {
-            Log::warning('igr.inbox.scheduled_after_text_failed', ['scheduled' => $scheduled->id, 'error' => $e->getMessage()]);
+            Log::warning('igr.inbox.scheduled_after_text_failed', ['scheduled' => $scheduled->id, 'error' => Pii::error($e)]);
         }
     }
 

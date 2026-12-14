@@ -70,7 +70,7 @@
         "forgotSent": "Si el correo está registrado, te llegará un enlace en unos minutos. Revisa también la carpeta de spam.",
         "sendLink": "Enviar enlace",
         "resetTitle": "Crea una contraseña nueva",
-        "resetDescription": "Usa al menos 8 caracteres.",
+        "resetDescription": "Usa al menos {{count}} caracteres.",
         "newPassword": "Contraseña nueva",
         "resetSubmit": "Guardar contraseña",
         "resetDone": "Listo. Ya puedes iniciar sesión con tu contraseña nueva.",

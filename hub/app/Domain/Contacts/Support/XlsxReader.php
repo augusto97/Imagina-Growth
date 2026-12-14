@@ -13,6 +13,10 @@ use ZipArchive;
  * Lee el XML del zip en flujo (`zip://`), así un archivo grande no se carga entero. Las fechas (celdas con formato de
  * fecha) salen como `Y-m-d`, los números enteros sin notación científica (un teléfono guardado como número no pierde
  * dígitos) y las filas vacías se saltan. Topes: `MAX_ROWS` filas, `MAX_COLUMNS` columnas y `MAX_CELL` caracteres.
+ *
+ * Un .xlsx de pocos KB puede inflarse a gigas (un texto compartido largo repetido en millones de celdas): lo que se va
+ * guardando en memoria se cuenta (el texto más `CELL_COST` por celda) y, pasado `MAX_OUTPUT_BYTES`, el archivo es
+ * «demasiado grande» (`too_large`), igual que un libro que declara partes enormes.
  */
 final class XlsxReader
 {
@@ -26,6 +30,18 @@ final class XlsxReader
     private const MAX_PART_BYTES = 256 * 1024 * 1024;
 
     private const MAX_STRINGS_BYTES = 64 * 1024 * 1024;
+
+    /** Tope de lo que la hoja deja en memoria: el texto de las celdas más `CELL_COST` por cada una. */
+    public const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+
+    /** Celdas que puede tener el CSV que sale de la hoja (filas por el ancho): las vacías también ocupan memoria. */
+    public const MAX_CELLS = 2_000_000;
+
+    /** Lo que PHP gasta por cada texto guardado además de sus letras (cadena y posición en el arreglo), redondeado. */
+    private const CELL_COST = 48;
+
+    /** Lo más que se junta de una celda o un texto compartido antes de recortarlo a `MAX_CELL` caracteres. */
+    private const MAX_RAW_CELL = self::MAX_CELL * 4;
 
     private const NS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
@@ -45,11 +61,12 @@ final class XlsxReader
     }
 
     /**
+     * @param  int  $maxBytes  tope de memoria de la hoja (`MAX_OUTPUT_BYTES`; las pruebas lo bajan)
      * @return list<array<int, string>> filas con su columna (0 = A), sin las vacías; hasta `MAX_ROWS` + 2
      *
      * @throws UnreadableContactFile
      */
-    public static function rows(string $path): array
+    public static function rows(string $path, int $maxBytes = self::MAX_OUTPUT_BYTES): array
     {
         $zip = new ZipArchive;
         if ($zip->open($path, ZipArchive::RDONLY) !== true) {
@@ -63,13 +80,13 @@ final class XlsxReader
                     throw new UnreadableContactFile('too_large');
                 }
             }
-            $strings = self::sharedStrings($zip, $path);
+            $strings = self::sharedStrings($zip, $path, min($maxBytes, self::MAX_STRINGS_BYTES));
             $dateStyles = self::dateStyles($zip, $path);
         } finally {
             $zip->close();
         }
 
-        return self::sheet($path, $sheet, $strings, $dateStyles, $date1904);
+        return self::sheet($path, $sheet, $strings, $dateStyles, $date1904, $maxBytes);
     }
 
     /** Índice de columna (0 = A) de una referencia como «AB12»; null si no trae letras. */
@@ -158,7 +175,7 @@ final class XlsxReader
     }
 
     /** @return list<string> */
-    private static function sharedStrings(ZipArchive $zip, string $path): array
+    private static function sharedStrings(ZipArchive $zip, string $path, int $maxBytes): array
     {
         if ($zip->locateName('xl/sharedStrings.xml') === false) {
             return [];
@@ -178,13 +195,14 @@ final class XlsxReader
                     }
                 } elseif ($reader->localName === 'rPh' && ! $reader->isEmptyElement) {
                     $phonetic++;
-                } elseif ($reader->localName === 't' && $current !== null && $phonetic === 0) {
+                } elseif ($reader->localName === 't' && $current !== null && $phonetic === 0 && strlen($current) < self::MAX_RAW_CELL) {
                     $current .= $reader->readString();
                 }
             } elseif ($reader->nodeType === XMLReader::END_ELEMENT) {
                 if ($reader->localName === 'si' && $current !== null) {
-                    $bytes += strlen($current);
-                    if ($bytes > self::MAX_STRINGS_BYTES) {
+                    $bytes += strlen($current) + self::CELL_COST;
+                    if ($bytes > $maxBytes) {
+                        $reader->close();
                         throw new UnreadableContactFile('too_large');
                     }
                     $strings[] = mb_substr($current, 0, self::MAX_CELL);
@@ -247,10 +265,11 @@ final class XlsxReader
      * @param  array<int, true>  $dateStyles
      * @return list<array<int, string>>
      */
-    private static function sheet(string $path, string $sheet, array $strings, array $dateStyles, bool $date1904): array
+    private static function sheet(string $path, string $sheet, array $strings, array $dateStyles, bool $date1904, int $maxBytes): array
     {
         $reader = self::open($path, $sheet);
         $rows = [];
+        $used = 0;
         $row = [];
         $col = -1;
         $type = 'n';
@@ -278,7 +297,7 @@ final class XlsxReader
                         }
                         break;
                     case 't':
-                        if ($inCell && $type === 'inlineStr') {
+                        if ($inCell && $type === 'inlineStr' && strlen($value) < self::MAX_RAW_CELL) {
                             $value .= $reader->readString();
                         }
                         break;
@@ -289,6 +308,11 @@ final class XlsxReader
                     if ($col >= 0 && $col < self::MAX_COLUMNS) {
                         $text = self::cell($value, $type, isset($dateStyles[$style]), $strings, $date1904);
                         if ($text !== '') {
+                            $used += strlen($text) + self::CELL_COST;
+                            if ($used > $maxBytes) {
+                                $reader->close();
+                                throw new UnreadableContactFile('too_large');
+                            }
                             $row[$col] = $text;
                         }
                     }

@@ -8,6 +8,7 @@ use App\Domain\Bookings\Jobs\SyncAppointmentCalendar;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Support\AppointmentEvents;
+use App\Domain\Bookings\Support\ManageToken;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Bookings\Support\SlotTaken;
 use App\Domain\Services\Contracts\LeadIntake;
@@ -16,7 +17,6 @@ use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Agenda una cita sin doble reserva (M18): candado por persona en Redis y, dentro
@@ -63,7 +63,7 @@ final class BookAppointment
                 return Appointment::query()->create([
                     'workspace_id' => $workspace->id, 'contact_id' => $contactId, 'service_id' => $service->id, 'staff_id' => $free,
                     'starts_at' => $start, 'ends_at' => $start->addMinutes($service->duration_min), 'status' => 'booked',
-                    'channel' => $channel, 'manage_token' => Str::random(40), 'notes' => $notes, 'reminders' => [],
+                    'channel' => $channel, 'manage_token' => ManageToken::generate(), 'notes' => $notes, 'reminders' => [],
                 ]);
             });
 

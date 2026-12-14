@@ -73,6 +73,20 @@ export function store(kind: 'l' | 's', key: string, value?: string | null): stri
     return null;
 }
 
+/**
+ * La URL sin lo que no debe salir del sitio: `_igr`, claves de pedido y de restablecer (`key`, `order_key`), tokens,
+ * nonces, contraseñas, firmas, correos y teléfonos en la consulta, ni un `#` con parámetros (tracker/CLAUDE.md §4).
+ */
+export function cleanUrl(href: string): URL {
+    const url = new URL(href);
+    const q = url.searchParams;
+    Array.from(q.keys()).forEach((k) => {
+        if (/^(_igr|key|order_key|auth|code|login|email|phone)$|token|nonce|secret|pass(word)?$|pwd$|sig(nature)?$/i.test(k) || /@/.test(q.get(k) ?? '')) q.delete(k);
+    });
+    if (/[=@]/.test(url.hash)) url.hash = '';
+    return url;
+}
+
 export function cut(v: unknown, n: number): string {
     return String(v == null ? '' : v).slice(0, n);
 }

@@ -6,6 +6,7 @@ namespace App\Domain\Recommendations\Console;
 
 use App\Domain\Recommendations\Jobs\BuildRecommendationData;
 use App\Support\Console\WorkspaceOption;
+use App\Support\Pii\Pii;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -25,7 +26,7 @@ final class BuildRecommendationsCommand extends Command
         try {
             $workspaces = WorkspaceOption::resolve($this->option('workspace'));
         } catch (InvalidArgumentException $e) {
-            $this->error($e->getMessage());
+            $this->error(Pii::error($e));
 
             return self::FAILURE;
         }

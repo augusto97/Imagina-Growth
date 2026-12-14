@@ -7,8 +7,10 @@ namespace App\Domain\Surveys\Http;
 use App\Domain\Identity\SiteToken;
 use App\Domain\Loyalty\Support\Storefront;
 use App\Domain\Onsite\Models\OnsiteWidget;
+use App\Domain\Onsite\Support\PublicSite;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
 use App\Domain\Onsite\Support\WidgetsCache;
+use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Recommendations\Support\StoreTheme;
 use App\Domain\Referrals\Support\ThanksInvite;
 use App\Domain\Sites\Models\Site;
@@ -43,9 +45,15 @@ final class PublicWidgetsController
             return response()->json(['widgets' => []], 404);
         }
 
-        $pageType = is_string($request->query('page_type')) ? (string) $request->query('page_type') : null;
+        // Cada página del sitio lo pide: el mismo tope por IP que visitor.json (0.42.0). La IP no se guarda en claro.
+        if (PublicSite::tooMany('widgets', $request, null, 240, 0)) {
+            return response()->json(['widgets' => [], 'error' => 'rate_limited'], 429)
+                ->withHeaders($this->cors($request, $site) + ['Cache-Control' => 'private, no-store']);
+        }
+        $pageType = self::pageType($request->query('page_type'));
         $path = is_string($request->query('path')) ? mb_substr((string) $request->query('path'), 0, 500) : null;
-        // R11: la misma respuesta por sitio, tipo de página y ruta durante 5 min; guardar un widget la renueva.
+        // R11: la misma respuesta por sitio, tipo de página y ruta durante 5 min; guardar un widget la renueva. La ruta
+        // solo separa la caché según las reglas de página de los widgets (WidgetsCache::pathKey).
         $payload = WidgetsCache::remember($site, $pageType, $path, fn (): array => $this->current->run($workspace, function () use ($hdyhau, $onsite, $invite, $workspace, $site, $pageType, $path): array {
             $widgets = [];
             $referral = null;
@@ -77,6 +85,19 @@ final class PublicWidgetsController
 
         return response()->json($payload)
             ->withHeaders($this->cors($request, $site) + ['Cache-Control' => 'public, max-age=300']);
+    }
+
+    /**
+     * Solo los tipos de página que conoce el tracker (WidgetSchema::PAGE_TYPES y el checkout); cualquier otro valor es
+     * «other», así nadie llena la caché con tipos inventados.
+     */
+    public static function pageType(mixed $value): ?string
+    {
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        return $value === 'checkout' || in_array($value, WidgetSchema::PAGE_TYPES, true) ? $value : 'other';
     }
 
     /** POST /p/{publicKey}/surveys/{surveyId}/answers (text/plain con JSON) */

@@ -4,24 +4,39 @@ declare(strict_types=1);
 
 namespace App\Support\Pii;
 
+use Throwable;
+
 /**
  * Enmascara datos personales para logs y pantallas (CLAUDE.md §6: nunca se
  * escriben en logs en claro).
  */
 final class Pii
 {
-    /** Claves que se consideran datos personales en cualquier nivel de un arreglo. */
+    /**
+     * Claves que se consideran datos personales en cualquier nivel de un arreglo, comparadas ya normalizadas
+     * (`key()`: minúsculas y `snake_case`, así `Email`, `firstName` y `first-name` cuentan igual).
+     */
     private const KEYS = [
-        'email', 'phone', 'first_name', 'last_name', 'name', 'company', 'address_1', 'address_2',
-        'postcode', 'ip', 'user_agent', 'password', 'token', 'secret', 'message',
+        'email', 'e_mail', 'mail', 'phone', 'mobile', 'telephone', 'first_name', 'last_name', 'full_name', 'name', 'surname',
+        'company', 'address', 'address_1', 'address_2', 'postcode', 'ip', 'user_agent', 'password', 'token', 'secret', 'message',
+        'authorization', 'cookie', 'api_key', 'access_key', 'private_key', 'secret_key',
+        'nombre', 'apellido', 'correo', 'telefono', 'celular', 'direccion',
     ];
+
+    /**
+     * Las mismas con un prefijo (`customer_email`, `billingPhone`, `client_ip`, `access_token`, `webhook_secret`,
+     * `customer_name`). Solo cuentan con un texto o un arreglo: `has_email = true` o un conteo no es un dato personal,
+     * y `product_name` o `template_name` tampoco.
+     */
+    private const SUFFIX = '/_(email|e_mail|phone|mobile|telephone|password|passwd|token|secret|signature|ip|address|user_agent|correo|telefono|celular|direccion)$'
+        .'|^(customer|contact|billing|shipping|full|first|last|given|family|user|nick|sender|recipient)_name$/';
 
     public static function mask(mixed $value): mixed
     {
         if (is_array($value)) {
             $out = [];
             foreach ($value as $key => $item) {
-                $out[$key] = is_string($key) && in_array(strtolower($key), self::KEYS, true)
+                $out[$key] = is_string($key) && self::personal($key, $item)
                     ? self::maskString(is_scalar($item) ? (string) $item : (json_encode($item) ?: ''))
                     : (is_array($item) ? self::mask($item) : $item);
             }
@@ -30,6 +45,25 @@ final class Pii
         }
 
         return is_string($value) ? self::maskString($value) : $value;
+    }
+
+    /** ¿Esa clave con ese valor es un dato personal o un secreto? */
+    public static function personal(string $key, mixed $value): bool
+    {
+        $key = self::key($key);
+        if (in_array($key, self::KEYS, true)) {
+            return true;
+        }
+
+        return (is_string($value) || is_array($value)) && preg_match(self::SUFFIX, $key) === 1;
+    }
+
+    /** `billingPhone`, `Billing-Phone` y `billing_phone` → `billing_phone`. */
+    public static function key(string $key): string
+    {
+        $snake = (string) preg_replace('/(?<=[a-z0-9])(?=[A-Z])/', '_', $key);
+
+        return trim((string) preg_replace('/[^a-z0-9]+/', '_', strtolower($snake)), '_');
     }
 
     public static function maskString(string $value): string
@@ -57,6 +91,15 @@ final class Pii
         $text = (string) preg_replace_callback('/[^\s@"\'<>]+@[^\s@"\'<>]+\.[A-Za-z]{2,}/', fn ($m) => self::maskEmail($m[0]), $text);
 
         return (string) preg_replace_callback('/\+?\d[\d ()-]{6,}\d/', fn ($m) => self::maskPhone($m[0]), $text);
+    }
+
+    /**
+     * El mensaje de una excepción para un log: sin correos ni teléfonos (`scrub`) y cortado. Un error de SQL, de
+     * ClickHouse o de un proveedor puede traer los datos de la consulta o de la respuesta; nunca va crudo a un log.
+     */
+    public static function error(Throwable $e, int $max = 300): string
+    {
+        return mb_substr(self::scrub($e->getMessage()), 0, $max);
     }
 
     public static function maskEmail(string $email): string

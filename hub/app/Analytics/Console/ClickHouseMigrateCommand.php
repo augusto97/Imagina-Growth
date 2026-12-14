@@ -6,6 +6,7 @@ namespace App\Analytics\Console;
 
 use App\Analytics\Ch;
 use App\Analytics\ClickHouseMigrator;
+use App\Support\Pii\Pii;
 use Illuminate\Console\Command;
 use Illuminate\Support\Sleep;
 use Throwable;
@@ -29,7 +30,7 @@ final class ClickHouseMigrateCommand extends Command
                 break;
             } catch (Throwable $e) {
                 if (now()->greaterThanOrEqualTo($deadline)) {
-                    $this->error('ClickHouse no responde: '.mb_substr($e->getMessage(), 0, 200));
+                    $this->error('ClickHouse no responde: '.Pii::error($e, 200));
 
                     return self::FAILURE;
                 }

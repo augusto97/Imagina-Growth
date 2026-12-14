@@ -8,6 +8,7 @@ import { FieldError } from '@/components/ui/misc';
 import { toast } from '@/stores/toast';
 import { api, ensureCsrf, isApiError } from '@/lib/api';
 import { AuthLayout } from './AuthLayout';
+import { PASSWORD_MIN } from './password';
 
 export function ForgotPasswordPage() {
     const { t } = useTranslation();
@@ -96,7 +97,7 @@ export function ResetPasswordPage() {
     };
 
     return (
-        <AuthLayout title={t('auth.resetTitle')} description={t('auth.resetDescription')}>
+        <AuthLayout title={t('auth.resetTitle')} description={t('auth.resetDescription', { count: PASSWORD_MIN })}>
             <form className="igr:space-y-4" onSubmit={(e) => void submit(e)}>
                 <div className="igr:space-y-1.5">
                     <Label htmlFor="email">{t('auth.email')}</Label>

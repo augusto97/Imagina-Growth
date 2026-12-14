@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Platform\Settings;
 
+use App\Support\Pii\Pii;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -145,7 +146,7 @@ final class PlatformSettings
                 'value' => json_encode(bin2hex(random_bytes(8))), 'encrypted' => false, 'updated_at' => now(), 'created_at' => now(),
             ]);
         } catch (Throwable $e) {
-            Log::warning('igr.platform_settings.touch_failed', ['error' => mb_substr($e->getMessage(), 0, 200)]);
+            Log::warning('igr.platform_settings.touch_failed', ['error' => Pii::error($e, 200)]);
 
             return;
         }

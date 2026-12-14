@@ -12,11 +12,16 @@ export interface CsvColumn<T> {
     value: (row: T) => CsvValue;
 }
 
-function cell(value: CsvValue): string {
+// Excel y Google Sheets ejecutan como fórmula un texto que empieza por «=», «+», «-», «@», tabulador o retorno (lo mismo
+// que App\Support\Csv::cell en el hub). Lo que escribió un visitante (una búsqueda en la tienda) llega a estas
+// exportaciones: con un apóstrofo delante se muestra como texto. Los números no se tocan (un −5 sigue siendo número).
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+export function cell(value: CsvValue): string {
     if (value === null || value === undefined) {
         return '';
     }
-    const text = typeof value === 'number' ? (Number.isInteger(value) ? String(value) : String(Math.round(value * 10000) / 10000).replace('.', ',')) : value;
+    const text = typeof value === 'number' ? (Number.isInteger(value) ? String(value) : String(Math.round(value * 10000) / 10000).replace('.', ',')) : FORMULA_START.test(value) ? `'${value}` : value;
     return /[";\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

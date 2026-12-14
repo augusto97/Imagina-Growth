@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Predictions\Actions;
 use App\Analytics\Ch;
 use App\Domain\Intelligence\Predictions\Models\PredictionRun;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -47,7 +48,7 @@ final class RunPredictions
                 try {
                     $out[$name] = (string) ($fn()['status'] ?? 'completed');
                 } catch (Throwable $e) {
-                    Log::error('igr.predictions.step_failed', ['workspace' => $workspace->id, 'step' => $name, 'error' => mb_substr($e->getMessage(), 0, 300)]);
+                    Log::error('igr.predictions.step_failed', ['workspace' => $workspace->id, 'step' => $name, 'error' => Pii::error($e, 300)]);
                     PredictionRun::record($workspace->id, $name === 'lifetime' ? 'clv' : $name, 'failed', ['reason' => mb_substr($e->getMessage(), 0, 300)]);
                     $out[$name] = 'failed';
                 }

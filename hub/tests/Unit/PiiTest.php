@@ -19,3 +19,36 @@ it('limpia correos y teléfonos de un texto libre sin borrar lo demás', functio
     expect(Pii::scrub('Falló /order/billing con ana@ejemplo.com y 300 123 4567'))
         ->toBe('Falló /order/billing con a**@e******.com y 30*****567');
 });
+
+it('reconoce las claves personales escritas de otra forma sin enmascarar lo que no lo es', function () {
+    $personal = [
+        'customer_email' => 'ana@ejemplo.com', 'billingPhone' => '+573001234567', 'Email' => 'ana@ejemplo.com',
+        'first-name' => 'Ana', 'clientIP' => '181.50.10.7', 'access_token' => 'EAAG123456', 'webhook_secret' => 'whsec_abc',
+        'X-Igr-Signature' => 't=1,v1=abc', 'customer_name' => 'Ana Ruiz', 'Authorization' => 'Bearer xyz',
+    ];
+    $other = [
+        'product_name' => 'Pintura azul', 'template_name' => 'carrito_1', 'has_email' => true, 'phone_count' => 3,
+        'input_tokens' => 1200, 'max_tokens' => 400, 'city' => 'Manizales', 'public_key' => 'pk_abc', 'event' => 'order.paid',
+    ];
+    $out = Pii::mask($personal + $other + ['nested' => ['shipping_address' => ['city' => 'Pereira', 'line' => 'Cra 1']]]);
+
+    foreach ($personal as $key => $value) {
+        expect($out[$key])->toBeString()->not->toBe($value);
+    }
+    foreach ($other as $key => $value) {
+        expect($out[$key])->toBe($value);
+    }
+    expect($out['nested']['shipping_address'])->toBeString()->not->toContain('Cra 1')
+        ->and(Pii::key('billingPhone'))->toBe('billing_phone')
+        ->and(Pii::key('clientIP'))->toBe('client_ip')
+        ->and(Pii::key('X-Igr-Signature'))->toBe('x_igr_signature');
+});
+
+it('el mensaje de una excepción para un log va sin correos ni teléfonos y cortado', function () {
+    $e = new RuntimeException("SQLSTATE[23000]: insert into contacts values ('ana@ejemplo.com', '+57 300 123 4567')".str_repeat(' x', 400));
+
+    $logged = Pii::error($e);
+    expect($logged)->not->toContain('ana@ejemplo.com')->not->toContain('300 123 4567')
+        ->and(mb_strlen($logged))->toBe(300)
+        ->and(Pii::error($e, 40))->toBe('SQLSTATE[23000]: insert into contacts va');
+});

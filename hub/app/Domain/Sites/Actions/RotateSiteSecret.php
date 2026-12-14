@@ -11,6 +11,7 @@ use App\Domain\Workspaces\Actions\RecordAuditLog;
 /**
  * Rota el secreto: envía el nuevo al sitio firmado con el actual y, si el
  * sitio lo acepta, guarda el anterior durante 24 h (api-connector.md §2 y §6).
+ * El secreto nuevo solo viaja por HTTPS (`SendSiteCommand`, 0.42.0).
  */
 final class RotateSiteSecret
 {

@@ -54,6 +54,8 @@ final class ContactFile
      *
      * @param  list<array<int, string>>  $rows
      * @return array{csv: string, dropped: int, truncated: bool}
+     *
+     * @throws UnreadableContactFile con más de `XlsxReader::MAX_CELLS` celdas
      */
     public static function fromSheet(array $rows): array
     {
@@ -73,6 +75,10 @@ final class ContactFile
         }
         $truncated = count($rows) > XlsxReader::MAX_ROWS;
         $rows = array_slice($rows, 0, XlsxReader::MAX_ROWS);
+        // Una sola celda en la columna 200 vuelve cada fila de 200 columnas: el CSV relleno también tiene tope.
+        if ((count($rows) + 1) * $width > XlsxReader::MAX_CELLS) {
+            throw new UnreadableContactFile('too_large');
+        }
         $lines = array_map(function (array $row) use ($width): array {
             $line = [];
             for ($i = 0; $i < $width; $i++) {

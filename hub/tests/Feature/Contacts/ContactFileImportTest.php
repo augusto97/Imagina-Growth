@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Support\ContactFile;
+use App\Domain\Contacts\Support\UnreadableContactFile;
 use App\Domain\Contacts\Support\XlsxReader;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\UploadedFile;
@@ -190,4 +192,35 @@ it('traduce referencias, números y fechas de Excel', function () {
         ->and(XlsxReader::number('12.5'))->toBe('12.5')
         ->and(XlsxReader::date(32874.75))->toBe('1990-01-01')
         ->and(XlsxReader::date(31412, true))->toBe('1990-01-01');
+});
+
+it('rechaza con palabras un Excel pequeño que se infla en memoria y no lo lee entero (0.42.0)', function () {
+    // Un texto compartido de 1.000 letras repetido en 66.000 celdas: el zip pesa pocos KB y la hoja, más de 64 MB.
+    $long = str_repeat('a', 1000);
+    $cells = '';
+    for ($c = 0; $c < XlsxReader::MAX_COLUMNS; $c++) {
+        $cells .= '<c r="'.XlsxReader::letters($c).'1" t="s"><v>0</v></c>';
+    }
+    $sheet = str_repeat('<row>'.$cells.'</row>', 330);
+    $bomb = xlsxUpload($sheet, '<si><t>'.$long.'</t></si>');
+    expect(filesize($bomb->getRealPath()))->toBeLessThan(200 * 1024);
+
+    $this->actingAs($this->owner)->post("{$this->url}/preview", ['file' => $bomb], ['Accept' => 'application/json'])
+        ->assertStatus(422)->assertJsonPath('errors.file.0', 'El archivo de Excel es demasiado grande. Divídelo en partes o guárdalo como CSV.');
+
+    // El tope cuenta lo que se guarda (texto y celdas): con uno bajo, una hoja normal también se corta.
+    $small = clientsSheet()->getRealPath();
+    expect(XlsxReader::rows($small))->toHaveCount(3);
+    expect(fn () => XlsxReader::rows($small, 300))->toThrow(UnreadableContactFile::class, 'too_large');
+
+    // Muchos textos compartidos cortos también cuentan: no solo sus letras.
+    $strings = str_repeat('<si><t>a</t></si>', 20);
+    $file = xlsxUpload('<row><c r="A1" t="s"><v>0</v></c></row>', $strings)->getRealPath();
+    expect(XlsxReader::rows($file, 10_000))->toBe([[0 => 'a']]);
+    expect(fn () => XlsxReader::rows($file, 500))->toThrow(UnreadableContactFile::class, 'too_large');
+
+    // Una celda en la última columna haría de cada fila una de 200: el CSV relleno tiene tope.
+    $rows = [[XlsxReader::MAX_COLUMNS - 1 => 'x'], ...array_fill(0, intdiv(XlsxReader::MAX_CELLS, XlsxReader::MAX_COLUMNS), [0 => 'a'])];
+    expect(fn () => ContactFile::fromSheet($rows))->toThrow(UnreadableContactFile::class, 'too_large');
+    expect(ContactFile::fromSheet(array_slice($rows, 0, 100))['csv'])->toStartWith('"Columna A",');
 });

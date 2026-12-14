@@ -345,7 +345,7 @@ export function LandingLivePreview({
                         <span className="igr:size-8 igr:animate-pulse igr:rounded-full" style={{ background: `${accent}55` }} aria-label={t('capture.preview.loading')} />
                     </div>
                 ) : (
-                    <PagePreviewFrame device={device} title={t('capture.preview.title')} srcDoc={html} height={height} />
+                    <PagePreviewFrame device={device} title={t('capture.preview.title')} srcDoc={html} height={height} sandbox="" />
                 )}
             </DeviceFrame>
             {invalid ? <Callout tone="warning">{t('capture.preview.invalid')}</Callout> : null}

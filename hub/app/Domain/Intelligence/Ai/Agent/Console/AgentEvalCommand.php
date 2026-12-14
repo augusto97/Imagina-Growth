@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\ReplyStyle;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Console\WorkspaceOption;
+use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Command;
 use InvalidArgumentException;
@@ -52,7 +53,7 @@ final class AgentEvalCommand extends Command
         try {
             $workspaces = WorkspaceOption::resolve($this->option('workspace'), false);
         } catch (InvalidArgumentException $e) {
-            $this->error($e->getMessage());
+            $this->error(Pii::error($e));
 
             return self::FAILURE;
         }

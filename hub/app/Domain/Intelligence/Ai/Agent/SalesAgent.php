@@ -456,7 +456,8 @@ final class SalesAgent implements ConversationAgent
                 'business_hours' => (string) PromptBuilder::schedule($run->workspace)];
             $check = $this->guard->check($reply, [...$prior, ...$calls], $facts, $customerTexts, $said);
             $style = self::styleIssues($reply, $maxChars, $history);
-            $claims = $run->hasReceipt && PaymentClaims::confirms($reply);
+            // Ningún pago dado por bueno, haya o no comprobante (0.42.0): un «ya te pagué» escrito no lo vuelve cierto.
+            $claims = PaymentClaims::confirms($reply);
             $attempts = [$check + ['style' => $style] + ($claims ? ['payment_claim' => true] : [])];
             // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa), un pago dado por bueno y,
             // de paso, cómo suena.
@@ -464,7 +465,7 @@ final class SalesAgent implements ConversationAgent
                 $correction = ! $check['ok'] ? ($check['needs_lookup']
                     ? 'Antes de decir un precio o si hay disponibilidad, búscalo con search_products (o get_product para una variación). Reescribe la respuesta con esos datos.'
                     : 'Estas cifras no salen de tus herramientas ni de la ficha del negocio: '.implode(', ', $check['unknown']).'. Reescribe la respuesta usando solo datos de la ficha o de las herramientas; si no tienes el dato, dilo.') : '';
-                $correction = trim($correction.' '.($claims ? PaymentClaims::correction() : '').' '.($style !== [] ? ReplyStyle::correction($style) : ''));
+                $correction = trim($correction.' '.($claims ? PaymentClaims::correction($run->hasReceipt) : '').' '.($style !== [] ? ReplyStyle::correction($style) : ''));
                 $retry = $this->ai->withTools($request->followUp($reply, $correction), $tools, $steps);
                 $calls = [...$calls, ...$retry->toolCalls];
                 $usage = self::add($usage, $retry);
@@ -491,8 +492,8 @@ final class SalesAgent implements ConversationAgent
                 $attempts[] = $bareCheck + ['without_numbers' => true];
             }
             // Nunca un pago dado por bueno: si la corrección también lo confirma, sale el texto fijo.
-            if ($run->hasReceipt && $reply !== '' && PaymentClaims::confirms($reply)) {
-                $reply = PaymentClaims::safeReply();
+            if ($reply !== '' && PaymentClaims::confirms($reply)) {
+                $reply = PaymentClaims::safeReply($run->hasReceipt);
                 $attempts[] = ['payment_claim' => 'replaced'];
             }
             $sources = array_map(fn (string $id, string $title) => ['id' => $id, 'title' => $title], array_keys($run->knowledgeSources), array_values($run->knowledgeSources));

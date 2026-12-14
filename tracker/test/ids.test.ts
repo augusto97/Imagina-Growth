@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { adCookies, anonymousId, currentTouch, readSources, session, updateSources } from '../src/ids';
-import { getCookie, shortToken, uuid4, uuid7 } from '../src/util';
+import { cleanUrl, getCookie, shortToken, uuid4, uuid7 } from '../src/util';
 import { reset, setUrl } from './helpers';
 
 beforeEach(reset);
@@ -11,6 +11,15 @@ describe('identificadores', () => {
         const v7 = uuid7(1763420700000);
         expect(v7).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
         expect(v7.replace(/-/g, '').slice(0, 12)).toBe((1763420700000).toString(16).padStart(12, '0'));
+    });
+
+    it('limpia la URL sin tocar lo que sirve para medir', () => {
+        expect(cleanUrl('https://t.co/p/?utm_campaign=x&gclid=G1&s=azul&ref=ANA7&orderby=price').href).toBe('https://t.co/p/?utm_campaign=x&gclid=G1&s=azul&ref=ANA7&orderby=price');
+        expect(cleanUrl('https://t.co/p/?order_key=wc_1&access_token=a&apiNonce=b&password=c&pwd=d&signature=e&code=f&phone=g&x=1#sec').href).toBe('https://t.co/p/?x=1#sec');
+        expect(cleanUrl('https://t.co/p/?a=1#id_token=z').href).toBe('https://t.co/p/?a=1');
+        // Un referrer externo con un token no se guarda con él en _igr_src.
+        setUrl('https://tienda.co/?utm_source=correo', 'https://correo.ejemplo/abrir?token=secreto&u=ana%40correo.co');
+        expect(currentTouch()?.referrer).toBe('https://correo.ejemplo/abrir');
     });
 
     it('token de WhatsApp sin caracteres ambiguos', () => {

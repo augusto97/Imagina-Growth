@@ -201,7 +201,31 @@ it('reconoce cuando una respuesta da un pago por confirmado', function (string $
     ['Gracias por el comprobante, el equipo lo revisa.', false],
     ['Recibimos tu comprobante y lo verificamos.', false],
     ['¿Cómo quieres pagar: Nequi o PSE?', false],
+    // Lo que va en condición habla de lo que pasará (0.42.0).
+    ['Apenas recibimos tu pago, te enviamos el pedido.', false],
+    ['Cuando el pago quede confirmado te aviso.', false],
+    ['Gracias, lo revisé: ya recibimos tu pago.', true],
 ]);
+
+it('no da un pago por bueno aunque no haya comprobante: un «ya te pagué» escrito no basta (0.42.0)', function () {
+    $said = lspInbound($this, ['type' => 'text', 'text' => 'Ya te pagué por Nequi, ¿me confirmas?']);
+    $fake = FakeAiGateway::install()->reply('¡Listo! Tu pago quedó confirmado.')->reply('Sí, ya recibimos tu pago.');
+    $turn = lspRun($this, $said);
+    expect($this->dispatcher->dispatched)->toHaveCount(1)
+        ->and($this->dispatcher->dispatched[0]->context['text'])->toBe(PaymentClaims::safeReply(false))
+        ->and($turn->validation['attempts'][0]['payment_claim'] ?? null)->toBeTrue()
+        ->and(collect($turn->validation['attempts'])->last())->toBe(['payment_claim' => 'replaced'])
+        // La corrección no habla de un comprobante que no llegó.
+        ->and(json_encode($fake->requests[1]['request']->messages, JSON_UNESCAPED_UNICODE))->toContain('no puedes confirmar pagos')
+        ->and(json_encode($fake->requests[1]['request']->messages, JSON_UNESCAPED_UNICODE))->not->toContain('envió un comprobante');
+
+    // Explicar cuándo se despacha no es confirmar nada.
+    $ask = lspInbound($this, ['type' => 'text', 'text' => '¿Cuándo me lo envían?']);
+    FakeAiGateway::install()->reply('Apenas recibimos tu pago, te enviamos el pedido.');
+    $turn = lspRun($this, $ask);
+    expect($turn->status)->toBe('replied')
+        ->and($this->dispatcher->dispatched[1]->context['text'])->toBe('Apenas recibimos tu pago, te enviamos el pedido.');
+});
 
 it('lee el monto de un comprobante como lo escribe cada país', function (?string $raw, ?string $expected) {
     expect(ReceiptAmount::parse($raw))->toBe($expected);

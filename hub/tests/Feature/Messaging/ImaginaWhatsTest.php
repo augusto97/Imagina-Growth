@@ -8,6 +8,7 @@ use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Http\Webhooks\ImaginaWhatsWebhookController;
 use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -200,6 +201,31 @@ it('el webhook exige la firma, aplica entrantes y estados una sola vez y respond
     $account->forceFill(['status' => 'disconnected'])->save();
     iwPost($this, $account, $inbound)->assertStatus(410);
     $this->call('POST', '/webhooks/imagina-whats/cha_01NOEXISTE000000000000000', [], [], [], ['CONTENT_TYPE' => 'application/json'], '{}')->assertStatus(410);
+});
+
+it('una entrega se reconoce por lo que va firmado, no por la cabecera que la acompaña (0.42.0)', function () {
+    $account = iwAccount($this);
+    $inbound = ['event' => 'wa.message.received', 'payload' => ['id' => 9100, 'channel' => 'wa', 'direction' => 'in', 'from' => '+573001234567', 'to' => '+573105550000',
+        'body' => 'Hola', 'type' => 'text', 'status' => 'received', 'attachments' => [], 'created_at' => '2026-11-17T09:58:00-05:00']];
+    $body = json_encode($inbound + ['id' => 'entrega-1', 'sent_at' => now()->toIso8601String()]);
+    $post = fn (string $header) => $this->call('POST', '/webhooks/imagina-whats/'.$account->publicId(), [], [], [], [
+        'CONTENT_TYPE' => 'application/json', 'HTTP_X_WEBHOOK_SIGNATURE' => ImaginaWhatsSignature::sign($body, 'sec-iw'), 'HTTP_X_WEBHOOK_DELIVERY_ID' => $header,
+    ], $body);
+
+    $post('cabecera-a')->assertOk();
+    expect(Cache::has('igr:iw:delivery:'.$account->id.':entrega-1'))->toBeTrue()
+        ->and(Cache::has('igr:iw:delivery:'.$account->id.':cabecera-a'))->toBeFalse();
+    // Repetir el mismo cuerpo firmado con otra cabecera no lo procesa otra vez (sin el mensaje guardado, se vería).
+    $in = fn (string $op) => app(CurrentWorkspace::class)->run($this->ws, fn () => Message::query()->where('provider', 'imagina_whats')->where('provider_message_id', '9100')->{$op}());
+    expect($in('count'))->toBe(1);
+    $in('delete');
+    $post('cabecera-b')->assertOk();
+    expect($in('count'))->toBe(0);
+
+    // Sin `id` en el cuerpo, la entrega es el cuerpo entero.
+    expect(ImaginaWhatsWebhookController::deliveryKey(5, null, '{"a":1}'))->toBe('igr:iw:delivery:5:b:'.hash('sha256', '{"a":1}'))
+        ->and(ImaginaWhatsWebhookController::deliveryKey(5, '', '{"a":1}'))->toBe(ImaginaWhatsWebhookController::deliveryKey(5, null, '{"a":1}'))
+        ->and(ImaginaWhatsWebhookController::deliveryKey(5, 'x', '{"a":1}'))->toBe('igr:iw:delivery:5:x');
 });
 
 it('una baja en Imagina Whats revoca el marketing de WhatsApp del contacto con ese número', function () {

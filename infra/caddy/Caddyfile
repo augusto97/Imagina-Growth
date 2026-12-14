@@ -31,14 +31,15 @@
 	log {
 		output stdout
 		# JSON (wrap json) y nunca IPs completas, cuerpos, cookies ni tokens (CLAUDE.md §3.9): la consulta se borra
-		# entera (códigos de OAuth, carritos, correos del restablecimiento) y los tokens de las rutas públicas
-		# (baja, preferencias, reseñas, invitaciones, restablecer, enlaces /c/) quedan como ***.
+		# entera (códigos de OAuth, carritos, correos del restablecimiento) y, en las rutas públicas con token (baja,
+		# preferencias, reseñas, invitaciones, restablecer, enlaces /c/, citas, confirmar el correo, el resultado de
+		# una cotización, archivos de la bandeja, portal de creadores y webhooks con token), todo lo que sigue queda ***.
 		format filter {
 			wrap json
 			fields {
 				request>remote_ip ip_mask 16 32
 				request>client_ip ip_mask 16 32
-				request>uri regexp "(/(?:u|preferencias|r/nps|r|invitacion|restablecer|c)/)[^/?]+|(\?).*" "$1$2***"
+				request>uri regexp "(/(?:u|preferencias|r/nps|r|invitacion|invitations|restablecer|c|cita|confirmar|m|creadores|webhooks/flows|webhooks/google/lead-forms)/)[^?]*|(\?).*" "$1$2***"
 				request>headers>Cookie delete
 				request>headers>Authorization delete
 				request>headers>X-Igr-Signature delete

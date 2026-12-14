@@ -24,6 +24,14 @@ final class ExchangeConnectCode
 {
     public function __construct(private RecordAuditLog $audit, private CurrentWorkspace $current) {}
 
+    /** `rest_url` está en el host del sitio: el mismo, con o sin «www.» (cualquier puerto). */
+    public static function sameSite(string $restUrl, string $siteHost): bool
+    {
+        $host = SiteKeys::host($restUrl);
+
+        return $host !== null && rtrim($host, '.') === rtrim($siteHost, '.');
+    }
+
     /**
      * @param  array<string, mixed>  $input  validado por el controlador
      * @return array<string, mixed>
@@ -44,6 +52,10 @@ final class ExchangeConnectCode
         $host = SiteKeys::host((string) $input['site_url']);
         if ($host === null || ($code->site_host !== null && $code->site_host !== $host)) {
             throw new ConnectException('site_mismatch', __('La URL del sitio no coincide con la del código.'));
+        }
+        // Los comandos van a `rest_url`: en el mismo sitio, no a otro servidor (0.42.0).
+        if (isset($input['rest_url']) && ! self::sameSite((string) $input['rest_url'], $host)) {
+            throw new ConnectException('rest_url_invalid', __('La dirección de la API del sitio debe estar en el mismo dominio del sitio.'));
         }
 
         // Un solo uso, incluso con dos canjes simultáneos.

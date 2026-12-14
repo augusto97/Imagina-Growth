@@ -24,12 +24,19 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
  *    para un procedimiento que abrió el turno (`open_procedure`) y para las instrucciones del negocio (van en la ficha).
  *    Desde la 0.22.0, una acción propia que consultó el sistema del negocio con éxito también cuenta como consulta, y lo
  *    que devolvieron las acciones de este chat en las últimas 24 h son hechos (`AgentContext::actionFacts`).
+ * 3. En una frase que habla de dinero (un monto, «pesos», «cuesta», «precio»…) lo que escribió la persona no respalda
+ *    los montos (0.42.0): «¿me lo dejas en 200?» no vuelve 200 un precio. Un monto es una cifra con el signo o la moneda,
+ *    un porcentaje o una cifra suelta al final de la frase; para esos valen solo las herramientas, la ficha y lo que el
+ *    negocio ya le dijo en el chat. Una cantidad («40 m²», «7 camisetas») sigue valiendo con lo que escribió.
  */
 final class ReplyGuard
 {
     private const MONEY = '/(?:\$|US\$|COP|MXN)\s?\d/u';
 
     private const PRICE_WORDS = '/\b(precio|cuesta|cuestan|valor|vale|valen)\b/iu';
+
+    /** Una frase que habla de dinero, también sin el signo («250 pesos», «descuento del 10 %»). */
+    private const MONEY_SENTENCE = '/(?:\$|US\$|COP|MXN|USD)\s?\d|\d\s?(?:pesos|d[oó]lares|bol[ií]vares|usd|cop|mxn)\b|\b(?:precio|precios|cuesta|cuestan|costo|valor|vale|valen|descuento|oferta|cobro|cobramos)\b/iu';
 
     /**
      * Consultas a la tienda: el catálogo sincronizado, el producto en vivo, el carrito, los servicios de la agenda (precio que fija el
@@ -39,6 +46,9 @@ final class ReplyGuard
     private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'reschedule_appointment', 'calculate_quote'];
 
     private const STOCK_WORDS = '/\b(agotad[oa]s?|existencias|sin stock|en stock|hay stock|quedan|inventario)\b|\d+\s+unidades?\b/iu';
+
+    /** Los montos de una frase de dinero: con signo o moneda, porcentajes y escalas, o una cifra suelta antes del final. */
+    private const MONEY_FIGURE = '/(?:US\$|\$|COP|MXN|USD)\s?\d(?:[\d.,]*\d)?(?:\s(?:mil\s+millones|millones|millón|mil|M)\b)?|\d(?:[\d.,]*\d)?\s?(?:%|por\s?ciento\b|(?:mil\s+millones|millones|millón|mil)\b|(?:pesos|d[oó]lares|bol[ií]vares|usd|cop|mxn)\b)|(?<![\p{L}\d_.,])\d(?:[\d.,]*\d)?(?=\s*(?:[.,;:!?)]\s|[.,;:!?)]?$))/iu';
 
     public function __construct(private readonly NumberValidator $numbers) {}
 
@@ -51,11 +61,14 @@ final class ReplyGuard
      */
     public function check(string $reply, array $toolCalls, array $policies, array $customerTexts, array $said = []): array
     {
-        $facts = array_values(array_filter(array_map(fn (array $c) => $c['output'], $toolCalls)));
-        $facts[] = ['policies' => $policies];
-        $facts[] = ['customer' => $this->customerNumbers($customerTexts)];
-        $facts[] = ['said' => $said];
-        $validation = $this->numbers->validate($reply, $facts);
+        $trusted = array_values(array_filter(array_map(fn (array $c) => $c['output'], $toolCalls)));
+        $trusted[] = ['policies' => $policies];
+        $trusted[] = ['said' => $said];
+        $validation = $this->numbers->validate($reply, [...$trusted, ['customer' => $this->customerNumbers($customerTexts)]]);
+        // En las frases de dinero, los números de la persona no respaldan un monto.
+        $money = self::moneyFigures($reply);
+        $strict = $money === '' ? null : $this->numbers->validate($money, $trusted);
+        $unknown = array_values(array_unique([...$validation->unknown, ...($strict === null ? [] : $strict->unknown)]));
 
         // Una acción propia que consultó el sistema del negocio (0.22.0, `action_<key>`) también es una consulta en vivo.
         $lookedUp = collect($toolCalls)->contains(fn (array $c) => (in_array($c['name'], self::LIVE_LOOKUPS, true) || str_starts_with($c['name'], 'action_'))
@@ -71,7 +84,20 @@ final class ReplyGuard
         $claimsStock = preg_match(self::STOCK_WORDS, $reply) === 1;
         $needsLookup = ($claimsPrice || $claimsStock) && ! $lookedUp;
 
-        return ['ok' => $validation->ok() && ! $needsLookup, 'unknown' => $validation->unknown, 'needs_lookup' => $needsLookup, 'checked' => count($validation->checked)];
+        return ['ok' => $unknown === [] && ! $needsLookup, 'unknown' => $unknown, 'needs_lookup' => $needsLookup, 'checked' => count($validation->checked)];
+    }
+
+    /** Los montos de las frases (o líneas) de la respuesta que hablan de dinero, uno por línea; vacío si ninguno. */
+    public static function moneyFigures(string $reply): string
+    {
+        $figures = [];
+        foreach (preg_split('/(?<=[.!?])\s+|\n+/u', $reply) ?: [] as $sentence) {
+            if (preg_match(self::MONEY_SENTENCE, $sentence) === 1 && preg_match_all(self::MONEY_FIGURE, $sentence, $m) > 0) {
+                array_push($figures, ...$m[0]);
+            }
+        }
+
+        return implode("\n", array_map('trim', $figures));
     }
 
     /**
