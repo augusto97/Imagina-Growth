@@ -53,6 +53,13 @@ export interface SettingsSection {
         signature_v1_sites?: string[];
         signature_v2_min_plugin?: string;
         health_url?: string;
+        /** Páginas legales: el correo de contacto y las direcciones para Meta y Google. */
+        email?: string | null;
+        privacy_url?: string;
+        terms_url?: string;
+        deletion_url?: string;
+        deletion_callback_url?: string;
+        pages?: { privacy: string; terms: string; deletion: string };
         /** Lo que la guía paso a paso muestra para copiar (direcciones, alcances, campos del webhook, políticas). */
         guide?: Partial<Record<string, string | string[] | boolean>>;
         /** IA: los modelos que se pueden elegir con su precio y cada función con lo que usa ahora. */

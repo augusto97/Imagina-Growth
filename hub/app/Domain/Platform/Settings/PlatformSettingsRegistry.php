@@ -6,6 +6,7 @@ namespace App\Domain\Platform\Settings;
 
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Intelligence\Ai\Support\AiModels;
+use App\Domain\Platform\Legal\Support\LegalPages;
 use App\Support\Net\SafeUrl;
 use Closure;
 
@@ -22,7 +23,7 @@ use Closure;
 final class PlatformSettingsRegistry
 {
     /** Orden de las secciones en el panel. */
-    public const SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'ai', 'security', 'push', 'billing', 'monitor', 'retention', 'fx'];
+    public const SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'ai', 'security', 'push', 'billing', 'legal', 'monitor', 'retention', 'fx'];
 
     private const HOST = '/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$/';
 
@@ -166,6 +167,16 @@ final class PlatformSettingsRegistry
             new SettingDefinition('billing.platform_email', 'email', ['igr-plans.invoices.platform_email'], 'IGR_PLATFORM_BILLING_EMAIL'),
             new SettingDefinition('billing.invoice_prefix', 'text', ['igr-plans.invoices.number_prefix'], 'IGR_INVOICE_PREFIX', ['regex:/^[A-Z0-9]{1,10}$/']),
             new SettingDefinition('billing.payment_url', 'text', ['igr-plans.invoices.manual_payment_url'], 'IGR_PAYMENT_MANUAL_URL', ['max:500', self::paymentUrl()]),
+
+            // ── Páginas legales (0.42.0): quién opera la plataforma, para /legal/privacidad, /legal/terminos y /legal/borrado-de-datos ──
+            new SettingDefinition('legal.company_name', 'text', ['igr.legal.company_name'], 'IGR_LEGAL_COMPANY_NAME', ['max:160']),
+            new SettingDefinition('legal.contact_email', 'email', ['igr.legal.contact_email'], 'IGR_LEGAL_EMAIL'),
+            new SettingDefinition('legal.address', 'text', ['igr.legal.address'], 'IGR_LEGAL_ADDRESS', ['max:255']),
+            new SettingDefinition('legal.country', 'enum', ['igr.legal.country'], 'IGR_LEGAL_COUNTRY', options: LegalPages::COUNTRIES),
+            new SettingDefinition('legal.effective_date', 'text', ['igr.legal.effective_date'], 'IGR_LEGAL_EFFECTIVE_DATE', ['date_format:Y-m-d']),
+            // Si la empresa ya publicó las suyas: las guías de Meta y Google muestran estas en lugar de las del hub.
+            new SettingDefinition('legal.privacy_url', 'url', ['igr.legal.privacy_url'], 'IGR_LEGAL_PRIVACY_URL', ['max:500', 'url:https']),
+            new SettingDefinition('legal.terms_url', 'url', ['igr.legal.terms_url'], 'IGR_LEGAL_TERMS_URL', ['max:500', 'url:https']),
 
             // ── Monitoreo (growth:monitor y los heartbeats de Better Stack) ──
             new SettingDefinition('monitor.heartbeat_health', 'secret', ['igr-monitor.heartbeats.health'], 'BETTERSTACK_HEARTBEAT_HEALTH', ['max:500', 'url:https', self::publicUrl()]),

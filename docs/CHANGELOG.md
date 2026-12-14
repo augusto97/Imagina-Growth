@@ -26,6 +26,20 @@ desde la siguiente, el nuevo.
 - **Las copias de MariaDB antes de actualizar** pasan a `/var/lib/growth-backups/pre-update` (solo de root); las que
   estaban en `shared/backups/pre-update` se mueven ahí. El historial de actualizaciones solo se lee si es de root.
 
+### Páginas legales para publicar la app en Meta y Google (docs/guias-conexiones.md §5)
+
+- **La plataforma trae la política de privacidad, los términos y la página de borrado de datos** con su marca, en
+  `/legal/privacidad`, `/legal/terminos` y `/legal/borrado-de-datos`. Son las direcciones que piden Meta y Google al
+  publicar la app; antes había que publicarlas en el sitio de la empresa. Los textos son una base para Colombia, México
+  y Venezuela (la ley, los plazos y la autoridad cambian según el país de la empresa) **[validar con el abogado]**.
+- **Plataforma → Ajustes → Páginas legales:** el nombre de la empresa, el correo para temas de privacidad, la dirección,
+  el país y la fecha de vigencia, con las cuatro direcciones para copiar y los enlaces para verlas. Si ya tienes tu
+  propia política o tus términos, pon su dirección y las guías usan esa.
+- **Borrado de datos que pide Meta:** cuando alguien quita la app desde Facebook, Meta avisa a la plataforma, que
+  desconecta y borra las conexiones hechas con esa cuenta en todos los espacios de trabajo y le da un código para
+  seguir su pedido en la página de borrado. La plataforma no guarda el identificador de Facebook: solo una huella.
+- **Las guías de Meta y Google** muestran estas direcciones en el paso donde se registran.
+
 ## 2026-12-14 — Versión 0.41.0: embudo para todos, también desde el chat
 
 Se instala con el botón de actualizar. Trae una migración (`leads.won_order_id` y `lead_settings.win_on_order`), no

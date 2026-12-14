@@ -97,9 +97,43 @@ Revisado el 26 de noviembre de 2026 contra la documentación oficial (además de
 - Lo que ya estaba marcado en `guia-apps-oauth.md` (vencimiento del token de la configuración de WhatsApp, permisos de
   Lead Ads en la configuración, verificación de acceso de Meta).
 
-## 5. Páginas legales que faltan
+## 5. Páginas legales (0.42.0)
 
 Meta y Google piden **política de privacidad**, **términos del servicio** y (Meta) **cómo pedir el borrado de los
-datos**, en un dominio verificado. **La plataforma no las trae** (no hay rutas públicas para eso en el hub): la guía de
-Meta lo dice en «Antes de empezar» y en su primer paso, y la de Google en «Antes de empezar». Hay que publicarlas en el
-sitio de la empresa (o agregarlas al hub en un lote aparte, con un ajuste para su URL).
+datos**, en un dominio verificado. **La plataforma las trae** con su marca, sin sesión ni CSRF
+(`routes/public/legal.php`, vistas `resources/views/legal/*`, `App\Domain\Platform\Legal`):
+
+| Página | Dirección | Dónde se registra |
+|---|---|---|
+| Política de privacidad | `{APP_URL}/legal/privacidad` | Meta (Configuración → Básica) y Google (Marca) |
+| Términos del servicio | `{APP_URL}/legal/terminos` | Meta y Google |
+| Instrucciones de borrado | `{APP_URL}/legal/borrado-de-datos` (con `?codigo=` muestra el estado de un pedido) | Meta, si pide una página en lugar de la devolución de llamada |
+| Devolución de llamada de borrado | `POST {APP_URL}/legal/meta/borrado` | Meta (Configuración → Básica → «URL de devolución de llamada para eliminar datos») |
+
+- **Datos de la empresa:** Plataforma → Ajustes → **Páginas legales** (`legal.*` en `PlatformSettingsRegistry`, respaldo
+  `IGR_LEGAL_*`): nombre (si falta, el de la marca), correo para temas de privacidad (si falta, el de facturación o el
+  remitente de la plataforma; sin ninguno, la sección avisa), dirección, país (`CO`, `MX`, `VE` u otro: cambia la ley
+  citada, los plazos y la autoridad, `LegalPages::law`), fecha de vigencia y, opcionales, la dirección de una política o
+  unos términos propios (solo https); con ellas, las guías muestran esas en lugar de las de la plataforma
+  (`LegalPages::urls`). La sección muestra las cuatro direcciones para copiar y los enlaces para verlas.
+- **Guías:** `SetupGuideValues` da `privacy_url`, `terms_url`, `deletion_url` y `deletion_callback_url` a la guía de Meta
+  (pasos «Revisa las páginas legales» y «Crea la app») y `privacy_url` y `terms_url` a la de Google (paso «Marca»).
+- **La política** cubre los dos papeles (la plataforma como responsable de los datos de sus usuarios y como encargada de
+  los datos de los clientes de cada negocio, cumplimiento.md §1), los datos de Meta y los de Google con la frase de **Uso
+  Limitado** de la Política de Datos del Usuario de los Servicios de API de Google, la IA (Anthropic), los encargados, la
+  transferencia internacional, la retención (los mensajes, `igr.retention.messages`), la seguridad, los derechos según el
+  país, menores, cookies y cambios. **Los términos** cubren el servicio, la cuenta, los datos de los clientes, el uso
+  permitido, los terceros (cada negocio paga a Meta sus mensajes), la IA, los planes, la disponibilidad, el límite de
+  responsabilidad (lo pagado en los últimos 3 meses), la terminación (exportar y luego borrar) y la ley aplicable.
+  **Todos los textos son una base [validar con el abogado].**
+- **Devolución de llamada de Meta** (`MetaDataDeletionController`): verifica el `signed_request` con el secreto de la
+  app (`MetaSignedRequest`: HMAC-SHA256 del payload en base64url, `algorithm` `HMAC-SHA256`, `user_id` numérico; sin
+  secreto o con otra firma, `400`), guarda el pedido en `platform_deletion_requests` (solo un HMAC del identificador de
+  Facebook con la clave de la app, nunca el identificador; el mismo pedido en 24 horas devuelve el mismo código) y responde
+  `{url, confirmation_code}` con la página de borrado y el código (`XXXX-XXXX-XXXX`). El borrado corre en la cola
+  (`ProcessPlatformDeletionRequest`, cifrado, 5 intentos → `DeleteMetaUserData`): las conexiones de Meta
+  (`oauth_connections` `meta` y `meta_whatsapp`) con ese `external_id` en **todos** los espacios de trabajo se desconectan
+  con `DisconnectConnection` sin llamar a Meta y pierden el identificador, el nombre, los permisos, los activos y el token;
+  queda la auditoría `connection.meta_data_deleted` en cada espacio de trabajo. Los mensajes de los clientes de cada
+  negocio no se tocan: son del negocio (cumplimiento.md §1). Plazo publicado: `igr.legal.deletion_days` (30 días).
+- Pruebas: `tests/Feature/Platform/LegalPagesTest.php` y `resources/js/features/platform/legalSettings.test.tsx`.

@@ -14,6 +14,7 @@ use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\SesClientFactory;
 use App\Domain\Messaging\Support\SesEventSetup;
+use App\Domain\Platform\Legal\Support\LegalPages;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Support\Hmac\RequestSignature;
 use Throwable;
@@ -136,6 +137,10 @@ final class PlatformSettingsPresenter
                 'health_url' => $panel.'/health',
             ],
             'push' => ['configured' => WebPushNotifier::configured()],
+            // Las páginas legales (0.42.0): las direcciones para Meta y Google, y si ya hay un correo para los derechos.
+            'legal' => ['configured' => LegalPages::ready(), 'email' => LegalPages::contactEmail()] + LegalPages::urls() + [
+                'pages' => ['privacy' => LegalPages::privacyPage(), 'terms' => LegalPages::termsPage(), 'deletion' => LegalPages::deletionPage()],
+            ],
             default => [],
         };
     }

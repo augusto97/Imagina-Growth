@@ -37,6 +37,22 @@ return [
     // instalación nueva siempre puede registrarse (App\Support\Registration).
     'registration_open' => (bool) env('IGR_OPEN_REGISTRATION', false),
 
+    // Páginas legales de la plataforma (0.42.0, docs/guias-conexiones.md §5): /legal/privacidad, /legal/terminos y
+    // /legal/borrado-de-datos, con estos datos de la empresa que opera la plataforma (Plataforma → Ajustes → Páginas
+    // legales). Sin razón social se usa el nombre de la marca; sin correo, el de facturación o el remitente. Con
+    // privacy_url o terms_url (las páginas propias de la empresa), las guías de Meta y Google muestran esas.
+    'legal' => [
+        'company_name' => env('IGR_LEGAL_COMPANY_NAME'),
+        'contact_email' => env('IGR_LEGAL_EMAIL'),
+        'address' => env('IGR_LEGAL_ADDRESS'),
+        'country' => env('IGR_LEGAL_COUNTRY', 'CO'),
+        'effective_date' => env('IGR_LEGAL_EFFECTIVE_DATE'),
+        'privacy_url' => env('IGR_LEGAL_PRIVACY_URL'),
+        'terms_url' => env('IGR_LEGAL_TERMS_URL'),
+        // Días para cumplir un pedido de borrado (lo que dice la página de borrado y la respuesta a Meta).
+        'deletion_days' => 30,
+    ],
+
     'ingest' => [
         'shards' => (int) env('IGR_INGEST_SHARDS', 4),
         'stream_prefix' => 'ingest:',

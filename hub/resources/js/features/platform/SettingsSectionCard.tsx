@@ -496,6 +496,28 @@ function SectionExtras({ section }: { section: SettingsSection }) {
                     {section.key === 'google' && info.calendar_legacy ? <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.google.legacy')}</p> : null}
                 </div>
             );
+        case 'legal':
+            return (
+                <div className={box}>
+                    <p className="igr:text-[13px] igr:font-medium">{t('platformSettings.legal.urlsTitle')}</p>
+                    <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.legal.urlsHelp')}</p>
+                    {info.privacy_url ? <CopyValue label={t('platformSettings.legal.privacy')} value={info.privacy_url} /> : null}
+                    {info.terms_url ? <CopyValue label={t('platformSettings.legal.terms')} value={info.terms_url} /> : null}
+                    {info.deletion_url ? <CopyValue label={t('platformSettings.legal.deletion')} value={info.deletion_url} /> : null}
+                    {info.deletion_callback_url ? <CopyValue label={t('platformSettings.legal.callback')} value={info.deletion_callback_url} /> : null}
+                    {info.pages ? (
+                        <p className="igr:flex igr:flex-wrap igr:gap-x-3 igr:gap-y-1 igr:text-xs">
+                            {(['privacy', 'terms', 'deletion'] as const).map((page) => (
+                                <a key={page} href={info.pages?.[page]} target="_blank" rel="noopener noreferrer" className="igr:text-primary igr:underline-offset-2 igr:hover:underline">
+                                    {t(`platformSettings.legal.view.${page}`)}
+                                </a>
+                            ))}
+                        </p>
+                    ) : null}
+                    {info.configured ? null : <Callout tone="warning">{t('platformSettings.legal.noEmail')}</Callout>}
+                    <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.legal.lawyer')}</p>
+                </div>
+            );
         case 'security': {
             const sites = info.signature_v1_sites ?? [];
             return (

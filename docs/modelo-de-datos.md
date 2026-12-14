@@ -462,6 +462,12 @@ La base es la migración `2026_11_23_000100_create_phase5_tables` (más `2026_11
   el `.env`. La fila `_generation` no es un ajuste: cambia cuando algo que los procesos guardan en memoria cambió (los
   festivos) para que lo vuelvan a leer sin reiniciar. Las tarifas de WhatsApp (`wa_rates`) y los festivos
   (`holiday_overrides`) también se editan ahí, cada uno en su tabla.
+- `platform_deletion_requests` (`2027_02_23_420300`, 0.42.0): id (`pdr_`), provider (`meta`), subject_hash (HMAC-SHA256
+  de `proveedor:identificador` con la llave de la app; **nunca** el identificador de Facebook), confirmation_code (único,
+  `XXXX-XXXX-XXXX` sin letras ni números confundibles), status (`received`|`completed`), connections (cuántas conexiones
+  se borraron), completed_at?, timestamps; índice (provider, subject_hash). Los pedidos de borrado que manda Meta a la
+  devolución de llamada `/legal/meta/borrado` (docs/guias-conexiones.md §5): de la plataforma, sin `workspace_id`, porque
+  una persona de Facebook puede haber conectado cuentas en varios espacios de trabajo.
 
 ## 20. Captación sin tienda (rediseño v2 §11.3)
 

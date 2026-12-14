@@ -60,7 +60,11 @@ export type GuideValueKey =
     | 'legacy_callback_url'
     | 'configuration_set'
     | 'iam_policy'
-    | 'sns_policy_statement';
+    | 'sns_policy_statement'
+    | 'privacy_url'
+    | 'terms_url'
+    | 'deletion_url'
+    | 'deletion_callback_url';
 
 /** Lo que ya se comprueba con lo guardado, además de los campos del paso. */
 type GuideCheck = (section: SettingsSection) => boolean;
@@ -115,9 +119,9 @@ export const PLATFORM_GUIDES: Record<GuideSection, PlatformGuide> = {
         section: 'meta',
         minutes: 60,
         steps: [
-            { id: 'legal', links: ['metaDataDeletion'] },
+            { id: 'legal', links: ['metaDataDeletion'], values: ['privacy_url', 'terms_url', 'deletion_callback_url', 'deletion_url'] },
             { id: 'business', links: ['metaBusiness', 'metaSecurity'] },
-            { id: 'app', links: ['metaApps'], values: ['site_url', 'domain'], fields: ['app_id', 'app_secret'] },
+            { id: 'app', links: ['metaApps'], values: ['site_url', 'domain', 'privacy_url', 'terms_url', 'deletion_callback_url'], fields: ['app_id', 'app_secret'] },
             { id: 'login', values: ['domain', 'callback_url'], links: ['metaLoginBusiness'] },
             { id: 'whatsapp', values: ['whatsapp_permissions'], fields: ['es_config_id'], links: ['metaTechProvider'] },
             { id: 'ads', values: ['login_permissions'], fields: ['login_config_id'] },
@@ -131,7 +135,7 @@ export const PLATFORM_GUIDES: Record<GuideSection, PlatformGuide> = {
         minutes: 45,
         steps: [
             { id: 'project', links: ['googleConsole', 'googleLibrary'] },
-            { id: 'branding', links: ['googleBranding', 'googleSearchConsole'], values: ['authorized_domain', 'site_url'] },
+            { id: 'branding', links: ['googleBranding', 'googleSearchConsole'], values: ['authorized_domain', 'site_url', 'privacy_url', 'terms_url'] },
             { id: 'audience', links: ['googleAudience'] },
             { id: 'scopes', links: ['googleDataAccess'], values: ['scopes'] },
             { id: 'client', links: ['googleClients'], values: ['callback_url', 'legacy_callback_url'], fields: ['client_id', 'client_secret'] },

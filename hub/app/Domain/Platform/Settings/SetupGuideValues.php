@@ -7,11 +7,12 @@ namespace App\Domain\Platform\Settings;
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Messaging\Support\SesEventSetup;
+use App\Domain\Platform\Legal\Support\LegalPages;
 
 /**
  * Lo que la guía paso a paso de cada sección de Plataforma → Ajustes muestra para copiar (docs/guias-conexiones.md): las
  * direcciones, dominios, alcances, campos del webhook y políticas que hay que registrar en la consola de cada proveedor,
- * calculados con lo mismo que usa el hub (las URL de retorno de `ConnectionProvider`, los alcances de
+ * calculados con lo mismo que usa el hub (las URL de retorno de `ConnectionProvider`, las páginas legales de `LegalPages`, los alcances de
  * `igr-connections.google.scopes`, el configuration set de `SesEventSetup`…). Nunca un secreto.
  */
 final class SetupGuideValues
@@ -60,12 +61,16 @@ final class SetupGuideValues
                 'instagram_fields' => self::META_INSTAGRAM_FIELDS,
                 'whatsapp_permissions' => self::META_WHATSAPP_PERMISSIONS,
                 'login_permissions' => self::META_LOGIN_PERMISSIONS,
+                // Páginas legales (0.42.0): las del hub o las propias de la empresa (LegalPages::urls).
+                ...LegalPages::urls(),
             ],
             'google' => array_filter([
                 'site_url' => $panel,
                 'callback_url' => ConnectionProvider::Google->callbackUrl(),
                 'authorized_domain' => self::topDomain($host),
                 'scopes' => self::googleScopes(),
+                'privacy_url' => LegalPages::urls()['privacy_url'],
+                'terms_url' => LegalPages::urls()['terms_url'],
                 'legacy_callback_url' => GoogleCalendar::legacyConfigured() ? GoogleCalendar::redirect() : null,
             ], fn ($v) => $v !== null && $v !== ''),
             'tiktok' => ['callback_url' => ConnectionProvider::TikTok->callbackUrl()],

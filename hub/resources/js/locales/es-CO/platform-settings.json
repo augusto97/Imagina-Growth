@@ -51,6 +51,10 @@
                 "title": "Facturación",
                 "description": "Cómo se numeran las facturas de la plataforma, a dónde llegan los pedidos de cambio de plan y con qué enlace pagan los clientes."
             },
+            "legal": {
+                "title": "Páginas legales",
+                "description": "Los datos de tu empresa para la política de privacidad, los términos y la página de borrado de datos que pide Meta y Google al publicar tu app."
+            },
             "wa_rates": {
                 "title": "Tarifas de WhatsApp",
                 "description": "Lo que cobra Meta por cada mensaje, por país y tipo. Con esto se estima el costo de cada mensaje y de cada campaña. Meta las cambia cada trimestre (1 de enero, abril, julio y octubre)."
@@ -588,6 +592,42 @@
                     "placeholder": "https://pagos.tu-dominio.com/?factura={number}"
                 }
             },
+            "legal": {
+                "company_name": {
+                    "label": "Nombre de la empresa",
+                    "help": "La razón social o el nombre que responde por la plataforma. Si lo dejas vacío, se usa el nombre de la marca.",
+                    "placeholder": "Imagina La Web S.A.S."
+                },
+                "contact_email": {
+                    "label": "Correo para temas de privacidad",
+                    "help": "Aquí escriben las personas para consultar, corregir o borrar sus datos. Sin él, las páginas usan el correo de facturación o el remitente de la plataforma.",
+                    "placeholder": "privacidad@tu-dominio.com"
+                },
+                "address": {
+                    "label": "Dirección",
+                    "help": "La dirección de la empresa, como aparece en sus documentos. Se muestra al pie de las páginas.",
+                    "placeholder": "Cra 23 #65-10, Manizales, Colombia"
+                },
+                "country": {
+                    "label": "País de la empresa",
+                    "help": "Define qué ley de datos personales citan las páginas, los plazos para responder y la autoridad a la que se puede acudir."
+                },
+                "effective_date": {
+                    "label": "Vigente desde",
+                    "help": "La fecha desde la que rigen los textos (AAAA-MM-DD). Cámbiala cuando tu abogado los actualice.",
+                    "placeholder": "2027-01-15"
+                },
+                "privacy_url": {
+                    "label": "Tu propia política de privacidad (opcional)",
+                    "help": "Si ya tienes una política en el sitio de tu empresa, pon su dirección y las guías de Meta y Google usan esa en lugar de la de la plataforma.",
+                    "placeholder": "https://tu-dominio.com/privacidad"
+                },
+                "terms_url": {
+                    "label": "Tus propios términos (opcional)",
+                    "help": "Igual que la política: si ya los tienes publicados, pon su dirección.",
+                    "placeholder": "https://tu-dominio.com/terminos"
+                }
+            },
             "monitor": {
                 "heartbeat_health": {
                     "label": "Aviso de salud",
@@ -666,6 +706,14 @@
                 "transcription_local_model": {
                     "base": "base (rápido, ~400 MB de memoria)",
                     "small": "small (más preciso, ~1 GB de memoria)"
+                }
+            },
+            "legal": {
+                "country": {
+                    "CO": "Colombia",
+                    "MX": "México",
+                    "VE": "Venezuela",
+                    "other": "Otro país"
                 }
             }
         },
@@ -1067,6 +1115,21 @@
                 "cost": "Costo de la prueba: {{cost}}",
                 "detail": "Detalle técnico"
             }
+        },
+        "legal": {
+            "urlsTitle": "Direcciones para Meta y Google",
+            "urlsHelp": "Cópialas en la configuración de tu app de Meta (Configuración → Básica) y en la pantalla de consentimiento de Google.",
+            "privacy": "Política de privacidad",
+            "terms": "Términos del servicio",
+            "deletion": "Instrucciones para borrar los datos",
+            "callback": "Devolución de llamada para borrar datos (Meta)",
+            "view": {
+                "privacy": "Ver la política",
+                "terms": "Ver los términos",
+                "deletion": "Ver la página de borrado"
+            },
+            "noEmail": "Falta un correo de contacto: las páginas necesitan uno para que las personas pidan sus datos o su borrado. Escríbelo arriba en «Correo para temas de privacidad».",
+            "lawyer": "Los textos son una base escrita para Colombia, México y Venezuela. Pídele a tu abogado que los revise antes de publicar la app."
         }
     }
 }

@@ -74,10 +74,16 @@
             "legacy_callback_url": "URI del cliente anterior de la agenda",
             "configuration_set": "Configuration set",
             "iam_policy": "Política de IAM del usuario",
-            "sns_policy_statement": "Declaración para la política del tema de SNS"
+            "sns_policy_statement": "Declaración para la política del tema de SNS",
+            "privacy_url": "URL de la política de privacidad",
+            "terms_url": "URL de las condiciones del servicio",
+            "deletion_url": "URL de las instrucciones para eliminar datos",
+            "deletion_callback_url": "URL de devolución de llamada para eliminar datos"
         },
         "valuesHelp": {
             "legacy_callback_url": "Déjala registrada en el cliente viejo de la agenda: quienes ya conectaron su calendario siguen con él.",
+            "deletion_callback_url": "Meta la llama cuando alguien quita la app desde Facebook; la plataforma borra lo de esa persona y le da un código para seguir su pedido.",
+            "deletion_url": "Úsala solo si Meta te pide una página de instrucciones en lugar de la devolución de llamada.",
             "iam_policy": "Pégala como política en línea del usuario (pestaña JSON).",
             "sns_policy_statement": "Agrégala dentro de «Statement» en la política de acceso del tema.",
             "incomplete": "Todavía faltan la región o el tema de SNS: guárdalos y la política aparece con tu cuenta y tu región en lugar de <región> y <cuenta>."
@@ -234,16 +240,17 @@
                 "intro": "Con una sola app de Meta los clientes conectan WhatsApp, sus anuncios (conversiones y audiencias), Messenger, Instagram y los clientes potenciales de sus anuncios con un clic. La plataforma es proveedor de tecnología: cada cliente usa su propio número y paga sus mensajes a Meta.",
                 "before": [
                     "Un portafolio comercial de Meta (Business Manager) de la empresa, con permisos de administrador.",
-                    "Páginas públicas con la política de privacidad, los términos del servicio y cómo pedir que se borren los datos. Meta las pide y las revisa; la plataforma no las trae, así que publícalas en el sitio de tu empresa.",
+                    "La política de privacidad, los términos del servicio y la página para pedir que se borren los datos. La plataforma ya las trae: llena los datos de tu empresa en Ajustes → Páginas legales y usa las direcciones de abajo.",
                     "Un logo cuadrado de 1024 × 1024 px, un correo de soporte y los datos legales de la empresa.",
                     "Tiempo para las revisiones de Meta: la del negocio y la de los permisos pueden tardar de días a semanas."
                 ],
                 "steps": {
                     "legal": {
-                        "title": "Publica las páginas legales",
+                        "title": "Revisa las páginas legales",
                         "body": [
-                            "Publica en el sitio de tu empresa la política de privacidad, los términos y una página que explique cómo pedir que se borren los datos (por ejemplo, escribiendo a tu correo de soporte). Deben decir qué datos de Meta usa la plataforma y para qué.",
-                            "Para el borrado, Meta acepta una página con instrucciones o una dirección de devolución de llamada; con la página de instrucciones basta."
+                            "La plataforma publica la política de privacidad, los términos y la página de borrado de datos con tu marca. En Ajustes → Páginas legales escribe el nombre de la empresa, el correo para temas de privacidad, la dirección y el país; ábrelas y pídele a tu abogado que las revise.",
+                            "Para el borrado usa la «Devolución de llamada para borrar datos»: cuando alguien quita la app desde Facebook, Meta avisa a esa dirección, la plataforma desconecta y borra lo de esa persona y le da un código para seguir su pedido en la página de borrado. Si Meta te pide una página de instrucciones en lugar de la devolución de llamada, usa la otra dirección.",
+                            "Si ya tienes una política o unos términos en el sitio de tu empresa, pon sus direcciones en Páginas legales y aquí aparecen esas."
                         ]
                     },
                     "business": {
@@ -256,7 +263,7 @@
                         "title": "Crea la app",
                         "body": [
                             "En Mis apps → Crear app, conéctala a tu portafolio y elige los casos de uso de WhatsApp, anuncios (Marketing API), Messenger e Instagram. Tiene que ser de tipo Business.",
-                            "En Configuración de la app → Básica llena el ícono, la categoría, el correo de contacto, las URL de privacidad, términos y borrado de datos, la URL del sitio y el dominio de abajo.",
+                            "En Configuración de la app → Básica llena el ícono, la categoría, el correo de contacto, la URL de la política de privacidad, la de los términos, la devolución de llamada para borrar datos, la URL del sitio y el dominio, todo con los valores de abajo.",
                             "Copia el «Identificador de la app» y la «Clave secreta de la app» y pégalos abajo en los campos del mismo nombre."
                         ]
                     },
@@ -337,7 +344,7 @@
                 "intro": "Un solo cliente OAuth de Google sirve para que los clientes conecten Google Ads (conversiones y audiencias), Analytics y su Google Calendar con un clic.",
                 "before": [
                     "Una cuenta de Google con permiso para crear proyectos en Google Cloud.",
-                    "El dominio principal verificado en Search Console, con la página de inicio, la de privacidad y la de términos en ese dominio.",
+                    "El dominio principal verificado en Search Console. La política de privacidad y los términos ya los trae la plataforma en ese dominio (Ajustes → Páginas legales).",
                     "Un logo y un correo de soporte.",
                     "Tiempo para la verificación de Google: de unos días a dos semanas hábiles."
                 ],
@@ -352,7 +359,7 @@
                     "branding": {
                         "title": "Llena la marca de la app",
                         "body": [
-                            "En Google Auth Platform → Marca: el nombre de la app, el correo de soporte, el logo, la página principal, la política de privacidad y los términos.",
+                            "En Google Auth Platform → Marca: el nombre de la app, el correo de soporte, el logo, la página principal y las direcciones de la política de privacidad y de los términos de abajo. La política ya dice cómo se usan los datos de Google (uso limitado), que Google revisa.",
                             "En «Dominios autorizados» agrega el dominio principal de abajo (ahí Google no acepta subdominios) y verifícalo en Search Console con una cuenta que sea propietaria o editora del proyecto."
                         ]
                     },
