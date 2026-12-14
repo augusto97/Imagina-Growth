@@ -44,6 +44,7 @@ import { MonthBillingButton } from './MonthBilling';
 import { PlatformBrandTab } from './PlatformBrandTab';
 import { PlansTab } from './PlansTab';
 import { SettingsTab } from './SettingsTab';
+import { OpenSupportEntries } from './SupportEntries';
 import { UpdatesTab } from './UpdatesTab';
 
 const STATUSES: BillingStatus[] = ['trial', 'active', 'grace', 'suspended'];
@@ -120,6 +121,8 @@ export function PlatformPage() {
                 ) : (
                     <>
                         <TabsContent value="accounts" className="igr:mt-4 igr:space-y-4">
+                            {/* 0.44.0: las entradas de soporte abiertas, para volver a una o salir. */}
+                            <OpenSupportEntries />
                             <BusinessSummary />
                             <AccountsTab data={overview.data} />
                         </TabsContent>

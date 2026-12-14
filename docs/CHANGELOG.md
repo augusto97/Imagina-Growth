@@ -1,5 +1,26 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.44.0: entrar como soporte desde Plataforma
+
+Se instala con el botón de actualizar. Trae una migración (`support_sessions.kind` y `closed_at`), no cambia el
+contrato de eventos ni el plugin (sigue en la **0.1.14**) y no pide ajustes nuevos.
+
+- **«Entrar como soporte»** (modulos.md, capa de agencia). Quien administra la plataforma entra al negocio de cualquier
+  cliente desde Plataforma → Clientes → la ficha del cliente, escribiendo el motivo (por ejemplo, «No le llegan los
+  mensajes de WhatsApp»). Pide la verificación en dos pasos encendida. Adentro ve y hace lo mismo que un administrador
+  del negocio; el plan, los pagos y cerrar el negocio se siguen manejando desde la plataforma.
+- **Queda en el registro del cliente.** La entrada, con el motivo, lo que se haga adentro («Soporte de la plataforma
+  (Nombre)») y la salida, con los minutos adentro, quedan en el registro de actividad de ese negocio. El filtro de
+  personas lo muestra aparte del equipo.
+- **Solo ese negocio, solo esa persona y con tiempo.** La entrada no abre otros negocios del mismo cliente ni sirve a
+  otra persona de la plataforma. Se cierra sola después de una hora sin actividad o a las 8 horas; luego se vuelve a
+  entrar con otro motivo.
+- **«Salir del soporte».** Adentro, la franja de arriba dice «Estás como soporte de la plataforma en …» y trae «Salir del
+  soporte», que cierra la entrada y vuelve a Plataforma. Arriba de la lista de clientes están las entradas abiertas,
+  con el motivo y hasta cuándo valen, para volver a abrirlas o salir.
+- Si la persona ya es del equipo del negocio o de su agencia, entra como siempre, sin entrada de soporte. A un negocio
+  cerrado no se entra.
+
 ## 2026-12-14 — Versión 0.43.1: Imagina Whats recibe otra vez
 
 Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin (sigue en la

@@ -161,7 +161,11 @@
         "support": {
             "title": "Estás como soporte en {{name}}",
             "hint": "lo que hagas queda en su registro de actividad",
-            "back": "Volver a la agencia"
+            "back": "Volver a la agencia",
+            "platformTitle": "Estás como soporte de la plataforma en {{name}}",
+            "platformHint": "lo que hagas queda en su registro de actividad con tu nombre",
+            "leave": "Salir del soporte",
+            "left": "Saliste del soporte de {{name}}"
         }
     },
     "countries": {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Domain\Agency\Support\SupportSessions;
+use App\Domain\Platform\Support\PlatformSupport;
 use App\Domain\Workspaces\Enums\AccountRole;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
@@ -18,8 +19,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Toma el espacio de trabajo de /api/w/{workspace}/..., verifica la membresía
- * (directa o como miembro de la agencia dueña de la cuenta) y exige 2FA a
- * owner y admin (modulos.md M01, hub/CLAUDE.md §4). Quien entra por la agencia
+ * (directa, como miembro de la agencia dueña de la cuenta o, desde la 0.44.0, como
+ * administrador de la plataforma con una entrada de soporte abierta, `PlatformSupport`) y
+ * exige 2FA a owner y admin (modulos.md M01, hub/CLAUDE.md §4). Quien entra por la agencia
  * sin ser miembro directo deja una sesión de soporte auditada (M22). Un negocio cerrado
  * («Cerrar este negocio», 0.34.0, A14) solo le responde al dueño, dentro de los 30 días, lo de
  * `WorkspaceClosure::ALLOWED`; a los demás, `workspace_closed`.
@@ -37,7 +39,7 @@ final class ResolveWorkspace
             return response()->json(['error' => 'not_found'], 404);
         }
 
-        [$role, $direct] = self::membership($user, $workspace);
+        [$role, , $via] = self::membership($user, $workspace);
         if ($role === null) {
             // 404 y no 403: no se confirma que el espacio de trabajo existe.
             return response()->json(['error' => 'not_found'], 404);
@@ -63,8 +65,10 @@ final class ResolveWorkspace
 
         $this->current->set($workspace, $role);
         $request->route()?->forgetParameter('workspace');
-        if (! $direct) {
+        if ($via === 'agency') {
             app(SupportSessions::class)->onAgencyAccess($user, $workspace, $request->ip());
+        } elseif ($via === 'platform') {
+            app(PlatformSupport::class)->keepAlive($user, $workspace);
         }
 
         // Los mensajes y errores de la petición salen en el idioma del espacio de trabajo.
@@ -76,16 +80,28 @@ final class ResolveWorkspace
         return self::membership($user, $workspace)[0];
     }
 
-    /** @return array{0: WorkspaceRole|null, 1: bool} el rol y si es miembro directo */
+    /**
+     * El rol, si es miembro directo y por dónde entra.
+     *
+     * @return array{0: WorkspaceRole|null, 1: bool, 2: 'direct'|'agency'|'platform'|null}
+     */
     public static function membership(User $user, Workspace $workspace): array
     {
         $direct = $workspace->users()->whereKey($user->id)->first()?->pivot?->getAttribute('role');
         if (is_string($direct)) {
-            return [WorkspaceRole::from($direct), true];
+            return [WorkspaceRole::from($direct), true, 'direct'];
         }
         $accountRole = $user->accounts()->whereKey($workspace->account_id)->first()?->pivot?->getAttribute('role');
+        $role = self::roleFrom(null, $accountRole);
+        if ($role !== null) {
+            return [$role, false, 'agency'];
+        }
+        // 0.44.0: el administrador de la plataforma solo mientras tenga una entrada de soporte abierta en este negocio.
+        if (PlatformSupport::isPlatformAdmin($user) && PlatformSupport::active($user, $workspace) !== null) {
+            return [PlatformSupport::ROLE, false, 'platform'];
+        }
 
-        return [self::roleFrom(null, $accountRole), false];
+        return [null, false, null];
     }
 
     /**

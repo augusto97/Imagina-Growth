@@ -1,8 +1,10 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Ability, Me, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { api } from '@/lib/api';
 import { SupportBanner } from './SupportBanner';
 import { rememberSupportOrigin, supportReturnPath } from './support';
 
@@ -17,6 +19,7 @@ function ws(id: string, over: Partial<Workspace> = {}): Workspace {
 afterEach(() => {
     cleanup();
     sessionStorage.clear();
+    vi.restoreAllMocks();
 });
 
 describe('a dónde vuelve el soporte', () => {
@@ -33,6 +36,14 @@ describe('a dónde vuelve el soporte', () => {
         expect(supportReturnPath({ workspaces: [other, own, client] }, client, null)).toBe('/w/ws_own/agencia');
         expect(supportReturnPath({ workspaces: [client] }, client, 'ws_desconocido')).toBe('/w/ws_c/agencia');
         expect(supportReturnPath({ workspaces: [client] }, ws('ws_c', { support: true, abilities: ['viewWorkspace'] }), null)).toBe('/');
+    });
+
+    it('como soporte de la plataforma vuelve a Plataforma desde un negocio propio (0.44.0)', () => {
+        const entered = ws('ws_c', { support: true, support_via: 'platform', abilities: ['viewWorkspace'] as Ability[] });
+        const own = ws('ws_own', { abilities: ['viewWorkspace'] as Ability[] });
+        const closed = ws('ws_closed', { status: 'closed' });
+        expect(supportReturnPath({ workspaces: [closed, entered, own] }, entered, 'ws_x')).toBe('/w/ws_own/plataforma');
+        expect(supportReturnPath({ workspaces: [entered] }, entered, null)).toBe('/');
     });
 });
 
@@ -64,5 +75,33 @@ describe('franja de soporte', () => {
         const client = ws('ws_c', { support: true });
         show(client, [client], '/w/ws_c/agencia');
         expect(screen.queryByRole('link', { name: 'Volver a la agencia' })).toBeNull();
+    });
+});
+
+describe('franja de soporte de la plataforma (0.44.0)', () => {
+    it('dice que entró como soporte de la plataforma y «Salir del soporte» cierra la entrada y vuelve a Plataforma', async () => {
+        const del = vi.spyOn(api, 'delete').mockResolvedValue({ closed: true });
+        const entered = ws('ws_c', { name: 'Café Sierra', support: true, support_via: 'platform', abilities: ['viewWorkspace', 'manageWorkspace'] as Ability[] });
+        const own = ws('ws_own');
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(
+            <QueryClientProvider client={client}>
+                <MemoryRouter initialEntries={['/w/ws_c/clientes']}>
+                    <WorkspaceContext.Provider value={{ workspace: entered, me: { workspaces: [own, entered] } as unknown as Me }}>
+                        <Routes>
+                            <Route path="/w/ws_c/clientes" element={<SupportBanner />} />
+                            <Route path="/w/ws_own/plataforma" element={<p>Pantalla de Plataforma</p>} />
+                        </Routes>
+                    </WorkspaceContext.Provider>
+                </MemoryRouter>
+            </QueryClientProvider>,
+        );
+
+        expect(screen.getByText('Estás como soporte de la plataforma en Café Sierra')).toBeTruthy();
+        expect(screen.queryByRole('link', { name: 'Volver a la agencia' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Salir del soporte' }));
+
+        expect(await screen.findByText('Pantalla de Plataforma')).toBeTruthy();
+        await waitFor(() => expect(del).toHaveBeenCalledWith('/api/platform/workspaces/ws_c/support'));
     });
 });

@@ -110,6 +110,8 @@ function AuditFiltersBar({ filters, meta, badDates, onChange }: { filters: Audit
     const { t } = useTranslation();
     const team = meta?.people.filter((p) => p.kind === 'user') ?? [];
     const support = meta?.people.filter((p) => p.kind === 'agency_support') ?? [];
+    // 0.44.0: quien entró como soporte de la plataforma, en su propio grupo.
+    const platformSupport = meta?.people.filter((p) => p.kind === 'platform_support') ?? [];
     return (
         <div className="igr:space-y-2">
             <fieldset className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem_10rem_auto] igr:lg:items-end">
@@ -130,6 +132,15 @@ function AuditFiltersBar({ filters, meta, badDates, onChange }: { filters: Audit
                         {support.length > 0 ? (
                             <optgroup label={t('activity.filters.support')}>
                                 {support.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                        {p.name}
+                                    </option>
+                                ))}
+                            </optgroup>
+                        ) : null}
+                        {platformSupport.length > 0 ? (
+                            <optgroup label={t('activity.filters.platformSupport')}>
+                                {platformSupport.map((p) => (
                                     <option key={p.id} value={p.id}>
                                         {p.name}
                                     </option>

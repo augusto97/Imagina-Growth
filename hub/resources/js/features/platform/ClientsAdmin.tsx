@@ -1,4 +1,4 @@
-import { Building2, Copy, MailPlus, Plus } from 'lucide-react';
+import { Building2, Copy, LifeBuoy, MailPlus, Plus } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -24,6 +24,7 @@ import {
     useInviteToClient,
     useUpdateClient,
 } from './api';
+import { EnterSupportForm } from './SupportEntries';
 
 const COUNTRIES = Object.keys(COUNTRY_DEFAULTS);
 const CURRENCIES = ['COP', 'MXN', 'USD', 'PEN', 'CLP', 'ARS', 'EUR', 'VES'];
@@ -243,7 +244,9 @@ export function NewClientDialog({ plans, onClose, onCreated }: { plans: Platform
 export function ClientDetailDialog({ id, inviteUrl, onClose }: { id: string; inviteUrl?: string | null; onClose: () => void }) {
     const { t } = useTranslation();
     const detail = useClientDetail(id);
-    const [mode, setMode] = useState<'view' | 'edit' | 'workspace' | 'invite'>('view');
+    const [mode, setMode] = useState<'view' | 'edit' | 'workspace' | 'invite' | 'support'>('view');
+    // 0.44.0: el negocio al que se va a entrar como soporte.
+    const [supportWs, setSupportWs] = useState<{ id: string; name: string } | null>(null);
     const [link, setLink] = useState<string | null>(inviteUrl ?? null);
     const done = (url?: string | null) => {
         if (url) setLink(url);
@@ -278,10 +281,18 @@ export function ClientDetailDialog({ id, inviteUrl, onClose }: { id: string; inv
                             <AddWorkspaceForm client={detail.data} onDone={done} />
                         ) : mode === 'invite' ? (
                             <InviteForm client={detail.data} onDone={done} />
+                        ) : mode === 'support' && supportWs !== null ? (
+                            <EnterSupportForm workspace={supportWs} onCancel={() => setMode('view')} />
                         ) : (
                             <>
                                 {link && <InviteLink url={link} />}
-                                <ClientSummary client={detail.data} />
+                                <ClientSummary
+                                    client={detail.data}
+                                    onSupport={(ws) => {
+                                        setSupportWs(ws);
+                                        setMode('support');
+                                    }}
+                                />
                             </>
                         )}
                         {mode === 'view' && (
@@ -306,7 +317,7 @@ export function ClientDetailDialog({ id, inviteUrl, onClose }: { id: string; inv
     );
 }
 
-function ClientSummary({ client }: { client: ClientDetail }) {
+function ClientSummary({ client, onSupport }: { client: ClientDetail; onSupport: (ws: { id: string; name: string }) => void }) {
     const { t } = useTranslation();
     return (
         <div className="igr:max-h-[55vh] igr:space-y-4 igr:overflow-y-auto igr:py-2">
@@ -325,10 +336,16 @@ function ClientSummary({ client }: { client: ClientDetail }) {
             {client.workspaces.map((ws) => (
                 <section key={ws.id} className="igr:rounded-md igr:border igr:p-3">
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
-                        <h4 className="igr:font-medium">{ws.name}</h4>
-                        <span className="igr:text-xs igr:text-muted-foreground">
-                            {t(`platform.clients.countries.${ws.country}`)} · {ws.currency} · {t('platform.clients.sites', { count: ws.sites })}
-                        </span>
+                        <div className="igr:min-w-0">
+                            <h4 className="igr:font-medium">{ws.name}</h4>
+                            <span className="igr:text-xs igr:text-muted-foreground">
+                                {t(`platform.clients.countries.${ws.country}`)} · {ws.currency} · {t('platform.clients.sites', { count: ws.sites })}
+                            </span>
+                        </div>
+                        <Button size="sm" variant="outline" onClick={() => onSupport({ id: ws.id, name: ws.name })}>
+                            <LifeBuoy aria-hidden />
+                            {t('platform.support.enter')}
+                        </Button>
                     </div>
                     <ul className="igr:mt-2 igr:space-y-0.5 igr:text-sm">
                         {ws.members.length === 0 && ws.invitations.length === 0 && <li className="igr:text-muted-foreground">{t('platform.clients.nobody')}</li>}

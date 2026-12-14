@@ -6,6 +6,8 @@ use App\Domain\Billing\Http\PlatformDoctorController;
 use App\Domain\Billing\Http\PlatformExchangeRatesController;
 use App\Domain\Billing\Http\PlatformMailController;
 use App\Domain\Billing\Http\PlatformPlansController;
+use App\Domain\Platform\Http\PlatformSupportController;
+use App\Domain\Platform\Http\RequirePlatformTwoFactor;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -43,6 +45,10 @@ Route::put('accounts/{account}/billing-status', [PlatformController::class, 'set
 Route::get('accounts/{account}/invoice-draft', [PlatformController::class, 'invoiceDraft']);
 Route::post('accounts/{account}/invoices', [PlatformController::class, 'createInvoice']);
 Route::put('workspaces/{workspace}/features/{feature}', [PlatformController::class, 'setFeature']);
+// Entrar como soporte a un negocio de un cliente (0.44.0, PlatformSupport): con motivo, 2FA y registro en el negocio.
+Route::get('support', [PlatformSupportController::class, 'index']);
+Route::post('workspaces/{workspace}/support', [PlatformSupportController::class, 'enter'])->middleware([RequirePlatformTwoFactor::class, 'throttle:20,1']);
+Route::delete('workspaces/{workspace}/support', [PlatformSupportController::class, 'leave']);
 Route::get('invoices/batch', [PlatformController::class, 'invoiceBatch']);
 Route::post('invoices/batch', [PlatformController::class, 'issueBatch'])->middleware('throttle:6,1');
 Route::post('invoices/{invoice}/{action}', [PlatformController::class, 'invoiceAction'])->whereIn('action', ['send', 'paid', 'void']);

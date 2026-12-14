@@ -58,6 +58,8 @@ export interface Workspace {
     closure?: WorkspaceClosure | null;
     /** Entra por la agencia sin ser del equipo del negocio (0.34.0, A14): la franja «Estás como soporte en …». */
     support?: boolean;
+    /** Por dónde entra como soporte (0.44.0): la agencia dueña o el administrador de la plataforma. null si es del equipo. */
+    support_via?: 'agency' | 'platform' | null;
     role: WorkspaceRole | null;
     abilities: Ability[];
     requires_two_factor: boolean;

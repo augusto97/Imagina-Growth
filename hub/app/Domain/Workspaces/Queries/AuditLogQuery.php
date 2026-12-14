@@ -78,7 +78,7 @@ final class AuditLogQuery
     }
 
     /**
-     * Las personas del filtro: el equipo y quien entró como soporte de la agencia (sin ser del equipo).
+     * Las personas del filtro: el equipo y quien entró como soporte de la agencia o de la plataforma (sin ser del equipo).
      *
      * @return list<array{id: string, name: string, kind: string}>
      */
@@ -87,17 +87,42 @@ final class AuditLogQuery
         $members = DB::table('workspace_user')->where('workspace_id', $workspace->id)->pluck('user_id')->all();
         $support = array_values(array_diff(self::supportUsers($workspace), $members));
         $users = User::query()->whereIn('id', [...$members, ...$support])->orderBy('name')->get(['id', 'name']);
-        $flip = array_flip($support);
+        $kinds = self::supportKinds((string) $workspace->id, $support);
 
         return array_values($users->map(fn (User $u) => [
             'id' => $u->publicId(),
             'name' => (string) $u->name,
-            'kind' => isset($flip[$u->id]) ? 'agency_support' : 'user',
+            'kind' => match ($kinds[(string) $u->id] ?? null) {
+                'platform' => 'platform_support',
+                'agency' => 'agency_support',
+                default => 'user',
+            },
         ])->all());
     }
 
     /**
-     * Quienes entraron como soporte de la agencia a este espacio de trabajo y no son del equipo.
+     * Por dónde entró como soporte cada persona que tiene una sesión en este espacio de trabajo: `platform` si alguna
+     * fue de la plataforma (0.44.0), si no `agency`. Las que no tienen sesión no están.
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, 'agency'|'platform'>
+     */
+    public static function supportKinds(string $workspaceId, array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+        $out = [];
+        foreach (DB::table('support_sessions')->where('workspace_id', $workspaceId)->whereIn('user_id', $userIds)->distinct()->get(['user_id', 'kind']) as $row) {
+            $id = (string) $row->user_id;
+            $out[$id] = ($out[$id] ?? null) === 'platform' || $row->kind === 'platform' ? 'platform' : 'agency';
+        }
+
+        return $out;
+    }
+
+    /**
+     * Quienes entraron como soporte de la agencia o de la plataforma a este espacio de trabajo y no son del equipo.
      *
      * @return list<string>
      */

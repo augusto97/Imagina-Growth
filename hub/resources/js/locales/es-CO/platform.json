@@ -149,6 +149,25 @@
             "apply": "Aplicar",
             "reject": "Rechazar"
         },
+        "support": {
+            "enter": "Entrar como soporte",
+            "title": "Entrar a {{name}} como soporte",
+            "hint": "Entras con permisos de administrador para ayudar al cliente: no puedes cambiar su plan ni cerrar el negocio. Tu entrada, el motivo y lo que hagas quedan en su registro de actividad con tu nombre.",
+            "reason": "Motivo",
+            "reasonPlaceholder": "Ej.: me pidió revisar por qué no le llegan los mensajes",
+            "reasonHelp": "Lo ve el dueño del negocio en su registro de actividad.",
+            "reasonShort": "Escribe el motivo (al menos 5 letras).",
+            "reasonLong": "El motivo puede tener hasta 255 letras.",
+            "duration": "La entrada se cierra sola después de una hora sin actividad, o a las 8 horas. Para salir antes, usa «Salir del soporte» arriba de la pantalla.",
+            "go": "Entrar al negocio",
+            "already": "Ya eres parte de este negocio: entras como siempre.",
+            "openTitle": "Estás adentro como soporte",
+            "openHint": "Cada entrada se cierra sola después de una hora sin actividad o a las 8 horas.",
+            "until": "hasta {{when}}",
+            "open": "Abrir",
+            "leave": "Salir",
+            "left": "Saliste del soporte de {{name}}"
+        },
         "clients": {
             "new": "Nuevo cliente",
             "help": "Cada cliente es una empresa con uno o más espacios de trabajo. Aquí le asignas el plan, ves su uso y le emites facturas.",

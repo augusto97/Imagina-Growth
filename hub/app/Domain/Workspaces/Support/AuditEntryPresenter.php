@@ -6,13 +6,14 @@ namespace App\Domain\Workspaces\Support;
 
 use App\Domain\Workspaces\Models\AuditLog;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Queries\AuditLogQuery;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Una entrada del registro de actividad en palabras (0.31.0, A8), igual para la pantalla y para el CSV: qué hizo
- * (`AuditActions::label`), de qué tipo, quién (`actor`: una persona del equipo, «Soporte de la agencia», «La IA» o
- * «Automático») y qué cambió, antes → después, con los valores ya enmascarados al guardarse (`RecordAuditLog`, Pii::mask).
+ * (`AuditActions::label`), de qué tipo, quién (`actor`: una persona del equipo, «Soporte de la agencia», «Soporte de la
+ * plataforma» (0.44.0), «La IA» o «Automático») y qué cambió, antes → después, con los valores ya enmascarados al guardarse (`RecordAuditLog`, Pii::mask).
  * Los IDs internos y los datos que no tienen nombre no se muestran. Quién lo hizo se resuelve en lote: tres consultas
  * por página, nunca una por fila.
  */
@@ -55,7 +56,9 @@ final class AuditEntryPresenter
             ? ($actors[$userId] ?? ['kind' => 'user', 'id' => null, 'name' => self::text('audit.actors.deleted_user')])
             : self::machine($log->action, $changes);
         if ($log->action === 'support.entered' && $actor['kind'] === 'user') {
-            $actor = ['kind' => 'agency_support', 'id' => $actor['id'], 'name' => self::text('audit.actors.agency_support_named', ['name' => $actor['name']])];
+            $actor = self::supportActor('agency', $actor['id'], $actor['name']);
+        } elseif (str_starts_with($log->action, 'support.platform_') && $actor['kind'] === 'user') {
+            $actor = self::supportActor('platform', $actor['id'], $actor['name']);
         }
         $group = AuditActions::groupOf($log->action);
         ['changes' => $diff, 'more' => $more, 'details' => $details] = self::describe($log->action, $changes);
@@ -96,21 +99,21 @@ final class AuditEntryPresenter
     }
 
     /**
-     * Quién es cada persona de la página: su nombre y si entró como soporte de la agencia (no es miembro del espacio de
-     * trabajo y tiene una sesión de soporte en él).
+     * Quién es cada persona de la página: su nombre y si entró como soporte de la agencia o de la plataforma (no es
+     * miembro del espacio de trabajo y tiene una sesión de soporte en él; `AuditLogQuery::supportKinds`).
      *
      * @param  Collection<int, AuditLog>  $logs
      * @return array<string, array{kind: string, id: string|null, name: string}>
      */
     private static function actors(Collection $logs, string $workspaceId): array
     {
-        $ids = $logs->pluck('user_id')->filter(fn ($id) => is_string($id) && $id !== '')->unique()->values()->all();
+        $ids = array_values($logs->pluck('user_id')->filter(fn ($id) => is_string($id) && $id !== '')->unique()->all());
         if ($ids === []) {
             return [];
         }
         $users = User::query()->whereIn('id', $ids)->get(['id', 'name'])->keyBy('id');
         $members = array_flip(DB::table('workspace_user')->where('workspace_id', $workspaceId)->whereIn('user_id', $ids)->pluck('user_id')->all());
-        $support = array_flip(DB::table('support_sessions')->where('workspace_id', $workspaceId)->whereIn('user_id', $ids)->distinct()->pluck('user_id')->all());
+        $support = AuditLogQuery::supportKinds($workspaceId, $ids);
         $out = [];
         foreach ($ids as $id) {
             $user = $users->get($id);
@@ -121,11 +124,23 @@ final class AuditEntryPresenter
             }
             $name = trim((string) $user->name) !== '' ? (string) $user->name : self::text('audit.actors.deleted_user');
             $out[$id] = ! isset($members[$id]) && isset($support[$id])
-                ? ['kind' => 'agency_support', 'id' => $user->publicId(), 'name' => self::text('audit.actors.agency_support_named', ['name' => $name])]
+                ? self::supportActor($support[$id], $user->publicId(), $name)
                 : ['kind' => 'user', 'id' => $user->publicId(), 'name' => $name];
         }
 
         return $out;
+    }
+
+    /**
+     * «Soporte de la agencia (nombre)» o «Soporte de la plataforma (nombre)».
+     *
+     * @return array{kind: string, id: string|null, name: string}
+     */
+    private static function supportActor(string $via, ?string $id, string $name): array
+    {
+        $kind = $via === 'platform' ? 'platform_support' : 'agency_support';
+
+        return ['kind' => $kind, 'id' => $id, 'name' => self::text('audit.actors.'.$kind.'_named', ['name' => $name])];
     }
 
     /**

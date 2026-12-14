@@ -20,8 +20,10 @@ return [
         'user.session_closed' => 'Cerró una sesión suya abierta en otro equipo',
         'user.sessions_closed' => 'Cerró sus sesiones abiertas en otros equipos',
 
-        // Soporte de la agencia
+        // Soporte de la agencia y de la plataforma (0.44.0)
         'support.entered' => 'Entró a la cuenta como soporte de la agencia',
+        'support.platform_entered' => 'Entró al negocio como soporte de la plataforma',
+        'support.platform_left' => 'Salió del soporte de la plataforma',
 
         // Negocio y configuración
         'workspace.created' => 'Creó el negocio',
@@ -355,7 +357,7 @@ return [
         'team' => 'Equipo',
         'settings' => 'Configuración',
         'exports_deletions' => 'Descargas y borrados',
-        'agency_support' => 'Soporte de la agencia',
+        'agency_support' => 'Soporte de la agencia o de la plataforma',
         'agent' => 'Agente con IA y chats',
         'marketing' => 'Campañas y automatizaciones',
         'contacts' => 'Contactos y privacidad',
@@ -370,6 +372,8 @@ return [
         'ai' => 'La IA',
         'agency_support' => 'Soporte de la agencia',
         'agency_support_named' => 'Soporte de la agencia (:name)',
+        'platform_support' => 'Soporte de la plataforma',
+        'platform_support_named' => 'Soporte de la plataforma (:name)',
         'system' => 'Automático',
         'api' => 'La API',
         'deleted_user' => 'Alguien que ya no está',
@@ -448,6 +452,7 @@ return [
         'origin' => 'Origen',
         'purpose' => 'Finalidad',
         'reason' => 'Motivo',
+        'minutes_inside' => 'Minutos adentro',
         'count' => 'Cantidad',
         'failures' => 'Fallas seguidas',
         'device' => 'Equipo',
