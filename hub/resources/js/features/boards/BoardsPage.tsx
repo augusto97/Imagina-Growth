@@ -266,7 +266,7 @@ function BoardView({ summary, onEdit }: { summary: BoardSummary; onEdit: () => v
                                 drop(col.key);
                             }}
                             className={cn(
-                                'igr:flex igr:w-72 igr:shrink-0 igr:flex-col igr:rounded-xl igr:border igr:bg-muted/40 igr:p-2 igr:transition-colors',
+                                'igr:flex igr:w-60 igr:max-w-80 igr:grow igr:shrink-0 igr:flex-col igr:rounded-xl igr:border igr:bg-muted/40 igr:p-2 igr:transition-colors',
                                 over?.column === col.key && drag !== null && 'igr:border-primary/40 igr:bg-brand-soft/50',
                             )}
                         >
