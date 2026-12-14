@@ -75,7 +75,7 @@ export function store(kind: 'l' | 's', key: string, value?: string | null): stri
 
 /**
  * La URL sin lo que no debe salir del sitio: `_igr`, claves de pedido y de restablecer (`key`, `order_key`), tokens,
- * nonces, contraseñas, firmas, correos y teléfonos en la consulta, ni un `#` con parámetros (tracker/CLAUDE.md §6).
+ * nonces, contraseñas, firmas, correos y teléfonos en la consulta, ni un `#` con parámetros (tracker/CLAUDE.md §4).
  */
 export function cleanUrl(href: string): URL {
     const url = new URL(href);
