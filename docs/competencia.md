@@ -125,6 +125,10 @@ Revisión hecha después de la 0.14.0 para decidir cómo sigue el agente (M11). 
 **La experiencia (interfaz, primera vez, bandeja, resultados):** el análisis detallado, con 38 recomendaciones
 priorizadas y asignadas a las versiones 0.15.0 a 0.19.0, está en [`competencia-experiencia.md`](competencia-experiencia.md).
 
+**Las funciones que faltan (diciembre de 2026):** ManyChat, Omnisend, Klaviyo, Brevo, respond.io, Kommo, Leadsales,
+Adereso, Gorgias, herramientas de push, fidelización y posventa, comparadas contra el código de la 0.44.1, con el orden
+propuesto de la 0.45.0 a la 0.57.0, en [`competencia-funciones-2026-12.md`](competencia-funciones-2026-12.md).
+
 **Qué tomamos:** instrucciones más largas y por secciones, procedimientos con su «cuándo aplica», guías con
 condiciones, arranque desde el historial de chats, simulaciones, calificación automática y versiones. **Qué no:** la
 carrera de conectores genéricos (estrategia.md §7). La ventaja que defendemos es el agente que conoce a cada cliente

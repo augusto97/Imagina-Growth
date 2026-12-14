@@ -46,6 +46,7 @@ imagina-growth/
 │   ├── estrategia.md         ← orientación del producto, empaque y hoja de ruta después de la Fase 5
 │   ├── validacion-clientes.md ← guion de entrevistas y pruebas de uso con clientes reales
 │   ├── revision-modulos-2026-12.md ← revisión de todos los módulos: errores y mejoras priorizadas (lista de trabajo)
+│   ├── competencia-funciones-2026-12.md ← funciones de la competencia que faltan (ManyChat, Omnisend, Kommo, Leadsales…) con el orden propuesto de la 0.45.0 a la 0.57.0
 │   └── CHANGELOG.md          ← historial de la especificación y cierre de fases
 ├── hub/                      ← app central: Laravel 13 + React (growth.imagina.cloud)
 │   └── CLAUDE.md

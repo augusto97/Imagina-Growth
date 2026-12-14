@@ -1,5 +1,18 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Funciones de la competencia que faltan
+
+Se revisaron los módulos de ManyChat, Omnisend, Klaviyo, Brevo, respond.io, Wati, SleekFlow, Kommo, Leadsales, Sclee,
+Vixiees, Adereso, Gorgias, PushOwl, OneSignal, Yotpo, Smile.io, AfterShip y otras, y cada función se comparó contra el
+código de la 0.44.1. El resultado, con fuentes, queda en
+[`competencia-funciones-2026-12.md`](competencia-funciones-2026-12.md): de 57 funciones revisadas en el código, 11 ya
+existen, 19 están a medias y 27 faltan. El hueco más caro es que el agente no mueve la etapa de un lead (el centro de
+Leadsales y Kommo); le siguen la ventana gratis de los anuncios de clic a WhatsApp, la contraentrega a prepago, las
+acciones sobre pedidos, los avisos de envío y las ventas que se quedan en los chats. El push web a compradores vale
+medio en LATAM y queda al final. Propone un orden de la 0.45.0 a la 0.57.0 y cinco arreglos baratos para la 0.45.0
+(entre ellos, «Repite tu pedido en un clic» lleva a la portada). La voz con IA, la actualización automática del plugin y
+grabar llamadas quedan fuera.
+
 ## 2026-12-14 — Versión 0.44.1: webhook de Imagina Whats claro, arreglos de los videos y cuenta para el revisor
 
 Se instala con el botón de actualizar. Trae una migración (`users.two_factor_exempt_until`), sube el contrato de
