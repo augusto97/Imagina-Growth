@@ -8,6 +8,7 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Support\Hmac\RequestSignature;
 use App\Support\Net\SafeHttp;
+use App\Support\Net\SafeUrl;
 use App\Support\Net\UnsafeUrl;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Str;
@@ -16,6 +17,10 @@ use RuntimeException;
 /**
  * Comando firmado del hub al sitio (api-connector.md §6). Firma v2 (método, ruta, consulta y nonce) si el plugin la
  * entiende y v1 si es anterior a la 0.1.4 (SiteSignatures::versionFor); el nonce del cuerpo es el mismo de la firma.
+ *
+ * Solo por HTTPS (0.42.0): un comando lleva datos de clientes y `secret.rotate` el secreto nuevo. Un `rest_url` guardado
+ * con http:// (sitios conectados antes) se intenta por https:// en la misma dirección; si el sitio no tiene TLS, el
+ * comando falla sin salir en claro. En local y en pruebas (`SafeUrl::allowsPrivate`) se permite http.
  */
 final class SendSiteCommand
 {
@@ -25,7 +30,7 @@ final class SendSiteCommand
      */
     public function handle(Site $site, string $command, array $args = [], ?string $signWith = null, int $timeout = 15): array
     {
-        $url = $site->commandsUrl() ?? throw new RuntimeException(__('El sitio no informó su URL de comandos.'));
+        $url = self::secureUrl($site->commandsUrl() ?? throw new RuntimeException(__('El sitio no informó su URL de comandos.')));
 
         $nonce = RequestSignature::newNonce();
         $body = json_encode([
@@ -39,7 +44,7 @@ final class SendSiteCommand
 
         try {
             // `rest_url` lo informa el sitio: solo direcciones públicas, resueltas al enviar y sin redirecciones (S5).
-            $request = SafeHttp::for($url, httpsOnly: false);
+            $request = SafeHttp::for($url);
         } catch (UnsafeUrl $e) {
             throw new RuntimeException(__('No se pudo contactar al sitio: :msg', ['msg' => $e->getMessage()]), 0, $e);
         }
@@ -65,5 +70,15 @@ final class SendSiteCommand
         }
 
         return is_array($json['data'] ?? null) ? $json['data'] : [];
+    }
+
+    /** La URL de comandos por https://: una guardada con http:// sube a https:// (salvo en local y pruebas). */
+    public static function secureUrl(string $url): string
+    {
+        if (SafeUrl::allowsPrivate() || ! str_starts_with(strtolower($url), 'http://')) {
+            return $url;
+        }
+
+        return 'https://'.substr($url, 7);
     }
 }

@@ -4,11 +4,14 @@ use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\Drivers\SmtpDriver;
 use App\Domain\Messaging\Channels\Drivers\ZenderDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Sites\Actions\ExchangeConnectCode;
+use App\Domain\Sites\Actions\RotateSiteSecret;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Support\Net\HostResolver;
 use App\Support\Net\SafeHttp;
 use App\Support\Net\SafeUrl;
 use App\Support\Net\UnsafeUrl;
+use App\Support\Tenancy\CurrentWorkspace;
 use GuzzleHttp\Handler\CurlFactory;
 use GuzzleHttp\Psr7\Request as GuzzleRequest;
 use Illuminate\Support\Facades\Http;
@@ -127,6 +130,49 @@ it('el handshake del plugin rechaza un sitio o un rest_url internos', function (
         ->assertStatus(422)->assertJsonPath('error', 'url_not_public')->assertJsonPath('field', 'rest_url');
     $this->postJson('/api/connect/exchange', ['code' => 'IGR-ABCD-EFGH', 'site_url' => 'http://[::1]:8080'])
         ->assertStatus(422)->assertJsonPath('field', 'site_url');
+});
+
+it('los comandos y la rotación del secreto solo salen por https, aunque el sitio se haya conectado con http (0.42.0)', function () {
+    $owner = $this->userWith2fa();
+    $ws = $this->workspaceFor($owner);
+    [$site] = $this->connectedSite($ws, 'tienda.co');
+    $site->forceFill(['rest_url' => 'http://tienda.co/wp-json/imagina-growth/v1/'])->save();
+    fakeDns(['tienda.co' => ['93.184.216.34']]);
+
+    // El sitio de prueba no responde «ok»: lo que importa es por dónde salió.
+    expect(fn () => app(SendSiteCommand::class)->handle($site->refresh(), 'product.lookup', ['ids' => ['1']]))->toThrow(RuntimeException::class);
+    $old = $site->secret;
+    expect(fn () => app(CurrentWorkspace::class)->run($ws, fn () => app(RotateSiteSecret::class)->handle($site->refresh())))->toThrow(RuntimeException::class);
+    $urls = collect(Http::recorded())->map(fn (array $pair) => $pair[0]->url());
+    expect($urls)->toHaveCount(2)
+        ->and($urls->every(fn (string $url) => $url === 'https://tienda.co/wp-json/imagina-growth/v1/commands'))->toBeTrue()
+        // El sitio no aceptó: el secreto sigue igual.
+        ->and($site->refresh()->secret)->toBe($old);
+
+    expect(SendSiteCommand::secureUrl('http://tienda.co/x'))->toBe('https://tienda.co/x')
+        ->and(SendSiteCommand::secureUrl('https://tienda.co/x'))->toBe('https://tienda.co/x');
+    // En local y pruebas, http sigue sirviendo (wp-env).
+    config(['igr.webhooks.allow_private_urls' => true]);
+    expect(SendSiteCommand::secureUrl('http://localhost:8888/x'))->toBe('http://localhost:8888/x');
+});
+
+it('el handshake pide rest_url por https y en el dominio del sitio (0.42.0)', function () {
+    $this->postJson('/api/connect/exchange', ['code' => 'IGR-ABCD-EFGH', 'site_url' => 'https://tienda.co', 'rest_url' => 'http://tienda.co/wp-json/imagina-growth/v1/'])
+        ->assertStatus(422)->assertJsonPath('error', 'rest_url_invalid')->assertJsonPath('field', 'rest_url');
+    $owner = $this->userWith2fa();
+    $ws = $this->workspaceFor($owner);
+    $code = $this->actingAs($owner)->postJson("/api/w/{$ws->publicId()}/sites/connect-codes", ['site_url' => 'https://tienda.co', 'nonce' => str_repeat('b', 32)])->json('code');
+    $this->postJson('/api/connect/exchange', ['code' => $code, 'nonce' => str_repeat('b', 32), 'site_url' => 'https://tienda.co', 'rest_url' => 'https://otro-sitio.co/wp-json/imagina-growth/v1/'])
+        ->assertStatus(422)->assertJsonPath('error', 'rest_url_invalid')
+        ->assertJsonPath('message', 'La dirección de la API del sitio debe estar en el mismo dominio del sitio.');
+    // El código no se gastó: con la dirección del sitio, conecta.
+    $this->postJson('/api/connect/exchange', ['code' => $code, 'nonce' => str_repeat('b', 32), 'site_url' => 'https://tienda.co', 'rest_url' => 'https://www.tienda.co/wp-json/imagina-growth/v1/'])
+        ->assertOk()->assertJsonStructure(['site_id', 'secret']);
+
+    expect(ExchangeConnectCode::sameSite('https://www.tienda.co/wp-json/imagina-growth/v1/', 'tienda.co'))->toBeTrue()
+        ->and(ExchangeConnectCode::sameSite('https://tienda.co:8443/?rest_route=/imagina-growth/v1/', 'tienda.co'))->toBeTrue()
+        ->and(ExchangeConnectCode::sameSite('https://tienda.co.evil.co/wp-json/', 'tienda.co'))->toBeFalse()
+        ->and(ExchangeConnectCode::sameSite('https://evil.co/tienda.co/wp-json/', 'tienda.co'))->toBeFalse();
 });
 
 it('Zender y SMTP: no se guardan ni se conectan a redes internas', function () {

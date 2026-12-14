@@ -38,6 +38,10 @@ final class ExchangeController
                 return response()->json(['error' => 'url_not_public', 'message' => $problem, 'field' => $field], 422);
             }
         }
+        // Y por HTTPS (0.42.0): los comandos llevan datos de clientes y el secreto cuando rota. El dominio lo revisa el canje.
+        if (isset($data['rest_url']) && ($problem = SafeUrl::problem((string) $data['rest_url'])) !== null) {
+            return response()->json(['error' => 'rest_url_invalid', 'message' => $problem, 'field' => 'rest_url'], 422);
+        }
 
         // Versiones viejas del plugin podían mandar un desfase («-05:00») en lugar de un ID IANA.
         if (isset($data['timezone']) && ! in_array($data['timezone'], timezone_identifiers_list(), true)) {
