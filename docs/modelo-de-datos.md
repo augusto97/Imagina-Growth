@@ -572,6 +572,27 @@ Migración `2027_03_30_460100_add_lead_stage_rules` (`modulos.md` M18 «El agent
 
 `conversation_events` suma el tipo `lead_stage` (`{from, to, label, reason}`, actor `ai`) y `lead_activities` el `why` del tipo `stage` y la actividad `conversion` con `kind = qualified`.
 
+### Atención medible (0.47.0)
+
+Migración `2027_04_06_470100_add_attention_tracking` (`modulos.md` M11 «Atención medible»). Sin datos personales.
+
+`inbox_presence_sessions`: cuándo cada persona tuvo la bandeja abierta y «Disponible» (`InboxPresence::track`; las horas conectadas de Métricas salen de `Queries\ConnectedTime`). Se borra a los 400 días de `last_seen_at` (`igr:retention:purge`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | bigint | — |
+| `workspace_id`, `user_id` | char 26 | Índices `presence_sessions_open` (`workspace_id`, `user_id`, `ended_at`) y `presence_sessions_period` (`workspace_id`, `started_at`) |
+| `started_at` | timestamp | El primer latido de la sesión |
+| `last_seen_at` | timestamp | El último latido; se escribe como mucho cada 50 s |
+| `ended_at` | timestamp, null | Cuándo terminó: al quedar «No disponible» o, si pasan 3 minutos sin latido, en su `last_seen_at`. Abierta, cuenta hasta `last_seen_at` |
+
+| Tabla | Columna | Para qué |
+|---|---|---|
+| `conversations` | `response_late_at` (timestamp, null) | La espera en curso pasó el tiempo máximo de respuesta (`WatchResponseTime`); la marca vale mientras `awaiting_since` sea anterior (`ServiceLevel::isLate`) |
+| `conversations` | `idle_reminded_at` (timestamp, null) | Cuándo salió «¿Sigues ahí?» (`CloseIdleChats`); uno posterior al último mensaje del cliente cuenta como ya recordado. Índice `conversations_idle_scan` (`workspace_id`, `status`, `awaiting_since`, `last_outbound_at`) |
+
+Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled, minutes, hours_only, reassign}, rating: {enabled}, idle: {enabled, remind, remind_hours, close_hours, text}}` y `settings.frequency` suma `skip_complaints` y `pause_active_chat` (`ChatGuard`, los dos encendidos si faltan). `conversation_events` suma `response_late` (`{minutes, user?}`, actor `system`) y `rating_asked`; `visitor_rating` suma `user` (a quién se atribuye), `ai` y `via` (`web` en el chat de la web); el cierre por inactividad es `status` con `reason = idle`.
+
 ### Tableros (0.43.0)
 
 Migración `2027_03_08_430100_create_contact_boards` (`modulos.md` M11 «Tableros con columnas propias»). Los dos modelos usan `BelongsToWorkspace`.

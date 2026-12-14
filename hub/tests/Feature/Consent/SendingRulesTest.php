@@ -67,7 +67,7 @@ it('suma los países de sus contactos: México con su horario y los demás con e
 });
 
 it('los límites se ajustan solo dentro de la ley, quedan en la configuración que usa el envío y en el registro', function () {
-    expect(sendingRules($this)['frequency'])->toBe(['per_day' => 1, 'per_week' => 3, 'one_channel_per_week' => false, 'max_per_week' => 6, 'default_per_week' => 3]);
+    expect(sendingRules($this)['frequency'])->toBe(['per_day' => 1, 'per_week' => 3, 'one_channel_per_week' => false, 'max_per_week' => 6, 'default_per_week' => 3, 'skip_complaints' => true, 'pause_active_chat' => true]);
     $api = "/api/w/{$this->ws->publicId()}/consent/sending-rules";
 
     $res = $this->actingAs($this->owner)->putJson($api, ['marketing_per_week' => 2, 'one_channel_per_week' => true])->assertOk()->json();
@@ -75,7 +75,7 @@ it('los límites se ajustan solo dentro de la ley, quedan en la configuración q
         ->and($this->ws->fresh()->setting('frequency'))->toMatchArray(['marketing_per_day' => 1, 'marketing_per_week' => 2, 'one_channel_per_week' => true]);
     $log = DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'workspace.sending_rules_updated')->first();
     expect($log)->not->toBeNull()
-        ->and(json_decode((string) $log->changes, true))->toBe(['before' => ['marketing_per_week' => 3, 'one_channel_per_week' => false], 'after' => ['marketing_per_week' => 2, 'one_channel_per_week' => true]]);
+        ->and(json_decode((string) $log->changes, true))->toBe(['before' => ['marketing_per_week' => 3, 'one_channel_per_week' => false, 'skip_complaints' => true, 'pause_active_chat' => true], 'after' => ['marketing_per_week' => 2, 'one_channel_per_week' => true, 'skip_complaints' => true, 'pause_active_chat' => true]]);
 
     // Más de seis por semana no: uno al día y nunca el domingo. Ni cero.
     $this->actingAs($this->owner)->putJson($api, ['marketing_per_week' => 7])->assertUnprocessable()->assertJsonPath('errors.marketing_per_week.0', fn (string $m) => str_contains($m, 'uno al día'));

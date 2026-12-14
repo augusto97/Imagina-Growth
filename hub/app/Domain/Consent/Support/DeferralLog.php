@@ -23,7 +23,7 @@ final class DeferralLog
     public const REASONS = [
         PolicyDecision::OUTSIDE_HOURS, PolicyDecision::SUNDAY, PolicyDecision::HOLIDAY,
         PolicyDecision::FREQUENCY_DAY, PolicyDecision::FREQUENCY_WEEK, PolicyDecision::FREQUENCY_CHANNEL_WEEK, PolicyDecision::FREQUENCY_PREFERENCE,
-        'account_cap',
+        'account_cap', PolicyDecision::ACTIVE_CHAT,
     ];
 
     public static function record(Workspace $workspace, ?string $reason, ?CarbonImmutable $at = null): void

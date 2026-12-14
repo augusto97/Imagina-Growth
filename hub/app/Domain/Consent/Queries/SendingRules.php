@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Consent\Queries;
 
+use App\Domain\Consent\Policy\ChatGuard;
 use App\Domain\Consent\Policy\LegalWindow;
 use App\Domain\Consent\Support\DeferralLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -44,7 +45,7 @@ final class SendingRules
      *     country: string, timezone: string,
      *     countries: list<array{country: string, own_rules: bool, timezone: string, contacts: int, days: list<array{day: int, from: string|null, to: string|null}>,
      *         open_now: bool, closed_reason: string|null, next_open: string|null, holidays: list<array{date: string, name: string}>}>,
-     *     frequency: array{per_day: int, per_week: int, one_channel_per_week: bool, max_per_week: int, default_per_week: int},
+     *     frequency: array{per_day: int, per_week: int, one_channel_per_week: bool, max_per_week: int, default_per_week: int, skip_complaints: bool, pause_active_chat: bool},
      *     week: array{from: string, to: string, total: int, reasons: list<array{reason: string, n: int}>, last_week_total: int},
      *     waiting: array{total: int, messages: int, campaigns: int, flows: int, next_at: string|null}
      * }
@@ -92,7 +93,7 @@ final class SendingRules
                 'one_channel_per_week' => ! empty($frequency['one_channel_per_week']),
                 'max_per_week' => self::MAX_PER_WEEK,
                 'default_per_week' => self::DEFAULT_PER_WEEK,
-            ],
+            ] + ChatGuard::settings($workspace),
             'week' => [
                 'from' => $weekFrom->toDateString(),
                 'to' => $local->toDateString(),

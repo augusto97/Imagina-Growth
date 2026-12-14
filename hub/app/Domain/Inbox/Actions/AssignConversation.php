@@ -182,6 +182,30 @@ final class AssignConversation
         return $user;
     }
 
+    /**
+     * Tiempo máximo de respuesta (0.47.0, `WatchResponseTime`): el chat que lo pasó va a otra persona disponible y bajo el
+     * tope (de su equipo si está en la cola de uno, si no de toda la bandeja), por el método del reparto. Sin nadie más
+     * disponible queda como estaba. Devuelve a quién quedó, o null si no se movió.
+     */
+    public function reassignLate(Conversation $conversation): ?string
+    {
+        $workspace = Workspace::query()->find($conversation->workspace_id);
+        if ($workspace === null) {
+            return null;
+        }
+        $options = InboxRouting::options($workspace);
+        $team = $conversation->team_id !== null ? InboxTeam::query()->where('workspace_id', $workspace->id)->find($conversation->team_id) : null;
+        $pool = $team !== null ? $this->teamMembers($team) : self::agents($workspace->id);
+        $others = array_values(array_filter($pool, fn (string $u) => $u !== $conversation->assignee_id));
+        $user = $this->pick($workspace, $others, $team !== null ? $team->method : $options['method'], $options['max_open'], 'inbox:rr:late');
+        if ($user === null) {
+            return null;
+        }
+        $this->assign($conversation, $user, 'system', ['via' => 'late'] + ($team !== null ? ['team' => $team->publicId()] : []));
+
+        return $user;
+    }
+
     /** @return list<string> usuarios del espacio de trabajo cuyo rol atiende la bandeja */
     public static function agents(string $workspaceId): array
     {

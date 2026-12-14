@@ -8,6 +8,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Inbox\Support\ChatRating;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\MessageKind;
@@ -71,7 +72,8 @@ final class ClassifyInboundMessage implements ShouldQueue
             // Una nota de voz se clasifica por su transcripción (0.16.0); una baja que se leyó ahí nunca revoca sola.
             $heard = $text === '' && is_array($message?->payload) ? SharedContent::heard($message->payload) : null;
             $text = $heard ?? $text;
-            if ($message === null || $text === '') {
+            // La respuesta a «¿Cómo te atendimos?» (0.47.0) no dice nada del chat: no se clasifica ni gasta IA.
+            if ($message === null || $text === '' || ChatRating::score(((array) $message->payload)['button_payload'] ?? null) !== null) {
                 return;
             }
             $conversation = $event->conversationId !== null ? Conversation::query()->find($event->conversationId) : null;

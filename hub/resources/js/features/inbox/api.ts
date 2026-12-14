@@ -33,6 +33,8 @@ import type {
     QuickReplyUse,
     SendBody,
     SendResult,
+    ServiceLevelData,
+    ServiceSettings,
     SuggestionSource,
 } from './types';
 
@@ -604,6 +606,15 @@ export function useSaveAutoReply(ws: string) {
     return useMutation({
         mutationFn: (body: AutoReplyBody) => api.put<{ auto_reply: AutoReplySettings }>(`${wsPath(ws)}/inbox/auto-reply`, body),
         onSuccess: (data) => qc.setQueryData<InboxSettings>(inboxKeys.settings(ws), (old) => (old ? { ...old, auto_reply: data.auto_reply } : old)),
+    });
+}
+
+/** Atención medible (0.47.0): tiempo máximo de respuesta, encuesta al cerrar y cierre por inactividad. */
+export function useSaveService(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (body: ServiceSettings) => api.put<{ service: ServiceLevelData }>(`${wsPath(ws)}/inbox/service`, body),
+        onSuccess: (data) => qc.setQueryData<InboxSettings>(inboxKeys.settings(ws), (old) => (old ? { ...old, service: data.service } : old)),
     });
 }
 

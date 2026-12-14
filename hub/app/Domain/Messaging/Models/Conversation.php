@@ -46,6 +46,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $ai_agent_id el agente que atiende el chat (0.23.0, `ai_agents.id`; null = el principal)
  * @property array{from: string, to: string, reason: string, summary: string, at: string, message: string|null}|null $ai_transfer el último traspaso entre agentes (cifrado; se borra al cerrar)
  * @property CarbonInterface|null $ai_routed_at cuándo se decidió el agente del ciclo (0.23.0: antes de `opened_at` = falta decidir)
+ * @property CarbonInterface|null $response_late_at cuándo se pasó del tiempo máximo de respuesta (0.47.0, `WatchResponseTime`):
+ *                                                  cuenta mientras sea igual o posterior a `awaiting_since`
+ * @property CarbonInterface|null $idle_reminded_at cuándo se le preguntó «¿Sigues ahí?» (0.47.0, `CloseIdleChats`)
  */
 class Conversation extends Model
 {
@@ -76,6 +79,8 @@ class Conversation extends Model
             'handoff_summary' => 'encrypted',
             'ai_transfer' => 'encrypted:array',
             'ai_routed_at' => 'datetime',
+            'response_late_at' => 'datetime',
+            'idle_reminded_at' => 'datetime',
             'lead_suggested_at' => 'datetime',
             'intent_confidence' => 'float',
             'unread_count' => 'integer',

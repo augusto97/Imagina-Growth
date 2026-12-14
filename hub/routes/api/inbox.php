@@ -55,6 +55,7 @@ Route::put('inbox/teams/{team}', [InboxTeamController::class, 'update'])->where(
 Route::delete('inbox/teams/{team}', [InboxTeamController::class, 'destroy'])->where('team', $itm);
 Route::put('inbox/settings', [InboxSettingsController::class, 'update']);
 Route::put('inbox/auto-reply', [InboxSettingsController::class, 'autoReply']);
+Route::put('inbox/service', [InboxSettingsController::class, 'service']);
 Route::post('inbox/push/subscriptions', [InboxSettingsController::class, 'subscribe']);
 Route::delete('inbox/push/subscriptions', [InboxSettingsController::class, 'unsubscribe']);
 Route::get('inbox/quick-replies', [QuickReplyController::class, 'index']);

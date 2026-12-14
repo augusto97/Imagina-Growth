@@ -103,7 +103,16 @@ export interface SendingRules {
     country: string;
     timezone: string;
     countries: SendingCountry[];
-    frequency: { per_day: number; per_week: number; one_channel_per_week: boolean; max_per_week: number; default_per_week: number };
+    frequency: {
+        per_day: number;
+        per_week: number;
+        one_channel_per_week: boolean;
+        max_per_week: number;
+        default_per_week: number;
+        /** 0.47.0 (`ChatGuard`): no mandar promociones a quien tiene una queja abierta (7 días) ni mientras chatea (12 h). */
+        skip_complaints?: boolean;
+        pause_active_chat?: boolean;
+    };
     week: { from: string; to: string; total: number; reasons: { reason: string; n: number }[]; last_week_total: number };
     waiting: { total: number; messages: number; campaigns: number; flows: number; next_at: string | null };
 }
@@ -117,7 +126,7 @@ export function useSendingRules(ws: string, enabled = true) {
 export function useUpdateSendingRules(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (data: { marketing_per_week?: number; one_channel_per_week?: boolean }) => api.put<SendingRules>(`${wsPath(ws)}/consent/sending-rules`, data),
+        mutationFn: (data: { marketing_per_week?: number; one_channel_per_week?: boolean; skip_complaints?: boolean; pause_active_chat?: boolean }) => api.put<SendingRules>(`${wsPath(ws)}/consent/sending-rules`, data),
         onSuccess: (rules) => qc.setQueryData(rulesKey(ws), rules),
     });
 }

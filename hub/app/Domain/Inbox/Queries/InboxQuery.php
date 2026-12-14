@@ -20,7 +20,9 @@ use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ChatPayments;
+use App\Domain\Inbox\Support\ChatRating;
 use App\Domain\Inbox\Support\InboxCursor;
+use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Intelligence\Ai\Agent\Actions\ResolveAgentReview;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
@@ -659,10 +661,12 @@ final class InboxQuery
         // Pedir permiso de promociones (K12): quién preguntó y qué respondió.
         // Tableros (0.43.0): `board {board, column}` o `{board, removed}` cuando alguien la mueve desde el chat.
         // El agente por etapa (0.46.0): `lead_stage {from, to, label, reason}` cuando la IA pasa al lead a otra etapa.
+        // Atención medible (0.47.0): `response_late {minutes, user?}` (pasó el tiempo máximo), `rating_asked` (salió la
+        // encuesta) y el cierre por inactividad (`status` con `reason = idle`).
         // Llamadas de WhatsApp (0.35.0): `call {status, seconds, user, reason}`, «Llamada de 4 min · la atendió Ana»; desde
         // la 0.36.0 también las que hace el negocio (`direction = out`) y el permiso para llamar (`call_permission`).
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -741,6 +745,8 @@ final class InboxQuery
                     'removed' => $e->kind === 'board' && ($data['removed'] ?? false) === true ? 1 : null,
                     // 0.46.0: el nombre de la etapa a la que la IA pasó al lead (`to` es la clave y `reason` el porqué).
                     'stage' => $e->kind === 'lead_stage' && is_string($data['label'] ?? null) ? $data['label'] : null,
+                    // 0.47.0: el tiempo máximo que pasó la espera.
+                    'minutes' => $e->kind === 'response_late' && is_int($data['minutes'] ?? null) ? $data['minutes'] : null,
                 ], fn ($v) => $v !== null),
             ];
         })->all());
@@ -917,6 +923,8 @@ final class InboxQuery
             'unread_count' => (int) $c->unread_count,
             'last_message_at' => $c->last_message_at?->toIso8601String(),
             'awaiting_since' => self::iso($c->getAttribute('awaiting_since')),
+            // Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta.
+            'late' => ServiceLevel::isLate($c->getAttribute('awaiting_since'), $c->getAttribute('response_late_at')),
             'window_expires_at' => $noWindow ? null : $window?->toIso8601String(),
             'window_open' => $noWindow || ($window !== null && $window->isFuture()),
             // WhatsApp no oficial (Imagina Whats, Zender) y chat de la web: sin ventana de 24 h ni plantillas; se escribe siempre.

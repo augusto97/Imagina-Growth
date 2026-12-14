@@ -44,6 +44,7 @@ return [
         'board.saved' => 'Guardó un tablero',
         'board.deleted' => 'Borró un tablero',
         'inbox.auto_reply_saved' => 'Cambió la bienvenida y la ausencia automáticas',
+        'inbox.service_saved' => 'Cambió el tiempo de respuesta, la encuesta o el cierre por inactividad de la bandeja',
         'inbox.message_scheduled' => 'Programó un mensaje para enviar más tarde',
         'inbox.message_unscheduled' => 'Canceló un mensaje programado',
         'inbox.payment_confirmed' => 'Confirmó el pago de un pedido desde el chat',

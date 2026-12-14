@@ -822,6 +822,8 @@
                 "frequency_week": "Ya llegó al tope de mensajes comerciales de la semana.",
                 "frequency_channel_week": "Esta semana ya se le escribió por otro canal.",
                 "frequency_preference": "Pidió recibir menos mensajes.",
+                "open_complaint": "Se quejó en un chat hace menos de 7 días: no recibe promociones por ahora.",
+                "active_chat": "Está conversando con tu equipo: espera a que termine el chat.",
                 "meta_marketing_limit": "Meta le frenó una promoción hace poco: espera 24 horas para la siguiente.",
                 "channel_unavailable": "No hay una cuenta activa de este canal.",
                 "quality_low": "La calidad del número de WhatsApp bajó: por ahora no se envían mensajes de marketing.",

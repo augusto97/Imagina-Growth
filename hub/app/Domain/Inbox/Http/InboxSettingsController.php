@@ -9,6 +9,7 @@ use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\PushSubscription;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\InboxRouting;
+use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -23,7 +24,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Ajustes de la bandeja (`settings.inbox` del espacio de trabajo: asignación
- * automática, reglas y, desde la 0.39.0, cómo se reparte, `routing`, con `Support\InboxRouting`; desde la 0.32.0 la bienvenida y la ausencia sin IA, `auto_reply`) y las suscripciones push de
+ * automática, reglas y, desde la 0.39.0, cómo se reparte, `routing`, con `Support\InboxRouting`; desde la 0.32.0 la bienvenida y la ausencia sin IA, `auto_reply`; desde la 0.47.0 la atención medible, `service`, con `Support\ServiceLevel`) y las suscripciones push de
  * la PWA.
  */
 final class InboxSettingsController
@@ -49,7 +50,61 @@ final class InboxSettingsController
                 ->values()->all(),
             'push_public_key' => config('services.webpush.public_key'),
             'auto_reply' => $this->autoReplyData(),
+            'service' => $this->serviceData(),
         ]);
+    }
+
+    /**
+     * PUT inbox/service {response: {enabled, minutes, hours_only, reassign}, rating: {enabled}, idle: {enabled, remind,
+     * remind_hours, close_hours, text}} (0.47.0, atención medible, `ServiceLevel`).
+     */
+    public function service(Request $request, RecordAuditLog $audit): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $data = $request->validate([
+            'response.enabled' => ['required', 'boolean'],
+            'response.minutes' => ['required', 'integer', 'min:'.ServiceLevel::MINUTES_MIN, 'max:'.ServiceLevel::MINUTES_MAX],
+            'response.hours_only' => ['required', 'boolean'],
+            'response.reassign' => ['required', 'boolean'],
+            'rating.enabled' => ['required', 'boolean'],
+            'idle.enabled' => ['required', 'boolean'],
+            'idle.remind' => ['required', 'boolean'],
+            'idle.remind_hours' => ['required', 'integer', 'min:'.ServiceLevel::REMIND_MIN, 'max:'.ServiceLevel::REMIND_MAX],
+            'idle.close_hours' => ['required', 'integer', 'min:'.ServiceLevel::CLOSE_MIN, 'max:'.ServiceLevel::CLOSE_MAX],
+            'idle.text' => ['nullable', 'string', 'max:'.ServiceLevel::TEXT_MAX],
+        ], [
+            'idle.remind_hours.max' => __('El recordatorio sale antes de 24 horas: después, WhatsApp ya no deja escribirle sin una plantilla.'),
+        ]);
+        $value = ServiceLevel::normalize($data);
+        // El texto de fábrica no se guarda: así cambia con el idioma y con las versiones.
+        if ($value['idle']['text'] === ServiceLevel::defaultIdleText()) {
+            $value['idle']['text'] = null;
+        }
+        $ws = $this->current->get();
+        $settings = (array) ($ws->settings ?? []);
+        $settings['inbox'] = array_replace((array) ($settings['inbox'] ?? []), ['service' => $value]);
+        $ws->forceFill(['settings' => $settings])->save();
+        $audit->handle('inbox.service_saved', $ws, [
+            'response' => $value['response']['enabled'] ? $value['response']['minutes'] : false,
+            'rating' => $value['rating']['enabled'],
+            'idle' => $value['idle']['enabled'] ? $value['idle']['close_hours'] : false,
+        ], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
+
+        return response()->json(['service' => $this->serviceData()]);
+    }
+
+    /** @return array<string, mixed> */
+    private function serviceData(): array
+    {
+        return ServiceLevel::of($this->current->get()) + [
+            'default_idle_text' => ServiceLevel::defaultIdleText(),
+            'limits' => [
+                'minutes' => [ServiceLevel::MINUTES_MIN, ServiceLevel::MINUTES_MAX],
+                'remind_hours' => [ServiceLevel::REMIND_MIN, ServiceLevel::REMIND_MAX],
+                'close_hours' => [ServiceLevel::CLOSE_MIN, ServiceLevel::CLOSE_MAX],
+                'text' => ServiceLevel::TEXT_MAX,
+            ],
+        ];
     }
 
     /** PUT inbox/auto-reply {welcome: {enabled, text}, away: {enabled, text}, reply_minutes} (0.32.0, C10). */

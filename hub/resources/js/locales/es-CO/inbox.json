@@ -117,7 +117,8 @@
             "topicFilter": "Un tema de «Desempeño»",
             "clearTopic": "Quitar el filtro del tema",
             "loadMore": "Ver más conversaciones",
-            "loadingMore": "Cargando más conversaciones…"
+            "loadingMore": "Cargando más conversaciones…",
+            "late": "Pasó el tiempo · {{time}}"
         },
         "ai": {
             "autoLong": "El agente con IA responde esta conversación",
@@ -554,7 +555,21 @@
                 "costEstimated": "Estimado con la tarifa de Meta por minuto",
                 "costReal": "Lo que cobró WhatsApp",
                 "costHelp": "WhatsApp cobra las llamadas que hace el negocio por minuto, en pulsos de 6 segundos, según el país del número. Las que te hacen son gratis. Si Meta no manda el costo real, se estima con la tabla de tarifas."
-            }
+            },
+            "serviceTitle": "Lo que dicen tus clientes",
+            "rating": "Calificación",
+            "ratingAi": "Calificación de la IA",
+            "ratingHint_one": "{{count}} respuesta · {{good}} contentos",
+            "ratingHint_other": "{{count}} respuestas · {{good}} contentos",
+            "ratingNone": "Sin calificaciones todavía",
+            "ratingHelp": "Promedio de 1 a 5 de «¿Cómo te atendimos?» al cerrar un chat (WhatsApp, Messenger, Instagram y el chat de la web). «Contentos» son los que dieron 4 o 5.",
+            "ratingAiHelp": "Lo mismo, solo en los chats que atendió el agente con IA sin una persona.",
+            "late": "Respuestas tarde",
+            "lateHint": "Esperas de más de {{minutes}} min",
+            "lateOff": "Pon un tiempo máximo en Ajustes",
+            "lateHelp": "Veces que un cliente esperó más del tiempo máximo de respuesta, contando solo el horario del equipo si así lo pusiste.",
+            "lateShort": "Tarde",
+            "connected": "Conectado"
         },
         "settings": {
             "assignment": "Quién atiende cada chat",
@@ -788,7 +803,12 @@
             "boardMoved": "{{name}} movió a la persona a «{{column}}» en el tablero {{board}}",
             "boardRemoved": "{{name}} quitó a la persona del tablero {{board}}",
             "leadStageAi": "La IA pasó el lead a «{{stage}}»: {{reason}}",
-            "leadStageAiNoReason": "La IA pasó el lead a «{{stage}}»"
+            "leadStageAiNoReason": "La IA pasó el lead a «{{stage}}»",
+            "closedIdle": "Se cerró por inactividad: el cliente no respondió",
+            "visitorRatingFor": "Calificó la atención de {{name}}: {{face}} {{score}} de 5",
+            "responseLate": "Pasó el tiempo máximo de respuesta ({{minutes}} min)",
+            "responseLateFor": "Pasó el tiempo máximo de respuesta ({{minutes}} min) mientras lo tenía {{name}}",
+            "ratingAsked": "Se le pidió calificar la atención"
         },
         "emoji": {
             "faces": "Caras",
@@ -1437,6 +1457,42 @@
                 "in": "en horario de atención",
                 "out": "fuera de horario"
             }
+        },
+        "service": {
+            "title": "Tiempo de respuesta, encuesta y cierre",
+            "help": "Mide cómo atiende tu equipo: cuánto puede esperar un cliente, qué opina al terminar y qué pasa con los chats que se quedan quietos.",
+            "response": {
+                "label": "Tiempo máximo para responder",
+                "help": "Si un cliente espera más, el chat se marca en rojo y le avisamos a quien lo tiene (o a quien administra la bandeja).",
+                "minutes": "Un cliente no debe esperar más de",
+                "hoursOnly": "Contar solo en el horario del equipo",
+                "hoursOnlyHelp": "Un mensaje de la noche empieza a contar cuando abren.",
+                "reassign": "Pasar el chat a otra persona disponible",
+                "reassignHelp": "Si quien lo tiene no responde a tiempo, el chat va a otra persona según tus reglas de reparto.",
+                "where": "El horario es el mismo de la ausencia y del agente con IA:",
+                "teamHours": "cambiar el horario del equipo"
+            },
+            "rating": {
+                "label": "Preguntar «¿Cómo te atendimos?» al cerrar",
+                "help": "Por WhatsApp, Messenger e Instagram, con tres botones. Sale un minuto después de cerrar, si una persona o la IA conversó con el cliente, y como mucho una vez cada 3 días por cliente. Una mala nota le llega como aviso a quien atendió."
+            },
+            "idle": {
+                "label": "Cerrar los chats que se quedan quietos",
+                "help": "Cuando le respondiste al cliente y él no volvió a escribir. Así la bandeja muestra solo lo que de verdad está abierto.",
+                "remind": "Preguntar «¿Sigues ahí?» antes de cerrar",
+                "remindHelp": "Un recordatorio corto, una sola vez, dentro de las 24 horas en que WhatsApp deja escribir sin plantilla.",
+                "remindHours": "Recordatorio a las",
+                "closeAfterReminder": "Cerrar si no responde en",
+                "closeAfterLast": "Cerrar a las",
+                "hours_one": "{{count}} hora",
+                "hours_other": "{{count}} horas",
+                "text": "Texto del recordatorio",
+                "note": "Al cerrar por inactividad no se pide la calificación. Si el cliente escribe después, el chat se abre otra vez."
+            },
+            "hours_one": "{{count}} hora",
+            "hours_other": "{{count}} horas",
+            "saved": "Listo: guardamos el tiempo de respuesta, la encuesta y el cierre.",
+            "save": "Guardar la atención"
         }
     }
 }

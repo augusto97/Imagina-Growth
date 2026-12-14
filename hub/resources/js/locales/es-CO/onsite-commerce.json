@@ -154,6 +154,8 @@
             "holiday": "Festivo: se aplazó",
             "frequency_day": "Ya recibió un mensaje hoy",
             "frequency_week": "Llegó al tope de la semana",
+            "open_complaint": "Tiene una queja abierta en un chat",
+            "active_chat": "Estaba conversando con tu equipo: se aplazó",
             "channel_unavailable": "El canal no está conectado",
             "expired": "Venció sin poder avisar",
             "product_gone": "El producto ya no existe",

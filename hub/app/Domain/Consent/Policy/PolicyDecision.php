@@ -70,6 +70,12 @@ final class PolicyDecision
     /** Meta no entregó un marketing a esta persona hace poco por su tope por usuario (131049, 0.45.0): el próximo espera. */
     public const META_MARKETING_LIMIT = 'meta_marketing_limit';
 
+    /** Tiene una queja en un chat de los últimos 7 días (0.47.0, `frequency.skip_complaints`): no recibe promociones. */
+    public const OPEN_COMPLAINT = 'open_complaint';
+
+    /** Está conversando con el negocio (0.47.0, `frequency.pause_active_chat`): la promoción espera a que pase el chat. */
+    public const ACTIVE_CHAT = 'active_chat';
+
     private function __construct(
         public readonly string $decision,
         public readonly ?string $reason = null,

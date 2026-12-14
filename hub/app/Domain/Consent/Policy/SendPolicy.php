@@ -33,6 +33,9 @@ use Illuminate\Support\Facades\Redis;
  * 5. Marketing: ventana legal del país del contacto (LegalWindow) → se aplaza.
  * 5b. Marketing por WhatsApp: si Meta no le entregó uno hace poco por su tope por persona (131049,
  *    `MetaMarketingLimit`), se aplaza hasta que pase la espera.
+ * 5c. Marketing y los chats (0.47.0, `ChatGuard`): con una queja en un chat de los últimos 7 días no sale (deny
+ *    `open_complaint`); con un chat abierto en el que escribió en las últimas 12 horas, espera a que pase (defer
+ *    `active_chat`). Se apagan en «Reglas de envío» (`frequency.skip_complaints` y `frequency.pause_active_chat`).
  * 6. Marketing: frecuencia (por día sumando canales, por semana, un canal por
  *    semana opcional y la preferencia del contacto) → se aplaza.
  *
@@ -293,6 +296,12 @@ final class SendPolicy
         // 5b. Tope de Meta por persona (131049, 0.45.0): el próximo marketing por WhatsApp espera.
         if ($request->channel === Channel::WhatsApp && ($held = MetaMarketingLimit::until($request->workspace->id, $contact->id)) !== null) {
             return PolicyDecision::defer($held, PolicyDecision::META_MARKETING_LIMIT);
+        }
+
+        // 5c. Una queja reciente o un chat en curso (0.47.0).
+        $chat = ChatGuard::check($request->workspace, $contact->id, $request->at());
+        if ($chat !== null) {
+            return $chat;
         }
 
         // 6. Frecuencia.

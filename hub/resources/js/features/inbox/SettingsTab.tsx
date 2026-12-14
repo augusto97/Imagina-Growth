@@ -7,6 +7,7 @@ import { toast } from '@/stores/toast';
 import { AutoReplyCard } from './AutoReply';
 import { QuickRepliesCard } from './QuickReplies';
 import { RoutingCard, TeamsCard } from './Routing';
+import { ServiceLevelCard } from './ServiceLevel';
 import { useInboxSettings, usePushSubscribe } from './api';
 import { base64UrlToBytes } from './lib';
 import { subscribePush } from './pwa';
@@ -18,6 +19,7 @@ export function SettingsTab() {
             <RoutingCard />
             <TeamsCard />
             <AutoReplyCard />
+            <ServiceLevelCard />
             <QuickRepliesCard />
             <PushCard />
         </div>

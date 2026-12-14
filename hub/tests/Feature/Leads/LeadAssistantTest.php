@@ -280,7 +280,10 @@ it('seguimiento con IA: texto dentro de la ventana, tarea en «Hoy» si no hay c
     $stub = PolicyDispatcherStub::install();
     $ai = FakeAiGateway::install();
     $lead = assistLead($this, ['owner_id' => $this->seller->id]);
-    assistConversation($this, $this->contact, awaiting: false);
+    $chat = assistConversation($this, $this->contact, awaiting: false);
+    // El lead se quedó callado: escribió hace más de 12 horas (con un chat en curso el marketing espera, 0.47.0) y la
+    // ventana de 24 horas sigue abierta.
+    ($this->in)(fn () => $chat->forceFill(['last_inbound_at' => now()->subHours(13), 'window_expires_at' => now()->addHours(11)])->save());
     $flow = assistFlow($this, [['id' => 'f', 'type' => 'lead_followup', 'config' => ['channels' => ['whatsapp', 'email'], 'step' => 1]]], [['from' => 'trigger', 'to' => 'f']]);
     $ai->replyJson(['mensaje' => 'Hola Ana, para la fachada te propongo una visita de medición sin costo esta semana. ¿Qué día te queda mejor?']);
     assistRun($this, $flow);

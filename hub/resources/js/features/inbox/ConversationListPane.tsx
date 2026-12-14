@@ -532,9 +532,15 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                             </Badge>
                         ) : null}
                         {waiting !== null && waiting >= 1 ? (
-                            <span className={cn('igr:inline-flex igr:items-center igr:gap-0.5 igr:text-[11px] igr:tabular-nums', waiting >= 15 ? 'igr:font-medium igr:text-warning' : 'igr:text-muted-foreground')}>
+                            // 0.47.0: la espera que pasó el tiempo máximo de respuesta se ve en rojo y lo dice.
+                            <span
+                                className={cn(
+                                    'igr:inline-flex igr:items-center igr:gap-0.5 igr:text-[11px] igr:tabular-nums',
+                                    c.late ? 'igr:font-medium igr:text-destructive' : waiting >= 15 ? 'igr:font-medium igr:text-warning' : 'igr:text-muted-foreground',
+                                )}
+                            >
                                 <Hourglass className="igr:size-3" aria-hidden />
-                                {t('inbox.list.waiting', { time: waiting < 60 ? `${waiting} min` : waiting < 2880 ? `${Math.floor(waiting / 60)} h` : `${Math.floor(waiting / 1440)} d` })}
+                                {t(c.late ? 'inbox.list.late' : 'inbox.list.waiting', { time: waiting < 60 ? `${waiting} min` : waiting < 2880 ? `${Math.floor(waiting / 60)} h` : `${Math.floor(waiting / 1440)} d` })}
                             </span>
                         ) : null}
                         {c.intent && c.intent !== 'other' && !(personal && c.intent === 'personal') ? (

@@ -1,5 +1,32 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.47.0: atención medible
+
+Se instala con el botón de actualizar. Trae una migración (la tabla `inbox_presence_sessions` y en `conversations`
+`response_late_at` e `idle_reminded_at`) y un comando nuevo que corre solo cada 10 minutos (`igr:inbox:idle`). El
+contrato de eventos y el plugin no cambian. Todo lo de la bandeja viene apagado: se prende en Ajustes de la bandeja →
+«Tiempo de respuesta, encuesta y cierre».
+
+- **Tiempo máximo para responder.** Se elige cuánto puede esperar un cliente (15 minutos de fábrica), contando solo el
+  horario del equipo si se quiere. Si pasa, la fila del chat se pone en rojo («Pasó el tiempo · 25 min»), la historia
+  lo dice y le llega un aviso a quien tiene el chat. Con «Pasar el chat a otra persona disponible», el chat va a otra
+  persona según las reglas de reparto.
+- **«¿Cómo te atendimos?» al cerrar.** Por WhatsApp, Messenger e Instagram, con tres botones, un minuto después de
+  cerrar el chat y como mucho una vez cada 3 días por cliente. La nota queda en la historia con quién atendió; una mala
+  nota le llega como aviso a esa persona. El chat de la web ya tenía sus caras y ahora también guarda a quién se
+  atribuye.
+- **Cerrar los chats que se quedan quietos.** Cuando le respondiste y el cliente no volvió a escribir: primero
+  «¿Sigues ahí?» (una vez, dentro de las 24 horas de WhatsApp) y después se cierra. Si escribe, el chat se abre otra
+  vez. Al cerrar así no sale la encuesta.
+- **Métricas.** «Lo que dicen tus clientes»: la calificación promedio, la de los chats que atendió la IA y las
+  respuestas tarde. Por persona, las horas conectadas (con la bandeja abierta y «Disponible»), su calificación y sus
+  respuestas tarde.
+- **Promociones que esperan al chat.** En «Reglas de envío», dos reglas nuevas encendidas de fábrica: no mandar
+  promociones a quien se quejó en un chat en los últimos 7 días, y esperar a que termine la conversación (12 horas desde
+  su último mensaje) antes de mandarle una (cumplimiento.md §4.2, paso 5c).
+
+Con esto queda la 0.47.0 de `competencia-funciones-2026-12.md`.
+
 ## 2026-12-14 — Versión 0.46.0: el agente por etapa del embudo y el lead calificado para Meta
 
 Se instala con el botón de actualizar. Trae una migración (`lead_pipelines.stage_rules` y

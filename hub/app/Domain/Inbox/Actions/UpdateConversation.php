@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Actions;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
+use App\Domain\Inbox\Jobs\SendChatRating;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Realtime\InboxUpdated;
@@ -72,6 +73,10 @@ final class UpdateConversation
         $c->forceFill(['status' => $status])->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'status', $actor, $data);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'status', $c->assignee_id));
+        if ($status === 'closed') {
+            // «¿Cómo te atendimos?» (0.47.0): sale un minuto después si aplica; «Deshacer» la frena.
+            SendChatRating::afterClose($c, $actor);
+        }
 
         return $c;
     }

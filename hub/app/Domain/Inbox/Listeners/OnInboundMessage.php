@@ -13,11 +13,13 @@ use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Jobs\SendAutoReply;
 use App\Domain\Inbox\Jobs\StoreInboundMedia;
+use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Jobs\WatchUnansweredChat;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\AutoReply;
+use App\Domain\Inbox\Support\ChatRating;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
@@ -38,6 +40,9 @@ use App\Support\Tenancy\CurrentWorkspace;
  * salvo que una persona lo haya elegido, el equipo esté escribiendo o la IA lo haya pasado a alguien; y el agente se
  * despierta cuando le toca: en unos segundos, cuando se cumple la espera a que el equipo responda, o nunca si atiende
  * solo fuera del horario y es horario del equipo.
+ *
+ * Atención medible (0.47.0): la respuesta a la encuesta de satisfacción se guarda y no reabre el chat (`ChatRating`), y
+ * el primer mensaje sin respuesta programa la revisión del tiempo de respuesta (`WatchResponseTime`).
  *
  * Corre dentro del webhook de Meta, así que la intención sale de las palabras
  * clave (`HeuristicInboundClassifier`, sin llamar al modelo): sirve para las reglas
@@ -65,6 +70,10 @@ final class OnInboundMessage
             $conversation = Conversation::query()->find($event->conversationId);
             $message = Message::query()->find($event->messageId);
             if ($conversation === null || $message === null) {
+                return;
+            }
+            // La respuesta a «¿Cómo te atendimos?» (0.47.0, `ChatRating`) no reabre el chat ni despierta a la IA.
+            if (ChatRating::reply($workspace, $conversation, $message)) {
                 return;
             }
             $payload = (array) $message->payload;
@@ -128,6 +137,10 @@ final class OnInboundMessage
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'inbound', $assignee));
             if ($relation['alerts']) {
                 $this->alerts->inbound($workspace, $conversation, $assignee);
+                // Tiempo de respuesta (0.47.0, `ServiceLevel`): desde el primer mensaje sin respuesta.
+                if (! $wasAwaiting) {
+                    WatchResponseTime::schedule($workspace, $conversation, $settings);
+                }
             }
             $delay = $relation['ai'] && ! in_array($intent, ['optout', 'personal'], true) ? AgentAttention::delay($conversation, $settings, $workspace) : null;
             if ($delay !== null) {

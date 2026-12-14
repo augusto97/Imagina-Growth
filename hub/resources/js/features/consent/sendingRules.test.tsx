@@ -175,6 +175,8 @@ describe('reglas de envío (M10)', () => {
         expect(put).toHaveBeenCalledWith('/api/w/ws_1/consent/sending-rules', {
             marketing_per_week: 2,
             one_channel_per_week: true,
+            skip_complaints: true,
+            pause_active_chat: true,
         });
         await waitFor(() => expect(useToasts.getState().toasts.at(-1)?.title).toBe('Listo: los límites nuevos valen desde ya'));
     });

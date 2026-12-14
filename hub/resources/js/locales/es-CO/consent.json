@@ -120,6 +120,10 @@
                 "recommended": "recomendado",
                 "oneChannel": "Un solo canal por semana",
                 "oneChannelHelp": "Si ya le escribiste por WhatsApp esta semana, no le llega un correo de promoción hasta la siguiente (y al revés).",
+                "skipComplaints": "Sin promociones a quien tiene una queja abierta",
+                "skipComplaintsHelp": "Si en los últimos 7 días alguien se quejó en un chat, no le llegan promociones hasta que pase ese tiempo.",
+                "pauseActiveChat": "Esperar a que termine el chat",
+                "pauseActiveChatHelp": "Si la persona está conversando con tu equipo o con la IA, la promoción espera 12 horas desde su último mensaje.",
                 "save": "Guardar los límites",
                 "saved": "Listo: los límites nuevos valen desde ya"
             },
@@ -141,6 +145,7 @@
                 "frequency_channel_week": "Ya le habías escrito por otro canal esa semana",
                 "frequency_preference": "Pidió recibir menos mensajes",
                 "meta_marketing_limit": "Meta le frenó una promoción hace poco (su tope por persona)",
+                "active_chat": "Estaba conversando con tu equipo",
                 "account_cap": "Se llenó el tope de envíos de tu número o tu correo",
                 "other": "Otro motivo"
             },

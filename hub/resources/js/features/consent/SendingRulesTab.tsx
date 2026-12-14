@@ -44,7 +44,10 @@ export function SendingRulesTab() {
                     <CountryCard key={c.country} country={c} main={c.country === rules.data.country} />
                 ))}
             </div>
-            <FrequencyCard key={`${rules.data.frequency.per_week}-${String(rules.data.frequency.one_channel_per_week)}`} rules={rules.data} />
+            <FrequencyCard
+                key={`${rules.data.frequency.per_week}-${String(rules.data.frequency.one_channel_per_week)}-${String(rules.data.frequency.skip_complaints)}-${String(rules.data.frequency.pause_active_chat)}`}
+                rules={rules.data}
+            />
         </div>
     );
 }
@@ -198,7 +201,10 @@ function FrequencyCard({ rules }: { rules: SendingRules }) {
     const f = rules.frequency;
     const [perWeek, setPerWeek] = useState(f.per_week);
     const [oneChannel, setOneChannel] = useState(f.one_channel_per_week);
-    const dirty = perWeek !== f.per_week || oneChannel !== f.one_channel_per_week;
+    // 0.47.0 (`ChatGuard`): las dos reglas de los chats, encendidas de fábrica.
+    const [skipComplaints, setSkipComplaints] = useState(f.skip_complaints ?? true);
+    const [pauseActiveChat, setPauseActiveChat] = useState(f.pause_active_chat ?? true);
+    const dirty = perWeek !== f.per_week || oneChannel !== f.one_channel_per_week || skipComplaints !== (f.skip_complaints ?? true) || pauseActiveChat !== (f.pause_active_chat ?? true);
     const options = Array.from({ length: f.max_per_week }, (_, i) => i + 1);
 
     return (
@@ -256,6 +262,20 @@ function FrequencyCard({ rules }: { rules: SendingRules }) {
                     label={t('consent.sending.frequency.oneChannel')}
                     description={t('consent.sending.frequency.oneChannelHelp')}
                 />
+                <Switch
+                    checked={skipComplaints}
+                    onCheckedChange={setSkipComplaints}
+                    disabled={!canManage}
+                    label={t('consent.sending.frequency.skipComplaints')}
+                    description={t('consent.sending.frequency.skipComplaintsHelp')}
+                />
+                <Switch
+                    checked={pauseActiveChat}
+                    onCheckedChange={setPauseActiveChat}
+                    disabled={!canManage}
+                    label={t('consent.sending.frequency.pauseActiveChat')}
+                    description={t('consent.sending.frequency.pauseActiveChatHelp')}
+                />
                 <FieldError message={update.isError ? errorMessage(update.error, t) : undefined} />
             </CardContent>
             {canManage ? (
@@ -268,6 +288,8 @@ function FrequencyCard({ rules }: { rules: SendingRules }) {
                                 {
                                     marketing_per_week: perWeek,
                                     one_channel_per_week: oneChannel,
+                                    skip_complaints: skipComplaints,
+                                    pause_active_chat: pauseActiveChat,
                                 },
                                 {
                                     onSuccess: () => toast.success(t('consent.sending.frequency.saved')),

@@ -58,6 +58,8 @@ export interface ConversationSummary {
     unread_count: number;
     last_message_at: string | null;
     awaiting_since: string | null;
+    /** Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta. */
+    late?: boolean;
     window_expires_at: string | null;
     window_open: boolean;
     /** WhatsApp no oficial (Imagina Whats, Zender): no hay ventana de 24 h, se escribe libre siempre (0.9.0). */
@@ -372,7 +374,10 @@ export interface ChatEvent {
         | 'team'
         // Tableros (0.43.0): alguien movió a la persona de columna desde el chat (`board`, `column`) o la quitó (`removed`).
         | 'board'
-        | 'lead_stage';
+        | 'lead_stage'
+        // Atención medible (0.47.0): la espera pasó el tiempo máximo (`minutes`, `user`) y salió la encuesta «¿Cómo te atendimos?».
+        | 'response_late'
+        | 'rating_asked';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -411,6 +416,8 @@ export interface ChatEvent {
         rule?: number | null;
         /** 0.26.0 (`visitor_rating`): la calificación del visitante, de 1 a 5. */
         score?: number | null;
+        /** 0.47.0 (`response_late`): el tiempo máximo de respuesta que pasó la espera, en minutos. */
+        minutes?: number | null;
         /** 0.32.0 (`payment_confirmed`): el número del pedido. */
         number?: string | null;
         /** 0.32.0 (`scheduled`): cuándo sale el mensaje programado (ISO). */
@@ -692,6 +699,8 @@ export interface InboxSettings {
     accounts: RoutingAccount[];
     push_public_key: string | null;
     auto_reply: AutoReplySettings;
+    /** Atención medible (0.47.0). */
+    service?: ServiceLevelData;
 }
 
 export type AutoReplyKind = 'welcome' | 'away';
@@ -749,5 +758,33 @@ export interface InboxMetrics {
         first_response: Seconds;
         orders: number;
         revenue: string;
+        /** Atención medible (0.47.0): segundos con la bandeja abierta y disponible en el periodo. */
+        connected_seconds?: number;
+        rating?: RatingStats;
+        /** Esperas que pasaron el tiempo máximo de respuesta mientras el chat era suyo. */
+        late?: number;
     }[];
+    /** Calificación de los clientes (0.47.0): todas y las de los chats que atendió solo la IA. */
+    rating?: RatingStats & { ai: RatingStats };
+    /** Tiempo máximo de respuesta (0.47.0): si está activo, cuántos minutos y cuántas esperas lo pasaron. */
+    service?: { enabled: boolean; minutes: number; late: number };
+}
+
+/** Calificaciones de 1 a 5 (0.47.0): cuántas, el promedio y la parte de 4 y 5 (0 a 1). */
+export interface RatingStats {
+    count: number;
+    avg: number | null;
+    good_pct: number | null;
+}
+
+/** Atención medible (0.47.0, `ServiceLevel` en el hub): tiempo máximo de respuesta, encuesta y cierre por inactividad. */
+export interface ServiceSettings {
+    response: { enabled: boolean; minutes: number; hours_only: boolean; reassign: boolean };
+    rating: { enabled: boolean };
+    idle: { enabled: boolean; remind: boolean; remind_hours: number; close_hours: number; text: string | null };
+}
+
+export interface ServiceLevelData extends ServiceSettings {
+    default_idle_text: string;
+    limits: { minutes: [number, number]; remind_hours: [number, number]; close_hours: [number, number]; text: number };
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox;
 
+use App\Domain\Inbox\Console\InboxIdleCommand;
 use App\Domain\Inbox\Console\InboxLaterCommand;
 use App\Domain\Inbox\Console\VapidKeysCommand;
 use App\Domain\Inbox\Contracts\ConversationAgent;
@@ -41,11 +42,13 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(InboundMessageReceived::class, OnInboundMessage::class);
         Event::listen(InboundMessageReceived::class, ClassifyInboundMessage::class);
         if ($this->app->runningInConsole()) {
-            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class]);
+            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class]);
         }
         // «Recuérdame» y «Enviar más tarde» (0.32.0, C7).
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:inbox:later')->everyMinute()->withoutOverlapping()->onOneServer();
+            // Cierre por inactividad (0.47.0, `CloseIdleChats`).
+            $schedule->command('igr:inbox:idle')->everyTenMinutes()->withoutOverlapping()->onOneServer();
         });
     }
 }

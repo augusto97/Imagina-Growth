@@ -258,6 +258,8 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
                 const why = (e.data.reason ?? '').trim();
                 return why !== '' ? { key: 'inbox.timeline.closedAiWhy', values: { why } } : { key: 'inbox.timeline.closedAi', values: {} };
             }
+            // 0.47.0: el cierre por inactividad (`CloseIdleChats`): el cliente no respondió después del recordatorio.
+            if (e.data.to === 'closed' && e.data.reason === 'idle') return { key: 'inbox.timeline.closedIdle', values: {} };
             if (e.data.to === 'closed') return { key: 'inbox.timeline.closed', values: { name: who } };
             if (e.data.to === 'pending') return { key: 'inbox.timeline.pending', values: { name: who } };
             return null;
@@ -275,8 +277,18 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         case 'visitor_rating': {
             const score = e.data.score;
             if (typeof score !== 'number' || score < 1 || score > 5) return null;
-            return { key: 'inbox.timeline.visitorRating', values: { score: String(score), face: RATING_FACES[score - 1] ?? '' } };
+            // 0.47.0: también la encuesta de WhatsApp, Messenger e Instagram; con quién atendió si fue una persona.
+            const values = { score: String(score), face: RATING_FACES[score - 1] ?? '' };
+            return e.data.user ? { key: 'inbox.timeline.visitorRatingFor', values: { ...values, name: e.data.user } } : { key: 'inbox.timeline.visitorRating', values };
         }
+        // Atención medible (0.47.0): la espera pasó el tiempo máximo (y a quién estaba asignado) y salió la encuesta.
+        case 'response_late': {
+            const minutes = String(e.data.minutes ?? '');
+            if (minutes === '') return null;
+            return e.data.user ? { key: 'inbox.timeline.responseLateFor', values: { minutes, name: e.data.user } } : { key: 'inbox.timeline.responseLate', values: { minutes } };
+        }
+        case 'rating_asked':
+            return { key: 'inbox.timeline.ratingAsked', values: {} };
         // Confirmar pago (0.32.0, C4): quién lo dio por pagado y de qué pedido.
         case 'payment_confirmed':
             return e.data.number ? { key: 'inbox.timeline.paymentConfirmed', values: { name: who, number: e.data.number } } : null;

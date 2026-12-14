@@ -10,6 +10,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatRating;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Inbound\InboundHandler;
@@ -190,10 +191,12 @@ final class WebChat
             return [409, ['ok' => false, 'error' => 'not_closed']];
         }
         $previous = self::ratingEvent($conversation);
+        // A quién se atribuye (0.47.0, `ChatRating::attribution`): la persona que atendió o la IA, para las métricas.
+        $data = ['score' => $score] + ChatRating::attribution($conversation, ChatRating::closer($conversation)) + ['via' => 'web'];
         if ($previous !== null) {
-            $previous->forceFill(['data' => ['score' => $score]])->save();
+            $previous->forceFill(['data' => $data])->save();
         } else {
-            ConversationEvent::record($workspace->id, $conversation->id, 'visitor_rating', 'contact', ['score' => $score]);
+            ConversationEvent::record($workspace->id, $conversation->id, 'visitor_rating', 'contact', $data);
         }
         event(new InboxUpdated($workspace->id, $conversation->publicId(), 'rating', $conversation->assignee_id));
 

@@ -141,6 +141,9 @@ export const WHY_REASONS = [
     'frequency_week',
     'frequency_channel_week',
     'frequency_preference',
+    // 0.47.0 (`ChatGuard`): una queja abierta o un chat en curso.
+    'open_complaint',
+    'active_chat',
     'meta_marketing_limit',
     'channel_unavailable',
     'quality_low',

@@ -1,4 +1,4 @@
-import { Bot, Clock, Hand, MessagesSquare, Timer, Wallet } from 'lucide-react';
+import { Bot, Clock, Hand, Hourglass, MessagesSquare, Smile, Timer, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/card';
@@ -8,10 +8,12 @@ import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card'
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { cn } from '@/lib/cn';
 import { useInboxMetrics } from './api';
 import { CallsMetrics } from './calls/CallsMetrics';
 import { formatDuration, sellsOnline } from './lib';
 import { PerfPanel } from './PerfPanel';
+import { connectedWords, ratingAverage } from './serviceLevel';
 
 /**
  * Métricas de la bandeja: qué tan rápido responde el equipo, cuánto resuelve, qué hace el agente con IA y, si vende en
@@ -124,6 +126,45 @@ export function MetricsTab() {
                             )}
                         </div>
                     </section>
+                    {m.data?.rating || m.data?.service ? (
+                        // Atención medible (0.47.0): lo que dicen los clientes y cuántas esperas pasaron el tiempo máximo.
+                        <section className="igr:space-y-3">
+                            <h3 className="igr:flex igr:items-center igr:gap-2 igr:text-body igr:font-semibold">
+                                <Smile className="igr:size-4 igr:text-primary" aria-hidden />
+                                {t('inbox.metrics.serviceTitle')}
+                            </h3>
+                            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
+                                <StatCard
+                                    label={t('inbox.metrics.rating')}
+                                    value={ratingAverage(m.data.rating, workspace.locale)}
+                                    hint={
+                                        m.data.rating && m.data.rating.count > 0
+                                            ? t('inbox.metrics.ratingHint', { count: m.data.rating.count, good: formatPercent(m.data.rating.good_pct, workspace.locale) })
+                                            : t('inbox.metrics.ratingNone')
+                                    }
+                                    help={t('inbox.metrics.ratingHelp')}
+                                />
+                                <StatCard
+                                    label={t('inbox.metrics.ratingAi')}
+                                    value={ratingAverage(m.data.rating?.ai, workspace.locale)}
+                                    hint={
+                                        m.data.rating && m.data.rating.ai.count > 0
+                                            ? t('inbox.metrics.ratingHint', { count: m.data.rating.ai.count, good: formatPercent(m.data.rating.ai.good_pct, workspace.locale) })
+                                            : t('inbox.metrics.ratingNone')
+                                    }
+                                    help={t('inbox.metrics.ratingAiHelp')}
+                                />
+                                <StatCard
+                                    icon={Hourglass}
+                                    tone="amber"
+                                    label={t('inbox.metrics.late')}
+                                    value={m.data.service?.enabled ? n(m.data.service.late) : '—'}
+                                    hint={m.data.service?.enabled ? t('inbox.metrics.lateHint', { minutes: m.data.service.minutes }) : t('inbox.metrics.lateOff')}
+                                    help={t('inbox.metrics.lateHelp')}
+                                />
+                            </div>
+                        </section>
+                    ) : null}
                     {m.data?.calls ? <CallsMetrics stats={m.data.calls} /> : null}
                     {m.data && m.data.agents.length > 0 ? (
                         <section className="igr:space-y-3">
@@ -137,6 +178,9 @@ export function MetricsTab() {
                                             <TH className="igr:text-right">{t('inbox.metrics.messages')}</TH>
                                             <TH className="igr:text-right">{t('inbox.metrics.firstResponse')}</TH>
                                             <TH className="igr:text-right">{t('inbox.metrics.closed')}</TH>
+                                            <TH className="igr:text-right">{t('inbox.metrics.connected')}</TH>
+                                            <TH className="igr:text-right">{t('inbox.metrics.rating')}</TH>
+                                            {m.data.service?.enabled ? <TH className="igr:text-right">{t('inbox.metrics.lateShort')}</TH> : null}
                                             {store ? <TH className="igr:text-right">{t('inbox.metrics.sales')}</TH> : null}
                                         </TR>
                                     </THead>
@@ -148,6 +192,12 @@ export function MetricsTab() {
                                                 <TD className="igr:text-right igr:tabular-nums">{n(a.messages)}</TD>
                                                 <TD className="igr:text-right igr:tabular-nums">{formatDuration(a.first_response.median)}</TD>
                                                 <TD className="igr:text-right igr:tabular-nums">{n(a.resolved)}</TD>
+                                                <TD className="igr:text-right igr:tabular-nums">{connectedWords(a.connected_seconds)}</TD>
+                                                <TD className="igr:text-right igr:tabular-nums">
+                                                    {ratingAverage(a.rating, workspace.locale)}
+                                                    {a.rating && a.rating.count > 0 ? <span className="igr:text-muted-foreground"> ({a.rating.count})</span> : null}
+                                                </TD>
+                                                {m.data.service?.enabled ? <TD className={cn('igr:text-right igr:tabular-nums', (a.late ?? 0) > 0 && 'igr:font-medium igr:text-destructive')}>{n(a.late ?? 0)}</TD> : null}
                                                 {store ? (
                                                     <TD className="igr:text-right igr:tabular-nums">
                                                         {money(a.revenue)} <span className="igr:text-muted-foreground">({a.orders})</span>

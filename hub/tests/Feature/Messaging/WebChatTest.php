@@ -557,7 +557,7 @@ it('calificar: solo con el chat cerrado, de 1 a 5, una por cierre; queda en la b
     webChatPost($this, 'chat/rating', ['chat_token' => $token, 'score' => 2])->assertOk()->assertExactJson(['ok' => true]);
     webChatPost($this, 'chat/rating', ['chat_token' => $token, 'score' => 4])->assertOk();
     $events = fn () => ($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $conversation->id)->where('kind', 'visitor_rating')->get());
-    expect($events())->toHaveCount(1)->and($events()->first()->data)->toBe(['score' => 4])->and($events()->first()->actor)->toBe('contact')
+    expect($events())->toHaveCount(1)->and($events()->first()->data)->toBe(['score' => 4, 'ai' => false, 'via' => 'web'])->and($events()->first()->actor)->toBe('contact')
         ->and(webChatPoll($this, $token)->json('rated'))->toBeTrue()
         ->and($conversation->refresh()->status)->toBe('closed');
 

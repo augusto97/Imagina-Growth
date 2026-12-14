@@ -142,6 +142,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
    **Llamadas de WhatsApp (0.36.0):** una llamada que hace el negocio para vender cuenta como un mensaje comercial: la misma ventana, los mismos festivos y el mismo cupo de frecuencia (`SendPolicy::call`, §5.1.2). Devolver la llamada de quien acaba de llamar no gasta el cupo, pero tampoco sale fuera de la ventana.
 
+   **Las quejas y los chats en curso (0.47.0, `ChatGuard`, paso 5c del motor):** a quien se quejó en un chat en los últimos 7 días (la intención `complaint` del chat) no le sale ninguna promoción (`open_complaint`, no se aplaza); a quien está conversando —un chat abierto en el que escribió en las últimas 12 horas— la promoción se aplaza hasta 12 horas después de su último mensaje (`active_chat`). Las dos reglas vienen encendidas y se apagan en «Reglas de envío» (`frequency.skip_complaints` y `frequency.pause_active_chat`). Solo marketing: el servicio y las respuestas del chat no cambian.
+
    **A la vista (0.34.0, M10):** Configuración → Consentimiento → «Reglas de envío» muestra el horario legal de cada país con contactos, los próximos festivos, los límites y lo aplazado esta semana con su motivo. El negocio ajusta el tope semanal de 1 a 6 y «Un canal por semana»; uno al día es fijo, y el horario y los festivos no se cambian (docs/modulos.md M20).
 4. **Solo canales autorizados** con consentimiento `granted` para `marketing`.
 5. **Registro de Números Excluidos (RNE) de la CRC:** antes de cada envío comercial se cruza contra la lista importada en `suppressions` (reason `rne`). Como no tenemos confirmado un mecanismo de consulta masiva por API, la v1 importa el archivo que el cliente descarga **[validar el mecanismo vigente]**.
