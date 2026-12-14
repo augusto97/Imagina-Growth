@@ -1,5 +1,5 @@
 import type { Touch } from './types';
-import { cut, getCookie, setCookie, store, uuid4 } from './util';
+import { cleanUrl, cut, getCookie, setCookie, store, uuid4 } from './util';
 
 export const AID = '_igr_aid';
 const SID = '_igr_sid';
@@ -43,7 +43,7 @@ export function currentTouch(href: string = location.href, referrer: string = do
     if (!Object.keys(utm).length && !Object.keys(clicks).length && !external && !ref) return null;
     if (Object.keys(utm).length) t.utm = utm;
     if (Object.keys(clicks).length) t.click_ids = clicks;
-    if (external) t.referrer = cut(referrer, 300);
+    if (external) t.referrer = cut(cleanUrl(referrer).href, 300);
     if (ref) t.referral_code = ref;
     t.landing = cut(url.origin + url.pathname, 300);
     t.at = Date.now();

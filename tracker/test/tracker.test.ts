@@ -53,6 +53,21 @@ describe('tracker', () => {
         expect(custom?.context['ad_cookies']).toBeUndefined();
     });
 
+    it('no manda claves de pedido, tokens ni correos de la URL ni del referrer', async () => {
+        setUrl(
+            'https://tienda.co/checkout/order-received/123/?key=wc_order_Abc&utm_source=google&s=camisa&reset_token=t1&_wpnonce=n1&Email=x&nombre=ana%40ejemplo.com#access_token=zz',
+            'https://tienda.co/mi-cuenta/lost-password/?key=Rk1&login=ana&id=7',
+        );
+        const b = beacons();
+        await boot({}, { type: 'thankyou' });
+        await settle();
+        const page = b.events()[0]?.context['page'] as { url: string; path: string; referrer: string };
+        expect(page.url).toBe('https://tienda.co/checkout/order-received/123/?utm_source=google&s=camisa');
+        expect(page.path).toBe('/checkout/order-received/123/');
+        expect(page.referrer).toBe('https://tienda.co/mi-cuenta/lost-password/?id=7');
+        expect(b.bodies.join('')).not.toMatch(/wc_order_Abc|Rk1|t1|n1|zz|ejemplo\.com|login=ana/);
+    });
+
     it('quita _igr de la URL y lo manda como link_token', async () => {
         setUrl('https://tienda.co/oferta?_igr=lt_ABC123&x=1');
         const b = beacons();
