@@ -14,14 +14,12 @@ import { formatDateTime, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useAgentLessons, useAgentProposals, useAgentQuestions, useApplyProposal, useDismissProposal, useReviewKnowledge } from './api';
 import { GapsCard } from './KnowledgeTab';
-import { useKnowledge } from './knowledgeApi';
 import { PendingLessons } from './Learning';
 import { ProcedureSuggestionsPart } from './Procedures';
-import { useProcedures } from './proceduresApi';
 import { ExperiencePart } from './Quality';
-import { useExperience } from './qualityApi';
 import { changeShape, REVIEW_PARTS, type ReviewCounts, type ReviewPart, reviewTotal, type StudioSection } from './logic';
 import { QuestionsFilter, QuestionsList, ReviewQuestionsButton } from './Questions';
+import { useReviewCounts } from './reviewCounts';
 import { PartNav, SectionHeader, StudioCard } from './Studio';
 import { type AgentProposal, type AgentSettings, type ProposalChange, type ProposalKind } from './types';
 
@@ -31,26 +29,6 @@ import { type AgentProposal, type AgentSettings, type ProposalChange, type Propo
  * repetidos, cosas en el lugar equivocado), lo que te pregunta, las reglas nuevas que esperan tu aprobación y las
  * preguntas de clientes que no supo responder. Lo más importante va primero; cada cosa se resuelve ahí mismo.
  */
-
-/** Lo que espera tu respuesta (para el número del menú y el resumen). Null mientras carga. */
-export function useReviewCounts(enabled: boolean): ReviewCounts | null {
-    const { workspace } = useWorkspace();
-    const questions = useAgentQuestions(workspace.id, 'pending', enabled);
-    const proposals = useAgentProposals(workspace.id, 'pending', enabled);
-    const lessons = useAgentLessons(workspace.id, enabled);
-    const knowledge = useKnowledge(workspace.id, enabled);
-    const procedures = useProcedures(workspace.id, enabled);
-    const experience = useExperience(workspace.id, enabled);
-    if (!questions.data && !proposals.data && !lessons.data && !knowledge.data && !procedures.data && !experience.data) return null;
-    return {
-        preguntas: questions.data?.counts.pending ?? 0,
-        orden: proposals.data?.counts.pending ?? 0,
-        reglas: lessons.data?.counts.pending ?? 0,
-        vacios: knowledge.data?.gaps_open ?? 0,
-        procedimientos: procedures.data?.suggestions ?? 0,
-        experiencia: experience.data?.counts.pending ?? 0,
-    };
-}
 
 export function ReviewSection({
     s,

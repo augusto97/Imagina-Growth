@@ -38,7 +38,7 @@ import { canScheduleDraft, type LaterWhen, refusalOf, templateScheduleBody, useL
 import { useChatPrefs } from './prefs';
 import { ImproveMenu, TypingNotice } from './Premium';
 import { PendingPlace, ReplyExtras, useQuickReplyPicker } from './QuickReplies';
-import { CouponDialog, ProductDialog, TemplateDialog } from './SellDialogs';
+import { LazyCouponDialog, LazyProductDialog, LazyTemplateDialog } from './LazySellDialogs';
 import { sendsPhotos } from './sellPhotos';
 import type { AiSuggestion, ConversationDetail, InboxUpload, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
@@ -416,7 +416,7 @@ export function Composer({
                         ) : null}
                     </div>
                 </div>
-                <TemplateDialog
+                <LazyTemplateDialog
                     key={templateId ?? 'todas'}
                     initialId={templateId}
                     account={c.account}
@@ -716,7 +716,7 @@ export function Composer({
                     </div>
                 </div>
             </div>
-            <TemplateDialog
+            <LazyTemplateDialog
                 key={templateId ?? 'todas'}
                 initialId={templateId}
                 account={c.account}
@@ -759,8 +759,8 @@ export function Composer({
             ) : null}
             {store ? (
                 <>
-                    <ProductDialog conversationId={c.id} photos={sendsPhotos(c.account)} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />
-                    <CouponDialog open={dialog === 'coupon'} onOpenChange={(v) => setDialog(v ? 'coupon' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />
+                    <LazyProductDialog conversationId={c.id} photos={sendsPhotos(c.account)} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />
+                    <LazyCouponDialog open={dialog === 'coupon'} onOpenChange={(v) => setDialog(v ? 'coupon' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />
                 </>
             ) : null}
         </div>

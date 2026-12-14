@@ -1,5 +1,6 @@
 import { itemVisible, navContext } from '@/components/layout/nav';
 import { parseApiDate } from '@/lib/format';
+import { dateTimeFormat, numberFormat } from '@/lib/intlCache';
 import type { Workspace } from '@/api/types';
 import { actionEventLine, reviewEventLine } from './aiReview';
 import type {
@@ -147,7 +148,15 @@ export function dayKey(iso: string | null, timeZone?: string): string {
     if (!iso) return '';
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
-    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    return dateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
+/** La hora de un mensaje en la zona del negocio («3:05 p. m.»), con el formateador reutilizado (0.42.0). */
+export function chatTime(iso: string | null, locale: string, timeZone?: string): string {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return dateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone }).format(d);
 }
 
 /**
@@ -462,7 +471,7 @@ export function formatBytes(bytes: number | null | undefined, locale = 'es-CO'):
     if (bytes === null || bytes === undefined || bytes < 0) return '';
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / (1024 * 1024))} MB`;
+    return `${numberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / (1024 * 1024))} MB`;
 }
 
 /** Cómo se muestra un adjunto en el chat: foto, sticker, audio, video o documento (por el tipo o el MIME). */
@@ -560,6 +569,22 @@ export const LINE_HEIGHT_VALUE: Record<ChatPrefs['lineHeight'], number> = { tigh
 export function messageTextStyle(prefs: Pick<ChatPrefs, 'fontSize' | 'lineHeight'>): { fontSize: string; lineHeight: number } {
     return { fontSize: `${clampFontSize(prefs.fontSize)}px`, lineHeight: LINE_HEIGHT_VALUE[prefs.lineHeight] };
 }
+
+/** Clases del fondo del chat y de las burbujas del equipo según la preferencia (app.css, «Bandeja 0.9.0»). Aquí y no en `PrefsDialog`
+ * (0.42.0): el chat las usa siempre y el diálogo se baja solo al abrirse. */
+export const WALLPAPER_CLASS: Record<ChatPrefs['wallpaper'], string> = {
+    plain: 'igr-chat-bg-plain',
+    dots: 'igr-chat-bg-dots',
+    grid: 'igr-chat-bg-grid',
+    lines: 'igr-chat-bg-lines',
+    warm: 'igr-chat-bg-warm',
+};
+export const BUBBLE_CLASS: Record<ChatPrefs['bubble'], string> = {
+    brand: 'igr-bubble-brand',
+    green: 'igr-bubble-green',
+    blue: 'igr-bubble-blue',
+    neutral: 'igr-bubble-neutral',
+};
 
 /**
  * Las clases de la separación entre mensajes: el espacio entre burbujas, el aire antes de un mensaje con autor (cambia

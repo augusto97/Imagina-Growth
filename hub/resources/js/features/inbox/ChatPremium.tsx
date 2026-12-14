@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type LucideIcon, Bot, CheckCircle2, Clock, Hand, MessageSquareText, Sparkles, StickyNote, UserCheck } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useMe } from '@/api/queries';
@@ -37,10 +37,21 @@ export function useInboxPremium(conversation: string | undefined, rows: readonly
     const listActions = useListActions(me);
     useChatPresenceChannel(workspace.id, conversation ?? null, active);
 
-    const open = (id: string | null) => {
-        if (id && id !== conversation) perfStart(qc.getQueryData(inboxKeys.detail(workspace.id, id)) ? 'switch' : 'open', id);
-        navigateTo(id);
-    };
+    // `open` y `extras` son estables (0.42.0): leen lo último por una referencia, así las filas memorizadas de la lista no
+    // se vuelven a pintar en cada render de la página.
+    const live = useRef({ conversation, navigateTo, listActions });
+    useEffect(() => {
+        live.current = { conversation, navigateTo, listActions };
+    });
+    const ws = workspace.id;
+    const open = useCallback(
+        (id: string | null) => {
+            const { conversation: current, navigateTo: go } = live.current;
+            if (id && id !== current) perfStart(qc.getQueryData(inboxKeys.detail(ws, id)) ? 'switch' : 'open', id);
+            go(id);
+        },
+        [qc, ws],
+    );
     const ids = rows?.map((r) => r.id) ?? [];
     const step = (delta: 1 | -1) => {
         const next = neighborOf(ids, conversation, delta);
@@ -57,10 +68,13 @@ export function useInboxPremium(conversation: string | undefined, rows: readonly
         for (const id of [after, before]) if (id) prefetchConversation(qc, workspace.id, id);
     }, [qc, workspace.id, after, before, active]);
 
-    const extras: RowExtras = {
-        onSwipe: (c: ConversationSummary, action: SwipeAction) => (action === 'close' ? listActions.close(c) : listActions.assignMe(c)),
-        onPrefetch: (id: string) => prefetchConversation(qc, workspace.id, id),
-    };
+    const extras = useMemo<RowExtras>(
+        () => ({
+            onSwipe: (c: ConversationSummary, action: SwipeAction) => (action === 'close' ? live.current.listActions.close(c) : live.current.listActions.assignMe(c)),
+            onPrefetch: (id: string) => prefetchConversation(qc, ws, id),
+        }),
+        [qc, ws],
+    );
     return { open, extras, sheet: <ShortcutSheet open={help} onOpenChange={setHelp} /> };
 }
 

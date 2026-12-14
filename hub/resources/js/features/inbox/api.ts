@@ -272,16 +272,82 @@ export function useContactPanel(ws: string, id: string | undefined) {
 }
 
 /**
- * Lo que cambia con un evento de la bandeja en tiempo real (solo trae IDs): las listas y los chats abiertos. Un cambio
- * de estado de un mensaje (`delivery`, 0.10.3) solo pide de nuevo ese chat.
+ * Lo que cambia con un evento de la bandeja en tiempo real (solo trae IDs): las listas y ese chat. Un cambio de estado de
+ * un mensaje (`delivery`, 0.10.3) solo pide de nuevo ese chat. Desde la 0.42.0 un evento con conversación pide de nuevo
+ * solo ese chat (antes, todos los chats guardados); sin conversación, todos.
  */
 export function invalidateConversations(qc: ReturnType<typeof useQueryClient>, ws: string, event?: { conversation?: string | null; reason?: string | null }): void {
-    if (event?.conversation && !eventTouchesList(event.reason)) {
-        void qc.invalidateQueries({ queryKey: inboxKeys.detail(ws, event.conversation) });
+    const batch = emptyBatch();
+    addToBatch(batch, event ?? {});
+    applyInboxBatch(qc, ws, batch);
+}
+
+/** Lo que juntan los eventos de una ventana (0.42.0): si cambian las listas, todos los chats o solo algunos. */
+export interface InboxEventBatch {
+    lists: boolean;
+    allChats: boolean;
+    chats: Set<string>;
+}
+
+/** Ventana del freno de los eventos en tiempo real: el primero sale enseguida y los de la ventana, juntos al final. */
+export const REALTIME_THROTTLE_MS = 750;
+
+function emptyBatch(): InboxEventBatch {
+    return { lists: false, allChats: false, chats: new Set() };
+}
+
+function addToBatch(batch: InboxEventBatch, event: { conversation?: string | null; reason?: string | null }): void {
+    if (!event.conversation) {
+        batch.lists = true;
+        batch.allChats = true;
         return;
     }
-    void qc.invalidateQueries({ queryKey: inboxKeys.lists(ws) });
-    void qc.invalidateQueries({ queryKey: inboxKeys.details(ws) });
+    batch.chats.add(event.conversation);
+    if (eventTouchesList(event.reason)) batch.lists = true;
+}
+
+/** Pide de nuevo lo que dice el lote: las listas (las páginas cargadas de la que se ve) y los chats que cambiaron. */
+export function applyInboxBatch(qc: ReturnType<typeof useQueryClient>, ws: string, batch: InboxEventBatch): void {
+    if (batch.lists) void qc.invalidateQueries({ queryKey: inboxKeys.lists(ws) });
+    if (batch.allChats) {
+        void qc.invalidateQueries({ queryKey: inboxKeys.details(ws) });
+        return;
+    }
+    batch.chats.forEach((id) => void qc.invalidateQueries({ queryKey: inboxKeys.detail(ws, id) }));
+}
+
+/**
+ * Freno de los eventos de la bandeja en tiempo real (0.42.0, docs/rendimiento.md): con muchos chats activos llegan
+ * varios por segundo y cada uno volvía a pedir la lista (todas sus páginas) y todos los chats guardados. El primero sale
+ * enseguida; los que llegan durante `waitMs` se juntan en un solo lote al final de la ventana, así nada se pierde y el
+ * hub recibe como mucho una lista por ventana.
+ */
+export function createEventBatcher(flush: (batch: InboxEventBatch) => void, waitMs = REALTIME_THROTTLE_MS, now: () => number = () => Date.now()) {
+    let pending: InboxEventBatch | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let last = Number.NEGATIVE_INFINITY;
+    const run = () => {
+        timer = null;
+        last = now();
+        const batch = pending;
+        pending = null;
+        if (batch) flush(batch);
+    };
+    return {
+        push(event: { conversation?: string | null; reason?: string | null }): void {
+            pending ??= emptyBatch();
+            addToBatch(pending, event);
+            if (timer !== null) return;
+            const elapsed = now() - last;
+            if (elapsed >= waitMs) run();
+            else timer = setTimeout(run, waitMs - elapsed);
+        },
+        cancel(): void {
+            if (timer !== null) clearTimeout(timer);
+            timer = null;
+            pending = null;
+        },
+    };
 }
 
 /**
@@ -496,11 +562,15 @@ export function useProductOptions(ws: string, conversationId: string, productId:
     });
 }
 
-export function useInboxAgents(ws: string) {
+/**
+ * Las personas que atienden la bandeja, con quién está disponible. `poll` (0.42.0): se vuelven a pedir cada minuto solo
+ * mientras se miran (Ajustes o el menú de asignar abierto); el menú cerrado no consulta cada minuto.
+ */
+export function useInboxAgents(ws: string, poll = true) {
     return useQuery({
         queryKey: inboxKeys.agents(ws),
         queryFn: ({ signal }) => api.get<{ data: InboxAgent[] }>(`${wsPath(ws)}/inbox/agents`, signal),
-        refetchInterval: 60_000,
+        refetchInterval: poll ? 60_000 : false,
     });
 }
 

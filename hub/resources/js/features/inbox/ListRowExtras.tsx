@@ -3,7 +3,7 @@ import { type ReactNode, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMe } from '@/api/queries';
 import { cn } from '@/lib/cn';
-import { useListViewers } from './chatPresence';
+import { useRowViewers } from './chatPresence';
 import { type SwipeAction, useSwipe } from './gestures';
 import { ViewersStack } from './Premium';
 import type { ConversationSummary } from './types';
@@ -69,6 +69,5 @@ export function SwipeRow({ c, extras, children }: { c: ConversationSummary; extr
 /** Quién más tiene abierto este chat (en la fila de la lista). */
 export function RowViewers({ id }: { id: string }) {
     const me = useMe().data?.user.id;
-    const viewersOf = useListViewers(me);
-    return <ViewersStack members={viewersOf(id)} />;
+    return <ViewersStack members={useRowViewers(id, me)} />;
 }

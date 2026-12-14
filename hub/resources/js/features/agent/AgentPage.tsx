@@ -22,7 +22,7 @@ import {
     Wrench,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
-import { Fragment, type ReactNode, type SyntheticEvent, useState } from 'react';
+import { Fragment, lazy, type ReactNode, Suspense, type SyntheticEvent, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -51,14 +51,11 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { DEFAULT_HOURS, normalizeHours } from '@/features/settings/hours';
 import { agentKeys, useAgentReview, useAgentSettings, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings, useTeachTurn } from './api';
-import { KnowledgeTab } from './KnowledgeTab';
 import { LearningSection, RulesPanel } from './Learning';
-import { HistorySection } from './History';
 import { AgentIntro, SummarySection, TodayOrIntro, TodayStrip } from './Summary';
-import { KnowledgeHealth, ReviewKnowledgeButton, ReviewSection, useReviewCounts } from './Review';
+import { useReviewCounts } from './reviewCounts';
 import { aiUnavailableNotice } from './aiUnavailable';
 import { TestCasesPart } from './TestCases';
-import { TrainingSection } from './Training';
 import { trainingLink } from './training';
 import { sourceTitles } from './knowledge';
 import {
@@ -99,9 +96,33 @@ import { FollowUpSection, PartNav, PersonalitySection, SectionHeader, SkillsCard
 import { type AgentSettings, type AgentSettingsResponse, type AiFailure, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { AgentPart, AgentSaveBar, AgentSelector, SharedNotice, useAgentEditor } from './AgentParts';
-import { AgentsSection } from './Agents';
 import { type AgentLookup, agentLabel, MAIN_AGENT, partScope, ROUTE_AGENT, sandboxAgentLines, selectedAgent, withAgent } from './agents';
 import { useAgents } from './agentsApi';
+
+// Las secciones que no son el resumen se bajan la primera vez que se abren (`?seccion=`, 0.42.0): «Por revisar», la
+// biblioteca, «Entrenar», los agentes y el historial de versiones no van con la primera pantalla del estudio.
+const ReviewSection = lazy(() => import('./Review').then((m) => ({ default: m.ReviewSection })));
+const ReviewKnowledgeButton = lazy(() => import('./Review').then((m) => ({ default: m.ReviewKnowledgeButton })));
+const KnowledgeHealth = lazy(() => import('./Review').then((m) => ({ default: m.KnowledgeHealth })));
+const KnowledgeTab = lazy(() => import('./KnowledgeTab').then((m) => ({ default: m.KnowledgeTab })));
+const TrainingSection = lazy(() => import('./Training').then((m) => ({ default: m.TrainingSection })));
+const AgentsSection = lazy(() => import('./Agents').then((m) => ({ default: m.AgentsSection })));
+const HistorySection = lazy(() => import('./History').then((m) => ({ default: m.HistorySection })));
+
+/** Mientras se baja una sección del estudio. */
+function SectionLoading() {
+    return (
+        <div className="igr:space-y-4">
+            <Skeleton className="igr:h-9 igr:w-2/3 igr:max-w-md" />
+            <SkeletonCard />
+        </div>
+    );
+}
+
+/** Una sección perezosa con su espera. */
+function Deferred({ children }: { children: ReactNode }) {
+    return <Suspense fallback={<SectionLoading />}>{children}</Suspense>;
+}
 
 /**
  * El estudio del agente con IA (0.10.0, ordenado en 0.14.0 y en 0.32.0; inteligencia.md §6.7 a §6.11, modulos.md M11):
@@ -187,19 +208,21 @@ export function AgentPage() {
                     <div className="igr:grid igr:items-start igr:gap-6 igr:lg:grid-cols-[230px_minmax(0,1fr)]">
                         <StudioNav sections={allowed} value={section} onChange={(next) => go(next)} />
                         <div className="igr:min-w-0">
-                            {section === 'resumen' ? (
-                                <>
-                                    <TodayStrip className="igr:mb-5" />
-                                    <SummarySection params={params} onGo={go} />
-                                </>
-                            ) : null}
-                            {section === 'revisar' ? (
-                                <>
-                                    <SectionHeader section="revisar" />
-                                    <ReviewTab key={reviewFilter} initialFilter={reviewFilter} />
-                                </>
-                            ) : null}
-                            {section === 'entrenar' ? <TrainingSection /> : null}
+                            <Suspense fallback={<SectionLoading />}>
+                                {section === 'resumen' ? (
+                                    <>
+                                        <TodayStrip className="igr:mb-5" />
+                                        <SummarySection params={params} onGo={go} />
+                                    </>
+                                ) : null}
+                                {section === 'revisar' ? (
+                                    <>
+                                        <SectionHeader section="revisar" />
+                                        <ReviewTab key={reviewFilter} initialFilter={reviewFilter} />
+                                    </>
+                                ) : null}
+                                {section === 'entrenar' ? <TrainingSection /> : null}
+                            </Suspense>
                         </div>
                     </div>
                 </>
@@ -227,7 +250,12 @@ function StatusSummary({ data }: { data: AgentSettingsResponse }) {
 }
 
 function KnowledgeTabFor() {
-    return <KnowledgeTab store={useSellsOnline()} />;
+    const store = useSellsOnline();
+    return (
+        <Deferred>
+            <KnowledgeTab store={store} />
+        </Deferred>
+    );
 }
 
 /** ¿Vende en línea? Los descuentos, el envío y las devoluciones son de tienda. */
@@ -429,24 +457,38 @@ function SettingsStudio({
                     ) : null}
                     {hasAgents && (scope === 'shared' || section === 'revisar' || section === 'entrenar' || section === 'aprendizaje') ? <SharedNotice className="igr:mb-4" /> : null}
                     {section === 'resumen' ? <SummarySection params={params} onGo={onSection} review={review} /> : null}
-                    {section === 'entrenar' ? <TrainingSection /> : null}
-                    {section === 'agentes' ? <AgentsSection lookup={lookup} onConfigure={(key) => onAgent(key, 'atiende')} /> : null}
+                    {section === 'entrenar' ? (
+                        <Deferred>
+                            <TrainingSection />
+                        </Deferred>
+                    ) : null}
+                    {section === 'agentes' ? (
+                        <Deferred>
+                            <AgentsSection lookup={lookup} onConfigure={(key) => onAgent(key, 'atiende')} />
+                        </Deferred>
+                    ) : null}
                     {section === 'revisar' ? (
-                        <ReviewSection
-                            s={s}
-                            part={studioPart(params, REVIEW_PARTS)}
-                            onPart={(p) => onSection('revisar', p === 'todo' ? undefined : p)}
-                            onGo={onSection}
-                            responses={<ReviewTab key={reviewFilter} initialFilter={reviewFilter} />}
-                        />
+                        <Deferred>
+                            <ReviewSection
+                                s={s}
+                                part={studioPart(params, REVIEW_PARTS)}
+                                onPart={(p) => onSection('revisar', p === 'todo' ? undefined : p)}
+                                onGo={onSection}
+                                responses={<ReviewTab key={reviewFilter} initialFilter={reviewFilter} />}
+                            />
+                        </Deferred>
                     ) : null}
                     {section === 'conocimiento' ? (
                         <>
                             <SectionHeader section="conocimiento">
-                                <ReviewKnowledgeButton />
+                                <Suspense fallback={null}>
+                                    <ReviewKnowledgeButton />
+                                </Suspense>
                             </SectionHeader>
                             <div className="igr:mb-4 igr:space-y-3">
-                                <KnowledgeHealth onGo={onSection} />
+                                <Suspense fallback={null}>
+                                    <KnowledgeHealth onGo={onSection} />
+                                </Suspense>
                                 {/* 0.38.0: quien no sabe qué poner en cada lugar lo cuenta en «Entrenar» y el agente lo ordena. */}
                                 <Callout
                                     tone="brand"
@@ -679,7 +721,11 @@ function SettingsStudio({
                                 </div>
                             ) : null}
                             {testPart === 'casos' ? <TestCasesPart /> : null}
-                            {testPart === 'versiones' ? <HistorySection onGo={onSection} /> : null}
+                            {testPart === 'versiones' ? (
+                                <Deferred>
+                                    <HistorySection onGo={onSection} />
+                                </Deferred>
+                            ) : null}
                         </>
                     ) : null}
                 </div>

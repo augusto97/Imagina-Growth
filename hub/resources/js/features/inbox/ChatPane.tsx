@@ -27,7 +27,7 @@ import {
     UserX,
     X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useMe } from '@/api/queries';
@@ -60,8 +60,8 @@ import { ChatQuality, useTestFromChat } from './ChatQuality';
 import { ChatPremiumBridge } from './ChatPremium';
 import { Composer } from './Composer';
 import { LaterBar, useRemindDialog } from './Later';
-import { type AiChatState, aiChatState, aiKeepsAfterHandoff, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
-import { PrefsDialog } from './PrefsDialog';
+import { LazyPrefsDialog } from './LazyPrefsDialog';
+import { type AiChatState, aiChatState, aiKeepsAfterHandoff, chatTime, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
 import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
 import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
 import { isGone, teamAvailability, useInboxTeams, usePassToTeam } from './routing';
@@ -70,10 +70,11 @@ import { RenameContact } from './RenameContact';
 import type { AiMode, AiSuggestion, ContactPanelData, ConversationDetail, ConversationStatus, InboxAiAgent } from './types';
 
 /**
- * El chat de una conversación: cabecera (contacto con su canal y nombre editable, la ventana en palabras, asignación,
+ * El chat de una conversación (memorizado desde la 0.42.0: la lista se refresca seguido y el chat no tiene que volver a
+ * pintarse por eso): cabecera (contacto con su canal y nombre editable, la ventana en palabras, asignación,
  * estado y etiquetas), la barra de la IA, los mensajes con las notas internas en su lugar y el editor (0.9.0).
  */
-export function ChatPane({
+export const ChatPane = memo(function ChatPane({
     id,
     onBack,
     onTogglePanel,
@@ -95,14 +96,19 @@ export function ChatPane({
     const [prefsOpen, setPrefsOpen] = useState(false);
     // «Sugerir respuesta» sobre un mensaje del cliente (0.16.0): la sugerencia va sobre el editor con sus fuentes.
     const [picked, setPicked] = useState<AiSuggestion | null>(null);
-    const suggestFor = (messageId: string) =>
-        actions.suggest.mutate(messageId, {
-            onSuccess: (r) =>
-                r.suggestion
-                    ? setPicked({ id: `msg:${messageId}`, text: r.suggestion, flagged: false, sources: r.sources ?? [], message_id: messageId })
-                    : toast.info(t('inbox.composer.noSuggestion')),
-            onError: (e) => toast.error(errorMessage(e, t)),
-        });
+    // Estable (0.42.0): así las burbujas memorizadas del chat no se vuelven a pintar en cada render del panel.
+    const { mutate: suggest } = actions.suggest;
+    const suggestFor = useCallback(
+        (messageId: string) =>
+            suggest(messageId, {
+                onSuccess: (r) =>
+                    r.suggestion
+                        ? setPicked({ id: `msg:${messageId}`, text: r.suggestion, flagged: false, sources: r.sources ?? [], message_id: messageId })
+                        : toast.info(t('inbox.composer.noSuggestion')),
+                onError: (e) => toast.error(errorMessage(e, t)),
+            }),
+        [suggest, t],
+    );
     const { mutate: markRead } = actions.read;
     const unread = query.data?.unread_count ?? 0;
 
@@ -164,10 +170,10 @@ export function ChatPane({
             <LaterBar c={c} />
             <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />
             <ChatPremiumBridge c={c} agentOn={agentOn} canSuggest={canSuggest} />
-            <PrefsDialog open={prefsOpen} onOpenChange={setPrefsOpen} initialTab="look" />
+            <LazyPrefsDialog open={prefsOpen} onOpenChange={setPrefsOpen} initialTab="look" />
         </div>
     );
-}
+});
 
 function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: ConversationDetail; onBack: () => void; onTogglePanel: () => void; onOpenPrefs: () => void }) {
     const { t } = useTranslation();
@@ -340,8 +346,14 @@ function AssigneeMenu({ c, onGone }: { c: ConversationDetail; onGone: () => void
     const { workspace } = useWorkspace();
     const seesAll = useCan('viewAllContacts');
     const me = useMe().data?.user.id;
-    const agents = useInboxAgents(workspace.id);
     const [open, setOpen] = useState(false);
+    // Las personas se piden al montar (el menú abre con la lista) y se refrescan al abrirlo y cada minuto mientras está
+    // abierto (0.42.0); cerrado no consulta.
+    const agents = useInboxAgents(workspace.id, open);
+    const onOpenChange = (next: boolean) => {
+        setOpen(next);
+        if (next && !agents.isFetching) void agents.refetch();
+    };
     const teams = useInboxTeams(workspace.id, open || c.team != null);
     const pass = usePassToTeam(workspace.id, c.id);
     // Asignar se hace en el momento y el aviso ofrece «Deshacer» (0.19.0).
@@ -359,7 +371,7 @@ function AssigneeMenu({ c, onGone }: { c: ConversationDetail; onGone: () => void
     const teamList = teams.data?.data ?? [];
     const queue = c.assignee === null && c.team ? t('inbox.teams.queueOf', { name: c.team.name }) : null;
     return (
-        <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenu open={open} onOpenChange={onOpenChange}>
             <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="ghost" className="igr:h-8 igr:max-w-44 igr:gap-1.5 igr:px-2 igr:text-foreground igr:max-sm:hidden" aria-label={t('inbox.chat.assignee')}>
                     {c.assignee ? <Avatar name={c.assignee.name} seed={c.assignee.id} size="sm" className="igr:size-5 igr:text-[9px]" /> : queue ? <Users aria-hidden /> : <UserRound aria-hidden />}
@@ -564,7 +576,7 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
     const mac = isMacPlatform();
     const keyHint = (action: 'take' | 'giveBack') => ({ title: shortcutText(shortcutOf(action), mac), 'aria-keyshortcuts': ariaShortcut(shortcutOf(action), mac) });
     const state = aiChatState(c, agentOn);
-    const time = (iso: string) => new Date(iso).toLocaleTimeString(workspace.locale, { hour: 'numeric', minute: '2-digit', timeZone: workspace.timezone });
+    const time = (iso: string) => chatTime(iso, workspace.locale, workspace.timezone);
     const busy = undoable.busy || actions.take.isPending;
     const [open, setOpen] = useState(false);
 

@@ -8,27 +8,12 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/cn';
 import { useNoticeCenter } from '@/features/notices/model';
-import { BUBBLES, type ChatPrefs, clampFontSize, FONT_SIZE, LINE_HEIGHTS, MESSAGE_SPACINGS, messageTextStyle, SPACING_CLASS, WALLPAPERS } from './lib';
+import { BUBBLE_CLASS, BUBBLES, clampFontSize, FONT_SIZE, LINE_HEIGHTS, MESSAGE_SPACINGS, messageTextStyle, SPACING_CLASS, WALLPAPER_CLASS, WALLPAPERS } from './lib';
 import { useChatPrefs } from './prefs';
 import { playChime, unlockSound } from './sound';
 import { usePush } from './usePush';
 
 export type PrefsTab = 'alerts' | 'look';
-
-/** Clases del fondo del chat y de las burbujas del equipo según la preferencia (app.css, «Bandeja 0.9.0»). */
-export const WALLPAPER_CLASS: Record<ChatPrefs['wallpaper'], string> = {
-    plain: 'igr-chat-bg-plain',
-    dots: 'igr-chat-bg-dots',
-    grid: 'igr-chat-bg-grid',
-    lines: 'igr-chat-bg-lines',
-    warm: 'igr-chat-bg-warm',
-};
-export const BUBBLE_CLASS: Record<ChatPrefs['bubble'], string> = {
-    brand: 'igr-bubble-brand',
-    green: 'igr-bubble-green',
-    blue: 'igr-bubble-blue',
-    neutral: 'igr-bubble-neutral',
-};
 
 /**
  * «Avisos y apariencia» de la bandeja (0.9.0), por navegador: cómo te enteras de un mensaje (sonido, aviso del sistema,

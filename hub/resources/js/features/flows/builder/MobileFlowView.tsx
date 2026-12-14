@@ -17,7 +17,7 @@ import { QUICK_HOLDOUT_PCT, StatusBadge } from '../FlowsPage';
 import type { FlowAnalytics, FlowDetail, FlowOptions, Goal, Graph, GraphNode, Trigger } from '../types';
 import { WaitingForMetaBadge } from '../WaitingForMeta';
 import { branchText, describeNode } from './describe';
-import { CATEGORY_TONE } from './FlowNode';
+import { CATEGORY_TONE } from './categoryTone';
 import { outline, type OutlineItem } from './outline';
 
 /** Periodos de los resultados en el celular (los mismos del constructor); 0 = desde el inicio. */

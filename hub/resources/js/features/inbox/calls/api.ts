@@ -22,7 +22,8 @@ export function useCalls(ws: string, enabled: boolean) {
         queryKey: callKeys.list(ws),
         queryFn: ({ signal }) => api.get<{ data: InboxCall[] }>(`${wsPath(ws)}/inbox/calls`, signal),
         enabled,
-        refetchInterval: pollInterval(4_000, 30_000),
+        // Función: se lee en cada vuelta, así al conectar (o caer) Reverb cambia el ritmo sin volver a montar.
+        refetchInterval: () => pollInterval(4_000, 30_000),
         refetchIntervalInBackground: true,
         retry: false,
     });

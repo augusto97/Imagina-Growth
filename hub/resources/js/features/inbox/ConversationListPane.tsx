@@ -1,5 +1,5 @@
 import { Bot, Contact, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Users, Video, X } from 'lucide-react';
-import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
+import { type Dispatch, memo, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -101,7 +101,7 @@ export function ConversationListPane({
     list,
     filters,
     onFiltersChange,
-    extras = {},
+    extras = NO_EXTRAS,
 }: {
     selected: string | undefined;
     onSelect: (id: string) => void;
@@ -369,11 +369,7 @@ export function ConversationListPane({
                 ) : (
                     <ul aria-label={t('inbox.list.title')} className="igr:divide-y">
                         {list.data.data.map((c) => (
-                            <li key={c.id}>
-                                <SwipeRow c={c} extras={extras}>
-                                    <Row c={c} selected={selected === c.id} onSelect={onSelect} />
-                                </SwipeRow>
-                            </li>
+                            <ListItem key={c.id} c={c} selected={selected === c.id} onSelect={onSelect} extras={extras} />
                         ))}
                     </ul>
                 )}
@@ -434,6 +430,24 @@ function LoadMore({ root, loading, onLoad }: { root: RefObject<HTMLDivElement | 
         </div>
     );
 }
+
+const NO_EXTRAS: RowExtras = {};
+
+/**
+ * Una fila de la lista (0.42.0, memorizada): la conversación conserva su identidad entre consultas («structural sharing»
+ * de TanStack Query) y `onSelect` y `extras` son estables, así un evento en tiempo real vuelve a pintar solo las filas que
+ * cambiaron. `content-visibility: auto` deja sin pintar las filas fuera de la vista (el tamaño de cada una se recuerda
+ * con `contain-intrinsic-size: auto`), sin cambiar el foco, el lector de pantalla ni la búsqueda del navegador.
+ */
+const ListItem = memo(function ListItem({ c, selected, onSelect, extras }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void; extras: RowExtras }) {
+    return (
+        <li className="igr:[content-visibility:auto] igr:[contain-intrinsic-size:auto_76px]">
+            <SwipeRow c={c} extras={extras}>
+                <Row c={c} selected={selected} onSelect={onSelect} />
+            </SwipeRow>
+        </li>
+    );
+});
 
 /** Una conversación: avatar con el canal, nombre, cuándo, el último mensaje y lo que pide atención. */
 function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void }) {

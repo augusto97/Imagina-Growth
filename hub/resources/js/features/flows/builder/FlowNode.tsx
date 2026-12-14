@@ -4,20 +4,12 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
-import { branchesOf, type Category, metaOf } from '../catalog';
+import { branchesOf, metaOf } from '../catalog';
 import { type FlowCanvasNode, handleOf } from '../graph';
 import { AddStepMenu } from './AddStepMenu';
+import { CATEGORY_TONE } from './categoryTone';
 import { useCanvas } from './context';
 import { branchText, describeNode } from './describe';
-
-/** Color del ícono según el tipo de paso: esperas, lógica, acciones y control se distinguen de un vistazo. */
-export const CATEGORY_TONE: Record<Category, string> = {
-    trigger: 'igr:bg-primary igr:text-primary-foreground',
-    wait: 'igr:bg-warning/15 igr:text-warning',
-    logic: 'igr:bg-primary/10 igr:text-primary',
-    action: 'igr:bg-accent igr:text-accent-foreground',
-    control: 'igr:bg-muted igr:text-muted-foreground',
-};
 
 const HANDLE = { width: 12, height: 12, border: '2px solid var(--background)' };
 

@@ -1,5 +1,4 @@
-import Echo from 'laravel-echo';
-import Pusher from 'pusher-js';
+import type Echo from 'laravel-echo';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { api } from '@/lib/api';
 import { reverbConfig } from '@/lib/runtime';
@@ -10,9 +9,16 @@ import { reverbConfig } from '@/lib/runtime';
  * la conexión, las pantallas siguen
  * consultando cada pocos segundos. Los canales privados se autorizan con la sesión
  * de Sanctum en /api/broadcasting/auth (el cliente `api` pone el XSRF).
+ *
+ * laravel-echo y pusher-js (~26 kB gzip) se bajan con `import()` la primera vez que una pantalla escucha un canal
+ * (0.42.0, docs/rendimiento.md): el arranque solo trae este módulo, que la campana de avisos y la bandeja importan
+ * para `pollInterval`.
  */
 
-let echo: Echo<'reverb'> | null = null;
+type ReverbEcho = Echo<'reverb'>;
+type PresenceChannel = ReturnType<ReverbEcho['join']>;
+
+let echo: Promise<ReverbEcho> | null = null;
 let connected = false;
 /** Cuántos componentes escuchan cada canal: solo se sale del canal cuando el último deja de escucharlo. */
 const subscribers = new Map<string, number>();
@@ -49,13 +55,17 @@ export function pollInterval(fastMs: number, slowMs = 30_000): number {
     return connected ? slowMs : fastMs;
 }
 
-function client(): Echo<'reverb'> | null {
+/** Echo con Reverb, cargado la primera vez que se pide (null si el servidor no dio la clave de Reverb). */
+function client(): Promise<ReverbEcho> | null {
     const config = reverbConfig();
     if (config === null) {
         return null;
     }
-    if (echo === null) {
-        echo = new Echo({
+    if (echo !== null) {
+        return echo;
+    }
+    const loading = Promise.all([import('laravel-echo'), import('pusher-js')]).then(([{ default: EchoClass }, { default: Pusher }]) => {
+        const instance: ReverbEcho = new EchoClass({
             broadcaster: 'reverb',
             Pusher,
             key: config.key,
@@ -72,11 +82,17 @@ function client(): Echo<'reverb'> | null {
                 },
             }),
         });
-        const connection = echo.connector.pusher.connection;
+        const connection = instance.connector.pusher.connection;
         connection.bind('state_change', (states: { current: string }) => setConnected(states.current === 'connected'));
         setConnected(connection.state === 'connected');
-    }
-    return echo;
+        return instance;
+    });
+    // Si el chunk no baja (sin red al cambiar de versión), la próxima pantalla lo vuelve a intentar.
+    loading.catch(() => {
+        if (echo === loading) echo = null;
+    });
+    echo = loading;
+    return loading;
 }
 
 export interface PresenceHandlers<M> {
@@ -98,26 +114,45 @@ export interface PresenceHandle {
  * por el hub. `channel` sin el prefijo. Sin Reverb devuelve null y la pantalla sigue sin presencia.
  */
 export function joinPresence<M>(channel: string, events: readonly string[], handlers: PresenceHandlers<M>): PresenceHandle | null {
-    const e = client();
-    if (e === null) {
+    const pending = client();
+    if (pending === null) {
         return null;
     }
-    const presence = e.join(channel);
-    presence.here((members: M[]) => handlers.here(members));
-    presence.joining((member: M) => handlers.joining(member));
-    presence.leaving((member: M) => handlers.leaving(member));
-    const listeners = events.map((event) => {
-        const listener = (payload: unknown, meta?: { user_id?: unknown }) => handlers.whisper(event, payload, typeof meta?.user_id === 'string' ? meta.user_id : null);
-        presence.listenForWhisper(event, listener);
-        return [event, listener] as const;
-    });
+    // Echo llega después (import dinámico): lo que se susurra antes de entrar se pierde, como sin conexión, y `here`
+    // vuelve a anunciar al entrar.
+    let ready: { e: ReverbEcho; presence: PresenceChannel; listeners: (readonly [string, (payload: unknown, meta?: { user_id?: unknown }) => void])[] } | null = null;
+    let left = false;
+    void pending.then(
+        (e) => {
+            if (left) {
+                return;
+            }
+            const presence = e.join(channel);
+            presence.here((members: M[]) => handlers.here(members));
+            presence.joining((member: M) => handlers.joining(member));
+            presence.leaving((member: M) => handlers.leaving(member));
+            const listeners = events.map((event) => {
+                const listener = (payload: unknown, meta?: { user_id?: unknown }) => handlers.whisper(event, payload, typeof meta?.user_id === 'string' ? meta.user_id : null);
+                presence.listenForWhisper(event, listener);
+                return [event, listener] as const;
+            });
+            ready = { e, presence, listeners };
+        },
+        () => undefined,
+    );
     return {
         whisper: (event, data) => {
-            presence.whisper(event, data);
+            ready?.presence.whisper(event, data);
         },
         leave: () => {
+            left = true;
+            if (ready === null) {
+                return;
+            }
+            const { e, presence, listeners } = ready;
             listeners.forEach(([event, listener]) => presence.stopListeningForWhisper(event, listener));
             e.leave(channel);
+            ready = null;
         },
     };
 }
@@ -132,14 +167,29 @@ export function usePrivateChannel(channel: string | null, event: string, onEvent
         handler.current = onEvent;
     }, [onEvent]);
     useEffect(() => {
-        const e = channel === null ? null : client();
-        if (e === null || channel === null) {
+        const pending = channel === null ? null : client();
+        if (pending === null || channel === null) {
             return;
         }
         const listener = (payload: unknown) => handler.current(payload);
-        e.private(channel).listen(`.${event}`, listener);
-        subscribers.set(channel, (subscribers.get(channel) ?? 0) + 1);
+        let active = true;
+        let e: ReverbEcho | null = null;
+        void pending.then(
+            (ready) => {
+                if (!active) {
+                    return;
+                }
+                e = ready;
+                ready.private(channel).listen(`.${event}`, listener);
+                subscribers.set(channel, (subscribers.get(channel) ?? 0) + 1);
+            },
+            () => undefined,
+        );
         return () => {
+            active = false;
+            if (e === null) {
+                return;
+            }
             e.private(channel).stopListening(`.${event}`, listener);
             // El aviso de la bandeja (en toda la app) y la bandeja escuchan el mismo canal: salir del canal al cerrar la
             // bandeja dejaría sin avisos al resto de la app.

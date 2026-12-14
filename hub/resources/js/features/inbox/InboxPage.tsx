@@ -1,5 +1,5 @@
 import { BarChart3, Bell, BellOff, Bot, MoreHorizontal, RefreshCw, Settings2 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { inboxQualityFilter } from '@/features/agent/quality';
@@ -15,19 +15,18 @@ import { agentChipState } from '@/features/agent/aiUnavailable';
 import { PHONE_QUERY, useMedia, XL_QUERY } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 import { usePrivateChannel } from '@/lib/realtime';
-import { invalidateConversations, type ListFilters, useConversations, usePresence } from './api';
+import { applyInboxBatch, createEventBatcher, type ListFilters, useConversations, usePresence } from './api';
 import { CalmCenter } from './Calm';
 import { ChatPane } from './ChatPane';
 import { useInboxPremium } from './ChatPremium';
 import { ContactPanel } from './ContactPanel';
 import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
 import { accountsNeedingAttention } from './lib';
-import { MetricsTab } from './MetricsTab';
 import { NewChatButton, useContactParamChat } from './NewChat';
-import { SettingsTab } from './SettingsTab';
-import { PrefsDialog } from './PrefsDialog';
+import { LazyPrefsDialog } from './LazyPrefsDialog';
 import { useChatPrefs } from './prefs';
 import { installPwa } from './pwa';
 import type { InboxAccount } from './types';
@@ -35,6 +34,9 @@ import type { InboxAccount } from './types';
 // Llamadas de WhatsApp (0.35.0): solo con las llamadas activadas en un número y el permiso «Contestar llamadas»; se
 // descarga aparte.
 const CallsHost = lazy(() => import('./calls/CallsHost'));
+// Métricas y Ajustes (0.42.0): se bajan al abrir su pestaña; las conversaciones no cargan sus gráficos ni formularios.
+const MetricsTab = lazy(() => import('./MetricsTab').then((m) => ({ default: m.MetricsTab })));
+const SettingsTab = lazy(() => import('./SettingsTab').then((m) => ({ default: m.SettingsTab })));
 
 const TABS = ['conversaciones', 'metricas', 'ajustes'] as const;
 type Tab = (typeof TABS)[number];
@@ -74,10 +76,10 @@ export function InboxPage() {
     const chatRef = useRef<HTMLDivElement>(null);
     // Al cerrar la hoja del perfil, el foco vuelve al botón que la abrió (la hoja no usa Dialog.Trigger).
     const panelOpener = useRef<HTMLElement | null>(null);
-    const togglePanel = () => {
+    const togglePanel = useCallback(() => {
         panelOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setPanelFor((v) => (v === conversation || conversation === undefined ? null : conversation));
-    };
+    }, [conversation]);
 
     useEffect(() => installPwa(), []);
     // Celular: al abrir un chat la lista queda oculta, así que el foco pasa al chat (y al volver, a la conversación en la lista).
@@ -86,12 +88,13 @@ export function InboxPage() {
             chatRef.current?.focus({ preventScroll: true });
         }
     }, [phone, conversation]);
-    // Tiempo real: un cambio de una conversación vuelve a pedir la lista y el chat abierto (el evento solo trae IDs); un
-    // cambio de estado de un mensaje (`delivery`), solo ese chat.
+    // Tiempo real: un cambio de una conversación vuelve a pedir la lista y ese chat (el evento solo trae IDs); un cambio de
+    // estado de un mensaje (`delivery`), solo ese chat. Con el freno de la 0.42.0, los eventos de una ventana corta se
+    // juntan en una sola consulta de la lista (`createEventBatcher`).
     const queryClient = useQueryClient();
-    usePrivateChannel(`workspace.${workspace.id}.inbox`, 'inbox.updated', (payload) =>
-        invalidateConversations(queryClient, workspace.id, payload ?? {}),
-    );
+    const realtimeBatch = useMemo(() => createEventBatcher((batch) => applyInboxBatch(queryClient, workspace.id, batch)), [queryClient, workspace.id]);
+    useEffect(() => () => realtimeBatch.cancel(), [realtimeBatch]);
+    usePrivateChannel(`workspace.${workspace.id}.inbox`, 'inbox.updated', (payload) => realtimeBatch.push(payload ?? {}));
 
     const setTab = (next: string) => {
         const p = new URLSearchParams(params);
@@ -102,6 +105,7 @@ export function InboxPage() {
     // 0.19.0: J/K y «?», presencia, precarga y gestos de la lista; `open` mide cuánto tarda en verse el chat.
     const premium = useInboxPremium(conversation, list.data?.data, (id) => void navigate(id ? `/w/${workspace.id}/bandeja/${id}` : `/w/${workspace.id}/bandeja`), tab === 'conversaciones');
     const open = premium.open;
+    const back = useCallback(() => open(null), [open]);
     const attention = accountsNeedingAttention(list.data?.accounts);
     // `bandeja?contacto={id}` (C1, 0.27.0): abre o crea el chat de esa persona.
     const openingContact = useContactParamChat();
@@ -176,7 +180,7 @@ export function InboxPage() {
                             )}
                         >
                             {conversation !== undefined ? (
-                                <ChatPane key={conversation} id={conversation} onBack={() => open(null)} onTogglePanel={togglePanel} aiAgents={list.data?.ai_agents} />
+                                <ChatPane key={conversation} id={conversation} onBack={back} onTogglePanel={togglePanel} aiAgents={list.data?.ai_agents} />
                             ) : (
                                 <CalmCenter list={list.data} filters={filters} opening={openingContact} onOpen={open} onView={(view) => setFilters((f) => ({ ...f, view, status: 'open' }))} />
                             )}
@@ -208,14 +212,28 @@ export function InboxPage() {
                     {premium.sheet}
                 </TabsContent>
                 <TabsContent value="metricas" className="igr:pb-6 igr:max-md:px-3 igr:md:pt-4">
-                    <MetricsTab />
+                    <Suspense fallback={<TabLoading />}>
+                        <MetricsTab />
+                    </Suspense>
                 </TabsContent>
                 {canManage ? (
                     <TabsContent value="ajustes" className="igr:pb-6 igr:max-md:px-3 igr:md:pt-4">
-                        <SettingsTab />
+                        <Suspense fallback={<TabLoading />}>
+                            <SettingsTab />
+                        </Suspense>
                     </TabsContent>
                 ) : null}
             </Tabs>
+        </div>
+    );
+}
+
+/** Mientras baja el código de Métricas o Ajustes (una vez): el mismo esqueleto de las pantallas que cargan. */
+function TabLoading() {
+    return (
+        <div className="igr:space-y-3" aria-busy>
+            <Skeleton className="igr:h-24 igr:w-full" />
+            <Skeleton className="igr:h-48 igr:w-full" />
         </div>
     );
 }
@@ -318,7 +336,7 @@ function AlertsButton({ compact = false }: { compact?: boolean }) {
                     <span className="igr:max-sm:sr-only">{t('inbox.prefs.button')}</span>
                 </Button>
             )}
-            <PrefsDialog open={open} onOpenChange={setOpen} initialTab="alerts" />
+            <LazyPrefsDialog open={open} onOpenChange={setOpen} initialTab="alerts" />
         </>
     );
 }
