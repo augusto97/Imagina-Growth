@@ -43,7 +43,7 @@ final class AgentToday
 
         return [
             'since' => $today->toIso8601String(),
-            'attending' => count($this->performance->conversations($today)['attended']),
+            'attending' => $this->performance->counts($today)['attended'],
             'waiting' => $this->inbox->badge($userId, $seesAll)['needs_person'],
             'sold' => ['revenue' => $sales['revenue'], 'orders' => $sales['orders'], 'currency' => (string) ($workspace->currency ?: 'COP')],
             'first_time' => self::firstTime($workspace->id),

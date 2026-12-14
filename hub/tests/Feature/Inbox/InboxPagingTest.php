@@ -55,8 +55,11 @@ it('la lista llega por páginas sin perder ni repetir los chats del mismo segund
         // Los conteos son de toda la bandeja, no de la página.
         ->and($first->json('counts.unassigned'))->toBe(37);
 
+    // Las páginas siguientes solo traen los chats (rendimiento): la SPA se queda con los conteos, los números, los
+    // agentes y los equipos de la primera (`mergeListPages`), así «Ver más» no los vuelve a calcular.
     $second = $this->actingAs($this->owner)->getJson("{$this->api}/conversations?before=".urlencode($next))->assertOk()->assertJsonCount(7, 'data');
-    expect($second->json('next_before'))->toBeNull()->and($second->json('counts.unassigned'))->toBe(37);
+    expect($second->json('next_before'))->toBeNull()
+        ->and(array_keys($second->json()))->toEqualCanonicalizing(['data', 'next_before']);
 
     $seen = array_merge(array_column($first->json('data'), 'id'), array_column($second->json('data'), 'id'));
     expect($seen)->toHaveCount(37)->and(array_unique($seen))->toHaveCount(37)
@@ -68,8 +71,9 @@ it('la lista acepta todavía una fecha sola y no se rompe con un cursor que no e
     // Una fecha sola (lo que mandaba la SPA hasta la 0.26.0): lo de antes de esa fecha.
     $this->actingAs($this->owner)->getJson("{$this->api}/conversations?before=".urlencode($this->now->subMinutes(11)->toIso8601String()))
         ->assertOk()->assertJsonCount(1, 'data');
-    // Un cursor que no se entiende se ignora: la primera página.
-    $this->actingAs($this->owner)->getJson("{$this->api}/conversations?before=".urlencode('ayer|cnv_x'))->assertOk()->assertJsonCount(3, 'data');
+    // Un cursor que no se entiende se ignora: la primera página, con sus conteos.
+    $this->actingAs($this->owner)->getJson("{$this->api}/conversations?before=".urlencode('ayer|cnv_x'))->assertOk()->assertJsonCount(3, 'data')
+        ->assertJsonPath('counts.unassigned', 3);
     $this->actingAs($this->owner)->getJson("{$this->api}/conversations?before=".str_repeat('x', 81))->assertUnprocessable();
 });
 

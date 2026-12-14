@@ -8,6 +8,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\ChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Knowledge\Support\KnowledgeText;
+use App\Support\Cache\RequestMemo;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
 
@@ -53,6 +54,8 @@ class AgentSettings extends Model
     use BelongsToWorkspace;
 
     public const MODES = ['off', 'assist', 'auto'];
+
+    private const MEMO_BUCKET = 'agent.settings';
 
     /** Cuándo responde (0.8.0): al instante, si nadie del equipo responde en `wait_minutes`, o solo fuera del horario. */
     public const WHEN = ['always', 'no_reply', 'out_of_hours'];
@@ -155,13 +158,26 @@ class AgentSettings extends Model
         ];
     }
 
-    /** La configuración del espacio de trabajo activo, o una sin guardar con los valores por defecto. */
+    /**
+     * La configuración del espacio de trabajo activo, o una sin guardar con los valores por defecto. En una petición de
+     * lectura se lee una vez (el Inicio la pide desde varias partes) y cada quien recibe su copia: cambiar la que le tocó
+     * no cambia la de los demás. Guardarla o borrarla olvida la de la petición.
+     */
     public static function current(string $workspaceId): self
     {
-        return self::query()->where('workspace_id', $workspaceId)->first() ?? new self([
+        $settings = RequestMemo::current()->remember(self::MEMO_BUCKET, $workspaceId, fn (): self => self::query()->where('workspace_id', $workspaceId)->first() ?? new self([
             'workspace_id' => $workspaceId, 'enabled' => false, 'default_mode' => 'off', 'max_steps' => 6,
             'policies' => [], 'profile' => null, 'handoff_rules' => self::defaultHandoff(), 'attention' => self::defaultAttention(), 'discount_rules' => ['enabled' => false],
-        ]);
+        ]), 4);
+
+        return RequestMemo::current()->enabled() ? clone $settings : $settings;
+    }
+
+    protected static function booted(): void
+    {
+        $forget = fn () => RequestMemo::current()->forget(self::MEMO_BUCKET);
+        static::saved($forget);
+        static::deleted($forget);
     }
 
     /**

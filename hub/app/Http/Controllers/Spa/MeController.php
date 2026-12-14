@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Spa;
 
+use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -34,9 +35,12 @@ final class MeController
         $computed = $features->forMany($all);
         $billing = Presenters::billingFor(array_values(array_unique($all->map(fn (Workspace $ws) => (string) $ws->account_id)->all())));
         // «Fijar en el menú» (0.15.0): lo de la persona en todos sus espacios, en una consulta.
-        $pins = NavTools::pins((string) $user->getKey(), array_values($all->map(fn (Workspace $ws) => (string) $ws->id)->all()));
+        $ids = array_values($all->map(fn (Workspace $ws) => (string) $ws->id)->all());
+        $pins = NavTools::pins((string) $user->getKey(), $ids);
+        // Llamadas de WhatsApp (0.35.0) de todos los espacios en una consulta, no una por espacio.
+        $calls = CallingAccount::forWorkspaces($ids);
         $workspaces = $all
-            ->map(function (Workspace $ws) use ($accountRoles, $computed, $billing, $pins): ?array {
+            ->map(function (Workspace $ws) use ($accountRoles, $computed, $billing, $pins, $calls): ?array {
                 $directRole = $ws->relationLoaded('pivot') ? $ws->getRelationValue('pivot')?->getAttribute('role') : null;
                 $role = ResolveWorkspace::roleFrom($directRole, $accountRoles->get((string) $ws->account_id)) ?? WorkspaceRole::Viewer;
                 // Un negocio cerrado (0.34.0, A14) solo lo ve su dueño y solo dentro de los 30 días para descargar o reabrirlo.
@@ -45,7 +49,7 @@ final class MeController
                 }
 
                 return [
-                    ...Presenters::workspace($ws, $role, $computed[$ws->id] ?? null, $billing[(string) $ws->account_id] ?? null, $pins[$ws->id] ?? []),
+                    ...Presenters::workspace($ws, $role, $computed[$ws->id] ?? null, $billing[(string) $ws->account_id] ?? null, $pins[$ws->id] ?? [], $calls[(string) $ws->id] ?? null),
                     // 0.34.0 (A14): entra por la agencia sin ser del equipo del negocio (la franja «Estás como soporte en…»).
                     'support' => ! is_string($directRole),
                 ];

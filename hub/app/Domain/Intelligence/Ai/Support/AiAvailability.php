@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Support;
 
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
+use App\Support\Cache\RequestMemo;
 
 /**
  * Por qué la IA no está disponible en un espacio de trabajo (0.26.1), para decirlo en palabras y con su acción en lugar
@@ -21,17 +22,27 @@ final class AiAvailability
 {
     public const REASONS = ['disabled', 'plan', 'budget'];
 
+    /** Lo que guarda `RequestMemo` en una petición de lectura; `AiMeter::record` lo olvida al gastar. */
+    public const MEMO_BUCKET = 'ai.availability';
+
     public function __construct(
         private readonly AiGateway $ai,
         private readonly AiMeter $meter,
     ) {}
 
     /**
-     * Lee el estado en vivo (el cupo del mes cambia con cada llamada): dos lecturas seguidas pueden diferir.
+     * Lee el estado en vivo (el cupo del mes cambia con cada llamada): dos lecturas seguidas pueden diferir. En una
+     * petición de lectura se lee una vez por espacio de trabajo (el Inicio la pide desde varias partes); un gasto de IA
+     * dentro de esa petición la olvida (`AiMeter::record`).
      *
      * @phpstan-impure
      */
     public function reason(string $workspaceId): ?string
+    {
+        return RequestMemo::current()->remember(self::MEMO_BUCKET, $workspaceId, fn (): ?string => $this->live($workspaceId), 8);
+    }
+
+    private function live(string $workspaceId): ?string
     {
         $available = $this->ai->available($workspaceId);
         if (! $available && (! (bool) config('igr-ai.enabled') || (string) config('igr-ai.api_key') === '')) {

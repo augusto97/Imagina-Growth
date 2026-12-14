@@ -87,8 +87,8 @@ final class HomeConversations
 
         $sales = self::monthSales($workspace, $this->money);
         $previous = MetricQueryRunner::remember($workspace, 'home:conversations-money:'.MoneyGenerated::stretchKey($prevFrom, $prevTo), fn () => $this->money->fromConversations($workspace, $prevFrom, $prevTo));
-        $todayAi = $this->performance->conversations($today);
-        $monthAi = $this->performance->conversations($monthFrom);
+        $todayAi = $this->performance->counts($today);
+        $monthAi = $this->performance->counts($monthFrom);
         $chats = DB::table('conversations')->where('workspace_id', $workspace->id)->where('last_inbound_at', '>=', $monthFrom->utc())->count();
         $total = (float) $sales['total'];
         $prev = (float) $previous['total'];
@@ -100,15 +100,15 @@ final class HomeConversations
             'agent' => ['enabled' => $settings->enabled, 'mode' => $settings->default_mode, 'on' => $agentOn, 'when' => (string) ($settings->attentionRules()['when'] ?? 'always'),
                 'ai_unavailable' => $aiUnavailable],
             'waiting' => $this->waiting($workspace, $agentOn && $aiUnavailable === null),
-            'today' => ['attended' => count($todayAi['attended']), 'resolved_alone' => count($todayAi['alone']), 'replies' => $todayAi['replies']],
+            'today' => ['attended' => $todayAi['attended'], 'resolved_alone' => $todayAi['alone'], 'replies' => $todayAi['replies']],
             'sales' => self::agentSales($workspace->id, $settings, $sales) + [
                 'previous' => ['total' => $previous['total'], 'orders' => $previous['orders'], 'from' => $previous['from'], 'to' => $previous['to']],
                 'change_pct' => $prev > 0 ? round(($total - $prev) / $prev * 100, 1) : null,
             ],
             'funnel' => [
                 'chats' => $chats,
-                'attended' => count($monthAi['attended']),
-                'resolved_alone' => count($monthAi['alone']),
+                'attended' => $monthAi['attended'],
+                'resolved_alone' => $monthAi['alone'],
                 'bought' => $sales['orders'],
                 'revenue' => $sales['total'],
             ],
@@ -237,17 +237,17 @@ final class HomeConversations
             return null;
         }
         [$from, $to] = [$window['from'], $window['to']];
-        $ai = $this->performance->conversations($from, $to);
+        $ai = $this->performance->counts($from, $to);
         $sales = MetricQueryRunner::remember($workspace, 'home:night-money:'.MoneyGenerated::stretchKey($from, $to), fn () => $this->money->fromConversations($workspace, $from, $to))['ai'];
-        if ($ai['attended'] === [] && (int) $sales['orders'] === 0) {
+        if ($ai['attended'] === 0 && (int) $sales['orders'] === 0) {
             return null;
         }
 
         return [
             'from' => $from->toIso8601String(),
             'to' => $to->toIso8601String(),
-            'attended' => count($ai['attended']),
-            'resolved_alone' => count($ai['alone']),
+            'attended' => $ai['attended'],
+            'resolved_alone' => $ai['alone'],
             'sales' => ['total' => $sales['revenue'], 'orders' => (int) $sales['orders']],
             'minutes_saved' => self::timeSaved($workspace->id, $ai['replies'])['minutes'],
         ];
@@ -265,13 +265,13 @@ final class HomeConversations
             return null;
         }
         $from = $this->visit($workspace, (string) $user->getKey(), $tz);
-        $ai = $this->performance->conversations($from);
+        $ai = $this->performance->counts($from);
         $sales = $this->money->fromConversations($workspace, $from, CarbonImmutable::now($tz)->addSecond());
 
         return [
             'from' => $from->toIso8601String(),
-            'attended' => count($ai['attended']),
-            'resolved_alone' => count($ai['alone']),
+            'attended' => $ai['attended'],
+            'resolved_alone' => $ai['alone'],
             'sales' => ['total' => $sales['total'], 'orders' => $sales['orders']],
             'waiting' => self::waitingQuery($workspace->id)->count(),
             'new_chats' => DB::table('conversations')->where('workspace_id', $workspace->id)->where('created_at', '>=', $from->utc())->count(),
@@ -336,7 +336,9 @@ final class HomeConversations
             $texts['hours'] = 'business_hours';
         }
         $covered = count(array_filter($topics, fn (string $k) => trim((string) ($texts[$k] ?? '')) !== ''));
-        $reviewed = AgentTurn::query()->where('is_test', false)->whereNotNull('review_status')->whereNotNull('conversation_id')->distinct()->count('conversation_id');
+        // Solo importa llegar a `FIRST_WEEK_REVIEWS`: se cuentan como mucho esos chats, no todos los revisados de la historia.
+        $reviewed = DB::query()->fromSub(AgentTurn::query()->where('is_test', false)->whereNotNull('review_status')->whereNotNull('conversation_id')
+            ->select('conversation_id')->distinct()->limit(self::FIRST_WEEK_REVIEWS)->toBase(), 'r')->count();
         $steps = [
             ['key' => 'channel', 'done' => $this->hasConversationChannel($ctx), 'to' => 'configurar'],
             ['key' => 'profile', 'done' => $covered >= count($topics), 'count' => $covered, 'target' => count($topics), 'to' => 'bandeja/agente?tab=sabe'],

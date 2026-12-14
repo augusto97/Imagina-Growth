@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Support\Cache\RequestMemo;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -230,4 +231,38 @@ it('reparte las ventas de la IA por agente con el último turno que armó el car
 
     expect($c['ai'])->toBe(['revenue' => '115000.00', 'orders' => 2])
         ->and($c['agents'])->toBe(['main' => ['revenue' => '70000.00', 'orders' => 1], 'ventas' => ['revenue' => '45000.00', 'orders' => 1]]);
+});
+
+it('en una petición de lectura arma las ventas del periodo una vez y otro periodo las vuelve a calcular (rendimiento)', function () {
+    $orders = 0;
+    DB::listen(function ($q) use (&$orders) {
+        if (str_contains($q->sql, 'from `orders` as `o`')) {
+            $orders++;
+        }
+    });
+    [$from, $to] = MoneyGenerated::month($this->w->a);
+    $money = app(MoneyGenerated::class);
+
+    $live = $money->forWorkspace($this->w->a, $from, $to);
+    expect($orders)->toBe(1);
+
+    $memo = RequestMemo::current();
+    $memo->enable();
+    try {
+        $orders = 0;
+        $first = $money->forWorkspace($this->w->a, $from, $to);
+        $second = $money->forWorkspace($this->w->a, $from, $to);
+        $money->byChannel($this->w->a, $from, $to);
+        expect($orders)->toBe(1)
+            ->and($first)->toBe($live)
+            ->and($second)->toBe($live);
+
+        $money->forWorkspace($this->w->a, $from, $to->subDay());
+        expect($orders)->toBe(2);
+    } finally {
+        $memo->disable();
+    }
+
+    $orders = 0;
+    expect($money->forWorkspace($this->w->a, $from, $to))->toBe($live)->and($orders)->toBe(1);
 });

@@ -89,11 +89,11 @@ final class DailySummary
     public function facts(Workspace $workspace, CarbonImmutable $now): ?array
     {
         $from = $now->subDay();
-        $ai = $this->performance->conversations($from, $now);
+        $ai = $this->performance->counts($from, $now);
         $sales = $this->money->fromConversations($workspace, $from, $now);
         $facts = [
-            'attended' => count($ai['attended']),
-            'resolved_alone' => count($ai['alone']),
+            'attended' => $ai['attended'],
+            'resolved_alone' => $ai['alone'],
             'sales_total' => $sales['total'],
             'sales_orders' => $sales['orders'],
             'waiting' => HomeConversations::waitingQuery($workspace->id)->count(),

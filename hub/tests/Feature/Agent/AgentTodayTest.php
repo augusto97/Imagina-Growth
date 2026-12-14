@@ -3,6 +3,7 @@
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentToday;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Knowledge\Models\KnowledgeSource;
@@ -154,4 +155,42 @@ it('cada cifra del resumen trae el periodo anterior del mismo largo, con las mis
     $from = CarbonImmutable::instance(now()->subDays(7)->startOfDay());
     $ai = $this->inWs(fn () => app(MoneyGenerated::class)->aiSales($this->ws, $from->subDays(7), $from));
     expect($perf['previous']['sales']['revenue'])->toBe($ai['revenue']);
+});
+
+it('las cifras de los chats de la IA salen contadas en SQL con lo mismo que la lista de chats (rendimiento)', function () {
+    $now = CarbonImmutable::now('America/Bogota');
+    $other = strtoupper((string) Str::ulid());
+    $handoff = fn (string $chat, CarbonImmutable $at, array $data = []) => DB::table('conversation_events')->insert(['workspace_id' => $this->ws->id,
+        'conversation_id' => $chat, 'kind' => 'handoff', 'actor' => 'ai', 'data' => json_encode($data + ['reason' => 'needs_person']), 'created_at' => $at->utc()]);
+    [$a, $b, $c, $d, $e, $f, $g, $h] = array_map(fn () => todayChat($this), range(1, 8));
+    todayTurn($this, $a, 'replied', $now->subHours(3));
+    todayTurn($this, $a, 'replied', $now->subHours(2));                          // el mismo chat dos veces
+    todayTurn($this, $b, 'handoff', $now->subHours(2));
+    todayTurn($this, $c, 'replied', $now->subHours(2));
+    $handoff($c, $now->subHour());                                               // pasó por un evento del principal
+    todayTurn($this, $d, 'replied', $now->subHours(2), ['ai_agent_id' => $other]);
+    todayTurn($this, $e, 'suggested', $now->subHours(2), ['ai_agent_id' => $other]);
+    $handoff($e, $now->subHour(), ['agent' => 'agt_otro']);
+    $handoff($f, $now->subHour());                                               // traspaso sin turno atendido
+    todayTurn($this, $g, 'replied', $now->subHours(2), ['is_test' => true]);     // prueba: no cuenta
+    todayTurn($this, $h, 'replied', $now->subDays(3));                           // fuera del periodo
+    todayTurn($this, $h, 'failed', $now->subHour());                             // no atendido
+
+    $perf = app(AgentPerformance::class);
+    $cases = [
+        [$now->subDay(), null, null, false],
+        [$now->subDay(), $now->subMinutes(90), null, false],
+        [$now->subWeek(), null, null, false],
+        [$now->subDay(), null, 'main', null],
+        [$now->subDay(), null, 'agt_otro', $other],
+        [$now->subDay(), null, null, $other],
+    ];
+    $this->inWs(function () use ($perf, $cases) {
+        foreach ($cases as [$from, $to, $agent, $agentId]) {
+            $lists = $perf->conversations($from, $to, $agent, $agentId);
+            expect($perf->counts($from, $to, $agent, $agentId))->toBe(['attended' => count($lists['attended']), 'handed' => count($lists['handed']),
+                'alone' => count($lists['alone']), 'replies' => $lists['replies']]);
+        }
+        expect($perf->counts(CarbonImmutable::now()->subDay()))->toBe(['attended' => 5, 'handed' => 4, 'alone' => 2, 'replies' => 4]);
+    });
 });

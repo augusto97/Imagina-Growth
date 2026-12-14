@@ -38,12 +38,19 @@ final class InboxMetrics
     public function handle(Workspace $workspace, int $days): array
     {
         $from = now()->subDays($days)->startOfDay();
-        // Sin las conversaciones de familia, amigos, equipo o proveedores (lote 0.4.2): no son atención a clientes.
-        $events = ConversationEvent::query()->where('created_at', '>=', $from)
-            ->whereNotIn('conversation_id', Conversation::query()->whereIn('contact_id', ContactRelationship::nonBusinessIds())->select('id'))->get();
-        $byKind = $events->groupBy('kind');
-        $first = self::seconds($byKind->get('first_response'), 'seconds');
-        $resolution = self::seconds(($byKind->get('status') ?? collect())->filter(fn (ConversationEvent $e) => ($e->data['to'] ?? null) === 'closed'), 'resolution_seconds');
+        // Sin las conversaciones de familia, amigos, equipo o proveedores (lote 0.4.2): no son atención a clientes. Se
+        // cuenta en SQL por tipo y autor (índice `(workspace_id, kind, created_at)`): nunca se traen los eventos enteros.
+        $base = fn (string ...$kinds) => ConversationEvent::query()->whereIn('kind', $kinds)->where('created_at', '>=', $from)
+            ->whereNotIn('conversation_id', Conversation::query()->whereIn('contact_id', ContactRelationship::nonBusinessIds())->select('id'))->toBase();
+        /** @var array<string, array<string, int>> $byActor */
+        $byActor = [];
+        foreach ($base('opened', 'message', 'handoff')->selectRaw('kind, actor, COUNT(*) AS n')->groupBy('kind', 'actor')->get() as $r) {
+            $byActor[(string) $r->kind][(string) $r->actor] = (int) $r->n;
+        }
+        $closed = $base('status')->whereRaw("JSON_VALUE(data, '$.to') = 'closed'")->get(['actor', DB::raw("JSON_VALUE(data, '$.resolution_seconds') AS v")]);
+        $firsts = $base('first_response')->get(['actor', DB::raw("JSON_VALUE(data, '$.seconds') AS v")]);
+        $first = self::seconds($firsts);
+        $resolution = self::seconds($closed);
 
         // Ventas cerradas en un chat (0.26.1, E10): las de la IA y las del equipo, con la regla de `MoneyGenerated`; las del
         // equipo, por quien mandó el enlace.
@@ -68,17 +75,27 @@ final class InboxMetrics
 
         $agents = AssignConversation::agents($workspace->id);
         $names = User::query()->whereIn('id', $agents)->pluck('name', 'id')->all();
+        // Chats de cada persona: los que se le asignaron o en los que escribió, cada uno una vez (pares distintos, no eventos).
+        $chats = [];
+        foreach ($base('message')->whereIn('actor', $agents)->distinct()->get(['actor AS who', 'conversation_id']) as $r) {
+            $chats[(string) $r->who][(string) $r->conversation_id] = true;
+        }
+        $encoded = array_map(fn (string $id) => PrefixedId::encode(User::ID_PREFIX, $id), $agents);
+        foreach ($base('assigned')->whereIn(DB::raw("JSON_VALUE(data, '$.user')"), $encoded)->distinct()->get([DB::raw("JSON_VALUE(data, '$.user') AS who"), 'conversation_id']) as $r) {
+            $id = PrefixedId::decode(User::ID_PREFIX, (string) $r->who);
+            if ($id !== null) {
+                $chats[$id][(string) $r->conversation_id] = true;
+            }
+        }
         $rows = [];
         foreach ($agents as $userId) {
-            $mine = $events->where('actor', $userId);
-            $assigned = ($byKind->get('assigned') ?? collect())->filter(fn (ConversationEvent $e) => ($e->data['user'] ?? null) === PrefixedId::encode(User::ID_PREFIX, $userId));
             $rows[] = [
                 'id' => PrefixedId::encode(User::ID_PREFIX, $userId),
                 'name' => (string) ($names[$userId] ?? ''),
-                'conversations' => $assigned->pluck('conversation_id')->merge($mine->where('kind', 'message')->pluck('conversation_id'))->unique()->count(),
-                'messages' => $mine->where('kind', 'message')->count(),
-                'resolved' => $mine->where('kind', 'status')->filter(fn (ConversationEvent $e) => ($e->data['to'] ?? null) === 'closed')->count(),
-                'first_response' => self::seconds($mine->where('kind', 'first_response'), 'seconds'),
+                'conversations' => count($chats[$userId] ?? []),
+                'messages' => $byActor['message'][$userId] ?? 0,
+                'resolved' => $closed->where('actor', $userId)->count(),
+                'first_response' => self::seconds($firsts->where('actor', $userId)),
                 'orders' => $salesBy[$userId]['orders'] ?? 0,
                 'revenue' => $salesBy[$userId]['revenue'] ?? '0.00',
             ];
@@ -91,17 +108,17 @@ final class InboxMetrics
 
         return [
             'days' => $days,
-            'opened' => ($byKind->get('opened') ?? collect())->count(),
-            'resolved' => ($byKind->get('status') ?? collect())->filter(fn (ConversationEvent $e) => ($e->data['to'] ?? null) === 'closed')->count(),
+            'opened' => array_sum($byActor['opened'] ?? []),
+            'resolved' => $closed->count(),
             'first_response' => $first,
             'resolution' => $resolution,
             'sales' => ['orders' => $total['orders'], 'revenue' => $total['revenue'], 'ai' => $ai],
             'ai' => [
                 'turns' => $aiTotal,
                 'replied' => (int) ($aiTurns->replied ?? 0),
-                'handoffs' => ($byKind->get('handoff') ?? collect())->where('actor', 'ai')->count(),
+                'handoffs' => $byActor['handoff']['ai'] ?? 0,
                 'handoff_rate' => $aiTotal > 0 ? round((int) ($aiTurns->handoffs ?? 0) / $aiTotal, 4) : null,
-                'messages' => ($byKind->get('message') ?? collect())->where('actor', 'ai')->count(),
+                'messages' => $byActor['message']['ai'] ?? 0,
             ],
             'agents' => $rows,
             // Llamadas de WhatsApp (0.35.0): recibidas, contestadas, perdidas y tiempos por persona y día; null si no se ofrecen.
@@ -120,9 +137,10 @@ final class InboxMetrics
         $out = [];
         foreach (array_chunk(array_values(array_unique($ids)), 500) as $chunk) {
             $public = array_map(fn (string $id) => PrefixedId::encode(Message::ID_PREFIX, $id), $chunk);
+            // `message_id` es la columna virtual con `data.message` (índice `(workspace_id, message_id)`).
             foreach (DB::table('conversation_events')->where('workspace_id', $workspaceId)->where('kind', 'message')
-                ->whereIn('data->message', $public)->get(['actor', 'data']) as $e) {
-                $id = PrefixedId::decode(Message::ID_PREFIX, (string) (json_decode((string) $e->data, true)['message'] ?? ''));
+                ->whereIn('message_id', $public)->get(['actor', 'message_id']) as $e) {
+                $id = PrefixedId::decode(Message::ID_PREFIX, (string) $e->message_id);
                 if ($id !== null) {
                     $out[$id] = (string) $e->actor;
                 }
@@ -133,12 +151,14 @@ final class InboxMetrics
     }
 
     /**
-     * @param  Collection<int, ConversationEvent>|null  $events
+     * Cuenta, promedio y mediana de los segundos (`v`, el valor del JSON del evento leído en SQL).
+     *
+     * @param  Collection<int, \stdClass>  $rows
      * @return array{count: int, avg: int|null, median: int|null}
      */
-    private static function seconds(?Collection $events, string $key): array
+    private static function seconds(Collection $rows): array
     {
-        $values = ($events ?? collect())->map(fn (ConversationEvent $e) => $e->data[$key] ?? null)->filter(fn ($v) => is_numeric($v))->map(fn ($v) => (int) $v)->sort()->values();
+        $values = $rows->map(fn (\stdClass $r) => $r->v ?? null)->filter(fn ($v) => is_numeric($v))->map(fn ($v) => (int) $v)->sort()->values();
         $n = $values->count();
         if ($n === 0) {
             return ['count' => 0, 'avg' => null, 'median' => null];
