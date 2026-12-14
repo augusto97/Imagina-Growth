@@ -153,3 +153,24 @@ it('el validador de cifras acepta el rango de calculate_quote y pide la consulta
     $invented = $guard->check('Te cuesta $700.000.', [$list], [], []);
     expect($invented['ok'])->toBeFalse()->and($invented['needs_lookup'])->toBeTrue();
 });
+
+it('en una frase de dinero, el número que escribió el cliente no respalda un precio (0.42.0)', function () {
+    $guard = app(ReplyGuard::class);
+    $search = ['name' => 'search_products', 'input' => [], 'output' => ['found' => true, 'products' => [['name' => 'Camiseta', 'price' => '250']]], 'error' => null];
+    $customer = ['¿Me la dejas en 200?'];
+
+    // El precio de la tienda pasa; el que propuso el cliente, no (ni con signo, ni con «pesos», ni con «precio»).
+    expect($guard->check('La camiseta cuesta $250.', [$search], [], $customer)['ok'])->toBeTrue();
+    foreach (['Listo, te la dejo en $200.', 'Te la dejo en 200 pesos.', 'Precio especial para ti: 200.'] as $reply) {
+        $check = $guard->check($reply, [$search], [], $customer);
+        expect($check['ok'])->toBeFalse()->and($check['unknown'])->not->toBe([]);
+    }
+    // Un descuento que pidió el cliente tampoco, salvo que lo diga la ficha.
+    expect($guard->check('Te doy el 15 % de descuento.', [$search], [], ['¿me das 15% de descuento?'])['ok'])->toBeFalse()
+        ->and($guard->check('Te doy el 15 % de descuento.', [$search], ['promos' => 'Descuento del 15 % en la segunda.'], ['¿me das 15% de descuento?'])['ok'])->toBeTrue();
+    // Una cantidad que escribió sigue valiendo, también junto a un precio.
+    expect($guard->check('Perfecto, anoto 7 para tu pedido.', [$search], [], ['quiero 7'])['ok'])->toBeTrue()
+        ->and($guard->check('Las 7 camisetas cuestan $250 cada una.', [$search], [], ['quiero 7'])['ok'])->toBeTrue()
+        ->and(ReplyGuard::moneyFigures("Hola, son 40 m².\nCuesta $250 y 1,2 millones el resto. Te anoto 7. Precio final: 300."))
+        ->toBe("\$250\n1,2 millones\n300");
+});

@@ -7,9 +7,11 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 use Illuminate\Support\Str;
 
 /**
- * El agente nunca confirma un pago (0.16.0, inteligencia.md §6.13): si el cliente mandó un comprobante, una respuesta que
- * lo da por recibido, aprobado o confirmado se corrige una vez y, si insiste, sale un texto fijo y seguro. «Recibimos tu
- * comprobante» sí se puede decir: es el pago lo que verifica el equipo.
+ * El agente nunca confirma un pago (0.16.0, inteligencia.md §6.13): una respuesta que lo da por recibido, aprobado o
+ * confirmado se corrige una vez y, si insiste, sale un texto fijo y seguro. «Recibimos tu comprobante» sí se puede decir:
+ * es el pago lo que verifica el equipo. Desde la 0.42.0 se revisa en toda respuesta, no solo cuando llegó un comprobante
+ * (un «ya te pagué» escrito basta para que el modelo lo dé por bueno); lo que va en condición («apenas recibimos tu
+ * pago, te enviamos el pedido») no es una confirmación.
  */
 final class PaymentClaims
 {
@@ -22,28 +24,39 @@ final class PaymentClaims
         '/\bpago\s+(ok|listo)\b/',
     ];
 
+    /** Una parte de la frase que empieza así habla de lo que pasará, no de lo que ya pasó. */
+    private const CONDITION = '/^(?:cuando|apenas|una\s+vez(?:\s+que)?|en\s+cuanto|tan\s+pronto(?:\s+como)?|despues\s+de\s+que|si|al)\b/';
+
     public static function confirms(string $reply): bool
     {
         $text = strtolower(Str::ascii($reply));
-        foreach (self::PATTERNS as $pattern) {
-            if (preg_match($pattern, $text) === 1) {
-                return true;
+        foreach (preg_split('/[!?;:\n]+|[.,](?=\s|$)/', $text) ?: [] as $part) {
+            $part = trim($part, " \t\r\n\"'*_~-");
+            if ($part === '' || preg_match(self::CONDITION, $part) === 1) {
+                continue;
+            }
+            foreach (self::PATTERNS as $pattern) {
+                if (preg_match($pattern, $part) === 1) {
+                    return true;
+                }
             }
         }
 
         return false;
     }
 
-    /** Lo que se le pide al modelo en la corrección. */
-    public static function correction(): string
+    /** Lo que se le pide al modelo en la corrección; `$receipt`: el cliente mandó un comprobante en este chat. */
+    public static function correction(bool $receipt = true): string
     {
-        return 'El cliente envió un comprobante y tú no puedes confirmar pagos: no digas que el pago llegó, entró, quedó aprobado o confirmado. '
-            .'Agradécele y dile que el equipo lo verifica y le confirma.';
+        return ($receipt ? 'El cliente envió un comprobante y tú' : 'Tú').' no puedes confirmar pagos: no digas que el pago llegó, entró, quedó aprobado o confirmado. '
+            .($receipt ? 'Agradécele y dile que el equipo lo verifica y le confirma.' : 'Dile que el equipo verifica los pagos y le confirma.');
     }
 
     /** El texto fijo si la corrección también lo confirma. */
-    public static function safeReply(): string
+    public static function safeReply(bool $receipt = true): string
     {
-        return __('¡Gracias por enviar el comprobante! Nuestro equipo lo verifica y te avisamos apenas quede listo.');
+        return $receipt
+            ? __('¡Gracias por enviar el comprobante! Nuestro equipo lo verifica y te avisamos apenas quede listo.')
+            : __('Nuestro equipo verifica los pagos y te avisamos apenas quede confirmado.');
     }
 }
