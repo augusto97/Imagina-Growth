@@ -7,6 +7,7 @@ namespace App\Domain\Recommendations\Engine;
 use App\Analytics\Ch;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Pii\Pii;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -46,7 +47,7 @@ final class ViewHistory
                 ],
             );
         } catch (Throwable $e) {
-            Log::warning('igr.reco.history_unavailable', ['workspace' => $workspace->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+            Log::warning('igr.reco.history_unavailable', ['workspace' => $workspace->id, 'error' => Pii::error($e, 200)]);
 
             return [];
         }

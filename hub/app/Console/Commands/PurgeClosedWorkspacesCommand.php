@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Domain\Workspaces\Actions\PurgeClosedWorkspace;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
+use App\Support\Pii\Pii;
 use Illuminate\Console\Command;
 use Throwable;
 
@@ -36,7 +37,7 @@ final class PurgeClosedWorkspacesCommand extends Command
             } catch (Throwable $e) {
                 $failed++;
                 report($e);
-                $this->error($workspace->publicId().': '.$e->getMessage());
+                $this->error($workspace->publicId().': '.Pii::error($e));
             }
         }
 

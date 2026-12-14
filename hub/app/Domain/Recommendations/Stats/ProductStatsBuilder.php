@@ -7,6 +7,7 @@ namespace App\Domain\Recommendations\Stats;
 use App\Analytics\Ch;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Pii\Pii;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -90,7 +91,7 @@ final class ProductStatsBuilder
                 ['site' => $site->ch_id, 'from' => $now->subDays(30)->utc()->format('Y-m-d H:i:s.v')],
             );
         } catch (Throwable $e) {
-            Log::warning('igr.reco.views_unavailable', ['workspace' => $workspace->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+            Log::warning('igr.reco.views_unavailable', ['workspace' => $workspace->id, 'error' => Pii::error($e, 200)]);
 
             return;
         }

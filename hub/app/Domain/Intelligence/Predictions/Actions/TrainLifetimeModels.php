@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Predictions\Support\Bulk;
 use App\Domain\Intelligence\Predictions\Support\MlClient;
 use App\Domain\Intelligence\Predictions\Support\OrderHistory;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Pii\Pii;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
@@ -73,7 +74,7 @@ final class TrainLifetimeModels
                 'clv_horizon' => 365,
             ]);
         } catch (RuntimeException $e) {
-            Log::warning('igr.predictions.ml_failed', ['workspace' => $workspace->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+            Log::warning('igr.predictions.ml_failed', ['workspace' => $workspace->id, 'error' => Pii::error($e, 200)]);
             foreach (['churn', 'clv'] as $model) {
                 PredictionRun::record($workspace->id, $model, 'failed', ['reason' => $e->getMessage()]);
             }

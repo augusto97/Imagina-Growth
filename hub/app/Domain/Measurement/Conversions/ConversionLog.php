@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Measurement\Conversions;
 
 use App\Analytics\Ch;
+use App\Support\Pii\Pii;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -44,7 +45,7 @@ final class ConversionLog
             ]], async: true);
         } catch (Throwable $e) {
             // El registro no debe tumbar la entrega: queda en el log de la aplicación.
-            Log::warning('igr.conversions.log_failed', ['error' => mb_substr($e->getMessage(), 0, 200)]);
+            Log::warning('igr.conversions.log_failed', ['error' => Pii::error($e, 200)]);
         }
     }
 

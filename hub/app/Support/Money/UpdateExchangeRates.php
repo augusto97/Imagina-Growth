@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Money;
 
+use App\Support\Pii\Pii;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -29,7 +30,7 @@ final class UpdateExchangeRates
                 Log::warning('igr.fx.missing_currencies', ['currencies' => $data['missing']]);
             }
         } catch (RuntimeException $e) {
-            Log::warning('igr.fx.fetch_failed', ['error' => $e->getMessage()]);
+            Log::warning('igr.fx.fetch_failed', ['error' => Pii::error($e)]);
             $previous = self::status();
             $status = ['ok' => false, 'at' => now()->toIso8601String(), 'date' => $previous['date'] ?? null, 'stored' => 0, 'missing' => [], 'error' => $e->getMessage()];
         }

@@ -11,6 +11,7 @@ use App\Domain\Reviews\Support\ReviewToken;
 use App\Domain\Surveys\Models\SurveyDefinition;
 use App\Domain\Surveys\Models\SurveyRequest;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
@@ -47,7 +48,7 @@ final class SendSurveyRequests
                 });
             } catch (Throwable $e) {
                 report($e);
-                Log::error('igr.surveys.requests_failed', ['workspace' => $workspace->id, 'error' => $e->getMessage()]);
+                Log::error('igr.surveys.requests_failed', ['workspace' => $workspace->id, 'error' => Pii::error($e)]);
             }
         }
 

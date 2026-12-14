@@ -16,6 +16,7 @@ use App\Domain\Measurement\Attribution\TouchQuery;
 use App\Domain\Segments\Actions\ComputeSegmentsQuietly;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\IngestStream;
+use App\Support\Pii\Pii;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Illuminate\Bus\Queueable;
@@ -106,7 +107,7 @@ final class ProcessImportedHistory implements ShouldBeUnique, ShouldQueue, Works
         try {
             $predictions->handle($workspace, false);
         } catch (Throwable $e) {
-            Log::error('igr.predictions.after_import_failed', ['workspace' => $workspace->id, 'error' => mb_substr($e->getMessage(), 0, 300)]);
+            Log::error('igr.predictions.after_import_failed', ['workspace' => $workspace->id, 'error' => Pii::error($e, 300)]);
         }
         if ($ml->configured()) {
             RunPredictionsJob::dispatch($workspace->id, true, ['lifetime']);

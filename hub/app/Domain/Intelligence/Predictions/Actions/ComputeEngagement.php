@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Predictions\Models\PredictionRun;
 use App\Domain\Intelligence\Predictions\Support\Bulk;
 use App\Domain\Intelligence\Predictions\Support\Decay;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Pii\Pii;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -55,7 +56,7 @@ final class ComputeEngagement
                 $params,
             );
         } catch (Throwable $e) {
-            Log::warning('igr.predictions.engagement_events_unavailable', ['workspace' => $workspace->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+            Log::warning('igr.predictions.engagement_events_unavailable', ['workspace' => $workspace->id, 'error' => Pii::error($e, 200)]);
             $messages = [];
             $visits = [];
         }

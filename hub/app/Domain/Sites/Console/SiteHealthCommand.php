@@ -7,6 +7,7 @@ namespace App\Domain\Sites\Console;
 use App\Domain\Sites\Health\SiteHealth;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
@@ -47,7 +48,7 @@ final class SiteHealthCommand extends Command
                 });
             } catch (Throwable $e) {
                 report($e);
-                Log::warning('igr.sites.health_failed', ['workspace_id' => $workspace->id, 'error' => mb_substr($e->getMessage(), 0, 300)]);
+                Log::warning('igr.sites.health_failed', ['workspace_id' => $workspace->id, 'error' => Pii::error($e, 300)]);
             }
         }
         $this->info("Sitios con cambio de estado: {$changed}");

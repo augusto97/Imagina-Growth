@@ -9,6 +9,7 @@ use App\Domain\Referrals\Models\AffiliateConversion;
 use App\Domain\Referrals\Models\Referral;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Console\WorkspaceOption;
+use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -29,7 +30,7 @@ final class QualifyReferralsCommand extends Command
         try {
             $only = WorkspaceOption::resolve($this->option('workspace'), allWhenEmpty: false);
         } catch (InvalidArgumentException $e) {
-            $this->error($e->getMessage());
+            $this->error(Pii::error($e));
 
             return self::FAILURE;
         }
@@ -51,7 +52,7 @@ final class QualifyReferralsCommand extends Command
                 }
             } catch (Throwable $e) {
                 report($e);
-                $this->error("{$workspace->publicId()}: {$e->getMessage()}");
+                $this->error($workspace->publicId().': '.Pii::error($e));
                 $failed = true;
             }
         }

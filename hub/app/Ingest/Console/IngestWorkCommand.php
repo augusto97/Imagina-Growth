@@ -10,6 +10,7 @@ use App\Ingest\IngestStream;
 use App\Ingest\Pipeline\BatchOutcome;
 use App\Ingest\Pipeline\IngestEntry;
 use App\Ingest\Pipeline\IngestProcessor;
+use App\Support\Pii\Pii;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -110,8 +111,8 @@ final class IngestWorkCommand extends Command
                 } catch (Throwable $e) {
                     // Lote revertido y sin confirmar. Se reintenta uno por uno para que un evento
                     // dañado no frene a los demás; el que sigue fallando solo se cuenta.
-                    Log::error('igr.ingest.batch_failed', ['shard' => $shard, 'entries' => count($entries), 'error' => mb_substr($e->getMessage(), 0, 300)]);
-                    $this->error('Lote revertido; se reintenta uno por uno: '.mb_substr($e->getMessage(), 0, 200));
+                    Log::error('igr.ingest.batch_failed', ['shard' => $shard, 'entries' => count($entries), 'error' => Pii::error($e, 300)]);
+                    $this->error('Lote revertido; se reintenta uno por uno: '.Pii::error($e, 200));
                     $outcomes = [];
                     $discarded = false;
                     foreach (count($entries) > 1 ? $entries : [] as $one) {
@@ -190,8 +191,8 @@ final class IngestWorkCommand extends Command
         } catch (Throwable $e) {
             // Sin confirmar: las entradas siguen pendientes y se reclaman en 30 s. Con ClickHouse
             // caído se espera cada vez más (hasta 30 s) en vez de reprocesar en bucle.
-            Log::error('igr.ingest.clickhouse_failed', ['rows' => count($this->eventBuffer), 'error' => mb_substr($e->getMessage(), 0, 300)]);
-            $this->error('ClickHouse falló; se reintentará: '.mb_substr($e->getMessage(), 0, 200));
+            Log::error('igr.ingest.clickhouse_failed', ['rows' => count($this->eventBuffer), 'error' => Pii::error($e, 300)]);
+            $this->error('ClickHouse falló; se reintentará: '.Pii::error($e, 200));
             $this->resetBuffers();
             $this->chFailures++;
             sleep(min(30, 2 ** min(5, $this->chFailures - 1)));
@@ -232,7 +233,7 @@ final class IngestWorkCommand extends Command
             try {
                 $stream->trimAcknowledged($shard, $group);
             } catch (Throwable $e) {
-                Log::warning('igr.ingest.trim_failed', ['shard' => $shard, 'error' => mb_substr($e->getMessage(), 0, 200)]);
+                Log::warning('igr.ingest.trim_failed', ['shard' => $shard, 'error' => Pii::error($e, 200)]);
             }
         }
     }
