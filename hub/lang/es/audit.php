@@ -39,6 +39,8 @@ return [
         'inbox.settings_updated' => 'Cambió cómo se reparten los chats',
         'inbox.team_saved' => 'Guardó un equipo de la bandeja',
         'inbox.team_deleted' => 'Borró un equipo de la bandeja',
+        'board.saved' => 'Guardó un tablero',
+        'board.deleted' => 'Borró un tablero',
         'inbox.auto_reply_saved' => 'Cambió la bienvenida y la ausencia automáticas',
         'inbox.message_scheduled' => 'Programó un mensaje para enviar más tarde',
         'inbox.message_unscheduled' => 'Canceló un mensaje programado',

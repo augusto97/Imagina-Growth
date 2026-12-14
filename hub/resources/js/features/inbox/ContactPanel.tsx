@@ -20,6 +20,7 @@ import { toast } from '@/stores/toast';
 import { HighlightsCard } from '@/features/contacts/HighlightsCard';
 import { shownHighlightKeys } from '@/features/contacts/highlights';
 import { useHighlights } from '@/features/contacts/highlightsApi';
+import { ChatBoards } from '@/features/boards/ChatBoards';
 import { OptInAsk } from '@/features/contacts/OptInAsk';
 import { cn } from '@/lib/cn';
 import { useContactPanel, useConversationActions, useConversationSnapshot, useForgetAiMemory } from './api';
@@ -119,6 +120,8 @@ export function ContactPanel({ id }: { id: string }) {
             {conversation.data?.channel === 'whatsapp' ? <OptInAsk source={{ kind: 'conversation', id }} where="inbox" /> : null}
             <HighlightsCard source={{ kind: 'chat', id }} compact />
             {d.lead ? <LeadSection lead={d.lead} conversationId={id} /> : d.lead_offer ? <AddToFunnel conversationId={id} /> : null}
+            {/* Tableros (0.43.0): mover a la persona de columna en los tableros que arma el equipo. */}
+            <ChatBoards conversationId={id} />
             {d.ai_memory ? <AiMemorySection id={id} memory={d.ai_memory} /> : null}
             {store ? (
                 <>

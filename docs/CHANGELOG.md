@@ -1,5 +1,25 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.43.0: Tableros con columnas propias
+
+Se instala con el botón de actualizar. Trae una migración (`contact_boards` y `contact_board_cards`), no cambia el
+contrato de eventos ni el plugin (sigue en la **0.1.14**) y no pide ajustes nuevos en la plataforma.
+
+- **Tus propios tableros** (modulos.md M11). En Conversaciones → **Tableros**, cada persona que atiende chats arma los
+  suyos: el nombre, las columnas con el nombre que quiera, en el orden que quiera y con un color. Se comparte con el
+  equipo o lo ve solo quien lo creó. Es aparte del embudo de leads, que sigue llevando el dinero.
+- **Mover a las personas.** En el tablero se arrastran las tarjetas entre columnas y dentro de una columna; en el
+  celular se ve una columna a la vez y cada tarjeta tiene «Mover a». Cada tarjeta dice el canal, quién atiende el chat,
+  si espera respuesta y desde cuándo está ahí, y abre el chat. «Agregar persona» la busca o la agrega ahí mismo.
+- **Desde el chat, con un desplegable.** En el perfil al lado del chat hay un desplegable por tablero: cambia a la
+  persona de columna, la agrega o la quita. La historia del chat dice quién la movió y a qué columna.
+- **Editar sin perder a nadie.** Al quitar una columna con personas se elige a cuál pasan; renombrar o reordenar no
+  mueve a nadie. Borrar un tablero no borra a las personas.
+- **Cada quien ve lo suyo.** Un asesor ve y mueve solo a las personas de sus chats y a las que agregó; cambiar las
+  columnas o borrar un tablero es de quien lo creó o de quien administra la bandeja.
+- La exportación de datos de una persona dice en qué tableros está, el borrado la saca de todos y al unir dos contactos
+  sus tarjetas pasan al que queda.
+
 ## 2026-12-14 — Versión 0.42.1: plugin 0.1.14 con la URL limpia
 
 Se instala con el botón de actualizar. El paquete trae el plugin **0.1.14**: súbelo a tu actualizador de plugins para

@@ -100,6 +100,8 @@ final class ExportContactData
                 ->get(['status', 'kind', 'source', 'granted_at', 'expires_at', 'ended_reason', 'updated_at'])->map(fn ($r) => (array) $r)->all(),
             'call_permission_requests' => DB::table('call_permission_requests')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('sent_at')
                 ->get(['via', 'sent_at', 'response', 'responded_at'])->map(fn ($r) => (array) $r)->all(),
+            // Tableros (0.43.0): en qué tablero y columna está y desde cuándo.
+            'boards' => self::boards($workspace->id, $ids),
             // Escucha y ve (0.16.0): lo que se entendió de sus notas de voz, fotos y PDF.
             'media_understood' => self::mediaUnderstood($ids),
             'loyalty' => [
@@ -224,6 +226,39 @@ final class ExportContactData
         }
 
         return LeadBrief::facts(is_array($decoded) ? $decoded : null);
+    }
+
+    /**
+     * En qué tablero y columna está (0.43.0), con los nombres de hoy y desde cuándo.
+     *
+     * @param  list<string>  $ids
+     * @return list<array{board: string, column: string, since: string|null}>
+     */
+    private static function boards(string $workspaceId, array $ids): array
+    {
+        $cards = DB::table('contact_board_cards')->where('workspace_id', $workspaceId)->whereIn('contact_id', $ids)->orderBy('created_at')
+            ->get(['board_id', 'column_key', 'created_at', 'moved_at']);
+        if ($cards->isEmpty()) {
+            return [];
+        }
+        $boards = DB::table('contact_boards')->where('workspace_id', $workspaceId)->whereIn('id', $cards->pluck('board_id')->unique()->values()->all())
+            ->get(['id', 'name', 'columns'])->keyBy('id');
+        $out = [];
+        foreach ($cards as $card) {
+            $board = $boards->get($card->board_id);
+            if ($board === null) {
+                continue;
+            }
+            $label = (string) $card->column_key;
+            foreach ((array) json_decode((string) $board->columns, true) as $column) {
+                if (is_array($column) && ($column['key'] ?? null) === $card->column_key) {
+                    $label = (string) ($column['label'] ?? $label);
+                }
+            }
+            $out[] = ['board' => (string) $board->name, 'column' => $label, 'since' => $card->moved_at !== null ? (string) $card->moved_at : (string) $card->created_at];
+        }
+
+        return $out;
     }
 
     /**

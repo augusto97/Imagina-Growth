@@ -50,7 +50,7 @@ final class AuditActions
         'segment' => 'marketing', 'strategy' => 'marketing', 'insight' => 'marketing', 'predictions' => 'marketing',
         'ask_data' => 'marketing',
         'contact' => 'contacts', 'contacts' => 'contacts', 'consent' => 'contacts', 'consent_text' => 'contacts',
-        'suppression' => 'contacts', 'data_request' => 'contacts',
+        'suppression' => 'contacts', 'data_request' => 'contacts', 'board' => 'contacts',
         'lead' => 'sales', 'leads' => 'sales', 'appointment' => 'sales', 'booking_service' => 'sales',
         'booking_staff' => 'sales', 'bookings' => 'sales', 'quote_calculator' => 'sales',
         'onsite_widget' => 'capture', 'onsite_commerce' => 'capture', 'landing_page' => 'capture',

@@ -780,7 +780,9 @@
             },
             "teamLeft": "El chat salió del equipo",
             "teamPassed": "{{name}} pasó el chat a {{team}}",
-            "teamRouted": "El chat llegó a {{team}}"
+            "teamRouted": "El chat llegó a {{team}}",
+            "boardMoved": "{{name}} movió a la persona a «{{column}}» en el tablero {{board}}",
+            "boardRemoved": "{{name}} quitó a la persona del tablero {{board}}"
         },
         "emoji": {
             "faces": "Caras",

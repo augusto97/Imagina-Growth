@@ -304,6 +304,11 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // «¿Te podemos llamar?» (0.36.0): el pedido, la respuesta del cliente y el permiso que quitó Meta.
         case 'call_permission':
             return callPermissionLine(e, who);
+        // Tableros (0.43.0): quién movió a la persona de columna desde el chat, o la quitó del tablero.
+        case 'board':
+            if (!e.data.board) return null;
+            if (e.data.removed) return { key: 'inbox.timeline.boardRemoved', values: { name: who, board: e.data.board } };
+            return e.data.column ? { key: 'inbox.timeline.boardMoved', values: { name: who, board: e.data.board, column: e.data.column } } : null;
         default:
             return null;
     }

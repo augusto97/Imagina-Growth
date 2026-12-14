@@ -138,6 +138,8 @@ final class DeleteContactData
             // Permiso para llamar y lo que se le pidió (0.36.0).
             $counts['call_permissions'] = $ws('call_permissions')->whereIn('contact_id', $ids)->delete();
             $counts['call_permission_requests'] = $ws('call_permission_requests')->whereIn('contact_id', $ids)->delete();
+            // Tableros (0.43.0): sus tarjetas (en qué columna estaba); el tablero queda.
+            $counts['board_cards'] = $ws('contact_board_cards')->whereIn('contact_id', $ids)->delete();
             $counts['messages'] = $ws('messages')->whereIn('contact_id', $ids)->delete();
             // Con el chat se va también el último traspaso entre agentes (`ai_transfer`, 0.23.0: motivo y resumen cifrados).
             $counts['conversations'] = $ws('conversations')->whereIn('contact_id', $ids)->delete();

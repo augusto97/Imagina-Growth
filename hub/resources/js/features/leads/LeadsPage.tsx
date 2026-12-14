@@ -1,4 +1,4 @@
-import { ListTodo, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { ListTodo, Plus, Search, SlidersHorizontal, SquareKanban } from 'lucide-react';
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -39,6 +39,7 @@ export function LeadsPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageServices');
+    const canBoards = useCan('useInbox');
     const [newLead, setNewLead] = useState(false);
     const [params, setParams] = useSearchParams();
     const tabs = TABS.filter((k) => canManage || (k !== 'ajustes' && k !== 'calificacion'));
@@ -73,6 +74,15 @@ export function LeadsPage() {
                                 {t('leads.today')}
                             </Link>
                         </Button>
+                        {/* Tableros (0.43.0): las columnas que arma cada asesor, aparte del embudo. */}
+                        {canBoards ? (
+                            <Button variant="outline" asChild>
+                                <Link to={`/w/${workspace.id}/tableros`}>
+                                    <SquareKanban aria-hidden />
+                                    {t('nav.boards')}
+                                </Link>
+                            </Button>
+                        ) : null}
                         <Button onClick={() => setNewLead(true)} aria-haspopup="dialog">
                             <Plus aria-hidden />
                             {t('contacts.manual.lead.open')}

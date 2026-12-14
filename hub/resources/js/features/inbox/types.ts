@@ -368,7 +368,9 @@ export interface ChatEvent {
         | 'call'
         | 'call_permission'
         // Equipos (0.39.0): el chat pasó a un equipo (`team` = su nombre) o salió de él; `assigned` trae `team` y `via`.
-        | 'team';
+        | 'team'
+        // Tableros (0.43.0): alguien movió a la persona de columna desde el chat (`board`, `column`) o la quitó (`removed`).
+        | 'board';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -380,6 +382,10 @@ export interface ChatEvent {
         reason?: string;
         /** 0.39.0: el equipo (`team`, y en `assigned` si le llegó por un equipo). */
         team?: string;
+        /** 0.43.0 (`board`): el tablero y la columna con los nombres de cuando se movió; `removed` = 1 si la quitó. */
+        board?: string;
+        column?: string;
+        removed?: number;
         mode?: string;
         to?: string;
         user?: string;

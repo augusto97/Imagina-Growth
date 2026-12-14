@@ -261,6 +261,7 @@
         "campaigns": "Campañas",
         "calendar": "Calendario comercial",
         "inbox": "Bandeja",
+        "boards": "Tableros",
         "leads": "Leads",
         "agenda": "Agenda",
         "onsite": "Popups y formularios",
@@ -366,7 +367,8 @@
             "banners": "banners personalizados en tu web",
             "referrals": "referidos afiliados influencers en tu web",
             "reviews": "reseñas nps google reputación en tu web",
-            "todayStore": "hoy tienda volver a comprar recompra vip riesgo clientes escribir"
+            "todayStore": "hoy tienda volver a comprar recompra vip riesgo clientes escribir",
+            "boards": "tableros kanban columnas seguimiento etapas mover personas"
         },
         "connectionsAccounts": "WhatsApp y anuncios",
         "capturePages": "Páginas de captura",

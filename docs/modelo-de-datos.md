@@ -374,6 +374,7 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 - `2027_02_23_420100` (rendimiento, 0.42.0, docs/rendimiento.md §8.2): índices `contacts (workspace_id, merged_into_id)`, `conversations (workspace_id, contact_id, last_message_at)`, `(workspace_id, status, awaiting_since)`, `(workspace_id, last_inbound_at)` y `(workspace_id, created_at)`, `carts (workspace_id, recovered_order_id)` y `(workspace_id, order_id)` y `ai_agent_turns (workspace_id, cart_id)`. En `conversation_events`, la columna virtual `message_id` (varchar 64, `utf8mb4_bin`, nula: `LEFT(JSON_UNQUOTE(JSON_EXTRACT(data, '$.message')), 64)`, el ID público del mensaje de un evento `message`; MariaDB la calcula y no se escribe, así una copia se restaura sin problema) con el índice (`workspace_id`, `message_id`): quién escribió un mensaje se busca por ella, nunca con `JSON_VALUE(data, '$.message')`.
 - `2027_02_23_420200` (rendimiento, 0.42.0, docs/rendimiento.md §8.3): `orders.attribution_attempted_at` (`timestamp(3)`, nula, después de `wc_attribution`): la última vez que `OrderAttributor` calculó los canales del pedido; índice `orders_ws_attribution_pending` (`workspace_id`, `channel_last`, `attribution_attempted_at`) para el backfill nocturno de la atribución, que sin `--force` solo toma los pedidos sin canal que nunca se intentaron o de los últimos 7 días.
 - `2027_03_01_420210` (seguridad, 0.42.0): `appointments.manage_token` pasa a `text` cifrado y suma `manage_token_hash` (sha256, índice `[workspace_id, manage_token_hash]`); cifra los tokens de antes con `ManageToken::sealPlain()` (idempotente) y los enlaces que ya se enviaron siguen sirviendo.
+- `2027_03_08_430100` (bandeja, 0.43.0, modulos.md M11 «Tableros con columnas propias»): `contact_boards` y `contact_board_cards` (ver «Tableros (0.43.0)» abajo).
 
 ## 15. Tablas y columnas de la Fase 5
 
@@ -559,6 +560,34 @@ Migración `2027_02_22_410100_add_lead_won_order` (`modulos.md` M18 «Embudo par
 |---|---|---|
 | `leads` | `won_order_id` (char 26, null) | El pedido pagado que ganó el lead solo (`WinLeadFromOrder`). Con valor, el lead no suma en «Leads ganados» de «Dinero generado» ni manda la conversión offline: la venta ya cuenta como pedido. Índice (`workspace_id`, `won_order_id`) |
 | `lead_settings` | `win_on_order` (boolean, `true`) | «Pasa a «Compró» cuando paga un pedido» |
+
+### Tableros (0.43.0)
+
+Migración `2027_03_08_430100_create_contact_boards` (`modulos.md` M11 «Tableros con columnas propias»). Los dos modelos usan `BelongsToWorkspace`.
+
+`contact_boards` (prefijo `brd`; hasta 50 por espacio de trabajo):
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | `brd_…` |
+| `workspace_id` | char 26 | Índice (`workspace_id`, `created_at`) |
+| `name` | string 60 | El nombre que le pone quien lo arma |
+| `columns` | json | Las columnas en su orden: `[{key, label, color}]`; `key` de 6 a 16 letras o números que no cambia al renombrar (`BoardColumns::normalize`), `label` hasta 40 y `color` de `BoardColumns::COLORS` |
+| `shared` | boolean, `true` | Compartido con el equipo; si no, solo existe para `created_by` |
+| `created_by` | char 26, null | Quien lo creó (lo puede editar, además de quien administra la bandeja) |
+
+`contact_board_cards` (prefijo `bcd`; hasta 2.000 por tablero): una persona en un tablero.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | `bcd_…` |
+| `workspace_id`, `board_id`, `contact_id` | char 26 | Única (`board_id`, `contact_id`): una persona está una vez por tablero. Índices (`workspace_id`, `contact_id`) y (`board_id`, `column_key`, `position`) |
+| `column_key` | string 16 | La columna donde está |
+| `position` | integer | El orden dentro de la columna, de 1.024 en 1.024 (`PlaceCard::STEP`); sin hueco, la columna se renumera |
+| `added_by`, `moved_by` | char 26, null | Quién la agregó y quién la cambió de columna por última vez |
+| `moved_at` | timestamp, null | Desde cuándo está en esa columna (no cambia al reordenar dentro de ella) |
+
+Sin datos personales: el nombre y el teléfono salen del contacto al mostrarlo. `conversation_events` suma el tipo `board` (`{board, column}` o `{board, removed: true}`, con los nombres de cuando se movió) para lo que se movió desde el chat.
 
 ### Tipos de contacto propios (0.11.0)
 
