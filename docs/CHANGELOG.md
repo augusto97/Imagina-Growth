@@ -1,5 +1,14 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.42.1: plugin 0.1.14 con la URL limpia
+
+Se instala con el botón de actualizar. El paquete trae el plugin **0.1.14**: súbelo a tu actualizador de plugins para
+que les llegue a los sitios.
+
+- **El tracker no manda secretos de la URL:** con el plugin 0.1.14 la URL y el referrer salen sin claves de pedido,
+  tokens, códigos, contraseñas, firmas ni correos (y sin un `#…` con `=` o `@`); las UTM, los identificadores de clic
+  y `ref` se quedan. No hay cambios en PHP ni en la forma de los eventos; un sitio con un plugin anterior sigue igual.
+
 ## 2026-12-14 — Versión 0.42.0: rendimiento y seguridad
 
 Se instala con el botón de actualizar. La primera actualización a esta versión la hace el actualizador que ya tienes;
@@ -69,7 +78,7 @@ desde la siguiente, el nuevo.
   huella; los enlaces que ya se enviaron siguen sirviendo.
 - **El tracker no manda secretos de la URL:** la URL y el referrer salen sin claves de pedido, tokens, códigos,
   contraseñas, firmas ni correos (y sin un `#…` con `=` o `@`); las UTM, los identificadores de clic y `ref` se quedan.
-  Pesa 6.062 B con gzip y llega a los sitios con la próxima versión del plugin.
+  Pesa 6.062 B con gzip y llega a los sitios con el plugin 0.1.14 (hub 0.42.1).
 - **Registros sin datos personales escondidos:** el enmascarado reconoce las claves escritas de otra forma
   (`customerEmail`, `billing-phone`, `telefono`, `direccion`, `api_key`…) y los registros guardan el error con los
   correos y los números largos enmascarados, no el mensaje crudo.
