@@ -64,16 +64,25 @@ final class LeadController
         $base = $this->filtered($request, $pipeline);
         $totals = (clone $base)->selectRaw('stage, COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->groupBy('stage')->get()->keyBy('stage');
         $ws = $this->current->get();
-        $columns = [];
+        $byStage = [];
         foreach ($pipeline->stages as $stage) {
-            $leads = (clone $base)->where('stage', $stage['key'])->orderByDesc('last_activity_at')->orderByDesc('id')->limit(50)->get();
+            $byStage[] = (clone $base)->where('stage', $stage['key'])->orderByDesc('last_activity_at')->orderByDesc('id')->limit(50)->get()->all();
+        }
+        // Las tarjetas de todas las columnas en una sola pasada (contactos, dueños y último mensaje del chat): antes eran
+        // cuatro consultas por etapa. `rows` conserva el orden, así cada columna toma su tramo.
+        $rows = LeadPresenter::rows($ws, array_merge(...$byStage));
+        $columns = [];
+        $offset = 0;
+        foreach (array_values($pipeline->stages) as $i => $stage) {
             $t = $totals->get($stage['key']);
+            $n = count($byStage[$i]);
             $columns[] = [
                 'key' => $stage['key'], 'label' => $stage['label'], 'kind' => $stage['kind'],
                 'count' => (int) ($t->n ?? 0),
                 'value' => number_format((float) ($t->v ?? 0), 2, '.', ''),
-                'leads' => LeadPresenter::rows($ws, $leads),
+                'leads' => array_slice($rows, $offset, $n),
             ];
+            $offset += $n;
         }
 
         return response()->json(['pipeline' => self::pipelinePayload($pipeline), 'currency' => $ws->currency, 'columns' => $columns]);

@@ -7,6 +7,7 @@ namespace App\Domain\Agency\Queries;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Cache\RequestMemo;
 use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
@@ -77,6 +78,16 @@ final class MoneyGenerated
 
     /** Leads que llegaron por un chat (cuentan en las ventas desde conversaciones). */
     private const CHAT_ORIGINS = ['whatsapp', 'messenger', 'instagram'];
+
+    /** La lista de ventas de un periodo en la memoria de la petición (`RequestMemo`): hasta cuántas ventas y cuántos periodos. */
+    public const MEMO_BUCKET = 'money.sales';
+
+    public const MEMO_MAX_ROWS = 20000;
+
+    public const MEMO_MAX_KEYS = 6;
+
+    /** IDs por consulta al buscar los carritos y los mensajes de los pedidos del periodo. */
+    private const CHUNK = 1000;
 
     /** Ventana de atribución por clic cuando el espacio de trabajo no la cambió (MessageAttributor). */
     public const DEFAULT_CLICK_DAYS = 5;
@@ -412,15 +423,39 @@ final class MoneyGenerated
      */
     private function sales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): \Generator
     {
-        $ws = $workspace->id;
-        // Pedido de un carrito que armó la IA → el agente del último turno con ese carrito ('' = el principal).
-        $lastTurn = DB::table('ai_agent_turns')->where('workspace_id', $ws)->whereNotNull('cart_id')->groupBy('cart_id')->selectRaw('cart_id, MAX(id) AS turn_id');
-        $agentOrders = DB::table('carts as c')->joinSub($lastTurn, 'lt', 'lt.cart_id', '=', 'c.id')->join('ai_agent_turns as t', 't.id', '=', 'lt.turn_id')
-            ->where('c.workspace_id', $ws)->selectRaw('COALESCE(c.recovered_order_id, c.order_id) AS oid, t.ai_agent_id')->get()
-            ->filter(fn ($r) => $r->oid !== null)->mapWithKeys(fn ($r) => [(string) $r->oid => (string) ($r->ai_agent_id ?? '')])->all();
-        $recovered = DB::table('carts')->where('workspace_id', $ws)->whereNotNull('recovered_order_id')
-            ->pluck('recovered_order_id')->map(fn ($v) => (string) $v)->flip()->all();
+        // En una petición de lectura (RequestMemo) la lista del mismo periodo se arma una vez: el Inicio y Resultados la
+        // piden varias veces. Solo se guarda una lista de hasta MEMO_MAX_ROWS ventas; fuera de una petición de lectura
+        // (jobs, comandos) se calcula siempre y sale por partes, como antes.
+        $memo = RequestMemo::current();
+        $key = $workspace->id.'|'.$from->utc()->format('Y-m-d H:i:s').'|'.$to->utc()->format('Y-m-d H:i:s');
+        if ($memo->has(self::MEMO_BUCKET, $key)) {
+            /** @var list<array{kind: string, id: string, number: string|null, contact_id: string|null, at: string|null, amount: string, module: string|null, source: string|null, channel: string, conversation: string|null, agent: string|null, message: string|null}> $saved */
+            $saved = $memo->get(self::MEMO_BUCKET, $key);
+            yield from $saved;
 
+            return;
+        }
+        $collect = $memo->enabled() ? [] : null;
+        foreach ($this->computeSales($workspace, $from, $to) as $sale) {
+            if ($collect !== null) {
+                $collect[] = $sale;
+                if (count($collect) > self::MEMO_MAX_ROWS) {
+                    $collect = null;
+                }
+            }
+            yield $sale;
+        }
+        if ($collect !== null) {
+            $memo->put(self::MEMO_BUCKET, $key, $collect, self::MEMO_MAX_KEYS);
+        }
+    }
+
+    /**
+     * @return \Generator<int, array{kind: string, id: string, number: string|null, contact_id: string|null, at: string|null, amount: string, module: string|null, source: string|null, channel: string, conversation: string|null, agent: string|null, message: string|null}>
+     */
+    private function computeSales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): \Generator
+    {
+        $ws = $workspace->id;
         $rows = DB::table('orders as o')
             ->leftJoin('messages as m', 'm.id', '=', 'o.attributed_message_id')
             ->where('o.workspace_id', $ws)->where('o.is_paid', true)
@@ -428,6 +463,8 @@ final class MoneyGenerated
             ->where('o.paid_at', '>=', $from->utc())->where('o.paid_at', '<', $to->utc())
             ->get(['o.id', 'o.number', 'o.contact_id', 'o.paid_at', 'o.total_ws', 'o.attributed_affiliate_id', 'o.attributed_referral_id', 'o.attributed_flow_id', 'o.attributed_campaign_id',
                 'o.attributed_widget_id', 'o.attributed_message_id', 'o.attributed_reco_kind', 'o.attributed_banner_id', 'm.source_type as msg_source', 'm.channel as msg_channel']);
+        // Solo los carritos de los pedidos del periodo (antes se leían todos los del espacio de trabajo en cada llamada).
+        [$agentOrders, $recovered] = self::cartsOf($ws, array_values($rows->map(fn ($r) => (string) $r->id)->all()));
         // Los mensajes de la bandeja que escribió la IA (0.26.1): un pedido por su enlace lo cerró la IA, no el equipo.
         $aiMessages = self::aiMessages($ws, array_values($rows->filter(fn ($r) => $r->attributed_message_id !== null && $r->msg_source === 'inbox')
             ->map(fn ($r) => (string) $r->attributed_message_id)->unique()->all()));
@@ -486,6 +523,54 @@ final class MoneyGenerated
     }
 
     /**
+     * Los carritos de estos pedidos: el pedido de un carrito que armó la IA → el agente del último turno con ese carrito
+     * ('' = el principal), y los pedidos que recuperó un carrito. El pedido de un carrito es `COALESCE(recovered_order_id,
+     * order_id)`, como siempre; ahora se busca solo para los pedidos dados (índices `carts (workspace_id, order_id)`,
+     * `(workspace_id, recovered_order_id)` y `ai_agent_turns (workspace_id, cart_id)`).
+     *
+     * @param  list<string>  $orderIds
+     * @return array{0: array<string, string>, 1: array<string, int>}
+     */
+    private static function cartsOf(string $workspaceId, array $orderIds): array
+    {
+        $wanted = array_flip($orderIds);
+        $cartOrder = [];
+        $recovered = [];
+        foreach (array_chunk($orderIds, self::CHUNK) as $chunk) {
+            foreach (['recovered_order_id', 'order_id'] as $column) {
+                foreach (DB::table('carts')->where('workspace_id', $workspaceId)->whereIn($column, $chunk)->get(['id', 'order_id', 'recovered_order_id']) as $cart) {
+                    $oid = (string) ($cart->recovered_order_id ?? $cart->order_id);
+                    if ($cart->recovered_order_id !== null) {
+                        $recovered[(string) $cart->recovered_order_id] = 1;
+                    }
+                    if (isset($wanted[$oid])) {
+                        $cartOrder[(string) $cart->id] = $oid;
+                    }
+                }
+            }
+        }
+        // El último turno de cada carrito en dos pasos por índice (`(workspace_id, cart_id)` y la clave primaria): unir la
+        // subconsulta agrupada con la tabla hacía que MariaDB recorriera todos los turnos del espacio de trabajo.
+        $turns = [];
+        foreach (array_chunk(array_keys($cartOrder), self::CHUNK) as $chunk) {
+            $turnIds = DB::table('ai_agent_turns')->where('workspace_id', $workspaceId)->whereIn('cart_id', $chunk)
+                ->groupBy('cart_id')->selectRaw('MAX(id) AS turn_id')->pluck('turn_id')->all();
+            foreach (DB::table('ai_agent_turns')->where('workspace_id', $workspaceId)->whereIn('id', $turnIds)->get(['id', 'cart_id', 'ai_agent_id']) as $turn) {
+                $turns[(string) $turn->id] = $turn;
+            }
+        }
+        // En el orden de los turnos, como antes: si dos carritos van al mismo pedido, gana el turno más reciente.
+        ksort($turns, SORT_STRING);
+        $agentOrders = [];
+        foreach ($turns as $turn) {
+            $agentOrders[$cartOrder[(string) $turn->cart_id]] = (string) ($turn->ai_agent_id ?? '');
+        }
+        $recovered = array_intersect_key($recovered, $wanted);
+
+        return [$agentOrders, $recovered];
+    }
+
+    /**
      * De estos mensajes, los que escribió la IA (el evento `message` con actor `ai` del chat, o el `reply_message_id` de
      * un turno), con el agente que lo envió ('' = el principal o no se sabe).
      *
@@ -504,8 +589,8 @@ final class MoneyGenerated
                 $public[PrefixedId::encode(Message::ID_PREFIX, $id)] = $id;
             }
             foreach (DB::table('conversation_events')->where('workspace_id', $workspaceId)->where('kind', 'message')->where('actor', 'ai')
-                ->whereIn('data->message', array_keys($public))->pluck('data') as $data) {
-                $id = $public[(string) (json_decode((string) $data, true)['message'] ?? '')] ?? null;
+                ->whereIn('message_id', array_keys($public))->pluck('message_id') as $messageId) {
+                $id = $public[(string) $messageId] ?? null;
                 if ($id !== null) {
                     $out[$id] = '';
                 }

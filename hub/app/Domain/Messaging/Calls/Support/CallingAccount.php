@@ -129,16 +129,28 @@ final class CallingAccount
      */
     public static function forWorkspace(string $workspaceId): ?array
     {
-        if (! self::platformOn()) {
-            return null;
+        return self::forWorkspaces([$workspaceId])[$workspaceId];
+    }
+
+    /**
+     * `forWorkspace` de varios espacios de trabajo en una consulta (`/api/me` con todos los de una agencia).
+     *
+     * @param  list<string>  $workspaceIds
+     * @return array<string, array{enabled: bool}|null> por ID interno, todos los pedidos
+     */
+    public static function forWorkspaces(array $workspaceIds): array
+    {
+        $out = array_fill_keys($workspaceIds, null);
+        if ($workspaceIds === [] || ! self::platformOn()) {
+            return $out;
         }
-        $accounts = ChannelAccount::query()->withoutGlobalScopes()->where('workspace_id', $workspaceId)->where('provider', 'meta_cloud')
-            ->where('status', '!=', 'disconnected')->get();
-        if ($accounts->isEmpty()) {
-            return null;
+        $accounts = ChannelAccount::query()->withoutGlobalScopes()->whereIn('workspace_id', $workspaceIds)->where('provider', 'meta_cloud')
+            ->where('status', '!=', 'disconnected')->get()->groupBy(fn (ChannelAccount $a) => (string) $a->workspace_id);
+        foreach ($accounts as $workspaceId => $list) {
+            $out[(string) $workspaceId] = ['enabled' => $list->contains(fn (ChannelAccount $a) => $a->isActive() && self::of($a)['enabled'])];
         }
 
-        return ['enabled' => $accounts->contains(fn (ChannelAccount $a) => $a->isActive() && self::of($a)['enabled'])];
+        return $out;
     }
 
     /**

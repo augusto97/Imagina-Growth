@@ -125,6 +125,38 @@ it('Imagina Whats: baja la nota de voz de la URL que caduca; un tipo peligroso o
     });
 });
 
+it('una nota de voz o un video se sirven por partes (Range) sin perder los permisos ni los encabezados', function () {
+    $account = mediaIwAccount($this);
+    mediaIwInbound($this, $account, ['id' => 9102, 'type' => 'audio', 'body' => null, 'attachments' => [['url' => 'https://media.whats.test/v/2.ogg', 'mime' => 'audio/ogg']]])->assertOk();
+    $row = app(CurrentWorkspace::class)->run($this->ws, fn () => MessageAttachment::query()->sole());
+    $url = "{$this->api}/attachments/{$row->publicId()}";
+    $body = function ($response): string {
+        ob_start();
+        $response->baseResponse->sendContent();
+
+        return (string) ob_get_clean();
+    };
+
+    // El navegador pide un tramo (adelantar la nota): 206 con ese tramo y el largo total.
+    $part = $this->actingAs($this->owner)->get($url, ['Range' => 'bytes=0-3'])->assertStatus(206);
+    expect($body($part))->toBe('OGG-')
+        ->and($part->headers->get('Content-Range'))->toBe('bytes 0-3/9')
+        ->and($part->headers->get('Accept-Ranges'))->toBe('bytes')
+        ->and($part->headers->get('Content-Type'))->toBe('audio/ogg')
+        ->and($part->headers->get('X-Content-Type-Options'))->toBe('nosniff')
+        ->and($part->headers->get('Cache-Control'))->toContain('private')->not->toContain('public')
+        ->and($part->headers->get('Content-Security-Policy'))->toContain("default-src 'none'")
+        ->and($part->headers->get('Content-Disposition'))->toStartWith('inline');
+
+    // Sin Range, el archivo entero; con `download`, como descarga.
+    $whole = $this->actingAs($this->owner)->get($url)->assertOk();
+    expect($body($whole))->toBe('OGG-DE-IW');
+    expect($this->actingAs($this->owner)->get($url.'?download=1')->assertOk()->headers->get('Content-Disposition'))->toStartWith('attachment');
+
+    // Los permisos no cambian: un agente sin ese chat no lo ve, ni siquiera por partes.
+    $this->actingAs($this->agent)->get($url, ['Range' => 'bytes=0-3'])->assertNotFound();
+});
+
 it('el equipo manda un PDF: se sube, sale por una URL firmada que vence y queda en el chat', function () {
     URL::forceScheme('https');
     mediaMetaInbound($this, ['id' => 'wamid.T1', 'type' => 'text', 'text' => ['body' => '¿Tienen catálogo?']])->assertOk();

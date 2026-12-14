@@ -72,7 +72,7 @@ final class AgentFollowUp
         if ($last === null || $last->direction !== 'out') {
             return null;
         }
-        $author = ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->where('data->message', $last->publicId())->value('actor');
+        $author = ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->where('message_id', $last->publicId())->value('actor');
         if ($author !== 'ai') {
             return null;
         }

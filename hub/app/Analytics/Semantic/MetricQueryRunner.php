@@ -7,6 +7,7 @@ namespace App\Analytics\Semantic;
 use App\Analytics\Ch;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Cache\RequestMemo;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -59,7 +60,7 @@ final class MetricQueryRunner
         }
         // La versión es el último evento redondeado al minuto: con tráfico, `last_event_at` cambia cada segundo y
         // la caché nunca acertaba (docs/auditoria-2026-11.md R9). Un tablero puede ir hasta un minuto atrás.
-        $last = Site::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->max('last_event_at');
+        $last = self::lastEventAt($workspace);
         $version = $last === null ? '0' : (string) intdiv((int) strtotime((string) $last), 60);
 
         return Cache::remember('ws:'.$workspace->id.':analytics:'.$key.':'.$version, self::CACHE_SECONDS, fn () => $compute());
@@ -81,10 +82,20 @@ final class MetricQueryRunner
         if (! config('igr.analytics.cache', true)) {
             return $compute();
         }
-        $last = Site::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->max('last_event_at');
+        $last = self::lastEventAt($workspace);
         $version = $last === null ? '0' : (string) intdiv((int) strtotime((string) $last), 3600);
 
         return Cache::remember('ws:'.$workspace->id.':analytics:hourly:'.$key.':'.$version, self::HOURLY_CACHE_SECONDS, fn () => $compute());
+    }
+
+    /**
+     * El último evento de los sitios del espacio de trabajo (la versión de la caché). Un Inicio o un tablero arma decenas
+     * de cifras con `remember`: se lee una vez por petición de lectura (`RequestMemo`), no una por cifra.
+     */
+    private static function lastEventAt(Workspace $workspace): mixed
+    {
+        return RequestMemo::current()->remember('analytics.last_event', (string) $workspace->id,
+            fn () => Site::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->max('last_event_at'), 4);
     }
 
     /** @return list<array<string, mixed>> */

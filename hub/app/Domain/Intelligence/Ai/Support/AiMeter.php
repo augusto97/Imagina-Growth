@@ -8,6 +8,7 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Billing\Usage\UsageActivity;
 use App\Domain\Intelligence\Ai\Data\AiUsage;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Cache\RequestMemo;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -36,6 +37,8 @@ final class AiMeter
 
     public function record(string $workspaceId, string $feature, string $model, AiUsage $usage): void
     {
+        // El cupo cambió: si esta petición de lectura ya preguntó si la IA estaba disponible, se vuelve a leer.
+        RequestMemo::current()->forget(AiAvailability::MEMO_BUCKET, $workspaceId);
         $date = now()->toDateString();
         DB::table('ai_usage')->upsert([[
             'workspace_id' => $workspaceId, 'date' => $date, 'feature' => mb_substr($feature, 0, 32), 'model' => mb_substr($model, 0, 48),

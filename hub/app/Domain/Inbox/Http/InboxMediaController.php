@@ -16,7 +16,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Archivos de la bandeja (0.9.0) dentro de /api/w/{workspace}, con los mismos permisos que el chat (`useInbox`; el rol
@@ -26,6 +27,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *   hora a la espera; se envía con `type = media` y su `upload_id`). `voice=1`: una nota de voz grabada en la bandeja
  *   (0.37.0, `InboxMedia::upload`).
  * - `GET inbox/attachments/{id}`: el archivo de un mensaje (lo que mandó el cliente o el equipo), para verlo en el chat.
+ *   Un audio o un video del disco local (los archivos de la bandeja no van cifrados) sale como `BinaryFileResponse`, que
+ *   responde a `Range` (206): el navegador adelanta la nota de voz o el video sin bajarlo entero; lo demás, como antes.
  */
 final class InboxMediaController
 {
@@ -44,7 +47,7 @@ final class InboxMediaController
         return response()->json($upload, 201);
     }
 
-    public function show(Request $request, string $attachment): StreamedResponse
+    public function show(Request $request, string $attachment): Response
     {
         Gate::authorize('ws.useInbox');
         $id = PrefixedId::decode(MessageAttachment::ID_PREFIX, $attachment);
@@ -56,13 +59,29 @@ final class InboxMediaController
         abort_if(! $visible || ! is_string($path) || ! Storage::disk(InboxMedia::DISK)->exists($path), 404);
         $name = 'archivo-'.strtolower(substr((string) $row->id, -8)).InboxMedia::extension($row->mime);
         $inline = $request->boolean('download') ? 'attachment' : 'inline';
-
-        return Storage::disk(InboxMedia::DISK)->response($path, $name, [
-            'Content-Type' => InboxMedia::bare($row->mime) ?: 'application/octet-stream',
+        $type = InboxMedia::bare($row->mime) ?: 'application/octet-stream';
+        $headers = [
+            'Content-Type' => $type,
             'Cache-Control' => 'private, max-age=86400',
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'",
-        ], $inline);
+        ];
+        if (self::rangeable($type)) {
+            // Sin `public` (el cuarto argumento): la respuesta sigue siendo `private`, como la de antes.
+            $file = new BinaryFileResponse(Storage::disk(InboxMedia::DISK)->path($path), 200, $headers, false);
+            $file->setContentDisposition($inline, $name);
+
+            return $file;
+        }
+
+        return Storage::disk(InboxMedia::DISK)->response($path, $name, $headers, $inline);
+    }
+
+    /** Audio o video en el disco local: se sirve con `Range` (los de un disco remoto siguen por `Storage::response`). */
+    private static function rangeable(string $type): bool
+    {
+        return (str_starts_with($type, 'audio/') || str_starts_with($type, 'video/'))
+            && config('filesystems.disks.'.InboxMedia::DISK.'.driver') === 'local';
     }
 
     /**

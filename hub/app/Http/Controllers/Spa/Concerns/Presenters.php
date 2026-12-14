@@ -25,9 +25,10 @@ final class Presenters
      * @param  array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>}, upgrade_plans: array<string, string>, business_type: string|null, in_use: list<string>}|null  $features  ya calculados en lote (WorkspaceFeatures::forMany)
      * @param  array{status: string, grace_ends_at: string|null, trial_ends_at: string|null}|null  $billing  ya leído en lote (billingFor)
      * @param  list<string>|null  $pins  lo que la persona fijó en el menú, ya leído en lote (NavTools::pins)
+     * @param  array{enabled: bool}|false|null  $calls  las llamadas de WhatsApp ya leídas en lote (CallingAccount::forWorkspaces); false = leerlas aquí
      * @return array<string, mixed>
      */
-    public static function workspace(Workspace $ws, ?WorkspaceRole $role = null, ?array $features = null, ?array $billing = null, ?array $pins = null): array
+    public static function workspace(Workspace $ws, ?WorkspaceRole $role = null, ?array $features = null, ?array $billing = null, ?array $pins = null, array|false|null $calls = false): array
     {
         $features ??= app(WorkspaceFeatures::class)->for($ws);
         $user = self::user();
@@ -75,7 +76,7 @@ final class Presenters
             'in_use' => $features['in_use'],
             'nav_pins' => $pins,
             // 0.35.0: llamadas de WhatsApp (null si no se ofrecen; `enabled` si algún número ya las tiene activadas).
-            'calls' => CallingAccount::forWorkspace($ws->id),
+            'calls' => $calls === false ? CallingAccount::forWorkspace($ws->id) : $calls,
         ];
     }
 

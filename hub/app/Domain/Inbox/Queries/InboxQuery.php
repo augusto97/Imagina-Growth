@@ -47,6 +47,7 @@ use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Cache\RequestMemo;
 use App\Support\Ids\PrefixedId;
 use App\Support\Phone\Phone;
 use App\Support\Pii\BlindIndex;
@@ -77,6 +78,9 @@ final class InboxQuery
     /** Notas y eventos de un tramo del chat, como mucho. */
     private const WINDOW_CAP = 200;
 
+    /** «Último producto que vio» del panel: solo lo de estos días (no recorre toda la historia de eventos en ClickHouse). */
+    public const LAST_VIEWED_DAYS = 90;
+
     /** Chats que se miran para armar la lista de etiquetas del filtro (los más recientes). */
     private const LABEL_SAMPLE = 1000;
 
@@ -84,8 +88,11 @@ final class InboxQuery
     private array $teamCache = [];
 
     /**
+     * La primera página trae además `counts`, `next_waiting`, `accounts`, `ai_agents` y `teams`; las siguientes (`before`
+     * válido), solo `data` y `next_before`.
+     *
      * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null}  $f
-     * @return array{data: list<array<string, mixed>>, next_before: string|null, counts: array<string, int>, next_waiting: string|null, accounts: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents: list<array{key: string, name: string, avatar: string|null}>, teams: list<array{id: string, name: string, mine: bool}>}
+     * @return array{data: list<array<string, mixed>>, next_before: string|null, counts?: array<string, int>, next_waiting?: string|null, accounts?: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents?: list<array{key: string, name: string, avatar: string|null}>, teams?: list<array{id: string, name: string, mine: bool}>}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
     {
@@ -185,6 +192,12 @@ final class InboxQuery
             return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp) + ['preview' => $message !== null ? self::preview($message, isset($byAi[$message->id])) : null,
                 'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null, 'ai_review' => $reviews[$c->id] ?? null];
         })->values()->all();
+        // Las páginas siguientes (`before`) solo traen los chats: la SPA toma los conteos, los números, los agentes y los
+        // equipos de la primera (`mergeListPages`), así no se recalculan con cada «Ver más».
+        if ($before !== '') {
+            /** @var list<array<string, mixed>> $data */
+            return ['data' => $data, 'next_before' => $next];
+        }
 
         $counts = [
             'mine' => $base()->where('status', 'open')->where('assignee_id', $userId)->count(),
@@ -352,8 +365,9 @@ final class InboxQuery
         // Quién escribió cada saliente: solo los eventos de los mensajes de esta página.
         $authors = [];
         $ids = $messages->map(fn (Message $m): string => $m->publicId())->all();
-        foreach (ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->whereIn('data->message', $ids)->get() as $e) {
-            $authors[(string) ($e->data['message'] ?? '')] = $e->actor;
+        // `message_id` es la columna virtual con `data.message` (índice `(workspace_id, message_id)`).
+        foreach (ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->whereIn('message_id', $ids)->get(['actor', 'message_id']) as $e) {
+            $authors[(string) $e->getAttribute('message_id')] = $e->actor;
         }
         $names = $this->userNames(array_values(array_filter(array_unique(array_values($authors)), fn ($a) => ! in_array($a, ['ai', 'system', BusinessAppMessages::ACTOR], true))));
         $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->get()->groupBy('message_id');
@@ -762,7 +776,7 @@ final class InboxQuery
 
     private function workspaceOf(Conversation $c): Workspace
     {
-        return Workspace::query()->findOrFail($c->workspace_id);
+        return RequestMemo::current()->remember('inbox.workspace', (string) $c->workspace_id, fn (): Workspace => Workspace::query()->findOrFail($c->workspace_id), 4);
     }
 
     /**
@@ -937,9 +951,9 @@ final class InboxQuery
         }
         $found = [];
         $events = ConversationEvent::query()->whereIn('conversation_id', array_keys($out))->where('kind', 'message')->where('actor', 'ai')
-            ->whereIn('data->message', array_keys($ids))->get(['data']);
+            ->whereIn('message_id', array_keys($ids))->get(['message_id']);
         foreach ($events as $e) {
-            $id = $ids[(string) ($e->data['message'] ?? '')] ?? null;
+            $id = $ids[(string) $e->getAttribute('message_id')] ?? null;
             if ($id !== null) {
                 $found[$id] = true;
             }
@@ -1099,9 +1113,10 @@ final class InboxQuery
         $row = self::safe(fn () => Ch::forWorkspace($workspace)->select(
             "SELECT product_id, JSONExtractString(toJSONString(properties), 'name') AS name, formatDateTime(occurred_at, '%Y-%m-%dT%H:%i:%SZ', 'UTC') AS at
              FROM events WHERE workspace_id = {workspace_id:UInt32} AND event = 'product.viewed'
+               AND occurred_at >= now() - toIntervalDay({days:UInt16})
                AND (has({ids:Array(String)}, contact_id) OR has({anon:Array(String)}, anonymous_id))
              ORDER BY occurred_at DESC LIMIT 1",
-            ['ids' => ExportContactData::chArray($ids), 'anon' => ExportContactData::chArray($anon)],
+            ['ids' => ExportContactData::chArray($ids), 'anon' => ExportContactData::chArray($anon), 'days' => self::LAST_VIEWED_DAYS],
         )[0] ?? null);
 
         return is_array($row) ? ['product_id' => (string) $row['product_id'], 'name' => (string) $row['name'], 'at' => (string) $row['at']] : null;

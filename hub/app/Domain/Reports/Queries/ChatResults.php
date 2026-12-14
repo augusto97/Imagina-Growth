@@ -38,7 +38,7 @@ final class ChatResults
     public function figures(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $sales = $this->money->fromConversations($workspace, $from, $to);
-        $ai = $this->current->run($workspace, fn (): array => $this->performance->conversations($from, $to));
+        $ai = $this->current->run($workspace, fn (): array => $this->performance->counts($from, $to));
         $minutes = HomeConversations::timeSaved($workspace->id, (int) $ai['replies'])['minutes'];
 
         return [
@@ -48,8 +48,8 @@ final class ChatResults
             'negocios_cerrados_por_chat' => self::round($sales['leads']['revenue']),
             'ventas' => (int) $sales['orders'],
             'chats' => self::chats($workspace, $from, $to),
-            'atendidos_por_la_ia' => count($ai['attended']),
-            'resueltos_por_la_ia' => count($ai['alone']),
+            'atendidos_por_la_ia' => $ai['attended'],
+            'resueltos_por_la_ia' => $ai['alone'],
             'respuestas_de_la_ia' => (int) $ai['replies'],
             'minutos_ahorrados' => $minutes,
             'horas_ahorradas' => round($minutes / 60, 1),

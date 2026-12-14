@@ -8,6 +8,7 @@ use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Ingest\Console\IngestWorkCommand;
 use App\Ingest\Schema\SchemaRegistry;
+use App\Support\Cache\RequestMemo;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Translation\RegionalFileLoader;
 use Illuminate\Auth\Events\Login;
@@ -29,6 +30,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(CurrentWorkspace::class);
+        $this->app->scoped(RequestMemo::class);
         $this->app->singleton(Ch::class, fn () => Ch::fromConfig());
         $this->app->singleton(SchemaRegistry::class, fn () => new SchemaRegistry((string) config('igr.ingest.schemas_path')));
 
