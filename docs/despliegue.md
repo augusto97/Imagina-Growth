@@ -448,9 +448,13 @@ conservan en el bloque principal. Lo que trae la plantilla:
   Hacia la app, `X-Forwarded-For` lleva solo la IP ya resuelta (`header_up X-Forwarded-For {client_ip}`) y el hub
   confía únicamente en Caddy (`IGR_TRUSTED_PROXIES`, por defecto `127.0.0.1` y `::1`).
 - **Registros sin datos sensibles (S7):** IP con máscara, la consulta borrada entera (códigos de OAuth, carritos,
-  correos del restablecimiento), los tokens de las rutas públicas (`/u/`, `/preferencias/`, `/r/`, `/r/nps/`,
-  `/invitacion/`, `/restablecer/`, `/c/`) como `***`, y sin `Cookie`, `Authorization`, firmas, `Referer`,
-  `CF-Connecting-IP`, `X-Forwarded-For`, `Set-Cookie` ni `Location`.
+  correos del restablecimiento) y, como `***`, todo lo que sigue a las rutas con token: `/u/`, `/preferencias/`, `/r/`,
+  `/r/nps/`, `/invitacion/`, `/invitations/`, `/restablecer/`, `/c/`, `/cita/`, `/confirmar/`, `/m/`, `/creadores/`,
+  `/webhooks/flows/` y `/webhooks/google/lead-forms/`, también dentro de `/p/{clave}/…` (el enlace de la cita, el de la
+  cotización, `calendario.ics`); sin `Cookie`, `Authorization`, firmas, `Referer`, `CF-Connecting-IP`,
+  `X-Forwarded-For`, `Set-Cookie` ni `Location`. La plantilla anterior queda en `infra/caddy/history/0.1.9.Caddyfile`
+  para que `growth-system` reconozca y reemplace los Caddyfile que nadie editó; la regla la prueba
+  `hub/tests/Unit/Config/CaddyLogRedactionTest.php`.
 
 **Memoria y perfil de procesos.** `growth-system` mide la RAM y elige el perfil. La RAM es, en este orden: la fijada a
 mano (`GROWTH_MEMORY_MB` en `/etc/growth/updater.conf`; el instalador la guarda si se la pasaron), o la de

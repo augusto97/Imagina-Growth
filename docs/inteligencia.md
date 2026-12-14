@@ -500,6 +500,10 @@ Hasta la 0.15.0 el agente solo leía texto y esos mensajes quedaban sin respuest
   comprobante! Nuestro equipo lo verifica y te avisamos apenas quede listo.»). `RecordPaymentReceipt` deja una nota con lo visible, el evento `payment_receipt` en
   la historia y el aviso «Llegó un comprobante de pago» (`inbox.payment_receipt`, docs/avisos.md) una vez por mensaje,
   también con «avisar al concretar» apagado: verificar un pago es del equipo.
+- **Revisión de pagos en toda respuesta (0.42.0):** toda respuesta del agente, haya o no comprobante, pasa por la
+  revisión de pagos: una frase que da un pago por confirmado (sin ser condicional) se cambia; sin comprobante dice
+  «Nuestro equipo verifica los pagos y te avisamos apenas quede confirmado.». Las cifras de dinero de la respuesta solo
+  valen si salen de las herramientas, las políticas o lo que el negocio ya dijo.
 - **Instrucción para la IA en un chat** (`ChatInstructions`): una nota interna marcada «Para la IA»
   (`conversation_notes.for_ai`, hasta 500 caracteres) es una instrucción que el agente sigue solo en ese chat. Va en el
   contexto del turno (`AgentContext`), **nunca** en el system en caché; manda sobre las instrucciones generales y nunca

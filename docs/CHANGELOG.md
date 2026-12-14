@@ -44,6 +44,43 @@ desde la siguiente, el nuevo.
 - **Google Calendar con el cliente propio de la agenda:** el `state` es de un solo uso y solo lo acepta la sesión de
   quien empezó; la vuelta pide poder manejar la agenda y queda en la auditoría.
 
+- **Exportaciones sin fórmulas:** el CSV que se descarga desde Resultados pone un apóstrofo delante de las celdas que
+  empiezan con `=`, `+`, `-`, `@`, tabulación o salto de línea, así Excel no las ejecuta (las exportaciones del hub ya
+  lo hacían con `App\Support\Csv`).
+- **`widgets.json` aguanta el abuso:** hasta 240 consultas por minuto por IP (si no, `429` con la lista vacía); un tipo
+  de página desconocido cuenta como `other` y la caché guarda una entrada por las reglas de página que cumple la ruta,
+  no una por cada ruta inventada.
+- **Un Excel no tumba el servidor:** al importar un .xlsx se cuenta lo que queda en memoria (hasta 64 MB y 2 millones
+  de celdas); un archivo más grande se rechaza con un motivo claro en lugar de agotar la memoria.
+- **La IA no da pagos por buenos:** toda respuesta del agente pasa por la revisión de pagos, no solo la que sigue a un
+  comprobante; si dice que un pago quedó confirmado, se cambia por «Nuestro equipo verifica los pagos y te avisamos
+  apenas quede confirmado.». Una cifra de dinero en la respuesta solo vale si sale de las herramientas, las políticas o
+  lo que el agente ya dijo, nunca de lo que escribió el cliente.
+- **Webhook de Imagina Whats sin repeticiones falsas:** una entrega repetida se reconoce por el `id` del cuerpo firmado
+  (o la huella del cuerpo), no por la cabecera `X-Webhook-Delivery-Id`, que no va firmada.
+- **Vista previa aislada:** el diseño de las páginas de captura se ve en un `iframe` con `sandbox`.
+- **Comandos al sitio solo por https:** el hub solo llama al sitio por https (una dirección `http://` de un sitio
+  público se sube a https) y la conexión rechaza una dirección de la API que no sea https o que no esté en el mismo
+  dominio del sitio; la rotación del secreto va por ese mismo camino.
+- **Registros de Caddy sin tokens:** además de las rutas de antes, se borran los tokens de las citas, las
+  confirmaciones, los enlaces de creadores, las invitaciones y los webhooks de flujos y de formularios de Google, también
+  dentro de `/p/{clave}/…` (por ejemplo, el enlace de la cita y el de la cotización).
+- **El enlace de la cita ya no queda en claro:** el token para reprogramar o cancelar se guarda cifrado y se busca por su
+  huella; los enlaces que ya se enviaron siguen sirviendo.
+- **El tracker no manda secretos de la URL:** la URL y el referrer salen sin claves de pedido, tokens, códigos,
+  contraseñas, firmas ni correos (y sin un `#…` con `=` o `@`); las UTM, los identificadores de clic y `ref` se quedan.
+  Pesa 6.062 B con gzip y llega a los sitios con la próxima versión del plugin.
+- **Registros sin datos personales escondidos:** el enmascarado reconoce las claves escritas de otra forma
+  (`customerEmail`, `billing-phone`, `telefono`, `direccion`, `api_key`…) y los registros guardan el error con los
+  correos y los números largos enmascarados, no el mensaje crudo.
+- **Contraseñas de al menos 10 caracteres** (antes 8) al registrarse, restablecerla, cambiarla y con `igr:admin:create`;
+  las de ahora siguen sirviendo hasta que se cambien.
+- **CSP más estricta:** las respuestas sin política propia llevan `object-src 'none'; base-uri 'self';
+  frame-ancestors 'self'`.
+- **Queda para después:** la vista previa del cotizador sin `sandbox` (necesita sus scripts), una CSP con `script-src`,
+  revisar contraseñas filtradas (pide la red en cada validación) y que los errores no atrapados del registro de Laravel
+  también salgan enmascarados.
+
 ### Seguridad del servidor
 
 - **La carpeta compartida es de root** (docs/despliegue.md §2). `/opt/growth/shared` pasa a `root:growth 0755`: la app

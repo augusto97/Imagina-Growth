@@ -78,6 +78,9 @@ Para orientar bien las estrategias, cada espacio de trabajo debe responder estas
 }
 ```
 
+`page.url` y `page.referrer` (y el `referrer` de `first_touch`/`last_touch`) llegan sin claves de pedido, tokens,
+códigos, contraseñas, firmas ni correos (`tracker/CLAUDE.md` §4); la forma no cambia y `schema_version` sigue igual.
+
 ### Reglas
 
 - `event_id`: UUID v7 generado en origen. Para eventos ligados a un objeto se usa un ID determinista, para que los reintentos no dupliquen: `uuidv5(site_id + ':order:' + order_id + ':paid')`.

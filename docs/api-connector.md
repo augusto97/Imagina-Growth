@@ -166,6 +166,8 @@ En el hub, **Sitios → Conectar manualmente** genera un código ligado al espac
 }
 ```
 
+El `rest_url` debe ser https y estar en el mismo dominio del sitio (sin `www.`); si no, `422` con `rest_url_invalid`.
+
 Respuesta `200`:
 
 ```jsonc
@@ -352,7 +354,8 @@ La **única llamada síncrona** del plugin al hub, y la inicia la persona: el bo
 sin enlaces permanentes), firmado con §2 (sin `X-IGR-Site`): en v2 si el plugin informó la 0.1.4 o más nueva, con la
 ruta y la consulta de esa URL y el mismo nonce del cuerpo; en v1 si no. El plugin verifica la v2 contra el
 `REQUEST_URI` con el que llegó la petición y contra su `rest_url()` (el que informó al conectar; sirve si un proxy
-reescribe la ruta).
+reescribe la ruta). El hub solo manda comandos por https: una dirección `http://` de un sitio público se sube a https
+antes de firmar (en local y pruebas se permite http). La rotación del secreto va por ese mismo camino.
 
 ```json
 { "command": "site.diagnostics", "args": {}, "request_id": "01JD...", "nonce": "b7e2...", "issued_at": "2026-11-18T10:00:00Z" }

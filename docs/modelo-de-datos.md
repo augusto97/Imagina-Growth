@@ -373,6 +373,7 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 - `2027_02_15_400100` (IA, 0.40.0, modulos.md M21, inteligencia.md §6.1): `ai_usage_users`: `workspace_id`, `date` (UTC, como `ai_usage`), `user_id` (la persona con la sesión abierta), `feature` (32), `requests`, `tokens_in`, `tokens_out`, `cache_read`, `cache_write` y `cost_usd` (12,6); clave (`workspace_id`, `date`, `user_id`, `feature`). Solo la parte que pidió una persona: lo automático es `ai_usage` menos esta tabla.
 - `2027_02_23_420100` (rendimiento, 0.42.0, docs/rendimiento.md §8.2): índices `contacts (workspace_id, merged_into_id)`, `conversations (workspace_id, contact_id, last_message_at)`, `(workspace_id, status, awaiting_since)`, `(workspace_id, last_inbound_at)` y `(workspace_id, created_at)`, `carts (workspace_id, recovered_order_id)` y `(workspace_id, order_id)` y `ai_agent_turns (workspace_id, cart_id)`. En `conversation_events`, la columna virtual `message_id` (varchar 64, `utf8mb4_bin`, nula: `LEFT(JSON_UNQUOTE(JSON_EXTRACT(data, '$.message')), 64)`, el ID público del mensaje de un evento `message`; MariaDB la calcula y no se escribe, así una copia se restaura sin problema) con el índice (`workspace_id`, `message_id`): quién escribió un mensaje se busca por ella, nunca con `JSON_VALUE(data, '$.message')`.
 - `2027_02_23_420200` (rendimiento, 0.42.0, docs/rendimiento.md §8.3): `orders.attribution_attempted_at` (`timestamp(3)`, nula, después de `wc_attribution`): la última vez que `OrderAttributor` calculó los canales del pedido; índice `orders_ws_attribution_pending` (`workspace_id`, `channel_last`, `attribution_attempted_at`) para el backfill nocturno de la atribución, que sin `--force` solo toma los pedidos sin canal que nunca se intentaron o de los últimos 7 días.
+- `2027_03_01_420210` (seguridad, 0.42.0): `appointments.manage_token` pasa a `text` cifrado y suma `manage_token_hash` (sha256, índice `[workspace_id, manage_token_hash]`); cifra los tokens de antes con `ManageToken::sealPlain()` (idempotente) y los enlaces que ya se enviaron siguen sirviendo.
 
 ## 15. Tablas y columnas de la Fase 5
 
@@ -388,7 +389,7 @@ La base es la migración `2026_11_23_000100_create_phase5_tables` (más `2026_11
 - `booking_staff` (nueva): las personas que atienden, con o sin usuario del panel; `calendar` guarda cifrada la conexión con Google Calendar.
 - `booking_services`: `slug` (la página de reservas), `min_notice_hours`, `max_days_ahead` y `active`.
 - `booking_availability`: el día es ISO (1 = lunes); sin `staff_id`, es el horario del negocio.
-- `appointments`: `lead_id`, `channel` (página, bandeja, agente, panel o API), `manage_token` (reprogramar o cancelar desde el enlace) y `notes` cifradas.
+- `appointments`: `lead_id`, `channel` (página, bandeja, agente, panel o API), `manage_token` (reprogramar o cancelar desde el enlace; cifrado, `text`) y `manage_token_hash` (sha256 para buscarlo, índice con `workspace_id`) y `notes` cifradas.
 - `quote_calculators` y `quotes` (nuevas): el cotizador genérico y cada estimado que se pidió, con su rango de precio.
 
 **Agencia y marca blanca (M22)**
