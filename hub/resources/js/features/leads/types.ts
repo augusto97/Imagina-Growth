@@ -1,6 +1,7 @@
 /* Leads (M18): tipos de la API. Las cifras de dinero llegan como texto decimal. */
 import type { ContactChat } from "@/features/inbox/chatPeek";
 import type { LeadQualification } from "./qualification";
+import type { StageRules, StageRulesLimits } from "./stageRules";
 
 export type Temperature = "cold" | "warm" | "hot";
 export type Origin =
@@ -58,6 +59,8 @@ export interface LeadRow {
      * mensaje; en el detalle, los últimos 3. Sin la bandeja, null.
      */
     chat?: ContactChat | null;
+    /** En el tablero (0.46.0): lleva en su etapa más días que los de «Configurar etapa». */
+    stale?: boolean;
 }
 
 export interface ScoreReason {
@@ -149,12 +152,19 @@ export interface BoardColumn extends Stage {
     count: number;
     value: string;
     leads: LeadRow[];
+    /** Lo de la etapa (0.46.0): lo que hace la IA, sus preguntas, cuándo pasa y a los cuántos días está quieto. */
+    rules?: StageRules;
+    /** Cuántos leads de la etapa llevan más días que `rules.stale_days`. */
+    stale?: number;
 }
 
 export interface BoardResponse {
     pipeline: Pipeline;
     currency: string;
     columns: BoardColumn[];
+    /** La etapa que cuenta como lead calificado para Meta (0.46.0), o null si ninguna. */
+    qualified_stage?: string | null;
+    limits?: StageRulesLimits;
 }
 
 export interface ListResponse {

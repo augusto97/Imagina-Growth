@@ -29,6 +29,10 @@ return [
         // ConversionRouter (es un evento del hub). Meta con action_source system_generated y
         // Google Ads por Data Manager (acción «lead ganado», eventSource OTHER). [verificar] nombres.
         'lead.won' => ['meta' => 'Purchase', 'google' => 'close_convert_lead', 'default' => true, 'offline' => true, 'meta_action_source' => 'system_generated', 'google_event_source' => 'OTHER'],
+        // Lead calificado (0.46.0): la envía SendQualifiedLead cuando el lead entra a la etapa calificada del embudo. Solo
+        // Meta (`QualifiedLead`): por el chat del anuncio de clic a WhatsApp (business_messaging), por el formulario de un
+        // anuncio (integración de leads de un CRM) o por el fbclid. [verificar] nombres y requisitos con Meta.
+        'lead.qualified' => ['meta' => 'QualifiedLead', 'default' => true, 'offline' => true, 'meta_action_source' => 'system_generated'],
     ],
 
     // Conversions API for Business Messaging solo acepta estos nombres [verificar con la lista vigente de Meta].

@@ -244,7 +244,12 @@
             "task": "Tarea nueva",
             "call": "Llamada programada",
             "followup": "Seguimiento {{step}} con IA enviado por {{channel}}",
-            "followupDenied": "El seguimiento {{step}} no pudo salir solo: quedó como tarea en «Hoy»"
+            "followupDenied": "El seguimiento {{step}} no pudo salir solo: quedó como tarea en «Hoy»",
+            "why": "la IA: {{why}}",
+            "qualified_queued": "Lead calificado: se avisó a Meta",
+            "qualified_already": "Lead calificado: Meta ya lo tenía",
+            "qualified_skipped_consent": "Lead calificado, pero no se avisó a Meta: falta el permiso de anuncios",
+            "qualified_skipped_no_ad": "Lead calificado, pero no se avisó a Meta: no llegó de un anuncio de Meta"
         },
         "kpis": {
             "period": "Periodo",
@@ -478,7 +483,9 @@
             "next": "Sigue: {{step}}",
             "nextOn": "Sigue: {{step}} · {{date}}",
             "moveTo": "Mover a",
-            "moveLabel": "Mover a {{name}} de etapa"
+            "moveLabel": "Mover a {{name}} de etapa",
+            "stale_one": "Quieto {{count}} día en esta etapa",
+            "stale_other": "Quieto {{count}} días en esta etapa"
         },
         "notLead": {
             "button": "No es lead",
@@ -539,6 +546,60 @@
             "loading": "Cargando el chat…",
             "error": "No pudimos cargar el chat. Ábrelo desde la bandeja.",
             "openFor": "Abrir el chat de {{name}}"
+        },
+        "stageMenu": {
+            "label": "Opciones de la etapa «{{stage}}»",
+            "configure": "Configurar etapa",
+            "oneByOne": "Escribirles uno por uno",
+            "flow": "Crear automatización al entrar",
+            "flowName": "Al entrar a «{{stage}}»",
+            "guided": "La IA sabe qué hacer en esta etapa",
+            "qualified": "Cuenta como lead calificado para Meta",
+            "stale_one": "{{count}} quieto",
+            "stale_other": "{{count}} quietos",
+            "staleHelp": "Llevan más de {{days}} días en esta etapa"
+        },
+        "stageRules": {
+            "title": "Configurar «{{stage}}»",
+            "help": "El agente con IA lee esto cuando la persona está en esta etapa: qué hacer, qué preguntar y cuándo pasarla a la siguiente.",
+            "goal": "Qué hace la IA en esta etapa",
+            "goalPlaceholder": "Ej.: Averigua qué necesita, para cuándo y su presupuesto. Todavía no mandes precios.",
+            "questions": "Preguntas que hace, en orden",
+            "questionsHelp": "Una por mensaje y sin repetir lo que la persona ya dijo.",
+            "question": "Pregunta {{n}}",
+            "questionPlaceholder": "Ej.: ¿Para cuándo lo necesitas?",
+            "up": "Subir la pregunta {{n}}",
+            "down": "Bajar la pregunta {{n}}",
+            "remove": "Quitar la pregunta {{n}}",
+            "addQuestion": "Agregar pregunta",
+            "advanceWhen": "Cuándo pasa un lead a esta etapa",
+            "advancePlaceholder": "Ej.: Ya dijo qué necesita, para cuándo y cuánto quiere invertir.",
+            "advanceHelp": "Con «Mover la etapa del lead» encendido en el agente, la IA lo pasa aquí cuando el chat lo muestra. Nunca lo marca como ganado o perdido.",
+            "staleDays": "A los cuántos días está quieto",
+            "stalePlaceholder": "Ej.: 3",
+            "staleHelp": "Vacío: nunca. Hasta {{max}} días. Los quietos se marcan en el tablero.",
+            "qualified": "Esta etapa es un lead calificado",
+            "qualifiedHelp": "Cuando un lead que llegó de un anuncio de Meta entra aquí, se le avisa a Meta para que busque personas parecidas. Solo una etapa por embudo.",
+            "qualifiedMoves": "Hoy la etapa calificada es «{{stage}}»: pasará a esta.",
+            "save": "Guardar",
+            "saved": "Guardamos «{{stage}}»",
+            "problems": {
+                "goal_long": "Lo que hace la IA es muy largo: hasta {{max}} caracteres.",
+                "question_long": "Una pregunta es muy larga: hasta {{max}} caracteres.",
+                "too_many": "Son muchas preguntas: hasta {{max}}.",
+                "advance_long": "«Cuándo pasa» es muy largo: hasta {{max}} caracteres.",
+                "days": "Escribe un número de días entre 1 y {{max}}, o déjalo vacío."
+            }
+        },
+        "oneByOne": {
+            "title": "Escribirles uno por uno",
+            "description": "Las personas en «{{stage}}» de {{pipeline}}: lo último que escribieron y un mensaje sugerido para cada una.",
+            "descriptionShort": "Las personas de una etapa del embudo, una por una.",
+            "back": "Volver a Leads",
+            "badLinkTitle": "No encontramos esa etapa",
+            "badLink": "Abre «Escribirles uno por uno» desde el menú de una columna del embudo.",
+            "emptyTitle": "Nadie en esta etapa por ahora",
+            "emptyHelp": "Cuando haya leads abiertos aquí, aparecen para escribirles uno por uno."
         }
     }
 }

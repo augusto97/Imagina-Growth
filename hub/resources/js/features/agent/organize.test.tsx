@@ -80,11 +80,12 @@ describe('ordenar el chat: la lógica', () => {
     it('de fábrica todo apagado; lee lo que manda el hub y respeta lo que se está escribiendo', () => {
         expect(normalizeOrganize(undefined)).toEqual(defaultOrganize());
         expect(organizesSomething(defaultOrganize())).toBe(false);
-        const o = normalizeOrganize({ labels: { enabled: true, list: [{ name: 'Mayorista ', when: 'Compra por cajas' }, 'x'] }, fields: { enabled: true }, notes: { enabled: 'si' }, close: { enabled: true, when: 'Se despidió' } });
+        const o = normalizeOrganize({ labels: { enabled: true, list: [{ name: 'Mayorista ', when: 'Compra por cajas' }, 'x'] }, fields: { enabled: true }, notes: { enabled: 'si' }, close: { enabled: true, when: 'Se despidió' }, stage: { enabled: true } });
         expect(o.labels.list).toEqual([{ name: 'Mayorista ', when: 'Compra por cajas' }]);
         expect(o.notes.enabled).toBe(false);
         expect(o.close.when).toBe('Se despidió');
-        expect(organizeParts(o)).toEqual(['labels', 'fields', 'close']);
+        expect(organizeParts(o)).toEqual(['labels', 'fields', 'close', 'stage']);
+        expect(organizesSomething({ ...defaultOrganize(), stage: { enabled: true } })).toBe(true);
     });
 
     it('al guardar quita filas vacías y repetidas y limpia los textos', () => {
@@ -101,6 +102,7 @@ describe('ordenar el chat: la lógica', () => {
             fields: { enabled: false },
             notes: { enabled: true, when: '   ' },
             close: { enabled: false, when: ' Se despidió ' },
+            stage: { enabled: true },
         };
         expect(organizePayload(o)).toEqual({
             labels: {
@@ -113,6 +115,7 @@ describe('ordenar el chat: la lógica', () => {
             fields: { enabled: false },
             notes: { enabled: true, when: null },
             close: { enabled: false, when: 'Se despidió' },
+            stage: { enabled: true },
         });
     });
 
@@ -170,6 +173,22 @@ describe('ordenar el chat: la lógica', () => {
             'No cerraría el chat: la respuesta no salió o pasó el chat a tu equipo',
         ]);
         expect(organizeLines([{ kind: 'close', reason: 'Se despidió.' }], t)).toEqual(['Cerraría el chat: Se despidió.']);
+        expect(
+            organizeLines(
+                [
+                    { kind: 'stage', from: 'contacted', to: 'qualified', label: 'Calificado', reason: 'Dijo qué necesita y su presupuesto.' },
+                    { kind: 'stage', from: 'qualified', to: 'proposal' },
+                    { kind: 'stage', from: 'contacted', to: 'qualified', label: 'Calificado', skipped: 'moved' },
+                    { kind: 'stage', from: 'contacted', to: 'qualified', label: 'Calificado', skipped: 'no_lead' },
+                ],
+                t,
+            ),
+        ).toEqual([
+            'Pasaría el lead a «Calificado»: Dijo qué necesita y su presupuesto.',
+            'Pasaría el lead a «proposal»',
+            'No pasó el lead a «Calificado»: alguien ya lo había movido',
+            'No pasó el lead a «Calificado»: la persona no está en el embudo',
+        ]);
         expect(organizeLines(undefined, t)).toEqual([]);
     });
 
@@ -177,6 +196,7 @@ describe('ordenar el chat: la lógica', () => {
         const t = i18n.t.bind(i18n);
         expect(organizeChangeText(t, { labels: { enabled: true, list: [{ name: 'Mayorista', when: 'por cajas' }] }, close: { enabled: false, when: null } })).toBe('Poner etiquetas: Mayorista (por cajas)\nCerrar el chat: Apagado');
         expect(organizeChangeText(t, null)).toBe('Nada');
+        expect(organizeChangeText(t, { stage: { enabled: true } })).toBe('Mover la etapa del lead: Prendido');
     });
 });
 
@@ -197,6 +217,10 @@ describe('ordenar el chat en el estudio', () => {
         expect(await screen.findByText(/Ningún campo está marcado para la IA/)).toBeInTheDocument();
         await user.click(screen.getByRole('switch', { name: 'Que cierre el chat cuando termine' }));
         expect(screen.getByText('Si el cliente vuelve a escribir, el chat se abre solo.')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('switch', { name: 'Que pase al lead a la etapa siguiente' }));
+        expect(changes.mock.lastCall?.[0].organize?.stage).toEqual({ enabled: true });
+        expect(screen.getByRole('link', { name: 'Ir a Leads' })).toHaveAttribute('href', expect.stringMatching(/\/leads$/));
     });
 
     it('muestra los campos que la IA puede llenar y avisa si solo sugiere', async () => {

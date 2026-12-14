@@ -140,7 +140,8 @@ final class AgentRun
 
     /**
      * Lo que pidió ordenar en el turno (`Tools\OrganizeTools`), en orden: `{kind: label, label}`, `{kind: field, key,
-     * label, value}`, `{kind: note, text}` y `{kind: close, reason}`. Lo aplica `Actions\ApplyChatOrganizing`.
+     * label, value}`, `{kind: note, text}`, `{kind: close, reason}` y `{kind: stage, from, to, label, reason}` (0.46.0). Lo
+     * aplica `Actions\ApplyChatOrganizing`.
      *
      * @var list<array<string, mixed>>
      */

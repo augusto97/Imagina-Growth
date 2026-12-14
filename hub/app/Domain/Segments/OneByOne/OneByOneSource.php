@@ -8,6 +8,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Intelligence\Rfm\RfmSegment;
 use App\Domain\Segments\Models\Segment;
+use App\Domain\Services\Leads\Models\LeadPipeline;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -18,6 +19,9 @@ use Illuminate\Database\Eloquent\Builder;
  *   últimos `OVERDUE_DAYS`, y no ha vuelto a comprar.
  * - `vip_risk`: de los que más compran y se están yendo: RFM «No podemos perderlos» o «En riesgo», o riesgo alto de
  *   abandono con gasto alto (`rfm_m` 4 o 5).
+ *
+ * - `stage:lpl_…:clave` (0.46.0): las personas con un lead abierto en esa etapa del embudo («Escribirles uno por uno»
+ *   desde la columna del tablero de leads). Solo etapas abiertas.
  *
  * Solo personas sin fusionar y a las que se les puede escribir algo comercial por su relación (familia, equipo y
  * proveedores, no). Corre con el espacio de trabajo activo: el grupo y los contactos se buscan con su alcance.
@@ -33,13 +37,30 @@ final class OneByOneSource
     /** Hasta cuántos días de vencida la próxima compra sigue en «Hoy» (después ya es otra conversación). */
     public const OVERDUE_DAYS = 60;
 
-    private function __construct(public readonly string $key, public readonly ?Segment $segment) {}
+    /** El prefijo de una etapa del embudo: `stage:lpl_…:clave`. */
+    public const STAGE_PREFIX = 'stage:';
+
+    private function __construct(
+        public readonly string $key,
+        public readonly ?Segment $segment,
+        public readonly ?LeadPipeline $pipeline = null,
+        public readonly ?string $stage = null,
+    ) {}
 
     /** La fuente por su clave, o null si no existe (o es de otro espacio de trabajo). */
     public static function find(string $key): ?self
     {
         if (in_array($key, self::STORE_KEYS, true)) {
             return new self($key, null);
+        }
+        if (str_starts_with($key, self::STAGE_PREFIX)) {
+            $parts = explode(':', $key, 3);
+            $pipeline = count($parts) === 3 ? LeadPipeline::findByPublicId($parts[1]) : null;
+            if ($pipeline === null || $pipeline->stage($parts[2]) === null || $pipeline->kindOf($parts[2]) !== 'open') {
+                return null;
+            }
+
+            return new self($key, null, $pipeline, $parts[2]);
         }
         if (str_starts_with($key, Segment::ID_PREFIX.'_')) {
             $segment = Segment::findByPublicId($key);
@@ -53,7 +74,7 @@ final class OneByOneSource
     /** ¿Es una lista de la tienda de «Hoy»? */
     public function isStore(): bool
     {
-        return $this->segment === null;
+        return in_array($this->key, self::STORE_KEYS, true);
     }
 
     /**
@@ -70,6 +91,13 @@ final class OneByOneSource
         if ($segment !== null) {
             $query->whereIn('id', fn ($q) => $q->from('segment_memberships')->select('contact_id')
                 ->where('workspace_id', $segment->workspace_id)->where('segment_id', $segment->id))
+                ->orderByDesc('last_seen_at');
+        } elseif ($this->pipeline !== null) {
+            // Las personas con un lead abierto en esa etapa (los del embudo principal pueden no tener `pipeline_id`).
+            $pipeline = $this->pipeline;
+            $query->whereIn('id', fn ($q) => $q->from('leads')->select('contact_id')
+                ->where('workspace_id', $pipeline->workspace_id)->where('stage', $this->stage)->whereNull('won_at')->whereNull('lost_at')
+                ->where(fn ($q) => $pipeline->is_default ? $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id') : $q->where('pipeline_id', $pipeline->id)))
                 ->orderByDesc('last_seen_at');
         } elseif ($this->key === self::NEXT_PURCHASE) {
             // Se esperaba que volviera (en los últimos días) y no ha comprado desde entonces: lo más reciente, primero.
@@ -98,6 +126,7 @@ final class OneByOneSource
     {
         return match (true) {
             $this->segment !== null => (string) $this->segment->name,
+            $this->pipeline !== null => __('Etapa «:stage» · :pipeline', ['stage' => $this->pipeline->stage((string) $this->stage)['label'] ?? (string) $this->stage, 'pipeline' => $this->pipeline->name]),
             $this->key === self::NEXT_PURCHASE => __('Próxima compra vencida'),
             default => __('Clientes VIP en riesgo'),
         };

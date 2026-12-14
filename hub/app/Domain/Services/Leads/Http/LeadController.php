@@ -16,6 +16,7 @@ use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Leads\Support\Pipelines;
+use App\Domain\Services\Leads\Support\StageRules;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -75,19 +76,31 @@ final class LeadController
         $rows = LeadPresenter::rows($ws, array_merge(...$byStage));
         $columns = [];
         $offset = 0;
+        $now = now();
         foreach (array_values($pipeline->stages) as $i => $stage) {
             $t = $totals->get($stage['key']);
             $n = count($byStage[$i]);
+            $rules = StageRules::present($pipeline, $stage['key']);
+            // Leads quietos (0.46.0): los de una etapa abierta con «a los cuántos días» que llevan más que eso en ella.
+            $days = $stage['kind'] === 'open' ? $rules['stale_days'] : null;
+            $leads = array_slice($rows, $offset, $n);
+            foreach ($leads as $j => $row) {
+                $leads[$j]['stale'] = $days !== null && StageRules::isStale($pipeline, $byStage[$i][$j], $now);
+            }
             $columns[] = [
                 'key' => $stage['key'], 'label' => $stage['label'], 'kind' => $stage['kind'],
                 'count' => (int) ($t->n ?? 0),
                 'value' => number_format((float) ($t->v ?? 0), 2, '.', ''),
-                'leads' => array_slice($rows, $offset, $n),
+                'leads' => $leads,
+                'rules' => $rules,
+                'stale' => $days === null ? 0 : (clone $base)->where('stage', $stage['key'])
+                    ->whereRaw('COALESCE(stage_changed_at, created_at) <= ?', [$now->copy()->subDays($days)])->count(),
             ];
             $offset += $n;
         }
 
-        return response()->json(['pipeline' => self::pipelinePayload($pipeline), 'currency' => $ws->currency, 'columns' => $columns]);
+        return response()->json(['pipeline' => self::pipelinePayload($pipeline), 'currency' => $ws->currency, 'columns' => $columns,
+            'qualified_stage' => StageRules::qualifiedStage($pipeline), 'limits' => StageRules::limits()]);
     }
 
     public function show(string $lead): JsonResponse

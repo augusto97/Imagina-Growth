@@ -29,6 +29,11 @@
         "ai",
         "api"
       ]
+    },
+    "pipeline_id": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "El embudo del lead (lpl_…), desde la v11."
     }
   },
   "additionalProperties": false,
@@ -37,7 +42,8 @@
       "lead_id": "ld_01JE",
       "from": "new",
       "to": "contacted",
-      "by": "user"
+      "by": "user",
+      "pipeline_id": "lpl_01JE"
     }
   ],
   "x-invalid-examples": [

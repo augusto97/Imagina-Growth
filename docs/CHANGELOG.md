@@ -1,5 +1,32 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.46.0: el agente por etapa del embudo y el lead calificado para Meta
+
+Se instala con el botón de actualizar. Trae una migración (`lead_pipelines.stage_rules` y
+`leads.qualified_conversion_at`) y sube el contrato de eventos a la **v11** (`lead.stage_changed` suma `pipeline_id`,
+opcional). El plugin no cambia. Para mandar el lead calificado a Meta, el destino de Meta debe tener encendido
+«Lead calificado» en Medición.
+
+- **«Configurar etapa».** Cada columna abierta del embudo tiene su menú. Ahí se escribe qué hace el agente con IA cuando
+  la persona está en esa etapa, sus preguntas en orden, cuándo pasa un lead a esa etapa y a los cuántos días está
+  quieto. Ganado y perdido no llevan reglas.
+- **La IA mueve la etapa.** Con «Mover la etapa del lead» encendido en el agente («Cómo atiende» → «Ordenar el chat»),
+  la IA pasa el lead a la etapa siguiente cuando el chat lo muestra, solo hacia adelante y nunca a ganado o perdido.
+  Lo dice en la historia del chat y del lead con el porqué, y avisa a quien tiene el lead. La guía de la etapa se lee
+  aunque esa parte esté apagada, así la IA pregunta lo que toca en cada etapa.
+- **Leads quietos.** El encabezado de la columna dice cuántos llevan más de esos días y cada tarjeta lo marca.
+- **«Escribirles uno por uno» y «Crear automatización al entrar».** Desde el menú de la columna: la lista de uno por
+  uno con las personas de esa etapa, y un flujo en borrador que arranca cuando un lead entra a esa etapa de ese embudo.
+- **Lead calificado para Meta.** Una etapa por embudo cuenta como lead calificado (por defecto «Calificado»). Cuando un
+  lead que llegó de un anuncio de Meta entra a ella, sale una vez el evento `QualifiedLead` por la API de conversiones:
+  por WhatsApp con el `ctwa_clid` ([Meta](https://developers.facebook.com/docs/marketing-api/conversions-api/business-messaging)),
+  por un formulario de Meta con el `lead_id`, o con el clic. Solo con el permiso de anuncios. La historia del lead dice
+  si se avisó o por qué no.
+
+Lo marcado **[verificar]**: el campo `whatsapp_business_account_id` en los eventos de mensajería.
+
+Con esto queda el quinto arreglo de `competencia-funciones-2026-12.md`.
+
 ## 2026-12-14 — Versión 0.45.0: arreglos de la revisión y la ventana gratis de los anuncios de clic a WhatsApp
 
 Se instala con el botón de actualizar. Trae una migración (`conversations.ad_entry_at` y `ad_free_until`) y el plugin

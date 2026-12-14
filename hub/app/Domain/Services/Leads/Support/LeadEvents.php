@@ -40,7 +40,9 @@ final class LeadEvents
 
     public function stageChanged(Workspace $workspace, Lead $lead, string $from, string $to, string $by, int $seq): void
     {
-        $this->emit($workspace, $lead, 'lead.stage_changed', ['lead_id' => $lead->publicId(), 'from' => $from, 'to' => $to, 'by' => $by], "stage:{$lead->id}:{$seq}");
+        // `pipeline_id` (v11, 0.46.0): una automatización «al entrar a la etapa» filtra por el embudo, porque dos embudos
+        // pueden tener una etapa con la misma clave.
+        $this->emit($workspace, $lead, 'lead.stage_changed', ['lead_id' => $lead->publicId(), 'from' => $from, 'to' => $to, 'by' => $by, 'pipeline_id' => Pipelines::for($lead)->publicId()], "stage:{$lead->id}:{$seq}");
         $this->crm($lead, 'stage_changed');
     }
 

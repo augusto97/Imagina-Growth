@@ -181,6 +181,8 @@ final class AgentSettingsController
             'organize.close' => ['sometimes', 'array'],
             'organize.close.enabled' => ['sometimes', 'boolean'],
             'organize.close.when' => ['sometimes', 'nullable', 'string', 'max:'.ChatOrganizing::WHEN_MAX],
+            'organize.stage' => ['sometimes', 'array'],
+            'organize.stage.enabled' => ['sometimes', 'boolean'],
         ], [
             'discount_rules.coupon_code.required_if' => __('Escribe el código del cupón que el agente puede aplicar.'),
             'discount_rules.description.required_if' => __('Describe el descuento como el agente lo va a ofrecer.'),
@@ -275,7 +277,7 @@ final class AgentSettingsController
         if (array_key_exists('organize', $data)) {
             $current = $settings->organizeRules();
             $in = (array) $data['organize'];
-            foreach (['labels', 'fields', 'notes', 'close'] as $part) {
+            foreach (['labels', 'fields', 'notes', 'close', 'stage'] as $part) {
                 if (is_array($in[$part] ?? null)) {
                     $current[$part] = array_replace($current[$part], array_intersect_key($in[$part], $current[$part]));
                 }
@@ -315,6 +317,8 @@ final class AgentSettingsController
             'situation.customer' => ['sometimes', 'nullable', Rule::in(['new', 'returning'])],
             'situation.channel' => ['sometimes', 'nullable', Rule::in(AgentConditions::CHANNELS)],
             'situation.source' => ['sometimes', 'nullable', Rule::in(['ad', 'other'])],
+            // La etapa del embudo de la prueba (0.46.0): qué hace la IA ahí y a cuáles puede pasar (`LeadStagePlace`).
+            'situation.stage' => ['sometimes', 'nullable', 'string', 'regex:/^[a-z][a-z0-9_]{0,31}$/'],
             // «Pruébalo» usa el borrador; con «Probar lo publicado», lo que usa el agente en los chats.
             'config' => ['sometimes', Rule::in(['draft', 'published'])],
             // Varios agentes (0.23.0): qué agente prueba (su clave o `main`) o `route`, que lo elijan las reglas.

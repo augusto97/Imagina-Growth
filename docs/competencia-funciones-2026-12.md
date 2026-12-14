@@ -111,7 +111,7 @@ La revisión del código encontró cinco fallas que no son funciones nuevas y qu
 | `privacy.erase_local` está documentado pero **no está registrado** | `connector/CLAUDE.md` §8, `CommandsController.php:30-48` | Registrarlo, que es lo prudente porque toca el borrado de datos personales, o corregir el documento |
 | El error **131049** de Meta **solo se escribe en el registro**: no aplaza el envío ni avisa | `WebhookProcessor.php:283-285` | Aplazar y avisar al dueño, con el mismo cuidado que ya recibe el 131050 |
 
-**Estado (0.45.0):** resueltos el primero, el tercero, el cuarto y el quinto. El segundo (`QualifiedLead`) va con la 0.46.0.
+**Estado (0.45.0 y 0.46.0):** resueltos los cinco. El primero, el tercero, el cuarto y el quinto en la 0.45.0; el segundo (`QualifiedLead` desde la etapa calificada del embudo) en la 0.46.0, junto con el agente que mueve la etapa. El «mensaje a toda la etapa» de la 0.46.0 quedó como «Escribirles uno por uno» con las personas de la etapa, que revisa a cada una con `SendPolicy`.
 
 ## Conclusión
 

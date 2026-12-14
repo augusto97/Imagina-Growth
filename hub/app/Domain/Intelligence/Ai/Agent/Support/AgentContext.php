@@ -26,6 +26,8 @@ use Carbon\CarbonImmutable;
  * Desde la 0.16.0, si mandó un comprobante (nunca se confirma) o la foto de un producto (se busca en el catálogo), y la
  * instrucción del equipo para este chat (`chatInstructions`). Desde la 0.22.0, las acciones propias del chat en las
  * últimas 24 h (`RecentActions`). Desde la 0.27.0, el mensaje que la persona citó al responder (`AgentRun::$quoted`).
+ * Desde la 0.46.0, lo que hace en la etapa del embudo donde está la persona (`LeadStagePlace` y `StageRules::guide`: qué
+ * busca en esa etapa y sus preguntas en orden), si el dueño lo escribió, y a qué etapas puede pasarla.
  */
 final class AgentContext
 {
@@ -79,6 +81,8 @@ final class AgentContext
                 : 'La persona respondió citando un mensaje suyo anterior: «')
                 .$run->quoted['text'].'». Cuando dice «ese», «eso» o «lo que me dijiste», se refiere a lo citado.';
         }
+        // La etapa del embudo (0.46.0): lo que el dueño escribió para esa etapa y a cuáles puede pasar.
+        array_push($lines, ...LeadStagePlace::lines($run));
         if ($run->hasReceipt) {
             $lines[] = 'El cliente envió un comprobante de pago. No lo confirmes ni digas que el pago llegó, entró o quedó aprobado: '
                 .'agradécele y dile que el equipo lo verifica y le confirma. Si citas el monto, es lo que se lee en la imagen, no un pago confirmado.';

@@ -185,7 +185,8 @@ final class PromptBuilder
         }
         // Ordenar el chat (0.24.0): solo si el turno trae alguna de esas herramientas (cuando atiende solo).
         if (array_intersect(OrganizeTools::NAMES, $tools) !== []) {
-            $extra .= "\n{$n}. Ordenar el chat: con ".implode(', ', array_values(array_intersect(OrganizeTools::NAMES, $tools))).' dejas el chat ordenado para el equipo. Úsalas en silencio solo cuando aplique lo que dice cada una, nunca le cuentes a la persona que lo haces y escribe siempre tu respuesta como de costumbre.';
+            $extra .= "\n{$n}. Ordenar el chat: con ".implode(', ', array_values(array_intersect(OrganizeTools::NAMES, $tools))).' dejas el chat ordenado para el equipo. Úsalas en silencio solo cuando aplique lo que dice cada una, nunca le cuentes a la persona que lo haces y escribe siempre tu respuesta como de costumbre.'
+                .(in_array(OrganizeTools::STAGE, $tools, true) ? ' Con '.OrganizeTools::STAGE.' pasas a la persona a la etapa siguiente del embudo solo cuando el chat lo muestra, nunca por adivinar.' : '');
             $n++;
         }
         // Varios agentes (0.23.0): a quién puede pasar el chat, solo si el turno trae la herramienta.

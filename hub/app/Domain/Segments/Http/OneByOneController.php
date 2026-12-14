@@ -36,7 +36,7 @@ final class OneByOneController
     public function index(Request $request, OneByOneList $list): JsonResponse
     {
         $this->authorize();
-        $data = $request->validate(['source' => ['required', 'string', 'max:64'], 'page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
+        $data = $request->validate(['source' => ['required', 'string', 'max:80'], 'page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
         $source = OneByOneSource::find($data['source']) ?? abort(404);
 
         return response()->json($list->handle($this->current->get(), $source, (int) ($data['page'] ?? 1)) + ['source' => ['key' => $source->key, 'label' => $source->label()]]);
@@ -46,7 +46,7 @@ final class OneByOneController
     public function suggest(Request $request, ReactivationWriter $writer): JsonResponse
     {
         $this->authorize();
-        [, $contact] = $this->resolve($request->validate(['source' => ['required', 'string', 'max:64'], 'contact' => ['required', 'string', 'max:40']]));
+        [, $contact] = $this->resolve($request->validate(['source' => ['required', 'string', 'max:80'], 'contact' => ['required', 'string', 'max:40']]));
         $ws = $this->current->get();
         $route = OneByOneReach::route($ws->id, $contact);
         $reach = ['mode' => $route['mode'], 'channel' => $route['channel'], 'reason' => $route['reason']];
@@ -80,7 +80,7 @@ final class OneByOneController
     {
         $this->authorize();
         $data = $request->validate([
-            'source' => ['required', 'string', 'max:64'], 'contact' => ['required', 'string', 'max:40'],
+            'source' => ['required', 'string', 'max:80'], 'contact' => ['required', 'string', 'max:40'],
             'text' => ['required', 'string', 'max:1000'], 'client_id' => ['required', 'uuid'],
         ]);
         [$source, $contact] = $this->resolve($data);

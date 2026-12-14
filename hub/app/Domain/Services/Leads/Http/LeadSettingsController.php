@@ -12,6 +12,7 @@ use App\Domain\Services\Leads\Models\LeadSeller;
 use App\Domain\Services\Leads\Models\LeadSettings;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Leads\Support\Pipelines;
+use App\Domain\Services\Leads\Support\StageRules;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Phone\Phone;
@@ -218,7 +219,8 @@ final class LeadSettingsController
         if ($missing !== []) {
             throw ValidationException::withMessages(['stages' => __('Hay leads en etapas que quitaste (:stages). Muévelos antes de quitarlas.', ['stages' => implode(', ', $missing)])]);
         }
-        $p->forceFill(['name' => $data['name'], 'stages' => $data['stages']])->save();
+        // Las reglas de las etapas que siguen abiertas se quedan; las de las quitadas o cerradas se van (0.46.0).
+        $p->forceFill(['name' => $data['name'], 'stages' => $data['stages'], 'stage_rules' => StageRules::keepFor($p, $data['stages'])])->save();
 
         return response()->json(LeadController::pipelinePayload($p));
     }

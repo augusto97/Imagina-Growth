@@ -1,7 +1,7 @@
 # Contrato de eventos y datos que se recogen
 
 > Fuente de verdad del dato. El hub valida cada evento contra su JSON Schema en `hub/resources/schemas/events/<evento>.json`. El connector y el tracker tienen pruebas de contrato contra esos mismos esquemas.
-> `schema_version` actual: **10** (el hub acepta de la 1 a la 10; ver §8)
+> `schema_version` actual: **11** (el hub acepta de la 1 a la 11; ver §8)
 
 ---
 
@@ -213,7 +213,7 @@ Los de la Fase 3 (v4):
 
 Los de la Fase 5 (v5), solo del hub (ningún sitio los puede enviar):
 - `lead.created`: `lead_id`, `origin` (form, whatsapp, messenger, instagram, quote, booking, manual, api, landing, meta_lead_ads o google_lead_form; `messenger` e `instagram` desde la v7; `landing`, `meta_lead_ads` y `google_lead_form` desde la v8), `service`, `score`, `temperature` (cold, warm o hot), `channel` y `form_id` (`landing:lp_…`, `meta:<id del formulario>` o `google:<id del formulario>` en los orígenes de la v8).
-- `lead.stage_changed`: `lead_id`, `from`, `to` y `by` (user, system, ai o api).
+- `lead.stage_changed`: `lead_id`, `from`, `to`, `by` (user, system, ai o api) y, desde la v11 (0.46.0), `pipeline_id` (el embudo, `lpl_…`; opcional), para que un flujo se dispare solo con la etapa de un embudo («Crear automatización al entrar»).
 - `lead.won`: `lead_id`, `value`, `currency`, `days_to_win` y `service`. Es la **conversión offline** que va a Meta y a Google (M18).
 - `lead.lost`: `lead_id` y `reason`.
 - `appointment.booked`: `appointment_id`, `service_id`, `service_name`, `staff_id`, `starts_at`, `duration_min`, `location`, `channel` y `lead_id`.
@@ -338,6 +338,7 @@ Según la especificación de Meta y Google, se aplica SHA-256 en minúsculas y s
 | 8 | 2026-11-28 | Negocios sin tienda (rediseño v2 §11.3 y §11.4). **Captación:** `lead.created.origin` acepta `landing` (página de captura alojada en el hub, `/p/{slug}`), `meta_lead_ads` (formularios de clientes potenciales de Meta, Facebook e Instagram) y `google_lead_form` (formularios de clientes potenciales de Google Ads por webhook); `form_id` lleva `landing:lp_…`, `meta:<formulario>` o `google:<formulario>`; las páginas de captura emiten además `form.submitted` desde el hub (`source.type = hub`, `form_plugin = igr_landing`), sin cambiar su esquema. **Eventos nuevos del hub:** `appointment.confirmed` (la cita quedó confirmada) y `quote.sent` (el negocio envió una cotización, una propuesta o una oferta: el cotizador o la etapa del lead). Ningún sitio envía nada nuevo: el connector sigue en la 6 y el tracker en la 4, y un evento v7 o anterior sigue siendo válido. |
 | 9 | 2026-12-11 | Recomendaciones y banners medidos (0.30.0, revisión de módulos W5; modulos.md M16): cuatro eventos del navegador, `recommendation.viewed`, `recommendation.clicked`, `banner.viewed` y `banner.clicked` (§4.1), que el hub usa para las vistas, los clics, lo agregado al carrito y las ventas de cada tipo de recomendación y de cada banner. El tracker del plugin 0.1.10 envía la 9 en todos sus eventos; el connector sigue en la 6. Un evento v8 o anterior sigue siendo válido. |
 | 10 | 2026-12-14 | Mensajes de Messenger e Instagram (0.44.1): los once `message.*` aceptan `channel` `messenger` e `instagram` y `source_type` `call`, `loyalty`, `referral`, `wallet`, `widget` y `comment_reply` (§4.6). Antes, el estado de un mensaje por esos canales o de esas fuentes se rechazaba y quedaba fuera de los resultados. Solo cambian eventos del hub: ningún sitio envía nada nuevo, el connector sigue en la 6 y el tracker en la 9, y un evento v9 o anterior sigue siendo válido. |
+| 11 | 2026-12-14 | El agente por etapa del embudo (0.46.0, modulos.md M18): `lead.stage_changed` suma `pipeline_id` (opcional), el embudo del lead, para los flujos que se disparan al entrar a una etapa de un embudo. Solo cambia un evento del hub: ningún sitio envía nada nuevo, el connector sigue en la 6 y el tracker en la 9, y un evento v10 o anterior sigue siendo válido. |
 
 **Regla de identidad para el navegador (v2):** en eventos con `source.type = browser`, el hub **ignora** `identity.customer_ref` salvo en un `identify` con `token` válido. Así nadie puede atribuirse la identidad de otro cliente desde el navegador.
 

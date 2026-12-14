@@ -658,10 +658,11 @@ final class InboxQuery
         // «Enviar más tarde» (0.32.0, C7): `scheduled {at}` y `scheduled_failed {reason}`; el recordatorio es de una persona.
         // Pedir permiso de promociones (K12): quién preguntó y qué respondió.
         // Tableros (0.43.0): `board {board, column}` o `{board, removed}` cuando alguien la mueve desde el chat.
+        // El agente por etapa (0.46.0): `lead_stage {from, to, label, reason}` cuando la IA pasa al lead a otra etapa.
         // Llamadas de WhatsApp (0.35.0): `call {status, seconds, user, reason}`, «Llamada de 4 min · la atendió Ana»; desde
         // la 0.36.0 también las que hace el negocio (`direction = out`) y el permiso para llamar (`call_permission`).
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -738,6 +739,8 @@ final class InboxQuery
                     'board' => $e->kind === 'board' && is_string($data['board'] ?? null) ? $data['board'] : null,
                     'column' => $e->kind === 'board' && is_string($data['column'] ?? null) ? $data['column'] : null,
                     'removed' => $e->kind === 'board' && ($data['removed'] ?? false) === true ? 1 : null,
+                    // 0.46.0: el nombre de la etapa a la que la IA pasó al lead (`to` es la clave y `reason` el porqué).
+                    'stage' => $e->kind === 'lead_stage' && is_string($data['label'] ?? null) ? $data['label'] : null,
                 ], fn ($v) => $v !== null),
             ];
         })->all());

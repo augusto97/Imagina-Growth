@@ -3,6 +3,7 @@ import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { invalidateRelationship, type NonBusiness } from '@/features/contacts/relationship';
 import { filtersQuery } from './logic';
+import type { rulesBody, StageRules } from './stageRules';
 import type { BoardResponse, BriefKey, Kpis, LeadFunnelWeek, LeadTask, LeadDetail, LeadFilters, LeadReview, LeadSettings, ListResponse, Pipeline, Seller, Stage, TeamMember } from './types';
 
 /* Leads (M18). */
@@ -175,4 +176,22 @@ export function useLeadReviewActions(ws: string) {
             onSuccess: done,
         }),
     };
+}
+
+/** «Configurar etapa» (0.46.0): guarda lo de una etapa abierta del embudo y vuelve a leer el tablero. */
+export function useSaveStageRules(ws: string) {
+    const invalidate = useInvalidate(ws);
+    return useMutation({
+        mutationFn: (v: { pipeline: string; stage: string; body: ReturnType<typeof rulesBody> }) =>
+            api.put<{ stage: string; rules: StageRules; qualified_stage: string | null }>(`${wsPath(ws)}/leads/pipelines/${v.pipeline}/stages/${v.stage}`, v.body),
+        onSuccess: invalidate,
+    });
+}
+
+/** «Crear automatización al entrar» (0.46.0): un flujo en borrador con el disparador de esa etapa de ese embudo. */
+export function useCreateStageFlow(ws: string) {
+    return useMutation({
+        mutationFn: (v: { name: string; pipeline: string; stage: string }) =>
+            api.post<{ id: string }>(`${wsPath(ws)}/flows`, { name: v.name, lead_stage: { pipeline: v.pipeline, stage: v.stage } }),
+    });
 }

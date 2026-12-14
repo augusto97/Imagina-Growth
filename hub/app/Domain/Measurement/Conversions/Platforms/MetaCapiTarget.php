@@ -57,7 +57,7 @@ final class MetaCapiTarget implements ConversionTarget
      *
      * @return array<string, mixed>
      */
-    public function buildBusinessMessaging(ConversionInput $input, string $eventName): array
+    public function buildBusinessMessaging(ConversionInput $input, string $eventName, ?string $wabaId = null): array
     {
         /** @var list<string> $allowed */
         $allowed = config('igr-measurement.meta_business_messaging_events');
@@ -72,6 +72,9 @@ final class MetaCapiTarget implements ConversionTarget
             'ph' => self::list(H::hash(H::phone($input->phone, $input->defaultCountry, Platform::Meta))),
             'em' => self::list(H::hash(H::email($input->email))),
             'external_id' => self::list(H::hash($input->contactId)),
+            // El ID de la cuenta de WhatsApp Business del número que recibió el chat (0.46.0). [verificar] Meta lo pide
+            // en algunas guías de la Conversions API for Business Messaging; no estorba si no lo necesita.
+            'whatsapp_business_account_id' => $wabaId !== null && $wabaId !== '' ? $wabaId : null,
         ]);
 
         return array_filter([

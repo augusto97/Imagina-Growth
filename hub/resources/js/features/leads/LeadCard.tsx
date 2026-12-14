@@ -28,6 +28,7 @@ import { chatWithContactPath } from '@/features/inbox/newChat';
 import { cn } from '@/lib/cn';
 import { formatDate, formatMoney, formatRelative } from '@/lib/format';
 import { temperatureTone, waitingFor } from './logic';
+import { quietDays } from './stageRules';
 import type { LeadRow, Origin, Stage } from './types';
 
 export const ORIGIN_ICONS: Record<Origin, LucideIcon> = {
@@ -146,6 +147,13 @@ export function LeadCard({
                             ? t('leads.card.nextOn', { step: lead.next_step, date: formatDate(lead.next_step_at, workspace.locale, workspace.timezone) })
                             : t('leads.card.next', { step: lead.next_step })}
                     </span>
+                </p>
+            ) : null}
+
+            {lead.stale && open ? (
+                <p className="igr:mt-2 igr:flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-warning" data-testid="lead-stale">
+                    <Hourglass className="igr:size-3.5 igr:shrink-0" aria-hidden />
+                    {t('leads.card.stale', { count: quietDays(lead, now) })}
                 </p>
             ) : null}
 

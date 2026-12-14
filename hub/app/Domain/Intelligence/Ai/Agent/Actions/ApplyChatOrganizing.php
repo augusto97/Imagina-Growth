@@ -11,6 +11,10 @@ use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Notices\Support\LeadTeamNotices;
+use App\Domain\Services\Leads\Actions\ChangeLeadStage;
+use App\Domain\Services\Leads\Models\Lead;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Aplica lo que el agente pidió ordenar en el turno (0.24.0, `Tools\OrganizeTools`): las etiquetas (sin pasar de las 10
@@ -18,12 +22,16 @@ use App\Domain\Messaging\Models\Conversation;
  * solo si la respuesta salió y nadie más atiende, cerrar el chat. Cada cosa deja su evento con actor `ai` en la historia
  * del chat. En «Pruébalo» no toca nada: devuelve lo que habría hecho, con los valores, para mostrarlo.
  *
+ * La etapa (0.46.0): mueve el lead abierto con `ChangeLeadStage` (actor `ai`, el motivo en la actividad) solo si sigue en
+ * la etapa de donde lo movió el modelo (si alguien lo movió mientras tanto, no), deja el evento `lead_stage` en la
+ * historia del chat y avisa al dueño del lead (`LeadTeamNotices::aiStage`).
+ *
  * Devuelve el resumen para `validation.organize` del turno; en un chat real sin valores ni el texto de la nota (el
  * turno no va cifrado): las etiquetas, las claves de los campos, si dejó nota y si cerró (o por qué no).
  */
 final class ApplyChatOrganizing
 {
-    public function __construct(private readonly UpdateConversation $update) {}
+    public function __construct(private readonly UpdateConversation $update, private readonly ChangeLeadStage $stages) {}
 
     /**
      * @param  bool  $replied  la respuesta salió al cliente (no pasó el chat, no espera revisión): solo así cierra
@@ -75,6 +83,10 @@ final class ApplyChatOrganizing
             $done[] = ['kind' => 'note'];
         }
 
+        foreach (array_filter($run->organize, fn (array $o) => $o['kind'] === 'stage') as $o) {
+            $done[] = $this->moveStage($run, $conversation, $o);
+        }
+
         foreach (array_filter($run->organize, fn (array $o) => $o['kind'] === 'close') as $o) {
             $skip = $this->closeBlocked($run, $conversation->refresh(), $replied);
             if ($skip === null) {
@@ -84,6 +96,38 @@ final class ApplyChatOrganizing
         }
 
         return $done;
+    }
+
+    /**
+     * @param  array<string, mixed>  $o  `{kind: stage, from, to, label, reason}`
+     * @return array<string, mixed>
+     */
+    private function moveStage(AgentRun $run, Conversation $conversation, array $o): array
+    {
+        $from = (string) $o['from'];
+        $to = (string) $o['to'];
+        // El nombre de la etapa va con el resultado: la revisión del turno lo dice en palabras, no con la clave.
+        $out = ['kind' => 'stage', 'from' => $from, 'to' => $to, 'label' => (string) ($o['label'] ?? $to)];
+        if ($run->contact === null) {
+            return $out + ['skipped' => 'no_lead'];
+        }
+        $lead = DB::transaction(function () use ($run, $from, $to, $o): ?Lead {
+            $lead = Lead::query()->where('workspace_id', $run->workspace->id)->where('contact_id', $run->contact?->id)
+                ->whereNull('won_at')->whereNull('lost_at')->orderByDesc('created_at')->lockForUpdate()->first();
+            if ($lead === null || $lead->stage !== $from) {
+                return null;
+            }
+
+            return $this->stages->handle($run->workspace, $lead, $to, 'ai', null, null, null, null, (string) ($o['reason'] ?? ''));
+        });
+        if ($lead === null) {
+            return $out + ['skipped' => 'moved'];
+        }
+        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'lead_stage', 'ai', ['from' => $from, 'to' => $to, 'label' => (string) $o['label'], 'reason' => (string) ($o['reason'] ?? '')]);
+        event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'contact', $conversation->assignee_id));
+        LeadTeamNotices::aiStage($run->workspace, $lead, (string) $o['label'], (string) ($o['reason'] ?? ''));
+
+        return $out;
     }
 
     /** Por qué no se cierra (o null si se puede): la respuesta no salió, el cliente tiene que tocar una opción o ya atiende alguien más. */

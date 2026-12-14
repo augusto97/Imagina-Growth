@@ -1,21 +1,25 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CircleCheck, CircleX, Plus } from 'lucide-react';
+import { ArrowRight, BadgeCheck, CircleCheck, CircleX, Hourglass, ListOrdered, MoreHorizontal, Plus, Settings2, Sparkles, Workflow } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Chip, ChipGroup } from '@/components/ui/chip';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { leadKeys, useBoard, useMoveLead } from './api';
+import { leadKeys, useBoard, useCreateStageFlow, useMoveLead } from './api';
 import { LeadCard } from './LeadCard';
 import { BOARD_PAGE, closingZones, firstBusyStage, moveCard, moveNeeds } from './logic';
 import { MoveDialog } from './MoveDialog';
+import { StageRulesDialog } from './StageRulesDialog';
+import { columnActions, hasGuide, stageOneByOnePath } from './stageRules';
 import type { BoardColumn, BoardResponse, LeadFilters, LeadRow, Stage } from './types';
 
 /**
@@ -23,7 +27,8 @@ import type { BoardColumn, BoardResponse, LeadFilters, LeadRow, Stage } from './
  * columnas con arrastrar y soltar; en el celular, una etapa a la vista (chips con su conteo) y «Mover a» en cada tarjeta.
  * Ganado pide el valor y perdido el motivo; el cambio se ve al instante y se deshace si el servidor lo rechaza. Mientras se
  * arrastra, Ganado y Perdido aparecen abajo como zonas para soltar (0.33.0, K9): con muchas etapas sus columnas quedan
- * fuera de la pantalla.
+ * fuera de la pantalla. Cada columna abierta tiene su menú (0.46.0): «Configurar etapa» (lo que hace la IA ahí),
+ * «Escribirles uno por uno» y «Crear automatización al entrar»; el encabezado dice cuántos leads están quietos.
  */
 export function Board({
     filters,
@@ -49,6 +54,12 @@ export function Board({
     const [shown, setShown] = useState<Record<string, number>>({});
     const [picked, setPicked] = useState<string | null>(null);
     const [now] = useState(() => Date.now());
+    const navigate = useNavigate();
+    const createFlow = useCreateStageFlow(workspace.id);
+    const [configuring, setConfiguring] = useState<BoardColumn | null>(null);
+    const seesAll = useCan('viewAllContacts');
+    const usesInbox = useCan('useInbox');
+    const can = { manageServices: useCan('manageServices'), manageMarketing: useCan('manageMarketing'), oneByOne: seesAll && usesInbox };
 
     if (board.isError) return <ErrorState error={board.error} onRetry={() => void board.refetch()} />;
     if (board.isPending) {
@@ -111,6 +122,48 @@ export function Board({
         }
         return null;
     };
+    const qualified = data.columns.find((c) => c.key === data.qualified_stage) ?? null;
+    const startFlow = (col: BoardColumn) =>
+        createFlow.mutate(
+            { name: t('leads.stageMenu.flowName', { stage: col.label }), pipeline: data.pipeline.id, stage: col.key },
+            {
+                onSuccess: (f) => void navigate(`/w/${workspace.id}/flujos/${f.id}`),
+                onError: (e) => toast.error(errorMessage(e, t)),
+            },
+        );
+    const menu = (col: BoardColumn) => {
+        const actions = columnActions(col, can);
+        if (actions.length === 0) return null;
+        return (
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="igr:-my-1 igr:size-7" aria-label={t('leads.stageMenu.label', { stage: col.label })}>
+                        <MoreHorizontal />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                    {actions.includes('configure') ? (
+                        <DropdownMenuItem onSelect={() => setConfiguring(col)}>
+                            <Settings2 aria-hidden />
+                            {t('leads.stageMenu.configure')}
+                        </DropdownMenuItem>
+                    ) : null}
+                    {actions.includes('oneByOne') ? (
+                        <DropdownMenuItem onSelect={() => void navigate(stageOneByOnePath(workspace.id, data.pipeline.id, col.key))}>
+                            <ListOrdered aria-hidden />
+                            {t('leads.stageMenu.oneByOne')}
+                        </DropdownMenuItem>
+                    ) : null}
+                    {actions.includes('flow') ? (
+                        <DropdownMenuItem disabled={createFlow.isPending} onSelect={() => startFlow(col)}>
+                            <Workflow aria-hidden />
+                            {t('leads.stageMenu.flow')}
+                        </DropdownMenuItem>
+                    ) : null}
+                </DropdownMenuContent>
+            </DropdownMenu>
+        );
+    };
     const header = (col: BoardColumn) => (
         <header className="igr:mb-2 igr:px-1">
             <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-[13px] igr:font-semibold">
@@ -120,12 +173,36 @@ export function Board({
                         className={cn('igr:size-2 igr:shrink-0 igr:rounded-full', col.kind === 'won' ? 'igr:bg-success' : col.kind === 'lost' ? 'igr:bg-muted-foreground/50' : 'igr:bg-primary')}
                     />
                     <span className="igr:truncate">{col.label}</span>
+                    {hasGuide(col.rules) ? <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('leads.stageMenu.guided')} /> : null}
+                    {col.rules?.qualified ? <BadgeCheck className="igr:size-3.5 igr:shrink-0 igr:text-success" role="img" aria-label={t('leads.stageMenu.qualified')} /> : null}
                 </span>
-                <span className="igr:rounded-full igr:bg-muted igr:px-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground igr:tabular-nums">{formatNumber(col.count, workspace.locale)}</span>
+                <span className="igr:flex igr:shrink-0 igr:items-center igr:gap-1">
+                    <span className="igr:rounded-full igr:bg-muted igr:px-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground igr:tabular-nums">{formatNumber(col.count, workspace.locale)}</span>
+                    {menu(col)}
+                </span>
             </div>
-            <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{formatMoney(col.value, data.currency, workspace.locale)}</p>
+            <p className="igr:mt-0.5 igr:flex igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
+                {formatMoney(col.value, data.currency, workspace.locale)}
+                {(col.stale ?? 0) > 0 ? (
+                    <span className="igr:inline-flex igr:items-center igr:gap-0.5 igr:font-medium igr:text-warning" title={t('leads.stageMenu.staleHelp', { days: col.rules?.stale_days ?? 0 })}>
+                        <Hourglass aria-hidden className="igr:size-3" />
+                        {t('leads.stageMenu.stale', { count: col.stale ?? 0 })}
+                    </span>
+                ) : null}
+            </p>
         </header>
     );
+    const rulesDialog = configuring ? (
+        <StageRulesDialog
+            key={configuring.key}
+            pipelineId={data.pipeline.id}
+            stage={configuring}
+            rules={configuring.rules}
+            qualifiedStage={qualified}
+            limits={data.limits}
+            onClose={() => setConfiguring(null)}
+        />
+    ) : null;
 
     const dialog = pending ? (
         <MoveDialog
@@ -193,6 +270,7 @@ export function Board({
                     </section>
                 ) : null}
                 {dialog}
+                {rulesDialog}
             </>
         );
     }
@@ -278,6 +356,7 @@ export function Board({
                 </div>
             ) : null}
             {dialog}
+            {rulesDialog}
         </>
     );
 }

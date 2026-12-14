@@ -7,6 +7,7 @@ use App\Domain\Services\Leads\Http\LeadKpiController;
 use App\Domain\Services\Leads\Http\LeadQualificationController;
 use App\Domain\Services\Leads\Http\LeadReviewController;
 use App\Domain\Services\Leads\Http\LeadSettingsController;
+use App\Domain\Services\Leads\Http\LeadStageRulesController;
 use App\Domain\Services\Leads\Http\LeadTaskController;
 use App\Domain\Services\Leads\Http\TodayController;
 use Illuminate\Support\Facades\Route;
@@ -44,6 +45,8 @@ Route::delete('leads/sellers/{seller}', [LeadSettingsController::class, 'destroy
 Route::post('leads/pipelines', [LeadSettingsController::class, 'storePipeline']);
 Route::put('leads/pipelines/{pipeline}', [LeadSettingsController::class, 'updatePipeline'])->where('pipeline', 'lpl_[0-9A-Z]{26}');
 Route::delete('leads/pipelines/{pipeline}', [LeadSettingsController::class, 'destroyPipeline'])->where('pipeline', 'lpl_[0-9A-Z]{26}');
+// El agente por etapa (0.46.0): lo que hace la IA en una etapa, sus preguntas, cuándo pasa a ella y cuándo está quieto.
+Route::put('leads/pipelines/{pipeline}/stages/{stage}', [LeadStageRulesController::class, 'update'])->where('pipeline', 'lpl_[0-9A-Z]{26}')->where('stage', '[a-z][a-z0-9_]{0,31}');
 Route::get('leads/{lead}', [LeadController::class, 'show'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::patch('leads/{lead}', [LeadController::class, 'update'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::post('leads/{lead}/stage', [LeadController::class, 'stage'])->where('lead', 'ld_[0-9A-Z]{26}');

@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $name
  * @property list<array{key: string, label: string, kind: string}> $stages
  * @property bool $is_default
+ * @property array<string, mixed>|null $stage_rules lo que hace la IA en cada etapa (0.46.0, `Support\StageRules`)
  */
 class LeadPipeline extends Model
 {
@@ -24,11 +25,11 @@ class LeadPipeline extends Model
 
     public const ID_PREFIX = 'lpl';
 
-    protected $fillable = ['workspace_id', 'name', 'stages', 'is_default'];
+    protected $fillable = ['workspace_id', 'name', 'stages', 'is_default', 'stage_rules'];
 
     protected function casts(): array
     {
-        return ['stages' => 'array', 'is_default' => 'boolean'];
+        return ['stages' => 'array', 'is_default' => 'boolean', 'stage_rules' => 'array'];
     }
 
     /** @return array{key: string, label: string, kind: string}|null */

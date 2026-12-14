@@ -56,7 +56,7 @@ it('el sobre rechaza campos desconocidos, versión distinta e IDs mal formados',
     data_set($example, $path, $value);
     expect(app(SchemaRegistry::class)->validateEnvelope(json_decode(json_encode($example))))->not->toBeNull();
 })->with([
-    ['schema_version', 11],
+    ['schema_version', 12],
     ['event_id', 'no-es-uuid'],
     ['source.site_id', 'st_123'],
     ['source.type', 'otro'],
@@ -155,4 +155,19 @@ it('v10: todo sourceType que escribe el hub está en MessageEvents::SOURCE_TYPES
         expect(in_array($source, MessageEvents::SOURCE_TYPES, true))->toBeTrue("{$source} (".implode(', ', array_unique($where)).') no está en MessageEvents::SOURCE_TYPES');
     }
     expect(MessageEvents::SOURCE_TYPES)->toContain(ReplyToComment::SOURCE);
+});
+
+it('v11: lead.stage_changed lleva el embudo (pipeline_id) y un sobre v10 sigue valiendo', function () {
+    $registry = app(SchemaRegistry::class);
+    $props = (object) ['lead_id' => 'lea_01JH', 'from' => 'new', 'to' => 'qualified', 'by' => 'ai', 'pipeline_id' => 'lpl_01JE'];
+    expect($registry->validateProperties('lead.stage_changed', $props))->toBeNull();
+    // Sin el embudo también vale: los eventos de antes de la v11 no lo traen.
+    unset($props->pipeline_id);
+    expect($registry->validateProperties('lead.stage_changed', $props))->toBeNull();
+
+    foreach ([6, 9, 10, 11] as $version) {
+        $example = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.example.json')), true);
+        $example['schema_version'] = $version;
+        expect($registry->validateEnvelope(json_decode((string) json_encode($example))))->toBeNull("el sobre v{$version} debe valer");
+    }
 });

@@ -8,12 +8,16 @@ use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\ChatOrganizing;
+use App\Domain\Intelligence\Ai\Agent\Support\LeadStagePlace;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
+use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\StageRules;
 
 /**
- * El agente ordena el chat (0.24.0, inteligencia.md §6.19): `add_label`, `save_contact_field`, `add_note` y
- * `close_conversation`, cada una solo si el dueño la prendió (`AgentSettings::organizeRules`) y solo cuando el agente
+ * El agente ordena el chat (0.24.0, inteligencia.md §6.19): `add_label`, `save_contact_field`, `add_note`,
+ * `close_conversation` y `move_lead_stage` (0.46.0: pasa el lead abierto de la persona a una etapa siguiente de su
+ * embudo cuando se cumple lo que el dueño escribió en esa etapa; nunca hacia atrás, a ganado ni a perdido), cada una solo si el dueño la prendió (`AgentSettings::organizeRules`) y solo cuando el agente
  * atiende solo o en «Pruébalo» (`AgentRun::$organizing`), nunca en una sugerencia ni en un seguimiento. Las herramientas
  * validan y dejan el pedido en el turno (`AgentRun::$organize`); lo aplica `Actions\ApplyChatOrganizing` cuando el turno
  * termina bien (la respuesta salió o pasó el chat). Usan solo lo que ya existe: las etiquetas de la lista del dueño y los
@@ -29,7 +33,9 @@ final class OrganizeTools
 
     public const CLOSE = 'close_conversation';
 
-    public const NAMES = [self::LABEL, self::FIELD, self::NOTE, self::CLOSE];
+    public const STAGE = 'move_lead_stage';
+
+    public const NAMES = [self::LABEL, self::FIELD, self::NOTE, self::CLOSE, self::STAGE];
 
     /** Lo que hace el agente al cerrar si el dueño no escribió cuándo. */
     private const CLOSE_WHEN = 'la persona ya tiene lo que necesitaba, no queda nada pendiente y se despide o da las gracias';
@@ -57,6 +63,11 @@ final class OrganizeTools
         }
         if ($rules['close']['enabled']) {
             $tools[] = $this->close($run, $rules['close']['when']);
+        }
+        // La etapa (0.46.0): la herramienta es la misma para todos los chats del negocio (la caché del system no cambia);
+        // en qué etapa está la persona y a cuáles puede pasar lo dice el contexto del turno (`LeadStagePlace::lines`).
+        if ($rules['stage']['enabled'] && LeadPipeline::query()->where('workspace_id', $run->workspace->id)->exists()) {
+            $tools[] = $this->stage($run);
         }
 
         return $tools;
@@ -166,6 +177,36 @@ final class OrganizeTools
                     ['kind' => 'close', 'reason' => mb_substr(trim((string) PiiScrubber::scrub((string) ($in['reason'] ?? ''))), 0, 200)]];
 
                 return ['ok' => true, 'next' => 'Se cierra después de tu respuesta. Escríbela como siempre.'];
+            });
+    }
+
+    private function stage(AgentRun $run): AiTool
+    {
+        return new AiTool(self::STAGE,
+            'Pasa a la persona a una etapa siguiente del embudo de ventas. Úsala solo si el contexto del mensaje dice en qué etapa está y a cuáles puede pasar, '
+            .'y solo cuando el chat muestra que se cumple lo que dice esa etapa. Nunca hacia atrás y nunca la marques como venta ganada ni perdida: eso lo hace el equipo. '
+            .'Una vez por mensaje. No le digas al cliente que la moviste.',
+            self::schema([
+                'stage' => ['type' => 'string', 'description' => 'La clave de la etapa, tal cual está en el contexto'],
+                'reason' => ['type' => 'string', 'description' => 'En una frase, qué dijo o hizo la persona que lo muestra'],
+            ]),
+            function (array $in) use ($run): array {
+                $place = LeadStagePlace::of($run);
+                if ($place === null) {
+                    return ['ok' => false, 'note' => 'Esta persona no está en el embudo: no la muevas.'];
+                }
+                $to = (string) ($in['stage'] ?? '');
+                $next = array_values(array_filter(StageRules::forward($place['pipeline'], $place['stage']), fn (array $s) => $s['key'] === $to));
+                if ($next === []) {
+                    return ['ok' => false, 'note' => 'Esa etapa no es una de las que siguen: solo puedes mover hacia adelante, a las del contexto.'];
+                }
+                if (array_filter($run->organize, fn (array $o) => $o['kind'] === 'stage') !== []) {
+                    return ['ok' => false, 'note' => 'Ya la moviste en este mensaje.'];
+                }
+                $run->organize[] = ['kind' => 'stage', 'from' => $place['stage'], 'to' => $to, 'label' => $next[0]['label'],
+                    'reason' => mb_substr(trim((string) PiiScrubber::scrub((string) ($in['reason'] ?? ''))), 0, 200)];
+
+                return ['ok' => true, 'next' => 'Listo. Sigue con tu respuesta sin mencionarlo.'];
             });
     }
 

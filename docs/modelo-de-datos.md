@@ -126,8 +126,8 @@ Convenciones para MariaDB:
 
 | Tabla | Columnas clave |
 |---|---|
-| `lead_pipelines` | id, workspace_id, stages (json) |
-| `leads` | id, workspace_id, contact_id, stage, value_ws?, owner_id?, source (json), score, last_activity_at, won_at?, lost_at?, lost_reason? |
+| `lead_pipelines` | id, workspace_id, stages (json), stage_rules (json, 0.46.0) |
+| `leads` | id, workspace_id, contact_id, stage, value_ws?, owner_id?, source (json), score, last_activity_at, won_at?, lost_at?, lost_reason?, qualified_conversion_at? (0.46.0) |
 | `booking_services` | id, workspace_id, name, duration_min, buffer_min, price?, location (`onsite`, `online`), staff_ids (json) |
 | `booking_availability` | id, workspace_id, staff_id?, weekday, start_time, end_time, exceptions (json) |
 | `appointments` | id, workspace_id, contact_id, service_id, staff_id?, starts_at, ends_at, status, external_calendar_event_id?, reminders (json) |
@@ -560,6 +560,17 @@ Migración `2027_02_22_410100_add_lead_won_order` (`modulos.md` M18 «Embudo par
 |---|---|---|
 | `leads` | `won_order_id` (char 26, null) | El pedido pagado que ganó el lead solo (`WinLeadFromOrder`). Con valor, el lead no suma en «Leads ganados» de «Dinero generado» ni manda la conversión offline: la venta ya cuenta como pedido. Índice (`workspace_id`, `won_order_id`) |
 | `lead_settings` | `win_on_order` (boolean, `true`) | «Pasa a «Compró» cuando paga un pedido» |
+
+### El agente por etapa del embudo (0.46.0)
+
+Migración `2027_03_30_460100_add_lead_stage_rules` (`modulos.md` M18 «El agente por etapa del embudo»). Sin datos personales.
+
+| Tabla | Columna | Para qué |
+|---|---|---|
+| `lead_pipelines` | `stage_rules` (json, null) | `{stages: {clave: {goal, questions, advance_when, stale_days}}, qualified?}`: lo de cada etapa abierta —qué hace la IA, las preguntas en orden, cuándo pasa un lead a ella y a los cuántos días está quieto— y la etapa que cuenta como lead calificado para Meta (`qualified`; `none` = ninguna; sin la clave, `qualified` si el embudo la tiene). Aparte de `stages`, así editar las etapas no lo pierde (`StageRules::keepFor` deja solo las que siguen abiertas) |
+| `leads` | `qualified_conversion_at` (timestamp, null) | Cuándo salió el aviso de lead calificado (`QualifiedLead`, `Jobs\SendQualifiedLead`): una vez por lead |
+
+`conversation_events` suma el tipo `lead_stage` (`{from, to, label, reason}`, actor `ai`) y `lead_activities` el `why` del tipo `stage` y la actividad `conversion` con `kind = qualified`.
 
 ### Tableros (0.43.0)
 

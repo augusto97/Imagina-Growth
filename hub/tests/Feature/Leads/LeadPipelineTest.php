@@ -11,6 +11,7 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Listeners\ChatLeadListener;
+use App\Domain\Services\Leads\Support\Pipelines;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -49,9 +50,11 @@ it('mueve el lead por el pipeline: primera respuesta, ganado con valor y perdido
     $this->travel(5)->days();
     $lead = leadsStage($this, 'won', '2500000');
     expect($lead->won_at)->not->toBeNull()->and($lead->value_ws)->toBe('2500000.00');
+    // Desde la v11 el evento lleva el embudo del lead.
+    $pipeline = leadsRun($this, fn () => Pipelines::for($lead)->publicId());
     expect(array_map(fn ($p) => json_decode($p, true), leadsHubEvents($this, 'lead.stage_changed')))->toEqual([
-        ['lead_id' => $lead->publicId(), 'from' => 'new', 'to' => 'contacted', 'by' => 'user'],
-        ['lead_id' => $lead->publicId(), 'from' => 'contacted', 'to' => 'won', 'by' => 'user'],
+        ['lead_id' => $lead->publicId(), 'from' => 'new', 'to' => 'contacted', 'by' => 'user', 'pipeline_id' => $pipeline],
+        ['lead_id' => $lead->publicId(), 'from' => 'contacted', 'to' => 'won', 'by' => 'user', 'pipeline_id' => $pipeline],
     ]);
     expect(json_decode(leadsHubEvents($this, 'lead.won')[0], true))->toMatchArray(['lead_id' => $lead->publicId(), 'value' => '2500000.00', 'currency' => 'COP', 'days_to_win' => 5, 'service' => 'Asesoría laboral']);
     // Sin destinos de anuncios: queda en la historia que no hubo a dónde enviarla.

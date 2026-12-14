@@ -89,7 +89,8 @@
                 "confirmed": "El cliente confirmó",
                 "lead_new": "Lead nuevo",
                 "lead_hot": "Lead caliente",
-                "lead_qualified": "Lead calificado en el chat"
+                "lead_qualified": "Lead calificado en el chat",
+                "lead_ai_stage": "La IA pasó un lead de etapa"
             },
             "reason": {
                 "in_chat": "Se confirmó en el chat de WhatsApp.",

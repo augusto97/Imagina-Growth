@@ -44,6 +44,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 /** API de flujos de la SPA (modulos.md M09). Dentro de /api/w/{workspace}. */
 final class FlowController
@@ -87,12 +88,41 @@ final class FlowController
     public function store(Request $request, SaveFlow $save): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
-        $data = $request->validate(['name' => ['required', 'string', 'max:160'], 'description' => ['nullable', 'string', 'max:500']]);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:160'], 'description' => ['nullable', 'string', 'max:500'],
+            // «Crear automatización al entrar» desde una columna del embudo (0.46.0): nace con el disparador de esa etapa.
+            'lead_stage' => ['nullable', 'array'],
+            'lead_stage.pipeline' => ['required_with:lead_stage', 'string', 'max:40'],
+            'lead_stage.stage' => ['required_with:lead_stage', 'string', 'max:32'],
+        ]);
+        $trigger = ['type' => 'manual'];
+        if (isset($data['lead_stage'])) {
+            $pipeline = LeadPipeline::findByPublicId((string) $data['lead_stage']['pipeline']);
+            $stage = (string) $data['lead_stage']['stage'];
+            if ($pipeline === null || $pipeline->stage($stage) === null) {
+                throw ValidationException::withMessages(['lead_stage' => __('Esa etapa no existe en el embudo.')]);
+            }
+            $trigger = self::stageTrigger($pipeline, $stage);
+        }
+        unset($data['lead_stage']);
         /** @var User $user */
         $user = $request->user();
-        $result = $this->run(fn () => $save->handle(null, $data + ['trigger' => ['type' => 'manual'], 'graph' => SaveFlow::emptyGraph()], $user->id));
+        $result = $this->run(fn () => $save->handle(null, $data + ['trigger' => $trigger, 'graph' => SaveFlow::emptyGraph()], $user->id));
 
         return response()->json(FlowPresenter::detail($result['flow'], $result['issues'], true), 201);
+    }
+
+    /**
+     * El disparador «un lead entra a esta etapa de este embudo» (`lead.stage_changed` con `to` y `pipeline_id`, v11).
+     *
+     * @return array<string, mixed>
+     */
+    public static function stageTrigger(LeadPipeline $pipeline, string $stage): array
+    {
+        return ['type' => 'event', 'event' => 'lead.stage_changed', 'filters' => [
+            ['prop' => 'to', 'operator' => 'eq', 'value' => $stage],
+            ['prop' => 'pipeline_id', 'operator' => 'eq', 'value' => $pipeline->publicId()],
+        ]];
     }
 
     /** GET flows/{flow} */

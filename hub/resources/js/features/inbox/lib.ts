@@ -304,6 +304,12 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // «¿Te podemos llamar?» (0.36.0): el pedido, la respuesta del cliente y el permiso que quitó Meta.
         case 'call_permission':
             return callPermissionLine(e, who);
+        // El agente por etapa (0.46.0): la IA pasó el lead a otra etapa del embudo, con el porqué.
+        case 'lead_stage':
+            if (!e.data.stage) return null;
+            return (e.data.reason ?? '').trim() !== ''
+                ? { key: 'inbox.timeline.leadStageAi', values: { stage: e.data.stage, reason: (e.data.reason ?? '').trim() } }
+                : { key: 'inbox.timeline.leadStageAiNoReason', values: { stage: e.data.stage } };
         // Tableros (0.43.0): quién movió a la persona de columna desde el chat, o la quitó del tablero.
         case 'board':
             if (!e.data.board) return null;

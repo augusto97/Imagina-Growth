@@ -2602,11 +2602,26 @@
                     "not_ai": "lo atiende alguien de tu equipo"
                 },
                 "yes": "Sí",
-                "no": "No"
+                "no": "No",
+                "stage": "Pasaría el lead a «{{stage}}»: {{reason}}",
+                "stageNoReason": "Pasaría el lead a «{{stage}}»",
+                "stageSkipped": {
+                    "moved": "No pasó el lead a «{{stage}}»: alguien ya lo había movido",
+                    "no_lead": "No pasó el lead a «{{stage}}»: la persona no está en el embudo"
+                }
             },
             "change": {
                 "on": "Prendido",
                 "off": "Apagado"
+            },
+            "stage": {
+                "title": "Mover la etapa del lead",
+                "help": "Si la persona está en tu embudo de ventas y el chat muestra que avanzó (por ejemplo, ya dijo qué necesita, para cuándo y su presupuesto), el agente la pasa a la etapa siguiente.",
+                "enabled": "Que pase al lead a la etapa siguiente",
+                "never": "Nunca lo regresa a una etapa anterior ni lo marca como ganado o perdido: eso lo decide tu equipo o un pedido pagado.",
+                "notice": "Queda en la historia del lead y del chat con el motivo, y le avisa a quien tiene el lead.",
+                "where": "Lo que hace en cada etapa, sus preguntas y cuándo pasa a la siguiente se escribe en el menú de cada columna del embudo.",
+                "open": "Ir a Leads"
             }
         },
         "train": {

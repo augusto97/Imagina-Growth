@@ -1,6 +1,7 @@
-import { CircleCheckBig, ListChecks, NotebookPen, Plus, Settings2, Sparkles, Tags, Trash2, UserPen } from 'lucide-react';
+import { CircleCheckBig, Columns3, ListChecks, NotebookPen, Plus, Settings2, Sparkles, Tags, Trash2, UserPen } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -20,7 +21,9 @@ const ContactFieldsDialog = lazy(() => import('@/features/contacts/ContactFields
 /*
  * «Lo que hace» → «Ordenar el chat» (0.24.0, inteligencia.md §6.19): cuando atiende solo, el agente pone etiquetas de
  * tu lista, guarda en la ficha del contacto lo que el cliente escribió, deja una nota para tu equipo y cierra el chat
- * cuando cumplió su objetivo. Lo comparten todos los agentes; se guarda con el resto de los ajustes (borrador).
+ * cuando cumplió su objetivo. Desde la 0.46.0 también pasa al lead a la etapa siguiente del embudo cuando el chat lo
+ * muestra (lo de cada etapa se escribe en Leads → «Configurar etapa»). Lo comparten todos los agentes; se guarda con el
+ * resto de los ajustes (borrador).
  */
 
 export function OrganizePart({ s, set, errors = {} }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void; errors?: Record<string, string> }) {
@@ -136,7 +139,31 @@ export function OrganizePart({ s, set, errors = {} }: { s: AgentSettings; set: (
                     </>
                 ) : null}
             </StudioCard>
+
+            <StageCard enabled={o.stage.enabled} onChange={(enabled) => update({ stage: { enabled } })} />
         </div>
+    );
+}
+
+/** Pasar al lead a la etapa siguiente del embudo (0.46.0): lo de cada etapa se escribe en Leads, en el menú de la columna. */
+function StageCard({ enabled, onChange }: { enabled: boolean; onChange: (enabled: boolean) => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    return (
+        <StudioCard title={<Heading icon={Columns3} text={t('agent.organize.stage.title')} />} description={t('agent.organize.stage.help')}>
+            <Switch checked={enabled} onCheckedChange={onChange} label={t('agent.organize.stage.enabled')} />
+            <ul className="igr:space-y-1 igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">
+                {(['never', 'notice'] as const).map((k) => (
+                    <li key={k}>{t(`agent.organize.stage.${k}`)}</li>
+                ))}
+            </ul>
+            <p className="igr:text-xs igr:text-muted-foreground">
+                {t('agent.organize.stage.where')}{' '}
+                <Link to={`/w/${workspace.id}/leads`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
+                    {t('agent.organize.stage.open')}
+                </Link>
+            </p>
+        </StudioCard>
     );
 }
 

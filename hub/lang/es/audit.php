@@ -176,6 +176,7 @@ return [
 
         // Leads y agenda
         'lead.dismissed' => 'Sacó un lead del embudo',
+        'lead.stage_rules_saved' => 'Cambió lo que hace la IA en una etapa del embudo',
         'leads.qualification_created' => 'Creó las preguntas para calificar leads',
         'leads.qualification_updated' => 'Cambió las preguntas para calificar leads',
         'appointment.created' => 'Agendó una cita',

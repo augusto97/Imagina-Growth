@@ -44,7 +44,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $quality calidad medible (0.18.0): score_chats y test_before_publish (`qualityRules()`)
  * @property array<string, mixed>|null $review revisor en temas delicados (0.22.0, `reviewRules()`): entra en el borrador que se publica
  * @property list<array<string, mixed>>|null $routing a quién va cada chat (0.23.0, `AgentRouting::normalize`): entra en el borrador que se publica
- * @property array<string, mixed>|null $organize lo que ordena en el chat (0.24.0, `organizeRules()`): etiquetas, campos, notas y cerrar; entra en el borrador
+ * @property array<string, mixed>|null $organize lo que ordena en el chat (0.24.0, `organizeRules()`): etiquetas, campos, notas, cerrar y la etapa del lead (0.46.0); entra en el borrador
  * @property array<string, mixed>|null $draft el borrador sin publicar (0.17.0, `AgentConfig`): {settings: {campo: valor}, updated_by, updated_at}; la fila es lo publicado
  * @property int $max_steps
  * @property string|null $updated_by
@@ -360,7 +360,8 @@ class AgentSettings extends Model
      * Lo que ordena en el chat (0.24.0, inteligencia.md §6.19), con los valores por defecto: todo apagado.
      *
      * @return array{labels: array{enabled: bool, list: list<array{name: string, when: string}>}, fields: array{enabled: bool},
-     *               notes: array{enabled: bool, when: string|null}, close: array{enabled: bool, when: string|null}}
+     *               notes: array{enabled: bool, when: string|null}, close: array{enabled: bool, when: string|null},
+     *               stage: array{enabled: bool}}
      */
     public function organizeRules(): array
     {

@@ -111,6 +111,8 @@ export interface OrganizeSettings {
     fields: { enabled: boolean };
     notes: { enabled: boolean; when: string | null };
     close: { enabled: boolean; when: string | null };
+    /** Pasar al lead a una etapa siguiente del embudo cuando el chat lo muestra (0.46.0); un hub de antes no lo manda. */
+    stage: { enabled: boolean };
 }
 
 /** Lo que el agente ordenó (o habría ordenado en «Pruébalo») en un turno: `validation.organize`. */
@@ -118,7 +120,8 @@ export type OrganizeOp =
     | { kind: 'label'; label?: string; labels?: string[] }
     | { kind: 'field'; key: string; label?: string; value?: string | number | boolean; result?: string }
     | { kind: 'note'; text?: string }
-    | { kind: 'close'; reason?: string; skipped?: 'not_replied' | 'waiting_choice' | 'already_closed' | 'not_ai' };
+    | { kind: 'close'; reason?: string; skipped?: 'not_replied' | 'waiting_choice' | 'already_closed' | 'not_ai' }
+    | { kind: 'stage'; from: string; to: string; label?: string; reason?: string; skipped?: 'moved' | 'no_lead' };
 
 /** Lo que se guarda desde «Configurar»: sin los temas ni las políticas (son de la ficha, en «Lo que sabe»). */
 export type SettingsPayload = Omit<AgentSettings, 'scope' | 'policies' | 'updated_at'> & {

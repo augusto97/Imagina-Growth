@@ -81,7 +81,8 @@
             "form_submitted": "Formulario enviado (lead)",
             "customer_registered": "Registro de cliente",
             "cta_clicked": "Clic en WhatsApp, llamar o escribir",
-            "lead_won": "Contacto ganado"
+            "lead_won": "Contacto ganado",
+            "lead_qualified": "Lead calificado (QualifiedLead)"
         },
         "test": {
             "action": "Probar conexión",

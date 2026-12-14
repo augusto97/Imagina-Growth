@@ -4,7 +4,7 @@ import type { OrganizeOp, OrganizeSettings } from './types';
 /*
  * «Ordenar el chat» (0.24.0, inteligencia.md §6.19): cuando atiende solo, el agente pone etiquetas de una lista, guarda en
  * la ficha del contacto lo que el cliente escribió, deja una nota interna para el equipo y cierra el chat cuando cumplió
- * su objetivo. Se guarda en los ajustes del agente (`organize`, en el borrador que se publica) y vale para todos los
+ * su objetivo; desde la 0.46.0 también pasa al lead a la etapa siguiente del embudo. Se guarda en los ajustes del agente (`organize`, en el borrador que se publica) y vale para todos los
  * agentes. La forma y los topes son los de `ChatOrganizing` del hub. Lógica pura con pruebas (organize.test.ts).
  */
 
@@ -13,7 +13,13 @@ export const ORGANIZE_LIMITS = { labels: 20, label: 32, when: 300 } as const;
 
 /** De fábrica: todo apagado (el dueño elige qué hace). */
 export function defaultOrganize(): OrganizeSettings {
-    return { labels: { enabled: false, list: [] }, fields: { enabled: false }, notes: { enabled: false, when: null }, close: { enabled: false, when: null } };
+    return {
+        labels: { enabled: false, list: [] },
+        fields: { enabled: false },
+        notes: { enabled: false, when: null },
+        close: { enabled: false, when: null },
+        stage: { enabled: false },
+    };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -35,6 +41,7 @@ export function normalizeOrganize(raw: unknown): OrganizeSettings {
         fields: { enabled: part('fields').enabled === true },
         notes: { enabled: part('notes').enabled === true, when: when(part('notes')) },
         close: { enabled: part('close').enabled === true, when: when(part('close')) },
+        stage: { enabled: part('stage').enabled === true },
     };
 }
 
@@ -55,6 +62,7 @@ export function organizePayload(o: OrganizeSettings): OrganizeSettings {
         fields: { enabled: o.fields.enabled },
         notes: { enabled: o.notes.enabled, when: when(o.notes.when) },
         close: { enabled: o.close.enabled, when: when(o.close.when) },
+        stage: { enabled: o.stage.enabled },
     };
 }
 
@@ -82,12 +90,12 @@ export function organizeProblems(o: OrganizeSettings): Record<string, { key: str
 
 /** ¿Ordena algo? (lo mismo que `ChatOrganizing::anyOn`: si nada está prendido, el agente no tiene estas herramientas) */
 export function organizesSomething(o: OrganizeSettings): boolean {
-    return (o.labels.enabled && o.labels.list.some((l) => l.name.trim() !== '')) || o.fields.enabled || o.notes.enabled || o.close.enabled;
+    return (o.labels.enabled && o.labels.list.some((l) => l.name.trim() !== '')) || o.fields.enabled || o.notes.enabled || o.close.enabled || o.stage.enabled;
 }
 
 /** Las partes prendidas, para el resumen («Pone etiquetas · Llena datos»). */
-export function organizeParts(o: OrganizeSettings): ('labels' | 'fields' | 'notes' | 'close')[] {
-    return (['labels', 'fields', 'notes', 'close'] as const).filter((k) => (k === 'labels' ? o.labels.enabled && o.labels.list.some((l) => l.name.trim() !== '') : o[k].enabled));
+export function organizeParts(o: OrganizeSettings): ('labels' | 'fields' | 'notes' | 'close' | 'stage')[] {
+    return (['labels', 'fields', 'notes', 'close', 'stage'] as const).filter((k) => (k === 'labels' ? o.labels.enabled && o.labels.list.some((l) => l.name.trim() !== '') : o[k].enabled));
 }
 
 /** Un valor guardado en palabras (sí/no con texto). */
@@ -115,6 +123,11 @@ export function organizeLines(ops: readonly OrganizeOp[] | undefined, t: TFuncti
             const reason = o.reason?.trim() ? o.reason.trim() : null;
             if (o.skipped) lines.push(t('agent.organize.ops.closeSkipped', { why: t(`agent.organize.ops.skipped.${o.skipped}`) }));
             else lines.push(reason ? t('agent.organize.ops.close', { reason }) : t('agent.organize.ops.closeNoReason'));
+        } else if (o.kind === 'stage') {
+            const stage = o.label ?? o.to;
+            const reason = o.reason?.trim() ? o.reason.trim() : null;
+            if (o.skipped) lines.push(t(`agent.organize.ops.stageSkipped.${o.skipped}`, { stage }));
+            else lines.push(reason ? t('agent.organize.ops.stage', { stage, reason }) : t('agent.organize.ops.stageNoReason', { stage }));
         }
     }
     return lines;
@@ -131,6 +144,7 @@ export function organizeChangeText(t: TFunction, value: unknown): string {
         lines.push(`${t('agent.organize.labels.title')}: ${o.labels.enabled && names !== '' ? names : state(false)}`);
     }
     if (isRecord(value.fields)) lines.push(`${t('agent.organize.fields.title')}: ${state(o.fields.enabled)}`);
+    if (isRecord(value.stage)) lines.push(`${t('agent.organize.stage.title')}: ${state(o.stage.enabled)}`);
     for (const k of ['notes', 'close'] as const) {
         if (!isRecord(value[k])) continue;
         const when = o[k].when?.trim();

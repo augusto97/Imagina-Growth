@@ -6,13 +6,15 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 /**
  * Lo que el agente ordena en el chat (0.24.0, inteligencia.md §6.19): **la** forma de `ai_agent_settings.organize` con
- * sus valores por defecto (todo apagado: el dueño elige qué hace). Cuatro partes:
+ * sus valores por defecto (todo apagado: el dueño elige qué hace). Cinco partes:
  *
  * - `labels`: pone etiquetas de una lista que escribe el dueño, cada una con cuándo ponerla. Nunca crea otras.
  * - `fields`: llena los campos propios del contacto marcados para la IA (`ContactField::ai_fill`) con lo que escribió el
  *   cliente; nunca pisa lo que guardó una persona.
  * - `notes`: deja una nota interna para el equipo (con `when`: cuándo).
  * - `close`: cierra el chat después de responder cuando cumplió su objetivo (`when`: cuál es).
+ * - `stage` (0.46.0): mueve el lead abierto de la persona a una etapa siguiente del embudo cuando se cumple lo que el dueño
+ *   escribió en esa etapa (`Services\Leads\Support\StageRules`). Nunca hacia atrás, nunca a ganado ni a perdido.
  *
  * Entra en el borrador que se publica (`AgentConfig::DRAFT_FIELDS`). Las herramientas son `Tools\OrganizeTools` y lo que
  * pidió el modelo lo aplica `Actions\ApplyChatOrganizing` al terminar el turno.
@@ -38,7 +40,8 @@ final class ChatOrganizing
 
     /**
      * @return array{labels: array{enabled: bool, list: list<array{name: string, when: string}>}, fields: array{enabled: bool},
-     *               notes: array{enabled: bool, when: string|null}, close: array{enabled: bool, when: string|null}}
+     *               notes: array{enabled: bool, when: string|null}, close: array{enabled: bool, when: string|null},
+     *               stage: array{enabled: bool}}
      */
     public static function normalize(mixed $saved): array
     {
@@ -60,6 +63,7 @@ final class ChatOrganizing
             'fields' => ['enabled' => (bool) ($part('fields')['enabled'] ?? false)],
             'notes' => ['enabled' => (bool) ($part('notes')['enabled'] ?? false), 'when' => $when($part('notes'))],
             'close' => ['enabled' => (bool) ($part('close')['enabled'] ?? false), 'when' => $when($part('close'))],
+            'stage' => ['enabled' => (bool) ($part('stage')['enabled'] ?? false)],
         ];
     }
 
@@ -67,11 +71,13 @@ final class ChatOrganizing
      * ¿Hace algo? (si nada está prendido, no hay herramientas ni reglas en el system)
      *
      * @param  array{labels: array{enabled: bool, list: list<array{name: string, when: string}>}, fields: array{enabled: bool},
-     *               notes: array{enabled: bool, when: string|null}, close: array{enabled: bool, when: string|null}}  $rules
+     *               notes: array{enabled: bool, when: string|null}, close: array{enabled: bool, when: string|null},
+     *               stage: array{enabled: bool}}  $rules
      */
     public static function anyOn(array $rules): bool
     {
-        return ($rules['labels']['enabled'] && $rules['labels']['list'] !== []) || $rules['fields']['enabled'] || $rules['notes']['enabled'] || $rules['close']['enabled'];
+        return ($rules['labels']['enabled'] && $rules['labels']['list'] !== []) || $rules['fields']['enabled'] || $rules['notes']['enabled'] || $rules['close']['enabled']
+            || $rules['stage']['enabled'];
     }
 
     private static function clean(string $text, int $max): string

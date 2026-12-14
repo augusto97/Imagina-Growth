@@ -804,6 +804,20 @@ personas queda para cuando existan los equipos.
 - **Costo:** sin llamadas de más; son herramientas del mismo turno. Con todo apagado el system y las herramientas no
   cambian.
 
+- **Mover la etapa del lead (0.46.0):** quinta parte (`organize.stage {enabled}`), apagada de fábrica. Cuando la persona
+  del chat tiene un lead abierto, el contexto del turno (`AgentContext` con `Support\LeadStagePlace::lines`, no el
+  system: así el system y las herramientas quedan iguales para todo el espacio de trabajo y el caché del prompt sirve)
+  dice en qué etapa está, lo que el dueño escribió para esa etapa (qué hacer y las preguntas en orden, de
+  `lead_pipelines.stage_rules`, modulos.md M18) y a qué etapas puede pasarla, cada una con su «cuándo pasa». La guía de
+  la etapa se lee aunque la parte esté apagada. Con la parte encendida, la herramienta `move_lead_stage {to, reason}`
+  (descripción fija, sin enum) pasa el lead **solo hacia adelante** y nunca a ganado o perdido; una etapa que no está en
+  las opciones, una hacia atrás o una segunda vez en el mismo turno se rechazan con el motivo («Ya la moviste en este
+  mensaje.»). `ApplyChatOrganizing::moveStage` la aplica al terminar el turno con `ChangeLeadStage` (actor `ai`,
+  `why` sin correos ni teléfonos, hasta 200) solo si el lead sigue en la etapa de antes (`skipped: moved` si alguien ya
+  lo movió y `no_lead` sin persona); deja el evento `lead_stage {from, to, label, reason}` en el chat («La IA pasó el
+  lead a «Calificado»: …») y avisa a quien tiene el lead (`lead.ai_stage`). Pruébalo devuelve la operación sin tocar
+  nada (y acepta `situation.stage` para probar desde una etapa).
+
 ### 6.20 Entrenar al agente en un chat (0.38.0)
 
 «Te pregunta» (§6.10) solo deja corregir lo que el agente detecta solo, y la ficha tiene muchos campos que un negocio

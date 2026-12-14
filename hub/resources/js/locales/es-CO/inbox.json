@@ -786,7 +786,9 @@
             "teamPassed": "{{name}} pasó el chat a {{team}}",
             "teamRouted": "El chat llegó a {{team}}",
             "boardMoved": "{{name}} movió a la persona a «{{column}}» en el tablero {{board}}",
-            "boardRemoved": "{{name}} quitó a la persona del tablero {{board}}"
+            "boardRemoved": "{{name}} quitó a la persona del tablero {{board}}",
+            "leadStageAi": "La IA pasó el lead a «{{stage}}»: {{reason}}",
+            "leadStageAiNoReason": "La IA pasó el lead a «{{stage}}»"
         },
         "emoji": {
             "faces": "Caras",

@@ -14,7 +14,8 @@ use App\Domain\Workspaces\Models\Workspace;
 /**
  * Los leads en el centro de avisos (lote 0.4.0): nuevo, caliente o calificado en el chat, al vendedor asignado y a
  * dueños y administradores con «de todo el negocio». Sale aunque el aviso por WhatsApp o correo de los ajustes de
- * leads esté apagado (`AlertSeller` sigue manejando esos dos); cada persona lo apaga en «Mis avisos».
+ * leads esté apagado (`AlertSeller` sigue manejando esos dos); cada persona lo apaga en «Mis avisos». Desde la 0.46.0,
+ * también cuando la IA pasa el lead a otra etapa del embudo (`aiStage`).
  */
 final class LeadTeamNotices
 {
@@ -38,6 +39,26 @@ final class LeadTeamNotices
             subjectType: 'lead',
             subjectId: $lead->id,
             logEvent: 'lead_'.$reason,
+            userIds: $lead->owner_id !== null ? [$lead->owner_id] : [],
+            contactId: $lead->contact_id,
+        ));
+    }
+
+    /** La IA pasó el lead a otra etapa (0.46.0, `move_lead_stage`): al vendedor del lead y a quien ve todo. */
+    public static function aiStage(Workspace $workspace, Lead $lead, string $stageLabel, string $reason): void
+    {
+        $contact = Contact::query()->find($lead->contact_id);
+        $name = $contact !== null && $contact->displayName() !== '' ? $contact->displayName() : __('Sin nombre');
+        DeliverTeamNotice::for($workspace, new TeamNotice(
+            kind: 'lead.ai_stage',
+            group: 'leads',
+            title: __('La IA pasó a :name a «:stage»', ['name' => $name, 'stage' => $stageLabel]),
+            body: trim($reason) !== '' ? trim($reason) : null,
+            path: 'leads?lead='.$lead->publicId(),
+            dedupe: 'lead:'.$lead->id.':ai_stage:'.$lead->stage.':'.($lead->stage_changed_at?->getTimestamp() ?? 0),
+            subjectType: 'lead',
+            subjectId: $lead->id,
+            logEvent: 'lead_ai_stage',
             userIds: $lead->owner_id !== null ? [$lead->owner_id] : [],
             contactId: $lead->contact_id,
         ));

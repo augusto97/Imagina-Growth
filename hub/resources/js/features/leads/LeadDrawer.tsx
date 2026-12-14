@@ -441,7 +441,9 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 if (d.reopened) return t('leads.timeline.reopened');
                 // 0.41.0: pasó solo a ganado porque pagó un pedido en la tienda.
                 const order = d.order === undefined ? '' : ` · ${str(d.order) !== '' ? t('leads.timeline.order', { number: str(d.order) }) : t('leads.timeline.orderPaid')}`;
-                return t('leads.timeline.stage', { from: label(d.from), to: label(d.to) }) + (d.reason ? ` · ${str(d.reason)}` : '') + order;
+                // 0.46.0: cuando la IA lo pasa de etapa deja el porqué (`why`).
+                const why = d.why ? ` · ${t('leads.timeline.why', { why: str(d.why) })}` : '';
+                return t('leads.timeline.stage', { from: label(d.from), to: label(d.to) }) + (d.reason ? ` · ${str(d.reason)}` : '') + order + why;
             }
             case 'score':
                 return d.signal === 'ai' ? t('leads.timeline.ai', { points: Number(d.points ?? 0), reason: str(d.reason) }) : t('leads.timeline.score', { from: Number(d.from ?? 0), to: Number(d.to ?? 0) });
@@ -458,6 +460,11 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
             case 'followup':
                 return d.denied ? t('leads.timeline.followupDenied', { step: Number(d.step ?? 1) }) : t('leads.timeline.followup', { step: Number(d.step ?? 1), channel: t(`today.channels.${str(d.channel, 'none')}`) });
             case 'conversion':
+                // 0.46.0: el lead llegó a la etapa calificada y se avisó (o no) a Meta.
+                if (d.kind === 'qualified') {
+                    const status = str(d.status, 'queued');
+                    return t(status === 'skipped' ? `leads.timeline.qualified_skipped_${str(d.reason, 'consent')}` : `leads.timeline.qualified_${status}`, { defaultValue: t('leads.timeline.qualified_queued') });
+                }
                 return t(`leads.timeline.conversion_${str(d.status, 'queued')}`);
             case 'brief': {
                 const fields = (Array.isArray(d.fields) ? (d.fields as string[]) : []).map((f) => t(`leads.brief.fields.${f}`, { defaultValue: f })).join(', ');
