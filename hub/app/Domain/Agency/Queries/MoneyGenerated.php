@@ -472,7 +472,8 @@ final class MoneyGenerated
                 'message' => $message];
         }
 
-        $won = DB::table('leads')->where('workspace_id', $ws)->where('stage', 'won')->whereNotNull('won_at')
+        // Un lead que ganó un pedido pagado (0.41.0, `won_order_id`) ya cuenta arriba como ese pedido.
+        $won = DB::table('leads')->where('workspace_id', $ws)->where('stage', 'won')->whereNotNull('won_at')->whereNull('won_order_id')
             ->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc())
             ->get(['id', 'contact_id', 'won_at', 'origin', 'value_ws']);
         foreach ($won as $lead) {

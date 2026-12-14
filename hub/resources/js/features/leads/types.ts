@@ -316,6 +316,8 @@ export interface LeadSettings {
     whatsapp_leads: boolean;
     /** «Crear leads de los chats» (lote 0.4.2): automáticamente, sugerírmelos para confirmar o nunca. */
     chat_leads: ChatLeadsMode;
+    /** Un lead abierto pasa solo a ganado cuando la persona paga un pedido en la tienda (0.41.0); encendido de fábrica. */
+    win_on_order?: boolean;
     ai_qualify: boolean;
     ai_brief: boolean;
     assistant: AssistantRules;

@@ -16,6 +16,11 @@ export interface Business {
     services: boolean;
     /** Solo servicios: la lista y el perfil hablan de leads y citas, nunca de pedidos. */
     servicesOnly: boolean;
+    /**
+     * El embudo (0.41.0): una tienda también sigue a sus posibles compradores. Depende del plan (módulo `services`),
+     * no del tipo de negocio; sin el dato de los módulos, sí.
+     */
+    leads: boolean;
     vertical: string | null;
 }
 
@@ -23,7 +28,8 @@ export function businessOf(workspace: Parameters<typeof navContext>[0]): Busines
     const ctx = navContext(workspace);
     const store = itemVisible({ audience: 'store' }, ctx);
     const services = itemVisible({ audience: 'services' }, ctx);
-    return { store, services, servicesOnly: services && !store, vertical: workspace.vertical ?? null };
+    const leads = !Array.isArray(ctx.modules) || ctx.modules.includes('services');
+    return { store, services, servicesOnly: services && !store, leads, vertical: workspace.vertical ?? null };
 }
 
 export function useBusiness(): Business {

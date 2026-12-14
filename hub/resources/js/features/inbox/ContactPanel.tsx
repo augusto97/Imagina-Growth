@@ -1,17 +1,20 @@
-import { BadgeCheck, Brain, CreditCard, ExternalLink, Megaphone, MessageCircle, X } from 'lucide-react';
+import { BadgeCheck, Brain, CreditCard, ExternalLink, Megaphone, MessageCircle, Target, X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Select } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatMoney, formatNumber } from '@/lib/format';
 import { BriefCard } from '@/features/leads/BriefCard';
+import { MoveDialog } from '@/features/leads/MoveDialog';
 import { QualificationCard } from '@/features/leads/QualificationCard';
 import { temperatureTone } from '@/features/leads/logic';
+import type { Stage } from '@/features/leads/types';
 import { errorMessage } from '@/features/contacts/errors';
 import { toast } from '@/stores/toast';
 import { HighlightsCard } from '@/features/contacts/HighlightsCard';
@@ -23,6 +26,7 @@ import { useContactPanel, useConversationActions, useConversationSnapshot, useFo
 import { ChannelIcon } from './ChannelIcon';
 import { confirmState } from './chatPayment';
 import { ConfirmPaymentDialog } from './ConfirmPaymentDialog';
+import { canChangeStage, stageMove, stageOptions, useAddToFunnel, useChatLeadStage } from './funnel';
 import { ContactSuggestions } from './Premium';
 import { initials, newClientId, sellsOnline, visitorPresence } from './lib';
 import { RenameContact } from './RenameContact';
@@ -114,7 +118,7 @@ export function ContactPanel({ id }: { id: string }) {
             {/* 0.32.0, K12: pedir permiso de promociones con dos botones mientras la ventana de 24 h está abierta. */}
             {conversation.data?.channel === 'whatsapp' ? <OptInAsk source={{ kind: 'conversation', id }} where="inbox" /> : null}
             <HighlightsCard source={{ kind: 'chat', id }} compact />
-            {d.lead ? <LeadSection lead={d.lead} conversationId={id} /> : null}
+            {d.lead ? <LeadSection lead={d.lead} conversationId={id} /> : d.lead_offer ? <AddToFunnel conversationId={id} /> : null}
             {d.ai_memory ? <AiMemorySection id={id} memory={d.ai_memory} /> : null}
             {store ? (
                 <>
@@ -304,17 +308,19 @@ export function LeadSection({ lead, conversationId }: { lead: PanelLead; convers
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const shown = shownHighlightKeys(useHighlights(workspace.id, { kind: 'chat', id: conversationId }).data);
+    const changeable = canChangeStage(lead);
     return (
         <div className="igr:space-y-2 igr:rounded-lg igr:bg-muted/60 igr:p-2.5">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                 <span className="igr:text-[11px] igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{t('inbox.panel.lead')}</span>
-                {shown.has('lead_stage') ? null : <Badge variant="secondary">{lead.stage_label}</Badge>}
+                {changeable || shown.has('lead_stage') ? null : <Badge variant="secondary">{lead.stage_label}</Badge>}
                 {shown.has('temperature') ? null : (
                     <Badge variant={temperatureTone(lead.temperature)}>
                         {lead.score} · {t(`leads.temperature.${lead.temperature}`)}
                     </Badge>
                 )}
             </div>
+            {changeable ? <StagePicker lead={lead} conversationId={conversationId} /> : null}
             {lead.owner ? <p className="igr:text-muted-foreground">{t('inbox.panel.leadOwner', { name: lead.owner.name })}</p> : null}
             <BriefCard key={lead.brief_updated_at ?? 'empty'} leadId={lead.id} brief={lead.brief} editable={lead.can_open} compact />
             <QualificationCard qualification={lead.qualification} compact />
@@ -324,6 +330,86 @@ export function LeadSection({ lead, conversationId }: { lead: PanelLead; convers
                     <ExternalLink className="igr:size-3" aria-hidden />
                 </Link>
             ) : null}
+        </div>
+    );
+}
+
+/**
+ * La etapa del lead desde el chat (0.41.0): una abierta cambia enseguida; ganado pide el valor y perdido el motivo, con el
+ * mismo diálogo de Leads.
+ */
+function StagePicker({ lead, conversationId }: { lead: PanelLead; conversationId: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const move = useChatLeadStage(workspace.id, conversationId);
+    const [asking, setAsking] = useState<Stage | null>(null);
+    const apply = (stage: Stage, extra: { value?: string | null; lost_reason?: string | null } = {}) =>
+        move.mutate(
+            { id: lead.id, stage: stage.key, ...extra },
+            {
+                onSuccess: () => toast.success(t('inbox.panel.funnel.moved', { stage: stage.label })),
+                onError: (e) => toast.error(errorMessage(e, t)),
+            },
+        );
+    return (
+        <div className="igr:space-y-1">
+            <label htmlFor={`lead-stage-${lead.id}`} className="igr:text-muted-foreground">
+                {t('inbox.panel.funnel.stage')}
+            </label>
+            <Select
+                id={`lead-stage-${lead.id}`}
+                className="igr:h-8 igr:text-xs"
+                value={lead.stage}
+                disabled={move.isPending}
+                onChange={(e) => {
+                    const next = stageMove(lead, e.target.value);
+                    if (next.kind === 'direct') apply(next.stage);
+                    if (next.kind === 'ask') setAsking(next.stage);
+                }}
+            >
+                {stageOptions(lead).map((s) => (
+                    <option key={s.key} value={s.key}>
+                        {s.label}
+                    </option>
+                ))}
+            </Select>
+            {asking ? (
+                <MoveDialog
+                    stage={asking}
+                    initialValue={null}
+                    onCancel={() => setAsking(null)}
+                    onConfirm={(extra) => {
+                        apply(asking, extra);
+                        setAsking(null);
+                    }}
+                />
+            ) : null}
+        </div>
+    );
+}
+
+/** «Agregar al embudo» (0.41.0): sin lead abierto, crea el de esta persona para seguir su avance en Leads. */
+function AddToFunnel({ conversationId }: { conversationId: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const add = useAddToFunnel(workspace.id, conversationId);
+    return (
+        <div className="igr:space-y-2 igr:rounded-lg igr:bg-muted/60 igr:p-2.5">
+            <p className="igr:text-muted-foreground">{t('inbox.panel.funnel.help')}</p>
+            <Button
+                size="sm"
+                variant="outline"
+                loading={add.isPending}
+                onClick={() =>
+                    add.mutate(undefined, {
+                        onSuccess: () => toast.success(t('inbox.panel.funnel.added')),
+                        onError: (e) => toast.error(errorMessage(e, t)),
+                    })
+                }
+            >
+                <Target />
+                {t('inbox.panel.funnel.add')}
+            </Button>
         </div>
     );
 }

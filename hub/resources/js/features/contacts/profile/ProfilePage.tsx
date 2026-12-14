@@ -88,7 +88,9 @@ export function ProfilePage() {
     const desktop = useMedia(DESKTOP_QUERY, true);
     const [params, setParams] = useSearchParams();
     const profile = useContactProfile(workspace.id, contactId);
-    const services = useContactServices(workspace.id, contactId, business.services && canLeads);
+    // El embudo es de todos (0.41.0): la tienda también ve el lead de la persona; citas y cotizaciones, solo servicios.
+    const leadsOn = business.leads && canLeads;
+    const services = useContactServices(workspace.id, contactId, leadsOn || (business.services && canLeads));
     const segments = useQuery({ ...segmentsQuery(workspace.id), enabled: canMarket && canSeeAll });
     const createLead = useCreateContactLead(contactId);
     const [dialog, setDialog] = useState<'merge' | 'export' | 'delete' | 'group' | 'enroll' | 'optin' | null>(null);
@@ -135,7 +137,7 @@ export function ProfilePage() {
     const bookings = business.services && canLeads && (modules === null || modules.includes('bookings'));
     const canGroup = canMarket && canSeeAll;
     // Con las acciones de servicios a la vista, «Agregar a un grupo» pasa al menú (en el celular no caben cuatro botones).
-    const groupInMenu = business.services && canLeads;
+    const groupInMenu = leadsOn;
     const menu = can.merge || can.export || can.remove || (canGroup && groupInMenu) || canMarket || canInbox;
     const staticGroups = (segments.data ?? []).filter((s) => s.kind === 'static' && !s.is_system).map((s) => ({ id: s.id, name: s.name }));
 
@@ -165,7 +167,7 @@ export function ProfilePage() {
                     </Link>
                 </Button>
             ) : null}
-            {business.services && canLeads && services.data && !hasOpenLead ? (
+            {leadsOn && services.data && !hasOpenLead ? (
                 <Button variant="outline" loading={createLead.isPending} onClick={() => createLead.mutate()}>
                     <Plus />
                     {t('contacts.actions.createLead')}
@@ -232,7 +234,7 @@ export function ProfilePage() {
     );
 
     const timelineGroups = timelineGroupsFor(business.store, business.services);
-    const leadCard = business.services ? <ContactLeadCard contactId={p.id} services={services.data} loading={services.isPending} /> : null;
+    const leadCard = leadsOn ? <ContactLeadCard contactId={p.id} services={services.data} loading={services.isPending} /> : null;
 
     return (
         <>

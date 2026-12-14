@@ -26,8 +26,9 @@ use Throwable;
  * - `capabilities.store`: tiene una tienda WooCommerce conectada (true), solo sitios WordPress (false) o
  *   todavía ningún sitio (null).
  * - `capabilities.services`: vende servicios (true) si el plan se mide por contactos, la industria es de
- *   servicios, tiene un sitio sin WooCommerce o ya usa leads, agenda o cotizador; solo tienda (false) si tiene
- *   WooCommerce y nada de lo anterior; sin datos (null) si todavía no hay sitios.
+ *   servicios, tiene un sitio sin WooCommerce o ya usa agenda o cotizador (o leads, si no tiene una tienda: desde la
+ *   0.41.0 una tienda también lleva a sus posibles compradores en el embudo y eso no la vuelve de servicios); solo
+ *   tienda (false) si tiene WooCommerce y nada de lo anterior; sin datos (null) si todavía no hay sitios.
  *
  * - `connections.site`: estado de la web para los «bloqueos que enseñan» del panel (docs/diseno/rediseno-v2.md §3):
  *   `connected` (algún sitio conectado o con fallas), `disconnected` (se conectó alguna vez y hoy no: sus datos
@@ -82,10 +83,10 @@ final class WorkspaceFeatures
             $platforms[(string) $row->workspace_id][(string) $row->platform] = (int) $row->n;
         }
         $usesServices = array_flip(array_map('strval', array_merge(
-            DB::table('leads')->whereIn('workspace_id', $ids)->distinct()->pluck('workspace_id')->all(),
             DB::table('booking_services')->whereIn('workspace_id', $ids)->distinct()->pluck('workspace_id')->all(),
             DB::table('quote_calculators')->whereIn('workspace_id', $ids)->distinct()->pluck('workspace_id')->all(),
         )));
+        $usesLeads = array_flip(array_map('strval', DB::table('leads')->whereIn('workspace_id', $ids)->distinct()->pluck('workspace_id')->all()));
         $planMetric = DB::table('accounts')->join('plans', 'plans.id', '=', 'accounts.plan_id')
             ->whereIn('accounts.id', $workspaces->pluck('account_id')->unique()->all())
             ->pluck('plans.metric', 'accounts.id')->map(fn ($m) => (string) $m)->all();
@@ -110,7 +111,9 @@ final class WorkspaceFeatures
             $servicesSignal = ($planMetric[(string) $ws->account_id] ?? null) === 'contacts'
                 || in_array($ws->getAttribute('industry'), self::SERVICE_INDUSTRIES, true)
                 || ($sites['wordpress'] ?? 0) > 0
-                || isset($usesServices[$ws->id]);
+                || isset($usesServices[$ws->id])
+                // El embudo es de todos (0.41.0): los leads solo dicen «servicios» donde no hay una tienda.
+                || ($store !== true && isset($usesLeads[$ws->id]));
 
             $scope = $stored === null ? null : Feature::serializeScope($ws);
             $allowed = array_values(array_filter($modules, fn (string $m) => $scope !== null && isset($stored[$scope][$m])

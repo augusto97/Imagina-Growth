@@ -42,7 +42,15 @@ final class VerticalCatalog
         'store' => [
             'description' => 'Vendes productos en tu tienda WooCommerce: recupera carritos, haz que vuelvan a comprar y junta reseñas.',
             'terms' => ['client' => 'cliente', 'clients' => 'clientes', 'prospect' => 'interesado', 'prospects' => 'interesados'],
-            'pipeline' => null,
+            // 0.41.0: el embudo de los posibles compradores de la tienda (desde el chat); «Compró» llega solo con el pedido pagado.
+            'pipeline' => ['name' => 'Posibles compradores', 'stages' => [
+                ['key' => 'new', 'label' => 'Nuevo', 'kind' => 'open'],
+                ['key' => 'contacted', 'label' => 'Conversando', 'kind' => 'open'],
+                ['key' => 'qualified', 'label' => 'Interesado', 'kind' => 'open'],
+                ['key' => 'offer', 'label' => 'Le enviaste la oferta', 'kind' => 'open'],
+                ['key' => 'won', 'label' => 'Compró', 'kind' => 'won'],
+                ['key' => 'lost', 'label' => 'No compró', 'kind' => 'lost'],
+            ]],
             'priorities' => ['Recuperar carritos', 'Que vuelvan a comprar', 'Reseñas con foto'],
             'templates' => ['gal_welcome', 'wa_gal_welcome', 'gal_promotion', 'wa_gal_promotion', 'gal_news', 'wa_gal_news', 'gal_seasonal', 'wa_gal_seasonal', 'gal_review', 'wa_gal_review', 'gal_survey'],
         ],
@@ -215,7 +223,7 @@ final class VerticalCatalog
     }
 
     /**
-     * Etapas del embudo por defecto del vertical (traducidas), o null si no tiene embudo (tienda).
+     * Etapas del embudo por defecto del vertical (traducidas), o null si no tiene embudo (todas lo tienen desde la 0.41.0).
      *
      * @return list<array{key: string, label: string, kind: string}>|null
      */
@@ -243,10 +251,9 @@ final class VerticalCatalog
     {
         $base = array_map(fn (array $s) => ['key' => $s['key'], 'label' => $s['label'], 'kind' => $s['kind']], LeadDefaults::STAGES);
         $out = [['name' => ['Ventas', self::t('Ventas')], 'stages' => [$base, self::translate($base)]]];
+        // Todas las verticales tienen su embudo (la tienda desde la 0.41.0).
         foreach (self::PROFILES as $profile) {
-            if ($profile['pipeline'] !== null) {
-                $out[] = ['name' => [$profile['pipeline']['name'], self::t($profile['pipeline']['name'])], 'stages' => [$profile['pipeline']['stages'], self::translate($profile['pipeline']['stages'])]];
-            }
+            $out[] = ['name' => [$profile['pipeline']['name'], self::t($profile['pipeline']['name'])], 'stages' => [$profile['pipeline']['stages'], self::translate($profile['pipeline']['stages'])]];
         }
 
         return $out;

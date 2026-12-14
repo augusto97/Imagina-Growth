@@ -7,7 +7,9 @@ namespace App\Domain\Services\Leads\Support;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Verticals\VerticalCatalog;
+use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Queries\WorkspaceFeatures;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,7 +27,7 @@ final class Pipelines
         }
 
         $workspace = Workspace::query()->find($workspaceId);
-        $vertical = $workspace !== null ? VerticalCatalog::saved($workspace) : null;
+        $vertical = $workspace !== null ? self::vertical($workspace) : null;
         $stages = VerticalCatalog::stages($vertical);
 
         return DB::transaction(fn () => LeadPipeline::query()->create([
@@ -34,6 +36,26 @@ final class Pipelines
             'stages' => $stages ?? array_map(fn (array $s) => ['key' => $s['key'], 'label' => __($s['label']), 'kind' => $s['kind']], LeadDefaults::STAGES),
             'is_default' => true,
         ]));
+    }
+
+    /**
+     * La vertical del embudo de fábrica: la que eligió la persona o, en una tienda que no eligió (0.41.0), la de la tienda
+     * («Posibles compradores»): la que lo dijo en el asistente o la que tiene WooCommerce y nada de servicios. Sin datos,
+     * el simple.
+     */
+    private static function vertical(Workspace $workspace): ?string
+    {
+        $saved = VerticalCatalog::saved($workspace);
+        if ($saved !== null) {
+            return $saved;
+        }
+        $declared = StrategyContext::for($workspace)->declaredBusinessType();
+        if ($declared !== null) {
+            return $declared === 'store' ? 'store' : null;
+        }
+        $caps = app(WorkspaceFeatures::class)->for($workspace)['capabilities'];
+
+        return $caps['store'] === true && $caps['services'] !== true ? 'store' : null;
     }
 
     public static function for(Lead $lead): LeadPipeline

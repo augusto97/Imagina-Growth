@@ -437,8 +437,12 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 return t('leads.timeline.created', { origin: t(`leads.origins.${str(d.origin, 'form')}`), score: Number(d.score ?? 0) });
             case 'intake':
                 return t('leads.timeline.intake', { origin: t(`leads.origins.${str(d.origin, 'form')}`) });
-            case 'stage':
-                return d.reopened ? t('leads.timeline.reopened') : t('leads.timeline.stage', { from: label(d.from), to: label(d.to) }) + (d.reason ? ` · ${str(d.reason)}` : '');
+            case 'stage': {
+                if (d.reopened) return t('leads.timeline.reopened');
+                // 0.41.0: pasó solo a ganado porque pagó un pedido en la tienda.
+                const order = d.order === undefined ? '' : ` · ${str(d.order) !== '' ? t('leads.timeline.order', { number: str(d.order) }) : t('leads.timeline.orderPaid')}`;
+                return t('leads.timeline.stage', { from: label(d.from), to: label(d.to) }) + (d.reason ? ` · ${str(d.reason)}` : '') + order;
+            }
             case 'score':
                 return d.signal === 'ai' ? t('leads.timeline.ai', { points: Number(d.points ?? 0), reason: str(d.reason) }) : t('leads.timeline.score', { from: Number(d.from ?? 0), to: Number(d.to ?? 0) });
             case 'alert':

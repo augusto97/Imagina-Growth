@@ -169,6 +169,10 @@ final class LeadReviewController
 
         $out = collect();
         foreach ($leads as $lead) {
+            // Lo agregó una persona del equipo desde el chat (0.41.0): no se pone en duda.
+            if (($lead->source['via'] ?? null) === 'team') {
+                continue;
+            }
             $conversation = $conversations->get((string) $lead->origin_ref);
             $contact = $contacts->get($lead->contact_id);
             $reasons = [];

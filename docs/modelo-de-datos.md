@@ -542,6 +542,15 @@ Un familiar, un amigo, alguien del equipo o un proveedor que escribe por WhatsAp
 | `conversations` | `lead_suggested_at` (timestamp, null) | El chat espera «Es lead» o «No es lead» en Leads (modo `suggest`). Índice (`workspace_id`, `lead_suggested_at`) |
 | `lead_settings` | `chat_leads` (string 8, `auto`) | «Crear leads de los chats»: `auto`, `suggest` u `off`. La migración deja `off` donde `whatsapp_leads` estaba apagado; `whatsapp_leads` se conserva igual a `chat_leads != off` |
 
+### Embudo para todos (0.41.0)
+
+Migración `2027_02_22_410100_add_lead_won_order` (`modulos.md` M18 «Embudo para todos»).
+
+| Tabla | Columna | Para qué |
+|---|---|---|
+| `leads` | `won_order_id` (char 26, null) | El pedido pagado que ganó el lead solo (`WinLeadFromOrder`). Con valor, el lead no suma en «Leads ganados» de «Dinero generado» ni manda la conversión offline: la venta ya cuenta como pedido. Índice (`workspace_id`, `won_order_id`) |
+| `lead_settings` | `win_on_order` (boolean, `true`) | «Pasa a «Compró» cuando paga un pedido» |
+
 ### Tipos de contacto propios (0.11.0)
 
 `contact_relationship_types` (prefijo `crt`, `BelongsToWorkspace`; hasta 20 por espacio de trabajo): los tipos de «¿Quién es?» que crea cada negocio (`modulos.md` M03).

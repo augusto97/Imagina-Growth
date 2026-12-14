@@ -17,6 +17,7 @@ use App\Domain\Services\Leads\Listeners\ChatLeadListener;
 use App\Domain\Services\Leads\Listeners\FirstResponseListener;
 use App\Domain\Services\Leads\Listeners\LeadBriefListener;
 use App\Domain\Services\Leads\Listeners\LeadSignalsListener;
+use App\Domain\Services\Leads\Listeners\OrderWinsLead;
 use App\Ingest\Events\EventIngested;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -39,6 +40,7 @@ final class ModuleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(EventIngested::class, LeadSignalsListener::class);
+        Event::listen(EventIngested::class, OrderWinsLead::class);
         Event::listen(InboundMessageReceived::class, [ChatLeadListener::class, 'inbound']);
         Event::listen(InboundMessageReceived::class, [LeadBriefListener::class, 'inbound']);
         Conversation::saved(fn (Conversation $c) => app(ChatLeadListener::class)->conversationSaved($c));

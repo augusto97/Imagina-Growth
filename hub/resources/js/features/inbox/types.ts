@@ -4,7 +4,7 @@ import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRe
 import type { ChatScore } from '@/features/agent/quality';
 import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
-import type { Brief, Temperature } from '@/features/leads/types';
+import type { Brief, Stage, Temperature } from '@/features/leads/types';
 import type { CallStats } from './calls/stats';
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
@@ -534,6 +534,8 @@ export interface ContactPanelData {
     };
     /** El lead abierto del contacto con la ficha que llena la IA (solo con permiso de leads). */
     lead?: PanelLead | null;
+    /** Sin lead abierto, ¿se ofrece «Agregar al embudo»? (0.41.0: con permiso de leads, el plan y una persona del negocio). */
+    lead_offer?: boolean;
     /** Lo que el agente con IA recuerda de la persona por lo que ella escribió (0.12.0); null si no recuerda nada. */
     ai_memory?: AiMemory | null;
 }
@@ -556,6 +558,10 @@ export interface PanelLead {
     brief_updated_at: string | null;
     qualification?: LeadQualification | null;
     can_open: boolean;
+    /** Las etapas de su embudo, para cambiarla desde el chat (0.41.0). */
+    stages?: Stage[];
+    /** Pasó a ganado solo, porque pagó un pedido (0.41.0): la venta ya cuenta como pedido, no como lead. */
+    won_order?: boolean;
 }
 
 export type SendType = 'text' | 'template' | 'product' | 'products' | 'cart_link' | 'payment_link' | 'pending_payment' | 'coupon' | 'media' | 'location';

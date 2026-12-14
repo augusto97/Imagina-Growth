@@ -158,6 +158,7 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **0.38.0 Entrenar:** un chat donde el agente pregunta, la persona responde o lo corrige y cada cosa queda en su lugar (ficha, preguntas frecuentes, reglas o instrucciones) con el antes y el después para aplicar o mandar a revisión (`docs/inteligencia.md` §6.20).
 - **0.39.0 Equipos y reparto:** equipos (Ventas, Soporte…) con su cola, reglas en orden por canal, número, anuncio, horario, intención o etiqueta hacia una persona o un equipo, tope de chats por persona y «al mismo asesor de antes»; y la barra de abajo de la app instalada sigue el modo del celular (`docs/modulos.md` M11).
 - **0.40.0 Consumo:** cuánto va del mes en IA (tokens, costo por función y por persona, frente al tope y al ritmo que va) y en WhatsApp (lo que cobra Meta por tipo y por número, y las llamadas), para que el cliente sepa cuánto pagará (`docs/modulos.md` M21).
+- **0.41.0 Embudo para todos:** una tienda también lleva a sus posibles compradores en el embudo («Posibles compradores» con «Compró» y «No compró»), «Agregar al embudo» y la etapa desde el chat, y el lead pasa solo a «Compró» cuando paga un pedido sin contar la venta dos veces (`docs/modulos.md` M18).
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---

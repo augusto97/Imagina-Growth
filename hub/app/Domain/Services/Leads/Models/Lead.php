@@ -37,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $first_response_at
  * @property Carbon|null $last_activity_at
  * @property Carbon|null $won_at
+ * @property string|null $won_order_id el pedido pagado que lo ganó solo (0.41.0): esa venta cuenta como pedido, no como lead
  * @property Carbon|null $offline_conversion_at
  * @property Carbon|null $lost_at
  * @property string|null $lost_reason
@@ -64,7 +65,7 @@ class Lead extends Model
 
     protected $fillable = [
         'workspace_id', 'pipeline_id', 'contact_id', 'site_id', 'stage', 'stage_changed_at', 'service', 'value_ws', 'owner_id', 'source', 'score',
-        'temperature', 'score_reasons', 'brief', 'brief_updated_at', 'qualification', 'qualified_at', 'origin', 'origin_ref', 'first_response_at', 'last_activity_at', 'won_at', 'offline_conversion_at',
+        'temperature', 'score_reasons', 'brief', 'brief_updated_at', 'qualification', 'qualified_at', 'origin', 'origin_ref', 'first_response_at', 'last_activity_at', 'won_at', 'won_order_id', 'offline_conversion_at',
         'lost_at', 'lost_reason', 'next_step', 'next_step_at', 'external_crm_id',
     ];
 

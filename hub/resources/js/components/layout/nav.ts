@@ -219,13 +219,13 @@ export const SECTIONS: NavSection[] = [
                 audience: 'store',
             },
             {
+                // El embudo es de todos (0.41.0): una tienda también sigue a sus posibles compradores. Lo decide el plan.
                 key: 'leads',
                 to: 'leads',
                 icon: Target,
                 tone: 'rose',
                 ability: 'useLeads',
                 module: 'services',
-                audience: 'services',
                 shortcut: 'd',
             },
             {

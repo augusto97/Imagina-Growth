@@ -165,10 +165,10 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         expect(lockOf('home')).toBeNull();
     });
 
-    it('una tienda sin servicios no ve leads, agenda ni cotizador; un sitio sin WooCommerce no ve lo exclusivo de tiendas', () => {
+    it('una tienda sin servicios ve el embudo (Leads) pero no agenda ni cotizador; un sitio sin WooCommerce no ve lo exclusivo de tiendas', () => {
         const store = keys({ abilities: ALL, capabilities: { store: true, services: false } });
         expect(store).toContain('loyalty');
-        expect(store).not.toContain('leads');
+        expect(store).toContain('leads');
         expect(store).not.toContain('agenda');
         expect(store).not.toContain('quotes');
         const services = keys({ abilities: ALL, capabilities: { store: false, services: true } });
@@ -201,6 +201,7 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         expect(services).toContain('leads');
         const store = keys({ abilities: ALL, businessType: 'store', capabilities: { store: null, services: null } });
         expect(store).toContain('loyalty');
+        expect(store).toContain('leads');
         expect(store).not.toContain('agenda');
         const both = keys({ abilities: ALL, businessType: 'both' });
         expect(both).toContain('loyalty');

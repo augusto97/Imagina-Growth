@@ -94,6 +94,9 @@ final class LeadPresenter
             'brief_updated_at' => $l->brief_updated_at?->toIso8601String(),
             'qualification' => Qualification::present($l->qualification),
             'can_open' => $canOpen,
+            // 0.41.0: las etapas para moverlo desde el chat (Ganado y Perdido piden el valor o el motivo).
+            'stages' => array_values(array_map(fn (array $s) => ['key' => (string) $s['key'], 'label' => (string) $s['label'], 'kind' => (string) $s['kind']], $pipeline->stages)),
+            'won_order' => $l->won_order_id !== null,
         ];
     }
 

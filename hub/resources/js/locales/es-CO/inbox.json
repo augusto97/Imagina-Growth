@@ -450,6 +450,13 @@
             "lead": "Lead",
             "leadOwner": "Lo atiende {{name}}",
             "openLead": "Abrir el lead",
+            "funnel": {
+                "help": "¿Le quieres hacer seguimiento hasta que compre? Agrégalo al embudo y muévelo por etapas.",
+                "add": "Agregar al embudo",
+                "added": "Quedó en el embudo.",
+                "stage": "Etapa",
+                "moved": "Ahora está en «{{stage}}»."
+            },
             "memory": {
                 "title": "Lo que recuerda la IA",
                 "pending": "Quedó pendiente:",

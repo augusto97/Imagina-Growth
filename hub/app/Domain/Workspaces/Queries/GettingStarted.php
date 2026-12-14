@@ -110,7 +110,8 @@ final class GettingStarted
     /** @return array{count: int, revenue: string, first_at: string|null, first_revenue: string|null} */
     private function wonLeads(string $ws): array
     {
-        $base = DB::table('leads')->where('workspace_id', $ws)->where('stage', 'won')->whereNotNull('won_at')->whereIn('origin', self::PLATFORM_LEAD_ORIGINS);
+        $base = DB::table('leads')->where('workspace_id', $ws)->where('stage', 'won')->whereNotNull('won_at')->whereNull('won_order_id')
+            ->whereIn('origin', self::PLATFORM_LEAD_ORIGINS);
         $totals = (clone $base)->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS revenue')->first();
         $first = (clone $base)->orderBy('won_at')->first(['won_at', 'value_ws']);
 

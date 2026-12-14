@@ -219,6 +219,8 @@
             "intake": "Volvió a escribir ({{origin}})",
             "reopened": "Se reabrió el lead",
             "stage": "De «{{from}}» a «{{to}}»",
+            "order": "pagó el pedido #{{number}}",
+            "orderPaid": "pagó un pedido",
             "ai": "La IA sumó {{points}}: {{reason}}",
             "score": "Puntaje de {{from}} a {{to}}",
             "alert_whatsapp": "Aviso al vendedor por WhatsApp",
@@ -318,6 +320,8 @@
                 "rules": "Por servicio (y por turnos si nadie coincide)",
                 "none": "Sin asignar"
             },
+            "winOnOrder": "Pasa a «Compró» cuando paga un pedido",
+            "winOnOrderHelp": "Si la persona tiene un lead abierto y paga un pedido en tu tienda, el lead pasa solo a la etapa de ganado con el valor del pedido. La venta cuenta una sola vez: como pedido, no otra vez como lead.",
             "chatLeads": {
                 "title": "Crear leads de los chats",
                 "help": "Cuando alguien sin lead abierto escribe por WhatsApp, Messenger o Instagram con una intención clara de comprar o contratar. La familia, los amigos, el equipo y los proveedores nunca cuentan.",

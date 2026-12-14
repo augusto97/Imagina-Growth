@@ -85,7 +85,7 @@ export function ProfileHeader({
                                     </span>
                                 </Tooltip>
                             ) : null}
-                            {business.services && lead && lead.stage_kind === 'open' ? (
+                            {lead && lead.stage_kind === 'open' ? (
                                 <>
                                     <Badge variant="outline">{lead.stage_label}</Badge>
                                     <Badge variant={TEMPERATURE_TONE[lead.temperature]}>{t(`contacts.temperature.${lead.temperature}`)}</Badge>

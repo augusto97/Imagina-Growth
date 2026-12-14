@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Http;
 
+use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Identity\IdentityResolver;
@@ -199,6 +200,8 @@ final class InboxController
         if ($data !== [] && Gate::allows('ws.useLeads')) {
             $lead = UpdateLeadBrief::openLead($c->contact_id);
             $data['lead'] = $lead !== null ? LeadPresenter::panel($lead, LeadController::canOpen($lead, $this->userId($request))) : null;
+            // «Agregar al embudo» (0.41.0): sin lead abierto, con el embudo en el plan.
+            $data['lead_offer'] = $lead === null && ChatLeadController::offered(app(Entitlements::class), $this->current->get());
         }
         // Lo que el agente con IA recuerda de esta persona (0.12.0): se ve y se puede olvidar desde el chat.
         if ($data !== []) {

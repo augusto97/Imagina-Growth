@@ -43,9 +43,8 @@ it('cada vertical del asistente tiene un embudo válido, flujos y plantillas que
         expect(array_diff($p['flows'], $flows))->toBe([], "{$key}: flujos que no existen")
             ->and(array_diff($p['templates'], TemplateLibrary::keys()))->toBe([], "{$key}: plantillas que no existen");
         if ($key === 'store') {
-            expect($p['pipeline'])->toBeNull()->and($p['business_type'])->toBe('store');
-
-            continue;
+            // 0.41.0: la tienda también tiene su embudo, el de los posibles compradores.
+            expect($p['pipeline']['name'])->toBe('Posibles compradores')->and($p['business_type'])->toBe('store');
         }
         $stages = $p['pipeline']['stages'];
         $kinds = array_count_values(array_column($stages, 'kind'));
@@ -111,8 +110,9 @@ it('aplicar crea el embudo del vertical y es idempotente; cambiar de vertical ca
         ->and($this->ws->fresh()->industry)->toBe('salud_bienestar');
     expect(DB::table('audit_logs')->where('action', 'workspace.vertical_defaults_applied')->count())->toBe(2);
 
-    // La tienda no tiene embudo: no lo toca.
-    expect(app(ApplyVerticalDefaults::class)->handle($this->ws->fresh(), 'store'))->toMatchArray(['pipeline' => 'not_applicable', 'industry' => 'not_applicable']);
+    // La tienda (0.41.0) también cambia un embudo de fábrica por el de los posibles compradores; la industria no se toca.
+    expect(app(ApplyVerticalDefaults::class)->handle($this->ws->fresh(), 'store'))->toMatchArray(['pipeline' => 'updated', 'industry' => 'not_applicable'])
+        ->and(verticalPipeline($this)->name)->toBe('Posibles compradores');
 });
 
 it('no pisa un embudo que el usuario personalizó ni deja leads en etapas que ya no existen', function () {

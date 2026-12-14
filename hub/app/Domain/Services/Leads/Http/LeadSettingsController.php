@@ -46,6 +46,7 @@ final class LeadSettingsController
             'assignment' => $s->assignmentRules(),
             'whatsapp_leads' => $s->whatsapp_leads,
             'chat_leads' => $s->chatLeads(),
+            'win_on_order' => $s->getAttribute('win_on_order') !== false,
             'ai_qualify' => $s->ai_qualify,
             'ai_brief' => $s->ai_brief,
             'assistant' => $s->assistantRules(),
@@ -87,6 +88,7 @@ final class LeadSettingsController
             'assignment.mode' => ['sometimes', Rule::in(['round_robin', 'rules', 'none'])],
             'whatsapp_leads' => ['sometimes', 'boolean'],
             'chat_leads' => ['sometimes', Rule::in(LeadSettings::CHAT_LEADS)],
+            'win_on_order' => ['sometimes', 'boolean'],
             'ai_qualify' => ['sometimes', 'boolean'],
             'ai_brief' => ['sometimes', 'boolean'],
             'assistant' => ['sometimes', 'array'],
@@ -132,7 +134,7 @@ final class LeadSettingsController
         if (isset($data['assignment'])) {
             $s->assignment = array_replace((array) ($s->assignment ?? []), $data['assignment']);
         }
-        foreach (['whatsapp_leads', 'ai_qualify', 'ai_brief'] as $flag) {
+        foreach (['whatsapp_leads', 'win_on_order', 'ai_qualify', 'ai_brief'] as $flag) {
             if (array_key_exists($flag, $data)) {
                 $s->{$flag} = (bool) $data[$flag];
             }

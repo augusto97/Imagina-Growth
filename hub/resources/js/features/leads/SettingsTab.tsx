@@ -24,7 +24,7 @@ export function SettingsTab() {
     if (settings.isPending) return <Skeleton className="igr:h-96" />;
     return (
         <div className="igr:space-y-4">
-            <RulesForm key={JSON.stringify([settings.data.scoring, settings.data.alerts, settings.data.assignment, settings.data.chat_leads, settings.data.ai_qualify, settings.data.ai_brief])} s={settings.data} />
+            <RulesForm key={JSON.stringify([settings.data.scoring, settings.data.alerts, settings.data.assignment, settings.data.chat_leads, settings.data.win_on_order, settings.data.ai_qualify, settings.data.ai_brief])} s={settings.data} />
             <AssistantCard key={JSON.stringify(settings.data.assistant)} s={settings.data} />
             <SellersCard s={settings.data} />
             <PipelinesCard pipelines={settings.data.pipelines} />
@@ -40,6 +40,7 @@ function RulesForm({ s }: { s: LeadSettings }) {
     const [alerts, setAlerts] = useState<AlertRules>(s.alerts);
     const [mode, setMode] = useState(s.assignment.mode);
     const [chatLeads, setChatLeads] = useState<ChatLeadsMode>(s.chat_leads);
+    const [winOnOrder, setWinOnOrder] = useState(s.win_on_order !== false);
     const [ai, setAi] = useState(s.ai_qualify);
     const [brief, setBrief] = useState(s.ai_brief);
     const [paths, setPaths] = useState(s.scoring.pricing_paths.join(', '));
@@ -58,6 +59,7 @@ function RulesForm({ s }: { s: LeadSettings }) {
                         alerts,
                         assignment: { mode },
                         chat_leads: chatLeads,
+                        win_on_order: winOnOrder,
                         ai_qualify: ai,
                         ai_brief: brief,
                     },
@@ -191,6 +193,13 @@ function RulesForm({ s }: { s: LeadSettings }) {
                             ))}
                         </div>
                     </fieldset>
+                    <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                        <input type="checkbox" className="igr:mt-0.5 igr:size-4" checked={winOnOrder} onChange={(e) => setWinOnOrder(e.target.checked)} />
+                        <span>
+                            {t('leads.settings.winOnOrder')}
+                            <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('leads.settings.winOnOrderHelp')}</span>
+                        </span>
+                    </label>
                 </CardContent>
             </Card>
             <Button type="submit" disabled={save.isPending}>

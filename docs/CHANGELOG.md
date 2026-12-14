@@ -1,5 +1,25 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.41.0: embudo para todos, también desde el chat
+
+Se instala con el botón de actualizar. Trae una migración (`leads.won_order_id` y `lead_settings.win_on_order`), no
+cambia el contrato de eventos ni el plugin (sigue en la **0.1.13**) y no pide ajustes nuevos en la plataforma.
+
+- **Las tiendas también tienen embudo** (modulos.md M18). Leads aparece en el menú de una tienda: sigue a cada posible
+  comprador por etapas en un tablero. Una tienda nueva recibe el embudo «Posibles compradores»: Nuevo, Conversando,
+  Interesado, Le enviaste la oferta, **Compró** y **No compró**. Va con el plan que incluye el embudo (Tienda Pro,
+  Conversaciones y los de servicios); en los demás se ve con candado y se puede agregar desde Plataforma → Planes.
+- **«Agregar al embudo» desde el chat** (modulos.md M11). En el perfil al lado del chat, un botón agrega a la persona al
+  embudo; si ya está, la etapa se cambia ahí mismo (al pasar a «Compró» pide el valor y a «No compró» el motivo). Un
+  familiar, un amigo, alguien del equipo o un proveedor no se agregan. Un asesor que agrega un chat queda como su dueño.
+- **Pasa a «Compró» solo cuando paga.** Si la persona tiene un lead abierto y paga un pedido en tu tienda, el lead pasa
+  a «Compró» con el valor del pedido y su historia dice «pagó el pedido #N». Se apaga en Leads → Ajustes.
+- **La venta no se cuenta dos veces:** ese lead no suma otra vez en «Dinero generado» (la venta ya cuenta como pedido)
+  ni se manda como conversión de lead a Meta o Google. Ganarlo a mano funciona como antes.
+- **En el perfil de la persona** de una tienda también se ve su lead (etapa y temperatura) y «Crear lead».
+- Arreglo: una tienda que ya tenía leads dejaba de verse solo como tienda; ahora los leads solo cuentan como señal de
+  servicios en un negocio sin tienda.
+
 ## 2026-12-14 — Versión 0.40.0: Consumo (IA y WhatsApp)
 
 Se instala con el botón de actualizar. Trae una migración (`ai_usage_users`), no cambia el contrato de eventos ni el

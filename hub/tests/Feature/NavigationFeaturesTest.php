@@ -53,13 +53,21 @@ it('una tienda WooCommerce es tienda y no servicios; un WordPress sin tienda es 
         ->and(meWorkspace($this, $this->ws->publicId())['capabilities'])->toBe(['store' => true, 'services' => false]);
 });
 
-it('una tienda que ya usa leads o es de una industria de servicios también muestra servicios', function () {
+it('una tienda con leads sigue siendo tienda (embudo, 0.41.0); una de una industria de servicios también muestra servicios', function () {
     $this->connectedSite($this->ws, 'tienda.co');
     DB::table('leads')->insert([
         'id' => (string) Str::ulid(), 'workspace_id' => $this->ws->id, 'contact_id' => (string) Str::ulid(),
         'origin' => 'form', 'stage' => 'new', 'created_at' => now(), 'updated_at' => now(),
     ]);
-    expect(meWorkspace($this, $this->ws->publicId())['capabilities'])->toBe(['store' => true, 'services' => true]);
+    expect(meWorkspace($this, $this->ws->publicId())['capabilities'])->toBe(['store' => true, 'services' => false]);
+
+    // Sin tienda, los leads sí dicen que vende servicios.
+    $agency = $this->workspaceFor($this->owner, 'Consultores');
+    DB::table('leads')->insert([
+        'id' => (string) Str::ulid(), 'workspace_id' => $agency->id, 'contact_id' => (string) Str::ulid(),
+        'origin' => 'form', 'stage' => 'new', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    expect(meWorkspace($this, $agency->publicId())['capabilities'])->toBe(['store' => null, 'services' => true]);
 
     $spa = $this->workspaceFor($this->owner, 'Spa Bienestar');
     $spa->forceFill(['industry' => 'salud_bienestar'])->save();

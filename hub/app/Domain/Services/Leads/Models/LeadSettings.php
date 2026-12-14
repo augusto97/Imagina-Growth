@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $assignment
  * @property bool $whatsapp_leads se mantiene en sincronía con `chat_leads` (distinto de off)
  * @property string $chat_leads auto | suggest | off: «Crear leads de los chats» (lote 0.4.2)
+ * @property bool $win_on_order «Pasa a ganado cuando paga un pedido» (0.41.0)
  * @property bool $ai_qualify
  * @property bool $ai_brief la IA llena la ficha del lead desde la conversación
  * @property array<string, mixed>|null $assistant «Hoy» y el resumen matutino (LeadDefaults::ASSISTANT)
@@ -34,18 +35,18 @@ class LeadSettings extends Model
 
     public const CHAT_LEADS = ['auto', 'suggest', 'off'];
 
-    protected $fillable = ['workspace_id', 'scoring', 'alerts', 'assignment', 'whatsapp_leads', 'chat_leads', 'ai_qualify', 'ai_brief', 'assistant'];
+    protected $fillable = ['workspace_id', 'scoring', 'alerts', 'assignment', 'whatsapp_leads', 'chat_leads', 'win_on_order', 'ai_qualify', 'ai_brief', 'assistant'];
 
     protected function casts(): array
     {
-        return ['scoring' => 'array', 'alerts' => 'array', 'assignment' => 'array', 'assistant' => 'array', 'whatsapp_leads' => 'boolean', 'ai_qualify' => 'boolean', 'ai_brief' => 'boolean'];
+        return ['scoring' => 'array', 'alerts' => 'array', 'assignment' => 'array', 'assistant' => 'array', 'whatsapp_leads' => 'boolean', 'win_on_order' => 'boolean', 'ai_qualify' => 'boolean', 'ai_brief' => 'boolean'];
     }
 
     public static function for(string $workspaceId): self
     {
         $row = self::query()->where('workspace_id', $workspaceId)->first();
 
-        return $row ?? new self(['workspace_id' => $workspaceId, 'whatsapp_leads' => true, 'chat_leads' => 'auto', 'ai_qualify' => true, 'ai_brief' => true]);
+        return $row ?? new self(['workspace_id' => $workspaceId, 'whatsapp_leads' => true, 'chat_leads' => 'auto', 'win_on_order' => true, 'ai_qualify' => true, 'ai_brief' => true]);
     }
 
     /**
