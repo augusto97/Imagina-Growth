@@ -7,6 +7,7 @@ namespace App\Domain\Flows\Listeners;
 use App\Domain\Flows\Graph\Filters;
 use App\Domain\Flows\Jobs\EnterFlowJob;
 use App\Domain\Flows\Support\EventProps;
+use App\Domain\Flows\Support\LiveRunHint;
 use App\Domain\Flows\Triggers\FlowSignals;
 use App\Domain\Flows\Triggers\TriggerIndex;
 use App\Domain\Workspaces\Models\Workspace;
@@ -20,6 +21,9 @@ use Throwable;
  * índice de Redis; si algún flujo entra con ese evento (y pasan sus filtros)
  * encola la entrada, y si importa a runs vivos (meta o espera por evento) los
  * atiende. Nunca rompe la ingesta: los errores se reportan y se sigue.
+ *
+ * Contra las ráfagas (p. ej. `product.viewed` del abandono de navegación, 0.42.0): no encola si la persona ya tiene
+ * un run vivo en ese flujo (`LiveRunHint`), y `EnterFlowJob` es único por flujo y contacto mientras espera en la cola.
  */
 final class RouteFlowTriggers
 {
@@ -43,6 +47,10 @@ final class RouteFlowTriggers
             $props = (array) ($event->envelope['properties'] ?? []);
             $clean = null;
             foreach ($lookup['triggers'] as $trigger) {
+                // Ya va por ese flujo: EnterFlow lo negaría (nunca dos runs vivos); no se encola (0.42.0).
+                if (LiveRunHint::has($event->workspaceId, (string) $trigger['flow'], $event->contactId)) {
+                    continue;
+                }
                 if (Filters::matches((array) $trigger['filters'], $props)) {
                     $clean ??= EventProps::sanitize($props);
                     EnterFlowJob::dispatch($event->workspaceId, $trigger['flow'], $event->contactId, $event->event, $event->eventId, $clean);

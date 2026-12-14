@@ -124,6 +124,42 @@ it('envía las altas por lotes', function () {
         ->and($sync->refresh()->members_count)->toBe(5);
 });
 
+it('compara lo ya enviado por páginas: saca y agrega por lotes y no repite a quien sigue igual', function () {
+    config(['igr-audiences.batch_size.meta' => 2, 'igr-audiences.compare_page' => 2]);
+    $people = [];
+    foreach (range(1, 6) as $i) {
+        $people[$i] = audiencesMember($this, ['email' => "persona{$i}@ejemplo.com"]);
+    }
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::Meta, audiencesMeta()));
+    Http::fake(['*customaudiences' => Http::response(['id' => '777']), '*/users' => Http::response(['num_received' => 2])]);
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->members_count)->toBe(6);
+
+    // Salen 1 y 4, la 2 cambia de correo y llega una persona nueva; 3, 5 y 6 siguen igual.
+    DB::table('segment_memberships')->whereIn('contact_id', [$people[1]->id, $people[4]->id])->delete();
+    ($this->in)(fn () => Contact::query()->whereKey($people[2]->id)->first()->forceFill(['email' => 'persona2.nueva@ejemplo.com'])->save());
+    audiencesMember($this, ['email' => 'persona7@ejemplo.com']);
+    $users = fn () => Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/users'))->values();
+    $before = $users()->count();
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+
+    $calls = $users()->slice($before)->values();
+    $sizes = fn (string $method) => $calls->filter(fn ($c) => $c[0]->method() === $method)->map(fn ($c) => count($c[0]->data()['payload']['data']))->values()->all();
+    $sent = $calls->filter(fn ($c) => $c[0]->method() === 'POST')->flatMap(fn ($c) => array_column($c[0]->data()['payload']['data'], 0))->all();
+    expect($sizes('DELETE'))->toBe([2, 1])
+        ->and($sizes('POST'))->toBe([2])
+        ->and($sent)->toEqualCanonicalizing([hash('sha256', 'persona2.nueva@ejemplo.com'), hash('sha256', 'persona7@ejemplo.com')]);
+    $sync->refresh();
+    expect($sync->members_count)->toBe(5)->and($sync->last_removed)->toBe(3)->and($sync->last_added)->toBe(2)
+        ->and(AudienceMember::query()->where('audience_sync_id', $sync->id)->count())->toBe(5);
+
+    // Sin cambios: ni bajas ni altas.
+    $before = Http::recorded()->count();
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect(Http::recorded()->count())->toBe($before)->and($sync->refresh()->last_added)->toBe(0)->and($sync->last_removed)->toBe(0)
+        ->and($sync->members_count)->toBe(5);
+});
+
 it('crea la lista de Customer Match y sube los miembros por la Data Manager API', function () {
     audiencesMember($this, ['email' => 'ana@ejemplo.com', 'phone' => '+573001234567']);
     $sync = audiencesSync($this, audiencesDestination($this, Platform::Google, [

@@ -389,6 +389,16 @@ it('el resumen de la mañana sale una vez a dueños y administradores con su avi
 
     // Otro espacio de trabajo con su propio chat no recibe el resumen de este.
     expect(collect($dispatcher->dispatched)->pluck('workspaceId')->unique()->all())->toBe([$this->ws->id]);
+
+    // Ya salió para todos los que lo tienen prendido: las vueltas siguientes no calculan los hechos (0.42.0).
+    $facts = 0;
+    DB::listen(function ($q) use (&$facts): void {
+        if (preg_match('/from `(orders|ai_agent_turns)`/', $q->sql) === 1) {
+            $facts++;
+        }
+    });
+    $run('2026-11-20 12:00');
+    expect($facts)->toBe(0)->and($dispatcher->dispatched)->toHaveCount(1);
 });
 
 /*

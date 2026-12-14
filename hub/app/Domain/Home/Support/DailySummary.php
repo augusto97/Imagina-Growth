@@ -55,30 +55,46 @@ final class DailySummary
         }
 
         return $this->current->run($workspace, function () use ($workspace, $local): int {
+            // Primero a quién le falta el de hoy: corre cada hora desde las 7:00 y, si ya salió para todos, no se
+            // vuelven a calcular los hechos (chats de la IA, ventas y quién espera) en cada vuelta (0.42.0).
+            $owners = $workspace->users()->wherePivotIn('role', [WorkspaceRole::Owner->value, WorkspaceRole::Admin->value])->get();
+            $saved = NoticePreference::query()->whereIn('user_id', $owners->pluck('id')->all())->get()->keyBy('user_id');
+            $due = [];
+            foreach ($owners as $user) {
+                $role = WorkspaceRole::tryFrom((string) $user->getRelationValue('pivot')?->getAttribute('role'));
+                $row = $saved->get($user->id);
+                $row = $row instanceof NoticePreference ? $row : null;
+                $prefs = NoticePreferences::for((string) $user->id, $role, $row)['daily_summary'];
+                if ((! $prefs['email'] && ! $prefs['whatsapp']) || Cache::has(self::sentKey($workspace, $local, $user))) {
+                    continue;
+                }
+                $due[] = [$user, $prefs, $row];
+            }
+            if ($due === []) {
+                return 0;
+            }
             $facts = $this->facts($workspace, $local);
             if ($facts === null) {
                 return 0;
             }
             $sent = 0;
-            $owners = $workspace->users()->wherePivotIn('role', [WorkspaceRole::Owner->value, WorkspaceRole::Admin->value])->get();
-            $saved = NoticePreference::query()->whereIn('user_id', $owners->pluck('id')->all())->get()->keyBy('user_id');
-            foreach ($owners as $user) {
-                $role = WorkspaceRole::tryFrom((string) $user->getRelationValue('pivot')?->getAttribute('role'));
-                $row = $saved->get($user->id);
-                $prefs = NoticePreferences::for((string) $user->id, $role, $row instanceof NoticePreference ? $row : null)['daily_summary'];
-                if (! $prefs['email'] && ! $prefs['whatsapp']) {
-                    continue;
-                }
-                if (! Cache::add(RedisKey::for($workspace->id, 'home:daily:'.$local->toDateString().':'.$user->id), 1, now()->addHours(30))) {
+            foreach ($due as [$user, $prefs, $row]) {
+                if (! Cache::add(self::sentKey($workspace, $local, $user), 1, now()->addHours(30))) {
                     continue;
                 }
                 $text = self::text($user, $facts, (string) ($workspace->currency ?: 'COP'));
-                $phone = $prefs['whatsapp'] ? NoticePreferences::phone((string) $user->id, $row instanceof NoticePreference ? $row : null) : null;
+                $phone = $prefs['whatsapp'] ? NoticePreferences::phone((string) $user->id, $row) : null;
                 $sent += $this->send($workspace, $user, $prefs['email'] ? $user->email : null, $phone, $text, $local->toDateString()) ? 1 : 0;
             }
 
             return $sent;
         });
+    }
+
+    /** La marca de «ya salió el de hoy» para esa persona (una vez al día, en la fecha local del negocio). */
+    private static function sentKey(Workspace $workspace, CarbonImmutable $local, User $user): string
+    {
+        return RedisKey::for($workspace->id, 'home:daily:'.$local->toDateString().':'.$user->id);
     }
 
     /**

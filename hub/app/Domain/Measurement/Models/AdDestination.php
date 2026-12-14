@@ -7,6 +7,7 @@ namespace App\Domain\Measurement\Models;
 use App\Domain\Connections\Support\UsesOAuthConnection;
 use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
+use App\Domain\Measurement\Support\DestinationEvents;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
@@ -46,6 +47,17 @@ class AdDestination extends Model
     protected $fillable = ['workspace_id', 'platform', 'name', 'config', 'oauth_connection_id', 'events_enabled', 'mode', 'pixel_id', 'test_event_code', 'status', 'last_error', 'last_delivered_at'];
 
     protected $hidden = ['config'];
+
+    protected static function booted(): void
+    {
+        // Lo que envía cada espacio de trabajo cambia al crear, borrar o cambiar el estado o los eventos (0.42.0).
+        static::saved(function (AdDestination $d): void {
+            if ($d->wasRecentlyCreated || $d->wasChanged(['status', 'events_enabled', 'workspace_id'])) {
+                DestinationEvents::forget($d->workspace_id);
+            }
+        });
+        static::deleted(fn (AdDestination $d) => DestinationEvents::forget($d->workspace_id));
+    }
 
     protected function casts(): array
     {

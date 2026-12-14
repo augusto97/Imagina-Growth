@@ -3,6 +3,7 @@
 use App\Analytics\Builders\KpiDailyBuilder;
 use App\Analytics\Builders\SessionsBuilder;
 use App\Analytics\Ch;
+use App\Domain\Intelligence\Console\BuildSessionsCommand;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 
@@ -126,4 +127,44 @@ it('F12: después de armar las sesiones, los KPI de ayer y hoy quedan al día si
     expect(app(KpiDailyBuilder::class)->refreshRecent($this->ws))->toBeFalse()->and($kpi())->toBe(2);
     $lock->release();
     expect(app(KpiDailyBuilder::class)->refreshRecent($this->ws))->toBeTrue()->and($kpi())->toBe(3);
+});
+
+it('0.42.0: el contacto de una visita anónima sale del identity_map leyendo solo los anónimos de la ventana', function () {
+    $at = CarbonImmutable::now()->subHours(2);
+    ($this->postBrowser)([$this->envelope($this->site, 'page.viewed', ['page_type' => 'home'],
+        ['source' => ['type' => 'browser', 'sdk' => 'tracker/0.1.0'], 'identity' => ['anonymous_id' => 'anon-im', 'session_id' => 's_im'], 'occurred_at' => $at->toIso8601String()])]);
+    $this->runWorker();
+    // La persona se identificó después; otro anónimo de hace meses no entra en la consulta.
+    app(Ch::class)->insert('identity_map', [
+        ['workspace_id' => $this->ws->ch_id, 'anonymous_id' => 'anon-im', 'contact_id' => 'ct_luego', 'linked_at' => now()->format('Y-m-d H:i:s.v')],
+        ['workspace_id' => $this->ws->ch_id, 'anonymous_id' => 'anon-viejo', 'contact_id' => 'ct_viejo', 'linked_at' => now()->subMonths(3)->format('Y-m-d H:i:s.v')],
+    ]);
+
+    app(SessionsBuilder::class)->build($this->ws, $at->subHour());
+    expect($this->chRows($this->ws, 'SELECT session_id, contact_id FROM sessions FINAL WHERE workspace_id = {workspace_id:UInt32}'))
+        ->toBe([['session_id' => 's_im', 'contact_id' => 'ct_luego']]);
+});
+
+it('0.42.0: la corrida programada salta los espacios de trabajo sin eventos desde la ventana', function () {
+    $at = CarbonImmutable::now()->subHours(2);
+    ($this->postBrowser)([$this->envelope($this->site, 'page.viewed', ['page_type' => 'home'],
+        ['source' => ['type' => 'browser', 'sdk' => 'tracker/0.1.0'], 'identity' => ['anonymous_id' => 'anon-idle', 'session_id' => 's_idle'], 'occurred_at' => $at->toIso8601String()])]);
+    $this->runWorker();
+    $count = fn () => (int) $this->chRows($this->ws, 'SELECT count() AS c FROM sessions FINAL WHERE workspace_id = {workspace_id:UInt32}')[0]['c'];
+
+    // Sin eventos recibidos desde el inicio de la ventana (180 min) más el margen, no se consulta ClickHouse.
+    $this->site->forceFill(['last_event_at' => now()->subMinutes(180 + BuildSessionsCommand::IDLE_MARGIN_MINUTES + 5)])->save();
+    $this->artisan('igr:sessions:build')->assertSuccessful();
+    expect($count())->toBe(0);
+
+    // Con `--workspace` se arma igual.
+    $this->artisan('igr:sessions:build', ['--workspace' => $this->ws->publicId(), '--no-kpi' => true])->assertSuccessful();
+    expect($count())->toBe(1);
+
+    // Con eventos recientes, la corrida programada sí lo arma (el lote acaba de llegar).
+    ($this->postBrowser)([$this->envelope($this->site, 'page.viewed', ['page_type' => 'home'],
+        ['source' => ['type' => 'browser', 'sdk' => 'tracker/0.1.0'], 'identity' => ['anonymous_id' => 'anon-idle2', 'session_id' => 's_idle2'], 'occurred_at' => $at->addMinute()->toIso8601String()])]);
+    $this->runWorker();
+    $this->artisan('igr:sessions:build')->assertSuccessful();
+    expect($count())->toBe(2);
 });

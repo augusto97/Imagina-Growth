@@ -11,10 +11,12 @@ use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsError;
 use App\Domain\Messaging\Coexistence\RecordBusinessAppEcho;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Support\Tenancy\RedisKey;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -28,8 +30,11 @@ use Illuminate\Support\Facades\Log;
  *
  * Lo despachan abrir un chat de Imagina Whats en la bandeja (como mucho una vez cada 90 s por chat) y
  * `igr:imagina-whats:sync-replies` (cada 10 minutos, los chats que esperan respuesta).
+ *
+ * Único por conversación (0.42.0): con la cola atrasada, la vuelta de cada 10 minutos y abrir el chat no apilan
+ * revisiones repetidas del mismo chat (cada una es una llamada a la API de Imagina Whats).
  */
-final class SyncImaginaWhatsReplies implements ShouldQueue, WorkspaceAware
+final class SyncImaginaWhatsReplies implements ShouldBeUnique, ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
@@ -40,6 +45,9 @@ final class SyncImaginaWhatsReplies implements ShouldQueue, WorkspaceAware
 
     public int $timeout = 60;
 
+    /** Respaldo del candado de único si el proceso muere sin soltarlo: lo que tarda en volver la vuelta de cada 10 minutos. */
+    public int $uniqueFor = 600;
+
     public function __construct(public string $workspaceIdValue, public string $conversationId)
     {
         $this->onQueue('default');
@@ -48,6 +56,11 @@ final class SyncImaginaWhatsReplies implements ShouldQueue, WorkspaceAware
     public function workspaceId(): string
     {
         return $this->workspaceIdValue;
+    }
+
+    public function uniqueId(): string
+    {
+        return RedisKey::for($this->workspaceIdValue, 'iwsync:'.$this->conversationId);
     }
 
     /** @return list<object> */

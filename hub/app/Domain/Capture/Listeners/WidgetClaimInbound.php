@@ -70,9 +70,15 @@ final class WidgetClaimInbound implements ShouldQueue
         private readonly WorkspaceFeatures $features,
     ) {}
 
+    /** Solo un botón de permiso o un «(ref: W…)» por WhatsApp le sirven (0.42.0): con cualquier otro mensaje no se encola. */
+    public function shouldQueue(InboundMessageReceived $event): bool
+    {
+        return ! $event->optedOutByKeyword && $event->mayBe(ref: true, whatsapp: true);
+    }
+
     public function handle(InboundMessageReceived $event): void
     {
-        if ($event->optedOutByKeyword) {
+        if (! $this->shouldQueue($event)) {
             return;
         }
         $workspace = Workspace::query()->find($event->workspaceId);

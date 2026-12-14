@@ -70,7 +70,9 @@ final class AgentScoreCommand extends Command
         $now = now();
         $since = $now->copy()->subDays((int) config('igr-ai.quality.lookback_days', 7));
         $quiet = $now->copy()->subHours((int) config('igr-ai.quality.quiet_hours', 3));
-        $has = fn (string $direction) => fn (Builder $q) => $q->selectRaw('1')->from('messages as m')->whereColumn('m.conversation_id', 'conversations.id')
+        // Cada subconsulta lleva el workspace_id del chat: así usa el índice (workspace_id, conversation_id, created_at).
+        $has = fn (string $direction) => fn (Builder $q) => $q->selectRaw('1')->from('messages as m')
+            ->whereColumn('m.workspace_id', 'conversations.workspace_id')->whereColumn('m.conversation_id', 'conversations.id')
             ->where('m.direction', $direction)->where('m.created_at', '>=', $since);
         $query = Conversation::query();
         ContactRelationship::onlyBusiness($query);
@@ -78,8 +80,10 @@ final class AgentScoreCommand extends Command
             ->where(fn ($q) => $q->where('last_message_at', '<=', $quiet)->orWhere('status', 'closed'))
             ->whereExists($has('in'))->whereExists($has('out'))
             // Sin una calificación que ya cubra todos sus mensajes.
-            ->whereNotExists(fn (Builder $q) => $q->selectRaw('1')->from('ai_conversation_scores as s')->whereColumn('s.conversation_id', 'conversations.id')->where('s.latest', true)
-                ->whereNotExists(fn (Builder $m) => $m->selectRaw('1')->from('messages as n')->whereColumn('n.conversation_id', 'conversations.id')->whereColumn('n.created_at', '>', 's.window_until')))
+            ->whereNotExists(fn (Builder $q) => $q->selectRaw('1')->from('ai_conversation_scores as s')
+                ->whereColumn('s.workspace_id', 'conversations.workspace_id')->whereColumn('s.conversation_id', 'conversations.id')->where('s.latest', true)
+                ->whereNotExists(fn (Builder $m) => $m->selectRaw('1')->from('messages as n')
+                    ->whereColumn('n.workspace_id', 'conversations.workspace_id')->whereColumn('n.conversation_id', 'conversations.id')->whereColumn('n.created_at', '>', 's.window_until')))
             ->orderBy('last_message_at')->limit($limit * 2)->get(['id', 'last_message_at']);
         $out = [];
         foreach ($ids as $c) {

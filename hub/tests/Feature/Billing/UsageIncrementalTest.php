@@ -90,3 +90,43 @@ it('al empezar el mes recalcula el anterior con los pedidos de las últimas hora
     $this->artisan('igr:billing:usage')->assertSuccessful();
     expect((int) usageRow($this->a, '2026-11')->orders)->toBe(301);
 });
+
+it('cada 5 minutos no vuelve a contar los contactos activos (la consulta más cara): eso va en la vuelta de cada hora', function () {
+    $contactsQueries = function (callable $run): int {
+        $n = 0;
+        DB::listen(function ($q) use (&$n): void {
+            if (str_contains($q->sql, 'from `contacts` as `c`')) {
+                $n++;
+            }
+        });
+        $run();
+
+        return $n;
+    };
+    $active = fn (string $name) => DB::table('contacts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->a->id,
+        'first_name' => $name, 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+
+    // Sin cifra guardada del periodo, la vuelta de 5 minutos cuenta todo.
+    $active('Ana');
+    DB::table('sites')->where('id', $this->siteA->id)->update(['last_event_at' => now()]);
+    $this->travel(1)->minutes();
+    expect($contactsQueries(fn () => $this->artisan('igr:billing:usage', ['--changed' => true])->assertSuccessful()))->toBe(1)
+        ->and((int) usageRow($this->a, '2026-11')->contacts)->toBe(1);
+
+    // Con la cifra guardada: pedidos al día, contactos de la última vuelta completa.
+    $active('Beto');
+    usageOrders($this->a, 2, CarbonImmutable::now());
+    $this->travel(1)->minutes();
+    DB::table('sites')->where('id', $this->siteA->id)->update(['last_event_at' => now()]);
+    $this->travel(1)->minutes();
+    expect($contactsQueries(fn () => $this->artisan('igr:billing:usage', ['--changed' => true])->assertSuccessful()))->toBe(0)
+        ->and((int) usageRow($this->a, '2026-11')->orders)->toBe(2)
+        ->and((int) usageRow($this->a, '2026-11')->contacts)->toBe(1);
+
+    // La vuelta de cada hora (y la de un solo espacio, que usa el panel) cuenta todo otra vez.
+    $this->artisan('igr:billing:usage')->assertSuccessful();
+    expect((int) usageRow($this->a, '2026-11')->contacts)->toBe(2);
+    $active('Caro');
+    $this->artisan('igr:billing:usage', ['--workspace' => $this->a->id, '--changed' => true])->assertSuccessful();
+    expect((int) usageRow($this->a, '2026-11')->contacts)->toBe(3);
+});

@@ -12,7 +12,9 @@ use App\Support\Hmac\Signature;
 use App\Support\Net\HostResolver;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 require_once dirname(__DIR__).'/Api/ApiHelpers.php';
 
@@ -157,6 +159,24 @@ it('avisa contact.created una sola vez por contacto nuevo', function () {
     Http::assertSentCount(1);
     Http::assertSent(fn (HttpRequest $r) => json_decode($r->body(), true)['event'] === 'contact.created'
         && json_decode($r->body(), true)['data']['contact_id'] === $contact->publicId());
+});
+
+it('con contact.created suscrito, un contacto que no es nuevo no vuelve a tocar la base en cada evento', function () {
+    Http::fake(['hooks.ejemplo.test/*' => Http::response('ok', 200)]);
+    ($this->subscribe)(['contact.created']);
+    $contact = ($this->in)(fn () => Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Ana']));
+    $this->travel(10)->minutes();
+    $reads = 0;
+    DB::listen(function ($q) use (&$reads): void {
+        if (str_contains($q->sql, 'from `contacts`')) {
+            $reads++;
+        }
+    });
+    foreach (range(1, 10) as $i) {
+        event(($this->orderPaid)($contact->id, (string) Str::uuid7()));
+    }
+    expect($reads)->toBe(1);
+    Http::assertNothingSent();
 });
 
 it('las URL deben ser HTTPS y públicas', function () {

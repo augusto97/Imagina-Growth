@@ -31,6 +31,9 @@ use Illuminate\Support\Facades\Log;
  */
 final class SyncAudience
 {
+    /** Miembros ya enviados que se leen (y descifran) por vuelta al comparar (`igr-audiences.compare_page`). */
+    public const PAGE = 1000;
+
     public function __construct(private readonly AudiencePlatforms $platforms, private readonly CurrentWorkspace $current) {}
 
     /** @return array{added: int, removed: int, members: int, skipped_no_consent: int, error: string|null} */
@@ -57,37 +60,54 @@ final class SyncAudience
         $audienceId = (string) $sync->platform_audience_id;
 
         [$desired, $skipped] = $this->desired($workspace, $sync, $platform);
-        $current = [];
-        foreach (AudienceMember::query()->where('audience_sync_id', $sync->id)->cursor() as $member) {
-            /** @var AudienceMember $member */
-            $current[$member->contact_id] = (array) $member->identifiers;
-        }
+        $current = AudienceMember::query()->where('audience_sync_id', $sync->id)->count();
 
+        // Bajas: lo ya enviado se recorre por páginas, sin guardar toda la audiencia en memoria. Quien sigue igual sale
+        // de $desired (ni baja ni alta); quien salió o cambió de correo o teléfono va a bajas. Lo que queda en $desired
+        // son las altas. Antes se tenían a la vez la audiencia deseada, la enviada y las dos listas de diferencias.
+        $batchSize = $platform->batchSize();
+        $pageSize = max(1, (int) config('igr-audiences.compare_page', self::PAGE));
+        $removed = 0;
         $remove = [];
-        $add = [];
-        foreach ($current as $contactId => $identifiers) {
-            if (! isset($desired[$contactId]) || $desired[$contactId] != $identifiers) {
+        $after = '';
+        do {
+            $page = AudienceMember::query()->where('audience_sync_id', $sync->id)->where('contact_id', '>', $after)
+                ->orderBy('contact_id')->limit($pageSize)->get(['contact_id', 'identifiers']);
+            foreach ($page as $member) {
+                /** @var AudienceMember $member */
+                $contactId = $member->contact_id;
+                $after = $contactId;
+                $identifiers = (array) $member->identifiers;
+                if (isset($desired[$contactId]) && $desired[$contactId] == $identifiers) {
+                    unset($desired[$contactId]);
+
+                    continue;
+                }
                 $remove[$contactId] = $identifiers;
             }
-        }
-        foreach ($desired as $contactId => $identifiers) {
-            if (! isset($current[$contactId]) || $current[$contactId] != $identifiers) {
-                $add[$contactId] = $identifiers;
+            $last = $page->count() < $pageSize;
+            while ($remove !== [] && (count($remove) >= $batchSize || $last)) {
+                $batch = array_slice($remove, 0, $batchSize, true);
+                $remove = array_slice($remove, $batchSize, null, true);
+                $result = $platform->remove($destination, $audienceId, array_values(array_filter($batch)));
+                if (! $result->isDelivered()) {
+                    return $this->fail($sync, $result->message, $result, $current - $removed, 0, $removed, $skipped);
+                }
+                AudienceMember::query()->where('audience_sync_id', $sync->id)->whereIn('contact_id', array_map('strval', array_keys($batch)))->delete();
+                $removed += count($batch);
             }
-        }
-
-        $removed = 0;
-        foreach (array_chunk($remove, $platform->batchSize(), true) as $batch) {
-            $result = $platform->remove($destination, $audienceId, array_values(array_filter($batch)));
-            if (! $result->isDelivered()) {
-                return $this->fail($sync, $result->message, $result, count($current) - $removed, 0, $removed, $skipped);
-            }
-            AudienceMember::query()->where('audience_sync_id', $sync->id)->whereIn('contact_id', array_map('strval', array_keys($batch)))->delete();
-            $removed += count($batch);
-        }
-        $members = count($current) - $removed;
+        } while (! $last);
+        $members = $current - $removed;
         $added = 0;
-        foreach (array_chunk($add, $platform->batchSize(), true) as $batch) {
+        $batch = [];
+        $keys = array_keys($desired);
+        foreach ($keys as $i => $contactId) {
+            // Se pasa al lote y se suelta de $desired: la memoria no crece con una copia de las altas.
+            $batch[$contactId] = $desired[$contactId];
+            unset($desired[$contactId]);
+            if (count($batch) < $batchSize && $i < count($keys) - 1) {
+                continue;
+            }
             $result = $platform->add($destination, $audienceId, array_values($batch));
             if (! $result->isDelivered()) {
                 return $this->fail($sync, $result->message, $result, $members, $added, $removed, $skipped);
@@ -95,15 +115,16 @@ final class SyncAudience
             DB::transaction(function () use ($sync, $batch, $now): void {
                 foreach (array_chunk($batch, 500, true) as $rows) {
                     $insert = [];
-                    foreach ($rows as $contactId => $identifiers) {
+                    foreach ($rows as $id => $identifiers) {
                         // Igual que el cast encrypted:array de AudienceMember, en una sola inserción por lote.
-                        $insert[] = ['audience_sync_id' => $sync->id, 'contact_id' => (string) $contactId, 'identifiers' => Crypt::encryptString((string) json_encode($identifiers)), 'synced_at' => $now];
+                        $insert[] = ['audience_sync_id' => $sync->id, 'contact_id' => (string) $id, 'identifiers' => Crypt::encryptString((string) json_encode($identifiers)), 'synced_at' => $now];
                     }
                     AudienceMember::query()->insert($insert);
                 }
             });
             $added += count($batch);
             $members += count($batch);
+            $batch = [];
         }
 
         $sync->forceFill([

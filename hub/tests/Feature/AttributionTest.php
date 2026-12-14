@@ -3,8 +3,10 @@
 use App\Analytics\Ch;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Measurement\Console\AttributionBackfillCommand;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -90,4 +92,42 @@ it('cuenta la visita que llegó en el mismo segundo en que se creó el pedido (W
     $order = measurementInWs($this, fn () => Order::query()->firstOrFail());
     expect($order->getAttribute('channel_last'))->toBe('igr_email')
         ->and($order->getAttribute('utm_last'))->toBe(['source' => 'igr', 'medium' => 'email', 'campaign' => 'carrito-abandonado']);
+});
+
+it('no vuelve a intentar cada noche los pedidos viejos que ya se intentaron y no tienen de dónde sacar el canal', function () {
+    $orders = [
+        ['order_id' => '1', 'wc_attribution' => ['source_type' => 'utm', 'utm_source' => 'facebook', 'utm_medium' => 'paid_social']],
+        ['order_id' => '5', 'wc_attribution' => ['source_type' => 'admin']],
+        ['order_id' => '7', 'wc_attribution' => ['source_type' => 'admin']],
+        ['order_id' => '8', 'wc_attribution' => ['source_type' => 'admin']],
+    ];
+    $events = array_map(fn ($o) => $this->envelope($this->site, 'order.paid', ['order' => $this->orderSnapshot($o + ['customer_ref' => null])], ['source' => ['type' => 'import']]), $orders);
+    $this->postSigned($this->site, $this->secret, $events);
+    $this->runWorker();
+
+    $this->artisan('igr:attribution:backfill')->expectsOutputToContain(': 4 pedidos atribuidos.')->assertSuccessful();
+    $attempted = fn () => measurementInWs($this, fn () => Order::query()->orderBy('external_id')->get()
+        ->mapWithKeys(fn (Order $o) => [$o->external_id => $o->attribution_attempted_at?->format('Y-m-d H:i:s.v')])->all());
+    expect(array_filter($attempted()))->toHaveCount(4);
+
+    // 5: viejo y ya intentado (no se repite); 7: reciente (los datos del navegador pueden llegar tarde); 8: nunca intentado.
+    $stamp = now()->subDay()->startOfSecond();
+    $old = now()->subDays(AttributionBackfillCommand::RETRY_DAYS + 20);
+    $set = fn (string $id, array $values) => DB::table('orders')->where('workspace_id', $this->ws->id)->where('external_id', $id)->update($values);
+    $set('5', ['created_at' => $old, 'attribution_attempted_at' => $stamp]);
+    $set('7', ['created_at' => now()->subDays(2), 'attribution_attempted_at' => $stamp]);
+    $set('8', ['created_at' => $old, 'attribution_attempted_at' => null]);
+    $set('1', ['created_at' => $old, 'attribution_attempted_at' => $stamp]);
+
+    $this->artisan('igr:attribution:backfill')->expectsOutputToContain(': 2 pedidos atribuidos.')->assertSuccessful();
+    $after = $attempted();
+    expect($after['5'])->toBe($stamp->format('Y-m-d H:i:s.v'))
+        ->and($after['1'])->toBe($stamp->format('Y-m-d H:i:s.v'))   // ya tiene canal: nunca se repite sin --force
+        ->and($after['7'])->not->toBe($stamp->format('Y-m-d H:i:s.v'))
+        ->and($after['8'])->not->toBeNull();
+
+    // --force recalcula todos, también los viejos.
+    $this->artisan('igr:attribution:backfill', ['--force' => true])->expectsOutputToContain(': 4 pedidos atribuidos.')->assertSuccessful();
+    expect($attempted()['5'])->not->toBe($stamp->format('Y-m-d H:i:s.v'));
+    expect(measurementInWs($this, fn () => Order::query()->where('external_id', '1')->value('channel_last')))->toBe('paid_meta');
 });

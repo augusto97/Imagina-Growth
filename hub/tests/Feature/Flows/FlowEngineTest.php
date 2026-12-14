@@ -6,6 +6,7 @@ use App\Domain\Flows\Actions\EnrollContacts;
 use App\Domain\Flows\Actions\PublishFlow;
 use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Engine\FlowEngine;
+use App\Domain\Flows\Jobs\EnterFlowJob;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowRunStep;
@@ -14,7 +15,10 @@ use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Ingest\HubEvents;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Bus\UniqueLock;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\Feature\Flows\Support\FlowFixtures;
 use Tests\Feature\Flows\Support\PolicyDispatcherStub;
 
@@ -281,6 +285,72 @@ it('la reentrada, la exclusión mutua y el filtro de entrada deciden quién entr
     expect(app(CurrentWorkspace::class)->run($this->ws, fn () => FlowRun::query()->where('flow_id', $filtered->id)->value('exit_reason')))->toBe('filter');
     flowInWs($this, fn () => $this->contact->forceFill(['city' => 'Manizales'])->save());
     expect($enroll($filtered))->toBe(1)->and($this->contact->refresh()->getAttribute('tags'))->toContain('manizales');
+});
+
+it('una ráfaga de vistas de producto no encola una entrada por vista: un solo job y, con el run vivo, ninguno más', function () {
+    FakeMessageDispatcher::install();
+    $flow = flowActive($this, flowGraph([['id' => 'w', 'type' => 'wait', 'config' => ['duration' => ['value' => 1, 'unit' => 'hours']]]], [['from' => 'trigger', 'to' => 'w']]),
+        ['trigger' => ['type' => 'event', 'event' => 'product.viewed', 'filters' => []], 'reentry_policy' => ['mode' => 'always']]);
+
+    // En la cola (sin procesar): la ráfaga deja un solo job por flujo y contacto.
+    $real = Queue::getFacadeRoot();
+    Queue::fake([EnterFlowJob::class]);
+    foreach (range(1, 5) as $i) {
+        $this->flowEvent('product.viewed', ['product_id' => (string) $i]);
+    }
+    Queue::assertPushed(EnterFlowJob::class, 1);
+    // El job de la cola falsa nunca corre: se suelta su candado de único y se vuelve a la cola síncrona.
+    Cache::lock(UniqueLock::getKey(new EnterFlowJob($this->ws->id, $flow->id, $this->contact->id, 'product.viewed', 'x', [])))->forceRelease();
+    Queue::swap($real);
+    app()->instance('queue', $real);
+
+    // La primera vista crea el run; con el run vivo las siguientes no tocan los flujos.
+    $this->flowEvent('product.viewed', ['product_id' => '10']);
+    expect(flowInWs($this, fn () => FlowRun::query()->where('flow_id', $flow->id)->count()))->toBe(1);
+    $queries = 0;
+    DB::listen(function ($q) use (&$queries): void {
+        if (preg_match('/from `(flows|flow_runs|flow_versions)`/', $q->sql) === 1) {
+            $queries++;
+        }
+    });
+    foreach (range(11, 30) as $i) {
+        $this->flowEvent('product.viewed', ['product_id' => (string) $i]);
+    }
+    expect($queries)->toBe(0)->and(flowInWs($this, fn () => FlowRun::query()->where('flow_id', $flow->id)->count()))->toBe(1);
+
+    // Al cerrar el run (por FinishRun) la pista se borra y la siguiente vista vuelve a entrar.
+    $this->travel(2)->hours();
+    flowTick($this);
+    expect(flowInWs($this, fn () => FlowRun::query()->where('flow_id', $flow->id)->value('status')))->toBe('completed');
+    $this->flowEvent('product.viewed', ['product_id' => '31']);
+    expect(flowInWs($this, fn () => FlowRun::query()->where('flow_id', $flow->id)->count()))->toBe(2);
+});
+
+it('fechas y umbrales: quien ya entró con su clave no vuelve a ser candidato en las vueltas de cada hora', function () {
+    FakeMessageDispatcher::install();
+    $wait = flowGraph([['id' => 'w', 'type' => 'wait', 'config' => ['duration' => ['value' => 30, 'unit' => 'days']]]], [['from' => 'trigger', 'to' => 'w']]);
+    $threshold = flowActive($this, $wait, ['trigger' => ['type' => 'threshold', 'metric' => 'orders_count', 'operator' => 'gte', 'value' => 3], 'reentry_policy' => ['mode' => 'always']]);
+    $dated = flowActive($this, $wait, ['trigger' => ['type' => 'date', 'attribute' => 'expected_next_order_at', 'offset_days' => 0, 'hour' => 9], 'reentry_policy' => ['mode' => 'always']]);
+    $at = fn (string $time) => flowBogota("2026-11-17 {$time}")->toIso8601String();
+    flowInWs($this, fn () => $this->contact->forceFill(['orders_count' => 3, 'expected_next_order_at' => flowBogota('2026-11-17 18:30')->utc()])->save());
+    $other = $this->flowContact('beto@ejemplo.com', '+573009998877');
+    // El rango es el mismo día que DATE(columna) (la columna guardada en UTC): las 00:00 del día siguiente ya no cuentan.
+    flowInWs($this, fn () => $other->forceFill(['expected_next_order_at' => CarbonImmutable::parse('2026-11-18 00:00:00', 'UTC')])->save());
+
+    $this->artisan('igr:flows:date-triggers', ['--now' => $at('10:05')])->assertSuccessful();
+    $runs = fn () => flowInWs($this, fn () => FlowRun::query()->orderBy('trigger_key')->pluck('trigger_key')->all());
+    expect($runs())->toBe(['date:'.$this->contact->id.':2026-11-17', 'threshold:'.$this->contact->id]);
+
+    // La vuelta siguiente no vuelve a intentar a los que ya entraron; sí al que cruzó el umbral después.
+    flowInWs($this, fn () => $other->forceFill(['orders_count' => 4])->save());
+    $attempts = 0;
+    DB::listen(function ($q) use (&$attempts): void {
+        if (str_starts_with($q->sql, 'insert into `flow_runs`')) {
+            $attempts++;
+        }
+    });
+    $this->artisan('igr:flows:date-triggers', ['--now' => $at('11:05')])->assertSuccessful();
+    expect($attempts)->toBe(1)->and($runs())->toContain('threshold:'.$other->id)->toHaveCount(3);
 });
 
 it('pausar deja los runs donde van y archivar los termina', function () {

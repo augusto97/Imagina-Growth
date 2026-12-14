@@ -18,6 +18,7 @@ use App\Ingest\Events\EventIngested;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\RedisKey;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Escucha la ingesta en vivo para leads (M18):
@@ -53,6 +54,11 @@ final class LeadSignalsListener
         if ($event->event === 'form.submitted') {
             $this->form($event);
 
+            return;
+        }
+        // Sin leads abiertos (la mayoría de las tiendas) no hay a quién sumarle señales: se sale antes de cargar el
+        // espacio de trabajo, en cada vista de página (0.42.0). La misma marca de la caché que usa OrderWinsLead.
+        if (! self::anyOpen($event->workspaceId)) {
             return;
         }
         $workspace = Workspace::query()->find($event->workspaceId);
@@ -147,12 +153,15 @@ final class LeadSignalsListener
         return (float) ($integer.$decimals);
     }
 
+    /** ¿Hay algún lead abierto? En la caché 5 minutos (`ws:{id}:leads:any`; CaptureLead la prende al crear uno). */
+    private static function anyOpen(string $workspaceId): bool
+    {
+        return (bool) Cache::remember(RedisKey::for($workspaceId, 'leads:any'), 300,
+            fn () => DB::table('leads')->where('workspace_id', $workspaceId)->whereNull('won_at')->whereNull('lost_at')->exists());
+    }
+
     private function signal(Workspace $workspace, EventIngested $event): void
     {
-        $any = Cache::remember(RedisKey::for($workspace->id, 'leads:any'), 300, fn () => Lead::query()->whereNull('won_at')->whereNull('lost_at')->exists());
-        if (! $any) {
-            return;
-        }
         $lead = Lead::query()->where('contact_id', $event->contactId)->whereNull('won_at')->whereNull('lost_at')->orderByDesc('created_at')->first();
         if ($lead === null) {
             return;

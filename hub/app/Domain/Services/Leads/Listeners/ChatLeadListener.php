@@ -47,16 +47,16 @@ final class ChatLeadListener
         if ($event->optedOutByKeyword || $event->conversationId === null) {
             return;
         }
+        // Primero la intención del chat (0.42.0): sin una intención de compra no hace falta cargar el espacio de trabajo.
+        $conversation = Conversation::query()->withoutGlobalScopes()->where('workspace_id', $event->workspaceId)->find($event->conversationId);
+        if ($conversation === null || ! self::buying($conversation)) {
+            return;
+        }
         $workspace = Workspace::query()->find($event->workspaceId);
         if ($workspace === null) {
             return;
         }
-        $this->current->run($workspace, function () use ($workspace, $event): void {
-            $conversation = Conversation::query()->find($event->conversationId);
-            if ($conversation !== null) {
-                $this->consider($workspace, $conversation);
-            }
-        });
+        $this->current->run($workspace, fn () => $this->consider($workspace, $conversation));
     }
 
     public function conversationSaved(Conversation $conversation): void
@@ -137,9 +137,14 @@ final class ChatLeadListener
         }
     }
 
+    private static function buying(Conversation $conversation): bool
+    {
+        return $conversation->intent === 'purchase' && (float) ($conversation->getAttribute('intent_confidence') ?? 0) >= self::MIN_CONFIDENCE;
+    }
+
     private function consider(Workspace $workspace, Conversation $conversation): void
     {
-        if ($conversation->intent !== 'purchase' || (float) ($conversation->getAttribute('intent_confidence') ?? 0) < self::MIN_CONFIDENCE) {
+        if (! self::buying($conversation)) {
             return;
         }
         match ($this->chatLeadMode($workspace, $conversation)) {

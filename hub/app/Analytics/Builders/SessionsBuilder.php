@@ -24,7 +24,10 @@ use Carbon\CarbonInterface;
  * contacto identificado).
  *
  * El contacto de la sesión sale de identity_map (anónimo → contacto), así una
- * visita anónima queda atribuida cuando la persona se identifica después.
+ * visita anónima queda atribuida cuando la persona se identifica después. Solo
+ * se lee el mapa de los anónimos de la ventana (0.42.0, rendimiento): antes se
+ * agrupaba el identity_map completo del espacio de trabajo cada 10 minutos. Da lo
+ * mismo, porque cada evento de una sesión armada está en [from - 1 día, until).
  */
 final class SessionsBuilder
 {
@@ -95,7 +98,13 @@ final class SessionsBuilder
             ) AS s
             LEFT JOIN (
                 SELECT anonymous_id, argMax(contact_id, linked_at) AS contact_id
-                FROM identity_map WHERE workspace_id = {workspace_id:UInt32}
+                FROM identity_map
+                WHERE workspace_id = {workspace_id:UInt32}
+                  AND anonymous_id IN (
+                      SELECT DISTINCT anonymous_id FROM events
+                      WHERE workspace_id = {workspace_id:UInt32} AND session_id != '' AND anonymous_id != ''
+                        AND occurred_at >= {from:DateTime64(3)} - INTERVAL 1 DAY AND occurred_at < {until:DateTime64(3)}
+                  )
                 GROUP BY anonymous_id
             ) AS im ON im.anonymous_id = s.anonymous_id
             ) AS n

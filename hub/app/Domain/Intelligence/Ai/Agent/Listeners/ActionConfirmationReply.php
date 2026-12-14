@@ -70,9 +70,15 @@ final class ActionConfirmationReply implements ShouldQueue
             && (clone $base)->where('status', 'awaiting_confirmation')->count() === 1;
     }
 
+    /** Solo un toque `act1:` o un «sí»/«no» corto le sirven (0.42.0): con cualquier otro mensaje no se encola. */
+    public function shouldQueue(InboundMessageReceived $event): bool
+    {
+        return ! $event->optedOutByKeyword && $event->conversationId !== null && $event->mayBe(short: true);
+    }
+
     public function handle(InboundMessageReceived $event): void
     {
-        if ($event->optedOutByKeyword || $event->conversationId === null) {
+        if (! $this->shouldQueue($event)) {
             return;
         }
         $workspace = Workspace::query()->find($event->workspaceId);

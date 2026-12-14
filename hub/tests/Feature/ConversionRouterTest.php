@@ -4,7 +4,10 @@ use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Jobs\AttributeOrder;
 use App\Domain\Measurement\Jobs\DeliverConversion;
 use App\Domain\Measurement\Listeners\ConversionRouter;
+use App\Domain\Measurement\Support\DestinationEvents;
+use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\MeasurementFixtures;
@@ -127,4 +130,43 @@ it('nunca usa los destinos de otro espacio de trabajo', function () {
     $this->postSigned($this->site, $this->secret, [measurementLiveOrderPaid($this)]);
     $this->runWorker();
     Queue::assertNotPushed(DeliverConversion::class);
+});
+
+it('sin un destino que envíe el evento no consulta nada (0.42.0, rendimiento)', function () {
+    Queue::fake();
+    $router = app(ConversionRouter::class);
+    $event = $this->paidEvent($this->ws, $this->site->id);
+    $router->handle($event); // la primera vez arma la lista de eventos (una consulta) y la deja en la caché
+
+    $queries = 0;
+    DB::listen(function () use (&$queries) {
+        $queries++;
+    });
+    $router->handle($event);
+    $router->handle($event);
+    expect($queries)->toBe(0);
+    Queue::assertNotPushed(DeliverConversion::class);
+});
+
+it('al crear, apagar o cambiar los eventos de un destino se renueva la lista (0.42.0)', function () {
+    Queue::fake();
+    $router = app(ConversionRouter::class);
+    $router->handle($this->paidEvent($this->ws, $this->site->id));
+    expect(DestinationEvents::of($this->ws->id))->toBe([]);
+
+    $destination = $this->destination($this->ws, Platform::Meta);
+    expect(DestinationEvents::of($this->ws->id))->toContain('order.paid');
+    $router->handle($this->paidEvent($this->ws, $this->site->id));
+    Queue::assertPushed(DeliverConversion::class, 1);
+
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $destination->forceFill(['events_enabled' => ['form.submitted']])->save());
+    expect(DestinationEvents::of($this->ws->id))->not->toContain('order.paid');
+
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $destination->forceFill(['events_enabled' => null, 'status' => 'paused'])->save());
+    expect(DestinationEvents::of($this->ws->id))->toBe([]);
+
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $destination->forceFill(['status' => 'active'])->save());
+    expect(DestinationEvents::of($this->ws->id))->toContain('order.paid');
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $destination->delete());
+    expect(DestinationEvents::of($this->ws->id))->toBe([]);
 });

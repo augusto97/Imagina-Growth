@@ -790,13 +790,19 @@ final class SegmentCompiler
     /**
      * Eventos con su contacto resuelto: el del evento o, si llegó anónimo, el de identity_map.
      *
+     * Para un solo contacto (recálculo en tiempo real) el mapa se lee solo para sus `anonymous_id` (0.42.0): los eventos
+     * que pasan el filtro son suyos o de uno de esos navegadores, así que el resultado es el mismo sin unir el mapa de
+     * todo el espacio de trabajo en cada evaluación.
+     *
      * @param  list<string>  $where
      * @param  array<string, scalar|null>  $params
      */
     private function resolvedEvents(array $where, CompileContext $ctx, array &$params): string
     {
+        $mapWhere = 'workspace_id = {workspace_id:UInt32}';
         if ($ctx->contactId !== null) {
             $where[] = '(e.contact_id = {rc:String} OR has({ra:Array(String)}, e.anonymous_id))';
+            $mapWhere .= ' AND has({ra:Array(String)}, anonymous_id)';
             $params['rc'] = $ctx->contactId;
             $params['ra'] = self::chArray($ctx->anonymousIds);
         }
@@ -804,7 +810,7 @@ final class SegmentCompiler
         return "SELECT if(e.contact_id != '', e.contact_id, m.contact_id) AS cid, e.session_id AS sid, e.occurred_at AS at, e.event AS ev "
             .'FROM events AS e LEFT JOIN ('
             .'SELECT anonymous_id, argMax(contact_id, linked_at) AS contact_id FROM identity_map '
-            .'WHERE workspace_id = {workspace_id:UInt32} GROUP BY anonymous_id'
+            .'WHERE '.$mapWhere.' GROUP BY anonymous_id'
             .') AS m ON e.anonymous_id = m.anonymous_id '
             .'WHERE e.workspace_id = {workspace_id:UInt32} AND '.implode(' AND ', $where);
     }

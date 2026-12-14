@@ -63,6 +63,8 @@ final class OrderAttributor
             'channel_first' => $first?->channel,
             'channel_last' => $last?->channel,
             'utm_last' => $last !== null && $last->utm() !== [] ? $last->utm() : null,
+            // Ya se intentó (0.42.0): el backfill nocturno no repite cada noche un pedido que no tiene de dónde salir.
+            'attribution_attempted_at' => now(),
         ])->save();
 
         $this->fillContact($workspace, $order, $first, $useTracker, $anon);

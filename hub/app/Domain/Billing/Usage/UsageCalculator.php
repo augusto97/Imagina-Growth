@@ -41,19 +41,17 @@ final class UsageCalculator
         return ($at ?? CarbonImmutable::now())->setTimezone($workspace->timezone ?: 'America/Bogota')->format('Y-m');
     }
 
-    /** @return array<string, int> */
-    public function compute(Workspace $workspace, string $period): array
+    /**
+     * @param  int|null  $contacts  los contactos activos ya contados en este periodo: con un valor, no se vuelven a contar
+     *                              (la consulta más cara; `igr:billing:usage --changed` la deja para la vuelta de cada hora)
+     * @return array<string, int>
+     */
+    public function compute(Workspace $workspace, string $period, ?int $contacts = null): array
     {
         [$from, $to] = self::bounds($workspace, $period);
         $ws = $workspace->id;
         $orders = DB::table('orders')->where('workspace_id', $ws)->where('created_at', '>=', $from)->where('created_at', '<', $to)->count();
-
-        $contacts = DB::table('contacts as c')->where('c.workspace_id', $ws)->whereNull('c.deleted_at')->whereNull('c.merged_into_id')
-            ->where(function ($q) use ($from, $to, $ws): void {
-                $q->whereBetween('c.last_seen_at', [$from, $to])
-                    ->orWhereExists(fn ($s) => $s->selectRaw('1')->from('orders as o')->whereColumn('o.contact_id', 'c.id')->where('o.workspace_id', $ws)->where('o.created_at', '>=', $from)->where('o.created_at', '<', $to))
-                    ->orWhereExists(fn ($s) => $s->selectRaw('1')->from('messages as m')->whereColumn('m.contact_id', 'c.id')->where('m.workspace_id', $ws)->where('m.created_at', '>=', $from)->where('m.created_at', '<', $to));
-            })->count();
+        $contacts ??= $this->contacts($ws, $from, $to);
 
         $messages = DB::table('messages')->where('workspace_id', $ws)->where('direction', 'out')->whereNotNull('sent_at')
             ->where('sent_at', '>=', $from)->where('sent_at', '<', $to)
@@ -82,6 +80,17 @@ final class UsageCalculator
             ->sum(DB::raw('tokens_in + tokens_out'));
 
         return ['contacts' => $contacts, 'orders' => $orders, 'events' => $this->events($workspace, $from, $to)] + $out + ['ai_tokens' => $tokens];
+    }
+
+    /** Contactos activos del periodo: vistos en el sitio, con un pedido o con un mensaje; sin borrados ni fusionados. */
+    public function contacts(string $ws, CarbonImmutable $from, CarbonImmutable $to): int
+    {
+        return DB::table('contacts as c')->where('c.workspace_id', $ws)->whereNull('c.deleted_at')->whereNull('c.merged_into_id')
+            ->where(function ($q) use ($from, $to, $ws): void {
+                $q->whereBetween('c.last_seen_at', [$from, $to])
+                    ->orWhereExists(fn ($s) => $s->selectRaw('1')->from('orders as o')->whereColumn('o.contact_id', 'c.id')->where('o.workspace_id', $ws)->where('o.created_at', '>=', $from)->where('o.created_at', '<', $to))
+                    ->orWhereExists(fn ($s) => $s->selectRaw('1')->from('messages as m')->whereColumn('m.contact_id', 'c.id')->where('m.workspace_id', $ws)->where('m.created_at', '>=', $from)->where('m.created_at', '<', $to));
+            })->count();
     }
 
     private function events(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): int
