@@ -7,6 +7,7 @@ namespace App\Domain\Flows\Actions;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Flows\Support\LiveRunHint;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use Illuminate\Support\Facades\Log;
@@ -40,6 +41,7 @@ final class FinishRun
         if ($run->isTest()) {
             return;
         }
+        LiveRunHint::forget($run->workspace_id, $run->flow_id, $run->contact_id);
         try {
             $flow = Flow::query()->find($run->flow_id);
             $workspace = Workspace::query()->find($run->workspace_id);

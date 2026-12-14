@@ -23,6 +23,9 @@ use Illuminate\Support\Facades\DB;
  * Único hasta que empieza a procesarse: mientras espera, los pedidos nuevos del
  * mismo contacto no encolan otro; si llegan mientras corre, sí encolan uno
  * nuevo, así ningún pedido queda sin contar.
+ *
+ * El n.º de compra se escribe con un solo UPDATE por contacto (0.42.0, `ROW_NUMBER()` por fecha y luego por ID) y
+ * solo en los pedidos cuyo número cambió: antes era un UPDATE por pedido en cada recálculo.
  */
 final class RecalculateContactStats implements ShouldBeUniqueUntilProcessing, ShouldQueue, WorkspaceAware
 {
@@ -67,19 +70,21 @@ final class RecalculateContactStats implements ShouldBeUniqueUntilProcessing, Sh
             ->where('contact_id', $contact->id)
             ->where('is_paid', true)
             ->orderBy('created_at')
+            ->orderBy('id')
             ->get(['id', 'created_at', 'total_ws', 'refunded', 'coupon_codes']);
 
         DB::transaction(function () use ($contact, $orders): void {
             Order::query()->where('contact_id', $contact->id)->where('is_paid', false)
+                ->where(fn ($q) => $q->whereNotNull('order_index')->orWhere('is_first_order', true))
                 ->update(['order_index' => null, 'is_first_order' => false]);
+            self::numberPaidOrders((string) $contact->workspace_id, (string) $contact->id);
 
             $revenue = '0.00';
             $withCoupon = 0;
             $refunds = 0;
             $gaps = [];
             $previous = null;
-            foreach ($orders as $i => $order) {
-                Order::query()->whereKey($order->id)->update(['order_index' => $i + 1, 'is_first_order' => $i === 0]);
+            foreach ($orders as $order) {
                 $revenue = Decimal::add($revenue, (string) ($order->total_ws ?? '0'));
                 $withCoupon += empty($order->coupon_codes) ? 0 : 1;
                 $refunds += Decimal::equals((string) $order->getAttribute('refunded'), '0') ? 0 : 1;
@@ -106,5 +111,21 @@ final class RecalculateContactStats implements ShouldBeUniqueUntilProcessing, Sh
                 },
             ])->save();
         });
+    }
+
+    /**
+     * N.º de compra de los pedidos pagados del contacto en un solo UPDATE, el mismo orden de la lectura de arriba
+     * (fecha y luego ID). Solo escribe las filas que cambian: un recálculo sin pedidos nuevos no toca ninguna.
+     */
+    private static function numberPaidOrders(string $workspaceId, string $contactId): int
+    {
+        return DB::update(
+            'UPDATE orders o
+               JOIN (SELECT id, ROW_NUMBER() OVER (ORDER BY created_at, id) AS rn
+                       FROM orders WHERE workspace_id = ? AND contact_id = ? AND is_paid = 1) r ON r.id = o.id
+                SET o.order_index = r.rn, o.is_first_order = (r.rn = 1)
+              WHERE o.workspace_id = ? AND NOT (o.order_index <=> r.rn AND o.is_first_order <=> (r.rn = 1))',
+            [$workspaceId, $contactId, $workspaceId],
+        );
     }
 }

@@ -44,16 +44,31 @@ final class FanOutWebhooks
         }
     }
 
-    /** @param list<string> $subscriptionIds */
+    /**
+     * Solo las columnas que hacen falta (no el contacto completo con sus datos cifrados), y la marca de la caché se
+     * revisa antes: un contacto ya avisado o que ya se vio que no es nuevo no vuelve a tocar la base en 24 h (0.42.0).
+     *
+     * @param  list<string>  $subscriptionIds
+     */
     private function contactCreated(EventIngested $event, array $subscriptionIds): void
     {
-        /** @var Contact|null $contact */
-        $contact = Contact::withoutWorkspaceScope()->where('workspace_id', $event->workspaceId)->find($event->contactId);
-        $createdAt = $contact?->getAttribute('created_at');
-        if ($contact === null || $createdAt === null || $createdAt->lt(now()->subMinutes(2))) {
+        $seen = 'webhooks:contact_created:'.$event->contactId;
+        if (Cache::has($seen)) {
             return;
         }
-        if (! Cache::add('webhooks:contact_created:'.$contact->id, 1, 86400)) {
+        /** @var Contact|null $contact */
+        $contact = Contact::withoutWorkspaceScope()->where('workspace_id', $event->workspaceId)
+            ->select(['id', 'workspace_id', 'created_at', 'first_source'])->find($event->contactId);
+        $createdAt = $contact?->getAttribute('created_at');
+        if ($contact === null || $createdAt === null) {
+            return;
+        }
+        if ($createdAt->lt(now()->subMinutes(2))) {
+            Cache::put($seen, 0, 86400); // ya no es nuevo: no se vuelve a mirar
+
+            return;
+        }
+        if (! Cache::add($seen, 1, 86400)) {
             return;
         }
         $eventId = Uuid::uuid5(Uuid::NAMESPACE_URL, 'igr:contact.created:'.$contact->id)->toString();

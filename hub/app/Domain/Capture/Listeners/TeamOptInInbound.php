@@ -39,9 +39,15 @@ final class TeamOptInInbound implements ShouldQueue
         private readonly WhatsAppOptIn $optIn,
     ) {}
 
+    /** Solo el toque de un botón por WhatsApp le sirve (0.42.0): con un texto no se encola. */
+    public function shouldQueue(InboundMessageReceived $event): bool
+    {
+        return ! $event->optedOutByKeyword && $event->mayBe(whatsapp: true);
+    }
+
     public function handle(InboundMessageReceived $event): void
     {
-        if ($event->optedOutByKeyword) {
+        if (! $this->shouldQueue($event)) {
             return;
         }
         $workspace = Workspace::query()->find($event->workspaceId);

@@ -8,15 +8,19 @@ use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
@@ -299,4 +303,30 @@ it('trae de Imagina Whats lo respondido desde la app que no llegó por webhook: 
     // Sin permiso de lectura en la clave: no rompe nada, queda para la próxima.
     $this->iw['messages_error'] = Http::response(['error' => ['code' => 'missing_ability', 'message' => 'Falta wa.read', 'details' => ['ability' => 'wa.read']]], 403);
     $this->artisan('igr:imagina-whats:sync-replies')->assertSuccessful();
+});
+
+it('con la cola atrasada, la vuelta de cada 10 minutos y abrir el chat no apilan revisiones repetidas del mismo chat', function () {
+    $account = iwAccount($this);
+    iwCustomerSays($this, $account, 9001, 'Hola, ¿cuánto vale la limpieza?', '2026-11-17T09:50:00-05:00');
+    $chat = app(CurrentWorkspace::class)->run($this->ws, fn () => Conversation::query()->where('contact_id', $this->contact->id)->sole());
+
+    $real = Queue::getFacadeRoot();
+    Queue::fake([SyncImaginaWhatsReplies::class]);
+    $this->artisan('igr:imagina-whats:sync-replies')->expectsOutputToContain('Chats revisados: 1')->assertSuccessful();
+    $this->artisan('igr:imagina-whats:sync-replies')->assertSuccessful();
+    $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$chat->publicId()}")->assertOk();
+    Queue::assertPushed(SyncImaginaWhatsReplies::class, 1);
+
+    // Otro chat sí entra: el candado es por conversación y lleva el espacio de trabajo.
+    $job = new SyncImaginaWhatsReplies($this->ws->id, $chat->id);
+    expect($job->uniqueId())->toBe("ws:{$this->ws->id}:iwsync:{$chat->id}")
+        ->and((new SyncImaginaWhatsReplies($this->ws->id, 'cnv_otro'))->uniqueId())->not->toBe($job->uniqueId());
+
+    // Cuando la revisión corre, el candado se suelta y la siguiente vuelta lo vuelve a encolar.
+    Cache::lock(UniqueLock::getKey($job))->forceRelease();
+    $this->artisan('igr:imagina-whats:sync-replies')->assertSuccessful();
+    Queue::assertPushed(SyncImaginaWhatsReplies::class, 2);
+    Cache::lock(UniqueLock::getKey($job))->forceRelease();
+    Queue::swap($real);
+    app()->instance('queue', $real);
 });

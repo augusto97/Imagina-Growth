@@ -41,7 +41,21 @@ final class EvaluateTier
         if ($contact === null || $contact->getAttribute('merged_into_id') !== null || $tiers->isEmpty()) {
             return ['changed' => false, 'tier' => null];
         }
-        $metrics = self::metrics($contactId, $now);
+
+        $previous = $contact->getAttribute('tier_id');
+
+        return $this->apply($contactId, $previous !== null ? (string) $previous : null, self::metrics($contactId, $now), $tiers);
+    }
+
+    /**
+     * Decide y guarda el nivel con las métricas ya calculadas (RecalculateAllTiers las trae por lotes con metricsFor).
+     *
+     * @param  array{spend_12m: float, points_12m: float, orders_12m: float}  $metrics
+     * @param  Collection<int, LoyaltyTier>  $tiers
+     * @return array{changed: bool, tier: LoyaltyTier|null}
+     */
+    public function apply(string $contactId, ?string $previousId, array $metrics, Collection $tiers): array
+    {
         $next = null;
         foreach ($tiers->sortByDesc('rank') as $tier) {
             if ($metrics[$tier->threshold_type] >= (float) $tier->threshold) {
@@ -49,7 +63,6 @@ final class EvaluateTier
                 break;
             }
         }
-        $previousId = $contact->getAttribute('tier_id');
         if (($next?->id) === $previousId) {
             return ['changed' => false, 'tier' => $next];
         }
@@ -81,20 +94,47 @@ final class EvaluateTier
      */
     public static function metrics(string $contactId, ?CarbonImmutable $now = null): array
     {
-        $since = ($now ?? CarbonImmutable::now())->subMonths(12);
-        $orders = DB::table('orders')->where('workspace_id', app(CurrentWorkspace::class)->id())->where('contact_id', $contactId)
-            ->where('is_paid', true)->whereNotIn('status', ['cancelled', 'refunded', 'failed'])->where('paid_at', '>=', $since)
-            ->selectRaw('COUNT(*) AS n, COALESCE(SUM(CASE WHEN total > 0 THEN COALESCE(total_ws, total) * (total - refunded) / total ELSE 0 END), 0) AS spend')
-            ->first();
-        $points = DB::table('loyalty_ledger')->where('workspace_id', app(CurrentWorkspace::class)->id())->where('contact_id', $contactId)
-            ->where('kind', 'points')->where('status', 'confirmed')->where('delta', '>', 0)->whereNotIn('reason', ['merge', 'redeem_undo'])
-            ->where('created_at', '>=', $since)->sum('delta');
+        return self::metricsFor([$contactId], $now)[$contactId];
+    }
 
-        return [
-            'spend_12m' => round((float) ($orders->spend ?? 0), 2),
-            'points_12m' => (float) $points,
-            'orders_12m' => (float) ($orders->n ?? 0),
-        ];
+    /**
+     * Las mismas métricas para muchos contactos en dos consultas agrupadas (0.42.0): antes eran dos por contacto.
+     *
+     * @param  list<string>  $contactIds
+     * @return array<string, array{spend_12m: float, points_12m: float, orders_12m: float}>
+     */
+    public static function metricsFor(array $contactIds, ?CarbonImmutable $now = null): array
+    {
+        if ($contactIds === []) {
+            return [];
+        }
+        $workspaceId = app(CurrentWorkspace::class)->id();
+        $since = ($now ?? CarbonImmutable::now())->subMonths(12);
+        $out = array_fill_keys($contactIds, ['spend_12m' => 0.0, 'points_12m' => 0.0, 'orders_12m' => 0.0]);
+        $orders = DB::table('orders')->where('workspace_id', $workspaceId)->whereIn('contact_id', $contactIds)
+            ->where('is_paid', true)->whereNotIn('status', ['cancelled', 'refunded', 'failed'])->where('paid_at', '>=', $since)
+            ->groupBy('contact_id')
+            ->selectRaw('contact_id, COUNT(*) AS n, COALESCE(SUM(CASE WHEN total > 0 THEN COALESCE(total_ws, total) * (total - refunded) / total ELSE 0 END), 0) AS spend')
+            ->get();
+        foreach ($orders as $row) {
+            $id = (string) $row->contact_id;
+            if (isset($out[$id])) {
+                $out[$id]['spend_12m'] = round((float) $row->spend, 2);
+                $out[$id]['orders_12m'] = (float) $row->n;
+            }
+        }
+        $points = DB::table('loyalty_ledger')->where('workspace_id', $workspaceId)->whereIn('contact_id', $contactIds)
+            ->where('kind', 'points')->where('status', 'confirmed')->where('delta', '>', 0)->whereNotIn('reason', ['merge', 'redeem_undo'])
+            ->where('created_at', '>=', $since)->groupBy('contact_id')
+            ->selectRaw('contact_id, SUM(delta) AS points')->get();
+        foreach ($points as $row) {
+            $id = (string) $row->contact_id;
+            if (isset($out[$id])) {
+                $out[$id]['points_12m'] = (float) $row->points;
+            }
+        }
+
+        return $out;
     }
 
     /** @return list<array{0: string, 1: string}> sitio y customer_ref («wc:77») de cada cuenta del contacto */

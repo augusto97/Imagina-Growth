@@ -6,6 +6,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
+use App\Domain\Intelligence\Ai\Agent\Console\AgentScoreCommand;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTestCase;
 use App\Domain\Intelligence\Ai\Agent\Models\ConversationScore;
@@ -189,6 +190,26 @@ it('no califica familia ni equipo, ni chats que siguen activos, ni pasa el tope 
     $this->actingAs($this->owner)->putJson("{$this->api}/agent/quality/settings", ['score_chats' => false])->assertOk();
     $this->artisan('igr:agent:score')->assertSuccessful();
     expect($this->ai->requests)->toHaveCount(1);
+});
+
+it('busca los chats por calificar con el workspace_id en cada subconsulta (usa el índice de mensajes por chat)', function () {
+    $this->travelTo(cqAt('10:00'));
+    $closed = cqChat($this, [], 'closed');
+    cqSay($this, $closed, 'in', '¿Abren el domingo?');
+    cqSay($this, $closed, 'out', 'No, solo de lunes a sábado');
+    $this->travelTo(cqAt('15:00'));
+    $sql = [];
+    DB::listen(function ($q) use (&$sql): void {
+        if (str_contains($q->sql, 'ai_conversation_scores')) {
+            $sql[] = $q->sql;
+        }
+    });
+
+    expect(($this->in)(fn () => AgentScoreCommand::due($this->ws, 10)))->toBe([$closed->id])
+        ->and($sql)->toHaveCount(1);
+    foreach (['m', 's', 'n'] as $alias) {
+        expect(substr_count($sql[0], "`{$alias}`.`workspace_id` = `conversations`.`workspace_id`"))->toBe($alias === 'm' ? 2 : 1);
+    }
 });
 
 it('si la IA se niega o responde mal no reintenta en bucle: espera un mensaje nuevo del chat', function () {

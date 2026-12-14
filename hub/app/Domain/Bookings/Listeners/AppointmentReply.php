@@ -41,7 +41,8 @@ final class AppointmentReply
 
     public function handle(InboundMessageReceived $event): void
     {
-        if ($event->optedOutByKeyword) {
+        // Solo un botón o una respuesta corta («Confirmo», «Reprogramar») le sirven: lo demás sale sin consultar (0.42.0).
+        if ($event->optedOutByKeyword || ! $event->mayBe(short: true)) {
             return;
         }
         $workspace = Workspace::query()->find($event->workspaceId);

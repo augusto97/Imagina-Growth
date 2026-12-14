@@ -9,6 +9,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Support\ContactName;
 use App\Domain\Contacts\Support\PhoneContact;
+use App\Domain\Inbox\Events\InboundHints;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Measurement\AdChats\AdChatOrigin;
@@ -142,7 +143,8 @@ final class InboundHandler
                 $this->emitInbound($workspace, $account, $contact, $message, $in, $keyword, $waRef);
             }
             // Bandeja, clasificador y agente de IA (Fase 4); se despacha después del commit.
-            event(new InboundMessageReceived($workspace->id, $message->id, $message->conversation_id, $contact->id, $keyword !== null));
+            event(new InboundMessageReceived($workspace->id, $message->id, $message->conversation_id, $contact->id, $keyword !== null,
+                InboundHints::of($account->channel, $in->text ?? $in->caption, $in->buttonPayload)));
 
             return $message;
         });
@@ -190,7 +192,8 @@ final class InboundHandler
             $conversation = Conversation::query()->firstOrNew(['channel_account_id' => $account->id, 'contact_id' => $contact->id]);
             $conversation->fill(['workspace_id' => $workspace->id, 'status' => 'open', 'last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
             $message->forceFill(['conversation_id' => $conversation->id])->save();
-            event(new InboundMessageReceived($workspace->id, $message->id, $message->conversation_id, $contact->id, false));
+            event(new InboundMessageReceived($workspace->id, $message->id, $message->conversation_id, $contact->id, false,
+                InboundHints::of(Channel::Web, $in->text, $in->buttonPayload)));
 
             return $message;
         });

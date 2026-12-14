@@ -6,10 +6,12 @@ namespace App\Domain\Flows\Jobs;
 
 use App\Domain\Flows\Actions\EnterFlow;
 use App\Domain\Flows\Models\Flow;
+use App\Support\Tenancy\RedisKey;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -17,12 +19,18 @@ use Illuminate\Queue\InteractsWithQueue;
 /**
  * Entrada de un contacto a un flujo por un evento (cola `triggers`). Las
  * propiedades ya vienen sin datos personales (EventProps); igual va cifrado.
+ *
+ * Único por flujo y contacto mientras espera o corre (0.42.0): una ráfaga de eventos del mismo contacto (vistas de
+ * producto) deja un solo job en la cola; los demás no habrían entrado igual (nunca dos runs vivos del mismo flujo).
  */
-final class EnterFlowJob implements ShouldBeEncrypted, ShouldQueue, WorkspaceAware
+final class EnterFlowJob implements ShouldBeEncrypted, ShouldBeUnique, ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
     public int $tries = 3;
+
+    /** Respaldo del candado de único si el proceso muere sin soltarlo. */
+    public int $uniqueFor = 120;
 
     /** @param array<string, mixed> $props */
     public function __construct(
@@ -39,6 +47,11 @@ final class EnterFlowJob implements ShouldBeEncrypted, ShouldQueue, WorkspaceAwa
     public function workspaceId(): string
     {
         return $this->workspaceIdValue;
+    }
+
+    public function uniqueId(): string
+    {
+        return RedisKey::for($this->workspaceIdValue, 'enterflow:'.$this->flowId.':'.$this->contactId);
     }
 
     /** @return list<object> */

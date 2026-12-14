@@ -8,6 +8,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Flows\Support\LiveRunHint;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -77,6 +78,9 @@ final class EnterFlow
             } catch (UniqueConstraintViolationException) {
                 return null; // el mismo disparador ya creó su run
             }
+            if (! $test) {
+                LiveRunHint::mark($flow->workspace_id, $flow->id, $contactId);
+            }
         } finally {
             $lock->release();
         }
@@ -110,6 +114,8 @@ final class EnterFlow
             ->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
             ->where(fn ($q) => $q->whereNull('exit_reason')->orWhere('exit_reason', '!=', 'filter'));
         if ((clone $previous)->whereIn('status', FlowRun::LIVE)->exists()) {
+            LiveRunHint::mark($flow->workspace_id, $flow->id, $contactId);
+
             return false;
         }
         $policy = (array) ($flow->reentry_policy ?? ['mode' => 'once']);

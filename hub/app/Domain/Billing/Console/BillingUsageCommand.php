@@ -16,7 +16,9 @@ use Throwable;
 /**
  * Uso del mes por espacio de trabajo, avisos al 80/100 % y estado de cobro (M21). Desde R13:
  *
- * - `--changed` (cada 5 minutos): solo los espacios con actividad desde su último cálculo (UsageActivity).
+ * - `--changed` (cada 5 minutos): solo los espacios con actividad desde su último cálculo (UsageActivity), y sin volver
+ *   a contar los contactos activos (0.42.0: la consulta más cara, con dos EXISTS por contacto): se reutiliza la cifra
+ *   guardada del periodo, que la vuelta de cada hora renueva. Un periodo sin cifra guardada se cuenta completo.
  * - sin opciones (cada hora): todos. Además, durante los primeros días de cada mes recalcula el mes anterior ya
  *   cerrado, así el número que se factura incluye el final del mes y los pedidos que llegaron tarde (el plugin
  *   reintenta su outbox), sin volver a mandar avisos.
@@ -60,10 +62,11 @@ final class BillingUsageCommand extends Command
         $period = $this->option('period');
         $period = is_string($period) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) === 1 ? $period : null;
         $finalize = $period === null && ! $single && ! $this->option('changed');
+        $countContacts = $single || ! $this->option('changed');
         $done = 0;
         foreach ($query->cursor() as $workspace) {
             try {
-                $usage->handle($workspace, $period);
+                $usage->handle($workspace, $period, countContacts: $countContacts);
                 if ($finalize) {
                     $this->finalizePrevious($usage, $workspace);
                 }

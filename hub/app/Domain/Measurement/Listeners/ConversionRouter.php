@@ -9,6 +9,7 @@ use App\Domain\Measurement\Conversions\ConversionInputFactory;
 use App\Domain\Measurement\Conversions\TargetRegistry;
 use App\Domain\Measurement\Jobs\DeliverConversion;
 use App\Domain\Measurement\Models\AdDestination;
+use App\Domain\Measurement\Support\DestinationEvents;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Events\EventIngested;
@@ -32,6 +33,8 @@ use Illuminate\Support\Facades\Cache;
  *    aunque la ingesta lo reprocese.
  *  - `cta.clicked` (clics a WhatsApp, llamada o correo) sale como `Contact`
  *    solo si el destino lo encendió (apagado por defecto) y solo esos tipos.
+ *  - Antes de cargar nada pregunta a `DestinationEvents` (en la caché) si algún
+ *    destino activo envía el evento.
  */
 final class ConversionRouter
 {
@@ -53,6 +56,11 @@ final class ConversionRouter
         }
         $sourceType = $event->envelope['source']['type'] ?? null;
         if (! in_array($sourceType, ['browser', 'server'], true)) {
+            return;
+        }
+        // Sin un destino activo que envíe este evento no hay nada que cargar (0.42.0: una vista de página de un negocio
+        // sin anuncios conectados no hace ninguna consulta).
+        if (! DestinationEvents::sends($event->workspaceId, $event->event)) {
             return;
         }
         $workspace = Workspace::query()->find($event->workspaceId);
