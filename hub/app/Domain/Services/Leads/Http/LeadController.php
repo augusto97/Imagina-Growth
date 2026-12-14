@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Http;
 
+use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Queries\ContactSearch;
 use App\Domain\Services\Contracts\LeadIntake;
@@ -13,6 +14,7 @@ use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
@@ -94,7 +96,22 @@ final class LeadController
             'service' => ['nullable', 'string', 'max:160'],
             'value' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
         ]);
-        $contact = Contact::findByPublicId($data['contact_id']) ?? throw ValidationException::withMessages(['contact_id' => __('El contacto no existe.')]);
+        // Solo una persona que quien pide puede ver (0.42.0): un agente, las de sus chats y las que agregó (ContactAccess).
+        $contactId = PrefixedId::decode(Contact::ID_PREFIX, (string) $data['contact_id']);
+        $visible = Contact::query()->whereKey($contactId ?? '-');
+        ContactAccess::scope($visible);
+        $contact = $visible->first() ?? throw ValidationException::withMessages(['contact_id' => __('El contacto no existe.')]);
+        $userId = (string) $request->user()?->getAuthIdentifier();
+        $seesAll = Gate::allows('ws.viewAllContacts');
+        // La entrada actualiza el lead abierto de la persona (o reabre uno perdido hace poco): si es de otra persona del
+        // equipo, se rechaza antes de tocarlo y sin mostrar su ficha (0.42.0).
+        $existing = $seesAll ? null : Lead::query()->where('contact_id', $contact->id)
+            ->where(fn ($q) => $q->where(fn ($o) => $o->whereNull('won_at')->whereNull('lost_at'))
+                ->orWhere('lost_at', '>=', now()->subDays(LeadDefaults::REOPEN_LOST_DAYS)))
+            ->orderByDesc('created_at')->first();
+        if ($existing !== null && $existing->owner_id !== null && $existing->owner_id !== $userId) {
+            throw ValidationException::withMessages(['contact_id' => __('Esta persona ya está en el embudo a cargo de otra persona del equipo.')]);
+        }
         $id = $intake->capture(new LeadIntakeInput(
             workspaceId: $this->current->id(), contactId: $contact->id, origin: 'manual', originRef: null,
             service: $data['service'] ?? null, value: isset($data['value']) ? (string) $data['value'] : null, source: ['channel' => 'manual'],
@@ -103,8 +120,14 @@ final class LeadController
             abort(403, __('El módulo de servicios no está incluido en el plan.'));
         }
         $lead = Lead::query()->findOrFail($id);
-        if (! Gate::allows('ws.viewAllContacts') && $lead->owner_id === null) {
-            $lead->forceFill(['owner_id' => (string) $request->user()?->getAuthIdentifier()])->save();
+        // Quien no ve todos los contactos queda a cargo del lead que agregó (o del que no tenía a nadie): si no, no
+        // podría abrirlo.
+        if (! $seesAll && $lead->owner_id !== $userId && ($existing === null || $lead->owner_id === null)) {
+            LeadActivity::log($lead, 'owner', $userId, ['from' => $lead->owner_id !== null ? 'usr_'.$lead->owner_id : null, 'to' => 'usr_'.$userId, 'to_name' => $request->user()?->name]);
+            $lead->forceFill(['owner_id' => $userId])->save();
+        }
+        if (! self::canOpen($lead, $userId)) {
+            throw ValidationException::withMessages(['contact_id' => __('Esta persona ya está en el embudo a cargo de otra persona del equipo.')]);
         }
 
         return response()->json(LeadPresenter::detail($this->current->get(), $lead), 201);

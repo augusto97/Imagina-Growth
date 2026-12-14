@@ -296,6 +296,12 @@ final class BookingController
     {
         Gate::authorize('ws.useLeads');
         $model = Appointment::findByPublicId($appointment) ?? abort(404);
+        // Quien no ve todos los contactos solo mueve las citas de las personas que ve (las mismas de la agenda, 0.42.0).
+        if (! Gate::allows('ws.viewAllContacts')) {
+            $visible = Contact::query()->whereKey($model->contact_id);
+            ContactAccess::scope($visible);
+            abort_unless($visible->exists(), 404);
+        }
         $ws = $this->current->get();
         try {
             match ($action) {

@@ -24,6 +24,11 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
      */
     public function update(User $user, array $input): void
     {
+        // El correo se guarda en minúsculas y sin espacios, como al registrarse y en las invitaciones (0.42.0): así la
+        // revisión de que no esté en uso compara igual sin importar mayúsculas.
+        if (isset($input['email']) && is_string($input['email'])) {
+            $input['email'] = mb_strtolower(trim($input['email']));
+        }
         Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
 
@@ -32,12 +37,12 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
                 'string',
                 'email',
                 'max:255',
-                Rule::unique('users')->ignore($user->id),
+                Rule::unique('users', 'email')->ignore($user->id),
             ],
             'current_password' => ['nullable', 'string', 'max:255'],
         ])->validateWithBag('updateProfileInformation');
 
-        $emailChanged = mb_strtolower(trim($input['email'])) !== mb_strtolower((string) $user->email);
+        $emailChanged = $input['email'] !== mb_strtolower((string) $user->email);
         if ($emailChanged && ! Hash::check((string) ($input['current_password'] ?? ''), (string) $user->password)) {
             throw ValidationException::withMessages([
                 'current_password' => __('Para cambiar el correo escribe tu contraseña actual.'),

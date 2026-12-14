@@ -129,7 +129,7 @@ it('sin Google configurado no sincroniza ni deja conectar', function () {
     $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/bookings/staff/{$laura->publicId()}/google")->assertStatus(422);
 });
 
-it('conecta el calendario por OAuth con un state cifrado que vence', function () {
+it('conecta el calendario por OAuth con un state de un solo uso amarrado a la sesión', function () {
     config(['igr-bookings.google.client_id' => 'cid', 'igr-bookings.google.client_secret' => 'secret']);
     Http::fake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'at', 'refresh_token' => 'rt', 'expires_in' => 3600])]);
     $laura = bookingStaff($this->ws);

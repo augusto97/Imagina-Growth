@@ -23,6 +23,11 @@ class CreateNewUser implements CreatesNewUsers
      */
     public function create(array $input): User
     {
+        // En minúsculas antes de validar (0.42.0): la revisión de que el correo no esté en uso compara igual sin importar
+        // mayúsculas.
+        if (isset($input['email']) && is_string($input['email'])) {
+            $input['email'] = mb_strtolower(trim($input['email']));
+        }
         Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'email' => [
