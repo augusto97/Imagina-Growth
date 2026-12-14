@@ -105,6 +105,14 @@ final class PluginRelease
      */
     public const WA_CALLS = '0.1.13';
 
+    /**
+     * El plugin con `privacy.erase_local` (0.45.0, cumplimiento.md §9): al borrar a una persona, el sitio borra los eventos
+     * del outbox que la mencionan y su nivel VIP (`Privacy\Jobs\EraseSiteLocalData`). A un sitio con uno anterior no se le
+     * manda (no lo entiende): un evento suyo que aún no salió puede volver a crear el contacto, que sigue suprimido para
+     * los mensajes por el índice ciego de `suppressions`.
+     */
+    public const ERASE_LOCAL = '0.1.15';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

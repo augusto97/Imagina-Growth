@@ -59,6 +59,9 @@ final class FlowLibrary
     /** Todas las claves de plantilla que usan los flujos listos. */
     public const TEMPLATE_KEYS = [...self::WHATSAPP_KEYS, ...self::EMAIL_KEYS];
 
+    /** Los orígenes de lead con los que arranca el flujo 18 «Lead de servicios» (0.45.0: también los anuncios de formulario). */
+    public const SERVICE_LEAD_ORIGINS = ['form', 'whatsapp', 'meta_lead_ads', 'google_lead_form'];
+
     /** @return list<array<string, mixed>> */
     public static function all(): array
     {
@@ -417,8 +420,10 @@ final class FlowLibrary
             ->edge('f2', 'w3')->edge('w3', 'f3', 'timeout')->edge('w3', 'replied', 'event')
             ->edge('f3', 'w4')->edge('w4', 'f4', 'timeout')->edge('w4', 'replied', 'event');
 
-        return self::flow(18, 'service_lead', 'Lead de servicios', 'Formulario o WhatsApp entrante: respuesta al instante y seguimiento con IA los días 2, 10, 20 y 40 con lo que pidió el lead. Se detiene si el cliente responde por WhatsApp o si el lead cambia de etapa (avanza, se gana o se pierde).',
-            ['type' => 'event', 'event' => 'lead.created', 'filters' => [['prop' => 'origin', 'operator' => 'in', 'value' => ['form', 'whatsapp']]]],
+        // Desde la 0.45.0 también los leads de los formularios de anuncios de Meta y Google: el que deja sus datos en un
+        // anuncio espera que le escriban enseguida (los flujos ya instalados no cambian; se ve en el constructor).
+        return self::flow(18, 'service_lead', 'Lead de servicios', 'Formulario del sitio o de un anuncio, o WhatsApp entrante: respuesta al instante y seguimiento con IA los días 2, 10, 20 y 40 con lo que pidió el lead. Se detiene si el cliente responde por WhatsApp o si el lead cambia de etapa (avanza, se gana o se pierde).',
+            ['type' => 'event', 'event' => 'lead.created', 'filters' => [['prop' => 'origin', 'operator' => 'in', 'value' => self::SERVICE_LEAD_ORIGINS]]],
             ['event' => 'lead.stage_changed'],
             ['mode' => 'every_days', 'days' => 30], $g, 5);
     }

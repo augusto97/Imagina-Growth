@@ -24,6 +24,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Sending\UnsubscribeService;
+use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\NumberedOptions;
 use App\Domain\Messaging\Support\SocialIdentity;
@@ -120,6 +121,8 @@ final class InboundHandler
                 $conversation = Conversation::query()->firstOrNew(['channel_account_id' => $account->id, 'contact_id' => $contact->id]);
                 $conversation->fill(['workspace_id' => $workspace->id, 'status' => 'open', 'last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
                 $message->forceFill(['conversation_id' => $conversation->id])->save();
+                // Ventana gratis de un anuncio de clic a WhatsApp (0.45.0): corre el plazo para responder.
+                AdFreeWindow::entered($conversation, $account, $message);
             }
             // Del anuncio al chat y a la venta (0.29.0, R4): el chat que llegó de un anuncio queda contado.
             AdChatOrigin::record($message);

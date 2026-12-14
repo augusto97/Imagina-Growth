@@ -20,6 +20,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $channel_account_id
  * @property string $status
  * @property CarbonInterface|null $window_expires_at
+ * @property CarbonInterface|null $ad_entry_at
+ * @property CarbonInterface|null $ad_free_until
  * @property CarbonInterface|null $last_inbound_at
  * @property CarbonInterface|null $last_outbound_at
  * @property string|null $assignee_id
@@ -53,7 +55,7 @@ class Conversation extends Model
 
     protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'team_id', 'labels', 'ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
         'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since',
-        'ai_agent_id', 'ai_transfer', 'ai_routed_at'];
+        'ai_agent_id', 'ai_transfer', 'ai_routed_at', 'ad_entry_at', 'ad_free_until'];
 
     protected $hidden = ['handoff_summary', 'ai_transfer'];
 
@@ -62,6 +64,8 @@ class Conversation extends Model
         return [
             'labels' => 'array',
             'window_expires_at' => 'datetime',
+            'ad_entry_at' => 'datetime',
+            'ad_free_until' => 'datetime',
             'last_inbound_at' => 'datetime',
             'last_outbound_at' => 'datetime',
             'last_message_at' => 'datetime',

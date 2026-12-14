@@ -67,6 +67,9 @@ final class PolicyDecision
     /** «Cerrar este negocio» (0.34.0, A14): un negocio cerrado no envía nada, ni pruebas. */
     public const WORKSPACE_CLOSED = 'workspace_closed';
 
+    /** Meta no entregó un marketing a esta persona hace poco por su tope por usuario (131049, 0.45.0): el próximo espera. */
+    public const META_MARKETING_LIMIT = 'meta_marketing_limit';
+
     private function __construct(
         public readonly string $decision,
         public readonly ?string $reason = null,
@@ -124,6 +127,7 @@ final class PolicyDecision
             self::QUALITY_LOW => __('La calidad del número de WhatsApp bajó: se frenan las campañas de marketing'),
             self::UNOFFICIAL_MARKETING => __('La conexión no oficial de WhatsApp no permite marketing'),
             self::OUTSIDE_24H_WINDOW => __('Fuera de la ventana de 24 horas de WhatsApp'),
+            self::META_MARKETING_LIMIT => __('Meta no le entregó una promoción hace poco: espera un día'),
             self::WORKSPACE_CLOSED => __('El negocio está cerrado'),
             default => $reason,
         };

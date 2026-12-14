@@ -186,10 +186,23 @@ final class PrivacyTools {
 	 * @param string $email Correo.
 	 */
 	public static function erase_outbox( string $email ): int {
+		return self::erase_outbox_value( strtolower( $email ) );
+	}
+
+	/**
+	 * Borra del outbox los eventos que mencionan ese valor exacto entre comillas (un correo en minúsculas o un teléfono
+	 * en E.164). Lo usan el *eraser* de WordPress y el comando `privacy.erase_local` del hub.
+	 *
+	 * @param string $value Valor tal como va en el JSON del sobre.
+	 */
+	public static function erase_outbox_value( string $value ): int {
 		global $wpdb;
+		if ( '' === $value ) {
+			return 0;
+		}
 		$table = Outbox::table();
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Tabla propia.
-		return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE payload LIKE %s", '%' . $wpdb->esc_like( '"' . strtolower( $email ) . '"' ) . '%' ) );
+		return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE payload LIKE %s", '%' . $wpdb->esc_like( '"' . $value . '"' ) . '%' ) );
 	}
 
 	/**

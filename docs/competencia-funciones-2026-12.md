@@ -111,6 +111,8 @@ La revisión del código encontró cinco fallas que no son funciones nuevas y qu
 | `privacy.erase_local` está documentado pero **no está registrado** | `connector/CLAUDE.md` §8, `CommandsController.php:30-48` | Registrarlo, que es lo prudente porque toca el borrado de datos personales, o corregir el documento |
 | El error **131049** de Meta **solo se escribe en el registro**: no aplaza el envío ni avisa | `WebhookProcessor.php:283-285` | Aplazar y avisar al dueño, con el mismo cuidado que ya recibe el 131050 |
 
+**Estado (0.45.0):** resueltos el primero, el tercero, el cuarto y el quinto. El segundo (`QualifiedLead`) va con la 0.46.0.
+
 ## Conclusión
 
 La competencia ya no se gana por quién contesta mejor: en 2026 casi todos tienen un agente con IA y Meta da el suyo gratis por ahora. La pelea se movió a lo que pasa entre la primera respuesta y el dinero en la cuenta (mover el embudo, cobrar, despachar y medir al equipo), y por eso siete de las trece versiones propuestas, de la 0.45.0 a la 0.51.0, no agregan canales ni pantallas nuevas sino que completan el camino de la conversación a la venta. Eso además respeta la regla de `docs/estrategia.md` de no abrir módulos nuevos antes de simplificar lo que hay, y el cobro de Meta por los mensajes de servicio lo refuerza: cada función debería juzgarse por si sube las ventas cerradas desde conversaciones sin subir el costo por venta.

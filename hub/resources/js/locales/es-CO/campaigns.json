@@ -302,6 +302,7 @@
             "frequency_week": "Tope semanal de mensajes",
             "frequency_channel_week": "Esa semana ya se le escribió por otro canal",
             "frequency_preference": "Pidió recibir menos mensajes",
+            "meta_marketing_limit": "Meta frenó hace poco una promoción a esta persona: espera 24 horas",
             "channel_unavailable": "Sin cuenta activa del canal",
             "quality_low": "Calidad baja del número de WhatsApp",
             "unofficial_marketing": "La conexión no oficial no permite marketing",

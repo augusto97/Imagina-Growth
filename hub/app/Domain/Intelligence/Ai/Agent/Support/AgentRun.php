@@ -91,6 +91,12 @@ final class AgentRun
     /** El turno que se está preparando (0.22.0): las ejecuciones de las acciones propias quedan ligadas a él. */
     public ?string $turnId = null;
 
+    /**
+     * Seguimiento en la ventana gratis de un anuncio (0.45.0): con la ventana de 24 h cerrada, el seguimiento sale con
+     * esta plantilla de marketing (`wa_reactivation`, el texto en `reactivacion.mensaje`), que Meta no cobra.
+     */
+    public ?string $followUpTemplate = null;
+
     /** @var array{topic: string, why: string}|null el tema delicado que el modelo pidió revisar (0.22.0, `request_review`) */
     public ?array $reviewRequest = null;
 

@@ -28,6 +28,8 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\MessageEvents;
+use App\Domain\Messaging\Support\MetaMarketingLimit;
+use App\Domain\Messaging\Support\MetaMarketingPreference;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Pii\BlindIndex;
 use App\Support\Pii\Pii;
@@ -59,6 +61,7 @@ final class WebhookProcessor
         private readonly EndCall $endCall,
         private readonly TrackOutboundCall $outboundCall,
         private readonly RecordCallPermissionReply $permissionReply,
+        private readonly MetaMarketingPreference $preferences,
     ) {}
 
     /** @param list<string> $providers proveedores de este webhook (para buscar la cuenta) */
@@ -132,6 +135,13 @@ final class WebhookProcessor
         }
         foreach ($batch->accountUpdates as $item) {
             $this->offboarding->handle($item['waba'], $item['event'], $item['reason']);
+        }
+        // La persona detuvo o reanudó el marketing de la empresa desde WhatsApp (Meta `user_preferences`, 0.45.0).
+        foreach ($batch->preferences as $item) {
+            $target = $account ?? $this->account($providers, $item['account']);
+            if ($target !== null) {
+                $this->preferences->apply($target, $item['phone'], $item['user_id'], $item['value'], $item['at']);
+            }
         }
         foreach ($batch->optOuts as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
@@ -280,13 +290,20 @@ final class WebhookProcessor
                     $message->forceFill(['status' => 'failed', 'failed_reason' => $update->error, 'error_code' => $update->errorCode])->save();
                     $this->releaseFrequency($workspace, $message);
                     $this->events->emit($workspace, $message, 'message.failed', ['reason' => $update->error !== null ? mb_substr($update->error, 0, 500) : null, 'error_code' => $update->errorCode], $at);
-                    if ($update->errorCode === '131049') {
-                        Log::info('igr.messaging.meta_marketing_limit', ['message' => $message->id]); // tope de Meta por usuario: no se reintenta
+                    if ($update->errorCode === MetaMarketingLimit::ERROR_CODE) {
+                        // Tope de Meta por persona: no se reintenta; el próximo marketing a esa persona espera y, si pasa
+                        // con varias en el día, se avisa al dueño (0.45.0).
+                        MetaMarketingLimit::record($workspace, $message);
                     }
-                    if ($update->errorCode === '131050' && $message->contact_id !== null) {
+                    if ($update->errorCode === MetaMarketingPreference::ERROR_CODE && $message->contact_id !== null) {
                         // La persona detuvo el marketing de esta empresa desde WhatsApp: se revoca solo el marketing
-                        // de WhatsApp (los avisos transaccionales siguen). Sin evento extra: ya salió message.failed.
-                        $this->unsubscribe->unsubscribe($workspace, $message->contact_id, 'whatsapp', 'channel', 'meta_stop', null, ['error_code' => '131050']);
+                        // de WhatsApp (los avisos transaccionales siguen), como el `stop` de `user_preferences`, así
+                        // un `resume` lo devuelve. Sin evento extra: ya salió message.failed.
+                        $contact = Contact::query()->find($message->contact_id);
+                        if ($contact !== null) {
+                            $account = $message->channel_account_id !== null ? ChannelAccount::withoutWorkspaceScope()->find($message->channel_account_id) : null;
+                            $this->preferences->stop($workspace, $contact, $account, CarbonImmutable::now(), 'error_131050', true);
+                        }
                     }
                 }
                 break;

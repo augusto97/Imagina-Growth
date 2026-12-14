@@ -10,6 +10,7 @@ use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ConversationWindow;
+use App\Domain\Messaging\Support\MetaMarketingLimit;
 use App\Domain\Messaging\Support\SocialIdentity;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
 use Carbon\CarbonImmutable;
@@ -30,6 +31,8 @@ use Illuminate\Support\Facades\Redis;
  *    Messenger e Instagram (Fase 5): nunca marketing; todo mensaje dentro de la
  *    ventana de 24 h, y en Messenger una persona hasta 7 días con HUMAN_AGENT.
  * 5. Marketing: ventana legal del país del contacto (LegalWindow) → se aplaza.
+ * 5b. Marketing por WhatsApp: si Meta no le entregó uno hace poco por su tope por persona (131049,
+ *    `MetaMarketingLimit`), se aplaza hasta que pase la espera.
  * 6. Marketing: frecuencia (por día sumando canales, por semana, un canal por
  *    semana opcional y la preferencia del contacto) → se aplaza.
  *
@@ -285,6 +288,11 @@ final class SendPolicy
         $window = $this->windowAllows($request);
         if (! $window->allowed()) {
             return $window;
+        }
+
+        // 5b. Tope de Meta por persona (131049, 0.45.0): el próximo marketing por WhatsApp espera.
+        if ($request->channel === Channel::WhatsApp && ($held = MetaMarketingLimit::until($request->workspace->id, $contact->id)) !== null) {
+            return PolicyDecision::defer($held, PolicyDecision::META_MARKETING_LIMIT);
         }
 
         // 6. Frecuencia.

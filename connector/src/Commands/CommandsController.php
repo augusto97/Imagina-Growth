@@ -46,6 +46,8 @@ final class CommandsController {
 		'customer.set_tier'         => Handlers\CustomerSetTier::class,
 		// Hub 0.32.0 (plugin 0.1.11): «Confirmar pago» desde el chat.
 		'order.mark_paid'           => Handlers\OrderMarkPaid::class,
+		// Hub 0.45.0 (plugin 0.1.15): al borrar a una persona en el hub.
+		'privacy.erase_local'       => Handlers\PrivacyEraseLocal::class,
 	);
 
 	/**

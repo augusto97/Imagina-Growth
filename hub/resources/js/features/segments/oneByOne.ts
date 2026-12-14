@@ -141,6 +141,7 @@ export const WHY_REASONS = [
     'frequency_week',
     'frequency_channel_week',
     'frequency_preference',
+    'meta_marketing_limit',
     'channel_unavailable',
     'quality_low',
     'unofficial_marketing',

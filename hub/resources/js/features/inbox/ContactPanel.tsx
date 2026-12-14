@@ -9,7 +9,7 @@ import { Select } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { formatDate, formatMoney, formatNumber } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { BriefCard } from '@/features/leads/BriefCard';
 import { MoveDialog } from '@/features/leads/MoveDialog';
 import { QualificationCard } from '@/features/leads/QualificationCard';
@@ -29,6 +29,7 @@ import { confirmState } from './chatPayment';
 import { ConfirmPaymentDialog } from './ConfirmPaymentDialog';
 import { canChangeStage, stageMove, stageOptions, useAddToFunnel, useChatLeadStage } from './funnel';
 import { ContactSuggestions } from './Premium';
+import { adWindowLine, type AdWindowLine } from './adWindow';
 import { initials, newClientId, sellsOnline, visitorPresence } from './lib';
 import { RenameContact } from './RenameContact';
 import type { AiMemory, PanelLead, WebVisitor } from './types';
@@ -113,6 +114,7 @@ export function ContactPanel({ id }: { id: string }) {
                     </Badge>
                 ) : null}
             </div>
+            <AdWindowNote line={adWindowLine(d.origin.ad_window)} />
             {conversation.data?.channel === 'web' ? <WebVisitorSection visitor={conversation.data.visitor ?? null} phone={c.phone} /> : null}
             {/* 0.19.0: lo que la persona contó en el chat para guardar en su ficha, y los destacados del perfil. */}
             <ContactSuggestions conversationId={id} />
@@ -500,5 +502,29 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
             <h3 className="igr:mb-1 igr:text-[11px] igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{title}</h3>
             {children}
         </section>
+    );
+}
+
+/** Ventana gratis del anuncio (0.45.0): «Responde antes de…» mientras nadie responde, «Gratis hasta…» ya abierta. */
+function AdWindowNote({ line }: { line: AdWindowLine | null }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    if (!line) {
+        return null;
+    }
+    const at = formatDateTime(line.at, workspace.locale, workspace.timezone);
+
+    return (
+        <p
+            className={cn(
+                'igr:mt-2 igr:rounded-md igr:px-2 igr:py-1.5 igr:text-xs',
+                line.kind === 'free' ? 'igr:bg-success/10 igr:text-success' : 'igr:bg-warning/10 igr:text-warning',
+            )}
+            data-testid="ad-window"
+        >
+            {line.kind === 'free'
+                ? t('inbox.panel.adWindow.free', { at })
+                : t('inbox.panel.adWindow.reply', { at, hours: line.hours })}
+        </p>
     );
 }

@@ -14,6 +14,7 @@ use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\SendCaps;
 use App\Domain\Messaging\Support\SharedContent;
@@ -179,6 +180,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
 
         if ($result->ok) {
             $message->forceFill(['status' => 'sent', 'provider_message_id' => $result->providerMessageId, 'sent_at' => now()])->save();
+            // La primera respuesta a quien llegó de un anuncio abre la ventana gratis de Meta (0.45.0).
+            AdFreeWindow::replied($message);
             ChatPulse::delivery($message);
             UsageActivity::touch($workspace->id);
             $events->emit($workspace, $message, 'message.sent');

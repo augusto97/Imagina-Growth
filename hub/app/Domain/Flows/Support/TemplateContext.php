@@ -13,6 +13,7 @@ use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Flows\Engine\RunState;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\Pipelines;
+use App\Domain\Sites\Models\Site;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -25,10 +26,18 @@ use Throwable;
  * enlace para reprogramar), el `lead` (servicio, valor y etapa), la `cotizacion`
  * (servicio y valor) y el `evento` de un formulario de inscripción (los campos
  * `event_name`, `event_date`, `event_url` y `recording_url`). `contacto`,
- * `tienda` y `enlaces` los pone el renderizador o el despachador.
+ * `tienda` y `enlaces` los pone el renderizador o el despachador. En la reposición (disparador por fecha de
+ * `REORDER_ATTRIBUTES`) el `carrito` es el último pedido pagado de la persona, con el enlace que lo vuelve a armar
+ * en la tienda, y el `producto` el artículo principal de ese pedido (0.45.0).
  */
 final class TemplateContext
 {
+    /** Fechas de un disparador que piden repetir el último pedido («Repite tu pedido en un clic»). */
+    public const REORDER_ATTRIBUTES = ['expected_next_order_at'];
+
+    /** Estados de un pedido que no se repiten. */
+    private const NOT_REORDERABLE = ['cancelled', 'failed', 'refunded', 'trash'];
+
     /** @return array<string, mixed> */
     public static function build(RunState $state): array
     {
@@ -42,6 +51,8 @@ final class TemplateContext
 
         if (isset($props['cart_id']) || isset($props['cart_token'])) {
             $vars['carrito'] = self::cart($props, $coupon['codigo'] ?? null);
+        } elseif ($state->contact !== null && in_array($props['attribute'] ?? null, self::REORDER_ATTRIBUTES, true)) {
+            $vars += self::reorder($state->workspace->id, $state->contact->id, $coupon['codigo'] ?? null);
         }
         $order = is_array($props['order'] ?? null) ? $props['order'] : null;
         if ($order !== null || isset($props['order_id'])) {
@@ -171,6 +182,66 @@ final class TemplateContext
             'cantidad' => $props['items_count'] ?? count($items),
             'url_restaurar' => $url,
         ], fn ($v) => $v !== '' && $v !== []);
+    }
+
+    /**
+     * El último pedido pagado de la persona como `carrito` (con `url_restaurar`, que lo vuelve a armar en la tienda) y
+     * su artículo principal como `producto`. Sin pedido, sin artículos o sin sitio no da nada y la plantilla usa su
+     * respaldo (la tienda).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function reorder(string $workspaceId, string $contactId, ?string $couponCode = null): array
+    {
+        $order = DB::table('orders')->where('workspace_id', $workspaceId)->where('contact_id', $contactId)
+            ->where('is_paid', true)->whereNotIn('status', self::NOT_REORDERABLE)
+            ->orderByDesc('paid_at')->orderByDesc('created_at')
+            ->first(['id', 'site_id', 'currency', 'subtotal', 'items_count']);
+        if ($order === null) {
+            return [];
+        }
+        $lines = DB::table('order_items')->where('workspace_id', $workspaceId)->where('order_id', $order->id)
+            ->orderByDesc('line_total')->limit(50)
+            ->get(['external_product_id', 'external_variation_id', 'name', 'qty', 'unit_price']);
+        $site = Site::query()->where('workspace_id', $workspaceId)->where('id', (string) $order->site_id)->first();
+        if ($lines->isEmpty() || $site === null) {
+            return [];
+        }
+        $url = CartRestoreLink::forItems($site, $lines->map(fn ($l) => [
+            'product_id' => (string) $l->external_product_id,
+            'variation_id' => $l->external_variation_id,
+            'qty' => max(1, (float) $l->qty),
+        ])->all(), $couponCode);
+        if ($url === null) {
+            return [];
+        }
+        $catalog = DB::table('products')->where('workspace_id', $workspaceId)->where('site_id', $site->id)
+            ->whereIn('external_id', $lines->pluck('external_product_id')->map(fn ($id) => (string) $id)->all())
+            ->get(['external_id', 'permalink', 'image_url'])->keyBy('external_id');
+        $items = $lines->map(fn ($l) => array_filter([
+            'nombre' => (string) $l->name,
+            'cantidad' => (float) $l->qty == (int) $l->qty ? (int) $l->qty : (float) $l->qty,
+            'precio' => (string) $l->unit_price,
+            'imagen' => (string) ($catalog[(string) $l->external_product_id]->image_url ?? ''),
+            'url' => (string) ($catalog[(string) $l->external_product_id]->permalink ?? ''),
+        ], fn ($v) => $v !== ''))->all();
+        $main = $items[0];
+
+        return [
+            'carrito' => array_filter([
+                'items' => $items,
+                'subtotal' => (string) $order->subtotal,
+                'moneda' => (string) $order->currency,
+                'cantidad' => (int) $order->items_count ?: count($items),
+                'url_restaurar' => $url,
+            ], fn ($v) => $v !== '' && $v !== []),
+            'producto' => array_filter([
+                'nombre' => (string) ($main['nombre'] ?? ''),
+                'precio' => (string) ($main['precio'] ?? ''),
+                'url' => $url,
+                'imagen' => (string) ($main['imagen'] ?? ''),
+            ], fn ($v) => $v !== ''),
+        ];
     }
 
     /**

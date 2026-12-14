@@ -1,5 +1,39 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.45.0: arreglos de la revisión y la ventana gratis de los anuncios de clic a WhatsApp
+
+Se instala con el botón de actualizar. Trae una migración (`conversations.ad_entry_at` y `ad_free_until`) y el plugin
+**0.1.15** (el contrato de eventos no cambia: v10). Hay que hacer una cosa en Meta: en la app, Webhooks → WhatsApp
+Business Account, suscribir el campo nuevo **`user_preferences`** (la guía de Plataforma → Ajustes y
+`guia-apps-oauth.md` ya lo listan). Ajuste opcional: `IGR_META_FREE_ENTRY_HOURS` (72 por defecto).
+
+- **La ventana gratis de los anuncios.** Cuando alguien escribe desde un anuncio de clic a WhatsApp y el negocio responde
+  en las primeras 24 h, Meta no cobra lo que sale durante las 72 h siguientes **[verificar]**. Ahora esos mensajes
+  quedan con costo 0 y marcados como gratis, el perfil del chat dice «Responde antes de las …» o «Gratis hasta …», y el
+  agente puede retomar el chat con la plantilla de reactivación dentro de esa ventana, solo con permiso de marketing y
+  en horario. Solo WhatsApp oficial.
+- **«Repite tu pedido» abre el carrito.** El botón del flujo de reposición llevaba a la portada; ahora abre el carrito
+  restaurado con los productos del último pedido pagado, en un clic.
+- **La nota en el pedido.** Un pedido que se atribuye a un mensaje, un flujo o una campaña recibe una nota privada en
+  WooCommerce que dice qué lo trajo, una sola vez.
+- **El borrado llega al sitio.** `privacy.erase_local` estaba en el contrato pero el plugin no lo tenía. Con el 0.1.15,
+  al borrar a una persona el sitio borra los eventos del outbox que aún no salieron y la mencionan, y el nivel VIP que
+  el hub le puso. Los pedidos y la cuenta de WooCommerce no se tocan.
+- **El tope de Meta por persona (131049).** Si Meta no entrega un marketing porque esa persona ya recibió muchos, el
+  próximo marketing por WhatsApp a ella espera 24 h **[verificar]** en vez de chocar otra vez, y si en un día pasa con
+  5 personas o más llega un aviso con qué hacer. El servicio y la utilidad no se frenan.
+- **«Detener» y «Reanudar» desde WhatsApp.** Con el campo `user_preferences`, cuando la persona detiene las promociones
+  del negocio en WhatsApp se revoca su permiso de marketing con la hora de Meta, y si las reanuda vuelve, pero solo si lo
+  había quitado ese «Detener»: una «BAJA» escrita no se deshace así. El error 131050 también deja la fuente
+  `whatsapp_stop`, así «Reanudar» lo puede devolver.
+- **El flujo «Lead de servicios» también arranca con los formularios de los anuncios** (Meta y Google). Un flujo ya
+  instalado no cambia; para usarlo, se vuelve a instalar desde la biblioteca.
+
+Lo marcado **[verificar]** (las 72 h, las 24 h de espera tras el 131049) se ajusta con la documentación vigente de Meta.
+
+De los cinco arreglos de `competencia-funciones-2026-12.md`, cuatro quedan resueltos aquí; el de mandar `QualifiedLead` a
+Meta desde una etapa del embudo va con la 0.46.0, junto con el agente que mueve la etapa.
+
 ## 2026-12-14 — Funciones de la competencia que faltan
 
 Se revisaron los módulos de ManyChat, Omnisend, Klaviyo, Brevo, respond.io, Wati, SleekFlow, Kommo, Leadsales, Sclee,

@@ -1,3 +1,4 @@
+import type { AdWindow } from './adWindow';
 /* Bandeja de conversaciones (M11). Formas de la API de routes/api/inbox.php. */
 
 import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
@@ -537,6 +538,8 @@ export interface ContactPanelData {
         ad: boolean;
         source: string | null;
         first_source: Record<string, unknown> | null;
+        /** Ventana gratis del anuncio de clic a WhatsApp (0.45.0); null si no aplica. */
+        ad_window?: AdWindow | null;
     };
     /** El lead abierto del contacto con la ficha que llena la IA (solo con permiso de leads). */
     lead?: PanelLead | null;

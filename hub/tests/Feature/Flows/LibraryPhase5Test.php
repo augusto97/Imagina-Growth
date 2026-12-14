@@ -107,6 +107,22 @@ it('flujo 18: sale cuando el lead cambia de etapa (avanza, se gana o se pierde)'
     expect($fake->dispatched)->toHaveCount(1);
 });
 
+it('flujo 18: también arranca con un lead de un formulario de anuncios de Meta o Google, no con uno de una cotización (0.45.0)', function () {
+    $this->travelTo(p5Bogota('2026-11-17 09:00:00'));
+    FakeMessageDispatcher::install();
+    app(CurrentWorkspace::class)->run($this->ws, fn () => app(CreateFlowFromLibrary::class)->handle('service_lead', true));
+    expect(FlowLibrary::find('service_lead')['trigger']['filters'][0]['value'])->toBe(FlowLibrary::SERVICE_LEAD_ORIGINS)
+        ->and(FlowLibrary::SERVICE_LEAD_ORIGINS)->toContain('meta_lead_ads', 'google_lead_form');
+
+    app(HubEvents::class)->emit($this->ws, 'lead.created', ['lead_id' => 'ld_01JCOTIZACION', 'origin' => 'quote', 'score' => 40, 'temperature' => 'warm'], $this->contact->id, $this->site);
+    flowTick($this);
+    expect(p5Runs($this))->toHaveCount(0);
+
+    app(HubEvents::class)->emit($this->ws, 'lead.created', ['lead_id' => 'ld_01JANUNCIOMETA', 'origin' => 'meta_lead_ads', 'score' => 50, 'temperature' => 'warm'], $this->contact->id, $this->site);
+    flowTick($this);
+    expect(p5Runs($this))->toHaveCount(1);
+});
+
 it('flujo 20: entra 15 días antes de la renovación y avisa al equipo si un día antes no ha renovado', function () {
     $fake = FakeMessageDispatcher::install();
     app(CurrentWorkspace::class)->run($this->ws, fn () => $this->contact->forceFill(['renewal_at' => '2026-12-02'])->save());

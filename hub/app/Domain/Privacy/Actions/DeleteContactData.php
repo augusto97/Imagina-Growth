@@ -12,6 +12,8 @@ use App\Domain\Inbox\Actions\ScheduledMessages;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
+use App\Domain\Privacy\Jobs\EraseSiteLocalData;
+use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\RedisKey;
@@ -40,11 +42,18 @@ final class DeleteContactData
         $ids = ExportContactData::contactIds($contact);
         $identities = ContactIdentity::query()->whereIn('contact_id', $ids)->get(['type', 'value']);
         $anonymous = [];
+        $customerRefs = [];
         foreach ($identities as $identity) {
             if ($identity->type === 'anonymous_id') {
                 $anonymous[] = (string) $identity->value;
             }
+            // `{sitio}:wc:123`: la cuenta de la persona en cada sitio (para el borrado local, 0.45.0).
+            if ($identity->type === 'customer_ref' && str_contains((string) $identity->value, ':')) {
+                [$siteId, $ref] = explode(':', (string) $identity->value, 2);
+                $customerRefs[$siteId][] = $ref;
+            }
         }
+        $local = $this->localData($ids);
         $bidx = Contact::query()->whereIn('id', $ids)->get(['email_bidx', 'phone_bidx']);
 
         // Paso 4 de la supresión (cumplimiento.md §9): fuera de las audiencias de anuncios
@@ -207,6 +216,7 @@ final class DeleteContactData
         });
 
         $counts['audiences'] = $audiences;
+        $counts['sites_erase_queued'] = $this->eraseOnSites($workspace, $local, $customerRefs);
 
         // ClickHouse: borrado liviano (modelo-de-datos.md §10).
         $ch = Ch::forWorkspace($workspace);
@@ -223,6 +233,53 @@ final class DeleteContactData
         $this->audit->handle('contact.deleted', null, ['contact' => 'ct_'.$ids[0], 'counts' => $counts], $workspace->id, null, $userId);
 
         return $counts;
+    }
+
+    /**
+     * El correo y el teléfono de la persona (y de los contactos que absorbió), leídos antes de borrar, para el borrado
+     * local en los sitios. Nunca salen de la memoria del proceso salvo en el job cifrado.
+     *
+     * @param  list<string>  $ids
+     * @return array{emails: list<string>, phones: list<string>}
+     */
+    private function localData(array $ids): array
+    {
+        $emails = [];
+        $phones = [];
+        foreach (Contact::query()->withTrashed()->whereIn('id', $ids)->get(['id', 'email', 'phone']) as $c) {
+            $email = strtolower(trim((string) $c->getAttribute('email')));
+            if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
+                $emails[] = $email;
+            }
+            $phone = (string) $c->getAttribute('phone');
+            if (preg_match('/^\+[1-9]\d{6,14}$/', $phone) === 1) {
+                $phones[] = $phone;
+            }
+        }
+
+        return ['emails' => array_values(array_unique($emails)), 'phones' => array_values(array_unique($phones))];
+    }
+
+    /**
+     * Pide a cada sitio activo con el plugin 0.1.15 o más nuevo que borre lo que guarda de la persona
+     * (`privacy.erase_local`), después de que el hub ya la borró. Devuelve cuántos sitios quedaron en la cola.
+     *
+     * @param  array{emails: list<string>, phones: list<string>}  $local
+     * @param  array<string, list<string>>  $customerRefs  por ID de sitio
+     */
+    private function eraseOnSites(Workspace $workspace, array $local, array $customerRefs): int
+    {
+        $queued = 0;
+        foreach (Site::query()->where('workspace_id', $workspace->id)->get() as $site) {
+            $refs = array_values(array_unique(array_filter($customerRefs[$site->id] ?? [], fn (string $r) => preg_match('/^wc:[1-9]\d{0,19}$/', $r) === 1)));
+            if (! EraseSiteLocalData::supports($site) || ($local['emails'] === [] && $local['phones'] === [] && $refs === [])) {
+                continue;
+            }
+            EraseSiteLocalData::dispatch($workspace->id, $site->id, $local['emails'], $local['phones'], $refs)->afterCommit();
+            $queued++;
+        }
+
+        return $queued;
     }
 
     /**

@@ -21,6 +21,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\ContactLinkToken;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\Support\LinkRewriter;
@@ -233,9 +234,17 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     }
                 }
                 $country = strtoupper((string) ($contact?->getAttribute('country') ?: $workspace->country ?: 'CO'));
-                $cost = $this->drivers->for($account->provider)->estimateCost($account, $country, $message->kind);
-                // El precio de Twilio es por parte.
-                $cost = $cost !== null ? $cost * $parts : null;
+                // Ventana gratis de un anuncio de clic a WhatsApp (0.45.0): Meta no cobra; tampoco cuenta para los 1.000
+                // mensajes de servicio gratis del mes.
+                if ($contact !== null && AdFreeWindow::appliesTo($account) && AdFreeWindow::covers(Conversation::query()
+                    ->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->whereNotNull('ad_entry_at')->first(), $now)) {
+                    $cost = 0.0;
+                    $payload['free_entry'] = true;
+                } else {
+                    $cost = $this->drivers->for($account->provider)->estimateCost($account, $country, $message->kind);
+                    // El precio de Twilio es por parte.
+                    $cost = $cost !== null ? $cost * $parts : null;
+                }
 
                 $model = new Message;
                 $model->forceFill([

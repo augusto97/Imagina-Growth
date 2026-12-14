@@ -15,8 +15,12 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /*
  * El estudio del agente con IA (0.10.0, inteligencia.md §6.7, modulos.md M11): personalidad, instrucciones propias,
@@ -228,4 +232,49 @@ it('seguimiento: no de noche, no si escribió alguien del equipo, no con la IA e
     $this->travel(1)->hours();
     $this->artisan('igr:agent:follow-ups')->assertSuccessful();
     expect($this->dispatcher->dispatched)->toBe([]);
+});
+
+it('seguimiento en la ventana gratis de un anuncio: pasadas las 24 h sale con la plantilla de reactivación, solo con permiso', function () {
+    ($this->in)(fn () => AgentSettings::query()->whereKey($this->ws->id)->update(['follow_up' => json_encode(['enabled' => true, 'after_hours' => 4, 'max' => 1])]));
+    $c = studioChatWaiting($this, 5);
+    // Llegó de un anuncio hace 30 h y le respondieron a tiempo: la ventana gratis sigue 42 h más, la de 24 h ya cerró.
+    ($this->in)(fn () => $c->forceFill(['last_inbound_at' => now()->subHours(30), 'window_expires_at' => now()->subHours(6),
+        'ad_entry_at' => now()->subHours(30), 'ad_free_until' => now()->addHours(42)])->save());
+    $ai = FakeAiGateway::install()->reply("Ana, ¿pudiste pensarlo?\nEsta semana hay horarios libres.");
+
+    // Sin la plantilla de reactivación aprobada no hay por dónde: no se llama a la IA.
+    $this->artisan('igr:agent:follow-ups')->assertSuccessful();
+    expect($this->dispatcher->dispatched)->toBe([])->and($ai->requests)->toBe([]);
+
+    $template = strtoupper((string) Str::ulid());
+    $waId = strtoupper((string) Str::ulid());
+    DB::table('wa_templates')->insert(['id' => $waId, 'workspace_id' => $this->ws->id, 'channel_account_id' => $this->account->id,
+        'name' => 'reactivacion', 'language' => 'es_CO', 'category' => 'MARKETING', 'status' => 'APPROVED', 'components' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('templates')->insert(['id' => $template, 'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'name' => 'reactivacion',
+        'category' => 'marketing', 'library_key' => 'wa_reactivation', 'status' => 'ready', 'wa_template_id' => $waId, 'created_at' => now(), 'updated_at' => now()]);
+
+    // Con la plantilla pero sin permiso de marketing por WhatsApp: tampoco gasta la llamada.
+    $this->artisan('igr:agent:follow-ups')->assertSuccessful();
+    expect($this->dispatcher->dispatched)->toBe([])->and($ai->requests)->toBe([]);
+
+    // Lo intentó sin permiso: el comando no vuelve a ese chat en 6 h (`agent-follow-up:`); aquí se limpia para seguir.
+    Cache::flush();
+    ($this->in)(fn () => $this->contact->forceFill(['phone_bidx' => BlindIndex::phone($this->ws->id, '+573001234567')])->save());
+    DB::table('contact_consents')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id,
+        'contact_id' => $this->contact->id, 'channel' => 'whatsapp', 'purpose' => 'marketing', 'status' => 'granted', 'source' => 'checkout',
+        'granted_at' => now()->subDay(), 'created_at' => now()->subDay(), 'updated_at' => now()->subDay()]);
+    $this->artisan('igr:agent:follow-ups')->assertSuccessful();
+    $sent = $this->dispatcher->to($this->contact->id);
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0]->templateId)->toBe($template)
+        ->and($sent[0]->kind->value)->toBe('marketing')
+        ->and($sent[0]->context['reactivacion']['mensaje'])->toBe('Ana, ¿pudiste pensarlo? Esta semana hay horarios libres.')
+        ->and(json_encode($ai->requests[0]['request']->messages, JSON_UNESCAPED_UNICODE))->toContain('una sola línea');
+
+    // Pasada la ventana gratis, nada.
+    ($this->in)(fn () => $c->forceFill(['ad_free_until' => now()->subMinute()])->save());
+    ($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'follow_up')->delete());
+    Cache::flush();
+    $this->artisan('igr:agent:follow-ups')->assertSuccessful();
+    expect($this->dispatcher->to($this->contact->id))->toHaveCount(1);
 });

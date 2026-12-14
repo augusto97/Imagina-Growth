@@ -156,6 +156,8 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                         $reason = $value['disconnection_info']['reason'] ?? null;
                         $batch->accountUpdates[] = ['waba' => $waba, 'event' => $event, 'reason' => is_scalar($reason) ? mb_substr((string) $reason, 0, 64) : null];
                     }
+                } elseif ($field === 'user_preferences') {
+                    $this->parsePreferences($batch, $value, $phoneId);
                 } elseif ($field === 'message_template_status_update') {
                     $batch->templates[] = [
                         'account' => null,
@@ -179,6 +181,34 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         }
 
         return $batch;
+    }
+
+    /**
+     * La persona detuvo o reanudó el marketing de esta empresa desde WhatsApp (0.45.0, campo `user_preferences`):
+     * `category = marketing_messages` y `value = stop|resume`. «Me interesa» y «No me interesa» no llegan aquí.
+     *
+     * @param  array<string, mixed>  $value
+     */
+    private function parsePreferences(WebhookBatch $batch, array $value, ?string $phoneId): void
+    {
+        foreach ((array) ($value['user_preferences'] ?? []) as $item) {
+            if (! is_array($item) || ($item['category'] ?? null) !== 'marketing_messages') {
+                continue;
+            }
+            $choice = strtolower(is_scalar($item['value'] ?? null) ? (string) $item['value'] : '');
+            $phone = is_scalar($item['wa_id'] ?? null) ? (string) $item['wa_id'] : '';
+            $userId = is_scalar($item['user_id'] ?? null) ? (string) $item['user_id'] : '';
+            if (! in_array($choice, ['stop', 'resume'], true) || ($phone === '' && $userId === '')) {
+                continue;
+            }
+            $batch->preferences[] = [
+                'account' => $phoneId,
+                'phone' => $phone !== '' ? $phone : null,
+                'user_id' => $userId !== '' ? $userId : null,
+                'value' => $choice,
+                'at' => is_numeric($item['timestamp'] ?? null) ? (int) $item['timestamp'] : null,
+            ];
+        }
     }
 
     /** @param array<string, mixed> $value */

@@ -140,6 +140,7 @@
                 "frequency_week": "Ya había recibido su límite de la semana",
                 "frequency_channel_week": "Ya le habías escrito por otro canal esa semana",
                 "frequency_preference": "Pidió recibir menos mensajes",
+                "meta_marketing_limit": "Meta le frenó una promoción hace poco (su tope por persona)",
                 "account_cap": "Se llenó el tope de envíos de tu número o tu correo",
                 "other": "Otro motivo"
             },

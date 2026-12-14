@@ -180,7 +180,7 @@ final class ConsentReach
     {
         return match (true) {
             in_array($family, ['checkout', 'form', 'widget', 'landing', 'web_chat', 'import', 'admin', 'manual', 'api', 'preference_center'], true) => $family,
-            in_array($family, ['whatsapp', 'whatsapp_reply', 'whatsapp_button', 'whatsapp_history', 'wa_link', 'team_request'], true) => 'whatsapp',
+            in_array($family, ['whatsapp', 'whatsapp_reply', 'whatsapp_button', 'whatsapp_history', 'whatsapp_resume', 'wa_link', 'team_request'], true) => 'whatsapp',
             str_contains($family, 'lead') => 'lead_ads',
             default => 'other',
         };

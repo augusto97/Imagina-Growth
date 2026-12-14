@@ -40,6 +40,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Messaging\WebChat\WebChatRich;
@@ -875,6 +876,8 @@ final class InboxQuery
                 'ad' => isset($originPayload['ctwa_clid']) || (isset($originPayload['referral_source']) && $originPayload['referral_source'] !== 'story'),
                 'source' => $originPayload['referral_source'] ?? null,
                 'first_source' => $contact->getAttribute('first_source'),
+                // Ventana gratis del anuncio (0.45.0): «Responde antes de…» o «Gratis hasta…»; null si no aplica.
+                'ad_window' => AdFreeWindow::state($c),
             ],
         ];
     }

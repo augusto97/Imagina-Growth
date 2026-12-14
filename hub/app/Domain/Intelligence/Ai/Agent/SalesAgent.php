@@ -8,6 +8,8 @@ use App\Domain\Bookings\Chat\ChatBookingIds;
 use App\Domain\Bookings\Listeners\AppointmentReply;
 use App\Domain\Capture\Listeners\WhatsAppLinkInbound;
 use App\Domain\Capture\Support\WidgetClaimCode;
+use App\Domain\Consent\Policy\PolicyRequest;
+use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\UpdateConversation;
@@ -31,6 +33,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfigView;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentContext;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentFollowUp;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRouter;
@@ -49,11 +52,13 @@ use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Data\AiResult;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Intelligence\Ai\Features\Reactivation\ReactivationWriter;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\ShowsTyping;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
+use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
@@ -299,9 +304,14 @@ final class SalesAgent implements ConversationAgent
                 $history[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
             }
         }
+        // Ventana gratis de un anuncio (0.45.0): con las 24 h cerradas, el seguimiento va en la plantilla de reactivación.
+        if (AgentFollowUp::route($conversation) === 'template') {
+            $run->followUpTemplate = AgentFollowUp::template($workspace->id);
+        }
         $nudge = '[Nota del sistema, no la escribió el cliente] El cliente no responde desde hace '.$hours.' '.($hours === 1 ? 'hora' : 'horas')
             .' (seguimiento '.$attempt.'). Escribe UN mensaje corto y amable para retomar la conversación desde lo último que hablaron: si quedó algo pendiente, ofrece ayuda concreta o el siguiente paso. '
             .'No repitas lo que ya dijiste, no presiones, no vuelvas a saludar y no digas que es un mensaje automático. '
+            .($run->followUpTemplate !== null ? 'Escríbelo en una sola línea, sin saltos de línea, de hasta '.ReactivationWriter::TEMPLATE_MAX.' caracteres. ' : '')
             .'Si la conversación ya terminó (se despidió, ya compró o agendó, dijo que no o no queda nada pendiente), responde solo: '.self::SKIP;
         $history[] = ['role' => 'user', 'content' => $nudge];
 
@@ -394,7 +404,7 @@ final class SalesAgent implements ConversationAgent
 
         // Un seguimiento no atiende un mensaje del cliente: no pasan las reglas de bajas ni de palabras, solo la ventana.
         $blocked = $followUp
-            ? ($run->conversation === null || ! self::windowOpen($run->conversation) ? 'blocked' : null)
+            ? ($run->conversation === null || ! (self::windowOpen($run->conversation) || self::templateFollowUpAllowed($run)) ? 'blocked' : null)
             : $this->guards($run, $turn, $mode, $last);
         if ($blocked !== null) {
             return $this->finish($turn, $started, $blocked);
@@ -851,6 +861,22 @@ final class SalesAgent implements ConversationAgent
         }
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         $channel = $account !== null ? $account->channel : Channel::WhatsApp;
+        // Seguimiento en la ventana gratis de un anuncio (0.45.0): con las 24 h cerradas, solo la plantilla con el texto
+        // en una línea, como marketing (SendPolicy decide); las fotos aparte no salen.
+        if ($run->followUpTemplate !== null && ! self::windowOpen($conversation)) {
+            if ($keySuffix !== '') {
+                return false;
+            }
+            $line = trim((string) preg_replace('/\s+/u', ' ', $text));
+            $line = mb_strlen($line) > ReactivationWriter::TEMPLATE_MAX ? rtrim(mb_substr($line, 0, ReactivationWriter::TEMPLATE_MAX - 1)).'…' : $line;
+            $result = $this->dispatcher->dispatch(new OutboundMessage(
+                $run->workspace->id, $conversation->contact_id, Channel::WhatsApp, MessageKind::Marketing, 'inbox',
+                sourceId: $conversation->id, templateId: $run->followUpTemplate, context: ['reactivacion' => ['mensaje' => $line]],
+                idempotencyKey: 'agent:'.$turn->id, channelAccountId: $conversation->channel_account_id,
+            ));
+
+            return $this->afterSend($run, $turn, $conversation, $result, null, $keySuffix);
+        }
         $context = $media !== null ? ['text' => $text, 'media' => $media] : ['text' => $text];
         // Horarios para elegir (agenda): botones o lista con la respuesta como cuerpo; el texto lleva las opciones. En un
         // canal sin botones (no oficial, Messenger, Instagram) el despachador las numera (ChannelCapabilities).
@@ -864,6 +890,13 @@ final class SalesAgent implements ConversationAgent
             sourceId: $conversation->id, context: $context, idempotencyKey: 'agent:'.$turn->id.$keySuffix,
             channelAccountId: $conversation->channel_account_id,
         ));
+
+        return $this->afterSend($run, $turn, $conversation, $result, $media, $keySuffix);
+    }
+
+    /** @param  array{type: string, url: string}|null  $media */
+    private function afterSend(AgentRun $run, AgentTurn $turn, Conversation $conversation, DispatchResult $result, ?array $media, string $keySuffix): bool
+    {
         if (! $result->sent() || $result->messageId === null) {
             return false;
         }
@@ -1162,6 +1195,20 @@ final class SalesAgent implements ConversationAgent
     }
 
     /** Se puede escribir libre: ventana de 24 h abierta, o un canal sin ventana (WhatsApp no oficial, 0.9.0; chat de la web, 0.21.0). */
+    /**
+     * ¿El seguimiento puede salir en la plantilla de la ventana gratis? (0.45.0) Se revisa antes de pedirle el texto a la
+     * IA: sin consentimiento de marketing, fuera de horario o sin cupo no se gasta la llamada.
+     */
+    private static function templateFollowUpAllowed(AgentRun $run): bool
+    {
+        if ($run->followUpTemplate === null || $run->contact === null || $run->conversation === null) {
+            return false;
+        }
+        $account = ChannelAccount::query()->find($run->conversation->channel_account_id);
+
+        return app(SendPolicy::class)->check(new PolicyRequest($run->workspace, $run->contact, Channel::WhatsApp, MessageKind::Marketing, 'inbox', $account))->allowed();
+    }
+
     private static function windowOpen(Conversation $conversation): bool
     {
         $account = ChannelAccount::query()->find($conversation->channel_account_id);

@@ -7,9 +7,12 @@ use App\Domain\Measurement\Audiences\Models\AudienceSync;
 use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
+use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Privacy\Models\DataRequest;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -171,4 +174,32 @@ it('Fase 5: exporta y borra leads con su historia, citas, cotizaciones y las ent
         ->and(DB::table('appointments')->count())->toBe(0)->and(DB::table('quotes')->count())->toBe(0)
         ->and(DB::table('webhook_deliveries')->pluck('event_id')->all())->toBe(['0193a7b2-6c1e-7f3a-9a51-2f6d1c0e4b70'])
         ->and(DB::table('booking_services')->count())->toBe(1);
+});
+
+it('0.45.0: pide a los sitios con el plugin 0.1.15 borrar lo que guardan de la persona, cifrado y sin repetir datos en el log', function () {
+    $commands = [];
+    Http::fake(['tienda.co/wp-json/*' => function (Request $r) use (&$commands) {
+        $commands[] = json_decode($r->body(), true);
+
+        return Http::response(['ok' => true, 'data' => ['outbox_removed' => 1, 'customers_cleared' => 1]]);
+    }]);
+    [$old] = $this->connectedSite($this->ws, 'vieja.co');
+    app(CurrentWorkspace::class)->run($this->ws, function () use ($old) {
+        $this->site->forceFill(['plugin_version' => '0.1.15'])->save();
+        $old->forceFill(['plugin_version' => '0.1.14'])->save();
+    });
+    $ref = app(CurrentWorkspace::class)->run($this->ws, fn () => DB::table('contact_identities')->where('contact_id', $this->contact->id)->where('type', 'customer_ref')->value('value'));
+
+    $req = $this->actingAs($this->owner)->postJson("{$this->api}/contacts/{$this->contact->publicId()}/data-requests", ['kind' => 'delete'])->assertCreated();
+    $this->actingAs($this->owner)->postJson("{$this->api}/data-requests/{$req->json('id')}/execute", ['confirm' => 'BORRAR'])->assertOk()
+        ->assertJsonPath('result.deleted.sites_erase_queued', 1);
+
+    expect($commands)->toHaveCount(1)
+        ->and($commands[0]['command'])->toBe('privacy.erase_local')
+        ->and($commands[0]['args']['emails'])->toBe(['ana@ejemplo.com'])
+        ->and($commands[0]['args']['phones'])->toBe(['+573001234567'])
+        ->and($ref)->toEndWith(':wc:77')
+        ->and($commands[0]['args']['customer_refs'])->toBe(['wc:77']);
+    // El job va cifrado: el correo no queda legible en la cola.
+    expect((new ReflectionClass(EraseSiteLocalData::class))->implementsInterface(ShouldBeEncrypted::class))->toBeTrue();
 });
