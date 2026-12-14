@@ -90,7 +90,7 @@ final class BrandAssetController
     public function manifest(Request $request, BrandResolver $resolver, string $variant = 'system'): Response
     {
         abort_unless(in_array($variant, BrandManifest::VARIANTS, true), 404);
-        $json = json_encode(BrandManifest::build($resolver->forHost($request), $variant), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+        $json = json_encode(BrandManifest::build($resolver->forHost($request)), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
 
         return response($json, 200, [
             'Content-Type' => 'application/manifest+json',

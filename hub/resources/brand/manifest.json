@@ -1,6 +1,5 @@
 {
-    "_comment": "La base de los manifiestos de la app instalada (/inbox-light.webmanifest, /inbox-dark.webmanifest y el de antes, /inbox.webmanifest), que arma BrandManifest con el nombre y el ícono de la marca. «themes» son los fondos de app.css: el manifiesto claro y el oscuro los llevan como theme_color y background_color (la barra de gestos de Android) y la página enlaza el del modo que se ve (app.blade.php y systemBars.ts); el de antes, ninguno. Los íconos de fábrica ya llenan el cuadro: sirven de «any» y de «maskable» (AppIcons hace los de la marca).",
-    "themes": { "light": "#f9f9fc", "dark": "#0e0e12" },
+    "_comment": "La base del manifiesto de la app instalada, que arma BrandManifest con el nombre y el ícono de la marca y sirve igual en /inbox.webmanifest y en las direcciones de antes (/inbox-light.webmanifest, /inbox-dark.webmanifest). Sin theme_color ni background_color a propósito (0.39.0): en la app instalada Chrome pinta la barra de gestos de Android con el theme_color guardado al instalarla y no lo cambia con el tema; sin él, la barra sigue el modo claro u oscuro del celular. La barra de arriba sigue el meta theme-color, que sí cambia con el tema (systemBars.ts). Los íconos de fábrica ya llenan el cuadro: sirven de «any» y de «maskable» (AppIcons hace los de la marca).",
     "manifest": {
         "id": "/",
         "name": "Imagina Growth · Bandeja",
@@ -11,10 +10,30 @@
         "scope": "/",
         "display": "standalone",
         "icons": [
-            { "src": "/inbox-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-            { "src": "/inbox-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-            { "src": "/inbox-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
-            { "src": "/inbox-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+            {
+                "src": "/inbox-icon-192.png",
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any"
+            },
+            {
+                "src": "/inbox-icon-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any"
+            },
+            {
+                "src": "/inbox-icon-192.png",
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "maskable"
+            },
+            {
+                "src": "/inbox-icon-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "maskable"
+            }
         ]
     }
 }

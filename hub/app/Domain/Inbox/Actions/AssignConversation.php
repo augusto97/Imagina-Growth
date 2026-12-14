@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Actions;
 
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\InboxRouting;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\RedisKey;
@@ -18,17 +21,22 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
- * Asignación de conversaciones (M11): a mano, o automática al llegar un mensaje
- * a una conversación sin dueño. La automática primero aplica las reglas del
- * espacio de trabajo (`settings.inbox.rules`: intención o etiqueta → persona) y
- * si no, reparte por turnos entre quienes están disponibles. Sin nadie
- * disponible, la conversación queda en «Sin asignar».
+ * Asignación de conversaciones (M11): a mano, a un equipo o automática al llegar un mensaje a una conversación sin
+ * dueño. La automática (0.39.0, `Support\InboxRouting`):
+ *  1. los agentes con IA que pasan el chat a ciertas personas (0.23.0, `$among`), por turnos entre las disponibles;
+ *  2. «al mismo asesor de antes» (`routing.sticky`), si está disponible;
+ *  3. las reglas en orden: la primera que cumple va a una persona o a un equipo;
+ *  4. si ninguna, por turnos o a quien tiene menos chats abiertos entre quienes están disponibles y no llegaron al tope.
+ * Sin nadie disponible, la conversación queda en «Sin asignar» (en la cola del equipo, si una regla la mandó a uno).
  */
 final class AssignConversation
 {
     public function __construct(private readonly InboxPresence $presence) {}
 
-    public function assign(Conversation $conversation, ?string $userId, string $actor): Conversation
+    /**
+     * @param  array<string, string>  $extra  datos del evento: `team` (`itm_…`) y `via` (rule | team | sticky | turns | least_busy)
+     */
+    public function assign(Conversation $conversation, ?string $userId, string $actor, array $extra = []): Conversation
     {
         if ($userId !== null && ! in_array($userId, self::agents($conversation->workspace_id), true)) {
             throw new InvalidArgumentException(__('Esa persona no atiende la bandeja de este espacio de trabajo.'));
@@ -38,7 +46,7 @@ final class AssignConversation
         }
         $conversation->forceFill(['assignee_id' => $userId])->save();
         ConversationEvent::record($conversation->workspace_id, $conversation->id, $userId === null ? 'unassigned' : 'assigned', $actor,
-            $userId === null ? [] : ['user' => PrefixedId::encode('usr', $userId)]);
+            $userId === null ? [] : ['user' => PrefixedId::encode(User::ID_PREFIX, $userId)] + $extra);
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'assigned', $userId));
         if ($userId !== null && $userId !== $actor) {
             // Centro de avisos y, según «Mis avisos» → Chats, push, correo o WhatsApp (0.9.0; antes el push iba aparte).
@@ -55,21 +63,70 @@ final class AssignConversation
         return $conversation;
     }
 
-    /** Asignación automática; devuelve a quién quedó (o null). */
     /**
-     * @param  list<string>  $among  varios agentes (0.23.0, `handoff_assignees` del agente que pasa el chat): primero entre
-     *                               estas personas disponibles, por turnos; si ninguna está, las reglas de siempre
+     * Pasa el chat a un equipo (o lo saca de su equipo con null): sin dueño, el equipo lo reparte entre sus miembros
+     * disponibles; si nadie está, queda en su cola y se avisa a todo el equipo. Devuelve a quién quedó.
      */
-    public function auto(Conversation $conversation, array $among = []): ?string
+    public function toTeam(Conversation $conversation, ?InboxTeam $team, string $actor): ?string
     {
-        if ($conversation->assignee_id !== null) {
+        if ($team !== null && $team->workspace_id !== $conversation->workspace_id) {
+            throw new InvalidArgumentException(__('Ese equipo no es de este espacio de trabajo.'));
+        }
+        $teamId = $team?->id;
+        if ($conversation->team_id !== $teamId) {
+            $conversation->forceFill(['team_id' => $teamId])->save();
+            ConversationEvent::record($conversation->workspace_id, $conversation->id, 'team', $actor,
+                $team !== null ? ['team' => $team->publicId()] : []);
+            event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'team', $conversation->assignee_id));
+        }
+        if ($team === null) {
             return $conversation->assignee_id;
         }
         $workspace = Workspace::query()->find($conversation->workspace_id);
-        if ($workspace === null || $workspace->setting('inbox.auto_assign', true) === false) {
+        if ($workspace === null) {
             return null;
         }
+        // Quien lo tenía y es del equipo se queda con él; si no, el equipo lo reparte.
+        if ($conversation->assignee_id !== null && in_array($conversation->assignee_id, $this->teamMembers($team), true)) {
+            return $conversation->assignee_id;
+        }
+        $user = $this->pickFromTeam($workspace, $team);
+        $this->assign($conversation, $user, $actor === 'system' ? 'system' : $actor, $user !== null ? ['team' => $team->publicId(), 'via' => 'team'] : []);
+        if ($user === null) {
+            $this->alertQueue($workspace, $conversation, $team);
+        }
+
+        return $user;
+    }
+
+    /**
+     * Asignación automática; devuelve a quién quedó (o null).
+     *
+     * @param  list<string>  $among  varios agentes (0.23.0, `handoff_assignees` del agente que pasa el chat): primero entre
+     *                               estas personas disponibles, por turnos; si ninguna está, las reglas de siempre
+     * @param  bool  $reopened  el chat estaba cerrado y el cliente volvió a escribir (para `routing.reopen_offline`)
+     */
+    public function auto(Conversation $conversation, array $among = [], bool $reopened = false): ?string
+    {
+        $workspace = Workspace::query()->find($conversation->workspace_id);
+        if ($workspace === null) {
+            return $conversation->assignee_id;
+        }
         $agents = self::agents($workspace->id);
+        if ($conversation->assignee_id !== null) {
+            // Quien lo tenía ya no atiende la bandeja (salió del equipo o cambió de rol): el chat vuelve al reparto.
+            $gone = ! in_array($conversation->assignee_id, $agents, true);
+            $away = $reopened && InboxRouting::options($workspace)['reopen_offline']
+                && ! $this->presence->isOnline($workspace->id, $conversation->assignee_id);
+            if (! $gone && ! $away) {
+                return $conversation->assignee_id;
+            }
+            $this->assign($conversation, null, 'system');
+        }
+        if ($workspace->setting('inbox.auto_assign', true) === false) {
+            return null;
+        }
+        $options = InboxRouting::options($workspace);
         if ($among !== []) {
             $chosen = array_values(array_filter(array_intersect($agents, $among), fn (string $u) => $this->presence->isOnline($workspace->id, $u)));
             if ($chosen !== []) {
@@ -82,25 +139,45 @@ final class AssignConversation
                 return $user;
             }
         }
-        foreach ((array) $workspace->setting('inbox.rules', []) as $rule) {
-            $user = PrefixedId::decode('usr', (string) ($rule['user'] ?? ''));
-            $match = (isset($rule['intent']) && $rule['intent'] === $conversation->intent)
-                || (isset($rule['label']) && in_array($rule['label'], (array) $conversation->labels, true));
-            if ($match && $user !== null && in_array($user, $agents, true)) {
-                $this->assign($conversation, $user, 'system');
+        if ($options['sticky']) {
+            $before = $this->previousAssignee($conversation, $agents);
+            if ($before !== null && $this->presence->isOnline($workspace->id, $before)) {
+                $this->assign($conversation, $before, 'system', ['via' => 'sticky']);
+
+                return $before;
+            }
+        }
+        $memo = [];
+        foreach (InboxRouting::rules($workspace) as $rule) {
+            if (! InboxRouting::matches($rule['when'], $conversation, $workspace, $memo)) {
+                continue;
+            }
+            if (isset($rule['to']['team'])) {
+                $team = InboxTeam::query()->where('workspace_id', $workspace->id)->find(PrefixedId::decode(InboxTeam::ID_PREFIX, $rule['to']['team']));
+                if ($team === null) {
+                    continue; // el equipo ya no existe: la regla no aplica
+                }
+
+                return $this->toTeam($conversation, $team, 'system');
+            }
+            $user = PrefixedId::decode(User::ID_PREFIX, (string) ($rule['to']['user'] ?? ''));
+            if ($user !== null && in_array($user, $agents, true)) {
+                $this->assign($conversation, $user, 'system', ['via' => 'rule']);
 
                 return $user;
             }
         }
-        $online = array_values(array_filter($agents, fn (string $u) => $this->presence->isOnline($workspace->id, $u)));
-        if ($online === []) {
-            return null;
+        // Un chat que ya está en la cola de un equipo sigue con su equipo.
+        if ($conversation->team_id !== null) {
+            $team = InboxTeam::query()->where('workspace_id', $workspace->id)->find($conversation->team_id);
+            if ($team !== null) {
+                return $this->toTeam($conversation, $team, 'system');
+            }
         }
-        sort($online);
-        $key = RedisKey::for($workspace->id, 'inbox:rr');
-        $turn = (int) Cache::increment($key);
-        $user = $online[($turn - 1) % count($online)];
-        $this->assign($conversation, $user, 'system');
+        $user = $this->pick($workspace, $agents, $options['method'], $options['max_open'], 'inbox:rr');
+        if ($user !== null) {
+            $this->assign($conversation, $user, 'system', ['via' => $options['method'] === 'least_busy' ? 'least_busy' : 'turns']);
+        }
 
         return $user;
     }
@@ -111,5 +188,102 @@ final class AssignConversation
         return array_values(DB::table('workspace_user')->where('workspace_id', $workspaceId)->get(['user_id', 'role'])
             ->filter(fn ($r) => WorkspaceRole::tryFrom((string) $r->role)?->can('useInbox') === true)
             ->pluck('user_id')->map(fn ($v) => (string) $v)->all());
+    }
+
+    /**
+     * Los chats abiertos de cada persona (para el tope y «a quien tiene menos»).
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, int>
+     */
+    public static function openCounts(string $workspaceId, array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        return DB::table('conversations')->where('workspace_id', $workspaceId)->whereIn('assignee_id', $userIds)->where('status', 'open')
+            ->groupBy('assignee_id')->selectRaw('assignee_id, COUNT(*) AS n')->pluck('n', 'assignee_id')
+            ->map(fn ($n) => (int) $n)->all();
+    }
+
+    /** @return list<string> los miembros del equipo que atienden la bandeja hoy */
+    private function teamMembers(InboxTeam $team): array
+    {
+        return array_values(array_intersect($team->members(), self::agents($team->workspace_id)));
+    }
+
+    private function pickFromTeam(Workspace $workspace, InboxTeam $team): ?string
+    {
+        $options = InboxRouting::options($workspace);
+
+        return $this->pick($workspace, $this->teamMembers($team), $team->method, $options['max_open'], 'inbox:rr:team:'.$team->id);
+    }
+
+    /**
+     * Entre las personas disponibles y que no llegaron al tope: por turnos o a quien tiene menos chats abiertos (en un
+     * empate, por turnos entre las empatadas).
+     *
+     * @param  list<string>  $candidates
+     */
+    private function pick(Workspace $workspace, array $candidates, string $method, ?int $maxOpen, string $turnKey): ?string
+    {
+        $online = array_values(array_filter($candidates, fn (string $u) => $this->presence->isOnline($workspace->id, $u)));
+        if ($online === []) {
+            return null;
+        }
+        sort($online);
+        $counts = $maxOpen !== null || $method === 'least_busy' ? self::openCounts($workspace->id, $online) : [];
+        if ($maxOpen !== null) {
+            $online = array_values(array_filter($online, fn (string $u) => ($counts[$u] ?? 0) < $maxOpen));
+            if ($online === []) {
+                return null;
+            }
+        }
+        if ($method === 'least_busy') {
+            $least = min(array_map(fn (string $u) => $counts[$u] ?? 0, $online));
+            $online = array_values(array_filter($online, fn (string $u) => ($counts[$u] ?? 0) === $least));
+            $turnKey .= ':least';
+        }
+        $turn = (int) Cache::increment(RedisKey::for($workspace->id, $turnKey));
+
+        return $online[($turn - 1) % count($online)];
+    }
+
+    /**
+     * Quien atendió a esta persona la última vez (en este chat o en otro de sus chats, por cualquier canal), si sigue en
+     * la bandeja. Dentro de `InboxRouting::STICKY_DAYS`.
+     *
+     * @param  list<string>  $agents
+     */
+    private function previousAssignee(Conversation $conversation, array $agents): ?string
+    {
+        $chats = DB::table('conversations')->where('workspace_id', $conversation->workspace_id)->where('contact_id', $conversation->contact_id)->pluck('id');
+        $events = DB::table('conversation_events')->where('workspace_id', $conversation->workspace_id)->whereIn('conversation_id', $chats)
+            ->where('kind', 'assigned')->where('created_at', '>=', now()->subDays(InboxRouting::STICKY_DAYS))
+            ->orderByDesc('id')->limit(20)->pluck('data');
+        foreach ($events as $raw) {
+            $data = is_string($raw) ? (array) json_decode($raw, true) : (array) $raw;
+            $user = PrefixedId::decode(User::ID_PREFIX, (string) ($data['user'] ?? ''));
+            if ($user !== null && in_array($user, $agents, true)) {
+                return $user;
+            }
+        }
+
+        return null;
+    }
+
+    /** Nadie del equipo estaba disponible: el aviso va a todo el equipo (el chat espera en su cola). */
+    private function alertQueue(Workspace $workspace, Conversation $conversation, InboxTeam $team): void
+    {
+        $members = $this->teamMembers($team);
+        if ($members === []) {
+            return;
+        }
+        DeliverTeamNotice::for($workspace, new TeamNotice(
+            kind: 'conversation.team_queue', group: 'conversations', title: __('Un chat espera en :team', ['team' => $team->name]), body: null,
+            path: 'bandeja/'.$conversation->publicId(), dedupe: 'conversation:'.$conversation->id.':team:'.$team->id.':'.now()->format('YmdHi'),
+            userIds: $members,
+        ));
     }
 }

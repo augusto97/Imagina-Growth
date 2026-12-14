@@ -546,14 +546,10 @@
             }
         },
         "settings": {
-            "assignment": "Quién atiende cada conversación",
-            "autoAssign": "Repartir automáticamente",
-            "autoAssignHelp": "Cada conversación nueva va a quien esté «Disponible», por turnos, salvo que una regla diga otra cosa.",
-            "rules": "Reglas (opcional)",
-            "ruleIntent": "Intención",
-            "ruleLabel": "Etiqueta",
-            "ruleUser": "Persona",
-            "anyIntent": "Cualquier intención",
+            "assignment": "Quién atiende cada chat",
+            "autoAssign": "Repartir los chats solos",
+            "autoAssignHelp": "Cada chat nuevo va a una persona «Disponible» o a la cola de un equipo, según las reglas de abajo.",
+            "rules": "Reglas, en orden",
             "removeRule": "Quitar regla",
             "addRule": "Agregar regla",
             "save": "Guardar el reparto",
@@ -571,7 +567,7 @@
             "pushEnable": "Activar notificaciones",
             "pushOn": "Notificaciones activadas",
             "pushDenied": "El navegador no permitió las notificaciones.",
-            "assignmentHelp": "Reparte las conversaciones nuevas entre las personas disponibles, o según lo que pide el cliente.",
+            "assignmentHelp": "Arma equipos como Ventas o Soporte y decide a quién le llega cada chat: por canal, número, anuncio, horario o lo que pide el cliente.",
             "rulesHelp": "Por ejemplo: las quejas, siempre a la misma persona.",
             "quickRepliesIdeas": "Ideas para empezar: /horario con tu horario de atención, /precios con tus precios más consultados, /ubicacion con tu dirección y cómo llegar.",
             "shortcutPlaceholder": "horario"
@@ -767,7 +763,17 @@
             "callPermissionGranted": "Aceptó que lo llamen",
             "callPermissionDenied": "No quiere que lo llamen",
             "callPermissionUnanswered": "Se quitó el permiso para llamarle: no contestó 4 llamadas seguidas",
-            "callPermissionRevoked": "Se quitó el permiso para llamarle"
+            "callPermissionRevoked": "Se quitó el permiso para llamarle",
+            "assignedTeam": "{{team}} se lo pasó a {{name}}",
+            "assignedVia": {
+                "rule": "Asignado a {{name}} por una regla",
+                "sticky": "Asignado a {{name}}, que ya lo había atendido",
+                "turns": "Asignado a {{name}} por turnos",
+                "least_busy": "Asignado a {{name}}, que tenía menos chats"
+            },
+            "teamLeft": "El chat salió del equipo",
+            "teamPassed": "{{name}} pasó el chat a {{team}}",
+            "teamRouted": "El chat llegó a {{team}}"
         },
         "emoji": {
             "faces": "Caras",
@@ -1321,6 +1327,100 @@
                 "send": "Pedir permiso para llamar",
                 "sent": "Le preguntamos si se le puede llamar.",
                 "failed": "No pudimos pedir el permiso. Vuelve a intentarlo."
+            }
+        },
+        "teams": {
+            "title": "Equipos",
+            "help": "Agrupa a tu gente, por ejemplo Ventas y Soporte. Un chat que llega a un equipo va a quien esté disponible; si nadie lo está, espera en la cola del equipo y todos lo ven.",
+            "empty": "Todavía no hay equipos. Sin equipos, los chats se reparten entre todas las personas disponibles.",
+            "mine": "Estás aquí",
+            "waiting_one": "{{count}} en cola",
+            "waiting_other": "{{count}} en cola",
+            "noMembers": "Sin personas",
+            "available_one": "{{online}} de {{count}} disponible",
+            "available_other": "{{online}} de {{count}} disponibles",
+            "edit": "Editar {{name}}",
+            "delete": "Eliminar {{name}}",
+            "add": "Nuevo equipo",
+            "deleteTitle": "¿Eliminar el equipo {{name}}?",
+            "deleteHelp": "Los chats que esperan en su cola vuelven a repartirse entre todos, y las reglas que lo usaban se quitan. Nadie pierde sus chats.",
+            "deleteConfirm": "Eliminar equipo",
+            "deleted": "Equipo eliminado",
+            "editTitle": "Editar equipo",
+            "newTitle": "Nuevo equipo",
+            "dialogHelp": "Elige quiénes están en el equipo y cómo se reparten los chats entre ellos.",
+            "name": "Nombre",
+            "namePlaceholder": "Ventas",
+            "problem": {
+                "name": "Escribe un nombre.",
+                "taken": "Ya hay un equipo con ese nombre."
+            },
+            "members": "Personas",
+            "noAgents": "Nadie de tu equipo puede atender la bandeja todavía. Invita a alguien con el rol Agente en Ajustes → Equipo.",
+            "save": "Guardar equipo",
+            "saved": "Equipo guardado",
+            "passed": "Pasaste el chat a {{name}}",
+            "leftTeam": "El chat salió del equipo",
+            "queueOf": "Cola de {{name}}",
+            "passTo": "Pasar a un equipo",
+            "onlineShort_one": "{{count}} disponible",
+            "onlineShort_other": "{{count}} disponibles",
+            "leave": "Sacar del equipo",
+            "filter": "Equipo",
+            "anyTeam": "Cualquier equipo",
+            "mineOption": "{{name}} (el mío)"
+        },
+        "routing": {
+            "method": {
+                "round_robin": "Por turnos",
+                "least_busy": "Al que tenga menos chats"
+            },
+            "methodLabel": "Cómo se reparten",
+            "methodHelp": {
+                "round_robin": "Uno a uno entre quienes están disponibles, en orden.",
+                "least_busy": "Al disponible con menos chats abiertos en este momento."
+            },
+            "rulesHelp": "La primera regla que coincide decide. Por ejemplo: lo que llega de un anuncio, al equipo de Ventas; las quejas, a Soporte; fuera de horario, a una persona.",
+            "rest": "Lo que no cae en ninguna regla",
+            "maxOpen": "Tope de chats abiertos por persona",
+            "noLimit": "Sin tope",
+            "maxOpenInvalid": "Escribe un número de 1 a {{max}}, o déjalo vacío.",
+            "maxOpenHelp": "Quien llega al tope no recibe chats nuevos hasta cerrar alguno. Vacío: sin tope.",
+            "sticky": "Al mismo asesor de antes",
+            "stickyHelp": "Si el cliente ya habló con alguien en los últimos {{days}} días y esa persona está disponible, el chat vuelve a ella.",
+            "reopenOffline": "Repartir otra vez si su asesor no está",
+            "reopenOfflineHelp": "Cuando un cliente vuelve a escribir y la persona que lo atendía no está disponible, el chat pasa a alguien que sí.",
+            "ruleN": "Regla {{n}}",
+            "up": "Subir",
+            "down": "Bajar",
+            "when": "Si el chat…",
+            "condition": {
+                "channel": "Llega por",
+                "account": "Llega al número o cuenta",
+                "intent": "El cliente quiere",
+                "label": "Tiene la etiqueta",
+                "from_ad": "Viene de un anuncio",
+                "hours": "Llega"
+            },
+            "removeCondition": "Quitar condición",
+            "addCondition": "Agregar condición",
+            "goesTo": "va a",
+            "teamsGroup": "Equipos",
+            "peopleGroup": "Personas",
+            "problem": {
+                "no_condition": "Agrega al menos una condición.",
+                "no_target": "Elige a quién le llega."
+            },
+            "channel": {
+                "whatsapp": "WhatsApp",
+                "messenger": "Messenger",
+                "instagram": "Instagram",
+                "web": "El chat de la web"
+            },
+            "labelPlaceholder": "mayorista",
+            "hours": {
+                "in": "en horario de atención",
+                "out": "fuera de horario"
             }
         }
     }

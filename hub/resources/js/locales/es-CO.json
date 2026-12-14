@@ -246,7 +246,8 @@
         "title": "Tema",
         "light": "Claro",
         "dark": "Oscuro",
-        "system": "Igual que el sistema"
+        "system": "Igual que el sistema",
+        "installedBar": "En la app del celular, la barra de abajo sigue el modo claro u oscuro del celular. Elige «Igual que el sistema» para que todo combine."
     },
     "nav": {
         "main": "Navegación principal",

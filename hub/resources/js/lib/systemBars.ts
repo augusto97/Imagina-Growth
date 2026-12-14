@@ -5,33 +5,27 @@
  *
  * - La de arriba (hora y batería) y la pestaña de Safari siguen `theme-color`, que cambia con el tema al momento.
  * - La de navegación de la app instalada en Android (la barra de gestos) la pinta Chrome con el `theme_color` del
- *   manifiesto que guardó al instalarla o en su última revisión, sin modo oscuro (0.23.3). Por eso la página enlaza
- *   el manifiesto del modo **que se ve**, claro u oscuro, también en «Sistema» (0.36.2: el de «Sistema» no tenía
- *   color y la barra quedaba clara en un celular oscuro). Lo pone `app.blade.php` desde el primer pintado en todas
- *   las páginas (Chrome revisa el manifiesto al abrir la app, que abre en Inicio) y `syncManifest` lo cambia con el
- *   tema. Los dos tienen el mismo `id`: son la misma app instalada.
+ *   manifiesto que guardó al instalarla, y no la cambia con el tema de la página: un manifiesto por modo (0.23.3 y
+ *   0.36.2) la dejaba del color del modo en que se instaló. Desde la 0.39.0 el manifiesto es uno solo y **sin color**
+ *   (`BrandManifest`), y así la barra sigue el modo claro u oscuro del celular. Lo trae `app.blade.php` en todas las
+ *   páginas; `syncManifest` solo lo pone si faltara.
  */
 
 export const SYSTEM_BAR_COLORS = { light: '#f9f9fc', dark: '#0e0e12' } as const;
 
-/** El manifiesto de la app instalada para cada modo (rutas del hub: `routes/public/brand.php`). */
-export const INBOX_MANIFESTS = { light: '/inbox-light.webmanifest', dark: '/inbox-dark.webmanifest' } as const;
+/** El manifiesto de la app instalada (rutas del hub: `routes/public/brand.php`; las de antes dan el mismo). */
+export const INBOX_MANIFEST = '/inbox.webmanifest';
 
-export function manifestFor(dark: boolean): string {
-    return dark ? INBOX_MANIFESTS.dark : INBOX_MANIFESTS.light;
-}
-
-/** Pone el manifiesto del modo que se ve (lo crea si la página no lo trae). */
-export function syncManifest(dark: boolean): void {
+/** Pone el manifiesto si la página no lo trae (uno solo, igual para los dos modos). */
+export function syncManifest(): void {
     if (typeof document === 'undefined') return;
-    const href = manifestFor(dark);
     let link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
     if (!link) {
         link = document.createElement('link');
         link.rel = 'manifest';
         document.head.appendChild(link);
     }
-    if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+    if (link.getAttribute('href') !== INBOX_MANIFEST) link.setAttribute('href', INBOX_MANIFEST);
 }
 
 /** Pone `theme-color` (y el `color-scheme` del documento) del modo que se ve: claro u oscuro. */
@@ -48,4 +42,9 @@ export function syncSystemBars(dark: boolean): void {
     // Las del HTML traen `media` para el primer pintado (antes del JS); desde aquí manda el tema elegido en la app.
     for (const meta of metas) meta.content = color;
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+}
+
+/** La página corre como la app instalada (no en una pestaña del navegador). */
+export function runningInstalled(): boolean {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches;
 }

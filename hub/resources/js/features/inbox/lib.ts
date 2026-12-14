@@ -227,9 +227,18 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             return { key: `inbox.timeline.mode_${e.data.mode === 'auto' || e.data.mode === 'assist' ? e.data.mode : 'off'}`, values: { name: who } };
         case 'assigned':
             if (!e.data.user) return null;
-            return e.actor.kind === 'user' && e.actor.name === e.data.user
-                ? { key: 'inbox.timeline.took', values: { name: e.data.user } }
-                : { key: 'inbox.timeline.assigned', values: { name: e.data.user } };
+            if (e.actor.kind === 'user' && e.actor.name === e.data.user) return { key: 'inbox.timeline.took', values: { name: e.data.user } };
+            // Reparto (0.39.0): por qué le llegó.
+            if (e.data.via === 'team' && e.data.team) return { key: 'inbox.timeline.assignedTeam', values: { name: e.data.user, team: e.data.team } };
+            if (e.data.via === 'rule' || e.data.via === 'sticky' || e.data.via === 'turns' || e.data.via === 'least_busy') {
+                return { key: `inbox.timeline.assignedVia.${e.data.via}`, values: { name: e.data.user } };
+            }
+            return { key: 'inbox.timeline.assigned', values: { name: e.data.user } };
+        case 'team':
+            if (!e.data.team) return { key: 'inbox.timeline.teamLeft', values: {} };
+            return e.actor.kind === 'user' && e.actor.name
+                ? { key: 'inbox.timeline.teamPassed', values: { name: e.actor.name, team: e.data.team } }
+                : { key: 'inbox.timeline.teamRouted', values: { team: e.data.team } };
         case 'unassigned':
             return { key: 'inbox.timeline.unassigned', values: {} };
         case 'team_notified':

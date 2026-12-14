@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { INBOX_MANIFESTS, SYSTEM_BAR_COLORS, manifestFor, syncManifest, syncSystemBars } from './systemBars';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { INBOX_MANIFEST, SYSTEM_BAR_COLORS, runningInstalled, syncManifest, syncSystemBars } from './systemBars';
 
 /** oklch → sRGB en hexadecimal (CSS Color 4). */
 function oklchToHex(l: number, c: number, h: number): string {
@@ -35,8 +35,8 @@ function backgrounds(): string[] {
 }
 
 /** La base de los manifiestos que sirve el hub (`BrandManifest`, con el nombre y el ícono de Plataforma → Marca). */
-function manifestBase(): { themes: { light: string; dark: string }; manifest: Record<string, unknown> } {
-    return JSON.parse(readFileSync(resolve(__dirname, '../../brand/manifest.json'), 'utf8')) as { themes: { light: string; dark: string }; manifest: Record<string, unknown> };
+function manifestBase(): Record<string, unknown> {
+    return JSON.parse(readFileSync(resolve(__dirname, '../../brand/manifest.json'), 'utf8')) as Record<string, unknown>;
 }
 
 function bladeMetas(): string {
@@ -59,37 +59,35 @@ describe('Barras del sistema', () => {
         expect(html).toContain(`content="${SYSTEM_BAR_COLORS.dark}" media="(prefers-color-scheme: dark)"`);
     });
 
-    it('la barra de gestos de la app instalada: un manifiesto por modo, la misma app (0.23.3)', () => {
-        // Desde Plataforma → Marca los manifiestos los arma el hub (`BrandManifest`, rutas de routes/public/brand.php)
-        // sobre resources/brand/manifest.json: el claro y el oscuro con el fondo de app.css.
-        const { themes, manifest } = manifestBase();
-        expect([themes.light, themes.dark]).toEqual([SYSTEM_BAR_COLORS.light, SYSTEM_BAR_COLORS.dark]);
+    it('la barra de gestos de la app instalada sigue el modo del celular: un solo manifiesto, sin color (0.39.0)', () => {
+        // Chrome pinta la barra de gestos con el theme_color guardado al instalar y no lo cambia con el tema de la
+        // página: con un manifiesto por modo quedaba del color del modo en que se instaló. Sin color sigue al celular.
+        const base = manifestBase();
+        expect(base).not.toHaveProperty('themes');
+        const manifest = base.manifest as Record<string, unknown>;
         expect(manifest).not.toHaveProperty('theme_color');
         expect(manifest).not.toHaveProperty('background_color');
         expect(manifest.id).toBe('/');
         expect(manifest.start_url).toBe('/');
+        // Las direcciones de antes siguen respondiendo (las guardaron las apps ya instaladas) y dan el mismo.
         const routes = readFileSync(resolve(__dirname, '../../../routes/public/brand.php'), 'utf8');
-        for (const href of Object.values(INBOX_MANIFESTS)) expect(routes).toContain(`'${href.slice(1)}'`);
+        for (const path of [INBOX_MANIFEST, '/inbox-light.webmanifest', '/inbox-dark.webmanifest']) expect(routes).toContain(`'${path.slice(1)}'`);
     });
 
-    it('la página trae el manifiesto del modo que se ve desde el primer pintado, en todas las pantallas (0.36.2)', () => {
-        // Chrome revisa el manifiesto al abrir la app, que abre en Inicio: no puede esperar a la bandeja.
+    it('la página trae el manifiesto en todas las pantallas, sin cambiarlo según el tema', () => {
         const html = bladeMetas();
-        expect(html).toContain(`m.rel='manifest';m.href=k?'${INBOX_MANIFESTS.dark}':'${INBOX_MANIFESTS.light}'`);
-        // Nunca el de antes, sin color: con él la barra quedaba clara en un celular oscuro.
-        expect(html).not.toContain('/inbox.webmanifest');
+        expect(html).toContain(`<link rel="manifest" href="${INBOX_MANIFEST}">`);
+        expect(html).not.toContain('inbox-dark.webmanifest');
+        expect(html).not.toContain('inbox-light.webmanifest');
+        // El script del primer pintado solo pone el tema.
+        expect(html).not.toContain("m.rel='manifest'");
     });
 
-    it('el manifiesto sigue al modo que se ve, también en «Sistema», sin duplicarse', () => {
-        expect(manifestFor(true)).toBe(INBOX_MANIFESTS.dark);
-        expect(manifestFor(false)).toBe(INBOX_MANIFESTS.light);
-        syncManifest(true); // si la página no lo trae, lo agrega
-        const link = document.querySelector('link[rel="manifest"]');
-        expect(link?.getAttribute('href')).toBe(INBOX_MANIFESTS.dark);
-        syncManifest(false);
-        syncManifest(false);
+    it('syncManifest pone el único si falta y no lo duplica', () => {
+        syncManifest();
+        syncManifest();
         expect(document.querySelectorAll('link[rel="manifest"]')).toHaveLength(1);
-        expect(link?.getAttribute('href')).toBe(INBOX_MANIFESTS.light);
+        expect(document.querySelector('link[rel="manifest"]')?.getAttribute('href')).toBe(INBOX_MANIFEST);
     });
 
     it('la página llega detrás de la barra de gestos (su fondo, no un color aparte) y lo que se toca queda fuera', () => {
@@ -118,5 +116,15 @@ describe('Barras del sistema', () => {
     it('crea la etiqueta si el HTML no la trae', () => {
         syncSystemBars(false);
         expect(document.querySelectorAll('meta[name="theme-color"]')).toHaveLength(1);
+    });
+
+    it('sabe si corre como la app instalada (para el aviso del menú de tema)', () => {
+        expect(runningInstalled()).toBe(false); // jsdom no trae matchMedia
+        let standalone = true;
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: standalone && q === '(display-mode: standalone)' }) as MediaQueryList);
+        expect(runningInstalled()).toBe(true);
+        standalone = false;
+        expect(runningInstalled()).toBe(false);
+        vi.unstubAllGlobals();
     });
 });

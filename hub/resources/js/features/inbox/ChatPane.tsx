@@ -23,7 +23,9 @@ import {
     Tag,
     UserCheck,
     UserRound,
+    Users,
     UserX,
+    X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -62,6 +64,7 @@ import { type AiChatState, aiChatState, aiKeepsAfterHandoff, composerMode, forma
 import { PrefsDialog } from './PrefsDialog';
 import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
 import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
+import { isGone, teamAvailability, useInboxTeams, usePassToTeam } from './routing';
 import { useUndoableActions } from './undo';
 import { RenameContact } from './RenameContact';
 import type { AiMode, AiSuggestion, ContactPanelData, ConversationDetail, ConversationStatus, InboxAiAgent } from './types';
@@ -211,7 +214,7 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
                 </div>
                 <ChatViewers conversationId={c.id} me={me} />
                 {canCall && c.account?.calls === true ? <CallButton conversationId={c.id} name={c.contact?.name ?? null} /> : null}
-                <AssigneeMenu c={c} />
+                <AssigneeMenu c={c} onGone={onBack} />
                 <StatusMenu value={c.status} onChange={undoable.setStatus} />
                 <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} />
                 <Button
@@ -328,27 +331,43 @@ export function ChatMoreMenu({ c, onOpenPrefs }: { c: ConversationDetail; onOpen
     );
 }
 
-/** A quién está asignado el chat: «Asignarme» primero, luego el equipo (con quién está disponible) y «Sin asignar». */
-function AssigneeMenu({ c }: { c: ConversationDetail }) {
+/**
+ * A quién está asignado el chat: «Asignarme» primero, luego el equipo (con quién está disponible), «Pasar a un equipo»
+ * (0.39.0; los equipos se piden al abrir el menú) y «Sin asignar». Sin dueño y en un equipo, dice «Cola de Ventas».
+ */
+function AssigneeMenu({ c, onGone }: { c: ConversationDetail; onGone: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const seesAll = useCan('viewAllContacts');
     const me = useMe().data?.user.id;
     const agents = useInboxAgents(workspace.id);
+    const [open, setOpen] = useState(false);
+    const teams = useInboxTeams(workspace.id, open || c.team != null);
+    const pass = usePassToTeam(workspace.id, c.id);
     // Asignar se hace en el momento y el aviso ofrece «Deshacer» (0.19.0).
     const undoable = useUndoableActions(c, me);
     const assign = (id: string | null, name?: string | null) => undoable.assign(id, name);
+    const toTeam = (teamId: string | null, name?: string) =>
+        pass.mutate(teamId, {
+            onSuccess: (data) => {
+                toast.success(teamId ? t('inbox.teams.passed', { name: name ?? '' }) : t('inbox.teams.leftTeam'));
+                if (isGone(data)) onGone();
+            },
+            onError: (e) => toast.error(errorMessage(e, t)),
+        });
     const list = agents.data?.data ?? [];
+    const teamList = teams.data?.data ?? [];
+    const queue = c.assignee === null && c.team ? t('inbox.teams.queueOf', { name: c.team.name }) : null;
     return (
-        <DropdownMenu>
+        <DropdownMenu open={open} onOpenChange={setOpen}>
             <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="ghost" className="igr:h-8 igr:max-w-44 igr:gap-1.5 igr:px-2 igr:text-foreground igr:max-sm:hidden" aria-label={t('inbox.chat.assignee')}>
-                    {c.assignee ? <Avatar name={c.assignee.name} seed={c.assignee.id} size="sm" className="igr:size-5 igr:text-[9px]" /> : <UserRound aria-hidden />}
-                    <span className="igr:truncate">{c.assignee ? (c.assignee.id === me ? t('inbox.chat.you') : (c.assignee.name ?? t('inbox.chat.team'))) : t('inbox.chat.unassigned')}</span>
+                    {c.assignee ? <Avatar name={c.assignee.name} seed={c.assignee.id} size="sm" className="igr:size-5 igr:text-[9px]" /> : queue ? <Users aria-hidden /> : <UserRound aria-hidden />}
+                    <span className="igr:truncate">{c.assignee ? (c.assignee.id === me ? t('inbox.chat.you') : (c.assignee.name ?? t('inbox.chat.team'))) : (queue ?? t('inbox.chat.unassigned'))}</span>
                     <ChevronDown className="igr:opacity-60" aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="igr:w-56">
+            <DropdownMenuContent align="end" className="igr:w-60">
                 <DropdownMenuLabel>{t('inbox.chat.assignee')}</DropdownMenuLabel>
                 {me && c.assignee?.id !== me ? (
                     <DropdownMenuItem onSelect={() => assign(me)}>
@@ -369,6 +388,26 @@ function AssigneeMenu({ c }: { c: ConversationDetail }) {
                               </DropdownMenuItem>
                           ))
                     : null}
+                {teamList.length > 0 ? (
+                    <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel>{t('inbox.teams.passTo')}</DropdownMenuLabel>
+                        {teamList.map((tm) => (
+                            <DropdownMenuItem key={tm.id} disabled={pass.isPending} onSelect={() => (c.team?.id === tm.id ? undefined : toTeam(tm.id, tm.name))}>
+                                <Users aria-hidden />
+                                <span className="igr:flex-1 igr:truncate">{tm.name}</span>
+                                <span className="igr:text-xs igr:text-muted-foreground">{t('inbox.teams.onlineShort', { count: teamAvailability(tm).online })}</span>
+                                {c.team?.id === tm.id ? <Check className="igr:text-primary" aria-hidden /> : null}
+                            </DropdownMenuItem>
+                        ))}
+                        {c.team ? (
+                            <DropdownMenuItem disabled={pass.isPending} onSelect={() => toTeam(null)}>
+                                <X aria-hidden />
+                                {t('inbox.teams.leave')}
+                            </DropdownMenuItem>
+                        ) : null}
+                    </>
+                ) : null}
                 {c.assignee ? (
                     <>
                         <DropdownMenuSeparator />

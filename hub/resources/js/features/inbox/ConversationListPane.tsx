@@ -1,4 +1,4 @@
-import { Bot, Contact, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Video, X } from 'lucide-react';
+import { Bot, Contact, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Users, Video, X } from 'lucide-react';
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -127,6 +127,8 @@ export function ConversationListPane({
     const extra = activeFilterCount(filters);
     // Varios agentes (0.23.0): el filtro «Agente» solo aparece si hay agentes además del principal.
     const agentOptions = inboxAgentOptions(list.data?.ai_agents, t('inbox.agents.main'));
+    // Equipos (0.39.0): el filtro solo aparece si el espacio de trabajo tiene equipos.
+    const teams = list.data?.teams ?? [];
     // Al volver del chat (celular), el foco regresa a la conversación que se abrió.
     const listRef = useRef<HTMLDivElement>(null);
     const previous = useRef(selected);
@@ -222,6 +224,16 @@ export function ConversationListPane({
                 <option value="">{t('inbox.calm.sortRecent')}</option>
                 <option value="waiting">{t('inbox.calm.sortWaiting')}</option>
             </Select>
+            {teams.length > 0 || filters.team ? (
+                <Select value={filters.team ?? ''} onChange={(e) => set({ team: e.target.value || undefined })} aria-label={t('inbox.teams.filter')} className="igr:h-8 igr:text-xs">
+                    <option value="">{t('inbox.teams.anyTeam')}</option>
+                    {teams.map((tm) => (
+                        <option key={tm.id} value={tm.id}>
+                            {tm.mine ? t('inbox.teams.mineOption', { name: tm.name }) : tm.name}
+                        </option>
+                    ))}
+                </Select>
+            ) : null}
             {agentOptions.length > 1 || filters.ai_agent ? (
                 <Select value={filters.ai_agent ?? ''} onChange={(e) => set({ ai_agent: e.target.value || undefined })} aria-label={t('inbox.agents.filter')} className="igr:h-8 igr:text-xs">
                     <option value="">{t('inbox.agents.anyAgent')}</option>
@@ -495,7 +507,7 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                         </span>
                     ) : null}
                 </span>
-                {c.intent || c.labels.length > 0 || handoff || c.assignee || marked || lowScore || (waiting !== null && waiting >= 1) ? (
+                {c.intent || c.labels.length > 0 || handoff || c.assignee || c.team || marked || lowScore || (waiting !== null && waiting >= 1) ? (
                     <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1 igr:pt-1">
                         {lowScore ? <ScoreBadge score={c.quality_score ?? 0} className="igr:h-5" /> : null}
                         {marked ? <RelationshipBadge value={c.contact?.relationship} /> : null}
@@ -526,6 +538,12 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                             <span className="igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-[11px] igr:text-muted-foreground">
                                 <UserRoundCheck className="igr:size-3 igr:shrink-0" aria-hidden />
                                 <span className="igr:truncate">{c.assignee.name}</span>
+                            </span>
+                        ) : c.team ? (
+                            // Sin dueño y en un equipo: espera en la cola de ese equipo.
+                            <span className="igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-[11px] igr:text-muted-foreground">
+                                <Users className="igr:size-3 igr:shrink-0" aria-hidden />
+                                <span className="igr:truncate">{t('inbox.teams.queueOf', { name: c.team.name })}</span>
                             </span>
                         ) : null}
                     </span>

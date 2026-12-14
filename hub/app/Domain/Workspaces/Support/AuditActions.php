@@ -28,6 +28,8 @@ final class AuditActions
         'audit.exported' => 'exports_deletions',
         'billing.plan_requested' => 'settings',
         'inbox.settings_updated' => 'settings',
+        'inbox.team_saved' => 'settings',
+        'inbox.team_deleted' => 'settings',
         'bookings.settings_updated' => 'settings',
         'reviews.settings_updated' => 'settings',
         'agent.quality_settings_changed' => 'agent',

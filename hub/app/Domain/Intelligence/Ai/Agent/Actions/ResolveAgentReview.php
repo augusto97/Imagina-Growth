@@ -310,7 +310,7 @@ final class ResolveAgentReview
     private function notifyExpired(Conversation $conversation, AgentTurn $turn, string $title): void
     {
         $workspace = Workspace::query()->find($conversation->workspace_id);
-        $targets = $workspace !== null ? InboxAlerts::targets($workspace, $conversation->assignee_id) : [];
+        $targets = $workspace !== null ? InboxAlerts::targets($workspace, $conversation->assignee_id, $conversation->team_id) : [];
         if ($workspace === null || $targets === []) {
             return;
         }

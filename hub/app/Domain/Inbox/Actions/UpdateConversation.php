@@ -211,7 +211,7 @@ final class UpdateConversation
         if ($workspace === null) {
             return;
         }
-        $targets = InboxAlerts::targets($workspace, $c->assignee_id);
+        $targets = InboxAlerts::targets($workspace, $c->assignee_id, $c->team_id);
         if ($targets === []) {
             return;
         }

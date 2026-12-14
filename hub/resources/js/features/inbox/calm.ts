@@ -17,7 +17,8 @@ export function narrowed(f: ListFilters): boolean {
         f.quality === 'low' ||
         Boolean(f.topic) ||
         f.ai_review === true ||
-        Boolean(f.ai_agent)
+        Boolean(f.ai_agent) ||
+        Boolean(f.team)
     );
 }
 
@@ -30,6 +31,7 @@ export function activeFilterCount(f: ListFilters): number {
         (f.label !== '' ? 1 : 0) +
         (f.quality === 'low' ? 1 : 0) +
         (f.ai_agent ? 1 : 0) +
+        (f.team ? 1 : 0) +
         (f.sort === 'waiting' ? 1 : 0)
     );
 }

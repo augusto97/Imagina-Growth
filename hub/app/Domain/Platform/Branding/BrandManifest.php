@@ -5,17 +5,20 @@ declare(strict_types=1);
 namespace App\Domain\Platform\Branding;
 
 /**
- * Los manifiestos de la app instalada (la bandeja en el celular), con el nombre y el ícono de la marca: los de «Claro»
- * y «Oscuro» con el fondo de app.css (la barra de gestos de Android, systemBars.ts; la página enlaza el del modo que se
- * ve, 0.36.2) y el de antes, `/inbox.webmanifest`, sin color. Los tres con `id: "/"`: cambiar de tema o de marca no
- * instala otra app. La base es `resources/brand/manifest.json`.
+ * El manifiesto de la app instalada (la bandeja en el celular), con el nombre y el ícono de la marca. Desde la 0.39.0
+ * es uno solo, **sin `theme_color` ni `background_color`**, en `/inbox.webmanifest` y en las direcciones de antes
+ * (`/inbox-light.webmanifest` y `/inbox-dark.webmanifest`, que guardaron las apps ya instaladas): Chrome pinta la barra
+ * de gestos de Android con el `theme_color` que guardó al instalar la app y no lo cambia con el tema de la página; sin
+ * él, la barra sigue el modo claro u oscuro del celular. Siempre con `id: "/"`: cambiar de marca no instala otra app.
+ * La base es `resources/brand/manifest.json`.
  */
 final class BrandManifest
 {
+    /** Las direcciones que lo sirven (`routes/public/brand.php`); todas dan el mismo. */
     public const VARIANTS = ['system', 'light', 'dark'];
 
     /** @return array<string, mixed> */
-    public static function build(ResolvedBrand $brand, string $variant): array
+    public static function build(ResolvedBrand $brand): array
     {
         $base = self::base();
         $manifest = $base['manifest'];
@@ -27,21 +30,14 @@ final class BrandManifest
         if ($icons !== null) {
             $manifest['icons'] = $icons;
         }
-        if ($variant === 'light' || $variant === 'dark') {
-            $color = $base['themes'][$variant];
-            // Mismo orden que los archivos de antes: los colores antes de los íconos.
-            $icons = $manifest['icons'];
-            unset($manifest['icons']);
-            $manifest += ['background_color' => $color, 'theme_color' => $color, 'icons' => $icons];
-        }
 
         return $manifest;
     }
 
-    /** @return array{themes: array{light: string, dark: string}, manifest: array<string, mixed>} */
+    /** @return array{manifest: array<string, mixed>} */
     public static function base(): array
     {
-        /** @var array{themes: array{light: string, dark: string}, manifest: array<string, mixed>} */
+        /** @var array{manifest: array<string, mixed>} */
         return json_decode((string) file_get_contents(resource_path('brand/manifest.json')), true, 512, JSON_THROW_ON_ERROR);
     }
 

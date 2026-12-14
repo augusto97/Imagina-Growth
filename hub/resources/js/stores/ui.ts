@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { runtimeBrand } from '@/lib/runtime';
-import { syncManifest, syncSystemBars } from '@/lib/systemBars';
+import { syncSystemBars } from '@/lib/systemBars';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -78,12 +78,11 @@ export function useEffectiveTheme(): ThemePreference {
 }
 
 /**
- * Aplica la clase .dark a <html> según la preferencia y el sistema, el mismo fondo a las barras del celular y el
- * manifiesto de ese modo, claro u oscuro (la barra de gestos de la app instalada, lib/systemBars.ts).
+ * Aplica la clase .dark a <html> según la preferencia y el sistema y el mismo fondo a la barra de arriba del celular
+ * (lib/systemBars.ts). La barra de gestos de la app instalada sigue el modo del celular, no este (0.39.0).
  */
 export function applyTheme(theme: ThemePreference): void {
     const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.classList.toggle('dark', dark);
     syncSystemBars(dark);
-    syncManifest(dark);
 }

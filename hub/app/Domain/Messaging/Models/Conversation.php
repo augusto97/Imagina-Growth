@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonInterface|null $last_inbound_at
  * @property CarbonInterface|null $last_outbound_at
  * @property string|null $assignee_id
+ * @property string|null $team_id el equipo del chat (0.39.0, `inbox_teams`): sin dueño, el chat queda en la cola de ese equipo
  * @property list<string>|null $labels
  * @property string $ai_mode off | assist | auto: lo que hace la IA en este chat ahora
  * @property string|null $ai_hold por qué no sigue los ajustes del agente (0.8.0): person | team | handoff | review (0.22.0); null: los sigue.
@@ -50,7 +51,7 @@ class Conversation extends Model
 
     public const ID_PREFIX = 'cnv';
 
-    protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'labels', 'ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
+    protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'team_id', 'labels', 'ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
         'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since',
         'ai_agent_id', 'ai_transfer', 'ai_routed_at'];
 

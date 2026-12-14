@@ -67,7 +67,8 @@ final class InboxAssignmentBlock implements StrategyBlock
             if (($inbox['auto_assign'] ?? true) === $enabled && array_key_exists('auto_assign', $inbox)) {
                 return false;
             }
-            $settings['inbox'] = ['auto_assign' => $enabled, 'rules' => array_values((array) ($inbox['rules'] ?? []))];
+            // Solo el interruptor: las reglas, los equipos, el reparto y la bienvenida y la ausencia se quedan como estaban.
+            $settings['inbox'] = array_replace($inbox, ['auto_assign' => $enabled]);
             $locked->forceFill(['settings' => $settings])->save();
             $ctx->workspace->setRawAttributes($locked->getAttributes(), true);
 

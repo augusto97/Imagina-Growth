@@ -123,7 +123,8 @@ final class OnInboundMessage
             // que suena personal tampoco despierta al agente.
             // «Recuérdame» (0.32.0, C7): el cliente escribió primero; los recordatorios que lo pedían se cancelan.
             ChatReminders::cancelOnReply($conversation);
-            $assignee = $relation['alerts'] ? $this->assign->auto($conversation) : null;
+            // Un chat que vuelve (estaba cerrado) puede repartirse otra vez si su persona no está (0.39.0, `reopen_offline`).
+            $assignee = $relation['alerts'] ? $this->assign->auto($conversation, [], ! $wasOpen) : null;
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'inbound', $assignee));
             if ($relation['alerts']) {
                 $this->alerts->inbound($workspace, $conversation, $assignee);

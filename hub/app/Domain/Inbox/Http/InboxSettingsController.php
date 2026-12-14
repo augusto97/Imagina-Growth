@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Http;
 
 use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\PushSubscription;
 use App\Domain\Inbox\Support\AutoReply;
+use App\Domain\Inbox\Support\InboxRouting;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
@@ -20,7 +23,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Ajustes de la bandeja (`settings.inbox` del espacio de trabajo: asignación
- * automática y reglas; desde la 0.32.0 la bienvenida y la ausencia sin IA, `auto_reply`) y las suscripciones push de
+ * automática, reglas y, desde la 0.39.0, cómo se reparte, `routing`, con `Support\InboxRouting`; desde la 0.32.0 la bienvenida y la ausencia sin IA, `auto_reply`) y las suscripciones push de
  * la PWA.
  */
 final class InboxSettingsController
@@ -34,7 +37,16 @@ final class InboxSettingsController
 
         return response()->json([
             'auto_assign' => $ws->setting('inbox.auto_assign', true) !== false,
-            'rules' => array_values((array) $ws->setting('inbox.rules', [])),
+            // Las reglas en la forma de la 0.39.0 (las de antes se leen igual) y cómo reparte lo demás.
+            'rules' => InboxRouting::rules($ws),
+            'routing' => InboxRouting::options($ws),
+            'routing_limits' => ['rules' => InboxRouting::MAX_RULES, 'label' => InboxRouting::LABEL_MAX,
+                'max_open' => InboxRouting::MAX_OPEN_MAX, 'sticky_days' => InboxRouting::STICKY_DAYS],
+            // Los números y las páginas para la condición «Llega a» de una regla.
+            'accounts' => ChannelAccount::query()->whereIn('channel', array_diff(InboxRouting::CHANNELS, ['web']))
+                ->where('status', '!=', 'deleted')->orderBy('display_name')->limit(50)->get()
+                ->map(fn (ChannelAccount $a): array => ['id' => $a->publicId(), 'name' => $a->display_name, 'channel' => $a->channel->value])
+                ->values()->all(),
             'push_public_key' => config('services.webpush.public_key'),
             'auto_reply' => $this->autoReplyData(),
         ]);
@@ -81,33 +93,79 @@ final class InboxSettingsController
         ];
     }
 
-    public function update(Request $request): JsonResponse
+    /**
+     * PUT inbox/settings {auto_assign, rules: [{when: {channel?, account?, intent?, label?, from_ad?, hours?}, to: {user|team}}],
+     * routing?: {method, max_open, sticky, reopen_offline}} (la forma de antes, `{intent?, label?, user}`, se acepta igual).
+     */
+    public function update(Request $request, RecordAuditLog $audit): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
         $data = $request->validate([
             'auto_assign' => ['required', 'boolean'],
-            'rules' => ['present', 'array', 'max:30'],
-            'rules.*.intent' => ['nullable', Rule::in(['purchase', 'support', 'complaint', 'personal', 'other'])],
-            'rules.*.label' => ['nullable', 'string', 'max:32'],
-            'rules.*.user' => ['required', 'string', 'max:40'],
+            'rules' => ['present', 'array', 'max:'.InboxRouting::MAX_RULES],
+            'rules.*' => ['array'],
+            'rules.*.when' => ['sometimes', 'array'],
+            'rules.*.when.channel' => ['nullable', Rule::in(InboxRouting::CHANNELS)],
+            'rules.*.when.account' => ['nullable', 'string', 'max:40'],
+            'rules.*.when.intent' => ['nullable', Rule::in(InboxRouting::INTENTS)],
+            'rules.*.when.label' => ['nullable', 'string', 'max:'.InboxRouting::LABEL_MAX],
+            'rules.*.when.from_ad' => ['nullable', 'boolean'],
+            'rules.*.when.hours' => ['nullable', Rule::in(InboxRouting::HOURS)],
+            'rules.*.to' => ['sometimes', 'array'],
+            'rules.*.to.user' => ['nullable', 'string', 'max:40'],
+            'rules.*.to.team' => ['nullable', 'string', 'max:40'],
+            'rules.*.intent' => ['nullable', Rule::in(InboxRouting::INTENTS)],
+            'rules.*.label' => ['nullable', 'string', 'max:'.InboxRouting::LABEL_MAX],
+            'rules.*.user' => ['nullable', 'string', 'max:40'],
+            'routing' => ['sometimes', 'array'],
+            'routing.method' => ['required_with:routing', Rule::in(InboxRouting::METHODS)],
+            'routing.max_open' => ['nullable', 'integer', 'min:1', 'max:'.InboxRouting::MAX_OPEN_MAX],
+            'routing.sticky' => ['required_with:routing', 'boolean'],
+            'routing.reopen_offline' => ['required_with:routing', 'boolean'],
         ]);
-        $agents = AssignConversation::agents($this->current->id());
-        $rules = [];
-        foreach ((array) $data['rules'] as $i => $rule) {
-            $user = PrefixedId::decode(User::ID_PREFIX, (string) $rule['user']);
-            if ($user === null || ! in_array($user, $agents, true)) {
-                throw ValidationException::withMessages(["rules.{$i}.user" => __('Esa persona no atiende la bandeja.')]);
-            }
-            if (($rule['intent'] ?? null) === null && ($rule['label'] ?? null) === null) {
-                throw ValidationException::withMessages(["rules.{$i}" => __('Cada regla necesita una intención o una etiqueta.')]);
-            }
-            $rules[] = array_filter(['intent' => $rule['intent'] ?? null, 'label' => $rule['label'] ?? null, 'user' => (string) $rule['user']], fn ($v) => $v !== null);
-        }
         $ws = $this->current->get();
+        $agents = AssignConversation::agents($ws->id);
+        $rules = [];
+        // Lo validado arma el arreglo en el orden de las reglas de validación, no en el de la lista: el orden manda (gana
+        // la primera regla que cumple), así que se vuelve a ordenar.
+        $raws = (array) $data['rules'];
+        ksort($raws);
+        foreach ($raws as $i => $raw) {
+            $raw = (array) $raw;
+            if (isset($raw['when']['from_ad'])) {
+                $raw['when']['from_ad'] = (bool) $raw['when']['from_ad'];
+            }
+            $rule = InboxRouting::upgrade($raw);
+            if ($rule === null) {
+                throw ValidationException::withMessages(["rules.{$i}" => __('Cada regla necesita al menos una condición y a quién le llega.')]);
+            }
+            if (isset($rule['to']['user'])) {
+                $user = PrefixedId::decode(User::ID_PREFIX, $rule['to']['user']);
+                if ($user === null || ! in_array($user, $agents, true)) {
+                    throw ValidationException::withMessages(["rules.{$i}.to" => __('Esa persona no atiende la bandeja.')]);
+                }
+            } elseif (InboxTeam::findByPublicId((string) ($rule['to']['team'] ?? '')) === null) {
+                throw ValidationException::withMessages(["rules.{$i}.to" => __('Ese equipo ya no existe.')]);
+            }
+            if (is_string($rule['when']['account'] ?? null) && ChannelAccount::findByPublicId($rule['when']['account']) === null) {
+                throw ValidationException::withMessages(["rules.{$i}.when.account" => __('Ese número o página ya no está conectado.')]);
+            }
+            $rules[] = $rule;
+        }
         $settings = (array) ($ws->settings ?? []);
+        $inbox = ['auto_assign' => (bool) $data['auto_assign'], 'rules' => $rules];
+        if (isset($data['routing'])) {
+            $max = $data['routing']['max_open'] ?? null;
+            $inbox['routing'] = ['method' => (string) $data['routing']['method'], 'max_open' => $max !== null ? (int) $max : null,
+                'sticky' => (bool) $data['routing']['sticky'], 'reopen_offline' => (bool) $data['routing']['reopen_offline']];
+        }
         // Lo demás de la bandeja (la bienvenida y la ausencia, 0.32.0) se queda como estaba.
-        $settings['inbox'] = array_replace((array) ($settings['inbox'] ?? []), ['auto_assign' => (bool) $data['auto_assign'], 'rules' => $rules]);
+        $settings['inbox'] = array_replace((array) ($settings['inbox'] ?? []), $inbox);
         $ws->forceFill(['settings' => $settings])->save();
+        $routing = InboxRouting::options($ws);
+        $audit->handle('inbox.settings_updated', $ws, ['auto_assign' => (bool) $data['auto_assign'], 'rules' => count($rules),
+            'method' => $routing['method'], 'max_open' => $routing['max_open'], 'sticky' => $routing['sticky']],
+            $ws->id, null, (string) $request->user()?->getAuthIdentifier());
 
         return $this->show();
     }

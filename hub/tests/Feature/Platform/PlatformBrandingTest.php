@@ -251,11 +251,11 @@ it('los manifiestos de la app instalada llevan la marca y siguen siendo la misma
     $system = $this->get('/inbox.webmanifest')->assertOk();
     expect($system->headers->get('Content-Type'))->toBe('application/manifest+json')
         ->and($system->json())->toBe($base['manifest']);
-    $light = $this->get('/inbox-light.webmanifest')->assertOk()->json();
-    $dark = $this->get('/inbox-dark.webmanifest')->assertOk()->json();
-    expect([$light['theme_color'], $light['background_color']])->toBe([$base['themes']['light'], $base['themes']['light']])
-        ->and([$dark['theme_color'], $dark['background_color']])->toBe([$base['themes']['dark'], $base['themes']['dark']])
-        ->and($light['id'])->toBe('/')->and($dark['id'])->toBe('/');
+    // Uno solo y sin color (0.39.0): la barra de gestos de Android sigue el modo del celular. Las direcciones de antes
+    // (que guardaron las apps ya instaladas) dan el mismo.
+    expect($system->json())->not->toHaveKey('theme_color')->not->toHaveKey('background_color');
+    expect($this->get('/inbox-light.webmanifest')->assertOk()->json())->toBe($base['manifest'])
+        ->and($this->get('/inbox-dark.webmanifest')->assertOk()->json())->toBe($base['manifest']);
 
     $this->actingAs($this->admin)->putJson('/api/platform/branding', ['name' => 'Acme Growth'])->assertOk();
     $this->actingAs($this->admin)->postJson('/api/platform/branding/assets/icon', ['file' => brandPng(512, 512)])->assertOk();

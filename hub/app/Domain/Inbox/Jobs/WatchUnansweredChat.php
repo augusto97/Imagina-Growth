@@ -79,7 +79,7 @@ final class WatchUnansweredChat implements ShouldQueue, WorkspaceAware
         if ($contact !== null && ! ContactRelationship::alerts($contact->relationship)) {
             return;
         }
-        $targets = InboxAlerts::targets($workspace, $conversation->assignee_id);
+        $targets = InboxAlerts::targets($workspace, $conversation->assignee_id, $conversation->team_id);
         if ($targets === []) {
             return;
         }

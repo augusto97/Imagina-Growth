@@ -17,6 +17,9 @@ const me = { user: { id: 'usr_1', name: 'Dueña', locale: 'es-CO' }, workspaces:
 const settings: InboxSettings = {
     auto_assign: true,
     rules: [],
+    routing: { method: 'round_robin', max_open: null, sticky: false, reopen_offline: false },
+    routing_limits: { rules: 30, label: 32, max_open: 200, sticky_days: 90 },
+    accounts: [],
     push_public_key: null,
     auto_reply: {
         welcome: { enabled: true, text: null },

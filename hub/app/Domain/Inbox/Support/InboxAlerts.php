@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Support;
 
 use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Models\NoticePreference;
@@ -36,7 +37,7 @@ final class InboxAlerts
     public function inbound(Workspace $workspace, Conversation $conversation, ?string $assignee): int
     {
         $sent = 0;
-        foreach (self::targets($workspace, $assignee) as $userId) {
+        foreach (self::targets($workspace, $assignee, $conversation->team_id) as $userId) {
             if (! self::wants($workspace, $userId, 'push') || ! Cache::add('ws:'.$workspace->id.':inbox-push:'.$conversation->id.':'.$userId, 1, self::THROTTLE_SECONDS)) {
                 continue;
             }
@@ -53,14 +54,23 @@ final class InboxAlerts
     /**
      * Quién se entera de un chat: su dueño o, sin dueño, quienes atienden la bandeja, ven todos los chats y eligieron «de
      * todo el negocio» (si nadie lo eligió, todos los que ven todos los chats: un chat sin dueño no puede quedar sin que
-     * nadie lo vea). Un agente solo ve sus chats: no se le avisa de uno que no puede abrir.
+     * nadie lo vea). Un agente solo ve sus chats: no se le avisa de uno que no puede abrir. Un chat sin dueño en la cola de
+     * un equipo (0.39.0) avisa a los miembros del equipo, que sí lo ven.
      *
      * @return list<string>
      */
-    public static function targets(Workspace $workspace, ?string $assignee): array
+    public static function targets(Workspace $workspace, ?string $assignee, ?string $teamId = null): array
     {
         if ($assignee !== null) {
             return [$assignee];
+        }
+        // En la cola de un equipo (0.39.0): sus miembros que atienden la bandeja; un equipo vacío avisa como siempre.
+        if ($teamId !== null) {
+            $team = InboxTeam::query()->where('workspace_id', $workspace->id)->find($teamId);
+            $members = $team !== null ? array_values(array_intersect($team->members(), AssignConversation::agents($workspace->id))) : [];
+            if ($members !== []) {
+                return $members;
+            }
         }
         $seeAll = array_values(array_filter(AssignConversation::agents($workspace->id), fn (string $userId) => self::role($workspace, $userId)?->can('viewAllContacts') === true));
         $watchers = array_values(array_filter($seeAll, fn (string $userId) => self::scope($workspace, $userId) === 'all'));

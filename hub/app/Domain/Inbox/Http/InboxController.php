@@ -78,6 +78,8 @@ final class InboxController
             'ai_agent' => ['nullable', 'string', 'regex:'.AgentProfile::KEY],
             // El orden (C8, 0.27.0): lo más reciente primero o quién lleva más esperando.
             'sort' => ['nullable', Rule::in(['recent', 'waiting'])],
+            // El equipo del chat (0.39.0).
+            'team' => ['nullable', 'string', 'max:40'],
         ]);
 
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));

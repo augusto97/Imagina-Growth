@@ -1,5 +1,6 @@
 /* Bandeja de conversaciones (M11). Formas de la API de routes/api/inbox.php. */
 
+import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
 import type { ChatScore } from '@/features/agent/quality';
 import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
@@ -45,6 +46,8 @@ export interface ConversationSummary {
     human_agent_until: string | null;
     status: ConversationStatus;
     assignee: { id: string; name: string | null } | null;
+    /** El equipo del chat (0.39.0): sin dueño, espera en la cola de ese equipo. */
+    team?: TeamRef | null;
     labels: string[];
     intent: Intent | null;
     ai_mode: AiMode;
@@ -119,6 +122,8 @@ export interface ConversationList {
     accounts?: InboxAccount[];
     /** Los agentes de IA (0.23.0), para el filtro «Agente»; vacío o sin llegar si solo está el principal. */
     ai_agents?: InboxAiAgent[];
+    /** Los equipos de la bandeja (0.39.0), para el filtro «Equipo» y la cola. */
+    teams?: TeamRef[];
 }
 
 export interface ChatMessage {
@@ -361,7 +366,9 @@ export interface ChatEvent {
         | 'optin_answered'
         // Llamadas de WhatsApp (0.35.0): cómo terminó (`call_status`), cuánto duró (`seconds`) y quién contestó o rechazó (`user`).
         | 'call'
-        | 'call_permission';
+        | 'call_permission'
+        // Equipos (0.39.0): el chat pasó a un equipo (`team` = su nombre) o salió de él; `assigned` trae `team` y `via`.
+        | 'team';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -371,6 +378,8 @@ export interface ChatEvent {
      */
     data: {
         reason?: string;
+        /** 0.39.0: el equipo (`team`, y en `assigned` si le llegó por un equipo). */
+        team?: string;
         mode?: string;
         to?: string;
         user?: string;
@@ -657,7 +666,12 @@ export interface InboxAgent {
 
 export interface InboxSettings {
     auto_assign: boolean;
-    rules: { intent?: Intent; label?: string; user: string }[];
+    /** Reglas del reparto (0.39.0, `routing.ts`): gana la primera que cumple todas sus condiciones. */
+    rules: RoutingRule[];
+    routing: RoutingOptions;
+    routing_limits: RoutingLimits;
+    /** Los números y las páginas para la condición «Llega a». */
+    accounts: RoutingAccount[];
     push_public_key: string | null;
     auto_reply: AutoReplySettings;
 }

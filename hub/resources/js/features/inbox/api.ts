@@ -61,6 +61,8 @@ export interface ListFilters {
     ai_agent?: string;
     /** El orden (C8, 0.27.0): sin él, lo más reciente primero; `waiting`, quién lleva más esperando. */
     sort?: 'waiting';
+    /** Solo los chats de un equipo (0.39.0, `itm_…`). */
+    team?: string;
 }
 
 export const inboxKeys = {
@@ -132,6 +134,7 @@ export function listQuery(f: ListFilters, before?: string | null): string {
     if (f.topic) p.set('topic', f.topic);
     if (f.ai_review) p.set('ai_review', '1');
     if (f.ai_agent) p.set('ai_agent', f.ai_agent);
+    if (f.team) p.set('team', f.team);
     if (f.sort === 'waiting') p.set('sort', 'waiting');
     if (before) p.set('before', before);
     return `?${p.toString()}`;
@@ -520,7 +523,7 @@ export function useInboxSettings(ws: string) {
 export function useSaveInboxSettings(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (s: Pick<InboxSettings, 'auto_assign' | 'rules'>) => api.put<InboxSettings>(`${wsPath(ws)}/inbox/settings`, s),
+        mutationFn: (s: Pick<InboxSettings, 'auto_assign' | 'rules' | 'routing'>) => api.put<InboxSettings>(`${wsPath(ws)}/inbox/settings`, s),
         onSuccess: (data) => qc.setQueryData(inboxKeys.settings(ws), data),
     });
 }

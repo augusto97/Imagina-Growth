@@ -66,7 +66,7 @@ final class RecordPaymentReceipt
         if ($contact !== null && ! ContactRelationship::alerts($contact->relationship)) {
             return true;
         }
-        $targets = InboxAlerts::targets($workspace, $conversation->assignee_id);
+        $targets = InboxAlerts::targets($workspace, $conversation->assignee_id, $conversation->team_id);
         if ($targets !== []) {
             DeliverTeamNotice::for($workspace, new TeamNotice(
                 kind: 'inbox.payment_receipt', group: 'conversations', title: __('Llegó un comprobante de pago'),

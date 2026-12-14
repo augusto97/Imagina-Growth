@@ -15,6 +15,7 @@ use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ChatInstructions;
@@ -50,6 +51,7 @@ use App\Support\Ids\PrefixedId;
 use App\Support\Phone\Phone;
 use App\Support\Pii\BlindIndex;
 use App\Support\Pii\Pii;
+use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -78,9 +80,12 @@ final class InboxQuery
     /** Chats que se miran para armar la lista de etiquetas del filtro (los más recientes). */
     private const LABEL_SAMPLE = 1000;
 
+    /** @var array<string, list<InboxTeam>> los equipos por espacio de trabajo, una consulta por petición (0.39.0) */
+    private array $teamCache = [];
+
     /**
-     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null, sort?: string|null}  $f
-     * @return array{data: list<array<string, mixed>>, next_before: string|null, counts: array<string, int>, next_waiting: string|null, accounts: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents: list<array{key: string, name: string, avatar: string|null}>}
+     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null}  $f
+     * @return array{data: list<array<string, mixed>>, next_before: string|null, counts: array<string, int>, next_waiting: string|null, accounts: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents: list<array{key: string, name: string, avatar: string|null}>, teams: list<array{id: string, name: string, mine: bool}>}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
     {
@@ -130,6 +135,11 @@ final class InboxQuery
             $query->whereNull('ai_agent_id');
         } elseif ($agent !== '') {
             $query->where('ai_agent_id', AgentProfile::query()->where('key', $agent)->value('id') ?? '-');
+        }
+        // El equipo del chat (0.39.0).
+        $team = PrefixedId::decode(InboxTeam::ID_PREFIX, isset($f['team']) ? (string) $f['team'] : null);
+        if ($team !== null) {
+            $query->where('team_id', $team);
         }
         $q = trim((string) ($f['q'] ?? ''));
         if ($q !== '') {
@@ -189,7 +199,7 @@ final class InboxQuery
         /** @var list<array<string, mixed>> $data */
         return ['data' => $data, 'next_before' => $next, 'counts' => $counts,
             'next_waiting' => $counts['needs_person'] > 0 ? $this->nextWaiting($base()) : null,
-            'accounts' => $this->accounts(), 'ai_agents' => $this->agentMap($workspace->id)['list'] ?? []];
+            'accounts' => $this->accounts(), 'ai_agents' => $this->agentMap($workspace->id)['list'] ?? [], 'teams' => $this->teams($userId)];
     }
 
     /**
@@ -635,7 +645,7 @@ final class InboxQuery
         // Llamadas de WhatsApp (0.35.0): `call {status, seconds, user, reason}`, «Llamada de 4 min · la atendió Ana»; desde
         // la 0.36.0 también las que hace el negocio (`direction = out`) y el permiso para llamar (`call_permission`).
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -683,6 +693,8 @@ final class InboxQuery
                     // 0.32.0 (K12): «Sí, quiero» o «No, gracias» al pedir permiso de promociones.
                     'answer' => $e->kind === TeamOptIn::ANSWERED && in_array($data['answer'] ?? null, ['yes', 'no'], true) ? (string) $data['answer'] : null,
                     'user' => $user !== null ? ($names[$user] ?? null) : null,
+                    // Equipos (0.39.0): `team {team}` y `assigned {user, team?, via?}` con el nombre del equipo.
+                    'team' => isset($data['team']) ? ($this->teamOf(PrefixedId::decode(InboxTeam::ID_PREFIX, (string) $data['team']))['name'] ?? null) : null,
                     // 0.24.0: `label {added}` y `contact_field {labels}` de la IA, en una línea cada uno.
                     'labels' => $e->kind === 'label' && ($data['added'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['added'])) : null,
                     'fields' => $e->kind === 'contact_field' && ($data['labels'] ?? []) !== [] ? implode(', ', array_map('strval', (array) $data['labels'])) : null,
@@ -699,7 +711,12 @@ final class InboxQuery
                     // 0.36.0: `call_permission {state, kind?, via?, expires_at?}` (pedido, dado, negado o quitado).
                     'state' => $e->kind === 'call_permission' && is_string($data['state'] ?? null) ? $data['state'] : null,
                     'permission' => $e->kind === 'call_permission' && is_string($data['kind'] ?? null) ? $data['kind'] : null,
-                    'via' => $e->kind === 'call_permission' && is_string($data['via'] ?? null) ? $data['via'] : null,
+                    // El permiso de llamar (cómo llegó) o, en `assigned` (0.39.0), por qué le llegó: rule | team | sticky | turns | least_busy.
+                    'via' => match (true) {
+                        $e->kind === 'call_permission' && is_string($data['via'] ?? null) => $data['via'],
+                        $e->kind === 'assigned' && in_array($data['via'] ?? null, ['rule', 'team', 'sticky', 'turns', 'least_busy'], true) => (string) $data['via'],
+                        default => null,
+                    },
                     'until' => $e->kind === 'call_permission' && is_string($data['expires_at'] ?? null) ? $data['expires_at'] : null,
                 ], fn ($v) => $v !== null),
             ];
@@ -865,6 +882,7 @@ final class InboxQuery
             'human_agent_until' => $state === ConversationWindow::HUMAN_AGENT ? $c->last_inbound_at?->copy()->addDays(ConversationWindow::HUMAN_AGENT_DAYS)->toIso8601String() : null,
             'status' => $c->status,
             'assignee' => $c->assignee_id !== null ? ['id' => PrefixedId::encode(User::ID_PREFIX, $c->assignee_id), 'name' => $users[$c->assignee_id] ?? null] : null,
+            'team' => $this->teamOf($c->team_id),
             'labels' => array_values((array) $c->labels),
             'intent' => $c->intent,
             'ai_mode' => $c->ai_mode,
@@ -936,7 +954,48 @@ final class InboxQuery
      */
     public function visible(Builder $q, string $userId, bool $seesAll): Builder
     {
-        return $seesAll ? $q : $q->where('assignee_id', $userId);
+        if ($seesAll) {
+            return $q;
+        }
+        // Equipos (0.39.0): además de los suyos, los chats sin dueño en la cola de sus equipos, para tomarlos.
+        $teams = InboxTeam::idsOf($userId);
+
+        return $q->where(fn (Builder $w) => $w->where('assignee_id', $userId)
+            ->when($teams !== [], fn (Builder $x) => $x->orWhere(fn (Builder $y) => $y->whereNull('assignee_id')->whereIn('team_id', $teams))));
+    }
+
+    /**
+     * Los equipos de la bandeja para la lista y el chat (0.39.0): `{id, name, mine}`, por nombre.
+     *
+     * @return list<array{id: string, name: string, mine: bool}>
+     */
+    public function teams(string $userId): array
+    {
+        return array_values(array_map(fn (InboxTeam $t): array => ['id' => $t->publicId(), 'name' => $t->name, 'mine' => in_array($userId, $t->members(), true)],
+            $this->teamModels()));
+    }
+
+    /** @return list<InboxTeam> */
+    private function teamModels(): array
+    {
+        $ws = app(CurrentWorkspace::class)->id();
+
+        return $this->teamCache[$ws] ??= array_values(InboxTeam::query()->orderBy('name')->limit(InboxTeam::MAX_PER_WORKSPACE)->get()->all());
+    }
+
+    /** @return array{id: string, name: string}|null */
+    private function teamOf(?string $teamId): ?array
+    {
+        if ($teamId === null) {
+            return null;
+        }
+        foreach ($this->teamModels() as $t) {
+            if ($t->id === $teamId) {
+                return ['id' => $t->publicId(), 'name' => $t->name];
+            }
+        }
+
+        return null;
     }
 
     /** @return list<string> */

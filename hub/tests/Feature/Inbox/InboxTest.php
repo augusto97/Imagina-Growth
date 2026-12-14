@@ -291,7 +291,7 @@ it('métricas: primera respuesta, resolución, mensajes por agente y ventas atri
 it('ajustes: reglas de asignación por intención y suscripción push del navegador', function () {
     $this->actingAs($this->agent)->putJson("{$this->api}/settings", ['auto_assign' => true, 'rules' => []])->assertForbidden();
     $this->actingAs($this->owner)->putJson("{$this->api}/settings", ['auto_assign' => true, 'rules' => [['intent' => 'complaint', 'user' => $this->agent->publicId()]]])->assertOk()
-        ->assertJsonPath('rules.0.intent', 'complaint');
+        ->assertJsonPath('rules.0.when.intent', 'complaint')->assertJsonPath('rules.0.to.user', $this->agent->publicId());
     $this->actingAs($this->owner)->putJson("{$this->api}/settings", ['auto_assign' => true, 'rules' => [['intent' => 'complaint', 'user' => 'usr_01JD3QG7Y2V8K6N4M5P9R0S1T2']]])->assertUnprocessable();
 
     inboxInbound($this, 'Pésimo servicio, mi pedido nunca llegó')->assertOk();

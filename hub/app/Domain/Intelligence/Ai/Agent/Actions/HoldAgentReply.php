@@ -56,7 +56,7 @@ final class HoldAgentReply
             $this->messages->send($conversation, ReviewTopics::holdText($run->settings), 'agent:'.$turn->id.':hold');
         }
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'review', $conversation->assignee_id));
-        $targets = InboxAlerts::targets($run->workspace, $conversation->assignee_id);
+        $targets = InboxAlerts::targets($run->workspace, $conversation->assignee_id, $conversation->team_id);
         if ($targets !== []) {
             DeliverTeamNotice::for($run->workspace, new TeamNotice(
                 kind: 'agent.review', group: 'conversations',

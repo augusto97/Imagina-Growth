@@ -3,6 +3,7 @@
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\Http\InboxMediaController;
 use App\Domain\Inbox\Http\InboxSettingsController;
+use App\Domain\Inbox\Http\InboxTeamController;
 use App\Domain\Inbox\Http\QuickReplyController;
 use Illuminate\Support\Facades\Route;
 
@@ -24,6 +25,8 @@ Route::get('inbox/badge', [InboxController::class, 'badge']);
 Route::get('inbox/labels', [InboxController::class, 'labels']);
 Route::post('inbox/conversations/{conversation}/messages', [InboxController::class, 'send'])->where('conversation', $cnv)->middleware('throttle:120,1');
 Route::post('inbox/conversations/{conversation}/assign', [InboxController::class, 'assign'])->where('conversation', $cnv);
+// Equipos (0.39.0): pasar el chat a un equipo o sacarlo del suyo.
+Route::post('inbox/conversations/{conversation}/team', [InboxTeamController::class, 'assignTeam'])->where('conversation', $cnv);
 Route::patch('inbox/conversations/{conversation}', [InboxController::class, 'update'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/handoff', [InboxController::class, 'handoff'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/take', [InboxController::class, 'take'])->where('conversation', $cnv);
@@ -44,6 +47,12 @@ Route::get('inbox/agents', [InboxController::class, 'agents']);
 Route::post('inbox/presence', [InboxController::class, 'presence']);
 Route::get('inbox/metrics', [InboxController::class, 'metrics']);
 Route::get('inbox/settings', [InboxSettingsController::class, 'show']);
+// Equipos de la bandeja (0.39.0): Ventas, Soporte… con sus miembros y cómo reparten.
+$itm = 'itm_[0-9A-Z]{26}';
+Route::get('inbox/teams', [InboxTeamController::class, 'index']);
+Route::post('inbox/teams', [InboxTeamController::class, 'store'])->middleware('throttle:30,1');
+Route::put('inbox/teams/{team}', [InboxTeamController::class, 'update'])->where('team', $itm);
+Route::delete('inbox/teams/{team}', [InboxTeamController::class, 'destroy'])->where('team', $itm);
 Route::put('inbox/settings', [InboxSettingsController::class, 'update']);
 Route::put('inbox/auto-reply', [InboxSettingsController::class, 'autoReply']);
 Route::post('inbox/push/subscriptions', [InboxSettingsController::class, 'subscribe']);

@@ -11,6 +11,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { runningInstalled } from '@/lib/systemBars';
 import { useEffectiveTheme, useUi, type ThemePreference } from '@/stores/ui';
 import { useIntentPrefetch } from '@/app/prefetch';
 import { preloadAssistant } from '@/features/assistant/AssistantHost';
@@ -286,6 +287,8 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
                         {theme === value ? <Check /> : null}
                     </DropdownMenuItem>
                 ))}
+                {/* En la app instalada la barra de gestos de Android sigue el modo del celular, no este (0.39.0, systemBars.ts). */}
+                {theme !== 'system' && runningInstalled() ? <p className="igr:px-2 igr:pb-1.5 igr:text-[11px] igr:leading-snug igr:text-muted-foreground">{t('theme.installedBar')}</p> : null}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => void logout()}>
                     <LogOut />

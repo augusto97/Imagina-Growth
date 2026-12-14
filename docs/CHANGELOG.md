@@ -1,5 +1,40 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.39.0: equipos, reglas de reparto y la barra de abajo de la app
+
+Se instala con el botón de actualizar. Trae una migración (`inbox_teams` y `conversations.team_id`), no cambia el
+contrato de eventos ni el plugin (sigue en la **0.1.13**) y no pide ajustes nuevos en la plataforma.
+
+- **Equipos en la bandeja** (modulos.md M11). En Ajustes de la bandeja, «Equipos»: Ventas, Soporte o los que necesites,
+  con sus personas y cómo se reparten entre ellas (por turnos o al que tenga menos chats abiertos). Cada equipo dice
+  cuántas personas están disponibles y cuántos chats esperan en su cola.
+- **Reglas de a quién le llega cada chat, en orden.** Gana la primera que cumple todas sus condiciones:
+  - por dónde llega (WhatsApp, Messenger, Instagram o el chat de la web) y a qué número o cuenta;
+  - qué quiere el cliente (comprar, soporte, queja…) o una etiqueta;
+  - si viene de un anuncio;
+  - si llega en horario o fuera de horario.
+  Cada regla va a una persona o a un equipo. Lo que no cae en ninguna se reparte entre todas las personas disponibles.
+- **Más control del reparto:**
+  - tope de chats abiertos por persona: quien llega al tope no recibe nuevos hasta cerrar alguno;
+  - «Al mismo asesor de antes»: si el cliente habló con alguien en los últimos 90 días y esa persona está disponible,
+    el chat vuelve a ella;
+  - «Repartir otra vez si su asesor no está»: un cliente que vuelve a escribir pasa a alguien disponible.
+- **La cola del equipo.** Si nadie del equipo está disponible, el chat espera sin dueño: todos los del equipo lo ven,
+  reciben el aviso y el primero que lo toma lo atiende. En el chat, «Pasar a un equipo» y «Sacar del equipo»; en la
+  lista, «Cola de Ventas» y el filtro «Equipo». La historia del chat dice por qué le llegó a cada quien.
+- **Arreglos:** un chat de alguien que ya no atiende la bandeja se vuelve a repartir; prender o apagar la estrategia
+  de reparto ya no borra la bienvenida y la ausencia automáticas; las reglas se guardan en el orden en que las pusiste.
+  Las reglas de antes (intención o etiqueta a una persona) siguen funcionando.
+- **La barra de abajo de la app instalada en Android.** Chrome la pinta con el color que guardó al instalar la app y no
+  lo cambia cuando eliges claro u oscuro dentro de ella, por eso se quedaba del color que tenía al instalarla. Ahora la
+  app no le fija color y la barra sigue el modo claro u oscuro **del celular**; la barra de arriba sigue cambiando con el
+  tema de la app. Para que todo combine, elige «Igual que el sistema» (el menú de tema lo explica en la app instalada).
+  Quien ya la tiene instalada ve el cambio cuando Chrome actualiza la app (al abrirla, puede tardar hasta un día) o al
+  quitarla e instalarla otra vez. Las direcciones de antes del manifiesto siguen respondiendo, con el mismo contenido.
+- Por dentro: `InboxRouting` (la regla), `AssignConversation` (el reparto), `InboxTeam` e `InboxTeamController`; en la
+  SPA, `routing.ts` y `Routing.tsx`. Pruebas: `InboxTeamsTest`, `InboxTeamsTenancyTest`, `features/inbox/routing.test.tsx`,
+  `systemBars.test.ts`, `pwa.test.ts` y `PlatformBrandingTest`.
+
 ## 2026-12-13 — Versión 0.38.0: «Entrenar», un chat para enseñarle y corregir al agente
 
 Se instala con el botón de actualizar. Trae una migración (`ai_agent_trainings` y `ai_agent_training_messages`), no

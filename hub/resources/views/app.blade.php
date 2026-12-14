@@ -18,10 +18,11 @@
     @endif
     {{-- Configuración del servidor (Reverb, versión y marca): el build de la SPA es el mismo para todas las instalaciones. --}}
     <script>window.igrRuntime = @json(\App\Support\SpaRuntime::config($brand));</script>
-    {{-- El tema antes del primer pintado: el que eligió la persona (stores/ui.ts) o, si nunca eligió, el de la plataforma.
-         Y el manifiesto del modo que se ve, en todas las páginas: Chrome pinta la barra de gestos de la app instalada con su
-         color y lo revisa al abrirla, que es en Inicio (lib/systemBars.ts, 0.36.2). --}}
-    <script>(function(){var k=false;try{var d=(window.igrRuntime.brand||{}).default_theme||'system',s=(JSON.parse(localStorage.getItem('igr-ui')||'{}')||{}).state||{},t=(s.themeChosen||(s.theme&&s.theme!=='system'))?s.theme:d;k=t==='dark'||(t!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);}catch(e){}if(k){document.documentElement.classList.add('dark');}var m=document.createElement('link');m.rel='manifest';m.href=k?'/inbox-dark.webmanifest':'/inbox-light.webmanifest';document.head.appendChild(m);})();</script>
+    {{-- El manifiesto de la app instalada: uno solo y sin color (0.39.0), así la barra de gestos de Android sigue el modo
+         del celular. Chrome guarda el color del manifiesto al instalar y no lo cambia con el tema (lib/systemBars.ts). --}}
+    <link rel="manifest" href="/inbox.webmanifest">
+    {{-- El tema antes del primer pintado: el que eligió la persona (stores/ui.ts) o, si nunca eligió, el de la plataforma. --}}
+    <script>(function(){try{var d=(window.igrRuntime.brand||{}).default_theme||'system',s=(JSON.parse(localStorage.getItem('igr-ui')||'{}')||{}).state||{},t=(s.themeChosen||(s.theme&&s.theme!=='system'))?s.theme:d;if(t==='dark'||(t!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();</script>
     {{-- Rendimiento (docs/rendimiento.md §4): la fuente y /api/me se piden en paralelo con el código, no después de que corra. --}}
     @foreach (\App\Support\SpaRuntime::fontPreloads() as $font)
     <link rel="preload" as="font" type="font/woff2" href="{{ $font }}" crossorigin>
