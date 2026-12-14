@@ -307,3 +307,85 @@ Tamaños gzip del build final:
 
 Pruebas: `features/inbox/performance.test.tsx`, `lib/intlCache.test.ts` y `features/flows/noReactFlow.test.ts`.
 
+
+### 8.2 API
+
+Medido con 3.000 chats, 60.000 eventos de chat, 20.000 pedidos, 20.000 carritos, 60.000 turnos de la IA y 2.000 leads,
+con la caché vacía:
+
+| Petición | Consultas | ms de SQL | ms en total |
+|---|---|---|---|
+| `GET home` (Inicio) | 268 → 223 | 2.629 → 1.052 | 3.176 → 1.423 |
+| Bandeja, página siguiente (`before=`) | 17 → 10 | 19 → 13 | 33 → 26 |
+| `inbox/metrics?days=30` | 15 → 27 | 312 → 287 | 948 → 385 |
+| `leads/board` | 58 → 32 | 79 → 56 | 152 → 114 |
+
+La memoria pico bajó de 580 a 524 MB. Las métricas de la bandeja hacen más consultas porque los carritos se buscan por
+lotes, pero tardan menos de la mitad.
+
+1. **Memo por petición** (`App\Support\Cache\RequestMemo`, `scoped`): solo lo enciende `MemoizeSafeRequests` en los
+   GET y HEAD de la API, y lo apaga y vacía al terminar, aunque haya una excepción. En los jobs, la consola y las
+   escrituras siempre calcula. Guarda las ventas del periodo de `MoneyGenerated` (hasta 6 periodos y listas de hasta
+   20.000 filas), `AgentSettings::current`, `AiAvailability::reason`, `InboxTeam::idsOf`, `InboxQuery::workspaceOf` y
+   el `MAX(sites.last_event_at)` de `MetricQueryRunner`.
+2. **«Dinero generado»** busca los carritos y el último turno de la IA solo de los pedidos del periodo, por lotes de
+   1.000, con las mismas cifras.
+3. **Quién escribió cada mensaje:** la columna virtual `conversation_events.message_id` con índice reemplaza
+   `JSON_VALUE(data, '$.message') IN (…)` en la bandeja, sus métricas, «Dinero generado» y el seguimiento del agente.
+4. **Métricas de la bandeja** agrupadas en SQL por tipo y autor, sin cargar modelos.
+5. **Cifras de la IA** (Inicio, resumen del día, informes, «Hoy»): `AgentPerformance::counts` cuenta en SQL, sin traer
+   IDs a PHP.
+6. **Bandeja, páginas siguientes:** solo `data` y `next_before`; la SPA ya toma los conteos, los números y los equipos
+   de la primera página. La última vista en ClickHouse se busca en 90 días.
+7. **Tablero de Leads:** las filas de todas las columnas en una pasada. **`/api/me`:** las llamadas de WhatsApp de
+   todos los espacios de trabajo en una consulta.
+8. **Audios y videos de la bandeja** con `Range` (206) desde el disco local, sin cambiar los permisos.
+9. **Índices nuevos** (migración `2027_02_23_420100`): `contacts (workspace_id, merged_into_id)`, cuatro en
+   `conversations`, dos en `carts`, `ai_agent_turns (workspace_id, cart_id)` y `conversation_events (workspace_id,
+   message_id)`.
+
+Queda propuesto, sin hacer: buscar por nombre con una tabla de prefijos (`contact_name_prefixes`) en lugar de
+`JSON_CONTAINS` sobre `name_prefix_bidx`, que hoy recorre todos los contactos del espacio de trabajo.
+
+Pruebas: `tests/Feature/Performance/RequestMemoTest.php` y las nuevas de `MoneyGeneratedTest`, `AgentTodayTest`,
+`InboxPagingTest` e `InboxMediaTest`.
+
+### 8.3 Trabajos en segundo plano y memoria
+
+Los trabajos de fondo y los listeners salen temprano y barato:
+
+| Caso | Antes → después |
+|---|---|
+| Un evento que ningún destino de anuncios envía | Carga el espacio de trabajo y los destinos → 0 consultas |
+| Un mensaje entrante de solo texto | 5 jobs y 13 consultas → ninguno |
+| 20 vistas de producto con un run vivo en el flujo | 60 consultas → 0 |
+| 10 eventos de un contacto viejo (webhooks) | 10 lecturas del contacto → 1 |
+| Niveles VIP de 25 contactos | 158 consultas → 60 (sin cambios: 103 → 5) |
+| N.º de compra de los pedidos de un contacto | Una actualización por pedido → 2 consultas, y ninguna escritura si nada cambió |
+
+1. **Conversiones:** `ConversionRouter` pregunta primero a `Measurement\Support\DestinationEvents` (los eventos de los
+   destinos activos en la caché `ws:{id}:conv:events`, que se borra al guardar o borrar un destino).
+2. **Entrantes:** `InboundMessageReceived` lleva `InboundHints` (sin datos personales: si es WhatsApp, si trae botón,
+   `ref:` o si es corto) y sus listeners deciden con `shouldQueue()` antes de encolar.
+3. **Leads y webhooks:** `LeadSignalsListener` mira la bandera `ws:{id}:leads:any` antes de `Workspace::find`;
+   `FanOutWebhooks` lee solo cuatro columnas del contacto y recuerda los ya vistos.
+4. **Ráfagas:** `EnterFlowJob` es único por flujo y contacto y `Flows\Support\LiveRunHint`
+   (`ws:{id}:flowlive:{flujo}:{contacto}`, 10 min) evita encolar entradas mientras hay un run vivo.
+   `SyncImaginaWhatsReplies` es único por conversación. `DailySummary` revisa si ya se envió antes de calcular.
+5. **Vueltas programadas:** `igr:sessions` salta los espacios de trabajo sin eventos en la ventana y `SessionsBuilder`
+   limita `identity_map` a los `anonymous_id` de la ventana. `igr:billing:usage --changed` reutiliza el conteo de
+   contactos guardado. `igr:attribution:backfill` usa `orders.attribution_attempted_at` y ya no repite cada noche los
+   pedidos viejos sin canal. `igr:flows:date-triggers` usa rangos de fecha que aprovechan los índices y deja fuera a
+   quien ya entró con su clave (también destraba los umbrales con más de 5.000 personas). La calificación de las
+   conversaciones (`AgentScoreCommand`) correlaciona por `workspace_id` y usa su índice.
+6. **Por lotes:** los niveles VIP salen por lotes de 1.000 con dos consultas agrupadas (`EvaluateTier::metricsFor`) y
+   el n.º de compra se escribe con un solo `UPDATE … ROW_NUMBER()` por contacto. Con la misma fecha, ahora desempata el
+   ID del pedido.
+7. **Memoria:** `SyncAudience` compara lo ya enviado por páginas de 1.000 por clave y manda las altas y bajas por
+   lotes, sin tener la audiencia completa dos veces en memoria. Queda una idea: guardar en `audience_members` una huella
+   sin cifrar para no descifrar a quien no cambió.
+
+Pruebas: `tests/Feature/Messaging/InboundHintsTest.php`, `tests/Feature/Loyalty/TierBatchTest.php`,
+`tests/Feature/Contacts/RecalculateContactStatsTest.php` y las nuevas de `ConversionRouterTest`,
+`AnalyticsSessionsTest`, `AttributionTest`, `UsageIncrementalTest`, `AudienceSyncTest`, `ConversationQualityTest`,
+`FlowEngineTest`, `WebhooksTest` e `ImaginaWhatsTest`.

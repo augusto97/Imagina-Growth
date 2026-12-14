@@ -656,7 +656,7 @@ Sin tracker ni CORS: página Blade del hub para compartir el cotizador por enlac
 Sin tracker ni CORS: páginas Blade del hub, enlazadas desde el sitio con `[igr_booking service=""]` (bloque `imagina-growth/booking`, widget de Elementor «Botón de reservas»), que pinta `<a class="igr-booking igr-booking-button" data-igr-cta="booking" href="{hub}/p/{public_key}/reservar/{servicio}">`. La clave también puede ser el ID del espacio de trabajo (`ws_…`).
 - `GET /p/{key}/reservar` (servicios), `GET /p/{key}/reservar/{servicio}?desde=&dia=&persona=` (días y horarios), `POST /p/{key}/reservar/{servicio}` (formulario: `start` ISO UTC, `persona`, `name`, `phone`, `email`, `notes`, `consent[canal]`, UTM y `aid`): `303` a la gestión de la cita, `422` con errores, `409` si el horario se ocupó. 10 envíos por minuto por IP.
 - `GET /p/{key}/cita/{token}` (40 caracteres), `POST /p/{key}/cita/{token}/confirmar|reprogramar|cancelar` y `GET /p/{key}/cita/{token}/calendario.ics`.
-- `GET /p/_google/calendar/callback`: vuelta del consentimiento de Google Calendar de una persona (state cifrado, vence en 1 hora).
+- `GET /p/_google/calendar/callback`: vuelta del consentimiento de Google Calendar de una persona con el cliente propio de la agenda. Va con la sesión del panel (grupo `web`): el `state` es de un solo uso, vence en 10 minutos y solo lo acepta quien empezó la conexión, que debe seguir pudiendo manejar la agenda (0.42.0).
 
 #### Páginas que sirve el hub (no pasan por el tracker)
 - `/r/{token}`: formulario de reseña de 1 toque, con fotos y video y sin iniciar sesión. El token va firmado por pedido y contacto.

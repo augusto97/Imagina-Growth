@@ -13,6 +13,36 @@ desde la siguiente, el nuevo.
 - **La bandeja va más fluida con muchos chats:** los avisos en tiempo real se juntan en lotes, solo se vuelve a pedir
   el chat que cambió y cada mensaje se vuelve a dibujar solo si cambió. Los audios y videos del chat se bajan al
   reproducirlos.
+- **El Inicio con mucha historia carga en 1,4 s en lugar de 3,2 s** (3.000 chats y 20.000 pedidos): «Dinero generado»
+  busca solo los carritos de los pedidos del periodo y las cifras de la IA se cuentan en la base. Las métricas de la
+  bandeja (30 días) responden en 0,4 s en lugar de 0,9 s, cargar más chats ya no vuelve a pedir conteos, números y
+  equipos, y el tablero de Leads arma todas sus columnas de una vez (58 → 32 consultas).
+- **Los audios y videos de la bandeja se pueden adelantar** sin bajar el archivo entero.
+- **Lo que una pantalla pide varias veces se calcula una vez por petición;** los procesos en segundo plano siempre leen
+  lo último.
+- **Los trabajos de fondo gastan menos:** un mensaje entrante de solo texto ya no encola 5 trabajos ni hace 13
+  consultas; un evento que ningún destino de anuncios envía no consulta nada; una ráfaga de vistas de producto ya no
+  encola entradas repetidas a un flujo; los niveles VIP se calculan por lotes (de 158 a 60 consultas con 25 personas);
+  el backfill de atribución ya no repite cada noche los pedidos viejos; las sesiones se saltan los espacios de trabajo
+  sin eventos nuevos; las audiencias se comparan por páginas, con menos memoria. Los disparadores por fecha usan los
+  índices y los umbrales con más de 5.000 personas ya no se traban.
+- **Índices nuevos** y las columnas `conversation_events.message_id` (virtual) y `orders.attribution_attempted_at`
+  (migraciones `2027_02_23_420100` y `420200`).
+
+### Seguridad de la app
+
+- **Lo que ve un agente:** la revisión del agente con IA y la de leads de los chats solo muestran los chats que esa
+  persona ve en la bandeja (los suyos y la cola de sus equipos); «Agregar al embudo» solo con personas que puede ver,
+  sin tocar el lead abierto de otra persona del equipo; confirmar, cancelar o reprogramar una cita revisa que la
+  persona de la cita sea visible.
+- **Crear espacios de trabajo:** en la cuenta de una agencia solo los crea la agencia.
+- **Avisos de Meta:** un estado de un mensaje solo cambia los mensajes del número que avisa, y una plantilla sin el ID de
+  Meta solo se actualiza si el nombre y el idioma son de una sola.
+- **Inicio de sesión con tres topes:** 5 por minuto por correo e IP, 50 por minuto por IP y 20 cada 10 minutos por
+  correo desde cualquier IP. Los correos de las cuentas se guardan en minúsculas y sin espacios antes de validar.
+- **Un token de la API pública ya no entra a las rutas del panel.**
+- **Google Calendar con el cliente propio de la agenda:** el `state` es de un solo uso y solo lo acepta la sesión de
+  quien empezó; la vuelta pide poder manejar la agenda y queda en la auditoría.
 
 ### Seguridad del servidor
 
