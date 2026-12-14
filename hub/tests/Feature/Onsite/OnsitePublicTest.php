@@ -14,6 +14,7 @@ use App\Domain\Referrals\Contracts\ReferralRewards;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Surveys\Http\PublicWidgetsController;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -425,4 +426,39 @@ it('no abre CORS a otros dominios ni deja usar un widget con la clave de otro es
         json_encode(['anonymous_id' => 'x', 'fields' => ['phone' => '3001234567']]))->assertNotFound();
     expect($this->getJson("/p/{$otherSite->public_key}/widgets.json?page_type=home")->json('widgets'))->toBe([]);
     expect(DB::table('contacts')->count())->toBe(0);
+});
+
+it('widgets.json no se deja llenar la caché con rutas o tipos de página inventados y tiene tope por IP (0.42.0)', function () {
+    $popup = onsiteWidget($this, 'popup', ['targeting' => ['pages' => ['exclude' => ['/carrito*']]]]);
+    $bar = onsiteWidget($this, 'bar', ['targeting' => ['pages' => ['include' => ['/promo']]]]);
+    $ids = fn (string $q) => array_column($this->getJson("/p/{$this->key}/widgets.json?{$q}")->assertOk()->json('widgets'), 'id');
+
+    expect($ids('page_type=home&path=%2F'))->toBe([$popup])
+        ->and($ids('page_type=home&path=%2Fpromo'))->toEqualCanonicalizing([$popup, $bar])
+        ->and($ids('page_type=home&path=%2Fcarrito%2F'))->toBe([]);
+
+    // Una ruta que no toca ninguna regla comparte la entrada de «/»: no consulta los widgets otra vez.
+    DB::enableQueryLog();
+    foreach (['/'.Str::random(12), '/x/'.Str::random(20), '/producto/'.Str::random(8)] as $path) {
+        expect($ids('page_type=home&path='.urlencode($path)))->toBe([$popup]);
+    }
+    // Y una ruta del carrito comparte la entrada de «/carrito/».
+    expect($ids('page_type=home&path='.urlencode('/carrito/'.Str::random(6))))->toBe([]);
+    expect(collect(DB::getQueryLog())->pluck('query')->filter(fn (string $q) => str_contains($q, 'onsite_widgets'))->all())->toBe([]);
+    DB::disableQueryLog();
+
+    // Un tipo de página que el tracker no manda vale como «other».
+    expect(PublicWidgetsController::pageType('<script>'))->toBe('other')
+        ->and(PublicWidgetsController::pageType('checkout'))->toBe('checkout')
+        ->and(PublicWidgetsController::pageType('product'))->toBe('product')
+        ->and(PublicWidgetsController::pageType(null))->toBeNull();
+
+    // Tope por IP, sin guardar la IP en claro.
+    $key = 'igr-onsite:widgets:ip:'.hash_hmac('sha256', '127.0.0.1', (string) config('app.key'));
+    for ($i = 0; $i < 240; $i++) {
+        RateLimiter::hit($key, 60);
+    }
+    $res = $this->getJson("/p/{$this->key}/widgets.json?page_type=home&path=/")->assertStatus(429);
+    expect($res->json('widgets'))->toBe([])
+        ->and($res->headers->get('Cache-Control'))->toContain('no-store');
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Onsite\Support;
 
+use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Sites\Models\Site;
 use Closure;
 use Illuminate\Support\Facades\Cache;
@@ -41,8 +42,13 @@ final class WidgetsCache
     public static function remember(Site $site, ?string $pageType, ?string $path, Closure $build): array
     {
         // La versión del plugin del sitio va en la clave: al actualizarlo, el chat de la web (0.1.6) aparece en el momento.
+        try {
+            $pathKey = self::pathKey($site, $path);
+        } catch (Throwable) {
+            return $build();
+        }
         $key = fn (): string => 'ws:'.$site->workspace_id.':widgets:'.self::version($site->workspace_id).':'.$site->id.':'
-            .sha1(($pageType ?? '').'|'.($path ?? '').'|'.((string) $site->getAttribute('plugin_version')));
+            .sha1(($pageType ?? '').'|'.$pathKey.'|'.((string) $site->getAttribute('plugin_version')));
         try {
             $hit = Cache::get($key());
         } catch (Throwable) {
@@ -60,6 +66,62 @@ final class WidgetsCache
         }
 
         return $value;
+    }
+
+    /**
+     * La parte de la ruta en la clave (0.42.0, auditoría de seguridad): la respuesta solo cambia con la ruta a través de
+     * las reglas de página de los widgets del sitio (`targeting.pages.include|exclude`, PublicWidgetConfig::matchesPage).
+     * La clave es qué reglas cumple la ruta, no la ruta: mil rutas inventadas que no tocan ninguna regla comparten una
+     * sola entrada, en lugar de llenar la caché y consultar la base en cada una.
+     */
+    public static function pathKey(Site $site, ?string $path): string
+    {
+        if ($path === null || $path === '') {
+            return 'none';
+        }
+        $patterns = self::patterns($site);
+        if ($patterns === []) {
+            return 'any';
+        }
+
+        return 'm:'.implode('', array_map(fn (string $p): string => PublicWidgetConfig::pathMatches($p, $path) ? '1' : '0', $patterns));
+    }
+
+    /**
+     * Las reglas de página de los widgets activos del sitio (y de todos los sitios), ordenadas y sin repetir; en caché
+     * con la misma versión que la respuesta.
+     *
+     * @return list<string>
+     */
+    public static function patterns(Site $site): array
+    {
+        $key = 'ws:'.$site->workspace_id.':widgets:'.self::version($site->workspace_id).':'.$site->id.':patterns';
+        $hit = Cache::get($key);
+        if (is_array($hit)) {
+            return array_values(array_filter($hit, 'is_string'));
+        }
+        $patterns = [];
+        OnsiteWidget::query()->withoutGlobalScopes()
+            ->where('workspace_id', $site->workspace_id)
+            ->where('status', 'active')
+            ->where(fn ($q) => $q->whereNull('site_id')->orWhere('site_id', $site->id))
+            ->limit(200)->pluck('targeting')
+            ->each(function (mixed $targeting) use (&$patterns): void {
+                $targeting = is_string($targeting) ? json_decode($targeting, true) : $targeting;
+                $pages = is_array($targeting) && is_array($targeting['pages'] ?? null) ? $targeting['pages'] : [];
+                foreach (['include', 'exclude'] as $side) {
+                    foreach ((array) ($pages[$side] ?? []) as $pattern) {
+                        if (is_string($pattern) && $pattern !== '') {
+                            $patterns[$pattern] = true;
+                        }
+                    }
+                }
+            });
+        $patterns = array_keys($patterns);
+        sort($patterns);
+        Cache::put($key, $patterns, self::TTL);
+
+        return $patterns;
     }
 
     private static function version(string $workspaceId): string
