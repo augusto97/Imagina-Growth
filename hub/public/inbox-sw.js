@@ -9,8 +9,9 @@
 const ACTIONS = { take: 'tomar', reply: 'responder', review: 'revisar' };
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
-// Necesario para que el navegador ofrezca instalar la app; responde siempre desde la red.
-self.addEventListener('fetch', () => undefined);
+// Sin manejador de `fetch` (0.42.0, docs/rendimiento.md): uno vacío hacía pasar cada petición por el service worker
+// (Chrome lo salta con un aviso en la consola; Safari y Firefox no). Chrome ofrece instalar la app sin él desde la 108
+// en Android y la 112 en escritorio; todo responde desde la red, como antes.
 
 self.addEventListener('push', (event) => {
     let data = {};

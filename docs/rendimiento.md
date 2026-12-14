@@ -262,3 +262,48 @@ importa Recharts directo salvo la gráfica mensual del perfil, que ya se carga a
    por contacto (vista materializada por `contact_id` y `anonymous_id`) la llevaría a pocos ms.
 6. **Primeros pasos** (~60 ms de SQL): la venta recuperada con `OR id IN (subconsulta)` no usa índices; partirla en dos
    consultas.
+
+## 8. Auditoría de diciembre de 2026 (0.42.0)
+
+Revisión de velocidad y memoria de toda la app sobre la 0.41.0, en tres frentes: la SPA, las peticiones a la API y los
+trabajos en segundo plano.
+
+### 8.1 SPA
+
+Tamaños gzip del build final:
+
+| | Antes | Después | Cambio |
+|---|---|---|---|
+| Arranque | 297.182 B (31 archivos) | 272.914 B (32) | −8,2 % |
+| Bandeja (lo que suma la ruta) | 104.327 B | 90.946 B | −12,8 % |
+| Automatizaciones (lo que suma la ruta) | 132.118 B | 47.298 B | −64 % |
+| Estudio del agente (lo que suma la ruta) | 133.436 B | 117.278 B | −12 % |
+
+1. **Bandeja en tiempo real.** Los avisos se juntan cada 750 ms (`createEventBatcher` y `applyInboxBatch` en
+   `features/inbox/api.ts`): el primero se aplica enseguida y los demás van en un solo lote. Solo se vuelve a pedir el
+   chat que cambió, no todos. El contador del menú usa el mismo lote y una confirmación de entrega ya no lo recarga. La
+   lista conserva todas sus páginas (sin `maxPages`), para que subir en ella no se rompa.
+2. **Chat.** Lo que se calcula a partir de los mensajes se guarda mientras no cambian, los formateadores de hora y de
+   día se crean una sola vez (`chatTime`, `dayKey` en `features/inbox/lib.ts`) y cada mensaje se vuelve a dibujar solo
+   si cambió (`MessageRow` y `ChatPane` con `memo`).
+3. **Formatos.** `lib/format.ts` reutiliza los objetos `Intl` desde una caché con tope (`lib/intlCache.ts`); el
+   resultado es el mismo.
+4. **Automatizaciones.** Los colores de las categorías viven en `flows/builder/categoryTone.ts`: la lista ya no descarga
+   el editor de flujos (React Flow). `features/flows/noReactFlow.test.ts` lo vigila.
+5. **Tiempo real bajo demanda.** `laravel-echo` y `pusher-js` (unos 26 kB) se cargan con `import()` en
+   `lib/realtime.ts` solo cuando una pantalla los necesita; si la carga falla, se reintenta.
+6. **Lista de chats.** Filas con `memo`, `useRowViewers` con `useShallow` y `content-visibility: auto` en las filas
+   (no en el chat, porque movería el desplazamiento).
+7. **Audios y videos del chat** con `preload="none"`: no se bajan hasta reproducirlos; la duración aparece al tocarlos.
+8. **Llamadas.** La frecuencia de consulta se recalcula en cada vuelta (`refetchInterval` como función).
+9. **Asignar un chat.** `useInboxAgents(ws, poll)` consulta la lista de personas solo con el menú abierto.
+10. **Diálogos y pestañas de la bandeja perezosos** (`lazyDialog`): Preferencias, Plantilla, Producto, Cupón y las
+    pestañas Métricas y Ajustes se bajan la primera vez que se abren.
+11. **Estudio del agente.** Revisar, Conocimiento, Entrenar, Agentes y Versiones se bajan solo al abrir su
+    `?seccion=` (con `Suspense`); `useReviewCounts` vive en `reviewCounts.ts`.
+12. **Service worker.** `inbox-sw.js` ya no tiene un manejador de `fetch` vacío: el navegador no pasa cada petición
+    por él.
+13. **Reseñas.** Las fotos llevan `loading="lazy"` y `decoding="async"`.
+
+Pruebas: `features/inbox/performance.test.tsx`, `lib/intlCache.test.ts` y `features/flows/noReactFlow.test.ts`.
+

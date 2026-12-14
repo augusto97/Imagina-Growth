@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import { joinPresence, type PresenceHandle } from '@/lib/realtime';
 import {
     EMPTY_PRESENCE,
@@ -109,8 +110,11 @@ export function useChatTypers(conversation: string, me: string | null | undefine
     return typingIn(state, conversation, me);
 }
 
-/** Quién ve cada chat de la lista (sin uno mismo), en una sola lectura. */
-export function useListViewers(me: string | null | undefined): (conversation: string) => PresenceMember[] {
-    const state = useChatPresenceStore((s) => s.state);
-    return (conversation) => viewersOf(state, conversation, me);
+/**
+ * Quién más ve un chat de la lista (sin uno mismo). Cada fila lee solo su chat y compara la lista por sus miembros
+ * (`useShallow`; los miembros son los mismos objetos del estado), así un aviso de otro chat o la poda de cada segundo no
+ * vuelve a pintar todas las filas (0.42.0; antes, cada fila leía el estado entero).
+ */
+export function useRowViewers(conversation: string, me: string | null | undefined): PresenceMember[] {
+    return useChatPresenceStore(useShallow((s) => viewersOf(s.state, conversation, me)));
 }

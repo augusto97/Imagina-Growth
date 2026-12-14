@@ -5,6 +5,15 @@
 Se instala con el botón de actualizar. La primera actualización a esta versión la hace el actualizador que ya tienes;
 desde la siguiente, el nuevo.
 
+### Rendimiento (docs/rendimiento.md §8)
+
+- **La app en el navegador pesa menos:** el arranque baja 8 %, la bandeja 13 %, el estudio del agente 12 % y la lista
+  de automatizaciones 64 % (ya no descarga el editor de flujos). El tiempo real, los diálogos y las secciones menos
+  usadas se descargan la primera vez que se abren.
+- **La bandeja va más fluida con muchos chats:** los avisos en tiempo real se juntan en lotes, solo se vuelve a pedir
+  el chat que cambió y cada mensaje se vuelve a dibujar solo si cambió. Los audios y videos del chat se bajan al
+  reproducirlos.
+
 ### Seguridad del servidor
 
 - **La carpeta compartida es de root** (docs/despliegue.md §2). `/opt/growth/shared` pasa a `root:growth 0755`: la app

@@ -1,5 +1,5 @@
 import { AlertCircle, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, PhoneIncoming, PhoneMissed, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
@@ -15,9 +15,24 @@ import { toast } from '@/stores/toast';
 import { agentNames, inboxAgentOptions } from './aiAgents';
 import { attachmentUrl, useChatHistory, useConversationActions } from './api';
 import { LONG_PRESS_ATTR, useLongPress } from './gestures';
-import { attachmentView, dayKey, emptyBubbleLabel, eventLine, formatBytes, mapsUrl, messageTextStyle, SPACING_CLASS, timeline, type TimelineItem, waMeUrl, withHistory } from './lib';
+import {
+    attachmentView,
+    BUBBLE_CLASS,
+    chatTime,
+    dayKey,
+    emptyBubbleLabel,
+    eventLine,
+    formatBytes,
+    mapsUrl,
+    messageTextStyle,
+    SPACING_CLASS,
+    timeline,
+    type TimelineItem,
+    WALLPAPER_CLASS,
+    waMeUrl,
+    withHistory,
+} from './lib';
 import { BubbleCards, BubbleText, QuotedBlock, ReplyButton } from './Bubble';
-import { BUBBLE_CLASS, WALLPAPER_CLASS } from './PrefsDialog';
 import { useChatPrefs } from './prefs';
 import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, InboxAiAgent, MediaProblem, SharedContact, SharedLocation } from './types';
 import { MediaUnderstood, SellBadge } from './Understanding';
@@ -37,12 +52,17 @@ function authorKey(m: ChatMessage): string {
     return m.author ? `${m.author.kind}:${m.author.name}` : 'out';
 }
 
+type Zoom = { src: string; download: string };
+
 /**
  * Los mensajes con la historia del chat (traspasos, pausas de la IA, quién lo tomó, cierres) y las notas internas del
  * equipo en su lugar, separados por día (0.9.0). Las fotos, los audios, los videos y los documentos se ven dentro del
  * chat. El fondo, el color de las burbujas del equipo, el tamaño del texto y qué tan juntas van las elige cada persona.
  * Desde la 0.16.0, la transcripción de las notas de voz, lo que la IA ve en una foto o un PDF, el estado de los enlaces
  * de pago y, con `onSuggest`, «Sugerir respuesta» sobre un mensaje del cliente.
+ *
+ * Rendimiento (0.42.0): la historia, el orden, los días y los pliegues se calculan una vez por cambio del chat y cada
+ * burbuja es un `MessageRow` memorizado; un mensaje nuevo o un cambio de estado vuelve a pintar solo esa burbuja.
  */
 export function ChatMessages({
     c,
@@ -57,33 +77,45 @@ export function ChatMessages({
     aiAgents?: InboxAiAgent[];
 }) {
     const { t } = useTranslation();
-    const agents = inboxAgentOptions(c.ai_agent ? [c.ai_agent, ...(aiAgents ?? [])] : aiAgents, t('inbox.agents.main'));
+    const mainAgentName = t('inbox.agents.main');
+    const agents = useMemo(() => inboxAgentOptions(c.ai_agent ? [c.ai_agent, ...(aiAgents ?? [])] : aiAgents, mainAgentName), [c.ai_agent, aiAgents, mainAgentName]);
     const { workspace } = useWorkspace();
+    const { locale, timezone } = workspace;
     const prefs = useChatPrefs();
+    const textStyle = useMemo(() => messageTextStyle({ fontSize: prefs.fontSize, lineHeight: prefs.lineHeight }), [prefs.fontSize, prefs.lineHeight]);
+    const spacing = SPACING_CLASS[prefs.spacing];
     const bottom = useRef<HTMLDivElement>(null);
     const scroller = useRef<HTMLDivElement>(null);
     const content = useRef<HTMLDivElement>(null);
     // ¿La persona está al final del chat? Si sí, el chat se queda abajo aunque una foto termine de cargar después.
     const atBottom = useRef(true);
-    const [zoom, setZoom] = useState<{ src: string; download: string } | null>(null);
+    const [zoom, setZoom] = useState<Zoom | null>(null);
     // «Ver mensajes anteriores» (0.26.1): lo cargado se junta con el chat sin repetir.
     const older = useChatHistory(workspace.id, c);
-    const shown = withHistory(c, older.history);
-    const items = timeline(shown.messages, shown.events, shown.hasMore, shown.notes);
+    const shown = useMemo(() => withHistory(c, older.history), [c, older.history]);
+    const items = useMemo(() => timeline(shown.messages, shown.events, shown.hasMore, shown.notes), [shown]);
+    // El día de cada elemento, una vez: separa los días y corta los pliegues.
+    const days = useMemo(() => items.map((item) => dayKey(item.at || null, timezone)), [items, timezone]);
     // Tres o más eventos del sistema seguidos (asignaciones, estados, IA) van plegados en una línea (0.19.0).
     const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(() => new Set());
-    const folds = foldMarks(items, {
-        isSystem: (item) => item.type === 'event',
-        id: (item) => (item.type === 'event' ? `e${item.event.id}` : item.type === 'note' ? `n${item.note.id}` : item.message.id),
-        split: (a, b) => dayKey(a.at || null, workspace.timezone) !== dayKey(b.at || null, workspace.timezone),
-        open: openFolds,
-    });
-    const toggleFold = (id: string) =>
-        setOpenFolds((prev) => {
-            const next = new Set(prev);
-            if (!next.delete(id)) next.add(id);
-            return next;
+    const folds = useMemo(() => {
+        const dayOf = new Map<TimelineItem, string>(items.map((item, i) => [item, days[i] ?? '']));
+        return foldMarks(items, {
+            isSystem: (item) => item.type === 'event',
+            id: (item) => (item.type === 'event' ? `e${item.event.id}` : item.type === 'note' ? `n${item.note.id}` : item.message.id),
+            split: (a, b) => dayOf.get(a) !== dayOf.get(b),
+            open: openFolds,
         });
+    }, [items, days, openFolds]);
+    const toggleFold = useCallback(
+        (id: string) =>
+            setOpenFolds((prev) => {
+                const next = new Set(prev);
+                if (!next.delete(id)) next.add(id);
+                return next;
+            }),
+        [],
+    );
     // En el celular, mantener presionado un mensaje del cliente pide la sugerencia de la IA para él.
     const longPress = useLongPress((id) => onSuggest?.(id), Boolean(onSuggest));
     // Baja al final cuando llega algo nuevo al final (no cuando se cargan mensajes anteriores arriba).
@@ -119,7 +151,10 @@ export function ChatMessages({
         observer.observe(el);
         return () => observer.disconnect();
     }, []);
-    const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(workspace.locale, { hour: 'numeric', minute: '2-digit', timeZone: workspace.timezone }) : '');
+    // El formateador de la hora se reutiliza (`chatTime`): antes se creaba uno por burbuja en cada pintada.
+    const time = useCallback((iso: string | null) => chatTime(iso, locale, timezone), [locale, timezone]);
+    const bubbleClass = BUBBLE_CLASS[prefs.bubble];
+    const suggestBusy = Boolean(suggestingId);
 
     return (
         <div
@@ -149,14 +184,14 @@ export function ChatMessages({
                     </button>
                 </div>
             ) : null}
-            <div ref={content} className={cn('igr:mx-auto igr:flex igr:max-w-3xl igr:flex-col', SPACING_CLASS[prefs.spacing].list)}>
+            <div ref={content} className={cn('igr:mx-auto igr:flex igr:max-w-3xl igr:flex-col', spacing.list)}>
                 {items.map((item, i) => {
-                    const day = dayKey(item.at || null, workspace.timezone);
-                    const newDay = day !== '' && day !== dayKey(items[i - 1]?.at ?? null, workspace.timezone);
+                    const day = days[i] ?? '';
+                    const newDay = day !== '' && day !== (i > 0 ? (days[i - 1] ?? '') : '');
                     const dayLine = newDay ? (
                         <div className="igr:flex igr:justify-center igr:py-2">
                             <span className="igr:rounded-full igr:border igr:bg-card/95 igr:px-2.5 igr:py-0.5 igr:text-[11px] igr:font-medium igr:text-muted-foreground igr:shadow-xs">
-                                {formatDate(item.at, workspace.locale, workspace.timezone)}
+                                {formatDate(item.at, locale, timezone)}
                             </span>
                         </div>
                     ) : null;
@@ -182,139 +217,24 @@ export function ChatMessages({
                     const m = item.message;
                     const prev = items[i - 1];
                     const showAuthor = m.direction === 'out' && m.author !== null && (newDay || prev?.type !== 'message' || authorKey(prev.message) !== authorKey(m));
-                    const ai = m.author?.kind === 'ai';
-                    const media = m.attachments.length > 0;
-                    const empty = emptyBubbleLabel(m);
+                    const suggestable = Boolean(onSuggest) && m.direction === 'in';
                     return (
                         <Fragment key={m.id}>
                             {dayLine}
-                            <div
-                                className={cn(
-                                    'igr:group igr:flex igr:items-center igr:gap-1',
-                                    m.direction === 'out' ? 'igr:justify-end' : 'igr:justify-start',
-                                    showAuthor && SPACING_CLASS[prefs.spacing].author,
-                                    m.reaction && 'igr:mb-3',
-                                )}
-                            >
-                                {m.direction === 'out' ? <ReplyButton m={m} conversationId={c.id} /> : null}
-                                <div
-                                    id={`msg-${m.id}`}
-                                    {...(onSuggest && m.direction === 'in' ? { [LONG_PRESS_ATTR]: m.id } : {})}
-                                    // Tamaño e interlineado elegidos en «Apariencia del chat» (0.25.1).
-                                    style={messageTextStyle(prefs)}
-                                    className={cn(
-                                        'igr:relative igr:max-w-[85%] igr:rounded-2xl igr:shadow-xs igr:sm:max-w-[72%]',
-                                        media ? 'igr:p-1.5' : SPACING_CLASS[prefs.spacing].bubble,
-                                        m.direction === 'in' && 'igr:rounded-bl-md igr:border igr:bg-card',
-                                        m.direction === 'out' && !ai && cn('igr:rounded-br-md', BUBBLE_CLASS[prefs.bubble]),
-                                        ai && 'igr:rounded-br-md igr:border igr:border-violet-200 igr:bg-violet-50 igr:text-foreground igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10',
-                                        m.status === 'failed' && 'igr:ring-1 igr:ring-destructive/50',
-                                    )}
-                                >
-                                    {showAuthor && m.author ? (
-                                        <p
-                                            className={cn(
-                                                'igr:mb-0.5 igr:flex igr:items-center igr:gap-1 igr:text-[11px] igr:font-medium',
-                                                media && 'igr:px-2 igr:pt-1',
-                                                ai ? 'igr:text-violet-700 igr:dark:text-violet-200' : 'igr:opacity-70',
-                                            )}
-                                        >
-                                            {ai ? <Bot className="igr:size-3" aria-hidden /> : null}
-                                            {m.author.kind === 'phone' ? <Smartphone className="igr:size-3" aria-hidden /> : null}
-                                            {m.author.kind === 'auto' ? <Clock className="igr:size-3" aria-hidden /> : null}
-                                            {m.author.kind === 'phone' ? t('inbox.chat.fromPhone') : m.author.kind === 'auto' ? t('inbox.chat.fromAuto') : ai ? t('inbox.chat.fromAi') : m.author.name}
-                                        </p>
-                                    ) : null}
-                                    {m.quoted ? <QuotedBlock quoted={m.quoted} /> : null}
-                                    {m.attachments.map((a, k) => (
-                                        <Attachment key={a.id ?? k} a={a} at={m.at} onZoom={setZoom} conversationId={c.id} />
-                                    ))}
-                                    {m.location ? <LocationCard loc={m.location} /> : null}
-                                    {(m.contacts ?? []).map((contact, k) => (
-                                        <ContactCard key={k} contact={contact} />
-                                    ))}
-                                    <div className={cn(media && 'igr:px-2 igr:pt-1 igr:pb-0.5')}>
-                                        {m.type === 'revoked' ? <p className="igr:text-[11px] igr:italic igr:opacity-70">{t('inbox.chat.revoked')}</p> : null}
-                                        {m.type === 'media_placeholder' ? <p className="igr:text-[11px] igr:italic igr:opacity-70">{t('inbox.chat.historyMedia')}</p> : null}
-                                        {empty ? <p className="igr:text-[12px] igr:italic igr:opacity-75">{t(`inbox.shared.empty.${empty}`)}</p> : null}
-                                        {m.template ? <p className="igr:text-[11px] igr:opacity-70">{t('inbox.chat.template', { name: m.template })}</p> : null}
-                                        {m.type === 'story_reply' || m.type === 'story_mention' || m.type === 'share' ? (
-                                            <p className="igr:text-[11px] igr:italic igr:opacity-70">{t(`inbox.attachment.${m.type}`)}</p>
-                                        ) : null}
-                                        {m.media_url && !media ? (
-                                            <a href={m.media_url} target="_blank" rel="noopener noreferrer nofollow" className="igr:text-[11px] igr:text-primary igr:underline">
-                                                {t('inbox.chat.openAttachment')}
-                                            </a>
-                                        ) : null}
-                                        {/* Como lo ve el cliente (0.27.0): formato de WhatsApp, enlaces y tarjetas. */}
-                                        {m.text ? <BubbleText text={m.text} /> : null}
-                                        {m.direction === 'out' ? <BubbleCards cards={m.cards} /> : null}
-                                        <MediaUnderstood m={m} conversationId={c.id} />
-                                        {m.direction === 'out' && m.sell ? <SellBadge sell={m.sell} /> : null}
-                                        <p className="igr:mt-0.5 igr:flex igr:items-center igr:justify-end igr:gap-1 igr:text-[10px] igr:tabular-nums igr:opacity-60">
-                                            {/* «Corregir» (0.38.0): abre «Entrenar» con esta respuesta para decirle cómo debió responder. */}
-                                            {ai && m.ai_turn ? (
-                                                <Link
-                                                    to={`/w/${workspace.id}/bandeja/agente?seccion=entrenar&respuesta=${encodeURIComponent(m.ai_turn)}`}
-                                                    className="igr:mr-auto igr:font-medium igr:text-violet-700 igr:underline-offset-2 igr:hover:underline igr:dark:text-violet-200"
-                                                >
-                                                    {t('inbox.chat.correctAi')}
-                                                </Link>
-                                            ) : null}
-                                            {m.edited ? <span>{t('inbox.chat.edited')}</span> : null}
-                                            {time(m.at)}
-                                            {m.direction === 'out' ? <DeliveryIcon m={m} /> : null}
-                                        </p>
-                                        {m.status === 'failed' && m.failed_reason ? <p className="igr:text-[11px] igr:text-destructive">{m.failed_reason}</p> : null}
-                                        {m.status === 'deferred' && m.deferred_until ? (
-                                            <p className="igr:text-[11px] igr:opacity-80">
-                                                {t('inbox.delivery.deferred', { time: time(m.deferred_until) })}
-                                                {m.deferred_reason && t(`inbox.delivery.deferredReason.${m.deferred_reason}`, { defaultValue: '' }) !== ''
-                                                    ? ` · ${t(`inbox.delivery.deferredReason.${m.deferred_reason}`)}`
-                                                    : ''}
-                                            </p>
-                                        ) : null}
-                                        {(m.degraded ?? []).map((d) => (
-                                            <p key={d} className="igr:text-[11px] igr:opacity-70">
-                                                {t(`inbox.chat.degraded_${d}`, { defaultValue: '' })}
-                                            </p>
-                                        ))}
-                                    </div>
-                                    {m.reaction ? (
-                                        <span
-                                            className={cn(
-                                                'igr:absolute igr:-bottom-3 igr:rounded-full igr:border igr:bg-card igr:px-1.5 igr:py-0.5 igr:text-[13px] igr:leading-none igr:shadow-xs',
-                                                m.direction === 'out' ? 'igr:left-2' : 'igr:right-2',
-                                            )}
-                                            role="img"
-                                            aria-label={t('inbox.shared.reacted', { emoji: m.reaction })}
-                                            title={t('inbox.shared.reacted', { emoji: m.reaction })}
-                                        >
-                                            {m.reaction}
-                                        </span>
-                                    ) : null}
-                                </div>
-                                {m.direction === 'in' ? <ReplyButton m={m} conversationId={c.id} /> : null}
-                                {onSuggest && m.direction === 'in' ? (
-                                    <button
-                                        type="button"
-                                        onClick={() => onSuggest(m.id)}
-                                        disabled={Boolean(suggestingId)}
-                                        className={cn(
-                                            'igr:flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:border igr:bg-card igr:text-primary igr:shadow-xs igr:outline-none igr:transition-opacity igr:hover:bg-brand-soft igr:focus-visible:opacity-100 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:cursor-wait',
-                                            suggestingId === m.id ? 'igr:opacity-100' : 'igr:opacity-0 igr:group-hover:opacity-100 igr:pointer-coarse:opacity-70',
-                                        )}
-                                        aria-label={t('inbox.composer.suggestFor')}
-                                        title={t('inbox.composer.suggestFor')}
-                                    >
-                                        {suggestingId === m.id ? (
-                                            <Loader2 className="igr:size-3.5 igr:animate-spin igr:motion-reduce:animate-none" aria-hidden />
-                                        ) : (
-                                            <Sparkles className="igr:size-3.5" aria-hidden />
-                                        )}
-                                    </button>
-                                ) : null}
-                            </div>
+                            <MessageRow
+                                m={m}
+                                conversationId={c.id}
+                                workspaceId={workspace.id}
+                                showAuthor={showAuthor}
+                                spacing={spacing}
+                                bubbleClass={bubbleClass}
+                                textStyle={textStyle}
+                                time={time}
+                                onSuggest={suggestable ? onSuggest : undefined}
+                                suggestBusy={suggestable && suggestBusy}
+                                suggesting={suggestable && suggestingId === m.id}
+                                onZoom={setZoom}
+                            />
                         </Fragment>
                     );
                 })}
@@ -337,6 +257,170 @@ export function ChatMessages({
         </div>
     );
 }
+
+/**
+ * Una burbuja del chat (0.42.0, memorizada): sus props son estables entre pintadas (el mensaje conserva su identidad con
+ * el «structural sharing» de TanStack Query y las funciones vienen de `useCallback`), así que solo se vuelve a pintar la
+ * burbuja que cambió.
+ */
+const MessageRow = memo(function MessageRow({
+    m,
+    conversationId,
+    workspaceId,
+    showAuthor,
+    spacing,
+    bubbleClass,
+    textStyle,
+    time,
+    onSuggest,
+    suggestBusy,
+    suggesting,
+    onZoom,
+}: {
+    m: ChatMessage;
+    conversationId: string;
+    workspaceId: string;
+    showAuthor: boolean;
+    spacing: (typeof SPACING_CLASS)[keyof typeof SPACING_CLASS];
+    bubbleClass: string;
+    textStyle: CSSProperties;
+    time: (iso: string | null) => string;
+    /** Solo en los mensajes del cliente con «Sugerir respuesta» disponible. */
+    onSuggest?: (messageId: string) => void;
+    suggestBusy: boolean;
+    suggesting: boolean;
+    onZoom: (z: Zoom) => void;
+}) {
+    const { t } = useTranslation();
+    const ai = m.author?.kind === 'ai';
+    const media = m.attachments.length > 0;
+    const empty = emptyBubbleLabel(m);
+    return (
+        <div
+            className={cn(
+                'igr:group igr:flex igr:items-center igr:gap-1',
+                m.direction === 'out' ? 'igr:justify-end' : 'igr:justify-start',
+                showAuthor && spacing.author,
+                m.reaction && 'igr:mb-3',
+            )}
+        >
+            {m.direction === 'out' ? <ReplyButton m={m} conversationId={conversationId} /> : null}
+            <div
+                id={`msg-${m.id}`}
+                {...(onSuggest ? { [LONG_PRESS_ATTR]: m.id } : {})}
+                // Tamaño e interlineado elegidos en «Apariencia del chat» (0.25.1).
+                style={textStyle}
+                className={cn(
+                    'igr:relative igr:max-w-[85%] igr:rounded-2xl igr:shadow-xs igr:sm:max-w-[72%]',
+                    media ? 'igr:p-1.5' : spacing.bubble,
+                    m.direction === 'in' && 'igr:rounded-bl-md igr:border igr:bg-card',
+                    m.direction === 'out' && !ai && cn('igr:rounded-br-md', bubbleClass),
+                    ai && 'igr:rounded-br-md igr:border igr:border-violet-200 igr:bg-violet-50 igr:text-foreground igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10',
+                    m.status === 'failed' && 'igr:ring-1 igr:ring-destructive/50',
+                )}
+            >
+                {showAuthor && m.author ? (
+                    <p
+                        className={cn(
+                            'igr:mb-0.5 igr:flex igr:items-center igr:gap-1 igr:text-[11px] igr:font-medium',
+                            media && 'igr:px-2 igr:pt-1',
+                            ai ? 'igr:text-violet-700 igr:dark:text-violet-200' : 'igr:opacity-70',
+                        )}
+                    >
+                        {ai ? <Bot className="igr:size-3" aria-hidden /> : null}
+                        {m.author.kind === 'phone' ? <Smartphone className="igr:size-3" aria-hidden /> : null}
+                        {m.author.kind === 'auto' ? <Clock className="igr:size-3" aria-hidden /> : null}
+                        {m.author.kind === 'phone' ? t('inbox.chat.fromPhone') : m.author.kind === 'auto' ? t('inbox.chat.fromAuto') : ai ? t('inbox.chat.fromAi') : m.author.name}
+                    </p>
+                ) : null}
+                {m.quoted ? <QuotedBlock quoted={m.quoted} /> : null}
+                {m.attachments.map((a, k) => (
+                    <Attachment key={a.id ?? k} a={a} at={m.at} onZoom={onZoom} conversationId={conversationId} />
+                ))}
+                {m.location ? <LocationCard loc={m.location} /> : null}
+                {(m.contacts ?? []).map((contact, k) => (
+                    <ContactCard key={k} contact={contact} />
+                ))}
+                <div className={cn(media && 'igr:px-2 igr:pt-1 igr:pb-0.5')}>
+                    {m.type === 'revoked' ? <p className="igr:text-[11px] igr:italic igr:opacity-70">{t('inbox.chat.revoked')}</p> : null}
+                    {m.type === 'media_placeholder' ? <p className="igr:text-[11px] igr:italic igr:opacity-70">{t('inbox.chat.historyMedia')}</p> : null}
+                    {empty ? <p className="igr:text-[12px] igr:italic igr:opacity-75">{t(`inbox.shared.empty.${empty}`)}</p> : null}
+                    {m.template ? <p className="igr:text-[11px] igr:opacity-70">{t('inbox.chat.template', { name: m.template })}</p> : null}
+                    {m.type === 'story_reply' || m.type === 'story_mention' || m.type === 'share' ? (
+                        <p className="igr:text-[11px] igr:italic igr:opacity-70">{t(`inbox.attachment.${m.type}`)}</p>
+                    ) : null}
+                    {m.media_url && !media ? (
+                        <a href={m.media_url} target="_blank" rel="noopener noreferrer nofollow" className="igr:text-[11px] igr:text-primary igr:underline">
+                            {t('inbox.chat.openAttachment')}
+                        </a>
+                    ) : null}
+                    {/* Como lo ve el cliente (0.27.0): formato de WhatsApp, enlaces y tarjetas. */}
+                    {m.text ? <BubbleText text={m.text} /> : null}
+                    {m.direction === 'out' ? <BubbleCards cards={m.cards} /> : null}
+                    <MediaUnderstood m={m} conversationId={conversationId} />
+                    {m.direction === 'out' && m.sell ? <SellBadge sell={m.sell} /> : null}
+                    <p className="igr:mt-0.5 igr:flex igr:items-center igr:justify-end igr:gap-1 igr:text-[10px] igr:tabular-nums igr:opacity-60">
+                        {/* «Corregir» (0.38.0): abre «Entrenar» con esta respuesta para decirle cómo debió responder. */}
+                        {ai && m.ai_turn ? (
+                            <Link
+                                to={`/w/${workspaceId}/bandeja/agente?seccion=entrenar&respuesta=${encodeURIComponent(m.ai_turn)}`}
+                                className="igr:mr-auto igr:font-medium igr:text-violet-700 igr:underline-offset-2 igr:hover:underline igr:dark:text-violet-200"
+                            >
+                                {t('inbox.chat.correctAi')}
+                            </Link>
+                        ) : null}
+                        {m.edited ? <span>{t('inbox.chat.edited')}</span> : null}
+                        {time(m.at)}
+                        {m.direction === 'out' ? <DeliveryIcon m={m} /> : null}
+                    </p>
+                    {m.status === 'failed' && m.failed_reason ? <p className="igr:text-[11px] igr:text-destructive">{m.failed_reason}</p> : null}
+                    {m.status === 'deferred' && m.deferred_until ? (
+                        <p className="igr:text-[11px] igr:opacity-80">
+                            {t('inbox.delivery.deferred', { time: time(m.deferred_until) })}
+                            {m.deferred_reason && t(`inbox.delivery.deferredReason.${m.deferred_reason}`, { defaultValue: '' }) !== ''
+                                ? ` · ${t(`inbox.delivery.deferredReason.${m.deferred_reason}`)}`
+                                : ''}
+                        </p>
+                    ) : null}
+                    {(m.degraded ?? []).map((d) => (
+                        <p key={d} className="igr:text-[11px] igr:opacity-70">
+                            {t(`inbox.chat.degraded_${d}`, { defaultValue: '' })}
+                        </p>
+                    ))}
+                </div>
+                {m.reaction ? (
+                    <span
+                        className={cn(
+                            'igr:absolute igr:-bottom-3 igr:rounded-full igr:border igr:bg-card igr:px-1.5 igr:py-0.5 igr:text-[13px] igr:leading-none igr:shadow-xs',
+                            m.direction === 'out' ? 'igr:left-2' : 'igr:right-2',
+                        )}
+                        role="img"
+                        aria-label={t('inbox.shared.reacted', { emoji: m.reaction })}
+                        title={t('inbox.shared.reacted', { emoji: m.reaction })}
+                    >
+                        {m.reaction}
+                    </span>
+                ) : null}
+            </div>
+            {m.direction === 'in' ? <ReplyButton m={m} conversationId={conversationId} /> : null}
+            {onSuggest ? (
+                <button
+                    type="button"
+                    onClick={() => onSuggest(m.id)}
+                    disabled={suggestBusy}
+                    className={cn(
+                        'igr:flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:border igr:bg-card igr:text-primary igr:shadow-xs igr:outline-none igr:transition-opacity igr:hover:bg-brand-soft igr:focus-visible:opacity-100 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:cursor-wait',
+                        suggesting ? 'igr:opacity-100' : 'igr:opacity-0 igr:group-hover:opacity-100 igr:pointer-coarse:opacity-70',
+                    )}
+                    aria-label={t('inbox.composer.suggestFor')}
+                    title={t('inbox.composer.suggestFor')}
+                >
+                    {suggesting ? <Loader2 className="igr:size-3.5 igr:animate-spin igr:motion-reduce:animate-none" aria-hidden /> : <Sparkles className="igr:size-3.5" aria-hidden />}
+                </button>
+            ) : null}
+        </div>
+    );
+});
 
 /** Ubicación que compartió el cliente (0.10.2): nombre y dirección si los trae, y el botón para abrirla en el mapa. */
 function LocationCard({ loc }: { loc: SharedLocation }) {
@@ -404,7 +488,7 @@ function ContactCard({ contact }: { contact: SharedContact }) {
     );
 }
 
-function Attachment({ a, at, onZoom, conversationId }: { a: ChatAttachment; at: string | null; onZoom: (z: { src: string; download: string }) => void; conversationId: string }) {
+function Attachment({ a, at, onZoom, conversationId }: { a: ChatAttachment; at: string | null; onZoom: (z: Zoom) => void; conversationId: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const view = attachmentView(a.kind, a.mime);
@@ -430,10 +514,10 @@ function Attachment({ a, at, onZoom, conversationId }: { a: ChatAttachment; at: 
         );
     }
     if (view === 'audio') {
-        return <audio controls preload="metadata" src={src} className="igr:h-10 igr:w-64 igr:max-w-full" aria-label={label} />;
+        return <audio controls preload="none" src={src} className="igr:h-10 igr:w-64 igr:max-w-full" aria-label={label} />;
     }
     if (view === 'video') {
-        return <video controls preload="metadata" src={src} className="igr:max-h-80 igr:w-full igr:rounded-xl igr:bg-black" aria-label={label} />;
+        return <video controls preload="none" src={src} className="igr:max-h-80 igr:w-full igr:rounded-xl igr:bg-black" aria-label={label} />;
     }
     return (
         <a

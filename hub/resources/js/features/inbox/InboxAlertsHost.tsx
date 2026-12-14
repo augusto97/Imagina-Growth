@@ -1,5 +1,5 @@
 import { Hand, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { usePrivateChannel, useRealtimeConnected } from '@/lib/realtime';
-import { fetchPeek, inboxKeys, useInboxBadge } from './api';
+import { createEventBatcher, fetchPeek, inboxKeys, useInboxBadge } from './api';
 import { ChannelBadge } from './ChannelIcon';
 import { alertFor, conversationInPath, type InboxRealtimeEvent, titleWithCount } from './lib';
 import { useChatPrefs } from './prefs';
@@ -105,15 +105,25 @@ export function InboxAlertsHost() {
         [workspace.id, t, open, dismiss],
     );
 
+    // Los números (sin leer, por atender) se piden de nuevo con el mismo freno de la bandeja (0.42.0) y nunca por un
+    // cambio de estado de un mensaje (`delivery`), que no los mueve.
+    const badgeBatch = useMemo(
+        () =>
+            createEventBatcher((batch) => {
+                if (batch.lists) void queryClient.invalidateQueries({ queryKey: inboxKeys.badge(workspace.id) });
+            }),
+        [queryClient, workspace.id],
+    );
+    useEffect(() => () => badgeBatch.cancel(), [badgeBatch]);
     const onEvent = useCallback(
         (payload: unknown) => {
-            void queryClient.invalidateQueries({ queryKey: inboxKeys.badge(workspace.id) });
             const e = (payload ?? {}) as InboxRealtimeEvent;
+            badgeBatch.push(e);
             const visibleChat = document.visibilityState === 'visible' ? viewingRef.current : null;
             const kind = alertFor(e, me.user.id, seesAll, visibleChat);
             if (kind && e.conversation) void notify(kind, e.conversation);
         },
-        [queryClient, workspace.id, me.user.id, seesAll, notify],
+        [badgeBatch, me.user.id, seesAll, notify],
     );
     usePrivateChannel(`workspace.${workspace.id}.inbox`, 'inbox.updated', onEvent);
 

@@ -1,5 +1,7 @@
 /** Formatos según la moneda y la configuración regional del espacio de trabajo (hub/CLAUDE.md §14). */
 
+import { dateTimeFormat, numberFormat, relativeTimeFormat } from './intlCache';
+
 /**
  * Convierte una fecha de la API. Las fechas sin zona (p. ej. «2026-11-18 02:05:00»,
  * que salen tal cual de la base) están en UTC: el hub guarda todo en UTC.
@@ -30,7 +32,7 @@ export function formatMoney(value: string | number | null | undefined, currency:
     const digits = ZERO_DECIMAL.has(currency.toUpperCase()) ? 0 : 2;
     try {
         return tightCurrency(
-            new Intl.NumberFormat(locale, {
+            numberFormat(locale, {
                 style: 'currency',
                 currency,
                 minimumFractionDigits: digits,
@@ -52,7 +54,7 @@ export function formatEstimate(value: string | number | null | undefined, curren
     const rounded = safe === 0 ? 0 : Number(safe.toPrecision(2));
     try {
         return tightCurrency(
-            new Intl.NumberFormat(locale, { style: 'currency', currency, notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(rounded),
+            numberFormat(locale, { style: 'currency', currency, notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(rounded),
         );
     } catch {
         return `${currency} ${String(rounded)}`;
@@ -60,11 +62,11 @@ export function formatEstimate(value: string | number | null | undefined, curren
 }
 
 export function formatNumber(value: number | null | undefined, locale = 'es-CO'): string {
-    return new Intl.NumberFormat(locale).format(value ?? 0);
+    return numberFormat(locale).format(value ?? 0);
 }
 
 export function formatPercent(ratio: number | null | undefined, locale = 'es-CO', digits = 0): string {
-    return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: digits }).format(ratio ?? 0);
+    return numberFormat(locale, { style: 'percent', maximumFractionDigits: digits }).format(ratio ?? 0);
 }
 
 export function formatDateTime(iso: string | null | undefined, locale = 'es-CO', timeZone?: string): string {
@@ -75,7 +77,7 @@ export function formatDateTime(iso: string | null | undefined, locale = 'es-CO',
     if (Number.isNaN(date.getTime())) {
         return '—';
     }
-    return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone }).format(date);
+    return dateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone }).format(date);
 }
 
 export function formatDate(iso: string | null | undefined, locale = 'es-CO', timeZone?: string): string {
@@ -86,7 +88,7 @@ export function formatDate(iso: string | null | undefined, locale = 'es-CO', tim
     if (Number.isNaN(date.getTime())) {
         return '—';
     }
-    return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone }).format(date);
+    return dateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone }).format(date);
 }
 
 /**
@@ -105,7 +107,7 @@ export function formatPeriod(period: string | null | undefined, locale = 'es-CO'
     if (month < 1 || month > 12) {
         return period;
     }
-    return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(Number(match[1]), month - 1, 1)));
+    return dateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(Number(match[1]), month - 1, 1)));
 }
 
 /** «hace 5 minutos», «en 3 días». */
@@ -118,7 +120,7 @@ export function formatRelative(iso: string | null | undefined, locale = 'es-CO',
         return '—';
     }
     const seconds = Math.round((then - now.getTime()) / 1000);
-    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    const rtf = relativeTimeFormat(locale, { numeric: 'auto' });
     const abs = Math.abs(seconds);
     if (abs < 60) {
         return rtf.format(seconds, 'second');

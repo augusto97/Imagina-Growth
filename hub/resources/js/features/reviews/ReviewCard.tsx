@@ -68,7 +68,7 @@ export function ReviewCard({ review, selected, onSelect }: { review: Review; sel
                         <span className="igr:inline-flex igr:items-center igr:gap-1">
                             {review.product ? (
                                 <>
-                                    {review.product.image ? <img src={review.product.image} alt="" className="igr:size-4 igr:rounded-sm igr:object-cover" /> : null}
+                                    {review.product.image ? <img src={review.product.image} alt="" width={16} height={16} loading="lazy" decoding="async" className="igr:size-4 igr:rounded-sm igr:object-cover" /> : null}
                                     {review.product.name ?? t('reviews.card.product', { id: review.product.id })}
                                     <button
                                         type="button"
@@ -127,7 +127,7 @@ export function ReviewCard({ review, selected, onSelect }: { review: Review; sel
                                 <li key={m.url}>
                                     <a href={m.url} target="_blank" rel="noreferrer" className="igr:relative igr:block igr:size-16 igr:overflow-hidden igr:rounded-md igr:border igr:bg-muted">
                                         {m.type === 'image' ? (
-                                            <img src={m.thumb ?? m.url} alt={t('reviews.card.photo', { n: i + 1 })} className="igr:size-full igr:object-cover" loading="lazy" />
+                                            <img src={m.thumb ?? m.url} alt={t('reviews.card.photo', { n: i + 1 })} className="igr:size-full igr:object-cover" loading="lazy" decoding="async" />
                                         ) : (
                                             <span className="igr:flex igr:size-full igr:items-center igr:justify-center igr:text-muted-foreground">
                                                 <Play className="igr:size-5" aria-hidden />
