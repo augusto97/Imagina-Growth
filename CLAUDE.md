@@ -157,6 +157,7 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **0.36.0 Devolver la llamada:** una persona llama desde el chat solo con el permiso del cliente, con el costo a la vista y las reglas de `SendPolicy`, y «Llamar por WhatsApp» en las plantillas, el botón flotante y el chat de la web (`docs/diseno/llamadas-whatsapp.md` §3.2).
 - **0.38.0 Entrenar:** un chat donde el agente pregunta, la persona responde o lo corrige y cada cosa queda en su lugar (ficha, preguntas frecuentes, reglas o instrucciones) con el antes y el después para aplicar o mandar a revisión (`docs/inteligencia.md` §6.20).
 - **0.39.0 Equipos y reparto:** equipos (Ventas, Soporte…) con su cola, reglas en orden por canal, número, anuncio, horario, intención o etiqueta hacia una persona o un equipo, tope de chats por persona y «al mismo asesor de antes»; y la barra de abajo de la app instalada sigue el modo del celular (`docs/modulos.md` M11).
+- **0.40.0 Consumo:** cuánto va del mes en IA (tokens, costo por función y por persona, frente al tope y al ritmo que va) y en WhatsApp (lo que cobra Meta por tipo y por número, y las llamadas), para que el cliente sepa cuánto pagará (`docs/modulos.md` M21).
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---

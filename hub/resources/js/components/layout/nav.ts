@@ -10,6 +10,7 @@ import {
     CreditCard,
     FileChartColumn,
     FileText,
+    Gauge,
     Gift,
     Home,
     Inbox,
@@ -525,6 +526,13 @@ export const SECTIONS: NavSection[] = [
                 icon: CreditCard,
                 tone: 'violet',
                 ability: 'manageBilling',
+            },
+            {
+                key: 'consumption',
+                to: 'consumo',
+                icon: Gauge,
+                tone: 'violet',
+                ability: 'viewDashboards',
             },
             {
                 key: 'integrations',

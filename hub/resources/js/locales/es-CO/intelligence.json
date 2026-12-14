@@ -75,7 +75,8 @@
             "requests_other": "{{count}} llamadas",
             "none": "Todavía no hay llamadas a la IA este mes.",
             "notConfigured": "IA sin configurar: todo funciona con textos sin IA",
-            "budgetReached": "Tope del mes alcanzado: se usan los textos sin IA"
+            "budgetReached": "Tope del mes alcanzado: se usan los textos sin IA",
+            "details": "Ver el consumo del mes"
         },
         "saved": {
             "title": "Consultas fijadas",

@@ -66,7 +66,7 @@ final class ChannelAccountPresenter
     }
 
     /** Un número E.164 se muestra legible (+57 300 555 1515); lo demás (dominio, SID) tal cual. */
-    private static function displayIdentity(?string $identity): ?string
+    public static function displayIdentity(?string $identity): ?string
     {
         if ($identity === null || preg_match('/^\+\d{8,15}$/', $identity) !== 1) {
             return $identity;

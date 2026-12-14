@@ -1,5 +1,26 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.40.0: Consumo (IA y WhatsApp)
+
+Se instala con el botón de actualizar. Trae una migración (`ai_usage_users`), no cambia el contrato de eventos ni el
+plugin (sigue en la **0.1.13**) y no pide ajustes nuevos en la plataforma.
+
+- **Configuración → Consumo** (modulos.md M21). Lo que va del mes y lo que costará al cierre si sigues a este ritmo,
+  para que sepas cuánto vas a pagar. Se puede ver cualquiera de los últimos 12 meses.
+- **IA:** lo gastado frente al tope de tu plan, con la barra, «a este ritmo llegas al tope el día 17» y la proyección
+  del mes; las llamadas y los tokens (lo que lee, lo que escribe y lo que reutiliza de la caché); cuánto costó cada
+  función (el agente atendiendo, «Pregúntale a tus datos», «Crear con IA», los resúmenes…) y los modelos.
+- **Quién usó la IA:** cada persona del equipo con lo que pidió con su sesión abierta y lo automático (el agente
+  respondiendo, los informes, los resúmenes). El dueño y los administradores ven a cada persona; los demás ven lo
+  suyo y lo del resto del equipo junto. Se cuenta desde esta versión: lo de antes aparece como automático.
+- **WhatsApp:** lo que Meta te cobra en tu cuenta, por tipo de mensaje (marketing, utilidad, autenticación y
+  respuestas al cliente, con lo que significa cada uno; las respuestas son gratis hasta 1.000 por número al mes) y por
+  número. Un número no oficial dice «Sin costo de Meta». Si haces llamadas de WhatsApp, también su costo.
+- **Otros canales y meses anteriores:** correo y SMS con lo que cobra su proveedor, y los últimos 6 meses.
+- Todo es un estimado con las tarifas vigentes de cada proveedor y en tu moneda con la tasa de cada día; la factura de
+  Meta o de tu proveedor es la que manda.
+- Enlaces a Consumo desde «Plan y facturación» y desde «Uso de IA este mes».
+
 ## 2026-12-14 — Versión 0.39.0: equipos, reglas de reparto y la barra de abajo de la app
 
 Se instala con el botón de actualizar. Trae una migración (`inbox_teams` y `conversations.team_id`), no cambia el

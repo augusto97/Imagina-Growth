@@ -13,7 +13,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * Costo y tope de la IA (inteligencia.md §6.1): cada llamada suma sus tokens y su
  * costo en `ai_usage` (por día, función y modelo), y el gasto del mes se compara
- * con el tope del espacio de trabajo antes de llamar.
+ * con el tope del espacio de trabajo antes de llamar. Desde la 0.40.0 («Consumo»), la
+ * parte que pidió una persona (`AiActor::current`) también suma en `ai_usage_users`
+ * (por día, persona y función); lo automático es el total menos lo de las personas.
  */
 final class AiMeter
 {
@@ -47,6 +49,21 @@ final class AiMeter
             'cache_write' => DB::raw('cache_write + VALUES(cache_write)'),
             'cost_usd' => DB::raw('cost_usd + VALUES(cost_usd)'),
         ]);
+        $userId = AiActor::current();
+        if ($userId !== null) {
+            DB::table('ai_usage_users')->upsert([[
+                'workspace_id' => $workspaceId, 'date' => $date, 'user_id' => $userId, 'feature' => mb_substr($feature, 0, 32),
+                'requests' => $usage->requests, 'tokens_in' => $usage->inputTokens, 'tokens_out' => $usage->outputTokens,
+                'cache_read' => $usage->cacheReadTokens, 'cache_write' => $usage->cacheWriteTokens, 'cost_usd' => $usage->costUsd,
+            ]], ['workspace_id', 'date', 'user_id', 'feature'], [
+                'requests' => DB::raw('requests + VALUES(requests)'),
+                'tokens_in' => DB::raw('tokens_in + VALUES(tokens_in)'),
+                'tokens_out' => DB::raw('tokens_out + VALUES(tokens_out)'),
+                'cache_read' => DB::raw('cache_read + VALUES(cache_read)'),
+                'cache_write' => DB::raw('cache_write + VALUES(cache_write)'),
+                'cost_usd' => DB::raw('cost_usd + VALUES(cost_usd)'),
+            ]);
+        }
         UsageActivity::touch($workspaceId);
     }
 

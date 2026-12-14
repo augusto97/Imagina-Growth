@@ -1,0 +1,180 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Workspace } from '@/api/types';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { api } from '@/lib/api';
+import i18n from '@/lib/i18n';
+import { type AiPart, type Consumption, budgetTone, channelRow, metaBill, otherChannels, projectFactor, shareOf, tokensOf, whoUsedAi } from './api';
+import { ConsumptionPage } from './ConsumptionPage';
+
+/* «Consumo» (0.40.0): la IA y los mensajes del mes, con lo que se paga a cada quien y la proyección al cierre. */
+
+function wrap(node: ReactNode, path = '/w/ws_1/consumo') {
+    const workspace = {
+        id: 'ws_1',
+        name: 'Tienda Café',
+        country: 'CO',
+        timezone: 'America/Bogota',
+        currency: 'COP',
+        locale: 'es-CO',
+        settings: {},
+        status: 'active',
+        role: 'owner',
+        abilities: ['viewWorkspace', 'viewDashboards', 'manageMembers'],
+    } as unknown as Workspace;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return (
+        <QueryClientProvider client={client}>
+            <MemoryRouter initialEntries={[path]}>
+                <WorkspaceContext.Provider value={{ workspace, me: { user: { id: 'usr_1' }, workspaces: [workspace] } } as never}>{node}</WorkspaceContext.Provider>
+            </MemoryRouter>
+        </QueryClientProvider>
+    );
+}
+
+const part = (patch: Partial<AiPart> = {}): AiPart => ({ requests: 0, tokens_in: 0, tokens_out: 0, cache_read: 0, cache_write: 0, cost_usd: 0, ...patch });
+
+function sample(patch: Partial<Consumption> = {}): Consumption {
+    return {
+        month: '2026-11',
+        months: ['2026-11', '2026-10'],
+        current: true,
+        days: { elapsed: 10, total: 30 },
+        currency: 'COP',
+        ai: {
+            spent_usd: 3,
+            spent_local: 12000,
+            budget_usd: 25,
+            pct: 12,
+            configured: true,
+            available: true,
+            projected_usd: 9,
+            projected_local: 36000,
+            budget_day: null,
+            requests: 76,
+            tokens_in: 76000,
+            tokens_out: 15200,
+            cache_read: 3800,
+            cache_write: 0,
+            features: [
+                { feature: 'sales_agent', ...part({ requests: 30, tokens_in: 30000, cost_usd: 1.5 }) },
+                { feature: 'copilot', ...part({ requests: 4, tokens_in: 4000, cost_usd: 0.8 }) },
+            ],
+            models: [{ model: 'claude-sonnet-5-5', ...part({ requests: 36, cost_usd: 2.9 }) }],
+            by_day: [{ date: '2026-11-10', cost_usd: 3 }],
+            you: { ...part({ requests: 2, cost_usd: 0.6 }), features: [] },
+            others: null,
+            automatic: part({ requests: 70, cost_usd: 1.6 }),
+            people: [
+                { id: 'usr_2', name: 'Sofía Gómez', you: false, ...part({ requests: 4, cost_usd: 0.8 }) },
+                { id: 'usr_1', name: 'Andrés', you: true, ...part({ requests: 2, cost_usd: 0.6 }) },
+            ],
+        },
+        whatsapp: {
+            connected: true,
+            official: true,
+            unofficial: true,
+            free_service: 1000,
+            by_kind: [
+                { kind: 'marketing', messages: 6, cost: 300, cost_usd: 0.075 },
+                { kind: 'service', messages: 2, cost: 0, cost_usd: 0 },
+            ],
+            numbers: [
+                { id: 'cha_1', name: 'Ventas', identity: '+57 300 0000000', provider: 'meta_cloud', official: true, status: 'active', messages: 4, cost: 103.2, cost_usd: 0.0258 },
+                { id: 'cha_2', name: 'Soporte', identity: null, provider: 'imagina_whats', official: false, status: 'active', messages: 1, cost: 0, cost_usd: 0 },
+            ],
+        },
+        channels: [
+            { channel: 'whatsapp', messages: 9, cost: 303.2, cost_usd: 0.0758, projected: 909.6 },
+            { channel: 'email', messages: 1, cost: 0.4, cost_usd: 0.0001, projected: 1.2 },
+        ],
+        calls: { made: 3, answered: 2, talk_seconds: 150, cost: 200, currency: 'COP', estimated: true },
+        history: [
+            { month: '2026-10', ai_usd: 9, messages: 50, messages_usd: 0.0125 },
+            { month: '2026-11', ai_usd: 3, messages: 303.2, messages_usd: 0.0758 },
+        ],
+        meta: { currency: 'COP', estimated: true, fx: { rate: 4000, date: '2026-11-01', source: 'open.er-api.com', manual: false, stale: false }, attribution_url: 'https://www.exchangerate-api.com' },
+        ...patch,
+    };
+}
+
+beforeEach(async () => {
+    await i18n.changeLanguage('es-CO');
+});
+
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
+
+describe('lógica de Consumo', () => {
+    it('cuenta tokens, tonos y partes', () => {
+        expect(tokensOf(part({ tokens_in: 10, tokens_out: 5, cache_read: 3, cache_write: 2 }))).toBe(20);
+        expect([budgetTone(null), budgetTone(79), budgetTone(80), budgetTone(100)]).toEqual(['ok', 'ok', 'warning', 'critical']);
+        expect([shareOf(1, 4), shareOf(5, 4), shareOf(1, 0)]).toEqual([0.25, 1, 0]);
+    });
+
+    it('proyecta solo el mes en curso y desde el día 3', () => {
+        expect(projectFactor({ current: true, days: { elapsed: 10, total: 30 } })).toBe(3);
+        expect(projectFactor({ current: true, days: { elapsed: 2, total: 30 } })).toBeNull();
+        expect(projectFactor({ current: false, days: { elapsed: 31, total: 31 } })).toBeNull();
+        expect(projectFactor({ current: true, days: { elapsed: 30, total: 30 } })).toBeNull();
+    });
+
+    it('suma lo de Meta (WhatsApp y llamadas) y lo proyecta', () => {
+        expect(metaBill(sample())).toEqual({ spent: 503.2, projected: 1509.6 });
+        // Sin tasa de cambio no se inventa una cifra.
+        expect(metaBill(sample({ channels: [{ channel: 'whatsapp', messages: 1, cost: null, cost_usd: 0.01, projected: null }] }))).toEqual({ spent: null, projected: null });
+        expect(metaBill(sample({ calls: null, current: false }))).toEqual({ spent: 303.2, projected: null });
+        expect(channelRow(sample({ channels: [] }), 'whatsapp')).toMatchObject({ messages: 0, cost: 0 });
+        expect(otherChannels(sample()).map((c) => c.channel)).toEqual(['email']);
+    });
+
+    it('ordena quién usó la IA: cada persona con permiso, o tú, los demás y lo automático', () => {
+        const ai = sample().ai;
+        expect(whoUsedAi(ai).map((r) => [r.kind, r.name])).toEqual([
+            ['person', 'Sofía Gómez'],
+            ['you', 'Andrés'],
+            ['automatic', null],
+        ]);
+        const mine = whoUsedAi({ ...ai, people: null, others: part({ requests: 4, cost_usd: 0.8 }) });
+        expect(mine.map((r) => r.kind)).toEqual(['you', 'others', 'automatic']);
+        // Lo que está en cero no aparece.
+        expect(whoUsedAi({ ...ai, people: [], automatic: part() })).toEqual([]);
+    });
+});
+
+describe('pantalla de Consumo', () => {
+    it('muestra la IA por función y persona, WhatsApp por tipo y número, y el mes elegido', async () => {
+        const get = vi.spyOn(api, 'get').mockResolvedValue(sample());
+        render(wrap(<ConsumptionPage />, '/w/ws_1/consumo?mes=2026-11'));
+        expect(await screen.findByText('Inteligencia artificial')).toBeTruthy();
+        expect(get.mock.calls[0]?.[0]).toBe('/api/w/ws_1/consumption?month=2026-11');
+        expect(screen.getByText('Agente de ventas')).toBeTruthy();
+        expect(screen.getByText('Crear con IA')).toBeTruthy();
+        expect(screen.getByText('Sofía Gómez')).toBeTruthy();
+        expect(screen.getByText('Automático (el agente y las tareas solas)')).toBeTruthy();
+        expect(screen.getByText('Al ritmo de este mes, cerrarías en unos US$9,00.')).toBeTruthy();
+        expect(screen.getByText('Marketing')).toBeTruthy();
+        expect(screen.getByText('Respuestas al cliente')).toBeTruthy();
+        expect(screen.getByText('Ventas')).toBeTruthy();
+        expect(screen.getByText('Sin costo de Meta')).toBeTruthy();
+        expect(screen.getByText(/Las respuestas dentro de las 24 horas desde que te escribió son gratis hasta 1\.000/)).toBeTruthy();
+        expect(screen.getByText('Otros canales')).toBeTruthy();
+        expect(screen.getByText('Meses anteriores')).toBeTruthy();
+        expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Mes' }).value).toBe('2026-11');
+    });
+
+    it('avisa el día en que se llegaría al tope y que la IA aún no se usa', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(sample({ ai: { ...sample().ai, budget_day: 17, projected_usd: 9 } }));
+        render(wrap(<ConsumptionPage />));
+        expect(await screen.findByText(/llegarías al tope el día 17/)).toBeTruthy();
+        cleanup();
+        vi.spyOn(api, 'get').mockResolvedValue(sample({ ai: { ...sample().ai, requests: 0, spent_usd: 0, features: [], people: [], automatic: part() } }));
+        render(wrap(<ConsumptionPage />));
+        expect(await screen.findByText('Este mes todavía no se ha usado la IA.')).toBeTruthy();
+    });
+});

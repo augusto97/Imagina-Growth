@@ -1,6 +1,7 @@
-import { Check, Download, ExternalLink, Lock, RefreshCw, Sparkles } from 'lucide-react';
+import { Check, Download, ExternalLink, Gauge, Lock, RefreshCw, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -32,6 +33,13 @@ export function BillingPage() {
                 title={t('billing.title')}
                 description={t('billing.description')}
                 actions={
+                    <>
+                    <Button asChild variant="ghost" size="sm">
+                        <Link to={`/w/${workspace.id}/consumo`}>
+                            <Gauge />
+                            {t('billing.consumption')}
+                        </Link>
+                    </Button>
                     <Button
                         variant="outline"
                         size="sm"
@@ -46,6 +54,7 @@ export function BillingPage() {
                         <RefreshCw />
                         {t('billing.refresh')}
                     </Button>
+                    </>
                 }
             />
             {query.isError ? (

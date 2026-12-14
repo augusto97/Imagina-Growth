@@ -150,6 +150,12 @@ function UsageCard() {
                         ) : (
                             <p className="igr:text-xs igr:text-muted-foreground">{t('intelligence.usage.none')}</p>
                         )}
+                        <Button asChild variant="link" size="sm" className="igr:px-0">
+                            <Link to={`/w/${workspace.id}/consumo`}>
+                                {t('intelligence.usage.details')}
+                                <ChevronRight aria-hidden />
+                            </Link>
+                        </Button>
                     </div>
                 )}
             </CardContent>

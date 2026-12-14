@@ -3,6 +3,7 @@
         "title": "Plan y facturación",
         "description": "Tu plan, cuánto llevas usado este mes, cómo subir de plan y tus facturas.",
         "refresh": "Actualizar uso",
+        "consumption": "Ver el consumo",
         "refreshed": "Uso actualizado",
         "statusLabel": "Estado de la cuenta:",
         "status": {
