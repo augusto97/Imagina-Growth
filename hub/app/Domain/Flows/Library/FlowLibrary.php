@@ -39,6 +39,8 @@ final class FlowLibrary
         'wa_periodic_service', 'wa_event_confirmation', 'wa_event_reminder', 'wa_enrollment_info', 'wa_enrollment_deadline',
         'wa_property_interest', 'wa_property_visit', 'wa_lost_lead_revival', 'wa_new_client_welcome', 'wa_services_reactivation',
         'wa_delivery_check', 'wa_first_purchase_anniversary',
+        // Flujo 36 (0.48.0).
+        'wa_renewal_failed',
     ];
 
     /** Plantillas de correo de la biblioteca de M08 (TemplateLibrary) que usan los flujos listos. */
@@ -54,6 +56,8 @@ final class FlowLibrary
         'appointment_confirm', 'no_show_recovery', 'post_service', 'periodic_service', 'event_confirmation', 'event_reminder', 'event_recording',
         'enrollment_info', 'enrollment_testimonials', 'enrollment_deadline', 'property_interest', 'property_similar', 'property_visit',
         'lost_lead_revival', 'new_client_welcome', 'services_reactivation', 'cross_sell', 'delivery_check', 'first_purchase_anniversary',
+        // Flujo 36 (0.48.0).
+        'renewal_failed',
     ];
 
     /** Todas las claves de plantilla que usan los flujos listos. */
@@ -102,6 +106,7 @@ final class FlowLibrary
             self::crossSell(),
             self::deliveryCheck(),
             self::firstPurchaseAnniversary(),
+            self::renewalFailed(),
         ];
     }
 
@@ -243,7 +248,7 @@ final class FlowLibrary
             ->node('wait', 'wait_event', ['event' => 'message.replied', 'timeout' => ['value' => 12, 'unit' => 'hours'], 'filters' => [['prop' => 'button_payload', 'operator' => 'in', 'value' => ['cod_confirm', 'cod_cancel']]]])
             ->node('answer', 'condition', ['mode' => 'context', 'path' => 'last_event.props.button_payload', 'operator' => 'eq', 'value' => 'cod_confirm'])
             ->node('ok', 'tag', ['add' => ['contraentrega_confirmada']])
-            ->node('cancel', 'notify_team', ['channel' => 'email', 'to_owners' => true, 'message' => 'El cliente canceló su pedido contraentrega desde WhatsApp.', 'template_key' => 'team_alert'])
+            ->node('cancel', 'notify_team', ['channel' => 'email', 'to_owners' => true, 'message' => 'El cliente canceló su pedido contraentrega desde WhatsApp. Si la tienda tiene el plugin 0.1.16 o más nuevo ya quedó cancelado allá; si no, cancélalo en WooCommerce.', 'template_key' => 'team_alert'])
             ->node('late', 'notify_team', ['channel' => 'email', 'to_owners' => true, 'message' => 'Un pedido contraentrega lleva 12 horas sin confirmar. Llama al cliente antes de despacharlo.', 'template_key' => 'team_alert'])
             ->chain('trigger', 'ask')
             ->edge('ask', 'mail', 'failed')->edge('ask', 'wait')
@@ -900,6 +905,32 @@ final class FlowLibrary
         return self::flow(35, 'first_purchase_anniversary', 'Aniversario de la primera compra', 'El día que cumple un año de su primera compra: un detalle con cupón, a una hora legal.',
             ['type' => 'date', 'attribute' => 'first_order_anniversary', 'offset_days' => 0, 'hour' => 10],
             ['event' => 'order.paid'], ['mode' => 'every_days', 'days' => 300], $g, 5);
+    }
+
+    /**
+     * 36 Cobro de la suscripción que falló (0.48.0): WooCommerce Subscriptions no pudo cobrar la renovación
+     * (`subscription.renewal_failed`, plugin 0.1.16). Una hora después manda el enlace para pagarla a mano (el
+     * `pay_url` del pedido de renovación) por WhatsApp o, si no sale, por correo; si a los 2 días sigue sin pagar,
+     * avisa al dueño. La meta es la renovación cobrada. De utilidad: es el estado de su propia suscripción, sin oferta.
+     *
+     * @return array<string, mixed>
+     */
+    private static function renewalFailed(): array
+    {
+        $reason = 'Avisa que no se pudo cobrar la renovación de una suscripción que la persona tiene y le da el enlace para pagarla: estado de su transacción, sin oferta (Ley 2300, art. 8).';
+        $g = (new LibraryGraph)
+            ->node('w1', 'wait', self::wait(1, 'hours'))
+            ->node('wa', 'send_whatsapp', ['template_key' => 'wa_renewal_failed', 'kind' => 'utility', 'reclassify_reason' => $reason])
+            ->node('mail', 'send_email', ['template_key' => 'renewal_failed', 'kind' => 'utility', 'reclassify_reason' => $reason])
+            ->node('w2', 'wait', self::wait(2, 'days'))
+            ->node('team', 'notify_team', ['channel' => 'email', 'to_owners' => true, 'message' => 'Un cliente lleva 2 días sin pagar la renovación de su suscripción después del aviso. Escríbele o llámalo antes de que se cancele.', 'template_key' => 'team_alert'])
+            ->chain('trigger', 'w1', 'wa')
+            ->edge('wa', 'mail', 'failed')->edge('wa', 'w2')->edge('mail', 'w2')
+            ->chain('w2', 'team');
+
+        return self::flow(36, 'renewal_failed', 'Cobro de la suscripción que falló', 'WooCommerce Subscriptions no pudo cobrar la renovación: el enlace para pagarla a la hora y, si a los 2 días no paga, un aviso al dueño.',
+            ['type' => 'event', 'event' => 'subscription.renewal_failed', 'filters' => []],
+            ['event' => 'subscription.renewed'], ['mode' => 'always'], $g, 5);
     }
 
     /**

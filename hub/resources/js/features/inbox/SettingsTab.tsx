@@ -7,19 +7,25 @@ import { toast } from '@/stores/toast';
 import { AutoReplyCard } from './AutoReply';
 import { QuickRepliesCard } from './QuickReplies';
 import { RoutingCard, TeamsCard } from './Routing';
+import { OrdersCard } from './OrderActions';
 import { ServiceLevelCard } from './ServiceLevel';
 import { useInboxSettings, usePushSubscribe } from './api';
-import { base64UrlToBytes } from './lib';
+import { base64UrlToBytes, sellsOnline } from './lib';
 import { subscribePush } from './pwa';
 
-/** Ajustes de la bandeja: el reparto con reglas y equipos (0.39.0), bienvenida y ausencia sin IA, respuestas rápidas y notificaciones push. */
+/**
+ * Ajustes de la bandeja: el reparto con reglas y equipos (0.39.0), bienvenida y ausencia sin IA, la atención medible
+ * (0.47.0), los pedidos desde el chat (0.48.0), respuestas rápidas y notificaciones push.
+ */
 export function SettingsTab() {
+    const { workspace } = useWorkspace();
     return (
         <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
             <RoutingCard />
             <TeamsCard />
             <AutoReplyCard />
             <ServiceLevelCard />
+            {sellsOnline(workspace) ? <OrdersCard /> : null}
             <QuickRepliesCard />
             <PushCard />
         </div>

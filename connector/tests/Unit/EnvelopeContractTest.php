@@ -83,7 +83,7 @@ final class EnvelopeContractTest extends TestCase {
 				'context'  => array( 'page_type' => 'checkout' ),
 			)
 		);
-		$this->assertSame( 6, $envelope['schema_version'] );
+		$this->assertSame( EventFactory::SCHEMA_VERSION, $envelope['schema_version'] );
 		$this->assertSame( array(), Schema::errors( $envelope ) );
 
 		// El dato nunca va en properties.
@@ -192,6 +192,52 @@ final class EnvelopeContractTest extends TestCase {
 		$this->assertContains( 'comment_reply', $sent['properties']['source_type']['enum'] );
 		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.0' );
 		$this->assertSame( array(), Schema::errors( $factory->make( 'custom.igr_test', array() ) ) );
+	}
+
+	public function test_el_contrato_v12_lo_envia_el_plugin_con_las_renovaciones_de_las_suscripciones(): void {
+		// La v12 (hub 0.48.0, plugin 0.1.16) suma `renewal_order_id` a `subscription.renewed` y `renewal_order_id` y
+		// `pay_url` (https o null) a `subscription.renewal_failed`. El plugin las envía desde el recolector de WooCommerce
+		// Subscriptions: pasa a la 12 en todos sus eventos (como el tracker pasó a la 9). Un sobre v6 sigue valiendo.
+		$dir      = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
+		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
+		$versions = $schema['properties']['schema_version']['enum'];
+		$this->assertSame( 12, EventFactory::SCHEMA_VERSION );
+		$this->assertSame( 12, max( $versions ), 'el contrato del hub va en la 12' );
+		foreach ( array( 'subscription.renewed', 'subscription.renewal_failed' ) as $event ) {
+			$props = json_decode( (string) file_get_contents( $dir . '/' . $event . '.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
+			$this->assertArrayHasKey( 'renewal_order_id', $props['properties'], $event );
+			$this->assertNotContains( 'renewal_order_id', $props['required'], $event );
+		}
+
+		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.16' );
+		$failed  = $factory->make(
+			'subscription.renewal_failed',
+			array(
+				'subscription_id'  => '700',
+				'status'           => 'on-hold',
+				'next_payment_at'  => null,
+				'total'            => '89000.00',
+				'currency'         => 'COP',
+				'billing_period'   => 'month',
+				'customer_ref'     => 'wc:77',
+				'parent_order_id'  => '690',
+				'renewal_order_id' => '1302',
+				'pay_url'          => 'https://tienda.co/finalizar-compra/order-pay/1302/?pay_for_order=true&key=wc_order_x',
+			),
+			array( 'key' => 'subscription:700:renewal_failed:order:1302' )
+		);
+		$this->assertSame( 12, $failed['schema_version'] );
+		$this->assertSame( array(), Schema::errors( $failed ) );
+
+		// Solo por https.
+		$http                          = $failed;
+		$http['properties']['pay_url'] = 'http://tienda.co/finalizar-compra/order-pay/1302/';
+		$this->assertNotSame( array(), Schema::errors( $http ) );
+
+		// El sobre de antes de la 0.1.16 (v6) sigue siendo válido.
+		$old                   = $factory->make( 'custom.igr_test', array() );
+		$old['schema_version'] = 6;
+		$this->assertSame( array(), Schema::errors( $old ) );
 	}
 
 	public function test_el_validador_detecta_un_objeto_vacio_mal_codificado(): void {

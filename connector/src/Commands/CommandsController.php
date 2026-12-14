@@ -48,6 +48,11 @@ final class CommandsController {
 		'order.mark_paid'           => Handlers\OrderMarkPaid::class,
 		// Hub 0.45.0 (plugin 0.1.15): al borrar a una persona en el hub.
 		'privacy.erase_local'       => Handlers\PrivacyEraseLocal::class,
+		// Hub 0.48.0 (plugin 0.1.16): pedidos desde el chat, siempre después de que el cliente confirmó.
+		'order.prepay_offer'        => Handlers\OrderPrepayOffer::class,
+		'order.prepay_revert'       => Handlers\OrderPrepayRevert::class,
+		'order.cancel'              => Handlers\OrderCancel::class,
+		'order.update_address'      => Handlers\OrderUpdateAddress::class,
 	);
 
 	/**

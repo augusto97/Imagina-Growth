@@ -54,6 +54,7 @@ final class LibraryCatalog
         'cross_sell' => ['sell_again', 'store'],
         'delivery_check' => ['reputation', 'store'],
         'first_purchase_anniversary' => ['loyalty', 'store'],
+        'renewal_failed' => ['recover_sales', 'store'],
         'ai_reactivate' => ['sell_again', 'both'],
     ];
 

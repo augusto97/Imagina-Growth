@@ -20,6 +20,7 @@ use ImaginaGrowth\Connector\Onsite\Blocks;
 use ImaginaGrowth\Connector\Onsite\CartRestore;
 use ImaginaGrowth\Connector\Onsite\Elementor\Registrar as ElementorWidgets;
 use ImaginaGrowth\Connector\Onsite\PendingCoupon;
+use ImaginaGrowth\Connector\Onsite\PrepayOffer;
 use ImaginaGrowth\Connector\Onsite\ServiceSlots;
 use ImaginaGrowth\Connector\Onsite\Shortcodes;
 use ImaginaGrowth\Connector\Onsite\Store;
@@ -28,6 +29,7 @@ use ImaginaGrowth\Connector\Collectors\CustomerCollector;
 use ImaginaGrowth\Connector\Collectors\OrderCollector;
 use ImaginaGrowth\Connector\Collectors\ReviewCollector;
 use ImaginaGrowth\Connector\Collectors\SiteCollector;
+use ImaginaGrowth\Connector\Collectors\SubscriptionCollector;
 use ImaginaGrowth\Connector\Commands\CommandsController;
 use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Connection\RemoteConfig;
@@ -145,6 +147,8 @@ final class Plugin {
 			Account::register();
 			Wallet::register();
 			PendingCoupon::register();
+			PrepayOffer::register();
+			SubscriptionCollector::register();
 			add_action( 'woocommerce_thankyou', array( CartCollector::class, 'reset_token' ), 5, 0 );
 		};
 		// WooCommerce suele cargar después (orden alfabético), pero no siempre.

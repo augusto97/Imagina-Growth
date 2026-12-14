@@ -27,6 +27,7 @@ import { useContactPanel, useConversationActions, useConversationSnapshot, useFo
 import { ChannelIcon } from './ChannelIcon';
 import { confirmState } from './chatPayment';
 import { ConfirmPaymentDialog } from './ConfirmPaymentDialog';
+import { OrderActionsRow } from './OrderActions';
 import { canChangeStage, stageMove, stageOptions, useAddToFunnel, useChatLeadStage } from './funnel';
 import { ContactSuggestions } from './Premium';
 import { adWindowLine, type AdWindowLine } from './adWindow';
@@ -187,6 +188,7 @@ export function ContactPanel({ id }: { id: string }) {
                                             {t('inbox.payment.open')}
                                         </Button>
                                     ) : null}
+                                    <OrderActionsRow conversationId={id} order={o} />
                                     {o.can_pay ? (
                                         <Button
                                             size="sm"

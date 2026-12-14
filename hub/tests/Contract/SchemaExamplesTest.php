@@ -56,7 +56,7 @@ it('el sobre rechaza campos desconocidos, versión distinta e IDs mal formados',
     data_set($example, $path, $value);
     expect(app(SchemaRegistry::class)->validateEnvelope(json_decode(json_encode($example))))->not->toBeNull();
 })->with([
-    ['schema_version', 12],
+    ['schema_version', 13],
     ['event_id', 'no-es-uuid'],
     ['source.site_id', 'st_123'],
     ['source.type', 'otro'],
@@ -166,6 +166,26 @@ it('v11: lead.stage_changed lleva el embudo (pipeline_id) y un sobre v10 sigue v
     expect($registry->validateProperties('lead.stage_changed', $props))->toBeNull();
 
     foreach ([6, 9, 10, 11] as $version) {
+        $example = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.example.json')), true);
+        $example['schema_version'] = $version;
+        expect($registry->validateEnvelope(json_decode((string) json_encode($example))))->toBeNull("el sobre v{$version} debe valer");
+    }
+});
+
+it('v12: las renovaciones de una suscripción traen su pedido y el enlace para pagarla, y un sobre v11 sigue valiendo', function () {
+    $registry = app(SchemaRegistry::class);
+    $base = ['subscription_id' => '700', 'status' => 'on-hold', 'total' => '89000.00', 'currency' => 'COP', 'customer_ref' => 'wc:77', 'parent_order_id' => '690'];
+    $failed = (object) ($base + ['renewal_order_id' => '1302', 'pay_url' => 'https://tienda.co/finalizar-compra/order-pay/1302/?pay_for_order=true&key=wc_order_x']);
+    expect($registry->validateProperties('subscription.renewal_failed', $failed))->toBeNull()
+        ->and($registry->validateProperties('subscription.renewed', (object) ($base + ['status' => 'active', 'renewal_order_id' => '1301'])))->toBeNull()
+        // Sin el pedido ni el enlace también vale: los eventos de antes de la v12 no los traen.
+        ->and($registry->validateProperties('subscription.renewal_failed', (object) $base))->toBeNull()
+        ->and($registry->validateProperties('subscription.renewal_failed', (object) ($base + ['renewal_order_id' => null, 'pay_url' => null])))->toBeNull()
+        // El enlace solo por https; y el enlace de pago no es parte de una renovación pagada.
+        ->and($registry->validateProperties('subscription.renewal_failed', (object) ($base + ['pay_url' => 'http://tienda.co/order-pay/1302/'])))->not->toBeNull()
+        ->and($registry->validateProperties('subscription.renewed', (object) ($base + ['pay_url' => 'https://tienda.co/order-pay/1302/'])))->not->toBeNull();
+
+    foreach ([6, 11, 12] as $version) {
         $example = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.example.json')), true);
         $example['schema_version'] = $version;
         expect($registry->validateEnvelope(json_decode((string) json_encode($example))))->toBeNull("el sobre v{$version} debe valer");

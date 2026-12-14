@@ -808,7 +808,44 @@
             "visitorRatingFor": "Calificó la atención de {{name}}: {{face}} {{score}} de 5",
             "responseLate": "Pasó el tiempo máximo de respuesta ({{minutes}} min)",
             "responseLateFor": "Pasó el tiempo máximo de respuesta ({{minutes}} min) mientras lo tenía {{name}}",
-            "ratingAsked": "Se le pidió calificar la atención"
+            "ratingAsked": "Se le pidió calificar la atención",
+            "order": {
+                "cancel": {
+                    "asked": "Le preguntamos al cliente si cancela el pedido #{{number}}",
+                    "askedBy": "{{name}} le preguntó al cliente si cancela el pedido #{{number}}",
+                    "askedAi": "La IA le preguntó al cliente si cancela el pedido #{{number}}",
+                    "declined": "El cliente no quiso cancelar el pedido #{{number}}",
+                    "expired": "El cliente no respondió si cancela el pedido #{{number}}",
+                    "withdrawn": "Se retiró la pregunta de cancelar el pedido #{{number}}",
+                    "withdrawnBy": "{{name}} retiró la pregunta de cancelar el pedido #{{number}}",
+                    "done": "El cliente canceló el pedido #{{number}}",
+                    "failed": "La tienda no pudo cancelar el pedido #{{number}}"
+                },
+                "address": {
+                    "asked": "Le preguntamos al cliente si cambia la dirección del pedido #{{number}}",
+                    "askedBy": "{{name}} le preguntó al cliente si cambia la dirección del pedido #{{number}}",
+                    "askedAi": "La IA le preguntó al cliente si cambia la dirección del pedido #{{number}}",
+                    "declined": "El cliente no confirmó la dirección nueva del pedido #{{number}}",
+                    "expired": "El cliente no respondió por la dirección del pedido #{{number}}",
+                    "withdrawn": "Se retiró la pregunta de la dirección del pedido #{{number}}",
+                    "withdrawnBy": "{{name}} retiró la pregunta de la dirección del pedido #{{number}}",
+                    "done": "Se cambió la dirección del pedido #{{number}}",
+                    "failed": "La tienda no pudo cambiar la dirección del pedido #{{number}}"
+                },
+                "prepay": {
+                    "asked": "Le ofrecimos al cliente pagar ya el pedido #{{number}}",
+                    "askedBy": "{{name}} le ofreció al cliente pagar ya el pedido #{{number}}",
+                    "askedAi": "La IA le ofreció al cliente pagar ya el pedido #{{number}}",
+                    "declined": "El cliente prefirió pagar contraentrega el pedido #{{number}}",
+                    "expired": "El cliente no respondió si paga ya el pedido #{{number}}",
+                    "withdrawn": "Se retiró la oferta de pagar ya el pedido #{{number}}",
+                    "withdrawnBy": "{{name}} retiró la oferta de pagar ya el pedido #{{number}}",
+                    "link_sent": "El cliente aceptó pagar ya el pedido #{{number}}: le mandamos el enlace",
+                    "paid": "El cliente pagó en línea el pedido #{{number}}",
+                    "reverted": "El cliente no pagó a tiempo: el pedido #{{number}} volvió a contraentrega",
+                    "failed": "La tienda no pudo pasar a pago en línea el pedido #{{number}}"
+                }
+            }
         },
         "emoji": {
             "faces": "Caras",
@@ -1493,6 +1530,80 @@
             "hours_other": "{{count}} horas",
             "saved": "Listo: guardamos el tiempo de respuesta, la encuesta y el cierre.",
             "save": "Guardar la atención"
+        },
+        "orderActions": {
+            "cancel": "Cancelar",
+            "address": "Cambiar dirección",
+            "prepay": "Pagar ya",
+            "blocked": {
+                "site_off": "El sitio de este pedido no está conectado: hazlo en WooCommerce.",
+                "plugin_old": "Actualiza el plugin de tu sitio a la 0.1.16 para hacerlo desde el chat.",
+                "paid": "Ese pedido ya está pagado: cancélalo y devuelve el dinero desde WooCommerce."
+            },
+            "cancelTitle": "¿Preguntarle al cliente si cancela el pedido #{{number}}?",
+            "cancelHelp": "Le llega un mensaje con «Sí, cancelar» y «No». El pedido se cancela en tu tienda solo si toca «Sí» y todavía no ha salido.",
+            "prepayTitle": "¿Ofrecerle pagar ya el pedido #{{number}}?",
+            "prepayHelp": "Le llega un mensaje con «Sí, pagar ya» y «No». Si acepta, el pedido pasa a pago en línea y le mandamos el enlace de pago. Si no paga en {{hours}} horas, vuelve a contraentrega.",
+            "prepayDiscount": "Con {{discount}} de descuento si paga ya.",
+            "prepayNoDiscount": "Sin descuento: lo cambias en Ajustes de la bandeja.",
+            "addressTitle": "Cambiar la dirección del pedido #{{number}}",
+            "addressHelp": "Le preguntamos al cliente si la dirección nueva está bien. Se cambia en tu tienda solo si toca «Sí» y el pedido todavía no ha salido.",
+            "fields": {
+                "address_1": "Dirección",
+                "address_2": "Apartamento, oficina o barrio (opcional)",
+                "city": "Ciudad",
+                "state": "Departamento o estado (opcional)",
+                "postcode": "Código postal (opcional)"
+            },
+            "addressInvalid": "Escribe la dirección y la ciudad.",
+            "ask": "Preguntarle",
+            "cancelLabel": "Volver",
+            "asked": "Le preguntamos al cliente. Lo verás en el chat cuando responda.",
+            "open": {
+                "cancel_asked": "Esperando que el cliente confirme la cancelación",
+                "address_asked": "Esperando que el cliente confirme la dirección nueva",
+                "prepay_asked": "Esperando que el cliente acepte pagar ya",
+                "prepay_link_sent": "Enlace de pago enviado: espera el pago"
+            },
+            "by": {
+                "ai": "Lo pidió la IA",
+                "auto": "Automático, por la contraentrega",
+                "team": "Lo pidió el equipo"
+            },
+            "until": "Hasta {{when}}",
+            "withdraw": "Retirar",
+            "withdrawn": "Retiramos la pregunta",
+            "settings": {
+                "title": "Pedidos desde el chat",
+                "help": "Cancelar, cambiar la dirección o pasar una contraentrega a pago en línea sin salir del chat. Nada cambia en tu tienda hasta que el cliente confirma con un botón, y nunca si el pedido ya salió.",
+                "codCancel": "Cancelar desde la confirmación de la contraentrega",
+                "codCancelHelp": "Si el cliente toca «Cancelar» en el mensaje que confirma su pedido contraentrega, el pedido se cancela solo en tu tienda.",
+                "prepay": "Ofrecer pagar ya al confirmar la contraentrega",
+                "prepayHelp": "Cuando el cliente confirma su pedido contraentrega, le ofrecemos pagarlo en línea. Menos devoluciones y menos efectivo en la calle.",
+                "discountType": "Descuento por pagar ya",
+                "discountTypes": {
+                    "percent": "Porcentaje",
+                    "fixed": "Valor fijo",
+                    "none": "Sin descuento"
+                },
+                "discountValue": "Valor del descuento",
+                "discountPercentHelp": "Hasta el {{max}} %.",
+                "discountRequired": "Escribe un descuento mayor que cero.",
+                "discountMax": "El descuento puede ser hasta del {{max}} %.",
+                "hours": "Si no paga, vuelve a contraentrega en",
+                "hoursValue_one": "{{count}} hora",
+                "hoursValue_other": "{{count}} horas",
+                "oldPlugin": "Para hacerlo desde el chat, actualiza el plugin a la {{version}} en: {{sites}}.",
+                "stats": "Últimos {{days}} días",
+                "statCancel": "Cancelados desde el chat",
+                "statAddress": "Direcciones cambiadas",
+                "statPrepay": "Pagaron en línea",
+                "statOf": "{{done}} de {{asked}}",
+                "statPaidTotal": "{{total}} cobrados antes de despachar",
+                "statDiscount": "{{total}} en descuentos",
+                "save": "Guardar",
+                "saved": "Ajustes de pedidos guardados"
+            }
         }
     }
 }

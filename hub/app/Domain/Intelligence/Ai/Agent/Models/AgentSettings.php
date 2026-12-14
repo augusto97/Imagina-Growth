@@ -88,7 +88,8 @@ class AgentSettings extends Model
     public const SKILLS = [
         'products' => ['search_products', 'get_product', 'send_product_photos'],
         'cart' => ['create_checkout_link'],
-        'orders' => ['get_order_status'],
+        // Pedidos desde el chat (0.48.0): cancelar o cambiar la dirección, siempre con la confirmación del cliente.
+        'orders' => ['get_order_status', 'request_order_change'],
         'loyalty' => ['get_loyalty_balance'],
         'booking' => ['list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'cancel_appointment', 'book_appointment'],
         'qualification' => ['get_qualification', 'save_qualification_answer'],

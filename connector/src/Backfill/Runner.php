@@ -20,6 +20,7 @@ use ImaginaGrowth\Connector\Events\EventFactory;
 use ImaginaGrowth\Connector\Events\OrderEvents;
 use ImaginaGrowth\Connector\Events\OrderPayload;
 use ImaginaGrowth\Connector\Events\Recorder;
+use ImaginaGrowth\Connector\Events\SubscriptionEvents;
 use ImaginaGrowth\Connector\Scheduler;
 use ImaginaGrowth\Connector\Support\Dates;
 use ImaginaGrowth\Connector\Support\Http;
@@ -396,33 +397,15 @@ final class Runner {
 				'order'                  => 'ASC',
 			)
 		);
-		$done = 0;
+
+		$done   = 0;
+		$events = new SubscriptionEvents( $factory );
 		foreach ( (array) $subs as $sub ) {
-			if ( ! is_object( $sub ) || ! method_exists( $sub, 'get_id' ) ) {
+			// `WC_Subscription` es un `WC_Order`: el mismo sobre (y la misma clave) que el recolector en vivo.
+			if ( ! $sub instanceof \WC_Order ) {
 				continue;
 			}
-			$next = method_exists( $sub, 'get_date' ) ? $sub->get_date( 'next_payment' ) : '';
-			Recorder::record(
-				$factory->make(
-					'subscription.created',
-					array(
-						'subscription_id' => (string) $sub->get_id(),
-						'status'          => (string) $sub->get_status(),
-						'next_payment_at' => $next ? Dates::iso( $next . ' UTC' ) : null,
-						'total'           => Money::format( $sub->get_total() ),
-						'currency'        => (string) $sub->get_currency(),
-						'billing_period'  => method_exists( $sub, 'get_billing_period' ) ? (string) $sub->get_billing_period() : null,
-						'customer_ref'    => $sub->get_customer_id() ? 'wc:' . $sub->get_customer_id() : null,
-						'parent_order_id' => $sub->get_parent_id() ? (string) $sub->get_parent_id() : null,
-					),
-					array(
-						'type'        => 'import',
-						'occurred_at' => $sub->get_date_created(),
-						'key'         => 'subscription:' . $sub->get_id() . ':created',
-						'identity'    => array( 'customer_ref' => $sub->get_customer_id() ? 'wc:' . $sub->get_customer_id() : null ),
-					)
-				)
-			);
+			Recorder::record( $events->created( $sub, true ) );
 			++$done;
 		}
 		$state['cursor'] = $page;

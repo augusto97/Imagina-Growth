@@ -40,6 +40,10 @@
     },
     "parent_order_id": {
       "$ref": "_defs.json#/$defs/external_id_or_null"
+    },
+    "renewal_order_id": {
+      "$ref": "_defs.json#/$defs/external_id_or_null",
+      "description": "v12: el pedido de renovación (WooCommerce Subscriptions)"
     }
   },
   "additionalProperties": false,
@@ -50,11 +54,27 @@
       "next_payment_at": "2026-12-17T00:00:00Z",
       "total": "89000.00",
       "currency": "COP"
+    },
+    {
+      "subscription_id": "700",
+      "status": "active",
+      "next_payment_at": "2027-01-17T00:00:00Z",
+      "total": "89000.00",
+      "currency": "COP",
+      "billing_period": "month",
+      "customer_ref": "wc:77",
+      "parent_order_id": "690",
+      "renewal_order_id": "1301"
     }
   ],
   "x-invalid-examples": [
     {
       "status": "active"
+    },
+    {
+      "subscription_id": "700",
+      "status": "active",
+      "renewal_order_id": ""
     }
   ]
 }

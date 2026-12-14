@@ -6,9 +6,12 @@ namespace App\Domain\Inbox\Queries;
 
 use App\Analytics\Ch;
 use App\Domain\Capture\Support\TeamOptIn;
+use App\Domain\Commerce\Http\OrderActionController;
 use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Models\Order;
+use App\Domain\Commerce\Models\OrderAction;
 use App\Domain\Commerce\Support\CartRestoreLink;
+use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Support\ContactRelationship;
@@ -844,6 +847,10 @@ final class InboxQuery
         $orders = Order::query()->whereIn('contact_id', $ids)->latest('created_at')->limit(5)->get();
         // «Confirmar pago» (0.32.0, C4): el sitio de cada pedido, una consulta.
         $sites = Site::query()->whereIn('id', $orders->pluck('site_id')->unique()->values()->all())->get()->keyBy('id');
+        // Pedidos desde el chat (0.48.0): la pregunta abierta de cada pedido, una consulta.
+        $openActions = OrderAction::query()->whereIn('order_id', $orders->pluck('id')->all())->whereIn('status', OrderActions::OPEN)
+            ->where(fn ($q) => $q->where('status', 'link_sent')->orWhere('expires_at', '>', now()))
+            ->latest('created_at')->get()->groupBy('order_id');
         $cart = Cart::query()->whereIn('contact_id', $ids)->whereIn('status', ['active', 'abandoned'])->latest('last_activity_at')->first();
         $tier = $contact->getAttribute('tier_id') !== null ? DB::table('loyalty_tiers')->where('id', $contact->getAttribute('tier_id'))->value('name') : null;
         $segments = DB::table('segment_memberships as m')->join('segments as s', 's.id', '=', 'm.segment_id')
@@ -872,7 +879,11 @@ final class InboxQuery
                 // Confirmar el pago de una transferencia desde el chat (0.32.0, C4): `confirm_blocked` dice por qué el
                 // sitio no lo deja (`plugin_old`, `site_off`) para que el botón lo explique en vez de fallar.
                 'can_confirm' => ChatPayments::confirmable($o),
-                'confirm_blocked' => ChatPayments::confirmable($o) ? ChatPayments::blocked($sites->get($o->site_id)) : null])->all(),
+                'confirm_blocked' => ChatPayments::confirmable($o) ? ChatPayments::blocked($sites->get($o->site_id)) : null,
+                // Cancelar, cambiar la dirección o pagar ya (0.48.0): por qué no se puede cada una (null = se puede) y la
+                // pregunta que espera al cliente.
+                'actions' => self::orderActions($o, $sites->get($o->site_id)),
+                'open_action' => ($open = $openActions->get($o->id)?->first()) !== null ? OrderActionController::present($open) : null])->all(),
             'cart' => $cart === null ? null : [
                 'status' => $cart->status, 'items_count' => (int) $cart->getAttribute('items_count'), 'subtotal' => (string) $cart->getAttribute('subtotal'),
                 'currency' => $cart->getAttribute('currency'), 'items' => array_values(array_map(fn ($i) => ['name' => is_array($i) ? ($i['name'] ?? null) : null, 'qty' => is_array($i) ? ($i['qty'] ?? 1) : 1], array_slice((array) $cart->items, 0, 5))),
@@ -1216,5 +1227,22 @@ final class InboxQuery
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Lo que se puede pedir de un pedido desde el chat (0.48.0): `cancel` y `address` siempre se muestran y el pago
+     * anticipado solo en la contraentrega; el valor es el motivo por el que no (`OrderActions::blocked`) o null.
+     *
+     * @return array<string, string|null>
+     */
+    private static function orderActions(Order $order, ?Site $site): array
+    {
+        $kinds = $order->is_cod ? OrderActions::KINDS : ['cancel', 'address'];
+        $out = [];
+        foreach ($kinds as $kind) {
+            $out[$kind] = OrderActions::blocked($order, $site, $kind);
+        }
+
+        return $out;
     }
 }

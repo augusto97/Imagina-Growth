@@ -908,6 +908,7 @@
             "wa_services_reactivation": "Reactivación · una razón para volver",
             "wa_delivery_check": "Pedido · ¿llegó bien?",
             "wa_first_purchase_anniversary": "Aniversario · un detalle",
+            "wa_renewal_failed": "Suscripción · el cobro no pasó",
             "welcome_1": "Bienvenida · regalo inmediato",
             "welcome_2": "Bienvenida · nuestra historia",
             "welcome_3": "Bienvenida · más vendidos",
@@ -957,7 +958,8 @@
             "services_reactivation": "Reactivación · una razón para volver (correo)",
             "cross_sell": "Venta cruzada · lo que combina",
             "delivery_check": "Pedido · ¿llegó bien? (correo)",
-            "first_purchase_anniversary": "Aniversario · un detalle (correo)"
+            "first_purchase_anniversary": "Aniversario · un detalle (correo)",
+            "renewal_failed": "Suscripción · el cobro no pasó (correo)"
         },
         "description_services": "Mensajes que salen solos: responden al instante a cada contacto, hacen seguimiento y recuerdan las citas, respetando el consentimiento y el horario legal.",
         "descriptionPlaceholder": "Ej.: Agradece la segunda compra y regala puntos.",

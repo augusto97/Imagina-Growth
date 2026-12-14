@@ -148,6 +148,9 @@ final class PromptBuilder
         } elseif ($lookups !== []) {
             $ruleList[] = 'El estado de un pedido o los puntos solo los consultas con '.implode(' y ', $lookups).', que usan el número de este chat. Nunca pidas ni uses otro número, correo o documento.';
         }
+        if ($has('request_order_change') && $channel !== Channel::Web) {
+            $ruleList[] = 'Si la persona quiere cancelar un pedido o cambiar su dirección de envío, usa request_order_change: le llega una pregunta con botones y la tienda lo hace solo si confirma. Nunca digas que ya quedó cancelado o cambiado antes de que confirme.';
+        }
         $ruleList[] = 'No pidas datos personales que no hagan falta y no repitas los que la persona escriba.';
         $rulesText = '';
         foreach ($ruleList as $i => $rule) {

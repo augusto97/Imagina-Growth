@@ -2652,6 +2652,56 @@
       }
     },
     {
+      "key": "wa_renewal_failed",
+      "name": "Suscripción · el cobro no pasó",
+      "flow": 36,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Flujo 36, 1 h después de que falla el cobro de la renovación: enlace para pagarla a mano (utilidad: estado de su suscripción).",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_renewal_failed",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Pagar renovación",
+            "tracked": true,
+            "value": "{{ pedido.url_pago | default: tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, no pudimos cobrar la renovación de tu suscripción en {{ tienda.nombre }} (pedido #{{ pedido.numero | default: 'de renovación' }}). Puedes pagarla con el botón de abajo para no perder tu suscripción, o escribirnos si quieres cambiar el medio de pago."
+        }
+      }
+    },
+    {
+      "key": "renewal_failed",
+      "name": "Suscripción · el cobro no pasó (correo)",
+      "flow": 36,
+      "channel": "email",
+      "category": "utility",
+      "description": "Flujo 36: el cobro de la renovación falló; enlace para pagarla a mano (utilidad).",
+      "blocks": [
+        "hero",
+        "button",
+        "whatsapp"
+      ],
+      "copy": {
+        "default": {
+          "subject": "No pudimos cobrar la renovación de tu suscripción",
+          "preheader": "Págala con un clic para no perder tu suscripción.",
+          "headline": "Tu renovación está pendiente de pago",
+          "intro": "{{ contacto.nombre | default: 'Hola' }}, intentamos cobrar la renovación de tu suscripción (pedido #{{ pedido.numero | default: 'de renovación' }}) y el pago no pasó. Puedes pagarla ahora o escribirnos si quieres cambiar el medio de pago.",
+          "cta": "Pagar renovación",
+          "cta_url": "{{ pedido.url_pago | default: tienda.url }}"
+        }
+      }
+    },
+    {
       "key": "sms_abandoned_cart",
       "name": "SMS · carrito abandonado",
       "flow": 2,

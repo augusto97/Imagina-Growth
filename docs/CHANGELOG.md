@@ -1,5 +1,33 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.48.0: pedidos desde el chat
+
+Se instala con el botón de actualizar. Trae una migración (la tabla `order_actions`), un comando que corre solo cada 5
+minutos (`igr:orders:actions`) y el plugin **0.1.16**, que hay que instalar en cada tienda para usar lo nuevo (sin él,
+los botones dicen «Actualiza el plugin…»). El contrato de eventos sube a la versión 12: `subscription.renewed` y
+`subscription.renewal_failed` traen el pedido de renovación y el enlace para pagarlo, y el plugin manda los cinco
+eventos de WooCommerce Subscriptions.
+
+- **Cancelar, cambiar la dirección o pagar ya, desde el chat.** En el panel del chat, cada pedido tiene «Cancelar»,
+  «Cambiar dirección» y, si es contraentrega, «Pagar ya». Al cliente le llega una pregunta con dos botones y la tienda
+  lo hace solo si toca «Sí», y solo si el pedido no se ha despachado (el plugin lo revisa otra vez en ese momento). Si
+  ya no se puede, el cliente sabe que alguien le escribe y al equipo le llega un aviso.
+- **El agente con IA también lo pide.** Con la habilidad «Pedidos», el agente puede pedir cancelar o cambiar la
+  dirección de un pedido de la persona del chat, siempre con la misma confirmación del cliente. El pago anticipado no lo
+  ofrece el agente: es una decisión del negocio.
+- **Contraentrega a pago anticipado.** En Ajustes de la bandeja → «Pedidos desde el chat» se prende «Ofrecer pagarlo
+  ya» con un descuento (porcentaje, valor fijo o ninguno) y cuántas horas dura el enlace. Cuando el cliente toca
+  «Confirmo» en el mensaje de la contraentrega, le llega la oferta; si acepta, recibe el enlace de pago, y si no paga a
+  tiempo, el pedido vuelve solo a contraentrega con su total de antes. Los ajustes muestran cuántos se ofrecieron,
+  aceptaron y pagaron, y cuánto se cobró antes de despachar.
+- **«Cancelar» en el mensaje de la contraentrega ahora cancela de verdad** el pedido en WooCommerce (se puede apagar).
+  Funciona también con la automatización que ya tienes instalada.
+- **Flujo 36 «Cobro de la suscripción que falló».** Para tiendas con WooCommerce Subscriptions: una hora después de que
+  falla el cobro de la renovación, el enlace para pagarla por WhatsApp o correo (mensaje de utilidad); si a los 2 días
+  no paga, un aviso al dueño.
+
+Con esto queda la 0.48.0 de `competencia-funciones-2026-12.md`.
+
 ## 2026-12-14 — Versión 0.47.0: atención medible
 
 Se instala con el botón de actualizar. Trae una migración (la tabla `inbox_presence_sessions` y en `conversations`

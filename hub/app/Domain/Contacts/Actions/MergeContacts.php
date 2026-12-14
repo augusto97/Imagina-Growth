@@ -64,6 +64,8 @@ final class MergeContacts
                 ->whereNotIn('channel_account_id', $hasPermission)->update(['contact_id' => $winner->id]);
             DB::table('call_permissions')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->delete();
             DB::table('call_permission_requests')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
+            // Pedidos desde el chat (0.48.0): siguen a la persona, como sus pedidos.
+            DB::table('order_actions')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
             // Tableros (0.43.0): la tarjeta del perdedor pasa al ganador en los tableros donde el ganador no está.
             $onBoards = DB::table('contact_board_cards')->where('workspace_id', $winner->workspace_id)->where('contact_id', $winner->id)->pluck('board_id')->all();
             DB::table('contact_board_cards')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)

@@ -222,6 +222,24 @@ export function handoffReasonKey(reason: string | null | undefined): string {
 /** Las caras de la calificación del chat de la web, de 1 a 5 (las mismas del navegador, `tracker/widgets/chat.ts`). */
 export const RATING_FACES = ['😞', '😕', '😐', '🙂', '😍'] as const;
 
+/** Los estados de cada pedido desde el chat que tienen su línea en la historia (0.48.0). */
+const ORDER_ACTION_LINES: Record<string, readonly string[]> = {
+    cancel: ['asked', 'declined', 'expired', 'withdrawn', 'done', 'failed'],
+    address: ['asked', 'declined', 'expired', 'withdrawn', 'done', 'failed'],
+    prepay: ['asked', 'declined', 'expired', 'withdrawn', 'link_sent', 'paid', 'reverted', 'failed'],
+};
+
+/** La línea de un pedido desde el chat: «Ana le preguntó al cliente si cancela el pedido #1234», «El cliente pagó…». */
+export function orderActionLine(e: Pick<ChatEvent, 'actor' | 'data'>, who: string): { key: string; values: Record<string, string> } | null {
+    const kind = e.data.kind ?? '';
+    const status = e.data.status ?? '';
+    if (!(ORDER_ACTION_LINES[kind] ?? []).includes(status)) return null;
+    const values = { number: e.data.number ?? '', name: who };
+    if (status === 'asked' && e.actor.kind === 'ai') return { key: `inbox.timeline.order.${kind}.askedAi`, values };
+    if ((status === 'asked' || status === 'withdrawn') && e.actor.kind === 'user' && who !== '') return { key: `inbox.timeline.order.${kind}.${status}By`, values };
+    return { key: `inbox.timeline.order.${kind}.${status}`, values };
+}
+
 export function eventLine(e: ChatEvent): { key: string; values: Record<string, string> } | null {
     const who = e.actor.kind === 'phone' ? 'phone' : (e.actor.name ?? '');
     switch (e.kind) {
@@ -289,6 +307,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         }
         case 'rating_asked':
             return { key: 'inbox.timeline.ratingAsked', values: {} };
+        // Pedidos desde el chat (0.48.0): quién le preguntó al cliente y cómo terminó.
+        case 'order_action':
+            return orderActionLine(e, who);
         // Confirmar pago (0.32.0, C4): quién lo dio por pagado y de qué pedido.
         case 'payment_confirmed':
             return e.data.number ? { key: 'inbox.timeline.paymentConfirmed', values: { name: who, number: e.data.number } } : null;

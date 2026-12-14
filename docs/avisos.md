@@ -65,6 +65,12 @@
   quien atiende el chat o, sin dueño, a quienes ven todos los chats, por los canales de Conversaciones; lleva al chat
   con «Tomar el chat». Una vez por mensaje; si el cliente escribe otra vez, mira el último.
 
+- No se pudo cambiar un pedido (0.48.0, modulos.md M11 «Pedidos desde el chat»): el cliente confirmó en el chat cancelar,
+  cambiar la dirección o pagar ya y la tienda dijo que no (se despachó mientras tanto, ya estaba pagado, el sitio no
+  respondió…). Avisa (aviso `order.action_failed`, «No se pudo cambiar el pedido #…», con qué pidió el cliente y por qué
+  no se pudo) a quien atiende el chat o a su equipo, por los canales de Conversaciones; lleva al chat, que queda esperando
+  a una persona. Una vez por acción.
+
 ## 3. Correo transaccional de respaldo
 
 Si el espacio de trabajo no tiene un canal de correo activo, un mensaje **transaccional o de utilidad** (nunca marketing) sale por el

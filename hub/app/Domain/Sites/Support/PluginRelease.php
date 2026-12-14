@@ -113,6 +113,13 @@ final class PluginRelease
      */
     public const ERASE_LOCAL = '0.1.15';
 
+    /**
+     * Pedidos desde el chat (hub 0.48.0, competencia-funciones-2026-12.md): `order.prepay_offer`, `order.prepay_revert`,
+     * `order.cancel` y `order.update_address` (api-connector.md §6), siempre después de que el cliente lo confirma en el
+     * chat, y los eventos `subscription.*` de WooCommerce Subscriptions. Con un plugin anterior la bandeja no los ofrece.
+     */
+    public const ORDER_ACTIONS = '0.1.16';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

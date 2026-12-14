@@ -73,6 +73,7 @@
             "get_product": "Precio y stock en vivo",
             "send_product_photos": "Enviar productos con foto",
             "get_order_status": "Estado del pedido",
+            "request_order_change": "Cancelar o cambiar la dirección de un pedido",
             "create_checkout_link": "Enlace para comprar",
             "get_policies": "Políticas",
             "get_loyalty_balance": "Puntos y saldo",
@@ -951,8 +952,8 @@
                         "help": "Deja el carrito listo para que el cliente pague. Apagado, pasa la venta a tu equipo."
                     },
                     "orders": {
-                        "title": "Consultar pedidos",
-                        "help": "Dice el estado de un pedido del número de ese chat."
+                        "title": "Pedidos",
+                        "help": "Dice el estado de un pedido del número de ese chat y pide cancelarlo o cambiar la dirección; el cliente lo confirma con un botón antes de que cambie en la tienda."
                     },
                     "loyalty": {
                         "title": "Consultar puntos",

@@ -310,6 +310,42 @@ it('35: el aniversario de la primera compra entra por fecha con un cupón', func
     expect($fake->dispatched)->toHaveCount(1)->and($fake->dispatched[0]->context['cupon']['codigo'] ?? null)->toStartWith('ANIVERSARIO');
 });
 
+it('36: el cobro de la suscripción que falló manda el enlace de la renovación y, sin pago en 2 días, avisa al dueño', function () {
+    $this->travelTo(svcAt('2026-11-16 09:00:00'));
+    $fake = FakeMessageDispatcher::install();
+    $flow = FlowLibrary::find('renewal_failed');
+    expect($flow['number'])->toBe(36)->and($flow['goal'])->toBe(['event' => 'subscription.renewed']);
+    foreach ((array) $flow['graph']['nodes'] as $node) {
+        if (in_array($node['type'], ['send_whatsapp', 'send_email'], true)) {
+            expect($node['config']['kind'])->toBe('utility')->and(mb_strlen((string) $node['config']['reclassify_reason']))->toBeGreaterThan(10);
+        }
+    }
+    svcCreate($this, 'renewal_failed');
+    $props = ['subscription_id' => '501', 'status' => 'on-hold', 'total' => '59000.00', 'currency' => 'COP', 'billing_period' => 'month',
+        'parent_order_id' => '480', 'renewal_order_id' => '7781', 'pay_url' => 'https://tienda.co/checkout/order-pay/7781/?pay_for_order=true&key=wc_order_x'];
+    $this->flowEvent('subscription.renewal_failed', $props);
+    $this->travel(65)->minutes();
+    svcTick($this);
+    expect($fake->dispatched)->toHaveCount(1)->and($fake->dispatched[0]->kind->value)->toBe('utility')
+        ->and($fake->dispatched[0]->context['pedido']['numero'])->toBe('7781')
+        ->and($fake->dispatched[0]->context['pedido']['url_pago'])->toBe($props['pay_url']);
+    $this->travel(2)->days();
+    $this->travel(5)->minutes();
+    svcTick($this);
+    expect($fake->dispatched)->toHaveCount(2)->and($fake->dispatched[1]->to)->toBe($this->owner->email);
+
+    // Una renovación cobrada es la meta: el segundo aviso al dueño no sale.
+    $this->flowEvent('subscription.renewal_failed', [...$props, 'renewal_order_id' => '7790']);
+    $this->travel(65)->minutes();
+    svcTick($this);
+    $this->flowEvent('subscription.renewed', ['subscription_id' => '501', 'status' => 'active', 'renewal_order_id' => '7790']);
+    $this->travel(2)->days();
+    $this->travel(5)->minutes();
+    svcTick($this);
+    expect($fake->dispatched)->toHaveCount(3)
+        ->and(svcRuns($this)->last()->status)->toBe('completed');
+});
+
 it('las de utilidad llevan su justificación y las demás son marketing (cumplimiento.md §4.1)', function () {
     $utility = [];
     foreach (SERVICES_LIBRARY_KEYS as $key) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sites\Actions;
 
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Support\Hmac\RequestSignature;
 use App\Support\Net\SafeHttp;
@@ -64,9 +65,10 @@ final class SendSiteCommand
         $json = $response->json();
         if (! $response->successful() || ! is_array($json) || ($json['ok'] ?? false) !== true) {
             $error = is_array($json) ? ($json['error']['message'] ?? $json['error']['code'] ?? null) : null;
-            throw new RuntimeException(__('El sitio rechazó el comando :cmd (:status): :error', [
+            $code = is_array($json) && is_string($json['error']['code'] ?? null) ? $json['error']['code'] : null;
+            throw new SiteCommandRejected(__('El sitio rechazó el comando :cmd (:status): :error', [
                 'cmd' => $command, 'status' => $response->status(), 'error' => $error ?? 'sin detalle',
-            ]));
+            ]), $code, $response->status());
         }
 
         return is_array($json['data'] ?? null) ? $json['data'] : [];

@@ -28,7 +28,8 @@ use Throwable;
  * `event_name`, `event_date`, `event_url` y `recording_url`). `contacto`,
  * `tienda` y `enlaces` los pone el renderizador o el despachador. En la reposición (disparador por fecha de
  * `REORDER_ATTRIBUTES`) el `carrito` es el último pedido pagado de la persona, con el enlace que lo vuelve a armar
- * en la tienda, y el `producto` el artículo principal de ese pedido (0.45.0).
+ * en la tienda, y el `producto` el artículo principal de ese pedido (0.45.0). En el cobro de una suscripción que
+ * falló (`subscription.renewal_failed`, flujo 36) el `pedido` es el de la renovación, con su `url_pago` (0.48.0).
  */
 final class TemplateContext
 {
@@ -55,9 +56,9 @@ final class TemplateContext
             $vars += self::reorder($state->workspace->id, $state->contact->id, $coupon['codigo'] ?? null);
         }
         $order = is_array($props['order'] ?? null) ? $props['order'] : null;
-        if ($order !== null || isset($props['order_id'])) {
+        if ($order !== null || isset($props['order_id']) || isset($props['renewal_order_id'])) {
             $vars['pedido'] = array_filter([
-                'numero' => (string) ($order['number'] ?? $order['order_id'] ?? $props['order_id'] ?? ''),
+                'numero' => (string) ($order['number'] ?? $order['order_id'] ?? $props['order_id'] ?? $props['renewal_order_id'] ?? ''),
                 'total' => (string) ($order['totals']['total'] ?? $props['total'] ?? ''),
                 'moneda' => (string) ($order['currency'] ?? $props['currency'] ?? ''),
                 'estado' => (string) ($order['status'] ?? ''),

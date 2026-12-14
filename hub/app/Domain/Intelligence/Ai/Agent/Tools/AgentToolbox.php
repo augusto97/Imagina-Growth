@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Tools;
 
 use App\Domain\Bookings\Chat\BookingAgentTools;
+use App\Domain\Commerce\Actions\RequestOrderAction;
 use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
 use App\Domain\Commerce\Support\CartRestoreLink;
+use App\Domain\Commerce\Support\OrderActionRefused;
+use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Intelligence\Ai\Agent\Actions\NotifyTeamFromChat;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
@@ -25,6 +28,7 @@ use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Quotes\Chat\QuoteAgentTools;
 use App\Domain\Services\Leads\Qualification\QualificationAgentTools;
 use App\Domain\Sites\Actions\SendSiteCommand;
@@ -83,6 +87,7 @@ final class AgentToolbox
         private readonly OrganizeTools $organize,
         private readonly DriverRegistry $drivers,
         private readonly QuoteAgentTools $quotes,
+        private readonly RequestOrderAction $orderAction,
     ) {}
 
     /**
@@ -98,6 +103,7 @@ final class AgentToolbox
             $this->getProduct($run),
             ...$this->productPhotos($run),
             $this->getOrderStatus($run),
+            ...$this->requestOrderChange($run),
             $this->createCheckoutLink($run),
             $this->getLoyaltyBalance($run),
             ...$this->bookings->for($run),
@@ -409,6 +415,65 @@ final class AgentToolbox
                 return ['found' => true, 'order_number' => $number] + array_intersect_key($data, array_flip(['status', 'status_label', 'total', 'currency', 'created_at', 'tracking']))
                     + self::payUrl($run, $site->id, $number);
             });
+    }
+
+    /**
+     * Pedir que se cancele un pedido o se cambie su dirección de envío (0.48.0, `OrderActions`): al cliente le llega una
+     * pregunta con dos botones y la tienda lo hace solo cuando toca «Sí». Solo con los pedidos de la persona del chat (no en
+     * el chat de la web, sin un número verificado) y nunca el pago anticipado, que es del negocio.
+     *
+     * @return list<AiTool>
+     */
+    private function requestOrderChange(AgentRun $run): array
+    {
+        if ($run->channel() === Channel::Web) {
+            return [];
+        }
+
+        return [new AiTool('request_order_change',
+            'Pide cancelar un pedido o cambiar su dirección de envío. Al cliente le llega una pregunta con dos botones y la tienda lo hace solo si toca «Sí»: no le escribas la pregunta otra vez, di en una frase que le enviaste la confirmación. Solo pedidos de la persona de este chat que no se hayan despachado; si la herramienta dice que no se puede, explícale el motivo y ofrece pasar con el equipo.',
+            self::schema([
+                'order_number' => ['type' => 'string', 'description' => 'Número del pedido, p. ej. 10683'],
+                'change' => ['type' => 'string', 'enum' => ['cancel', 'address'], 'description' => 'cancel = cancelar el pedido; address = cambiar la dirección de envío'],
+                'address_1' => ['type' => ['string', 'null'], 'description' => 'Con address: calle y número'],
+                'address_2' => ['type' => ['string', 'null'], 'description' => 'Con address: apartamento, barrio o referencia'],
+                'city' => ['type' => ['string', 'null'], 'description' => 'Con address: ciudad'],
+                'state' => ['type' => ['string', 'null'], 'description' => 'Con address: departamento o estado'],
+            ]),
+            function (array $in) use ($run): array {
+                $number = preg_replace('/[^0-9A-Za-z\-]/', '', (string) ($in['order_number'] ?? '')) ?? '';
+                $change = (string) ($in['change'] ?? '');
+                if ($number === '' || ! in_array($change, ['cancel', 'address'], true)) {
+                    throw new InvalidArgumentException('Indica el número del pedido y si es cancelar (cancel) o cambiar la dirección (address).');
+                }
+                if ($run->contact === null || $run->conversation === null) {
+                    return ['asked' => false, 'message' => OrderActions::blockedMessage('no_chat')];
+                }
+                $order = Order::query()->whereIn('contact_id', ExportContactData::contactIds($run->contact))
+                    ->where(fn ($q) => $q->where('number', $number)->orWhere('external_id', $number))
+                    ->latest('created_at')->first();
+                if ($order === null) {
+                    return ['asked' => false, 'order_number' => $number, 'message' => 'No encontré ese pedido entre los de esta persona.'];
+                }
+                $address = $change === 'address' ? array_intersect_key($in, array_flip(['address_1', 'address_2', 'city', 'state'])) : null;
+                if ($run->isTest) {
+                    $blocked = OrderActions::blocked($order, $run->site, $change);
+                    if ($change === 'address' && OrderActions::address((array) $address) === null) {
+                        return ['asked' => false, 'message' => 'Pide la dirección completa y la ciudad.'];
+                    }
+
+                    return $blocked !== null
+                        ? ['asked' => false, 'order_number' => $number, 'message' => OrderActions::blockedMessage($blocked, $run->site)]
+                        : ['asked' => true, 'order_number' => $number, 'note' => 'En la prueba no se envía la pregunta al cliente.'];
+                }
+                try {
+                    $this->orderAction->handle($run->conversation, $order, $change, $address, 'ai');
+                } catch (OrderActionRefused $e) {
+                    return ['asked' => false, 'order_number' => $number, 'message' => $e->getMessage()];
+                }
+
+                return ['asked' => true, 'order_number' => $number, 'note' => 'Ya le llegó la pregunta con los botones. La tienda lo hace cuando toque «Sí».'];
+            })];
     }
 
     /**

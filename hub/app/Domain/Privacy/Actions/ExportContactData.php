@@ -100,6 +100,10 @@ final class ExportContactData
                 ->get(['status', 'kind', 'source', 'granted_at', 'expires_at', 'ended_reason', 'updated_at'])->map(fn ($r) => (array) $r)->all(),
             'call_permission_requests' => DB::table('call_permission_requests')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('sent_at')
                 ->get(['via', 'sent_at', 'response', 'responded_at'])->map(fn ($r) => (array) $r)->all(),
+            // Pedidos desde el chat (0.48.0): qué se le preguntó de sus pedidos y qué respondió (sin la dirección: se borra al terminar).
+            'order_actions' => DB::table('order_actions')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
+                ->get(['kind', 'status', 'requested_by', 'total', 'discount', 'currency', 'created_at', 'answered_at', 'done_at'])
+                ->map(fn ($r) => ['requested_by' => in_array($r->requested_by, ['ai', 'auto'], true) ? $r->requested_by : 'team'] + (array) $r)->all(),
             // Tableros (0.43.0): en qué tablero y columna está y desde cuándo.
             'boards' => self::boards($workspace->id, $ids),
             // Escucha y ve (0.16.0): lo que se entendió de sus notas de voz, fotos y PDF.

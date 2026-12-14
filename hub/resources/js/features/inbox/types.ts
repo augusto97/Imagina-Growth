@@ -7,6 +7,7 @@ import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, Stage, Temperature } from '@/features/leads/types';
 import type { CallStats } from './calls/stats';
+import type { OrderActionsOfOrder } from './orderActions';
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
 export type AiMode = 'off' | 'assist' | 'auto';
@@ -377,7 +378,9 @@ export interface ChatEvent {
         | 'lead_stage'
         // Atención medible (0.47.0): la espera pasó el tiempo máximo (`minutes`, `user`) y salió la encuesta «¿Cómo te atendimos?».
         | 'response_late'
-        | 'rating_asked';
+        | 'rating_asked'
+        // Pedidos desde el chat (0.48.0): la pregunta al cliente y cómo terminó (`kind` cancel|address|prepay, `status`, `number`).
+        | 'order_action';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -529,6 +532,9 @@ export interface ContactPanelData {
         can_confirm?: boolean;
         /** Por qué el sitio no deja confirmarlo todavía: un plugin anterior a la 0.1.11 o el sitio sin conexión. */
         confirm_blocked?: 'plugin_old' | 'site_off' | null;
+        /** Pedidos desde el chat (0.48.0): por qué no se puede cada acción (null = se puede) y la pregunta que espera al cliente. */
+        actions?: OrderActionsOfOrder['actions'];
+        open_action?: OrderActionsOfOrder['open_action'];
     }[];
     cart: {
         status: string;

@@ -572,6 +572,29 @@ Migración `2027_03_30_460100_add_lead_stage_rules` (`modulos.md` M18 «El agent
 
 `conversation_events` suma el tipo `lead_stage` (`{from, to, label, reason}`, actor `ai`) y `lead_activities` el `why` del tipo `stage` y la actividad `conversion` con `kind = qualified`.
 
+### Pedidos desde el chat (0.48.0)
+
+Migración `2027_04_13_480100_create_order_actions` (`modulos.md` M11 «Pedidos desde el chat»). El modelo usa `BelongsToWorkspace`.
+
+`order_actions` (prefijo `oac`): lo que el equipo, el agente con IA o la respuesta automática de la contraentrega piden hacer con un pedido y que el cliente confirma con un botón antes de que el sitio lo haga.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | `oac_…` (también en los botones: `oac:{id}:y\|n`) |
+| `workspace_id`, `order_id` | char 26 | Índice `order_actions_ws_order_idx` (con `kind` y `status`): una sola abierta por pedido y tipo |
+| `contact_id`, `conversation_id` | char 26, null | La persona y el chat por donde se preguntó. Índice `order_actions_ws_contact_idx` |
+| `kind` | varchar 12 | `cancel`, `address` o `prepay` (contraentrega a pago anticipado) |
+| `status` | varchar 12 | `asked` → `done`, `declined`, `expired`, `failed` o `withdrawn`; en `prepay`, `asked` → `link_sent` → `paid` o `reverted`. Índice `order_actions_status_expires_idx` (con `expires_at`) |
+| `requested_by` | varchar 40 | `usr_…`, `ai` o `auto` |
+| `payload` | text, null, **cifrado** | La dirección nueva o el descuento del pago anticipado; se borra al terminar |
+| `total`, `discount` | decimal 14,2, null | El total del pedido al pedirlo y el descuento del pago anticipado (las cifras de `OrderActionStats`) |
+| `currency` | char 3, null | — |
+| `message_id` | char 26, null | La pregunta con los botones |
+| `reason` | varchar 64, null | Por qué falló (el código del plugin, p. ej. `shipped`, `paid` o `not_allowed`; `site_off`, `window` o `send` del hub) |
+| `expires_at`, `answered_at`, `done_at` | timestamp, null | Cuándo vence la pregunta o el enlace, cuándo respondió el cliente y cuándo terminó |
+
+Sin migración: `workspaces.settings.orders` guarda `{prepay: {enabled, discount_type: percent|fixed|none, discount_value, hours}, cod_cancel}` (`OrderActions::DEFAULTS`). `conversation_events` suma `order_action` (`{action, kind, status, number, reason?}`). La exportación de una persona incluye sus `order_actions` sin el `payload`; borrarla las borra y fusionar contactos las pasa al que queda.
+
 ### Atención medible (0.47.0)
 
 Migración `2027_04_06_470100_add_attention_tracking` (`modulos.md` M11 «Atención medible»). Sin datos personales.

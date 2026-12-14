@@ -1,7 +1,7 @@
 # Contrato de eventos y datos que se recogen
 
 > Fuente de verdad del dato. El hub valida cada evento contra su JSON Schema en `hub/resources/schemas/events/<evento>.json`. El connector y el tracker tienen pruebas de contrato contra esos mismos esquemas.
-> `schema_version` actual: **11** (el hub acepta de la 1 a la 11; ver §8)
+> `schema_version` actual: **12** (el hub acepta de la 1 a la 12; ver §8)
 
 ---
 
@@ -160,7 +160,7 @@ Convenciones: `objeto.acción` en inglés y en pasado. Montos en la moneda del p
 | `customer.updated` | `profile_update`, `woocommerce_customer_save_address` | `customer_ref`, `changed[]` y solo los campos que cambiaron |
 | `customer.logged_in` | `wp_login` | `customer_ref` |
 | `review.submitted` | comentario `review` aprobado (`comment_post`, `wp_set_comment_status`) | `product_id`, `rating`, `verified_owner`, `review_id` |
-| `subscription.created` / `.renewed` / `.renewal_failed` / `.cancelled` / `.expired` | hooks de WooCommerce Subscriptions | `subscription_id`, `status`, `next_payment_at`, `total` |
+| `subscription.created` / `.renewed` / `.renewal_failed` / `.cancelled` / `.expired` | hooks de WooCommerce Subscriptions (desde el plugin 0.1.16, `Collectors\SubscriptionCollector`): `woocommerce_checkout_subscription_created`, `woocommerce_subscription_renewal_payment_complete`, `woocommerce_subscription_renewal_payment_failed`, `woocommerce_subscription_status_cancelled` y `woocommerce_subscription_status_expired`. La importación histórica envía `subscription.created` con la misma clave | `subscription_id`, `status`, `next_payment_at`, `total`, `currency?`, `billing_period?`, `customer_ref?`, `parent_order_id?`; v12: `renewal_order_id?` (el pedido de renovación, en `.renewed` y `.renewal_failed`) y `pay_url?` (solo en `.renewal_failed`: el enlace para pagar la renovación a mano, https, o null si no necesita pago). La identidad, como en los pedidos: `customer_ref`, correo y teléfono de facturación |
 
 ### 4.3 Catálogo (connector)
 
@@ -339,6 +339,7 @@ Según la especificación de Meta y Google, se aplica SHA-256 en minúsculas y s
 | 9 | 2026-12-11 | Recomendaciones y banners medidos (0.30.0, revisión de módulos W5; modulos.md M16): cuatro eventos del navegador, `recommendation.viewed`, `recommendation.clicked`, `banner.viewed` y `banner.clicked` (§4.1), que el hub usa para las vistas, los clics, lo agregado al carrito y las ventas de cada tipo de recomendación y de cada banner. El tracker del plugin 0.1.10 envía la 9 en todos sus eventos; el connector sigue en la 6. Un evento v8 o anterior sigue siendo válido. |
 | 10 | 2026-12-14 | Mensajes de Messenger e Instagram (0.44.1): los once `message.*` aceptan `channel` `messenger` e `instagram` y `source_type` `call`, `loyalty`, `referral`, `wallet`, `widget` y `comment_reply` (§4.6). Antes, el estado de un mensaje por esos canales o de esas fuentes se rechazaba y quedaba fuera de los resultados. Solo cambian eventos del hub: ningún sitio envía nada nuevo, el connector sigue en la 6 y el tracker en la 9, y un evento v9 o anterior sigue siendo válido. |
 | 11 | 2026-12-14 | El agente por etapa del embudo (0.46.0, modulos.md M18): `lead.stage_changed` suma `pipeline_id` (opcional), el embudo del lead, para los flujos que se disparan al entrar a una etapa de un embudo. Solo cambia un evento del hub: ningún sitio envía nada nuevo, el connector sigue en la 6 y el tracker en la 9, y un evento v10 o anterior sigue siendo válido. |
+| 12 | 2026-12-14 | Pedidos desde el chat (hub 0.48.0, plugin 0.1.16): el plugin envía por fin los `subscription.*` de WooCommerce Subscriptions (§4.2), que el contrato tenía desde la Fase 0. `subscription.renewed` suma `renewal_order_id` (opcional, el pedido de renovación) y `subscription.renewal_failed` suma `renewal_order_id` y `pay_url` (opcionales; el enlace es https o null), para cobrar una renovación fallida desde el chat. El connector del plugin 0.1.16 envía la 12 en todos sus eventos (los demás no cambian); el tracker sigue en la 9. Un evento v11 o anterior sigue siendo válido. |
 
 **Regla de identidad para el navegador (v2):** en eventos con `source.type = browser`, el hub **ignora** `identity.customer_ref` salvo en un `identify` con `token` válido. Así nadie puede atribuirse la identidad de otro cliente desde el navegador.
 

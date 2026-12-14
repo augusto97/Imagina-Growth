@@ -12,6 +12,12 @@ namespace ImaginaGrowth\Connector\Tests\WpNoWc;
 use ImaginaGrowth\Connector\Admin\AdminPage;
 use ImaginaGrowth\Connector\Backfill\Runner;
 use ImaginaGrowth\Connector\Catalog\CatalogSync;
+use ImaginaGrowth\Connector\Collectors\SubscriptionCollector;
+use ImaginaGrowth\Connector\Commands\CommandError;
+use ImaginaGrowth\Connector\Commands\Handlers\OrderCancel;
+use ImaginaGrowth\Connector\Commands\Handlers\OrderPrepayOffer;
+use ImaginaGrowth\Connector\Commands\Handlers\OrderPrepayRevert;
+use ImaginaGrowth\Connector\Commands\Handlers\OrderUpdateAddress;
 use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Installer;
 use ImaginaGrowth\Connector\Tests\Support\WpTestCase;
@@ -167,5 +173,42 @@ final class WithoutWooCommerceTest extends WpTestCase {
 		$this->assertStringNotContainsString( '<th style="width:240px">Productos</th>', $html );
 		$this->assertStringContainsString( '<th style="width:240px">Clientes</th>', $html );
 		$this->assertStringContainsString( 'Tu sitio no tiene WooCommerce', $html );
+	}
+
+	public function test_sin_tienda_los_pedidos_desde_el_chat_responden_que_falta_woocommerce_y_no_hay_suscripciones(): void {
+		$commands = array(
+			array(
+				new OrderPrepayOffer(),
+				array(
+					'order_id'      => '12',
+					'discount_type' => 'none',
+				),
+			),
+			array( new OrderPrepayRevert(), array( 'order_id' => '12' ) ),
+			array( new OrderCancel(), array( 'order_id' => '12' ) ),
+			array(
+				new OrderUpdateAddress(),
+				array(
+					'order_id' => '12',
+					'address'  => array(
+						'address_1' => 'Carrera 23 # 65-10',
+						'city'      => 'Manizales',
+					),
+				),
+			),
+		);
+		foreach ( $commands as [ $handler, $args ] ) {
+			try {
+				$handler->handle( $args );
+				$this->fail( get_class( $handler ) . ' debió fallar sin WooCommerce' );
+			} catch ( CommandError $e ) {
+				$this->assertSame( 'woocommerce_missing', $e->error_code, get_class( $handler ) );
+				$this->assertSame( 409, $e->status );
+			}
+		}
+
+		$this->assertFalse( SubscriptionCollector::active() );
+		SubscriptionCollector::register();
+		$this->assertFalse( has_action( 'woocommerce_subscription_renewal_payment_failed', array( SubscriptionCollector::class, 'on_renewal_failed' ) ) );
 	}
 }
