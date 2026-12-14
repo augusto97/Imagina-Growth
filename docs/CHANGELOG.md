@@ -1,5 +1,22 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.42.0: rendimiento y seguridad
+
+Se instala con el botón de actualizar. La primera actualización a esta versión la hace el actualizador que ya tienes;
+desde la siguiente, el nuevo.
+
+### Seguridad del servidor
+
+- **La carpeta compartida es de root** (docs/despliegue.md §2). `/opt/growth/shared` pasa a `root:growth 0755`: la app
+  escribe solo en sus subcarpetas y ya no puede cambiar `state/` ni `.env` por un enlace que root siga al actualizar
+  (antes, la cuenta de la app podía llegar a root así). `growth-system` y el actualizador lo corrigen en los servidores
+  que ya existen, sin seguir enlaces, y `growth-system` ya no toca un `.env` que sea un enlace.
+- **El actualizador entra a MariaDB como root por el socket**, igual que la copia nocturna, y no con el usuario y la
+  clave del `.env` (una opción metida ahí corría como root). Del `.env` solo toma `DB_DATABASE`, y solo con letras,
+  números y `_`.
+- **Las copias de MariaDB antes de actualizar** pasan a `/var/lib/growth-backups/pre-update` (solo de root); las que
+  estaban en `shared/backups/pre-update` se mueven ahí. El historial de actualizaciones solo se lee si es de root.
+
 ## 2026-12-14 — Versión 0.41.0: embudo para todos, también desde el chat
 
 Se instala con el botón de actualizar. Trae una migración (`leads.won_order_id` y `lead_settings.win_on_order`), no

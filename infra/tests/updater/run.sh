@@ -74,7 +74,12 @@ test_update_ok() {
     assert_contains "$(cat "$SYSTEMD_UNIT_DIR/growth-app.service")" "growth-app 0.2.0" "unidad instalada"
     # Limpieza: 3 versiones (la nueva, la anterior y la más nueva del resto), 5 copias, sin descargas.
     assert_eq "$(find "$GROWTH_ROOT/releases" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -V | tr '\n' ' ')" "0.0.3 0.1.0 0.2.0 " "quedan 3 versiones"
-    assert_eq "$(find "$GROWTH_ROOT/shared/backups/pre-update" -type f | wc -l)" 5 "quedan 5 copias"
+    assert_eq "$(find "$GROWTH_BACKUP_DIR/pre-update" -type f | wc -l)" 5 "quedan 5 copias, en la carpeta de root"
+    assert_eq "$(find "$GROWTH_ROOT/shared/backups/pre-update" -type f | wc -l)" 0 "las copias de antes salieron de shared/"
+    assert_eq "$(stat -c %a "$GROWTH_BACKUP_DIR/pre-update")" 700 "carpeta de copias solo de root"
+    assert_contains "$(calls)" "chown -h root:growth $GROWTH_ROOT/shared" "shared/ de root"
+    assert_eq "$(stat -c %a "$GROWTH_ROOT/shared")" 755 "shared/ sin escritura para la app"
+    assert_eq "$(grep -c 'defaults\|password' "$FAKE/calls.log")" 0 "MariaDB sin las credenciales del .env"
     assert_eq "$(find "$GROWTH_UPDATE_TMP" -mindepth 1 | wc -l)" 0 "sin descargas"
     assert_eq "$(wc -l <"$GROWTH_ROOT/shared/state/update-history.jsonl")" 1 "una línea de historial"
     assert_missing "$GROWTH_ROOT/shared/state/update-request.processing.json" "pedido en proceso borrado"
@@ -203,8 +208,18 @@ test_bad_packages() {
     run_update 0.2.0 >/dev/null
     assert_contains "$(status .error)" "no se migra sin copia" "mensaje"
     check_nothing_left
-    assert_eq "$(find "$GROWTH_ROOT/shared/backups/pre-update" -type f 2>/dev/null | wc -l)" 0 "sin copia a medias"
+    assert_eq "$(find "$GROWTH_BACKUP_DIR/pre-update" -type f 2>/dev/null | wc -l)" 0 "sin copia a medias"
     unset FAKE_DUMP_FAIL
+    teardown_world
+
+    setup_world "nombre de base inválido en el .env"
+    install_release 0.1.0
+    make_release 0.2.0
+    sed -i 's/^DB_DATABASE=.*/DB_DATABASE="igr --plugin-dir=\/tmp"/' "$GROWTH_ROOT/shared/.env"
+    run_update 0.2.0 >/dev/null
+    assert_contains "$(status .error)" "DB_DATABASE" "mensaje"
+    assert_eq "$(current)" 0.1.0 "sigue la versión anterior"
+    assert_eq "$(grep -c '^mariadb' "$FAKE/calls.log")" 0 "no llamó a MariaDB"
     teardown_world
 
     setup_world "falta APP_KEY en una actualización"

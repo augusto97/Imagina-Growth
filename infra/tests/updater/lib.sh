@@ -30,6 +30,7 @@ setup_world() {
     export FAKE="$WORLD/fake" GROWTH_ROOT="$WORLD/opt/growth" GROWTH_ETC="$WORLD/etc/growth"
     export SYSTEMD_UNIT_DIR="$WORLD/etc/systemd/system" GROWTH_LOCK_FILE="$WORLD/run/growth-update.lock"
     export GROWTH_LIB_DIR="$WORLD/usr/local/lib/growth" GROWTH_UPDATE_TMP="$WORLD/var/lib/growth-update"
+    export GROWTH_BACKUP_DIR="$WORLD/var/lib/growth-backups"
     export SYSTEMCTL="$HERE/fakes/systemctl" SYSTEMD_RUN="$HERE/fakes/systemd-run" CURL="$HERE/fakes/curl" PHP="$HERE/fakes/php"
     export UV="$HERE/fakes/uv" MARIADB="$HERE/fakes/mariadb" MARIADB_DUMP="$HERE/fakes/mariadb-dump" RUNUSER="$HERE/fakes/runuser"
     export CHOWN="$HERE/fakes/chown" DF="$HERE/fakes/df" SLEEP="$HERE/fakes/sleep"

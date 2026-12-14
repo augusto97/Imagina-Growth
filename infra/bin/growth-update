@@ -25,8 +25,10 @@ INGEST_API_INSTANCES=${GROWTH_INGEST_API_INSTANCES:-1 2}
 INGEST_WORKERS=${GROWTH_INGEST_WORKERS:-}   # vacío: lo dice updater.conf (perfil de install.sh) o 1 2 3 4
 KEEP_RELEASES=${GROWTH_KEEP_RELEASES:-3}
 KEEP_BACKUPS=${GROWTH_KEEP_BACKUPS:-5}
-# Descargas y credenciales temporales en una carpeta solo de root (nunca en shared/, que «growth» puede escribir).
+# Descargas temporales en una carpeta solo de root (nunca en shared/, que «growth» puede escribir).
 UPDATE_TMP_BASE=${GROWTH_UPDATE_TMP:-/var/lib/growth-update}
+# Copias de MariaDB antes de migrar: en una carpeta solo de root, nunca en shared/ (la escribe la app).
+PRE_UPDATE_DIR=${GROWTH_PRE_UPDATE_DIR:-${GROWTH_BACKUP_DIR:-/var/lib/growth-backups}/pre-update}
 
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
 CURL=${CURL:-curl}
@@ -159,7 +161,7 @@ status_finish() { # status_finish <state> [error]
     # El historial también se reescribe con un temporal + rename: nunca se agrega a un archivo que podría ser
     # un symlink puesto por otro usuario.
     local hist
-    hist=$( { [[ -f $HISTORY_FILE && ! -L $HISTORY_FILE ]] && tail -n 499 "$HISTORY_FILE"; jq -c . <<<"$STATUS"; } )
+    hist=$( { [[ -f $HISTORY_FILE && ! -L $HISTORY_FILE && -O $HISTORY_FILE ]] && tail -n 499 "$HISTORY_FILE"; jq -c . <<<"$STATUS"; } )
     json_write "$HISTORY_FILE" "$hist"
 }
 
@@ -309,7 +311,7 @@ prune() {
     while IFS= read -r d; do
         n=$((n + 1))
         ((n > KEEP_BACKUPS)) && rm -f -- "$d"
-    done < <(find "$SHARED/backups/pre-update" -maxdepth 1 -type f -name '*.sql.zst' -printf '%T@ %p\n' 2>/dev/null | sort -rn | cut -d' ' -f2-)
+    done < <(find "$PRE_UPDATE_DIR" -maxdepth 1 -type f -name '*.sql.zst' -printf '%T@ %p\n' 2>/dev/null | sort -rn | cut -d' ' -f2-)
     # Descargas que quedaron de intentos viejos.
     find "$SHARED/tmp" -mindepth 1 -maxdepth 1 -name 'update-*' -mmin +60 -exec rm -rf -- {} + 2>/dev/null || true
 }
@@ -386,7 +388,20 @@ done_step() { step_set "$CURRENT_STEP" "done" "${1:-}"; }
 
 # ── Programa ───────────────────────────────────────────────────────────────────────
 
-mkdir -p "$STATE_DIR" "$SHARED/backups/pre-update" "$GROWTH_ROOT/releases" "$(dirname "$LOCK_FILE")"
+# shared/ es de root con el grupo growth (0.42.0, también lo corrige growth-system): antes de leer o escribir el .env o
+# state/, la app ya no puede cambiarlos por un symlink. shared/ está en /opt/growth, que es de root.
+if [[ -d $SHARED && ! -L $SHARED ]]; then
+    "$CHOWN" -h "root:$GROWTH_USER" "$SHARED" 2>/dev/null || true
+    chmod 0755 "$SHARED" 2>/dev/null || true
+fi
+mkdir -p "$STATE_DIR" "$GROWTH_ROOT/releases" "$(dirname "$LOCK_FILE")"
+install -d -m 0700 "$PRE_UPDATE_DIR"
+# Las copias de antes de la 0.42.0 quedaron en shared/backups/pre-update: pasan a la carpeta de root (solo archivos
+# comunes de este usuario; mv mueve un symlink como symlink, nunca lo que apunta).
+if [[ -d $SHARED/backups/pre-update && ! -L $SHARED/backups && ! -L $SHARED/backups/pre-update ]]; then
+    find "$SHARED/backups/pre-update" -maxdepth 1 -type f -user "$(id -u)" -name '*.sql.zst' \
+        -exec mv -n -t "$PRE_UPDATE_DIR" -- {} + 2>/dev/null || true
+fi
 install -d -m 0700 "$UPDATE_TMP_BASE"
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then
@@ -419,25 +434,14 @@ PARTIAL="$NEW_DIR.partial"
 ZIP="growth-$VERSION.zip"
 
 # 1. Preflight: espacio e inodos antes de bajar el zip.
-db_cnf_quote() { sed 's/\\/\\\\/g; s/"/\\"/g'; }
-write_db_cnf() { # credenciales de MariaDB en un archivo 0600 (nunca en la línea de comandos)
-    DB_CNF="$TMP/db.cnf"
-    (
-        umask 077
-        local host port
-        host=$(env_get DB_HOST)
-        port=$(env_get DB_PORT | tr -dc '0-9')
-        printf '[client]\nhost="%s"\nport=%s\nuser="%s"\npassword="%s"\n' \
-            "$(printf '%s' "${host:-127.0.0.1}" | db_cnf_quote)" "${port:-3306}" \
-            "$(env_get DB_USERNAME | db_cnf_quote)" "$(env_get DB_PASSWORD | db_cnf_quote)" >"$DB_CNF"
-    )
+# MariaDB como root por el socket, como la copia diaria (backup/growth-backup-mariadb): nunca con el usuario y la clave del
+# .env, que escribe la app (una opción metida ahí correría como root). Del .env solo sale el nombre de la base, validado.
+db_name() {
+    DB_NAME=$(env_get DB_DATABASE)
+    [[ $DB_NAME =~ ^[A-Za-z0-9_]+$ ]] || fail "El nombre de la base (DB_DATABASE) no es válido: solo letras, números y _."
 }
-db_size() {
-    local db
-    db=$(env_get DB_DATABASE)
-    "$MARIADB" --defaults-extra-file="$DB_CNF" -N -B -e \
-        "SELECT COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables WHERE table_schema = '${db//\'/}'"
-}
+sql() { "$MARIADB" --batch --skip-column-names -e "$1"; }
+db_size() { sql "SELECT COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables WHERE table_schema = '$DB_NAME'"; }
 
 begin preflight
 # La firma es opcional (docs/despliegue.md §3): con llave pública instalada se exige; sin ella, solo el sha256.
@@ -458,7 +462,7 @@ UNPACKED=$(jq -er '.unpacked_bytes | numbers' "$TMP/release.json") || fail "rele
 FILES=$(jq -er '.files | numbers' "$TMP/release.json") || fail "release.json no dice cuántos archivos trae la versión."
 DB_BYTES=0
 if [[ $MODE == update ]]; then
-    write_db_cnf
+    db_name
     DB_BYTES=$(db_size 2>/dev/null | tr -dc '0-9' || true)
     DB_BYTES=${DB_BYTES:-0}
 fi
@@ -514,7 +518,7 @@ if [[ -d $NEW_DIR ]]; then
     rm -rf -- "$NEW_DIR"
 fi
 mkdir -p "$SHARED/storage/app/public" "$SHARED/storage/framework/cache/data" "$SHARED/storage/framework/sessions" \
-    "$SHARED/storage/framework/views" "$SHARED/storage/logs" "$SHARED/cache/uv" "$SHARED/python" "$SHARED/venvs"
+    "$SHARED/storage/framework/views" "$SHARED/storage/logs" "$SHARED/cache/uv" "$SHARED/python" "$SHARED/venvs" "$SHARED/models"
 rm -rf -- "$PARTIAL/hub/storage" "$PARTIAL/hub/.env" "$PARTIAL/hub/public/storage"
 mkdir -p "$PARTIAL/hub/public"
 ln -s "$SHARED/.env" "$PARTIAL/hub/.env"
@@ -533,7 +537,7 @@ REPAIR_ARGS=(repair "$NEW_DIR/release.json" "$SHARED/.env")
 if ! REPAIR_OUT=$("$PHP" "$ENV_TOOL" "${REPAIR_ARGS[@]}" 2>&1); then
     fail "No se pudo reparar el .env: ${REPAIR_OUT//$'\n'/ }"
 fi
-"$CHOWN" -R -h "$GROWTH_USER:$GROWTH_USER" "$SHARED/storage" "$SHARED/cache" "$SHARED/python" "$SHARED/venvs"
+"$CHOWN" -R -h "$GROWTH_USER:$GROWTH_USER" "$SHARED/storage" "$SHARED/cache" "$SHARED/python" "$SHARED/venvs" "$SHARED/models"
 if [[ -f $NEW_DIR/hub/ml/uv.lock ]]; then
     (cd "$NEW_DIR/hub/ml" && as_growth env HOME="$SHARED" UV_CACHE_DIR="$SHARED/cache/uv" UV_PYTHON_INSTALL_DIR="$SHARED/python" \
         UV_PROJECT_ENVIRONMENT="$SHARED/venvs/$VERSION" "$UV" sync --frozen --no-dev --quiet) \
@@ -557,16 +561,14 @@ done_step
 
 # 6. Copia de MariaDB antes de migrar.
 begin backup
-write_db_cnf
-DB_NAME=$(env_get DB_DATABASE)
-TABLES=$("$MARIADB" --defaults-extra-file="$DB_CNF" -N -B -e \
-    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${DB_NAME//\'/}'" 2>/dev/null || echo "?")
+db_name
+TABLES=$(sql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DB_NAME'" 2>/dev/null || echo "?")
 if [[ $MODE == install && $TABLES == 0 ]]; then
     step_set backup skipped "La base está vacía: no hace falta copia."
 else
-    BACKUP="$SHARED/backups/pre-update/${FROM:-nueva}-to-$VERSION-$(date -u +%Y%m%dT%H%M%SZ).sql.zst"
+    BACKUP="$PRE_UPDATE_DIR/${FROM:-nueva}-to-$VERSION-$(date -u +%Y%m%dT%H%M%SZ).sql.zst"
     set -o pipefail
-    if ! "$MARIADB_DUMP" --defaults-extra-file="$DB_CNF" --single-transaction --quick --routines --triggers --events "$DB_NAME" \
+    if ! "$MARIADB_DUMP" --single-transaction --quick --routines --triggers --events "$DB_NAME" \
         | "$ZSTD" -q "-T$((SMALL ? 1 : 0))" -o "$BACKUP"; then
         rm -f -- "$BACKUP"
         fail "No se pudo copiar MariaDB: no se migra sin copia."
@@ -574,19 +576,16 @@ else
     chmod 0600 "$BACKUP"
     done_step "$(basename "$BACKUP")"
 fi
-rm -f -- "$DB_CNF"
 
 # 7. Migraciones (compatibles con la versión anterior) antes del cambio.
 begin migrate
 # MariaDB tiene que responder (el kernel pudo reiniciarla por falta de memoria); ClickHouse lo espera el propio
 # igr:clickhouse:migrate.
 if [[ $MODE == update ]]; then
-    write_db_cnf
     for _ in $(seq 1 60); do
-        "$MARIADB" --defaults-extra-file="$DB_CNF" -N -B -e 'SELECT 1' >/dev/null 2>&1 && break
+        sql 'SELECT 1' >/dev/null 2>&1 && break
         "$SLEEP" 2
     done
-    rm -f -- "$DB_CNF"
 fi
 artisan "$NEW_DIR/hub" migrate --force
 artisan "$NEW_DIR/hub" igr:clickhouse:migrate

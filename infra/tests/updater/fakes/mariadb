@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Responde a las consultas de tamaño y de cantidad de tablas.
+# Responde a las consultas de tamaño y de cantidad de tablas. Como root por el socket: sin credenciales del .env.
+echo "mariadb ${*: -1}" >>"$FAKE/calls.log"
+[[ " $* " == *--defaults* || " $* " == *--user* || " $* " == *--password* || " $* " == *" -u"* || " $* " == *" -p"* ]] && exit 3
 q="${*: -1}"
 case $q in
     *data_length*) echo "${FAKE_DB_BYTES:-1048576}" ;;

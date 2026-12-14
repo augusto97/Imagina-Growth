@@ -98,6 +98,8 @@ eq "$(cat "$W/proc/102/oom_score_adj")" "200" "prioridad de ClickHouse en calien
 eq "$(cat "$W/proc/103/oom_score_adj")" "-400" "prioridad de Redis en caliente"
 has "$FAKE/calls.log" "systemctl daemon-reload" "recarga systemd"
 eq "$(stat -c %a "$GROWTH_ROOT/shared/state")" 1775 "shared/state sticky"
+eq "$(stat -c %a "$GROWTH_ROOT/shared")" 755 "shared/ de root, sin escritura para la app"
+[[ -d $GROWTH_ROOT/shared/models && -d $GROWTH_ROOT/shared/venvs ]] && ok || bad "carpetas de la app dentro de shared/"
 has "$W/out.log" "Perfil small (1638 MB)" "resumen"
 [[ -s $GROWTH_SYSTEM_STATE/applied ]] && ok || bad "sello escrito"
 
@@ -329,6 +331,19 @@ cp "$REPO/infra/systemd/growth-backup.path" "$SYSTEMD_UNIT_DIR/"
 eq "$(GROWTH_MEMORY_MB=1638 run apply --update)" 0 "código de salida"
 [[ ! -e $GROWTH_LIB_DIR/backup/growth-backup-dispatch ]] && ok || bad "no crea /usr/local/lib/growth/backup"
 hasnt "$FAKE/calls.log" "enable growth-backup.path" "no habilita una unidad sin despachador"
+rm -rf "$W"
+
+world "shared/ de la app y state/ cambiado por un symlink (servidor de antes de la 0.42.0)"
+mkdir -p "$W/victima"
+chmod 0700 "$W/victima"
+rm -rf "$GROWTH_ROOT/shared/state"
+ln -s "$W/victima" "$GROWTH_ROOT/shared/state"
+chmod 0777 "$GROWTH_ROOT/shared"
+eq "$(GROWTH_MEMORY_MB=1638 run apply --update)" 0 "código de salida"
+[[ -d $GROWTH_ROOT/shared/state && ! -L $GROWTH_ROOT/shared/state ]] && ok || bad "state/ vuelve a ser una carpeta"
+eq "$(stat -c %a "$GROWTH_ROOT/shared/state")" 1775 "state/ sticky"
+eq "$(stat -c %a "$W/victima")" 700 "no tocó lo que apuntaba el symlink"
+eq "$(stat -c %a "$GROWTH_ROOT/shared")" 755 "shared/ sin escritura para la app"
 rm -rf "$W"
 
 # Plantilla: los marcadores y las anteriores guardadas para reconocer los Caddyfile sin editar.

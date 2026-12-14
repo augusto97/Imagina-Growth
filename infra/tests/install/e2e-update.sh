@@ -121,9 +121,10 @@ for port in 8080 8081 8082; do [ "$(health $port)" = "ok 0.2.0" ] || fail "el pu
 in_box "mariadb -N -e 'SHOW TABLES IN igr LIKE \"e2e_upgrade_marker\"'" | grep -q e2e_upgrade_marker || fail "no corrió la migración nueva"
 in_box "grep -qx 'E2E_NUEVA=hola' /opt/growth/shared/.env" || fail "no se agregó la variable nueva al .env"
 [ "$(in_box "grep -E '^APP_KEY=' /opt/growth/shared/.env")" = "$APP_KEY_BEFORE" ] || fail "la actualización cambió APP_KEY"
-in_box 'ls /opt/growth/shared/backups/pre-update/' | grep -q '0.1.0-to-0.2.0' || fail "no hubo copia de la base antes de migrar"
+in_box 'ls /var/lib/growth-backups/pre-update/' | grep -q '0.1.0-to-0.2.0' || fail "no hubo copia de la base antes de migrar"
 in_box 'cmp -s /usr/local/lib/growth/bin/growth-update /opt/growth/releases/0.2.0/bin/growth-update' || fail "no se instalaron los scripts de root de 0.2.0"
 [ "$(in_box 'stat -c %U /opt/growth/releases/0.2.0/hub/artisan')" = "root" ] || fail "la versión no quedó de root"
+[ "$(in_box 'stat -c %U:%a /opt/growth/shared')" = "root:755" ] || fail "shared/ no quedó de root"
 total=$(in_box 'wc -l </tmp/availability.log')
 bad=$(in_box "awk '\$2 !~ /^(200)\$/ || \$3 !~ /^(200|404)\$/' /tmp/availability.log | wc -l")
 in_box 'cat /tmp/availability.log' >"$OUT/disponibilidad-0.2.0.log"

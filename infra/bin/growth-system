@@ -141,6 +141,28 @@ STAMP_VALUE="$VERSION $MEM_MB $SELF_SUM"
 if [[ $CMD == status ]]; then
     printf 'Perfil: %s (%s MB de RAM) · versión %s\n' "$PROFILE" "$MEM_MB" "$VERSION"
 fi
+# ── shared/: de root; la app solo escribe en sus subcarpetas ─────────────────────────
+
+# shared/ es de root con el grupo growth (0755, 0.42.0): la app escribe solo en sus subcarpetas y no puede cambiar
+# state/ ni .env por un symlink. En los servidores de antes era de growth: se corrige aquí primero, sin seguir symlinks
+# (shared/ está en /opt/growth, que es de root), y después se revisa state/, que ya nadie más puede reemplazar.
+shared_lockdown() {
+    local sh=$GROWTH_ROOT/shared d
+    [[ $CMD == status || ! -d $sh || -L $sh ]] && return 0
+    chown -h root:"$GROWTH_USER" "$sh" 2>/dev/null || true
+    chmod 0755 "$sh" 2>/dev/null || true
+    # Lo que la app crea sola dentro de shared/ (modelos del servicio de predicciones, entornos de Python).
+    for d in models venvs; do
+        [[ -e $sh/$d || -L $sh/$d ]] || install -d -m 0750 -o "$GROWTH_USER" -g "$GROWTH_USER" "$sh/$d" 2>/dev/null || true
+    done
+    # Un state/ que la app cambió por un symlink se borra (rm quita el enlace, no lo que apunta) y se crea de nuevo.
+    [[ -L $sh/state ]] && rm -f -- "$sh/state"
+    [[ -d $sh/state ]] || install -d -m 1775 -o root -g "$GROWTH_USER" "$sh/state" 2>/dev/null || true
+    chown -h root:"$GROWTH_USER" "$sh/state" 2>/dev/null || true
+    chmod 1775 "$sh/state" 2>/dev/null || true
+}
+shared_lockdown
+
 # ── Pedidos de actualización huérfanos ───────────────────────────────────────────────
 
 # Si no corre ninguna actualización (el candado de growth-update está libre), un pedido «en proceso» que quedó de una
@@ -179,7 +201,7 @@ UNITS_CHANGED=0
 
 # ── .env: perfil de procesos (Horizon, hilos de PHP, ML) ────────────────────────────
 
-if [[ -f $ENV_FILE ]]; then
+if [[ -f $ENV_FILE && ! -L $ENV_FILE ]]; then
     if [[ $(env_get IGR_WORKERS_PROFILE) != "$PROFILE" ]]; then
         if [[ $CMD != status ]]; then
             if grep -q '^IGR_WORKERS_PROFILE=' "$ENV_FILE"; then
@@ -187,7 +209,7 @@ if [[ -f $ENV_FILE ]]; then
             else
                 printf 'IGR_WORKERS_PROFILE=%s\n' "$PROFILE" >>"$ENV_FILE"
             fi
-            chown "$GROWTH_USER:$GROWTH_USER" "$ENV_FILE" 2>/dev/null || true
+            chown -h "$GROWTH_USER:$GROWTH_USER" "$ENV_FILE" 2>/dev/null || true
             chmod 0600 "$ENV_FILE"
         fi
         ENV_CHANGED=1
@@ -411,8 +433,6 @@ if [[ $CMD != status ]]; then
     fi
 fi
 
-# ── shared/state: el panel deja pedidos; lo de root no lo puede tocar (sticky) ──────
-
 # ── Caddy ──────────────────────────────────────────────────────────────────────────
 
 # El Caddyfile instalado se reemplaza por la plantilla de esta versión solo si nadie lo editó a mano: si coincide
@@ -509,10 +529,6 @@ caddy_apply() {
 caddy_apply
 
 
-if [[ -d $GROWTH_ROOT/shared/state && $CMD != status ]]; then
-    chown root:"$GROWTH_USER" "$GROWTH_ROOT/shared/state" 2>/dev/null || true
-    chmod 1775 "$GROWTH_ROOT/shared/state" 2>/dev/null || true
-fi
 
 # ── Copias desde el panel (Plataforma → Copias de seguridad, docs/despliegue.md §6) ─
 

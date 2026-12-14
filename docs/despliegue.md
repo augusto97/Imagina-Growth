@@ -45,7 +45,8 @@ Todos los servicios `growth-*` tienen `PartOf=growth.target` y `WantedBy=growth.
 /opt/growth/                          root:root 0755
   releases/<versión>/                 root     una carpeta por versión (sin la «v»: 0.2.0), solo lectura para growth
   current -> releases/<versión>       root     symlink a la versión activa
-  shared/                             growth   lo único que growth puede escribir
+  shared/                             root:growth 0755  growth escribe solo en sus subcarpetas (desde la 0.42.0; antes era de growth): no
+                                               puede cambiar `.env` ni `state/` por un symlink que root siga
     .env                              0600     arranque y secretos de la instalación (nunca en el repo); lo demás, Plataforma → Ajustes (§9)
     storage/                          Laravel storage: app/, framework/{cache,sessions,views}, logs/
     state/                            root:growth 1775 (sticky): pedidos del panel y estado que escribe root
@@ -55,10 +56,10 @@ Todos los servicios `growth-*` tienen `PartOf=growth.target` y `WantedBy=growth.
       backup-request.json             growth 0600  pedido de Plataforma → Copias de seguridad; root lo toma enseguida (§6)
       backup-status.json              root 0644    destino, llave pública, último pedido y última prueba, sin secretos (§6)
       backup-job-<tarea>.json         root 0644    resultado de cada copia: mariadb, clickhouse y verify (§6)
-    backups/pre-update/               copia de MariaDB antes de cada actualización (se conservan 5)
     tmp/                              descargas en curso
     cache/uv/  python/                caché de uv y Pythons administrados por uv
     venvs/<versión>/                  entorno de Python del ML de cada versión (`hub/ml/.venv` apunta aquí)
+    models/                           modelos del ML (vectores y transcripción), los baja el servicio la primera vez
 /usr/local/lib/growth/                root:root 0755  scripts que corren como root (copiados de la versión verificada)
   bin/growth-update  bin/growth-update-dispatch  bin/growth-env
   backup/growth-backup-{mariadb,clickhouse,verify,dispatch}  backup/growth-backup-lib.sh
@@ -72,6 +73,8 @@ Todos los servicios `growth-*` tienen `PartOf=growth.target` y `WantedBy=growth.
 /var/lib/growth/<unidad>/             estado interno de cada proceso de FrankenPHP
 /var/lib/growth-backup/               root 0700    pedido de copias mientras se atiende, candado y estado interno (§6)
 /var/lib/growth-backups/              root 0711    copias nocturnas antes de subirlas
+  pre-update/                         root 0700    copia de MariaDB antes de cada actualización (se conservan 5; antes de la
+                                               0.42.0 estaba en `shared/backups/pre-update` y el actualizador la mueve aquí)
   mariadb/                            root 0700
   clickhouse/                         clickhouse 0700 (disco `backups` de ClickHouse)
 ```
@@ -80,7 +83,10 @@ Todos los servicios `growth-*` tienen `PartOf=growth.target` y `WantedBy=growth.
 root y de solo lectura para la app; los scripts de root viven en `/usr/local/lib/growth/` y se reemplazan solo
 con los de una versión verificada (sha256, y la firma si el servidor tiene llave pública) que pasó el health-check
 (uno que todavía no existe, como el despachador de las copias en un servidor anterior, lo instala `growth-system`
-desde la versión verificada, que es de root; §6.1).
+desde la versión verificada, que es de root; §6.1). Tampoco escribe ni cambia permisos en una carpeta que `growth`
+pueda escribir sin revisar antes que no sea un symlink, y nunca toma de `shared/.env` opciones que pasen a un
+programa de root: por eso `shared/` es de root (0.42.0), las copias previas viven en `/var/lib/growth-backups` y el
+actualizador entra a MariaDB por el socket.
 
 En cada versión: `hub/.env -> /opt/growth/shared/.env`, `hub/storage -> /opt/growth/shared/storage` y
 `hub/public/storage -> /opt/growth/shared/storage/app/public`.
@@ -207,7 +213,10 @@ install.sh                  el instalador
    4. **extraer** en `releases/<v>.partial` y renombrar a `releases/<v>`; **enlazar** `shared/` (§2);
       `uv sync --frozen --no-dev` en `hub/ml`; reparar `shared/.env` con `release.json` (`growth-env repair`);
    5. `config:cache`, `route:cache`, `view:cache` y `event:cache` con la versión nueva;
-   6. **copia de MariaDB** (`mariadb-dump --single-transaction`, comprimida) en `shared/backups/pre-update`;
+   6. **copia de MariaDB** (`mariadb-dump --single-transaction`, comprimida) en `/var/lib/growth-backups/pre-update`
+      (solo de root). El actualizador entra a MariaDB como root por el socket, igual que la copia nocturna: nunca con
+      el usuario y la clave del `.env`, que escribe la app; del `.env` solo toma `DB_DATABASE`, y solo si tiene letras,
+      números y `_`;
    7. **migraciones** de MariaDB (`migrate --force`) y de ClickHouse (`igr:clickhouse:migrate`), con el código
       nuevo, antes del cambio; tienen que ser compatibles con la versión anterior. Antes espera a que MariaDB
       responda (hasta 2 minutos) e `igr:clickhouse:migrate` espera a ClickHouse (`--wait`, 120 s): en un servidor

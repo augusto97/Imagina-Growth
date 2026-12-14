@@ -341,12 +341,13 @@ log "Usuario growth y estructura en $GROWTH_ROOT"
 if ! id growth >/dev/null 2>&1; then
     useradd --system --user-group --home-dir "$SHARED" --no-create-home --shell /usr/sbin/nologin growth
 fi
-# Las versiones son de root y de solo lectura para la app; solo shared/ es del usuario growth.
+# Las versiones son de root y de solo lectura para la app. shared/ también es de root (grupo growth): la app escribe solo
+# en sus subcarpetas, así no puede cambiar por un symlink lo que root lee o escribe ahí (state/, .env).
 install -d -m 0755 -o root -g root "$GROWTH_ROOT" "$GROWTH_ROOT/releases" "$ETC_DIR" "$LIB_DIR" "$LIB_DIR/bin" "$LIB_DIR/backup"
-install -d -m 0755 -o growth -g growth "$SHARED"
+install -d -m 0755 -o root -g growth "$SHARED"
 for d in storage storage/app storage/app/public storage/app/private storage/framework storage/framework/cache \
     storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
-    backups backups/pre-update tmp cache cache/uv python run; do
+    tmp cache cache/uv python run models venvs; do
     install -d -m 0750 -o growth -g growth "$SHARED/$d"
 done
 # shared/state: el panel deja pedidos; lo que escribe root (estado e historial de actualizaciones) no lo puede
@@ -354,7 +355,7 @@ done
 install -d -m 1775 -o root -g growth "$SHARED/state"
 install -d -m 0700 -o root -g root /var/lib/growth-update
 install -d -m 0711 -o root -g root "$BACKUP_DIR"
-install -d -m 0700 -o root -g root "$BACKUP_DIR/mariadb"
+install -d -m 0700 -o root -g root "$BACKUP_DIR/mariadb" "$BACKUP_DIR/pre-update"
 
 # Scripts que corren como root (actualizador y copias): nunca desde una ruta que growth pueda escribir.
 install_root_scripts() { # carpeta de origen (raíz del repo infra/ o del zip verificado)
