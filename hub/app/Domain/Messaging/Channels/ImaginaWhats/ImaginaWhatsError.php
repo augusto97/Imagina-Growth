@@ -47,6 +47,8 @@ final class ImaginaWhatsError extends RuntimeException
             'rate_limited' => __('Imagina Whats pidió esperar antes de enviar más.'),
             'account_suspended', 'workspace_inactive', 'workspace_pending_review', 'sending_blocked' => __('Imagina Whats no está enviando desde esta cuenta (:code). Revisa tu cuenta allá.', ['code' => $this->errorCode]),
             'content_blocked' => __('Imagina Whats bloqueó el contenido del mensaje.'),
+            // 0.43.1: la API respondió con una redirección o con una página en lugar de datos.
+            'redirected', 'unexpected_response' => __('Imagina Whats respondió con una página en lugar de datos de su API (código :status). Revisa en Imagina Whats que el plan de esa cuenta incluya la API y los webhooks.', ['status' => $this->status]),
             default => $this->getMessage() !== '' ? $this->getMessage() : __('Imagina Whats respondió :status.', ['status' => $this->status]),
         };
     }

@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Channels\ImaginaWhats;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ContactLinkToken;
 use App\Support\Phone\Phone;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -17,7 +18,8 @@ use Throwable;
  *   y, aparte, los opcionales) y qué números de WhatsApp puede usar.
  * - `registerWebhook`: el webhook firmado que avisa al hub de los mensajes entrantes, los estados y las bajas. No
  *   duplica: si ya hay uno con la URL de la cuenta, lo reutiliza con un secreto nuevo (el anterior no se puede leer).
- *   Guarda `webhook_id` y `webhook_secret` cifrados y manda un `webhook.test`.
+ *   Guarda `webhook_id` y `webhook_secret` cifrados y manda un `webhook.test`. «Revisar» en la tarjeta del número lo
+ *   vuelve a correr (0.43.1): «Comprobar conexión» y «Volver a intentar».
  * - `forget`: al desconectar, borra el webhook en Imagina Whats (si falla, el hub responde 410 y allá se apaga solo).
  */
 final class ImaginaWhatsSetup
@@ -62,7 +64,16 @@ final class ImaginaWhatsSetup
         ];
     }
 
-    /** El webhook de la cuenta en Imagina Whats; devuelve el problema en palabras o null si quedó listo. */
+    /**
+     * El webhook de la cuenta en Imagina Whats; devuelve el problema en palabras o null si quedó listo.
+     *
+     * 0.43.1: el secreto se lee venga como venga (`ImaginaWhatsClient::webhookReply`). Si rotar el de un webhook que ya
+     * existía no lo devuelve, ese webhook se borra (su secreto de antes ya no vale) y se crea otro; si crear devuelve el
+     * webhook sin secreto, se pide uno nuevo, y si tampoco llega, se borra lo creado para no dejarlo firmando con un
+     * secreto que nadie conoce. Los webhooks repetidos con la misma URL (de intentos anteriores) también se borran.
+     * Lo que no se pudo leer queda en el log `igr.imagina_whats.webhook_reply` con el código y los nombres de los
+     * campos, nunca sus valores.
+     */
     public function registerWebhook(ChannelAccount $account): ?string
     {
         $client = ImaginaWhatsClient::for($account);
@@ -72,36 +83,110 @@ final class ImaginaWhatsSetup
         $url = self::webhookUrl($account);
         $events = array_values((array) config('igr-messaging.imagina_whats.events'));
         $name = __('Imagina Growth');
+        $stamp = (string) Str::ulid();
         try {
-            $existing = collect($client->webhooks())->first(fn (array $w) => ($w['url'] ?? null) === $url && is_numeric($w['id'] ?? null));
-            $stamp = (string) Str::ulid();
-            if ($existing !== null) {
+            $same = array_values(array_filter($client->webhooks(), fn (array $w) => is_numeric($w['id'] ?? null) && self::sameUrl($w['url'] ?? null, $url)));
+            $hook = null;
+            if ($same !== []) {
+                $existing = array_shift($same);
                 $id = (int) $existing['id'];
                 $client->updateWebhook($id, $name, $url, $events);
-                $created = $client->rotateWebhookSecret($id, 'igr-rotate-'.$account->publicId().'-'.$stamp);
-                if (($existing['is_active'] ?? true) === false) {
-                    $client->activateWebhook($id);
+                $reply = $client->rotateWebhookSecret($id, 'igr-rotate-'.$account->publicId().'-'.$stamp);
+                if ($reply['secret'] !== null) {
+                    $hook = ['id' => $id, 'secret' => $reply['secret'], 'active' => ($existing['is_active'] ?? true) !== false];
+                } else {
+                    self::unread($account, 'rotate', $reply);
+                    $this->drop($client, $id);
                 }
-            } else {
-                $created = $client->createWebhook($name, $url, $events, 'igr-webhook-'.$account->publicId().'-'.$stamp);
-                $id = is_numeric($created['id'] ?? null) ? (int) $created['id'] : null;
             }
-            $secret = is_string($created['secret'] ?? null) ? $created['secret'] : null;
-            if ($id === null || $secret === null) {
-                return __('Imagina Whats no devolvió el webhook ni su secreto.');
+            $hook ??= $this->create($client, $account, $name, $url, $events, $stamp);
+            if (is_string($hook)) {
+                return $hook;
             }
-            $account->mergeConfig(['webhook_id' => (string) $id, 'webhook_secret' => $secret]);
+            if (! $hook['active']) {
+                $client->activateWebhook($hook['id']);
+            }
+            foreach ($same as $other) {
+                if ((int) $other['id'] !== $hook['id']) {
+                    $this->drop($client, (int) $other['id']);
+                }
+            }
+            $account->mergeConfig(['webhook_id' => (string) $hook['id'], 'webhook_secret' => $hook['secret']]);
             $account->save();
         } catch (ImaginaWhatsError $e) {
+            Log::warning('igr.imagina_whats.webhook_failed', ['account' => $account->publicId(), 'code' => $e->errorCode, 'status' => $e->status]);
+
             return __('No se pudo registrar el aviso de mensajes entrantes en Imagina Whats: :msg', ['msg' => $e->human()]);
         }
         try {
-            $client->testWebhook($id);
+            $client->testWebhook($hook['id']);
         } catch (Throwable) {
             // La prueba es opcional (máximo 10 por minuto): los mensajes reales llegan igual.
         }
 
         return null;
+    }
+
+    /**
+     * @param  list<string>  $events
+     * @return array{id: int, secret: string, active: bool}|string el webhook nuevo o el problema en palabras
+     */
+    private function create(ImaginaWhatsClient $client, ChannelAccount $account, string $name, string $url, array $events, string $stamp): array|string
+    {
+        $reply = $client->createWebhook($name, $url, $events, 'igr-webhook-'.$account->publicId().'-'.$stamp);
+        if ($reply['id'] === null) {
+            self::unread($account, 'create', $reply);
+
+            return __('Imagina Whats no devolvió el aviso de mensajes entrantes que se acaba de crear (:detail). Si vuelve a pasar, revisa en Imagina Whats que el plan de esa cuenta incluya los webhooks.', ['detail' => self::detail($reply)]);
+        }
+        $secret = $reply['secret'];
+        if ($secret === null) {
+            self::unread($account, 'create', $reply);
+            $rotated = $client->rotateWebhookSecret($reply['id'], 'igr-rotate-'.$account->publicId().'-'.$stamp);
+            $secret = $rotated['secret'];
+            if ($secret === null) {
+                self::unread($account, 'rotate', $rotated);
+                $this->drop($client, $reply['id']);
+
+                return __('Imagina Whats creó el aviso de mensajes entrantes pero no devolvió su secreto (:detail).', ['detail' => self::detail($rotated)]);
+            }
+        }
+
+        return ['id' => $reply['id'], 'secret' => $secret, 'active' => $reply['active'] !== false];
+    }
+
+    private function drop(ImaginaWhatsClient $client, int $id): void
+    {
+        try {
+            $client->deleteWebhook($id);
+        } catch (ImaginaWhatsError $e) {
+            if ($e->status !== 404) {
+                throw $e;
+            }
+        }
+    }
+
+    /** @param array{status: int, keys: list<string>} $reply */
+    private static function unread(ChannelAccount $account, string $step, array $reply): void
+    {
+        Log::warning('igr.imagina_whats.webhook_reply', ['account' => $account->publicId(), 'step' => $step, 'status' => $reply['status'], 'keys' => $reply['keys']]);
+    }
+
+    /**
+     * Lo que llegó, sin valores: «respuesta 200 sin datos» o «respuesta 201 con data.id, data.url».
+     *
+     * @param  array{status: int, keys: list<string>}  $reply
+     */
+    private static function detail(array $reply): string
+    {
+        return $reply['keys'] === []
+            ? __('respuesta :status sin datos', ['status' => $reply['status']])
+            : __('respuesta :status con :keys', ['status' => $reply['status'], 'keys' => implode(', ', array_slice($reply['keys'], 0, 8))]);
+    }
+
+    private static function sameUrl(mixed $a, string $b): bool
+    {
+        return is_string($a) && rtrim($a, '/') === rtrim($b, '/');
     }
 
     public function forget(ChannelAccount $account): void

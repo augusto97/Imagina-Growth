@@ -14,6 +14,7 @@ import { toast } from '@/stores/toast';
 import { type ChannelAccount, UNOFFICIAL_PROVIDERS, useDisconnectChannel, useSyncChannel, useUpdateChannel } from './api';
 import { CapabilityNotes } from './CapabilityNotes';
 import { CONTACTS_ABILITY, contactNamesNotice } from './iwContactNames';
+import { webhookRetry } from './iwWebhook';
 import { QualityBadge, StatusBadge } from './shared';
 
 const ICONS = { email: Mail, whatsapp: MessageCircle, sms: Phone, messenger: MessagesSquare, instagram: Camera } as const;
@@ -42,6 +43,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const [confirm, setConfirm] = useState(false);
     const [profile, setProfile] = useState(false);
     const namesNotice = contactNamesNotice(account);
+    const retry = canMarketing ? webhookRetry(account) : null;
     const [comments, setComments] = useState(false);
     const [calling, setCalling] = useState(false);
     const Icon = ICONS[account.channel];
@@ -173,6 +175,24 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                 </div>
             )}
             {account.last_error && <p className="igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">{account.last_error}</p>}
+            {retry ? (
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                    {retry === 'missing' && !account.last_error ? <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.webhookMissing')}</p> : null}
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        loading={sync.isPending}
+                        onClick={() =>
+                            sync.mutate(account.id, {
+                                onSuccess: (r) => (r.data.last_error ? toast.error(t('channels.imaginaWhats.webhookStill')) : toast.success(t('channels.imaginaWhats.webhookFixed'))),
+                                onError: fail,
+                            })
+                        }
+                    >
+                        {t('channels.imaginaWhats.webhookRetry')}
+                    </Button>
+                </div>
+            ) : null}
             {namesNotice ? (
                 <p className="igr:rounded-md igr:bg-muted igr:p-2.5 igr:text-xs igr:text-muted-foreground">{t(`channels.imaginaWhats.namesCard.${namesNotice}`, { ability: CONTACTS_ABILITY })}</p>
             ) : null}

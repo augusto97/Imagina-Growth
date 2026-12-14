@@ -21,6 +21,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
@@ -50,10 +51,10 @@ beforeEach(function () {
             $path === '/api/v1/me' => Http::response(['data' => ['workspace' => ['name' => 'Clínica en Imagina Whats'], 'credits' => ['balance' => 120], 'token' => ['abilities' => $iw['abilities']]]]),
             $path === '/api/v1/whatsapp/accounts' => Http::response(['data' => $iw['numbers'], 'meta' => ['next_cursor' => null]]),
             $path === '/api/v1/whatsapp/accounts/7' => Http::response(['data' => $iw['numbers'][0]]),
-            $path === '/api/v1/webhooks' && $r->method() === 'GET' => Http::response(['data' => $iw['webhooks']]),
-            $path === '/api/v1/webhooks' && $r->method() === 'POST' => Http::response(['data' => ['id' => 31, 'secret' => 'sec-nuevo', 'url' => $r['url'], 'events' => $r['events']]], 201),
-            $path === '/api/v1/webhooks/31/rotate-secret' => Http::response(['data' => ['id' => 31, 'secret' => 'sec-rotado']]),
-            str_starts_with($path, '/api/v1/webhooks/31') => Http::response($r->method() === 'DELETE' ? null : ['data' => ['id' => 31]], $r->method() === 'DELETE' ? 204 : 200),
+            $path === '/api/v1/webhooks' && $r->method() === 'GET' => $iw['list'] ?? Http::response(['data' => $iw['webhooks']]),
+            $path === '/api/v1/webhooks' && $r->method() === 'POST' => $iw['create'] ?? Http::response(['data' => ['id' => 31, 'secret' => 'sec-nuevo', 'url' => $r['url'], 'events' => $r['events']]], 201),
+            preg_match('#^/api/v1/webhooks/(\d+)/rotate-secret$#', (string) $path, $m) === 1 => ($iw['rotate'] ?? [])[(int) $m[1]] ?? Http::response(['data' => ['id' => (int) $m[1], 'secret' => 'sec-rotado']]),
+            preg_match('#^/api/v1/webhooks/(\d+)#', (string) $path, $m) === 1 => Http::response($r->method() === 'DELETE' ? null : ['data' => ['id' => (int) $m[1]]], $r->method() === 'DELETE' ? 204 : 200),
             $path === '/api/v1/messages/whatsapp' => $iw['send'] ?? Http::response(['data' => ['id' => 501, 'status' => 'queued', 'reference' => $r['reference']]], 202),
             $path === '/api/v1/messages' => $iw['messages_error'] ?? Http::response(['data' => $iw['messages'] ?? [], 'meta' => ['next_cursor' => null]]),
             default => Http::response(['error' => ['code' => 'not_found', 'message' => 'No existe']], 404),
@@ -247,6 +248,101 @@ it('«Comprobar» lee el estado del número y desconectar borra el webhook en Im
     $this->actingAs($this->owner)->deleteJson("{$this->api}/channels/{$account->publicId()}")->assertOk();
     expect(iwRequests('/webhooks/31', 'DELETE'))->toHaveCount(1)
         ->and($account->refresh()->status)->toBe('disconnected')->and($account->credential('api_key'))->toBeNull();
+});
+
+/** Una cuenta conectada a la que le quedó sin registrar el aviso de mensajes entrantes (0.43.1). */
+function iwAccountWithoutWebhook($test): ChannelAccount
+{
+    $account = iwAccount($test);
+    $account->config = array_diff_key($account->config, ['webhook_id' => true, 'webhook_secret' => true]);
+    $account->forceFill(['last_error' => 'Imagina Whats no devolvió el webhook ni su secreto.'])->save();
+
+    return $account->refresh();
+}
+
+it('«Comprobar conexión» y «Volver a intentar» registran otra vez el aviso de mensajes entrantes (0.43.1)', function () {
+    $account = iwAccountWithoutWebhook($this);
+    $rows = collect($this->actingAs($this->owner)->getJson("{$this->api}/channels")->assertOk()->json('data'))->keyBy('id');
+    expect($rows[$account->publicId()]['webhook_ready'])->toBeFalse()
+        ->and($rows[$this->email->publicId()]['webhook_ready'])->toBeNull()
+        ->and($rows[$this->wa->publicId()]['webhook_ready'])->toBeNull();
+
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk();
+    expect($res->json('data.last_error'))->toBeNull()->and($res->json('data.webhook_ready'))->toBeTrue()
+        ->and($account->refresh()->credential('webhook_id'))->toBe('31')->and($account->credential('webhook_secret'))->toBe('sec-nuevo')
+        ->and(iwRequests('/webhooks/31/test', 'POST'))->toHaveCount(1)
+        ->and(json_encode($res->json()))->not->toContain('sec-nuevo');
+
+    // Con el webhook ya guardado, revisar le pone un secreto nuevo que el hub sí conoce (el de antes pudo perderse).
+    $this->iw['webhooks'] = [['id' => 31, 'url' => 'https://go.test/webhooks/imagina-whats/'.$account->publicId(), 'is_active' => false]];
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk()->assertJsonPath('data.last_error', null);
+    expect($account->refresh()->credential('webhook_secret'))->toBe('sec-rotado')
+        ->and(iwRequests('/webhooks/31/toggle', 'POST'))->toHaveCount(1)
+        ->and(iwRequests('/webhooks', 'POST'))->toHaveCount(1);
+
+});
+
+it('el secreto del webhook se lee aunque Imagina Whats no lo envuelva igual (0.43.1)', function () {
+    $account = iwAccountWithoutWebhook($this);
+    $this->iw['create'] = Http::response(['data' => ['webhook' => ['id' => 44, 'url' => 'x', 'is_active' => true], 'secret' => 'sec-anidado']], 201);
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk()->assertJsonPath('data.last_error', null);
+    expect($account->refresh()->credential('webhook_id'))->toBe('44')->and($account->credential('webhook_secret'))->toBe('sec-anidado');
+
+    // Rotar puede responder el secreto suelto, sin `data`.
+    $this->iw['webhooks'] = [['id' => 44, 'url' => 'https://go.test/webhooks/imagina-whats/'.$account->publicId(), 'is_active' => true]];
+    $this->iw['rotate'] = [44 => Http::response(['secret' => 'sec-suelto'])];
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk()->assertJsonPath('data.last_error', null);
+    expect($account->refresh()->credential('webhook_secret'))->toBe('sec-suelto')->and(iwRequests('/webhooks/44', 'DELETE'))->toBe([]);
+});
+
+it('si rotar no devuelve el secreto, borra ese webhook y los repetidos y crea uno nuevo; el log no lleva valores (0.43.1)', function () {
+    Log::spy();
+    $account = iwAccount($this);
+    $url = 'https://go.test/webhooks/imagina-whats/'.$account->publicId();
+    $this->iw['webhooks'] = [['id' => 31, 'url' => $url, 'is_active' => true], ['id' => 32, 'url' => $url.'/', 'is_active' => false], ['id' => 50, 'url' => 'https://otra.test/hook', 'is_active' => true]];
+    $this->iw['rotate'] = [31 => Http::response(['data' => ['id' => 31, 'name' => 'Imagina Growth']])];
+    $this->iw['create'] = Http::response(['data' => ['id' => 33, 'secret' => 'sec-otro']], 201);
+
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk()->assertJsonPath('data.last_error', null);
+    expect($account->refresh()->credential('webhook_id'))->toBe('33')->and($account->credential('webhook_secret'))->toBe('sec-otro')
+        ->and(iwRequests('/webhooks/31', 'DELETE'))->toHaveCount(1)->and(iwRequests('/webhooks/32', 'DELETE'))->toHaveCount(1)
+        ->and(iwRequests('/webhooks/50', 'DELETE'))->toBe([]);
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $event, array $ctx) => $event === 'igr.imagina_whats.webhook_reply'
+        && $ctx['step'] === 'rotate' && $ctx['status'] === 200 && $ctx['keys'] === ['data', 'data.id', 'data.name'] && ! str_contains(json_encode($ctx), 'Imagina Growth'))->once();
+});
+
+it('crear sin secreto pide uno nuevo; si tampoco llega, borra lo creado y dice qué llegó (0.43.1)', function () {
+    $account = iwAccountWithoutWebhook($this);
+    $this->iw['create'] = Http::response(['data' => ['id' => 34, 'url' => 'x']], 201);
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk()->assertJsonPath('data.last_error', null);
+    expect($account->refresh()->credential('webhook_id'))->toBe('34')->and($account->credential('webhook_secret'))->toBe('sec-rotado');
+
+    $this->iw['create'] = Http::response(['data' => ['id' => 35]], 201);
+    $this->iw['rotate'] = [35 => Http::response(['data' => ['id' => 35]])];
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk();
+    expect($res->json('data.last_error'))->toContain('no devolvió su secreto')->toContain('respuesta 200 con data, data.id')
+        ->and(iwRequests('/webhooks/35', 'DELETE'))->toHaveCount(1)
+        ->and($account->refresh()->credential('webhook_id'))->toBe('34');
+
+    // Sin el webhook en la respuesta (200 sin datos): lo dice así.
+    $this->iw['create'] = Http::response(null, 200);
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk()
+        ->assertJsonPath('data.last_error', fn (string $m) => str_contains($m, 'respuesta 200 sin datos'));
+});
+
+it('una redirección o una página no se leen como una respuesta vacía (0.43.1)', function () {
+    $account = iwAccountWithoutWebhook($this);
+    $this->iw['list'] = Http::response('', 302, ['Location' => 'https://whats.test/login?next=%2Fapi&token=x']);
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk();
+    expect($res->json('data.last_error'))->toContain('respondió con una página en lugar de datos de su API (código 302)')
+        ->and($res->json('data.webhook_ready'))->toBeFalse()
+        ->and(Http::recorded(fn (HttpRequest $r) => str_contains($r->url(), '/login'))->all())->toBe([])
+        ->and(iwRequests('/webhooks', 'POST'))->toBe([]);
+
+    $this->iw['list'] = Http::response('<!doctype html><html><body>Planes</body></html>', 200, ['Content-Type' => 'text/html']);
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk()
+        ->assertJsonPath('data.last_error', fn (string $m) => str_contains($m, '(código 200)'));
+    expect(iwRequests('/webhooks', 'POST'))->toBe([]);
 });
 
 /** Un saliente de Imagina Whats (el `Message` de su API) que nadie mandó desde la plataforma. */

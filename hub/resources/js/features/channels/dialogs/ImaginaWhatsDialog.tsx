@@ -149,7 +149,8 @@ export function ImaginaWhatsDialog({
                 {done ? (
                     problem ? (
                         <Callout tone="warning" title={t('channels.imaginaWhats.webhookProblemTitle')}>
-                            {problem}
+                            <p>{problem}</p>
+                            <p className="igr:mt-1">{t('channels.imaginaWhats.webhookProblemHelp')}</p>
                         </Callout>
                     ) : (
                         <Callout tone="success" title={t('channels.imaginaWhats.doneTitle')}>

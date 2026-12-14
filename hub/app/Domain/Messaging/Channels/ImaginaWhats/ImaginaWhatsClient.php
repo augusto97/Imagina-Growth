@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Http;
  * Cliente mínimo de la API REST v1 de Imagina Whats (`{url}/api/v1`, token Bearer de la clave del cliente). La URL es
  * la de la plataforma (`igr-messaging.imagina_whats.url`), nunca la elige el cliente. Las escrituras van con
  * `Idempotency-Key` estable: un reintento repite la misma acción, no la duplica.
+ *
+ * @phpstan-type WebhookReply array{id: int|null, secret: string|null, active: bool|null, status: int, keys: list<string>}
  */
 final class ImaginaWhatsClient
 {
@@ -101,9 +103,9 @@ final class ImaginaWhatsClient
     public function messagesPage(array $filters, ?string $cursor = null): array
     {
         $query = ['channel' => 'wa'] + $filters + ($cursor !== null ? ['cursor' => $cursor] : []);
-        $json = $this->call('GET', '/messages?'.http_build_query($query))->json();
-        $data = is_array($json) && is_array($json['data'] ?? null) ? $json['data'] : [];
-        $next = is_array($json) ? ($json['meta']['next_cursor'] ?? null) : null;
+        $json = self::decode($this->call('GET', '/messages?'.http_build_query($query)));
+        $data = is_array($json['data'] ?? null) ? $json['data'] : [];
+        $next = is_array($json['meta'] ?? null) ? ($json['meta']['next_cursor'] ?? null) : null;
 
         return ['rows' => array_values(array_filter($data, 'is_array')), 'next' => is_string($next) && $next !== '' ? $next : null];
     }
@@ -135,12 +137,14 @@ final class ImaginaWhatsClient
     }
 
     /**
+     * POST /webhooks (201). El `secret` se ve una sola vez.
+     *
      * @param  list<string>  $events
-     * @return array<string, mixed> con `id` y `secret` (se ve una sola vez)
+     * @return WebhookReply
      */
     public function createWebhook(string $name, string $url, array $events, string $idempotencyKey): array
     {
-        return $this->data('POST', '/webhooks', ['name' => $name, 'url' => $url, 'events' => $events, 'is_active' => true], $idempotencyKey);
+        return self::webhookReply($this->call('POST', '/webhooks', ['name' => $name, 'url' => $url, 'events' => $events, 'is_active' => true], $idempotencyKey));
     }
 
     /**
@@ -152,10 +156,14 @@ final class ImaginaWhatsClient
         return $this->data('PATCH', '/webhooks/'.$id, ['name' => $name, 'url' => $url, 'events' => $events], 'igr-webhook-'.$id.'-'.sha1($url.implode(',', $events)));
     }
 
-    /** @return array<string, mixed> con el `secret` nuevo (el anterior deja de valer al instante) */
+    /**
+     * POST /webhooks/{id}/rotate-secret: el `secret` nuevo (el anterior deja de valer al instante).
+     *
+     * @return WebhookReply
+     */
     public function rotateWebhookSecret(int $id, string $idempotencyKey): array
     {
-        return $this->data('POST', '/webhooks/'.$id.'/rotate-secret', [], $idempotencyKey);
+        return self::webhookReply($this->call('POST', '/webhooks/'.$id.'/rotate-secret', [], $idempotencyKey));
     }
 
     public function activateWebhook(int $id): void
@@ -174,22 +182,92 @@ final class ImaginaWhatsClient
     }
 
     /**
+     * El webhook de una respuesta de crear o rotar (0.43.1). Imagina Whats no siempre lo envuelve igual: se busca en
+     * `data.webhook`, `data`, `webhook` y la raíz, y el secreto también como `signing_secret` o `webhook_secret`.
+     * `keys` son los nombres de los campos que llegaron (nunca los valores), para el log y el motivo en palabras.
+     *
+     * @return WebhookReply
+     */
+    public static function webhookReply(Response $response): array
+    {
+        $json = self::decode($response);
+        $data = $json['data'] ?? null;
+        $places = array_values(array_filter([is_array($data) ? ($data['webhook'] ?? null) : null, $data, $json['webhook'] ?? null, $json], 'is_array'));
+        $id = null;
+        $secret = null;
+        $active = null;
+        foreach ($places as $place) {
+            $id ??= is_numeric($place['id'] ?? null) ? (int) $place['id'] : null;
+            foreach (['secret', 'signing_secret', 'webhook_secret'] as $key) {
+                $secret ??= is_string($place[$key] ?? null) && $place[$key] !== '' ? $place[$key] : null;
+            }
+            $active ??= is_bool($place['is_active'] ?? null) ? $place['is_active'] : null;
+        }
+
+        return ['id' => $id, 'secret' => $secret, 'active' => $active, 'status' => $response->status(), 'keys' => self::keys($json)];
+    }
+
+    /**
+     * @param  array<mixed>  $json
+     * @return list<string> los campos de la raíz y de un nivel más (`data.id`), hasta 20
+     */
+    private static function keys(array $json): array
+    {
+        $keys = [];
+        foreach ($json as $key => $value) {
+            $keys[] = (string) $key;
+            if (is_array($value) && ! array_is_list($value)) {
+                foreach (array_keys($value) as $sub) {
+                    $keys[] = $key.'.'.$sub;
+                }
+            }
+        }
+
+        return array_slice($keys, 0, 20);
+    }
+
+    /**
+     * El cuerpo como JSON. Vacío es `[]`; lo que no es JSON (una página HTML) es `unexpected_response`: antes se leía
+     * como una respuesta sin datos.
+     *
+     * @return array<mixed>
+     */
+    private static function decode(Response $response): array
+    {
+        $body = trim($response->body());
+        if ($body === '') {
+            return [];
+        }
+        $json = json_decode($body, true);
+        if (! is_array($json)) {
+            throw new ImaginaWhatsError('unexpected_response', '', $response->status(), ['content_type' => mb_substr((string) $response->header('Content-Type'), 0, 60)]);
+        }
+
+        return $json;
+    }
+
+    /**
      * @param  array<string, mixed>|null  $body
      * @return array<mixed>
      */
     private function data(string $method, string $path, ?array $body = null, ?string $idempotencyKey = null): array
     {
-        $json = $this->call($method, $path, $body, $idempotencyKey)->json();
-        $data = is_array($json) ? ($json['data'] ?? null) : null;
+        $json = self::decode($this->call($method, $path, $body, $idempotencyKey));
+        $data = $json['data'] ?? null;
 
         return is_array($data) ? $data : [];
     }
 
-    /** @param array<string, mixed>|null $body */
+    /**
+     * La API no redirige (0.43.1): una redirección (p. ej. a la página de entrar o de planes) no se sigue, porque el
+     * cliente HTTP la seguiría como GET y leería una página como si fuera una respuesta vacía.
+     *
+     * @param  array<string, mixed>|null  $body
+     */
     private function call(string $method, string $path, ?array $body = null, ?string $idempotencyKey = null): Response
     {
         $url = rtrim((string) config('igr-messaging.imagina_whats.url'), '/').'/api/v1'.$path;
-        $request = Http::withToken($this->apiKey)->acceptJson()->timeout((int) config('igr-messaging.imagina_whats.timeout', 20))
+        $request = Http::withToken($this->apiKey)->acceptJson()->withoutRedirecting()->timeout((int) config('igr-messaging.imagina_whats.timeout', 20))
             ->withHeaders($idempotencyKey !== null ? ['Idempotency-Key' => mb_substr($idempotencyKey, 0, 255)] : []);
         try {
             $response = $body !== null ? $request->send($method, $url, ['json' => (object) $body]) : $request->send($method, $url);
@@ -198,6 +276,13 @@ final class ImaginaWhatsClient
         }
         if ($response->successful()) {
             return $response;
+        }
+        if ($response->redirect()) {
+            // Solo el camino del destino (sin la consulta, que podría llevar datos).
+            $location = (string) $response->header('Location');
+            $where = (string) parse_url($location, PHP_URL_PATH);
+
+            throw new ImaginaWhatsError('redirected', '', $response->status(), ['location' => mb_substr($where, 0, 120)]);
         }
         $error = $response->json('error');
         $error = is_array($error) ? $error : [];

@@ -1,5 +1,23 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.43.1: Imagina Whats recibe otra vez
+
+Se instala con el botón de actualizar. No trae migraciones, no cambia el contrato de eventos ni el plugin (sigue en la
+**0.1.14**) y no pide ajustes nuevos.
+
+- **El número envía pero no recibe («Imagina Whats no devolvió el webhook ni su secreto»).** Al conectar un número, el
+  hub registra en Imagina Whats el aviso de los mensajes que llegan (webhook) y guarda su secreto para verificarlos. Si
+  la respuesta de Imagina Whats no traía el secreto donde el hub lo buscaba (sobre todo al volver a conectar un número,
+  cuando se rota el secreto del aviso que ya existía), el número quedaba enviando, pero lo que llegaba no se podía
+  verificar. Ahora el secreto se lee venga como venga; si rotar no lo devuelve, ese aviso se borra y se crea otro; si
+  crear no lo trae, se pide uno nuevo; y los avisos repetidos de intentos anteriores se borran (modulos.md M07).
+- **Una página en lugar de datos se dice en palabras.** Si Imagina Whats redirige o responde una página (por ejemplo,
+  porque el plan de esa cuenta no incluye la API o los webhooks), el hub ya no sigue la redirección ni la lee como una
+  respuesta vacía: lo dice con su código y qué revisar.
+- **«Volver a intentar» en la tarjeta del número.** Con el aviso sin registrar, la tarjeta lo dice y trae el botón, sin
+  pegar la clave otra vez. «Comprobar conexión» también lo registra de nuevo (antes solo borraba el error aunque el
+  aviso no estuviera). **Los clientes a los que les salió el error deben tocar «Volver a intentar» una vez.**
+
 ## 2026-12-14 — Versión 0.43.0: Tableros con columnas propias
 
 Se instala con el botón de actualizar. Trae una migración (`contact_boards` y `contact_board_cards`), no cambia el

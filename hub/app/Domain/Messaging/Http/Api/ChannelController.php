@@ -370,7 +370,7 @@ final class ChannelController
     }
 
     /** POST /api/w/{ws}/channels/{id}/sync — calidad del número y plantillas (WhatsApp oficial). */
-    public function sync(string $channel, MetaCloudDriver $meta, DriverRegistry $drivers): JsonResponse
+    public function sync(string $channel, MetaCloudDriver $meta, DriverRegistry $drivers, ImaginaWhatsSetup $setup): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $account = $this->find($channel);
@@ -380,7 +380,7 @@ final class ChannelController
             return response()->json(['data' => ChannelAccountPresenter::present(SocialChannelController::check($account, $social)), 'templates' => 0]);
         }
         if ($account->provider === ChannelAccount::IMAGINA_WHATS) {
-            return response()->json(['data' => ChannelAccountPresenter::present($this->checkImaginaWhats($account)), 'templates' => 0]);
+            return response()->json(['data' => ChannelAccountPresenter::present($this->checkImaginaWhats($account, $setup)), 'templates' => 0]);
         }
         abort_unless($account->provider === 'meta_cloud', 422, __('Solo las cuentas de WhatsApp oficial tienen plantillas.'));
         try {
@@ -475,7 +475,12 @@ final class ChannelController
     }
 
     /** «Comprobar» una cuenta de Imagina Whats: el número sigue conectado allá y la clave sigue valiendo. */
-    private function checkImaginaWhats(ChannelAccount $account): ChannelAccount
+    /**
+     * «Revisar» de Imagina Whats: el estado del número y, si está conectado, el aviso de mensajes entrantes otra vez
+     * (0.43.1). Antes solo miraba el número y borraba el error aunque el webhook no estuviera: se enviaba, pero no
+     * llegaba nada. Registrarlo otra vez lo deja con un secreto que el hub sí conoce, activo y sin repetidos.
+     */
+    private function checkImaginaWhats(ChannelAccount $account, ImaginaWhatsSetup $setup): ChannelAccount
     {
         $client = ImaginaWhatsClient::for($account);
         $number = $account->credential('wa_account_id');
@@ -495,6 +500,7 @@ final class ChannelController
             $status === 'connected' => __('El número está deshabilitado en Imagina Whats.'),
             default => __('El número no está conectado en Imagina Whats (:status). Vincúlalo otra vez allá.', ['status' => $status]),
         };
+        $problem ??= $setup->registerWebhook($account);
         $account->forceFill(['last_error' => $problem])->save();
 
         return $account;

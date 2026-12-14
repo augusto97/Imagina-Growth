@@ -41,6 +41,8 @@ export interface ChannelAccount {
     calling?: { enabled: boolean } | null;
     /** Imagina Whats (0.36.4): si se leen los nombres de los contactos del negocio; null en los demás proveedores. */
     contact_names?: 'ok' | 'permission' | 'plan' | 'unknown' | null;
+    /** Imagina Whats (0.43.1): si el aviso de mensajes entrantes quedó registrado; null en los demás proveedores. */
+    webhook_ready?: boolean | null;
     created_at: string | null;
 }
 

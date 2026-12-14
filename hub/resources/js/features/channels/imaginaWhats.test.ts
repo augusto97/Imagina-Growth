@@ -3,6 +3,7 @@ import channels from '@/locales/es-CO/channels.json';
 import { UNOFFICIAL_PROVIDERS } from './api';
 import { iwCredential, numberStatusKey, usableNumber } from './dialogs/ImaginaWhatsDialog';
 import { CONTACTS_ABILITY, contactNamesNotice, lacksContactsView } from './iwContactNames';
+import { webhookRetry } from './iwWebhook';
 
 describe('Imagina Whats', () => {
     it('es WhatsApp no oficial, como Zender', () => {
@@ -52,5 +53,21 @@ describe('Imagina Whats', () => {
         expect(card.permission).toContain('{{ability}}');
         expect(card.plan).toBeTypeOf('string');
         expect(iw.names as string).toContain('{{ability}}');
+    });
+
+    it('sin el aviso de mensajes entrantes, la tarjeta ofrece volver a intentarlo (0.43.1)', () => {
+        const base = { provider: 'imagina_whats', status: 'active', webhook_ready: true, last_error: null } as const;
+        expect(webhookRetry(base)).toBeNull();
+        expect(webhookRetry({ ...base, webhook_ready: false })).toBe('missing');
+        expect(webhookRetry({ ...base, webhook_ready: false, last_error: 'Imagina Whats no devolvió…' })).toBe('missing');
+        expect(webhookRetry({ ...base, last_error: 'El secreto ya no sirve' })).toBe('error');
+        expect(webhookRetry({ ...base, webhook_ready: false, status: 'disconnected' })).toBeNull();
+        expect(webhookRetry({ ...base, provider: 'zender', webhook_ready: null, last_error: 'algo' })).toBeNull();
+        expect(webhookRetry({ ...base, provider: 'meta_cloud', webhook_ready: undefined })).toBeNull();
+        const iw = channels.channels.imaginaWhats as Record<string, unknown>;
+        for (const key of ['webhookProblemHelp', 'webhookMissing', 'webhookRetry', 'webhookFixed', 'webhookStill']) {
+            expect(iw[key], key).toBeTypeOf('string');
+        }
+        expect(iw.webhookProblemHelp as string).toContain(iw.webhookRetry as string);
     });
 });

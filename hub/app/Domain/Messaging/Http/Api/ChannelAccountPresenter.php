@@ -61,6 +61,8 @@ final class ChannelAccountPresenter
             'calling' => CallingAccount::summary($account),
             // 0.36.4: Imagina Whats, si se leen los nombres de los contactos del negocio (`ok`, `permission`, `plan`, `unknown`).
             'contact_names' => ImaginaWhatsContactNames::state($account),
+            // 0.43.1: Imagina Whats, si el aviso de mensajes entrantes (webhook) quedó registrado; null en los demás.
+            'webhook_ready' => $account->provider === ChannelAccount::IMAGINA_WHATS ? ($account->credential('webhook_id') !== null && $account->credential('webhook_secret') !== null) : null,
             'created_at' => $account->created_at?->toIso8601String(),
         ];
     }
