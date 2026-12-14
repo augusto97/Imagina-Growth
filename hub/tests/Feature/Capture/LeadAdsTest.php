@@ -205,6 +205,43 @@ it('sin casilla asignada (o sin marcar) el lead entra sin consentimiento de mark
         ->and(DB::table('contact_consents')->count())->toBe(0);
 });
 
+it('0.44.1: un formulario sin ajustes se nombra con lo que dice Meta en la lista y en el origen del lead, y se pide una sola vez', function () {
+    captureMetaConnection($this);
+    captureMetaPage($this);
+    foreach (['990011', '990012'] as $i => $leadgenId) {
+        Http::fake(["graph.test/v27.0/{$leadgenId}?*" => Http::response([
+            'id' => $leadgenId, 'created_time' => '2026-11-30T14:55:00+0000', 'form_id' => '880077', 'platform' => 'fb',
+            'field_data' => [['name' => 'email', 'values' => ["persona{$i}@example.com"]]],
+        ])]);
+    }
+    Http::fake(['graph.test/v27.0/880077?*' => Http::response(['id' => '880077', 'name' => 'Promo diciembre'])]);
+
+    captureLeadgen($this, '990011')->assertOk();
+    captureLeadgen($this, '990012')->assertOk();
+
+    // El nombre se pidió a Meta una sola vez, con el token de la página, y quedó en el lead y en su origen.
+    $asked = collect(Http::recorded())->filter(fn ($pair) => str_contains($pair[0]->url(), '/880077?'));
+    expect($asked)->toHaveCount(1)
+        ->and($asked->first()[0]->hasHeader('Authorization', 'Bearer EAApagina-secreta'))->toBeTrue();
+    $leads = captureIn($this->ws, fn () => Lead::query()->get());
+    expect($leads)->toHaveCount(2)
+        ->and($leads->pluck('source')->pluck('form_name')->unique()->all())->toBe(['Promo diciembre']);
+
+    $list = $this->actingAs($this->owner)->getJson("{$this->api}/capture/lead-ads/leads")->assertOk();
+    expect(collect($list->json('data'))->pluck('form_name')->unique()->all())->toBe(['Promo diciembre']);
+
+    // Un lead de antes (sin el nombre guardado) también lo muestra, con el que ya se pidió.
+    captureIn($this->ws, function () {
+        $row = LeadAdLead::query()->where('external_id', '990011')->sole();
+        $data = (array) $row->data;
+        unset($data['form_name']);
+        $row->forceFill(['data' => $data])->save();
+    });
+    $list = $this->actingAs($this->owner)->getJson("{$this->api}/capture/lead-ads/leads")->assertOk();
+    expect(collect($list->json('data'))->firstWhere('form_id', '880077')['form_name'])->toBe('Promo diciembre')
+        ->and(collect($list->json('data'))->pluck('form_name')->filter()->count())->toBe(2);
+});
+
 it('un error de permisos de Meta deja el lead y la página con el mensaje en palabras, y se reintenta al reconectar', function () {
     captureMetaConnection($this);
     captureMetaPage($this);

@@ -12,6 +12,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
 use App\Domain\Workspaces\Support\MenuNotice;
 use App\Domain\Workspaces\Support\NavTools;
+use App\Domain\Workspaces\Support\TwoFactorRequirement;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
 use App\Http\Controllers\Spa\Concerns\Presenters;
 use App\Http\Middleware\ResolveWorkspace;
@@ -82,7 +83,8 @@ final class MeController
                 'menu_notice' => MenuNotice::pending($user),
             ],
             'workspaces' => $workspaces,
-            'require_two_factor' => (bool) config('igr.require_two_factor'),
+            // 0.44.1: una cuenta para el revisor de Meta o Google no ve la pantalla que obliga a activar la 2FA.
+            'require_two_factor' => TwoFactorRequirement::requiredFor($user),
         ]);
     }
 }

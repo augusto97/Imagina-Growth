@@ -332,6 +332,8 @@ return [
         'platform.admin_created' => 'Creó un administrador de la plataforma',
         'platform.admin_promoted' => 'Hizo administrador de la plataforma a alguien',
         'platform.admin_removed' => 'Quitó un administrador de la plataforma',
+        'platform.review_access_granted' => 'Dejó entrar a alguien sin la verificación en dos pasos (cuenta para el revisor)',
+        'platform.review_access_removed' => 'Volvió a pedirle la verificación en dos pasos a alguien',
         'platform.settings_updated' => 'Cambió los ajustes de la plataforma',
         'platform.settings_generated' => 'Generó las claves de las notificaciones',
         'platform.ai_tested' => 'Probó la conexión con la IA',

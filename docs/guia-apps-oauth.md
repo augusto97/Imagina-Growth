@@ -135,7 +135,8 @@ listas de difusión). Fuentes: [versiones](https://developers.facebook.com/docum
    servidor sin que el cliente tenga que volver).
 3. Activos: **cuentas publicitarias**, **píxeles / conjuntos de datos**, **páginas** y **cuentas de Instagram**.
 4. Permisos: `ads_management`, `ads_read`, `business_management`, `pages_show_list`, `pages_manage_metadata`,
-   `pages_messaging`, `instagram_basic` e `instagram_manage_messages`, y para los clientes potenciales de los anuncios
+   `pages_messaging`, `instagram_basic`, `instagram_manage_messages` e `instagram_manage_comments` (sin este, «Comentarios
+   al chat» no responde en Instagram: Meta no manda el campo `comments`), y para los clientes potenciales de los anuncios
    (Meta Lead Ads) `leads_retrieval`, `pages_read_engagement` y `pages_manage_ads`. Sin estos tres, el panel del cliente
    dice qué le falta a su conexión y le pide volver a conectar; si la configuración no los pide, volver
    a conectar no basta: agrégalos aquí. **[verificar en el panel]**
@@ -154,6 +155,21 @@ de tecnología; hay reportes de octubre de 2026 de que dejó de pedirse **[verif
 Para `leads_retrieval`, `pages_read_engagement` y `pages_manage_ads` (Meta Lead Ads) el video muestra elegir la
 página en el panel y un lead de prueba de la [herramienta de prueba de anuncios para clientes potenciales](https://developers.facebook.com/tools/lead-ads-testing)
 llegando como lead con su campaña; la llamada exitosa es leer ese lead.
+
+**Usuario y contraseña para el revisor (0.44.1).** Meta (y Google, §2) piden en la revisión un usuario para entrar
+a la app y probar lo que muestran los videos. El revisor no puede recibir el código de la verificación en dos pasos,
+y la plataforma se la pide a los dueños y administradores de cada negocio. Para eso:
+
+1. Crea un cliente de prueba (Plataforma → Clientes → «Nuevo cliente») con un correo solo para la revisión
+   (por ejemplo `revision-meta@tudominio.com`), acepta la invitación y ponle una contraseña larga.
+2. En el detalle del cliente, junto a esa persona, toca **«Cuenta para revisor»**, elige los días (7, 14 o 30) y
+   **«Dejar entrar sin 2FA»**. Pide tu propia verificación en dos pasos y queda en el registro de actividad.
+3. Pega el correo y la contraseña en las instrucciones para el revisor de la app.
+4. Cuando Meta apruebe, toca **«Volver a pedir la 2FA»** (o deja que venza sola).
+
+La cuenta para revisor solo quita la verificación en dos pasos al entrar a **su** negocio y a sus conexiones; no
+abre otros negocios ni la plataforma, nunca vale para quien administra la plataforma y vence a los días elegidos
+(como mucho 30; `TwoFactorRequirement` en el hub).
 
 ### 1.7 Webhooks
 

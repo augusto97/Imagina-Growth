@@ -6,6 +6,7 @@ use App\Domain\Billing\Http\PlatformDoctorController;
 use App\Domain\Billing\Http\PlatformExchangeRatesController;
 use App\Domain\Billing\Http\PlatformMailController;
 use App\Domain\Billing\Http\PlatformPlansController;
+use App\Domain\Platform\Http\PlatformReviewAccessController;
 use App\Domain\Platform\Http\PlatformSupportController;
 use App\Domain\Platform\Http\RequirePlatformTwoFactor;
 use Illuminate\Support\Facades\Route;
@@ -34,6 +35,8 @@ Route::get('accounts/{account}', [PlatformClientsController::class, 'show']);
 Route::patch('accounts/{account}', [PlatformClientsController::class, 'update']);
 Route::post('accounts/{account}/workspaces', [PlatformClientsController::class, 'addWorkspace']);
 Route::post('accounts/{account}/invitations', [PlatformClientsController::class, 'invite'])->middleware('throttle:30,1');
+// Cuenta para el revisor de Meta o Google (0.44.1): una persona entra sin la verificación en dos pasos por unos días.
+Route::put('users/{user}/review-access', [PlatformReviewAccessController::class, 'update'])->middleware([RequirePlatformTwoFactor::class, 'throttle:20,1']);
 // Planes: crear, editar, archivar y restaurar (no se borran).
 Route::get('plans', [PlatformPlansController::class, 'index']);
 Route::post('plans', [PlatformPlansController::class, 'store']);

@@ -16,11 +16,25 @@ use Throwable;
  * Eventos message.* del hub (eventos.md §4.6, contrato v3). Un error al
  * escribir el evento nunca tumba el envío: se registra y se sigue.
  *
- * El chat de la web (0.21.0) no emite `message.*`: el contrato solo tiene correo, WhatsApp y SMS, y sus mensajes ya
- * quedan en la conversación (docs/diseno/chat-web.md §3.1).
+ * El chat de la web (0.21.0) no emite `message.*`: sus mensajes ya quedan en la conversación
+ * (docs/diseno/chat-web.md §3.1).
+ *
+ * `CHANNELS` y `SOURCE_TYPES` son **los** valores de `channel` y `source_type` que aceptan los esquemas `message.*`
+ * (contrato v10, 0.44.1): Messenger e Instagram mandan sus estados como cualquier canal, y los orígenes son todos los
+ * que el hub escribe en `messages.source_type` (salvo `business_app` e `history`, que no emiten). Una prueba amarra
+ * los once esquemas a estas listas y revisa que todo `sourceType` del código esté aquí.
  */
 final class MessageEvents
 {
+    /** @var list<string> */
+    public const CHANNELS = ['email', 'whatsapp', 'sms', 'messenger', 'instagram'];
+
+    /** @var list<string> */
+    public const SOURCE_TYPES = [
+        'flow', 'campaign', 'inbox', 'api', 'system',
+        'call', 'loyalty', 'referral', 'wallet', 'widget', 'comment_reply',
+    ];
+
     public function __construct(private readonly HubEvents $hubEvents) {}
 
     /** @param array<string, mixed> $extra */

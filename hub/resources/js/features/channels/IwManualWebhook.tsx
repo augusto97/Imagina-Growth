@@ -20,6 +20,7 @@ export function IwManualWebhook({ account, onSaved }: { account: Pick<ChannelAcc
     const { workspace } = useWorkspace();
     const save = useImaginaWhatsWebhook(workspace.id);
     const [secret, setSecret] = useState('');
+    const events = account.webhook_events ?? [];
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -44,9 +45,9 @@ export function IwManualWebhook({ account, onSaved }: { account: Pick<ChannelAcc
                     {account.webhook_url ? <CopyField label={t('channels.imaginaWhats.manual.url')} value={account.webhook_url} mono /> : null}
                 </li>
                 <li>
-                    {t('channels.imaginaWhats.manual.events')}{' '}
+                    {t('channels.imaginaWhats.manual.events', { count: events.length })}{' '}
                     <span className="igr:inline-flex igr:flex-wrap igr:gap-1 igr:align-middle">
-                        {(account.webhook_events ?? []).map((ev) => (
+                        {events.map((ev) => (
                             <code key={ev} className="igr:rounded igr:bg-muted igr:px-1 igr:py-0.5 igr:text-caption igr:text-foreground">
                                 {ev}
                             </code>

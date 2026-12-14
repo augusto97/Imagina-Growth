@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Messaging\Comments\ReplyToComment;
+use App\Domain\Messaging\Support\MessageEvents;
 use App\Ingest\Schema\BrowserEvents;
 use App\Ingest\Schema\SchemaRegistry;
 
@@ -54,7 +56,7 @@ it('el sobre rechaza campos desconocidos, versión distinta e IDs mal formados',
     data_set($example, $path, $value);
     expect(app(SchemaRegistry::class)->validateEnvelope(json_decode(json_encode($example))))->not->toBeNull();
 })->with([
-    ['schema_version', 10],
+    ['schema_version', 11],
     ['event_id', 'no-es-uuid'],
     ['source.site_id', 'st_123'],
     ['source.type', 'otro'],
@@ -102,4 +104,55 @@ it('v9: el navegador puede contar lo que se ve y se toca de las recomendaciones 
         $example['schema_version'] = $version;
         expect($registry->validateEnvelope(json_decode(json_encode($example))))->toBeNull("el sobre v{$version} debe valer");
     }
+});
+
+it('v10: los message.* aceptan Messenger, Instagram y todos los orígenes del hub, y un sobre v9 sigue valiendo', function () {
+    $registry = app(SchemaRegistry::class);
+    $files = glob(resource_path('schemas/events/message.*.json'));
+    expect($files)->toHaveCount(11);
+
+    // Una sola fuente de verdad: los once esquemas usan las listas de MessageEvents.
+    foreach ($files as $file) {
+        $schema = json_decode((string) file_get_contents($file), true);
+        expect($schema['properties']['channel']['enum'])->toBe(MessageEvents::CHANNELS, basename($file))
+            ->and($schema['properties']['source_type']['enum'])->toBe(MessageEvents::SOURCE_TYPES, basename($file));
+    }
+
+    // El estado de una respuesta a un comentario de Instagram (C12) y de un mensaje de Messenger ya no se rechaza.
+    foreach (['instagram', 'messenger'] as $channel) {
+        $props = (object) ['message_id' => 'msg_01JH', 'channel' => $channel, 'kind' => 'service', 'source_type' => 'comment_reply', 'provider' => 'meta_'.$channel];
+        expect($registry->validateProperties('message.sent', $props))->toBeNull()
+            ->and($registry->validateProperties('message.delivered', $props))->toBeNull();
+    }
+    // El chat de la web sigue fuera: no emite message.* (MessageEvents lo salta).
+    expect($registry->validateProperties('message.sent', (object) ['message_id' => 'msg_01JH', 'channel' => 'web', 'kind' => 'service', 'source_type' => 'inbox']))->not->toBeNull();
+
+    foreach ([6, 9, 10] as $version) {
+        $example = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.example.json')), true);
+        $example['schema_version'] = $version;
+        expect($registry->validateEnvelope(json_decode((string) json_encode($example))))->toBeNull("el sobre v{$version} debe valer");
+    }
+});
+
+it('v10: todo sourceType que escribe el hub está en MessageEvents::SOURCE_TYPES', function () {
+    $found = [];
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS));
+    foreach ($files as $file) {
+        if ($file->getExtension() !== 'php') {
+            continue;
+        }
+        $code = (string) file_get_contents($file->getPathname());
+        if (preg_match_all("/sourceType:\\s*'([a-z_]+)'/", $code, $m) > 0) {
+            foreach ($m[1] as $source) {
+                $found[$source][] = basename($file->getPathname());
+            }
+        }
+    }
+    $found['comment_reply'][] = 'ReplyToComment';
+
+    expect(array_keys($found))->not->toBeEmpty();
+    foreach ($found as $source => $where) {
+        expect(in_array($source, MessageEvents::SOURCE_TYPES, true))->toBeTrue("{$source} (".implode(', ', array_unique($where)).') no está en MessageEvents::SOURCE_TYPES');
+    }
+    expect(MessageEvents::SOURCE_TYPES)->toContain(ReplyToComment::SOURCE);
 });

@@ -32,10 +32,14 @@ final class SetupGuideValues
     /** Permisos de la configuración «WhatsApp con un clic» (Embedded Signup). */
     public const META_WHATSAPP_PERMISSIONS = ['whatsapp_business_management', 'whatsapp_business_messaging'];
 
-    /** Permisos de la configuración «Anuncios y mensajes» (los que revisan `ConnectionPresenter` y `MetaLeadAds`). */
+    /**
+     * Permisos de la configuración «Anuncios y mensajes» (los que revisan `ConnectionPresenter` y `MetaLeadAds`).
+     * `instagram_manage_comments` (0.44.1): sin él Meta no manda el campo `comments` de Instagram y «Comentarios al
+     * chat» (C12) no responde en Instagram.
+     */
     public const META_LOGIN_PERMISSIONS = [
         'ads_management', 'ads_read', 'business_management', 'pages_show_list', 'pages_manage_metadata', 'pages_messaging',
-        'instagram_basic', 'instagram_manage_messages', 'leads_retrieval', 'pages_read_engagement', 'pages_manage_ads',
+        'instagram_basic', 'instagram_manage_messages', 'instagram_manage_comments', 'leads_retrieval', 'pages_read_engagement', 'pages_manage_ads',
     ];
 
     /** Segundos dominios de país donde el dominio principal tiene tres partes (empresa.com.co). */

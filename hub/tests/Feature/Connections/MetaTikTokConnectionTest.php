@@ -6,6 +6,8 @@ use App\Domain\Measurement\Conversions\Platforms\TikTokTarget;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -151,4 +153,19 @@ it('TikTok: autoriza con auth_code, elige anunciante y píxel, la Events API usa
     $this->actingAs($this->owner)->deleteJson("{$this->api}/connections/{$connection->publicId()}")->assertOk();
     Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'oauth2/revoke_token/') && $r['access_token'] === 'tt-largo-plazo');
     expect($destination->fresh()?->status)->toBe('paused');
+});
+
+it('Meta: la cuenta para el revisor (sin 2FA, 0.44.1) conecta con Login for Business; vencida, ya no', function () {
+    $reviewer = User::factory()->create(['email' => 'revisor@pinturas.co']);
+    $this->ws->users()->attach($reviewer->id, ['role' => WorkspaceRole::Owner->value]);
+    $reviewer->forceFill(['two_factor_exempt_until' => now()->addDays(7)])->save();
+    $this->owner = $reviewer->fresh();
+
+    $connection = connectMetaLogin($this);
+    expect($connection->account_name)->toBe('Pinturas La 14 SAS');
+
+    // Vencida: arrancar la conexión ya pide la 2FA (el negocio no abre).
+    $this->travel(8)->days();
+    $this->actingAs($reviewer->fresh())->postJson("{$this->api}/connections/meta/start", ['return' => 'medicion'])
+        ->assertForbidden()->assertJsonPath('error', 'two_factor_required');
 });

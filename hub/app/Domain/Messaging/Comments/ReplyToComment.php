@@ -85,7 +85,8 @@ final class ReplyToComment
         }
         $conversation = DB::transaction(function () use ($account, $contact, $result, $key, $text, $commentId, $postId, $keyword): Conversation {
             $conversation = Conversation::query()->firstOrNew(['channel_account_id' => $account->id, 'contact_id' => $contact->id]);
-            $conversation->fill(['workspace_id' => $account->workspace_id, 'status' => 'open', 'last_outbound_at' => now()])->save();
+            // `last_message_at` ordena la bandeja: sin él, el chat que nace del comentario queda al final de la lista (0.44.1).
+            $conversation->fill(['workspace_id' => $account->workspace_id, 'status' => 'open', 'last_outbound_at' => now(), 'last_message_at' => now()])->save();
             Message::query()->create([
                 'workspace_id' => $account->workspace_id, 'contact_id' => $contact->id, 'channel_account_id' => $account->id,
                 'channel' => $account->channel, 'provider' => $account->provider, 'provider_message_id' => $result->providerMessageId,

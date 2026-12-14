@@ -122,6 +122,8 @@ it('responde por privado a quien comenta la palabra en Facebook y el chat entra 
         ->and($message->conversation_id)->toBe($conversation->id)->and($message->contact_id)->toBe($identity->contact_id)
         ->and($message->payload['comment'])->toBe(['id' => '111_222', 'post_id' => '5551_900', 'keyword' => 'PRECIO'])
         ->and($conversation->status)->toBe('open')->and($conversation->window_expires_at)->toBeNull()
+        // 0.44.1: el chat nuevo queda arriba en la bandeja (antes `last_message_at` quedaba vacío y se iba al final).
+        ->and($conversation->last_message_at?->toIso8601String())->toBe(now()->toIso8601String())
         ->and($event->data)->toBe(['keyword' => 'PRECIO', 'network' => 'facebook'])->and($event->actor)->toBe('contact');
 
     // En la bandeja: el mensaje con quién lo mandó y la línea de la historia.

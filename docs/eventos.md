@@ -1,7 +1,7 @@
 # Contrato de eventos y datos que se recogen
 
 > Fuente de verdad del dato. El hub valida cada evento contra su JSON Schema en `hub/resources/schemas/events/<evento>.json`. El connector y el tracker tienen pruebas de contrato contra esos mismos esquemas.
-> `schema_version` actual: **9** (el hub acepta de la 1 a la 9; ver §8)
+> `schema_version` actual: **10** (el hub acepta de la 1 a la 10; ver §8)
 
 ---
 
@@ -196,6 +196,8 @@ Los que ya tienen esquema (Fase 1): `survey.answered` (`survey_id`, `kind`, `ans
 
 Los de la Fase 2 (v3): `cart.abandoned` (`cart_id`, `cart_token`, `items[]`, `subtotal`, `currency`, `items_count`, `checkout_started`, `minutes_inactive`, `restore_url`), `message.*` (`message_id`, `channel`, `kind`, `source_type`, `source_id?`, `flow_id?`, `campaign_id?`, `template_id?`, `provider?`, más `is_mpp` en `opened`, `url` y `link_code` en `clicked`, `button_payload` o `keyword` en `replied`, `reason` y `error_code` en `failed`, `bounce_type` en `bounced`, `scope` y `via` en `unsubscribed`), `whatsapp.inbound` (`message_id`, `type`, `button_payload?`, `keyword?`, `wa_ref?`, `ctwa_clid?`, `referral_source_type?`, `referral_source_id?`; **nunca el texto**), `flow.entered` y `flow.exited` (`flow_id`, `run_id`, `version`, `is_holdout`, `reason` al salir). Los mensajes y las respuestas no guardan su texto en ClickHouse.
 
+Desde la v10 (0.44.1), `message.*` acepta en `channel` los canales `email`, `whatsapp`, `sms`, `messenger` e `instagram` (los de Messenger e Instagram llegaban con la Fase 5 y el esquema los rechazaba) y en `source_type` también `call`, `loyalty`, `referral`, `wallet`, `widget` y `comment_reply` (la respuesta privada a un comentario de Instagram o Facebook). El chat de la web (`web`) no emite `message.*`. Las listas son `MessageEvents::CHANNELS` y `MessageEvents::SOURCE_TYPES`, y una prueba revisa que todo `sourceType` que escribe el hub esté en ellas.
+
 Los de la Fase 3 (v4):
 - `points.earned`: `ledger_id`, `points`, `balance_after`, `status` (pending o confirmed), `reason`, `ref_type`, `ref_id` y `expires_at`.
 - `points.redeemed`: `points`, `reward_kind` y `coupon_code`.
@@ -335,6 +337,7 @@ Según la especificación de Meta y Google, se aplica SHA-256 en minúsculas y s
 | 7 | 2026-11-26 | Leads desde Messenger e Instagram (lote 4): `lead.created.origin` acepta `messenger` e `instagram` (el canal del chat que creó el lead; `channel` lleva el mismo valor). Solo cambia un evento del hub: ningún sitio envía nada nuevo, el connector sigue en la 6 y el tracker en la 4, y un evento v6 o anterior sigue siendo válido. |
 | 8 | 2026-11-28 | Negocios sin tienda (rediseño v2 §11.3 y §11.4). **Captación:** `lead.created.origin` acepta `landing` (página de captura alojada en el hub, `/p/{slug}`), `meta_lead_ads` (formularios de clientes potenciales de Meta, Facebook e Instagram) y `google_lead_form` (formularios de clientes potenciales de Google Ads por webhook); `form_id` lleva `landing:lp_…`, `meta:<formulario>` o `google:<formulario>`; las páginas de captura emiten además `form.submitted` desde el hub (`source.type = hub`, `form_plugin = igr_landing`), sin cambiar su esquema. **Eventos nuevos del hub:** `appointment.confirmed` (la cita quedó confirmada) y `quote.sent` (el negocio envió una cotización, una propuesta o una oferta: el cotizador o la etapa del lead). Ningún sitio envía nada nuevo: el connector sigue en la 6 y el tracker en la 4, y un evento v7 o anterior sigue siendo válido. |
 | 9 | 2026-12-11 | Recomendaciones y banners medidos (0.30.0, revisión de módulos W5; modulos.md M16): cuatro eventos del navegador, `recommendation.viewed`, `recommendation.clicked`, `banner.viewed` y `banner.clicked` (§4.1), que el hub usa para las vistas, los clics, lo agregado al carrito y las ventas de cada tipo de recomendación y de cada banner. El tracker del plugin 0.1.10 envía la 9 en todos sus eventos; el connector sigue en la 6. Un evento v8 o anterior sigue siendo válido. |
+| 10 | 2026-12-14 | Mensajes de Messenger e Instagram (0.44.1): los once `message.*` aceptan `channel` `messenger` e `instagram` y `source_type` `call`, `loyalty`, `referral`, `wallet`, `widget` y `comment_reply` (§4.6). Antes, el estado de un mensaje por esos canales o de esas fuentes se rechazaba y quedaba fuera de los resultados. Solo cambian eventos del hub: ningún sitio envía nada nuevo, el connector sigue en la 6 y el tracker en la 9, y un evento v9 o anterior sigue siendo válido. |
 
 **Regla de identidad para el navegador (v2):** en eventos con `source.type = browser`, el hub **ignora** `identity.customer_ref` salvo en un `identify` con `token` válido. Así nadie puede atribuirse la identidad de otro cliente desde el navegador.
 

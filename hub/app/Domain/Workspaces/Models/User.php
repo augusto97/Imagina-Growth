@@ -22,6 +22,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $locale
  * @property bool $is_platform_admin
  * @property Carbon|null $two_factor_confirmed_at
+ * @property Carbon|null $two_factor_exempt_until cuenta para el revisor sin 2FA (0.44.1, TwoFactorRequirement)
  * @property-read Pivot|null $pivot rol en workspace_user o account_user
  */
 #[UseFactory(UserFactory::class)]
@@ -41,6 +42,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
+            'two_factor_exempt_until' => 'datetime',
             'last_login_at' => 'datetime',
             'is_platform_admin' => 'boolean',
             'password' => 'hashed',

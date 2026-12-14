@@ -1,10 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { BillingStatus, Invoice, Meter, PlanInfo } from '@/features/billing/api';
-import { api } from '@/lib/api';
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+    BillingStatus,
+    Invoice,
+    Meter,
+    PlanInfo,
+} from "@/features/billing/api";
+import { api } from "@/lib/api";
 
 /* Panel interno de la plataforma (hub/CLAUDE.md §16, solo superadmin). Rutas en hub/routes/platform.php. */
 
-const base = '/api/platform';
+const base = "/api/platform";
 
 export interface PlatformWorkspace {
     id: string;
@@ -85,14 +90,15 @@ export interface InvoiceDraft {
 }
 
 const keys = {
-    overview: ['platform', 'overview'] as const,
-    health: ['platform', 'health'] as const,
+    overview: ["platform", "overview"] as const,
+    health: ["platform", "health"] as const,
 };
 
 export function usePlatformOverview(enabled: boolean) {
     return useQuery({
         queryKey: keys.overview,
-        queryFn: ({ signal }) => api.get<PlatformOverview>(`${base}/overview`, signal),
+        queryFn: ({ signal }) =>
+            api.get<PlatformOverview>(`${base}/overview`, signal),
         enabled,
     });
 }
@@ -100,7 +106,8 @@ export function usePlatformOverview(enabled: boolean) {
 export function usePlatformHealth(enabled: boolean) {
     return useQuery({
         queryKey: keys.health,
-        queryFn: ({ signal }) => api.get<PlatformHealth>(`${base}/health`, signal),
+        queryFn: ({ signal }) =>
+            api.get<PlatformHealth>(`${base}/health`, signal),
         enabled,
         refetchInterval: 30_000,
     });
@@ -108,7 +115,7 @@ export function usePlatformHealth(enabled: boolean) {
 
 function useInvalidate() {
     const qc = useQueryClient();
-    return () => void qc.invalidateQueries({ queryKey: ['platform'] });
+    return () => void qc.invalidateQueries({ queryKey: ["platform"] });
 }
 
 export function useAssignPlan() {
@@ -136,7 +143,11 @@ export function useSetBillingStatus() {
 export function useSetFeature() {
     const done = useInvalidate();
     return useMutation({
-        mutationFn: (v: { workspace: string; feature: string; enabled: boolean | null }) =>
+        mutationFn: (v: {
+            workspace: string;
+            feature: string;
+            enabled: boolean | null;
+        }) =>
             api.put(`${base}/workspaces/${v.workspace}/features/${v.feature}`, {
                 enabled: v.enabled,
             }),
@@ -146,8 +157,12 @@ export function useSetFeature() {
 
 export function useInvoiceDraft(account: string | null) {
     return useQuery({
-        queryKey: ['platform', 'invoice-draft', account],
-        queryFn: ({ signal }) => api.get<InvoiceDraft>(`${base}/accounts/${account ?? ''}/invoice-draft`, signal),
+        queryKey: ["platform", "invoice-draft", account],
+        queryFn: ({ signal }) =>
+            api.get<InvoiceDraft>(
+                `${base}/accounts/${account ?? ""}/invoice-draft`,
+                signal,
+            ),
         enabled: account !== null,
         staleTime: 0,
     });
@@ -156,9 +171,19 @@ export function useInvoiceDraft(account: string | null) {
 export function useCreateInvoice() {
     const done = useInvalidate();
     return useMutation({
-        mutationFn: (v: { account: string; period: string; currency: string; lines: InvoiceDraft['lines']; notes?: string; send: boolean }) => {
+        mutationFn: (v: {
+            account: string;
+            period: string;
+            currency: string;
+            lines: InvoiceDraft["lines"];
+            notes?: string;
+            send: boolean;
+        }) => {
             const { account, ...body } = v;
-            return api.post<Invoice>(`${base}/accounts/${account}/invoices`, body);
+            return api.post<Invoice>(
+                `${base}/accounts/${account}/invoices`,
+                body,
+            );
         },
         onSuccess: done,
     });
@@ -167,7 +192,10 @@ export function useCreateInvoice() {
 export function useInvoiceAction() {
     const done = useInvalidate();
     return useMutation({
-        mutationFn: (v: { invoice: string; action: 'send' | 'paid' | 'void' }) => api.post<Invoice>(`${base}/invoices/${v.invoice}/${v.action}`),
+        mutationFn: (v: {
+            invoice: string;
+            action: "send" | "paid" | "void";
+        }) => api.post<Invoice>(`${base}/invoices/${v.invoice}/${v.action}`),
         onSuccess: done,
     });
 }
@@ -175,23 +203,29 @@ export function useInvoiceAction() {
 export function usePlanRequestAction() {
     const done = useInvalidate();
     return useMutation({
-        mutationFn: (v: { id: string; action: 'apply' | 'reject' }) => api.post(`${base}/plan-requests/${v.id}/${v.action}`),
+        mutationFn: (v: { id: string; action: "apply" | "reject" }) =>
+            api.post(`${base}/plan-requests/${v.id}/${v.action}`),
         onSuccess: done,
     });
 }
 
-export const platformInvoicePdfUrl = (invoice: string) => `${base}/invoices/${encodeURIComponent(invoice)}/pdf`;
+export const platformInvoicePdfUrl = (invoice: string) =>
+    `${base}/invoices/${encodeURIComponent(invoice)}/pdf`;
 
 /** Total de una factura en borrador, calculado igual que el servidor (redondeo a 2 decimales por línea). */
-export function draftTotal(lines: InvoiceDraft['lines']): number {
-    return lines.reduce((sum, l) => sum + Math.round(l.quantity * Number(l.unit_price) * 100) / 100, 0);
+export function draftTotal(lines: InvoiceDraft["lines"]): number {
+    return lines.reduce(
+        (sum, l) =>
+            sum + Math.round(l.quantity * Number(l.unit_price) * 100) / 100,
+        0,
+    );
 }
 
 /** Retraso de ingesta: aviso desde 60 s, crítico desde 300 s. */
-export function lagState(seconds: number): 'ok' | 'warning' | 'critical' {
-    if (seconds >= 300) return 'critical';
-    if (seconds >= 60) return 'warning';
-    return 'ok';
+export function lagState(seconds: number): "ok" | "warning" | "critical" {
+    if (seconds >= 300) return "critical";
+    if (seconds >= 60) return "warning";
+    return "ok";
 }
 
 /* ── Planes y clientes (administración de la plataforma) ─────────────────────────────── */
@@ -211,7 +245,7 @@ export interface PlansPayload {
 export interface PlanInput {
     id?: string;
     name: string;
-    metric: 'orders' | 'contacts';
+    metric: "orders" | "contacts";
     included: number;
     modules: string[];
     limits: Record<string, number | null>;
@@ -222,7 +256,7 @@ export interface PlanInput {
 
 export function usePlatformPlans(enabled = true) {
     return useQuery({
-        queryKey: ['platform', 'plans'],
+        queryKey: ["platform", "plans"],
         queryFn: () => api.get<PlansPayload>(`${base}/plans`),
         enabled,
     });
@@ -232,7 +266,9 @@ export function useSavePlan() {
     const done = useInvalidate();
     return useMutation({
         mutationFn: (v: { editing: string | null; plan: PlanInput }) =>
-            v.editing === null ? api.post(`${base}/plans`, v.plan) : api.patch(`${base}/plans/${v.editing}`, v.plan),
+            v.editing === null
+                ? api.post(`${base}/plans`, v.plan)
+                : api.patch(`${base}/plans/${v.editing}`, v.plan),
         onSuccess: done,
     });
 }
@@ -240,7 +276,11 @@ export function useSavePlan() {
 export function usePlanArchive() {
     const done = useInvalidate();
     return useMutation({
-        mutationFn: (v: { plan: string; archive: boolean }) => api.post(`${base}/plans/${v.plan}/${v.archive ? 'archive' : 'restore'}`, {}),
+        mutationFn: (v: { plan: string; archive: boolean }) =>
+            api.post(
+                `${base}/plans/${v.plan}/${v.archive ? "archive" : "restore"}`,
+                {},
+            ),
         onSuccess: done,
     });
 }
@@ -251,10 +291,20 @@ export interface ClientPerson {
     role: string;
 }
 
+/** Una persona de un espacio de trabajo del cliente; `review_until`: cuenta para el revisor sin 2FA (0.44.1). */
+export interface ClientMember extends ClientPerson {
+    id: string;
+    review_until: string | null;
+    can_review: boolean;
+}
+
+/** Días que se ofrecen para una cuenta para el revisor (el hub acepta de 1 a 30). */
+export const REVIEW_DAYS = [7, 14, 30] as const;
+
 export interface ClientDetail {
     id: string;
     name: string;
-    type: 'direct' | 'agency';
+    type: "direct" | "agency";
     legal_name: string | null;
     country: string;
     billing_email: string | null;
@@ -269,8 +319,12 @@ export interface ClientDetail {
         currency: string;
         sites: number;
         created_at: string | null;
-        members: ClientPerson[];
-        invitations: { email: string; role: string; expires_at: string | null }[];
+        members: ClientMember[];
+        invitations: {
+            email: string;
+            role: string;
+            expires_at: string | null;
+        }[];
     }[];
 }
 
@@ -283,7 +337,7 @@ export interface WorkspaceInput {
 
 export interface NewClientInput {
     name: string;
-    type: 'direct' | 'agency';
+    type: "direct" | "agency";
     country: string;
     plan_id: string | null;
     owner_email: string;
@@ -292,8 +346,11 @@ export interface NewClientInput {
 
 export function useClientDetail(id: string | null) {
     return useQuery({
-        queryKey: ['platform', 'client', id],
-        queryFn: () => api.get<{ account: ClientDetail }>(`${base}/accounts/${id}`).then((r) => r.account),
+        queryKey: ["platform", "client", id],
+        queryFn: () =>
+            api
+                .get<{ account: ClientDetail }>(`${base}/accounts/${id}`)
+                .then((r) => r.account),
         enabled: id !== null,
     });
 }
@@ -301,7 +358,11 @@ export function useClientDetail(id: string | null) {
 export function useCreateClient() {
     const done = useInvalidate();
     return useMutation({
-        mutationFn: (v: NewClientInput) => api.post<{ account: ClientDetail; invite_url: string }>(`${base}/accounts`, v),
+        mutationFn: (v: NewClientInput) =>
+            api.post<{ account: ClientDetail; invite_url: string }>(
+                `${base}/accounts`,
+                v,
+            ),
         onSuccess: done,
     });
 }
@@ -309,8 +370,15 @@ export function useCreateClient() {
 export function useUpdateClient() {
     const done = useInvalidate();
     return useMutation({
-        mutationFn: (v: { id: string; data: Partial<Pick<ClientDetail, 'name' | 'legal_name' | 'billing_email' | 'country' | 'type'>> }) =>
-            api.patch(`${base}/accounts/${v.id}`, v.data),
+        mutationFn: (v: {
+            id: string;
+            data: Partial<
+                Pick<
+                    ClientDetail,
+                    "name" | "legal_name" | "billing_email" | "country" | "type"
+                >
+            >;
+        }) => api.patch(`${base}/accounts/${v.id}`, v.data),
         onSuccess: done,
     });
 }
@@ -318,8 +386,14 @@ export function useUpdateClient() {
 export function useAddClientWorkspace() {
     const done = useInvalidate();
     return useMutation({
-        mutationFn: (v: { id: string; data: WorkspaceInput & { owner_email?: string } }) =>
-            api.post<{ invite_url: string | null }>(`${base}/accounts/${v.id}/workspaces`, v.data),
+        mutationFn: (v: {
+            id: string;
+            data: WorkspaceInput & { owner_email?: string };
+        }) =>
+            api.post<{ invite_url: string | null }>(
+                `${base}/accounts/${v.id}/workspaces`,
+                v.data,
+            ),
         onSuccess: done,
     });
 }
@@ -327,37 +401,70 @@ export function useAddClientWorkspace() {
 export function useInviteToClient() {
     const done = useInvalidate();
     return useMutation({
-        mutationFn: (v: { id: string; workspace_id: string; email: string; role: string; account_owner?: boolean }) =>
-            api.post<{ invite_url: string }>(`${base}/accounts/${v.id}/invitations`, {
-                workspace_id: v.workspace_id,
-                email: v.email,
-                role: v.role,
-                account_owner: v.account_owner ?? false,
-            }),
+        mutationFn: (v: {
+            id: string;
+            workspace_id: string;
+            email: string;
+            role: string;
+            account_owner?: boolean;
+        }) =>
+            api.post<{ invite_url: string }>(
+                `${base}/accounts/${v.id}/invitations`,
+                {
+                    workspace_id: v.workspace_id,
+                    email: v.email,
+                    role: v.role,
+                    account_owner: v.account_owner ?? false,
+                },
+            ),
+        onSuccess: done,
+    });
+}
+
+/** Cuenta para el revisor de Meta o Google (0.44.1): `days` null vuelve a pedir la 2FA. */
+export function useReviewAccess() {
+    const done = useInvalidate();
+    return useMutation({
+        mutationFn: (v: { user: string; days: number | null }) =>
+            api.put<{ user: { id: string; review_until: string | null } }>(
+                `${base}/users/${v.user}/review-access`,
+                { days: v.days },
+            ),
         onSuccess: done,
     });
 }
 
 /** Zona horaria y moneda por defecto según el país (se pueden cambiar). */
-export const COUNTRY_DEFAULTS: Record<string, { currency: string; timezone: string }> = {
-    CO: { currency: 'COP', timezone: 'America/Bogota' },
-    MX: { currency: 'MXN', timezone: 'America/Mexico_City' },
-    VE: { currency: 'USD', timezone: 'America/Caracas' },
-    PE: { currency: 'PEN', timezone: 'America/Lima' },
-    CL: { currency: 'CLP', timezone: 'America/Santiago' },
-    EC: { currency: 'USD', timezone: 'America/Guayaquil' },
-    AR: { currency: 'ARS', timezone: 'America/Argentina/Buenos_Aires' },
-    PA: { currency: 'USD', timezone: 'America/Panama' },
-    CR: { currency: 'USD', timezone: 'America/Costa_Rica' },
-    GT: { currency: 'USD', timezone: 'America/Guatemala' },
-    DO: { currency: 'USD', timezone: 'America/Santo_Domingo' },
-    US: { currency: 'USD', timezone: 'America/New_York' },
-    ES: { currency: 'EUR', timezone: 'Europe/Madrid' },
+export const COUNTRY_DEFAULTS: Record<
+    string,
+    { currency: string; timezone: string }
+> = {
+    CO: { currency: "COP", timezone: "America/Bogota" },
+    MX: { currency: "MXN", timezone: "America/Mexico_City" },
+    VE: { currency: "USD", timezone: "America/Caracas" },
+    PE: { currency: "PEN", timezone: "America/Lima" },
+    CL: { currency: "CLP", timezone: "America/Santiago" },
+    EC: { currency: "USD", timezone: "America/Guayaquil" },
+    AR: { currency: "ARS", timezone: "America/Argentina/Buenos_Aires" },
+    PA: { currency: "USD", timezone: "America/Panama" },
+    CR: { currency: "USD", timezone: "America/Costa_Rica" },
+    GT: { currency: "USD", timezone: "America/Guatemala" },
+    DO: { currency: "USD", timezone: "America/Santo_Domingo" },
+    US: { currency: "USD", timezone: "America/New_York" },
+    ES: { currency: "EUR", timezone: "Europe/Madrid" },
 };
 
 /** Moneda y zona horaria sugeridas para un país (Colombia si no está en la lista). */
-export function countryDefaults(country: string): { currency: string; timezone: string } {
-    return COUNTRY_DEFAULTS[country] ?? { currency: 'COP', timezone: 'America/Bogota' };
+export function countryDefaults(country: string): {
+    currency: string;
+    timezone: string;
+} {
+    return (
+        COUNTRY_DEFAULTS[country] ?? {
+            currency: "COP",
+            timezone: "America/Bogota",
+        }
+    );
 }
 
 /* ── Correo del sistema ─────────────────────────────────────────────────────────────── */
@@ -370,13 +477,23 @@ export interface PlatformMail {
 }
 
 export function usePlatformMail(enabled = true) {
-    return useQuery({ queryKey: ['platform', 'mail'], queryFn: () => api.get<PlatformMail>(`${base}/mail`), enabled });
+    return useQuery({
+        queryKey: ["platform", "mail"],
+        queryFn: () => api.get<PlatformMail>(`${base}/mail`),
+        enabled,
+    });
 }
 
 /** Lo que dice la prueba del correo de la plataforma (MailTest en el hub). */
 export interface MailTestResult {
     sent: boolean;
-    reason?: 'from_missing' | 'connection' | 'auth' | 'tls' | 'sender' | 'other';
+    reason?:
+        | "from_missing"
+        | "connection"
+        | "auth"
+        | "tls"
+        | "sender"
+        | "other";
     message: string;
     detail?: string;
     to: string;
@@ -388,5 +505,8 @@ export interface MailTestResult {
 }
 
 export function useMailTest() {
-    return useMutation({ mutationFn: (body: { to?: string } = {}) => api.post<MailTestResult>(`${base}/mail/test`, body) });
+    return useMutation({
+        mutationFn: (body: { to?: string } = {}) =>
+            api.post<MailTestResult>(`${base}/mail/test`, body),
+    });
 }

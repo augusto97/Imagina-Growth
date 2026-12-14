@@ -203,15 +203,14 @@ export function useAdChats(ws: string, days: number) {
     });
 }
 
+/**
+ * El gasto de los últimos `days` días con **los mismos** días que «Chats y ventas» (`periodDates`: hasta hoy, en la fecha
+ * local). Antes iba hasta ayer y en UTC, y las dos pestañas daban gastos distintos para «30 días» (0.44.1).
+ */
 export function useSpend(ws: string, days: number) {
     return useQuery({
         queryKey: measurementKeys.spend(ws, days),
-        queryFn: ({ signal }) => {
-            const to = new Date(Date.now() - 86_400_000);
-            const from = new Date(to.getTime() - (days - 1) * 86_400_000);
-            const iso = (d: Date) => d.toISOString().slice(0, 10);
-            return api.get<SpendResponse>(`${m(ws)}/spend${query({ from: iso(from), to: iso(to) })}`, signal);
-        },
+        queryFn: ({ signal }) => api.get<SpendResponse>(`${m(ws)}/spend${query({ ...periodDates(days) })}`, signal),
     });
 }
 

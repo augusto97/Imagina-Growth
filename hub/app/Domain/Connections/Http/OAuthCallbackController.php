@@ -11,6 +11,7 @@ use App\Domain\Connections\Support\OAuthStates;
 use App\Domain\Connections\Support\ReturnUrl;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\TwoFactorRequirement;
 use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\RedirectResponse;
@@ -48,7 +49,7 @@ final class OAuthCallbackController
 
         $role = ResolveWorkspace::roleFor($user, $workspace);
         $ability = ($payload['purpose'] ?? '') === 'calendar' ? 'manageServices' : 'manageWorkspace';
-        if ($role === null || ! $role->can($ability) || (config('igr.require_two_factor') && $role->requiresTwoFactor() && ! $user->hasTwoFactorEnabled())) {
+        if ($role === null || ! $role->can($ability) || TwoFactorRequirement::missing($user, $role)) {
             return $back('error', ['motivo' => 'forbidden']);
         }
         $code = $request->query($p === ConnectionProvider::TikTok ? 'auth_code' : 'code') ?? $request->query('code');

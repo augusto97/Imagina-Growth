@@ -19,7 +19,9 @@
       "enum": [
         "email",
         "whatsapp",
-        "sms"
+        "sms",
+        "messenger",
+        "instagram"
       ]
     },
     "kind": {
@@ -37,7 +39,13 @@
         "campaign",
         "inbox",
         "api",
-        "system"
+        "system",
+        "call",
+        "loyalty",
+        "referral",
+        "wallet",
+        "widget",
+        "comment_reply"
       ]
     },
     "source_id": {

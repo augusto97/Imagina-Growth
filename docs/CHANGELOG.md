@@ -1,5 +1,34 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-14 — Versión 0.44.1: webhook de Imagina Whats claro, arreglos de los videos y cuenta para el revisor
+
+Se instala con el botón de actualizar. Trae una migración (`users.two_factor_exempt_until`), sube el contrato de
+eventos a la **v10** (solo eventos del hub: el plugin sigue en la **0.1.14**, con el connector en la 6 y el tracker en
+la 9) y no pide ajustes nuevos.
+
+- **Imagina Whats: instrucciones que sirven.** Al conectar, el paso de la clave dice «Ve a Claves de API, crea una clave
+  y marca estos permisos» con dos grupos: «Para enviar» y «Para recibir mensajes (webhook)». El webhook se crea solo; si
+  hay que hacerlo a mano son cuatro pasos: en Imagina Whats, Webhooks → nuevo, con el nombre «Imagina Growth»; pegar la
+  URL; marcar los 7 eventos que se listan; y pegar aquí el secreto que muestra una sola vez.
+- **Los estados de Messenger e Instagram ya cuentan** (eventos.md v10). Los avisos de enviado, entregado y leído de
+  Messenger e Instagram, y los de las respuestas a comentarios, las llamadas, los puntos, los referidos, el saldo y los
+  widgets, se rechazaban y quedaban fuera de los resultados. Una prueba revisa que todo origen de mensaje que escribe
+  el hub esté en el contrato.
+- **El chat que nace de un comentario sale arriba en la bandeja.** Antes quedaba al final de la lista hasta que la
+  persona contestaba.
+- **«Últimos leads de anuncios» dice el nombre del formulario** de Meta («Promo diciembre»), no su número, aunque no se
+  hayan guardado sus ajustes. Se le pide a Meta una vez por formulario cada 7 días; las filas de antes lo muestran
+  cuando el formulario tiene ajustes o su nombre ya se pidió.
+- **Mismo gasto en «Chats y ventas» y en «Gasto en anuncios».** Las dos pestañas cuentan los últimos 30 días hasta hoy en
+  la zona del negocio; antes una terminaba ayer en UTC y daban cifras distintas.
+- **Permiso `instagram_manage_comments`** en la lista de permisos de Meta de Plataforma → Ajustes y en
+  `docs/guia-apps-oauth.md`: sin él no se pueden responder por privado los comentarios de Instagram.
+- **Cuenta para el revisor de Meta o Google** (guia-apps-oauth.md §1.6). En Plataforma → Clientes, junto a cada persona,
+  «Cuenta para revisor» la deja entrar a su negocio y a sus conexiones sin la verificación en dos pasos durante 7, 14 o
+  30 días, para que el revisor pruebe la app con correo y contraseña. La ficha dice hasta cuándo y «Volver a pedir la
+  2FA» la quita enseguida. Pide tu verificación en dos pasos, queda en el registro de actividad, no abre otros negocios
+  ni la plataforma y nunca vale para quien administra la plataforma.
+
 ## 2026-12-14 — Versión 0.44.0: entrar como soporte desde Plataforma
 
 Se instala con el botón de actualizar. Trae una migración (`support_sessions.kind` y `closed_at`), no cambia el

@@ -73,6 +73,7 @@ final class AdLeadData
             answers: $answers,
             checkboxes: $checkboxes,
             formId: self::str($lead['form_id'] ?? null),
+            formName: self::str($lead['form_name'] ?? null),
             campaignId: self::str($lead['campaign_id'] ?? null),
             campaignName: self::str($lead['campaign_name'] ?? null),
             adsetId: self::str($lead['adset_id'] ?? null),

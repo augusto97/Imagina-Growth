@@ -161,6 +161,23 @@ final class EnvelopeContractTest extends TestCase {
 		$this->assertSame( array(), Schema::errors( $factory->make( 'custom.igr_test', array() ) ) );
 	}
 
+	public function test_el_contrato_v10_del_hub_sigue_aceptando_la_version_del_plugin(): void {
+		// La v10 (hub 0.44.1) solo amplía los `message.*`, que genera el hub: `channel` acepta messenger e instagram y
+		// `source_type` todos los orígenes del hub (comment_reply, call, loyalty…). El plugin no envía `message.*`: sigue
+		// en la 6 y su sobre sigue siendo válido. El tracker sigue en la 9.
+		$dir      = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
+		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
+		$versions = $schema['properties']['schema_version']['enum'];
+		$this->assertContains( 10, $versions );
+		$this->assertContains( 9, $versions );
+		$this->assertContains( EventFactory::SCHEMA_VERSION, $versions );
+		$sent = json_decode( (string) file_get_contents( $dir . '/message.sent.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
+		$this->assertContains( 'instagram', $sent['properties']['channel']['enum'] );
+		$this->assertContains( 'comment_reply', $sent['properties']['source_type']['enum'] );
+		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.0' );
+		$this->assertSame( array(), Schema::errors( $factory->make( 'custom.igr_test', array() ) ) );
+	}
+
 	public function test_el_validador_detecta_un_objeto_vacio_mal_codificado(): void {
 		$factory              = new EventFactory( self::SITE, 'woocommerce', '0.1.0' );
 		$envelope             = $factory->make( 'custom.x', array( 'a' => 1 ) );

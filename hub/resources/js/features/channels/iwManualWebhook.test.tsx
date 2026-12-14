@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import channels from '@/locales/es-CO/channels.json';
 import type { ChannelAccount } from './api';
 import { IwManualWebhook } from './IwManualWebhook';
-import { webhookSeen } from './iwWebhook';
+import { abilityGroups, webhookSeen } from './iwWebhook';
 
 /*
  * El webhook de Imagina Whats a mano (0.43.1): si el hub no puede crearlo solo, el dueño lo crea allá con la URL y los
@@ -48,6 +48,10 @@ describe('El webhook de Imagina Whats a mano', () => {
         expect(screen.getByDisplayValue('https://go.test/webhooks/imagina-whats/cha_1')).toBeTruthy();
         expect(screen.getByText('wa.message.received')).toBeTruthy();
         expect(screen.getByText('wa.message.sent')).toBeTruthy();
+        // Los pasos dicen qué poner en cada campo de Imagina Whats.
+        expect(screen.getByText(/Nombre: Imagina Growth/)).toBeTruthy();
+        expect(screen.getByText(/marca estos 2/)).toBeTruthy();
+        expect(screen.getByText(/secreto una sola vez/)).toBeTruthy();
         const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Guardar el secreto' });
         expect(save.disabled).toBe(true);
 
@@ -67,10 +71,20 @@ describe('El webhook de Imagina Whats a mano', () => {
         expect(webhookSeen({ ...base, provider: 'zender', webhook_seen_at: '2026-12-14T10:00:00Z' })).toBeNull();
     });
 
+    it('separa los permisos de enviar de los del webhook', () => {
+        expect(abilityGroups(['account.view', 'wa.send', 'wa.read', 'wa.accounts.view', 'webhooks.view', 'webhooks.manage'])).toEqual({
+            send: ['account.view', 'wa.send', 'wa.read', 'wa.accounts.view'],
+            receive: ['webhooks.view', 'webhooks.manage'],
+        });
+        expect(abilityGroups([])).toEqual({ send: [], receive: [] });
+    });
+
     it('la conexión explica el webhook y cómo crearlo a mano', () => {
         const iw = channels.channels.imaginaWhats as Record<string, unknown>;
-        expect(iw.webhookStep as string).toContain('webhook');
-        expect(iw.webhookStep as string).toContain('envía pero no recibe');
+        expect(iw.webhookStep as string).toContain('permisos de webhook');
+        expect(iw.webhookStep as string).toContain('a mano');
+        expect(iw.abilitiesSend as string).toBeTypeOf('string');
+        expect(iw.abilitiesReceive as string).toContain('webhook');
         expect(iw.seen as string).toContain('{{when}}');
         const manual = iw.manual as Record<string, string>;
         for (const key of ['open', 'title', 'step1', 'url', 'events', 'step4', 'secret', 'secretHelp', 'save', 'saved', 'waiting']) {

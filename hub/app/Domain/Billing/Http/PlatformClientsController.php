@@ -16,6 +16,7 @@ use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Invitation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -114,7 +115,8 @@ final class PlatformClientsController
         $sites = DB::table('sites')->whereIn('workspace_id', $wsIds)->selectRaw('workspace_id, COUNT(*) AS n')->groupBy('workspace_id')->pluck('n', 'workspace_id');
         $members = DB::table('workspace_user')->join('users', 'users.id', '=', 'workspace_user.user_id')
             ->whereIn('workspace_user.workspace_id', $wsIds)
-            ->get(['workspace_user.workspace_id', 'workspace_user.role', 'users.name', 'users.email'])->groupBy('workspace_id');
+            ->get(['workspace_user.workspace_id', 'workspace_user.role', 'users.id', 'users.name', 'users.email', 'users.is_platform_admin', 'users.two_factor_exempt_until'])
+            ->groupBy('workspace_id');
         $accountUsers = DB::table('account_user')->join('users', 'users.id', '=', 'account_user.user_id')
             ->where('account_user.account_id', $account->id)->get(['account_user.role', 'users.name', 'users.email']);
         $invitations = Invitation::withoutWorkspaceScope()->whereIn('workspace_id', $wsIds)->whereNull('accepted_at')
@@ -139,12 +141,31 @@ final class PlatformClientsController
                 'currency' => $ws->currency,
                 'sites' => (int) ($sites[$ws->id] ?? 0),
                 'created_at' => $ws->created_at?->toIso8601String(),
-                'members' => $members->get($ws->id, collect())->map(fn ($m) => ['name' => $m->name, 'email' => $m->email, 'role' => $m->role])->values()->all(),
+                'members' => $members->get($ws->id, collect())->map(fn ($m) => [
+                    'id' => User::ID_PREFIX.'_'.$m->id,
+                    'name' => $m->name,
+                    'email' => $m->email,
+                    'role' => $m->role,
+                    // 0.44.1: cuenta para el revisor (sin 2FA hasta esa fecha); nunca para quien administra la plataforma.
+                    'review_until' => self::reviewUntil($m),
+                    'can_review' => ! (bool) $m->is_platform_admin,
+                ])->values()->all(),
                 'invitations' => $invitations->get($ws->id, collect())->map(fn (Invitation $i) => [
                     'email' => $i->email, 'role' => $i->role->value, 'expires_at' => $i->expires_at?->toIso8601String(),
                 ])->values()->all(),
             ])->all(),
         ];
+    }
+
+    private static function reviewUntil(object $member): ?string
+    {
+        $raw = $member->two_factor_exempt_until ?? null;
+        if ((bool) ($member->is_platform_admin ?? false) || ! is_string($raw) || $raw === '') {
+            return null;
+        }
+        $until = CarbonImmutable::parse($raw, 'UTC');
+
+        return $until->isFuture() ? $until->toIso8601String() : null;
     }
 
     /** @return array<string, list<mixed>> */

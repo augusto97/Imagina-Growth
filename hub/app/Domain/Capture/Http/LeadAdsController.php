@@ -238,10 +238,15 @@ final class LeadAdsController
             ->when(in_array($status, ['received', 'processed', 'failed', 'test'], true), fn ($q) => $q->where('status', $status))
             ->orderByDesc('received_at')->limit(50)->get();
         $contacts = Contact::query()->whereIn('id', $rows->pluck('contact_id')->filter()->all())->get()->keyBy('id');
+        $sources = LeadAdSource::query()->whereIn('id', $rows->pluck('source_id')->unique()->all())->get()->keyBy('id');
 
-        return response()->json(['data' => $rows->map(function (LeadAdLead $r) use ($contacts, $full): array {
+        return response()->json(['data' => $rows->map(function (LeadAdLead $r) use ($contacts, $full, $sources): array {
             $contact = $r->contact_id !== null ? $contacts->get($r->contact_id) : null;
             $data = (array) ($r->data ?? []);
+            // Los leads de Meta de antes de la 0.44.1 no guardaron el nombre: el de los ajustes o el que ya se pidió a Meta.
+            $source = $sources->get($r->source_id);
+            $formName = $data['form_name'] ?? ($source !== null && $r->form_id !== null
+                ? ($source->form($r->form_id)['name'] ?? MetaLeadAds::cachedFormName($source, $r->form_id)) : null);
 
             return [
                 'id' => $r->publicId(),
@@ -250,7 +255,7 @@ final class LeadAdsController
                 'is_test' => $r->is_test,
                 'error' => $r->error,
                 'form_id' => $r->form_id,
-                'form_name' => $data['form_name'] ?? null,
+                'form_name' => $formName,
                 'campaign' => ['id' => $r->campaign_id, 'name' => $data['campaign_name'] ?? null],
                 'adset' => ['id' => $r->adset_id, 'name' => $data['adset_name'] ?? null],
                 'ad' => ['id' => $r->ad_id, 'name' => $data['ad_name'] ?? null],

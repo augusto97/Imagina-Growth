@@ -5,6 +5,7 @@ use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdSpendDaily;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\MeasurementFixtures;
@@ -114,6 +115,25 @@ it('muestra entregas, calidad de la señal y gasto', function () {
     ]));
     $this->actingAs($this->owner)->getJson("{$this->base}/spend")->assertOk()
         ->assertJsonPath('by_platform.0.spend', '1000.00')->assertJsonPath('by_campaign.0.campaign_name', 'Nov');
+});
+
+it('0.44.1: «Gasto en anuncios» y «Chats y ventas» cuentan los mismos 30 días (hasta hoy en la zona del negocio)', function () {
+    $this->ws->forceFill(['timezone' => 'America/Bogota', 'currency' => 'COP'])->save();
+    // 23:30 en Bogotá = 04:30 UTC del día siguiente: un «ayer en UTC» o un «hoy en UTC» darían otros días.
+    $this->travelTo(CarbonImmutable::parse('2026-12-14 23:30', 'America/Bogota'));
+    $row = fn (string $date, string $spend) => ['workspace_id' => $this->ws->id, 'platform' => 'meta', 'date' => $date, 'campaign_id' => 'c1', 'campaign_name' => 'Dic',
+        'adset_id' => '', 'ad_id' => 'a1', 'spend' => $spend, 'currency' => 'COP', 'impressions' => 10, 'clicks' => 2, 'created_at' => now(), 'updated_at' => now()];
+    app(CurrentWorkspace::class)->run($this->ws, fn () => AdSpendDaily::query()->insert([
+        $row('2026-12-14', '100000.00'), // hoy: cuenta en las dos
+        $row('2026-11-15', '20000.00'),  // el primero de los 30 días
+        $row('2026-11-14', '5000.00'),   // el día 31: no cuenta en ninguna
+    ]));
+
+    $spend = $this->actingAs($this->owner)->getJson("{$this->base}/spend")->assertOk();
+    $chats = $this->actingAs($this->owner)->getJson("{$this->base}/ad-chats")->assertOk();
+    expect($spend->json('from'))->toBe('2026-11-15')->and($spend->json('to'))->toBe('2026-12-14')
+        ->and($spend->json('by_platform.0.spend'))->toBe('120000.00')
+        ->and($chats->json('totals.spend'))->toBe('120000.00');
 });
 
 it('no mezcla destinos ni entregas entre espacios de trabajo', function () {

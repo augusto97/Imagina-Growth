@@ -61,7 +61,9 @@ final class MeasurementReportController
     {
         Gate::authorize('ws.viewDashboards');
         $data = $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from']]);
-        $to = isset($data['to']) ? CarbonImmutable::parse($data['to']) : CarbonImmutable::yesterday();
+        // Por defecto, los mismos 30 días de «Chats y ventas» (`adChats`): hasta hoy en la zona del negocio (0.44.1).
+        $tz = (string) ($this->current->get()->timezone ?: 'America/Bogota');
+        $to = isset($data['to']) ? CarbonImmutable::parse($data['to']) : CarbonImmutable::now($tz)->startOfDay();
         $from = isset($data['from']) ? CarbonImmutable::parse($data['from']) : $to->subDays(29);
 
         return response()->json($query->handle($from, $to));

@@ -9,6 +9,7 @@ use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsAuthorization;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsError;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\TwoFactorRequirement;
 use App\Http\Middleware\ResolveWorkspace;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,7 +45,7 @@ final class ImaginaWhatsCallbackController
         $back = fn (string $status, array $extra = []): RedirectResponse => redirect()->to(ReturnUrl::to($workspace->publicId(), 'conexiones', 'imagina_whats', $status, $extra));
 
         $role = ResolveWorkspace::roleFor($user, $workspace);
-        if ($role === null || ! $role->can('manageWorkspace') || (config('igr.require_two_factor') && $role->requiresTwoFactor() && ! $user->hasTwoFactorEnabled())) {
+        if ($role === null || ! $role->can('manageWorkspace') || TwoFactorRequirement::missing($user, $role)) {
             return $back('error', ['motivo' => 'forbidden']);
         }
         $code = $request->query('code');

@@ -222,6 +222,19 @@
             },
             "pending": "Invitación pendiente",
             "nobody": "Todavía nadie entra a este espacio.",
+            "review": {
+                "open": "Cuenta para revisor",
+                "badge": "Revisor sin 2FA hasta el {{date}}",
+                "title": "Cuenta para el revisor de Meta o Google",
+                "help": "Quien revisa tu app en Meta o Google entra con correo y contraseña y no puede recibir el código de la verificación en dos pasos. Durante estos días, {{name}} entra sin ese código; después se le vuelve a pedir. Úsalo con una cuenta creada solo para la revisión.",
+                "days": "Durante",
+                "daysOption_one": "{{count}} día",
+                "daysOption_other": "{{count}} días",
+                "grant": "Dejar entrar sin 2FA",
+                "remove": "Volver a pedir la 2FA",
+                "granted": "Listo: {{name}} entra sin la verificación en dos pasos hasta el {{date}}.",
+                "removed": "Listo: a {{name}} se le vuelve a pedir la verificación en dos pasos."
+            },
             "sites_one": "{{count}} sitio",
             "sites_other": "{{count}} sitios",
             "countries": {

@@ -23,3 +23,17 @@ it('rechaza propiedades inválidas y eventos que no son del hub', function () {
     expect(fn () => app(HubEvents::class)->emit($this->ws, 'segment.entered', ['segment_name' => 'x'], null))->toThrow(InvalidArgumentException::class)
         ->and(fn () => app(HubEvents::class)->emit($this->ws, 'order.paid', [], null))->toThrow(InvalidArgumentException::class);
 });
+
+it('v10: los estados de Messenger e Instagram y las respuestas a comentarios entran como message.*', function () {
+    Event::fake([EventIngested::class]);
+    foreach (['messenger', 'instagram'] as $channel) {
+        app(HubEvents::class)->emit($this->ws, 'message.delivered', [
+            'message_id' => 'msg_01JH'.$channel, 'channel' => $channel, 'kind' => 'service', 'source_type' => 'comment_reply', 'provider' => 'meta_'.$channel,
+        ], 'CONTACT1');
+    }
+    app(HubEvents::class)->emit($this->ws, 'message.sent', ['message_id' => 'msg_01JK', 'channel' => 'whatsapp', 'kind' => 'service', 'source_type' => 'call'], 'CONTACT1');
+
+    Event::assertDispatchedTimes(EventIngested::class, 3);
+    expect(fn () => app(HubEvents::class)->emit($this->ws, 'message.sent', ['message_id' => 'msg_01JL', 'channel' => 'web', 'kind' => 'service', 'source_type' => 'inbox'], null))
+        ->toThrow(InvalidArgumentException::class);
+});

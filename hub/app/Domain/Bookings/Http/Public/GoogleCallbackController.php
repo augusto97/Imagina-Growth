@@ -10,6 +10,7 @@ use App\Domain\Connections\Support\OAuthStates;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\TwoFactorRequirement;
 use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\RedirectResponse;
@@ -41,7 +42,7 @@ final class GoogleCallbackController
         }
         $panel = rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/agenda?pestana=personas&google=';
         $role = ResolveWorkspace::roleFor($user, $workspace);
-        if ($role === null || ! $role->can('manageServices') || (config('igr.require_two_factor') && $role->requiresTwoFactor() && ! $user->hasTwoFactorEnabled())) {
+        if ($role === null || ! $role->can('manageServices') || TwoFactorRequirement::missing($user, $role)) {
             return redirect()->to($panel.'error');
         }
         $code = $request->query('code');

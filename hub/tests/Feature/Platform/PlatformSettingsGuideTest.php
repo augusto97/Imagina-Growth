@@ -34,7 +34,7 @@ it('da los valores de Meta, Google y TikTok que usan las conexiones', function (
         ->and($meta['callback_url'])->toBe('https://growth.imagina.cloud/oauth/meta/callback')
         ->and($meta['whatsapp_fields'])->toContain('smb_message_echoes', 'account_update', 'history')
         ->and($meta['page_fields'])->toContain('leadgen')
-        ->and($meta['login_permissions'])->toContain('leads_retrieval', 'pages_messaging', 'ads_management');
+        ->and($meta['login_permissions'])->toContain('leads_retrieval', 'pages_messaging', 'ads_management', 'instagram_manage_comments');
 
     $google = guideOf($json, 'google');
     expect($google['callback_url'])->toBe(ConnectionProvider::Google->callbackUrl())

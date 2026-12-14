@@ -13,6 +13,7 @@ import { toast } from '@/stores/toast';
 import { type ChannelAccount, type ChannelsResponse, type ImaginaWhatsCheck, type ImaginaWhatsCredential, useAuthorizeImaginaWhats, useCheckImaginaWhats, useConnectImaginaWhats } from '../api';
 import { IwManualWebhook } from '../IwManualWebhook';
 import { CONTACTS_ABILITY, lacksContactsView } from '../iwContactNames';
+import { abilityGroups } from '../iwWebhook';
 import { fieldError } from '../shared';
 
 type IwNumber = ImaginaWhatsCheck['numbers'][number];
@@ -64,6 +65,7 @@ export function ImaginaWhatsDialog({
     const connect = useConnectImaginaWhats(workspace.id);
     const authorize = useAuthorizeImaginaWhats(workspace.id);
     const info = meta?.imagina_whats;
+    const abilities = abilityGroups(info?.abilities ?? []);
     const caps = info?.caps ?? meta?.zender_caps ?? { hourly: 30, daily: 200 };
     const [apiKey, setApiKey] = useState('');
     const [found, setFound] = useState<ImaginaWhatsCheck | null>(null);
@@ -195,14 +197,9 @@ export function ImaginaWhatsDialog({
                         <ol className="igr:list-decimal igr:space-y-1 igr:pl-5 igr:text-support igr:text-muted-foreground">
                             <li>{t('channels.imaginaWhats.step1')}</li>
                             <li>
-                                {t('channels.imaginaWhats.step2')}{' '}
-                                <span className="igr:inline-flex igr:flex-wrap igr:gap-1 igr:align-middle">
-                                    {(info?.abilities ?? []).map((a) => (
-                                        <code key={a} className="igr:rounded igr:bg-muted igr:px-1 igr:py-0.5 igr:text-caption igr:text-foreground">
-                                            {a}
-                                        </code>
-                                    ))}
-                                </span>
+                                {t('channels.imaginaWhats.step2')}
+                                <AbilityLine label={t('channels.imaginaWhats.abilitiesSend')} abilities={abilities.send} />
+                                <AbilityLine label={t('channels.imaginaWhats.abilitiesReceive')} abilities={abilities.receive} />
                                 {(info?.optional_abilities ?? []).length > 0 ? (
                                     <span className="igr:mt-1 igr:block">
                                         {t('channels.imaginaWhats.optional')}{' '}
@@ -307,5 +304,20 @@ export function ImaginaWhatsDialog({
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** Una línea de permisos de la clave con su para qué («Para enviar:», «Para recibir mensajes (webhook):»). */
+function AbilityLine({ label, abilities }: { label: string; abilities: string[] }) {
+    if (abilities.length === 0) return null;
+    return (
+        <span className="igr:mt-1 igr:block">
+            {label}{' '}
+            {abilities.map((a) => (
+                <code key={a} className="igr:mr-1 igr:rounded igr:bg-muted igr:px-1 igr:py-0.5 igr:text-caption igr:text-foreground">
+                    {a}
+                </code>
+            ))}
+        </span>
     );
 }

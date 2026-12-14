@@ -23,3 +23,14 @@ export function webhookSeen(account: Pick<ChannelAccount, 'provider' | 'status' 
     if (account.webhook_seen_at) return 'seen';
     return account.webhook_manual ? 'waiting' : null;
 }
+
+/**
+ * Los permisos de la clave en dos grupos (0.44.1), para decir para qué sirve cada uno: `send` (enviar y ver los números)
+ * y `receive` (los de webhooks, con los que el hub crea el aviso de mensajes entrantes).
+ */
+export function abilityGroups(abilities: readonly string[]): { send: string[]; receive: string[] } {
+    return {
+        send: abilities.filter((a) => !a.startsWith('webhooks.')),
+        receive: abilities.filter((a) => a.startsWith('webhooks.')),
+    };
+}

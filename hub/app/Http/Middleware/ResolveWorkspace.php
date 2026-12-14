@@ -10,6 +10,7 @@ use App\Domain\Workspaces\Enums\AccountRole;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\TwoFactorRequirement;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\WorkspaceLocale;
@@ -44,7 +45,7 @@ final class ResolveWorkspace
             // 404 y no 403: no se confirma que el espacio de trabajo existe.
             return response()->json(['error' => 'not_found'], 404);
         }
-        if (config('igr.require_two_factor') && $role->requiresTwoFactor() && ! $user->hasTwoFactorEnabled()) {
+        if (TwoFactorRequirement::missing($user, $role)) {
             return response()->json([
                 'error' => 'two_factor_required',
                 'message' => __('Activa la verificación en dos pasos para administrar este espacio de trabajo.'),
