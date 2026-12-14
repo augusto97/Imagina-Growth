@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Bookings\Http\Public\GoogleCallbackController;
 use App\Domain\Connections\Http\OAuthCallbackController;
 use App\Domain\Messaging\Http\ImaginaWhatsCallbackController;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +16,10 @@ Route::get('/oauth/{provider}/callback', OAuthCallbackController::class)->whereI
 // Vuelta de la autorización de Imagina Whats (0.34.0, A14): conectar sin copiar la clave. Se registra en Imagina Whats
 // como {APP_URL}/oauth/imagina-whats/callback.
 Route::get('/oauth/imagina-whats/callback', ImaginaWhatsCallbackController::class)->middleware('throttle:30,1');
+
+// Vuelta de Google Calendar con el cliente propio de la agenda (0.42.0): con la sesión, para amarrar el state de un solo
+// uso a la persona que empezó (OAuthStates). La ruta es la de siempre, la registrada en ese cliente de Google.
+Route::get('/p/_google/calendar/callback', GoogleCallbackController::class)->middleware('throttle:30,1');
 
 // SPA: cualquier ruta que no sea de la API, la autenticación, la ingesta, Horizon
 // o los endpoints públicos de routes/public (c/ enlaces, u/ bajas, r/ reseñas, m/ archivos de la bandeja, creadores,

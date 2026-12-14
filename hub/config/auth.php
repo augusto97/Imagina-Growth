@@ -42,6 +42,13 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        // El guard de Sanctum de la SPA solo acepta personas (0.42.0): sin proveedor, un token de la API pública (un
+        // ApiClient) también pasaría `auth:sanctum`. La API pública autentica sus tokens por su cuenta (ClientResolver).
+        'sanctum' => [
+            'driver' => 'sanctum',
+            'provider' => 'users',
+        ],
     ],
 
     /*

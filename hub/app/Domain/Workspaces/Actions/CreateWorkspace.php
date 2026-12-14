@@ -18,8 +18,8 @@ use Illuminate\Support\Str;
 
 /**
  * Crea un espacio de trabajo. Sin cuenta, crea una cuenta directa nueva; con
- * cuenta, exige que la persona sea de la agencia o dueña de otro espacio de
- * trabajo de esa cuenta.
+ * cuenta, exige que la persona sea de la agencia o, en una cuenta directa, dueña
+ * de otro espacio de trabajo de esa cuenta.
  */
 final class CreateWorkspace
 {
@@ -84,6 +84,11 @@ final class CreateWorkspace
         $accountRole = $user->accounts()->whereKey($account->id)->first()?->pivot?->getAttribute('role');
         if (in_array($accountRole, [AccountRole::AgencyOwner->value, AccountRole::AgencyMember->value], true)) {
             return true;
+        }
+        // Ser dueño de un espacio de trabajo solo cuenta en una cuenta directa (0.42.0): en la cuenta de una agencia, el
+        // dueño de un cliente no crea espacios de trabajo (los crea la agencia, y los paga ella).
+        if ($account->type !== AccountType::Direct) {
+            return false;
         }
 
         return $user->workspaces()

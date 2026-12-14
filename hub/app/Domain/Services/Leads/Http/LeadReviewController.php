@@ -16,6 +16,7 @@ use App\Domain\Services\Leads\Listeners\ChatLeadListener;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -33,6 +34,9 @@ use Illuminate\Validation\Rule;
  *   personal), de contactos sin marcar; «No es lead» los saca del embudo sin contarlos como perdidos y marca la relación,
  *   y «Sí es lead» marca al contacto como cliente (`PUT contacts/{id}/relationship`) y lo quita de la revisión.
  * - `POST leads/{lead}/not-a-lead`: lo mismo desde la ficha del lead.
+ *
+ * Quién ve qué (0.42.0): sin `ws.viewAllContacts`, solo los chats que esa persona ve en la bandeja
+ * (`InboxQuery::visible`) y sus propios leads (`LeadController::canOpen`); un chat fuera de su vista es 404.
  */
 final class LeadReviewController
 {
@@ -43,17 +47,19 @@ final class LeadReviewController
         private readonly SetContactRelationship $relationship,
         private readonly DismissLead $dismiss,
         private readonly ChatLeadListener $chatLeads,
+        private readonly InboxQuery $inbox,
     ) {}
 
     /** GET leads/review */
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         Gate::authorize('ws.useLeads');
-        $suggested = Conversation::query()->whereNotNull('lead_suggested_at')
+        $userId = (string) $request->user()?->getAuthIdentifier();
+        $suggested = $this->chats($userId)->whereNotNull('lead_suggested_at')
             ->where(fn ($q) => ContactRelationship::onlyBusiness($q))
             ->whereNotIn('contact_id', Lead::query()->whereNull('won_at')->whereNull('lost_at')->select('contact_id'))
             ->orderByDesc('lead_suggested_at')->limit(50)->get();
-        $weak = $this->weakLeads();
+        $weak = $this->weakLeads($userId);
         $contacts = Contact::query()->whereIn('id', $suggested->pluck('contact_id')->merge($weak->pluck('contact_id'))->unique()->values())->get()->keyBy('id');
         $channels = DB::table('channel_accounts')->where('workspace_id', $this->current->id())->pluck('channel', 'id');
         $previews = $this->previews(array_values(array_map('strval', $suggested->modelKeys())));
@@ -82,9 +88,9 @@ final class LeadReviewController
     {
         Gate::authorize('ws.useLeads');
         $data = $request->validate(['conversation_id' => ['required', 'string', 'max:40']]);
-        $conversation = Conversation::findByPublicId((string) $data['conversation_id']) ?? abort(404);
-        $contact = Contact::query()->find($conversation->contact_id) ?? abort(404);
         $userId = (string) $request->user()?->getAuthIdentifier();
+        $conversation = $this->chat($userId, (string) $data['conversation_id']) ?? abort(404);
+        $contact = Contact::query()->find($conversation->contact_id) ?? abort(404);
         $this->relationship->handle($contact, ContactRelationship::CUSTOMER, $userId);
         $leadId = $this->chatLeads->create($this->current->get(), $conversation);
         abort_if($leadId === null, 422, __('Este chat no es de WhatsApp, Messenger ni Instagram.'));
@@ -109,7 +115,7 @@ final class LeadReviewController
         ]);
         $contactIds = collect();
         foreach ((array) ($data['conversation_ids'] ?? []) as $id) {
-            $contactIds->push(Conversation::findByPublicId((string) $id)?->contact_id);
+            $contactIds->push($this->chat((string) $request->user()?->getAuthIdentifier(), (string) $id)?->contact_id);
         }
         foreach ((array) ($data['lead_ids'] ?? []) as $id) {
             $lead = Lead::findByPublicId((string) $id);
@@ -150,15 +156,34 @@ final class LeadReviewController
     }
 
     /**
+     * Los chats que esta persona ve (`InboxQuery::visible`, como la bandeja).
+     *
+     * @return Builder<Conversation>
+     */
+    private function chats(string $userId): Builder
+    {
+        return $this->inbox->visible(Conversation::query(), $userId, Gate::allows('ws.viewAllContacts'));
+    }
+
+    /** Un chat por su ID público, solo si esta persona lo ve. */
+    private function chat(string $userId, string $publicId): ?Conversation
+    {
+        $id = PrefixedId::decode(Conversation::ID_PREFIX, $publicId);
+
+        return $id !== null ? $this->chats($userId)->find($id) : null;
+    }
+
+    /**
      * Leads abiertos que salieron de un chat y podrían no serlo, con sus motivos.
      *
      * @return Collection<int, array{lead: Lead, contact_id: string, reasons: list<string>}>
      */
-    private function weakLeads(): Collection
+    private function weakLeads(string $userId): Collection
     {
         // Solo de contactos sin marcar: los marcados como no comerciales ya salieron del embudo, y «Sí es lead» (marcar
-        // como cliente) los saca de esta revisión.
+        // como cliente) los saca de esta revisión. Sin `ws.viewAllContacts`, solo los propios (como `canOpen`).
         $leads = Lead::query()->whereIn('origin', self::CHAT_ORIGINS)->whereNull('won_at')->whereNull('lost_at')
+            ->when(! Gate::allows('ws.viewAllContacts'), fn ($q) => $q->where('owner_id', $userId))
             ->whereNotIn('contact_id', Contact::query()->whereNotNull('relationship')->select('id'))
             ->orderByDesc('created_at')->limit(300)->get();
         if ($leads->isEmpty()) {

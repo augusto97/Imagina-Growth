@@ -13,8 +13,8 @@ use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\GoogleProvider;
 use App\Domain\Connections\Support\ConnectionTokens;
+use App\Domain\Connections\Support\OAuthStates;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -27,12 +27,17 @@ use RuntimeException;
  *   clic): cada persona autoriza con el flujo común (state de un solo uso y PKCE) y
  *   `booking_staff.calendar` guarda solo `connection_id`; el token lo renueva ConnectionTokens.
  * - **Las conexiones de antes** (IGR_GOOGLE_CALENDAR_CLIENT_ID): el token sigue cifrado
- *   en `booking_staff.calendar` y se renueva con ese cliente, sin volver a conectar.
+ *   en `booking_staff.calendar` y se renueva con ese cliente, sin volver a conectar. Conectar con
+ *   este cliente usa el mismo `state` de un solo uso amarrado a la persona (`OAuthStates`, clave
+ *   `STATE_KEY`, 0.42.0) y la vuelta va con la sesión (`routes/web.php`).
  *
  * Sin ninguna de las dos apps configuradas, todo esto queda apagado.
  */
 final class GoogleCalendar
 {
+    /** Clave del `state` de OAuth del cliente propio de la agenda (OAuthStates). */
+    public const STATE_KEY = 'google_calendar';
+
     public static function configured(): bool
     {
         return self::legacyConfigured() || (new GoogleProvider)->missing() === [];
@@ -51,12 +56,13 @@ final class GoogleCalendar
             return app(StartAuthorization::class)->handle($staff->workspace_id, $userId, ConnectionProvider::Google, 'calendar', 'staff:'.$staff->id, 'agenda');
         }
 
-        return $this->authUrl($staff);
+        return $this->authUrl($staff, $userId);
     }
 
-    public function authUrl(BookingStaff $staff): string
+    /** El `state` es de un solo uso, vence en minutos y solo lo acepta la sesión de quien empezó (OAuthStates). */
+    public function authUrl(BookingStaff $staff, string $userId): string
     {
-        $state = Crypt::encryptString((string) json_encode(['ws' => $staff->workspace_id, 'staff' => $staff->id, 'at' => now()->getTimestamp()]));
+        $state = app(OAuthStates::class)->issue($staff->workspace_id, $userId, self::STATE_KEY, ['staff' => $staff->id]);
 
         return (string) config('igr-bookings.google.auth_url').'?'.http_build_query([
             'client_id' => config('igr-bookings.google.client_id'),
@@ -67,21 +73,6 @@ final class GoogleCalendar
             'prompt' => 'consent',
             'state' => $state,
         ]);
-    }
-
-    /** @return array{ws: string, staff: string}|null */
-    public static function readState(string $state): ?array
-    {
-        try {
-            $data = json_decode(Crypt::decryptString($state), true);
-        } catch (\Throwable) {
-            return null;
-        }
-        if (! is_array($data) || ! isset($data['ws'], $data['staff'], $data['at']) || now()->getTimestamp() - (int) $data['at'] > 3600) {
-            return null;
-        }
-
-        return ['ws' => (string) $data['ws'], 'staff' => (string) $data['staff']];
     }
 
     public function connect(BookingStaff $staff, string $code): void

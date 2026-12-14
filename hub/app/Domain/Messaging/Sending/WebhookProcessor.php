@@ -65,7 +65,14 @@ final class WebhookProcessor
     public function apply(WebhookBatch $batch, array $providers, ?ChannelAccount $account = null): void
     {
         foreach ($batch->statuses as $item) {
-            $this->status($item['update'], $providers);
+            // Un ID del proveedor no es único entre cuentas (0.42.0): con la cuenta que informa el estado (la de la ruta o
+            // las que tienen el número del aviso), solo se tocan sus mensajes; un aviso de una cuenta que no está aquí
+            // no toca nada.
+            $accountIds = $account !== null ? [$account->id] : ($item['account'] !== null ? $this->accountIds($providers, $item['account']) : null);
+            if ($accountIds === []) {
+                continue;
+            }
+            $this->status($item['update'], $providers, $accountIds);
         }
         foreach ($batch->inbound as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
@@ -133,10 +140,15 @@ final class WebhookProcessor
             }
         }
         foreach ($batch->templates as $item) {
-            $query = WaTemplate::withoutWorkspaceScope();
-            $template = $item['meta_template_id'] !== null
-                ? $query->where('meta_template_id', $item['meta_template_id'])->first()
-                : ($item['name'] !== null ? $query->where('name', $item['name'])->where('language', (string) $item['language'])->first() : null);
+            $query = WaTemplate::withoutWorkspaceScope()->when($account !== null, fn ($q) => $q->where('channel_account_id', $account?->id));
+            if ($item['meta_template_id'] !== null) {
+                $template = $query->where('meta_template_id', $item['meta_template_id'])->first();
+            } else {
+                // Sin el ID de Meta, el nombre y el idioma se repiten entre negocios (las plantillas de la biblioteca):
+                // solo se aplica si es una sola (0.42.0).
+                $matches = $item['name'] !== null ? $query->where('name', $item['name'])->where('language', (string) $item['language'])->limit(2)->get() : collect();
+                $template = $matches->count() === 1 ? $matches->first() : null;
+            }
             $template?->forceFill(['status' => $item['status'], 'rejected_reason' => $item['reason'], 'synced_at' => now()])->save();
         }
         foreach ($batch->quality as $item) {
@@ -181,16 +193,34 @@ final class WebhookProcessor
     /** @param list<string> $providers */
     private function account(array $providers, ?string $externalId): ?ChannelAccount
     {
-        return $externalId === null ? null : ChannelAccount::withoutWorkspaceScope()->whereIn('provider', $providers)->where('external_id', $externalId)->first();
+        // El mismo número puede quedar en una cuenta desconectada y en la activa (p. ej. se volvió a conectar en otro
+        // espacio de trabajo): gana la activa.
+        return $externalId === null ? null : ChannelAccount::withoutWorkspaceScope()->whereIn('provider', $providers)->where('external_id', $externalId)
+            ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")->orderBy('id')->first();
     }
 
-    /** @param list<string> $providers */
-    private function status(StatusUpdate $update, array $providers): void
+    /**
+     * Las cuentas con ese ID del proveedor (el número de WhatsApp, la página…).
+     *
+     * @param  list<string>  $providers
+     * @return list<string>
+     */
+    private function accountIds(array $providers, string $externalId): array
+    {
+        return array_values(array_map('strval', ChannelAccount::withoutWorkspaceScope()->whereIn('provider', $providers)->where('external_id', $externalId)->pluck('id')->all()));
+    }
+
+    /**
+     * @param  list<string>  $providers
+     * @param  list<string>|null  $accountIds  null = el proveedor no dice la cuenta (SES): el ID del mensaje es único
+     */
+    private function status(StatusUpdate $update, array $providers, ?array $accountIds): void
     {
         if ($update->providerMessageId === '') {
             return;
         }
-        $message = Message::withoutWorkspaceScope()->whereIn('provider', $providers)->where('provider_message_id', $update->providerMessageId)->where('direction', 'out')->first();
+        $message = Message::withoutWorkspaceScope()->whereIn('provider', $providers)->where('provider_message_id', $update->providerMessageId)->where('direction', 'out')
+            ->when($accountIds !== null, fn ($q) => $q->whereIn('channel_account_id', $accountIds ?? []))->first();
         // Lo escrito desde la app del celular (coexistencia) no salió por la plataforma: sus estados no emiten eventos.
         if ($message === null || in_array($message->source_type, BusinessAppMessages::SOURCES, true)) {
             return;
