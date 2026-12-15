@@ -45,6 +45,12 @@ final class ChannelCapabilities
         // «Responder a este mensaje» (0.27.0): el proveedor cita el mensaje (Meta `context.message_id`, Imagina Whats
         // `reply_to_message_id`). Sin esto, la respuesta sale sin cita y sin error.
         public readonly bool $replies = false,
+        // Formularios de WhatsApp (WhatsApp Flows, 0.52.0): el proveedor publica y abre formularios nativos (solo Meta
+        // Cloud con su cuenta de WhatsApp Business). Sin esto, no se ofrecen: las preguntas van en el chat como siempre.
+        public readonly bool $forms = false,
+        // Carrusel de productos (0.52.0): de 2 a 10 tarjetas con foto y botón en un solo mensaje (Meta Cloud). Sin esto,
+        // cada producto sale con su foto o en un solo texto (`ProductPhotos`).
+        public readonly bool $carousel = false,
     ) {}
 
     /** Correo y SMS: sin conversación, sin botones de WhatsApp. */
@@ -96,6 +102,8 @@ final class ChannelCapabilities
             'options_as' => $this->optionsAs(),
             'rate_per_second' => $this->ratePerSecond,
             'replies' => $this->replies,
+            'forms' => $this->forms,
+            'carousel' => $this->carousel,
         ];
     }
 }

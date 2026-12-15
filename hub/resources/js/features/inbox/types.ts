@@ -385,7 +385,9 @@ export interface ChatEvent {
         // Pedidos desde el chat (0.48.0): la pregunta al cliente y cómo terminó (`kind` cancel|address|prepay, `status`, `number`).
         | 'order_action'
         // Cobros (0.51.0): el cliente pagó un enlace de Mercado Pago o Wompi (`amount`, `currency`, `concept`, `provider`, `method`).
-        | 'payment_link';
+        | 'payment_link'
+        // Formularios de WhatsApp (0.52.0): se mandó uno (`status` sent|deferred) o el cliente lo llenó (`answered`, con `outcome`).
+        | 'chat_form';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -399,6 +401,8 @@ export interface ChatEvent {
         team?: string;
         /** 0.46.0 (`lead_stage`): el nombre de la etapa a la que la IA pasó al lead (`to` es la clave y `reason` el porqué). */
         stage?: string | null;
+        /** 0.52.0 (`chat_form`): en qué quedó la respuesta (booking, quoted, qualified, invalid, no_slot, source, no_lead, error). */
+        outcome?: string;
         /** 0.43.0 (`board`): el tablero y la columna con los nombres de cuando se movió; `removed` = 1 si la quitó. */
         board?: string;
         column?: string;
@@ -477,6 +481,9 @@ export interface ConversationAccount {
     replies?: boolean;
     /** El número tiene las llamadas de WhatsApp activadas (0.36.0): el botón «Llamar» del chat. */
     calls?: boolean;
+    /** 0.52.0: manda formularios de WhatsApp (agendar, cotizar, calificar) y carrusel de productos (WhatsApp oficial). */
+    forms?: boolean;
+    carousel?: boolean;
 }
 
 export interface ConversationDetail extends ConversationSummary {

@@ -57,6 +57,30 @@ final class WhatsAppInteractive
     public const CALL_PERMISSION = 'call_permission_request';
 
     /**
+     * Formulario de WhatsApp (WhatsApp Flows, 0.52.0): el botón que abre el formulario publicado.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/flows/guides/sendingaflow
+     * Meta aconseja un botón de hasta 30 caracteres sin emojis; el cuerpo, como el de los botones, 1.024.
+     */
+    public const FLOW = 'flow';
+
+    public const FLOW_CTA = 30;
+
+    /**
+     * Carrusel de productos (0.52.0), fuera de plantilla y dentro de la ventana de 24 h: de 2 a 10 tarjetas con foto,
+     * texto de 160 y un botón de enlace de 20; el cuerpo, 1.024.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-media-carousel-messages
+     */
+    public const CAROUSEL = 'carousel';
+
+    public const CAROUSEL_MIN = 2;
+
+    public const CAROUSEL_MAX = 10;
+
+    public const CARD_BODY = 160;
+
+    public const CARD_BUTTON = 20;
+
+    /**
      * Botones de respuesta (1 a 3).
      *
      * @param  list<array{id: string, title: string}>  $buttons
@@ -150,7 +174,13 @@ final class WhatsAppInteractive
     public static function asText(array $interactive): string
     {
         $lines = [trim((string) ($interactive['body']['text'] ?? ''))];
-        if (($interactive['type'] ?? '') === 'list') {
+        if (($interactive['type'] ?? '') === self::FLOW) {
+            $lines[] = '📋 '.(string) ($interactive['action']['parameters']['flow_cta'] ?? '');
+        } elseif (($interactive['type'] ?? '') === self::CAROUSEL) {
+            foreach ((array) ($interactive['action']['cards'] ?? []) as $card) {
+                $lines[] = '• '.trim((string) ($card['body']['text'] ?? '')).' '.(string) ($card['action']['parameters']['url'] ?? '');
+            }
+        } elseif (($interactive['type'] ?? '') === 'list') {
             foreach ((array) ($interactive['action']['sections'] ?? []) as $section) {
                 foreach ((array) ($section['rows'] ?? []) as $row) {
                     $lines[] = '• '.trim($section['title'].' · '.$row['title'], ' ·');
@@ -187,6 +217,67 @@ final class WhatsAppInteractive
         ];
     }
 
+    /**
+     * Abrir un formulario publicado. `$data` llena la pantalla (agendar: el servicio y los horarios); vacío, no va.
+     * La respuesta llega como `interactive.nfm_reply` con el mismo `flow_token`.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function flow(string $body, string $cta, string $flowId, string $token, string $screen, array $data = [], ?string $footer = null): array
+    {
+        $body = trim($body);
+        if ($body === '' || trim($flowId) === '' || trim($token) === '') {
+            throw new InvalidArgumentException('Un formulario necesita un mensaje, el formulario y su token.');
+        }
+        $payload = ['screen' => $screen];
+        if ($data !== []) {
+            $payload['data'] = $data;
+        }
+
+        return array_filter([
+            'type' => self::FLOW,
+            'body' => ['text' => self::cut($body, self::BUTTONS_BODY)],
+            'footer' => $footer !== null && trim($footer) !== '' ? ['text' => self::cut($footer, self::FOOTER)] : null,
+            'action' => ['name' => 'flow', 'parameters' => [
+                'flow_message_version' => '3',
+                'flow_token' => $token,
+                'flow_id' => $flowId,
+                'flow_cta' => self::cut($cta, self::FLOW_CTA),
+                'flow_action' => 'navigate',
+                'flow_action_payload' => $payload,
+            ]],
+        ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * Carrusel de tarjetas con foto (https) y un botón de enlace cada una.
+     *
+     * @param  list<array{image: string, body: string, button: string, url: string}>  $cards
+     * @return array<string, mixed>
+     */
+    public static function carousel(string $body, array $cards): array
+    {
+        $out = [];
+        foreach (array_slice($cards, 0, self::CAROUSEL_MAX) as $card) {
+            if (! str_starts_with($card['image'], 'https://') || ! preg_match('#^https?://#', $card['url'])) {
+                continue;
+            }
+            $out[] = [
+                'card_index' => count($out),
+                'type' => 'cta_url',
+                'header' => ['type' => 'image', 'image' => ['link' => $card['image']]],
+                'body' => ['text' => self::cut($card['body'], self::CARD_BODY)],
+                'action' => ['name' => 'cta_url', 'parameters' => ['display_text' => self::cut($card['button'], self::CARD_BUTTON), 'url' => $card['url']]],
+            ];
+        }
+        if (count($out) < self::CAROUSEL_MIN || trim($body) === '') {
+            throw new InvalidArgumentException('Un carrusel necesita un mensaje y al menos dos tarjetas con foto.');
+        }
+
+        return ['type' => self::CAROUSEL, 'body' => ['text' => self::cut($body, self::BUTTONS_BODY)], 'action' => ['cards' => $out]];
+    }
+
     public static function valid(mixed $interactive): bool
     {
         if (! is_array($interactive) || ! is_string($interactive['body']['text'] ?? null) || trim($interactive['body']['text']) === '') {
@@ -197,6 +288,9 @@ final class WhatsAppInteractive
             'button' => is_array($interactive['action']['buttons'] ?? null) && $interactive['action']['buttons'] !== [],
             'list' => is_array($interactive['action']['sections'] ?? null) && $interactive['action']['sections'] !== [] && is_string($interactive['action']['button'] ?? null),
             self::CALL_PERMISSION => ($interactive['action']['name'] ?? null) === self::CALL_PERMISSION,
+            self::FLOW => ($interactive['action']['name'] ?? null) === 'flow' && is_string($interactive['action']['parameters']['flow_id'] ?? null)
+                && is_string($interactive['action']['parameters']['flow_token'] ?? null),
+            self::CAROUSEL => is_array($interactive['action']['cards'] ?? null) && count($interactive['action']['cards']) >= self::CAROUSEL_MIN,
             default => false,
         };
     }

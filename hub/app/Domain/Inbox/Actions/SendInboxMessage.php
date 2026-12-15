@@ -117,6 +117,8 @@ final class SendInboxMessage
             'location' => [MessageKind::Service, null, [], QuickReplyContent::locationText(self::place($input))],
             // «¿Te podemos llamar?» (0.36.0): solo desde `RequestCallPermission` (el envío de la bandeja no acepta este tipo).
             'call_permission' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
+            // Un formulario de WhatsApp (0.52.0): solo desde `SendChatForm`, que ya armó el mensaje (la bandeja no acepta este tipo).
+            'form' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
             default => throw new InvalidArgumentException(__('Tipo de envío desconocido.')),
         };
         $upload = $type === 'media' ? $this->upload($conversation, $account, (string) ($input['upload_id'] ?? '')) : null;
@@ -130,6 +132,10 @@ final class SendInboxMessage
             }
             if ($type === 'call_permission') {
                 $context['interactive'] = WhatsAppInteractive::callPermission((string) $text);
+            }
+            if ($type === 'form') {
+                $context['interactive'] = WhatsAppInteractive::valid($input['interactive'] ?? null) && ($input['interactive']['type'] ?? null) === WhatsAppInteractive::FLOW
+                    ? (array) $input['interactive'] : throw new InvalidArgumentException(__('El formulario no está listo.'));
             }
             if ($upload !== null) {
                 $context['media'] = ['type' => $upload['kind'], 'url' => InboxMedia::publicUrl($upload['path'], $upload['name']), 'filename' => $upload['name']]
@@ -199,17 +205,25 @@ final class SendInboxMessage
     private function products(Conversation $conversation, ?ChannelAccount $account, Channel $channel, array $input, string $actor, string $key): array
     {
         $ids = array_values(array_unique(array_filter(array_map(fn ($id) => trim((string) $id), (array) ($input['product_ids'] ?? [])), fn ($id) => $id !== '')));
-        if ($ids === [] || count($ids) > ProductPhotos::MAX) {
-            throw new InvalidArgumentException(__('Elige de 1 a :max productos.', ['max' => ProductPhotos::MAX]));
+        $caps = $account !== null ? $this->drivers->capabilitiesOf($account) : null;
+        // Carrusel (0.52.0): en WhatsApp oficial, hasta 10 productos en un solo mensaje.
+        $carousel = $channel === Channel::WhatsApp && $caps !== null && $caps->carousel;
+        $max = $carousel ? ProductPhotos::CAROUSEL_MAX : ProductPhotos::MAX;
+        if ($ids === [] || count($ids) > $max) {
+            throw new InvalidArgumentException(__('Elige de 1 a :max productos.', ['max' => $max]));
         }
         $products = $this->lookupMany($conversation, $ids);
         $currency = (string) ($this->siteFor($conversation)->currency ?: 'COP');
-        $images = $account !== null && $this->drivers->capabilitiesOf($account)->sends('image');
+        $images = $caps !== null && $caps->sends('image');
+        $note = is_string($input['note'] ?? null) ? $input['note'] : null;
+        // Sin carrusel posible (productos sin foto), más de 3 van en un solo texto para no mandar una ráfaga de fotos.
+        $messages = ($carousel && count($products) > 1 ? ProductPhotos::carousel($products, $currency, $note) : null)
+            ?? ProductPhotos::messages($images && count($products) <= ProductPhotos::MAX, $products, $currency, $note, $max);
         $quote = $this->quoteOf($conversation, $input['reply_to'] ?? null);
         $first = null;
         $sent = 0;
         $recorded = false;
-        foreach (ProductPhotos::messages($images, $products, $currency, is_string($input['note'] ?? null) ? $input['note'] : null) as $n => $context) {
+        foreach ($messages as $n => $context) {
             if ($n === 0 && $quote !== null) {
                 $context['reply_to'] = $quote;
             }

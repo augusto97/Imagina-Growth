@@ -3,6 +3,7 @@ import { formatMoney, parseApiDate } from '@/lib/format';
 import { dateTimeFormat, numberFormat } from '@/lib/intlCache';
 import type { Workspace } from '@/api/types';
 import { actionEventLine, reviewEventLine } from './aiReview';
+import { chatFormLine } from './chatForms';
 import type {
     ChatEvent,
     ChatHistoryPage,
@@ -321,6 +322,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // Cobros (0.51.0): el cliente pagó el enlace de Mercado Pago o Wompi.
         case 'payment_link':
             return paymentLinkLine(e);
+        // Formularios de WhatsApp (0.52.0): quién lo mandó o en qué quedó la respuesta.
+        case 'chat_form':
+            return chatFormLine(e);
         // Confirmar pago (0.32.0, C4): quién lo dio por pagado y de qué pedido.
         case 'payment_confirmed':
             return e.data.number ? { key: 'inbox.timeline.paymentConfirmed', values: { name: who, number: e.data.number } } : null;

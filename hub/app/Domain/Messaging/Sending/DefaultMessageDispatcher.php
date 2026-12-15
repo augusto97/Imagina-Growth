@@ -166,7 +166,13 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     $type = (string) ($interactive['type'] ?? '');
                     // «¿Te podemos llamar?» (0.36.0) solo existe en la API oficial; por otro proveedor sale el texto.
                     $official = $message->channel === Channel::WhatsApp && $caps->official;
-                    if ($message->channel === Channel::WhatsApp && $caps->buttons && ($type !== 'list' || $caps->lists) && ($type !== WhatsAppInteractive::CALL_PERMISSION || $official)) {
+                    // Formulario y carrusel (0.52.0): solo donde el proveedor los tiene; si no, sale el texto del
+                    // contexto (el resumen del formulario o los productos con su enlace).
+                    if (in_array($type, [WhatsAppInteractive::FLOW, WhatsAppInteractive::CAROUSEL], true)) {
+                        if ($message->channel === Channel::WhatsApp && ($type === WhatsAppInteractive::FLOW ? $caps->forms : $caps->carousel)) {
+                            $payload['interactive'] = $type === WhatsAppInteractive::CAROUSEL ? self::trackedCards($interactive, $links) : $interactive;
+                        }
+                    } elseif ($message->channel === Channel::WhatsApp && $caps->buttons && ($type !== 'list' || $caps->lists) && ($type !== WhatsAppInteractive::CALL_PERMISSION || $official)) {
                         $payload['interactive'] = $interactive;
                     } elseif (($options = NumberedOptions::fromInteractive($interactive)) !== []) {
                         $payload['text'] = $links->text(NumberedOptions::text((string) ($interactive['body']['text'] ?? ''), $options));
@@ -365,6 +371,24 @@ final class DefaultMessageDispatcher implements MessageDispatcher
         }
 
         return [$rendered, null];
+    }
+
+    /**
+     * El enlace de cada tarjeta del carrusel, rastreado como los del texto (clics y atribución del pedido).
+     *
+     * @param  array<string, mixed>  $interactive
+     * @return array<string, mixed>
+     */
+    private static function trackedCards(array $interactive, LinkRewriter $links): array
+    {
+        foreach ((array) ($interactive['action']['cards'] ?? []) as $i => $card) {
+            $url = $card['action']['parameters']['url'] ?? null;
+            if (is_string($url) && $url !== '') {
+                $interactive['action']['cards'][$i]['action']['parameters']['url'] = trim($links->text($url) ?? $url);
+            }
+        }
+
+        return $interactive;
     }
 
     /**

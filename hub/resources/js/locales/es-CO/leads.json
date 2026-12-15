@@ -236,7 +236,8 @@
             "actors": {
                 "system": "Imagina Growth",
                 "ai": "IA",
-                "api": "API"
+                "api": "API",
+                "form": "Formulario de WhatsApp"
             },
             "briefAi": "La IA completó la ficha: {{fields}}",
             "briefUser": "Se editó la ficha: {{fields}}",

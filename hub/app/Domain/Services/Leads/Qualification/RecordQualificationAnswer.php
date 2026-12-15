@@ -25,11 +25,13 @@ final class RecordQualificationAnswer
     public function __construct(private readonly LeadWriter $writer, private readonly ApplyQualificationRoute $router) {}
 
     /**
+     * `$by` (0.52.0): `ai` cuando la guarda el agente; `form` cuando la persona la llenó en un formulario de WhatsApp.
+     *
      * @param  list<string>  $customerTexts
      * @return array{saved: bool, error?: string, pending?: list<string>, complete?: bool, disqualified?: bool, route?: array<string, mixed>|null}
      */
     public function handle(Workspace $workspace, Lead $lead, LeadQualificationSet $set, string $questionKey, string $answer, ?string $quote,
-        array $customerTexts, ?Conversation $conversation = null, ?string $messageId = null): array
+        array $customerTexts, ?Conversation $conversation = null, ?string $messageId = null, string $by = 'ai'): array
     {
         $question = null;
         foreach ($set->questions as $q) {
@@ -46,7 +48,7 @@ final class RecordQualificationAnswer
         }
         $state = (array) ($lead->qualification ?? []);
         $answers = Qualification::answersOf($set, $state === [] ? null : $state);
-        $answers[$questionKey] = $check['entry'] + array_filter(['by' => 'ai', 'at' => now()->toIso8601String(), 'message_id' => $messageId], fn ($v) => $v !== null);
+        $answers[$questionKey] = $check['entry'] + array_filter(['by' => $by, 'at' => now()->toIso8601String(), 'message_id' => $messageId], fn ($v) => $v !== null);
         $tally = Qualification::tally($set, $answers);
         $sameSet = ($state['set_id'] ?? null) === $set->id;
         $state = [
@@ -61,8 +63,8 @@ final class RecordQualificationAnswer
         $lead->qualification = $state;
         $this->scoreReason($lead, $tally['score'], count($answers));
         $lead->last_activity_at = now();
-        $this->writer->save($workspace, $lead, LeadSettings::for($workspace->id), actor: 'ai');
-        LeadActivity::log($lead, 'qualification', 'ai', ['question' => $questionKey, 'points' => (int) $check['entry']['points'],
+        $this->writer->save($workspace, $lead, LeadSettings::for($workspace->id), actor: $by);
+        LeadActivity::log($lead, 'qualification', $by, ['question' => $questionKey, 'points' => (int) $check['entry']['points'],
             'disqualified' => (bool) $check['entry']['disqualifies']]);
 
         $route = null;

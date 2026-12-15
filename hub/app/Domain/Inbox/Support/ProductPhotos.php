@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Support;
 
 use App\Domain\Commerce\Models\Product;
+use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Support\Money\Decimal;
 
 /**
@@ -24,13 +25,61 @@ final class ProductPhotos
 {
     public const MAX = 3;
 
+    /** Con carrusel (0.52.0, WhatsApp oficial): hasta 10 productos en un solo mensaje. */
+    public const CAROUSEL_MAX = WhatsAppInteractive::CAROUSEL_MAX;
+
+    /**
+     * Carrusel de productos (0.52.0): un solo mensaje con una tarjeta por producto (foto, nombre y precio, y el botón
+     * «Ver producto» a su enlace), si al menos dos tienen foto https y enlace. El texto lleva todos los productos: es lo
+     * que queda en la historia, lo que lee la IA y lo que sale si el número no muestra carruseles. Null si no se puede.
+     *
+     * @param  list<array<string, mixed>>  $products
+     * @return list<array{text: string, interactive: array<string, mixed>}>|null
+     */
+    public static function carousel(array $products, string $currency, ?string $note = null): ?array
+    {
+        $products = array_slice(array_values($products), 0, self::CAROUSEL_MAX);
+        $cards = [];
+        foreach ($products as $p) {
+            $image = self::image($p);
+            $url = $p['url'] ?? null;
+            if ($image === null || ! is_string($url) || preg_match('#^https?://#i', $url) !== 1) {
+                return null;
+            }
+            $cards[] = ['image' => $image, 'body' => self::cardText($p, $currency), 'button' => __('Ver producto'), 'url' => $url];
+        }
+        if (count($cards) < WhatsAppInteractive::CAROUSEL_MIN) {
+            return null;
+        }
+        $note = is_string($note) && trim($note) !== '' ? trim($note) : null;
+        $body = $note ?? __('Mira estas opciones:');
+        $blocks = array_map(fn (array $p) => self::caption($p, $currency), $products);
+
+        return [[
+            'text' => implode("\n\n", [$body, ...$blocks]),
+            'interactive' => WhatsAppInteractive::carousel($body, $cards),
+        ]];
+    }
+
+    /**
+     * El texto de una tarjeta (hasta 160): nombre, precio y si está agotado, sin el enlace (va en el botón).
+     *
+     * @param  array<string, mixed>  $product
+     */
+    private static function cardText(array $product, string $currency): string
+    {
+        $caption = self::caption(['url' => null] + $product, $currency);
+
+        return implode("\n", array_filter(explode("\n", $caption), fn ($l) => preg_match('#^https?://#i', $l) !== 1));
+    }
+
     /**
      * @param  list<array<string, mixed>>  $products
      * @return list<array{text: string, media?: array{type: string, url: string}}> el `context` de cada mensaje, en orden
      */
-    public static function messages(bool $sendsImages, array $products, string $currency, ?string $note = null): array
+    public static function messages(bool $sendsImages, array $products, string $currency, ?string $note = null, int $max = self::MAX): array
     {
-        $products = array_slice(array_values($products), 0, self::MAX);
+        $products = array_slice(array_values($products), 0, $sendsImages ? self::MAX : $max);
         $note = is_string($note) && trim($note) !== '' ? trim($note) : null;
         if ($products === []) {
             return [];

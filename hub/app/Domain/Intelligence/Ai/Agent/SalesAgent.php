@@ -62,6 +62,7 @@ use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Forms\Support\ChatFormReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -162,6 +163,10 @@ final class SalesAgent implements ConversationAgent
         // escritos como número en un canal sin botones): el agente no les contesta encima.
         $button = ((array) $inbound->payload)['button_payload'] ?? null;
         if (ChatBookingIds::is($button) || WhatsAppLinkInbound::isOptInButton($button) || in_array($button, AppointmentReply::BUTTONS, true)) {
+            return;
+        }
+        // La respuesta de un formulario de cotizar o calificar (0.52.0) la atiende ApplyChatFormReply.
+        if (ChatFormReplies::isForm($button)) {
             return;
         }
         // «Recíbelo por WhatsApp» de un popup o la ruleta (0.30.0, W3): el cupón lo entrega WidgetClaimInbound.
@@ -840,6 +845,17 @@ final class SalesAgent implements ConversationAgent
             return;
         }
         $currency = (string) ($run->site->currency ?: $run->workspace->currency);
+        // Carrusel (0.52.0): en WhatsApp oficial, dos o más productos van en un solo mensaje deslizable.
+        $account = $run->conversation !== null ? ChannelAccount::query()->find($run->conversation->channel_account_id) : null;
+        $carousel = $account !== null && $account->channel === Channel::WhatsApp && count($run->productPhotos) > 1
+            && app(DriverRegistry::class)->capabilitiesOf($account)->carousel ? ProductPhotos::carousel($run->productPhotos, $currency) : null;
+        if ($carousel !== null) {
+            if ($this->send($run, $turn, $carousel[0]['text'], ':photo:1', null, $carousel[0]['interactive'])) {
+                $turn->forceFill(['validation' => [...(array) ($turn->validation ?? []), 'photos' => array_map(fn (array $p) => (string) ($p['name'] ?? ''), $run->productPhotos)]]);
+            }
+
+            return;
+        }
         $sent = [];
         foreach (ProductPhotos::messages(true, $run->productPhotos, $currency) as $n => $context) {
             if (! $this->send($run, $turn, $context['text'], ':photo:'.($n + 1), $context['media'] ?? null)) {
@@ -852,8 +868,9 @@ final class SalesAgent implements ConversationAgent
 
     /**
      * @param  array{type: string, url: string}|null  $media  una foto con el texto como pie (productos con foto, 0.27.0)
+     * @param  array<string, mixed>|null  $carousel  el carrusel de productos (0.52.0); el texto lleva todos los productos
      */
-    private function send(AgentRun $run, AgentTurn $turn, string $text, string $keySuffix = '', ?array $media = null): bool
+    private function send(AgentRun $run, AgentTurn $turn, string $text, string $keySuffix = '', ?array $media = null, ?array $carousel = null): bool
     {
         $conversation = $run->conversation;
         if ($conversation === null) {
@@ -878,6 +895,9 @@ final class SalesAgent implements ConversationAgent
             return $this->afterSend($run, $turn, $conversation, $result, null, $keySuffix);
         }
         $context = $media !== null ? ['text' => $text, 'media' => $media] : ['text' => $text];
+        if ($carousel !== null) {
+            $context['interactive'] = $carousel;
+        }
         // Horarios para elegir (agenda): botones o lista con la respuesta como cuerpo; el texto lleva las opciones. En un
         // canal sin botones (no oficial, Messenger, Instagram) el despachador las numera (ChannelCapabilities).
         if ($keySuffix === '' && $run->interactive !== null) {

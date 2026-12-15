@@ -1,4 +1,4 @@
-import { Bot, Clock, CreditCard, FileText, Lock, MessageSquareText, Mic, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X, Zap } from 'lucide-react';
+import { Bot, ClipboardList, Clock, CreditCard, FileText, Lock, MessageSquareText, Mic, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X, Zap } from 'lucide-react';
 import { type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -38,15 +38,16 @@ import { canScheduleDraft, type LaterWhen, refusalOf, templateScheduleBody, useL
 import { useChatPrefs } from './prefs';
 import { ImproveMenu, TypingNotice } from './Premium';
 import { PendingPlace, ReplyExtras, useQuickReplyPicker } from './QuickReplies';
+import { LazyChatFormDialog } from './LazyChatFormDialog';
 import { LazyCouponDialog, LazyProductDialog, LazyTemplateDialog } from './LazySellDialogs';
 import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
-import { sendsPhotos } from './sellPhotos';
+import { pickMax, sendsPhotos } from './sellPhotos';
 import type { AiSuggestion, ConversationDetail, InboxUpload, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
 import { browserVoice, mediaSendPlan, voiceBlocked } from './voiceNote';
 import { useVoiceRecorder, VoiceButton, type VoiceThen, VoiceRecordingBar } from './VoiceRecorder';
 
-type Dialog = 'template' | 'product' | 'coupon' | 'charge' | null;
+type Dialog = 'template' | 'product' | 'coupon' | 'charge' | 'form' | null;
 
 interface Pending {
     upload: InboxUpload;
@@ -660,6 +661,13 @@ export function Composer({
                                         </Button>
                                     </>
                                 ) : null}
+                                {/* Formularios de WhatsApp (0.52.0): agendar, cotizar o calificar dentro del chat (número oficial, ventana abierta). */}
+                                {c.account?.forms ? (
+                                    <Button size="sm" variant="ghost" className="igr:px-2" disabled={!open} onClick={() => setDialog('form')} title={t('inbox.forms.button')}>
+                                        <ClipboardList aria-hidden />
+                                        <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.forms.button')}</span>
+                                    </Button>
+                                ) : null}
                                 {charges ? (
                                     <Button size="sm" variant="ghost" className="igr:px-2" disabled={!canType} onClick={() => setDialog('charge')} title={t('payments.card.charge')}>
                                         <CreditCard aria-hidden />
@@ -766,10 +774,11 @@ export function Composer({
                     }}
                 />
             ) : null}
+            {c.account?.forms ? <LazyChatFormDialog open={dialog === 'form'} onOpenChange={(v) => setDialog(v ? 'form' : null)} conversationId={c.id} /> : null}
             {charges ? <LazyChargeDialog open={dialog === 'charge'} onOpenChange={(v) => setDialog(v ? 'charge' : null)} source={{ kind: 'chat', id: c.id }} provider={null} currency={null} hasChat /> : null}
             {store ? (
                 <>
-                    <LazyProductDialog conversationId={c.id} photos={sendsPhotos(c.account)} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />
+                    <LazyProductDialog conversationId={c.id} photos={sendsPhotos(c.account)} max={pickMax(c.account)} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />
                     <LazyCouponDialog open={dialog === 'coupon'} onOpenChange={(v) => setDialog(v ? 'coupon' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />
                 </>
             ) : null}

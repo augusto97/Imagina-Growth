@@ -102,7 +102,15 @@ export function TemplateDialog({ open, onOpenChange, onSend, busy, initialId, ac
  * manda imágenes, 0.27.0) cada producto sale como foto con su nombre, precio y enlace, y se pueden elegir hasta 3 para
  * mandarlos juntos.
  */
-export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId, photos = false }: DialogProps & { conversationId: string; photos?: boolean }) {
+export function ProductDialog({
+    open,
+    onOpenChange,
+    onSend,
+    busy,
+    conversationId,
+    photos = false,
+    max = MAX_PHOTOS,
+}: DialogProps & { conversationId: string; photos?: boolean; max?: number }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [search, setSearch] = useState('');
@@ -117,7 +125,7 @@ export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId
     // Los productos elegidos para mandar juntos (0.27.0), en el orden en que se eligieron; siguen elegidos al buscar otro.
     const [picked, setPicked] = useState<string[]>([]);
     const sendProducts = (ids: string[]) => {
-        const body = productsBody(ids, photos);
+        const body = productsBody(ids, photos, max);
         if (body) onSend(body);
     };
 
@@ -148,10 +156,10 @@ export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId
                                     type="checkbox"
                                     className="igr:shrink-0"
                                     checked={picked.includes(p.id)}
-                                    disabled={!picked.includes(p.id) && picked.length >= MAX_PHOTOS}
-                                    onChange={() => setPicked((x) => togglePick(x, p.id))}
+                                    disabled={!picked.includes(p.id) && picked.length >= max}
+                                    onChange={() => setPicked((x) => togglePick(x, p.id, max))}
                                     aria-label={t('inbox.sellPhotos.pick', { name: p.name })}
-                                    title={!picked.includes(p.id) && picked.length >= MAX_PHOTOS ? t('inbox.sellPhotos.max') : undefined}
+                                    title={!picked.includes(p.id) && picked.length >= max ? t('inbox.sellPhotos.max', { count: max }) : undefined}
                                 />
                                 <ProductThumb src={p.image} />
                                 <div className="igr:min-w-0 igr:flex-1 igr:basis-[calc(100%-3.25rem)] igr:sm:basis-0">
@@ -211,9 +219,9 @@ export function ProductDialog({ open, onOpenChange, onSend, busy, conversationId
                         <ImageIcon className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                         <div className="igr:min-w-0 igr:flex-1 igr:text-xs">
                             <p className="igr:font-medium">
-                                {t('inbox.sellPhotos.picked', { count: picked.length })} · {t('inbox.sellPhotos.max')}
+                                {t('inbox.sellPhotos.picked', { count: picked.length })} · {t('inbox.sellPhotos.max', { count: max })}
                             </p>
-                            <p className="igr:text-muted-foreground">{photos ? t('inbox.sellPhotos.hintPhotos') : t('inbox.sellPhotos.hintText')}</p>
+                            <p className="igr:text-muted-foreground">{max > MAX_PHOTOS && picked.length > 1 ? t('inbox.sellPhotos.hintCarousel') : photos ? t('inbox.sellPhotos.hintPhotos') : t('inbox.sellPhotos.hintText')}</p>
                         </div>
                         <Button size="sm" variant="ghost" className="igr:h-8 igr:text-xs" onClick={() => setPicked([])}>
                             {t('inbox.sellPhotos.clear')}

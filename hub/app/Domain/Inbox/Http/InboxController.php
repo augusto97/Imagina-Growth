@@ -265,7 +265,8 @@ final class InboxController
             'product_id' => ['required_if:type,product', 'nullable', 'string', 'max:20'],
             'note' => ['nullable', 'string', 'max:500'],
             // Productos con foto (0.27.0): de 1 a 3, cada uno con su foto si el canal manda imágenes.
-            'product_ids' => ['required_if:type,products', 'nullable', 'array', 'min:1', 'max:3'],
+            // Hasta 10 con carrusel (0.52.0); SendInboxMessage aplica el tope del número.
+            'product_ids' => ['required_if:type,products', 'nullable', 'array', 'min:1', 'max:10'],
             'product_ids.*' => ['string', 'max:20'],
             'items' => ['required_if:type,cart_link', 'required_if:type,payment_link', 'nullable', 'array', 'max:20'],
             'coupon' => ['nullable', 'string', 'max:40'],

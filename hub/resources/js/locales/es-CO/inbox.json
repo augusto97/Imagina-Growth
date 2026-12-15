@@ -403,7 +403,7 @@
             "group": "Productos elegidos para enviar juntos",
             "picked_one": "{{count}} elegido",
             "picked_other": "{{count}} elegidos",
-            "max": "hasta 3 a la vez",
+            "max": "hasta {{count}} a la vez",
             "sendOne": "Enviar con foto",
             "send_one": "Enviar con foto",
             "send_other": "Enviar {{count}} con foto",
@@ -411,6 +411,7 @@
             "sendText_other": "Enviar {{count}} fichas",
             "clear": "Quitar",
             "hintPhotos": "Cada producto sale como foto con su nombre, precio y enlace.",
+            "hintCarousel": "Si todos tienen foto, salen en un carrusel que el cliente desliza: cada tarjeta con su foto, precio y el botón «Ver producto».",
             "hintText": "Este canal no manda fotos: salen en un mensaje con el nombre, el precio y el enlace de cada uno."
         },
         "coupon": {
@@ -857,6 +858,23 @@
                 "paidWith": "El cliente pagó {{amount}} por {{concept}} con {{provider}} ({{method}})",
                 "deposit": "El cliente pagó el anticipo de {{amount}} por {{concept}} con {{provider}}",
                 "depositWith": "El cliente pagó el anticipo de {{amount}} por {{concept}} con {{provider}} ({{method}})"
+            },
+            "chatForm": {
+                "sent": {
+                    "booking": "{{name}} mandó el formulario para agendar {{form}}",
+                    "quote": "{{name}} mandó el formulario para cotizar {{form}}",
+                    "qualify": "{{name}} mandó las preguntas «{{form}}»"
+                },
+                "deferred": "El formulario sale cuando el horario lo permita",
+                "answered": {
+                    "booking": "El cliente eligió un horario en el formulario",
+                    "no_slot": "El cliente llenó el formulario sin elegir horario",
+                    "quoted": "El cliente llenó el cotizador {{form}} y recibió su precio",
+                    "qualified": "El cliente respondió las preguntas «{{form}}»",
+                    "invalid": "El cliente llenó el formulario, pero faltó un dato",
+                    "no_lead": "El cliente respondió las preguntas (los leads del chat están apagados)",
+                    "other": "El cliente llenó el formulario: revisa sus respuestas"
+                }
             }
         },
         "emoji": {
@@ -1617,6 +1635,46 @@
                 "save": "Guardar",
                 "saved": "Ajustes de pedidos guardados"
             }
+        },
+        "forms": {
+            "button": "Formulario",
+            "title": "Mandar un formulario",
+            "description": "El cliente lo llena sin salir de WhatsApp y sus respuestas llegan a este chat.",
+            "kind": "¿Qué quieres que haga?",
+            "kinds": {
+                "booking": "Agendar",
+                "quote": "Cotizar",
+                "qualify": "Calificar"
+            },
+            "help": {
+                "booking": "Elige el día y la hora de una lista con los horarios libres. La cita queda agendada al enviarlo.",
+                "quote": "Responde las preguntas del cotizador y recibe su precio estimado al instante.",
+                "qualify": "Responde las preguntas para calificarlo. Las respuestas quedan en su lead."
+            },
+            "source": {
+                "booking": "Servicio",
+                "quote": "Cotizador",
+                "qualify": "Preguntas"
+            },
+            "reason": {
+                "plan": {
+                    "booking": "Tu plan no incluye la agenda de citas.",
+                    "quote": "Tu plan no incluye el cotizador.",
+                    "qualify": "Tu plan no incluye la calificación de leads."
+                },
+                "empty": {
+                    "booking": "No tienes servicios activos en la agenda.",
+                    "quote": "No tienes un cotizador activo que quepa en un formulario.",
+                    "qualify": "No tienes preguntas para calificar activas."
+                }
+            },
+            "blocked": {
+                "channel": "Los formularios solo salen por un número oficial de WhatsApp conectado.",
+                "window": "El cliente no ha escrito en las últimas 24 horas: el formulario solo sale dentro de esa ventana."
+            },
+            "send": "Mandar formulario",
+            "sent": "Formulario enviado",
+            "deferred": "El formulario sale cuando el horario lo permita"
         }
     }
 }

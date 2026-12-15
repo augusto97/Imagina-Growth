@@ -35,7 +35,7 @@ final class ChatSlots
      * @param  'any'|'morning'|'afternoon'|'evening'  $part
      * @return list<CarbonImmutable> inicios en UTC
      */
-    public function find(Workspace $workspace, BookingService $service, ?string $date = null, string $part = 'any', ?string $time = null, ?Appointment $moving = null, int $max = WhatsAppInteractive::LIST_MAX_ROWS): array
+    public function find(Workspace $workspace, BookingService $service, ?string $date = null, string $part = 'any', ?string $time = null, ?Appointment $moving = null, int $max = WhatsAppInteractive::LIST_MAX_ROWS, ?int $perDay = null): array
     {
         $tz = self::timezone($workspace);
         $now = CarbonImmutable::now();
@@ -73,7 +73,8 @@ final class ChatSlots
         }
 
         $gap = max(60, min(180, $service->duration_min)) * 60;
-        $perDay = $day !== null ? $max : 3;
+        // Sin fecha, 3 por día; el formulario de agendar (0.52.0) pide más por día porque se elige de un desplegable.
+        $perDay = $day !== null ? $max : ($perDay ?? 3);
         $out = [];
         $count = [];
         $last = [];
@@ -141,6 +142,15 @@ final class ChatSlots
         $local = PublicBooking::es($start->setTimezone($tz));
 
         return __(':day a las :time', ['day' => $local->isoFormat('dddd D [de] MMMM'), 'time' => self::time($start, $tz)]);
+    }
+
+    /** Una opción del formulario de agendar (0.52.0, hasta 30): «mié 17 dic · 10:00 am». */
+    public static function title(Workspace $workspace, CarbonImmutable $start): string
+    {
+        $tz = self::timezone($workspace);
+        $local = PublicBooking::es($start->setTimezone($tz));
+
+        return rtrim($local->isoFormat('ddd'), '.').' '.$local->format('j').' '.rtrim($local->isoFormat('MMM'), '.').' · '.self::time($start, $tz);
     }
 
     public static function timezone(Workspace $workspace): string

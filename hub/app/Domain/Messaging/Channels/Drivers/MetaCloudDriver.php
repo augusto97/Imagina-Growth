@@ -252,6 +252,11 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 'interactive' => $m['interactive']['button_reply']['id'] ?? $m['interactive']['list_reply']['id'] ?? null,
                 default => null,
             };
+            // La respuesta de un formulario (0.52.0): `nfm_reply.response_json` trae el `flow_token` y lo que llenó.
+            $form = $type === 'interactive' && ($m['interactive']['type'] ?? null) === 'nfm_reply' ? self::formReply($m['interactive']['nfm_reply'] ?? null) : null;
+            if ($form !== null) {
+                $payload = 'form:'.$form['flow_token'];
+            }
             $from = (string) ($m['from'] ?? '');
             $referral = is_array($m['referral'] ?? null) ? $m['referral'] : [];
             $media = in_array($type, ['image', 'audio', 'video', 'document', 'sticker'], true) && is_array($m[$type] ?? null) ? $m[$type] : [];
@@ -273,8 +278,25 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 isset($media['caption']) ? (string) $media['caption'] : null,
                 location: $type === 'location' ? SharedContent::location($m['location'] ?? null) : null,
                 contacts: $type === 'contacts' ? SharedContent::contacts($m['contacts'] ?? null) : null,
+                formReply: $form,
             )];
         }
+    }
+
+    /**
+     * `interactive.nfm_reply` de un formulario (0.52.0): `response_json` es un texto JSON con el `flow_token` y los
+     * campos que mandó el `complete` del formulario. Sin token, no es nuestro.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function formReply(mixed $reply): ?array
+    {
+        $json = is_array($reply) && is_string($reply['response_json'] ?? null) ? json_decode($reply['response_json'], true) : null;
+        if (! is_array($json) || ! is_string($json['flow_token'] ?? null) || $json['flow_token'] === '' || strlen($json['flow_token']) > 64) {
+            return null;
+        }
+
+        return $json;
     }
 
     /**
@@ -661,6 +683,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             official: true, marketing: true, templates: true, freeText: true, buttons: true, lists: true,
             templateButtons: true, templateMediaHeader: true, media: ['image', 'video', 'document', 'audio'], location: true, contactCard: false, reactions: false,
             window24h: true, maxText: 4096, ratePerSecond: (int) config('igr-messaging.meta.rate_per_second', 50), replies: true,
+            forms: true, carousel: true,
         );
     }
 

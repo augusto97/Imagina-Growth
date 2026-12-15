@@ -643,6 +643,45 @@ provider, concept, method?}`). La exportación de una persona incluye sus `payme
 persona, el chat, el lead, el mensaje y la URL, deja el concepto en «—» y cancela los pendientes (el dinero ya pagado
 sigue contando); fusionar contactos los pasa al que queda.
 
+### Formularios de WhatsApp (0.52.0)
+
+Migración `2027_05_18_520100_create_chat_forms` (`modulos.md` M11 «Formularios de WhatsApp»). Los dos modelos usan
+`BelongsToWorkspace`.
+
+`wa_forms` (prefijo `wfm`): cada formulario publicado en Meta (WhatsApp Flows) por número oficial. Índice
+`wa_forms_lookup_idx` (`workspace_id`, `channel_account_id`, `kind`, `source_id`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id`, `workspace_id`, `channel_account_id` | char 26 | `wfm_…` y el número oficial donde se publicó |
+| `kind` | varchar 12 | `booking` (uno por número), `quote` (uno por cotizador) o `qualify` (uno por juego de preguntas) |
+| `source_id` | char 26, null | El cotizador o el juego de preguntas; null al agendar (el servicio va en cada envío) |
+| `fingerprint` | char 64 | La huella del JSON publicado: si cambia, se publica uno nuevo y el anterior pasa a `retired` |
+| `meta_flow_id` | varchar 64, null | El ID del formulario en Meta |
+| `status`, `last_error` | varchar 12, varchar 500 null | `published`, `failed` (Meta lo rechazó; el motivo en palabras) o `retired` (dado de baja en Meta) |
+| `published_at` | timestamp, null | Cuándo quedó publicado |
+
+`chat_form_sends` (prefijo `cfs`): cada formulario que salió en un chat. Su ID público es el `flow_token` con el que
+Meta devuelve la respuesta: una respuesta con el código de otra persona o de otro negocio no se aplica. Índices
+`chat_form_sends_ws_conversation_idx` (`workspace_id`, `conversation_id`) y `chat_form_sends_ws_contact_idx`
+(`workspace_id`, `contact_id`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id`, `workspace_id`, `conversation_id`, `contact_id`, `wa_form_id` | char 26 | `cfs_…`, el chat, la persona y el formulario publicado |
+| `kind`, `source_id` | varchar 12, char 26 null | El tipo y el servicio, el cotizador o el juego de preguntas |
+| `message_id` | char 26, null | El mensaje con el formulario |
+| `data` | text, cifrado | Lo que se le mostró: el servicio y los horarios ofrecidos, o las preguntas con sus opciones |
+| `status` | varchar 12 | `sent`, `answered` o `failed` (no salió) |
+| `result` | json, null | Sin datos personales: `{outcome, quote?, lead?}` (`booking`, `no_slot`, `quoted`, `qualified`, `invalid`, `no_lead`, `source`, `error`) |
+| `actor`, `created_by` | varchar 8, char 26 null | `team` (hoy siempre: la IA no manda formularios) y quién lo mandó |
+| `answered_at` | timestamp, null | Cuándo llegó la respuesta |
+
+Lo que respondió la persona queda en el mensaje entrante (`messages.payload.form`, cifrado como todo el `payload`), con un
+resumen legible en el texto. `conversation_events` suma `chat_form` (`{kind, status, name, send, outcome?}`). La
+exportación de una persona incluye sus formularios (tipo, estado y fechas); borrarla los borra; fusionar contactos los
+pasa al que queda.
+
 ### Ventas que se quedaron en los chats (0.50.0)
 
 Migración `2027_05_04_500100_add_lost_sales` (`modulos.md` M11 «Ventas que se quedaron en los chats»).

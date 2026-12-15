@@ -36,6 +36,12 @@ final class InboundMessage
         public readonly ?array $contacts = null,
         /** La transcripción de una nota de voz que ya trae el proveedor (Imagina Whats; 0.16.0, `MediaUnderstanding`). */
         public readonly ?string $transcript = null,
+        /**
+         * @var array<string, mixed>|null La respuesta de un formulario de WhatsApp (0.52.0, `nfm_reply`): el
+         *                                `response_json` ya leído, con su `flow_token`. Solo en memoria hasta
+         *                                `ChatFormReplies`, que la guarda cifrada.
+         */
+        public readonly ?array $formReply = null,
     ) {}
 
     /** El mismo mensaje con la opción elegida (una respuesta escrita a opciones numeradas, NumberedOptions). */
@@ -43,6 +49,14 @@ final class InboundMessage
     {
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $this->text, $payload, $this->contextMessageId,
             $this->ctwaClid, $this->referralSourceType, $this->referralSourceId, $this->profileName, $this->recipientId,
-            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript);
+            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply);
+    }
+
+    /** El mismo mensaje con otro texto y otra opción (la respuesta de un formulario ya traducida, 0.52.0). */
+    public function withText(?string $text, ?string $payload): self
+    {
+        return new self($this->from, $this->providerMessageId, $this->type, $this->at, $text, $payload, $this->contextMessageId,
+            $this->ctwaClid, $this->referralSourceType, $this->referralSourceId, $this->profileName, $this->recipientId,
+            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply);
     }
 }

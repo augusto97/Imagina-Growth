@@ -140,10 +140,13 @@ it('repetir el envío con el mismo client_id no duplica las fotos', function () 
     $c = c3Chat($this);
     $client = (string) Str::uuid();
 
-    c3Send($this, $c, ['11', '12'], $client)->assertCreated()->assertJsonPath('sent', 2);
+    // En el número oficial, dos productos con foto https van en un solo carrusel (0.52.0).
+    c3Send($this, $c, ['11', '12'], $client)->assertCreated()->assertJsonPath('sent', 1);
     c3Send($this, $c, ['11', '12'], $client)->assertOk()->assertJsonPath('status', 'duplicate');
 
-    expect($this->graph)->toHaveCount(2)->and(c3Outbound($this, $c))->toHaveCount(2);
+    expect($this->graph)->toHaveCount(1)->and($this->graph[0]['interactive']['type'])->toBe('carousel')
+        ->and($this->graph[0]['interactive']['action']['cards'])->toHaveCount(2)
+        ->and(c3Outbound($this, $c))->toHaveCount(1);
 });
 
 it('con la ventana de 24 horas cerrada no sale ninguna foto', function () {
@@ -182,11 +185,11 @@ it('Messenger también manda las fotos (0.32.0, C9): cada producto es la foto co
         ->and(c3Outbound($this, $c)[0]->payload['media'])->toMatchArray(['type' => 'image', 'url' => 'https://tienda.co/img/camisa.jpg']);
 });
 
-it('pide de 1 a 3 productos', function () {
+it('pide de 1 a 10 productos (el carrusel del número oficial, 0.52.0)', function () {
     c3Inbound($this, 'wamid.P4', 'Hola')->assertOk();
     $c = c3Chat($this);
 
-    c3Send($this, $c, ['11', '12', '13', '14'])->assertUnprocessable()->assertJsonValidationErrors('product_ids');
+    c3Send($this, $c, array_map('strval', range(11, 21)))->assertUnprocessable()->assertJsonValidationErrors('product_ids');
     c3Send($this, $c, [])->assertUnprocessable()->assertJsonValidationErrors('product_ids');
     expect($this->graph)->toBe([]);
 });
@@ -218,18 +221,23 @@ it('el agente manda las fotos después de su respuesta, con la clave de su turno
 
     expect($ai->requests[0]['tools'])->toContain('send_product_photos');
     $turn = ($this->in)(fn () => AgentTurn::query()->where('conversation_id', $c->id)->latest('id')->firstOrFail());
+    // En el número oficial las dos fotos van en un carrusel (0.52.0), en el orden que eligió.
+    $cards = $this->graph[1]['interactive']['action']['cards'] ?? [];
     expect($turn->validation['photos'] ?? null)->toBe(['Pantalón de dril', 'Camisa de lino'])
-        ->and($this->graph)->toHaveCount(3)
+        ->and($this->graph)->toHaveCount(2)
         ->and($this->graph[0]['text']['body'])->toBe('¡Claro! Te mando las fotos.')
-        ->and($this->graph[1]['image']['link'])->toBe('https://tienda.co/img/pantalon.jpg')
-        ->and($this->graph[1]['image']['caption'])->toContain('Pantalón de dril')->toContain('$150.000')->toContain('https://go.test/c/')
-        ->and($this->graph[2]['image']['caption'])->toContain('$89.000 (antes $120.000)');
+        ->and($this->graph[1]['interactive']['type'])->toBe('carousel')
+        ->and($cards)->toHaveCount(2)
+        ->and($cards[0]['header']['image']['link'])->toBe('https://tienda.co/img/pantalon.jpg')
+        ->and($cards[0]['body']['text'])->toContain('Pantalón de dril')->toContain('$150.000')
+        ->and($cards[0]['action']['parameters']['url'])->toStartWith('https://go.test/c/')
+        ->and($cards[1]['body']['text'])->toContain('$89.000 (antes $120.000)');
 
     $keys = array_map(fn (Message $m) => (string) $m->idempotency_key, c3Outbound($this, $c));
-    expect($keys)->toBe(["agent:{$turn->id}", "agent:{$turn->id}:photo:1", "agent:{$turn->id}:photo:2"])
+    expect($keys)->toBe(["agent:{$turn->id}", "agent:{$turn->id}:photo:1"])
         // La respuesta del turno es el texto; las fotos son de la IA en la historia.
         ->and($turn->reply_message_id)->toBe(c3Outbound($this, $c)[0]->id)
-        ->and(($this->in)(fn () => DB::table('conversation_events')->where('conversation_id', $c->id)->where('kind', 'message')->where('actor', 'ai')->count()))->toBe(3);
+        ->and(($this->in)(fn () => DB::table('conversation_events')->where('conversation_id', $c->id)->where('kind', 'message')->where('actor', 'ai')->count()))->toBe(2);
 });
 
 it('el agente no ofrece fotos en modo asistido ni en un número que no manda imágenes', function () {

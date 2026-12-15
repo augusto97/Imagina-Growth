@@ -298,6 +298,8 @@ final class InboxQuery
             'account' => $account === null || $caps === null ? null : [
                 'name' => (string) $account->display_name, 'provider' => (string) $account->provider, 'official' => $caps->official,
                 'templates' => $caps->templates, 'buttons' => $caps->buttons, 'media' => $caps->media !== [], 'media_types' => $caps->media, 'options_as' => $caps->optionsAs(), 'replies' => $caps->replies,
+                // 0.52.0: formularios de WhatsApp (agendar, cotizar, calificar) y carrusel de productos.
+                'forms' => $caps->forms, 'carousel' => $caps->carousel,
                 // 0.36.0: el número tiene las llamadas de WhatsApp activadas (el botón «Llamar» del chat).
                 'calls' => CallingAccount::receives($account),
             ],
@@ -672,7 +674,7 @@ final class InboxQuery
         // Pedidos desde el chat (0.48.0): `order_action {kind, status, number, reason?}`. Cobros (0.51.0): `payment_link
         // {status, amount, currency, kind, provider, concept, method?}` cuando el cliente paga el enlace.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -752,8 +754,11 @@ final class InboxQuery
                     // 0.46.0: el nombre de la etapa a la que la IA pasó al lead (`to` es la clave y `reason` el porqué).
                     'stage' => $e->kind === 'lead_stage' && is_string($data['label'] ?? null) ? $data['label'] : null,
                     // 0.48.0 y 0.51.0: qué pedido o cobro y en qué quedó.
-                    'kind' => in_array($e->kind, ['order_action', 'payment_link'], true) && is_string($data['kind'] ?? null) ? $data['kind'] : null,
-                    'status' => in_array($e->kind, ['order_action', 'payment_link'], true) && is_string($data['status'] ?? null) ? $data['status'] : null,
+                    'kind' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form'], true) && is_string($data['kind'] ?? null) ? $data['kind'] : null,
+                    'status' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form'], true) && is_string($data['status'] ?? null) ? $data['status'] : null,
+                    // 0.52.0: el formulario (`chat_form {kind, status, outcome?, name}`): sent | deferred | answered y en qué quedó.
+                    'outcome' => $e->kind === 'chat_form' && is_string($data['outcome'] ?? null) ? $data['outcome'] : null,
+                    'name' => $e->kind === 'chat_form' && is_string($data['name'] ?? null) && $data['name'] !== '' ? $data['name'] : null,
                     'amount' => $e->kind === 'payment_link' && is_string($data['amount'] ?? null) ? $data['amount'] : null,
                     'currency' => $e->kind === 'payment_link' && is_string($data['currency'] ?? null) ? $data['currency'] : null,
                     'provider' => $e->kind === 'payment_link' && is_string($data['provider'] ?? null) ? $data['provider'] : null,

@@ -19,6 +19,7 @@ use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Forms\Support\ChatFormReplies;
 use App\Domain\Messaging\Jobs\FetchSocialProfile;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -95,6 +96,12 @@ final class InboundHandler
             if ($chosen !== null) {
                 $in = $in->withButtonPayload($chosen);
             }
+            // La respuesta de un formulario de WhatsApp (0.52.0): un resumen legible en el chat y, al agendar, el mismo
+            // toque de la agenda de siempre; las respuestas van cifradas en el mensaje.
+            $form = $in->formReply !== null ? ChatFormReplies::translate($workspace, $contact, $in->formReply) : null;
+            if ($form !== null) {
+                $in = $in->withText($form['text'], $form['payload']);
+            }
             $message = Message::query()->create([
                 'workspace_id' => $workspace->id,
                 'contact_id' => $contact->id,
@@ -109,7 +116,7 @@ final class InboundHandler
                 'payload' => array_filter(['type' => $in->type, 'text' => $in->text ?? $in->caption, 'button_payload' => $in->buttonPayload,
                     'option_reply' => $chosen !== null ? true : null, 'context_id' => $in->contextMessageId,
                     'media' => $in->mediaId !== null || $in->mediaUrl !== null ? array_filter(['id' => $in->mediaId, 'url' => $in->mediaUrl, 'mime' => $in->mediaMime]) : null,
-                    'location' => $in->location, 'contacts' => $in->contacts,
+                    'location' => $in->location, 'contacts' => $in->contacts, 'form' => $form['form'] ?? null,
                     'transcript' => $in->transcript !== null && trim($in->transcript) !== ''
                         ? ['status' => 'done', 'text' => mb_substr(trim($in->transcript), 0, 4000), 'provider' => $account->provider, 'at' => now()->toIso8601String()] : null,
                     'ctwa_clid' => $in->ctwaClid, 'referral_source' => $in->referralSourceType,

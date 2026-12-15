@@ -1,5 +1,33 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.52.0: formularios de WhatsApp y carrusel de productos
+
+Se instala con el botón de actualizar. Trae una migración (las tablas `wa_forms` y `chat_form_sends`). No cambia el
+plugin ni el contrato de eventos.
+
+- **«Formulario» en el chat.** Junto a «Vender» aparece «Formulario» con tres opciones: **agendar** (el servicio y los
+  horarios libres de los próximos 14 días en un desplegable), **cotizar** (las preguntas de un cotizador) y
+  **calificar** (las preguntas de un juego de calificación). El cliente lo llena sin salir de WhatsApp. Solo sale por un
+  número oficial conectado, con la ventana de 24 horas abierta y si el plan incluye la agenda, el cotizador o la
+  calificación; si no, el diálogo dice por qué. Lo manda una persona: la IA nunca manda un formulario.
+- **Se publica solo en Meta.** La primera vez que se manda, el hub crea y publica el formulario (WhatsApp Flows) en la
+  cuenta de WhatsApp Business del número, y lo reutiliza. Si el cotizador o las preguntas cambian, publica uno nuevo y
+  da de baja el anterior. Si Meta lo rechaza, el diálogo muestra su motivo y no sale nada. Requisitos de Meta: la empresa
+  verificada y el permiso `whatsapp_business_management` en el token del número **[verificar]**.
+- **Lo que pasa con la respuesta.** Agendar: la cita queda hecha con el horario elegido, como al tocar un horario de la
+  agenda (un horario que no se ofreció no agenda nada). Cotizar: el cliente recibe al instante el rango de precio,
+  la cotización y su lead quedan creados, sin repetir la misma en 24 horas, y la respuesta no cuenta como respuesta del
+  equipo. Calificar: las respuestas quedan en el lead abierto (o en uno nuevo por WhatsApp si los leads del chat están
+  encendidos) y el cliente recibe un «gracias». El chat muestra el resumen de lo que respondió y la línea en la historia.
+- **Carrusel de productos.** Por el número oficial, «Vender desde el chat» manda hasta 10 productos como un carrusel
+  (foto, nombre, precio y el botón con el enlace rastreado) en lugar de una foto por producto. El agente con IA hace lo
+  mismo al mandar fotos de productos. Con menos de 2 productos con foto https, o por otro proveedor, sale como antes.
+- **Privacidad.** Las respuestas viven en el mensaje del cliente, cifradas como todos; el envío guarda solo los IDs y
+  en qué quedó, y los horarios que se mostraron van cifrados. La exportación de una persona incluye sus formularios;
+  borrarla los borra y fusionar contactos los pasa al que queda.
+
+Con esto queda la 0.52.0 de `competencia-funciones-2026-12.md`.
+
 ## 2026-12-15 — Versión 0.51.0: cobro sin WooCommerce (Mercado Pago y Wompi)
 
 Se instala con el botón de actualizar. Trae una migración (las tablas `payment_accounts` y `payment_links`). No cambia el

@@ -311,6 +311,19 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   Las llaves van cifradas y nunca vuelven a la API, a la auditoría ni a los logs. Un pago solo cuenta después de
   consultarlo otra vez con la llave del negocio. Exportar, borrar y fusionar los incluyen (§9).
 
+### 10.4 Formularios de WhatsApp (0.52.0)
+
+- **Dónde viven:** el formulario se publica en la cuenta de WhatsApp Business **del propio negocio** (WhatsApp Flows) y
+  la persona lo llena dentro de WhatsApp. Meta entrega las respuestas al hub por el webhook firmado de siempre; no hay
+  servidor nuestro que reciba datos fuera de ese webhook.
+- **Lo que sale del hub:** las preguntas del cotizador o del juego de calificación, el nombre del servicio y los horarios
+  libres. Ningún dato de la persona va en el formulario.
+- **Lo que se guarda:** las respuestas, en el mensaje entrante cifrado como todos los mensajes; el envío guarda solo los
+  IDs y el desenlace, y los horarios que se mostraron van cifrados. Nunca van a los logs. Una respuesta solo se aplica si
+  trae el código del envío de esa persona en ese negocio.
+- **Finalidad:** agendar, cotizar o calificar lo que la persona pidió en el chat; es un mensaje de servicio dentro de la
+  ventana de 24 h, no marketing. Exportar, borrar y fusionar los incluyen (§9).
+
 ---
 
 ## 11. Documentos legales a preparar (con abogado)

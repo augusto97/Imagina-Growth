@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging;
 
+use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Messaging\Calls\Console\SyncCallHoursCommand;
 use App\Domain\Messaging\Calls\Listeners\ResyncCallHours;
 use App\Domain\Messaging\Console\FillImaginaWhatsNamesCommand;
@@ -12,6 +13,7 @@ use App\Domain\Messaging\Console\ResolveStuckMessagesCommand;
 use App\Domain\Messaging\Console\SesSetupCommand;
 use App\Domain\Messaging\Console\SyncImaginaWhatsRepliesCommand;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
+use App\Domain\Messaging\Forms\Listeners\ApplyChatFormReply;
 use App\Domain\Messaging\Sending\DefaultMessageDispatcher;
 use App\Domain\Messaging\Support\DnsResolver;
 use App\Domain\Messaging\Support\SesClientFactory;
@@ -34,6 +36,8 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         // Llamadas de WhatsApp (0.35.0): si cambia el horario del negocio, el horario de llamadas se vuelve a mandar a Meta.
         Event::listen(WorkspaceHoursChanged::class, ResyncCallHours::class);
+        // Formularios de WhatsApp (0.52.0): la respuesta de cotizar o calificar se aplica en la cola.
+        Event::listen(InboundMessageReceived::class, ApplyChatFormReply::class);
         if ($this->app->runningInConsole()) {
             $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class]);
         }

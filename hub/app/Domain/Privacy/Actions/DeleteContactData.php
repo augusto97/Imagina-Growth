@@ -153,6 +153,8 @@ final class DeleteContactData
             $counts['order_shipments'] = $ws('order_shipments')->whereIn('contact_id', $ids)->delete();
             // Ventas que se quedaron en los chats (0.50.0): los mensajes para recuperarlas.
             $counts['chat_recoveries'] = $ws('chat_recoveries')->whereIn('contact_id', $ids)->delete();
+            // Formularios de WhatsApp (0.52.0): lo que se le mandó (con los horarios que vio, cifrados).
+            $counts['chat_form_sends'] = $ws('chat_form_sends')->whereIn('contact_id', $ids)->delete();
             // Cobros (0.51.0): lo pagado queda como venta sin la persona (como los pedidos); el concepto se borra y los
             // enlaces pendientes se anulan.
             $counts['payment_links_unlinked'] = $ws('payment_links')->whereIn('contact_id', $ids)->update([
