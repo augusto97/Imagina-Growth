@@ -17,11 +17,19 @@ use Carbon\CarbonImmutable;
  * Horarios libres de un servicio (M18). Cada persona usa su horario semanal o,
  * si no tiene, el del negocio, en su zona horaria. Se descuentan los festivos del
  * país (salvo una excepción con horario para ese día), las excepciones, las citas
- * que ocupan el horario con el margen del servicio, lo ocupado en Google Calendar,
- * la anticipación mínima y el máximo de días.
+ * que ocupan el horario con su tiempo libre antes y después, lo ocupado en Google
+ * Calendar, la anticipación mínima, el máximo de días y el tope de citas del día.
+ * Los horarios salen cada `BookingService::interval()` minutos (0.59.0).
+ *
+ * Tiempo libre (0.59.0): el horario nuevo, con el tiempo antes y después de su
+ * servicio, no puede pisar otra cita; y la otra cita, con el suyo, no puede pisar
+ * el horario nuevo. Los dos tiempos libres sí se pueden juntar (`conflicts`).
  */
 final class SlotFinder
 {
+    /** El tiempo libre más largo que se puede configurar (minutos): hasta dónde hay que mirar alrededor de un horario. */
+    public const MAX_BUFFER = 240;
+
     private ?Appointment $ignore = null;
 
     public function __construct(private readonly BusyTimes $busy) {}
@@ -44,28 +52,31 @@ final class SlotFinder
         $earliest = $now->addHours($service->min_notice_hours);
         $latest = $now->addDays($service->max_days_ahead)->endOfDay();
         $staff = $this->staffFor($service, $staffId);
-        $step = max(5, (int) config('igr-bookings.slot_step_min', 15));
+        $step = $service->interval();
         $business = BookingAvailability::query()->whereNull('staff_id')->get();
+        $bizTz = $workspace->timezone ?: 'America/Bogota';
+        $full = $this->fullDays($service, $fromDate, $days, $bizTz);
         $out = [];
         foreach ($staff as $person) {
-            $tz = $person?->timezone ?: ($workspace->timezone ?: 'America/Bogota');
+            $tz = $person?->timezone ?: $bizTz;
             $own = $person !== null ? BookingAvailability::query()->where('staff_id', $person->id)->get() : collect();
             $rows = $own->isNotEmpty() ? $own : $business;
             $rangeStart = CarbonImmutable::parse($fromDate->toDateString(), $tz)->startOfDay();
             $rangeEnd = $rangeStart->addDays(max(1, $days));
-            $taken = $this->taken($person?->id, $rangeStart->utc(), $rangeEnd->utc(), $service->buffer_min);
+            $taken = $this->taken($person?->id, $rangeStart->utc(), $rangeEnd->utc());
             foreach ($person !== null ? $this->busy->forStaff($person, $rangeStart->utc(), $rangeEnd->utc()) : [] as $b) {
                 if ($this->ignore !== null && $b[0]->equalTo($this->ignore->starts_at) && $b[1]->equalTo($this->ignore->ends_at)) {
                     continue; // el evento de Google de la misma cita
                 }
-                $taken[] = $b;
+                $taken[] = [$b[0], $b[1], 0, 0];
             }
             for ($d = 0; $d < max(1, $days); $d++) {
                 $date = $rangeStart->addDays($d);
                 foreach ($this->windows($rows, $date, (string) ($workspace->country ?: 'CO')) as [$start, $end]) {
                     for ($t = $start; $t->addMinutes($service->duration_min)->lessThanOrEqualTo($end); $t = $t->addMinutes($step)) {
                         $slotEnd = $t->addMinutes($service->duration_min);
-                        if ($t->lessThan($earliest) || $t->greaterThan($latest) || self::overlaps($taken, $t, $slotEnd)) {
+                        if ($t->lessThan($earliest) || $t->greaterThan($latest) || isset($full[$t->setTimezone($bizTz)->toDateString()])
+                            || self::conflicts($taken, $t, $slotEnd, $service->before(), $service->after())) {
                             continue;
                         }
                         $out[] = ['start' => $t->utc(), 'end' => $slotEnd->utc(), 'staff_id' => $person?->id];
@@ -149,34 +160,86 @@ final class SlotFinder
     }
 
     /**
-     * Citas que ocupan el horario, con el margen del servicio alrededor.
+     * Citas que ocupan el horario, con el tiempo libre antes y después de su propio servicio.
      *
-     * @return list<array{0: CarbonImmutable, 1: CarbonImmutable}>
+     * @return list<array{0: CarbonImmutable, 1: CarbonImmutable, 2: int, 3: int}> inicio, fin, minutos libres antes y después
      */
-    private function taken(?string $staffId, CarbonImmutable $from, CarbonImmutable $to, int $buffer): array
+    private function taken(?string $staffId, CarbonImmutable $from, CarbonImmutable $to): array
     {
+        $pad = self::MAX_BUFFER;
         $query = Appointment::query()->whereIn('status', Appointment::ACTIVE)
-            ->where('starts_at', '<', $to->addMinutes($buffer))->where('ends_at', '>', $from->subMinutes($buffer));
+            ->where('starts_at', '<', $to->addMinutes($pad))->where('ends_at', '>', $from->subMinutes($pad));
         $staffId === null ? $query->whereNull('staff_id') : $query->where('staff_id', $staffId);
         if ($this->ignore !== null) {
             $query->whereKeyNot($this->ignore->getKey());
         }
+        $rows = $query->get(['starts_at', 'ends_at', 'service_id']);
 
-        return array_values($query->get(['starts_at', 'ends_at'])->map(fn (Appointment $a) => [
-            CarbonImmutable::instance($a->starts_at)->subMinutes($buffer), CarbonImmutable::instance($a->ends_at)->addMinutes($buffer),
-        ])->all());
+        return self::padded($rows);
     }
 
-    /** @param list<array{0: CarbonImmutable, 1: CarbonImmutable}> $taken */
-    private static function overlaps(array $taken, CarbonImmutable $start, CarbonImmutable $end): bool
+    /**
+     * Las citas con el tiempo libre de su servicio.
+     *
+     * @param  iterable<Appointment>  $rows
+     * @return list<array{0: CarbonImmutable, 1: CarbonImmutable, 2: int, 3: int}>
+     */
+    public static function padded(iterable $rows): array
     {
-        foreach ($taken as [$a, $b]) {
-            if ($start->lessThan($b) && $end->greaterThan($a)) {
+        $list = is_array($rows) ? $rows : iterator_to_array($rows, false);
+        $ids = array_values(array_unique(array_map(fn (Appointment $a) => (string) $a->service_id, $list)));
+        $buffers = $ids === [] ? collect() : BookingService::query()->whereIn('id', $ids)->get(['id', 'buffer_min', 'buffer_before_min'])->keyBy('id');
+
+        return array_values(array_map(function (Appointment $a) use ($buffers): array {
+            $service = $buffers->get($a->service_id);
+
+            return [CarbonImmutable::instance($a->starts_at), CarbonImmutable::instance($a->ends_at), $service?->before() ?? 0, $service?->after() ?? 0];
+        }, $list));
+    }
+
+    /**
+     * ¿El horario nuevo [start, end), con sus minutos libres antes y después, choca con alguna de esas citas?
+     *
+     * @param  list<array{0: CarbonImmutable, 1: CarbonImmutable, 2: int, 3: int}>  $taken
+     */
+    public static function conflicts(array $taken, CarbonImmutable $start, CarbonImmutable $end, int $before, int $after): bool
+    {
+        foreach ($taken as [$a, $b, $aBefore, $aAfter]) {
+            // El horario con su tiempo libre pisa la cita, o la cita con el suyo pisa el horario.
+            if (($start->subMinutes($before)->lessThan($b) && $end->addMinutes($after)->greaterThan($a))
+                || ($start->lessThan($b->addMinutes($aAfter)) && $end->greaterThan($a->subMinutes($aBefore)))) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Días (en la zona del negocio) en los que el servicio ya llegó a su tope de citas (`max_per_day`).
+     *
+     * @return array<string, true>
+     */
+    private function fullDays(BookingService $service, CarbonImmutable $fromDate, int $days, string $tz): array
+    {
+        $max = (int) ($service->max_per_day ?? 0);
+        if ($max <= 0) {
+            return [];
+        }
+        $from = CarbonImmutable::parse($fromDate->toDateString(), $tz)->startOfDay()->subDay();
+        $to = $from->addDays(max(1, $days) + 2);
+        $query = Appointment::query()->where('service_id', $service->id)->whereIn('status', Appointment::ACTIVE)
+            ->where('starts_at', '>=', $from->utc())->where('starts_at', '<', $to->utc());
+        if ($this->ignore !== null) {
+            $query->whereKeyNot($this->ignore->getKey());
+        }
+        $count = [];
+        foreach ($query->pluck('starts_at') as $at) {
+            $day = CarbonImmutable::instance($at)->setTimezone($tz)->toDateString();
+            $count[$day] = ($count[$day] ?? 0) + 1;
+        }
+
+        return array_map(fn () => true, array_filter($count, fn (int $n) => $n >= $max));
     }
 
     private static function at(CarbonImmutable $date, string $time): CarbonImmutable

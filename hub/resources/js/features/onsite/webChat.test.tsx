@@ -405,7 +405,7 @@ describe('el editor del chat con tu agente', () => {
     it('la segmentación no ofrece disparador, frecuencia ni «ya suscrito»', async () => {
         const user = userEvent.setup();
         renderEditor();
-        await user.click(await screen.findByRole('tab', { name: 'Segmentación' }));
+        await user.click(await screen.findByRole('tab', { name: 'Reglas' }));
         expect(await screen.findByText('Dispositivos')).toBeTruthy();
         expect(screen.queryByText('Cuándo aparece')).toBeNull();
         expect(screen.queryByText('Frecuencia')).toBeNull();
@@ -562,7 +562,7 @@ describe('el aviso del plugin desactualizado', () => {
         const title = await screen.findByText('Actualiza el plugin a la 0.1.9 para ver este widget como lo dejas aquí');
         const callout = title.closest('[role="status"]') as HTMLElement;
         expect(within(callout).getByText(/el clic en un elemento no abre el widget/)).toBeTruthy();
-        expect(within(callout).getByText('Tienda vieja (plugin 0.1.8)')).toBeTruthy();
+        expect(within(callout).getByText(/Tienda vieja \(plugin 0\.1\.8\)/)).toBeTruthy();
         expect(within(callout).getByRole('link', { name: /Descargar plugin/ })).toBeTruthy();
         expect(screen.queryByText(/Actualiza el plugin del sitio/)).toBeNull();
 

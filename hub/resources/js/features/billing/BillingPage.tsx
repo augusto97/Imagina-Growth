@@ -17,7 +17,7 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatPeriod } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type BillingOverview, type Invoice, type PlanInfo, invoicePdfUrl, useBilling, useRefreshUsage, useRequestPlan } from './api';
-import { LIMIT_ROWS, type LimitCell, billingBanner, comparablePlans, limitCell, planPrice, splitMeters, usagePending, visibleCounts } from './model';
+import { LIMIT_ROWS, type LimitCell, billingBanner, comparablePlans, limitCell, planGridClass, planPrice, splitMeters, usagePending, visibleCounts } from './model';
 import { ReturnCard } from './ReturnCard';
 import { formatMeterValue, UsageMeter } from './UsageMeter';
 
@@ -348,20 +348,20 @@ function ComparePlans({ data }: { data: BillingOverview }) {
     };
 
     return (
-        <section id="planes" aria-labelledby="planes-titulo" className="igr:scroll-mt-6 igr:space-y-4">
+        <section id="planes" aria-labelledby="planes-titulo" className="igr:@container igr:scroll-mt-6 igr:space-y-4">
             <div>
                 <h2 id="planes-titulo" className="igr:text-section igr:font-semibold igr:tracking-tight">
                     {t('billing.compare.title')}
                 </h2>
                 <p className="igr:text-support igr:text-muted-foreground">{t('billing.compare.description')}</p>
             </div>
-            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:xl:grid-cols-4">
+            <div className={cn('igr:grid igr:gap-3', planGridClass(plans.length))}>
                 {plans.map((p) => {
                     const price = planPrice(p, workspace.currency);
                     const current = data.plan?.id === p.id;
                     const requested = data.pending_request?.to_plan === p.id;
                     return (
-                        <Card key={p.id} className={cn('igr:flex igr:flex-col igr:p-5', current && 'igr:border-primary igr:ring-1 igr:ring-primary/30')}>
+                        <Card key={p.id} className={cn('igr:flex igr:flex-col igr:p-4', current && 'igr:border-primary igr:ring-1 igr:ring-primary/30')}>
                             <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
                                 <h3 className="igr:text-[15px] igr:font-semibold">{p.name}</h3>
                                 {current ? <Badge variant="brand">{t('billing.compare.current')}</Badge> : null}

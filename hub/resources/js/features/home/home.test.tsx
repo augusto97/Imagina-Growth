@@ -259,6 +259,23 @@ describe('el Inicio en el celular (0.29.0, R5)', () => {
         expect(awayHasNews(away)).toBe(true);
     });
 
+    it('lo que ya dice un aviso o «Mientras dormías» no se repite más abajo (0.59.0)', () => {
+        const agent = { kind: 'strategy_attention', key: 'strategy_attention:ai_sales', group: 'strategy', title: 'Revisa el agente', why: '', action: 'Revisar', to: 'estrategias/ai_sales', priority: 95, strategy: null, problem: 'ai_unavailable' } as const;
+        const channel = { ...agent, key: 'strategy_attention:abandoned_cart', problem: 'channel_down' } as const;
+        // Con el aviso rojo de la IA arriba, la estrategia del agente no dice lo mismo; otro problema sí sale.
+        expect(visibleToday([agent, channel], false, [{ key: 'ai_off' }])).toEqual([channel]);
+        expect(visibleToday([agent, channel], false, [{ key: 'ai_budget' }])).toEqual([channel]);
+        expect(visibleToday([agent, channel], false, [{ key: 'whatsapp_down' }])).toEqual([agent, channel]);
+        const night = { from: 'a', to: 'b', attended: 6, resolved_alone: 3, sales: { total: '0', orders: 0 }, minutes_saved: 3 };
+        const away = { from: 'x', attended: 6, resolved_alone: 3, sales: { total: '0', orders: 0 }, waiting: 0, new_chats: 0 };
+        // Las mismas cifras de la noche: una sola franja. Con algo más (un chat nuevo, una venta), las dos.
+        expect(awayHasNews(away, false, night)).toBe(false);
+        expect(awayHasNews(away, false, null)).toBe(true);
+        expect(awayHasNews({ ...away, new_chats: 2 }, false, night)).toBe(true);
+        expect(awayHasNews({ ...away, attended: 9 }, false, night)).toBe(true);
+        expect(awayHasNews({ ...away, waiting: 1 }, true, night)).toBe(true);
+    });
+
     it('arriba va la franja en lugar del saludo, con «Atender» al chat que más espera', async () => {
         server(home());
         render(wrap(<HomePage />));

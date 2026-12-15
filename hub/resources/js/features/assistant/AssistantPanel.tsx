@@ -279,7 +279,8 @@ function AnswerView({
     if (off) {
         return (
             <Callout tone="warning" title={t(answer.fallback_reason === 'budget' ? 'assistant.budgetTitle' : 'assistant.offTitle')}>
-                <p>{answer.answer}</p>
+                {/* El texto del hub repite el título; aquí va solo qué hacer (0.59.0). */}
+                <p>{t(answer.fallback_reason === 'budget' ? 'assistant.budgetBody' : platformAdmin ? 'assistant.offBodyAdmin' : 'assistant.offBody')}</p>
                 {answer.fallback_reason === 'disabled' && platformAdmin ? (
                     <Button asChild size="sm" variant="outline" className="igr:mt-2" onClick={onNavigate}>
                         <Link to={`/w/${workspace.id}/plataforma?pestana=ajustes&seccion=ai`}>

@@ -37,7 +37,7 @@ function DismissMenu({ item, onDismiss }: { item: TodayItem; onDismiss: (item: T
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="igr:size-8 igr:shrink-0 igr:text-muted-foreground" aria-label={t('home.today.dismiss.label', { title: item.title })}>
+                <Button variant="ghost" size="icon" className="igr:-mt-1 igr:size-7 igr:shrink-0 igr:text-muted-foreground" aria-label={t('home.today.dismiss.label', { title: item.title })}>
                     <MoreHorizontal aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
@@ -57,21 +57,18 @@ function Row({ item, base, setupOpen, onDismiss }: { item: TodayItem; base: stri
     const style = KIND_STYLE[item.kind];
     const blocking = isBlocking(item);
     return (
-        <li className="igr:flex igr:flex-wrap igr:items-start igr:gap-x-3 igr:gap-y-2 igr:py-3.5 igr:first:pt-0 igr:last:pb-0">
+        <li className="igr:flex igr:items-start igr:gap-3 igr:py-3 igr:first:pt-0 igr:last:pb-0">
             <IconTile icon={style.icon} tone={item.kind === 'insight' && item.severity === 'critical' ? 'rose' : style.tone} size="sm" className="igr:mt-0.5" />
-            <div className="igr:min-w-0 igr:flex-1 igr:basis-40">
+            <div className="igr:min-w-0 igr:flex-1">
                 <p className="igr:text-support igr:font-medium igr:text-foreground">{item.title}</p>
                 <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{item.why}</p>
+                {/* El botón va debajo, en una sola línea: el texto largo de una recomendación se corta y se lee completo al pasar el cursor (0.59.0). */}
+                <Button asChild size="sm" variant={blocking ? 'default' : 'outline'} className="igr:mt-2 igr:max-w-full">
+                    <Link to={`${base}/${todayLink(item, setupOpen)}`} title={item.action}>
+                        <span className="igr:truncate">{item.action}</span>
+                    </Link>
+                </Button>
             </div>
-            {/* El texto de una recomendación puede ser largo: el botón se acomoda en dos líneas en lugar de desbordar. */}
-            <Button
-                asChild
-                size="sm"
-                variant={blocking ? 'default' : 'outline'}
-                className="igr:h-auto igr:min-h-8 igr:max-w-full igr:shrink-0 igr:py-1.5 igr:text-left igr:whitespace-normal igr:max-sm:ml-10 igr:max-sm:max-w-[calc(100%-2.5rem)] igr:sm:max-w-56"
-            >
-                <Link to={`${base}/${todayLink(item, setupOpen)}`}>{item.action}</Link>
-            </Button>
             {item.dismissible && onDismiss ? <DismissMenu item={item} onDismiss={onDismiss} /> : null}
         </li>
     );

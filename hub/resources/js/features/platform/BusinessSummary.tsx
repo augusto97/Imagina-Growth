@@ -2,7 +2,7 @@ import { Building2, CircleDollarSign, Receipt, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { formatNumber, formatPeriod } from '@/lib/format';
-import { moneyLine, payingAccounts, usePlatformSummary } from './summary';
+import { billingParts, moneyLine, payingAccounts, usePlatformSummary } from './summary';
 
 /**
  * Resumen del negocio arriba de «Clientes» en la consola de la plataforma (0.34.0, revisión de módulos A14, modulos.md
@@ -47,7 +47,11 @@ export function BusinessSummary() {
                     tone="sky"
                     label={t('platform.summary.billing')}
                     value={formatNumber(s.billing.active)}
-                    hint={t('platform.summary.billingHint', { trial: s.billing.trial, grace: s.billing.grace, suspended: s.billing.suspended })}
+                    hint={
+                        billingParts(s.billing)
+                            .map((part) => t(`platform.summary.billingPart.${part.key}`, { count: part.count }))
+                            .join(' · ') || t('platform.summary.billingAllSet')
+                    }
                 />
                 <StatCard
                     icon={CircleDollarSign}

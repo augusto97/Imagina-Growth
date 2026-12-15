@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { hoursRule } from './hours';
 import { hasFrequency, isConversion, onProductPage } from './store';
 import type { OnsiteOptions, Targeting, WidgetKind } from './types';
 
@@ -109,6 +110,11 @@ export function describeTargeting(kind: WidgetKind, targeting: Targeting, t: TFu
     }
     if (targeting.referral) {
         conditions.push(t('onsite.rules.referral'));
+    }
+    // Cuándo (0.59.0): los días y las horas en que se muestra.
+    const hours = kind === 'wa_widget' || kind === 'web_chat' ? null : hoursRule(targeting.hours, t);
+    if (hours) {
+        conditions.push(hours);
     }
     if (targeting.hide_for_subscribers && kind !== 'wa_widget' && kind !== 'web_chat' && !isConversion(kind)) {
         conditions.push(t('onsite.rules.hideSubscribers'));

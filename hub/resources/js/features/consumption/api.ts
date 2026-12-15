@@ -128,6 +128,16 @@ export function projectFactor(data: Pick<Consumption, 'current' | 'days'>): numb
     return total / elapsed;
 }
 
+/**
+ * Qué se dice del cierre del mes (0.59.0): el mes ya cerró, aún es pronto, nada que proyectar (en cero no se dice
+ * «unos $0») o la cifra al ritmo que va.
+ */
+export function closingState(projected: number | null, current: boolean): 'closed' | 'early' | 'none' | 'pace' {
+    if (!current) return 'closed';
+    if (projected === null) return 'early';
+    return projected > 0 ? 'pace' : 'none';
+}
+
 /** Lo que va del canal (`whatsapp`, `sms`, `email`), o la fila vacía. */
 export function channelRow(data: Pick<Consumption, 'channels'>, channel: string): Consumption['channels'][number] {
     return data.channels.find((c) => c.channel === channel) ?? { channel, messages: 0, cost: 0, cost_usd: 0, projected: null };

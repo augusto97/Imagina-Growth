@@ -455,6 +455,7 @@ return [
         'locale' => 'Idioma',
         'industry' => 'Industria',
         'vertical' => 'Actividad',
+        'pipeline' => 'Embudo',
         'business_type' => 'Tipo de negocio',
         'legal_name' => 'Razón social',
         'privacy_policy_url' => 'Política de privacidad',
@@ -593,6 +594,28 @@ return [
         'empty' => '—',
         'value' => 'Valor',
         'many' => ':count datos',
+        // Valores propios de un campo (0.59.0): lo que guardan las acciones automáticas, en palabras.
+        'fields' => [
+            'industry' => [
+                'set' => 'La de su actividad',
+                'unchanged' => 'Sin cambios',
+                'kept' => 'La que ya tenía',
+                'not_applicable' => 'No aplica',
+            ],
+            'pipeline' => [
+                'created' => 'Creado',
+                'updated' => 'Actualizado',
+                'unchanged' => 'Sin cambios',
+                'kept_custom' => 'Se dejó el suyo',
+                'kept_in_use' => 'Se dejó el que usa',
+                'not_applicable' => 'No aplica',
+            ],
+            'business_type' => [
+                'store' => 'Tienda online',
+                'services' => 'Servicios',
+                'both' => 'Tienda y servicios',
+            ],
+        ],
         'more' => 'y :count más',
         // Valores que se repiten en muchos registros (estados, roles, modos, canales).
         'common' => [

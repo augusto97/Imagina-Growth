@@ -1,9 +1,10 @@
-import { Bot, Contact, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Users, Video, X } from 'lucide-react';
+import { Bot, Check, ChevronDown, Contact, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Users, Video, X } from 'lucide-react';
 import { type Dispatch, memo, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Select } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
@@ -33,6 +34,13 @@ import type { ConversationStatus, ConversationSummary, InboxChannel, InboxView }
  * alcanzar las que no cabían.
  */
 const VIEWS: InboxView[] = ['all', 'needs_person', 'mine', 'unassigned', 'ai', 'personal'];
+
+/**
+ * En el escritorio, las vistas van en una sola línea (0.59.0; antes se partían en dos o tres renglones): las tres que
+ * más se usan a la vista y las demás en «Más», que muestra la elegida cuando es una de ellas.
+ */
+const MAIN_VIEWS: InboxView[] = ['all', 'needs_person', 'mine'];
+const MORE_VIEWS: InboxView[] = ['unassigned', 'ai', 'personal'];
 
 /** Lo que se ve al entrar: las abiertas de todo el equipo. */
 export const DEFAULT_FILTERS: ListFilters = { view: 'all', status: 'open', q: '', label: '', intent: '', channel: '' };
@@ -147,8 +155,8 @@ export function ConversationListPane({
     };
     const searchField = (
         <div className="igr:relative igr:min-w-0 igr:flex-1">
-            <Search className="igr:pointer-events-none igr:absolute igr:top-2.5 igr:left-2.5 igr:size-4 igr:text-muted-foreground" aria-hidden />
-            <Input className="igr:pl-8" placeholder={t('inbox.list.search')} value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t('inbox.list.search')} />
+            <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2.5 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
+            <Input className="igr:pl-8 igr:md:h-8" placeholder={t('inbox.list.search')} value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t('inbox.list.search')} />
         </div>
     );
     // Las vistas rompen línea (0.11.0): todas a la vista con sus conteos, sin desplazar de lado (en el escritorio no hay dedo).
@@ -177,6 +185,65 @@ export function ConversationListPane({
                     </button>
                 );
             })}
+        </div>
+    );
+    const countOf = (v: InboxView) =>
+        v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : v === 'personal' ? counts?.personal : v === 'needs_person' ? counts?.needs_person : undefined;
+    const chipClass = (active: boolean, urgent = false) =>
+        cn(
+            'igr:flex igr:h-7 igr:shrink-0 igr:items-center igr:gap-1 igr:rounded-full igr:px-2.5 igr:text-xs igr:whitespace-nowrap igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+            active ? 'igr:bg-foreground igr:font-medium igr:text-background' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+            urgent && !active && 'igr:bg-warning/12 igr:text-foreground',
+        );
+    const moreActive = MORE_VIEWS.includes(filters.view);
+    const moreCount = moreActive ? countOf(filters.view) : undefined;
+    // Escritorio (0.59.0): una sola línea con «Todas», «Esperan», «Mías» y «Más» (Sin asignar, Con IA, No son clientes).
+    const viewBar = (
+        <div className="igr:flex igr:min-w-0 igr:items-center igr:gap-1">
+            <div role="tablist" aria-label={t('inbox.list.views')} className="igr:flex igr:min-w-0 igr:items-center igr:gap-1">
+                {MAIN_VIEWS.map((v) => {
+                    const count = countOf(v);
+                    const urgent = v === 'needs_person' && (count ?? 0) > 0;
+                    const active = filters.view === v;
+                    return (
+                        <button
+                            key={v}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => set({ view: v })}
+                            title={t(`inbox.list.view.${v}`)}
+                            aria-label={count ? `${t(`inbox.list.view.${v}`)} (${count})` : t(`inbox.list.view.${v}`)}
+                            className={chipClass(active, urgent)}
+                        >
+                            {v === 'needs_person' ? <Hand className={cn('igr:size-3', urgent && !active && 'igr:text-warning')} aria-hidden /> : null}
+                            {t(`inbox.list.viewShort.${v}`)}
+                            {count ? <span className={cn('igr:tabular-nums', active ? 'igr:opacity-80' : 'igr:text-foreground', urgent && 'igr:font-semibold')}>{count}</span> : null}
+                        </button>
+                    );
+                })}
+            </div>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <button type="button" className={chipClass(moreActive)} aria-label={moreActive ? `${t('inbox.list.moreViews')}: ${t(`inbox.list.view.${filters.view}`)}` : t('inbox.list.moreViews')}>
+                        {moreActive ? t(`inbox.list.view.${filters.view}`) : t('inbox.list.moreViewsShort')}
+                        {moreCount ? <span className="igr:tabular-nums igr:opacity-80">{moreCount}</span> : null}
+                        <ChevronDown className="igr:size-3 igr:opacity-70" aria-hidden />
+                    </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="igr:w-56">
+                    {MORE_VIEWS.map((v) => {
+                        const count = countOf(v);
+                        return (
+                            <DropdownMenuItem key={v} onSelect={() => set({ view: v })}>
+                                <span className="igr:flex-1">{t(`inbox.list.view.${v}`)}</span>
+                                {count ? <span className="igr:text-xs igr:text-muted-foreground igr:tabular-nums">{count}</span> : null}
+                                {filters.view === v ? <Check className="igr:text-primary" aria-hidden /> : null}
+                            </DropdownMenuItem>
+                        );
+                    })}
+                </DropdownMenuContent>
+            </DropdownMenu>
         </div>
     );
     const personalNote = filters.view === 'personal' ? <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.list.personalView')}</p> : null;
@@ -314,13 +381,13 @@ export function ConversationListPane({
                     </Sheet>
                 </div>
             ) : (
-                <div className="igr:flex igr:flex-col igr:gap-2.5 igr:border-b igr:p-3">
+                <div className="igr:flex igr:flex-col igr:gap-2 igr:border-b igr:px-3 igr:pt-2.5 igr:pb-2">
                     <div className="igr:flex igr:gap-2">
                         {searchField}
                         <Button
                             variant={showFilters || extra > 0 ? 'secondary' : 'outline'}
                             size="icon"
-                            className="igr:relative igr:shrink-0"
+                            className="igr:relative igr:size-8 igr:shrink-0"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
                             aria-controls="inbox-filters"
@@ -334,7 +401,7 @@ export function ConversationListPane({
                             ) : null}
                         </Button>
                     </div>
-                    {viewChips}
+                    {viewBar}
                     {personalNote}
                     <div id="inbox-filters" className={cn(!showFilters && 'igr:hidden')}>
                         {filterFields}
@@ -441,7 +508,7 @@ const NO_EXTRAS: RowExtras = {};
  */
 const ListItem = memo(function ListItem({ c, selected, onSelect, extras }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void; extras: RowExtras }) {
     return (
-        <li className="igr:[content-visibility:auto] igr:[contain-intrinsic-size:auto_76px]">
+        <li className="igr:[content-visibility:auto] igr:[contain-intrinsic-size:auto_72px]">
             <SwipeRow c={c} extras={extras}>
                 <Row c={c} selected={selected} onSelect={onSelect} />
             </SwipeRow>
@@ -469,7 +536,7 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
             onClick={() => onSelect(c.id)}
             aria-current={selected ? 'true' : undefined}
             className={cn(
-                'igr:relative igr:flex igr:w-full igr:gap-3 igr:px-3 igr:py-3 igr:text-left igr:outline-none igr:transition-colors igr:hover:bg-accent/60 igr:focus-visible:bg-accent',
+                'igr:relative igr:flex igr:w-full igr:gap-2.5 igr:px-3 igr:py-2.5 igr:text-left igr:outline-none igr:transition-colors igr:hover:bg-accent/60 igr:focus-visible:bg-accent',
                 selected && 'igr:bg-brand-soft/60 igr:hover:bg-brand-soft/70',
             )}
         >
@@ -522,16 +589,18 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                     ) : null}
                 </span>
                 {c.intent || c.labels.length > 0 || handoff || c.assignee || c.team || marked || lowScore || (waiting !== null && waiting >= 1) ? (
-                    <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1 igr:pt-1">
+                    // Una sola línea (0.59.0): lo que no cabe baja a una segunda línea que queda oculta (alto fijo), en el orden
+                    // de importancia: nota baja, relación, la espera, la intención, las etiquetas y a quién está asignado.
+                    <span className="igr:mt-1 igr:flex igr:h-[22px] igr:flex-wrap igr:items-center igr:gap-1 igr:overflow-hidden">
                         {lowScore ? <ScoreBadge score={c.quality_score ?? 0} className="igr:h-5" /> : null}
                         {marked ? <RelationshipBadge value={c.contact?.relationship} /> : null}
                         {handoff ? (
-                            <Badge variant="warning" className="igr:gap-1">
+                            <Badge variant="warning" className="igr:gap-1" title={t('inbox.handoff.badge')}>
                                 <Hand className="igr:size-3" aria-hidden />
-                                {t('inbox.handoff.badge')}
+                                {waiting !== null && waiting >= 1 ? t('inbox.list.handoffWait', { time: waitText(waiting) }) : t('inbox.handoff.badge')}
                             </Badge>
                         ) : null}
-                        {waiting !== null && waiting >= 1 ? (
+                        {waiting !== null && waiting >= 1 && (!handoff || c.late) ? (
                             // 0.47.0: la espera que pasó el tiempo máximo de respuesta se ve en rojo y lo dice.
                             <span
                                 className={cn(
@@ -540,7 +609,7 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
                                 )}
                             >
                                 <Hourglass className="igr:size-3" aria-hidden />
-                                {t(c.late ? 'inbox.list.late' : 'inbox.list.waiting', { time: waiting < 60 ? `${waiting} min` : waiting < 2880 ? `${Math.floor(waiting / 60)} h` : `${Math.floor(waiting / 1440)} d` })}
+                                {t(c.late ? 'inbox.list.late' : 'inbox.list.waiting', { time: waitText(waiting) })}
                             </span>
                         ) : null}
                         {c.intent && c.intent !== 'other' && !(personal && c.intent === 'personal') ? (
@@ -572,6 +641,9 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
         </button>
     );
 }
+
+/** Cuánto lleva esperando, corto: «45 min», «3 h», «2 d». */
+const waitText = (minutes: number) => (minutes < 60 ? `${minutes} min` : minutes < 2880 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 1440)} d`);
 
 const PREVIEW_ICON = { image: ImageIcon, sticker: Smile, audio: Mic, video: Video, document: FileText, location: MapPin, contacts: Contact } as const;
 

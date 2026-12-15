@@ -103,7 +103,7 @@ final class AppointmentNotifier
         if ($contact->email === null) {
             return null;
         }
-        [$subject, $text, $html] = $this->email($workspace, $kind, $vars);
+        [$subject, $text, $html] = $this->email($workspace, $kind, $vars, $service);
 
         return $this->dispatcher->dispatch(new OutboundMessage(
             workspaceId: $workspace->id, contactId: $contact->id, channel: Channel::Email, kind: $messageKind, sourceType: 'system',
@@ -121,7 +121,7 @@ final class AppointmentNotifier
     public static function whatsAppText(Workspace $workspace, string $kind, array $v, BookingService $service): string
     {
         $business = (string) ($workspace->getAttribute('legal_name') ?: $workspace->name);
-        $when = __(':fecha a las :hora (:lugar)', ['fecha' => $v['fecha'], 'hora' => $v['hora'], 'lugar' => $v['lugar']]);
+        $when = __(':fecha a las :hora (:lugar)', ['fecha' => $v['fecha'], 'hora' => $v['hora'], 'lugar' => self::place($kind, $v, $service)]);
 
         return match ($kind) {
             'confirmation' => __('¡Hola! Tu cita con :business quedó agendada: :servicio, el :when. Para verla, cambiarla o cancelarla: :url',
@@ -133,6 +133,19 @@ final class AppointmentNotifier
             default => __('Cancelamos tu cita con :business: :servicio, el :when. Si quieres agendar otra: :url',
                 ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => BookingSettings::pageUrl($workspace, $service->slug)]),
         };
+    }
+
+    /**
+     * Cómo es la cita, con la dirección, el número o el enlace de la videollamada si el servicio los tiene (0.59.0).
+     * Al cancelar no se repite.
+     *
+     * @param  array<string, string>  $v
+     */
+    private static function place(string $kind, array $v, BookingService $service): string
+    {
+        $detail = $kind !== 'cancelled' ? $service->locationDetail() : null;
+
+        return $v['lugar'].($detail !== null ? ': '.$detail : '');
     }
 
     /** @return array<string, string> variables `cita.*` de las plantillas */
@@ -156,7 +169,7 @@ final class AppointmentNotifier
      * @param  array<string, string>  $v
      * @return array{0: string, 1: string, 2: string}
      */
-    private function email(Workspace $workspace, string $kind, array $v): array
+    private function email(Workspace $workspace, string $kind, array $v, BookingService $service): array
     {
         $brand = $this->branding->for($workspace);
         $business = (string) ($workspace->getAttribute('legal_name') ?: $workspace->name);
@@ -167,7 +180,7 @@ final class AppointmentNotifier
             'rescheduled' => [__('Tu cita cambió de hora: :servicio', ['servicio' => $v['servicio']]), __('Esta es la nueva hora.')],
             default => [__('Tu cita fue cancelada: :servicio', ['servicio' => $v['servicio']]), __('Cancelamos tu cita.')],
         };
-        $when = __(':fecha a las :hora (:lugar)', ['fecha' => $v['fecha'], 'hora' => $v['hora'], 'lugar' => $v['lugar']]);
+        $when = __(':fecha a las :hora (:lugar)', ['fecha' => $v['fecha'], 'hora' => $v['hora'], 'lugar' => self::place($kind, $v, $service)]);
         $action = $kind === 'cancelled' ? __('Agendar otra cita') : __('Ver, reprogramar o cancelar');
         $text = $lead."\n\n".$v['servicio']."\n".$when."\n\n".$action.': '.$v['enlace']."\n\n".$business;
         $color = $brand->primaryColor;

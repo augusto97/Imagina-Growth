@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { useIntentPrefetch } from '@/app/prefetch';
 import { ScrollArrows } from '@/components/ui/hscroll';
+import { Tooltip } from '@/components/ui/tooltip';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -280,6 +281,45 @@ export function SectionNavTree({
                 {t('ui.sectionNav.allTools')}
             </Link>
         </div>
+    );
+}
+
+/**
+ * La subnavegación con la barra lateral contraída en una pantalla que llena el alto (la bandeja, 0.59.0): debajo del
+ * ícono de la sección, el ícono de cada entrada con su nombre en un tooltip. Ahí no hay control segmentado arriba del
+ * contenido, y así Agente con IA, Tableros o Comentarios siguen a un clic sin expandir la barra.
+ */
+export function SectionNavIcons({ section, location, base, ctx }: { section: NavSection; location: NavLocation; base: string; ctx: NavContext }) {
+    const { t } = useTranslation();
+    const entries = useEntries(section, location, base, ctx, false, new Set<string>());
+    const intent = useIntentPrefetch();
+    if (entries.length === 0) return null;
+    return (
+        <ul aria-label={t('ui.sectionNav.label', { section: sectionName(t, section.key, ctx.vertical) })} className="igr:mx-auto igr:mt-1 igr:mb-2 igr:w-10 igr:space-y-0.5 igr:rounded-lg igr:bg-accent/60 igr:py-1">
+            {entries.map((entry) => {
+                const Icon = entry.icon;
+                const name = entry.lock ? `${entry.label} · ${t(lockLabelKey(entry.lock))}` : entry.label;
+                return (
+                    <li key={entry.key}>
+                        <Tooltip content={name} side="right">
+                            <Link
+                                to={entry.to}
+                                {...intent(entry.to)}
+                                aria-current={entry.active ? 'page' : undefined}
+                                aria-label={name}
+                                className={cn(
+                                    'igr:relative igr:mx-auto igr:flex igr:size-8 igr:items-center igr:justify-center igr:rounded-md igr:transition-colors',
+                                    entry.active ? 'igr:bg-card igr:text-primary igr:shadow-sm' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+                                )}
+                            >
+                                <Icon className="igr:size-4" aria-hidden />
+                                {entry.lock ? <span aria-hidden className="igr:absolute igr:top-1 igr:right-1 igr:size-1.5 igr:rounded-full igr:bg-muted-foreground/60" /> : null}
+                            </Link>
+                        </Tooltip>
+                    </li>
+                );
+            })}
+        </ul>
     );
 }
 

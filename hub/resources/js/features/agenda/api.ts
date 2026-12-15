@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { Appointment, AppointmentAction, BookingMetrics, BookingOverview, BookingSettings, Service, Slot, Staff } from './types';
+import type { Appointment, AppointmentAction, AppointmentDetail, BookingMetrics, BookingOverview, BookingSettings, PageImages, Service, Slot, Staff } from './types';
 
 export const agendaKeys = {
     all: (ws: string) => ['ws', ws, 'bookings'] as const,
@@ -9,6 +9,7 @@ export const agendaKeys = {
     appointments: (ws: string, from: string, to: string, staff: string) => ['ws', ws, 'bookings', 'appointments', from, to, staff] as const,
     metrics: (ws: string, days: number) => ['ws', ws, 'bookings', 'metrics', days] as const,
     slots: (ws: string, service: string, date: string, staff: string) => ['ws', ws, 'bookings', 'slots', service, date, staff] as const,
+    detail: (ws: string, id: string) => ['ws', ws, 'bookings', 'appointment', id] as const,
 };
 
 const base = (ws: string) => `${wsPath(ws)}/bookings`;
@@ -48,6 +49,17 @@ export function useSlots(ws: string, service: string, date: string, staff: strin
     });
 }
 
+/** El detalle de una cita para el panel lateral (nota, respuestas, lugar y enlace de la persona). */
+export function useAppointmentDetail(ws: string, id: string | null) {
+    return useQuery({
+        queryKey: agendaKeys.detail(ws, id ?? ''),
+        queryFn: ({ signal }) => api.get<AppointmentDetail>(`${base(ws)}/appointments/${encodeURIComponent(id ?? '')}`, signal),
+        enabled: id !== null,
+    });
+}
+
+type SettingsResponse = { settings: BookingSettings; images: PageImages };
+
 /** Todo cambio de la agenda refresca el módulo entero (overview, citas, horarios y métricas). */
 export function useAgendaMutations(ws: string) {
     const qc = useQueryClient();
@@ -55,7 +67,24 @@ export function useAgendaMutations(ws: string) {
     const enc = encodeURIComponent;
     return {
         saveSettings: useMutation({
-            mutationFn: (data: Partial<BookingSettings>) => api.put<{ settings: BookingSettings }>(`${base(ws)}/settings`, data),
+            mutationFn: (data: Partial<BookingSettings>) => api.put<SettingsResponse>(`${base(ws)}/settings`, data),
+            onSuccess: done,
+        }),
+        /** La vista previa en vivo con los ajustes sin guardar: devuelve la página con `?vista=…` (no agenda). */
+        preview: useMutation({
+            mutationFn: (data: Partial<BookingSettings>) => api.post<{ token: string; url: string }>(`${base(ws)}/page-preview`, data),
+        }),
+        uploadImage: useMutation({
+            mutationFn: ({ kind, file }: { kind: keyof PageImages; file: File }) => {
+                const body = new FormData();
+                body.append('kind', kind);
+                body.append('file', file);
+                return api.post<SettingsResponse>(`${base(ws)}/page/images`, body);
+            },
+            onSuccess: done,
+        }),
+        deleteImage: useMutation({
+            mutationFn: (kind: keyof PageImages) => api.delete<SettingsResponse>(`${base(ws)}/page/images/${kind}`),
             onSuccess: done,
         }),
         saveService: useMutation({
@@ -92,7 +121,8 @@ export function useAgendaMutations(ws: string) {
             },
         }),
         book: useMutation({
-            mutationFn: (data: { contact_id: string; service_id: string; start: string; staff_id?: string | null; notes?: string }) => api.post<Appointment>(`${base(ws)}/appointments`, data),
+            mutationFn: (data: { contact_id: string; service_id: string; start: string; staff_id?: string | null; notes?: string }) =>
+                api.post<Appointment>(`${base(ws)}/appointments`, data),
             onSuccess: done,
         }),
         change: useMutation({

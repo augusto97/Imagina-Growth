@@ -430,9 +430,11 @@ it('con la ventana cerrada pide el permiso con una plantilla aprobada que trae e
         'components' => json_encode([['type' => 'BODY', 'text' => 'Oferta']]),
     ]);
     $tplId = strtoupper((string) Str::ulid());
-    foreach ([[$tplId, 'Permiso para llamar', $waId], [strtoupper((string) Str::ulid()), 'Oferta', $otherWa]] as [$id, $name, $wa]) {
+    // La de la biblioteca queda en borrador enlazada a la aprobada y sirve (0.59.0); una archivada no.
+    foreach ([[$tplId, 'Permiso para llamar', $waId, 'draft'], [strtoupper((string) Str::ulid()), 'Oferta', $otherWa, 'ready'],
+        [strtoupper((string) Str::ulid()), 'Permiso viejo', $waId, 'archived']] as [$id, $name, $wa, $status]) {
         DB::table('templates')->insert(['id' => $id, 'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'name' => $name, 'wa_template_id' => $wa,
-            'category' => 'marketing', 'status' => 'ready', 'body_text' => '¿Te podemos llamar?', 'created_at' => now(), 'updated_at' => now()]);
+            'category' => 'marketing', 'status' => $status, 'body_text' => '¿Te podemos llamar?', 'created_at' => now(), 'updated_at' => now()]);
     }
     app()->instance(TemplateRenderer::class, new class implements TemplateRenderer
     {

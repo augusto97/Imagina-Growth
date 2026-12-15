@@ -2,7 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { formatNumber, tightCurrency } from '@/lib/format';
-import type { AgentNeeds, AgentSales, DetailMetric, DetailPeriod, DetailRange, DismissReason, FirstWeek, Home, HomeAway, HomeConversations, HomeDetail, HomeKpis, HomeMoney, HomeNight, KpiKey, MoneyParts, TodayItem, WaitingChat } from './types';
+import type { AgentNeeds, AgentSales, DetailMetric, DetailPeriod, DetailRange, DismissReason, FirstWeek, Home, HomeAlert, HomeAway, HomeConversations, HomeDetail, HomeKpis, HomeMoney, HomeNight, KpiKey, MoneyParts, TodayItem, WaitingChat } from './types';
 
 /* El Inicio nuevo: GET /api/w/{ws}/home. Lo caro viene en caché del servidor; aquí se refresca cada minuto. */
 
@@ -80,9 +80,22 @@ export function conversationsMode(conversations: Pick<HomeConversations, 'availa
     return conversations.available ? 'live' : 'connect';
 }
 
-/** «Mientras no estabas» se muestra solo si pasó algo desde la visita anterior. */
-export function awayHasNews(away: HomeAway | null, withWaiting = true): away is HomeAway {
-    return away !== null && away.attended + away.new_chats + away.sales.orders + (withWaiting ? away.waiting : 0) > 0;
+/**
+ * «Mientras no estabas» se muestra solo si pasó algo desde la visita anterior y, con «Mientras dormías» en pantalla,
+ * solo si agrega algo: con las mismas cifras de la noche y nada nuevo, es la misma noticia dos veces (0.59.0).
+ */
+export function awayHasNews(away: HomeAway | null, withWaiting = true, night: HomeNight | null = null): away is HomeAway {
+    if (away === null || away.attended + away.new_chats + away.sales.orders + (withWaiting ? away.waiting : 0) === 0) {
+        return false;
+    }
+    const sameAsNight =
+        nightHasNews(night) &&
+        away.attended === night.attended &&
+        away.resolved_alone === night.resolved_alone &&
+        away.sales.orders === night.sales.orders &&
+        away.new_chats === 0 &&
+        (!withWaiting || away.waiting === 0);
+    return !sameAsNight;
 }
 
 /** «Mientras dormías» solo si la IA atendió o vendió algo fuera del horario del equipo. */
@@ -228,44 +241,72 @@ export function kpiSeries(kpis: Pick<HomeKpis, 'series' | 'series_keys'>, key: K
 
 export type MoneyPartKey = 'chats' | 'flows' | 'campaigns' | 'other';
 
+export interface MoneyPartSub {
+    key: string;
+    /** Clave del texto (`home.money.parts.sub.ai`, `home.money.parts.module.quotes`). */
+    label: string;
+    metric: DetailMetric;
+    revenue: string;
+    orders: number;
+}
+
 export interface MoneyPartRow {
     key: MoneyPartKey;
+    /** Clave del texto de la fila: la parte o, si lo demás es un solo módulo o se abre en sus módulos, el módulo. */
+    label: string;
     metric: DetailMetric;
     revenue: string;
     orders: number;
     /** Ancho de la barra frente a la parte más grande (4 a 100). */
     bar: number;
-    /** Dentro de los chats: la IA, el equipo y los clientes ganados por un chat, solo los que vendieron. */
-    sub: { key: 'ai' | 'team' | 'leads'; metric: DetailMetric; revenue: string; orders: number }[];
+    /** Dentro de los chats, la IA, el equipo y los clientes ganados; dentro de lo demás, cada módulo. Solo lo que vendió. */
+    sub: MoneyPartSub[];
 }
 
 const PART_METRIC: Record<MoneyPartKey, DetailMetric> = { chats: 'conversation_sales', flows: 'flow_sales', campaigns: 'campaign_sales', other: 'other_sales' };
 const CHAT_PART_METRIC = { ai: 'ai_sales', team: 'team_sales', leads: 'lead_sales' } as const;
 
+const sold = (p: { revenue: string; orders: number }) => p.orders > 0 || Number(p.revenue) > 0;
+
 /**
  * «Tu dinero del mes» en filas (0.29.0, R2): primero los chats (con la IA y el equipo debajo), después las
  * automatizaciones, las campañas y lo demás; solo las partes que vendieron algo, en ese orden fijo (el dueño las ubica
  * siempre en el mismo lugar). Sin partes (un servidor de antes) no hay filas.
+ *
+ * Lo demás dice de dónde salió (0.59.0): con un solo módulo, la fila lleva su nombre («Cotizador»); con varios, van
+ * debajo; y si es lo único que vendió (lo común en un negocio de servicios) cada módulo es su propia fila, en lugar de
+ * un «Lo demás» al 100 %.
  */
 export function moneyPartRows(parts: MoneyParts | undefined): MoneyPartRow[] {
     if (!parts) {
         return [];
     }
     const keys: MoneyPartKey[] = ['chats', 'flows', 'campaigns', 'other'];
-    const sold = keys.filter((key) => parts[key].orders > 0 || Number(parts[key].revenue) > 0);
-    const top = Math.max(1, ...sold.map((key) => Number(parts[key].revenue) || 0));
-    return sold.map((key) => ({
+    const present = keys.filter((key) => sold(parts[key]));
+    const modules: MoneyPartSub[] = (parts.other.modules ?? [])
+        .filter(sold)
+        .map((m) => ({ key: m.key, label: `home.money.parts.module.${m.key}`, metric: 'other_sales', revenue: m.revenue, orders: m.orders }));
+    const bar = (revenue: string, top: number) => Math.max(4, Math.round(((Number(revenue) || 0) / top) * 100));
+    if (present.length === 1 && present[0] === 'other' && modules.length > 1) {
+        const top = Math.max(1, ...modules.map((m) => Number(m.revenue) || 0));
+        return modules.map((m) => ({ key: 'other', label: m.label, metric: m.metric, revenue: m.revenue, orders: m.orders, bar: bar(m.revenue, top), sub: [] }));
+    }
+    const top = Math.max(1, ...present.map((key) => Number(parts[key].revenue) || 0));
+    return present.map((key) => ({
         key,
+        label: key === 'other' && modules.length === 1 ? (modules[0]?.label ?? 'home.money.parts.other') : `home.money.parts.${key}`,
         metric: PART_METRIC[key],
         revenue: parts[key].revenue,
         orders: parts[key].orders,
-        bar: Math.max(4, Math.round(((Number(parts[key].revenue) || 0) / top) * 100)),
+        bar: bar(parts[key].revenue, top),
         sub:
             key === 'chats'
                 ? (['ai', 'team', 'leads'] as const)
-                      .filter((k) => parts.chats[k].orders > 0 || Number(parts.chats[k].revenue) > 0)
-                      .map((k) => ({ key: k, metric: CHAT_PART_METRIC[k], revenue: parts.chats[k].revenue, orders: parts.chats[k].orders }))
-                : [],
+                      .filter((k) => sold(parts.chats[k]))
+                      .map((k) => ({ key: k, label: `home.money.parts.sub.${k}`, metric: CHAT_PART_METRIC[k], revenue: parts.chats[k].revenue, orders: parts.chats[k].orders }))
+                : key === 'other' && modules.length > 1
+                  ? modules
+                  : [],
     }));
 }
 
@@ -293,7 +334,11 @@ export function compactMoney(value: string | number, currency: string, locale: s
     }
 }
 
-/** «Para hoy» sin lo que ya dice el bloque de conversaciones: los chats que esperan van con «Atender» arriba (R5). */
-export function visibleToday(items: TodayItem[], conversationsLive: boolean): TodayItem[] {
-    return conversationsLive ? items.filter((item) => item.kind !== 'reply_conversations') : items;
+/**
+ * «Para hoy» sin lo que ya dice otro bloque del Inicio: los chats que esperan van con «Atender» arriba (R5) y, con el
+ * aviso rojo de la IA apagada, sin el cupo o fuera del plan, la estrategia del agente no repite que la IA no responde (0.59.0).
+ */
+export function visibleToday(items: TodayItem[], conversationsLive: boolean, alerts: Pick<HomeAlert, 'key'>[] = []): TodayItem[] {
+    const aiAlert = alerts.some((alert) => alert.key === 'ai_off' || alert.key === 'ai_plan' || alert.key === 'ai_budget');
+    return items.filter((item) => !(conversationsLive && item.kind === 'reply_conversations') && !(aiAlert && item.kind === 'strategy_attention' && item.problem === 'ai_unavailable'));
 }

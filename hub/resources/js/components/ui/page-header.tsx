@@ -74,6 +74,8 @@ export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: 
 /**
  * Encabezado de página v2 (rediseño v2 §7, «plantilla de página»): miga de la sección, título, una línea de para qué
  * sirve la pantalla y, a la derecha, la acción principal y las secundarias. Es el mismo en todas las pantallas.
+ * Compacto desde la 0.59.0: título de 20 px, descripción de 13 px en hasta 896 px de ancho (casi siempre una línea) y
+ * 16 px debajo; el contenido empieza unos 40 px más arriba.
  *
  * - `description`: una sola idea, en segunda persona y sin jerga («Quién te compra y quién está por volver»).
  * - `actions`: la principal (variante `default`) al final; las secundarias antes, en `outline` o `ghost`. En el celular
@@ -104,21 +106,21 @@ export function PageHeader({
     const auto = useAutoCrumbs();
     const crumbs = breadcrumb === false ? [] : (breadcrumb ?? auto);
     return (
-        <header className={cn('igr:mb-5 igr:flex igr:flex-col igr:gap-3 igr:sm:flex-row igr:sm:items-start igr:sm:justify-between igr:sm:gap-4', className)}>
+        <header className={cn('igr:mb-4 igr:flex igr:flex-col igr:gap-2.5 igr:sm:flex-row igr:sm:items-start igr:sm:justify-between igr:sm:gap-4', className)}>
             <div className="igr:min-w-0 igr:flex-1">
-                <Breadcrumbs items={crumbs} className="igr:mb-1.5" />
+                <Breadcrumbs items={crumbs} className="igr:mb-1" />
                 <div className="igr:flex igr:min-w-0 igr:items-center igr:gap-3">
-                    {icon ? <IconTile icon={icon} tone={tone} size="lg" className="igr:max-sm:hidden" /> : null}
+                    {icon ? <IconTile icon={icon} tone={tone} size="md" className="igr:max-sm:hidden" /> : null}
                     <div className="igr:min-w-0">
                         <div className="igr:flex igr:min-w-0 igr:flex-wrap igr:items-center igr:gap-x-2.5 igr:gap-y-1">
-                            <h1 className="igr:text-[22px] igr:leading-7 igr:font-semibold igr:tracking-tight igr:break-words igr:text-foreground igr:sm:text-title">{title}</h1>
+                            <h1 className="igr:text-xl igr:leading-7 igr:font-semibold igr:tracking-tight igr:break-words igr:text-foreground">{title}</h1>
                             {meta}
                         </div>
-                        {description ? <p className="igr:mt-1 igr:max-w-3xl igr:text-body igr:text-pretty igr:text-muted-foreground">{description}</p> : null}
+                        {description ? <p className="igr:mt-0.5 igr:max-w-4xl igr:text-support igr:text-pretty igr:text-muted-foreground">{description}</p> : null}
                     </div>
                 </div>
             </div>
-            {actions ? <div className="igr:flex igr:max-w-full igr:flex-wrap igr:items-center igr:gap-2 igr:sm:shrink-0 igr:sm:justify-end igr:sm:pt-1">{actions}</div> : null}
+            {actions ? <div className="igr:flex igr:max-w-full igr:flex-wrap igr:items-center igr:gap-2 igr:sm:shrink-0 igr:sm:justify-end">{actions}</div> : null}
         </header>
     );
 }

@@ -136,6 +136,11 @@ export function hasLater(data: Pick<LaterData, 'reminders' | 'scheduled'> | unde
     return (data?.scheduled.length ?? 0) + (data?.reminders.length ?? 0) > 0;
 }
 
+/** Cuántas filas tiene la barra de lo programado: mensajes y recordatorios. */
+export function laterRows(data: Pick<LaterData, 'reminders' | 'scheduled'> | undefined): number {
+    return (data?.scheduled.length ?? 0) + (data?.reminders.length ?? 0);
+}
+
 /** «Enviar más tarde» se ofrece en «Responder» cuando se puede escribir y hay algo para enviar. */
 export function canScheduleDraft(o: { note: boolean; canType: boolean; text: string; hasFile: boolean }): boolean {
     return !o.note && o.canType && (o.hasFile || o.text.trim() !== '');

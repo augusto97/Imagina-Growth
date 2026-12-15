@@ -24,6 +24,7 @@ import { useAudience } from './audience';
 import { KIND_ICON, KindLabel, StatusBadge } from './labels';
 import { PushEntry } from './push/PushEntry';
 import { TemplateThumb } from './TemplateThumb';
+import { filterCounts, filterRows, listRule, type ListFilter } from './list';
 import { CONVERSION_KINDS, isConversion } from './store';
 import { templatesFor, type TemplateObjective } from './templates';
 import type { WidgetKind, WidgetSummary, WidgetTemplate } from './types';
@@ -366,50 +367,68 @@ function WidgetList({ archived }: { archived: boolean }) {
     const { workspace } = useWorkspace();
     const audience = useAudience();
     const widgets = useWidgets(workspace.id, archived ? 'archived' : '');
+    const options = useOnsiteOptions(workspace.id);
+    const [filter, setFilter] = useState<ListFilter>('all');
 
     if (widgets.isError) return <ErrorState error={widgets.error} onRetry={() => void widgets.refetch()} />;
     if (widgets.isPending) return <Skeleton className="igr:h-40 igr:rounded-xl" />;
     if (widgets.data.length === 0) {
         return <p className="igr:text-support igr:text-muted-foreground">{t('onsite.empty.archived')}</p>;
     }
+    // Filtrar por estado (0.59.0): solo con más de un estado en la lista; un filtro que se quedó vacío vuelve a «Todos».
+    const counts = archived ? [] : filterCounts(widgets.data);
+    const active = counts.some((c) => c.filter === filter) ? filter : 'all';
+    const rows = filterRows(widgets.data, active);
+    const rule = (w: WidgetSummary) => listRule(w, t, options.data);
     return (
-        <Card className="igr:overflow-hidden">
-            {/* Tabla desde la tableta y tarjetas en el celular (0.34.0, W12): el mismo dato, sin desbordar. */}
-            <div className="igr:hidden igr:md:block">
-                <Table>
-                    <THead>
-                        <TR>
-                            <TH>{t('onsite.list.name')}</TH>
-                            <TH>{t('onsite.list.status')}</TH>
-                            <TH className="igr:text-right">{t('onsite.list.views')}</TH>
-                            <TH className="igr:text-right">{t('onsite.list.submissions')}</TH>
-                            <TH className="igr:text-right">{t('onsite.list.rate')}</TH>
-                            {audience.store ? <TH className="igr:text-right">{t('onsite.list.revenue')}</TH> : null}
-                            <TH className="igr:w-10">
-                                <span className="igr:sr-only">{t('onsite.actions.more')}</span>
-                            </TH>
-                        </TR>
-                    </THead>
-                    <TBody>
-                        {widgets.data.map((w) => (
-                            <WidgetRow key={w.id} widget={w} store={audience.store} />
-                        ))}
-                    </TBody>
-                </Table>
-            </div>
-            <ul className="igr:divide-y igr:md:hidden" aria-label={t('onsite.list.mobile')}>
-                {widgets.data.map((w) => (
-                    <WidgetCard key={w.id} widget={w} store={audience.store} />
-                ))}
-            </ul>
-            <p className="igr:border-t igr:px-4 igr:py-2.5 igr:text-caption igr:text-muted-foreground">
-                {audience.store ? t('onsite.list.window') : t('onsite.list.windowServices')}
-            </p>
-        </Card>
+        <>
+            {counts.length > 2 ? (
+                <SegmentedControl
+                    className="igr:mb-3"
+                    label={t('onsite.list.filter')}
+                    value={active}
+                    onChange={setFilter}
+                    options={counts.map((c) => ({ value: c.filter, label: t(`onsite.list.filters.${c.filter}`, { count: c.count }) }))}
+                />
+            ) : null}
+            <Card className="igr:overflow-hidden">
+                {/* Tabla desde la tableta y tarjetas en el celular (0.34.0, W12): el mismo dato, sin desbordar. */}
+                <div className="igr:hidden igr:md:block">
+                    <Table>
+                        <THead>
+                            <TR>
+                                <TH>{t('onsite.list.name')}</TH>
+                                <TH>{t('onsite.list.status')}</TH>
+                                <TH className="igr:text-right">{t('onsite.list.views')}</TH>
+                                <TH className="igr:text-right">{t('onsite.list.submissions')}</TH>
+                                <TH className="igr:text-right">{t('onsite.list.rate')}</TH>
+                                {audience.store ? <TH className="igr:text-right">{t('onsite.list.revenue')}</TH> : null}
+                                <TH className="igr:w-10">
+                                    <span className="igr:sr-only">{t('onsite.actions.more')}</span>
+                                </TH>
+                            </TR>
+                        </THead>
+                        <TBody>
+                            {rows.map((w) => (
+                                <WidgetRow key={w.id} widget={w} store={audience.store} rule={rule(w)} />
+                            ))}
+                        </TBody>
+                    </Table>
+                </div>
+                <ul className="igr:divide-y igr:md:hidden" aria-label={t('onsite.list.mobile')}>
+                    {rows.map((w) => (
+                        <WidgetCard key={w.id} widget={w} store={audience.store} rule={rule(w)} />
+                    ))}
+                </ul>
+                <p className="igr:border-t igr:px-4 igr:py-2.5 igr:text-caption igr:text-muted-foreground">
+                    {audience.store ? t('onsite.list.window') : t('onsite.list.windowServices')}
+                </p>
+            </Card>
+        </>
     );
 }
 
-function WidgetRow({ widget: w, store }: { widget: WidgetSummary; store: boolean }) {
+function WidgetRow({ widget: w, store, rule }: { widget: WidgetSummary; store: boolean; rule: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
@@ -422,14 +441,19 @@ function WidgetRow({ widget: w, store }: { widget: WidgetSummary; store: boolean
 
     return (
         <TR>
-            <TD className="igr:min-w-56">
-                <Link to={to} className="igr:font-medium igr:hover:underline">
-                    {w.name}
-                </Link>
-                <span className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-caption">
-                    <KindLabel kind={w.kind} />
-                    {w.variants_count > 1 ? <Badge variant="outline">{t('onsite.list.ab', { count: w.variants_count })}</Badge> : null}
-                    {w.gives_coupon ? <Badge variant="outline">{t('onsite.list.coupon')}</Badge> : null}
+            <TD className="igr:min-w-56 igr:max-w-[30rem]">
+                <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-2">
+                    <Link to={to} className="igr:truncate igr:font-medium igr:hover:underline">
+                        {w.name}
+                    </Link>
+                    <Extras widget={w} />
+                </span>
+                {/* Una línea: el tipo y cuándo se muestra (la frase entera queda en el título). */}
+                <span className="igr:mt-0.5 igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground" title={rule || undefined}>
+                    <span className="igr:shrink-0">
+                        <KindLabel kind={w.kind} />
+                    </span>
+                    {rule ? <span className="igr:truncate">· {rule}</span> : null}
                 </span>
             </TD>
             <TD>
@@ -462,7 +486,7 @@ function WidgetRow({ widget: w, store }: { widget: WidgetSummary; store: boolean
 }
 
 /** La tarjeta de un widget en el celular: nombre, tipo y estado arriba; vistas, envíos, tasa y ventas en una línea. */
-export function WidgetCard({ widget: w, store }: { widget: WidgetSummary; store: boolean }) {
+export function WidgetCard({ widget: w, store, rule = '' }: { widget: WidgetSummary; store: boolean; rule?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const s = w.stats;
@@ -471,20 +495,22 @@ export function WidgetCard({ widget: w, store }: { widget: WidgetSummary; store:
     const figures = [
         { key: 'views', label: t('onsite.list.views'), value: s ? formatNumber(s.views, workspace.locale) : '—' },
         { key: 'submissions', label: t('onsite.list.submissions'), value: s && !noData ? formatNumber(s.submissions, workspace.locale) : '—' },
-        { key: 'rate', label: t('onsite.list.rate'), value: !noData && s?.submit_rate !== null && s?.submit_rate !== undefined ? formatPercent(s.submit_rate, workspace.locale, 1) : '—' },
-        ...(store ? [{ key: 'revenue', label: t('onsite.list.revenue'), value: s ? formatMoney(s.revenue, workspace.currency, workspace.locale) : '—' }] : []),
+        { key: 'rate', label: t('onsite.list.rateShort'), value: !noData && s?.submit_rate !== null && s?.submit_rate !== undefined ? formatPercent(s.submit_rate, workspace.locale, 1) : '—' },
+        ...(store ? [{ key: 'revenue', label: t('onsite.list.revenueShort'), value: s ? formatMoney(s.revenue, workspace.currency, workspace.locale) : '—' }] : []),
     ];
     return (
         <li>
             <Link to={`/w/${workspace.id}/en-el-sitio/${w.id}`} className="igr:block igr:px-4 igr:py-3 igr:outline-none igr:hover:bg-muted/40 igr:focus-visible:bg-muted/40">
                 <span className="igr:flex igr:items-start igr:justify-between igr:gap-2">
                     <span className="igr:min-w-0">
-                        <span className="igr:block igr:truncate igr:font-medium">{w.name}</span>
-                        <span className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-caption">
-                            <KindLabel kind={w.kind} />
-                            {w.variants_count > 1 ? <Badge variant="outline">{t('onsite.list.ab', { count: w.variants_count })}</Badge> : null}
-                            {w.gives_coupon ? <Badge variant="outline">{t('onsite.list.coupon')}</Badge> : null}
+                        <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-2">
+                            <span className="igr:truncate igr:font-medium">{w.name}</span>
+                            <Extras widget={w} />
                         </span>
+                        <span className="igr:mt-0.5 igr:flex igr:items-center igr:gap-1.5 igr:text-caption">
+                            <KindLabel kind={w.kind} />
+                        </span>
+                        {rule ? <span className="igr:mt-0.5 igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{rule}</span> : null}
                     </span>
                     <StatusBadge status={w.status} live={w.live} />
                 </span>
@@ -498,5 +524,22 @@ export function WidgetCard({ widget: w, store }: { widget: WidgetSummary; store:
                 </dl>
             </Link>
         </li>
+    );
+}
+
+/** A/B y cupón como marcas chicas junto al nombre: no agrandan la fila. */
+function Extras({ widget: w }: { widget: Pick<WidgetSummary, 'variants_count' | 'gives_coupon'> }) {
+    const { t } = useTranslation();
+    if (w.variants_count < 2 && !w.gives_coupon) return null;
+    return (
+        <span className="igr:flex igr:shrink-0 igr:items-center igr:gap-1 igr:text-[11px] igr:font-medium igr:leading-4 igr:text-muted-foreground">
+            {w.variants_count > 1 ? <span className="igr:rounded igr:bg-muted igr:px-1.5">{t('onsite.list.ab', { count: w.variants_count })}</span> : null}
+            {w.gives_coupon ? (
+                <span className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded igr:bg-muted igr:px-1.5">
+                    <Gift className="igr:size-3" aria-hidden />
+                    {t('onsite.list.coupon')}
+                </span>
+            ) : null}
+        </span>
     );
 }

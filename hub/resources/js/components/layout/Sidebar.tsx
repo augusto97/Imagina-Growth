@@ -22,7 +22,7 @@ import { BrandMark, Logo } from './Logo';
 import { inboxBadgeView, type InboxBadgeView, useInboxBadgeCounts } from './inboxBadge';
 import { locate, navContext, sectionLink, sectionLock, sectionName, visibleSections, type NavLock, type NavSection } from './nav';
 import { NavCount } from './NavCount';
-import { lockLabelKey, SectionNavTree, useSectionFresh } from './SectionNav';
+import { lockLabelKey, SectionNavIcons, SectionNavTree, useSectionFresh } from './SectionNav';
 
 export function workspaceInitials(name: string): string {
     return name
@@ -170,7 +170,7 @@ function NavEntry({
  * tiene ese permiso. Cada sección abre su página de entrada; la sección actual se despliega con su subnavegación
  * (`SectionNavTree`). Una sección que todavía no puede servir (sin web, sin canal, fuera del plan) lleva un candado.
  */
-function NavSections({ base, iconsOnly }: { base: string; iconsOnly: boolean }) {
+function NavSections({ base, iconsOnly, subnavIcons }: { base: string; iconsOnly: boolean; subnavIcons: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { pathname } = useLocation();
@@ -199,6 +199,9 @@ function NavSections({ base, iconsOnly }: { base: string; iconsOnly: boolean }) 
             />
             {!iconsOnly && location && location.section.key === section.key && section.items.length > 0 ? (
                 <SectionNavTree section={section} location={location} base={base} ctx={ctx} fresh={fresh} />
+            ) : null}
+            {iconsOnly && subnavIcons && location && location.section.key === section.key && section.items.length > 0 ? (
+                <SectionNavIcons section={section} location={location} base={base} ctx={ctx} />
             ) : null}
         </li>
     );
@@ -303,14 +306,30 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
  * Barra lateral. `fixed`: la del escritorio (desde `lg`), que se contrae a una columna de íconos con el botón de arriba
  * o ⌘B / Ctrl+B y lo recuerda (`useUi().sidebarCollapsed`). `drawer`: la misma navegación dentro del panel del menú del
  * celular y la tableta (`MobileNav`), siempre expandida.
+ *
+ * 0.59.0: `WorkspaceLayout` decide si va contraída (`collapsed`, `onToggle`): en la bandeja se contrae sola por debajo
+ * de 1536 px y lo que se elija ahí se recuerda aparte (`effectiveSidebarCollapsed`). `subnavIcons`: contraída, las
+ * entradas de la sección actual van como íconos debajo de ella (las pantallas que llenan el alto no tienen el control
+ * segmentado arriba del contenido).
  */
-export function Sidebar({ mode = 'fixed' }: { mode?: 'fixed' | 'drawer' }) {
+export function Sidebar({
+    mode = 'fixed',
+    collapsed: collapsedProp,
+    onToggle,
+    subnavIcons = false,
+}: {
+    mode?: 'fixed' | 'drawer';
+    collapsed?: boolean;
+    onToggle?: () => void;
+    subnavIcons?: boolean;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const setCommandOpen = useUi((s) => s.setCommandOpen);
     const collapsedPref = useUi((s) => s.sidebarCollapsed);
     const setSidebarCollapsed = useUi((s) => s.setSidebarCollapsed);
-    const collapsed = mode === 'fixed' && collapsedPref;
+    const collapsed = mode === 'fixed' && (collapsedProp ?? collapsedPref);
+    const toggle = onToggle ?? (() => setSidebarCollapsed(!collapsed));
     const base = `/w/${workspace.id}`;
     const isMac = isMacPlatform();
     const mod = isMac ? '⌘' : 'Ctrl+';
@@ -334,7 +353,7 @@ export function Sidebar({ mode = 'fixed' }: { mode?: 'fixed' | 'drawer' }) {
                     <Tooltip content={`${toggleLabel} · ${mod}B`} side="right">
                         <button
                             type="button"
-                            onClick={() => setSidebarCollapsed(!collapsed)}
+                            onClick={toggle}
                             aria-label={toggleLabel}
                             aria-expanded={!collapsed}
                             aria-controls="igr-sidebar"
@@ -416,7 +435,7 @@ export function Sidebar({ mode = 'fixed' }: { mode?: 'fixed' | 'drawer' }) {
                 ) : null}
             </div>
             <nav aria-label={t('nav.main')} className="igr:mt-4 igr:flex-1 igr:overflow-y-auto igr:px-2 igr:pb-3">
-                <NavSections base={base} iconsOnly={collapsed} />
+                <NavSections base={base} iconsOnly={collapsed} subnavIcons={subnavIcons} />
             </nav>
             <div className="igr:border-t igr:p-2">
                 <UserMenu collapsed={collapsed} />

@@ -94,12 +94,14 @@ function TodayFigure({ icon: Icon, to, value, label, open, tone = 'default' }: {
             title={open}
             className="igr:group igr:min-w-0 igr:rounded-lg igr:border igr:bg-card/80 igr:px-3 igr:py-2.5 igr:transition-colors igr:hover:border-primary/40 igr:hover:bg-accent/40 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
         >
-            <span className="igr:flex igr:items-center igr:gap-1 igr:text-xs igr:text-muted-foreground">
-                <Icon className="igr:size-3.5 igr:shrink-0" aria-hidden />
-                <span className="igr:truncate">{label}</span>
+            {/* La cifra arriba y el nombre debajo en hasta dos líneas (0.59.0): en una columna angosta el nombre ya no se corta
+                («Chats que aten…»). */}
+            <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5">
+                <Icon className="igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                <span className={cn('igr:min-w-0 igr:truncate igr:text-lg igr:leading-6 igr:font-semibold igr:tabular-nums', tone === 'success' && 'igr:text-success', tone === 'warning' && 'igr:text-warning')}>{value}</span>
                 <ArrowUpRight className="igr:ml-auto igr:size-3 igr:shrink-0 igr:opacity-0 igr:transition-opacity igr:group-hover:opacity-60" aria-hidden />
             </span>
-            <span className={cn('igr:mt-0.5 igr:block igr:truncate igr:text-lg igr:font-semibold igr:tabular-nums', tone === 'success' && 'igr:text-success', tone === 'warning' && 'igr:text-warning')}>{value}</span>
+            <span className="igr:mt-0.5 igr:line-clamp-2 igr:text-xs igr:leading-4 igr:text-muted-foreground">{label}</span>
             <span className="igr:sr-only"> · {open}</span>
         </Link>
     );

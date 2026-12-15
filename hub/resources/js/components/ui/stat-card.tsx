@@ -87,6 +87,7 @@ export function StatCard({
     tone = 'indigo',
     loading = false,
     size = 'default',
+    hintLines = 1,
     className,
 }: {
     label: ReactNode;
@@ -110,6 +111,8 @@ export function StatCard({
     tone?: IconTone;
     loading?: boolean;
     size?: 'default' | 'hero';
+    /** Líneas del texto de apoyo antes de cortarlo (0.59.0): 2 para las frases largas en tarjetas angostas. */
+    hintLines?: 1 | 2;
     className?: string;
 }) {
     const toneOf = changeTone(change, better, flat);
@@ -154,7 +157,7 @@ export function StatCard({
                     </span>
                 ) : null}
                 {changeLabel !== undefined && changeLabel !== null && compareLabel ? <span className="igr:max-w-full igr:truncate" data-slot="stat-compare">{compareLabel}</span> : null}
-                {hint ? <span className="igr:max-w-full igr:truncate">{hint}</span> : null}
+                {hint ? <span className={cn('igr:max-w-full', hintLines === 2 ? 'igr:line-clamp-2' : 'igr:truncate')}>{hint}</span> : null}
             </div>
         </Card>
     );

@@ -21,6 +21,17 @@ final class BookingSettings
             'page_title' => null,              // por defecto, «Agenda tu cita con {negocio}»
             'intro' => null,
             'color' => null,                   // #RRGGBB de la página de reservas; sin él, el de la marca
+            // 0.59.0: la página como Calendly. Imágenes subidas (BookingImages); sin logo, el de Tu negocio.
+            'logo' => null,
+            'cover' => null,
+            'show_price' => true,
+            'show_duration' => true,
+            'require_phone' => false,          // sin él: WhatsApp o correo, alguno de los dos
+            'ask_notes' => true,
+            'notes_label' => null,             // por defecto, «¿Algo que debamos saber?»
+            'policy' => null,                  // política de cancelación o lo que deba saber antes de agendar
+            'success_message' => null,         // por defecto, «¡Listo! Tu cita quedó agendada.»
+            'redirect_url' => null,            // https: a dónde va después de agendar (con «Continuar»)
             'ask_email' => true,
             'require_email' => false,
             'consent_channels' => ['email', 'whatsapp'],
@@ -36,6 +47,28 @@ final class BookingSettings
         $saved = (array) (($workspace->settings ?? [])['bookings'] ?? []);
 
         return array_replace(self::defaults(), array_intersect_key($saved, self::defaults()));
+    }
+
+    /**
+     * Reglas de los ajustes que se pueden cambiar desde el panel (los guarda `PUT bookings/settings` y los prueba la vista
+     * previa `POST bookings/page-preview`). Las imágenes (`logo`, `cover`) se suben aparte.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public static function rules(): array
+    {
+        return [
+            'enabled' => ['sometimes', 'boolean'], 'page_title' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'intro' => ['sometimes', 'nullable', 'string', 'max:600'], 'ask_email' => ['sometimes', 'boolean'], 'require_email' => ['sometimes', 'boolean'],
+            'color' => ['sometimes', 'nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'show_price' => ['sometimes', 'boolean'], 'show_duration' => ['sometimes', 'boolean'], 'require_phone' => ['sometimes', 'boolean'],
+            'ask_notes' => ['sometimes', 'boolean'], 'notes_label' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'policy' => ['sometimes', 'nullable', 'string', 'max:1000'], 'success_message' => ['sometimes', 'nullable', 'string', 'max:300'],
+            'redirect_url' => ['sometimes', 'nullable', 'string', 'max:500', 'url:https'],
+            'consent_channels' => ['sometimes', 'array'], 'consent_channels.*' => ['in:email,whatsapp,sms'],
+            'whatsapp_templates' => ['sometimes', 'array'], 'whatsapp_templates.*' => ['nullable', 'string', 'max:40'],
+            'auto_no_show' => ['sometimes', 'boolean'], 'reminder_hours' => ['sometimes', 'array', 'max:3'], 'reminder_hours.*' => ['integer', 'min:1', 'max:72'],
+        ];
     }
 
     /** @param array<string, mixed> $values */

@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Http;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\InboxPresence;
@@ -43,6 +44,7 @@ use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Phone\Phone;
 use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -475,9 +477,15 @@ final class InboxController
     public function templates(): JsonResponse
     {
         Gate::authorize('ws.useInbox');
-        $rows = Template::query()->where('channel', 'whatsapp')->where('status', 'ready')->orderBy('name')->get();
+        // La misma regla de las automatizaciones (0.59.0): lista, o enlazada con la que Meta aprobó. Las de la biblioteca
+        // quedan en borrador con su aprobada y no salían en la bandeja («Todavía no tienes plantillas aprobadas»).
+        // Sin las que leen datos de una automatización sin valor por defecto (el código del cupón, la fecha de la cita, el
+        // enlace del carrito): desde el chat no hay de dónde sacarlos y el envío fallaba con «revisa sus variables».
+        $rows = Template::query()->where('channel', 'whatsapp')->where('status', '!=', 'archived')
+            ->where(fn (EloquentBuilder $q) => TemplateRef::usableWhatsapp($q->getQuery()))->orderBy('name')->get()
+            ->filter(fn (Template $t) => self::fillableHere((array) ($t->variables ?? [])));
 
-        return response()->json(['data' => $rows->map(fn (Template $t) => ['id' => $t->publicId(), 'name' => $t->name, 'category' => $t->category,
+        return response()->json(['data' => $rows->values()->map(fn (Template $t) => ['id' => $t->publicId(), 'name' => $t->name, 'category' => $t->category,
             'variables' => self::freeVariables((array) ($t->variables ?? []))])->all()]);
     }
 
@@ -528,6 +536,30 @@ final class InboxController
     private function seesAll(): bool
     {
         return Gate::allows('ws.viewAllContacts');
+    }
+
+    /**
+     * Si la bandeja puede llenar todas las variables de una plantilla: las de la persona (`contacto.*`), las del negocio
+     * (`tienda.*`), las que escribe quien la manda (`bandeja.*`) o cualquiera con `| default:`.
+     *
+     * @param  array<mixed>  $mapping
+     */
+    public static function fillableHere(array $mapping): bool
+    {
+        $ok = true;
+        array_walk_recursive($mapping, function (mixed $v) use (&$ok): void {
+            if (! $ok || ! is_string($v) || preg_match_all('/\{\{(.*?)\}\}/s', $v, $m) === 0) {
+                return;
+            }
+            foreach ($m[1] as $expr) {
+                if (str_contains($expr, 'default') || preg_match('/^\s*(contacto|tienda|bandeja)\./', $expr) === 1) {
+                    continue;
+                }
+                $ok = false;
+            }
+        });
+
+        return $ok;
     }
 
     /**

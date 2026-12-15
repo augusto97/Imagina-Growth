@@ -15,7 +15,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type EcosystemPreset, type IntegrationsOverview, useConnectPreset, useDisconnectPreset } from './api';
-import { presetConnect, safeConnectUrl } from './ecosystem';
+import { safeConnectUrl } from './ecosystem';
 import { SecretReveal } from './SecretReveal';
 
 /**
@@ -47,7 +47,7 @@ export function EcosystemTab({ ws, overview }: { ws: string; overview: Integrati
                                 </CardTitle>
                                 <CardDescription>{t(`integrations.ecosystem.${p.key}`)}</CardDescription>
                             </CardHeader>
-                            <CardContent className="igr:flex-1 igr:space-y-1 igr:text-xs igr:text-muted-foreground">
+                            <CardContent className="igr:flex-1 igr:space-y-2 igr:text-xs igr:text-muted-foreground">
                                 {p.connected ? (
                                     <p>
                                         {t('integrations.ecosystem.since', { date: formatDate(p.connected_at, workspace.locale) })}
@@ -56,17 +56,21 @@ export function EcosystemTab({ ws, overview }: { ws: string; overview: Integrati
                                             ? t('integrations.ecosystem.lastUsed', { when: formatRelative(p.last_used_at, workspace.locale) })
                                             : t('integrations.ecosystem.neverUsed')}
                                     </p>
-                                ) : presetConnect(p) === 'fromProduct' ? (
-                                    <p>{t('integrations.ecosystem.fromProduct', { name: p.name })}</p>
                                 ) : null}
-                                <p>
-                                    <span className="igr:font-medium igr:text-foreground">{t('integrations.tokens.scopes')}:</span> {p.scopes.join(', ')}
-                                </p>
-                                {p.events.length > 0 && (
-                                    <p>
-                                        <span className="igr:font-medium igr:text-foreground">{t('integrations.ecosystem.events')}:</span> {p.events.join(', ')}
+                                {/* Los alcances y eventos son para quien programa: a la vista solo si los pide (0.59.0). */}
+                                <details className="igr:group">
+                                    <summary className="igr:w-fit igr:cursor-pointer igr:rounded igr:outline-none igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring">
+                                        {t('integrations.ecosystem.permissions')}
+                                    </summary>
+                                    <p className="igr:mt-1">
+                                        <span className="igr:font-medium igr:text-foreground">{t('integrations.tokens.scopes')}:</span> {p.scopes.join(', ')}
                                     </p>
-                                )}
+                                    {p.events.length > 0 && (
+                                        <p>
+                                            <span className="igr:font-medium igr:text-foreground">{t('integrations.ecosystem.events')}:</span> {p.events.join(', ')}
+                                        </p>
+                                    )}
+                                </details>
                             </CardContent>
                             <CardFooter className="igr:flex-wrap igr:gap-2">
                                 {p.connected ? (

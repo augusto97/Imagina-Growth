@@ -39,7 +39,8 @@ export interface MoneyParts {
     chats: SalesPart & { ai: SalesPart; team: SalesPart; leads: SalesPart };
     flows: SalesPart;
     campaigns: SalesPart;
-    other: SalesPart;
+    /** Lo demás, con su reparto por módulo (`modules`, 0.59.0: formularios, citas, cotizador, referidos…). */
+    other: SalesPart & { modules?: (SalesPart & { key: string })[] };
 }
 
 export interface HomePotential extends StrategyPotential {
@@ -70,6 +71,8 @@ export interface TodayItem {
     to: string;
     priority: number;
     strategy: StrategyKey | null;
+    /** El problema de una estrategia que necesita atención (`strategies.problems`), p. ej. `ai_unavailable`. */
+    problem?: string;
     count?: number;
     since?: string | null;
     amount?: string | null;

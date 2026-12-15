@@ -69,8 +69,10 @@ export function LostSalesPage() {
             {summary.isError ? (
                 <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
             ) : (
-                <StatGrid>
+                // Tres tarjetas a lo ancho y el texto de apoyo en dos líneas (0.59.0): antes se cortaba («Con el valor del pedido, del carrito o d…»).
+                <StatGrid className="igr:lg:grid-cols-3">
                     <StatCard
+                        hintLines={2}
                         loading={summary.isPending}
                         icon={HandCoins}
                         tone="amber"
@@ -79,6 +81,7 @@ export function LostSalesPage() {
                         hint={data ? (share === 'none' ? t('lostSales.stats.valueHint') : t(`lostSales.stats.estimated.${share}`, { count: data.estimated, aov: money(data.average_order_value) })) : undefined}
                     />
                     <StatCard
+                        hintLines={2}
                         loading={summary.isPending}
                         icon={MessagesSquare}
                         tone="sky"
@@ -87,6 +90,7 @@ export function LostSalesPage() {
                         hint={data ? t('lostSales.stats.chatsHint', { hours: data.quiet_hours }) : undefined}
                     />
                     <StatCard
+                        hintLines={2}
                         loading={summary.isPending}
                         icon={Undo2}
                         tone="emerald"

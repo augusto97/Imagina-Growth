@@ -10,7 +10,9 @@ import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { AgendaPage } from './AgendaPage';
 import { CalendarTab } from './CalendarTab';
-import type { Appointment, BookingOverview } from './types';
+import { ServicesTab } from './ServicesTab';
+import { StaffTab } from './StaffTab';
+import type { Appointment, AppointmentDetail, BookingOverview } from './types';
 
 const workspace = {
     id: 'ws_1',
@@ -24,7 +26,7 @@ const workspace = {
     settings: {},
     status: 'active',
     role: 'owner',
-    abilities: ['viewWorkspace', 'useLeads', 'editContacts', 'viewAllContacts'],
+    abilities: ['viewWorkspace', 'useLeads', 'editContacts', 'viewAllContacts', 'manageServices'],
     requires_two_factor: false,
 } as unknown as Workspace;
 
@@ -34,11 +36,11 @@ const me = {
     require_two_factor: false,
 };
 
-function wrap(node: ReactNode) {
+function wrap(node: ReactNode, path = '/') {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     return (
         <QueryClientProvider client={client}>
-            <MemoryRouter>
+            <MemoryRouter initialEntries={[path]}>
                 <WorkspaceContext.Provider value={{ workspace, me }}>{node}</WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>
@@ -46,18 +48,60 @@ function wrap(node: ReactNode) {
 }
 
 const overview: BookingOverview = {
-    settings: { enabled: true, page_title: null, intro: null, color: null, ask_email: false, require_email: false, consent_channels: [], whatsapp_templates: {}, auto_no_show: false, reminder_hours: [24] },
-    page_url: 'https://andina.co/citas',
+    settings: {
+        enabled: true,
+        page_title: null,
+        intro: null,
+        color: null,
+        logo: null,
+        cover: null,
+        show_price: true,
+        show_duration: true,
+        require_phone: false,
+        ask_notes: true,
+        notes_label: null,
+        policy: null,
+        success_message: null,
+        redirect_url: null,
+        ask_email: false,
+        require_email: false,
+        consent_channels: [],
+        whatsapp_templates: {},
+        auto_no_show: false,
+        reminder_hours: [24],
+    },
+    images: { logo: null, cover: null },
+    images_supported: true,
+    page_url: 'https://andina.co/p/pk_1/reservar',
     page_qr: '',
-    preview_url: 'https://growth.imagina.cloud/b/andina',
+    preview_url: 'https://growth.imagina.cloud/p/pk_1/reservar',
     google_configured: false,
     can_manage: true,
     timezone: 'America/Bogota',
     services: [
-        { id: 'bs_1', name: 'Valoración', slug: 'valoracion', description: null, duration_min: 30, buffer_min: 0, price: null, location: 'onsite', staff_ids: [], min_notice_hours: 0, max_days_ahead: 60, active: true },
+        {
+            id: 'bs_1',
+            name: 'Valoración',
+            slug: 'valoracion',
+            description: null,
+            duration_min: 30,
+            buffer_min: 0,
+            buffer_before_min: 0,
+            price: '80000',
+            location: 'onsite',
+            location_detail: 'Calle 85 # 15-20',
+            color: '#0ea5e9',
+            staff_ids: [],
+            min_notice_hours: 0,
+            max_days_ahead: 60,
+            slot_interval_min: null,
+            max_per_day: null,
+            questions: [{ id: 'q1', label: '¿Primera vez?', type: 'select', required: true, options: ['Sí', 'No'] }],
+            active: true,
+        },
     ],
-    staff: [],
-    availability: [],
+    staff: [{ id: 'sf_1', name: 'Laura Gómez', email: null, timezone: 'America/Bogota', color: '#10b981', user_id: null, active: true, calendar_connected: false }],
+    availability: [1, 2, 3, 4, 5].map((weekday) => ({ id: `ba_${weekday}`, staff_id: null, weekday, start: '09:00', end: '17:00', exceptions: [] })),
 };
 
 // Martes 8 de diciembre, 10:00 a. m. en Bogotá.
@@ -67,27 +111,40 @@ const appointment: Appointment = {
     channel: 'page',
     starts_at: '2026-12-08T15:00:00Z',
     ends_at: '2026-12-08T15:30:00Z',
-    service: { id: 'bs_1', name: 'Valoración', location: 'onsite' },
+    service: { id: 'bs_1', name: 'Valoración', location: 'onsite', color: '#0ea5e9' },
     staff_id: null,
     contact: { id: 'ct_1', name: 'Andrea Ruiz', email: null, phone: '+573001234567' },
     lead_id: null,
     calendar_synced: false,
 };
 
+const detail: AppointmentDetail = {
+    ...appointment,
+    notes: 'Trae los exámenes',
+    answers: [{ label: '¿Primera vez?', value: 'Sí' }],
+    created_at: '2026-12-01T15:00:00Z',
+    location_detail: 'Calle 85 # 15-20',
+    manage_url: 'https://andina.co/p/pk_1/cita/abc',
+};
+
 function mockApi() {
-    return vi.spyOn(api, 'get').mockImplementation((url: string) => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ ...appointment, status: 'confirmed' });
+    vi.spyOn(api, 'get').mockImplementation((url: string) => {
+        if (url.includes('/bookings/appointments/ap_1')) return Promise.resolve(detail);
         if (url.includes('/bookings/appointments')) return Promise.resolve({ data: [appointment] });
         // El miércoles 9 hay un espacio libre a las 11:30 a. m.
         if (url.includes('/bookings/slots')) return Promise.resolve({ data: [{ start: '2026-12-09T16:30:00Z', end: '2026-12-09T17:00:00Z', staff_id: null }] });
-        if (url.includes('/bookings/metrics')) return Promise.resolve({ days: 30, upcoming: 12, booked: 40, completed: 31, no_show_rate: 0.08 });
+        if (url.includes('/bookings/metrics')) return Promise.resolve({ days: 30, upcoming: 12, booked: 40, completed: 31, no_show: 3, cancelled: 2, no_show_rate: 0.08, by_service: [], by_channel: [] });
         if (url.endsWith('/bookings')) return Promise.resolve(overview);
         return Promise.resolve({ data: [] });
     });
+    return post;
 }
 
 beforeEach(async () => {
     // Lunes 7 de diciembre de 2026, 8:00 a. m. en Bogotá; solo se finge la fecha.
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T13:00:00Z') });
+    window.localStorage.clear();
     await i18n.changeLanguage('es-CO');
 });
 
@@ -98,21 +155,26 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-describe('la agenda por horas (K10)', () => {
-    it('muestra la semana como rejilla, sin tarjetas «Sin citas», y la cita abre sus acciones', async () => {
+describe('el calendario de la agenda (0.59.0)', () => {
+    it('muestra la semana como rejilla por horas y la cita abre su panel con el detalle y las acciones', async () => {
         const user = userEvent.setup();
-        mockApi();
+        const post = mockApi();
         render(wrap(<CalendarTab data={overview} bookFor={null} onBookClosed={() => undefined} />));
 
         const block = await screen.findByRole('button', { name: /Valoración · Andrea Ruiz · Pendiente/ });
         expect(screen.getByRole('region', { name: 'Agenda por horas' })).toBeInTheDocument();
-        expect(screen.queryByText('Sin citas')).toBeNull();
-        expect(block).toHaveStyle({ top: `${2 * 48}px` });
+        // Desde la medianoche: la rejilla abre en el horario, pero deja ver las citas tempranas.
+        expect(block).toHaveStyle({ top: `${10 * 48 + 1}px` });
 
         await user.click(block);
-        const dialog = await screen.findByRole('dialog', { name: 'Cita' });
-        expect(within(dialog).getByText('Andrea Ruiz')).toBeInTheDocument();
-        expect(within(dialog).getByRole('button', { name: 'Confirmar' })).toBeInTheDocument();
+        const panel = await screen.findByRole('dialog', { name: 'Valoración' });
+        expect(within(panel).getByText('Andrea Ruiz')).toBeInTheDocument();
+        expect(await within(panel).findByText('Trae los exámenes')).toBeInTheDocument();
+        expect(within(panel).getByText('¿Primera vez?')).toBeInTheDocument();
+        expect(within(panel).getByText('Página de reservas')).toBeInTheDocument();
+
+        await user.click(within(panel).getByRole('button', { name: 'Confirmar' }));
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/bookings/appointments/ap_1/confirm', {});
     });
 
     it('tocar una hora libre abre «Nueva cita» con el espacio de esa hora elegido', async () => {
@@ -122,7 +184,7 @@ describe('la agenda por horas (K10)', () => {
         await screen.findByRole('button', { name: /Valoración · Andrea Ruiz/ });
 
         // Las horas que ya pasaron no se pueden tocar.
-        expect(screen.queryByRole('button', { name: /Nueva cita el lunes.*7 de diciembre a las 7/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Nueva cita el lunes.*7 de diciembre a las 07:00/ })).toBeNull();
         await user.click(screen.getByRole('button', { name: /Nueva cita el miércoles.*9 de diciembre a las 11:00/ }));
         const dialog = await screen.findByRole('dialog', { name: 'Nueva cita' });
         const slot = await within(dialog).findByRole('button', { name: /11:30/ });
@@ -136,26 +198,75 @@ describe('la agenda por horas (K10)', () => {
         render(wrap(<CalendarTab data={overview} bookFor={null} onBookClosed={() => undefined} />));
         await screen.findByRole('button', { name: /Valoración · Andrea Ruiz/ });
 
-        await user.click(screen.getByRole('button', { name: /Nueva cita el miércoles.*9 de diciembre a las 3:00/ }));
+        await user.click(screen.getByRole('button', { name: /Nueva cita el miércoles.*9 de diciembre a las 15:00/ }));
         const dialog = await screen.findByRole('dialog', { name: 'Nueva cita' });
         expect(await within(dialog).findByText(/no hay un espacio libre para este servicio/)).toBeInTheDocument();
         expect(within(dialog).getByRole('button', { name: /11:30/ })).toHaveAttribute('aria-pressed', 'false');
     });
 
-    it('en el celular las cifras van en una sola franja compacta', async () => {
-        vi.stubGlobal('matchMedia', (query: string) => ({
-            matches: query.includes('max-width: 767px'),
-            media: query,
-            addEventListener: () => undefined,
-            removeEventListener: () => undefined,
-        }));
+    it('cambia a la vista del mes y a las próximas, y filtra por estado', async () => {
+        const user = userEvent.setup();
+        mockApi();
+        render(wrap(<CalendarTab data={overview} bookFor={null} onBookClosed={() => undefined} />));
+        await screen.findByRole('button', { name: /Valoración · Andrea Ruiz/ });
+
+        await user.click(screen.getByRole('radio', { name: 'Mes' }));
+        expect(screen.getByRole('heading', { name: /diciembre de 2026/ })).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: /Andrea Ruiz/ })).toBeInTheDocument();
+        expect(window.localStorage.getItem('igr:agenda:view')).toBe('month');
+
+        await user.click(screen.getByRole('radio', { name: 'Próximas' }));
+        expect(await screen.findByRole('heading', { name: 'Próximas citas' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Andrea Ruiz/ })).toBeInTheDocument();
+
+        // Sin «Pendientes» la cita deja de verse.
+        const status = screen.getAllByRole('group', { name: 'Estado' })[0] as HTMLElement;
+        await user.click(within(status).getByRole('checkbox', { name: /Pendientes/ }));
+        expect(screen.queryByRole('button', { name: /Andrea Ruiz/ })).toBeNull();
+    });
+
+    it('con ?cita= abre esa cita al entrar', async () => {
+        mockApi();
+        render(wrap(<CalendarTab data={overview} bookFor={null} onBookClosed={() => undefined} />, '/?fecha=2026-12-08&cita=ap_1'));
+        expect(await screen.findByRole('dialog', { name: 'Valoración' })).toBeInTheDocument();
+    });
+});
+
+describe('la pantalla de la agenda', () => {
+    it('no repite las cifras en tarjetas grandes: van en un resumen discreto junto al calendario', async () => {
         mockApi();
         render(wrap(<AgendaPage />));
+        const summary = await screen.findByRole('group', { name: 'Resumen de la agenda' });
+        expect(await within(summary).findByText('12')).toBeInTheDocument();
+        expect(within(summary).getByText('8 %')).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Calendario' })).toHaveAttribute('aria-selected', 'true');
+    });
 
-        const strip = await screen.findByRole('list', { name: 'Cifras de la agenda' });
-        const items = within(strip).getAllByRole('listitem');
-        expect(items).toHaveLength(4);
-        expect(await within(items[0] as HTMLElement).findByText('12')).toBeInTheDocument();
-        expect(within(items[0] as HTMLElement).getByText('Próximas citas')).toHaveClass('igr:sr-only');
+    it('en «Servicios» cada servicio muestra duración, precio, lugar y preguntas, y abre su editor', async () => {
+        const user = userEvent.setup();
+        mockApi();
+        render(wrap(<ServicesTab data={overview} />));
+        expect(screen.getByText('30 min')).toBeInTheDocument();
+        expect(screen.getByText('1 pregunta')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Valoración' }));
+        const editor = await screen.findByRole('dialog', { name: 'Editar servicio' });
+        expect(within(editor).getByRole('radio', { name: 'Presencial' })).toHaveAttribute('aria-checked', 'true');
+        expect(within(editor).getByLabelText('Dirección')).toHaveValue('Calle 85 # 15-20');
+        expect(within(editor).getByDisplayValue('¿Primera vez?')).toBeInTheDocument();
+    });
+
+    it('en «Personas y horarios» el negocio muestra su semana con su resumen y una persona usa la del negocio', async () => {
+        const user = userEvent.setup();
+        mockApi();
+        render(wrap(<StaffTab data={overview} />));
+        expect(screen.getByText('Lun – vie · 09:00 – 17:00')).toBeInTheDocument();
+        expect(screen.getByRole('switch', { name: 'Lunes' })).toHaveAttribute('aria-checked', 'true');
+        expect(screen.getByRole('switch', { name: 'Sábado' })).toHaveAttribute('aria-checked', 'false');
+
+        await user.click(screen.getByRole('button', { name: /Laura Gómez/ }));
+        expect(screen.getByRole('radio', { name: 'El del negocio' })).toHaveAttribute('aria-checked', 'true');
+        await user.click(screen.getByRole('radio', { name: 'Uno propio' }));
+        expect(screen.getByRole('switch', { name: 'Lunes' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Guardar horario' })).toBeEnabled();
     });
 });

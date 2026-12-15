@@ -208,11 +208,11 @@ function AccountsTab({ data }: { data: PlatformOverview }) {
                 <Table>
                     <THead>
                         <TR>
-                            <TH>{t('platform.accounts.account')}</TH>
+                            <TH className="igr:min-w-40">{t('platform.accounts.account')}</TH>
                             <TH>{t('platform.accounts.plan')}</TH>
                             <TH>{t('platform.accounts.status')}</TH>
                             <TH>{t('platform.accounts.usage')}</TH>
-                            <TH className="igr:text-right">{t('platform.accounts.invoices')}</TH>
+                            <TH className="igr:text-right igr:whitespace-nowrap">{t('platform.accounts.invoices')}</TH>
                             <TH>
                                 <span className="igr:sr-only">{t('platform.accounts.actions')}</span>
                             </TH>
@@ -297,7 +297,7 @@ function AccountRows(props: {
                         aria-label={t('platform.accounts.plan')}
                         value={a.plan_id ?? ''}
                         onChange={(e) => props.onPlan(e.target.value === '' ? null : e.target.value)}
-                        className="igr:h-7 igr:w-44 igr:text-xs"
+                        className="igr:h-7 igr:w-40 igr:text-xs"
                     >
                         <option value="">{t('platform.accounts.noPlan')}</option>
                         {data.plans.filter((p) => !p.archived || p.id === a.plan_id).map((p) => (
@@ -313,7 +313,7 @@ function AccountRows(props: {
                         aria-label={t('platform.accounts.status')}
                         value={a.billing_status}
                         onChange={(e) => props.onStatus(e.target.value as BillingStatus)}
-                        className="igr:h-7 igr:w-40 igr:text-xs"
+                        className="igr:h-7 igr:w-28 igr:text-xs"
                     >
                         {STATUSES.map((s) => (
                             <option key={s} value={s}>
@@ -329,7 +329,7 @@ function AccountRows(props: {
                         </div>
                     ) : null}
                 </TD>
-                <TD>
+                <TD className="igr:whitespace-nowrap">
                     <MeterStatus state={worst} />
                 </TD>
                 <TD className="igr:text-right igr:tabular-nums">
@@ -600,7 +600,7 @@ function HealthTab() {
                                             })}
                                         </TD>
                                         <TD>
-                                            <MeterStatus state={lagState(s.lag_seconds)} />
+                                            <MeterStatus state={lagState(s.lag_seconds)} label={t(`platform.health.lagState.${lagState(s.lag_seconds)}`)} />
                                         </TD>
                                     </TR>
                                 ))}

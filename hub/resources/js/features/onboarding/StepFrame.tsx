@@ -53,10 +53,12 @@ export function StepFrame({
     return (
         <section aria-labelledby="wizard-title" className="igr:flex igr:flex-1 igr:flex-col">
             <div className="igr:mx-auto igr:w-full igr:max-w-3xl igr:flex-1 igr:px-4 igr:pt-6 igr:pb-8 igr:md:px-8 igr:md:pt-10">
-                {/* En el celular la barra de pasos ya dice «Paso 2 de 7». */}
-                <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-brand-soft-foreground igr:uppercase igr:max-md:hidden">
-                    {t('onboarding.wizard.stepOf', position)}
-                </p>
+                {/* En el celular la barra de pasos ya dice «Paso 2 de 6». «Listo» no lleva número. */}
+                {position ? (
+                    <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-brand-soft-foreground igr:uppercase igr:max-md:hidden">
+                        {t('onboarding.wizard.stepOf', position)}
+                    </p>
+                ) : null}
                 <h1
                     id="wizard-title"
                     ref={heading}

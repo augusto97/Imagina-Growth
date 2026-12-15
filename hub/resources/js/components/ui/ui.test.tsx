@@ -19,7 +19,7 @@ import { buttonVariants } from './button';
 import { Checkbox, fieldClass, Input, Select, Textarea } from './input';
 import { PageHeader } from './page-header';
 import { nextSegment, SegmentedControl } from './segmented';
-import { changeTone, sparklinePoints, StatList, StatRow } from './stat-card';
+import { changeTone, sparklinePoints, StatCard, StatList, StatRow } from './stat-card';
 import { Switch } from './switch';
 
 afterEach(cleanup);
@@ -59,6 +59,18 @@ describe('StatCard', () => {
         expect(sparklinePoints([4, 4]).every(([, y]) => y === 14)).toBe(true);
         expect(sparklinePoints([null, undefined, 2])).toHaveLength(3);
         expect(sparklinePoints([])).toEqual([]);
+    });
+
+    it('el texto de apoyo va en una línea; con hintLines={2} baja a dos antes de cortarse (0.59.0)', () => {
+        render(
+            <>
+                <StatCard label="Chats sin cerrar" value="4" hint="Con intención de compra y sin escribir hace más de 24 horas." />
+                <StatCard label="Recuperado" value="$0" hint="Cuando les escribas desde aquí, verás cuántos volvieron a comprar." hintLines={2} />
+            </>,
+        );
+        expect(screen.getByText(/^Con intención de compra/)).toHaveClass('igr:truncate');
+        expect(screen.getByText(/^Cuando les escribas/)).toHaveClass('igr:line-clamp-2');
+        expect(screen.getByText(/^Cuando les escribas/)).not.toHaveClass('igr:truncate');
     });
 });
 

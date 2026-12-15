@@ -12,6 +12,8 @@ import { toast } from '@/stores/toast';
 import { type ChannelsResponse, useConnectWhatsApp } from '../api';
 import { fieldError } from '../shared';
 
+const WA_MANUAL_STEPS = ['ids', 'user', 'token'] as const;
+
 /*
  * WhatsApp oficial: con un clic (Embedded Signup de Meta, también para números que siguen en la app de WhatsApp
  * Business) o a mano con la WABA, el ID del número y un token permanente. Zender queda aparte, con su aviso.
@@ -52,6 +54,15 @@ export function WhatsAppDialog({ open, onClose, meta, onZender }: { open: boolea
                             </Button>
                         ) : (
                             <form id="igr-wa-form" onSubmit={submit} className="igr:grid igr:gap-3 igr:pt-1 igr:sm:grid-cols-2">
+                                {/* Qué crear, con qué permisos y dónde pegarlo, en tres pasos cortos (0.59.0). */}
+                                <div className="igr:rounded-md igr:bg-muted/50 igr:p-3 igr:sm:col-span-2">
+                                    <p className="igr:text-caption igr:font-medium">{t('channels.wa.manualStepsTitle')}</p>
+                                    <ol className="igr:mt-1 igr:list-decimal igr:space-y-0.5 igr:pl-4 igr:text-caption igr:text-muted-foreground">
+                                        {WA_MANUAL_STEPS.map((step) => (
+                                            <li key={step}>{t(`channels.wa.manualSteps.${step}`)}</li>
+                                        ))}
+                                    </ol>
+                                </div>
                                 <div className="igr:space-y-1">
                                     <Label htmlFor="wa-waba">{t('channels.wa.wabaId')}</Label>
                                     <Input id="wa-waba" inputMode="numeric" required value={form.waba_id} onChange={(e) => setForm({ ...form, waba_id: e.target.value.trim() })} />

@@ -16,6 +16,11 @@ interface UiState {
     commandOpen: boolean;
     /** Barra lateral del escritorio contraída a una columna de íconos (se recuerda entre visitas). */
     sidebarCollapsed: boolean;
+    /**
+     * La barra lateral en las pantallas que llenan el alto (la bandeja, 0.59.0): null mientras la persona no la cambie
+     * ahí (se contrae sola por debajo de 1536 px, `effectiveSidebarCollapsed`); al cambiarla, se recuerda aparte.
+     */
+    fillSidebarCollapsed: boolean | null;
     /** Espacios de trabajo donde la persona ocultó «Primeros pasos» con todo listo. */
     guideHidden: string[];
     /**
@@ -27,6 +32,7 @@ interface UiState {
     setLastWorkspace: (id: string | null) => void;
     setCommandOpen: (open: boolean) => void;
     setSidebarCollapsed: (collapsed: boolean) => void;
+    setFillSidebarCollapsed: (collapsed: boolean | null) => void;
     setGuideHidden: (workspaceId: string, hidden: boolean) => void;
     setMobileMenuAt: (path: string | null) => void;
 }
@@ -41,12 +47,14 @@ export const useUi = create<UiState>()(
             lastWorkspaceId: null,
             commandOpen: false,
             sidebarCollapsed: false,
+            fillSidebarCollapsed: null,
             guideHidden: [],
             mobileMenuAt: null,
             setTheme: (theme) => set({ theme, themeChosen: true }),
             setLastWorkspace: (lastWorkspaceId) => set({ lastWorkspaceId }),
             setCommandOpen: (commandOpen) => set({ commandOpen }),
             setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
+            setFillSidebarCollapsed: (fillSidebarCollapsed) => set({ fillSidebarCollapsed }),
             setGuideHidden: (workspaceId, hidden) => set((s) => ({ guideHidden: toggleIn(s.guideHidden, workspaceId, hidden) })),
             setMobileMenuAt: (mobileMenuAt) => set({ mobileMenuAt }),
         }),
@@ -57,6 +65,7 @@ export const useUi = create<UiState>()(
                 themeChosen: s.themeChosen,
                 lastWorkspaceId: s.lastWorkspaceId,
                 sidebarCollapsed: s.sidebarCollapsed,
+                fillSidebarCollapsed: s.fillSidebarCollapsed,
                 guideHidden: s.guideHidden,
             }),
         },

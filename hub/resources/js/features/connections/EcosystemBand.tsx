@@ -25,7 +25,8 @@ export function EcosystemBand({ className }: { className?: string }) {
     return (
         <Card className={cn('igr:flex igr:flex-wrap igr:items-center igr:gap-4 igr:p-4', className)} data-testid="ecosystem-band">
             <IconTile icon={Plug} tone="brand" />
-            <div className="igr:min-w-0 igr:flex-1">
+            {/* En el celular el botón baja a su línea en lugar de dejar el texto en una columna angosta (0.59.0). */}
+            <div className="igr:min-w-0 igr:flex-1 igr:basis-56">
                 <p className="igr:text-support igr:font-semibold">{t('connections.hub.ecosystem.title')}</p>
                 <p className="igr:text-support igr:text-muted-foreground">
                     {on > 0 ? t('connections.hub.ecosystem.connected', { count: on, names }) : t('connections.hub.ecosystem.none')}

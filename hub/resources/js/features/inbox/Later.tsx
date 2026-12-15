@@ -15,6 +15,7 @@ import {
     customRange,
     hasLater,
     LATER_PRESETS,
+    laterRows,
     type LaterPresetKey,
     type LaterRefusal,
     type LaterWhen,
@@ -40,81 +41,94 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
     const { workspace } = useWorkspace();
     const later = useLater(workspace.id, c.id);
     const actions = useLaterActions(workspace.id, c.id);
+    const [all, setAll] = useState(false);
     const data = later.data;
     if (!data || !hasLater(data)) return null;
     const when = (iso: string) => formatDateTime(iso, workspace.locale, workspace.timezone);
     const fail = (e: unknown) => toast.error(refusalOf(e)?.message ?? errorMessage(e, t));
 
     return (
-        <div className="igr:space-y-1 igr:border-t igr:bg-muted/30 igr:px-3 igr:py-2 igr:md:px-4" aria-label={t('inbox.later.barLabel')}>
-            {data.scheduled.map((s) => {
-                const what = scheduledWhat(s);
-                return (
-                    <div key={s.id} className="igr:flex igr:items-center igr:gap-2 igr:text-xs">
-                        <Clock className="igr:size-3.5 igr:shrink-0 igr:text-primary" aria-hidden />
+        <div className="igr:space-y-0.5 igr:border-t igr:bg-muted/30 igr:px-3 igr:py-1 igr:md:px-4" aria-label={t('inbox.later.barLabel')}>
+            {/* Hasta dos filas a la vista (0.59.0): con más, «Ver N más» las despliega y el chat no pierde alto. */}
+            {[
+                ...data.scheduled.map((s) => {
+                    const what = scheduledWhat(s);
+                    return (
+                        <div key={s.id} className="igr:flex igr:items-center igr:gap-2 igr:text-xs">
+                            <Clock className="igr:size-3.5 igr:shrink-0 igr:text-primary" aria-hidden />
+                            <span className="igr:min-w-0 igr:flex-1 igr:truncate">
+                                <span className="igr:font-medium">{t(s.status === 'sending' ? 'inbox.later.sending' : 'inbox.later.scheduledAt', { when: when(s.at) })}</span>
+                                <span className="igr:text-muted-foreground"> · {t(what.key, what.values)}</span>
+                                {s.waiting ? <span className="igr:text-muted-foreground"> · {t('inbox.later.waiting')}</span> : null}
+                                {!s.mine && s.by.name ? <span className="igr:text-muted-foreground"> · {t('inbox.later.by', { name: s.by.name })}</span> : null}
+                            </span>
+                            {s.status === 'scheduled' ? (
+                                <>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="igr:h-7 igr:shrink-0 igr:px-2"
+                                        title={t('inbox.later.sendNow')}
+                                        disabled={actions.sendNow.isPending}
+                                        onClick={() =>
+                                            actions.sendNow.mutate(s.id, {
+                                                onSuccess: (r) => (r.message ? toast.info(r.message) : toast.success(t('inbox.later.sentNow'))),
+                                                onError: fail,
+                                            })
+                                        }
+                                    >
+                                        <Send aria-hidden />
+                                        <span className="igr:@max-xl:sr-only">{t('inbox.later.sendNow')}</span>
+                                    </Button>
+                                    <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        className="igr:size-7"
+                                        aria-label={t('inbox.later.cancel')}
+                                        title={t('inbox.later.cancel')}
+                                        disabled={actions.cancel.isPending}
+                                        onClick={() => actions.cancel.mutate(s.id, { onSuccess: () => toast.success(t('inbox.later.cancelled')), onError: fail })}
+                                    >
+                                        <X aria-hidden />
+                                    </Button>
+                                </>
+                            ) : null}
+                        </div>
+                    );
+                }),
+                ...data.reminders.map((r) => (
+                    <div key={r.id} className="igr:flex igr:items-center igr:gap-2 igr:text-xs">
+                        <Bell className="igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
                         <span className="igr:min-w-0 igr:flex-1 igr:truncate">
-                            <span className="igr:font-medium">{t(s.status === 'sending' ? 'inbox.later.sending' : 'inbox.later.scheduledAt', { when: when(s.at) })}</span>
-                            <span className="igr:text-muted-foreground"> · {t(what.key, what.values)}</span>
-                            {s.waiting ? <span className="igr:text-muted-foreground"> · {t('inbox.later.waiting')}</span> : null}
-                            {!s.mine && s.by.name ? <span className="igr:text-muted-foreground"> · {t('inbox.later.by', { name: s.by.name })}</span> : null}
+                            <span className="igr:font-medium">{t('inbox.later.remindAt', { when: when(r.at) })}</span>
+                            {r.note ? <span className="igr:text-muted-foreground"> · {r.note}</span> : null}
+                            {r.cancel_on_reply ? <span className="igr:text-muted-foreground"> · {t('inbox.later.onReplyBadge')}</span> : null}
                         </span>
-                        {s.status === 'scheduled' ? (
-                            <>
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    className="igr:h-7 igr:px-2"
-                                    disabled={actions.sendNow.isPending}
-                                    onClick={() =>
-                                        actions.sendNow.mutate(s.id, {
-                                            onSuccess: (r) => (r.message ? toast.info(r.message) : toast.success(t('inbox.later.sentNow'))),
-                                            onError: fail,
-                                        })
-                                    }
-                                >
-                                    <Send aria-hidden />
-                                    {t('inbox.later.sendNow')}
-                                </Button>
-                                <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    className="igr:size-7"
-                                    aria-label={t('inbox.later.cancel')}
-                                    title={t('inbox.later.cancel')}
-                                    disabled={actions.cancel.isPending}
-                                    onClick={() => actions.cancel.mutate(s.id, { onSuccess: () => toast.success(t('inbox.later.cancelled')), onError: fail })}
-                                >
-                                    <X aria-hidden />
-                                </Button>
-                            </>
-                        ) : null}
+                        <Button
+                            size="icon"
+                            variant="ghost"
+                            className="igr:size-7"
+                            aria-label={t('inbox.later.remove')}
+                            title={t('inbox.later.remove')}
+                            disabled={actions.forget.isPending}
+                            onClick={() => actions.forget.mutate(r.id, { onSuccess: () => toast.success(t('inbox.later.removed')), onError: fail })}
+                        >
+                            <X aria-hidden />
+                        </Button>
                     </div>
-                );
-            })}
-            {data.reminders.map((r) => (
-                <div key={r.id} className="igr:flex igr:items-center igr:gap-2 igr:text-xs">
-                    <Bell className="igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
-                    <span className="igr:min-w-0 igr:flex-1 igr:truncate">
-                        <span className="igr:font-medium">{t('inbox.later.remindAt', { when: when(r.at) })}</span>
-                        {r.note ? <span className="igr:text-muted-foreground"> · {r.note}</span> : null}
-                        {r.cancel_on_reply ? <span className="igr:text-muted-foreground"> · {t('inbox.later.onReplyBadge')}</span> : null}
-                    </span>
-                    <Button
-                        size="icon"
-                        variant="ghost"
-                        className="igr:size-7"
-                        aria-label={t('inbox.later.remove')}
-                        title={t('inbox.later.remove')}
-                        disabled={actions.forget.isPending}
-                        onClick={() => actions.forget.mutate(r.id, { onSuccess: () => toast.success(t('inbox.later.removed')), onError: fail })}
-                    >
-                        <X aria-hidden />
-                    </Button>
-                </div>
-            ))}
+                )),
+            ].filter((_, i, rows) => all || rows.length <= LATER_ROWS || i < LATER_ROWS - 1)}
+            {!all && laterRows(data) > LATER_ROWS ? (
+                <button type="button" className="igr:h-6 igr:text-xs igr:font-medium igr:text-primary igr:hover:underline" onClick={() => setAll(true)}>
+                    {t('inbox.later.more', { count: laterRows(data) - (LATER_ROWS - 1) })}
+                </button>
+            ) : null}
         </div>
     );
 }
+
+/** Filas que la barra muestra sin desplegar. */
+const LATER_ROWS = 2;
 
 export type LaterMode = 'remind' | 'schedule';
 

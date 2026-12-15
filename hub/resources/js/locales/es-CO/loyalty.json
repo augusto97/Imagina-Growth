@@ -215,7 +215,7 @@
         "overview": {
             "members": "Miembros",
             "membersHelp": "Clientes con algún movimiento de puntos o saldo.",
-            "outstanding": "Puntos disponibles",
+            "outstanding": "Puntos sin usar",
             "outstandingHelp": "Más {{pending}} {{name}} pendientes de confirmar.",
             "liability": "Valor por canjear",
             "liabilityHelp": "Si todos canjean la mejor recompensa ({{value}} por punto).",

@@ -8,6 +8,7 @@ use App\Domain\Inbox\Push\FakePushNotifier;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Templates\Contracts\TemplateRenderer;
 use App\Domain\Templates\Data\RenderContext;
 use App\Domain\Templates\Data\RenderedMessage;
@@ -176,6 +177,29 @@ it('responde dentro de la ventana de 24 h una sola vez por clic; afuera solo con
         ->assertCreated();
     $out = Message::withoutWorkspaceScope()->where('direction', 'out')->latest('created_at')->first();
     expect($out->kind->value)->toBe('utility')->and($out->payload['wa']['components'][0]['parameters'][0]['text'])->toBe('tu pedido');
+});
+
+it('lista las plantillas listas y las de la biblioteca enlazadas con una aprobada en Meta, sin las que el chat no puede llenar (0.59.0)', function () {
+    [$ready, $linked, $withDefaults] = app(CurrentWorkspace::class)->run($this->ws, function () {
+        $approved = WaTemplate::query()->create(['workspace_id' => $this->ws->id, 'channel_account_id' => $this->wa->id, 'name' => 'pedido_listo', 'language' => 'es', 'category' => 'UTILITY', 'status' => 'APPROVED', 'components' => []]);
+        $pending = WaTemplate::query()->create(['workspace_id' => $this->ws->id, 'channel_account_id' => $this->wa->id, 'name' => 'promo', 'language' => 'es', 'category' => 'MARKETING', 'status' => 'PENDING', 'components' => []]);
+        $make = fn (string $name, string $status, ?string $wa) => Template::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'name' => $name, 'category' => 'utility', 'status' => $status, 'wa_template_id' => $wa]);
+
+        $ready = $make('A lista', 'ready', null);
+        $linked = $make('B de la biblioteca', 'draft', $approved->id);
+        $make('C esperando a Meta', 'draft', $pending->id);
+        $make('D sin enlazar', 'draft', null);
+        $make('E archivada', 'archived', $approved->id);
+        // Lee datos de una automatización sin valor por defecto: desde el chat no hay de dónde sacarlos.
+        $make('F de la cita', 'ready', null)->forceFill(['variables' => ['body' => ['1' => "{{ contacto.nombre | default: 'hola' }}", '2' => '{{ cita.fecha }}']]])->save();
+        $make('G con valores por defecto', 'ready', null)->forceFill(['variables' => ['body' => ['1' => '{{ tienda.nombre }}', '2' => "{{ pedido.numero | default: 'reciente' }}", '3' => '{{ bandeja.1 }}']]])->save();
+
+        return [$ready, $linked, Template::query()->where('name', 'G con valores por defecto')->sole()];
+    });
+
+    $list = $this->actingAs($this->owner)->getJson("{$this->api}/templates")->assertOk();
+    expect($list->json('data.*.id'))->toBe([$ready->publicId(), $linked->publicId(), $withDefaults->publicId()])
+        ->and($list->json('data.2.variables'))->toBe(['1']);
 });
 
 it('vende desde el chat: producto con precio y stock en vivo, carrito restaurable, enlace de pago y cupón', function () {

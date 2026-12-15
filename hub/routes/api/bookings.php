@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('bookings', [BookingController::class, 'overview']);
 Route::put('bookings/settings', [BookingController::class, 'settings']);
+// Vista previa en vivo de la página de reservas y su logo y portada (0.59.0).
+Route::post('bookings/page-preview', [BookingController::class, 'pagePreview'])->middleware('throttle:120,1');
+Route::post('bookings/page/images', [BookingController::class, 'uploadImage'])->middleware('throttle:20,1');
+Route::delete('bookings/page/images/{kind}', [BookingController::class, 'deleteImage'])->whereIn('kind', ['logo', 'cover']);
 Route::put('bookings/availability', [BookingController::class, 'availability']);
 Route::post('bookings/services', [BookingController::class, 'saveService'])->middleware(RequirePlanModule::class.':bookings');
 Route::patch('bookings/services/{service}', [BookingController::class, 'saveService']);
@@ -21,6 +25,7 @@ Route::match(['post', 'delete'], 'bookings/staff/{staff}/google', [BookingContro
 Route::get('bookings/slots', [BookingController::class, 'slots']);
 Route::get('bookings/metrics', [BookingController::class, 'metrics']);
 Route::get('bookings/appointments', [BookingController::class, 'appointments']);
+Route::get('bookings/appointments/{appointment}', [BookingController::class, 'showAppointment'])->where('appointment', 'ap_[0-9A-Z]{26}');
 Route::post('bookings/appointments', [BookingController::class, 'book'])->middleware(RequirePlanModule::class.':bookings');
 Route::post('bookings/appointments/{appointment}/{action}', [BookingController::class, 'change'])
     ->whereIn('action', ['confirm', 'complete', 'no-show', 'cancel', 'reschedule']);

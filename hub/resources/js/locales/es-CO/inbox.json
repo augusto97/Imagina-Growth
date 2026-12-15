@@ -53,7 +53,10 @@
             "improveAi": "Mejorar a la IA con este chat",
             "procedureHelp": "La IA escribe cómo se resolvió para repetirlo. Lo revisas antes de usarlo.",
             "testHelp": "Para comprobar que la IA lo siga haciendo bien.",
-            "drafting": "La IA está preparando el borrador. Te avisamos al terminar."
+            "drafting": "La IA está preparando el borrador. Te avisamos al terminar.",
+            "move": "Moverte entre chats",
+            "noteShort": "Nota interna",
+            "allShortcuts": "Todos los atajos"
         },
         "tabs": {
             "conversaciones": "Conversaciones",
@@ -118,7 +121,15 @@
             "clearTopic": "Quitar el filtro del tema",
             "loadMore": "Ver más conversaciones",
             "loadingMore": "Cargando más conversaciones…",
-            "late": "Pasó el tiempo · {{time}}"
+            "late": "Pasó el tiempo · {{time}}",
+            "viewShort": {
+                "all": "Todas",
+                "needs_person": "Esperan",
+                "mine": "Mías"
+            },
+            "moreViews": "Más vistas",
+            "moreViewsShort": "Más",
+            "handoffWait": "Necesita a una persona · {{time}}"
         },
         "ai": {
             "autoLong": "El agente con IA responde esta conversación",
@@ -219,7 +230,12 @@
             "explain_instagram": "Instagram deja responder durante 24 horas desde el último mensaje del cliente. Después hay que esperar a que vuelva a escribir.",
             "noWindowHelp": "Este número es de WhatsApp no oficial: no tiene la ventana de 24 horas de Meta, así que puedes escribirle al cliente cuando quieras. Respeta su consentimiento y los horarios legales.",
             "noWindowHelp_web": "El chat de la web no tiene la ventana de 24 horas: respondes con texto libre cuando quieras, sin plantillas. El visitante ve tu respuesta en el sitio, también si vuelve otro día desde el mismo navegador.",
-            "explainLabel_web": "Cómo funciona el chat de la web"
+            "explainLabel_web": "Cómo funciona el chat de la web",
+            "openShort": "Ventana abierta · {{hours}} h {{minutes}} min",
+            "openMinutesShort": "Ventana abierta · {{minutes}} min",
+            "closedShort": "Pasaron 24 h: solo puedes escribirle con una plantilla aprobada",
+            "leftShort": "{{hours}} h {{minutes}} min",
+            "leftMinutesShort": "{{minutes}} min"
         },
         "attachment": {
             "image": "Imagen",
@@ -374,7 +390,9 @@
             },
             "loading": "Cargando tus plantillas…",
             "seeAll": "Ver las {{count}} plantillas",
-            "create": "Crear una plantilla"
+            "create": "Crear una plantilla",
+            "choose": "Elegir plantilla",
+            "emptyShort": "Sin plantillas aprobadas"
         },
         "product": {
             "title": "Vender desde el chat",
@@ -500,7 +518,8 @@
                 "source": "Llegó desde {{source}}",
                 "followWhatsapp": "Seguir por WhatsApp",
                 "leftWhatsapp": "Tiene WhatsApp en su ficha: cuando le escribas o te escriba por ahí, el chat aparece en la bandeja."
-            }
+            },
+            "hide": "Ocultar el perfil"
         },
         "metrics": {
             "period": "Periodo",
@@ -657,7 +676,9 @@
             "errorTitle_other": "Tienes {{count}} canales con error",
             "body": "Puedes leer las conversaciones, pero los mensajes nuevos no llegan y no puedes responder hasta que lo reconectes. Toma un minuto.",
             "bodyAskAdmin": "Puedes leer las conversaciones, pero no responder. Pídele a quien administra la cuenta que lo reconecte en Configuración › Conexiones.",
-            "reconnect": "Reconectar"
+            "reconnect": "Reconectar",
+            "why": "Qué pasa y cómo se arregla",
+            "dismiss": "Ocultar este aviso"
         },
         "personal": {
             "title": "Chat personal: {{relationship}}",
@@ -1313,7 +1334,8 @@
             "cancel": "Cancelar el mensaje programado",
             "cancelled": "Se canceló el mensaje programado",
             "remove": "Quitar el recordatorio",
-            "removed": "Se quitó el recordatorio"
+            "removed": "Se quitó el recordatorio",
+            "more": "Ver {{count}} más"
         },
         "quickReplies": {
             "variables": "Datos de la persona",
@@ -1696,6 +1718,7 @@
             "send": "Mandar formulario",
             "sent": "Formulario enviado",
             "deferred": "El formulario sale cuando el horario lo permita"
-        }
+        },
+        "availableHelp": "Con «Disponible» encendido te pueden llegar chats nuevos. Apágalo cuando no estés atendiendo."
     }
 }

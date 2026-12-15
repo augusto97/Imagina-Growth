@@ -45,9 +45,15 @@ describe('el asistente y la bienvenida', () => {
     });
 
     it('la barra de pasos marca los anteriores como hechos y el que se ve como actual', () => {
-        expect(stepperStatuses(STORE, 'channels').map((s) => s.status)).toEqual(['done', 'done', 'current', 'todo', 'todo', 'todo', 'todo']);
-        expect(stepperStatuses(SERVICES, 'channels').map((s) => s.status)).toEqual(['done', 'current', 'todo', 'todo', 'todo', 'todo', 'todo']);
-        expect(stepPosition(SERVICES, 'agent')).toEqual({ current: 4, total: 7 });
+        // Sin «Listo», como «3 de 6 pasos» del Inicio.
+        expect(stepperStatuses(STORE, 'channels').map((s) => s.status)).toEqual(['done', 'done', 'current', 'todo', 'todo', 'todo']);
+        expect(stepperStatuses(SERVICES, 'channels').map((s) => s.status)).toEqual(['done', 'current', 'todo', 'todo', 'todo', 'todo']);
+        expect(stepPosition(SERVICES, 'agent')).toEqual({ current: 4, total: 6 });
+        expect(stepPosition(SERVICES, 'done')).toBeNull();
+        // Un paso hecho de verdad después del que se ve sale hecho, no pendiente (0.59.0).
+        const agentDone = { steps: STORE.steps.map((s) => (s.key === 'agent' ? { ...s, done: true } : s)) };
+        expect(stepperStatuses(agentDone, 'connect').map((s) => s.status)).toEqual(['done', 'current', 'todo', 'done', 'todo', 'todo']);
+        expect(stepperStatuses(STORE, 'done').every((s) => s.status === 'done')).toBe(true);
     });
 
     it('«Tu agente aprende»: los temas del negocio y lo que se guarda al aprobar', () => {

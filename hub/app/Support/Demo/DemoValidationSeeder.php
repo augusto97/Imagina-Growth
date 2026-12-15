@@ -27,6 +27,7 @@ use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Onboarding\Actions\UpdateOnboarding;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\DemoSite;
 use App\Domain\Strategies\Blocks\FlowBlock;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Templates\Library\WhatsAppLibrary;
@@ -86,6 +87,13 @@ final class DemoValidationSeeder
         $person = implode(' ', self::PERSON[$kind]);
 
         return $this->current->run($workspace, function () use ($workspace, $kind, $now, $person): array {
+            // La tienda de la demo responde los comandos con su catálogo (`DemoSite`, 0.59.0): vender desde el chat
+            // funciona sin un WordPress detrás. También en una demo ya lista.
+            foreach (Site::query()->get() as $site) {
+                if (($site->settings[DemoSite::SETTING] ?? false) !== true) {
+                    $site->forceFill(['settings' => [DemoSite::SETTING => true] + ($site->settings ?? [])])->save();
+                }
+            }
             if (AgentQuestion::query()->where('question_hash', AgentLessons::hash(self::QUESTION))->exists()) {
                 $renamed = Contact::query()->where('email_bidx', BlindIndex::email($workspace->id, self::email(self::PERSON[$kind])))->exists();
 
@@ -431,6 +439,15 @@ final class DemoValidationSeeder
             'awaiting_since' => $waiting ? $start->addMinutes($lastOut[2] ?? 0)->utc() : null,
             'resolved_at' => $waiting ? null : $last->addMinutes(30)->utc(),
         ]);
+        // La línea de tiempo que deja la bandeja de verdad (0.59.0): sin «se abrió», «primera respuesta» y «se cerró», las
+        // métricas de la bandeja mostraban «Conversaciones 0» con chats a la vista.
+        $this->event($conversation, 'opened', 'system', [], $start);
+        if ($firstOut !== null) {
+            $this->event($conversation, 'first_response', $firstOut[0] === 'ai' ? 'ai' : $this->ownerId, ['seconds' => $firstOut[2] * 60 + 20], $start->addMinutes($firstOut[2])->addSeconds(20));
+        }
+        if (! $waiting) {
+            $this->event($conversation, 'status', 'system', ['from' => 'open', 'to' => 'closed', 'resolution_seconds' => (int) $start->diffInSeconds($last->addMinutes(30), true)], $last->addMinutes(30));
+        }
         $messages = [];
         $inbound = null;
         foreach ($lines as $i => [$who, $text, $minute]) {

@@ -151,7 +151,7 @@ final class HomeOverview
             'previous' => ['total' => $previous['total'], 'orders' => $previous['orders'], 'share_pct' => $previous['share_pct'], 'from' => $previous['from'], 'to' => $previous['to']],
             'change_pct' => $prev > 0 ? round(($total - $prev) / $prev * 100, 1) : null,
             'breakdown' => $breakdown,
-            'parts' => self::moneyParts($parts['parts']),
+            'parts' => self::moneyParts($parts['parts'], $parts['other_modules'] ?? []),
             'low' => $total <= 0 || $month['share_pct'] < self::LOW_SHARE_PCT,
         ];
     }
@@ -159,13 +159,14 @@ final class HomeOverview
     /**
      * «Tu dinero del mes» (0.29.0, R2) en sus partes, con `MoneyGenerated::parts` (la suma es `total`): primero lo de los
      * chats (`chats`, la cifra de `fromConversations`, con la IA, el equipo y los clientes ganados por un chat), después
-     * las automatizaciones, las campañas y lo demás.
+     * las automatizaciones, las campañas y lo demás, con lo demás por módulo (`other.modules`, 0.59.0).
      *
      * @param  array<string, array{revenue: string, orders: int}>  $parts
+     * @param  list<array{key: string, revenue: string, orders: int}>  $otherModules
      * @return array{chats: array{revenue: string, orders: int, ai: array{revenue: string, orders: int}, team: array{revenue: string, orders: int}, leads: array{revenue: string, orders: int}},
-     *     flows: array{revenue: string, orders: int}, campaigns: array{revenue: string, orders: int}, other: array{revenue: string, orders: int}}
+     *     flows: array{revenue: string, orders: int}, campaigns: array{revenue: string, orders: int}, other: array{revenue: string, orders: int, modules: list<array{key: string, revenue: string, orders: int}>}}
      */
-    private static function moneyParts(array $parts): array
+    private static function moneyParts(array $parts, array $otherModules = []): array
     {
         $chats = ['revenue' => '0.00', 'orders' => 0];
         foreach (['ai', 'team', 'leads'] as $key) {
@@ -176,7 +177,7 @@ final class HomeOverview
             'chats' => $chats + ['ai' => $parts['ai'], 'team' => $parts['team'], 'leads' => $parts['leads']],
             'flows' => $parts['flows'],
             'campaigns' => $parts['campaigns'],
-            'other' => $parts['other'],
+            'other' => $parts['other'] + ['modules' => $otherModules],
         ];
     }
 
@@ -238,7 +239,7 @@ final class HomeOverview
             if ($eval['status'] === 'attention') {
                 $problem = $eval['state']->problems[0] ?? 'channel_down';
                 $items[] = $this->item('strategy_attention', 'strategy', 95, 'estrategias/'.$definition->key,
-                    ['name' => $this->catalog->texts($definition->key, $ctx)['name']], ['strategy' => $definition->key, 'why' => __('strategies.problems.'.$problem)]);
+                    ['name' => $this->catalog->texts($definition->key, $ctx)['name']], ['strategy' => $definition->key, 'problem' => $problem, 'why' => __('strategies.problems.'.$problem)]);
             }
         }
         // Conversaciones que esperan a una persona, con la misma regla de la tarjeta del Inicio y de la bandeja (0.26.1, E11).

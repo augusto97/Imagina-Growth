@@ -1,6 +1,16 @@
-export type Location = 'onsite' | 'online' | 'phone';
+export type Location = 'onsite' | 'online' | 'phone' | 'whatsapp';
 export type AppointmentStatus = 'booked' | 'confirmed' | 'rescheduled' | 'cancelled' | 'completed' | 'no_show';
 export type AppointmentAction = 'confirm' | 'complete' | 'no-show' | 'cancel' | 'reschedule';
+export type QuestionType = 'text' | 'textarea' | 'select';
+
+/** Una pregunta propia del servicio al agendar (0.59.0). El `id` amarra las respuestas: se conserva al editarla. */
+export interface Question {
+    id?: string;
+    label: string;
+    type: QuestionType;
+    required: boolean;
+    options: string[];
+}
 
 export interface BookingSettings {
     enabled: boolean;
@@ -8,6 +18,17 @@ export interface BookingSettings {
     intro: string | null;
     /** Color de la página de reservas (#RRGGBB); null = el de la marca. */
     color: string | null;
+    /** Nombres de las imágenes subidas (las direcciones vienen en `BookingOverview.images`). */
+    logo: string | null;
+    cover: string | null;
+    show_price: boolean;
+    show_duration: boolean;
+    require_phone: boolean;
+    ask_notes: boolean;
+    notes_label: string | null;
+    policy: string | null;
+    success_message: string | null;
+    redirect_url: string | null;
     ask_email: boolean;
     require_email: boolean;
     consent_channels: string[];
@@ -22,12 +43,23 @@ export interface Service {
     slug: string;
     description: string | null;
     duration_min: number;
+    /** Minutos libres después de cada cita. */
     buffer_min: number;
+    /** Minutos libres antes de cada cita. */
+    buffer_before_min: number;
     price: string | null;
     location: Location;
+    /** La dirección, el número o el enlace de la videollamada (este solo se ve después de agendar). */
+    location_detail: string | null;
+    color: string | null;
     staff_ids: string[];
     min_notice_hours: number;
     max_days_ahead: number;
+    /** Cada cuántos minutos se ofrecen las horas; null = cada 15. */
+    slot_interval_min: number | null;
+    /** Tope de citas de este servicio por día; null = sin tope. */
+    max_per_day: number | null;
+    questions: Question[];
     active: boolean;
 }
 
@@ -36,6 +68,7 @@ export interface Staff {
     name: string;
     email: string | null;
     timezone: string;
+    color: string | null;
     user_id: string | null;
     active: boolean;
     calendar_connected: boolean;
@@ -57,8 +90,15 @@ export interface AvailabilityRow {
     exceptions: AvailabilityException[];
 }
 
+export interface PageImages {
+    logo: string | null;
+    cover: string | null;
+}
+
 export interface BookingOverview {
     settings: BookingSettings;
+    images: PageImages;
+    images_supported: boolean;
     page_url: string;
     page_qr: string;
     /** La página servida por el hub, para la vista previa (sin dominio propio). */
@@ -77,7 +117,7 @@ export interface Appointment {
     channel: string;
     starts_at: string;
     ends_at: string;
-    service: { id: string; name: string; location: Location } | null;
+    service: { id: string; name: string; location: Location; color: string | null } | null;
     staff_id: string | null;
     contact: {
         id: string;
@@ -87,6 +127,15 @@ export interface Appointment {
     } | null;
     lead_id: string | null;
     calendar_synced: boolean;
+}
+
+/** El detalle de una cita (panel lateral): la nota, las respuestas, el lugar y el enlace de la persona. */
+export interface AppointmentDetail extends Appointment {
+    notes: string | null;
+    answers: { label: string; value: string }[];
+    created_at: string | null;
+    location_detail: string | null;
+    manage_url: string | null;
 }
 
 export interface Slot {

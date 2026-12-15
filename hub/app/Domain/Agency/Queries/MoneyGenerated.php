@@ -10,6 +10,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Cache\RequestMemo;
 use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
+use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -325,11 +326,15 @@ final class MoneyGenerated
      * afiliados, captación en el sitio, carritos restaurados, mensajes sueltos, formularios, citas y cotizaciones). Cada
      * venta una sola vez con la regla de `sales()`: la suma de las partes es el total de `forWorkspace`.
      *
-     * @return array{total: string, orders: int, parts: array<string, array{revenue: string, orders: int}>}
+     * `other_modules` (0.59.0) reparte «lo demás» por módulo (formularios, citas, cotizador, referidos…), de mayor a
+     * menor: en un negocio de servicios casi todo cae ahí y «Lo demás» solo no le dice nada al dueño.
+     *
+     * @return array{total: string, orders: int, parts: array<string, array{revenue: string, orders: int}>, other_modules: list<array{key: string, revenue: string, orders: int}>}
      */
     public function parts(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $parts = array_fill_keys(self::PARTS, ['revenue' => '0.00', 'orders' => 0]);
+        $other = [];
         $total = '0.00';
         $count = 0;
         foreach ($this->sales($workspace, $from, $to) as $sale) {
@@ -338,11 +343,20 @@ final class MoneyGenerated
                 continue;
             }
             $parts[$part] = ['revenue' => Decimal::add($parts[$part]['revenue'], $sale['amount']), 'orders' => $parts[$part]['orders'] + 1];
+            if ($part === 'other') {
+                $module = (string) $sale['module'];
+                $other[$module] = ['revenue' => Decimal::add($other[$module]['revenue'] ?? '0.00', $sale['amount']), 'orders' => ($other[$module]['orders'] ?? 0) + 1];
+            }
             $total = Decimal::add($total, $sale['amount']);
             $count++;
         }
+        $modules = [];
+        foreach ($other as $key => $row) {
+            $modules[] = ['key' => $key] + $row;
+        }
+        usort($modules, fn (array $a, array $b) => BigDecimal::of($b['revenue'])->compareTo(BigDecimal::of($a['revenue'])) ?: strcmp($a['key'], $b['key']));
 
-        return ['total' => $total, 'orders' => $count, 'parts' => $parts];
+        return ['total' => $total, 'orders' => $count, 'parts' => $parts, 'other_modules' => $modules];
     }
 
     /** La parte de `parts()` de una venta: la del chat si salió de uno, si no la de su módulo (null si ninguno la explica). */

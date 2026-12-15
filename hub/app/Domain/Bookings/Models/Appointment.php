@@ -31,6 +31,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $external_calendar_event_id
  * @property array<string, string>|null $reminders
  * @property string|null $notes
+ * @property list<array{id: string, label: string, value: string}>|null $answers respuestas a las preguntas del servicio (cifradas)
  */
 class Appointment extends Model
 {
@@ -44,13 +45,13 @@ class Appointment extends Model
     public const STATUSES = ['booked', 'confirmed', 'rescheduled', 'cancelled', 'completed', 'no_show'];
 
     protected $fillable = ['workspace_id', 'contact_id', 'service_id', 'staff_id', 'lead_id', 'starts_at', 'ends_at', 'status', 'channel',
-        'manage_token', 'external_calendar_event_id', 'reminders', 'notes'];
+        'manage_token', 'external_calendar_event_id', 'reminders', 'notes', 'answers'];
 
-    protected $hidden = ['manage_token', 'manage_token_hash', 'notes'];
+    protected $hidden = ['manage_token', 'manage_token_hash', 'notes', 'answers'];
 
     protected function casts(): array
     {
-        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'reminders' => 'array', 'notes' => 'encrypted'];
+        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'reminders' => 'array', 'notes' => 'encrypted', 'answers' => 'encrypted:array'];
     }
 
     /** @return Attribute<string|null, string|null> */

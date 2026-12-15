@@ -1,19 +1,20 @@
-import { MessageSquareText, Pin, Send, Users } from 'lucide-react';
+import { BarChart3, MessageSquareText, Pin, Send, Settings, TriangleAlert, Users } from 'lucide-react';
 import { useIsMutating } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
-import { type AskAnswer, useAsk, useAskHistory, useSaveAnswer } from './api';
+import { type AskAnswer, useAiUsage, useAsk, useAskHistory, useSaveAnswer } from './api';
 import { AnswerResult, SourceBadge } from './components';
 import { resultsAudience } from '@/features/analytics/results';
-import { examplesFor } from './logic';
+import { askOffNotice, examplesFor } from './logic';
 
 /**
  * La caja de «Pregúntale a tus datos» con ejemplos según el negocio (tienda: ventas y pedidos; sin tienda: visitas de la
@@ -21,8 +22,10 @@ import { examplesFor } from './logic';
  */
 export function AskBox({ goToAnswers = false }: { goToAnswers?: boolean }) {
     const { t } = useTranslation();
-    const { workspace } = useWorkspace();
+    const { workspace, me } = useWorkspace();
     const ask = useAsk(workspace.id);
+    // Sin IA (apagada, fuera del plan o sin cupo) se dice antes de escribir, con la salida (0.59.0).
+    const off = askOffNotice(useAiUsage(workspace.id).data, me.user.is_platform_admin);
     const navigate = useNavigate();
     const [question, setQuestion] = useState('');
     const examples = examplesFor(resultsAudience(workspace));
@@ -39,6 +42,36 @@ export function AskBox({ goToAnswers = false }: { goToAnswers?: boolean }) {
             onError: (err) => toast.error(isApiError(err) ? err.message : t('intelligence.ask.failed')),
         });
     };
+
+    if (off) {
+        const base = `/w/${workspace.id}`;
+        return (
+            <Callout
+                tone="warning"
+                title={t(`intelligence.ask.off.title_${off.reason}`)}
+                action={
+                    <>
+                        {off.action ? (
+                            <Button asChild size="sm" variant="outline">
+                                <Link to={`${base}/${off.action.to}`}>
+                                    <Settings aria-hidden />
+                                    {t(off.action.label)}
+                                </Link>
+                            </Button>
+                        ) : null}
+                        <Button asChild size="sm" variant="outline">
+                            <Link to={`${base}/analitica`}>
+                                <BarChart3 aria-hidden />
+                                {t('intelligence.ask.off.dashboards')}
+                            </Link>
+                        </Button>
+                    </>
+                }
+            >
+                {t(off.body)}
+            </Callout>
+        );
+    }
 
     return (
                         <>
@@ -90,6 +123,8 @@ export function AskPage() {
     // La pregunta en curso (la hace AskBox): la respuesta que viene ocupa su lugar con un esqueleto.
     const asking = useIsMutating({ mutationKey: ['ws', workspace.id, 'ai', 'ask'] }) > 0;
     const canUse = workspace.abilities.includes('useAi');
+    const usage = useAiUsage(workspace.id);
+    const off = canUse && usage.data !== undefined && !usage.data.available;
 
     return (
         <>
@@ -102,7 +137,12 @@ export function AskPage() {
                     </Button>
                 }
             />
-            {canUse ? (
+            {canUse && off ? (
+                // Sin IA, el aviso va solo, sin otra caja alrededor.
+                <div className="igr:mb-4">
+                    <AskBox />
+                </div>
+            ) : canUse ? (
                 <Card className="igr:mb-4">
                     <CardContent className="igr:pt-4">
                         <AskBox />
@@ -117,7 +157,7 @@ export function AskPage() {
             ) : history.isPending ? (
                 <Skeleton className="igr:h-40" />
             ) : history.data.length === 0 ? (
-                <EmptyState icon={MessageSquareText} title={t('intelligence.ask.empty')} description={t('intelligence.ask.emptyHelp')} />
+                off ? null : <EmptyState icon={MessageSquareText} title={t('intelligence.ask.empty')} description={t('intelligence.ask.emptyHelp')} />
             ) : (
                 <div className="igr:space-y-3">
                     {history.data.map((a) => (
@@ -150,7 +190,8 @@ function AnswerCard({ answer }: { answer: AskAnswer }) {
                 <p className="igr:text-[13px] igr:font-semibold">{answer.question}</p>
                 {answer.answer ? (
                     <div className="igr:flex igr:items-start igr:gap-2">
-                        <p className="igr:flex-1 igr:text-[13px] igr:leading-relaxed">{answer.answer}</p>
+                        {answer.status === 'failed' ? <TriangleAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden /> : null}
+                        <p className={answer.status === 'failed' ? 'igr:flex-1 igr:text-[13px] igr:leading-relaxed igr:text-muted-foreground' : 'igr:flex-1 igr:text-[13px] igr:leading-relaxed'}>{answer.answer}</p>
                         {answer.status !== 'failed' ? <SourceBadge source={answer.source} /> : null}
                     </div>
                 ) : null}
