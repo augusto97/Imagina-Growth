@@ -138,10 +138,13 @@ describe('bandeja: chats personales', () => {
         const change = vi.fn();
         render(wrap(<ConversationListPane selected={undefined} onSelect={() => undefined} list={list} filters={DEFAULT_FILTERS} onFiltersChange={change} />));
 
-        const personal = screen.getByRole('tab', { name: /No son clientes/ });
+        // Desde la 0.59.0 «No son clientes» va en «Más vistas», con su conteo.
+        await user.click(screen.getByRole('button', { name: 'Más vistas' }));
+        const personal = await screen.findByRole('menuitem', { name: /No son clientes/ });
         expect(personal).toHaveTextContent('3');
         await user.click(personal);
-        expect(change).toHaveBeenCalled();
+        const update = change.mock.calls.at(-1)?.[0] as (prev: typeof DEFAULT_FILTERS) => typeof DEFAULT_FILTERS;
+        expect(update(DEFAULT_FILTERS).view).toBe('personal');
 
         const mom = screen.getByRole('button', { name: /Mamá/ });
         expect(within(mom).getByText('Familia o amigo')).toBeInTheDocument();
