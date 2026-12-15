@@ -484,7 +484,7 @@ describe('el editor del chat con tu agente', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Soporte' }));
         const title = await screen.findByText('Actualiza el plugin a la 0.1.21 para ver todas estas opciones');
         const callout = title.closest('[role="status"]') as HTMLElement;
-        expect(within(callout).getByText('Tienda vieja (plugin 0.1.20)')).toBeTruthy();
+        expect(within(callout).getByText(/Tienda vieja \(plugin 0\.1\.20\)/)).toBeTruthy();
     });
 
     it('avisa si «Seguir por WhatsApp» está prendido sin un WhatsApp conectado', async () => {

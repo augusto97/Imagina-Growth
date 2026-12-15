@@ -59,6 +59,8 @@
             "bg": "Fondo del botón",
             "fg": "Color del ícono",
             "auto": "Automático",
+            "reset": "Quitar",
+            "resetLabel": "Quitar {{name}}",
             "help": "Sin elegir, el botón va con el color de la marca y el ícono en blanco o en negro, el que mejor se lea.",
             "pick": "Elegir {{name}}"
         },

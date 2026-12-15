@@ -1,12 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { Callout } from '@/components/ui/callout';
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented';
-import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { cn } from '@/lib/cn';
 import { type AppearMode, type AutoOpenMode, clamp, LAUNCHER_ANIMATIONS, LAUNCHER_SHADOWS, LAUNCHER_SHAPES, type LauncherSettings, launcherOldSites, RANGE, usesNewLauncher } from '../launcher';
 import type { OnsiteOptions, WidgetContent, WidgetDesign, WidgetKind } from '../types';
 import { Field } from './fields';
+import { PluginNotice } from './PluginNotice';
 
 /*
  * Las piezas del editor que comparten el chat de la web y el botón de WhatsApp (0.59.0, chat-web.md §8): forma, tamaño,
@@ -42,10 +41,15 @@ export function ColorPick({ label, value, fallback, onChange }: { label: string;
                         onChange={(e) => onChange(e.target.value.toUpperCase())}
                         className="igr:h-8 igr:w-10 igr:shrink-0 igr:cursor-pointer igr:rounded igr:border"
                     />
-                    <span className={cn('igr:font-mono igr:text-xs', value ? 'igr:text-foreground' : 'igr:text-muted-foreground')}>{value ?? t('onsiteLauncher.colors.auto')}</span>
+                    <span className={cn('igr:text-xs', value ? 'igr:font-mono igr:text-foreground' : 'igr:text-muted-foreground')}>{value ?? t('onsiteLauncher.colors.auto')}</span>
                     {value ? (
-                        <button type="button" className="igr:text-xs igr:font-medium igr:text-primary igr:underline-offset-2 igr:hover:underline" onClick={() => onChange(null)}>
-                            {t('onsiteLauncher.colors.auto')}
+                        <button
+                            type="button"
+                            className="igr:text-xs igr:font-medium igr:text-primary igr:underline-offset-2 igr:hover:underline"
+                            aria-label={t('onsiteLauncher.colors.resetLabel', { name: label.toLowerCase() })}
+                            onClick={() => onChange(null)}
+                        >
+                            {t('onsiteLauncher.colors.reset')}
                         </button>
                     ) : null}
                 </div>
@@ -288,13 +292,10 @@ export function LauncherOldPlugin({
     if (!design || sites.length === 0 || !usesNewLauncher(kind, design, content)) return null;
     const version = (kind === 'web_chat' ? options?.web_chat?.style_plugin : options?.wa_button?.style_plugin) ?? '';
     return (
-        <Callout tone="info" className="igr:mb-4" title={t('onsiteLauncher.oldPlugin.title', { version })} action={<PluginDownloadButton size="sm" />}>
-            <p>{t(kind === 'web_chat' ? 'onsiteLauncher.oldPlugin.chat' : 'onsiteLauncher.oldPlugin.wa', { count: sites.length })}</p>
-            <ul className="igr:mt-1 igr:list-disc igr:pl-4">
-                {sites.map((s) => (
-                    <li key={s.id}>{t('onsite.webChat.outdated.site', { name: s.name, version: s.plugin_version })}</li>
-                ))}
-            </ul>
-        </Callout>
+        <PluginNotice
+            title={t('onsiteLauncher.oldPlugin.title', { version })}
+            detail={t(kind === 'web_chat' ? 'onsiteLauncher.oldPlugin.chat' : 'onsiteLauncher.oldPlugin.wa', { count: sites.length })}
+            sites={sites}
+        />
     );
 }
