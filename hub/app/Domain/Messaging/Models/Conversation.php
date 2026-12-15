@@ -42,6 +42,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonInterface|null $opened_at
  * @property CarbonInterface|null $awaiting_since
  * @property float|null $intent_confidence confianza de la intención con contexto (ClassifyInboundMessage, lote 0.4.2)
+ * @property CarbonInterface|null $purchase_intent_at último mensaje con intención de compra clara (0.50.0, LostSales)
  * @property CarbonInterface|null $lead_suggested_at chat por confirmar como lead («Crear leads de los chats» en sugerir)
  * @property string|null $ai_agent_id el agente que atiende el chat (0.23.0, `ai_agents.id`; null = el principal)
  * @property array{from: string, to: string, reason: string, summary: string, at: string, message: string|null}|null $ai_transfer el último traspaso entre agentes (cifrado; se borra al cerrar)
@@ -57,7 +58,7 @@ class Conversation extends Model
     public const ID_PREFIX = 'cnv';
 
     protected $fillable = ['workspace_id', 'contact_id', 'channel_account_id', 'status', 'assignee_id', 'team_id', 'labels', 'ai_mode', 'ai_hold', 'ai_resume_at', 'ai_review_turn_id', 'window_expires_at', 'last_inbound_at', 'last_outbound_at', 'first_response_seconds',
-        'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since',
+        'unread_count', 'last_message_at', 'resolved_at', 'intent', 'intent_confidence', 'purchase_intent_at', 'lead_suggested_at', 'handoff_reason', 'handoff_summary', 'opened_at', 'awaiting_since',
         'ai_agent_id', 'ai_transfer', 'ai_routed_at', 'ad_entry_at', 'ad_free_until'];
 
     protected $hidden = ['handoff_summary', 'ai_transfer'];
@@ -83,6 +84,7 @@ class Conversation extends Model
             'idle_reminded_at' => 'datetime',
             'lead_suggested_at' => 'datetime',
             'intent_confidence' => 'float',
+            'purchase_intent_at' => 'datetime',
             'unread_count' => 'integer',
             'first_response_seconds' => 'integer',
         ];

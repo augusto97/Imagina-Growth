@@ -1,0 +1,29 @@
+{
+    "lostSales": {
+        "title": "Ventas que se quedaron",
+        "description": "Chats en los que alguien quería comprar y no compró, cuánto valían y por qué se quedaron. Escríbeles uno por uno para recuperarlas.",
+        "range": "Periodo",
+        "days_one": "{{count}} día",
+        "days_other": "{{count}} días",
+        "stats": {
+            "value": "Lo que se quedó en los chats",
+            "valueHint": "Con el valor del pedido, del carrito o del lead de cada chat.",
+            "estimated": {
+                "some": "{{count}} sin pedido ni carrito cuentan como un pedido promedio ({{aov}}).",
+                "all": "Ninguno tiene pedido ni carrito: cada uno cuenta como un pedido promedio ({{aov}})."
+            },
+            "chats": "Chats sin cerrar",
+            "chatsHint": "Con intención de compra y sin escribir hace más de {{hours}} horas.",
+            "recovered": "Recuperado",
+            "recoveredHint_one": "{{count}} mensaje enviado · {{chats}} compraron en los {{days}} días siguientes.",
+            "recoveredHint_other": "{{count}} mensajes enviados · {{chats}} compraron en los {{days}} días siguientes.",
+            "recoveredNone": "Cuando les escribas desde aquí, verás cuántos volvieron a comprar."
+        },
+        "howItWorks": "Entra un chat cuando el cliente escribió con intención de compra, le armamos un carrito o hizo un pedido sin pagar, y no ha comprado ni escrito en {{hours}} horas. Se cruza con los pedidos pagados de verdad: quien compró después no aparece. La familia, el equipo y los chats personales no cuentan.",
+        "causeFilter": "Por qué se quedó",
+        "allCauses": "Todas",
+        "emptyTitle": "No se quedó ninguna venta en los chats",
+        "emptyHelp_one": "En el último día, todos los que escribieron con intención de compra compraron o siguen conversando.",
+        "emptyHelp_other": "En los últimos {{count}} días, todos los que escribieron con intención de compra compraron o siguen conversando."
+    }
+}

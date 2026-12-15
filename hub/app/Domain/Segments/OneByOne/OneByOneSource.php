@@ -6,9 +6,11 @@ namespace App\Domain\Segments\OneByOne;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\LostSales\LostSales;
 use App\Domain\Intelligence\Rfm\RfmSegment;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -22,6 +24,9 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * - `stage:lpl_…:clave` (0.46.0): las personas con un lead abierto en esa etapa del embudo («Escribirles uno por uno»
  *   desde la columna del tablero de leads). Solo etapas abiertas.
+ * - `lost_sales:{días}[:{causa}]` (0.50.0): las ventas que se quedaron en los chats (`LostSales::rows`, de más a menos
+ *   valor), todas o de una causa. La fila de cada persona (`lost()`) va en la lista y en el mensaje sugerido; se calcula
+ *   una vez por petición.
  *
  * Solo personas sin fusionar y a las que se les puede escribir algo comercial por su relación (familia, equipo y
  * proveedores, no). Corre con el espacio de trabajo activo: el grupo y los contactos se buscan con su alcance.
@@ -40,11 +45,19 @@ final class OneByOneSource
     /** El prefijo de una etapa del embudo: `stage:lpl_…:clave`. */
     public const STAGE_PREFIX = 'stage:';
 
+    /** El prefijo de las ventas que se quedaron en los chats: `lost_sales:30` o `lost_sales:30:no_reply`. */
+    public const LOST_PREFIX = 'lost_sales:';
+
+    /** @var array<string, array<string, mixed>>|null las filas de `LostSales` por contacto, una vez por petición */
+    private ?array $lost = null;
+
     private function __construct(
         public readonly string $key,
         public readonly ?Segment $segment,
         public readonly ?LeadPipeline $pipeline = null,
         public readonly ?string $stage = null,
+        public readonly ?int $lostDays = null,
+        public readonly ?string $lostCause = null,
     ) {}
 
     /** La fuente por su clave, o null si no existe (o es de otro espacio de trabajo). */
@@ -62,6 +75,17 @@ final class OneByOneSource
 
             return new self($key, null, $pipeline, $parts[2]);
         }
+        if (str_starts_with($key, self::LOST_PREFIX)) {
+            $parts = explode(':', $key);
+            $days = (int) $parts[1];
+            $cause = $parts[2] ?? null;
+            if (count($parts) > 3 || ! in_array($days, LostSales::RANGES, true) || $parts[1] !== (string) $days
+                || ($cause !== null && ! in_array($cause, LostSales::CAUSES, true))) {
+                return null;
+            }
+
+            return new self($key, null, null, null, $days, $cause);
+        }
         if (str_starts_with($key, Segment::ID_PREFIX.'_')) {
             $segment = Segment::findByPublicId($key);
 
@@ -75,6 +99,47 @@ final class OneByOneSource
     public function isStore(): bool
     {
         return in_array($this->key, self::STORE_KEYS, true);
+    }
+
+    /** ¿Son las ventas que se quedaron en los chats? */
+    public function isLostSales(): bool
+    {
+        return $this->lostDays !== null;
+    }
+
+    /**
+     * La marca de «ya le escribiste» se comparte entre los filtros de una misma lista: escribirle desde «Todas» y
+     * después desde «Nadie le respondió» sería escribirle dos veces.
+     */
+    public function sentScope(): string
+    {
+        return $this->isLostSales() ? 'lost_sales' : $this->key;
+    }
+
+    /**
+     * La fila de `LostSales` de esta persona (causa, valor, señal, pedido), o null si no está.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function lost(Contact $contact): ?array
+    {
+        return $this->lostRows()[$contact->id] ?? null;
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private function lostRows(): array
+    {
+        if ($this->lost === null) {
+            $this->lost = [];
+            $workspace = app(CurrentWorkspace::class)->get();
+            foreach (app(LostSales::class)->rows($workspace, (int) $this->lostDays) as $row) {
+                if ($this->lostCause === null || $row['cause'] === $this->lostCause) {
+                    $this->lost[$row['contact_id']] = $row;
+                }
+            }
+        }
+
+        return $this->lost;
     }
 
     /**
@@ -99,6 +164,13 @@ final class OneByOneSource
                 ->where('workspace_id', $pipeline->workspace_id)->where('stage', $this->stage)->whereNull('won_at')->whereNull('lost_at')
                 ->where(fn ($q) => $pipeline->is_default ? $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id') : $q->where('pipeline_id', $pipeline->id)))
                 ->orderByDesc('last_seen_at');
+        } elseif ($this->isLostSales()) {
+            // En el orden de la lista: la venta de más valor primero.
+            $ids = array_keys($this->lostRows());
+            if ($ids === []) {
+                return $query->whereRaw('1 = 0')->orderBy('id');
+            }
+            $query->whereIn('id', $ids)->orderByRaw('FIELD(id, '.implode(', ', array_fill(0, count($ids), '?')).')', $ids);
         } elseif ($this->key === self::NEXT_PURCHASE) {
             // Se esperaba que volviera (en los últimos días) y no ha comprado desde entonces: lo más reciente, primero.
             $query->where('orders_count', '>=', 1)
@@ -127,6 +199,9 @@ final class OneByOneSource
         return match (true) {
             $this->segment !== null => (string) $this->segment->name,
             $this->pipeline !== null => __('Etapa «:stage» · :pipeline', ['stage' => $this->pipeline->stage((string) $this->stage)['label'] ?? (string) $this->stage, 'pipeline' => $this->pipeline->name]),
+            $this->isLostSales() => $this->lostCause !== null
+                ? __('Ventas que se quedaron en los chats · :cause', ['cause' => LostSales::causeLabel($this->lostCause)])
+                : __('Ventas que se quedaron en los chats'),
             $this->key === self::NEXT_PURCHASE => __('Próxima compra vencida'),
             default => __('Clientes VIP en riesgo'),
         };

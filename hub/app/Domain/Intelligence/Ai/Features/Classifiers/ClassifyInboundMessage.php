@@ -8,6 +8,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Inbox\LostSales\LostSales;
 use App\Domain\Inbox\Support\ChatRating;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -79,7 +80,13 @@ final class ClassifyInboundMessage implements ShouldQueue
             $conversation = $event->conversationId !== null ? Conversation::query()->find($event->conversationId) : null;
             $contact = $message->contact_id !== null ? Contact::query()->find($message->contact_id) : null;
             $result = $this->classifier->classify($workspace->id, $text, ClassificationContext::for($conversation, $contact, $message->id));
-            $conversation?->forceFill(['intent' => $result->intent, 'intent_confidence' => round($result->confidence, 2)])->save();
+            $conversation?->forceFill(['intent' => $result->intent, 'intent_confidence' => round($result->confidence, 2)]);
+            // «Ventas que se quedaron en los chats» (0.50.0): la hora del último mensaje con intención de compra clara.
+            // Nunca se borra: una queja o un «gracias» después no quitan que quiso comprar.
+            if ($conversation !== null && $result->intent === 'purchase' && $result->confidence >= LostSales::PURCHASE_CONFIDENCE) {
+                $conversation->forceFill(['purchase_intent_at' => $message->created_at ?? now()]);
+            }
+            $conversation?->save();
             // Parece un familiar o un amigo y nadie dijo qué es: la bandeja lo propone con «¿Es personal?» (nunca se marca solo).
             if ($conversation !== null && $result->intent === 'personal' && $result->confidence >= self::PERSONAL_CONFIDENCE
                 && $contact !== null && $contact->getAttribute('relationship') === null && ! in_array(self::PERSONAL_LABEL, (array) $conversation->labels, true)) {

@@ -91,6 +91,7 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         expect(where('/bandeja/cv_1')).toBe('conversations/inbox+');
         expect(where('/bandeja/agente')).toBe('conversations/agent');
         expect(where('/tableros')).toBe('conversations/boards');
+        expect(where('/ventas-sin-cerrar')).toBe('conversations/lostSales');
         // Las herramientas de Mensajes y En tu web viven en Estrategias, con sus URL de siempre.
         expect(where('/flujos/fl_1')).toBe('strategies/flows+');
         expect(where('/campanas/calendario')).toBe('strategies/calendar');

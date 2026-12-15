@@ -41,6 +41,19 @@ export interface OneByOneItem {
     facts: OneByOneFacts;
     /** Ya le escribiste desde esta lista (se recuerda 7 días). */
     sent: { at: string | null; channel: string | null } | null;
+    /** Solo en «Ventas que se quedaron en los chats» (0.50.0): qué se quedó, cuánto valía y por qué. */
+    lost?: OneByOneLost | null;
+}
+
+/** La venta que se quedó (`OneByOneList::lost`): la causa, el valor y de dónde sale, la señal, el chat y el pedido. */
+export interface OneByOneLost {
+    cause: 'no_reply' | 'unpaid_order' | 'cart_sent' | 'slow_reply' | 'complaint' | 'went_quiet';
+    value: string | null;
+    value_source: 'order' | 'cart' | 'lead' | 'average' | null;
+    signal_at: string;
+    conversation_id: string;
+    order_number: string | null;
+    pay_url: boolean;
 }
 
 export interface OneByOneResponse {

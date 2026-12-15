@@ -7,6 +7,7 @@ namespace App\Domain\Segments\OneByOne;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\StartConversation;
+use App\Domain\Inbox\Models\ChatRecovery;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Intelligence\Ai\Features\Reactivation\ReactivationWriter;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
@@ -58,7 +59,7 @@ final class SendOneByOne
         $route = OneByOneReach::route($workspace->id, $contact);
         $text = trim($text);
         $base = ['channel' => $route['channel'], 'mode' => $route['mode']];
-        $sentKey = OneByOneList::sentKey($workspace->id, $source->key, $contact->id);
+        $sentKey = OneByOneList::sentKey($workspace->id, $source->sentScope(), $contact->id);
         $mark = Cache::get($sentKey);
         if (is_array($mark) && ($mark['client_id'] ?? null) !== $clientId && is_string($mark['at'] ?? null)
             && CarbonImmutable::parse($mark['at'])->greaterThan(CarbonImmutable::now()->subHours(self::REPEAT_HOURS))) {
@@ -108,8 +109,34 @@ final class SendOneByOne
         if ($result['status'] === DispatchResult::QUEUED) {
             Cache::put($sentKey, ['at' => CarbonImmutable::now()->toIso8601String(), 'channel' => $route['channel'], 'client_id' => $clientId], now()->addDays(OneByOneList::SENT_DAYS));
             $this->audit->handle('segment.one_by_one_sent', $contact, ['source' => $source->key, 'channel' => $route['channel'], 'mode' => $route['mode']], $workspace->id, null, $userId);
+            if ($source->isLostSales()) {
+                $this->recovery($workspace, $source, $contact, $route['channel'], $result['message_id'], $userId);
+            }
         }
 
         return $base + $result;
+    }
+
+    /**
+     * El mensaje para recuperar una venta que se quedó (0.50.0): queda en `chat_recoveries` con la causa y el valor del
+     * momento, así el informe dice cuántas se recuperaron (un pedido pagado en los `LostSales::RECOVERY_DAYS` siguientes).
+     */
+    private function recovery(Workspace $workspace, OneByOneSource $source, Contact $contact, ?string $channel, ?string $messageId, string $userId): void
+    {
+        $row = $source->lost($contact);
+        if ($row === null) {
+            return;
+        }
+        ChatRecovery::query()->create([
+            'workspace_id' => $workspace->id,
+            'contact_id' => $contact->id,
+            'conversation_id' => $row['conversation_id'],
+            'cause' => $row['cause'],
+            'value_ws' => $row['value'],
+            'channel' => $channel,
+            'message_id' => PrefixedId::decode(Message::ID_PREFIX, $messageId),
+            'user_id' => $userId !== '' ? $userId : null,
+            'sent_at' => CarbonImmutable::now(),
+        ]);
     }
 }

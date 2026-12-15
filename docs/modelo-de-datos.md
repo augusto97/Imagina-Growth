@@ -595,6 +595,29 @@ Migración `2027_04_13_480100_create_order_actions` (`modulos.md` M11 «Pedidos 
 
 Sin migración: `workspaces.settings.orders` guarda `{prepay: {enabled, discount_type: percent|fixed|none, discount_value, hours}, cod_cancel}` (`OrderActions::DEFAULTS`). `conversation_events` suma `order_action` (`{action, kind, status, number, reason?}`). La exportación de una persona incluye sus `order_actions` sin el `payload`; borrarla las borra y fusionar contactos las pasa al que queda.
 
+### Ventas que se quedaron en los chats (0.50.0)
+
+Migración `2027_05_04_500100_add_lost_sales` (`modulos.md` M11 «Ventas que se quedaron en los chats»).
+
+| Tabla | Columna | Para qué |
+|---|---|---|
+| `conversations` | `purchase_intent_at` (timestamp, null) | La hora del último mensaje que el clasificador marcó con intención de compra y confianza de 0,6 o más (`ClassifyInboundMessage`); nunca se borra. La migración la llena con la intención guardada. Índice `conversations_ws_purchase_idx` (`workspace_id`, `purchase_intent_at`) |
+
+`chat_recoveries` (prefijo `rcv`): cada mensaje enviado para recuperar una venta desde la lista (`SendOneByOne`). El modelo usa `BelongsToWorkspace`.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | `rcv_…` |
+| `workspace_id`, `contact_id` | char 26 | Índices `chat_recoveries_ws_sent_idx` (`workspace_id`, `sent_at`) y `chat_recoveries_ws_contact_idx` (`workspace_id`, `contact_id`) |
+| `conversation_id` | char 26, null | El chat que se quedó |
+| `cause` | varchar 20 | `no_reply`, `unpaid_order`, `cart_sent`, `slow_reply`, `complaint` o `went_quiet` |
+| `value_ws` | decimal 14,2, null | Lo que valía, en la moneda del negocio |
+| `channel` | varchar 12, null | Por dónde salió |
+| `message_id`, `user_id` | char 26, null | El mensaje y quién lo envió |
+| `sent_at` | timestamp | Cuándo salió. Lo recuperado es el primer pedido pagado en los 7 días siguientes (`LostSales::recovered`) |
+
+La exportación de una persona incluye sus `chat_recoveries` (causa, valor, canal y fecha); borrarla las borra y fusionar contactos las pasa al que queda.
+
 ### Envíos (0.49.0)
 
 Migración `2027_04_20_490100_create_order_shipments` (`modulos.md` M11 «Envíos»). El modelo usa `BelongsToWorkspace`.

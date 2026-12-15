@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Segments\OneByOne;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Queries\LastInbound;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -39,13 +41,13 @@ final class OneByOneList
         $contacts = $source->contacts($now)->forPage($page, self::PER_PAGE)->get()->all();
         $ids = array_map(fn (Contact $c) => $c->id, $contacts);
         $lastIn = LastInbound::forContacts($ids);
-        $sentKeys = array_map(fn (string $id) => self::sentKey($workspace->id, $source->key, $id), $ids);
+        $sentKeys = array_map(fn (string $id) => self::sentKey($workspace->id, $source->sentScope(), $id), $ids);
         $sent = $sentKeys === [] ? [] : Cache::many($sentKeys);
 
         $items = [];
         foreach ($contacts as $contact) {
             $reach = $this->reach->check($workspace, $contact, $now);
-            $mark = $sent[self::sentKey($workspace->id, $source->key, $contact->id)] ?? null;
+            $mark = $sent[self::sentKey($workspace->id, $source->sentScope(), $contact->id)] ?? null;
             $name = $contact->displayName();
             $items[] = [
                 'contact' => ['id' => $contact->publicId(), 'name' => $name !== '' ? $name : null],
@@ -54,7 +56,7 @@ final class OneByOneList
                 'policy' => $reach['policy'],
                 'facts' => self::facts($contact),
                 'sent' => is_array($mark) ? ['at' => $mark['at'] ?? null, 'channel' => $mark['channel'] ?? null] : null,
-            ];
+            ] + ($source->isLostSales() ? ['lost' => self::lost($source->lost($contact))] : []);
         }
 
         return ['items' => $items, 'total' => $total, 'page' => $page, 'per_page' => self::PER_PAGE, 'pages' => max(1, (int) ceil($total / self::PER_PAGE))];
@@ -75,6 +77,30 @@ final class OneByOneList
             'expected_next_order_at' => $date('expected_next_order_at'),
             'churn_band' => is_string($contact->getAttribute('churn_band')) ? $contact->getAttribute('churn_band') : null,
             'rfm_segment' => is_string($contact->getAttribute('rfm_segment')) ? $contact->getAttribute('rfm_segment') : null,
+        ];
+    }
+
+    /**
+     * Lo que se quedó, para la tarjeta de «Ventas que se quedaron en los chats» (0.50.0): la causa, el valor y de dónde
+     * sale, cuándo fue la señal, el chat y el pedido sin pagar.
+     *
+     * @param  array<string, mixed>|null  $row
+     * @return array{cause: string, value: string|null, value_source: string|null, signal_at: string, conversation_id: string, order_number: string|null, pay_url: bool}|null
+     */
+    public static function lost(?array $row): ?array
+    {
+        if ($row === null) {
+            return null;
+        }
+
+        return [
+            'cause' => (string) $row['cause'],
+            'value' => $row['value'] !== null ? (string) $row['value'] : null,
+            'value_source' => $row['value_source'] !== null ? (string) $row['value_source'] : null,
+            'signal_at' => (string) $row['signal_at'],
+            'conversation_id' => PrefixedId::encode(Conversation::ID_PREFIX, (string) $row['conversation_id']),
+            'order_number' => $row['order_number'] !== null ? (string) $row['order_number'] : null,
+            'pay_url' => (bool) $row['pay_url'],
         ];
     }
 

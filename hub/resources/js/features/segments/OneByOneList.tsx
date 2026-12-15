@@ -12,12 +12,12 @@ import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney, formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { LastMessage } from '@/features/today/LastMessage';
 import { chatLink } from '@/features/today/logic';
-import { ROW_STATES, canSendRow, countByState, maxLength, rowState, useOneByOne, useOneByOneSuggestion, useSendOneByOne, whyKey, type OneByOneItem, type RowState } from './oneByOne';
+import { ROW_STATES, canSendRow, countByState, maxLength, rowState, useOneByOne, useOneByOneSuggestion, useSendOneByOne, whyKey, type OneByOneItem, type OneByOneLost, type RowState } from './oneByOne';
 
 /**
  * «Escribirles uno por uno» (0.27.0, K4): la lista de una fuente (un grupo o una lista de la tienda de «Hoy») por
@@ -131,7 +131,7 @@ function PersonCard({ item, source }: { item: OneByOneItem; source: string }) {
                             {item.facts.rfm_segment ? <Badge variant="outline">{t(`contacts.rfm.${item.facts.rfm_segment}`, { defaultValue: item.facts.rfm_segment })}</Badge> : null}
                             {item.facts.churn_band === 'high' ? <Badge variant="warning">{t('segments.oneByOne.facts.churnHigh')}</Badge> : null}
                         </div>
-                        <Facts item={item} />
+                        {item.lost ? <LostLine lost={item.lost} /> : <Facts item={item} />}
                         <p className={cn('igr:mt-1.5 igr:text-support', why ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
                             {state === 'sent'
                                 ? t('segments.oneByOne.sentAt', { when: formatRelative(item.sent?.at ?? null, workspace.locale), channel: t(`segments.oneByOne.channels.${item.sent?.channel ?? 'none'}`, { defaultValue: '' }) })
@@ -213,6 +213,22 @@ function PersonCard({ item, source }: { item: OneByOneItem; source: string }) {
             </div>
         </Card>
     );
+}
+
+/** Lo que se quedó (0.50.0): la causa, el valor (y si es estimado), el pedido sin pagar y cuándo pasó. */
+function LostLine({ lost }: { lost: OneByOneLost }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const parts = [t(`segments.oneByOne.lost.causes.${lost.cause}`)];
+    if (lost.value !== null) {
+        const value = formatMoney(lost.value, workspace.currency, workspace.locale);
+        parts.push(lost.value_source === 'average' ? t('segments.oneByOne.lost.estimated', { value }) : t(`segments.oneByOne.lost.value.${lost.value_source ?? 'order'}`, { value }));
+    }
+    if (lost.order_number) {
+        parts.push(t(lost.pay_url ? 'segments.oneByOne.lost.orderWithLink' : 'segments.oneByOne.lost.order', { number: lost.order_number }));
+    }
+    parts.push(formatRelative(lost.signal_at, workspace.locale));
+    return <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground" data-testid="lost-line">{parts.join(' · ')}</p>;
 }
 
 /** Lo que ayuda a escribirle: compras, la última y la próxima que se esperaba. */

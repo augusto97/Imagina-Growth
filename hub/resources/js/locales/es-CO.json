@@ -266,6 +266,7 @@
         "calendar": "Calendario comercial",
         "inbox": "Bandeja",
         "boards": "Tableros",
+        "lostSales": "Ventas sin cerrar",
         "leads": "Leads",
         "agenda": "Agenda",
         "onsite": "Popups y formularios",
@@ -372,7 +373,8 @@
             "referrals": "referidos afiliados influencers en tu web",
             "reviews": "reseñas nps google reputación en tu web",
             "todayStore": "hoy tienda volver a comprar recompra vip riesgo clientes escribir",
-            "boards": "tableros kanban columnas seguimiento etapas mover personas"
+            "boards": "tableros kanban columnas seguimiento etapas mover personas",
+            "lostSales": "ventas perdidas sin cerrar chats intención de compra recuperar carritos pedidos sin pagar"
         },
         "connectionsAccounts": "WhatsApp y anuncios",
         "capturePages": "Páginas de captura",

@@ -6,6 +6,7 @@ namespace App\Domain\Segments\Http;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Http\InboxController;
+use App\Domain\Inbox\LostSales\LostSaleWriter;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Intelligence\Ai\Features\Reactivation\ReactivationWriter;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -43,10 +44,10 @@ final class OneByOneController
     }
 
     /** POST one-by-one/suggest {source, contact}: el mensaje de reactivación para esta persona y por dónde saldría. */
-    public function suggest(Request $request, ReactivationWriter $writer): JsonResponse
+    public function suggest(Request $request, ReactivationWriter $writer, LostSaleWriter $lostWriter): JsonResponse
     {
         $this->authorize();
-        [, $contact] = $this->resolve($request->validate(['source' => ['required', 'string', 'max:80'], 'contact' => ['required', 'string', 'max:40']]));
+        [$source, $contact] = $this->resolve($request->validate(['source' => ['required', 'string', 'max:80'], 'contact' => ['required', 'string', 'max:40']]));
         $ws = $this->current->get();
         $route = OneByOneReach::route($ws->id, $contact);
         $reach = ['mode' => $route['mode'], 'channel' => $route['channel'], 'reason' => $route['reason']];
@@ -55,12 +56,28 @@ final class OneByOneController
         }
         /** @var 'text'|'template'|'email' $mode */
         $mode = $route['mode'];
+        $lost = $source->lost($contact);
+        $lastIn = Message::query()->where('contact_id', $contact->id)->where('direction', 'in')->latest('created_at')->value('id');
+        if ($lost !== null) {
+            // Una venta que se quedó (0.50.0): el mensaje según la causa y el pedido; se guarda con los dos, así un pago
+            // o una causa nueva piden otro.
+            $useAi = Gate::allows('ws.useAi');
+            $lostKey = RedisKey::for($ws->id, 'onebyone:lost:'.sha1(implode('|', [$contact->id, $mode, $route['channel'], $lastIn, $lost['cause'], $lost['order_id'], $lost['pay_url'] ? 1 : 0])));
+            $suggestion = $useAi ? Cache::get($lostKey) : null;
+            if (! is_array($suggestion)) {
+                $suggestion = $lostWriter->write($ws, $contact, ['cause' => (string) $lost['cause'], 'order_id' => $lost['order_id']], $mode, $useAi);
+                if ($suggestion['source'] === 'ai') {
+                    Cache::put($lostKey, $suggestion, now()->addHours(12));
+                }
+            }
+
+            return response()->json($suggestion + ['reach' => $reach]);
+        }
         if (! Gate::allows('ws.useAi')) {
             $text = ReactivationWriter::fallback(ReactivationWriter::facts($ws, $contact, $mode, null, 365));
 
             return response()->json(['text' => $text, 'source' => 'fallback', 'reason' => 'not_allowed', 'reach' => $reach]);
         }
-        $lastIn = Message::query()->where('contact_id', $contact->id)->where('direction', 'in')->latest('created_at')->value('id');
         $cacheKey = RedisKey::for($ws->id, 'onebyone:suggest:'.sha1(implode('|', [$contact->id, $mode, $route['channel'], $lastIn, $contact->getAttribute('last_order_at')])));
         $suggestion = Cache::get($cacheKey);
         if (! is_array($suggestion)) {

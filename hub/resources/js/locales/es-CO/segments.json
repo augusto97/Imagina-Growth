@@ -861,6 +861,24 @@
                 "instagram": "Instagram",
                 "web": "el chat de la web",
                 "none": "—"
+            },
+            "lost": {
+                "causes": {
+                    "no_reply": "Nadie le respondió",
+                    "unpaid_order": "No pagó el pedido",
+                    "cart_sent": "No compró el carrito",
+                    "slow_reply": "Le respondimos tarde",
+                    "complaint": "Tuvo una queja",
+                    "went_quiet": "Dejó de responder"
+                },
+                "value": {
+                    "order": "pedido de {{value}}",
+                    "cart": "carrito de {{value}}",
+                    "lead": "lead de {{value}}"
+                },
+                "estimated": "unos {{value}} (pedido promedio)",
+                "order": "pedido {{number}}",
+                "orderWithLink": "pedido {{number}} con enlace de pago"
             }
         },
         "chatFields": {

@@ -1,5 +1,26 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.50.0: ventas que se quedaron en los chats
+
+Se instala con el botón de actualizar. Trae una migración (la marca de intención de compra en las conversaciones, que se
+llena con lo que ya había, y la tabla `chat_recoveries`). No cambia el plugin ni el contrato de eventos.
+
+- **Cuánto se quedó en los chats.** Conversaciones → «Ventas sin cerrar» muestra, en 7, 30 o 90 días, los chats en los
+  que alguien quería comprar y no compró: escribió con intención de compra, el agente con IA le armó un carrito o hizo
+  un pedido sin pagar, y no ha escrito en 24 horas. Se cruza con los pedidos pagados de verdad: quien compró después no
+  aparece. La familia, el equipo y los chats personales no cuentan.
+- **Cuánto valían.** El pedido sin pagar, el carrito o el lead de cada chat; si no hay ninguno, el pedido promedio, y la
+  pantalla dice cuántas son estimadas.
+- **Por qué se quedaron.** Nadie le respondió, no pagó el pedido, no compró el carrito, le respondimos tarde, tuvo una
+  queja o dejó de responder. Se filtra por causa.
+- **Recuperarlas una por una.** Debajo está la lista de «Escribirles uno por uno», ordenada por valor: el mensaje
+  sugerido va según la causa, sin prometer descuentos, y si el pedido tiene enlace de pago, el enlace va al final. Se
+  revisa y sale a una persona a la vez, con las reglas de envío de siempre.
+- **Lo recuperado.** Cada mensaje queda registrado y cuenta como recuperado el primer pedido pagado en los 7 días
+  siguientes.
+
+Con esto queda la 0.50.0 de `competencia-funciones-2026-12.md`.
+
 ## 2026-12-15 — Versión 0.49.0: envíos
 
 Se instala con el botón de actualizar. Trae una migración (la tabla `order_shipments`) y el plugin **0.1.17**, que hay
