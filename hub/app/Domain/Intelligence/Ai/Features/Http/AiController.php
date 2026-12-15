@@ -16,6 +16,7 @@ use App\Domain\Intelligence\Ai\Features\Models\AiReport;
 use App\Domain\Intelligence\Ai\Features\Models\AskDataQuery;
 use App\Domain\Intelligence\Ai\Features\Summaries\ProfileSummary;
 use App\Domain\Intelligence\Ai\Features\Summaries\ReviewSummary;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Reports\SendWeeklyReport;
 use App\Domain\Reports\WeeklyReport;
@@ -43,8 +44,11 @@ final class AiController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    /** GET ai/usage — gasto del mes frente al tope y por función. */
-    public function usage(AiGateway $ai, AiMeter $meter): JsonResponse
+    /**
+     * GET ai/usage — gasto del mes frente al tope y por función. `reason` dice por qué la IA no está disponible
+     * (`disabled`, `plan`, `budget`; null si lo está), para que «Pregúntale a tus datos» lo diga antes de preguntar (0.59.0).
+     */
+    public function usage(AiGateway $ai, AiMeter $meter, AiAvailability $availability): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
         $ws = $this->current->get();
@@ -54,6 +58,7 @@ final class AiController
 
         return response()->json([
             'available' => $ai->available($ws->id),
+            'reason' => $availability->reason($ws->id),
             'configured' => (bool) config('igr-ai.enabled') && (string) config('igr-ai.api_key') !== '',
             'spent_usd' => round($meter->spentThisMonth($ws->id), 6),
             // El tope del plan (S3), no el de la configuración: sin plan rige el plan gratuito.

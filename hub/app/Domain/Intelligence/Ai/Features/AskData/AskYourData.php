@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Data\AiResult;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Features\Models\AskDataQuery;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Workspaces\Models\User;
@@ -34,6 +35,7 @@ final class AskYourData
         private readonly NumberValidator $validator,
         private readonly SegmentFromQuery $segments,
         private readonly CurrentWorkspace $current,
+        private readonly AiAvailability $availability,
     ) {}
 
     public function handle(Workspace $workspace, ?User $user, string $question): AskDataQuery
@@ -43,7 +45,14 @@ final class AskYourData
             $tool = new MetricQueryTool($workspace, $this->runner);
             $record = new AskDataQuery(['workspace_id' => $workspace->id, 'user_id' => $user?->id, 'question' => $question]);
             if (! $this->ai->available($workspace->id)) {
-                return $this->save($record, 'failed', __('La IA no está disponible ahora (sin configurar o sin presupuesto este mes). Puedes ver estas cifras en Analítica.'), $tool, null, ['fallback_reason' => 'disabled']);
+                // Por qué, en palabras (0.59.0): la IA apagada, fuera del plan o sin cupo; las cifras siguen en Tableros.
+                $reason = $this->availability->reason($workspace->id) ?? 'disabled';
+
+                return $this->save($record, 'failed', match ($reason) {
+                    'plan' => __('Tu plan no incluye la IA, así que esta pregunta no se respondió. Tus cifras están en Resultados → Tableros.'),
+                    'budget' => __('Este mes ya se usó todo el cupo de IA de tu plan, así que esta pregunta no se respondió. Tus cifras están en Resultados → Tableros.'),
+                    default => __('La IA está apagada, así que esta pregunta no se respondió. Tus cifras están en Resultados → Tableros.'),
+                }, $tool, null, ['fallback_reason' => $reason === 'disabled' ? 'disabled' : 'budget']);
             }
 
             $request = new AiRequest($workspace->id, 'ask_data', self::system(), [[

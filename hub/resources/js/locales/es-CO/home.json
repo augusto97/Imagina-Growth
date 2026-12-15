@@ -34,10 +34,26 @@
                     "ai": "La IA",
                     "team": "Tu equipo",
                     "leads": "Clientes ganados"
+                },
+                "module": {
+                    "affiliates": "Afiliados",
+                    "referrals": "Referidos",
+                    "widgets": "Popups y formularios",
+                    "recovered_carts": "Carritos recuperados",
+                    "messages": "Otros mensajes",
+                    "recommendations": "Recomendaciones",
+                    "banners": "Banners",
+                    "leads": "Leads ganados",
+                    "bookings": "Reservas en línea",
+                    "quotes": "Cotizador",
+                    "flows": "Automatizaciones",
+                    "campaigns": "Campañas",
+                    "ai_agent": "Agente con IA",
+                    "inbox": "Chats del equipo"
                 }
             },
-            "share": "Es el {{pct}} de tus {{total}} en ventas de este mes.",
-            "shareServices": "Es el {{pct}} de los {{total}} que ganaste este mes.",
+            "share": "Es el {{pct}} de lo que cobraste este mes.",
+            "shareServices": "Es el {{pct}} del valor que ganaste este mes.",
             "details": "Ver el detalle"
         },
         "potential": {

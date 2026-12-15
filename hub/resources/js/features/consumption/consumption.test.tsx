@@ -7,7 +7,7 @@ import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
-import { type AiPart, type Consumption, budgetTone, channelRow, metaBill, otherChannels, projectFactor, shareOf, tokensOf, whoUsedAi } from './api';
+import { type AiPart, type Consumption, budgetTone, channelRow, closingState, metaBill, otherChannels, projectFactor, shareOf, tokensOf, whoUsedAi } from './api';
 import { ConsumptionPage } from './ConsumptionPage';
 
 /* «Consumo» (0.40.0): la IA y los mensajes del mes, con lo que se paga a cada quien y la proyección al cierre. */
@@ -124,6 +124,13 @@ describe('lógica de Consumo', () => {
         expect(projectFactor({ current: true, days: { elapsed: 30, total: 30 } })).toBeNull();
     });
 
+    it('del cierre dice la cifra al ritmo que va, que aún es pronto o que cerró, y nunca «unos $0» (0.59.0)', () => {
+        expect(closingState(9, true)).toBe('pace');
+        expect(closingState(0, true)).toBe('none');
+        expect(closingState(null, true)).toBe('early');
+        expect(closingState(9, false)).toBe('closed');
+    });
+
     it('suma lo de Meta (WhatsApp y llamadas) y lo proyecta', () => {
         expect(metaBill(sample())).toEqual({ spent: 503.2, projected: 1509.6 });
         // Sin tasa de cambio no se inventa una cifra.
@@ -173,8 +180,10 @@ describe('pantalla de Consumo', () => {
         render(wrap(<ConsumptionPage />));
         expect(await screen.findByText(/llegarías al tope el día 17/)).toBeTruthy();
         cleanup();
-        vi.spyOn(api, 'get').mockResolvedValue(sample({ ai: { ...sample().ai, requests: 0, spent_usd: 0, features: [], people: [], automatic: part() } }));
+        vi.spyOn(api, 'get').mockResolvedValue(sample({ ai: { ...sample().ai, requests: 0, spent_usd: 0, projected_usd: 0, features: [], people: [], automatic: part() } }));
         render(wrap(<ConsumptionPage />));
         expect(await screen.findByText('Este mes todavía no se ha usado la IA.')).toBeTruthy();
+        // En cero no se proyecta «unos US$0,00».
+        expect(screen.queryByText(/cerrarías en unos/)).toBeNull();
     });
 });

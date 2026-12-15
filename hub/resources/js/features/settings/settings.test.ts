@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VerticalProfile } from '@/features/verticals/types';
-import { DEFAULT_HOURS, hoursFromSettings, verticalsFor } from './logic';
+import { DEFAULT_HOURS, businessTypeEdit, hoursFromSettings, verticalsFor } from './logic';
 
 const profile = (key: VerticalProfile['key'], business_type: VerticalProfile['business_type']) => ({ key, business_type }) as VerticalProfile;
 
@@ -24,5 +24,17 @@ describe('Tu negocio', () => {
         expect(verticalsFor(all, 'store').map((p) => p.key)).toEqual(['store']);
         expect(verticalsFor(all, 'services').map((p) => p.key)).toEqual(['health', 'b2b']);
         expect(verticalsFor(all, 'both')).toHaveLength(3);
+    });
+});
+
+describe('«A qué te dedicas» (0.59.0)', () => {
+    it('confirmar la actividad sugerida se puede guardar, pero no dice que algo cambia', () => {
+        const suggested = { type: 'store' as const, vertical: 'store', confirmed: false };
+        expect(businessTypeEdit({ type: 'store', vertical: 'store' }, suggested)).toEqual({ canSave: true, showChanges: false });
+        expect(businessTypeEdit({ type: 'services', vertical: 'health' }, suggested)).toEqual({ canSave: true, showChanges: true });
+        // Ya confirmada y sin cambios: nada que guardar.
+        expect(businessTypeEdit({ type: 'store', vertical: 'store' }, { ...suggested, confirmed: true })).toEqual({ canSave: false, showChanges: false });
+        expect(businessTypeEdit({ type: 'services', vertical: null }, suggested).canSave).toBe(false);
+        expect(businessTypeEdit({ type: 'store', vertical: 'store' }, undefined)).toEqual({ canSave: false, showChanges: false });
     });
 });

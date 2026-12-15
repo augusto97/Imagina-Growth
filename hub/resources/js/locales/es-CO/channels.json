@@ -233,7 +233,13 @@
             "phoneId": "ID del número de teléfono",
             "token": "Token de acceso permanente",
             "displayName": "Nombre interno (opcional)",
-            "manualHelp": "Los encuentras en Meta Business Suite → Configuración de WhatsApp. El token se guarda cifrado.",
+            "manualHelp": "El token se guarda cifrado.",
+            "manualStepsTitle": "Dónde sacar los datos",
+            "manualSteps": {
+                "ids": "En developers.facebook.com abre tu app → WhatsApp → Configuración de la API y copia los dos ID.",
+                "user": "En business.facebook.com → Configuración del negocio → Usuarios del sistema, crea uno Administrador y asígnale tu app y tu cuenta de WhatsApp.",
+                "token": "Genera su token sin vencimiento con los permisos whatsapp_business_messaging y whatsapp_business_management, y pégalo aquí."
+            },
             "unofficial": "Conexión no oficial (Zender)",
             "unofficialHelp": "Solo para conversaciones uno a uno y avisos transaccionales de bajo volumen.",
             "ownerOnly": "Solo el dueño del espacio de trabajo puede activar la conexión no oficial.",

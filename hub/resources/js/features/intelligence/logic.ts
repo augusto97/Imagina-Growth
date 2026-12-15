@@ -52,3 +52,24 @@ export function budgetShare(spent: number, budget: number): number {
 export function chartUnit(unit: 'money' | 'count' | 'percent' | undefined): 'money' | 'count' | 'ratio' {
     return unit === 'percent' ? 'ratio' : unit === 'money' ? 'money' : 'count';
 }
+
+/**
+ * Lo que dice «Pregúntale a tus datos» antes de preguntar cuando la IA no está disponible (0.59.0): en lugar de dejar
+ * escribir y responder con un error, el motivo y la salida (encenderla quien administra la plataforma, el plan o las
+ * cifras en Tableros). Null si está disponible o todavía no se sabe.
+ */
+export function askOffNotice(
+    usage: { available: boolean; reason?: 'disabled' | 'plan' | 'budget' | null } | undefined,
+    platformAdmin: boolean,
+): { reason: 'disabled' | 'plan' | 'budget'; body: string; action: { to: string; label: string } | null } | null {
+    if (usage === undefined || usage.available) {
+        return null;
+    }
+    const reason = usage.reason ?? 'disabled';
+    if (reason === 'disabled') {
+        return platformAdmin
+            ? { reason, body: 'intelligence.ask.off.bodyAdmin', action: { to: 'plataforma?pestana=ajustes&seccion=ai', label: 'intelligence.ask.off.turnOn' } }
+            : { reason, body: 'intelligence.ask.off.body', action: null };
+    }
+    return { reason, body: `intelligence.ask.off.body_${reason}`, action: { to: 'facturacion', label: 'intelligence.ask.off.plan' } };
+}

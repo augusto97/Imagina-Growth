@@ -28,7 +28,7 @@ import { toast } from '@/stores/toast';
 import { BrandKitCard } from './BrandKitCard';
 import { CloseBusinessCard } from './CloseBusiness';
 import { HoursEditor } from './HoursEditor';
-import { verticalsFor } from './logic';
+import { businessTypeEdit, verticalsFor } from './logic';
 import { useHoursForm } from './useHoursForm';
 
 /**
@@ -101,7 +101,10 @@ function BusinessTypeCard() {
     const options = verticalsFor(verticals.data?.data ?? [], chosenType);
     const chosenVertical = vertical ?? (current && options.some((v) => v.key === current.vertical) ? current.vertical : (options[0]?.key ?? null));
     const profile = verticals.data?.data.find((v) => v.key === chosenVertical);
-    const dirty = current !== undefined && (chosenType !== (workspace.business_type ?? current.business_type) || chosenVertical !== current.vertical || !current.saved);
+    const edit = businessTypeEdit(
+        { type: chosenType, vertical: chosenVertical },
+        current === undefined ? undefined : { type: workspace.business_type ?? current.business_type, vertical: current.vertical, confirmed: current.saved },
+    );
 
     const save = async () => {
         if (chosenVertical === null) return;
@@ -121,7 +124,7 @@ function BusinessTypeCard() {
     return (
         <Block icon={Briefcase} tone="violet" title={t('business.type.title')} description={t('business.type.description')}
             footer={canManage ? (
-                <Button onClick={() => void save()} loading={update.isPending || apply.isPending} disabled={!dirty || chosenVertical === null}>
+                <Button onClick={() => void save()} loading={update.isPending || apply.isPending} disabled={!edit.canSave}>
                     {t('business.type.save')}
                 </Button>
             ) : undefined}
@@ -148,7 +151,7 @@ function BusinessTypeCard() {
                             ))}
                         </div>
                     </div>
-                    {profile && dirty ? <WhatChanges profile={profile} /> : null}
+                    {profile && edit.showChanges ? <WhatChanges profile={profile} /> : null}
                 </fieldset>
             )}
         </Block>

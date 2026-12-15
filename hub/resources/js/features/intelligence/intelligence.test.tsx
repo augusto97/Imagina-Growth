@@ -4,7 +4,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/intelligence.json';
 import { Markdown, SourceBadge } from './components';
-import { EXAMPLE_KEYS, budgetShare, chartUnit, examplesFor, parseMarkdown } from './logic';
+import { EXAMPLE_KEYS, askOffNotice, budgetShare, chartUnit, examplesFor, parseMarkdown } from './logic';
 
 type Tree = { [key: string]: string | Tree };
 
@@ -88,6 +88,28 @@ describe('Inteligencia: lógica', () => {
             for (const key of EXAMPLE_KEYS[kind]) {
                 expect(examples[kind]?.[key]).toBeTypeOf('string');
             }
+        }
+    });
+});
+
+describe('«Pregúntale» sin IA (0.59.0)', () => {
+    it('dice el motivo antes de preguntar y la salida según quién lo ve', () => {
+        expect(askOffNotice(undefined, true)).toBeNull();
+        expect(askOffNotice({ available: true, reason: null }, true)).toBeNull();
+        // Apagada: quien administra la plataforma la enciende; los demás la piden.
+        expect(askOffNotice({ available: false, reason: 'disabled' }, true)).toEqual({
+            reason: 'disabled',
+            body: 'intelligence.ask.off.bodyAdmin',
+            action: { to: 'plataforma?pestana=ajustes&seccion=ai', label: 'intelligence.ask.off.turnOn' },
+        });
+        expect(askOffNotice({ available: false, reason: 'disabled' }, false)?.action).toBeNull();
+        // Sin el motivo (un hub anterior) cuenta como apagada; fuera del plan o sin cupo, al plan.
+        expect(askOffNotice({ available: false }, false)?.reason).toBe('disabled');
+        expect(askOffNotice({ available: false, reason: 'budget' }, false)).toMatchObject({ body: 'intelligence.ask.off.body_budget', action: { to: 'facturacion' } });
+        for (const reason of ['disabled', 'plan', 'budget'] as const) {
+            const notice = askOffNotice({ available: false, reason }, false);
+            expect(has(`intelligence.ask.off.title_${reason}`)).toBe(true);
+            expect(notice && has(notice.body)).toBe(true);
         }
     });
 });

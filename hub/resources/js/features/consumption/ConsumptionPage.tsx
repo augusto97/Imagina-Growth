@@ -1,4 +1,4 @@
-import { Bot, Gauge, MessageCircle, Phone, Sparkles, TrendingUp } from 'lucide-react';
+import { Bot, Gauge, MessageCircle, Phone, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -13,7 +13,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber, formatPeriod } from '@/lib/format';
-import { type AiConsumption, type Consumption, budgetTone, channelRow, hasAi, metaBill, otherChannels, shareOf, tokensOf, useConsumption, whoUsedAi } from './api';
+import { type AiConsumption, type Consumption, budgetTone, channelRow, closingState, hasAi, metaBill, otherChannels, shareOf, tokensOf, useConsumption, whoUsedAi } from './api';
 
 /** «Consumo» (0.40.0): la IA y los mensajes del mes, con lo que se paga a cada quien. */
 export function ConsumptionPage() {
@@ -72,37 +72,28 @@ export function ConsumptionView({ data, locale }: { data: Consumption; locale: s
     const money = (v: number | null) => (v === null ? '—' : formatMoney(v, data.currency, locale));
     const meta = metaBill(data);
     const wa = channelRow(data, 'whatsapp');
+    const closing = (projected: number | null, format: (v: number) => string): string | null => {
+        const state = closingState(projected, data.current);
+        return state === 'none' ? null : state === 'pace' ? t('consumption.stat.closingPace', { value: format(projected ?? 0) }) : t(`consumption.stat.closing_${state}`);
+    };
 
     return (
         <div className="igr:grid igr:gap-4">
-            <StatGrid>
+            {/* Dos cifras arriba, cada una con su cierre (0.59.0: antes eran cuatro y repetían las secciones). */}
+            <StatGrid className="igr:lg:grid-cols-2">
                 <StatCard
                     label={t('consumption.stat.ai')}
                     icon={Sparkles}
                     tone="violet"
                     value={usd(data.ai.spent_usd)}
-                    hint={data.ai.budget_usd > 0 ? t('consumption.ai.ofBudget', { budget: usd(data.ai.budget_usd) }) : undefined}
+                    hint={[data.ai.budget_usd > 0 ? t('consumption.ai.ofBudget', { budget: usd(data.ai.budget_usd) }) : null, closing(data.ai.projected_usd, usd)].filter(Boolean).join(' · ')}
                 />
                 <StatCard
                     label={t('consumption.stat.meta')}
                     icon={MessageCircle}
                     tone="emerald"
                     value={money(meta.spent)}
-                    hint={t('consumption.stat.metaHint', { count: wa.messages, n: formatNumber(wa.messages, locale) })}
-                />
-                <StatCard
-                    label={t('consumption.stat.aiProjected')}
-                    icon={TrendingUp}
-                    tone="indigo"
-                    value={data.ai.projected_usd === null ? '—' : t('common.about', { amount: usd(data.ai.projected_usd) })}
-                    hint={data.current ? (data.ai.projected_usd === null ? t('consumption.stat.early') : t('consumption.stat.atPace')) : t('consumption.stat.closed')}
-                />
-                <StatCard
-                    label={t('consumption.stat.metaProjected')}
-                    icon={TrendingUp}
-                    tone="sky"
-                    value={meta.projected === null ? '—' : t('common.about', { amount: money(meta.projected) })}
-                    hint={data.current ? (meta.projected === null ? t('consumption.stat.early') : t('consumption.stat.atPace')) : t('consumption.stat.closed')}
+                    hint={[t('consumption.stat.metaHint', { count: wa.messages, n: formatNumber(wa.messages, locale) }), closing(meta.projected, (v) => money(v))].filter(Boolean).join(' · ')}
                 />
             </StatGrid>
             <AiCard ai={data.ai} data={data} locale={locale} />
@@ -150,7 +141,7 @@ function AiCard({ ai, data, locale }: { ai: AiConsumption; data: Consumption; lo
                     <div className="igr:flex igr:flex-wrap igr:items-baseline igr:justify-between igr:gap-2">
                         <p className="igr:text-xl igr:font-semibold igr:tabular-nums">
                             {usd(ai.spent_usd)}
-                            {ai.spent_local !== null && data.currency !== 'USD' ? (
+                            {ai.spent_local !== null && ai.spent_local > 0 && data.currency !== 'USD' ? (
                                 <span className="igr:ms-2 igr:text-sm igr:font-normal igr:text-muted-foreground">{t('common.about', { amount: formatMoney(ai.spent_local, data.currency, locale) })}</span>
                             ) : null}
                         </p>
@@ -163,7 +154,7 @@ function AiCard({ ai, data, locale }: { ai: AiConsumption; data: Consumption; lo
                     {ai.budget_usd > 0 ? (
                         <Progress value={shareOf(ai.spent_usd, ai.budget_usd)} tone={tone === 'ok' ? 'brand' : 'warning'} label={t('consumption.ai.title')} />
                     ) : null}
-                    {ai.projected_usd !== null ? (
+                    {ai.projected_usd !== null && ai.projected_usd > 0 ? (
                         <p className={cn('igr:text-xs', ai.budget_day !== null ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
                             {ai.budget_day !== null
                                 ? t('consumption.ai.budgetDay', { day: ai.budget_day, value: usd(ai.projected_usd) })
@@ -281,7 +272,7 @@ function WhatsAppCard({ data, locale }: { data: Consumption; locale: string }) {
                     <>
                         <div className="igr:flex igr:flex-wrap igr:items-baseline igr:justify-between igr:gap-2">
                             <p className="igr:text-xl igr:font-semibold igr:tabular-nums">{money(wa.cost)}</p>
-                            {wa.projected !== null ? <p className="igr:text-xs igr:text-muted-foreground">{t('consumption.wa.projected', { value: money(wa.projected) })}</p> : null}
+                            {wa.projected !== null && wa.projected > 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('consumption.wa.projected', { value: money(wa.projected) })}</p> : null}
                         </div>
                         {data.whatsapp.by_kind.length > 0 ? (
                             <section className="igr:grid igr:gap-2">

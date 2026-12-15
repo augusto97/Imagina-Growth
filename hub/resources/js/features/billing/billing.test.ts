@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import esCO from '@/locales/es-CO/billing.json';
 import type { PlanInfo, PlatformReturn } from './api';
-import { billingBanner, comparablePlans, formatTimes, limitCell, meterState, meterWidth, planPrice, returnHeadline, returnSources, splitMeters, usagePending, visibleCounts } from './model';
+import { billingBanner, comparablePlans, formatTimes, limitCell, meterState, meterWidth, planGridClass, planPrice, returnHeadline, returnSources, splitMeters, usagePending, visibleCounts } from './model';
 
 const plan = (id: string, metric: 'orders' | 'contacts', usd: string, cop: string | null = null): PlanInfo => ({
     id,
@@ -92,6 +92,13 @@ describe('plan y facturación', () => {
         expect(limitCell('api_requests_per_minute', undefined)).toEqual({ kind: 'platform' });
         expect(limitCell('ai_budget_usd', 15)).toEqual({ kind: 'money', value: 15 });
         expect(esCO.billing.compare.unlimited).toBe('Sin límite');
+    });
+
+    it('los planes van en una fila en pantalla ancha, sin dejar uno solo abajo (0.59.0)', () => {
+        expect(planGridClass(5)).toContain('@5xl:grid-cols-5');
+        expect(planGridClass(4)).toContain('@4xl:grid-cols-4');
+        expect(planGridClass(3)).toContain('grid-cols-3');
+        expect(planGridClass(2)).toBe('igr:@xl:grid-cols-2');
     });
 
     it('tiene texto para cada métrica, estado y módulo que manda el servidor', () => {

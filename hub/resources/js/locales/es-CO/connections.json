@@ -190,11 +190,11 @@
             }
         },
         "hub": {
-            "description": "Todo lo que conectas para que la plataforma trabaje por ti: tu web, WhatsApp, correo, redes, anuncios y agenda. Toca una tarjeta para ver su estado o conectarla.",
+            "description": "Tu web, WhatsApp, correo, redes y anuncios. Toca una tarjeta para ver su estado o conectarla.",
             "summary": {
                 "progress": "Tienes {{on}} de {{total}} conexiones esenciales funcionando",
                 "allSet": "Tus conexiones esenciales están funcionando",
-                "help": "Lo esencial para tu negocio: {{list}}. Con eso la plataforma atiende y le escribe a tus clientes, sabe quién te compra y mide lo que generó.",
+                "help": "Lo esencial: {{list}}.",
                 "label": "Conexiones esenciales funcionando",
                 "helpList": {
                     "whatsapp": "WhatsApp",
@@ -390,7 +390,7 @@
                 "connect": "Conectar",
                 "fix": "Revisar",
                 "manage": "Ver detalle",
-                "capture": "Ver cómo funciona"
+                "capture": "Cómo funciona"
             },
             "unavailableTitle": "Con un clic todavía no está disponible aquí",
             "sheet": {

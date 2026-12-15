@@ -7,13 +7,11 @@
         "stat": {
             "ai": "IA del mes",
             "meta": "WhatsApp (Meta)",
-            "metaHint_one": "{{n}} mensaje cobrado",
-            "metaHint_other": "{{n}} mensajes cobrados",
-            "aiProjected": "IA al cierre del mes",
-            "metaProjected": "Meta al cierre del mes",
-            "atPace": "Al ritmo que vas",
-            "early": "Aún es pronto para calcularlo",
-            "closed": "El mes ya cerró"
+            "metaHint_one": "{{n}} mensaje enviado",
+            "metaHint_other": "{{n}} mensajes enviados",
+            "closingPace": "al cierre, unos {{value}}",
+            "closing_early": "aún es pronto para el cierre",
+            "closing_closed": "el mes ya cerró"
         },
         "ai": {
             "title": "Inteligencia artificial",
@@ -54,7 +52,7 @@
             "projected": "Al ritmo que vas, unos {{value}} al cierre.",
             "byKind": "Por tipo de mensaje",
             "kind": "Tipo",
-            "messages": "Cobrados",
+            "messages": "Enviados",
             "cost": "Costo",
             "byNumber": "Por número",
             "official": "Número oficial",

@@ -5,7 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { BusinessSummary } from './BusinessSummary';
-import { type PlatformSummary, moneyLine, payingAccounts } from './summary';
+import { type PlatformSummary, billingParts, moneyLine, payingAccounts } from './summary';
 
 /*
  * Resumen del negocio en la consola de la plataforma (0.34.0, revisión de módulos A14, modulos.md M21).
@@ -55,6 +55,11 @@ describe('montos del resumen', () => {
         expect(payingAccounts(summary())).toBe(3);
         expect(payingAccounts(summary({ monthly: [] }))).toBe(0);
     });
+
+    it('del cobro dice solo quiénes no están al día (0.59.0)', () => {
+        expect(billingParts({ trial: 2, grace: 1, suspended: 0 })).toEqual([{ key: 'trial', count: 2 }, { key: 'grace', count: 1 }]);
+        expect(billingParts({ trial: 0, grace: 0, suspended: 0 })).toEqual([]);
+    });
 });
 
 describe('BusinessSummary', () => {
@@ -62,8 +67,8 @@ describe('BusinessSummary', () => {
         show(summary());
         expect(await screen.findByText('Clientes al día')).toBeTruthy();
         expect(api.get).toHaveBeenCalledWith('/api/platform/summary', expect.anything());
-        expect(screen.getByText('Agencias: 2 · directos: 5 · nuevos este mes: 1')).toBeTruthy();
-        expect(screen.getByText('En prueba: 2 · en gracia: 1 · suspendidos: 0')).toBeTruthy();
+        expect(screen.getByText('Agencias 2 · directos 5 · nuevos 1')).toBeTruthy();
+        expect(screen.getByText('Prueba 2 · gracia 1')).toBeTruthy();
         expect(screen.getByText(moneyLine(summary().monthly) ?? '')).toBeTruthy();
         expect(screen.getByText('De 3 clientes que pagan')).toBeTruthy();
         expect(screen.getByText(formatMoney('239000.00', 'COP'))).toBeTruthy();

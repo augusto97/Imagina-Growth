@@ -18,9 +18,14 @@
         "summary": {
             "title": "Resumen del negocio",
             "clients": "Clientes",
-            "clientsHint": "Agencias: {{agencies}} · directos: {{direct}} · nuevos este mes: {{fresh}}",
+            "clientsHint": "Agencias {{agencies}} · directos {{direct}} · nuevos {{fresh}}",
             "billing": "Clientes al día",
-            "billingHint": "En prueba: {{trial}} · en gracia: {{grace}} · suspendidos: {{suspended}}",
+            "billingPart": {
+                "trial": "Prueba {{count}}",
+                "grace": "gracia {{count}}",
+                "suspended": "suspendidos {{count}}"
+            },
+            "billingAllSet": "Ninguno en prueba ni atrasado",
             "monthly": "Se factura al mes",
             "monthlyHelp": "El precio del plan por cada negocio abierto de los clientes activos o en gracia, igual que la factura sugerida. Los clientes en prueba, los suspendidos y los negocios cerrados no cuentan.",
             "monthlyHint_one": "De {{count}} cliente que paga",
@@ -39,8 +44,8 @@
             "account": "Cliente",
             "plan": "Plan",
             "status": "Cobro",
-            "usage": "Uso del mes",
-            "invoices": "Facturas abiertas",
+            "usage": "Uso",
+            "invoices": "Por pagar",
             "actions": "Acciones",
             "noPlan": "Sin plan (rige el plan gratuito)",
             "internal": "interno",

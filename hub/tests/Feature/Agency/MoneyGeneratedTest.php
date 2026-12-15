@@ -101,6 +101,12 @@ it('parte el mismo dinero generado en chats, automatizaciones, campañas y lo de
         $list = $money->listSales($this->w->a, $from, $to, $scope, 100);
         expect(array_sum(array_map(fn ($r) => (float) $r['amount'], $list['rows'])))->toBe($revenue[$scope]);
     }
+    // Lo demás por módulo (0.59.0): de mayor a menor y suma lo demás.
+    $modules = collect($p['other_modules']);
+    expect((float) $modules->sum(fn ($m) => (float) $m['revenue']))->toBe($revenue['other'])
+        ->and($modules->sum('orders'))->toBe($p['parts']['other']['orders'])
+        ->and($modules->pluck('revenue')->map(fn ($v) => (float) $v)->all())->toBe($modules->pluck('revenue')->map(fn ($v) => (float) $v)->sortDesc()->values()->all())
+        ->and($modules->pluck('key')->intersect(['flows', 'campaigns', 'ai_agent', 'inbox'])->all())->toBe([]);
     expect(MoneyGenerated::partOf(null, null))->toBeNull()
         ->and(MoneyGenerated::partOf('flows', 'ai'))->toBe('ai')
         ->and(MoneyGenerated::partOf('quotes', null))->toBe('other');

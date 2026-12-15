@@ -81,10 +81,13 @@ export function AwayCard({ away, currency, withWaiting = true }: { away: HomeAwa
             aria-labelledby="home-away"
             className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-5 igr:gap-y-2 igr:rounded-xl igr:border igr:bg-card igr:px-4 igr:py-3 igr:shadow-xs"
         >
-            <h2 id="home-away" className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-semibold igr:text-foreground">
-                <Coffee className="igr:size-4 igr:text-muted-foreground" aria-hidden />
-                {t('home.away.title')}
-                <span className="igr:font-normal igr:text-muted-foreground">· {formatRelative(away.from, workspace.locale)}</span>
+            {/* El título no se parte en dos líneas en el celular: el cuándo sigue en la misma línea o baja entero (0.59.0). */}
+            <h2 id="home-away" className="igr:flex igr:items-start igr:gap-2 igr:text-support igr:font-semibold igr:text-foreground">
+                <Coffee className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                <span>
+                    <span className="igr:whitespace-nowrap">{t('home.away.title')}</span>{' '}
+                    <span className="igr:font-normal igr:text-muted-foreground">· {formatRelative(away.from, workspace.locale)}</span>
+                </span>
             </h2>
             <ul className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-5 igr:gap-y-1 igr:text-support igr:text-muted-foreground">
                 {items
@@ -163,11 +166,13 @@ export function NightCard({ night, currency }: { night: HomeNight; currency: str
             aria-labelledby="home-night"
             className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-5 igr:gap-y-2 igr:rounded-xl igr:border igr:bg-card igr:px-4 igr:py-3 igr:shadow-xs"
         >
-            <h2 id="home-night" className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-semibold igr:text-foreground">
-                <Moon className="igr:size-4 igr:text-muted-foreground" aria-hidden />
-                {t('home.night.title')}
-                <span className="igr:font-normal igr:text-muted-foreground">
-                    · {t('home.night.window', { from: nightTime(night.from, workspace.locale, workspace.timezone), to: nightTime(night.to, workspace.locale, workspace.timezone) })}
+            <h2 id="home-night" className="igr:flex igr:items-start igr:gap-2 igr:text-support igr:font-semibold igr:text-foreground">
+                <Moon className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                <span>
+                    <span className="igr:whitespace-nowrap">{t('home.night.title')}</span>{' '}
+                    <span className="igr:font-normal igr:text-muted-foreground">
+                        · {t('home.night.window', { from: nightTime(night.from, workspace.locale, workspace.timezone), to: nightTime(night.to, workspace.locale, workspace.timezone) })}
+                    </span>
                 </span>
             </h2>
             <ul className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-5 igr:gap-y-1 igr:text-support igr:text-muted-foreground">

@@ -264,11 +264,10 @@ export function EmailDialog({ open, onClose, dnsFor }: { open: boolean; onClose:
         onClose();
     }
 
-    const choiceText = (p: EmailChoiceKey, disabled: boolean): { title: string; description?: string } => {
-        if (p === 'ses') return { title: t('channels.email.providerSes'), description: t(disabled ? 'channels.email.providerSesNotInPlan' : 'channels.email.providerSesHelp') };
-        if (p === 'smtp') return { title: t('channels.email.providerSmtp'), description: t('channels.email.providerSmtpHelp') };
-        return { title: t(`channels.provider.${p}`) };
-    };
+    // Las opciones van parejas, solo con su nombre (0.59.0); lo que explica la elegida va debajo, en una línea.
+    const choiceTitle = (p: EmailChoiceKey): string => (p === 'ses' ? t('channels.email.providerSes') : p === 'smtp' ? t('channels.email.providerSmtp') : t(`channels.provider.${p}`));
+    const chosenHelp = provider === 'ses' ? t('channels.email.providerSesHelp') : provider === 'smtp' ? t('channels.email.providerSmtpHelp') : null;
+    const sesOff = choices.some((c) => c.provider === 'ses' && c.disabled);
 
     return (
         <Dialog open={open} onOpenChange={(next) => !next && close()}>
@@ -283,11 +282,13 @@ export function EmailDialog({ open, onClose, dnsFor }: { open: boolean; onClose:
                     <form id="igr-email-form" onSubmit={submit} className="igr:space-y-4">
                         <fieldset className="igr:space-y-2">
                             <legend className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('channels.email.pick')}</legend>
-                            <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2 igr:md:grid-cols-3">
+                            <div className="igr:grid igr:grid-cols-2 igr:gap-2 igr:sm:grid-cols-4">
                                 {choices.map((c) => (
-                                    <ChoiceCard key={c.provider} name="provider" value={c.provider} size="sm" checked={provider === c.provider} disabled={c.disabled} onChange={pick} {...choiceText(c.provider, c.disabled)} />
+                                    <ChoiceCard key={c.provider} name="provider" value={c.provider} size="sm" checked={provider === c.provider} disabled={c.disabled} onChange={pick} title={choiceTitle(c.provider)} />
                                 ))}
                             </div>
+                            {chosenHelp ? <p className="igr:text-caption igr:text-muted-foreground">{chosenHelp}</p> : null}
+                            {sesOff ? <p className="igr:text-caption igr:text-muted-foreground">{t('channels.email.providerSesNotInPlan')}</p> : null}
                         </fieldset>
                         <FieldError message={fieldError(error, 'provider')} />
                         {api ? <ApiSteps provider={api} /> : null}

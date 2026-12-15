@@ -177,8 +177,8 @@ describe('Tu agente aprende', () => {
         const onNext = vi.fn();
         render(wrap(<AgentStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={onNext} busy={false} />));
 
-        // Paso 4 de 7, con la plantilla recomendada ya elegida y lo que leyó.
-        expect(screen.getByText('Paso 4 de 7')).toBeTruthy();
+        // Paso 4 de 6, con la plantilla recomendada ya elegida y lo que leyó.
+        expect(screen.getByText('Paso 4 de 6')).toBeTruthy();
         expect(screen.getByRole<HTMLInputElement>('radio', { name: /Vendedor/ }).checked).toBe(true);
         expect(await screen.findByText(/Leyó 8 páginas y 25 conversaciones/)).toBeTruthy();
         // La propuesta llena los temas vacíos; lo que ya sabía se conserva.
