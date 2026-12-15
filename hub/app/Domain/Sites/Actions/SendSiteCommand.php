@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sites\Actions;
 
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\DemoSite;
 use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Support\Hmac\RequestSignature;
@@ -31,6 +32,10 @@ final class SendSiteCommand
      */
     public function handle(Site $site, string $command, array $args = [], ?string $signWith = null, int $timeout = 15): array
     {
+        // La tienda de la demo no tiene un WordPress detrás: responde con su catálogo (0.59.0, nunca en producción).
+        if (DemoSite::is($site)) {
+            return DemoSite::answer($site, $command, $args);
+        }
         $url = self::secureUrl($site->commandsUrl() ?? throw new RuntimeException(__('El sitio no informó su URL de comandos.')));
 
         $nonce = RequestSignature::newNonce();

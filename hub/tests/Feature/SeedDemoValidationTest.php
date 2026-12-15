@@ -15,12 +15,16 @@ use App\Domain\Messaging\Channels\Drivers\DemoDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\DemoSite;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Demo\DemoValidationSeeder;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /*
  * La demo de la prueba de uso con clientes (docs/validacion-clientes.md §5 y §10): `igr:seed-demo --validacion` deja
@@ -69,6 +73,11 @@ it('servicios: tres chats esperan a una persona, la pregunta del domingo, ventas
     $owner = validationOwner();
     $list = $this->actingAs($owner)->getJson("/api/w/{$ws->publicId()}/inbox/conversations?view=needs_person")->assertOk()->json('data');
     expect(collect($list)->pluck('preview.by')->filter()->unique()->values()->all())->toBe(['ai']);
+
+    // Las métricas de la bandeja cuentan los chats de la demo (0.59.0): antes decían «Conversaciones 0» con chats a la vista.
+    $metrics = $this->actingAs($owner)->getJson("/api/w/{$ws->publicId()}/inbox/metrics?days=30")->assertOk()->json();
+    expect($metrics['opened'])->toBeGreaterThanOrEqual(3)->and($metrics['resolved'])->toBeGreaterThan(0)
+        ->and($metrics['first_response']['median'])->not->toBeNull();
 
     // Repetirla no agrega nada.
     $before = app(CurrentWorkspace::class)->run($ws, fn () => [Conversation::query()->count(), AgentQuestion::query()->count(), ConversationEvent::query()->count()]);
@@ -120,6 +129,21 @@ it('tienda: ventas de la IA, del equipo y de la automatización, la persona con 
         return FlowVersion::query()->whereKey($flow->current_version_id)->value('graph');
     });
     expect(collect($graph['nodes'])->pluck('type')->all())->toContain('send_whatsapp')->not->toContain('send_email');
+
+    // Vender desde el chat (0.59.0): la tienda de la demo responde con su catálogo; antes, «El sitio no informó su URL
+    // de comandos» al mandar la ficha de un producto, un cupón o un enlace de pago.
+    [$conversation, $product] = app(CurrentWorkspace::class)->run($ws, fn () => [
+        Conversation::query()->where('ai_hold', 'handoff')->where('status', 'open')->firstOrFail(),
+        DB::table('products')->where('workspace_id', $ws->id)->where('status', 'publish')->whereNull('parent_external_id')->orderBy('external_id')->first(),
+    ]);
+    $send = fn (array $body) => $this->actingAs($owner)->postJson("/api/w/{$ws->publicId()}/inbox/conversations/{$conversation->publicId()}/messages", $body + ['client_id' => (string) Str::uuid()]);
+    expect($send(['type' => 'product', 'product_id' => (string) $product->external_id])->assertCreated()->json('text'))->toContain((string) $product->name)
+        ->and($send(['type' => 'payment_link', 'items' => [['product_id' => (string) $product->external_id, 'qty' => 1]]])->assertCreated()->json('text'))->toContain('https://demo.tienda.co/')
+        ->and($send(['type' => 'coupon', 'kind' => 'percent', 'amount' => 10])->assertCreated()->json('text'))->toMatch('/CHAT-[A-Z0-9]+/');
+    $site = app(CurrentWorkspace::class)->run($ws, fn () => Site::query()->sole());
+    expect(DemoSite::is($site))->toBeTrue();
+    $this->app->detectEnvironment(fn () => 'production');
+    expect(DemoSite::is($site))->toBeFalse();
 });
 
 it('el WhatsApp de demostración da el mensaje por enviado sin llamar a nadie y en producción falla', function () {
