@@ -1,4 +1,6 @@
 {{-- Mejoras con JavaScript (la página funciona sin él): el mes y el día cambian sin recargar, la persona cambia sin botón, el formulario no se envía dos veces y cancelar pide confirmación. --}}
+{{-- La vista previa del panel va en un marco sin scripts: ahí no se incluye (el navegador avisaría en la consola). --}}
+@if (empty($preview))
 <script>
     (function () {
         var errors = document.getElementById('form-errors');
@@ -41,3 +43,4 @@
         });
     })();
 </script>
+@endif

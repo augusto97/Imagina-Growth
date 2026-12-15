@@ -208,13 +208,15 @@ it('la vista previa pinta los ajustes sin guardar, no agenda y no sirve en otro 
     $token = $res->json('token');
     expect($res->json('url'))->toEndWith("/reservar?vista={$token}");
 
+    // El marco de la vista previa no corre scripts: la página tampoco los trae (el navegador avisaría en la consola).
     $this->get("{$this->base}/reservar?vista={$token}")->assertOk()->assertSee('--accent: #16a34a', false)->assertSee('Vista previa')
-        ->assertSee("vista={$token}", false);
+        ->assertSee("vista={$token}", false)->assertDontSee('<script', false);
     $this->get("{$this->base}/reservar/valoracion?vista={$token}&hora=2026-11-30T15:00:00Z")->assertOk()->assertSee('disabled', false);
-    $this->get("{$this->base}/reservar?vista={$token}&paso=confirmacion")->assertOk()->assertSee('Tu cita quedó agendada')->assertSee('Te esperamos con café.');
+    $this->get("{$this->base}/reservar?vista={$token}&paso=confirmacion")->assertOk()->assertSee('Tu cita quedó agendada')->assertSee('Te esperamos con café.')
+        ->assertDontSee('<script', false);
     // Nada quedó guardado: la página real sigue con su color y abierta.
     expect(BookingSettings::for($this->ws->fresh())['color'])->toBeNull();
-    $this->get("{$this->base}/reservar")->assertOk()->assertDontSee('#16a34a', false)->assertDontSee('Vista previa');
+    $this->get("{$this->base}/reservar")->assertOk()->assertDontSee('#16a34a', false)->assertDontSee('Vista previa')->assertSee('<script', false);
 
     // El token de este negocio no cambia la página de otro.
     $other = $this->workspaceFor($this->userWith2fa(), 'Otro');
