@@ -23,6 +23,7 @@ import { ShippingSheet } from '@/features/shipping/ShippingSheet';
 import { usePayments } from '@/features/payments/api';
 import { paymentsStatus } from '@/features/payments/status';
 import { PaymentsSheet } from '@/features/payments/PaymentsSheet';
+import { returnReason } from './returnReason';
 import { ConnectionAlertsNotice } from './AlertsNotice';
 import { EcosystemBand } from './EcosystemBand';
 import { type Connection, type RedirectProvider, useAdDestinations, useConnections } from './api';
@@ -116,12 +117,11 @@ export function ConnectionsPage() {
         } else if (status === 'cancelado') {
             toast.info(t('connections.toast.cancelled', { provider: name }));
         } else if (status !== 'ok') {
-            const reason = params.get('motivo') ?? 'provider';
-            toast.error(t('connections.toast.error', { provider: name }), t(`connections.reason.${reason}`, { defaultValue: t('connections.reason.provider') }));
+            toast.error(t('connections.toast.error', { provider: name }), returnReason(t, params.get('motivo'), params.get('detalle')));
         }
         setParams(
             (p) => {
-                ['conexion', 'estado', 'motivo', 'id'].forEach((k) => p.delete(k));
+                ['conexion', 'estado', 'motivo', 'detalle', 'id'].forEach((k) => p.delete(k));
                 if (status === 'ok' && id !== null) p.set('elegir', id);
                 if (iwAuthorized) p.set('iw', IW_AUTHORIZED);
                 if (!p.has('tarjeta') && cardFromParam(provider) !== null) p.set('tarjeta', cardFromParam(provider) ?? '');

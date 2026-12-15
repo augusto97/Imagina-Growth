@@ -236,6 +236,34 @@ it('conecta una página de Messenger y una cuenta de Instagram comprobándolas c
         ->assertUnprocessable()->assertJsonValidationErrors('page_id');
 });
 
+it('a mano (0.52.1): el token del usuario del sistema se cambia por el de la página, y la página se comprueba con /me', function () {
+    $api = "/api/w/{$this->ws->publicId()}/channels";
+    ($this->in)(fn () => ChannelAccount::query()->whereIn('provider', ['meta_messenger', 'meta_instagram'])->update(['status' => 'disconnected', 'is_default' => false]));
+    $this->graphHandler = function (HttpRequest $r) {
+        $path = (string) parse_url($r->url(), PHP_URL_PATH);
+        $fields = urldecode((string) parse_url($r->url(), PHP_URL_QUERY));
+        $token = $r->header('Authorization')[0] ?? '';
+
+        return match (true) {
+            str_ends_with($path, '/subscribed_apps') && $token === 'Bearer EAAP-de-la-pagina' => Http::response(['success' => true]),
+            str_ends_with($path, '/600123') && $token === 'Bearer EAAsu-del-sistema-0123' && $fields === 'fields=access_token' => Http::response(['id' => '600123', 'access_token' => 'EAAP-de-la-pagina']),
+            // Con el token de la página, Meta no deja leerla por su ID; /me es la página.
+            str_ends_with($path, '/me') && $token === 'Bearer EAAP-de-la-pagina' => Http::response(['id' => '600123', 'name' => 'Pinturas La 14']),
+            // Un token de una persona: /me es la persona.
+            str_ends_with($path, '/me') && $token === 'Bearer EAApersona-0123456789' => Http::response(['id' => '4242', 'name' => 'Ana']),
+            default => Http::response(['error' => ['message' => 'Unsupported get request', 'code' => 100]], 400),
+        };
+    };
+
+    $this->actingAs($this->owner)->postJson("{$api}/messenger", ['page_id' => '600123', 'page_access_token' => 'EAApersona-0123456789'])
+        ->assertUnprocessable()->assertJsonValidationErrors('page_access_token')
+        ->assertJsonPath('errors.page_access_token.0', fn (string $m) => str_contains($m, 'no pertenece a esa página'));
+    $res = $this->actingAs($this->owner)->postJson("{$api}/messenger", ['page_id' => '600123', 'page_access_token' => 'EAAsu-del-sistema-0123'])->assertCreated()
+        ->assertJsonPath('data.identity', 'Pinturas La 14')->assertJsonPath('data.status', 'active');
+    expect(($this->in)(fn () => ChannelAccount::query()->where('external_id', '600123')->firstOrFail())->credential('page_access_token'))->toBe('EAAP-de-la-pagina')
+        ->and($res->getContent())->not->toContain('EAAP-de-la-pagina');
+});
+
 it('aislamiento: el mensaje de una página llega solo al espacio de trabajo dueño de la página', function () {
     $otherOwner = $this->userWith2fa();
     $other = $this->workspaceFor($otherOwner, 'Otra tienda');

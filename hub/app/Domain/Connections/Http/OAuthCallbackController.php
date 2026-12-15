@@ -53,7 +53,12 @@ final class OAuthCallbackController
             return $back('error', ['motivo' => 'forbidden']);
         }
         $code = $request->query($p === ConnectionProvider::TikTok ? 'auth_code' : 'code') ?? $request->query('code');
-        if ($request->query('error') !== null || $request->query('error_reason') !== null || ! is_string($code) || $code === '') {
+        $error = $request->query('error');
+        // Un error distinto de «no aceptó» (Google: `admin_policy_enforced`, `invalid_scope`…) se dice con su código (0.52.1).
+        if (is_string($error) && ! in_array($error, ['access_denied', 'user_denied', 'user_cancelled_login', 'user_cancelled_authorize'], true) && ConnectionError::code($error) !== null) {
+            return $back('error', ['motivo' => 'provider', 'detalle' => $error]);
+        }
+        if ($error !== null || $request->query('error_reason') !== null || ! is_string($code) || $code === '') {
             return $back('cancelado');
         }
 
@@ -63,7 +68,7 @@ final class OAuthCallbackController
             } catch (ConnectionError $e) {
                 Log::warning('igr.connections.callback_failed', ['provider' => $p->value, 'reason' => $e->reason, 'workspace' => $workspace->publicId()]);
 
-                return $back('error', ['motivo' => $e->reason]);
+                return $back('error', array_filter(['motivo' => $e->reason, 'detalle' => $e->detail]));
             }
 
             return $back('ok', ['id' => $connection->publicId()]);

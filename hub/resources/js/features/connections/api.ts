@@ -57,6 +57,10 @@ export interface MetaAssets {
     ad_accounts: { id: string; name: string; currency: string | null }[];
     datasets: { id: string; name: string; ad_account_id: string }[];
     pages: { id: string; name: string; instagram: { id: string; username: string | null } | null }[];
+    /** Lo que Meta no entregó (0.52.1): las cuentas publicitarias o las páginas, con su mensaje. */
+    problems?: { part: 'ads' | 'pages'; message: string }[];
+    /** Permisos que le faltan a la conexión para cada canal de la bandeja. */
+    missing?: { messenger: string[]; instagram: string[] };
 }
 
 export interface GoogleAssets {

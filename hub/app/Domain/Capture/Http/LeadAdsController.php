@@ -13,7 +13,6 @@ use App\Domain\Connections\Assets\MetaAssets;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\MetaProvider;
 use App\Domain\Connections\Support\ConnectionError;
-use App\Domain\Connections\Support\ConnectionTokens;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Ids\PrefixedId;
@@ -46,24 +45,23 @@ final class LeadAdsController
     }
 
     /** GET capture/lead-ads/meta/pages: las páginas que autorizó la conexión de Meta, marcando las suscritas. */
-    public function metaPages(ConnectionTokens $tokens, MetaProvider $meta): JsonResponse
+    public function metaPages(MetaAssets $assets): JsonResponse
     {
         Gate::authorize('ws.manageServices');
         $connection = $this->metaConnection();
+        // Las mismas páginas de Conexiones (0.52.1): también las del token de un usuario del sistema.
         try {
-            $response = $meta->get('me/accounts', ['fields' => 'id,name', 'limit' => 100], $tokens->accessToken($connection));
+            [$pages, $problem] = $assets->pageList($connection);
         } catch (ConnectionError $e) {
             return response()->json(['message' => $e->getMessage(), 'reason' => $e->reason], 422);
         }
-        if (! $response->successful()) {
-            return response()->json(['message' => MetaLeadAds::explain($response), 'reason' => 'provider'], 422);
+        if ($pages === [] && $problem !== null) {
+            return response()->json(['message' => $problem, 'reason' => 'provider'], 422);
         }
         $subscribed = LeadAdSource::query()->where('platform', LeadAdSource::META)->where('status', '!=', 'disabled')->pluck('id', 'external_id');
 
-        return response()->json(['data' => collect((array) $response->json('data', []))->filter(fn ($p) => is_array($p) && is_scalar($p['id'] ?? null))
-            ->map(fn (array $p) => ['page_id' => (string) $p['id'], 'name' => (string) ($p['name'] ?? $p['id']),
-                'source_id' => isset($subscribed[(string) $p['id']]) ? PrefixedId::encode(LeadAdSource::ID_PREFIX, (string) $subscribed[(string) $p['id']]) : null])
-            ->values()]);
+        return response()->json(['data' => array_map(fn (array $p) => ['page_id' => $p['id'], 'name' => $p['name'],
+            'source_id' => isset($subscribed[$p['id']]) ? PrefixedId::encode(LeadAdSource::ID_PREFIX, (string) $subscribed[$p['id']]) : null], $pages)]);
     }
 
     /** POST capture/lead-ads/meta/pages {page_id}: suscribe la página a `leadgen` con el token de la página. */

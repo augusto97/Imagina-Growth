@@ -117,6 +117,86 @@ it('Meta: conecta Messenger e Instagram de una página autorizada con su token d
         ->and(ChannelAccount::withoutWorkspaceScope()->first()?->credential('page_access_token'))->toBeNull();
 });
 
+it('Meta (0.52.1): las páginas salen aunque Meta niegue los anuncios, sin el campo de Instagram y desde debug_token', function () {
+    $connection = connectMetaLogin($this);
+    $assets = fn () => $this->actingAs($this->owner)->getJson("{$this->api}/connections/{$connection->publicId()}/assets")->assertOk();
+
+    // Sin acceso a las cuentas publicitarias: las páginas igual salen y lo que dijo Meta queda en `problems`.
+    $this->refake([
+        'graph.test/v27.0/me/adaccounts*' => Http::response(['error' => ['message' => '(#200) Requires ads_read permission', 'code' => 200]], 403),
+        'graph.test/v27.0/me/accounts*' => Http::response(['data' => [['id' => '5555555', 'name' => 'Pinturas La 14', 'instagram_business_account' => ['id' => '17840001', 'username' => 'pinturasla14']]]]),
+    ]);
+    $res = $assets();
+    expect($res->json('ad_accounts'))->toBe([])->and($res->json('pages.0'))->toMatchArray(['id' => '5555555', 'name' => 'Pinturas La 14'])
+        ->and($res->json('problems'))->toHaveCount(1)->and($res->json('problems.0.part'))->toBe('ads')
+        ->and($res->json('problems.0.message'))->toContain('Requires ads_read')
+        ->and($res->json('missing'))->toBe(['messenger' => [], 'instagram' => []]);
+
+    // Meta rechaza el campo de Instagram: se pide la lista sin él.
+    $this->refake([
+        'graph.test/v27.0/me/adaccounts*' => Http::response(['data' => []]),
+        'graph.test/v27.0/me/accounts*' => fn (Request $r) => str_contains(urldecode($r->url()), 'instagram_business_account')
+            ? Http::response(['error' => ['message' => '(#10) Requires instagram_basic', 'code' => 10]], 400)
+            : Http::response(['data' => [['id' => '5555555', 'name' => 'Pinturas La 14']]]),
+    ]);
+    $res = $assets();
+    expect($res->json('pages'))->toBe([['id' => '5555555', 'name' => 'Pinturas La 14', 'instagram' => null]])->and($res->json('problems'))->toBe([]);
+
+    // Usuario del sistema: /me/accounts vacío; la página sale de lo que dijo debug_token al conectar.
+    $this->refake([
+        'graph.test/v27.0/me/adaccounts*' => Http::response(['data' => []]),
+        'graph.test/v27.0/me/accounts*' => Http::response(['data' => []]),
+        'graph.test/v27.0/5555555*' => Http::response(['id' => '5555555', 'name' => 'Pinturas La 14', 'instagram_business_account' => ['id' => '17840001', 'username' => 'pinturasla14']]),
+    ]);
+    $res = $assets();
+    expect($res->json('pages.0'))->toMatchArray(['id' => '5555555', 'instagram' => ['id' => '17840001', 'username' => 'pinturasla14']]);
+    Http::assertSent(fn (Request $r) => str_contains($r->url(), 'v27.0/5555555?') && $r->hasHeader('Authorization', 'Bearer EAAsys-usuario-sistema'));
+
+    // Nada que leer: la pantalla dice lo que respondió Meta y qué permisos faltan para cada canal.
+    $connection->forceFill(['scopes' => ['ads_management', 'pages_show_list']])->save();
+    $this->refake([
+        'graph.test/v27.0/me/adaccounts*' => Http::response(['data' => []]),
+        'graph.test/v27.0/me/accounts*' => Http::response(['error' => ['message' => '(#100) Missing permissions', 'code' => 100]], 400),
+        'graph.test/v27.0/5555555*' => Http::response(['error' => ['message' => '(#10) Page not authorized', 'code' => 10]], 400),
+    ]);
+    $res = $assets();
+    expect($res->json('pages'))->toBe([])->and($res->json('problems.0.part'))->toBe('pages')
+        ->and($res->json('problems.0.message'))->toContain('Missing permissions')
+        ->and($res->json('missing.messenger'))->toBe(['pages_manage_metadata', 'pages_messaging'])
+        ->and($res->json('missing.instagram'))->toBe(['pages_manage_metadata', 'instagram_basic', 'instagram_manage_messages']);
+
+    // Lead Ads usa la misma lista de páginas.
+    $this->refake([
+        'graph.test/v27.0/me/accounts*' => Http::response(['data' => []]),
+        'graph.test/v27.0/5555555*' => Http::response(['id' => '5555555', 'name' => 'Pinturas La 14']),
+    ]);
+    $this->actingAs($this->owner)->getJson("{$this->api}/capture/lead-ads/meta/pages")->assertOk()
+        ->assertJsonPath('data.0.page_id', '5555555')->assertJsonPath('data.0.name', 'Pinturas La 14');
+});
+
+it('Meta (0.52.1): Messenger conecta aunque Meta no deje leer el Instagram ni la página por su ID', function () {
+    $connection = connectMetaLogin($this);
+    $this->refake([
+        'graph.test/v27.0/5555555/subscribed_apps' => Http::response(['success' => true]),
+        // Con el token de la página, /me es la página.
+        'graph.test/v27.0/me?*' => fn (Request $r) => $r->hasHeader('Authorization', 'Bearer EAApagina')
+            ? Http::response(['id' => '5555555', 'name' => 'Pinturas La 14'])
+            : Http::response(['id' => '777', 'name' => 'Usuario del sistema']),
+        'graph.test/v27.0/5555555?*' => fn (Request $r) => $r->hasHeader('Authorization', 'Bearer EAAsys-usuario-sistema') && str_contains(urldecode($r->url()), 'fields=id,name,access_token')
+            ? Http::response(['id' => '5555555', 'name' => 'Pinturas La 14', 'access_token' => 'EAApagina'])
+            : Http::response(['error' => ['message' => '(#10) Requires instagram_basic', 'code' => 10]], 400),
+    ]);
+    $social = fn (string $channel) => $this->actingAs($this->owner)->postJson("{$this->api}/connections/{$connection->publicId()}/social", ['channel' => $channel, 'page_id' => '5555555']);
+    $social('messenger')->assertCreated()->assertJsonPath('data.identity', 'Pinturas La 14')->assertJsonPath('data.status', 'active');
+    expect(app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->firstOrFail())->credential('page_access_token'))->toBe('EAApagina');
+
+    // Instagram: sin su cuenta leída lo dice; si a la conexión le faltan los permisos de Instagram, dice eso.
+    $social('instagram')->assertUnprocessable()->assertJsonPath('reason', 'asset')
+        ->assertJsonPath('message', fn (string $m) => str_contains($m, 'no tiene una cuenta profesional de Instagram'));
+    $connection->forceFill(['scopes' => ['pages_show_list', 'pages_messaging', 'pages_manage_metadata']])->save();
+    $social('instagram')->assertUnprocessable()->assertJsonPath('message', fn (string $m) => str_contains($m, 'faltan los permisos de Instagram'));
+});
+
 it('Meta: un token revocado se detecta al revisar y la conexión queda vencida', function () {
     $connection = connectMetaLogin($this);
     $this->refake(['graph.test/v27.0/debug_token*' => Http::response(['data' => ['app_id' => '1234', 'is_valid' => false, 'error' => ['code' => 190, 'message' => 'Error validating access token']]])]);

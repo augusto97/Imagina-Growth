@@ -7,7 +7,8 @@ namespace App\Domain\Connections\Support;
 /**
  * A dónde vuelve la persona después de autorizar: siempre el dominio del panel (APP_URL) y una pantalla fija de
  * `igr-connections.return_paths`. Solo lleva el resultado (`estado`, `motivo`, el ID público de la conexión),
- * nunca códigos ni tokens. La agenda conserva su parámetro de siempre (`google=ok|cancelado|error`).
+ * nunca códigos de autorización ni tokens. La agenda conserva su parámetro de siempre (`google=ok|cancelado|error`)
+ * y, desde la 0.52.1, también lleva `motivo` y `detalle` (el código de error de Google) para decir qué revisar.
  */
 final class ReturnUrl
 {
@@ -27,7 +28,7 @@ final class ReturnUrl
         $paths = (array) config('igr-connections.return_paths');
         $path = (string) ($paths[$return] ?? $paths['conexiones'] ?? 'conexiones');
         $query = $return === 'agenda'
-            ? ['google' => $status]
+            ? ['google' => $status] + array_intersect_key($extra, ['motivo' => true, 'detalle' => true])
             : ['conexion' => $provider, 'estado' => $status] + $extra;
 
         return self::home().'w/'.$workspacePublicId.'/'.$path.(str_contains($path, '?') ? '&' : '?').http_build_query($query);

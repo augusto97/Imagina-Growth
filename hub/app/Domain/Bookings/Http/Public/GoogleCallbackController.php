@@ -6,6 +6,7 @@ namespace App\Domain\Bookings\Http\Public;
 
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\OAuthStates;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
@@ -43,10 +44,14 @@ final class GoogleCallbackController
         $panel = rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/agenda?pestana=personas&google=';
         $role = ResolveWorkspace::roleFor($user, $workspace);
         if ($role === null || ! $role->can('manageServices') || TwoFactorRequirement::missing($user, $role)) {
-            return redirect()->to($panel.'error');
+            return redirect()->to($panel.'error&motivo=forbidden');
         }
         $code = $request->query('code');
-        if ($request->query('error') !== null || ! is_string($code) || $code === '') {
+        $error = $request->query('error');
+        if (is_string($error) && $error !== 'access_denied' && ConnectionError::code($error) !== null) {
+            return redirect()->to($panel.'error&motivo=provider&detalle='.$error);
+        }
+        if ($error !== null || ! is_string($code) || $code === '') {
             return redirect()->to($panel.'cancelado');
         }
         $staffId = $state['payload']['staff'] ?? null;
@@ -54,14 +59,15 @@ final class GoogleCallbackController
         return $current->run($workspace, function () use ($staffId, $google, $code, $panel, $audit, $workspace, $user): RedirectResponse {
             $staff = is_string($staffId) ? BookingStaff::query()->find($staffId) : null;
             if ($staff === null) {
-                return redirect()->to($panel.'error');
+                return redirect()->to($panel.'error&motivo=asset');
             }
             try {
                 $google->connect($staff, $code);
             } catch (Throwable $e) {
-                Log::warning('bookings.google_connect_failed', ['staff' => $staff->publicId(), 'error' => $e::class]);
+                $detail = $e instanceof ConnectionError ? $e->detail : null;
+                Log::warning('bookings.google_connect_failed', ['staff' => $staff->publicId(), 'error' => $e::class, 'detail' => $detail]);
 
-                return redirect()->to($panel.'error');
+                return redirect()->to($panel.'error&motivo=exchange'.($detail !== null ? '&detalle='.$detail : ''));
             }
             $audit->handle('booking_staff.calendar_connected', $staff, [], $workspace->id, null, $user->id);
 

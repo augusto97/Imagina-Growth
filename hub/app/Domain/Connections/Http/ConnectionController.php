@@ -140,7 +140,9 @@ final class ConnectionController
             $config = ['page_id' => $page['id'], 'page_access_token' => $page['access_token']];
             if ($data['channel'] === 'instagram') {
                 if ($page['instagram_id'] === null) {
-                    throw new ConnectionError(__('Esa página no tiene una cuenta profesional de Instagram vinculada.'), 'asset');
+                    throw new ConnectionError(MetaAssets::missingFor($model)['instagram'] !== []
+                        ? __('No pudimos leer la cuenta de Instagram de esa página: a la conexión le faltan los permisos de Instagram. Vuelve a conectar Meta y acepta todos los permisos.')
+                        : __('Esa página no tiene una cuenta profesional de Instagram vinculada.'), 'asset');
                 }
                 $config['ig_user_id'] = $page['instagram_id'];
             }

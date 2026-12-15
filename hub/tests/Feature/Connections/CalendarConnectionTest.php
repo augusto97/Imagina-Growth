@@ -80,6 +80,50 @@ it('quien no administra la agenda no puede terminar la conexión del calendario'
     $this->ws->users()->detach($this->owner->id);
     Http::fake();
     $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $q['state'], 'code' => 'x']))
-        ->assertRedirect("https://growth.test/w/{$this->ws->publicId()}/agenda?pestana=personas&google=error");
+        ->assertRedirect("https://growth.test/w/{$this->ws->publicId()}/agenda?pestana=personas&google=error&motivo=forbidden");
     Http::assertNothingSent();
+});
+
+it('la agenda dice por qué Google no conectó el calendario (0.52.1): el motivo y el código de Google', function () {
+    $laura = bookingStaff($this->ws);
+    $start = fn () => $this->urlQuery((string) $this->actingAs($this->owner)->postJson("{$this->api}/bookings/staff/{$laura->publicId()}/google")->assertOk()->json('url'))['state'];
+    $agenda = "https://growth.test/w/{$this->ws->publicId()}/agenda?pestana=personas&google=";
+
+    // Google rechaza el canje: la dirección de vuelta no está registrada en el cliente OAuth.
+    Http::fake(['oauth2.googleapis.com/token' => Http::response(['error' => 'redirect_uri_mismatch', 'error_description' => 'Bad Request'], 400)]);
+    $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $start(), 'code' => '4/cal']))
+        ->assertRedirect($agenda.'error&motivo=exchange&detalle=redirect_uri_mismatch');
+    // Sin el acceso permanente.
+    $this->refake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'ya29.cal', 'expires_in' => 3599, 'scope' => GoogleScopes::CALENDAR])]);
+    $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $start(), 'code' => '4/cal']))
+        ->assertRedirect($agenda.'error&motivo=exchange&detalle=no_refresh_token');
+    // Sin marcar el permiso del calendario.
+    $this->refake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'ya29.cal', 'refresh_token' => 'rt', 'expires_in' => 3599, 'scope' => 'openid email', 'id_token' => $this->idToken('laura@pinturas.co')])]);
+    $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $start(), 'code' => '4/cal']))
+        ->assertRedirect($agenda.'error&motivo=scopes');
+    // Google vuelve con un error que no es «no aceptó» (la empresa no deja la app): se dice el código.
+    $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $start(), 'error' => 'admin_policy_enforced']))
+        ->assertRedirect($agenda.'error&motivo=provider&detalle=admin_policy_enforced');
+    // «No aceptó» sigue siendo cancelado, y un código con otros caracteres no pasa a la URL.
+    $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $start(), 'error' => 'access_denied']))
+        ->assertRedirect($agenda.'cancelado');
+    $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $start(), 'error' => '<b>x</b>']))
+        ->assertRedirect($agenda.'cancelado');
+
+    // Conexiones también lleva el código.
+    $q = $this->urlQuery((string) $this->actingAs($this->owner)->postJson("{$this->api}/connections/google/start", ['return' => 'conexiones'])->assertOk()->json('url'));
+    $this->refake(['oauth2.googleapis.com/token' => Http::response(['error' => 'invalid_client'], 401)]);
+    $location = (string) $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $q['state'], 'code' => '4/x']))->headers->get('Location');
+    expect($this->urlQuery($location))->toMatchArray(['conexion' => 'google', 'estado' => 'error', 'motivo' => 'exchange', 'detalle' => 'invalid_client']);
+});
+
+it('el calendario con el cliente propio de antes también dice el motivo (0.52.1)', function () {
+    config(['igr-connections.google.client_id' => null, 'igr-connections.google.client_secret' => null,
+        'igr-bookings.google.client_id' => 'cliente-viejo', 'igr-bookings.google.client_secret' => 'secreto-viejo']);
+    $laura = bookingStaff($this->ws);
+    $q = $this->urlQuery((string) $this->actingAs($this->owner)->postJson("{$this->api}/bookings/staff/{$laura->publicId()}/google")->assertOk()->json('url'));
+    expect($q['redirect_uri'])->toEndWith('/p/_google/calendar/callback');
+    Http::fake(['oauth2.googleapis.com/token' => Http::response(['error' => 'invalid_grant'], 400)]);
+    $this->actingAs($this->owner)->get('/p/_google/calendar/callback?'.http_build_query(['state' => $q['state'], 'code' => '4/viejo']))
+        ->assertRedirect("https://growth.test/w/{$this->ws->publicId()}/agenda?pestana=personas&google=error&motivo=exchange&detalle=invalid_grant");
 });

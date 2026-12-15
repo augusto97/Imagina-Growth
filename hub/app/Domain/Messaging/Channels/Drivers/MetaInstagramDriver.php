@@ -85,15 +85,30 @@ final class MetaInstagramDriver extends MetaSocialDriver
     public function verify(array $config): array
     {
         $igId = (string) ($config['ig_user_id'] ?? '');
-        $response = $this->graphGet((string) ($config['page_access_token'] ?? ''), (string) ($config['page_id'] ?? ''), ['fields' => 'id,name,instagram_business_account{id,username}']);
+        $pageId = (string) ($config['page_id'] ?? '');
+        $token = (string) ($config['page_access_token'] ?? '');
+        $response = $this->page($token, $pageId, 'id,name,instagram_business_account{id,username}');
+        if (! $response->successful() || ! is_scalar($response->json('id'))) {
+            // Sin los permisos de Instagram, Meta puede rechazar el campo: se revisa la página sola (0.52.1).
+            $response = $this->page($token, $pageId, 'id,name');
+        }
         if (! $response->successful() || ! is_scalar($response->json('id'))) {
             throw new RuntimeException($this->errorMessage($response));
         }
-        $linked = $response->json('instagram_business_account.id');
-        if (! is_scalar($linked) || (string) $linked !== $igId) {
-            throw new RuntimeException(__('Esa cuenta de Instagram no está vinculada a la página.'));
+        if ((string) $response->json('id') !== $pageId) {
+            throw new RuntimeException(__('El token no pertenece a esa página.'));
         }
+        $linked = $response->json('instagram_business_account.id');
         $username = $response->json('instagram_business_account.username');
+        if (! is_scalar($linked) && $igId !== '') {
+            // La página no deja leer su Instagram: se lee la cuenta con el mismo token (0.52.1).
+            $account = $this->safeGet($token, $igId, ['fields' => 'id,username']);
+            $linked = $account->successful() ? $account->json('id') : null;
+            $username = $account->successful() ? $account->json('username') : null;
+        }
+        if (! is_scalar($linked) || (string) $linked !== $igId) {
+            throw new RuntimeException(__('Esa cuenta de Instagram no está vinculada a la página. Revisa en Meta Business Suite que esté conectada a esta página y que la conexión tenga los permisos de Instagram.'));
+        }
 
         return ['name' => is_string($username) && $username !== '' ? '@'.$username : 'Instagram', 'external_id' => $igId];
     }

@@ -7,7 +7,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
-import { type Connection, type GoogleAssets, type MetaAssets, type Option, type TikTokAssets, useConnectionAssets, useUseForMeasurement, useUseForSocial } from './api';
+import { Callout } from '@/components/ui/callout';
+import { type Connection, type GoogleAssets, type MetaAssets, type Option, type TikTokAssets, useConnectionAssets, useStartConnection, useUseForMeasurement, useUseForSocial } from './api';
+import { metaHints } from './metaPicker';
 import { SelectField } from './bits';
 
 /** Después de autorizar: elegir las cuentas que usa cada función. */
@@ -173,10 +175,22 @@ function MetaPicker({ connection, onDone }: { connection: Connection; onDone: ()
     const [account, setAccount] = useState('');
     const { save, run } = useSave(onDone);
     const social = useUseForSocial(workspace.id);
+    const start = useStartConnection(workspace.id);
 
     if (assets.isPending) return <Loading />;
     if (assets.isError) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
     const data = assets.data;
+    const hints = metaHints(data);
+    const reconnect = (
+        <Button
+            size="sm"
+            variant="outline"
+            loading={start.isPending}
+            onClick={() => start.mutate({ provider: 'meta', returnTo: 'conexiones' }, { onError: (e) => toast.error(t('connections.toast.startError'), isApiError(e) ? e.message : undefined) })}
+        >
+            {t('connections.pick.meta.reconnect')}
+        </Button>
+    );
     const connectPage = (channel: 'messenger' | 'instagram', pageId: string) =>
         social.mutate(
             { id: connection.id, channel, page_id: pageId },
@@ -199,6 +213,11 @@ function MetaPicker({ connection, onDone }: { connection: Connection; onDone: ()
                 }}
             >
                 <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.meta.ads')}</h3>
+                {hints.ads !== null ? (
+                    <Callout tone="warning" title={t('connections.pick.meta.adsProblem')}>
+                        {hints.ads}
+                    </Callout>
+                ) : null}
                 <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                     <SelectField
                         id="m-dataset"
@@ -231,8 +250,23 @@ function MetaPicker({ connection, onDone }: { connection: Connection; onDone: ()
             </form>
             <section className="igr:space-y-2">
                 <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.meta.pages')}</h3>
-                {data.pages.length === 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('connections.pick.meta.noPages')}</p> : null}
-                <ul className="igr:divide-y igr:rounded-md igr:border">
+                {hints.pages !== null ? (
+                    <Callout tone="warning" title={t('connections.pick.meta.pagesProblem')} action={reconnect}>
+                        {hints.pages}
+                    </Callout>
+                ) : data.pages.length === 0 ? (
+                    <Callout tone="info" title={t('connections.pick.meta.noPages')} action={reconnect}>
+                        {t('connections.pick.meta.noPagesHelp')}
+                    </Callout>
+                ) : null}
+                {hints.missing.messenger.length > 0 || (data.pages.length > 0 && hints.missing.instagram.length > 0) ? (
+                    <Callout tone="warning" title={t('connections.pick.meta.missingTitle')} action={data.pages.length > 0 && hints.pages === null ? reconnect : undefined}>
+                        {hints.missing.messenger.length > 0
+                            ? t('connections.pick.meta.missingMessenger', { scopes: hints.missing.messenger.join(', ') })
+                            : t('connections.pick.meta.missingInstagram', { scopes: hints.missing.instagram.join(', ') })}
+                    </Callout>
+                ) : null}
+                <ul className={data.pages.length === 0 ? 'igr:hidden' : 'igr:divide-y igr:rounded-md igr:border'}>
                     {data.pages.map((p) => (
                         <li key={p.id} className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:p-2.5 igr:text-[13px]">
                             <span>

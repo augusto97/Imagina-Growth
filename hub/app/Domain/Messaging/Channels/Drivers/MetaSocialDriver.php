@@ -21,6 +21,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 /**
  * Base de Messenger e Instagram Direct (M11, Fase 5): la misma app de Meta, la
@@ -435,6 +436,52 @@ abstract class MetaSocialDriver implements ChannelDriver
     protected function graphGet(string $token, string $path, array $query): Response
     {
         return Http::withToken($token)->timeout(15)->acceptJson()->get($this->url($path), $query);
+    }
+
+    /**
+     * Lo mismo que graphGet, pero una falla de red es un mensaje en palabras (no un error 500).
+     *
+     * @param  array<string, mixed>  $query
+     */
+    protected function safeGet(string $token, string $path, array $query): Response
+    {
+        try {
+            return $this->graphGet($token, $path, $query);
+        } catch (ConnectionException) {
+            throw new RuntimeException(__('No pudimos comunicarnos con Meta. Vuelve a intentarlo en unos minutos.'));
+        }
+    }
+
+    /**
+     * El token de la página a partir del que pegó la persona (0.52.1): si es el de un usuario o de un usuario del
+     * sistema con acceso a la página, Meta devuelve el de la página, que es el que sirve para suscribir y enviar.
+     * Null si Meta no lo da (el pegado ya era el de la página o no tiene acceso): entonces se usa el pegado tal cual.
+     */
+    public function pageAccessToken(string $token, string $pageId): ?string
+    {
+        try {
+            $response = $this->graphGet($token, $pageId, ['fields' => 'access_token']);
+        } catch (ConnectionException) {
+            return null;
+        }
+        $access = $response->json('access_token');
+
+        return $response->successful() && is_string($access) && $access !== '' ? $access : null;
+    }
+
+    /**
+     * La página con su token (0.52.1): primero por su ID y, si Meta no deja leerla así, por `/me`, que con el token
+     * de una página es la página. Con otro token (`/me` es una persona) el ID no coincide y lo dice quien llama.
+     */
+    protected function page(string $token, string $pageId, string $fields): Response
+    {
+        $response = $this->safeGet($token, $pageId, ['fields' => $fields]);
+        if ($response->successful() && is_scalar($response->json('id'))) {
+            return $response;
+        }
+        $me = $this->safeGet($token, 'me', ['fields' => $fields]);
+
+        return $me->successful() && is_scalar($me->json('id')) ? $me : $response;
     }
 
     protected function url(string $path): string

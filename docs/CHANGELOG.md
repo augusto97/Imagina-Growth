@@ -1,5 +1,31 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.52.1: Messenger y Google Calendar conectan, y si no, dicen por qué
+
+Se instala con el botón de actualizar. No trae migraciones ni cambia el plugin ni el contrato de eventos.
+
+- **Messenger e Instagram.** Al elegir la página después de conectar Meta:
+  - si Meta negaba las cuentas publicitarias, tampoco salían las páginas: ahora salen igual y arriba queda lo que dijo
+    Meta de los anuncios;
+  - las páginas también se buscan en lo que Meta autorizó al conectar, porque con el token de usuario del sistema la
+    lista de páginas puede venir vacía;
+  - sin los permisos de Instagram, la lista ya no falla y Messenger conecta igual.
+- **Comprobar la página.** Si Meta no deja leer la página por su ID, se comprueba con el mismo token de la página. Un
+  token de usuario del sistema pegado a mano se cambia por el de la página antes de guardarlo. Un error de red con Meta
+  ya no es un error 500: dice que se intente otra vez.
+- **Si no hay páginas o faltan permisos, la pantalla lo dice.** Muestra lo que respondió Meta, qué permisos le faltan a
+  la conexión para Messenger y para Instagram, y el botón «Volver a conectar Meta». Instagram dice si le faltan
+  permisos o si la página no tiene una cuenta profesional vinculada.
+- **Google Calendar.** Antes, cuando Google no conectaba, la agenda solo decía «No se conectó». Ahora dice el motivo y
+  el código de Google con lo que hay que revisar: la dirección de vuelta, el ID o el secreto del cliente, los permisos
+  de la app, la política de Google Workspace de la empresa o el acceso permanente que no llegó. Conexiones hace lo mismo
+  con Google Ads y Analytics. El cliente propio de la agenda (el de antes) también lo dice.
+- **Qué revisar en las apps.** `guia-apps-oauth.md` §6 suma qué hacer en cada caso. Lo más común:
+  - Messenger: quien conecta no marcó la página en la ventana de Meta, o la app no tiene acceso avanzado a los
+    permisos de páginas.
+  - Google: la app sigue en «Prueba» y la cuenta no es usuario de prueba (Google muestra «Error 403: access_denied» y no
+    vuelve al panel).
+
 ## 2026-12-15 — Versión 0.52.0: formularios de WhatsApp y carrusel de productos
 
 Se instala con el botón de actualizar. Trae una migración (las tablas `wa_forms` y `chat_form_sends`). No cambia el

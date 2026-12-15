@@ -143,7 +143,7 @@ describe('vuelta de Google Calendar', function () {
     it('pide seguir pudiendo manejar la agenda y respeta la cancelación', function () {
         $state = ahGoogleState($this, $this->owner, $this->staff);
         $this->ws->users()->updateExistingPivot($this->owner->id, ['role' => 'marketing']);
-        $this->actingAs($this->owner->refresh())->get(ahCallback($state))->assertRedirect($this->panel.'error');
+        $this->actingAs($this->owner->refresh())->get(ahCallback($state))->assertRedirect($this->panel.'error&motivo=forbidden');
         expect(ahConnected($this, $this->staff))->toBeFalse();
 
         $this->ws->users()->updateExistingPivot($this->owner->id, ['role' => 'owner']);

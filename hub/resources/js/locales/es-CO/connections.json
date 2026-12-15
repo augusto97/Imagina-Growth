@@ -148,7 +148,14 @@
                 "useMessenger": "Usar en Messenger",
                 "useInstagram": "Usar en Instagram",
                 "messengerConnected": "Listo: Messenger quedó en la bandeja.",
-                "instagramConnected": "Listo: Instagram quedó en la bandeja."
+                "instagramConnected": "Listo: Instagram quedó en la bandeja.",
+                "noPagesHelp": "Vuelve a conectar Meta y, cuando Meta pregunte por las páginas, marca la de tu negocio. Si no aparece, la persona que conecta debe ser administradora de la página en Meta Business Suite.",
+                "pagesProblem": "Meta no entregó tus páginas",
+                "adsProblem": "Meta no entregó las cuentas publicitarias",
+                "missingTitle": "A la conexión le faltan permisos",
+                "missingMessenger": "Para Messenger faltan: {{scopes}}. Vuelve a conectar Meta y acepta todos los permisos.",
+                "missingInstagram": "Para Instagram faltan: {{scopes}}. Messenger sí funciona; para Instagram vuelve a conectar Meta y acepta todos los permisos.",
+                "reconnect": "Volver a conectar Meta"
             },
             "tiktok": {
                 "advertiser": "Cuenta de anuncios",
@@ -528,6 +535,17 @@
                 "connect": "Ver productos",
                 "manage": "Administrar"
             }
+        },
+        "detail": {
+            "redirect_uri_mismatch": "La dirección de vuelta no está registrada en la app de Google: quien administra la plataforma debe agregarla en Google Cloud (Credenciales → el cliente OAuth → URI de redireccionamiento autorizados).",
+            "invalid_client": "El ID o el secreto del cliente de Google no son correctos: quien administra la plataforma debe revisarlos en Plataforma → Ajustes → Google.",
+            "unauthorized_client": "La app de Google no permite este tipo de acceso: el cliente OAuth debe ser de tipo «Aplicación web».",
+            "invalid_grant": "La autorización venció o ya se usó. Vuelve a intentarlo desde el botón.",
+            "invalid_scope": "La app de Google no tiene habilitados los permisos que se piden: quien administra la plataforma debe activar la Google Calendar API y agregar los permisos en la pantalla de consentimiento.",
+            "admin_policy_enforced": "Tu empresa (Google Workspace) no deja conectar esta app. Pide a quien administra tu Google Workspace que la permita.",
+            "org_internal": "La app de Google está marcada como interna de otra organización: quien administra la plataforma debe cambiarla a «Externa».",
+            "no_refresh_token": "Google no entregó el acceso permanente. Quita la app en myaccount.google.com/permissions y vuelve a conectar aceptando todos los permisos.",
+            "other": "Código del error: {{code}}."
         }
     },
     "shipping": {

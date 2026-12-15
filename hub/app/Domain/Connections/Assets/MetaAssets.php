@@ -8,69 +8,213 @@ use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\MetaProvider;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\ConnectionTokens;
+use Illuminate\Http\Client\Response;
 
 /**
  * Lo que la persona autorizó en Meta (Login for Business): cuentas publicitarias, conjuntos de datos (píxeles)
  * para la Conversions API y las audiencias, y páginas con su cuenta profesional de Instagram para la bandeja.
  * Nunca devuelve tokens: el de la página se pide al conectarla (pageToken).
  * Marketing API: /me/adaccounts y /act_{id}/adspixels; páginas: /me/accounts. [verificar con la app real]
+ *
+ * Cada parte va por su lado (0.52.1): si Meta no entrega las cuentas publicitarias (la conexión no tiene los permisos
+ * de anuncios o la app todavía no tiene el acceso avanzado), las páginas igual se muestran para Messenger e Instagram,
+ * y al revés. Lo que falló va en `problems` con el mensaje de Meta. Con el token de un usuario del sistema,
+ * `/me/accounts` puede volver vacío aunque la persona haya elegido páginas: entonces se usan las páginas que dice
+ * `debug_token` (`granular_scopes[].target_ids`, guardadas al conectar en `assets.granted`).
  */
 final class MetaAssets
 {
     private const MAX_AD_ACCOUNTS = 25;
 
+    private const MAX_GRANTED_PAGES = 25;
+
+    /** Permisos cuyos `target_ids` son páginas. */
+    private const PAGE_SCOPES = ['pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'pages_manage_ads'];
+
+    /** Lo que necesita cada canal de la bandeja (la SPA dice cuál falta y pide volver a conectar). */
+    public const CHANNEL_SCOPES = [
+        'messenger' => ['pages_show_list', 'pages_manage_metadata', 'pages_messaging'],
+        'instagram' => ['pages_show_list', 'pages_manage_metadata', 'instagram_basic', 'instagram_manage_messages'],
+    ];
+
     public function __construct(private readonly ConnectionTokens $tokens, private readonly MetaProvider $meta = new MetaProvider) {}
 
-    /** @return array{ad_accounts: list<array<string, mixed>>, datasets: list<array<string, mixed>>, pages: list<array<string, mixed>>} */
+    /**
+     * @return array{ad_accounts: list<array<string, mixed>>, datasets: list<array<string, mixed>>, pages: list<array<string, mixed>>,
+     *     problems: list<array{part: string, message: string}>, missing: array<string, list<string>>}
+     */
     public function list(OAuthConnection $connection): array
     {
         $token = $this->tokens->accessToken($connection);
+        $problems = [];
         $accounts = [];
-        foreach ($this->pages('me/adaccounts', ['fields' => 'id,account_id,name,currency', 'limit' => 100], $token) as $row) {
-            $accounts[] = ['id' => (string) ($row['account_id'] ?? preg_replace('/^act_/', '', (string) ($row['id'] ?? ''))), 'name' => (string) ($row['name'] ?? ''), 'currency' => isset($row['currency']) ? (string) $row['currency'] : null];
-        }
         $datasets = [];
-        foreach (array_slice($accounts, 0, self::MAX_AD_ACCOUNTS) as $account) {
-            foreach ($this->pages('act_'.$account['id'].'/adspixels', ['fields' => 'id,name', 'limit' => 100], $token, false) as $row) {
-                $id = (string) ($row['id'] ?? '');
-                if ($id !== '' && ! isset($datasets[$id])) {
-                    $datasets[$id] = ['id' => $id, 'name' => (string) ($row['name'] ?? $id), 'ad_account_id' => $account['id']];
+        try {
+            foreach ($this->pages('me/adaccounts', ['fields' => 'id,account_id,name,currency', 'limit' => 100], $token) as $row) {
+                $accounts[] = ['id' => (string) ($row['account_id'] ?? preg_replace('/^act_/', '', (string) ($row['id'] ?? ''))), 'name' => (string) ($row['name'] ?? ''), 'currency' => isset($row['currency']) ? (string) $row['currency'] : null];
+            }
+            foreach (array_slice($accounts, 0, self::MAX_AD_ACCOUNTS) as $account) {
+                foreach ($this->pages('act_'.$account['id'].'/adspixels', ['fields' => 'id,name', 'limit' => 100], $token, false) as $row) {
+                    $id = (string) ($row['id'] ?? '');
+                    if ($id !== '' && ! isset($datasets[$id])) {
+                        $datasets[$id] = ['id' => $id, 'name' => (string) ($row['name'] ?? $id), 'ad_account_id' => $account['id']];
+                    }
                 }
+            }
+        } catch (ConnectionError $e) {
+            if ($e->permanent) {
+                throw $e; // el token ya no sirve: hay que volver a conectar (lo dice la pantalla)
+            }
+            $problems[] = ['part' => 'ads', 'message' => $e->getMessage()];
+        }
+        [$pages, $pageProblem] = $this->pageList($connection, $token);
+        if ($pageProblem !== null) {
+            $problems[] = ['part' => 'pages', 'message' => $pageProblem];
+        }
+
+        return ['ad_accounts' => $accounts, 'datasets' => array_values($datasets), 'pages' => $pages, 'problems' => $problems, 'missing' => self::missingFor($connection)];
+    }
+
+    /**
+     * Las páginas que autorizó la conexión, con su cuenta de Instagram si se puede leer. Devuelve también el mensaje
+     * de Meta si no se pudo leer ninguna (null si salió bien, aunque no haya páginas). También la usa Lead Ads.
+     *
+     * @return array{0: list<array{id: string, name: string, instagram: array{id: string, username: string|null}|null}>, 1: string|null}
+     */
+    public function pageList(OAuthConnection $connection, ?string $token = null): array
+    {
+        $token ??= $this->tokens->accessToken($connection);
+        $problem = null;
+        $rows = [];
+        try {
+            $rows = $this->pages('me/accounts', ['fields' => 'id,name,instagram_business_account{id,username}', 'limit' => 100], $token);
+        } catch (ConnectionError $e) {
+            if ($e->permanent) {
+                throw $e;
+            }
+            // Sin `instagram_basic` Meta puede rechazar toda la lista por ese campo: se pide otra vez sin Instagram.
+            try {
+                $rows = $this->pages('me/accounts', ['fields' => 'id,name', 'limit' => 100], $token);
+            } catch (ConnectionError $again) {
+                if ($again->permanent) {
+                    throw $again;
+                }
+                $problem = $again->getMessage();
             }
         }
         $pages = [];
-        foreach ($this->pages('me/accounts', ['fields' => 'id,name,instagram_business_account{id,username}', 'limit' => 100], $token) as $row) {
-            $ig = (array) ($row['instagram_business_account'] ?? []);
-            $pages[] = [
-                'id' => (string) ($row['id'] ?? ''),
-                'name' => (string) ($row['name'] ?? ''),
-                'instagram' => isset($ig['id']) ? ['id' => (string) $ig['id'], 'username' => isset($ig['username']) ? (string) $ig['username'] : null] : null,
-            ];
+        foreach ($rows as $row) {
+            $page = self::pageRow($row);
+            if ($page !== null) {
+                $pages[$page['id']] = $page;
+            }
+        }
+        // Las páginas que dice debug_token y /me/accounts no trajo (token de usuario del sistema).
+        foreach (array_slice(self::grantedPageIds($connection), 0, self::MAX_GRANTED_PAGES) as $id) {
+            if (isset($pages[$id])) {
+                continue;
+            }
+            $response = $this->meta->get($id, ['fields' => 'id,name,instagram_business_account{id,username}'], $token);
+            if (! $response->successful()) {
+                $response = $this->meta->get($id, ['fields' => 'id,name'], $token);
+            }
+            $page = $response->successful() ? self::pageRow((array) $response->json()) : null;
+            if ($page !== null) {
+                $pages[$page['id']] = $page;
+            } elseif ($problem === null && $pages === []) {
+                $problem = MetaProvider::errorMessage($response);
+            }
         }
 
-        return ['ad_accounts' => $accounts, 'datasets' => array_values($datasets), 'pages' => $pages];
+        return [array_values($pages), $pages === [] ? $problem : null];
     }
 
     /**
      * Token de la página (para Messenger e Instagram) con su cuenta de Instagram. Con un token de usuario del
-     * sistema, el de la página tampoco vence.
+     * sistema, el de la página tampoco vence. Instagram se pide aparte: sin sus permisos, Messenger igual conecta.
      *
      * @return array{id: string, name: string, access_token: string, instagram_id: string|null}
      */
     public function pageToken(OAuthConnection $connection, string $pageId): array
     {
-        $response = $this->meta->get($pageId, ['fields' => 'id,name,access_token,instagram_business_account{id}'], $this->tokens->accessToken($connection));
-        $token = $response->json('access_token');
-        if (! $response->successful() || ! is_string($token) || $token === '') {
-            throw new ConnectionError(__('Meta no entregó el acceso a esa página: :msg', ['msg' => MetaProvider::errorMessage($response)]), 'asset');
+        $token = $this->tokens->accessToken($connection);
+        $response = $this->meta->get($pageId, ['fields' => 'id,name,access_token'], $token);
+        $access = $response->json('access_token');
+        if (! $response->successful() || ! is_string($access) || $access === '') {
+            throw new ConnectionError(__('Meta no entregó el acceso a esa página: :msg', ['msg' => self::pageError($response)]), 'asset');
         }
+        $instagram = $this->meta->get($pageId, ['fields' => 'instagram_business_account{id}'], $token);
+        $igId = $instagram->successful() ? $instagram->json('instagram_business_account.id') : null;
 
         return [
             'id' => (string) $response->json('id', $pageId),
             'name' => (string) $response->json('name', ''),
-            'access_token' => $token,
-            'instagram_id' => is_scalar($response->json('instagram_business_account.id')) ? (string) $response->json('instagram_business_account.id') : null,
+            'access_token' => $access,
+            'instagram_id' => is_scalar($igId) ? (string) $igId : null,
         ];
+    }
+
+    /**
+     * Los permisos que le faltan a la conexión para cada canal de la bandeja.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function missingFor(OAuthConnection $connection): array
+    {
+        $out = [];
+        foreach (self::CHANNEL_SCOPES as $channel => $scopes) {
+            $out[$channel] = array_values(array_filter($scopes, fn (string $scope) => ! $connection->hasScope($scope)));
+        }
+
+        return $out;
+    }
+
+    /** @return list<string> los IDs de página de `granular_scopes` (solo los que Meta lista; sin lista = todas, no se sabe cuáles) */
+    private static function grantedPageIds(OAuthConnection $connection): array
+    {
+        $granted = $connection->asset('granted');
+        $ids = [];
+        foreach (self::PAGE_SCOPES as $scope) {
+            foreach ((array) ($granted[$scope] ?? []) as $id) {
+                if (is_scalar($id) && preg_match('/^\d{5,30}$/', (string) $id) === 1) {
+                    $ids[(string) $id] = true;
+                }
+            }
+        }
+
+        // Las claves numéricas de un array de PHP vuelven como enteros: se pasan otra vez a texto.
+        return array_map(strval(...), array_keys($ids));
+    }
+
+    /**
+     * @param  array<mixed>  $row
+     * @return array{id: string, name: string, instagram: array{id: string, username: string|null}|null}|null
+     */
+    private static function pageRow(array $row): ?array
+    {
+        $id = $row['id'] ?? null;
+        if (! is_scalar($id) || (string) $id === '') {
+            return null;
+        }
+        $ig = (array) ($row['instagram_business_account'] ?? []);
+
+        return [
+            'id' => (string) $id,
+            'name' => (string) ($row['name'] ?? $id),
+            'instagram' => isset($ig['id']) && is_scalar($ig['id']) ? ['id' => (string) $ig['id'], 'username' => isset($ig['username']) && is_string($ig['username']) ? $ig['username'] : null] : null,
+        ];
+    }
+
+    /** El mensaje de Meta con lo que suele faltar cuando no entrega el token de la página. */
+    private static function pageError(Response $response): string
+    {
+        $code = $response->json('error.code');
+        $message = MetaProvider::errorMessage($response);
+        if (in_array($code, [10, 200, 210, 230, 283, 298], true)) {
+            return $message.' — '.__('La página no quedó con permiso para la app: vuelve a conectar Meta y, al elegir las páginas, marca esta.');
+        }
+
+        return $message;
     }
 
     /**

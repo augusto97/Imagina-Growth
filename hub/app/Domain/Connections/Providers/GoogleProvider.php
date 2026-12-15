@@ -100,11 +100,11 @@ final class GoogleProvider implements OAuthProvider
         ], fn ($v) => $v !== null));
         $access = $response->json('access_token');
         if (! $response->successful() || ! is_string($access) || $access === '') {
-            throw new ConnectionError(__('Google no aceptó la autorización (:error). Vuelve a intentarlo.', ['error' => self::errorCode($response)]), 'exchange');
+            throw new ConnectionError(__('Google no aceptó la autorización (:error). Vuelve a intentarlo.', ['error' => self::errorCode($response)]), 'exchange', false, self::errorCode($response));
         }
         $refresh = $response->json('refresh_token');
         if (! is_string($refresh) || $refresh === '') {
-            throw new ConnectionError(__('Google no entregó el acceso permanente. Vuelve a conectar y acepta todos los permisos.'), 'exchange');
+            throw new ConnectionError(__('Google no entregó el acceso permanente. Vuelve a conectar y acepta todos los permisos.'), 'exchange', false, 'no_refresh_token');
         }
         $claims = self::idTokenClaims($response->json('id_token'));
 

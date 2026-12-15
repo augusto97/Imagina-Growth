@@ -19,8 +19,9 @@ use RuntimeException;
 /**
  * Configuración → Canales: Messenger e Instagram Direct (M11, Fase 5). Conexión
  * manual con la misma app de Meta de WhatsApp: el ID de la página, su token de
- * acceso (permanente, de un usuario del sistema) y, para Instagram, el ID de la
- * cuenta profesional vinculada. La de un clic (Conexiones → Meta) usa la misma
+ * acceso (permanente, de un usuario del sistema; si se pega el del usuario del
+ * sistema, se cambia por el de la página) y, para Instagram, el ID de la cuenta
+ * profesional vinculada. La de un clic (Conexiones → Meta) usa la misma
  * acción, ConnectSocialAccount, que comprueba, suscribe y guarda.
  */
 final class SocialChannelController
@@ -77,6 +78,9 @@ final class SocialChannelController
     /** @param array<string, string> $config */
     private function connect(MetaSocialDriver $driver, Channel $channel, array $config, ?string $name): JsonResponse
     {
+        // Muchos pegan el token del usuario del sistema y no el de la página: se cambia por el de la página (0.52.1).
+        $config['page_access_token'] = $driver->pageAccessToken($config['page_access_token'], $config['page_id']) ?? $config['page_access_token'];
+
         return response()->json(['data' => ChannelAccountPresenter::present($this->connect->handle($driver, $channel, $config, $name, 'manual'))], 201);
     }
 }

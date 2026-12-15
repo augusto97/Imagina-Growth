@@ -12,6 +12,7 @@ use App\Domain\Connections\Actions\StartAuthorization;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\GoogleProvider;
+use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\ConnectionTokens;
 use App\Domain\Connections\Support\OAuthStates;
 use Carbon\CarbonImmutable;
@@ -82,7 +83,7 @@ final class GoogleCalendar
             'redirect_uri' => self::redirect(), 'grant_type' => 'authorization_code',
         ]);
         if (! $res->successful() || ! is_string($res->json('access_token'))) {
-            throw new RuntimeException(__('Google no aceptó la conexión del calendario.'));
+            throw new ConnectionError(__('Google no aceptó la conexión del calendario.'), 'exchange', false, ConnectionError::code($res->json('error')));
         }
         $staff->forceFill(['calendar' => [
             'access_token' => (string) $res->json('access_token'),

@@ -68,7 +68,7 @@ final class MetaMessengerDriver extends MetaSocialDriver
 
     public function verify(array $config): array
     {
-        $response = $this->graphGet((string) ($config['page_access_token'] ?? ''), (string) ($config['page_id'] ?? ''), ['fields' => 'id,name']);
+        $response = $this->page((string) ($config['page_access_token'] ?? ''), (string) ($config['page_id'] ?? ''), 'id,name');
         if (! $response->successful() || ! is_scalar($response->json('id'))) {
             throw new RuntimeException($this->errorMessage($response));
         }

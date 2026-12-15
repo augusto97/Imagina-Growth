@@ -18,6 +18,7 @@ import { PageTab } from './PageTab';
 import { ServicesTab } from './ServicesTab';
 import { StaffTab } from './StaffTab';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
+import { returnReason } from '@/features/connections/returnReason';
 
 const TABS = ['calendario', 'servicios', 'personas', 'pagina'] as const;
 type Tab = (typeof TABS)[number];
@@ -41,14 +42,15 @@ export function AgendaPage() {
         setParams(p, { replace: true });
     };
 
-    // Vuelta del consentimiento de Google Calendar (?google=ok|error|cancelado).
+    // Vuelta del consentimiento de Google Calendar (?google=ok|error|cancelado y, con error, motivo y detalle: 0.52.1).
     const google = params.get('google');
     useEffect(() => {
         if (google === null) return;
         if (google === 'ok') toast.success(t('agenda.staff.googleConnected'));
-        else toast.error(t(google === 'cancelado' ? 'agenda.staff.googleCancelled' : 'agenda.staff.googleError'));
+        else if (google === 'cancelado') toast.error(t('agenda.staff.googleCancelled'));
+        else toast.error(t('agenda.staff.googleError'), returnReason(t, params.get('motivo'), params.get('detalle')));
         const p = new URLSearchParams(params);
-        p.delete('google');
+        ['google', 'motivo', 'detalle'].forEach((k) => p.delete(k));
         setParams(p, { replace: true });
     }, [google, params, setParams, t]);
 
