@@ -6,6 +6,7 @@ namespace App\Domain\Services\Leads\Http;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Queries\ContactChats;
+use App\Domain\Payments\Support\PaymentLinks;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
@@ -113,6 +114,8 @@ final class LeadPresenter
             // K2 (0.27.0): «Abrir chat» y los últimos mensajes en el panel del lead (null sin la bandeja).
             'chat' => app(ContactChats::class)->forViewer([(string) $l->contact_id])[(string) $l->contact_id] ?? null,
             'pipeline_stages' => Pipelines::for($l)->stages,
+            // Cobros (0.51.0): «Cobrar» un pago o un anticipo con Mercado Pago o Wompi y los enlaces de la persona.
+            'charges' => $contact !== null ? PaymentLinks::panel($contact) : null,
             'email' => $contact?->email,
             'phone' => $contact?->phone,
             'source' => array_intersect_key($source, array_flip(['channel', 'utm_source', 'utm_medium', 'utm_campaign', 'page', 'form_name', 'referrer_host'])) + [

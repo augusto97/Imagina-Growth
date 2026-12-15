@@ -1,4 +1,4 @@
-import { Bot, Clock, FileText, Lock, MessageSquareText, Mic, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X, Zap } from 'lucide-react';
+import { Bot, Clock, CreditCard, FileText, Lock, MessageSquareText, Mic, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X, Zap } from 'lucide-react';
 import { type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -39,13 +39,14 @@ import { useChatPrefs } from './prefs';
 import { ImproveMenu, TypingNotice } from './Premium';
 import { PendingPlace, ReplyExtras, useQuickReplyPicker } from './QuickReplies';
 import { LazyCouponDialog, LazyProductDialog, LazyTemplateDialog } from './LazySellDialogs';
+import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
 import { sendsPhotos } from './sellPhotos';
 import type { AiSuggestion, ConversationDetail, InboxUpload, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
 import { browserVoice, mediaSendPlan, voiceBlocked } from './voiceNote';
 import { useVoiceRecorder, VoiceButton, type VoiceThen, VoiceRecordingBar } from './VoiceRecorder';
 
-type Dialog = 'template' | 'product' | 'coupon' | null;
+type Dialog = 'template' | 'product' | 'coupon' | 'charge' | null;
 
 interface Pending {
     upload: InboxUpload;
@@ -132,6 +133,8 @@ export function Composer({
     const open = mode === 'free';
     const canType = note || mode === 'free' || mode === 'human';
     const store = sellsOnline(workspace);
+    // Cobros (0.51.0): con Mercado Pago o Wompi conectado, «Cobrar» manda un enlace de pago o anticipo.
+    const charges = workspace.connections?.payments === true;
     const mediaTypes = c.account?.media_types ?? [];
     const canAttach = !note && open && mediaTypes.length > 0;
     // Lo que deja grabar el navegador (HTTPS, micrófono y MediaRecorder), una vez.
@@ -657,6 +660,12 @@ export function Composer({
                                         </Button>
                                     </>
                                 ) : null}
+                                {charges ? (
+                                    <Button size="sm" variant="ghost" className="igr:px-2" disabled={!canType} onClick={() => setDialog('charge')} title={t('payments.card.charge')}>
+                                        <CreditCard aria-hidden />
+                                        <span className="igr:sr-only igr:2xl:not-sr-only">{t('payments.card.charge')}</span>
+                                    </Button>
+                                ) : null}
                                 <Button size="sm" variant="ghost" className="igr:px-2" disabled={!open} loading={actions.suggest.isPending} onClick={suggest} title={t('inbox.composer.suggest')}>
                                     <Sparkles aria-hidden className="igr:text-primary" />
                                     <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.composer.suggest')}</span>
@@ -757,6 +766,7 @@ export function Composer({
                     }}
                 />
             ) : null}
+            {charges ? <LazyChargeDialog open={dialog === 'charge'} onOpenChange={(v) => setDialog(v ? 'charge' : null)} source={{ kind: 'chat', id: c.id }} provider={null} currency={null} hasChat /> : null}
             {store ? (
                 <>
                     <LazyProductDialog conversationId={c.id} photos={sendsPhotos(c.account)} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />

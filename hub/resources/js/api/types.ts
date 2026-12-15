@@ -100,6 +100,8 @@ export interface Workspace {
 export interface WorkspaceConnections {
     site: 'connected' | 'disconnected' | 'pending' | 'none';
     channels: string[];
+    /** Cobros (0.51.0): hay Mercado Pago o Wompi conectado y activo («Cobrar» en el chat). */
+    payments?: boolean;
 }
 
 /** Módulos del plan (config/igr-plans.php). */

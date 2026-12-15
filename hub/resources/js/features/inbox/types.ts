@@ -1,4 +1,5 @@
 import type { AdWindow } from './adWindow';
+import type { Charges } from '@/features/payments/api';
 /* Bandeja de conversaciones (M11). Formas de la API de routes/api/inbox.php. */
 
 import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
@@ -233,7 +234,8 @@ export interface ChatQuoted {
 }
 
 export interface SellInfo {
-    kind: 'cart' | 'payment' | 'pending_payment';
+    /** `charge` (0.51.0): un enlace de Mercado Pago o Wompi de «Cobrar». */
+    kind: 'cart' | 'payment' | 'pending_payment' | 'charge';
     status: 'sent' | 'opened' | 'paid';
 }
 
@@ -381,7 +383,9 @@ export interface ChatEvent {
         | 'response_late'
         | 'rating_asked'
         // Pedidos desde el chat (0.48.0): la pregunta al cliente y cómo terminó (`kind` cancel|address|prepay, `status`, `number`).
-        | 'order_action';
+        | 'order_action'
+        // Cobros (0.51.0): el cliente pagó un enlace de Mercado Pago o Wompi (`amount`, `currency`, `concept`, `provider`, `method`).
+        | 'payment_link';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -420,6 +424,12 @@ export interface ChatEvent {
         rule?: number | null;
         /** 0.26.0 (`visitor_rating`): la calificación del visitante, de 1 a 5. */
         score?: number | null;
+        /** 0.51.0 (`payment_link`): lo pagado, por qué concepto, con qué pasarela y con qué medio. */
+        amount?: string | null;
+        currency?: string | null;
+        concept?: string | null;
+        provider?: string | null;
+        method?: string | null;
         /** 0.47.0 (`response_late`): el tiempo máximo de respuesta que pasó la espera, en minutos. */
         minutes?: number | null;
         /** 0.32.0 (`payment_confirmed`): el número del pedido. */
@@ -566,6 +576,8 @@ export interface ContactPanelData {
     lead_offer?: boolean;
     /** Lo que el agente con IA recuerda de la persona por lo que ella escribió (0.12.0); null si no recuerda nada. */
     ai_memory?: AiMemory | null;
+    /** Los cobros por enlace del contacto (0.51.0); null sin permiso de la bandeja para cobrar. */
+    charges?: Charges | null;
 }
 
 export interface AiMemory {

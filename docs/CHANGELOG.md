@@ -1,5 +1,34 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.51.0: cobro sin WooCommerce (Mercado Pago y Wompi)
+
+Se instala con el botón de actualizar. Trae una migración (las tablas `payment_accounts` y `payment_links`). No cambia el
+plugin ni el contrato de eventos.
+
+- **Conectar.** Conexiones → Cobros. Mercado Pago: se pega el Access Token de producción (Mercado Pago Developers →
+  tu aplicación → «Credenciales de producción»; empieza por `APP_USR-`) y no hay que configurar nada más. Wompi: se pegan
+  la llave pública, la llave privada y el secreto de eventos («Mi cuenta» → «Secretos para integración técnica») y luego
+  la URL de eventos que da el hub en «Mi cuenta» → «URL de Eventos». Wompi avisa a una sola URL: si la tienda usa el
+  plugin de Wompi para WooCommerce, cambiarla le quita los avisos a la tienda, y la pantalla lo advierte. La moneda de la
+  cuenta debe ser la del negocio. Las llaves van cifradas y nunca vuelven a la pantalla.
+- **Cobrar desde el chat y desde el lead.** «Cobrar» en el panel del chat y en el lead: qué se cobra, el valor, si es
+  un pago o un anticipo y cuántas horas dura el enlace (72 por defecto, hasta 30 días). Desde el chat sale como mensaje
+  con las reglas de envío de siempre; desde el lead se puede solo copiar el enlace.
+- **Al pagarse gana el lead.** El lead de la persona pasa a ganado con lo pagado como valor. Un anticipo y el saldo suman
+  en el mismo lead, también cuando el saldo se cobra después de ganar con el anticipo. Sin lead, el cobro cuenta en las
+  ventas desde conversaciones (del equipo si salió de un chat). El cliente recibe «Recibimos tu pago» si la ventana de
+  24 horas está abierta, el chat muestra la línea con el monto y el medio (PSE, Nequi, tarjeta…) y el equipo recibe el
+  aviso.
+- **Nada se cuenta por un aviso solo.** El hub vuelve a consultar el pago con la llave del negocio; en Wompi también
+  revisa el checksum del evento. Si Mercado Pago no avisa, el hub lo busca (cada 10 minutos las primeras 2 horas, luego
+  cada hora, hasta 7 días). Los enlaces vencidos quedan vencidos y se pueden cancelar a mano.
+- **Privacidad.** No se guarda nada del pagador. La exportación de una persona incluye sus cobros; borrarla los
+  desvincula y cancela los pendientes, y el dinero sigue contando en las cifras.
+- **Arreglo.** La historia del chat muestra otra vez las acciones sobre pedidos de la 0.48.0 (cancelar, cambiar la
+  dirección, pago anticipado), que se habían quedado sin línea.
+
+Con esto queda la 0.51.0 de `competencia-funciones-2026-12.md`.
+
 ## 2026-12-15 — Versión 0.50.0: ventas que se quedaron en los chats
 
 Se instala con el botón de actualizar. Trae una migración (la marca de intención de compra en las conversaciones, que se

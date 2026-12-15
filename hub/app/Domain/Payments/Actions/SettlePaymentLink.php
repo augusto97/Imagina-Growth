@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Payments\Actions;
+
+use App\Domain\Commerce\Support\OrderActions;
+use App\Domain\Commerce\Support\OrderChat;
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\InboxAlerts;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Notices\Data\TeamNotice;
+use App\Domain\Notices\Jobs\DeliverTeamNotice;
+use App\Domain\Payments\Data\GatewayPayment;
+use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\Payments\Support\PaymentTexts;
+use App\Domain\Services\Leads\Actions\ChangeLeadStage;
+use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
+use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Support\Pipelines;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\Decimal;
+use App\Support\Tenancy\RedisKey;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Un enlace de cobro quedó pagado (0.51.0): la pasarela lo confirmó y el hub lo volvió a consultar con la llave del negocio
+ * (`GatewayPayment`, nunca lo que dice el aviso solo). Una sola vez por enlace:
+ *
+ * - El enlace queda `paid` con el monto, el medio y la fecha que dio la pasarela.
+ * - El lead (el del enlace o, si no tenía, el abierto de esa persona) pasa a la primera etapa ganada de su embudo con lo
+ *   pagado por sus enlaces como valor (si ya tenía un valor mayor, se queda ese); un lead ya ganado solo sube su valor.
+ *   Así un anticipo y el saldo suman en el mismo lead (`counts_in = lead`). Sin lead, o si el lead lo ganó un pedido,
+ *   el cobro cuenta solo en las ventas desde conversaciones (`counts_in = charge`, `MoneyGenerated`).
+ * - El chat recibe una nota interna y el evento `payment_link`; el cliente, un «Recibimos tu pago» (de servicio: si la
+ *   ventana de 24 horas está cerrada, no sale); el equipo, el aviso `payment.received`.
+ */
+final class SettlePaymentLink
+{
+    public function __construct(
+        private readonly ChangeLeadStage $stage,
+        private readonly OrderChat $chat,
+        private readonly RecordAuditLog $audit,
+    ) {}
+
+    /** @return bool si lo marcó pagado ahora (false: ya estaba pagado o cancelado, o el pago no está aprobado) */
+    public function handle(PaymentLink $link, GatewayPayment $payment): bool
+    {
+        if (! $payment->approved()) {
+            return false;
+        }
+        $workspace = Workspace::query()->find($link->workspace_id);
+        if ($workspace === null) {
+            return false;
+        }
+
+        $settled = Cache::lock(RedisKey::for($link->workspace_id, 'paylink:'.$link->id), 30)->block(10, function () use ($link, $payment, $workspace): bool {
+            $link->refresh();
+            if ($link->status === 'paid') {
+                return false;
+            }
+
+            return DB::transaction(function () use ($link, $payment, $workspace): bool {
+                $link->forceFill([
+                    'status' => 'paid',
+                    'paid_at' => $payment->paidAt ?? now(),
+                    'paid_amount' => Decimal::of($payment->amount),
+                    'provider_payment_id' => mb_substr($payment->id, 0, 64),
+                    'payment_method' => $payment->method !== null ? mb_substr($payment->method, 0, 40) : null,
+                ]);
+                $lead = $this->leadFor($link);
+                $link->lead_id = $lead !== null ? $lead->id : $link->lead_id;
+                $link->counts_in = $lead !== null && $lead->won_order_id === null ? 'lead' : 'charge';
+                $link->save();
+                if ($link->counts_in === 'lead' && $lead !== null) {
+                    $this->win($workspace, $lead, $link);
+                }
+
+                return true;
+            });
+        });
+        if (! $settled) {
+            return false;
+        }
+
+        $this->tell($workspace, $link);
+        $this->audit->handle('payments.link_paid', $link, [
+            'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
+            'currency' => $link->currency, 'counts_in' => $link->counts_in,
+        ], $link->workspace_id, null, null);
+
+        return true;
+    }
+
+    /** El lead del enlace (si sigue vivo) o el abierto de esa persona. */
+    private function leadFor(PaymentLink $link): ?Lead
+    {
+        $lead = $link->lead_id !== null ? Lead::query()->find($link->lead_id) : null;
+
+        return $lead ?? UpdateLeadBrief::openLead($link->contact_id);
+    }
+
+    /** Gana el lead con lo pagado por sus enlaces (o su valor, si es mayor). */
+    private function win(Workspace $workspace, Lead $lead, PaymentLink $link): void
+    {
+        $paid = Decimal::of((string) PaymentLink::query()->where('lead_id', $lead->id)->where('status', 'paid')->sum('paid_amount'));
+        $value = (float) ($lead->value_ws ?? 0) > (float) $paid ? (string) $lead->value_ws : $paid;
+        $pipeline = Pipelines::for($lead);
+        $current = $pipeline->stage($lead->stage);
+        $to = ($current['kind'] ?? null) === 'won' ? $lead->stage : Pipelines::firstOfKind($pipeline, 'won');
+        if ($to === null) {
+            return;
+        }
+        $why = $link->kind === 'deposit' ? __('Pagó el anticipo «:concept»', ['concept' => $link->concept]) : __('Pagó «:concept»', ['concept' => $link->concept]);
+        $this->stage->handle($workspace, $lead, $to, 'system', 'system', $value, null, null, $why);
+    }
+
+    /** La línea en el chat, «Recibimos tu pago» al cliente y el aviso al equipo. */
+    private function tell(Workspace $workspace, PaymentLink $link): void
+    {
+        $amount = OrderActions::money((string) $link->paid_amount, $link->currency);
+        $conversation = $link->conversation_id !== null ? Conversation::query()->find($link->conversation_id) : null;
+        $provider = PaymentTexts::provider($link->provider);
+        if ($conversation !== null) {
+            // La línea en el chat (InboxQuery): «El cliente pagó $150.000 por Diseño del logo con Mercado Pago (PSE)».
+            ConversationEvent::record($conversation->workspace_id, $conversation->id, 'payment_link', 'contact', array_filter([
+                'link' => $link->publicId(), 'status' => 'paid', 'amount' => (string) $link->paid_amount, 'currency' => $link->currency,
+                'kind' => $link->kind, 'provider' => $provider, 'concept' => $link->concept,
+                'method' => $link->payment_method !== null ? PaymentTexts::method($link->payment_method) : null,
+            ], fn ($v) => $v !== null && $v !== ''));
+            $this->chat->say($conversation, $link->kind === 'deposit'
+                ? __('¡Recibimos tu anticipo de :amount por :concept! Gracias, seguimos con lo tuyo.', ['amount' => $amount, 'concept' => $link->concept])
+                : __('¡Recibimos tu pago de :amount por :concept! Gracias.', ['amount' => $amount, 'concept' => $link->concept]),
+                null, 'pyl:'.$link->id.':paid', 'auto');
+            event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'note', $conversation->assignee_id));
+        }
+
+        $contact = Contact::query()->find($link->contact_id);
+        if ($contact !== null && ! ContactRelationship::alerts($contact->relationship)) {
+            return;
+        }
+        $owner = $link->lead_id !== null ? Lead::query()->whereKey($link->lead_id)->value('owner_id') : null;
+        $targets = $conversation !== null
+            ? InboxAlerts::targets($workspace, $conversation->assignee_id, $conversation->getAttribute('team_id'))
+            : InboxAlerts::targets($workspace, is_string($owner) ? $owner : null);
+        $targets = array_values(array_unique(array_filter([...$targets, $link->created_by], fn ($id) => is_string($id) && $id !== '')));
+        if ($targets === []) {
+            return;
+        }
+        DeliverTeamNotice::for($workspace, new TeamNotice(
+            kind: 'payment.received', group: 'conversations',
+            title: $link->kind === 'deposit' ? __('Pagaron un anticipo de :amount', ['amount' => $amount]) : __('Pagaron :amount', ['amount' => $amount]),
+            body: __('«:concept»: :provider aprobó el pago.', ['concept' => $link->concept, 'provider' => $provider]),
+            path: $conversation !== null ? 'bandeja/'.$conversation->publicId() : ($link->lead_id !== null ? 'leads?lead='.Lead::query()->find($link->lead_id)?->publicId() : 'bandeja'),
+            dedupe: 'pyl:'.$link->id.':paid', subjectType: $conversation !== null ? 'conversation' : 'contact', subjectId: $conversation !== null ? $conversation->id : $link->contact_id,
+            userIds: $targets, contactId: $link->contact_id,
+        ));
+    }
+}

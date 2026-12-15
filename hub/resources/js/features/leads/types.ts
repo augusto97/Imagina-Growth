@@ -1,5 +1,6 @@
 /* Leads (M18): tipos de la API. Las cifras de dinero llegan como texto decimal. */
 import type { ContactChat } from "@/features/inbox/chatPeek";
+import type { Charges } from "@/features/payments/api";
 import type { LeadQualification } from "./qualification";
 import type { StageRules, StageRulesLimits } from "./stageRules";
 
@@ -146,6 +147,8 @@ export interface LeadDetail extends LeadRow {
     offline_conversion_at: string | null;
     external_crm_id: string | null;
     activities: Activity[];
+    /** Los cobros por enlace de la persona (0.51.0); null si el lead no tiene contacto. */
+    charges?: Charges | null;
 }
 
 export interface BoardColumn extends Stage {

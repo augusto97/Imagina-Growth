@@ -384,6 +384,7 @@
             "empty": "No hay nada aquí todavía.",
             "limited": "Se muestran las {{count}} más recientes.",
             "lead": "Cliente ganado",
+            "charge": "Cobro por enlace",
             "order": "Pedido {{number}}",
             "by": {
                 "ai": "IA",

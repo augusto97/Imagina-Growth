@@ -65,7 +65,7 @@ function SaleRow({ row, base, currency, can }: { row: DetailSaleRow; base: strin
             <span className="igr:min-w-0 igr:flex-1">
                 <span className="igr:flex igr:items-center igr:gap-2">
                     <span className="igr:truncate igr:text-support igr:font-medium igr:text-foreground">
-                        {row.contact?.name ?? (row.kind === 'lead' ? t('home.detail.lead') : t('home.detail.order', { number: row.number ?? '' }))}
+                        {row.contact?.name ?? (row.kind === 'lead' ? t('home.detail.lead') : row.kind === 'charge' ? t('home.detail.charge') : t('home.detail.order', { number: row.number ?? '' }))}
                     </span>
                     <Badge variant={row.by === 'ai' ? 'brand' : 'secondary'} className="igr:shrink-0">
                         {t(`home.detail.by.${row.by}`, { defaultValue: t('home.detail.by.other') })}

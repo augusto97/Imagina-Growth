@@ -206,6 +206,10 @@
                     "title": "Conversaciones",
                     "description": "Los mensajes de tus clientes llegan a la bandeja, para responder en equipo o con el agente con IA."
                 },
+                "payments": {
+                    "title": "Cobros",
+                    "description": "Cobra desde el chat con un enlace de Mercado Pago o Wompi, aunque no tengas tienda en línea."
+                },
                 "email": {
                     "title": "Correo y SMS",
                     "description": "Desde dónde salen tus correos (y SMS, si los usas), para que lleguen a la bandeja de entrada."
@@ -247,6 +251,16 @@
                         "Toma la guía de los plugins de seguimiento de tu tienda o el estado del pedido.",
                         "Si hay una novedad, también te avisa a ti.",
                         "El agente con IA responde «¿dónde va mi pedido?» con el estado real."
+                    ]
+                },
+                "payments": {
+                    "name": "Mercado Pago y Wompi",
+                    "allows": "Manda un enlace de pago o de anticipo desde el chat o el lead. Cuando la persona paga, te avisa y lo cuenta como venta del chat.",
+                    "bullets": [
+                        "«Cobrar» en el chat: concepto, monto y cuánto dura el enlace.",
+                        "Paga con PSE, Nequi, tarjeta, Efecty y lo que tengas activo en tu cuenta.",
+                        "Al pagar, el chat lo dice, te llega un aviso y el lead queda ganado.",
+                        "No necesitas WooCommerce: sirve para servicios, citas y anticipos."
                     ]
                 },
                 "whatsapp": {
@@ -359,7 +373,11 @@
                 "calendarOn_one": "{{count}} persona conectada",
                 "calendarOn_other": "{{count}} personas conectadas",
                 "shippingOn": "Avisando a tus clientes",
-                "shippingOff": "Avisos apagados"
+                "shippingOff": "Avisos apagados",
+                "paymentsOn": "Listo para cobrar",
+                "paymentsTest": "En modo de prueba",
+                "paymentsOff": "Sin conectar",
+                "paymentsError": "Revisa las llaves"
             },
             "actions": {
                 "connect": "Conectar",

@@ -669,8 +669,10 @@ final class InboxQuery
         // encuesta) y el cierre por inactividad (`status` con `reason = idle`).
         // Llamadas de WhatsApp (0.35.0): `call {status, seconds, user, reason}`, «Llamada de 4 min · la atendió Ana»; desde
         // la 0.36.0 también las que hace el negocio (`direction = out`) y el permiso para llamar (`call_permission`).
+        // Pedidos desde el chat (0.48.0): `order_action {kind, status, number, reason?}`. Cobros (0.51.0): `payment_link
+        // {status, amount, currency, kind, provider, concept, method?}` cuando el cliente paga el enlace.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -749,6 +751,14 @@ final class InboxQuery
                     'removed' => $e->kind === 'board' && ($data['removed'] ?? false) === true ? 1 : null,
                     // 0.46.0: el nombre de la etapa a la que la IA pasó al lead (`to` es la clave y `reason` el porqué).
                     'stage' => $e->kind === 'lead_stage' && is_string($data['label'] ?? null) ? $data['label'] : null,
+                    // 0.48.0 y 0.51.0: qué pedido o cobro y en qué quedó.
+                    'kind' => in_array($e->kind, ['order_action', 'payment_link'], true) && is_string($data['kind'] ?? null) ? $data['kind'] : null,
+                    'status' => in_array($e->kind, ['order_action', 'payment_link'], true) && is_string($data['status'] ?? null) ? $data['status'] : null,
+                    'amount' => $e->kind === 'payment_link' && is_string($data['amount'] ?? null) ? $data['amount'] : null,
+                    'currency' => $e->kind === 'payment_link' && is_string($data['currency'] ?? null) ? $data['currency'] : null,
+                    'provider' => $e->kind === 'payment_link' && is_string($data['provider'] ?? null) ? $data['provider'] : null,
+                    'concept' => $e->kind === 'payment_link' && is_string($data['concept'] ?? null) ? $data['concept'] : null,
+                    'method' => $e->kind === 'payment_link' && is_string($data['method'] ?? null) ? $data['method'] : null,
                     // 0.47.0: el tiempo máximo que pasó la espera.
                     'minutes' => $e->kind === 'response_late' && is_int($data['minutes'] ?? null) ? $data['minutes'] : null,
                 ], fn ($v) => $v !== null),

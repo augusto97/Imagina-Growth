@@ -300,6 +300,17 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 - **Cambios con confirmación:** una acción que cambia algo en el sistema del negocio nunca se ejecuta sin que el cliente
   la confirme en el chat; la confirmación queda registrada con el mensaje que la dio.
 
+### 10.3 Cobros con Mercado Pago y Wompi (0.51.0)
+
+- **De quién es la cuenta:** el enlace se crea en la cuenta de Mercado Pago o de Wompi **del propio negocio**
+  (Responsable); no son un subencargado nuestro. La persona paga directamente en la pasarela y sus datos de pago (tarjeta,
+  banco, documento) nunca pasan por el hub.
+- **Lo que sale del hub:** el concepto que escribe el equipo, el valor, la moneda, el vencimiento, el ID del enlace
+  (`pyl_…`) y la dirección de avisos. Ningún nombre, teléfono ni correo de la persona.
+- **Lo que se guarda:** el estado, el monto pagado, el medio (PSE, Nequi, tarjeta…) y el ID del pago; nada del pagador.
+  Las llaves van cifradas y nunca vuelven a la API, a la auditoría ni a los logs. Un pago solo cuenta después de
+  consultarlo otra vez con la llave del negocio. Exportar, borrar y fusionar los incluyen (§9).
+
 ---
 
 ## 11. Documentos legales a preparar (con abogado)

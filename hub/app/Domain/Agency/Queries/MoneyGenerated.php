@@ -513,12 +513,32 @@ final class MoneyGenerated
         $won = DB::table('leads')->where('workspace_id', $ws)->where('stage', 'won')->whereNotNull('won_at')->whereNull('won_order_id')
             ->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc())
             ->get(['id', 'contact_id', 'won_at', 'origin', 'value_ws']);
+        // Cobros (0.51.0): un lead que se ganó al pagar un enlace mandado por un chat es una venta desde conversaciones.
+        $chargedInChat = $won->isEmpty() ? [] : array_flip(DB::table('payment_links')->where('workspace_id', $ws)->where('status', 'paid')
+            ->whereNotNull('conversation_id')->whereIn('lead_id', $won->pluck('id')->all())->distinct()->pluck('lead_id')->map(fn ($id) => (string) $id)->all());
         foreach ($won as $lead) {
             yield ['kind' => 'lead', 'id' => (string) $lead->id, 'number' => null, 'contact_id' => $lead->contact_id !== null ? (string) $lead->contact_id : null,
                 'at' => self::iso($lead->won_at), 'amount' => Decimal::of((string) ($lead->value_ws ?? '0')),
                 'module' => self::LEAD_ORIGINS[(string) $lead->origin] ?? null, 'source' => null,
                 'channel' => self::LEAD_CHANNELS[(string) $lead->origin] ?? 'other',
-                'conversation' => in_array((string) $lead->origin, self::CHAT_ORIGINS, true) ? 'leads' : null, 'agent' => null, 'message' => null];
+                'conversation' => in_array((string) $lead->origin, self::CHAT_ORIGINS, true) || isset($chargedInChat[(string) $lead->id]) ? 'leads' : null, 'agent' => null, 'message' => null];
+        }
+
+        // Cobros sin lead (0.51.0, `counts_in = charge`): lo pagado por un enlace de Mercado Pago o Wompi a alguien sin lead
+        // abierto o cuyo lead ya se ganó con un pedido. Los que ganan un lead cuentan arriba, en el valor del lead.
+        $charges = DB::table('payment_links as p')
+            ->leftJoin('conversations as c', 'c.id', '=', 'p.conversation_id')
+            ->leftJoin('channel_accounts as a', 'a.id', '=', 'c.channel_account_id')
+            ->where('p.workspace_id', $ws)->where('p.status', 'paid')->where('p.counts_in', 'charge')
+            ->where('p.paid_at', '>=', $from->utc())->where('p.paid_at', '<', $to->utc())
+            ->get(['p.id', 'p.contact_id', 'p.paid_at', 'p.paid_amount', 'p.amount', 'p.conversation_id', 'p.created_via', 'p.message_id', 'a.channel']);
+        foreach ($charges as $charge) {
+            yield ['kind' => 'charge', 'id' => (string) $charge->id, 'number' => null, 'contact_id' => $charge->contact_id !== null ? (string) $charge->contact_id : null,
+                'at' => self::iso($charge->paid_at), 'amount' => Decimal::of((string) ($charge->paid_amount ?? $charge->amount ?? '0')),
+                'module' => $charge->created_via === 'lead' ? 'leads' : 'inbox', 'source' => null,
+                'channel' => self::MESSAGE_CHANNELS[(string) ($charge->channel ?? '')] ?? 'other',
+                'conversation' => $charge->conversation_id !== null ? 'team' : null, 'agent' => null,
+                'message' => $charge->message_id !== null ? (string) $charge->message_id : null];
         }
     }
 

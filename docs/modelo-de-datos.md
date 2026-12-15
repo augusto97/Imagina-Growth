@@ -595,6 +595,54 @@ Migración `2027_04_13_480100_create_order_actions` (`modulos.md` M11 «Pedidos 
 
 Sin migración: `workspaces.settings.orders` guarda `{prepay: {enabled, discount_type: percent|fixed|none, discount_value, hours}, cod_cancel}` (`OrderActions::DEFAULTS`). `conversation_events` suma `order_action` (`{action, kind, status, number, reason?}`). La exportación de una persona incluye sus `order_actions` sin el `payload`; borrarla las borra y fusionar contactos las pasa al que queda.
 
+### Cobros sin WooCommerce (0.51.0)
+
+Migración `2027_05_11_510100_create_payment_links` (`modulos.md` M11 «Cobrar sin tienda» y M18). Los dos modelos usan
+`BelongsToWorkspace`.
+
+`payment_accounts` (prefijo `pya`): la cuenta de Mercado Pago o de Wompi de cada negocio, una por pasarela (único
+`payment_accounts_ws_provider_unique`: `workspace_id`, `provider`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id`, `workspace_id` | char 26 | `pya_…` |
+| `provider` | varchar 20 | `mercadopago` o `wompi` |
+| `name` | varchar 120, null | El nombre de la cuenta en la pasarela (el apodo de Mercado Pago o el comercio de Wompi) |
+| `mode` | varchar 12 | `production` o `test`, según la llave |
+| `config` | text, cifrado | Las llaves: `access_token` (Mercado Pago) o `public_key`, `private_key` y `events_secret` (Wompi). Nunca salen en la API |
+| `external_id` | varchar 64, null | El usuario de Mercado Pago o el comercio de Wompi |
+| `currency`, `country` | char 3, char 2 null | La moneda y el país de la cuenta; la moneda debe ser la del negocio |
+| `is_default` | bool | La que se usa si no se elige otra; la primera que se conecta |
+| `status`, `last_error` | varchar 12, varchar 255 null | `active` o `error` (la pasarela rechazó la llave al cobrar o en un aviso) |
+| `last_event_at` | timestamp, null | El último aviso de la pasarela que llegó a la URL de la cuenta |
+| `created_by` | char 26, null | Quién la conectó |
+
+`payment_links` (prefijo `pyl`): cada enlace de pago o anticipo que salió desde un chat o un lead. Índices
+`payment_links_ws_contact_idx` (`workspace_id`, `contact_id`), `payment_links_ws_lead_idx` (`workspace_id`, `lead_id`),
+`payment_links_ws_status_idx` (`workspace_id`, `status`, `paid_at`), `payment_links_status_created_idx` (`status`,
+`created_at`, para la revisión periódica) y `payment_links_account_external_idx` (`payment_account_id`, `external_id`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id`, `workspace_id`, `payment_account_id` | char 26 | `pyl_…` y la cuenta que lo creó |
+| `provider` | varchar 20 | La pasarela |
+| `contact_id`, `conversation_id`, `lead_id`, `message_id` | char 26, null | La persona, el chat, el lead y el mensaje con el enlace |
+| `kind` | varchar 10 | `payment` o `deposit` (anticipo) |
+| `concept` | varchar 120 | Qué se cobra; lo escribe el equipo |
+| `amount`, `currency` | decimal 14,2, char 3 | El valor pedido, en la moneda de la cuenta |
+| `url`, `external_id` | varchar 500, varchar 64, null | El enlace y la preferencia de Mercado Pago o el enlace de Wompi |
+| `status` | varchar 12 | `pending`, `paid`, `expired` o `cancelled` |
+| `expires_at` | timestamp, null | Hasta cuándo se puede pagar (72 horas por defecto, hasta 30 días) |
+| `paid_at`, `paid_amount`, `provider_payment_id`, `payment_method` | null | Lo que dice la pasarela al consultar el pago: fecha, monto, ID y medio (PSE, Nequi, tarjeta…) |
+| `counts_in` | varchar 8, null | Dónde cuenta el dinero al pagarse: `lead` (ganó el lead) o `charge` (venta desde conversaciones sin lead) |
+| `created_via`, `created_by` | varchar 10, char 26 null | `inbox` o `lead`, y quién lo creó |
+| `checked_at` | timestamp, null | La última vez que el hub buscó el pago en la pasarela sin aviso |
+
+No guarda datos del pagador. `conversation_events` suma `payment_link` (`{link, status, amount, currency, kind,
+provider, concept, method?}`). La exportación de una persona incluye sus `payment_links` sin la URL; borrarla quita la
+persona, el chat, el lead, el mensaje y la URL, deja el concepto en «—» y cancela los pendientes (el dinero ya pagado
+sigue contando); fusionar contactos los pasa al que queda.
+
 ### Ventas que se quedaron en los chats (0.50.0)
 
 Migración `2027_05_04_500100_add_lost_sales` (`modulos.md` M11 «Ventas que se quedaron en los chats»).

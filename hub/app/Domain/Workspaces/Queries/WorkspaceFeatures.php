@@ -100,6 +100,9 @@ final class WorkspaceFeatures
             ->select('workspace_id', 'channel')->distinct()->orderBy('channel')->get() as $row) {
             $channels[(string) $row->workspace_id][] = (string) $row->channel;
         }
+        // Cobros (0.51.0): con una pasarela activa, «Cobrar» aparece en el chat.
+        $payments = array_flip(DB::table('payment_accounts')->whereIn('workspace_id', $ids)->where('status', 'active')
+            ->distinct()->pluck('workspace_id')->map(fn ($id) => (string) $id)->all());
         $catalog = null;
         $declared = $this->declaredBusinessTypes($ids);
         $inUse = NavTools::inUse($workspaces);
@@ -142,6 +145,7 @@ final class WorkspaceFeatures
                 'connections' => [
                     'site' => $siteState[$ws->id] ?? 'none',
                     'channels' => $channels[$ws->id] ?? [],
+                    'payments' => isset($payments[(string) $ws->id]),
                 ],
                 'upgrade_plans' => $missing === [] ? [] : $this->upgradePlans($missing, $catalog ?? [], $planMetric[(string) $ws->account_id] ?? null),
                 'in_use' => $inUse[$ws->id] ?? [],

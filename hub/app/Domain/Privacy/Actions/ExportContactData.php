@@ -111,6 +111,10 @@ final class ExportContactData
             // Ventas que se quedaron en los chats (0.50.0): los mensajes para recuperarlas, con la causa y lo que valían.
             'chat_recoveries' => DB::table('chat_recoveries')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('sent_at')
                 ->get(['cause', 'value_ws', 'channel', 'sent_at'])->map(fn ($r) => (array) $r)->all(),
+            // Cobros (0.51.0): los enlaces de pago o anticipo que se le mandaron y lo que pagó (sin la dirección del enlace).
+            'payment_links' => DB::table('payment_links')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
+                ->get(['provider', 'kind', 'concept', 'amount', 'currency', 'status', 'payment_method', 'paid_amount', 'paid_at', 'expires_at', 'created_at'])
+                ->map(fn ($r) => (array) $r)->all(),
             // Tableros (0.43.0): en qué tablero y columna está y desde cuándo.
             'boards' => self::boards($workspace->id, $ids),
             // Escucha y ve (0.16.0): lo que se entendió de sus notas de voz, fotos y PDF.

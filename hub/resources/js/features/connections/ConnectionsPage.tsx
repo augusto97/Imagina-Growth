@@ -1,4 +1,4 @@
-import { ArrowRight, Bell, CalendarDays, Camera, CircleCheck, Globe, Mail, MessageCircle, MessagesSquare, QrCode, Smartphone, Truck, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Bell, CalendarDays, Camera, CircleCheck, CreditCard, Globe, Mail, MessageCircle, MessagesSquare, QrCode, Smartphone, Truck, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -20,6 +20,9 @@ import { ConnectionGuide } from '@/features/guides/ConnectionGuide';
 import { useShipping } from '@/features/shipping/api';
 import { shippingStatus } from '@/features/shipping/shipping';
 import { ShippingSheet } from '@/features/shipping/ShippingSheet';
+import { usePayments } from '@/features/payments/api';
+import { paymentsStatus } from '@/features/payments/status';
+import { PaymentsSheet } from '@/features/payments/PaymentsSheet';
 import { ConnectionAlertsNotice } from './AlertsNotice';
 import { EcosystemBand } from './EcosystemBand';
 import { type Connection, type RedirectProvider, useAdDestinations, useConnections } from './api';
@@ -48,6 +51,7 @@ const ICONS: Partial<Record<CardKey, { icon: LucideIcon; tone: IconTone }>> = {
     web: { icon: Globe, tone: 'indigo' },
     capture: { icon: QrCode, tone: 'violet' },
     shipping: { icon: Truck, tone: 'amber' },
+    payments: { icon: CreditCard, tone: 'emerald' },
     whatsapp: { icon: MessageCircle, tone: 'emerald' },
     messenger: { icon: MessagesSquare, tone: 'sky' },
     instagram: { icon: Camera, tone: 'rose' },
@@ -77,6 +81,9 @@ export function ConnectionsPage() {
     const canSeeShipping = useCan('viewWorkspace');
     const showShipping = workspace.business_type !== 'services' && canSeeShipping;
     const shipping = useShipping(workspace.id, showShipping);
+    // Cobros (0.51.0): Mercado Pago o Wompi, para tiendas y servicios; lo ve quien ve los ajustes del negocio.
+    const showPayments = canSeeShipping;
+    const payments = usePayments(workspace.id, showPayments);
     const [params, setParams] = useSearchParams();
     const card = cardFromParam(params.get('tarjeta'));
     const [chosen, setChosen] = useState<Connection | null>(null);
@@ -149,6 +156,7 @@ export function ConnectionsPage() {
         web: canSeeSites ? (sites.data ? webStatus(sites.data) : undefined) : undefined,
         capture: { tone: 'off', label: 'captureAlways' },
         shipping: showShipping ? shippingStatus(shipping.data) : undefined,
+        payments: showPayments ? paymentsStatus(payments.data) : undefined,
         whatsapp: accounts ? channelStatus(accounts, 'whatsapp', inUse.includes('whatsapp')) : undefined,
         messenger: accounts ? channelStatus(accounts, 'messenger', inUse.includes('messenger')) : undefined,
         instagram: accounts ? channelStatus(accounts, 'instagram', inUse.includes('instagram')) : undefined,
@@ -159,7 +167,7 @@ export function ConnectionsPage() {
     for (const key of ADS) {
         statuses[key] = providers && (destinations.data || !canSeeDestinations) ? adsStatus(provider(key), destinationFor(dest, key)) : undefined;
     }
-    const groups = GROUPS.filter((g) => g.key !== 'agenda' || services).map((g) => ({ ...g, cards: g.cards.filter((c) => (c !== 'web' || canSeeSites) && (c !== 'shipping' || showShipping)) }));
+    const groups = GROUPS.filter((g) => g.key !== 'agenda' || services).map((g) => ({ ...g, cards: g.cards.filter((c) => (c !== 'web' || canSeeSites) && (c !== 'shipping' || showShipping) && (c !== 'payments' || showPayments)) }));
     // El resumen cuenta lo esencial según el tipo de negocio, WhatsApp primero (0.34.0, A12): un negocio de servicios
     // sin WordPress no necesita la web para llegar a completo. Lo demás es opcional.
     const essentials = essentialsFor({ businessType: workspace.business_type, site: workspace.connections?.site, canSeeSites });
@@ -265,6 +273,7 @@ export function ConnectionsPage() {
                                 ) : null}
                                 {card === 'capture' ? <CaptureSheet /> : null}
                                 {card === 'shipping' ? <ShippingSheet /> : null}
+                                {card === 'payments' ? <PaymentsSheet /> : null}
                                 {card === 'whatsapp' ? <WhatsAppSheet accounts={accounts ?? []} meta={channels.data?.meta} signup={provider('meta_whatsapp')} /> : null}
                                 {card === 'messenger' || card === 'instagram' ? <SocialSheet kind={card} accounts={accounts ?? []} meta={provider('meta')} onPick={setChosen} /> : null}
                                 {card === 'email' ? <EmailSheet accounts={accounts ?? []} meta={channels.data?.meta} /> : null}

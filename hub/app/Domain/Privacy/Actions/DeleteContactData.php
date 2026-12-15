@@ -153,6 +153,13 @@ final class DeleteContactData
             $counts['order_shipments'] = $ws('order_shipments')->whereIn('contact_id', $ids)->delete();
             // Ventas que se quedaron en los chats (0.50.0): los mensajes para recuperarlas.
             $counts['chat_recoveries'] = $ws('chat_recoveries')->whereIn('contact_id', $ids)->delete();
+            // Cobros (0.51.0): lo pagado queda como venta sin la persona (como los pedidos); el concepto se borra y los
+            // enlaces pendientes se anulan.
+            $counts['payment_links_unlinked'] = $ws('payment_links')->whereIn('contact_id', $ids)->update([
+                'status' => DB::raw("CASE WHEN status = 'pending' THEN 'cancelled' ELSE status END"),
+                'contact_id' => null, 'conversation_id' => null, 'lead_id' => null, 'message_id' => null, 'url' => null,
+                'concept' => '—', 'updated_at' => now(),
+            ]);
             // Tableros (0.43.0): sus tarjetas (en qué columna estaba); el tablero queda.
             $counts['board_cards'] = $ws('contact_board_cards')->whereIn('contact_id', $ids)->delete();
             $counts['messages'] = $ws('messages')->whereIn('contact_id', $ids)->delete();

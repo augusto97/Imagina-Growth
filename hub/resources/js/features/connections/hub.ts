@@ -9,9 +9,9 @@ import type { ProviderInfo } from './api';
  * el estado de cada tarjeta. Los textos viven en `connections.hub.status.<clave>`.
  */
 
-export type CardKey = 'web' | 'capture' | 'shipping' | 'whatsapp' | 'messenger' | 'instagram' | 'email' | 'sms' | 'meta' | 'google' | 'tiktok' | 'calendar';
+export type CardKey = 'web' | 'capture' | 'shipping' | 'payments' | 'whatsapp' | 'messenger' | 'instagram' | 'email' | 'sms' | 'meta' | 'google' | 'tiktok' | 'calendar';
 
-export type GroupKey = 'web' | 'conversations' | 'email' | 'ads' | 'agenda';
+export type GroupKey = 'web' | 'conversations' | 'payments' | 'email' | 'ads' | 'agenda';
 
 /** `on`: funcionando; `attention`: conectada pero algo falta o falla; `off`: sin conectar. */
 export type CardTone = 'on' | 'attention' | 'off';
@@ -28,6 +28,8 @@ export interface CardStatus {
 /** Las conversaciones van primero (0.34.0, A12): WhatsApp es lo primero que se conecta. */
 export const GROUPS: { key: GroupKey; cards: CardKey[] }[] = [
     { key: 'conversations', cards: ['whatsapp', 'messenger', 'instagram'] },
+    // Cobros (0.51.0) junto a las conversaciones: el enlace de pago sale del chat.
+    { key: 'payments', cards: ['payments'] },
     { key: 'web', cards: ['web', 'capture', 'shipping'] },
     { key: 'email', cards: ['email', 'sms'] },
     { key: 'ads', cards: ['meta', 'google', 'tiktok'] },
@@ -48,6 +50,10 @@ export function cardFromParam(value: string | null | undefined): CardKey | null 
         meta_whatsapp: 'whatsapp',
         imagina_whats: 'whatsapp',
         envios: 'shipping',
+        cobros: 'payments',
+        pagos: 'payments',
+        mercadopago: 'payments',
+        wompi: 'payments',
     };
     if (!value) return null;
     if ((CARD_KEYS as string[]).includes(value)) return value as CardKey;

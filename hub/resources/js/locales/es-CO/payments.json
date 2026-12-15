@@ -1,0 +1,111 @@
+{
+    "payments": {
+        "providers": {
+            "mercadopago": "Mercado Pago",
+            "wompi": "Wompi"
+        },
+        "kinds": {
+            "payment": "Pago",
+            "deposit": "Anticipo"
+        },
+        "status": {
+            "pending": "Pendiente",
+            "paid": "Pagado",
+            "expired": "Vencido",
+            "cancelled": "Anulado"
+        },
+        "charge": {
+            "title": "Cobrar",
+            "description": "Crea un enlace de pago y mándalo por el chat. Cuando la persona paga, te llega un aviso.",
+            "descriptionWith": "Crea un enlace de {{provider}} y mándalo por el chat. Cuando la persona paga, te llega un aviso.",
+            "kind": "¿Qué cobras?",
+            "concept": "Concepto",
+            "conceptHint": {
+                "payment": "Ej.: Consulta de valoración",
+                "deposit": "Ej.: Reserva del tratamiento"
+            },
+            "amount": "Monto ({{currency}})",
+            "hours": "El enlace vence en",
+            "hoursOptions": {
+                "24": "1 día",
+                "72": "3 días",
+                "168": "1 semana",
+                "720": "30 días"
+            },
+            "preview": {
+                "payment": "La persona recibe el enlace para pagar {{amount}}.",
+                "deposit": "La persona recibe el enlace para pagar el anticipo de {{amount}}."
+            },
+            "sendChat": "Mandarlo por el chat",
+            "submitSend": "Crear y mandar",
+            "submitCreate": "Crear enlace",
+            "sent": "Enlace de pago enviado",
+            "created": "El enlace quedó creado. Cópialo y mándalo por donde quieras.",
+            "link": "Enlace de pago",
+            "copy": "Copiar enlace",
+            "done": "Listo",
+            "problems": {
+                "concept": "Escribe qué cobras (hasta 120 letras).",
+                "amount": "Escribe un monto mayor que cero, como 150.000."
+            }
+        },
+        "card": {
+            "title": "Cobros",
+            "charge": "Cobrar",
+            "notReady": "No hay Mercado Pago ni Wompi conectados.",
+            "connect": "Conectar",
+            "empty": "Todavía no le has cobrado por enlace.",
+            "paid": "Pagó {{amount}} el {{when}}",
+            "paidWith": "Pagó {{amount}} con {{method}} el {{when}}",
+            "cancel": "Anular",
+            "cancelled": "Enlace anulado",
+            "until": "Vence el {{when}}"
+        },
+        "sheet": {
+            "accounts": "Tus cuentas",
+            "provider": "Pasarela",
+            "test": "Prueba",
+            "testHint": "Con llaves de prueba los pagos no son reales. Cámbialas por las de producción para cobrar.",
+            "error": "Revisar",
+            "default": "Cobra con esta",
+            "makeDefault": "Cobrar con esta",
+            "disconnect": "Desconectar",
+            "disconnectTitle": "¿Desconectar {{provider}}?",
+            "disconnectBody": "Los enlaces pendientes quedan anulados. Los pagos que ya entraron siguen en el historial.",
+            "disconnected": "{{provider}} desconectado",
+            "connected": "{{provider}} conectado",
+            "connect": "Conectar {{provider}}",
+            "saveError": "No se pudo guardar. Inténtalo otra vez.",
+            "askOwner": "Pídele al dueño o a un administrador que conecte Mercado Pago o Wompi.",
+            "currency": "Los cobros salen en {{currency}}, la moneda de tu negocio. La cuenta tiene que cobrar en esa moneda.",
+            "stats": "Últimos {{days}} días: {{count}} pagos por {{total}}.",
+            "statsNone": "Últimos {{days}} días: sin pagos todavía.",
+            "pending_one": "{{count}} enlace pendiente.",
+            "pending_other": "{{count}} enlaces pendientes.",
+            "mercadopago": {
+                "steps": [
+                    "Entra a Mercado Pago Developers (mercadopago.com.co/developers o mercadopago.com.mx/developers) con tu cuenta y abre «Tus integraciones».",
+                    "Abre tu aplicación. Si no tienes, «Crear aplicación»: pagos en línea con Checkout Pro.",
+                    "En el menú de la izquierda: «Producción» → «Credenciales de producción».",
+                    "Copia el «Access Token» (empieza por APP_USR-) y pégalo aquí. No hay que configurar nada más."
+                ],
+                "token": "Access Token"
+            },
+            "wompi": {
+                "steps": [
+                    "Entra a comercios.wompi.co con tu cuenta.",
+                    "Ve a «Mi cuenta» → «Secretos para integración técnica».",
+                    "Copia la llave pública, la llave privada y el secreto de eventos, y pégalos aquí.",
+                    "Al conectar te damos una URL de eventos: pégala en Wompi, en «Mi cuenta» → «URL de Eventos» de Producción, y guarda."
+                ],
+                "publicKey": "Llave pública",
+                "privateKey": "Llave privada",
+                "eventsSecret": "Secreto de eventos",
+                "eventsUrl": "Pega esta URL en Wompi: «Mi cuenta» → «URL de Eventos» de Producción. Sin ella no te enteras de los pagos.",
+                "lastEvent": "Último aviso de Wompi: {{at}}.",
+                "noEvents": "Wompi todavía no ha avisado ningún pago a esta URL.",
+                "pluginWarning": "Wompi avisa a una sola URL de eventos. Si tu tienda usa el plugin de Wompi para WooCommerce, esa URL es la del plugin y al cambiarla tu tienda deja de enterarse de los pagos. En ese caso, cobra desde el chat con Mercado Pago."
+            }
+        }
+    }
+}

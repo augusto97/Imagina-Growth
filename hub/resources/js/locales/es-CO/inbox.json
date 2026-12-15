@@ -851,6 +851,12 @@
                     "reverted": "El cliente no pagó a tiempo: el pedido #{{number}} volvió a contraentrega",
                     "failed": "La tienda no pudo pasar a pago en línea el pedido #{{number}}"
                 }
+            },
+            "charge": {
+                "paid": "El cliente pagó {{amount}} por {{concept}} con {{provider}}",
+                "paidWith": "El cliente pagó {{amount}} por {{concept}} con {{provider}} ({{method}})",
+                "deposit": "El cliente pagó el anticipo de {{amount}} por {{concept}} con {{provider}}",
+                "depositWith": "El cliente pagó el anticipo de {{amount}} por {{concept}} con {{provider}} ({{method}})"
             }
         },
         "emoji": {
@@ -983,7 +989,8 @@
             "kind": {
                 "cart": "Carrito listo",
                 "payment": "Enlace de pago",
-                "pending_payment": "Pago del pedido"
+                "pending_payment": "Pago del pedido",
+                "charge": "Cobro"
             },
             "status": {
                 "sent": "Enviado",

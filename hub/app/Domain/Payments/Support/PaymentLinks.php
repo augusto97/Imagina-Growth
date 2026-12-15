@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Payments\Support;
+
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Payments\Models\PaymentAccount;
+use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\Privacy\Actions\ExportContactData;
+
+/**
+ * Los enlaces de cobro como los ve el equipo (0.51.0): en el perfil del chat, en el lead y en la respuesta al crearlos o
+ * anularlos. ¿Hay una pasarela conectada? (`ready`), para mostrar «Cobrar» o el camino a Conexiones.
+ */
+final class PaymentLinks
+{
+    public const PANEL_LIMIT = 5;
+
+    /** @return array<string, mixed> */
+    public static function present(PaymentLink $link): array
+    {
+        return [
+            'id' => $link->publicId(),
+            'kind' => $link->kind,
+            'concept' => $link->concept,
+            'amount' => (string) $link->amount,
+            'currency' => $link->currency,
+            'provider' => $link->provider,
+            'provider_label' => PaymentTexts::provider($link->provider),
+            'status' => $link->status,
+            'url' => $link->status === 'pending' ? $link->url : null,
+            'expires_at' => $link->expires_at?->toIso8601String(),
+            'paid_at' => $link->paid_at?->toIso8601String(),
+            'paid_amount' => $link->paid_amount !== null ? (string) $link->paid_amount : null,
+            'payment_method' => $link->payment_method !== null ? PaymentTexts::method($link->payment_method) : null,
+            'created_at' => $link->created_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Los últimos enlaces de la persona (y de sus contactos unidos), del más nuevo al más viejo.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function forContact(Contact $contact, int $limit = self::PANEL_LIMIT): array
+    {
+        $links = PaymentLink::query()->whereIn('contact_id', ExportContactData::contactIds($contact))
+            ->orderByDesc('created_at')->limit($limit)->get()->all();
+
+        return array_map(fn (PaymentLink $l) => self::present($l), array_values($links));
+    }
+
+    /** @return array{ready: bool, provider: string|null, currency: string|null, links: list<array<string, mixed>>} */
+    public static function panel(Contact $contact): array
+    {
+        $account = PaymentAccount::preferred();
+
+        return [
+            'ready' => $account !== null,
+            'provider' => $account !== null ? PaymentTexts::provider($account->provider) : null,
+            'currency' => $account?->currency,
+            'links' => self::forContact($contact),
+        ];
+    }
+}

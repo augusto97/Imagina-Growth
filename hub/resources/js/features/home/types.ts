@@ -248,7 +248,8 @@ export interface DetailChatRow {
 }
 
 export interface DetailSaleRow {
-    kind: 'order' | 'lead';
+    /** `charge` (0.51.0): un cobro por enlace de Mercado Pago o Wompi sin lead. */
+    kind: 'order' | 'lead' | 'charge';
     id: string;
     number: string | null;
     amount: string;

@@ -27,6 +27,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
@@ -107,6 +108,8 @@ final class SendInboxMessage
             'cart_link' => [MessageKind::Service, null, [], $this->cartText($conversation, $this->withOptions($conversation, (array) ($input['items'] ?? [])), $input['coupon'] ?? null)],
             'payment_link' => [MessageKind::Service, null, [], $this->paymentText($conversation, $this->withOptions($conversation, (array) ($input['items'] ?? [])))],
             'pending_payment' => [MessageKind::Service, null, [], $this->pendingPaymentText($conversation, (string) ($input['order_id'] ?? ''))],
+            // Un enlace de Mercado Pago o Wompi (0.51.0): solo desde `PaymentLinkController` (la bandeja no acepta este tipo).
+            'charge' => [MessageKind::Service, null, [], $this->chargeText($conversation, (string) ($input['payment_link_id'] ?? ''))],
             'coupon' => [MessageKind::Service, null, [], $this->couponText($conversation, $input)],
             'media' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
             // La ubicación del local (0.32.0, C6): el texto con el enlace de mapas es lo que lee la IA y lo que sale por
@@ -167,6 +170,7 @@ final class SendInboxMessage
                 'cart_link' => ['kind' => 'cart'],
                 'payment_link' => ['kind' => 'payment'],
                 'pending_payment' => ['kind' => 'pending_payment', 'order' => $this->pendingOrderId],
+                'charge' => ['kind' => 'charge', 'link' => $this->chargeLinkId],
                 default => null,
             };
             if ($sell !== null) {
@@ -577,6 +581,29 @@ final class SendInboxMessage
 
         return __('Aquí puedes pagar tu pedido #:number (:total):', ['number' => (string) ($order->getAttribute('number') ?? $order->external_id), 'total' => self::money((string) $order->total, (string) $order->getAttribute('currency'))])
             ."\n".$order->pay_url;
+    }
+
+    /** El enlace de cobro que se mandó (0.51.0), para que la burbuja diga si ya se pagó. */
+    private ?string $chargeLinkId = null;
+
+    /**
+     * El enlace de pago o anticipo de Mercado Pago o Wompi (0.51.0) de la persona del chat, todavía pendiente: el concepto,
+     * el monto y la dirección para pagar.
+     */
+    private function chargeText(Conversation $conversation, string $linkId): string
+    {
+        $contact = Contact::query()->find($conversation->contact_id);
+        $link = $contact !== null ? PaymentLink::findByPublicId($linkId) : null;
+        if ($link === null || $contact === null || ! in_array($link->contact_id, ExportContactData::contactIds($contact), true) || ! $link->isPending() || $link->url === null) {
+            throw new InvalidArgumentException(__('Ese enlace de cobro ya no está pendiente.'));
+        }
+        $this->chargeLinkId = $link->id;
+        $amount = self::money((string) $link->amount, $link->currency);
+
+        return ($link->kind === 'deposit'
+            ? __('Aquí puedes pagar el anticipo de :concept (:amount):', ['concept' => $link->concept, 'amount' => $amount])
+            : __('Aquí puedes pagar :concept (:amount):', ['concept' => $link->concept, 'amount' => $amount]))
+            ."\n".$link->url;
     }
 
     /** @param array<mixed> $items */

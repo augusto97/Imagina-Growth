@@ -31,6 +31,7 @@ use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Payments\Support\PaymentLinks;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Http\LeadController;
 use App\Domain\Services\Leads\Http\LeadPresenter;
@@ -206,6 +207,9 @@ final class InboxController
         // Lo que el agente con IA recuerda de esta persona (0.12.0): se ve y se puede olvidar desde el chat.
         if ($data !== []) {
             $data['ai_memory'] = self::aiMemory($c->contact_id);
+            // Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi y los últimos enlaces de la persona.
+            $contact = Contact::query()->find($c->contact_id);
+            $data['charges'] = $contact !== null ? PaymentLinks::panel($contact) : null;
         }
 
         return response()->json($data);

@@ -1,5 +1,5 @@
 import { itemVisible, navContext } from '@/components/layout/nav';
-import { parseApiDate } from '@/lib/format';
+import { formatMoney, parseApiDate } from '@/lib/format';
 import { dateTimeFormat, numberFormat } from '@/lib/intlCache';
 import type { Workspace } from '@/api/types';
 import { actionEventLine, reviewEventLine } from './aiReview';
@@ -240,6 +240,14 @@ export function orderActionLine(e: Pick<ChatEvent, 'actor' | 'data'>, who: strin
     return { key: `inbox.timeline.order.${kind}.${status}`, values };
 }
 
+/** «El cliente pagó $150.000 por Diseño del logo con Mercado Pago (PSE)»; el anticipo se dice así. */
+export function paymentLinkLine(e: Pick<ChatEvent, 'data'>): { key: string; values: Record<string, string> } | null {
+    if (e.data.status !== 'paid' || !e.data.amount) return null;
+    const amount = formatMoney(e.data.amount, e.data.currency ?? 'COP');
+    const key = `inbox.timeline.charge.${e.data.kind === 'deposit' ? 'deposit' : 'paid'}${e.data.method ? 'With' : ''}`;
+    return { key, values: { amount, concept: e.data.concept ?? '', provider: e.data.provider ?? '', method: e.data.method ?? '' } };
+}
+
 export function eventLine(e: ChatEvent): { key: string; values: Record<string, string> } | null {
     const who = e.actor.kind === 'phone' ? 'phone' : (e.actor.name ?? '');
     switch (e.kind) {
@@ -310,6 +318,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // Pedidos desde el chat (0.48.0): quién le preguntó al cliente y cómo terminó.
         case 'order_action':
             return orderActionLine(e, who);
+        // Cobros (0.51.0): el cliente pagó el enlace de Mercado Pago o Wompi.
+        case 'payment_link':
+            return paymentLinkLine(e);
         // Confirmar pago (0.32.0, C4): quién lo dio por pagado y de qué pedido.
         case 'payment_confirmed':
             return e.data.number ? { key: 'inbox.timeline.paymentConfirmed', values: { name: who, number: e.data.number } } : null;

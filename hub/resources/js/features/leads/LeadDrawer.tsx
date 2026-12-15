@@ -18,6 +18,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import type { NonBusiness } from '@/features/contacts/relationship';
 import { APPOINTMENT_TONE } from '@/features/contacts/profile/ServicesTab';
 import { ChatPeek } from '@/features/inbox/ChatPeek';
+import { ChargesCard } from '@/features/payments/ChargesCard';
 import { useAddNote, useLead, useLeadReviewActions, useMoveLead, useTeam, useUpdateLead } from './api';
 import { useLeadNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
@@ -225,6 +226,9 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                 {lead.contact ? <ServicesBlock contactId={lead.contact.id} /> : null}
 
                 <TasksCard leadId={lead.id} tasks={lead.tasks} />
+
+                {/* Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi y los enlaces de la persona. */}
+                {lead.charges ? <ChargesCard source={{ kind: 'lead', id: lead.id }} charges={lead.charges} hasChat={!!lead.chat?.conversation_id} /> : null}
 
                 <section>
                     <h3 className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('leads.drawer.contact')}</h3>

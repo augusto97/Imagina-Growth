@@ -1,0 +1,161 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { wsPath } from '@/api/queries';
+import { api } from '@/lib/api';
+
+/*
+ * Cobros (0.51.0): Mercado Pago o Wompi conectados con las llaves del negocio (Conexiones → Cobros) y los enlaces de pago o
+ * anticipo que salen del chat o del lead. La lógica pura está en `payments.ts`.
+ */
+
+export type PaymentProvider = 'mercadopago' | 'wompi';
+export type PaymentLinkKind = 'payment' | 'deposit';
+export type PaymentLinkStatus = 'pending' | 'paid' | 'expired' | 'cancelled';
+
+export interface PaymentLink {
+    id: string;
+    kind: PaymentLinkKind;
+    concept: string;
+    amount: string;
+    currency: string;
+    provider: PaymentProvider;
+    provider_label: string;
+    status: PaymentLinkStatus;
+    /** Solo mientras está pendiente. */
+    url: string | null;
+    expires_at: string | null;
+    paid_at: string | null;
+    paid_amount: string | null;
+    /** El medio en palabras (PSE, Nequi, tarjeta…). */
+    payment_method: string | null;
+    created_at: string | null;
+}
+
+/** Lo que va en el perfil del chat y en el lead: si hay una pasarela lista y los últimos enlaces de la persona. */
+export interface Charges {
+    ready: boolean;
+    provider: string | null;
+    currency: string | null;
+    links: PaymentLink[];
+}
+
+export interface PaymentAccount {
+    id: string;
+    provider: PaymentProvider;
+    provider_label: string;
+    name: string | null;
+    mode: 'production' | 'test';
+    currency: string;
+    is_default: boolean;
+    status: 'active' | 'error';
+    last_error: string | null;
+    last_event_at: string | null;
+    /** Wompi: la URL de eventos que el negocio pega en su panel. Mercado Pago no la necesita. */
+    webhook_url: string | null;
+}
+
+export interface PaymentsData {
+    accounts: PaymentAccount[];
+    currency: string;
+    stats: { days: number; paid: number; paid_total: string; pending: number };
+}
+
+export type ConnectInput = { provider: 'mercadopago'; access_token: string } | { provider: 'wompi'; public_key: string; private_key: string; events_secret: string };
+
+export interface ChargeInput {
+    kind: PaymentLinkKind;
+    concept: string;
+    amount: number;
+    hours: number;
+}
+
+/** La respuesta al crear: el enlace, la lista de la persona y, si salió por el chat, el resultado del envío. */
+export interface ChargeResult {
+    link: PaymentLink;
+    links: PaymentLink[];
+    status?: string;
+    message_id?: string | null;
+}
+
+export const paymentsKey = (ws: string) => ['ws', ws, 'payments'] as const;
+
+export function usePayments(ws: string, enabled = true) {
+    return useQuery({
+        queryKey: paymentsKey(ws),
+        queryFn: ({ signal }) => api.get<{ data: PaymentsData }>(`${wsPath(ws)}/payments/accounts`, signal).then((r) => r.data),
+        enabled,
+    });
+}
+
+function useSetPayments(ws: string) {
+    const qc = useQueryClient();
+    return (data: PaymentsData) => {
+        qc.setQueryData(paymentsKey(ws), data);
+        // «Cobrar» aparece en el chat según `connections.payments` del negocio.
+        void qc.invalidateQueries({ queryKey: ['me'] });
+    };
+}
+
+/** POST payments/accounts: las llaves se revisan con la pasarela antes de guardarlas. */
+export function useConnectPayments(ws: string) {
+    const set = useSetPayments(ws);
+    return useMutation({
+        mutationFn: (body: ConnectInput) => api.post<{ data: PaymentsData }>(`${wsPath(ws)}/payments/accounts`, body).then((r) => r.data),
+        onSuccess: set,
+    });
+}
+
+/** PATCH payments/accounts/{id} {is_default: true}: con qué pasarela salen los cobros. */
+export function useDefaultPayments(ws: string) {
+    const set = useSetPayments(ws);
+    return useMutation({
+        mutationFn: (id: string) => api.patch<{ data: PaymentsData }>(`${wsPath(ws)}/payments/accounts/${id}`, { is_default: true }).then((r) => r.data),
+        onSuccess: set,
+    });
+}
+
+/** DELETE payments/accounts/{id}: los enlaces pendientes quedan anulados. */
+export function useDisconnectPayments(ws: string) {
+    const set = useSetPayments(ws);
+    return useMutation({
+        mutationFn: (id: string) => api.delete<{ data: PaymentsData }>(`${wsPath(ws)}/payments/accounts/${id}`).then((r) => r.data),
+        onSuccess: set,
+    });
+}
+
+/** De dónde sale el cobro: el chat (se manda enseguida) o el lead (se manda si hay chat y se pidió). */
+export type ChargeSource = { kind: 'chat'; id: string } | { kind: 'lead'; id: string };
+
+export function useCharge(ws: string, source: ChargeSource) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (body: ChargeInput & { client_id?: string; send?: boolean }) =>
+            api.post<ChargeResult>(source.kind === 'chat' ? `${wsPath(ws)}/inbox/conversations/${source.id}/payment-links` : `${wsPath(ws)}/leads/${source.id}/payment-links`, body),
+        onSettled: () => refresh(qc, ws, source),
+    });
+}
+
+export function useCancelCharge(ws: string, source: ChargeSource) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (id: string) => api.post<ChargeResult>(`${wsPath(ws)}/payments/links/${id}/cancel`, {}),
+        onSettled: () => refresh(qc, ws, source),
+    });
+}
+
+/**
+ * Lo que se vuelve a pedir después de cobrar o anular: el perfil y la historia del chat, o el detalle del lead. Son las
+ * claves de `inboxKeys.panel`/`inboxKeys.detail` y `leadKeys.detail` escritas aquí para que el chat y el lead no carguen
+ * todo el módulo del otro (los textos por pantalla de app/routeTexts.ts); payments.test.ts revisa que coincidan.
+ */
+export function refreshKeys(ws: string, source: ChargeSource): (readonly string[])[] {
+    return source.kind === 'chat'
+        ? [
+              ['ws', ws, 'inbox', 'panel', source.id],
+              ['ws', ws, 'inbox', 'conversation', source.id],
+          ]
+        : [['ws', ws, 'leads', 'detail', source.id]];
+}
+
+function refresh(qc: ReturnType<typeof useQueryClient>, ws: string, source: ChargeSource) {
+    for (const queryKey of refreshKeys(ws, source)) void qc.invalidateQueries({ queryKey });
+}
