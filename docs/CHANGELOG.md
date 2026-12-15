@@ -1,5 +1,104 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.59.0: estabilización, pantallas compactas, chat de la web a la medida y agenda nueva
+
+Versión de estabilización. Recorrimos con Playwright todas las pantallas a 1440, 1280 y 390 px, en la demo de la
+clínica y en la de la tienda, y probamos cada flujo de punta a punta. Se arregló lo que fallaba y se compactó lo que
+ocupaba de más. Se instala con el botón de actualizar. Trae una migración (`2027_06_20_590300_add_booking_page_options`)
+y el plugin **0.1.21**, que hace falta para las opciones nuevas del chat de la web, del botón de WhatsApp y del diseño
+de los widgets. El contrato de eventos no cambia. Con un plugin anterior todo se ve igual que antes y el editor avisa.
+
+- **Conversaciones a todo lo alto (`docs/modulos.md` M11):**
+  - La bandeja usa una barra de 48 px en lugar del encabezado grande. El menú lateral se pliega a íconos por debajo
+    de 1536 px. El perfil junto al chat se abre y se cierra, y viene cerrado por debajo de 1440 px. Las dos
+    preferencias se recuerdan.
+  - La cabecera del chat ocupa un renglón y el nombre siempre se ve. Las herramientas del editor son íconos con su
+    ayuda.
+  - La lista trae «Todas», «Necesitan a una persona», «Mías» y «Más» en un renglón, con filas más bajas. Sin un chat
+    elegido, el centro dice qué atender y muestra los atajos.
+  - En toda la app, `PageHeader` es más bajo.
+- **Arreglos de la bandeja:**
+  - Las plantillas de la biblioteca enlazadas con una aprobada por Meta ya salen en la bandeja. Las que piden datos de
+    una automatización se ocultan, porque fallaban al enviarse.
+  - En la demo, vender desde el chat ya funciona: `DemoSite` responde productos, cupón y enlace de pago, nunca en
+    producción.
+  - Las métricas de la demo ya no salen en cero.
+- **El armazón de la app:**
+  - ⌘K ordena por la calidad de la coincidencia: «factur» encuentra «Plan y facturación», y «Preguntar a la IA» va al
+    final.
+  - El menú se despliega en cualquier pantalla y ninguna entrada se parte en dos renglones; el nombre completo sale en
+    un tooltip.
+  - La página 404 sugiere pantallas parecidas. Si una pantalla falla, el error sale dentro del menú con «Volver a
+    intentar», o con «Recargar» si se publicó una versión nueva.
+  - Los textos siguen el tipo de negocio: una clínica ya no lee «tu tienda» ni «te compraron».
+- **Chat de la web y botón de WhatsApp a la medida (`docs/diseno/chat-web.md` §8, M12):** el editor va por partes
+  (Apariencia, Botón, Ventana, Textos y Comportamiento) y la vista previa salta al momento de cada parte.
+  - **Botón:** forma, ícono o imagen propia, tamaño, colores, sombra, animación, número de no leídos y burbuja de
+    saludo.
+  - **Ventana:** ancho, alto y esquinas; letra; cabecera; colores de las burbujas; nombre y foto de quien atiende.
+  - **Textos:** todos se pueden editar, también el mensaje fuera de horario.
+  - **Comportamiento:** cuándo aparece, abrirse solo, en qué dispositivos y páginas, y la posición por dispositivo.
+  - El botón de WhatsApp comparte los mismos controles. `LauncherStyle` publica solo lo que cambia, así que lo
+    guardado antes se ve igual.
+  - **Arreglo importante:** mientras `widgets.json` estaba en la caché del hub, ningún widget flotante salía en el
+    sitio. Redis devolvía `targeting.utm` como `__PHP_Incomplete_Class`. Ahora se guarda como texto JSON
+    (`WidgetsCache`).
+- **Agenda nueva, al estilo de Google Calendar y Calendly (M18):**
+  - **Calendario:** vistas de día, semana, mes y «Próximas», con bloques del color del servicio o de la persona.
+    Tocar una hora libre crea la cita y tocar una cita abre un panel lateral con todas sus acciones. A la izquierda
+    van un mes pequeño y los filtros.
+  - **Servicios:** cada uno tiene lugar, tiempo antes y después, intervalo, tope por día y hasta 10 preguntas propias.
+    Las respuestas se guardan cifradas y salen en la exportación de datos.
+  - **Personas:** cada una tiene varios rangos por día, días especiales y color.
+  - **Página pública:** paso a paso, con calendario del mes y confirmación para Google, Outlook o `.ics`. Sigue
+    funcionando sin JavaScript.
+  - **«Página de reservas»:** vista previa en vivo, en celular o computador.
+  - **Arreglos:** ya no se crean citas en horas pasadas desde la rejilla.
+- **Clientes y Mensajes:**
+  - **Motivos más claros:** «Escribirles uno por uno» y «Hoy» dicen que falta conectar el WhatsApp o el correo del
+    negocio (`no_account`) en lugar de «No tiene WhatsApp ni correo».
+  - **Campañas:** el asistente solo ofrece plantillas de marketing y la vista previa ya no muestra `{{1}}`. En el
+    editor de correo, el asunto con variables se ve con datos de ejemplo.
+  - **Otros arreglos:**
+    - Los pasos de una automatización de la biblioteca ya no se montan en el lienzo.
+    - «Prender» una estrategia sin el dato que pide ya no falla en el servidor.
+    - La demo de servicios ya no trae canales inexistentes.
+  - **Interfaz:**
+    - Las cabeceras dejan una acción principal y lo demás va en «Más acciones».
+    - Personas cabe de 1280 a 1920 px.
+    - Leads usa una sola fila de búsqueda y filtros.
+    - El perfil de un posible cliente no repite «Su proceso».
+  - **Demo de la tienda:** `igr:seed-demo --process` registra los consentimientos del checkout de una parte de los
+    compradores, con su prueba, para que las campañas de la demo lleguen a alguien.
+- **En tu web:**
+  - **Editor de los widgets:** se ordena en Contenido, Diseño y Reglas. Suma ajustes finos de esquinas, botón, sombra,
+    franja y mayúsculas, y con el plugin 0.1.21 también tamaño, fondo detrás del popup, letra y título centrado
+    (`design.look`).
+  - **Días y horas:** el widget sale siempre, en el horario de atención o en los días y la franja que se elijan. Lo
+    aplica el hub al publicar (`targeting.hours`), con cualquier plugin.
+  - **Lista de widgets:** filtros por estado y una línea que dice cuándo se muestra cada uno.
+  - **Recorrido:** los 12 tipos de widget, fidelización, referidos, captura, cotizador y reseñas pasaron sin errores.
+- **Inicio, Resultados, Configuración y Plataforma:**
+  - **Inicio:** ya no repite lo que dice un aviso. «Otros» de «Tu dinero del mes» se abre por módulo.
+  - **Configuración inicial:** cuenta 6 pasos y no 7.
+  - **«Pregúntale a tus datos»:** dice por qué no hay IA antes de que se pregunte (`GET ai/usage` da el motivo).
+  - **Consumo:** queda en dos tarjetas y dice «Enviados» en lugar de «cobrados».
+  - **Conexiones:** cada diálogo dice qué crear, qué permisos dar y dónde pegar.
+  - **Registro de actividad:** muestra textos y no claves.
+  - **Plataforma:** la tabla de clientes cabe a 1280 px.
+- **Otros arreglos:**
+  - La plantilla de permiso para llamar de la biblioteca sirve en borrador si está enlazada con la aprobada. Antes solo
+    servía la «lista» y el botón «Pedir permiso» no aparecía.
+  - El registro de actividad nombra la subida del logo y la portada de la página de reservas.
+
+Queda por verificar en un WordPress real con un plugin de caché:
+
+- el plugin 0.1.21 (chat, botón y widgets con las opciones nuevas);
+- los enlaces de Google y Outlook de la confirmación de una cita, con cuentas reales.
+
+Lo marcado **[verificar]** de versiones anteriores sigue igual. Para que la demo ya instalada traiga los
+consentimientos de la tienda, se vuelve a correr `php artisan igr:seed-demo --process`.
+
 ## 2026-12-15 — Versión 0.58.0: más proveedores de SMS y correo
 
 Se instala con el botón de actualizar. No trae migraciones y no cambian el contrato de eventos ni el plugin. Todo va con
