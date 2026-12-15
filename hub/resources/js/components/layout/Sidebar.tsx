@@ -20,7 +20,7 @@ import { NoticeBell } from '@/features/notices/NoticeBell';
 import { preloadCommandPalette } from './commandPaletteLoader';
 import { BrandMark, Logo } from './Logo';
 import { inboxBadgeView, type InboxBadgeView, useInboxBadgeCounts } from './inboxBadge';
-import { locate, navContext, sectionLink, sectionLock, sectionName, visibleSections, type NavLock, type NavSection } from './nav';
+import { locatePage, navContext, sectionLink, sectionLock, sectionName, visibleSections, type NavLock, type NavSection } from './nav';
 import { NavCount } from './NavCount';
 import { lockLabelKey, SectionNavIcons, SectionNavTree, useSectionFresh } from './SectionNav';
 
@@ -176,7 +176,9 @@ function NavSections({ base, iconsOnly, subnavIcons }: { base: string; iconsOnly
     const { pathname } = useLocation();
     const ctx = useMemo(() => navContext(workspace), [workspace]);
     const sections = useMemo(() => visibleSections(ctx), [ctx]);
-    const location = locate(sections, pathname, base);
+    // Como la miga (`locatePage`): una pantalla que no sale en el menú (Leads de anuncios en una tienda, la agenda que
+    // se abre por su URL) despliega igual su sección (0.59.0).
+    const location = locatePage(sections, ctx, pathname, base);
     const main = sections.filter((s) => !s.admin);
     const admin = sections.filter((s) => s.admin);
     const stateOf = (section: NavSection) => (location?.section.key !== section.key ? null : location.isEntry ? 'page' : 'inside');

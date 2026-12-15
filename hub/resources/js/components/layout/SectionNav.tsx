@@ -76,7 +76,8 @@ function useEntries(section: NavSection, location: NavLocation, base: string, ct
     const activeKey = location.section.key === section.key ? (location.item?.key ?? null) : null;
     const items = menuItems(section, ctx, activeKey);
     const entries = items.map((item): Entry => {
-        const active = activeKey === item.key;
+        // Lo que se abre desde la entrada (`opens`: «Crear con IA» desde Plantillas) no la marca como la actual.
+        const active = activeKey === item.key && location.openedFrom !== true;
         const child = active ? activeChild(item, pathname, base) : null;
         return {
             key: item.key,
@@ -164,40 +165,48 @@ function TreeEntry({ entry, pins }: { entry: Entry; pins: readonly string[] }) {
     const { t } = useTranslation();
     const intent = useIntentPrefetch();
     const tool = entry.group !== null;
+    // Cada entrada en un renglón (0.59.0): si el nombre no cabe («Privacidad y consentimiento»), se corta con «…» y el
+    // nombre completo sale en un tooltip al pasar el puntero o enfocarla.
     return (
         <li className="igr:group/entry igr:relative">
-            <Link
-                to={entry.to}
-                {...intent(entry.to)}
-                aria-current={entry.active && entry.children.length === 0 ? 'page' : undefined}
-                title={entry.lock ? t(lockLabelKey(entry.lock)) : undefined}
-                className={cn(
-                    'igr:relative igr:flex igr:min-h-8 igr:items-center igr:gap-2 igr:rounded-md igr:px-2.5 igr:py-1.5 igr:text-[13px] igr:leading-tight igr:transition-colors',
-                    tool && 'igr:pr-8',
-                    entry.active
-                        ? 'igr:bg-card igr:font-medium igr:text-foreground igr:shadow-sm'
-                        : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
-                )}
-            >
-                <span className="igr:min-w-0 igr:flex-1">{entry.label}</span>
-                {entry.fresh ? <FreshDot /> : null}
-                {entry.lock ? <LockMark lock={entry.lock} /> : null}
-            </Link>
+            <Tooltip content={entry.label} side="right" onlyIfTruncated>
+                <Link
+                    to={entry.to}
+                    {...intent(entry.to)}
+                    aria-current={entry.active && entry.children.length === 0 ? 'page' : undefined}
+                    title={entry.lock ? t(lockLabelKey(entry.lock)) : undefined}
+                    className={cn(
+                        'igr:relative igr:flex igr:min-h-8 igr:items-center igr:gap-2 igr:rounded-md igr:px-2.5 igr:py-1.5 igr:text-[13px] igr:leading-tight igr:transition-colors',
+                        tool && 'igr:pr-8',
+                        entry.active
+                            ? 'igr:bg-card igr:font-medium igr:text-foreground igr:shadow-sm'
+                            : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+                    )}
+                >
+                    <span data-truncate className="igr:min-w-0 igr:flex-1 igr:truncate">
+                        {entry.label}
+                    </span>
+                    {entry.fresh ? <FreshDot /> : null}
+                    {entry.lock ? <LockMark lock={entry.lock} /> : null}
+                </Link>
+            </Tooltip>
             {tool ? <PinButton entry={entry} pins={pins} /> : null}
             {entry.children.length > 0 ? (
                 <ul className="igr:mt-0.5 igr:mb-1 igr:ml-3 igr:space-y-0.5 igr:border-l igr:pl-2">
                     {entry.children.map((child) => (
                         <li key={child.key}>
-                            <Link
-                                to={child.to}
-                                aria-current={child.active ? 'page' : undefined}
-                                className={cn(
-                                    'igr:block igr:rounded-md igr:px-2 igr:py-1.5 igr:text-[12.5px] igr:leading-tight igr:transition-colors',
-                                    child.active ? 'igr:font-medium igr:text-primary' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
-                                )}
-                            >
-                                {child.label}
-                            </Link>
+                            <Tooltip content={child.label} side="right" onlyIfTruncated>
+                                <Link
+                                    to={child.to}
+                                    aria-current={child.active ? 'page' : undefined}
+                                    className={cn(
+                                        'igr:block igr:truncate igr:rounded-md igr:px-2 igr:py-1.5 igr:text-[12.5px] igr:leading-tight igr:transition-colors',
+                                        child.active ? 'igr:font-medium igr:text-primary' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+                                    )}
+                                >
+                                    {child.label}
+                                </Link>
+                            </Tooltip>
                         </li>
                     ))}
                 </ul>
@@ -256,8 +265,14 @@ export function SectionNavTree({
                 return (
                     <div key={group ?? 'main'} className="igr:mb-1.5">
                         {group ? (
-                            <p id={id} className="igr:px-2.5 igr:pt-1.5 igr:pb-0.5 igr:text-[11px] igr:font-medium igr:tracking-wide igr:text-muted-foreground/80 igr:uppercase">
-                                {t(`nav.groups.${group}`)}
+                            // En un renglón (0.59.0): el nombre corto del menú si lo tiene («Mensajes y campañas»), y si
+                            // aun así no cabe, cortado con el nombre completo al pasar el puntero.
+                            <p
+                                id={id}
+                                title={t(`nav.groups.${group}`)}
+                                className="igr:truncate igr:px-2.5 igr:pt-1.5 igr:pb-0.5 igr:text-[11px] igr:font-medium igr:tracking-wide igr:text-muted-foreground/80 igr:uppercase"
+                            >
+                                {t([`nav.groupsMenu.${group}`, `nav.groups.${group}`])}
                             </p>
                         ) : null}
                         <ul aria-labelledby={group ? id : undefined} className="igr:space-y-0.5">

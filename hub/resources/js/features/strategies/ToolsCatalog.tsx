@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { IconTile } from '@/components/ui/icon-tile';
 import { lockLabelKey } from '@/components/layout/SectionNav';
-import { groupedItems, itemInUse, itemLock, itemPath, itemPinned, itemVisible, NAV_GROUPS, toolItems, type NavContext, type NavGroup, type NavItem } from '@/components/layout/nav';
+import { groupedItems, itemInUse, itemLock, itemPath, itemPinned, itemPurpose, itemVisible, NAV_GROUPS, toolItems, type NavContext, type NavGroup, type NavItem } from '@/components/layout/nav';
 import { useNavPin } from '@/components/layout/navPins';
 import { statusGroup } from './presentation';
 import { LazyToolShowcase } from './showcase/lazy';
@@ -102,7 +102,7 @@ function ToolCard({ item, ctx, base, used, ws }: { item: NavItem; ctx: NavContex
                             </Badge>
                         ) : null}
                     </div>
-                    <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t(`sections.items.${item.key}`)}</p>
+                    <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{itemPurpose(t, item.key, ctx)}</p>
                 </div>
             </div>
             <p className="igr:mt-3 igr:text-caption igr:text-muted-foreground">

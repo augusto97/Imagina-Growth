@@ -7,7 +7,7 @@ import type { ChecklistStep } from '@/components/ui/checklist';
 import type { IllustrationName } from '@/components/ui/illustrations';
 import { LockedState } from '@/components/ui/locked-state';
 import { PageHeader } from '@/components/ui/page-header';
-import { sectionName, sectionPath, type NavItem, type NavLock, type NavSection } from './nav';
+import { itemPurpose, itemUnlock, sectionName, sectionPath, type NavContext, type NavItem, type NavLock, type NavSection } from './nav';
 
 /** Dónde se resuelve cada bloqueo y quién puede hacerlo: la tarjeta de Conexiones que lo arregla. */
 export function lockResolution(lock: NavLock): { to: string; ability: Ability; labelKey: string } {
@@ -39,6 +39,7 @@ export function LockedPage({
     base,
     abilities,
     vertical = null,
+    businessType = null,
 }: {
     section: NavSection;
     item: NavItem;
@@ -46,11 +47,14 @@ export function LockedPage({
     base: string;
     abilities: readonly Ability[];
     vertical?: string | null;
+    /** Para los textos (`textBusinessType`): un negocio de servicios no lee «en tu tienda» (0.59.0). */
+    businessType?: NavContext['businessType'];
 }) {
     const { t } = useTranslation();
     const name = t(`nav.${item.key}`);
     const fix = lockResolution(lock);
     const canFix = abilities.includes(fix.ability);
+    const texts = { vertical, businessType, capabilities: null };
 
     const requirements: ChecklistStep[] = [];
     if (lock.kind === 'plan') {
@@ -82,13 +86,13 @@ export function LockedPage({
 
     return (
         <>
-            <PageHeader title={name} description={t(`sections.items.${item.key}`)} />
+            <PageHeader title={name} description={itemPurpose(t, item.key, texts)} />
             <LockedState
                 variant={lock.kind === 'plan' ? 'plan' : 'requirement'}
                 illustration={ILLUSTRATION[lock.kind]}
                 planName={lock.kind === 'plan' ? lock.plan : null}
                 title={title}
-                description={t(`sections.unlocks.${item.key}`, { defaultValue: t(`sections.items.${item.key}`) })}
+                description={itemUnlock(t, item.key, texts)}
                 requirements={requirements}
                 action={
                     canFix ? (

@@ -21,6 +21,8 @@ import { PageHeader } from './page-header';
 import { nextSegment, SegmentedControl } from './segmented';
 import { changeTone, sparklinePoints, StatCard, StatList, StatRow } from './stat-card';
 import { Switch } from './switch';
+import { Tabs, TabsList, TabsTrigger } from './tabs';
+import { isTruncated, Tooltip, TooltipProvider } from './tooltip';
 
 afterEach(cleanup);
 
@@ -472,5 +474,84 @@ describe('sistema v4: campos y botones', () => {
         expect(buttonVariants({ variant: 'outline' })).not.toContain('igr:raised');
         expect(buttonVariants({ variant: 'soft' })).toContain('igr:bg-brand-soft');
         expect(buttonVariants({ variant: 'soft' })).not.toContain('igr:raised');
+    });
+});
+
+describe('nombres de un renglón y foco de las pestañas (0.59.0)', () => {
+    const overflow = (el: HTMLElement, scroll: number, client: number) => {
+        Object.defineProperty(el, 'scrollWidth', { configurable: true, value: scroll });
+        Object.defineProperty(el, 'clientWidth', { configurable: true, value: client });
+    };
+
+    it('isTruncated mide el texto marcado con data-truncate (o el elemento mismo)', () => {
+        render(
+            <a href="#x" data-testid="link">
+                <span data-truncate>Privacidad y consentimiento</span>
+            </a>,
+        );
+        const link = screen.getByTestId('link');
+        const label = link.querySelector<HTMLElement>('[data-truncate]');
+        if (!label) throw new Error('sin etiqueta');
+        overflow(label, 120, 120);
+        expect(isTruncated(link)).toBe(false);
+        overflow(label, 180, 120);
+        expect(isTruncated(link)).toBe(true);
+        expect(isTruncated(null)).toBe(false);
+    });
+
+    it('con onlyIfTruncated el tooltip solo se abre si el nombre no cabe; sin la opción, siempre', () => {
+        // jsdom no trae ResizeObserver y el tooltip (floating-ui) lo usa para ubicarse.
+        if (!('ResizeObserver' in globalThis)) {
+            vi.stubGlobal(
+                'ResizeObserver',
+                class {
+                    observe() {}
+                    unobserve() {}
+                    disconnect() {}
+                },
+            );
+        }
+        render(
+            <TooltipProvider>
+                <Tooltip content="Privacidad y consentimiento" onlyIfTruncated>
+                    <a href="#a">
+                        <span data-truncate>Privacidad y consentimiento</span>
+                    </a>
+                </Tooltip>
+                <Tooltip content="Siempre">
+                    <button type="button">Botón</button>
+                </Tooltip>
+            </TooltipProvider>,
+        );
+        const link = screen.getByRole('link');
+        const label = link.querySelector<HTMLElement>('[data-truncate]');
+        if (!label) throw new Error('sin etiqueta');
+        overflow(label, 100, 100);
+        act(() => link.focus());
+        expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+        act(() => link.blur());
+        overflow(label, 200, 100);
+        act(() => link.focus());
+        expect(screen.getByRole('tooltip')).toHaveTextContent('Privacidad y consentimiento');
+        act(() => link.blur());
+        act(() => screen.getByRole('button', { name: 'Botón' }).focus());
+        expect(screen.getByRole('tooltip')).toHaveTextContent('Siempre');
+    });
+
+    it('el anillo de foco de las pestañas va por dentro: la lista que se desplaza ya no lo recorta', () => {
+        render(
+            <Tabs defaultValue="a">
+                <TabsList>
+                    <TabsTrigger value="a">Uno</TabsTrigger>
+                    <TabsTrigger value="b">Dos</TabsTrigger>
+                </TabsList>
+            </Tabs>,
+        );
+        const tab = screen.getByRole('tab', { name: 'Uno' });
+        expect(tab.className).toContain('igr:focus-visible:-outline-offset-2');
+        expect(tab.className).toContain('igr:rounded-t-md');
+        // Lo demás sigue igual: la línea de la activa y el texto en un renglón.
+        expect(tab.className).toContain('igr:data-[state=active]:border-primary');
+        expect(tab.className).toContain('igr:whitespace-nowrap');
     });
 });

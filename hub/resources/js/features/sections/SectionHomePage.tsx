@@ -10,7 +10,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatCardSkeleton } from '@/components/ui/stat-card';
 import { lockResolution } from '@/components/layout/LockedPage';
-import { itemLock, itemPath, navContext, sectionLock, sectionName, sectionPurpose, type NavItem, type NavLock } from '@/components/layout/nav';
+import { itemLock, itemPath, itemPurpose, navContext, sectionLock, sectionName, sectionPurpose, textBusinessType, type NavContext, type NavItem, type NavLock } from '@/components/layout/nav';
 import { usePageContext } from '@/components/layout/pageContext';
 import { lockLabelKey } from '@/components/layout/SectionNav';
 import { NotFoundPage } from '@/components/layout/guards';
@@ -86,7 +86,7 @@ export function figureKey(section: string, key: string): string {
     return key === 'money' ? `sectionEntry.figures.money.${section}` : `sectionEntry.figures.${key}`;
 }
 
-function ItemCard({ item, base, lock, quiet }: { item: NavItem; base: string; lock: NavLock | null; quiet: boolean }) {
+function ItemCard({ item, base, lock, quiet, ctx }: { item: NavItem; base: string; lock: NavLock | null; quiet: boolean; ctx: NavContext }) {
     const { t } = useTranslation();
     const intent = useIntentPrefetch();
     return (
@@ -114,7 +114,8 @@ function ItemCard({ item, base, lock, quiet }: { item: NavItem; base: string; lo
                         />
                     )}
                 </div>
-                <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t(`sections.items.${item.key}`)}</p>
+                {/* El texto sigue el tipo de negocio: una clínica no lee «en tu tienda» (0.59.0). */}
+                <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{itemPurpose(t, item.key, ctx)}</p>
                 {lock && !quiet ? (
                     <Badge variant={lock.kind === 'plan' ? 'brand' : 'outline'} className="igr:mt-2">
                         {lock.kind === 'plan' && lock.plan ? t('ui.locked.inPlan', { plan: lock.plan }) : t(lockLabelKey(lock))}
@@ -203,7 +204,7 @@ export function SectionHomePage() {
         <>
             <PageHeader
                 title={name}
-                description={sectionPurpose(t, section.key, nav.vertical)}
+                description={sectionPurpose(t, section.key, nav.vertical, textBusinessType(nav))}
                 icon={section.icon}
                 tone={section.tone}
                 actions={
@@ -249,7 +250,7 @@ export function SectionHomePage() {
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:xl:grid-cols-3">
                 {section.items.map((item) => (
                     // Si toda la sección espera lo mismo, el aviso de arriba lo explica: las tarjetas solo llevan el candado.
-                    <ItemCard key={item.key} item={item} base={base} lock={itemLock(item, nav)} quiet={lock !== null} />
+                    <ItemCard key={item.key} item={item} base={base} lock={itemLock(item, nav)} quiet={lock !== null} ctx={nav} />
                 ))}
             </div>
         </>
