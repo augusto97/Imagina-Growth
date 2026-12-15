@@ -21,7 +21,7 @@ import { LazyCommandPalette } from './commandPaletteLoader';
 import { LockedPage } from './LockedPage';
 import { effectiveSidebarCollapsed, LAYOUT_CLASS, pageLayout } from './pageLayout';
 import { PageContext, type PageContextValue } from './pageContext';
-import { flattenNav, itemLock, itemPath, locatePage, navContext, visibleSections, type NavLock } from './nav';
+import { flattenNav, itemLock, itemPath, locatePage, navContext, textBusinessType, visibleSections, type NavLock } from './nav';
 import { MobileNav } from './MobileNav';
 import { SectionNav } from './SectionNav';
 import { Sidebar } from './Sidebar';
@@ -38,6 +38,8 @@ import { BottomNav } from './BottomNav';
 const LazyInboxAlerts = lazy(() => Promise.all([import('@/features/inbox/InboxAlertsHost'), loadTexts(['inbox'])]).then(([m]) => ({ default: m.InboxAlertsHost })));
 
 export { attendsInbox };
+// La 404 y la página de error de las rutas (0.59.0) viven en ErrorPages.tsx.
+export { NotFoundPage, RouteErrorPage } from './ErrorPages';
 
 export function FullPageSkeleton() {
     return (
@@ -264,7 +266,19 @@ function SectionFrame({
     sidebarCollapsed: boolean;
 }) {
     const content =
-        page?.item && lock ? <LockedPage section={page.section} item={page.item} lock={lock} base={page.base} abilities={abilities} vertical={page.vertical} /> : <Outlet />;
+        page?.item && lock ? (
+            <LockedPage
+                section={page.section}
+                item={page.item}
+                lock={lock}
+                base={page.base}
+                abilities={abilities}
+                vertical={page.vertical}
+                businessType={nav ? textBusinessType(nav) : null}
+            />
+        ) : (
+            <Outlet />
+        );
     if (layout !== 'default' || !page || !nav || page.section.items.length === 0) {
         return content;
     }
@@ -273,23 +287,5 @@ function SectionFrame({
             <SectionNav section={page.section} location={page} base={page.base} ctx={nav} className={sidebarCollapsed ? undefined : 'igr:lg:hidden'} />
             {content}
         </>
-    );
-}
-
-export function NotFoundPage() {
-    const { t } = useTranslation();
-    return (
-        <div className="igr:mx-auto igr:max-w-md igr:p-10">
-            <EmptyState
-                icon={Compass}
-                title={t('errors.notFound')}
-                description={t('errors.notFoundDescription')}
-                action={
-                    <Button asChild variant="outline">
-                        <Link to="/">{t('common.goHome')}</Link>
-                    </Button>
-                }
-            />
-        </div>
     );
 }

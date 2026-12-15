@@ -26,11 +26,15 @@ export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrim
     );
 }
 
+/**
+ * Una pestaña. El anillo de foco va por dentro (0.59.0): la lista se desplaza de lado y recortaba el anillo de siempre
+ * (2 px por fuera) arriba y abajo; ahora se ve entero, con las esquinas de arriba redondeadas como la pestaña.
+ */
 export function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsPrimitive.Trigger>) {
     return (
         <TabsPrimitive.Trigger
             className={cn(
-                'igr:-mb-px igr:shrink-0 igr:whitespace-nowrap igr:border-b-2 igr:border-transparent igr:px-3 igr:py-2 igr:text-[13px] igr:font-medium igr:text-muted-foreground igr:transition-colors igr:hover:text-foreground igr:data-[state=active]:border-primary igr:data-[state=active]:text-foreground',
+                'igr:-mb-px igr:shrink-0 igr:whitespace-nowrap igr:rounded-t-md igr:border-b-2 igr:border-transparent igr:px-3 igr:py-2 igr:text-[13px] igr:font-medium igr:text-muted-foreground igr:transition-colors igr:hover:text-foreground igr:focus-visible:-outline-offset-2 igr:data-[state=active]:border-primary igr:data-[state=active]:text-foreground',
                 className,
             )}
             {...props}

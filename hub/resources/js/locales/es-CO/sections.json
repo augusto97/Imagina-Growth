@@ -9,7 +9,8 @@
         "customers": {
             "purpose": "Quién te compra, quién está por volver y en qué va cada uno",
             "purpose_health": "Quién te visita, quién no ha vuelto y a quién toca llamar",
-            "purpose_education": "Quién estudia contigo, quién se fue y quién está por volver"
+            "purpose_education": "Quién estudia contigo, quién se fue y quién está por volver",
+            "purpose_services": "Quién te contrata, quién está por volver y en qué va cada uno"
         },
         "conversations": {
             "purpose": "Atiende y vende por WhatsApp, Messenger e Instagram con tu equipo y tu agente con IA"
@@ -73,7 +74,10 @@
             "audit": "Quién hizo qué y cuándo en este negocio. Los datos personales salen ocultos.",
             "capturePages": "Una página con tu formulario para compartir por WhatsApp, redes o un QR impreso. No necesitas web.",
             "whatsappLinks": "Un QR para tu local o un enlace con mensaje listo: cada chat llega con su origen y como lead.",
-            "leadAds": "Los formularios de tus anuncios de Facebook, Instagram y Google llegan solos como leads."
+            "leadAds": "Los formularios de tus anuncios de Facebook, Instagram y Google llegan solos como leads.",
+            "contacts_services": "Cada persona que te escribió, agendó o te dejó sus datos, con todo lo que ha pasado con ella.",
+            "analytics_services": "Tus ventas, visitas y contactos, comparados con el periodo anterior.",
+            "lostSales_services": "Los chats en los que alguien quería contratar o agendar y no lo hizo: cuánto valían, por qué se quedaron y a quién escribirle para recuperarlos."
         },
         "unlocks": {
             "inbox": "Responde a tus clientes por WhatsApp, Messenger e Instagram desde aquí, con tu equipo y con ayuda de la IA. Cada venta que cierres en el chat queda atribuida.",
@@ -95,7 +99,10 @@
             "quotes": "Calculadoras de precio en tu web: la persona responde, deja su contacto y ve un precio estimado.",
             "today": "Cada mañana, la lista de personas a las que conviene escribirles hoy con el mensaje sugerido.",
             "leads": "Cada persona que pidió algo, con su origen, su interés y quién la atiende, en un tablero.",
-            "agenda": "Tus clientes reservan solos en tu página de citas y reciben recordatorios por WhatsApp."
+            "agenda": "Tus clientes reservan solos en tu página de citas y reciben recordatorios por WhatsApp.",
+            "analytics_services": "Apenas conectes tu web verás tus visitas, contactos y ventas del último año, comparados con el periodo anterior.",
+            "reviews_services": "Pide reseñas con foto después de cada cita o servicio, modéralas y publícalas en tu web. También mide la satisfacción con NPS.",
+            "intelligence_services": "Pregunta en español cosas como «¿qué servicio piden más los viernes?» y recibe la respuesta con tus datos."
         },
         "overview": {
             "locked": "Bloqueada",

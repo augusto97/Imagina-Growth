@@ -14,8 +14,9 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { useUi } from '@/stores/ui';
 import { useCommandContext } from './commandContext';
+import { commandFilter, FALLBACK_HIT, SERVER_HIT } from './commandSearch';
 import { isMacPlatform, workspaceInitials } from './Sidebar';
-import { itemLock, itemPath, navContext, sectionName, sectionPath, sectionPurpose, visibleSections } from './nav';
+import { itemLock, itemPath, navContext, sectionName, sectionPath, sectionPurpose, textBusinessType, visibleSections } from './nav';
 
 interface ContactHit {
     id: string;
@@ -37,10 +38,15 @@ function useContactSearch(ws: string, q: string, enabled: boolean) {
     });
 }
 
-function Item({ onSelect, children, value }: { onSelect: () => void; children: ReactNode; value: string }) {
+/**
+ * Una entrada de ⌘K. `value` la identifica (único); `keywords[0]` es su nombre y el resto, las palabras de apoyo con que
+ * también se encuentra (`commandSearch.ts`).
+ */
+function Item({ onSelect, children, value, keywords = [] }: { onSelect: () => void; children: ReactNode; value: string; keywords?: string[] }) {
     return (
         <Command.Item
             value={value}
+            keywords={keywords}
             onSelect={onSelect}
             className="igr:flex igr:cursor-default igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:py-2 igr:text-[13px] igr:data-[selected=true]:bg-accent igr:[&_svg]:size-4 igr:[&_svg]:text-muted-foreground"
         >
@@ -52,7 +58,10 @@ function Item({ onSelect, children, value }: { onSelect: () => void; children: R
 const groupClass =
     'igr:px-1 igr:py-1 igr:[&_[cmdk-group-heading]]:px-2 igr:[&_[cmdk-group-heading]]:py-1.5 igr:[&_[cmdk-group-heading]]:text-[11px] igr:[&_[cmdk-group-heading]]:font-medium igr:[&_[cmdk-group-heading]]:text-muted-foreground';
 
-/** Paleta ⌘K: buscar contactos, navegar, cambiar de espacio de trabajo y acciones rápidas. */
+/**
+ * Paleta ⌘K: buscar contactos, navegar, cambiar de espacio de trabajo y acciones rápidas. Ordena por la calidad de la
+ * coincidencia (`commandFilter`): lo que se llama así o empieza así primero; «Preguntar a la IA», siempre al final.
+ */
 export function CommandPalette() {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -99,7 +108,7 @@ export function CommandPalette() {
                     className="igr-enter igr:fixed igr:left-1/2 igr:top-[15vh] igr:z-50 igr:w-[calc(100%-2rem)] igr:max-w-xl igr:-translate-x-1/2 igr:overflow-hidden igr:rounded-2xl igr:border igr:bg-popover igr:text-popover-foreground igr:shadow-lg"
                 >
                     <DialogPrimitive.Title className="igr:sr-only">{t('command.title')}</DialogPrimitive.Title>
-                    <Command label={t('command.title')} loop>
+                    <Command label={t('command.title')} loop filter={commandFilter}>
                         <Command.Input
                             value={query}
                             onValueChange={setQuery}
@@ -115,7 +124,8 @@ export function CommandPalette() {
                                     {screen.commands.map((cmd) => (
                                         <Item
                                             key={cmd.id}
-                                            value={`${screen.owner} ${cmd.id} ${cmd.label} ${cmd.keywords ?? ''}`}
+                                            value={`pantalla:${screen.owner}:${cmd.id}`}
+                                            keywords={[cmd.label, cmd.keywords ?? '', screen.title]}
                                             onSelect={() => {
                                                 keepFocus.current = true;
                                                 close(false);
@@ -135,21 +145,6 @@ export function CommandPalette() {
                                     ))}
                                 </Command.Group>
                             ) : null}
-                            {canAsk ? (
-                                <Command.Group heading={t('nav.askAi')} className={groupClass}>
-                                    {/* El valor incluye lo escrito: siempre aparece, se escriba lo que se escriba. */}
-                                    <Item
-                                        value={`preguntar ia ${query}`}
-                                        onSelect={() => {
-                                            close(false);
-                                            askAi(query);
-                                        }}
-                                    >
-                                        <Sparkles />
-                                        {query.trim() !== '' ? t('command.askAi', { q: query.trim() }) : t('command.openAi')}
-                                    </Item>
-                                </Command.Group>
-                            ) : null}
                             {searching ? (
                                 <Command.Group heading={t('command.contacts')} className={groupClass}>
                                     {contacts.isFetching && !contacts.data ? (
@@ -161,8 +156,8 @@ export function CommandPalette() {
                                         </Command.Loading>
                                     ) : null}
                                     {(contacts.data ?? []).map((c) => (
-                                        // El valor incluye lo escrito: el filtro de la paleta no esconde lo que encontró el servidor.
-                                        <Item key={c.id} value={`contacto ${query} ${c.id}`} onSelect={() => go(`${base}/contactos/${c.id}`)}>
+                                        // Lo encontró el servidor: la paleta no lo vuelve a filtrar.
+                                        <Item key={c.id} value={`${SERVER_HIT}${c.id}`} onSelect={() => go(`${base}/contactos/${c.id}`)}>
                                             <User />
                                             <span className="igr:min-w-0 igr:flex-1">
                                                 <span className="igr:block igr:truncate">{c.name || c.email || c.phone || t('contacts.noName')}</span>
@@ -176,7 +171,7 @@ export function CommandPalette() {
                                         </Item>
                                     ))}
                                     {contacts.data && contacts.data.length > 0 ? (
-                                        <Item value={`contacto ${query} ver todos`} onSelect={() => go(`${base}/contactos?q=${encodeURIComponent(query.trim())}`)}>
+                                        <Item value={`${SERVER_HIT}todos`} onSelect={() => go(`${base}/contactos?q=${encodeURIComponent(query.trim())}`)}>
                                             <User />
                                             {t('command.allContacts', { q: query.trim() })}
                                         </Item>
@@ -194,7 +189,8 @@ export function CommandPalette() {
                                         return (
                                             <Item
                                                 key={section.key}
-                                                value={`ir ${name} ${sectionPurpose(t, section.key, nav.vertical)}`}
+                                                value={`seccion:${section.key}`}
+                                                keywords={[name, sectionPurpose(t, section.key, nav.vertical, textBusinessType(nav))]}
                                                 onSelect={() => go(sectionPath(base, section))}
                                             >
                                                 <SectionIcon />
@@ -213,7 +209,11 @@ export function CommandPalette() {
                                     const SectionIcon = section.icon;
                                     return (
                                         <Command.Group key={section.key} heading={name} className={groupClass}>
-                                            <Item value={`ir ${name} ${sectionPurpose(t, section.key, nav.vertical)}`} onSelect={() => go(sectionPath(base, section))}>
+                                            <Item
+                                                value={`resumen:${section.key}`}
+                                                keywords={[name, sectionPurpose(t, section.key, nav.vertical, textBusinessType(nav))]}
+                                                onSelect={() => go(sectionPath(base, section))}
+                                            >
                                                 <SectionIcon />
                                                 {t('command.sectionOverview', { section: name })}
                                             </Item>
@@ -223,7 +223,13 @@ export function CommandPalette() {
                                                 return (
                                                     <Item
                                                         key={item.key}
-                                                        value={`ir ${t(`nav.${item.key}`)} ${name} ${item.group ? t(`nav.groups.${item.group}`) : ''} ${t(`nav.keywords.${item.key}`, { defaultValue: '' })}`}
+                                                        value={`pantalla:${item.key}`}
+                                                        keywords={[
+                                                            t(`nav.${item.key}`),
+                                                            name,
+                                                            item.group ? t(`nav.groups.${item.group}`) : '',
+                                                            t(`nav.keywords.${item.key}`, { defaultValue: '' }),
+                                                        ]}
                                                         onSelect={() => go(itemPath(base, item))}
                                                     >
                                                         <Icon />
@@ -240,23 +246,24 @@ export function CommandPalette() {
                                 })}
                             <Command.Group heading={t('command.actions')} className={groupClass}>
                                 {workspace.abilities.includes('manageSites') ? (
-                                    <Item value={t('command.connectSite')} onSelect={() => go(`${base}/sitios?conectar=1`)}>
+                                    <Item value="accion:conectar" keywords={[t('command.connectSite')]} onSelect={() => go(`${base}/sitios?conectar=1`)}>
                                         <Plug />
                                         {t('command.connectSite')}
                                     </Item>
                                 ) : null}
                                 {workspace.abilities.includes('manageMembers') ? (
-                                    <Item value={t('command.invite')} onSelect={() => go(`${base}/equipo?invitar=1`)}>
+                                    <Item value="accion:invitar" keywords={[t('command.invite')]} onSelect={() => go(`${base}/equipo?invitar=1`)}>
                                         <UserPlus />
                                         {t('command.invite')}
                                     </Item>
                                 ) : null}
-                                <Item value={t('nav.newWorkspace')} onSelect={() => go('/onboarding')}>
+                                <Item value="accion:espacio" keywords={[t('nav.newWorkspace')]} onSelect={() => go('/onboarding')}>
                                     <Plus />
                                     {t('nav.newWorkspace')}
                                 </Item>
                                 <Item
-                                    value={`${t('theme.title')} ${t('theme.light')}`}
+                                    value="tema:claro"
+                                    keywords={[t('command.themeLight'), t('theme.title'), t('theme.light')]}
                                     onSelect={() => {
                                         setTheme('light');
                                         close(false);
@@ -266,7 +273,8 @@ export function CommandPalette() {
                                     {t('command.themeLight')}
                                 </Item>
                                 <Item
-                                    value={`${t('theme.title')} ${t('theme.dark')}`}
+                                    value="tema:oscuro"
+                                    keywords={[t('command.themeDark'), t('theme.title'), t('theme.dark')]}
                                     onSelect={() => {
                                         setTheme('dark');
                                         close(false);
@@ -276,7 +284,8 @@ export function CommandPalette() {
                                     {t('command.themeDark')}
                                 </Item>
                                 <Item
-                                    value={`${t('theme.title')} ${t('theme.system')}`}
+                                    value="tema:sistema"
+                                    keywords={[t('command.themeSystem'), t('theme.title'), t('theme.system')]}
                                     onSelect={() => {
                                         setTheme('system');
                                         close(false);
@@ -287,7 +296,8 @@ export function CommandPalette() {
                                 </Item>
                                 {desktop ? (
                                     <Item
-                                        value={sidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
+                                        value="accion:barra"
+                                        keywords={[sidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')]}
                                         onSelect={() => {
                                             setSidebarCollapsed(!sidebarCollapsed);
                                             close(false);
@@ -304,13 +314,29 @@ export function CommandPalette() {
                                     {me.workspaces
                                         .filter((ws) => ws.id !== workspace.id)
                                         .map((ws) => (
-                                            <Item key={ws.id} value={`espacio ${ws.name}`} onSelect={() => go(`/w/${ws.id}`)}>
+                                            <Item key={ws.id} value={`espacio:${ws.id}`} keywords={[ws.name, t('command.switchTo', { name: ws.name })]} onSelect={() => go(`/w/${ws.id}`)}>
                                                 <span className="igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded igr:bg-muted igr:text-[10px] igr:font-semibold">
                                                     {workspaceInitials(ws.name)}
                                                 </span>
                                                 {t('command.switchTo', { name: ws.name })}
                                             </Item>
                                         ))}
+                                </Command.Group>
+                            ) : null}
+                            {canAsk ? (
+                                <Command.Group heading={t('nav.askAi')} className={groupClass}>
+                                    {/* Siempre aparece, se escriba lo que se escriba, pero de último: lo que coincide va primero. */}
+                                    <Item
+                                        value={`${FALLBACK_HIT}preguntar`}
+                                        keywords={[t('nav.askAi')]}
+                                        onSelect={() => {
+                                            close(false);
+                                            askAi(query);
+                                        }}
+                                    >
+                                        <Sparkles />
+                                        {query.trim() !== '' ? t('command.askAi', { q: query.trim() }) : t('command.openAi')}
+                                    </Item>
                                 </Command.Group>
                             ) : null}
                         </Command.List>

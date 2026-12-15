@@ -25,7 +25,21 @@
         "notFound": "No encontramos esta página",
         "notFoundDescription": "El enlace puede estar mal escrito o la página ya no existe.",
         "workspaceNotFound": "No tienes acceso a este espacio de trabajo",
-        "workspaceNotFoundDescription": "Puede que no exista o que no seas miembro. Pide una invitación a quien lo administra."
+        "workspaceNotFoundDescription": "Puede que no exista o que no seas miembro. Pide una invitación a quien lo administra.",
+        "notFoundEyebrow": "Error 404",
+        "suggestions": "¿Buscabas esto?",
+        "search": "Buscar",
+        "crash": {
+            "title": "Esta pantalla tuvo un problema",
+            "description": "Lo que ya guardaste está a salvo. Vuelve a intentarlo; si se repite, cuéntanos qué estabas haciendo y a qué hora.",
+            "retry": "Volver a intentar",
+            "details": "Detalles para soporte"
+        },
+        "update": {
+            "title": "Hay una versión nueva de la plataforma",
+            "description": "Recarga la página para usarla. No pierdes nada de lo que guardaste.",
+            "reload": "Recargar"
+        }
     },
     "validation": {
         "required": "Este campo es obligatorio.",
@@ -381,7 +395,10 @@
         "connectionsAccounts": "WhatsApp y anuncios",
         "capturePages": "Páginas de captura",
         "whatsappLinks": "WhatsApp con QR",
-        "leadAds": "Leads de anuncios"
+        "leadAds": "Leads de anuncios",
+        "groupsMenu": {
+            "messages": "Mensajes y campañas"
+        }
     },
     "command": {
         "title": "Paleta de comandos",
