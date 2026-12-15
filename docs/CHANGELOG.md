@@ -99,6 +99,7 @@ de los widgets. El contrato de eventos no cambia. Con un plugin anterior todo se
   - La plantilla de permiso para llamar de la biblioteca sirve en borrador si está enlazada con la aprobada. Antes solo
     servía la «lista» y el botón «Pedir permiso» no aparecía.
   - El registro de actividad nombra la subida del logo y la portada de la página de reservas.
+  - La CI le da 8 GB de memoria a ESLint: el lint con tipos de toda la SPA ya pasa de los 4 GB que Node usa por defecto.
 
 Queda por verificar en un WordPress real con un plugin de caché:
 

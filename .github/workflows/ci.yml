@@ -82,6 +82,9 @@ jobs:
       - name: TypeScript strict
         run: npm run typecheck
       - name: ESLint
+        # El lint con tipos de toda la SPA llega a unos 6 GB; el tope por defecto de Node en el runner es de unos 4 GB.
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: npm run lint
       - name: Vitest
         run: npm run test
