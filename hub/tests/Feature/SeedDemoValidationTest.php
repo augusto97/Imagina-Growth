@@ -94,8 +94,14 @@ it('tienda: ventas de la IA, del equipo y de la automatización, la persona con 
         ->expectsOutputToContain('Conciliación: coincide al 100%.')
         ->expectsOutputToContain('Prueba de uso lista: 3 chats esperan a una persona')
         ->expectsOutputToContain('Tarea 5: busca a «Valentina Ríos».')
+        ->expectsOutputToContain('Consentimientos del checkout:')
         ->assertSuccessful();
     $ws = Workspace::query()->where('name', 'Pinturas Demo')->sole();
+    // Con la prueba de uso también: una parte de los compradores aceptó por las casillas del checkout (0.59.0).
+    $consented = DB::table('contact_consents')->where('workspace_id', $ws->id)->where('source', 'checkout')->where('status', 'granted');
+    expect((clone $consented)->where('channel', 'email')->count())->toBeGreaterThan(0)
+        ->and((clone $consented)->where('channel', 'whatsapp')->count())->toBeGreaterThan(0)
+        ->and((clone $consented)->distinct()->count('contact_id'))->toBeLessThan(DB::table('contacts')->where('workspace_id', $ws->id)->where('orders_count', '>', 0)->count());
 
     app(CurrentWorkspace::class)->run($ws, function () use ($ws) {
         expect(Conversation::query()->where('ai_hold', 'handoff')->where('status', 'open')->count())->toBe(3)

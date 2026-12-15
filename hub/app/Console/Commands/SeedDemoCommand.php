@@ -24,6 +24,7 @@ use App\Ingest\IngestStream;
 use App\Support\Demo\DemoAgencySeeder;
 use App\Support\Demo\DemoBrowsingWriter;
 use App\Support\Demo\DemoServicesSeeder;
+use App\Support\Demo\DemoStoreConsents;
 use App\Support\Demo\DemoStoreGenerator;
 use App\Support\Demo\DemoValidationSeeder;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -40,7 +41,8 @@ use Illuminate\Support\Facades\Hash;
  * DemoServicesSeeder: leads, citas, cotizaciones, conversaciones, formularios y
  * consentimiento). `--validacion` suma lo de la prueba de uso con clientes
  * (DemoValidationSeeder, docs/validacion-clientes.md §10). `--agencia` crea solo la demo de agencia
- * (DemoAgencySeeder). No se permite en producción.
+ * (DemoAgencySeeder). Con `--process`, la tienda registra además los consentimientos del checkout de una parte de
+ * sus compradores (DemoStoreConsents), que la importación no crea. No se permite en producción.
  */
 final class SeedDemoCommand extends Command
 {
@@ -130,6 +132,7 @@ final class SeedDemoCommand extends Command
 
             if (! $this->option('process')) {
                 $this->line('Procesa la cola con: php artisan igr:ingest:work --once');
+                $this->line('Los consentimientos del checkout de la demo se registran con --process (la importación no los crea).');
 
                 return $this->validation($workspace, 'store');
             }
@@ -144,6 +147,11 @@ final class SeedDemoCommand extends Command
             foreach ($buyers as $contactId) {
                 RecalculateContactStats::dispatchSync($workspace->id, (string) $contactId);
             }
+
+            // La importación no crea consentimiento: la demo registra las casillas del checkout que marcó una parte
+            // de los compradores, con su prueba, para que las campañas tengan a quién llegar.
+            $consents = app(DemoStoreConsents::class)->handle($workspace, $site);
+            $this->info(sprintf('Consentimientos del checkout: %d por correo y %d por WhatsApp, de %d compradores.', $consents['email'], $consents['whatsapp'], $consents['buyers']));
 
             $started = microtime(true);
             $since = $until->subMonths(max((int) $this->option('months'), (int) $this->option('browsing-months')) + 1);
