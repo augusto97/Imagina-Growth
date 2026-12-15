@@ -13,9 +13,10 @@ export function reset(): void {
     for (const c of document.cookie.split(';')) {
         const name = c.split('=')[0]?.trim();
         if (name) {
-            document.cookie = name + '=; Max-Age=0; Path=/';
-            document.cookie = name + '=; Max-Age=0';
+            // Una fecha fija y no `Max-Age=0`: happy-dom vence ese borrado a la hora real y, con un reloj falso
+            // anterior, la cookie vacía seguiría viva y taparía la de la prueba siguiente.
             document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/';
+            document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
         }
     }
     localStorage.clear();
